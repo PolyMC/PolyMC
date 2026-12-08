@@ -50,9 +50,10 @@ public final class Launcher extends Applet implements AppletStub {
         this.wrappedApplet = applet;
 
         try {
+            Package pkg = applet.getClass().getPackage();
             if (documentBase != null) {
                 this.documentBase = documentBase;
-            } else if (applet.getClass().getPackage().getName().startsWith("com.mojang")) {
+            } else if (pkg != null && pkg.getName().startsWith("com.mojang")) {
                 // Special case only for Classic versions
 
                 this.documentBase = new URL("http", "www.minecraft.net", 80, "/game/");

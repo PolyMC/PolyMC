@@ -12,7 +12,7 @@
 #include <QVariantMap>
 #include <QUuid>
 #include <QDataStream>
-
+#include <QScopedPointer>
 #include <QUrlQuery>
 
 #include "katabasis/DeviceFlow.h"
@@ -44,13 +44,15 @@ bool hasMandatoryDeviceAuthParams(const QVariantMap& params)
 QByteArray createQueryParameters(const QList<Katabasis::RequestParameter> &parameters) {
     QByteArray ret;
     bool first = true;
-    for( auto & h: parameters) {
+    for (const auto &h : parameters) {
         if (first) {
             first = false;
         } else {
-            ret.append("&");
+            ret.append('&');
         }
-        ret.append(QUrl::toPercentEncoding(h.name) + "=" + QUrl::toPercentEncoding(h.value));
+        ret.append(QUrl::toPercentEncoding(h.name));
+        ret.append('=');
+        ret.append(QUrl::toPercentEncoding(h.value));
     }
     return ret;
 }
@@ -62,6 +64,25 @@ DeviceFlow::DeviceFlow(Options & opts, Token & token, QObject *parent, QNetworkA
     manager_ = manager ? manager : new QNetworkAccessManager(this);
     qRegisterMetaType<QNetworkReply::NetworkError>("QNetworkReply::NetworkError");
     options_ = opts;
+}
+
+DeviceFlow::~DeviceFlow() {
+    if (pollServer_) {
+        pollServer_->disconnect(this);
+        pollServer_->stop();
+    }
+    abortReply(tokenReply_);
+    abortReply(refreshReply_);
+}
+
+void DeviceFlow::abortReply(QPointer<QNetworkReply> &reply) {
+    if (reply) {
+        timedReplies_.remove(reply);
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+        reply.clear();
+    }
 }
 
 bool DeviceFlow::linked() {
@@ -118,8 +139,11 @@ void DeviceFlow::setExtraTokens(QVariantMap extraTokens) {
 
 void DeviceFlow::setPollServer(PollServer *server)
 {
-    if (pollServer_)
+    if (pollServer_) {
+        pollServer_->disconnect(this);
+        pollServer_->stop();
         pollServer_->deleteLater();
+    }
 
     pollServer_ = server;
 }
@@ -156,6 +180,8 @@ void DeviceFlow::setGrantType(const QString &value)
 void DeviceFlow::login() {
     qDebug() << "DeviceFlow::link";
 
+    setPollServer(nullptr);
+    abortReply(tokenReply_);
     updateActivity(Activity::LoggingIn);
     setLinked(false);
     setToken("");
@@ -166,12 +192,20 @@ void DeviceFlow::login() {
     QList<RequestParameter> parameters;
     parameters.append(RequestParameter(OAUTH2_CLIENT_ID, options_.clientIdentifier.toUtf8()));
     parameters.append(RequestParameter(OAUTH2_SCOPE, options_.scope.toUtf8()));
+    for (auto it = extraReqParams_.constBegin(); it != extraReqParams_.constEnd(); ++it) {
+        parameters.append(RequestParameter(it.key().toUtf8(), it.value().toString().toUtf8()));
+    }
     QByteArray payload = createQueryParameters(parameters);
 
     QUrl url(options_.authorizationUrl);
     QNetworkRequest deviceRequest(url);
-    deviceRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    deviceRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
+    if (!options_.userAgent.isEmpty()) {
+        deviceRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
+    }
     QNetworkReply *tokenReply = manager_->post(deviceRequest, payload);
+    tokenReply_ = tokenReply;
+    timedReplies_.add(tokenReply);
 
     connect(tokenReply, &QNetworkReply::finished, this, &DeviceFlow::onDeviceAuthReplyFinished, Qt::QueuedConnection);
 }
@@ -186,6 +220,11 @@ void DeviceFlow::onDeviceAuthReplyFinished()
       qDebug() << "DeviceFlow::onDeviceAuthReplyFinished: reply is null";
       return;
     }
+    QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> replyGuard(tokenReply);
+    timedReplies_.remove(tokenReply);
+    if (tokenReply == tokenReply_) {
+        tokenReply_.clear();
+    }
     if (tokenReply->error() == QNetworkReply::NoError) {
         QByteArray replyData = tokenReply->readAll();
 
@@ -196,12 +235,18 @@ void DeviceFlow::onDeviceAuthReplyFinished()
 
         QVariantMap params = parseJsonResponse(replyData);
 
+#ifndef NDEBUG
         // Dump tokens
-        qDebug() << "DeviceFlow::onDeviceAuthReplyFinished: Tokens returned:\n";
-        foreach (QString key, params.keys()) {
+        qDebug() << "DeviceFlow::onDeviceAuthReplyFinished: Tokens returned:";
+        for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
             // SENSITIVE DATA in RelWithDebInfo or Debug builds, so it is truncated first
-            qDebug() << key << ": "<< params.value( key ).toString();
+            QString val = it.value().toString();
+            if (it.key() == OAUTH2_DEVICE_CODE) {
+                val = val.left(4) + QStringLiteral("...");
+            }
+            qDebug() << it.key() << ": " << val;
         }
+#endif
 
         // Check for mandatory parameters
         if (hasMandatoryDeviceAuthParams(params)) {
@@ -234,13 +279,12 @@ void DeviceFlow::onDeviceAuthReplyFinished()
         qWarning() << "DeviceFlow::onDeviceAuthReplyFinished: Token reply error:" << tokenReply->errorString();
 
         QVariantMap params = parseJsonResponse(tokenReply->readAll());
-        foreach (QString key, params.keys()) {
-            qDebug() << "\t" << key << ": " << params.value(key).toString();
+        for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
+            qDebug() << "\t" << it.key() << ": " << it.value().toString();
         }
 
         updateActivity(Activity::FailedHard);
     }
-    tokenReply->deleteLater();
 }
 
 // Spin up polling for the user completing the login flow out of band
@@ -250,7 +294,10 @@ void DeviceFlow::startPollServer(const QVariantMap &params, int expiresIn)
 
     QUrl url(options_.accessTokenUrl);
     QNetworkRequest authRequest(url);
-    authRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    authRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
+    if (!options_.userAgent.isEmpty()) {
+        authRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
+    }
 
     const QString deviceCode = params[OAUTH2_DEVICE_CODE].toString();
     const QString grantType = grantType_.isEmpty() ? OAUTH2_GRANT_TYPE_DEVICE : grantType_;
@@ -324,6 +371,9 @@ void DeviceFlow::serverHasClosed(bool paramsfound)
 
 void DeviceFlow::logout() {
     qDebug() << "DeviceFlow::unlink";
+    setPollServer(nullptr);
+    abortReply(tokenReply_);
+    abortReply(refreshReply_);
     updateActivity(Activity::LoggingOut);
     // FIXME: implement logout flows... if they exist
     token_ = Token();
@@ -348,23 +398,6 @@ void DeviceFlow::setRefreshToken(const QString &v) {
     token_.refresh_token = v;
 }
 
-namespace {
-QByteArray buildRequestBody(const QMap<QString, QString> &parameters) {
-    QByteArray body;
-    bool first = true;
-    foreach (QString key, parameters.keys()) {
-        if (first) {
-            first = false;
-        } else {
-            body.append("&");
-        }
-        QString value = parameters.value(key);
-        body.append(QUrl::toPercentEncoding(key) + QString("=").toUtf8() + QUrl::toPercentEncoding(value));
-    }
-    return body;
-}
-}
-
 bool DeviceFlow::refresh() {
     qDebug() << "DeviceFlow::refresh: Token: ..." << refreshToken().right(7);
 
@@ -383,16 +416,21 @@ bool DeviceFlow::refresh() {
 
     QNetworkRequest refreshRequest(options_.accessTokenUrl);
     refreshRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
-    QMap<QString, QString> parameters;
-    parameters.insert(OAUTH2_CLIENT_ID, options_.clientIdentifier);
-    if ( !options_.clientSecret.isEmpty() ) {
-        parameters.insert(OAUTH2_CLIENT_SECRET, options_.clientSecret);
+    if (!options_.userAgent.isEmpty()) {
+        refreshRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
     }
-    parameters.insert(OAUTH2_REFRESH_TOKEN, refreshToken());
-    parameters.insert(OAUTH2_GRANT_TYPE, OAUTH2_REFRESH_TOKEN);
+    QList<RequestParameter> parameters;
+    parameters.append(RequestParameter(OAUTH2_CLIENT_ID, options_.clientIdentifier.toUtf8()));
+    if (!options_.clientSecret.isEmpty()) {
+        parameters.append(RequestParameter(OAUTH2_CLIENT_SECRET, options_.clientSecret.toUtf8()));
+    }
+    parameters.append(RequestParameter(OAUTH2_REFRESH_TOKEN, refreshToken().toUtf8()));
+    parameters.append(RequestParameter(OAUTH2_GRANT_TYPE, OAUTH2_REFRESH_TOKEN));
 
-    QByteArray data = buildRequestBody(parameters);
+    abortReply(refreshReply_);
+    QByteArray data = createQueryParameters(parameters);
     QNetworkReply *refreshReply = manager_->post(refreshRequest, data);
+    refreshReply_ = refreshReply;
     timedReplies_.add(refreshReply);
     connect(refreshReply, &QNetworkReply::finished, this, &DeviceFlow::onRefreshFinished, Qt::QueuedConnection);
     return true;
@@ -400,6 +438,13 @@ bool DeviceFlow::refresh() {
 
 void DeviceFlow::onRefreshFinished() {
     QNetworkReply *refreshReply = qobject_cast<QNetworkReply *>(sender());
+    if (!refreshReply) {
+        qDebug() << "DeviceFlow::onRefreshFinished: reply is null";
+        return;
+    }
+    if (refreshReply == refreshReply_) {
+        refreshReply_.clear();
+    }
 
     auto networkError = refreshReply->error();
     if (networkError == QNetworkReply::NoError) {

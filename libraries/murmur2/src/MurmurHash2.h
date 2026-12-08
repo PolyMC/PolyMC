@@ -8,13 +8,14 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 
 //-----------------------------------------------------------------------------
 
-#define KiB 1024
-#define MiB 1024*KiB
+inline constexpr std::size_t KiB = 1024;
+inline constexpr std::size_t MiB = 1024 * KiB;
 
 uint32_t MurmurHash2(
     std::ifstream&& file_stream,

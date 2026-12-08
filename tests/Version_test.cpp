@@ -17,7 +17,7 @@
 
 #include <Version.h>
 
-class ModUtilsTest : public QObject
+class VersionTest : public QObject
 {
     Q_OBJECT
     void setupVersions()
@@ -91,6 +91,6 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(ModUtilsTest)
+QTEST_GUILESS_MAIN(VersionTest)
 
 #include "Version_test.moc"

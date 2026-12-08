@@ -7,13 +7,15 @@ namespace Katabasis {
 
 Reply::Reply(QNetworkReply *r, int timeOut, QObject *parent): QTimer(parent), reply(r) {
     setSingleShot(true);
-    connect(this, &Reply::timeout, this, &Reply::onTimeOut, Qt::QueuedConnection);
+    connect(this, &Reply::timeout, this, &Reply::onTimeOut, Qt::DirectConnection);
     start(timeOut);
 }
 
 void Reply::onTimeOut() {
     timedOut = true;
-    reply->abort();
+    if (reply && reply->isRunning()) {
+        reply->abort();
+    }
 }
 
 // ----------------------------
@@ -25,13 +27,19 @@ ReplyList::~ReplyList() {
 }
 
 void ReplyList::add(QNetworkReply *reply, int timeOut) {
-    if (reply && ignoreSslErrors()) {
+    if (!reply) {
+        return;
+    }
+    if (ignoreSslErrors()) {
         reply->ignoreSslErrors();
     }
     add(new Reply(reply, timeOut));
 }
 
 void ReplyList::add(Reply *reply) {
+    if (!reply) {
+        return;
+    }
     replies_.append(reply);
 }
 
@@ -39,6 +47,8 @@ void ReplyList::remove(QNetworkReply *reply) {
     Reply *o2Reply = find(reply);
     if (o2Reply) {
         o2Reply->stop();
+        o2Reply->disconnect(o2Reply);
+        o2Reply->reply.clear();
         (void)replies_.removeOne(o2Reply);
         // We own it (add() allocated it), and this can run from inside its own timeout, so delete it later
         o2Reply->deleteLater();
