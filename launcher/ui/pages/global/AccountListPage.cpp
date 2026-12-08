@@ -41,8 +41,7 @@
 #include <QMenu>
 #include <QHeaderView>
 #include <QMessageBox>
-
-#include <memory>
+#include <QPointer>
 
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/OfflineLoginDialog.h"
@@ -344,11 +343,16 @@ void AccountListPage::on_actionDeleteSkin_triggered()
     QModelIndex selected = selection.first();
     MinecraftAccountPtr account =
         selected.data(AccountList::PointerRole).value<MinecraftAccountPtr>();
+    QPointer<AccountListPage> self(this);
     ProgressDialog prog(this);
     auto deleteSkinTask =
-        std::make_shared<SkinDelete>(this, account->accessToken());
-    if (prog.execWithTask((Task*)deleteSkinTask.get()) != QDialog::Accepted)
+        SkinDeletePtr(new SkinDelete(nullptr, account->accessToken()));
+    if (prog.execWithTask(deleteSkinTask.get()) != QDialog::Accepted)
     {
+        if (!self)
+        {
+            return;
+        }
         CustomMessageBox::selectable(this, tr("Skin Delete"),
                                      tr("Failed to delete current skin!"),
                                      QMessageBox::Warning)
