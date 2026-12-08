@@ -34,11 +34,10 @@
  */
 
 #include <QTest>
+#include <QSignalSpy>
 #include <QTemporaryDir>
-#include <QTimer>
 #include <QDebug>
 #include <QDir>
-#include <QEventLoop>
 
 #include <FileSystem.h>
 
@@ -46,28 +45,13 @@
 #include <minecraft/mod/Resource.h>
 #include <minecraft/mod/ResourceFolderModel.h>
 
-#define EXEC_UPDATE_TASK(EXEC, VERIFY)                           \
-    QEventLoop loop;                                             \
-                                                                 \
-    connect(&model, &ResourceFolderModel::updateFinished, &loop, \
-            &QEventLoop::quit);                                  \
-                                                                 \
-    QTimer expire_timer;                                         \
-    expire_timer.callOnTimeout(&loop, &QEventLoop::quit);        \
-    expire_timer.setSingleShot(true);                            \
-    expire_timer.start(4000);                                    \
-                                                                 \
-    VERIFY(EXEC);                                                \
-    loop.exec();                                                 \
-                                                                 \
-    QVERIFY2(expire_timer.isActive(),                            \
-             "Timer has expired. The update never finished.");   \
-    expire_timer.stop();                                         \
-                                                                 \
-    disconnect(&model, nullptr, &loop, nullptr);
-
 namespace
 {
+bool waitForUpdate(QSignalSpy& spy)
+{
+    return !spy.isEmpty() || spy.wait(4000);
+}
+
 void verifyTestFolder(QString path)
 {
     QDir target_dir(FS::PathCombine(path, "test_folder"));
@@ -89,32 +73,21 @@ private slots:
             QFINDTESTDATA("testdata/ResourcePackParse/test_folder");
 
         // sanity check
+        QVERIFY(!source.isEmpty());
         QVERIFY(!source.endsWith('/'));
 
         // 1. test with no trailing /
         {
             QString folder = source;
             QTemporaryDir tempDir;
-
-            QEventLoop loop;
+            QVERIFY(tempDir.isValid());
 
             ModFolderModel m(tempDir.path(), true);
+            QSignalSpy spy(&m, &ModFolderModel::updateFinished);
 
-            connect(&m, &ModFolderModel::updateFinished, &loop,
-                    &QEventLoop::quit);
-
-            QTimer expire_timer;
-            expire_timer.callOnTimeout(&loop, &QEventLoop::quit);
-            expire_timer.setSingleShot(true);
-            expire_timer.start(4000);
-
-            m.installMod(folder);
-
-            loop.exec();
-
-            QVERIFY2(expire_timer.isActive(),
+            QVERIFY(m.installMod(folder));
+            QVERIFY2(waitForUpdate(spy),
                      "Timer has expired. The update never finished.");
-            expire_timer.stop();
 
             verifyTestFolder(tempDir.path());
         }
@@ -123,24 +96,14 @@ private slots:
         {
             QString folder = source + '/';
             QTemporaryDir tempDir;
-            QEventLoop loop;
+            QVERIFY(tempDir.isValid());
+
             ModFolderModel m(tempDir.path(), true);
+            QSignalSpy spy(&m, &ModFolderModel::updateFinished);
 
-            connect(&m, &ModFolderModel::updateFinished, &loop,
-                    &QEventLoop::quit);
-
-            QTimer expire_timer;
-            expire_timer.callOnTimeout(&loop, &QEventLoop::quit);
-            expire_timer.setSingleShot(true);
-            expire_timer.start(4000);
-
-            m.installMod(folder);
-
-            loop.exec();
-
-            QVERIFY2(expire_timer.isActive(),
+            QVERIFY(m.installMod(folder));
+            QVERIFY2(waitForUpdate(spy),
                      "Timer has expired. The update never finished.");
-            expire_timer.stop();
 
             verifyTestFolder(tempDir.path());
         }
@@ -149,12 +112,16 @@ private slots:
     void test_addFromWatch()
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
+        QVERIFY(!source.isEmpty());
 
         ModFolderModel model(source);
 
         QCOMPARE(model.size(), 0);
 
-        EXEC_UPDATE_TASK(model.startWatching(), )
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.startWatching());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         for (auto mod : model.allMods())
         {
@@ -172,32 +139,45 @@ private slots:
             QFINDTESTDATA("testdata/ResourcePackParse/test_folder");
         QString file_mod =
             QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!folder_resource.isEmpty());
+        QVERIFY(!file_mod.isEmpty());
 
         QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
 
         ResourceFolderModel model(QDir(tmp.path()));
 
         QCOMPARE(model.size(), 0);
 
-        {EXEC_UPDATE_TASK(model.installResource(file_mod), QVERIFY)}
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+
+        QVERIFY(model.installResource(file_mod));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         QCOMPARE(model.size(), 1);
         qDebug() << "Added first mod.";
 
-        {EXEC_UPDATE_TASK(model.startWatching(), )}
+        spy.clear();
+        QVERIFY(model.startWatching());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         QCOMPARE(model.size(), 1);
         qDebug() << "Started watching the temp folder.";
 
-        {EXEC_UPDATE_TASK(model.installResource(folder_resource), QVERIFY)}
+        spy.clear();
+        QVERIFY(model.installResource(folder_resource));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         QCOMPARE(model.size(), 2);
         qDebug() << "Added second mod.";
 
-        {
-            EXEC_UPDATE_TASK(model.uninstallResource("supercoolmod.jar"),
-                             QVERIFY);
-        }
+        spy.clear();
+        QVERIFY(model.uninstallResource("supercoolmod.jar"));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         QCOMPARE(model.size(), 1);
         qDebug() << "Removed first mod.";
@@ -205,9 +185,10 @@ private slots:
         QString mod_file_name{model.at(0).fileinfo().fileName()};
         QVERIFY(!mod_file_name.isEmpty());
 
-        {
-            EXEC_UPDATE_TASK(model.uninstallResource(mod_file_name), QVERIFY);
-        }
+        spy.clear();
+        QVERIFY(model.uninstallResource(mod_file_name));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         QCOMPARE(model.size(), 0);
         qDebug() << "Removed second mod.";
@@ -221,18 +202,25 @@ private slots:
             QFINDTESTDATA("testdata/ResourcePackParse/test_folder");
         QString file_mod =
             QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!folder_resource.isEmpty());
+        QVERIFY(!file_mod.isEmpty());
 
         QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
         ResourceFolderModel model(tmp.path());
 
         QCOMPARE(model.size(), 0);
 
-        {
-            EXEC_UPDATE_TASK(model.installResource(folder_resource), QVERIFY)
-        }
-        {
-            EXEC_UPDATE_TASK(model.installResource(file_mod), QVERIFY)
-        }
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+
+        QVERIFY(model.installResource(folder_resource));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+
+        spy.clear();
+        QVERIFY(model.installResource(file_mod));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
 
         for (auto res : model.all())
         {
