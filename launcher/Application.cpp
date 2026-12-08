@@ -212,6 +212,7 @@ void moveLogFile(const QString& from, const QString& to)
 
 Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 {
+    startTime.start();
     // HACK: QuaZip ctor calls codecForLocale() which ultimately does writes
     // to an unguarded static. QuaZip can be called on multiple workers
     MMCZip::initTextCodecs();
@@ -250,7 +251,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                              BuildConfig.printableVersionString()));
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
-    startTime = QDateTime::currentDateTime();
 
     // Don't quit on hiding the last window
     this->setQuitOnLastWindowClosed(false);
@@ -1177,6 +1177,9 @@ void Application::showFatalErrorMessage(const QString& title,
 
 Application::~Application()
 {
+    delete m_mainWindow;
+    m_mainWindow = nullptr;
+
     // Shut down logger by setting the logger function to nothing
     qInstallMessageHandler(nullptr);
     {
