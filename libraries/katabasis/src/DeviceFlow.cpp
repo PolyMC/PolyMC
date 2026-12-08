@@ -12,7 +12,7 @@
 #include <QVariantMap>
 #include <QUuid>
 #include <QDataStream>
-
+#include <QScopedPointer>
 #include <QUrlQuery>
 
 #include "katabasis/DeviceFlow.h"
@@ -186,6 +186,7 @@ void DeviceFlow::onDeviceAuthReplyFinished()
       qDebug() << "DeviceFlow::onDeviceAuthReplyFinished: reply is null";
       return;
     }
+    QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> replyGuard(tokenReply);
     if (tokenReply->error() == QNetworkReply::NoError) {
         QByteArray replyData = tokenReply->readAll();
 
@@ -240,7 +241,6 @@ void DeviceFlow::onDeviceAuthReplyFinished()
 
         updateActivity(Activity::FailedHard);
     }
-    tokenReply->deleteLater();
 }
 
 // Spin up polling for the user completing the login flow out of band
@@ -400,6 +400,10 @@ bool DeviceFlow::refresh() {
 
 void DeviceFlow::onRefreshFinished() {
     QNetworkReply *refreshReply = qobject_cast<QNetworkReply *>(sender());
+    if (!refreshReply) {
+        qDebug() << "DeviceFlow::onRefreshFinished: reply is null";
+        return;
+    }
 
     auto networkError = refreshReply->error();
     if (networkError == QNetworkReply::NoError) {
