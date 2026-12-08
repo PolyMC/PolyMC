@@ -69,6 +69,10 @@ void ListModel::fetchMore(const QModelIndex& parent)
         qWarning() << "fetchMore with 0 offset is wrong...";
         return;
     }
+    if (jobPtr && jobPtr->isRunning())
+    {
+        return;
+    }
     performPaginatedSearch();
 }
 
@@ -164,6 +168,7 @@ void ListModel::performPaginatedSearch()
                        ->getPackProfile();
 
     stopJob(jobPtr.get(), this);
+    searchState = None;
 
     jobPtr = m_parent->apiProvider()->searchMods(
         {nextSearchOffset, currentSearchTerm, getSorts()[currentSort],

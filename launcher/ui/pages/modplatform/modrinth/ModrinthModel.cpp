@@ -100,6 +100,10 @@ void ModpackListModel::fetchMore(const QModelIndex& parent)
         qWarning() << "fetchMore with 0 offset is wrong...";
         return;
     }
+    if (jobPtr && jobPtr->isRunning())
+    {
+        return;
+    }
     performPaginatedSearch();
 }
 
@@ -170,6 +174,13 @@ bool ModpackListModel::setData(const QModelIndex& index, const QVariant& value,
 
 void ModpackListModel::performPaginatedSearch()
 {
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
+    searchState = None;
+
     // TODO: Move to standalone API
     NetJob* netJob =
         new NetJob("Modrinth::SearchModpack", APPLICATION->network());
