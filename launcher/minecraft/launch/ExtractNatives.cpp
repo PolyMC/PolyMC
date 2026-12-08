@@ -63,11 +63,11 @@ static bool unzipNatives(QString source, QString targetFolder,
     {
         QString name = zip.getCurrentFileName();
         auto lowercase = name.toLower();
-        if (nativeGLFW && name.contains("glfw"))
+        if (nativeGLFW && lowercase.contains("glfw"))
         {
             continue;
         }
-        if (nativeOpenAL && name.contains("openal"))
+        if (nativeOpenAL && lowercase.contains("openal"))
         {
             continue;
         }
