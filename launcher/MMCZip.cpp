@@ -56,7 +56,11 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
                            QSet<QString>& contained, FilterFunction filter)
 {
     QuaZip modZip(from.filePath());
-    modZip.open(QuaZip::mdUnzip);
+    if (!modZip.open(QuaZip::mdUnzip))
+    {
+        qCritical() << "Failed to open" << from.filePath();
+        return false;
+    }
 
     QuaZipFile fileInsideMod(&modZip);
     QuaZipFile zipOutFile(into);
