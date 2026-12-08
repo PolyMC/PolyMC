@@ -183,7 +183,8 @@ void InstanceView::updateScrollbar()
         {
             category->m_verticalPosition = totalHeight;
             totalHeight += category->totalHeight() + m_categoryMargin;
-            if (!itemScroll && category->totalHeight() != 0)
+            if (!itemScroll && category->totalHeight() != 0 &&
+                category->numRows() > 0)
             {
                 itemScroll = category->contentHeight() / category->numRows();
             }
@@ -208,6 +209,10 @@ void InstanceView::updateScrollbar()
 
 void InstanceView::updateGeometries()
 {
+    if (m_currentItemsPerRow < 1)
+    {
+        m_currentItemsPerRow = calculateItemsPerRow();
+    }
     geometryCache.clear();
 
     QMap<LocaleString, VisualGroup*> cats;
@@ -953,6 +958,8 @@ QModelIndex InstanceView::moveCursor(
     QAbstractItemView::CursorAction cursorAction,
     Qt::KeyboardModifiers /*modifiers*/)
 {
+    executeDelayedItemsLayout();
+
     auto current = currentIndex();
     if (!current.isValid())
     {
@@ -960,7 +967,7 @@ QModelIndex InstanceView::moveCursor(
     }
     auto cat = category(current);
     int group_index = m_groups.indexOf(cat);
-    if (group_index < 0)
+    if (!cat || group_index < 0 || cat->rows.isEmpty())
     {
         return current;
     }
@@ -968,6 +975,10 @@ QModelIndex InstanceView::moveCursor(
     QPair<int, int> pos = cat->positionOf(current);
     int column = pos.first;
     int row = pos.second;
+    if (row < 0 || row >= cat->rows.size() || cat->rows[row].size() == 0)
+    {
+        return current;
+    }
     if (m_currentCursorColumn < 0)
     {
         m_currentCursorColumn = column;
@@ -982,13 +993,18 @@ QModelIndex InstanceView::moveCursor(
                 while (prevgroupindex >= 0)
                 {
                     auto prevgroup = m_groups[prevgroupindex];
-                    if (prevgroup->collapsed)
+                    if (prevgroup->collapsed || prevgroup->rows.isEmpty())
                     {
                         prevgroupindex--;
                         continue;
                     }
                     int newRow = prevgroup->numRows() - 1;
                     int newRowSize = prevgroup->rows[newRow].size();
+                    if (newRowSize <= 0)
+                    {
+                        prevgroupindex--;
+                        continue;
+                    }
                     int newColumn = m_currentCursorColumn;
                     if (m_currentCursorColumn >= newRowSize)
                     {
@@ -1001,6 +1017,10 @@ QModelIndex InstanceView::moveCursor(
             {
                 int newRow = row - 1;
                 int newRowSize = cat->rows[newRow].size();
+                if (newRowSize <= 0)
+                {
+                    return current;
+                }
                 int newColumn = m_currentCursorColumn;
                 if (m_currentCursorColumn >= newRowSize)
                 {
@@ -1018,12 +1038,17 @@ QModelIndex InstanceView::moveCursor(
                 while (nextgroupindex < m_groups.size())
                 {
                     auto nextgroup = m_groups[nextgroupindex];
-                    if (nextgroup->collapsed)
+                    if (nextgroup->collapsed || nextgroup->rows.isEmpty())
                     {
                         nextgroupindex++;
                         continue;
                     }
                     int newRowSize = nextgroup->rows[0].size();
+                    if (newRowSize <= 0)
+                    {
+                        nextgroupindex++;
+                        continue;
+                    }
                     int newColumn = m_currentCursorColumn;
                     if (m_currentCursorColumn >= newRowSize)
                     {
@@ -1036,6 +1061,10 @@ QModelIndex InstanceView::moveCursor(
             {
                 int newRow = row + 1;
                 int newRowSize = cat->rows[newRow].size();
+                if (newRowSize <= 0)
+                {
+                    return current;
+                }
                 int newColumn = m_currentCursorColumn;
                 if (m_currentCursorColumn >= newRowSize)
                 {
