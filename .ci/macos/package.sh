@@ -1,4 +1,4 @@
-#!/bin/sh -ex
+#!/bin/sh -e
 
 ROOTDIR="$PWD"
 INSTALL="$PWD/install"
@@ -24,14 +24,22 @@ cd "$ROOTDIR"
 # Make sparkle sig
 if [ -n "$SPARKLE_KEY" ]; then
 	brew install openssl@3
-	echo "$SPARKLE_KEY" > ed25519-priv.pem
+
+	_keyfile=""
+	trap '[ -n "$_keyfile" ] && rm -f "$_keyfile"' EXIT HUP INT TERM
+	_old_umask="$(umask)"
+	umask 077
+	_keyfile="$(mktemp "${TMPDIR:-/tmp}/ed25519-priv.XXXXXX")"
+	printf '%s\n' "$SPARKLE_KEY" > "$_keyfile"
+	umask "$_old_umask"
 
 	_openssl="$(brew --prefix openssl@3)"/bin/openssl
 	signature=$("$_openssl" pkeyutl -sign -rawin \
-		-in "$_artifact" -inkey ed25519-priv.pem \
+		-in "$_artifact" -inkey "$_keyfile" \
 		| openssl base64 | tr -d \\n)
 
-	rm ed25519-priv.pem
+	rm -f "$_keyfile"
+	trap - EXIT HUP INT TERM
 	cat >> "$GITHUB_STEP_SUMMARY" <<-EOF
 	### Artifact Information :information_source:
 	- :memo: Sparkle Signature (ed25519): \`$signature\`
