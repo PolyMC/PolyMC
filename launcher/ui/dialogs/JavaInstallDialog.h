@@ -37,6 +37,7 @@ class JavaInstallDialog : public QDialog
     Q_OBJECT
 public:
     explicit JavaInstallDialog(QWidget* parent = nullptr);
+    ~JavaInstallDialog() override;
 
     std::optional<JavaRuntime::Release> selectedRelease() const;
 

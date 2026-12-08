@@ -36,6 +36,7 @@
 #include "VanillaPage.h"
 #include "ui_VanillaPage.h"
 
+#include <QButtonGroup>
 #include <QTabBar>
 #include <QCheckBox>
 #include <QLineEdit>
@@ -78,18 +79,8 @@ VanillaPage::VanillaPage(NewInstanceDialog* dialog, QWidget* parent)
 
     connect(ui->loaderVersionList, &VersionSelectWidget::selectedVersionChanged,
             this, &VanillaPage::setSelectedLoaderVersion);
-    connect(ui->noneFilter, &QRadioButton::toggled, this,
-            &VanillaPage::loaderFilterChanged);
-    connect(ui->forgeFilter, &QRadioButton::toggled, this,
-            &VanillaPage::loaderFilterChanged);
-    connect(ui->neoForgeFilter, &QRadioButton::toggled, this,
-            &VanillaPage::loaderFilterChanged);
-    connect(ui->fabricFilter, &QRadioButton::toggled, this,
-            &VanillaPage::loaderFilterChanged);
-    connect(ui->quiltFilter, &QRadioButton::toggled, this,
-            &VanillaPage::loaderFilterChanged);
-    connect(ui->liteLoaderFilter, &QRadioButton::toggled, this,
-            &VanillaPage::loaderFilterChanged);
+    connect(ui->loaderBtnGroup, &QButtonGroup::buttonToggled, this,
+            &VanillaPage::onLoaderFilterToggled);
     connect(ui->loaderRefreshBtn, &QPushButton::clicked, this,
             &VanillaPage::loaderRefresh);
     connect(ui->searchEdit, &QLineEdit::textChanged, this,
@@ -98,15 +89,12 @@ VanillaPage::VanillaPage(NewInstanceDialog* dialog, QWidget* parent)
 
 void VanillaPage::openedImpl()
 {
+    suggestCurrent();
     if (!initialized)
     {
         auto vlist = APPLICATION->metadataIndex()->get("net.minecraft");
         ui->versionList->initialize(vlist.get());
         initialized = true;
-    }
-    else
-    {
-        suggestCurrent();
     }
 }
 
@@ -154,6 +142,16 @@ void VanillaPage::filterChanged()
     auto regexp = out.join('|');
     ui->versionList->setFilter(BaseVersionList::TypeRole,
                                new RegexpFilter(regexp, false));
+}
+
+void VanillaPage::onLoaderFilterToggled(QAbstractButton* /*button*/,
+                                        bool checked)
+{
+    if (!checked)
+    {
+        return;
+    }
+    loaderFilterChanged();
 }
 
 void VanillaPage::loaderFilterChanged()
@@ -301,8 +299,8 @@ void VanillaPage::suggestCurrent()
 void VanillaPage::setSelectedVersion(BaseVersionPtr version)
 {
     m_selectedVersion = version;
-    suggestCurrent();
     loaderFilterChanged();
+    suggestCurrent();
 }
 
 void VanillaPage::setSelectedLoaderVersion(BaseVersionPtr version)

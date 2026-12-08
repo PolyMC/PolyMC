@@ -45,6 +45,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QString>
 #include <QStringList>
@@ -195,11 +196,13 @@ void OtherLogsPage::on_btnReload_clicked()
     }
     else
     {
+        constexpr qint64 maxFileSize = 1024ll * 1024ll * 12ll;
+        constexpr qsizetype maxContentSize = 50000000;
         QString content;
         bool too_big = false;
         do
         {
-            if (file.size() > (1024ll * 1024ll * 12ll))
+            if (file.size() > maxFileSize)
             {
                 too_big = true;
                 break;
@@ -213,13 +216,18 @@ void OtherLogsPage::on_btnReload_clicked()
                                   .arg(file.fileName());
                     break;
                 }
+                if (temp.size() >= maxContentSize)
+                {
+                    too_big = true;
+                    break;
+                }
                 content = QString::fromUtf8(temp);
             }
             else
             {
                 content = QString::fromUtf8(file.readAll());
             }
-            if (content.size() >= 50000000ll)
+            if (content.size() >= maxContentSize)
             {
                 too_big = true;
             }
@@ -299,7 +307,8 @@ void OtherLogsPage::on_btnClean_clicked()
     {
         return;
     }
-    QMessageBox* messageBox = new QMessageBox(this);
+    QPointer<OtherLogsPage> self(this);
+    QPointer<QMessageBox> messageBox = new QMessageBox(this);
     messageBox->setWindowTitle(tr("Clean up"));
     if (toDelete.size() > 5)
     {
@@ -313,11 +322,12 @@ void OtherLogsPage::on_btnClean_clicked()
     }
     messageBox->setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
     messageBox->setDefaultButton(QMessageBox::Ok);
-    messageBox->setTextInteractionFlags(Qt::TextSelectableByMouse);
     messageBox->setIcon(QMessageBox::Question);
     messageBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
 
-    if (messageBox->exec() != QMessageBox::Ok)
+    const int answer = messageBox->exec();
+    delete messageBox.data();
+    if (!self || answer != QMessageBox::Ok)
     {
         return;
     }
@@ -346,10 +356,10 @@ void OtherLogsPage::on_btnClean_clicked()
         }
         messageBox->setStandardButtons(QMessageBox::Ok);
         messageBox->setDefaultButton(QMessageBox::Ok);
-        messageBox->setTextInteractionFlags(Qt::TextSelectableByMouse);
         messageBox->setIcon(QMessageBox::Critical);
         messageBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
         messageBox->exec();
+        delete messageBox.data();
     }
 }
 

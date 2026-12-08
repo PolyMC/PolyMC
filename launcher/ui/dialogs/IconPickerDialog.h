@@ -17,6 +17,7 @@
 #include <QDialog>
 #include <QItemSelection>
 #include <QModelIndex>
+#include <QPersistentModelIndex>
 #include <QString>
 
 namespace Ui
@@ -43,7 +44,7 @@ private:
 private slots:
     void selectionChanged(QItemSelection, QItemSelection);
     void activated(QModelIndex);
-    void delayed_scroll(QModelIndex);
+    void delayed_scroll(QPersistentModelIndex);
     void addNewIcon();
     void removeSelectedIcon();
     void openFolder();

@@ -327,8 +327,9 @@ void LogPage::on_btnPaste_clicked()
             .arg(QDateTime::currentDateTime().toString(Qt::RFC2822Date),
                  BuildConfig.LAUNCHER_NAME));
     QPointer<LogPage> self(this);
-    auto url = GuiUtil::uploadPaste(m_model->toPlainText(), this);
-    if (!self)
+    auto model = m_model;
+    auto url = GuiUtil::uploadPaste(model->toPlainText(), this);
+    if (!self || m_model != model)
     {
         return;
     }

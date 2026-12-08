@@ -5,6 +5,7 @@
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QMessageBox>
+#include <limits>
 
 #include "Application.h"
 #include "Filter.h"
@@ -139,25 +140,37 @@ void VersionSelectWidget::closeEvent(QCloseEvent* event)
 
 void VersionSelectWidget::loadList()
 {
+    if (!m_vlist)
+    {
+        return;
+    }
+
     auto newTask = m_vlist->getLoadTask();
     if (!newTask)
     {
         return;
     }
 
+    if (loadTask && loadTask != newTask.get())
+    {
+        disconnect(loadTask, nullptr, this, nullptr);
+    }
+
     loadTask = newTask.get();
     connect(loadTask, &Task::succeeded, this,
-            &VersionSelectWidget::onTaskSucceeded);
-    connect(loadTask, &Task::failed, this, &VersionSelectWidget::onTaskFailed);
+            &VersionSelectWidget::onTaskSucceeded, Qt::UniqueConnection);
+    connect(loadTask, &Task::failed, this, &VersionSelectWidget::onTaskFailed,
+            Qt::UniqueConnection);
     connect(loadTask, &Task::progress, this,
-            &VersionSelectWidget::changeProgress);
+            &VersionSelectWidget::changeProgress, Qt::UniqueConnection);
+
+    sneakyProgressBar->setHidden(false);
+    ignoreDuplicates->setHidden(true);
+
     if (!loadTask->isRunning())
     {
         loadTask->start();
     }
-
-    sneakyProgressBar->setHidden(false);
-    ignoreDuplicates->setHidden(true);
 }
 
 void VersionSelectWidget::onTaskSucceeded()
@@ -170,7 +183,11 @@ void VersionSelectWidget::onTaskSucceeded()
     sneakyProgressBar->setHidden(true);
     ignoreDuplicates->setHidden(!m_isJava);
     preselect();
-    loadTask = nullptr;
+    if (loadTask)
+    {
+        disconnect(loadTask, nullptr, this, nullptr);
+        loadTask = nullptr;
+    }
 }
 
 void VersionSelectWidget::onTaskFailed(const QString& reason)
@@ -184,8 +201,16 @@ void VersionSelectWidget::onTaskFailed(const QString& reason)
 
 void VersionSelectWidget::changeProgress(qint64 current, qint64 total)
 {
-    sneakyProgressBar->setMaximum(total);
-    sneakyProgressBar->setValue(current);
+    total = qMax<qint64>(0, total);
+    current = qMax<qint64>(0, current);
+    while (total > std::numeric_limits<int>::max() ||
+           current > std::numeric_limits<int>::max())
+    {
+        total >>= 1;
+        current >>= 1;
+    }
+    sneakyProgressBar->setMaximum(static_cast<int>(total));
+    sneakyProgressBar->setValue(static_cast<int>(current));
 }
 
 void VersionSelectWidget::currentRowChanged(const QModelIndex& current,

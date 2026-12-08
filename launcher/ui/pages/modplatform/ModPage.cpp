@@ -246,9 +246,12 @@ void ModPage::setSearchTerm(QString term)
 void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 {
     ui->versionSelectionBox->clear();
+    listModel->cancelCurrentRequests();
 
     if (!curr.isValid())
     {
+        current = {};
+        updateSelectionButton();
         return;
     }
 

@@ -56,6 +56,7 @@
 #include <QItemSelectionModel>
 #include <QLineEdit>
 #include <QPersistentModelIndex>
+#include <QPointer>
 #include <QSize>
 #include <QSortFilterProxyModel>
 #include <QVariant>
@@ -155,9 +156,10 @@ WorldListPage::~WorldListPage()
 
 void WorldListPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
     menu->exec(ui->worldTreeView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 QMenu* WorldListPage::createPopupMenu()
@@ -316,12 +318,16 @@ void WorldListPage::on_actionMCEdit_triggered()
         return;
     }
 
-    if (!worldSafetyNagQuestion(tr("Open World in MCEdit")))
+    QPersistentModelIndex worldIndex(index);
+    QPointer<WorldListPage> self(this);
+    if (!worldSafetyNagQuestion(tr("Open World in MCEdit")) || !self ||
+        !worldIndex.isValid())
     {
         return;
     }
 
-    auto fullPath = m_worlds->data(index, WorldList::FolderRole).toString();
+    auto fullPath =
+        m_worlds->data(worldIndex, WorldList::FolderRole).toString();
 
     auto program = mcedit->getProgramPath();
     if (program.size())
@@ -439,21 +445,29 @@ void WorldListPage::on_actionCopy_triggered()
         return;
     }
 
-    if (!worldSafetyNagQuestion(tr("Copy World")))
+    QPersistentModelIndex worldIndex(index);
+    QPointer<WorldListPage> self(this);
+    if (!worldSafetyNagQuestion(tr("Copy World")) || !self ||
+        !worldIndex.isValid())
     {
         return;
     }
 
     // Take a copy, the world list can be reloaded while the dialog below is
     // shown, which frees the original
-    auto worldVariant = m_worlds->data(index, WorldList::ObjectRole);
-    World world = *(World*)worldVariant.value<void*>();
+    auto worldVariant = m_worlds->data(worldIndex, WorldList::ObjectRole);
+    auto* worldPtr = static_cast<World*>(worldVariant.value<void*>());
+    if (!worldPtr)
+    {
+        return;
+    }
+    World world = *worldPtr;
     bool ok = false;
     QString name = QInputDialog::getText(this, tr("World name"),
                                          tr("Enter a new name for the copy."),
                                          QLineEdit::Normal, world.name(), &ok);
 
-    if (ok && name.length() > 0)
+    if (self && ok && name.length() > 0)
     {
         world.install(m_worlds->dir().absolutePath(), name);
     }
@@ -467,22 +481,30 @@ void WorldListPage::on_actionRename_triggered()
         return;
     }
 
-    if (!worldSafetyNagQuestion(tr("Rename World")))
+    QPersistentModelIndex worldIndex(index);
+    QPointer<WorldListPage> self(this);
+    if (!worldSafetyNagQuestion(tr("Rename World")) || !self ||
+        !worldIndex.isValid())
     {
         return;
     }
 
     // Take a copy, the world list can be reloaded while the dialog below is
     // shown, which frees the original
-    auto worldVariant = m_worlds->data(index, WorldList::ObjectRole);
-    World world = *(World*)worldVariant.value<void*>();
+    auto worldVariant = m_worlds->data(worldIndex, WorldList::ObjectRole);
+    auto* worldPtr = static_cast<World*>(worldVariant.value<void*>());
+    if (!worldPtr)
+    {
+        return;
+    }
+    World world = *worldPtr;
 
     bool ok = false;
     QString name = QInputDialog::getText(this, tr("World name"),
                                          tr("Enter a new world name."),
                                          QLineEdit::Normal, world.name(), &ok);
 
-    if (ok && name.length() > 0)
+    if (self && ok && name.length() > 0)
     {
         world.rename(name);
     }

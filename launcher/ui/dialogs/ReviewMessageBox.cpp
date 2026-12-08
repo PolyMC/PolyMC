@@ -5,11 +5,16 @@
 #include <QDialogButtonBox>
 #include <QTreeWidgetItem>
 
-ReviewMessageBox::ReviewMessageBox(QWidget* parent, QString const& /*title*/,
+ReviewMessageBox::ReviewMessageBox(QWidget* parent, QString const& title,
                                    QString const& /*icon*/)
     : QDialog(parent), ui(new Ui::ReviewMessageBox)
 {
     ui->setupUi(this);
+
+    if (!title.isEmpty())
+    {
+        setWindowTitle(title);
+    }
 
     auto back_button = ui->buttonBox->button(QDialogButtonBox::Cancel);
     back_button->setText(tr("Back"));

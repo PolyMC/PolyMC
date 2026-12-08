@@ -26,6 +26,11 @@ ListModel::ListModel(QObject* parent)
 
 ListModel::~ListModel()
 {
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
 }
 
 int ListModel::rowCount(const QModelIndex& /*parent*/) const
@@ -131,11 +136,22 @@ void ListModel::fetchMore(const QModelIndex& parent)
         qWarning() << "fetchMore with 0 offset is wrong...";
         return;
     }
+    if (jobPtr && jobPtr->isRunning())
+    {
+        return;
+    }
     performPaginatedSearch();
 }
 
 void ListModel::performPaginatedSearch()
 {
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
+    searchState = None;
+
     NetJob* netJob = new NetJob("Flame::Search", APPLICATION->network());
     auto searchUrl =
         QString(

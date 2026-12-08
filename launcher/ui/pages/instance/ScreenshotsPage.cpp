@@ -64,6 +64,7 @@
 #include <QMimeData>
 #include <QObject>
 #include <QPixmap>
+#include <QPointer>
 #include <QRunnable>
 #include <QSize>
 #include <QStyleOptionViewItem>
@@ -392,7 +393,8 @@ ScreenshotsPage::~ScreenshotsPage()
 
 void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
 
     if (ui->listView->selectionModel()->selectedRows().size() > 1)
     {
@@ -400,7 +402,7 @@ void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
     }
 
     menu->exec(ui->listView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 QMenu* ScreenshotsPage::createPopupMenu()
@@ -585,13 +587,13 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
 
 void ScreenshotsPage::on_actionDelete_triggered()
 {
+    QPointer<ScreenshotsPage> self(this);
     auto mbox = CustomMessageBox::selectable(
         this, tr("Are you sure?"),
         tr("This will delete all selected screenshots."), QMessageBox::Warning,
         QMessageBox::Yes | QMessageBox::No);
-    std::unique_ptr<QMessageBox> box(mbox);
 
-    if (box->exec() != QMessageBox::Yes)
+    if (mbox->exec() != QMessageBox::Yes || !self)
     {
         return;
     }
@@ -629,7 +631,8 @@ void ScreenshotsPage::openedImpl()
             ui->listView->setModel(m_filterModel.get());
             connect(ui->listView->selectionModel(),
                     &QItemSelectionModel::selectionChanged, this,
-                    &ScreenshotsPage::onCurrentSelectionChanged);
+                    &ScreenshotsPage::onCurrentSelectionChanged,
+                    Qt::UniqueConnection);
             onCurrentSelectionChanged(
                 ui->listView->selectionModel()
                     ->selection());  // set initial button enable states
