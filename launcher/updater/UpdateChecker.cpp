@@ -41,6 +41,26 @@ UpdateChecker::UpdateChecker(shared_qobject_ptr<QNetworkAccessManager> nam,
 #endif
 }
 
+UpdateChecker::~UpdateChecker()
+{
+    if (indexJob)
+    {
+        indexJob->disconnect(this);
+        if (indexJob->isRunning())
+        {
+            indexJob->abort();
+        }
+    }
+    if (chanListJob)
+    {
+        chanListJob->disconnect(this);
+        if (chanListJob->isRunning())
+        {
+            chanListJob->abort();
+        }
+    }
+}
+
 QList<UpdateChecker::ChannelListEntry> UpdateChecker::getChannelList() const
 {
     return m_channels;
@@ -142,9 +162,10 @@ void UpdateChecker::checkForUpdate(const QString& updateChannel,
 
         QUrl indexUrl = QUrl(m_newRepoUrl).resolved(QUrl("index.json"));
 
+        indexData = std::make_shared<QByteArray>();
         indexJob = new NetJob("GoUpdate Repository Index", m_network);
         indexJob->addNetAction(
-            Net::Download::makeByteArray(indexUrl, &indexData));
+            Net::Download::makeByteArray(indexUrl, indexData));
         connect(indexJob.get(), &NetJob::succeeded, this,
                 &UpdateChecker::updateCheckFinished);
         connect(indexJob.get(), &NetJob::failed, this,
@@ -160,8 +181,8 @@ void UpdateChecker::updateCheckFinished()
     QJsonParseError jsonError;
     indexJob.reset();
 
-    QJsonDocument jsonDoc = QJsonDocument::fromJson(indexData, &jsonError);
-    indexData.clear();
+    QJsonDocument jsonDoc = QJsonDocument::fromJson(*indexData, &jsonError);
+    indexData->clear();
     if (jsonError.error != QJsonParseError::NoError || !jsonDoc.isObject())
     {
         qCritical() << "Failed to parse GoUpdate repository index. JSON error"
@@ -225,7 +246,7 @@ void UpdateChecker::updateCheckFailed()
     // Allow checking again later
     m_updateChecking = false;
     indexJob.reset();
-    indexData.clear();
+    indexData->clear();
 }
 
 void UpdateChecker::updateChanList()
@@ -240,9 +261,10 @@ void UpdateChecker::updateChanList()
     }
 
     m_chanListLoading = true;
+    chanlistData = std::make_shared<QByteArray>();
     chanListJob = new NetJob("Update System Channel List", m_network);
     chanListJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(m_channelUrl), &chanlistData));
+        Net::Download::makeByteArray(QUrl(m_channelUrl), chanlistData));
     connect(chanListJob.get(), &NetJob::succeeded, this,
             &UpdateChecker::chanListDownloadFinished);
     connect(chanListJob.get(), &NetJob::failed, this,
@@ -255,8 +277,8 @@ void UpdateChecker::chanListDownloadFinished()
     chanListJob.reset();
 
     QJsonParseError jsonError;
-    QJsonDocument jsonDoc = QJsonDocument::fromJson(chanlistData, &jsonError);
-    chanlistData.clear();
+    QJsonDocument jsonDoc = QJsonDocument::fromJson(*chanlistData, &jsonError);
+    chanlistData->clear();
     if (jsonError.error != QJsonParseError::NoError)
     {
         // TODO: Report errors to the user.

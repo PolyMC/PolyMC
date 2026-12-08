@@ -78,6 +78,9 @@ public:
                                     Options options = Option::NoOptions);
     static Download::Ptr makeByteArray(QUrl url, QByteArray* output,
                                        Options options = Option::NoOptions);
+    static Download::Ptr makeByteArray(QUrl url,
+                                       std::shared_ptr<QByteArray> output,
+                                       Options options = Option::NoOptions);
     static Download::Ptr makeFile(QUrl url, QString path,
                                   Options options = Option::NoOptions);
 

@@ -79,6 +79,17 @@ Download::Ptr Download::makeByteArray(QUrl url, QByteArray* output,
     return dl;
 }
 
+Download::Ptr Download::makeByteArray(QUrl url,
+                                      std::shared_ptr<QByteArray> output,
+                                      Options options)
+{
+    auto* dl = new Download();
+    dl->m_url = url;
+    dl->m_options = options;
+    dl->m_sink.reset(new ByteArraySink(std::move(output)));
+    return dl;
+}
+
 Download::Ptr Download::makeFile(QUrl url, QString path, Options options)
 {
     auto* dl = new Download();
