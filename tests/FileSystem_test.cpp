@@ -152,7 +152,7 @@ private slots:
         QTest::newRow("win 3")
             << "C:/abc/def/ghi/jkl" << "C:\\abc" << "def\\" << "ghi\\jkl";
         QTest::newRow("win 4")
-            << "C:/abc/def/ghi/jkl" << "C:\\abc\\" << "def" << "ghi\\jkl";
+            << "C:/abc/def/ghi/jkl" << "C:\\abc\\" << "def\\" << "ghi\\jkl";
 #endif
     }
 
