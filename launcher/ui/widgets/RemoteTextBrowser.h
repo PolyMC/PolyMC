@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QImage>
 #include <QList>
 #include <QPointer>
@@ -38,9 +39,22 @@ private:
     void onAnchorClicked(const QUrl& url);
     void applyLoadedImage(QUrl url, const QImage& img);
     void addLoadedImage(QUrl url, QImage img);
-    void onImageDownloaded(QUrl url, MetaEntryPtr entry);
-    void onImageDownloadFailed(QUrl url, MetaEntryPtr entry,
-                               const QString& reason);
+    void flushLoadedImages();
+    void onImageDownloaded();
+    void onImageDownloadFailed(const QString& reason);
+    void onJobDestroyed(QObject* obj);
+
+    struct PendingImage
+    {
+        QUrl url;
+        QImage image;
+    };
+
+    struct PendingJob
+    {
+        QUrl url;
+        MetaEntryPtr entry;
+    };
 
     struct ImageFragment
     {
@@ -55,6 +69,8 @@ private:
 
     QSet<QUrl> m_loading;
     QSet<QUrl> m_failed;
+    QList<PendingImage> m_pendingImages;
+    QHash<QObject*, PendingJob> m_pendingJobs;
 
     QList<QPointer<NetJob>> m_jobs;
 };

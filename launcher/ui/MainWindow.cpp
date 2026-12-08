@@ -117,7 +117,6 @@
 
 #include "MMCTime.h"
 
-#include <functional>
 #include <utility>
 
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
@@ -1518,9 +1517,28 @@ void MainWindow::launchSelectedInstanceDemo()
     APPLICATION->launch(m_selectedInstance, false, true);
 }
 
-void MainWindow::launchSelectedInstanceWithProfiler(
-    std::shared_ptr<BaseProfilerFactory> profiler, bool online)
+void MainWindow::launchSelectedInstanceWithProfiler()
 {
+    launchSelectedInstanceWithProfilerAction(true);
+}
+
+void MainWindow::launchSelectedInstanceWithProfilerOffline()
+{
+    launchSelectedInstanceWithProfilerAction(false);
+}
+
+void MainWindow::launchSelectedInstanceWithProfilerAction(bool online)
+{
+    auto* action = qobject_cast<QAction*>(sender());
+    if (!action)
+    {
+        return;
+    }
+    auto profiler = APPLICATION->profilers().value(action->data().toString());
+    if (!profiler)
+    {
+        return;
+    }
     APPLICATION->launch(m_selectedInstance, online, false, profiler.get());
 }
 
@@ -1585,8 +1603,11 @@ void MainWindow::updateToolsMenu()
 
     QString profilersTitle = tr("Profilers");
     launchMenu->addSeparator()->setText(profilersTitle);
-    for (const auto& profiler : APPLICATION->profilers().values())
+    const auto& profilers = APPLICATION->profilers();
+    for (auto it = profilers.cbegin(); it != profilers.cend(); ++it)
     {
+        const QString& profilerId = it.key();
+        const auto& profiler = it.value();
         QAction* profilerAction = launchMenu->addAction(profiler->name());
         QAction* profilerOfflineAction =
             launchMenu->addAction(tr("%1 Offline").arg(profiler->name()));
@@ -1605,13 +1626,13 @@ void MainWindow::updateToolsMenu()
         {
             profilerAction->setEnabled(m_selectedInstance->canLaunch());
             profilerOfflineAction->setEnabled(m_selectedInstance->canLaunch());
+            profilerAction->setData(profilerId);
+            profilerOfflineAction->setData(profilerId);
 
-            connect(profilerAction, &QAction::triggered,
-                    std::bind(&MainWindow::launchSelectedInstanceWithProfiler,
-                              this, profiler, true));
-            connect(profilerOfflineAction, &QAction::triggered,
-                    std::bind(&MainWindow::launchSelectedInstanceWithProfiler,
-                              this, profiler, false));
+            connect(profilerAction, &QAction::triggered, this,
+                    &MainWindow::launchSelectedInstanceWithProfiler);
+            connect(profilerOfflineAction, &QAction::triggered, this,
+                    &MainWindow::launchSelectedInstanceWithProfilerOffline);
         }
         else
         {

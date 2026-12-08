@@ -41,7 +41,7 @@
 #include "BuildConfig.h"
 #include "net/Download.h"
 
-#include <functional>
+#include <utility>
 
 namespace LegacyFTB
 {
@@ -82,47 +82,53 @@ void PackFetchTask::fetchPrivate(const QStringList& toFetch)
     QString privatePackBaseUrl =
         BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/%1.xml";
 
-    for (auto& packCode : toFetch)
+    for (const auto& packCode : toFetch)
     {
         QByteArray* data = new QByteArray();
         NetJob* job = new NetJob("Fetching private pack", m_network);
         job->addNetAction(Net::Download::makeByteArray(
             privatePackBaseUrl.arg(packCode), data));
 
+        m_private_jobs.insert(job, {job, data, packCode});
         QObject::connect(job, &NetJob::finished, this,
-                         std::bind(&PackFetchTask::onPrivatePackFinished, this,
-                                   job, data, packCode));
+                         &PackFetchTask::onPrivatePackFinished);
 
         job->start();
     }
 }
 
-void PackFetchTask::onPrivatePackFinished(NetJob* job, QByteArray* data,
-                                          const QString& code)
+void PackFetchTask::onPrivatePackFinished()
 {
-    if (job->wasSuccessful())
+    auto it = m_private_jobs.find(sender());
+    if (it == m_private_jobs.end())
+    {
+        return;
+    }
+    auto entry = std::move(it.value());
+    m_private_jobs.erase(it);
+
+    if (entry.job->wasSuccessful())
     {
         ModpackList packs;
-        parseAndAddPacks(*data, PackType::Private, packs);
+        parseAndAddPacks(*entry.data, PackType::Private, packs);
         foreach (Modpack currentPack, packs)
         {
-            currentPack.packCode = code;
+            currentPack.packCode = entry.code;
             emit privateFileDownloadFinished(currentPack);
         }
     }
-    else if (job->getState() == Task::State::Failed)
+    else if (entry.job->getState() == Task::State::Failed)
     {
-        emit privateFileDownloadFailed(job->failReason(), code);
+        emit privateFileDownloadFailed(entry.job->failReason(), entry.code);
     }
-    else if (job->getState() == Task::State::AbortedByUser)
+    else if (entry.job->getState() == Task::State::AbortedByUser)
     {
         emit aborted();
     }
+    entry.job->deleteLater();
 
-    job->deleteLater();
-
-    data->clear();
-    delete data;
+    entry.data->clear();
+    delete entry.data;
 }
 
 void PackFetchTask::fileDownloadFinished()

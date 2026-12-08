@@ -53,8 +53,7 @@
 
 // ours
 bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
-                           QSet<QString>& contained,
-                           const FilterFunction& filter)
+                           QSet<QString>& contained, FilterFunction filter)
 {
     QuaZip modZip(from.filePath());
     modZip.open(QuaZip::mdUnzip);
@@ -161,7 +160,7 @@ bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
 // ours
 namespace
 {
-bool isNotMetaInf(const QString key)
+bool isNotMetaInf(const QString& key)
 {
     return !key.contains("META-INF");
 }

@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QCryptographicHash>
 #include <QDebug>
+#include <algorithm>
 #include <utility>
 
 #ifndef Q_OS_WIN32
@@ -342,47 +343,27 @@ Package Package::fromInspectedFolder(const QString& folderPath)
 
 namespace
 {
-struct shallow_first_sort
+bool shallowFirstLess(const Path& lhs, const Path& rhs)
 {
-    bool operator()(const Path& lhs, const Path& rhs) const
+    auto lhs_depth = lhs.length();
+    auto rhs_depth = rhs.length();
+    if (lhs_depth != rhs_depth)
     {
-        auto lhs_depth = lhs.length();
-        auto rhs_depth = rhs.length();
-        if (lhs_depth < rhs_depth)
-        {
-            return true;
-        }
-        else if (lhs_depth == rhs_depth)
-        {
-            if (lhs < rhs)
-            {
-                return true;
-            }
-        }
-        return false;
+        return lhs_depth < rhs_depth;
     }
-};
+    return lhs < rhs;
+}
 
-struct deep_first_sort
+bool deepFirstLess(const Path& lhs, const Path& rhs)
 {
-    bool operator()(const Path& lhs, const Path& rhs) const
+    auto lhs_depth = lhs.length();
+    auto rhs_depth = rhs.length();
+    if (lhs_depth != rhs_depth)
     {
-        auto lhs_depth = lhs.length();
-        auto rhs_depth = rhs.length();
-        if (lhs_depth > rhs_depth)
-        {
-            return true;
-        }
-        else if (lhs_depth == rhs_depth)
-        {
-            if (lhs < rhs)
-            {
-                return true;
-            }
-        }
-        return false;
+        return lhs_depth > rhs_depth;
     }
-};
+    return lhs < rhs;
+}
 }  // namespace
 
 UpdateOperations UpdateOperations::resolve(const Package& from,
@@ -436,32 +417,22 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
     }
 
     // Folders
-    std::set<Path, deep_first_sort> remove_folders;
-    std::set<Path, shallow_first_sort> make_folders;
     for (const auto& from_path : from.folders)
     {
-        auto iter = to.folders.find(from_path);
-        if (iter == to.folders.end())
+        if (to.folders.find(from_path) == to.folders.end())
         {
-            remove_folders.insert(from_path);
+            out.rmdirs.push_back(from_path);
         }
     }
-    for (auto& rmdir : remove_folders)
-    {
-        out.rmdirs.push_back(rmdir);
-    }
+    std::sort(out.rmdirs.begin(), out.rmdirs.end(), deepFirstLess);
     for (const auto& to_path : to.folders)
     {
-        auto iter = from.folders.find(to_path);
-        if (iter == from.folders.end())
+        if (from.folders.find(to_path) == from.folders.end())
         {
-            make_folders.insert(to_path);
+            out.mkdirs.push_back(to_path);
         }
     }
-    for (auto& mkdir : make_folders)
-    {
-        out.mkdirs.push_back(mkdir);
-    }
+    std::sort(out.mkdirs.begin(), out.mkdirs.end(), shallowFirstLess);
 
     // Symlinks
     for (auto iter = from.symlinks.begin(); iter != from.symlinks.end(); iter++)

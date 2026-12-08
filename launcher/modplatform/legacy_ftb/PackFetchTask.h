@@ -2,6 +2,7 @@
 
 #include "net/NetJob.h"
 #include <QByteArray>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -25,16 +26,23 @@ public:
     void fetchPrivate(const QStringList& toFetch);
 
 private:
+    struct PrivatePackJob
+    {
+        NetJob* job;
+        QByteArray* data;
+        QString code;
+    };
+
     shared_qobject_ptr<QNetworkAccessManager> m_network;
     NetJob::Ptr jobPtr;
+    QHash<QObject*, PrivatePackJob> m_private_jobs;
 
     QByteArray publicModpacksXmlFileData;
     QByteArray thirdPartyModpacksXmlFileData;
 
     bool parseAndAddPacks(QByteArray& data, PackType packType,
                           ModpackList& list);
-    void onPrivatePackFinished(NetJob* job, QByteArray* data,
-                               const QString& code);
+    void onPrivatePackFinished();
     ModpackList publicPacks;
     ModpackList thirdPartyPacks;
 

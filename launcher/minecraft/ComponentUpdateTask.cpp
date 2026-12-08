@@ -1,6 +1,5 @@
 #include "ComponentUpdateTask.h"
 
-#include <functional>
 #include <algorithm>
 #include <set>
 #include <utility>
@@ -66,6 +65,8 @@ void ComponentUpdateTask::executeTask()
     d->resolutionRounds = 0;
     d->indexRefreshed = false;
     d->waitingForIndex = false;
+    d->remoteLoadStatusList.clear();
+    d->remoteLoadTaskIndices.clear();
     loadComponents();
 }
 
@@ -321,13 +322,43 @@ void ComponentUpdateTask::watchRemoteLoad(Task* task,
 {
     size_t index = d->remoteLoadStatusList.size();
     d->remoteLoadStatusList.append(status);
+    d->remoteLoadTaskIndices.insert(task, index);
     connect(task, &Task::succeeded, this,
-            std::bind(&ComponentUpdateTask::remoteLoadSucceeded, this, index));
+            &ComponentUpdateTask::onRemoteLoadSucceeded);
     connect(task, &Task::failed, this,
-            std::bind(&ComponentUpdateTask::remoteLoadFailed, this, index,
-                      std::placeholders::_1, true));
+            &ComponentUpdateTask::onRemoteLoadFailed);
     connect(task, &Task::aborted, this,
-            std::bind(&ComponentUpdateTask::remoteLoadAborted, this, index));
+            &ComponentUpdateTask::onRemoteLoadAborted);
+}
+
+void ComponentUpdateTask::onRemoteLoadSucceeded()
+{
+    const auto it = d->remoteLoadTaskIndices.constFind(sender());
+    if (it == d->remoteLoadTaskIndices.cend())
+    {
+        return;
+    }
+    remoteLoadSucceeded(it.value());
+}
+
+void ComponentUpdateTask::onRemoteLoadFailed(const QString& msg)
+{
+    const auto it = d->remoteLoadTaskIndices.constFind(sender());
+    if (it == d->remoteLoadTaskIndices.cend())
+    {
+        return;
+    }
+    remoteLoadFailed(it.value(), msg, true);
+}
+
+void ComponentUpdateTask::onRemoteLoadAborted()
+{
+    const auto it = d->remoteLoadTaskIndices.constFind(sender());
+    if (it == d->remoteLoadTaskIndices.cend())
+    {
+        return;
+    }
+    remoteLoadAborted(it.value());
 }
 
 namespace
@@ -838,6 +869,7 @@ void ComponentUpdateTask::checkIfAllFinished()
         // nothing bad happened... clear the temp load status and proceed with
         // looking at dependencies
         d->remoteLoadStatusList.clear();
+        d->remoteLoadTaskIndices.clear();
         if (d->waitingForIndex)
         {
             d->waitingForIndex = false;
@@ -862,6 +894,7 @@ void ComponentUpdateTask::checkIfAllFinished()
                       "from remote server:\n%1")
                        .arg(allErrors));
         d->remoteLoadStatusList.clear();
+        d->remoteLoadTaskIndices.clear();
     }
 }
 

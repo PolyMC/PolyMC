@@ -1279,7 +1279,7 @@ bool PackInstallTask::extractMods(const QMap<QString, VersionMod>& toExtract,
         }
 
         FS::copy fileCopyOperation(from, to);
-        if (!fileCopyOperation())
+        if (!fileCopyOperation.run())
         {
             qWarning() << "Failed to copy" << from << "to" << to;
             return false;

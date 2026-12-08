@@ -28,6 +28,11 @@ public:
 protected:
     void executeTask();
 
+private slots:
+    void onRemoteLoadSucceeded();
+    void onRemoteLoadFailed(const QString& msg);
+    void onRemoteLoadAborted();
+
 private:
     void loadComponents();
     void resolveDependencies(bool checkOnly);

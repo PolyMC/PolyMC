@@ -6,8 +6,9 @@
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QMap>
+#include <QObject>
 
-#include <functional>
+#include <utility>
 
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Mod.h"
@@ -19,17 +20,29 @@ namespace ModpackMetadata
 
 namespace
 {
-void disableModpackModUpdates(QDir index_dir, Mod* mod)
+class ModpackUpdateDisabler : public QObject
 {
-    auto metadata = mod->metadata();
-    if (!metadata)
+public:
+    explicit ModpackUpdateDisabler(QDir index_dir, QObject* parent = nullptr)
+        : QObject(parent), m_index_dir(std::move(index_dir))
     {
-        return;
     }
 
-    metadata->do_updates = "false";
-    Metadata::update(index_dir, *metadata);
-}
+    void disableUpdates(Mod* mod)
+    {
+        auto metadata = mod->metadata();
+        if (!metadata)
+        {
+            return;
+        }
+
+        metadata->do_updates = "false";
+        Metadata::update(m_index_dir, *metadata);
+    }
+
+private:
+    QDir m_index_dir;
+};
 }  // namespace
 
 void generate(const QDir& mods, const QList<Entry>& entries)
@@ -62,9 +75,9 @@ void generate(const QDir& mods, const QList<Entry>& entries)
         auto* task = new EnsureMetadataTask(batch_mods, index_dir,
                                             batch.first().provider,
                                             batch.first().source);
-        QObject::connect(task, &EnsureMetadataTask::metadataReady, task,
-                         std::bind(&disableModpackModUpdates, index_dir,
-                                   std::placeholders::_1));
+        ModpackUpdateDisabler disabler(index_dir);
+        QObject::connect(task, &EnsureMetadataTask::metadataReady, &disabler,
+                         &ModpackUpdateDisabler::disableUpdates);
 
         SequentialTask sequence(nullptr, "ModpackMetadata");
         if (task->getHashingTask())

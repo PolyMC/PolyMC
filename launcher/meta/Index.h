@@ -74,11 +74,13 @@ public:  // for usage by parsers only
     void merge(const std::shared_ptr<Index>& other);
     void parse(const QJsonObject& obj) override;
 
+private slots:
+    void versionListNameChanged();
+
 private:
     QVector<VersionListPtr> m_lists;
     QHash<QString, VersionListPtr> m_uids;
 
-    void connectVersionList(const int row, const VersionListPtr& list);
-    void versionListNameChanged(int row);
+    void connectVersionList(const VersionListPtr& list);
 };
 }  // namespace Meta

@@ -8,8 +8,6 @@
 #include <QThreadPool>
 #include <QUrl>
 
-#include <functional>
-
 #include "FileSystem.h"
 #include "MMCZip.h"
 
@@ -200,7 +198,7 @@ bool ResourceFolderModel::installResource(QString original_path)
                 return false;
             }
 
-            if (!FS::copy(original_path, new_path)())
+            if (!FS::copy(original_path, new_path).run())
             {
                 qWarning() << "Copy of folder from" << original_path << "to"
                            << new_path << "has (potentially partially) failed.";
@@ -384,25 +382,44 @@ void ResourceFolderModel::resolveResource(Resource::Ptr res)
     res->setResolving(true, ticket);
     Task::Ptr task_ptr(task);
     m_active_parse_tasks.insert(ticket, task_ptr);
+    m_parse_task_info.insert(task, {ticket, res});
 
-    connect(
-        task, &Task::finished, this,
-        std::bind(&ResourceFolderModel::parseTaskFinished, this, ticket, res),
-        Qt::ConnectionType::QueuedConnection);
+    connect(task, &Task::finished, this,
+            &ResourceFolderModel::parseTaskFinished,
+            Qt::ConnectionType::QueuedConnection);
 
     m_thread_pool.start(new TaskRunner(task_ptr));
 }
 
-void ResourceFolderModel::parseTaskFinished(int ticket, Resource::Ptr resource)
+void ResourceFolderModel::parseTaskFinished()
 {
-    Task::Ptr task = m_active_parse_tasks.value(ticket);
-    if (task->wasSuccessful())
+    auto* task_raw = qobject_cast<Task*>(sender());
+    if (!task_raw)
     {
-        onParseSucceeded(ticket, resource->internal_id());
+        return;
     }
-    else if (task->getState() == Task::State::Failed)
+
+    auto info_it = m_parse_task_info.find(task_raw);
+    if (info_it == m_parse_task_info.end())
     {
-        onParseFailed(ticket, resource->internal_id());
+        return;
+    }
+
+    const int ticket = info_it->ticket;
+    Resource::Ptr resource = info_it->resource;
+    m_parse_task_info.erase(info_it);
+
+    Task::Ptr task = m_active_parse_tasks.value(ticket);
+    if (task)
+    {
+        if (task->wasSuccessful())
+        {
+            onParseSucceeded(ticket, resource->internal_id());
+        }
+        else if (task->getState() == Task::State::Failed)
+        {
+            onParseFailed(ticket, resource->internal_id());
+        }
     }
     m_active_parse_tasks.remove(ticket);
 }

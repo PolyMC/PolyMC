@@ -96,18 +96,22 @@ protected slots:
     {
     }
 
+private slots:
+    void versionRequiresChanged();
+    void versionTimeChanged();
+    void versionTypeChanged();
+
 private:
     QVector<VersionPtr> m_versions;
     QHash<QString, VersionPtr> m_lookup;
+    QHash<const QObject*, int> m_versionRows;
     QString m_uid;
     QString m_name;
 
     VersionPtr m_recommended;
 
     void setupAddedVersion(const int row, const VersionPtr& version);
-    void versionRequiresChanged(int row);
-    void versionTimeChanged(int row);
-    void versionTypeChanged(int row);
+    int rowForSender() const;
 };
 }  // namespace Meta
 Q_DECLARE_METATYPE(Meta::VersionListPtr)

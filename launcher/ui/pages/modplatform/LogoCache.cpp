@@ -7,7 +7,6 @@
 
 #include <QUrl>
 
-#include <functional>
 #include <utility>
 
 namespace
@@ -69,13 +68,12 @@ void LogoCache::request(const QString& name, const QString& url)
         new NetJob(QString("%1 %2").arg(m_job, name), APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
-    auto file = entry->getFullPath();
+    m_pending.insert(job, PendingLogo{name, entry->getFullPath()});
     // succeeded, not finished: finished also comes after a failure, which would
     // store an empty logo
-    connect(job, &NetJob::succeeded, this,
-            std::bind(&LogoCache::onDownloaded, this, name, file));
-    connect(job, &NetJob::failed, this,
-            std::bind(&LogoCache::onFailed, this, name));
+    connect(job, &NetJob::succeeded, this, &LogoCache::onDownloaded);
+    connect(job, &NetJob::failed, this, &LogoCache::onFailed);
+    connect(job, &QObject::destroyed, this, &LogoCache::onJobDestroyed);
     connect(job, &NetJob::finished, job, &QObject::deleteLater);
 
     job->start();
@@ -83,17 +81,38 @@ void LogoCache::request(const QString& name, const QString& url)
     m_loading.append(name);
 }
 
-void LogoCache::onDownloaded(const QString& name, const QString& file)
+void LogoCache::onDownloaded()
 {
-    m_loading.removeAll(name);
-    m_icons.insert(name, QIcon(file));
-    emit logoLoaded(name);
+    auto it = m_pending.find(sender());
+    if (it == m_pending.end())
+    {
+        return;
+    }
+    const PendingLogo pending = it.value();
+    m_pending.erase(it);
+
+    m_loading.removeAll(pending.name);
+    m_icons.insert(pending.name, QIcon(pending.file));
+    emit logoLoaded(pending.name);
 }
 
-void LogoCache::onFailed(const QString& name)
+void LogoCache::onFailed()
 {
+    auto it = m_pending.find(sender());
+    if (it == m_pending.end())
+    {
+        return;
+    }
+    const QString name = it->name;
+    m_pending.erase(it);
+
     m_failed.append(name);
     m_loading.removeAll(name);
+}
+
+void LogoCache::onJobDestroyed(QObject* obj)
+{
+    m_pending.remove(obj);
 }
 
 #include "moc_LogoCache.cpp"

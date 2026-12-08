@@ -5,6 +5,15 @@
 #include "pathmatcher/RegexpMatcher.h"
 #include <QThreadPool>
 #include <QtConcurrentRun>
+#include <utility>
+
+namespace
+{
+bool runFolderCopy(FS::copy folderCopy)
+{
+    return folderCopy.run();
+}
+}  // namespace
 
 InstanceCopyTask::InstanceCopyTask(InstancePtr origInstance, bool copySaves,
                                    bool keepPlaytime)
@@ -28,7 +37,8 @@ void InstanceCopyTask::executeTask()
     FS::copy folderCopy(m_origInstance->instanceRoot(), m_stagingPath);
     folderCopy.followSymlinks(false).blacklist(m_matcher.get());
 
-    m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(), folderCopy);
+    m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(),
+                                     &runFolderCopy, std::move(folderCopy));
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::finished, this,
             &InstanceCopyTask::copyFinished);
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::canceled, this,

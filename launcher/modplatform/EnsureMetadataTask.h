@@ -66,8 +66,8 @@ private:
     Hashing::Hasher::Ptr createNewHash(Mod*);
     QString getExistingHash(Mod*);
 
-    void onHashSucceeded(Hashing::Hasher* hasher, Mod* mod);
-    void onHashFailed(Mod* mod);
+    void onHashSucceeded();
+    void onHashFailed();
     void invalidateLeftover();
     void onVersionTaskFinished();
     void onProjectTaskFinished();
@@ -88,6 +88,7 @@ signals:
 
 private:
     QHash<QString, Mod*> m_mods;
+    QHash<QObject*, Mod*> m_hash_mods;
     QDir m_index_dir;
     ModPlatform::Provider m_provider;
     Modrinth::Source m_source;

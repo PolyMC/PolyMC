@@ -210,7 +210,7 @@ QString toQString(const fs::path& path)
 }
 }  // namespace
 
-bool copy::operator()(const QString& offset)
+bool copy::run(const QString& offset)
 {
     using copy_opts = fs::copy_options;
 

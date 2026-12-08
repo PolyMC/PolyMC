@@ -16,7 +16,7 @@
 #include <QSize>
 #include <QTimer>
 
-#include <functional>
+#include <utility>
 
 namespace
 {
@@ -74,10 +74,24 @@ void RemoteTextBrowser::applyLoadedImage(QUrl url, const QImage& img)
         return;
     }
 
-    QTimer::singleShot(
-        0, this, std::bind(&RemoteTextBrowser::addLoadedImage, this, url, img));
+    const bool wasEmpty = m_pendingImages.isEmpty();
+    m_pendingImages.append({std::move(url), img});
+    if (wasEmpty)
+    {
+        QTimer::singleShot(0, this, &RemoteTextBrowser::flushLoadedImages);
+    }
 
     viewport()->update();
+}
+
+void RemoteTextBrowser::flushLoadedImages()
+{
+    const auto pending = std::move(m_pendingImages);
+    m_pendingImages.clear();
+    for (const auto& item : pending)
+    {
+        addLoadedImage(item.url, item.image);
+    }
 }
 
 void RemoteTextBrowser::addLoadedImage(QUrl url, QImage img)
@@ -86,18 +100,36 @@ void RemoteTextBrowser::addLoadedImage(QUrl url, QImage img)
     rerender(document(), url, img.size());
 }
 
-void RemoteTextBrowser::onImageDownloaded(QUrl url, MetaEntryPtr entry)
+void RemoteTextBrowser::onImageDownloaded()
 {
-    applyLoadedImage(url, loadScaled(entry->getFullPath()));
+    auto it = m_pendingJobs.find(sender());
+    if (it == m_pendingJobs.end())
+    {
+        return;
+    }
+    const PendingJob job = it.value();
+    m_pendingJobs.erase(it);
+    applyLoadedImage(job.url, loadScaled(job.entry->getFullPath()));
 }
 
-void RemoteTextBrowser::onImageDownloadFailed(QUrl url, MetaEntryPtr entry,
-                                              const QString& reason)
+void RemoteTextBrowser::onImageDownloadFailed(const QString& reason)
 {
-    qDebug() << "Failed to load image from" << url << "at"
-             << entry->getFullPath() << "because:" << reason;
+    auto it = m_pendingJobs.find(sender());
+    if (it == m_pendingJobs.end())
+    {
+        return;
+    }
+    const PendingJob job = it.value();
+    m_pendingJobs.erase(it);
+    qDebug() << "Failed to load image from" << job.url << "at"
+             << job.entry->getFullPath() << "because:" << reason;
 
-    applyLoadedImage(url, QImage{});
+    applyLoadedImage(job.url, QImage{});
+}
+
+void RemoteTextBrowser::onJobDestroyed(QObject* obj)
+{
+    m_pendingJobs.remove(obj);
 }
 
 QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
@@ -137,12 +169,16 @@ QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
 
     job->addNetAction(Net::Download::makeCached(url, entry));
 
+    m_pendingJobs.insert(job, PendingJob{url, entry});
+
     connect(job, &NetJob::succeeded, this,
-            std::bind(&RemoteTextBrowser::onImageDownloaded, this, url, entry));
+            &RemoteTextBrowser::onImageDownloaded);
 
     connect(job, &NetJob::failed, this,
-            std::bind(&RemoteTextBrowser::onImageDownloadFailed, this, url,
-                      entry, std::placeholders::_1));
+            &RemoteTextBrowser::onImageDownloadFailed);
+
+    connect(job, &QObject::destroyed, this,
+            &RemoteTextBrowser::onJobDestroyed);
 
     connect(job, &NetJob::finished, job, &QObject::deleteLater);
 
@@ -169,6 +205,7 @@ void RemoteTextBrowser::setHtml(const QString& text)
 
     m_loading.clear();
     m_failed.clear();
+    m_pendingImages.clear();
     QTextBrowser::setHtml(text);
 
     auto doc = document();

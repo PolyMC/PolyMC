@@ -29,7 +29,7 @@ public:
     {
         m_current = m_min;
     }
-    unsigned operator()()
+    unsigned next()
     {
         unsigned retval = m_current;
         m_current *= m_exponent;

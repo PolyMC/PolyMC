@@ -18,7 +18,6 @@
 #include "ui/pages/BasePage.h"
 #include <QList>
 #include <QString>
-#include <functional>
 #include <utility>
 
 class BasePageProvider
@@ -30,7 +29,7 @@ public:
 
 class GenericPageProvider : public BasePageProvider
 {
-    typedef std::function<BasePage*()> PageCreator;
+    using PageCreator = BasePage* (*)();
 
 public:
     explicit GenericPageProvider(const QString& dialogTitle)
@@ -44,7 +43,7 @@ public:
     QList<BasePage*> getPages() override
     {
         QList<BasePage*> pages;
-        for (const PageCreator& creator : std::as_const(m_creators))
+        for (PageCreator creator : std::as_const(m_creators))
         {
             pages.append(creator());
         }
@@ -59,7 +58,7 @@ public:
     {
         m_dialogTitle = title;
     }
-    void addPageCreator(const PageCreator& page)
+    void addPageCreator(PageCreator page)
     {
         m_creators.append(page);
     }

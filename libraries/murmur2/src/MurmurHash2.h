@@ -11,8 +11,6 @@
 #include <cstdint>
 #include <fstream>
 
-#include <functional>
-
 //-----------------------------------------------------------------------------
 
 #define KiB 1024
@@ -21,7 +19,7 @@
 uint32_t MurmurHash2(
     std::ifstream&& file_stream,
     std::size_t buffer_size = 4*MiB,
-    std::function<bool(char)> filter_out = [](char) { return false; });
+    bool (*filter_out)(char) = nullptr);
 
 struct IncrementalHashInfo {
     uint32_t h;

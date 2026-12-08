@@ -4,7 +4,6 @@
 #include <QStringList>
 
 #include <algorithm>
-#include <functional>
 #include <utility>
 
 ConcurrentTask::ConcurrentTask(QObject* parent, QString task_name,
@@ -144,12 +143,11 @@ void ConcurrentTask::startNext()
     }
 
     Task::Ptr next = m_queue.dequeue();
+    m_doing.insert(next.get(), next);
 
     connect(next.get(), &Task::succeeded, this,
-            std::bind(&ConcurrentTask::subTaskSucceeded, this, next));
-    connect(next.get(), &Task::failed, this,
-            std::bind(&ConcurrentTask::subTaskFailed, this, next,
-                      std::placeholders::_1));
+            &ConcurrentTask::onSubTaskSucceeded);
+    connect(next.get(), &Task::failed, this, &ConcurrentTask::onSubTaskFailed);
 
     connect(next.get(), &Task::status, this, &ConcurrentTask::subTaskStatus);
     connect(next.get(), &Task::stepStatus, this,
@@ -158,10 +156,7 @@ void ConcurrentTask::startNext()
     connect(next.get(), &Task::progress, this,
             &ConcurrentTask::subTaskProgress);
     connect(next.get(), &Task::details, this,
-            std::bind(&ConcurrentTask::subTaskDetails, this, next.get(),
-                      std::placeholders::_1));
-
-    m_doing.insert(next.get(), next);
+            &ConcurrentTask::onSubTaskDetails);
 
     setStepStatus(next->isMultiStep() ? next->getStepStatus()
                                       : next->getStatus());
@@ -169,9 +164,8 @@ void ConcurrentTask::startNext()
 
     // We may have been aborted before this gets to run, don't start anything
     // then
-    QMetaObject::invokeMethod(
-        this, std::bind(&ConcurrentTask::startQueuedTask, this, next),
-        Qt::QueuedConnection);
+    QMetaObject::invokeMethod(this, &ConcurrentTask::startQueuedTask,
+                              Qt::QueuedConnection, next);
 }
 
 void ConcurrentTask::startQueuedTask(Task::Ptr task)
@@ -180,6 +174,38 @@ void ConcurrentTask::startQueuedTask(Task::Ptr task)
     {
         task->start();
     }
+}
+
+void ConcurrentTask::onSubTaskSucceeded()
+{
+    Task* taskPtr = qobject_cast<Task*>(sender());
+    Task::Ptr task = m_doing.value(taskPtr);
+    if (!task)
+    {
+        return;
+    }
+    subTaskSucceeded(task);
+}
+
+void ConcurrentTask::onSubTaskFailed(const QString& msg)
+{
+    Task* taskPtr = qobject_cast<Task*>(sender());
+    Task::Ptr task = m_doing.value(taskPtr);
+    if (!task)
+    {
+        return;
+    }
+    subTaskFailed(task, msg);
+}
+
+void ConcurrentTask::onSubTaskDetails(const QString& details)
+{
+    Task* taskPtr = qobject_cast<Task*>(sender());
+    if (!taskPtr)
+    {
+        return;
+    }
+    subTaskDetails(taskPtr, details);
 }
 
 void ConcurrentTask::subTaskSucceeded(Task::Ptr task)

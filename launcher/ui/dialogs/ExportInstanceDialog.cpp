@@ -405,7 +405,8 @@ void SaveIcon(InstancePtr m_instance)
     {
         QFileInfo inInfo(path);
         FS::copy(path, FS::PathCombine(m_instance->instanceRoot(),
-                                       inInfo.fileName()))();
+                                       inInfo.fileName()))
+            .run();
         return;
     }
     auto& image = mmcIcon->m_images[mmcIcon->type()];

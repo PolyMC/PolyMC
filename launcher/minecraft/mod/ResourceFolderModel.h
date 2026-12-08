@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QDir>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QList>
 #include <QMap>
 #include <QSet>
@@ -15,7 +16,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <functional>
 #include <utility>
 
 #include "Resource.h"
@@ -260,9 +260,17 @@ protected slots:
     {
     }
 
+private slots:
+    void parseTaskFinished();
+
 private:
+    struct PendingParseTask
+    {
+        int ticket = 0;
+        Resource::Ptr resource;
+    };
+
     void updateTaskFinished();
-    void parseTaskFinished(int ticket, Resource::Ptr resource);
 
 protected:
     // Represents the relationship between a column's index (represented by the
@@ -288,6 +296,7 @@ protected:
     QMap<QString, int> m_resources_index;
 
     QMap<int, Task::Ptr> m_active_parse_tasks;
+    QHash<Task*, PendingParseTask> m_parse_task_info;
     std::atomic<int> m_next_resolution_ticket = 0;
 
     QThreadPool m_thread_pool;
@@ -389,8 +398,7 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
             }
         }
 
-        std::sort(removed_rows.begin(), removed_rows.end(),
-                  std::greater<int>());
+        std::sort(removed_rows.rbegin(), removed_rows.rend());
 
         for (auto& removed_index : removed_rows)
         {

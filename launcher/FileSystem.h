@@ -105,13 +105,13 @@ public:
         m_blacklist = filter;
         return *this;
     }
-    bool operator()()
+    bool run()
     {
-        return operator()(QString());
+        return run(QString());
     }
 
 private:
-    bool operator()(const QString& offset);
+    bool run(const QString& offset);
 
 private:
     bool m_followSymlinks = true;

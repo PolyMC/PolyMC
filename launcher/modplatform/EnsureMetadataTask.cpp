@@ -5,7 +5,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
-#include <functional>
 #include <utility>
 
 #include "Json.h"
@@ -88,11 +87,11 @@ EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
         {
             continue;
         }
+        m_hash_mods.insert(hash_task.get(), mod);
         connect(hash_task.get(), &Task::succeeded, this,
-                std::bind(&EnsureMetadataTask::onHashSucceeded, this,
-                          hash_task.get(), mod));
+                &EnsureMetadataTask::onHashSucceeded);
         connect(hash_task.get(), &Task::failed, this,
-                std::bind(&EnsureMetadataTask::onHashFailed, this, mod));
+                &EnsureMetadataTask::onHashFailed);
         m_hashing_task->addTask(hash_task);
     }
 }
@@ -106,13 +105,29 @@ EnsureMetadataTask::~EnsureMetadataTask()
     }
 }
 
-void EnsureMetadataTask::onHashSucceeded(Hashing::Hasher* hasher, Mod* mod)
+void EnsureMetadataTask::onHashSucceeded()
 {
+    auto* sender_obj = sender();
+    auto it = m_hash_mods.find(sender_obj);
+    if (it == m_hash_mods.end())
+    {
+        return;
+    }
+    auto* mod = it.value();
+    m_hash_mods.erase(it);
+    auto* hasher = static_cast<Hashing::Hasher*>(sender_obj);
     m_mods.insert(hasher->getResult(), mod);
 }
 
-void EnsureMetadataTask::onHashFailed(Mod* mod)
+void EnsureMetadataTask::onHashFailed()
 {
+    auto it = m_hash_mods.find(sender());
+    if (it == m_hash_mods.end())
+    {
+        return;
+    }
+    auto* mod = it.value();
+    m_hash_mods.erase(it);
     emitFail(mod, "", RemoveFromList::No);
 }
 

@@ -15,17 +15,28 @@
 #include <QJsonParseError>
 #include <QObject>
 
-#include <functional>
 #include <string>
 #include <utility>
 
 namespace
 {
 
-void logBody(const QByteArray& body)
+class RequestBodyLogger : public QObject
 {
-    qDebug() << body;
-}
+public:
+    RequestBodyLogger(QByteArray body, QObject* parent)
+        : QObject(parent), m_body(std::move(body))
+    {
+    }
+
+    void log()
+    {
+        qDebug() << m_body;
+    }
+
+private:
+    QByteArray m_body;
+};
 
 }  // namespace
 
@@ -244,7 +255,8 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addonIds,
     netJob->addNetAction(Net::Upload::makeByteArray(
         QString("https://api.curseforge.com/v1/mods"), response, body_raw));
 
-    QObject::connect(netJob, &NetJob::failed, std::bind(logBody, body_raw));
+    auto* logger = new RequestBodyLogger(body_raw, netJob);
+    QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);
 
     return netJob;
 }
@@ -271,7 +283,8 @@ NetJob::Ptr FlameAPI::getFiles(const QStringList& fileIds,
         QString("https://api.curseforge.com/v1/mods/files"), response,
         body_raw));
 
-    QObject::connect(netJob, &NetJob::failed, std::bind(logBody, body_raw));
+    auto* logger = new RequestBodyLogger(body_raw, netJob);
+    QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);
 
     return netJob;
 }
