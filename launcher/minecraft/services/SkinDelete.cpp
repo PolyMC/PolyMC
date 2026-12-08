@@ -66,16 +66,20 @@ void SkinDelete::downloadError(QNetworkReply::NetworkError error)
 {
     // error happened during download.
     qCritical() << "Network error: " << error;
-    emitFailed(m_reply->errorString());
 }
 
 void SkinDelete::downloadFinished()
 {
-    // if the download failed
-    if (m_reply->error() != QNetworkReply::NetworkError::NoError)
+    auto reply = m_reply;
+    m_reply.reset();
+    if (!reply)
     {
-        emitFailed(QString("Network error: %1").arg(m_reply->errorString()));
-        m_reply.reset();
+        return;
+    }
+    // if the download failed
+    if (reply->error() != QNetworkReply::NetworkError::NoError)
+    {
+        emitFailed(QString("Network error: %1").arg(reply->errorString()));
         return;
     }
     emitSucceeded();
