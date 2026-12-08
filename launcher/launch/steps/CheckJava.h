@@ -36,7 +36,6 @@ private slots:
 private:
     void printJavaInfo(const QString& version, const QString& architecture,
                        const QString& realArchitecture, const QString& vendor);
-    void printSystemInfo(bool javaIsKnown, bool javaIs64bit);
 
 private:
     QString m_javaPath;
