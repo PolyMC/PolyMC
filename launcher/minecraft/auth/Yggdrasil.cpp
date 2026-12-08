@@ -54,6 +54,17 @@ Yggdrasil::Yggdrasil(AccountData* data, QObject* parent)
     changeState(AccountTaskState::STATE_CREATED);
 }
 
+Yggdrasil::~Yggdrasil()
+{
+    if (m_netReply)
+    {
+        m_netReply->disconnect(this);
+        m_netReply->abort();
+        m_netReply->deleteLater();
+        m_netReply = nullptr;
+    }
+}
+
 void Yggdrasil::sendRequest(QUrl endpoint, QByteArray content)
 {
     changeState(AccountTaskState::STATE_WORKING);
@@ -62,13 +73,14 @@ void Yggdrasil::sendRequest(QUrl endpoint, QByteArray content)
     netRequest.setHeader(QNetworkRequest::ContentTypeHeader,
                          "application/json");
     m_netReply = APPLICATION->network()->post(netRequest, content);
-    connect(m_netReply, &QNetworkReply::finished, this,
+    connect(m_netReply.data(), &QNetworkReply::finished, this,
             &Yggdrasil::processReply);
-    connect(m_netReply, &QNetworkReply::uploadProgress, this,
+    connect(m_netReply.data(), &QNetworkReply::uploadProgress, this,
             &Yggdrasil::refreshTimers);
-    connect(m_netReply, &QNetworkReply::downloadProgress, this,
+    connect(m_netReply.data(), &QNetworkReply::downloadProgress, this,
             &Yggdrasil::refreshTimers);
-    connect(m_netReply, &QNetworkReply::sslErrors, this, &Yggdrasil::sslErrors);
+    connect(m_netReply.data(), &QNetworkReply::sslErrors, this,
+            &Yggdrasil::sslErrors);
     timeout_keeper.setSingleShot(true);
     timeout_keeper.start(timeout_max);
     counter.setSingleShot(false);
@@ -185,19 +197,29 @@ void Yggdrasil::heartbeat()
 
 bool Yggdrasil::abort()
 {
+    timeout_keeper.stop();
+    counter.stop();
     progress(timeout_max, timeout_max);
     // TODO: actually use this in a meaningful way
     m_aborted = Yggdrasil::BY_USER;
-    m_netReply->abort();
+    if (m_netReply)
+    {
+        m_netReply->abort();
+    }
     return true;
 }
 
 void Yggdrasil::abortByTimeout()
 {
+    timeout_keeper.stop();
+    counter.stop();
     progress(timeout_max, timeout_max);
     // TODO: actually use this in a meaningful way
     m_aborted = Yggdrasil::BY_TIMEOUT;
-    m_netReply->abort();
+    if (m_netReply)
+    {
+        m_netReply->abort();
+    }
 }
 
 void Yggdrasil::sslErrors(QList<QSslError> errors)
@@ -297,10 +319,25 @@ void Yggdrasil::processReply()
 {
     timeout_keeper.stop();
     counter.stop();
-    m_netReply->deleteLater();
+
+    QPointer<QNetworkReply> reply = m_netReply;
+    m_netReply = nullptr;
+    if (!reply)
+    {
+        return;
+    }
+
+    const auto error = reply->error();
+    const QString errorString = reply->errorString();
+    const QByteArray replyData = reply->readAll();
+    const int responseCode =
+        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    reply->disconnect(this);
+    reply->deleteLater();
+
     changeState(AccountTaskState::STATE_WORKING);
 
-    switch (m_netReply->error())
+    switch (error)
     {
         case QNetworkReply::NoError:
             break;
@@ -344,19 +381,15 @@ void Yggdrasil::processReply()
             changeState(AccountTaskState::STATE_FAILED_SOFT,
                         tr("Authentication operation failed due to a network "
                            "error: %1 (%2)")
-                            .arg(m_netReply->errorString())
-                            .arg(m_netReply->error()));
+                            .arg(errorString)
+                            .arg(error));
             return;
     }
 
     // Try to parse the response regardless of the response code.
     // Sometimes the auth server will give more information and an error code.
     QJsonParseError jsonError;
-    QByteArray replyData = m_netReply->readAll();
     QJsonDocument doc = QJsonDocument::fromJson(replyData, &jsonError);
-    // Check the response code.
-    int responseCode =
-        m_netReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 
     if (responseCode == 200)
     {
@@ -403,7 +436,7 @@ void Yggdrasil::processReply()
         changeState(AccountTaskState::STATE_FAILED_SOFT,
                     tr("An unknown error occurred when trying to communicate "
                        "with the authentication server: %1")
-                        .arg(m_netReply->errorString()));
+                        .arg(errorString));
     }
 }
 

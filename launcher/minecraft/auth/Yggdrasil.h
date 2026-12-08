@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QSslError>
 #include <QList>
+#include <QPointer>
 #include <QUrl>
 #include <QByteArray>
 #include <memory>
@@ -40,7 +41,7 @@ class Yggdrasil : public AccountTask
     Q_OBJECT
 public:
     explicit Yggdrasil(AccountData* data, QObject* parent = 0);
-    virtual ~Yggdrasil() = default;
+    virtual ~Yggdrasil();
 
     void refresh();
     void login(QString password);
@@ -96,7 +97,7 @@ private:
     QString getBaseUrl();
 
 protected:
-    QNetworkReply* m_netReply = nullptr;
+    QPointer<QNetworkReply> m_netReply;
     QTimer timeout_keeper;
     QTimer counter;
     int count = 0;  // num msec since time reset
