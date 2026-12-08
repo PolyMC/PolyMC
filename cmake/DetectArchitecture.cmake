@@ -50,6 +50,7 @@ endif()
 
 set(MULTIARCH_BUILD 0)
 
+include(CheckCSourceCompiles)
 include(CheckSymbolExists)
 function(detect_architecture symbol arch)
     # The output variable needs to be unset between invocations otherwise
@@ -64,7 +65,6 @@ function(detect_architecture symbol arch)
         if (SYMBOL_EXISTS)
             set(ARCHITECTURE "${arch}" PARENT_SCOPE)
             set(ARCHITECTURE_${arch} 1 PARENT_SCOPE)
-            add_definitions(-DARCHITECTURE_${arch}=1)
         endif()
     endif()
 endfunction()
@@ -88,7 +88,6 @@ function(detect_architecture_symbols)
             message(DEBUG "[DetectArchitecture] Found architecture symbol ${symbol} for ${arch}")
             set(ARCHITECTURE "${arch}" PARENT_SCOPE)
             set(ARCHITECTURE_${arch} 1 PARENT_SCOPE)
-            add_definitions(-DARCHITECTURE_${arch}=1)
 
             return()
         endif()
@@ -119,18 +118,29 @@ detect_architecture_symbols(
         "_M_X64"
         "_M_AMD64")
 
-# riscv is interesting since it generally does not define a riscv64-specific symbol
-# We can, however, check for the rv32 zcf extension which is good enough of a heuristic on GCC
-detect_architecture_symbols(
-    ARCH riscv
-    SYMBOLS
-        "__riscv_zcf")
-
-# if zcf doesn't exist we can safely assume it's riscv64
-detect_architecture_symbols(
-    ARCH riscv64
-    SYMBOLS
-        "__riscv")
+# Distinguish RV64 vs RV32 via __riscv_xlen rather than optional extensions
+if (NOT DEFINED ARCHITECTURE)
+    unset(SYMBOL_EXISTS CACHE)
+    set(CMAKE_REQUIRED_QUIET 1)
+    check_symbol_exists("__riscv" "" SYMBOL_EXISTS)
+    if (SYMBOL_EXISTS)
+        unset(RISCV64_COMPILES CACHE)
+        check_c_source_compiles("
+            #if !defined(__riscv_xlen) || (__riscv_xlen != 64)
+            #error not riscv64
+            #endif
+            int main(void) { return 0; }
+        " RISCV64_COMPILES)
+        if (RISCV64_COMPILES)
+            set(ARCHITECTURE "riscv64")
+            set(ARCHITECTURE_riscv64 1)
+        else()
+            set(ARCHITECTURE "riscv")
+            set(ARCHITECTURE_riscv 1)
+        endif()
+    endif()
+    unset(CMAKE_REQUIRED_QUIET)
+endif()
 
 detect_architecture_symbols(
     ARCH x86
@@ -217,7 +227,7 @@ detect_architecture_symbols(
 if (NOT DEFINED ARCHITECTURE)
     set(ARCHITECTURE "GENERIC")
     set(ARCHITECTURE_GENERIC 1)
-    add_definitions(-DARCHITECTURE_GENERIC=1)
 endif()
 
+add_definitions(-DARCHITECTURE_${ARCHITECTURE}=1)
 message(STATUS "[DetectArchitecture] Target architecture: ${ARCHITECTURE}")
