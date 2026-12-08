@@ -631,7 +631,8 @@ void ScreenshotsPage::openedImpl()
             ui->listView->setModel(m_filterModel.get());
             connect(ui->listView->selectionModel(),
                     &QItemSelectionModel::selectionChanged, this,
-                    &ScreenshotsPage::onCurrentSelectionChanged);
+                    &ScreenshotsPage::onCurrentSelectionChanged,
+                    Qt::UniqueConnection);
             onCurrentSelectionChanged(
                 ui->listView->selectionModel()
                     ->selection());  // set initial button enable states
