@@ -84,5 +84,8 @@ private slots:
     void onSubTaskDetails(const QString& details);
 
 private:
-    void startQueuedTask(Task::Ptr task);
+    void startNextForGeneration(quint64 generation);
+    void startQueuedTask(Task::Ptr task, quint64 generation);
+
+    quint64 m_runGeneration = 0;
 };

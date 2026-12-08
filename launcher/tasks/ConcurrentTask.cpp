@@ -38,17 +38,26 @@ void ConcurrentTask::addTask(Task::Ptr task)
 void ConcurrentTask::executeTask()
 {
     // Tasks can be started again after an abort, don't keep acting like we're
-    // still aborted then
+    // still aborted or carry over state from a previous run
     m_aborted = false;
+    ++m_runGeneration;
     m_details_owner = nullptr;
+    for (const auto& task : std::as_const(m_doing))
+    {
+        disconnect(task.get(), nullptr, this, nullptr);
+    }
+    m_doing.clear();
+    m_done.clear();
+    m_failed.clear();
     m_total_size = m_queue.size();
 
     // Start the least amount of tasks needed, but at least one
+    const quint64 generation = m_runGeneration;
     int num_starts = std::max(1, std::min(m_total_max_size, m_total_size));
     for (int i = 0; i < num_starts; i++)
     {
-        QMetaObject::invokeMethod(this, &ConcurrentTask::startNext,
-                                  Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, &ConcurrentTask::startNextForGeneration,
+                                  Qt::QueuedConnection, generation);
     }
 }
 
@@ -56,6 +65,8 @@ bool ConcurrentTask::abort()
 {
     m_queue.clear();
     m_aborted = true;
+    ++m_runGeneration;
+    m_details_owner = nullptr;
 
     if (m_doing.isEmpty())
     {
@@ -80,8 +91,10 @@ bool ConcurrentTask::abort()
     bool suceedeed = true;
 
     const QList<Task::Ptr> doing = m_doing.values();
+    m_doing.clear();
     for (const Task::Ptr& task : doing)
     {
+        disconnect(task.get(), nullptr, this, nullptr);
         suceedeed &= task->abort();
     }
 
@@ -155,13 +168,22 @@ void ConcurrentTask::startNext()
 
     // We may have been aborted before this gets to run, don't start anything
     // then
+    const quint64 generation = m_runGeneration;
     QMetaObject::invokeMethod(this, &ConcurrentTask::startQueuedTask,
-                              Qt::QueuedConnection, next);
+                              Qt::QueuedConnection, next, generation);
 }
 
-void ConcurrentTask::startQueuedTask(Task::Ptr task)
+void ConcurrentTask::startNextForGeneration(quint64 generation)
 {
-    if (!m_aborted)
+    if (generation == m_runGeneration)
+    {
+        startNext();
+    }
+}
+
+void ConcurrentTask::startQueuedTask(Task::Ptr task, quint64 generation)
+{
+    if (!m_aborted && generation == m_runGeneration)
     {
         task->start();
     }
