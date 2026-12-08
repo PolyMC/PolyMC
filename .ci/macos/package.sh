@@ -7,14 +7,20 @@ BUILD="$PWD/build"
 
 mkdir -p "$ARTIFACTS_DIR"
 _artifact="$ARTIFACTS_DIR/PolyMC-macOS${_id}-${VERSION}.tar.gz"
-EXE="$INSTALL/PolyMC.app/Contents/MacOS/polymc"
+APP="$INSTALL/PolyMC.app"
+EXE="$APP/Contents/MacOS/polymc"
 
 cmake --install "$BUILD" --prefix "$INSTALL"
 
 cd "$INSTALL"
 chmod +x "$EXE"
-sudo codesign --sign - --deep --force --entitlements \
-	"../program_info/App.entitlements" --options runtime "$EXE"
+find "$APP" -type f -name '*.dylib' -exec \
+	codesign --sign - --force --options runtime {} +
+find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec \
+	codesign --sign - --deep --force --options runtime {} +
+codesign --sign - --force --entitlements \
+	"$ROOTDIR/program_info/App.entitlements" --options runtime "$APP"
+codesign --verify --deep --strict "$APP"
 
 # TODO(crueter): Define artifact version, name, etc. separately.
 tar -czf "$_artifact" ./*
