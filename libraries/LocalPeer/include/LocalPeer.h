@@ -95,6 +95,7 @@ protected Q_SLOTS:
 protected:
     ApplicationId id;
     QString socketName;
-    std::unique_ptr<QLocalServer> server;
+    // lockFile must outlive server so the socket is closed and unlinked while locked
     std::unique_ptr<LockedFile> lockFile;
+    std::unique_ptr<QLocalServer> server;
 };
