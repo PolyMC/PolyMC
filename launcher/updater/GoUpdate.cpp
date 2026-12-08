@@ -198,11 +198,6 @@ bool processFileLists(const VersionFileList& currentVersion,
                 qCritical() << "File " << realEntryPath << " is not readable.";
                 pass = false;
             }
-            if (!entryInfo.isWritable())
-            {
-                qCritical() << "File " << realEntryPath << " is not writable.";
-                pass = false;
-            }
             if (!entryFile.open(QFile::ReadOnly))
             {
                 qCritical() << "File " << realEntryPath
@@ -240,11 +235,18 @@ bool processFileLists(const VersionFileList& currentVersion,
         }
 
         // yep. this file actually needs an upgrade. PROCEED.
+        if (entryInfo.exists() && !entryInfo.isWritable())
+        {
+            qCritical() << "File " << realEntryPath << " is not writable.";
+            ops.clear();
+            return false;
+        }
         qDebug() << "Found file" << realEntryPath << " that needs updating.";
 
         // Go through the sources list and find one to use.
         // TODO: Make a NetAction that takes a source list and tries each of
         // them until one works. For now, we'll just use the first http one.
+        bool sourceFound = false;
         for (const FileSource& source : std::as_const(entry.sources))
         {
             if (source.type != "http")
@@ -270,7 +272,14 @@ bool processFileLists(const VersionFileList& currentVersion,
                 new Net::ChecksumValidator(QCryptographicHash::Md5, rawMd5));
             job->addNetAction(download);
             ops.append(Operation::CopyOp(dlPath, entry.path, entry.mode));
+            sourceFound = true;
             break;
+        }
+        if (!sourceFound)
+        {
+            qCritical() << "No usable download source for file" << entry.path;
+            ops.clear();
+            return false;
         }
     }
     return true;

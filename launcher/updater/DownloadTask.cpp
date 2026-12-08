@@ -37,6 +37,12 @@ DownloadTask::DownloadTask(shared_qobject_ptr<QNetworkAccessManager> network,
 
 void DownloadTask::executeTask()
 {
+    if (!m_updateFilesDir.isValid())
+    {
+        emitFailed(tr("Failed to create temporary update directory: %1")
+                       .arg(m_updateFilesDir.errorString()));
+        return;
+    }
     loadVersionInfo();
 }
 
