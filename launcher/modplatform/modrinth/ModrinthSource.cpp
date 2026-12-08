@@ -3,6 +3,7 @@
 #include "ModrinthSource.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QFile>
@@ -139,12 +140,27 @@ QString modrinthSourceIconPath(const Source& source)
                            "modrinth_sources", source.key() + ".png");
 }
 
+bool loadedSourceIconsCleanupRegistered = false;
+
+void clearLoadedSourceIcons();
+
 // The cached icons already loaded, by source key. Mod lists ask for them
 // every time they're drawn.
 QHash<QString, QIcon>& loadedSourceIcons()
 {
     static QHash<QString, QIcon> icons;
+    if (!loadedSourceIconsCleanupRegistered)
+    {
+        loadedSourceIconsCleanupRegistered = true;
+        qAddPostRoutine(clearLoadedSourceIcons);
+    }
     return icons;
+}
+
+void clearLoadedSourceIcons()
+{
+    loadedSourceIcons().clear();
+    loadedSourceIconsCleanupRegistered = false;
 }
 
 // Finds the icon a source's website declares and caches it as a PNG. Labrinth
