@@ -830,7 +830,7 @@ void InstallTask::download()
     }
     // inside the runtimes folder, so the final move is a cheap rename on the
     // same file system
-    m_tempDir = std::make_unique<QTemporaryDir>(
+    m_tempDir = std::make_shared<QTemporaryDir>(
         QDir(runtimesRoot()).absoluteFilePath(".download-XXXXXX"));
     if (!m_tempDir->isValid())
     {
@@ -879,9 +879,15 @@ void InstallTask::extract()
 {
     setStatus(tr("Extracting Java %1...").arg(m_release.version));
     setAbortable(false);
-    m_extractWatcher.setFuture(QtConcurrent::run(ArchiveExtractor::extract,
-                                                 m_tempDir->filePath("archive"),
-                                                 m_tempDir->filePath("files")));
+    auto tempDir = m_tempDir;
+    auto archive = tempDir->filePath("archive");
+    auto files = tempDir->filePath("files");
+    m_extractWatcher.setFuture(
+        QtConcurrent::run([tempDir = std::move(tempDir),
+                           archive = std::move(archive),
+                           files = std::move(files)]() {
+            return ArchiveExtractor::extract(archive, files);
+        }));
 }
 
 void InstallTask::extractFinished()

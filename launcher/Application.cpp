@@ -96,6 +96,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QStandardPaths>
+#include <QStringConverter>
 #include <QStringList>
 #include <QDebug>
 #include <QMutex>
@@ -156,32 +157,46 @@ static const QLatin1String liveCheckFile("live.check");
 
 namespace
 {
+QMutex logMutex;
+bool logShutdown = false;
+
 void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
                     const QString& msg)
 {
-    const char* levels = "DWCFIS";
-    const QString format("%1 %2 %3\n");
-
-    qint64 msecstotal = APPLICATION->timeSinceStart();
-    qint64 seconds = msecstotal / 1000;
-    qint64 msecs = msecstotal % 1000;
-    QString foo;
-    char buf[1025] = {0};
-    ::snprintf(buf, 1024, "%5lld.%03lld", seconds, msecs);
-
-    QString out = format.arg(buf).arg(levels[type]).arg(msg);
-
-    static QMutex logMutex;
     thread_local bool logging = false;
     if (logging)
     {
         return;
     }
+
     QMutexLocker locker(&logMutex);
+    if (logShutdown)
+    {
+        return;
+    }
+
+    const char* levels = "DWCFIS";
+    const QString format("%1 %2 %3\n");
+
+    auto* app = APPLICATION;
+    qint64 msecstotal = app ? app->timeSinceStart() : 0;
+    qint64 seconds = msecstotal / 1000;
+    qint64 msecs = msecstotal % 1000;
+    char buf[1025] = {0};
+    ::snprintf(buf, 1024, "%5lld.%03lld", seconds, msecs);
+
+    QString out = format.arg(buf).arg(levels[type]).arg(msg);
+
     logging = true;
-    APPLICATION->logFile->write(out.toUtf8());
-    APPLICATION->logFile->flush();
-    QTextStream(stderr) << out;
+    if (app && app->logFile && app->logFile->isOpen())
+    {
+        app->logFile->write(out.toUtf8());
+        app->logFile->flush();
+    }
+    QTextStream err(stderr);
+    err.setEncoding(QStringConverter::System);
+    err << out;
+    err.flush();
     fflush(stderr);
     logging = false;
 }
@@ -197,6 +212,7 @@ void moveLogFile(const QString& from, const QString& to)
 
 Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 {
+    startTime.start();
     // HACK: QuaZip ctor calls codecForLocale() which ultimately does writes
     // to an unguarded static. QuaZip can be called on multiple workers
     MMCZip::initTextCodecs();
@@ -235,7 +251,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                              BuildConfig.printableVersionString()));
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
-    startTime = QDateTime::currentDateTime();
 
     // Don't quit on hiding the last window
     this->setQuitOnLastWindowClosed(false);
@@ -456,6 +471,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                     .arg(dataPath));
             return;
         }
+        {
+            QMutexLocker locker(&logMutex);
+            logShutdown = false;
+        }
         qInstallMessageHandler(appDebugOutput);
         qDebug() << "<> Log initialized.";
     }
@@ -492,23 +511,14 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     if (m_liveCheck)
     {
-        QFile check(liveCheckFile);
-        if (check.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        try
         {
-            auto payload = appID.toString().toUtf8();
-            if (check.write(payload) == payload.size())
-            {
-                check.close();
-            }
-            else
-            {
-                qWarning() << "Could not write into" << liveCheckFile << "!";
-                check.remove();  // also closes file!
-            }
+            FS::write(liveCheckFile, appID.toString().toUtf8());
         }
-        else
+        catch (const Exception& e)
         {
-            qWarning() << "Could not open" << liveCheckFile << "for writing!";
+            qWarning() << "Could not write" << liveCheckFile << ":"
+                       << e.cause();
         }
     }
 
@@ -960,10 +970,13 @@ void Application::onAboutToQuit()
     {
         m_metacache->SaveNow();
     }
-    if (logFile)
     {
-        logFile->flush();
-        logFile->close();
+        QMutexLocker locker(&logMutex);
+        if (logFile)
+        {
+            logFile->flush();
+            logFile->close();
+        }
     }
 }
 
@@ -1164,8 +1177,21 @@ void Application::showFatalErrorMessage(const QString& title,
 
 Application::~Application()
 {
+    delete m_mainWindow;
+    m_mainWindow = nullptr;
+
     // Shut down logger by setting the logger function to nothing
     qInstallMessageHandler(nullptr);
+    {
+        QMutexLocker locker(&logMutex);
+        logShutdown = true;
+        if (logFile)
+        {
+            logFile->flush();
+            logFile->close();
+            logFile.reset();
+        }
+    }
 
 #if defined Q_OS_WIN32
     // Detach from Windows console
@@ -1402,7 +1428,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
         {
             controller->setParentWidget(window);
         }
-        else if (m_mainWindow)
+        else if (m_mainWindow && m_mainWindow->isVisible())
         {
             controller->setParentWidget(m_mainWindow);
         }
@@ -1586,6 +1612,8 @@ MainWindow* Application::showMainWindow()
         m_mainWindow->setWindowState(m_mainWindow->windowState() &
                                      ~Qt::WindowMinimized);
         m_mainWindow->show();
+        m_mainWindow->raise();
+        m_mainWindow->activateWindow();
         m_openWindows++;
     }
     else
@@ -1664,7 +1692,9 @@ void Application::on_windowClose()
         extras.window = nullptr;
         if (extras.controller)
         {
-            extras.controller->setParentWidget(m_mainWindow);
+            extras.controller->setParentWidget(
+                (m_mainWindow && m_mainWindow->isVisible()) ? m_mainWindow
+                                                            : nullptr);
         }
     }
     // quit when there are no more windows.

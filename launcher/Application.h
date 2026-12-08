@@ -42,6 +42,7 @@
 #include <QFlag>
 #include <QIcon>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QUrl>
 #include <QMap>
 #include <QSet>
@@ -123,7 +124,7 @@ public:
 
     qint64 timeSinceStart() const
     {
-        return startTime.msecsTo(QDateTime::currentDateTime());
+        return startTime.isValid() ? startTime.elapsed() : 0;
     }
 
     QIcon getThemedIcon(const QString& name);
@@ -274,7 +275,7 @@ private:
     bool shouldExitNow() const;
 
 private:
-    QDateTime startTime;
+    QElapsedTimer startTime;
 
     shared_qobject_ptr<QNetworkAccessManager> m_network;
 

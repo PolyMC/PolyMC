@@ -46,17 +46,21 @@ void ScanModFolders::executeTask()
 
     auto loaders = m_inst->loaderModList();
     connect(loaders.get(), &ModFolderModel::updateFinished, this,
-            &ScanModFolders::modsDone);
+            &ScanModFolders::modsDone, Qt::SingleShotConnection);
     if (!loaders->update())
     {
+        disconnect(loaders.get(), &ModFolderModel::updateFinished, this,
+                   &ScanModFolders::modsDone);
         m_modsDone = true;
     }
 
     auto cores = m_inst->coreModList();
     connect(cores.get(), &ModFolderModel::updateFinished, this,
-            &ScanModFolders::coreModsDone);
+            &ScanModFolders::coreModsDone, Qt::SingleShotConnection);
     if (!cores->update())
     {
+        disconnect(cores.get(), &ModFolderModel::updateFinished, this,
+                   &ScanModFolders::coreModsDone);
         m_coreModsDone = true;
     }
     checkDone();
@@ -76,7 +80,7 @@ void ScanModFolders::coreModsDone()
 
 void ScanModFolders::checkDone()
 {
-    if (m_modsDone && m_coreModsDone)
+    if (isRunning() && m_modsDone && m_coreModsDone)
     {
         emitSucceeded();
     }

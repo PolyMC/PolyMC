@@ -39,6 +39,7 @@ class SingleZipPackInstallTask : public InstanceTask
 public:
     SingleZipPackInstallTask(const QUrl& sourceUrl,
                              const QString& minecraftVersion);
+    ~SingleZipPackInstallTask() override;
 
     bool canAbort() const override
     {

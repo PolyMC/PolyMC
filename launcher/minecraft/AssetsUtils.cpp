@@ -109,6 +109,23 @@ QUrl assetResourceBaseUrl()
 namespace AssetsUtils
 {
 
+bool isValidAssetsId(const QString& assetsId)
+{
+    if (assetsId.isEmpty() || assetsId.contains('/') ||
+        assetsId.contains('\\') || assetsId.contains(':') ||
+        !FS::isSafeRelativePath(assetsId))
+    {
+        return false;
+    }
+
+    auto trimmed = assetsId;
+    while (trimmed.endsWith(' '))
+    {
+        trimmed.chop(1);
+    }
+    return !trimmed.isEmpty() && trimmed != ".";
+}
+
 bool isLocalMetadataHost(const QString& host)
 {
     auto normalizedHost = host.trimmed().toLower();
@@ -285,6 +302,13 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
     QDir objectDir = QDir(FS::PathCombine(assetsDir.path(), "objects"));
     QDir virtualDir = QDir(FS::PathCombine(assetsDir.path(), "virtual"));
 
+    if (!isValidAssetsId(assetsId))
+    {
+        qCritical() << "Invalid assets index ID" << assetsId
+                    << "; can't determine assets path!";
+        return virtualDir;
+    }
+
     QString indexPath = FS::PathCombine(indexDir.path(), assetsId + ".json");
     QFile indexFile(indexPath);
     QDir virtualRoot(FS::PathCombine(virtualDir.path(), assetsId));
@@ -323,6 +347,13 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
     QDir indexDir = QDir(FS::PathCombine(assetsDir.path(), "indexes"));
     QDir objectDir = QDir(FS::PathCombine(assetsDir.path(), "objects"));
     QDir virtualDir = QDir(FS::PathCombine(assetsDir.path(), "virtual"));
+
+    if (!isValidAssetsId(assetsId))
+    {
+        qCritical() << "Invalid assets index ID" << assetsId
+                    << "; can't reconstruct assets!";
+        return false;
+    }
 
     QString indexPath = FS::PathCombine(indexDir.path(), assetsId + ".json");
     QFile indexFile(indexPath);
@@ -414,8 +445,7 @@ NetAction::Ptr AssetObject::getDownloadAction()
     QFileInfo objectFile(getLocalPath());
     if ((!objectFile.isFile()) || (objectFile.size() != size))
     {
-        auto objectDL = Net::Download::makeFile(
-            getUrl(), objectFile.filePath(), Net::Download::Option::AllowHttp2);
+        auto objectDL = Net::Download::makeFile(getUrl(), objectFile.filePath());
         if (hash.size())
         {
             auto rawHash = QByteArray::fromHex(hash.toLatin1());

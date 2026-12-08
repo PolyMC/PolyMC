@@ -21,6 +21,8 @@
 #include <QByteArray>
 #include <QNetworkAccessManager>
 
+#include <memory>
+
 #include <QObjectPtr.h>
 #include <net/NetJob.h>
 
@@ -35,6 +37,7 @@ public:
      */
     NewsChecker(shared_qobject_ptr<QNetworkAccessManager> network,
                 const QString& feedUrl);
+    ~NewsChecker() override;
 
     /*!
      * Returns the error message for the last time the news was loaded.
@@ -90,7 +93,7 @@ protected: /* data */
     //! True if news has been loaded.
     bool m_loadedNews;
 
-    QByteArray newsData;
+    std::shared_ptr<QByteArray> newsData = std::make_shared<QByteArray>();
 
     /*!
      * Gets the error message that was given last time the news was loaded.

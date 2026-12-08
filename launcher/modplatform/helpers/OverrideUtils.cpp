@@ -14,26 +14,22 @@ void createOverrides(const QString& name, const QString& parent_folder,
                      const QString& override_path)
 {
     QString file_path(FS::PathCombine(parent_folder, name + ".txt"));
-    if (QFile::exists(file_path))
-    {
-        QFile::remove(file_path);
-    }
-
     FS::ensureFilePathExists(file_path);
 
     QFile file(file_path);
-    if (!file.open(QFile::WriteOnly))
+    if (!file.open(QFile::WriteOnly | QFile::Truncate))
     {
         return;
     }
 
     QDir override_dir(override_path);
-    QDirIterator override_iterator(override_path, QDirIterator::Subdirectories);
+    QDirIterator override_iterator(
+        override_path, QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot,
+        QDirIterator::Subdirectories);
     while (override_iterator.hasNext())
     {
         auto override_file_path = override_iterator.next();
-        QFileInfo info(override_file_path);
-        if (info.isFile())
+        if (override_iterator.fileInfo().isFile())
         {
             // Absolute path with temp directory -> relative path
             // (relative to the overrides folder itself: splitting at its name
@@ -62,12 +58,14 @@ QStringList readOverrides(const QString& name, const QString& parent_folder)
 
     QStringList previous_overrides;
 
-    QString entry;
-    do
+    while (!file.atEnd())
     {
-        entry = file.readLine();
-        previous_overrides.append(entry.trimmed());
-    } while (!entry.isEmpty());
+        auto entry = QString::fromUtf8(file.readLine()).trimmed();
+        if (!entry.isEmpty())
+        {
+            previous_overrides.append(entry);
+        }
+    }
 
     file.close();
 

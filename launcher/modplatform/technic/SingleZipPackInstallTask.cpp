@@ -19,6 +19,7 @@
 #include <QThreadPool>
 #include <QDir>
 #include <QDebug>
+#include <QStringList>
 
 #include "MMCZip.h"
 #include "TechnicPackProcessor.h"
@@ -35,6 +36,15 @@ Technic::SingleZipPackInstallTask::SingleZipPackInstallTask(
     m_minecraftVersion = minecraftVersion;
 }
 
+Technic::SingleZipPackInstallTask::~SingleZipPackInstallTask()
+{
+    disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
+    if (m_extractFuture.isRunning())
+    {
+        m_extractFuture.waitForFinished();
+    }
+}
+
 bool Technic::SingleZipPackInstallTask::abort()
 {
     if (m_abortable)
@@ -48,8 +58,23 @@ void Technic::SingleZipPackInstallTask::executeTask()
 {
     setStatus(tr("Downloading modpack:\n%1").arg(m_sourceUrl.toString()));
 
-    const QString path = FS::RemoveInvalidFilenameChars(m_sourceUrl.host()) +
-                         '/' + m_sourceUrl.path();
+    const QStringList rawSegments =
+        m_sourceUrl.adjusted(QUrl::NormalizePathSegments)
+            .path()
+            .split('/', Qt::SkipEmptyParts);
+    QStringList safeSegments;
+    for (const auto& segment : rawSegments)
+    {
+        if (segment == "." || segment == "..")
+        {
+            continue;
+        }
+        safeSegments.append(FS::RemoveInvalidFilenameChars(segment));
+    }
+    const QString path =
+        FS::RemoveInvalidFilenameChars(m_sourceUrl.host()) + '/' +
+        (safeSegments.isEmpty() ? QStringLiteral("pack.zip")
+                                : safeSegments.join('/'));
     auto entry = APPLICATION->metacache()->resolveEntry("general", path);
     entry->setStale(true);
     m_filesNetJob = new NetJob(tr("Modpack download"), APPLICATION->network());

@@ -44,6 +44,7 @@
 #include <QVariant>
 
 #ifdef Q_OS_WIN
+#include <string>
 #include <windows.h>
 #else
 #include <cstdio>
@@ -52,12 +53,33 @@
 namespace Net
 {
 
+#ifdef Q_OS_WIN
+static std::wstring toWin32LongPath(const QString& path)
+{
+    if (path.startsWith(QStringLiteral("\\\\?\\")) ||
+        path.startsWith(QStringLiteral("\\\\.\\")))
+    {
+        return QDir::toNativeSeparators(path).toStdWString();
+    }
+
+    QString absPath = QDir::toNativeSeparators(
+        QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    if (absPath.startsWith(QStringLiteral("\\\\")))
+    {
+        return (QStringLiteral("\\\\?\\UNC\\") + absPath.mid(2))
+            .toStdWString();
+    }
+    return (QStringLiteral("\\\\?\\") + absPath).toStdWString();
+}
+#endif
+
 static bool replaceFile(const QString& from, const QString& to)
 {
 #ifdef Q_OS_WIN
-    return MoveFileExW(QDir::toNativeSeparators(from).toStdWString().c_str(),
-                       QDir::toNativeSeparators(to).toStdWString().c_str(),
-                       MOVEFILE_REPLACE_EXISTING);
+    const std::wstring fromPath = toWin32LongPath(from);
+    const std::wstring toPath = toWin32LongPath(to);
+    return MoveFileExW(fromPath.c_str(), toPath.c_str(),
+                       MOVEFILE_REPLACE_EXISTING) != 0;
 #else
     return ::rename(QFile::encodeName(from).constData(),
                     QFile::encodeName(to).constData()) == 0;
@@ -109,6 +131,7 @@ Task::State FileSink::init(QNetworkRequest& request)
     {
         return Task::State::Running;
     }
+    discardOutput();
     return Task::State::Failed;
 }
 

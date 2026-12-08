@@ -20,6 +20,8 @@
 #include <QString>
 #include <QTemporaryDir>
 
+#include <memory>
+
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
 #include "net/Download.h"
@@ -47,7 +49,7 @@ public:
     explicit DownloadTask(shared_qobject_ptr<QNetworkAccessManager> network,
                           const Status& status, QString target,
                           QObject* parent = 0);
-    virtual ~DownloadTask() {};
+    virtual ~DownloadTask();
 
     /// Get the directory that will contain the update files.
     QString updateFilesDir();
@@ -76,8 +78,10 @@ protected:
     void loadVersionInfo();
 
     NetJob::Ptr m_vinfoNetJob;
-    QByteArray currentVersionFileListData;
-    QByteArray newVersionFileListData;
+    std::shared_ptr<QByteArray> currentVersionFileListData =
+        std::make_shared<QByteArray>();
+    std::shared_ptr<QByteArray> newVersionFileListData =
+        std::make_shared<QByteArray>();
     Net::Download::Ptr m_currentVersionFileListDownload;
     Net::Download::Ptr m_newVersionFileListDownload;
 

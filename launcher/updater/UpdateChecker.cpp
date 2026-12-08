@@ -37,8 +37,28 @@ UpdateChecker::UpdateChecker(shared_qobject_ptr<QNetworkAccessManager> nam,
     m_currentChannel = currentChannel;
 
 #ifdef Q_OS_MACOS
-    m_externalUpdater = new MacSparkleUpdater();
+    m_externalUpdater = std::make_unique<MacSparkleUpdater>();
 #endif
+}
+
+UpdateChecker::~UpdateChecker()
+{
+    if (indexJob)
+    {
+        indexJob->disconnect(this);
+        if (indexJob->isRunning())
+        {
+            indexJob->abort();
+        }
+    }
+    if (chanListJob)
+    {
+        chanListJob->disconnect(this);
+        if (chanListJob->isRunning())
+        {
+            chanListJob->abort();
+        }
+    }
 }
 
 QList<UpdateChecker::ChannelListEntry> UpdateChecker::getChannelList() const
@@ -53,7 +73,7 @@ bool UpdateChecker::hasChannels() const
 
 ExternalUpdater* UpdateChecker::getExternalUpdater()
 {
-    return m_externalUpdater;
+    return m_externalUpdater.get();
 }
 
 void UpdateChecker::checkForUpdate(const QString& updateChannel,
@@ -133,7 +153,7 @@ void UpdateChecker::checkForUpdate(const QString& updateChannel,
         {
             qCritical() << "failed to select any update repository for: "
                         << updateChannel;
-            emit updateCheckFailed();
+            updateCheckFailed();
             return;
         }
 
@@ -142,9 +162,10 @@ void UpdateChecker::checkForUpdate(const QString& updateChannel,
 
         QUrl indexUrl = QUrl(m_newRepoUrl).resolved(QUrl("index.json"));
 
+        indexData = std::make_shared<QByteArray>();
         indexJob = new NetJob("GoUpdate Repository Index", m_network);
         indexJob->addNetAction(
-            Net::Download::makeByteArray(indexUrl, &indexData));
+            Net::Download::makeByteArray(indexUrl, indexData));
         connect(indexJob.get(), &NetJob::succeeded, this,
                 &UpdateChecker::updateCheckFinished);
         connect(indexJob.get(), &NetJob::failed, this,
@@ -160,8 +181,8 @@ void UpdateChecker::updateCheckFinished()
     QJsonParseError jsonError;
     indexJob.reset();
 
-    QJsonDocument jsonDoc = QJsonDocument::fromJson(indexData, &jsonError);
-    indexData.clear();
+    QJsonDocument jsonDoc = QJsonDocument::fromJson(*indexData, &jsonError);
+    indexData->clear();
     if (jsonError.error != QJsonParseError::NoError || !jsonDoc.isObject())
     {
         qCritical() << "Failed to parse GoUpdate repository index. JSON error"
@@ -185,21 +206,38 @@ void UpdateChecker::updateCheckFinished()
     }
 
     qDebug() << "Processing repository version list.";
-    QJsonObject newestVersion;
+    bool foundVersion = false;
+    int newBuildNumber = -1;
     QJsonArray versions = object.value("Versions").toArray();
     for (const QJsonValue& versionVal : std::as_const(versions))
     {
         QJsonObject version = versionVal.toObject();
-        if (newestVersion.value("Id").toVariant().toInt() <
-            version.value("Id").toVariant().toInt())
+        bool idOk = false;
+        int versionId = version.value("Id").toVariant().toInt(&idOk);
+        if (!idOk)
         {
-            newestVersion = version;
+            continue;
         }
+        if (!foundVersion || newBuildNumber < versionId)
+        {
+            foundVersion = true;
+            newBuildNumber = versionId;
+        }
+    }
+
+    if (!foundVersion)
+    {
+        qWarning() << "Repository version list contained no valid versions.";
+        if (m_notify_no_update)
+        {
+            emit noUpdateFound();
+        }
+        m_updateChecking = false;
+        return;
     }
 
     // We've got the version with the greatest ID number. Now compare it to our
     // current build number and update if they're different.
-    int newBuildNumber = newestVersion.value("Id").toVariant().toInt();
     if (newBuildNumber != m_currentBuild)
     {
         qDebug() << "Found newer version with ID" << newBuildNumber;
@@ -225,7 +263,7 @@ void UpdateChecker::updateCheckFailed()
     // Allow checking again later
     m_updateChecking = false;
     indexJob.reset();
-    indexData.clear();
+    indexData->clear();
 }
 
 void UpdateChecker::updateChanList()
@@ -240,9 +278,10 @@ void UpdateChecker::updateChanList()
     }
 
     m_chanListLoading = true;
+    chanlistData = std::make_shared<QByteArray>();
     chanListJob = new NetJob("Update System Channel List", m_network);
     chanListJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(m_channelUrl), &chanlistData));
+        Net::Download::makeByteArray(QUrl(m_channelUrl), chanlistData));
     connect(chanListJob.get(), &NetJob::succeeded, this,
             &UpdateChecker::chanListDownloadFinished);
     connect(chanListJob.get(), &NetJob::failed, this,
@@ -255,14 +294,16 @@ void UpdateChecker::chanListDownloadFinished()
     chanListJob.reset();
 
     QJsonParseError jsonError;
-    QJsonDocument jsonDoc = QJsonDocument::fromJson(chanlistData, &jsonError);
-    chanlistData.clear();
+    QJsonDocument jsonDoc = QJsonDocument::fromJson(*chanlistData, &jsonError);
+    chanlistData->clear();
     if (jsonError.error != QJsonParseError::NoError)
     {
         // TODO: Report errors to the user.
         qCritical() << "Failed to parse channel list JSON:"
                     << jsonError.errorString() << "at" << jsonError.offset;
         m_chanListLoading = false;
+        m_checkUpdateWaiting = false;
+        emit channelListLoaded();
         return;
     }
 
@@ -277,6 +318,8 @@ void UpdateChecker::chanListDownloadFinished()
                        "version mismatch. We're using"
                     << CHANLIST_FORMAT << "server has" << formatVersion;
         m_chanListLoading = false;
+        m_checkUpdateWaiting = false;
+        emit channelListLoaded();
         return;
     }
 
@@ -319,7 +362,10 @@ void UpdateChecker::chanListDownloadFinished()
 
 void UpdateChecker::chanListDownloadFailed(QString reason)
 {
+    chanListJob.reset();
+    chanlistData->clear();
     m_chanListLoading = false;
+    m_checkUpdateWaiting = false;
     qCritical() << QString("Failed to download channel list: %1").arg(reason);
     emit channelListLoaded();
 }

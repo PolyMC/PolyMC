@@ -23,6 +23,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QObject>
+#include <utility>
 
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
@@ -38,7 +39,8 @@
 class ParsingValidator : public Net::Validator
 {
 public: /* con/des */
-    ParsingValidator(Meta::BaseEntity* entity) : m_entity(entity) {};
+    explicit ParsingValidator(std::shared_ptr<Meta::BaseEntity*> entity)
+        : m_entity(std::move(entity)) {};
     virtual ~ParsingValidator() {};
 
 public: /* methods */
@@ -56,16 +58,24 @@ public: /* methods */
     }
     bool abort() override
     {
+        QByteArray{}.swap(data);
         return true;
     }
     bool validate(QNetworkReply&) override
     {
-        auto fname = m_entity->localFilename();
+        QByteArray payload;
+        payload.swap(data);
+        if (!m_entity || !*m_entity)
+        {
+            return false;
+        }
+        auto* entity = *m_entity;
+        auto fname = entity->localFilename();
         try
         {
-            auto doc = Json::requireDocument(data, fname);
+            auto doc = Json::requireDocument(payload, fname);
             auto obj = Json::requireObject(doc, fname);
-            m_entity->parseRemote(obj, data);
+            entity->parseRemote(obj, payload);
             return true;
         }
         catch (const Exception& e)
@@ -77,7 +87,7 @@ public: /* methods */
 
 private: /* data */
     QByteArray data;
-    Meta::BaseEntity* m_entity;
+    std::shared_ptr<Meta::BaseEntity*> m_entity;
 };
 
 static QString metaFileSha256(const QByteArray& data)
@@ -85,8 +95,50 @@ static QString metaFileSha256(const QByteArray& data)
     return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
 }
 
+namespace Meta
+{
+class BaseEntityUpdateWatcher : public QObject
+{
+public:
+    BaseEntityUpdateWatcher(std::shared_ptr<BaseEntity*> guard, NetJob* task)
+        : QObject(task), m_entityGuard(std::move(guard)), m_task(task)
+    {
+    }
+
+    void onSucceeded()
+    {
+        if (!m_entityGuard || !*m_entityGuard)
+        {
+            return;
+        }
+        (*m_entityGuard)->onUpdateTaskSucceeded(m_task);
+    }
+
+    void onFinished()
+    {
+        if (!m_entityGuard || !*m_entityGuard)
+        {
+            return;
+        }
+        (*m_entityGuard)->onUpdateTaskFinished(m_task);
+    }
+
+private:
+    std::shared_ptr<BaseEntity*> m_entityGuard;
+    NetJob* m_task;
+};
+}  // namespace Meta
+
 Meta::BaseEntity::~BaseEntity()
 {
+    if (m_entityGuard)
+    {
+        *m_entityGuard = nullptr;
+    }
+    if (m_updateTask && m_updateTask->isRunning())
+    {
+        m_updateTask->abort();
+    }
 }
 
 QUrl Meta::BaseEntity::url() const
@@ -105,7 +157,25 @@ QUrl Meta::BaseEntity::url() const
 
 bool Meta::BaseEntity::loadLocalFile()
 {
-    const QString fname = QDir("meta").absoluteFilePath(localFilename());
+    const QString relPath = localFilename();
+    if (relPath.isEmpty() || QDir::isAbsolutePath(relPath) ||
+        relPath.contains(':') || !FS::isSafeRelativePath(relPath))
+    {
+        qWarning() << "Refusing to load unsafe meta path:" << relPath;
+        return false;
+    }
+
+    const QDir metaDir("meta");
+    const QString metaRoot = QDir::cleanPath(metaDir.absolutePath());
+    const QString metaPrefix =
+        metaRoot.endsWith('/') ? metaRoot : metaRoot + '/';
+    const QString fname = QDir::cleanPath(metaDir.absoluteFilePath(relPath));
+    if (!fname.startsWith(metaPrefix))
+    {
+        qWarning() << "Refusing to load meta path outside meta dir:" << fname;
+        return false;
+    }
+
     if (!QFile::exists(fname))
     {
         return false;
@@ -156,9 +226,33 @@ void Meta::BaseEntity::load(Net::Mode loadType)
      * The validator parses the file and loads it into the object.
      * If that fails, the file is not written to storage.
      */
-    dl->addValidator(new ParsingValidator(this));
+    dl->addValidator(new ParsingValidator(m_entityGuard));
     m_updateTask->addNetAction(dl);
+    auto* taskPtr = m_updateTask.get();
+    auto* watcher = new BaseEntityUpdateWatcher(m_entityGuard, taskPtr);
+    QObject::connect(taskPtr, &Task::succeeded, watcher,
+                     &BaseEntityUpdateWatcher::onSucceeded);
+    QObject::connect(taskPtr, &Task::finished, watcher,
+                     &BaseEntityUpdateWatcher::onFinished);
     m_updateTask->start();
+}
+
+void Meta::BaseEntity::onUpdateTaskSucceeded(NetJob* task)
+{
+    if (m_updateTask.get() != task)
+    {
+        return;
+    }
+    m_loadStatus = LoadStatus::Remote;
+}
+
+void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)
+{
+    if (m_updateTask.get() != task)
+    {
+        return;
+    }
+    m_updateTask.reset();
 }
 
 void Meta::BaseEntity::parseRemote(const QJsonObject& obj,

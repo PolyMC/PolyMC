@@ -43,6 +43,7 @@
 
 class ImgurUpload : public NetAction
 {
+    Q_OBJECT
 public:
     using Ptr = shared_qobject_ptr<ImgurUpload>;
 
@@ -65,5 +66,4 @@ public slots:
 
 private:
     ScreenShot::Ptr m_shot;
-    bool finished = true;
 };

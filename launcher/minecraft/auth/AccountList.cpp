@@ -594,7 +594,7 @@ bool AccountList::loadList()
     // Make sure the root is an object.
     if (!jsonDoc.isObject())
     {
-        qCritical() << "Invalid account list JSON: Root should be an array.";
+        qCritical() << "Invalid account list JSON: Root should be an object.";
         return false;
     }
 
@@ -611,12 +611,22 @@ bool AccountList::loadList()
         break;
         default:
         {
-            QString newName = "accounts-old.json";
+            QString newName =
+                QFileInfo(m_listFilePath).dir().filePath("accounts-old.json");
             qWarning() << "Unknown format version when loading account list. "
                           "Existing one will be renamed to"
                        << newName;
             // Attempt to rename the old version.
-            file.rename(newName);
+            if (QFile::exists(newName) && !QFile::remove(newName))
+            {
+                qWarning() << "Failed to remove existing backup account list"
+                           << newName;
+            }
+            if (!file.rename(newName))
+            {
+                qWarning() << "Failed to rename account list" << m_listFilePath
+                           << "to" << newName << ":" << file.errorString();
+            }
             return false;
         }
     }
@@ -719,7 +729,7 @@ bool AccountList::saveList()
     // TODO: We should probably report this error to the user.
     if (!file.open(QIODevice::WriteOnly))
     {
-        qCritical() << QString("Failed to read the account list file (%1).")
+        qCritical() << QString("Failed to write the account list file (%1).")
                            .arg(m_listFilePath)
                            .toUtf8();
         return false;
@@ -815,6 +825,11 @@ void AccountList::queueRefresh(QString accountId)
 
 void AccountList::tryNext()
 {
+    if (m_currentTask)
+    {
+        return;
+    }
+
     while (m_refreshQueue.length())
     {
         auto accountId = m_refreshQueue.front();
@@ -832,6 +847,8 @@ void AccountList::tryNext()
                             &AccountList::authSucceeded);
                     connect(m_currentTask.get(), &AccountTask::failed, this,
                             &AccountList::authFailed);
+                    connect(m_currentTask.get(), &AccountTask::aborted, this,
+                            &AccountList::authAborted);
                     m_currentTask->start();
                     qDebug() << "RefreshSchedule: Processing account "
                              << account->accountDisplayString()
@@ -851,6 +868,10 @@ void AccountList::tryNext()
 void AccountList::authSucceeded()
 {
     qDebug() << "RefreshSchedule: Background account refresh succeeded";
+    if (m_currentTask)
+    {
+        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    }
     m_currentTask.reset();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
@@ -860,6 +881,22 @@ void AccountList::authFailed(QString reason)
 {
     qDebug() << "RefreshSchedule: Background account refresh failed: "
              << reason;
+    if (m_currentTask)
+    {
+        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    }
+    m_currentTask.reset();
+    m_currentAccount.reset();
+    m_nextTimer->start(1000 * 20);
+}
+
+void AccountList::authAborted()
+{
+    qDebug() << "RefreshSchedule: Background account refresh aborted";
+    if (m_currentTask)
+    {
+        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    }
     m_currentTask.reset();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);

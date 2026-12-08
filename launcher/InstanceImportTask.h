@@ -36,6 +36,7 @@
 #pragma once
 
 #include "InstanceTask.h"
+#include "QObjectPtr.h"
 #include "net/NetJob.h"
 #include <QUrl>
 #include <QFuture>
@@ -46,11 +47,9 @@
 #include "modplatform/flame/PackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
-#include <memory>
 #include <optional>
 #include <utility>
 
-class QuaZip;
 class InstanceCreationTask;
 namespace Flame
 {
@@ -63,6 +62,7 @@ class InstanceImportTask : public InstanceTask
 public:
     explicit InstanceImportTask(const QUrl sourceUrl,
                                 QWidget* parent = nullptr);
+    ~InstanceImportTask() override;
 
     bool abort() override;
     // The Modrinth source and project a Modrinth pack is installed from
@@ -88,6 +88,8 @@ private:
     void processFlame();
     void processModrinth();
     void onCreationTaskSucceeded();
+    void onCreationTaskFailed(QString reason);
+    void onCreationTaskAborted();
     void runCreationTask(InstanceCreationTask* task);
 
 private slots:
@@ -103,7 +105,6 @@ private: /* data */
     QUrl m_sourceUrl;
     QString m_archivePath;
     bool m_downloadRequired = false;
-    std::unique_ptr<QuaZip> m_packZip;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
     QVector<Flame::File> m_blockedMods;
@@ -120,5 +121,5 @@ private: /* data */
 
     // FIXME: nuke
     QWidget* m_parent;
-    InstanceCreationTask* m_creation_task = nullptr;
+    unique_qobject_ptr<InstanceCreationTask> m_creation_task;
 };

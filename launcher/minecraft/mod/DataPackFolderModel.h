@@ -34,4 +34,7 @@ public:
     [[nodiscard]] Task* createParseTask(Resource&) override;
 
     RESOURCE_HELPERS(DataPack)
+
+private slots:
+    void onParseSucceeded(int ticket, QString resource_id) override;
 };

@@ -23,6 +23,10 @@ bool load(const QString& path, std::vector<GameOptionItem>& contents,
         {
             line.chop(1);
         }
+        if (line.endsWith('\r'))
+        {
+            line.chop(1);
+        }
         auto separatorIndex = line.indexOf(':');
         if (separatorIndex == -1)
         {
@@ -31,7 +35,6 @@ bool load(const QString& path, std::vector<GameOptionItem>& contents,
         auto key = QString::fromUtf8(line.data(), separatorIndex);
         auto value = QString::fromUtf8(line.data() + separatorIndex + 1,
                                        line.size() - 1 - separatorIndex);
-        qDebug() << "!!" << key << "!!";
         if (key == "version")
         {
             version = value.toInt();
@@ -76,7 +79,7 @@ GameOptions::GameOptions(const QString& path) : path(path)
 QVariant GameOptions::headerData(int section, Qt::Orientation orientation,
                                  int role) const
 {
-    if (role != Qt::DisplayRole)
+    if (role != Qt::DisplayRole || orientation != Qt::Horizontal)
     {
         return QAbstractListModel::headerData(section, orientation, role);
     }

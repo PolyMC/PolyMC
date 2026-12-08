@@ -79,6 +79,17 @@ Download::Ptr Download::makeByteArray(QUrl url, QByteArray* output,
     return dl;
 }
 
+Download::Ptr Download::makeByteArray(QUrl url,
+                                      std::shared_ptr<QByteArray> output,
+                                      Options options)
+{
+    auto* dl = new Download();
+    dl->m_url = url;
+    dl->m_options = options;
+    dl->m_sink.reset(new ByteArraySink(std::move(output)));
+    return dl;
+}
+
 Download::Ptr Download::makeFile(QUrl url, QString path, Options options)
 {
     auto* dl = new Download();
@@ -97,7 +108,7 @@ void Download::executeTask()
 {
     setStatus(tr("Downloading %1").arg(m_url.toString()));
 
-    if (getState() == Task::State::AbortedByUser)
+    if (m_downloadState == Task::State::AbortedByUser)
     {
         qWarning() << "Attempt to start an aborted Download:"
                    << m_url.toString();
@@ -106,15 +117,13 @@ void Download::executeTask()
     }
 
     QNetworkRequest request(m_url);
-    // Don't store the sink state yet, emitFailed() and emitAborted() only work
-    // while we're still running
-    auto sinkState = m_sink->init(request);
-    switch (sinkState)
+    // Keep m_state == State::Running until we terminate via Task::emit*().
+    m_downloadState = m_sink->init(request);
+    switch (m_downloadState)
     {
         case State::Succeeded:
-            m_state = State::Succeeded;
-            emit succeeded();
             qDebug() << "Download cache hit " << m_url.toString();
+            emitSucceeded();
             return;
         case State::Running:
             qDebug() << "Downloading " << m_url.toString();
@@ -152,14 +161,15 @@ void Download::executeTask()
                              QNetworkRequest::ManualRedirectPolicy);
     }
 
-    if (!(m_options & Option::AllowHttp2))
-    {
-        request.setTransferTimeout(60000);
-    }
+    request.setTransferTimeout(60000);
 
     emit details(m_url.toString());
     QNetworkReply* rep = m_network->get(request);
 
+    if (m_reply)
+    {
+        m_reply->disconnect(this);
+    }
     m_reply.reset(rep);
     connect(rep, &QNetworkReply::downloadProgress, this,
             &Download::downloadProgress);
@@ -177,7 +187,7 @@ void Download::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
 void Download::downloadError(QNetworkReply::NetworkError error)
 {
     if (error == QNetworkReply::OperationCanceledError &&
-        m_state == State::AbortedByUser)
+        m_downloadState == State::AbortedByUser)
     {
         qCritical() << "Aborted " << m_url.toString();
     }
@@ -187,14 +197,14 @@ void Download::downloadError(QNetworkReply::NetworkError error)
         {
             if (m_sink->hasLocalData())
             {
-                m_state = State::Succeeded;
+                m_downloadState = State::Succeeded;
                 return;
             }
         }
         // error happened during download.
         qCritical() << "Failed " << m_url.toString() << " with reason "
                     << error;
-        m_state = State::Failed;
+        m_downloadState = State::Failed;
     }
 }
 
@@ -279,37 +289,38 @@ bool Download::handleRedirect()
 void Download::downloadFinished()
 {
     // handle HTTP redirection first
-    if (m_state == State::Running && handleRedirect())
+    if (m_downloadState == State::Running && handleRedirect())
     {
         qDebug() << "Download redirected:" << m_url.toString();
         return;
     }
 
     // if the download failed before this point ...
-    if (m_state ==
+    if (m_downloadState ==
         State::Succeeded)  // pretend to succeed so we continue processing :)
     {
         qDebug() << "Download failed but we are allowed to proceed:"
                  << m_url.toString();
         m_sink->abort();
         m_reply.reset();
-        emit succeeded();
+        emitSucceeded();
         return;
     }
-    else if (m_state == State::Failed)
+    else if (m_downloadState == State::Failed)
     {
         qDebug() << "Download failed in previous step:" << m_url.toString();
         m_sink->abort();
+        const QString errorString = m_reply ? m_reply->errorString() : QString();
         m_reply.reset();
-        emit failed("");
+        emitFailed(errorString);
         return;
     }
-    else if (m_state == State::AbortedByUser)
+    else if (m_downloadState == State::AbortedByUser)
     {
         qDebug() << "Download aborted in previous step:" << m_url.toString();
         m_sink->abort();
         m_reply.reset();
-        emit aborted();
+        emitAborted();
         return;
     }
 
@@ -318,35 +329,35 @@ void Download::downloadFinished()
     if (data.size())
     {
         qDebug() << "Writing extra" << data.size() << "bytes";
-        m_state = m_sink->write(data);
+        m_downloadState = m_sink->write(data);
     }
 
     // otherwise, finalize the whole graph
-    if (m_state != State::Failed)
+    if (m_downloadState != State::Failed)
     {
-        m_state = m_sink->finalize(*m_reply.get());
+        m_downloadState = m_sink->finalize(*m_reply.get());
     }
-    if (m_state != State::Succeeded)
+    if (m_downloadState != State::Succeeded)
     {
         qDebug() << "Download failed to finalize:" << m_url.toString();
         m_sink->abort();
         m_reply.reset();
-        emit failed("");
+        emitFailed();
         return;
     }
 
     m_reply.reset();
     qDebug() << "Download succeeded:" << m_url.toString();
-    emit succeeded();
+    emitSucceeded();
 }
 
 void Download::downloadReadyRead()
 {
-    if (m_state == State::Running)
+    if (m_downloadState == State::Running)
     {
         auto data = m_reply->readAll();
-        m_state = m_sink->write(data);
-        if (m_state == State::Failed)
+        m_downloadState = m_sink->write(data);
+        if (m_downloadState == State::Failed)
         {
             qCritical() << "Failed to process response chunk";
         }
@@ -364,10 +375,14 @@ void Download::downloadReadyRead()
 
 bool Net::Download::abort()
 {
-    m_state = State::AbortedByUser;
+    m_downloadState = State::AbortedByUser;
     if (m_reply)
     {
         m_reply->abort();
+    }
+    else if (isRunning())
+    {
+        emitAborted();
     }
     return true;
 }

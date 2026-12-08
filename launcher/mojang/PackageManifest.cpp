@@ -74,7 +74,7 @@ void Package::addFolder(Path folder)
     } while (folder.has_parent_path());
 }
 
-void Package::addLink(const Path& path, const Path& target)
+void Package::addLink(const Path& path, const QString& target)
 {
     addFolder(path.parent_path());
     symlinks[path] = target;
@@ -126,6 +126,7 @@ void fromJson(QJsonDocument& doc, Package& out)
         {
             FileSource bestSource;
             File file;
+            bool hasRaw = false;
             file.executable =
                 Json::ensureBoolean(fileObject, "executable", false);
             auto downloads = Json::requireObject(fileObject, "downloads");
@@ -136,7 +137,14 @@ void fromJson(QJsonDocument& doc, Package& out)
 
                 auto downloadObject = Json::requireObject(iter2.value());
                 source.hash = Json::requireString(downloadObject, "sha1");
-                source.size = Json::requireInteger(downloadObject, "size");
+                const auto sizeValue = downloadObject.value("size");
+                const qint64 parsedSize = sizeValue.toInteger(-1);
+                if (!sizeValue.isDouble() || parsedSize < 0)
+                {
+                    throw JSONValidationError("Invalid size for file " +
+                                              objectPath.toString());
+                }
+                source.size = static_cast<std::uint64_t>(parsedSize);
                 source.url = Json::requireString(downloadObject, "url");
 
                 auto compression = iter2.key();
@@ -145,6 +153,7 @@ void fromJson(QJsonDocument& doc, Package& out)
                     file.hash = source.hash;
                     file.size = source.size;
                     source.compression = Compression::Raw;
+                    hasRaw = true;
                 }
                 else if (compression == "lzma")
                 {
@@ -156,7 +165,7 @@ void fromJson(QJsonDocument& doc, Package& out)
                 }
                 bestSource.upgrade(source);
             }
-            if (bestSource.isBad())
+            if (bestSource.isBad() || !hasRaw)
             {
                 throw JSONValidationError(
                     "No valid compression method for file " +
@@ -168,7 +177,6 @@ void fromJson(QJsonDocument& doc, Package& out)
         else if (type == "link")
         {
             auto target = Json::requireString(fileObject, "target");
-            out.symlinks[objectPath] = target;
             out.addLink(objectPath, target);
         }
         else
@@ -226,7 +234,7 @@ namespace
 {
 // FIXME: Qt obscures symlink targets by making them absolute. that is useless.
 // this is the workaround - we do it ourselves
-bool actually_read_symlink_target(const QString& filepath, Path& out)
+bool actually_read_symlink_target(const QString& filepath, QString& out)
 {
     struct ::stat st;
     // FIXME: here, we assume the native filesystem encoding. May the Gods have
@@ -255,7 +263,8 @@ bool actually_read_symlink_target(const QString& filepath, Path& out)
             // buffer was long enough and we managed to read the link target.
             // RETURN here.
             temp.resize(link_length);
-            out = Path(QString::fromUtf8(temp.c_str()));
+            out = QString::fromUtf8(temp.data(),
+                                    static_cast<qsizetype>(temp.size()));
             return true;
         }
         temp.resize(temp.size() * 2);
@@ -293,12 +302,13 @@ Package Package::fromInspectedFolder(const QString& folderPath)
 #ifndef Q_OS_WIN32
         if (fileInfo.isSymLink())
         {
-            Path targetPath;
+            QString targetPath;
             if (!actually_read_symlink_target(fileInfo.filePath(), targetPath))
             {
                 qCritical() << "Folder inspection: Unknown filesystem object:"
                             << fileInfo.absoluteFilePath();
                 out.valid = false;
+                break;
             }
             out.addLink(relPath, targetPath);
         }
@@ -395,10 +405,16 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
         auto new_executable = iter2->second.executable;
         if (current_hash != new_hash)
         {
+            auto sourceIter = to.sources.find(iter2->second.hash);
+            if (sourceIter == to.sources.end())
+            {
+                out.valid = false;
+                return out;
+            }
             out.deletes.push_back(path);
             out.downloads.emplace(std::pair<Path, FileDownload>{
-                path, FileDownload(to.sources.at(iter2->second.hash),
-                                   iter2->second.executable)});
+                path,
+                FileDownload(sourceIter->second, iter2->second.executable)});
         }
         else if (current_executable != new_executable)
         {
@@ -410,9 +426,15 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
         auto path = iter->first;
         if (!from.files.count(path))
         {
+            auto sourceIter = to.sources.find(iter->second.hash);
+            if (sourceIter == to.sources.end())
+            {
+                out.valid = false;
+                return out;
+            }
             out.downloads.emplace(std::pair<Path, FileDownload>{
-                path, FileDownload(to.sources.at(iter->second.hash),
-                                   iter->second.executable)});
+                path,
+                FileDownload(sourceIter->second, iter->second.executable)});
         }
     }
 

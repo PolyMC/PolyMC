@@ -35,8 +35,34 @@ DownloadTask::DownloadTask(shared_qobject_ptr<QNetworkAccessManager> network,
     m_updateFilesDir.setAutoRemove(false);
 }
 
+DownloadTask::~DownloadTask()
+{
+    if (m_vinfoNetJob)
+    {
+        m_vinfoNetJob->disconnect(this);
+        if (m_vinfoNetJob->isRunning())
+        {
+            m_vinfoNetJob->abort();
+        }
+    }
+    if (m_filesNetJob)
+    {
+        m_filesNetJob->disconnect(this);
+        if (m_filesNetJob->isRunning())
+        {
+            m_filesNetJob->abort();
+        }
+    }
+}
+
 void DownloadTask::executeTask()
 {
+    if (!m_updateFilesDir.isValid())
+    {
+        emitFailed(tr("Failed to create temporary update directory: %1")
+                       .arg(m_updateFilesDir.errorString()));
+        return;
+    }
     loadVersionInfo();
 }
 
@@ -52,19 +78,21 @@ void DownloadTask::loadVersionInfo()
             .resolved(QString::number(m_status.newVersionId) + ".json");
     qDebug() << m_status.newRepoUrl << " turns into " << newIndexUrl;
 
+    newVersionFileListData = std::make_shared<QByteArray>();
     netJob->addNetAction(
         m_newVersionFileListDownload =
-            Net::Download::makeByteArray(newIndexUrl, &newVersionFileListData));
+            Net::Download::makeByteArray(newIndexUrl, newVersionFileListData));
 
     // If we have a current version URL, get that one too.
     if (!m_status.currentRepoUrl.isEmpty())
     {
+        currentVersionFileListData = std::make_shared<QByteArray>();
         QUrl cIndexUrl =
             QUrl(m_status.currentRepoUrl)
                 .resolved(QString::number(m_status.currentVersionId) + ".json");
         netJob->addNetAction(m_currentVersionFileListDownload =
                                  Net::Download::makeByteArray(
-                                     cIndexUrl, &currentVersionFileListData));
+                                     cIndexUrl, currentVersionFileListData));
         qDebug() << m_status.currentRepoUrl << " turns into " << cIndexUrl;
     }
 
@@ -99,7 +127,7 @@ void DownloadTask::processDownloadedVersionInfo()
     setStatus(tr("Reading file list for new version..."));
     qDebug() << "Reading file list for new version...";
     QString error;
-    if (!parseVersionInfo(newVersionFileListData, m_newVersionFileList, error))
+    if (!parseVersionInfo(*newVersionFileListData, m_newVersionFileList, error))
     {
         qCritical() << error;
         emitFailed(error);
@@ -114,7 +142,7 @@ void DownloadTask::processDownloadedVersionInfo()
         qDebug() << "Reading file list for current version...";
         // if this fails, it's not a complete loss.
         QString versionParseError;
-        if (!parseVersionInfo(currentVersionFileListData,
+        if (!parseVersionInfo(*currentVersionFileListData,
                               m_currentVersionFileList, versionParseError))
         {
             qDebug() << versionParseError << "This is not a fatal error.";

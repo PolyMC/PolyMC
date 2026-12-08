@@ -9,6 +9,11 @@ SequentialTask::SequentialTask(QObject* parent, QString task_name)
 
 void SequentialTask::startNext()
 {
+    if (m_aborted)
+    {
+        return;
+    }
+
     if (m_failed.size() > 0)
     {
         emitFailed(tr("One of the tasks failed!"));

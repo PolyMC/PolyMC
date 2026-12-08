@@ -63,8 +63,7 @@ public:
     {
         NoOptions = 0,
         AcceptLocalFiles = 1,
-        MakeEternal = 2,
-        AllowHttp2 = 4
+        MakeEternal = 2
     };
     Q_DECLARE_FLAGS(Options, Option)
 
@@ -77,6 +76,9 @@ public:
     static Download::Ptr makeCached(QUrl url, MetaEntryPtr entry,
                                     Options options = Option::NoOptions);
     static Download::Ptr makeByteArray(QUrl url, QByteArray* output,
+                                       Options options = Option::NoOptions);
+    static Download::Ptr makeByteArray(QUrl url,
+                                       std::shared_ptr<QByteArray> output,
                                        Options options = Option::NoOptions);
     static Download::Ptr makeFile(QUrl url, QString path,
                                   Options options = Option::NoOptions);
@@ -105,6 +107,7 @@ public slots:
 private:
     std::unique_ptr<Sink> m_sink;
     Options m_options;
+    State m_downloadState = State::Inactive;
 };
 }  // namespace Net
 

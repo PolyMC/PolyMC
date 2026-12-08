@@ -20,7 +20,7 @@ struct JavaCheckResult
     QString outLog;
     QString errorLog;
     bool is_64bit = false;
-    int id;
+    int id = 0;
     enum class Validity
     {
         Errored,

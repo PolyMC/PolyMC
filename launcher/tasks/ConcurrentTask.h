@@ -13,7 +13,7 @@ class ConcurrentTask : public Task
 public:
     explicit ConcurrentTask(QObject* parent = nullptr, QString task_name = "",
                             int max_concurrent = 6);
-    ~ConcurrentTask() override;
+    ~ConcurrentTask() override = default;
 
     bool canAbort() const override
     {
@@ -80,8 +80,12 @@ protected:
 private slots:
     void onSubTaskSucceeded();
     void onSubTaskFailed(const QString& msg);
+    void onSubTaskAborted();
     void onSubTaskDetails(const QString& details);
 
 private:
-    void startQueuedTask(Task::Ptr task);
+    void startNextForGeneration(quint64 generation);
+    void startQueuedTask(Task::Ptr task, quint64 generation);
+
+    quint64 m_runGeneration = 0;
 };

@@ -21,6 +21,8 @@
 #include <QObject>
 #include <QString>
 
+#include <memory>
+
 #include "QObjectPtr.h"
 #include "net/NetJob.h"
 #include "GoUpdate.h"
@@ -37,6 +39,7 @@ class UpdateChecker : public QObject
 public:
     UpdateChecker(shared_qobject_ptr<QNetworkAccessManager> nam,
                   QString channelUrl, QString currentChannel);
+    ~UpdateChecker() override;
     void checkForUpdate(const QString& updateChannel, bool notifyNoUpdate);
 
     /*!
@@ -97,9 +100,9 @@ private:
     shared_qobject_ptr<QNetworkAccessManager> m_network;
 
     NetJob::Ptr indexJob;
-    QByteArray indexData;
+    std::shared_ptr<QByteArray> indexData = std::make_shared<QByteArray>();
     NetJob::Ptr chanListJob;
-    QByteArray chanlistData;
+    std::shared_ptr<QByteArray> chanlistData = std::make_shared<QByteArray>();
 
     QString m_channelUrl;
 
@@ -151,5 +154,5 @@ private:
      * functions in this class other than checkForUpdate are not useful. Call
      * functions from this external updater object instead.
      */
-    ExternalUpdater* m_externalUpdater = nullptr;
+    std::unique_ptr<ExternalUpdater> m_externalUpdater;
 };

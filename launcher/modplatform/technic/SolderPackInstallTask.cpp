@@ -51,6 +51,30 @@
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
 
+namespace
+{
+
+bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
+                                 int modCount)
+{
+    int i = 0;
+    QString extractDir = FS::PathCombine(stagingPath, ".minecraft");
+    FS::ensureFolderPathExists(extractDir);
+
+    while (modCount > i)
+    {
+        auto path = FS::PathCombine(outputDirPath, QString("%1").arg(i));
+        if (!MMCZip::extractDir(path, extractDir))
+        {
+            return false;
+        }
+        i++;
+    }
+    return true;
+}
+
+}  // namespace
+
 Technic::SolderPackInstallTask::SolderPackInstallTask(
     shared_qobject_ptr<QNetworkAccessManager> network, const QUrl& solderUrl,
     const QString& pack, const QString& version,
@@ -63,9 +87,18 @@ Technic::SolderPackInstallTask::SolderPackInstallTask(
     m_minecraftVersion = minecraftVersion;
 }
 
+Technic::SolderPackInstallTask::~SolderPackInstallTask()
+{
+    disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
+    if (m_extractFuture.isRunning())
+    {
+        m_extractFuture.waitForFinished();
+    }
+}
+
 bool Technic::SolderPackInstallTask::abort()
 {
-    if (m_abortable)
+    if (m_abortable && m_filesNetJob)
     {
         return m_filesNetJob->abort();
     }
@@ -89,11 +122,13 @@ void Technic::SolderPackInstallTask::executeTask()
             &Technic::SolderPackInstallTask::downloadFailed);
     connect(job, &NetJob::aborted, this,
             &Technic::SolderPackInstallTask::downloadAborted);
+    m_abortable = true;
     m_filesNetJob->start();
 }
 
 void Technic::SolderPackInstallTask::fileListSucceeded()
 {
+    m_abortable = false;
     setStatus(tr("Downloading modpack"));
 
     QJsonParseError parse_error{};
@@ -104,6 +139,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
         qWarning() << m_response;
+        m_filesNetJob.reset();
         emitFailed(parse_error.errorString());
         return;
     }
@@ -155,6 +191,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
             &Technic::SolderPackInstallTask::downloadFailed);
     connect(m_filesNetJob.get(), &NetJob::aborted, this,
             &Technic::SolderPackInstallTask::downloadAborted);
+    m_abortable = true;
     m_filesNetJob->start();
 }
 
@@ -164,31 +201,14 @@ void Technic::SolderPackInstallTask::downloadSucceeded()
 
     setStatus(tr("Extracting modpack"));
     m_filesNetJob.reset();
-    m_extractFuture = QtConcurrent::run(
-        &Technic::SolderPackInstallTask::extractDownloadedMods, this);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished,
-            this, &Technic::SolderPackInstallTask::extractFinished);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled,
-            this, &Technic::SolderPackInstallTask::extractAborted);
+    m_extractFuture = QtConcurrent::run(extractDownloadedModsWorker,
+                                        m_stagingPath, m_outputDir.path(),
+                                        m_modCount);
+    connect(&m_extractFutureWatcher, &QFutureWatcher<bool>::finished, this,
+            &Technic::SolderPackInstallTask::extractFinished);
+    connect(&m_extractFutureWatcher, &QFutureWatcher<bool>::canceled, this,
+            &Technic::SolderPackInstallTask::extractAborted);
     m_extractFutureWatcher.setFuture(m_extractFuture);
-}
-
-bool Technic::SolderPackInstallTask::extractDownloadedMods()
-{
-    int i = 0;
-    QString extractDir = FS::PathCombine(m_stagingPath, ".minecraft");
-    FS::ensureFolderPathExists(extractDir);
-
-    while (m_modCount > i)
-    {
-        auto path = FS::PathCombine(m_outputDir.path(), QString("%1").arg(i));
-        if (!MMCZip::extractDir(path, extractDir))
-        {
-            return false;
-        }
-        i++;
-    }
-    return true;
 }
 
 void Technic::SolderPackInstallTask::downloadFailed(QString reason)
@@ -207,6 +227,7 @@ void Technic::SolderPackInstallTask::downloadProgressChanged(qint64 current,
 
 void Technic::SolderPackInstallTask::downloadAborted()
 {
+    m_abortable = false;
     emitAborted();
     m_filesNetJob.reset();
 }

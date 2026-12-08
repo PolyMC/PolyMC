@@ -10,6 +10,8 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <list>
+
 class FlameAPI : public NetworkModAPI
 {
 public:
@@ -26,7 +28,8 @@ public:
     }
     QString getModFileChangelogURL(int modId, int fileId) const;
     static ModPlatform::IndexedVersion parseLatestVersion(
-        const QByteArray& response);
+        const QByteArray& response,
+        const std::list<Version>& mcVersions = {});
     static QString parseModFileChangelog(const QByteArray& response);
 
     NetJob::Ptr getProjects(QStringList addonIds,

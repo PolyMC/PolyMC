@@ -64,7 +64,30 @@ Task* TexturePackFolderModel::createUpdateTask()
 Task* TexturePackFolderModel::createParseTask(Resource& resource)
 {
     return new LocalTexturePackParseTask(m_next_resolution_ticket,
-                                         static_cast<TexturePack&>(resource));
+                                         resource.type(), resource.fileinfo());
+}
+
+void TexturePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
+{
+    auto iter = m_active_parse_tasks.constFind(ticket);
+    if (iter == m_active_parse_tasks.constEnd())
+    {
+        return;
+    }
+
+    auto row_iter = m_resources_index.constFind(resource_id);
+    if (row_iter == m_resources_index.constEnd())
+    {
+        return;
+    }
+    int row = row_iter.value();
+
+    auto* parse_task = static_cast<LocalTexturePackParseTask*>(iter->get());
+    Q_ASSERT(parse_task->token() == ticket);
+
+    auto* pack = static_cast<TexturePack*>(m_resources[row].get());
+    TexturePackUtils::applyResult(*pack, parse_task->takeResult());
+    emit dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 #include "moc_TexturePackFolderModel.cpp"

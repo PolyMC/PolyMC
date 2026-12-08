@@ -9,43 +9,39 @@ template <typename K, typename V>
 class RWStorage
 {
 public:
-    void add(K key, V value)
+    void add(const K& key, const V& value)
     {
         QWriteLocker l(&lock);
         cache[key] = value;
         stale_entries.remove(key);
     }
-    V get(K key)
+    V get(const K& key) const
     {
         QReadLocker l(&lock);
-        if (cache.contains(key))
+        auto it = cache.constFind(key);
+        if (it != cache.constEnd())
         {
-            return cache[key];
+            return it.value();
         }
-        else
-        {
-            return V();
-        }
+        return V();
     }
-    bool get(K key, V& value)
+    bool get(const K& key, V& value) const
     {
         QReadLocker l(&lock);
-        if (cache.contains(key))
+        auto it = cache.constFind(key);
+        if (it != cache.constEnd())
         {
-            value = cache[key];
+            value = it.value();
             return true;
         }
-        else
-        {
-            return false;
-        }
+        return false;
     }
-    bool has(K key)
+    bool has(const K& key) const
     {
         QReadLocker l(&lock);
         return cache.contains(key);
     }
-    bool stale(K key)
+    bool stale(const K& key) const
     {
         QReadLocker l(&lock);
         if (!cache.contains(key))
@@ -54,7 +50,7 @@ public:
         }
         return stale_entries.contains(key);
     }
-    void setStale(K key)
+    void setStale(const K& key)
     {
         QWriteLocker l(&lock);
         if (cache.contains(key))
@@ -70,7 +66,7 @@ public:
     }
 
 private:
-    QReadWriteLock lock;
+    mutable QReadWriteLock lock;
     QMap<K, V> cache;
     QSet<K> stale_entries;
 };

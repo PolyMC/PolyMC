@@ -50,13 +50,14 @@ namespace Net
 
 bool Upload::abort()
 {
+    m_uploadState = State::AbortedByUser;
     if (m_reply)
     {
         m_reply->abort();
     }
-    else
+    else if (isRunning())
     {
-        m_state = State::AbortedByUser;
+        emitAborted();
     }
     return true;
 }
@@ -68,17 +69,17 @@ void Upload::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
 
 void Upload::downloadError(QNetworkReply::NetworkError error)
 {
-    if (error == QNetworkReply::OperationCanceledError)
+    if (error == QNetworkReply::OperationCanceledError &&
+        m_uploadState == State::AbortedByUser)
     {
         qCritical() << "Aborted " << m_url.toString();
-        m_state = State::AbortedByUser;
     }
     else
     {
         // error happened during download.
         qCritical() << "Failed " << m_url.toString() << " with reason "
                     << error;
-        m_state = State::Failed;
+        m_uploadState = State::Failed;
     }
 }
 
@@ -163,36 +164,37 @@ void Upload::downloadFinished()
 {
     // handle HTTP redirection first
     // very unlikely for post requests, still can happen
-    if (handleRedirect())
+    if (m_uploadState == State::Running && handleRedirect())
     {
         qDebug() << "Upload redirected:" << m_url.toString();
         return;
     }
 
     // if the download failed before this point ...
-    if (m_state == State::Succeeded)
+    if (m_uploadState == State::Succeeded)
     {
         qDebug() << "Upload failed but we are allowed to proceed:"
                  << m_url.toString();
         m_sink->abort();
         m_reply.reset();
-        emit succeeded();
+        emitSucceeded();
         return;
     }
-    else if (m_state == State::Failed)
+    else if (m_uploadState == State::Failed)
     {
         qDebug() << "Upload failed in previous step:" << m_url.toString();
         m_sink->abort();
+        const QString errorString = m_reply ? m_reply->errorString() : QString();
         m_reply.reset();
-        emit failed("");
+        emitFailed(errorString);
         return;
     }
-    else if (m_state == State::AbortedByUser)
+    else if (m_uploadState == State::AbortedByUser)
     {
         qDebug() << "Upload aborted in previous step:" << m_url.toString();
         m_sink->abort();
         m_reply.reset();
-        emit aborted();
+        emitAborted();
         return;
     }
 
@@ -201,33 +203,33 @@ void Upload::downloadFinished()
     if (data.size())
     {
         qDebug() << "Writing extra" << data.size() << "bytes";
-        m_state = m_sink->write(data);
+        m_uploadState = m_sink->write(data);
     }
 
     // otherwise, finalize the whole graph
-    if (m_state != State::Failed)
+    if (m_uploadState != State::Failed)
     {
-        m_state = m_sink->finalize(*m_reply.get());
+        m_uploadState = m_sink->finalize(*m_reply.get());
     }
-    if (m_state != State::Succeeded)
+    if (m_uploadState != State::Succeeded)
     {
         qDebug() << "Upload failed to finalize:" << m_url.toString();
         m_sink->abort();
         m_reply.reset();
-        emit failed("");
+        emitFailed();
         return;
     }
     m_reply.reset();
     qDebug() << "Upload succeeded:" << m_url.toString();
-    emit succeeded();
+    emitSucceeded();
 }
 
 void Upload::downloadReadyRead()
 {
-    if (m_state == State::Running)
+    if (m_uploadState == State::Running)
     {
         auto data = m_reply->readAll();
-        m_state = m_sink->write(data);
+        m_uploadState = m_sink->write(data);
     }
 }
 
@@ -235,26 +237,26 @@ void Upload::executeTask()
 {
     setStatus(tr("Uploading %1").arg(m_url.toString()));
 
-    if (m_state == State::AbortedByUser)
+    if (m_uploadState == State::AbortedByUser)
     {
         qWarning() << "Attempt to start an aborted Upload:" << m_url.toString();
-        emit aborted();
+        emitAborted();
         return;
     }
     QNetworkRequest request(m_url);
-    m_state = m_sink->init(request);
-    switch (m_state)
+    m_uploadState = m_sink->init(request);
+    switch (m_uploadState)
     {
         case State::Succeeded:
-            emitSucceeded();
             qDebug() << "Upload cache hit " << m_url.toString();
+            emitSucceeded();
             return;
         case State::Running:
             qDebug() << "Uploading " << m_url.toString();
             break;
         case State::Inactive:
         case State::Failed:
-            emitFailed("");
+            emitFailed();
             return;
         case State::AbortedByUser:
             emitAborted();
@@ -287,6 +289,10 @@ void Upload::executeTask()
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     QNetworkReply* rep = m_network->post(request, m_post_data);
 
+    if (m_reply)
+    {
+        m_reply->disconnect(this);
+    }
     m_reply.reset(rep);
     connect(rep, &QNetworkReply::downloadProgress, this,
             &Net::Upload::downloadProgress);

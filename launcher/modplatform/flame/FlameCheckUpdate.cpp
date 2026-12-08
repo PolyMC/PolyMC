@@ -15,6 +15,7 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QPointer>
 #include <QString>
 
 #include <memory>
@@ -36,6 +37,15 @@ QByteArray succeededData(const Net::Download::Ptr& download,
 
 }  // namespace
 
+FlameCheckUpdate::~FlameCheckUpdate()
+{
+    m_was_aborted = true;
+    if (m_net_job)
+    {
+        m_net_job->abort();
+    }
+}
+
 bool FlameCheckUpdate::abort()
 {
     m_was_aborted = true;
@@ -46,28 +56,21 @@ bool FlameCheckUpdate::abort()
     return true;
 }
 
-ModPlatform::IndexedPack getProjectInfo(ModPlatform::IndexedVersion& ver_info)
+ModPlatform::IndexedPack FlameCheckUpdate::getProjectInfo(
+    const ModPlatform::IndexedVersion& ver_info)
 {
     ModPlatform::IndexedPack pack;
 
-    QEventLoop loop;
-
-    auto get_project_job =
+    NetJob::Ptr get_project_job =
         new NetJob("Flame::GetProjectJob", APPLICATION->network());
 
-    auto response = new QByteArray();
+    auto response = std::make_shared<QByteArray>();
     auto url = QString("https://api.curseforge.com/v1/mods/%1")
                    .arg(ver_info.addonId.toString());
     auto dl = Net::Download::makeByteArray(url, response);
     get_project_job->addNetAction(dl);
 
-    QObject::connect(get_project_job, &NetJob::finished, &loop,
-                     &QEventLoop::quit);
-
-    get_project_job->start();
-    loop.exec();
-
-    if (get_project_job->wasSuccessful())
+    if (runJob(get_project_job, false) && get_project_job->wasSuccessful())
     {
         QJsonParseError parse_error{};
         QJsonDocument doc = QJsonDocument::fromJson(*response, &parse_error);
@@ -94,9 +97,6 @@ ModPlatform::IndexedPack getProjectInfo(ModPlatform::IndexedVersion& ver_info)
             }
         }
     }
-
-    get_project_job->deleteLater();
-    delete response;
 
     return pack;
 }
@@ -137,19 +137,35 @@ static ModPlatform::IndexedVersion parseFileInfo(const QByteArray& response)
     return ver;
 }
 
-bool FlameCheckUpdate::runJob(NetJob::Ptr job)
+bool FlameCheckUpdate::runJob(NetJob::Ptr job, bool report_progress)
 {
     QEventLoop loop;
+    QPointer<FlameCheckUpdate> self(this);
     connect(job.get(), &Task::finished, &loop, &QEventLoop::quit);
-    connect(job.get(), &Task::progress, this, &FlameCheckUpdate::setProgress);
-    connect(job.get(), &Task::details, this, &Task::details);
+    if (report_progress)
+    {
+        connect(job.get(), &Task::progress, this,
+                &FlameCheckUpdate::setProgress);
+        connect(job.get(), &Task::details, this, &Task::details);
+    }
 
     m_net_job = job.get();
     job->start();
-    loop.exec();
+    if (!job->isFinished())
+    {
+        loop.exec();
+    }
+    if (job->isRunning())
+    {
+        job->abort();
+    }
+    if (!self)
+    {
+        return false;
+    }
     m_net_job = nullptr;
 
-    return !m_was_aborted;
+    return !m_was_aborted && job->isFinished();
 }
 
 /* Check for update:
@@ -184,15 +200,23 @@ void FlameCheckUpdate::executeTask()
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders};
         check.download = Net::Download::makeByteArray(
-            flameUpdateApi.getLatestVersionURL(args), check.response.get());
+            flameUpdateApi.getLatestVersionURL(args), check.response);
         versions_job->addNetAction(check.download);
         checks.push_back(check);
     }
 
+    QPointer<FlameCheckUpdate> self(this);
     setStatus(tr("Getting API responses from CurseForge..."));
     if (!checks.empty() && !runJob(versions_job))
     {
-        emitAborted();
+        if (self)
+        {
+            emitAborted();
+        }
+        return;
+    }
+    if (!self)
+    {
         return;
     }
 
@@ -216,7 +240,7 @@ void FlameCheckUpdate::executeTask()
     {
         auto* mod = check.mod;
         auto latest_ver = FlameAPI::parseLatestVersion(
-            succeededData(check.download, check.response));
+            succeededData(check.download, check.response), m_game_versions);
 
         if (!latest_ver.addonId.isValid())
         {
@@ -231,6 +255,10 @@ void FlameCheckUpdate::executeTask()
             latest_ver.fileId != mod->metadata()->file_id)
         {
             auto pack = getProjectInfo(latest_ver);
+            if (!self)
+            {
+                return;
+            }
             if (m_was_aborted)
             {
                 emitAborted();
@@ -261,7 +289,7 @@ void FlameCheckUpdate::executeTask()
             update.changelog_download = Net::Download::makeByteArray(
                 flameUpdateApi.getModFileChangelogURL(
                     latest_ver.addonId.toInt(), latest_ver.fileId.toInt()),
-                update.changelog.get());
+                update.changelog);
             details_job->addNetAction(update.changelog_download);
             if (update.old_version.isEmpty() &&
                 mod->status() != ModStatus::NotInstalled)
@@ -269,7 +297,7 @@ void FlameCheckUpdate::executeTask()
                 update.file_info_download = Net::Download::makeByteArray(
                     getFileInfoURL(latest_ver.addonId.toInt(),
                                    mod->metadata()->file_id.toInt()),
-                    update.file_info.get());
+                    update.file_info);
                 details_job->addNetAction(update.file_info_download);
             }
             updates.push_back(update);
@@ -279,7 +307,14 @@ void FlameCheckUpdate::executeTask()
     setStatus(tr("Getting changelogs from CurseForge..."));
     if (!updates.empty() && !runJob(details_job))
     {
-        emitAborted();
+        if (self)
+        {
+            emitAborted();
+        }
+        return;
+    }
+    if (!self)
+    {
         return;
     }
 
