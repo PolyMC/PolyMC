@@ -150,12 +150,20 @@ void UpdateController::installUpdates()
                 }
 #endif
                 QFileInfo destination(FS::PathCombine(m_root, dest));
-                if (destination.exists())
+                const bool existed = destination.exists();
+                if (existed)
                 {
-                    QString backupName = dest;
-                    backupName.replace('/', '_');
-                    QString backupFilePath =
-                        FS::PathCombine(backupPath, backupName);
+                    QString backupFilePath = FS::PathCombine(
+                        backupPath, QDir::fromNativeSeparators(dest));
+                    if (!FS::ensureFilePathExists(backupFilePath))
+                    {
+                        qWarning() << "Couldn't create backup folder for:"
+                                   << backupFilePath;
+                        m_failedOperationType = Replace;
+                        m_failedFile = dest;
+                        fail();
+                        return;
+                    }
                     if (!QFile::rename(destination.absoluteFilePath(),
                                        backupFilePath))
                     {
@@ -193,6 +201,13 @@ void UpdateController::installUpdates()
                     fail();
                     return;
                 }
+                if (!existed)
+                {
+                    BackupEntry be;
+                    be.original = destination.absoluteFilePath();
+                    be.update = op.source;
+                    m_replace_backups.append(be);
+                }
                 QFile::setPermissions(
                     destination.absoluteFilePath(),
                     unixModeToPermissions(op.destinationMode));
@@ -204,10 +219,18 @@ void UpdateController::installUpdates()
                 QString destFilePath = FS::PathCombine(m_root, dest);
                 if (QFile::exists(destFilePath))
                 {
-                    QString backupName = dest;
-                    backupName.replace('/', '_');
-                    QString trashFilePath =
-                        FS::PathCombine(backupPath, backupName);
+                    QString trashFilePath = FS::PathCombine(
+                        backupPath, QDir::fromNativeSeparators(dest));
+                    if (!FS::ensureFilePathExists(trashFilePath))
+                    {
+                        qWarning() << "DELETE: Couldn't create backup folder "
+                                      "for:"
+                                   << trashFilePath;
+                        m_failedFile = dest;
+                        m_failedOperationType = Delete;
+                        fail();
+                        return;
+                    }
 
                     if (!QFile::rename(destFilePath, trashFilePath))
                     {
@@ -412,6 +435,18 @@ bool UpdateController::rollback()
     // if the above failed, roll back changes
     for (const auto& backup : std::as_const(m_replace_backups))
     {
+        if (backup.backup.isEmpty())
+        {
+            qWarning() << "removing newly added" << backup.original;
+            if (QFile::exists(backup.original) &&
+                !QFile::rename(backup.original, backup.update) &&
+                !QFile::remove(backup.original))
+            {
+                revertOK = false;
+                qWarning() << "removing new" << backup.original << "failed!";
+            }
+            continue;
+        }
         qWarning() << "restoring" << backup.original << "from" << backup.backup;
         if (QFile::exists(backup.original) &&
             !QFile::rename(backup.original, backup.update))
