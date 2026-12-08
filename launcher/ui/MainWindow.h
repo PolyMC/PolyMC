@@ -60,7 +60,6 @@ class InstanceProxyModel;
 class LabeledToolButton;
 class QLabel;
 class MinecraftLauncher;
-class BaseProfilerFactory;
 class InstanceView;
 class KonamiCode;
 class InstanceTask;
@@ -249,8 +248,9 @@ private:
     void launchSelectedInstance();
     void launchSelectedInstanceOffline();
     void launchSelectedInstanceDemo();
-    void launchSelectedInstanceWithProfiler(
-        std::shared_ptr<BaseProfilerFactory> profiler, bool online);
+    void launchSelectedInstanceWithProfiler();
+    void launchSelectedInstanceWithProfilerOffline();
+    void launchSelectedInstanceWithProfilerAction(bool online);
     void onInstanceUpdateFailed(QString reason);
     void onSuspendStatusChanged();
 
