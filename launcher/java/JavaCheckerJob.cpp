@@ -25,7 +25,10 @@ void JavaCheckerJob::partFinished(const JavaCheckResult& result)
              << javacheckers.size();
     setProgress(num_finished, javacheckers.size());
 
-    javaresults.replace(result.id, result);
+    if (result.id >= 0 && result.id < javaresults.size())
+    {
+        javaresults.replace(result.id, result);
+    }
 
     if (num_finished == javacheckers.size())
     {
