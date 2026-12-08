@@ -311,10 +311,23 @@ void ComponentUpdateTask::loadComponents()
         }
         case LoadResult::Failed:
         {
+            clearWatchedRemoteLoads();
             emitFailed(tr("Some component metadata load tasks failed."));
             break;
         }
     }
+}
+
+void ComponentUpdateTask::clearWatchedRemoteLoads()
+{
+    for (auto it = d->remoteLoadTaskIndices.constBegin();
+         it != d->remoteLoadTaskIndices.constEnd(); ++it)
+    {
+        disconnect(it.key(), nullptr, this, nullptr);
+    }
+    d->remoteLoadTaskIndices.clear();
+    d->remoteLoadStatusList.clear();
+    d->remoteTasksInProgress = 0;
 }
 
 void ComponentUpdateTask::watchRemoteLoad(Task* task,
@@ -333,6 +346,10 @@ void ComponentUpdateTask::watchRemoteLoad(Task* task,
 
 void ComponentUpdateTask::onRemoteLoadSucceeded()
 {
+    if (!isRunning())
+    {
+        return;
+    }
     const auto it = d->remoteLoadTaskIndices.constFind(sender());
     if (it == d->remoteLoadTaskIndices.cend())
     {
@@ -343,6 +360,10 @@ void ComponentUpdateTask::onRemoteLoadSucceeded()
 
 void ComponentUpdateTask::onRemoteLoadFailed(const QString& msg)
 {
+    if (!isRunning())
+    {
+        return;
+    }
     const auto it = d->remoteLoadTaskIndices.constFind(sender());
     if (it == d->remoteLoadTaskIndices.cend())
     {
@@ -353,6 +374,10 @@ void ComponentUpdateTask::onRemoteLoadFailed(const QString& msg)
 
 void ComponentUpdateTask::onRemoteLoadAborted()
 {
+    if (!isRunning())
+    {
+        return;
+    }
     const auto it = d->remoteLoadTaskIndices.constFind(sender());
     if (it == d->remoteLoadTaskIndices.cend())
     {
@@ -787,6 +812,11 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
 
 void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex)
 {
+    if (!isRunning() ||
+        taskIndex >= static_cast<size_t>(d->remoteLoadStatusList.size()))
+    {
+        return;
+    }
     auto& taskSlot = d->remoteLoadStatusList[taskIndex];
     if (taskSlot.finished)
     {
@@ -818,6 +848,11 @@ void ComponentUpdateTask::remoteLoadAborted(size_t index)
 void ComponentUpdateTask::remoteLoadFailed(size_t taskIndex, const QString& msg,
                                            bool canUseLocal)
 {
+    if (!isRunning() ||
+        taskIndex >= static_cast<size_t>(d->remoteLoadStatusList.size()))
+    {
+        return;
+    }
     auto& taskSlot = d->remoteLoadStatusList[taskIndex];
     if (taskSlot.finished)
     {
