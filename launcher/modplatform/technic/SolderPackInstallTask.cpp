@@ -65,7 +65,7 @@ Technic::SolderPackInstallTask::SolderPackInstallTask(
 
 bool Technic::SolderPackInstallTask::abort()
 {
-    if (m_abortable)
+    if (m_abortable && m_filesNetJob)
     {
         return m_filesNetJob->abort();
     }
@@ -89,11 +89,13 @@ void Technic::SolderPackInstallTask::executeTask()
             &Technic::SolderPackInstallTask::downloadFailed);
     connect(job, &NetJob::aborted, this,
             &Technic::SolderPackInstallTask::downloadAborted);
+    m_abortable = true;
     m_filesNetJob->start();
 }
 
 void Technic::SolderPackInstallTask::fileListSucceeded()
 {
+    m_abortable = false;
     setStatus(tr("Downloading modpack"));
 
     QJsonParseError parse_error{};
@@ -104,6 +106,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
         qWarning() << m_response;
+        m_filesNetJob.reset();
         emitFailed(parse_error.errorString());
         return;
     }
@@ -155,6 +158,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
             &Technic::SolderPackInstallTask::downloadFailed);
     connect(m_filesNetJob.get(), &NetJob::aborted, this,
             &Technic::SolderPackInstallTask::downloadAborted);
+    m_abortable = true;
     m_filesNetJob->start();
 }
 
@@ -207,6 +211,7 @@ void Technic::SolderPackInstallTask::downloadProgressChanged(qint64 current,
 
 void Technic::SolderPackInstallTask::downloadAborted()
 {
+    m_abortable = false;
     emitAborted();
     m_filesNetJob.reset();
 }
