@@ -37,7 +37,6 @@
 
 #include <QMainWindow>
 #include <QIcon>
-#include <QItemSelection>
 #include <QModelIndex>
 #include <QPoint>
 #include <QString>
@@ -107,7 +106,7 @@ private slots:
     void on_actionRename_triggered();
     void on_actionView_Folder_triggered();
     void onItemActivated(QModelIndex);
-    void onCurrentSelectionChanged(const QItemSelection& selected);
+    void onCurrentSelectionChanged();
     void ShowContextMenu(const QPoint& pos);
 
 private:
