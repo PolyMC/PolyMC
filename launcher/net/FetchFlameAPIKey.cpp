@@ -46,16 +46,29 @@ void FetchFlameAPIKey::executeTask()
 
 void FetchFlameAPIKey::networkError(QNetworkReply::NetworkError error)
 {
-    qCritical() << "Network error: " << error;
-    emitFailed(m_reply->errorString());
+    qCritical() << "Network error:" << error;
 }
 
 void FetchFlameAPIKey::downloadFinished()
 {
-    auto res = m_reply->readAll();
-    auto doc = QJsonDocument::fromJson(res);
+    if (!m_reply)
+    {
+        return;
+    }
 
-    qDebug() << doc;
+    m_reply->disconnect(this);
+    const auto error = m_reply->error();
+    const QString errorString = m_reply->errorString();
+    const QByteArray res = m_reply->readAll();
+    m_reply.reset();
+
+    if (error != QNetworkReply::NoError)
+    {
+        emitFailed(errorString);
+        return;
+    }
+
+    auto doc = QJsonDocument::fromJson(res);
 
     try
     {

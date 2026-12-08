@@ -22,7 +22,7 @@
 #include <QObject>
 #include <QNetworkReply>
 #include <QString>
-#include <memory>
+#include "QObjectPtr.h"
 #include <tasks/Task.h>
 
 class FetchFlameAPIKey : public Task
@@ -39,7 +39,7 @@ public slots:
 protected:
     virtual void executeTask();
 
-    std::shared_ptr<QNetworkReply> m_reply;
+    unique_qobject_ptr<QNetworkReply> m_reply;
 
 private:
     void networkError(QNetworkReply::NetworkError error);
