@@ -104,6 +104,177 @@ bool isMinecraftRequire(const Meta::Require& req)
     return req.uid == "net.minecraft";
 }
 
+QString resolveDirForModType(ModType type, const QString& raw,
+                             const QString& minecraftVersion,
+                             bool* isUnknown = nullptr)
+{
+    if (isUnknown)
+    {
+        *isUnknown = false;
+    }
+
+    switch (type)
+    {
+        // Mod types that can either be ignored at this stage, or ignored
+        // completely.
+        case ModType::Root:
+        case ModType::Extract:
+        case ModType::Decomp:
+        case ModType::TexturePackExtract:
+        case ModType::ResourcePackExtract:
+        case ModType::MCPC:
+            return Q_NULLPTR;
+        case ModType::Forge:
+            // Forge detection happens later on, if it cannot be detected it
+            // will install a jarmod component.
+        case ModType::Jar:
+            return "jarmods";
+        case ModType::Mods:
+            return "mods";
+        case ModType::Flan:
+            return "Flan";
+        case ModType::Dependency:
+            return FS::PathCombine("mods", minecraftVersion);
+        case ModType::Ic2Lib:
+            return FS::PathCombine("mods", "ic2");
+        case ModType::DenLib:
+            return FS::PathCombine("mods", "denlib");
+        case ModType::Coremods:
+            return "coremods";
+        case ModType::Plugins:
+            return "plugins";
+        case ModType::TexturePack:
+            return "texturepacks";
+        case ModType::ResourcePack:
+            return "resourcepacks";
+        case ModType::ShaderPack:
+            return "shaderpacks";
+        case ModType::Millenaire:
+            qWarning() << "Unsupported mod type: " + raw;
+            return Q_NULLPTR;
+        case ModType::Unknown:
+            if (isUnknown)
+            {
+                *isUnknown = true;
+            }
+            return Q_NULLPTR;
+    }
+
+    return Q_NULLPTR;
+}
+
+bool extractModsWorker(QString stagingPath, QString minecraftVersion,
+                       QMap<QString, VersionMod> toExtract,
+                       QMap<QString, VersionMod> toDecomp,
+                       QMap<QString, QString> toCopy)
+{
+    qDebug() << "PackInstallTask::extractMods: " << QThread::currentThreadId();
+
+    for (auto iter = toExtract.begin(); iter != toExtract.end(); iter++)
+    {
+        auto& modPath = iter.key();
+        auto& mod = iter.value();
+
+        QString extractToDir;
+        if (mod.type == ModType::Extract)
+        {
+            bool isUnknown = false;
+            extractToDir = resolveDirForModType(
+                mod.extractTo, mod.extractTo_raw, minecraftVersion, &isUnknown);
+            if (isUnknown)
+            {
+                qWarning() << "Unknown mod type:" << mod.extractTo_raw;
+                return false;
+            }
+        }
+        else if (mod.type == ModType::TexturePackExtract)
+        {
+            extractToDir = FS::PathCombine("texturepacks", "extracted");
+        }
+        else if (mod.type == ModType::ResourcePackExtract)
+        {
+            extractToDir = FS::PathCombine("resourcepacks", "extracted");
+        }
+
+        QDir extractDir(stagingPath);
+        auto extractToPath = FS::PathCombine(extractDir.absolutePath(),
+                                             "minecraft", extractToDir);
+
+        QString folderToExtract = "";
+        if (mod.type == ModType::Extract)
+        {
+            folderToExtract = mod.extractFolder;
+            folderToExtract.remove(QRegularExpression("^/"));
+        }
+
+        qDebug() << "Extracting " + mod.file + " to " + extractToDir;
+        if (!MMCZip::extractDir(modPath, folderToExtract, extractToPath))
+        {
+            // assume error
+            return false;
+        }
+    }
+
+    for (auto iter = toDecomp.begin(); iter != toDecomp.end(); iter++)
+    {
+        auto& modPath = iter.key();
+        auto& mod = iter.value();
+        bool isUnknown = false;
+        auto extractToDir = resolveDirForModType(
+            mod.decompType, mod.decompType_raw, minecraftVersion, &isUnknown);
+        if (isUnknown)
+        {
+            qWarning() << "Unknown mod type:" << mod.decompType_raw;
+            return false;
+        }
+
+        QDir extractDir(stagingPath);
+        auto extractToPath =
+            FS::PathCombine(extractDir.absolutePath(), "minecraft",
+                            extractToDir, mod.decompFile);
+        if (!extractToPath.startsWith(
+                FS::PathCombine(extractDir.absolutePath(), "minecraft") + '/'))
+        {
+            qWarning() << "Not extracting" << mod.decompFile
+                       << "as it tries to place itself outside of the instance";
+            return false;
+        }
+
+        qDebug() << "Extracting " + mod.decompFile + " to " + extractToDir;
+        if (!MMCZip::extractFile(modPath, mod.decompFile, extractToPath))
+        {
+            qWarning() << "Failed to extract" << mod.decompFile;
+            return false;
+        }
+    }
+
+    for (auto iter = toCopy.begin(); iter != toCopy.end(); iter++)
+    {
+        auto& from = iter.key();
+        auto& to = iter.value();
+
+        // If the file already exists, assume the mod is the correct copy - and
+        // remove the copy from the Configs.zip
+        QFileInfo fileInfo(to);
+        if (fileInfo.exists())
+        {
+            if (!QFile::remove(to))
+            {
+                qWarning() << "Failed to delete" << to;
+                return false;
+            }
+        }
+
+        FS::copy fileCopyOperation(from, to);
+        if (!fileCopyOperation.run())
+        {
+            qWarning() << "Failed to copy" << from << "to" << to;
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 PackInstallTask::PackInstallTask(UserInteractionSupport* support,
@@ -115,6 +286,20 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
     m_pack_safe_name = packName.replace(QRegularExpression("[^A-Za-z0-9]"), "");
     m_version_name = version;
     m_install_mode = installMode;
+}
+
+PackInstallTask::~PackInstallTask()
+{
+    disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
+    disconnect(&m_modExtractFutureWatcher, nullptr, this, nullptr);
+    if (m_extractFuture.isRunning())
+    {
+        m_extractFuture.waitForFinished();
+    }
+    if (m_modExtractFuture.isRunning())
+    {
+        m_modExtractFuture.waitForFinished();
+    }
 }
 
 bool PackInstallTask::abort()
@@ -398,51 +583,14 @@ void PackInstallTask::deleteExistingFiles()
 
 QString PackInstallTask::getDirForModType(ModType type, QString raw)
 {
-    switch (type)
+    bool isUnknown = false;
+    auto dir =
+        resolveDirForModType(type, raw, m_version.minecraft, &isUnknown);
+    if (isUnknown)
     {
-        // Mod types that can either be ignored at this stage, or ignored
-        // completely.
-        case ModType::Root:
-        case ModType::Extract:
-        case ModType::Decomp:
-        case ModType::TexturePackExtract:
-        case ModType::ResourcePackExtract:
-        case ModType::MCPC:
-            return Q_NULLPTR;
-        case ModType::Forge:
-            // Forge detection happens later on, if it cannot be detected it
-            // will install a jarmod component.
-        case ModType::Jar:
-            return "jarmods";
-        case ModType::Mods:
-            return "mods";
-        case ModType::Flan:
-            return "Flan";
-        case ModType::Dependency:
-            return FS::PathCombine("mods", m_version.minecraft);
-        case ModType::Ic2Lib:
-            return FS::PathCombine("mods", "ic2");
-        case ModType::DenLib:
-            return FS::PathCombine("mods", "denlib");
-        case ModType::Coremods:
-            return "coremods";
-        case ModType::Plugins:
-            return "plugins";
-        case ModType::TexturePack:
-            return "texturepacks";
-        case ModType::ResourcePack:
-            return "resourcepacks";
-        case ModType::ShaderPack:
-            return "shaderpacks";
-        case ModType::Millenaire:
-            qWarning() << "Unsupported mod type: " + raw;
-            return Q_NULLPTR;
-        case ModType::Unknown:
-            emitFailed(tr("Unknown mod type: %1").arg(raw));
-            return Q_NULLPTR;
+        emitFailed(tr("Unknown mod type: %1").arg(raw));
     }
-
-    return Q_NULLPTR;
+    return dir;
 }
 
 QString PackInstallTask::getVersionForLoader(QString uid)
@@ -1158,15 +1306,14 @@ void PackInstallTask::onModsDownloaded()
 
     if (!modsToExtract.empty() || !modsToDecomp.empty() || !modsToCopy.empty())
     {
+        setStatus(tr("Extracting mods..."));
         m_modExtractFuture = QtConcurrent::run(
-            QThreadPool::globalInstance(), &PackInstallTask::extractMods, this,
-            modsToExtract, modsToDecomp, modsToCopy);
-        connect(&m_modExtractFutureWatcher,
-                &QFutureWatcher<QStringList>::finished, this,
-                &PackInstallTask::onModsExtracted);
-        connect(&m_modExtractFutureWatcher,
-                &QFutureWatcher<QStringList>::canceled, this,
-                &PackInstallTask::onExtractCanceled);
+            QThreadPool::globalInstance(), extractModsWorker, m_stagingPath,
+            m_version.minecraft, modsToExtract, modsToDecomp, modsToCopy);
+        connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::finished,
+                this, &PackInstallTask::onModsExtracted);
+        connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::canceled,
+                this, &PackInstallTask::onExtractCanceled);
         m_modExtractFutureWatcher.setFuture(m_modExtractFuture);
     }
     else
@@ -1187,105 +1334,6 @@ void PackInstallTask::onModsExtracted()
     {
         emitFailed(tr("Failed to extract mods..."));
     }
-}
-
-bool PackInstallTask::extractMods(const QMap<QString, VersionMod>& toExtract,
-                                  const QMap<QString, VersionMod>& toDecomp,
-                                  const QMap<QString, QString>& toCopy)
-{
-    qDebug() << "PackInstallTask::extractMods: " << QThread::currentThreadId();
-
-    setStatus(tr("Extracting mods..."));
-    for (auto iter = toExtract.begin(); iter != toExtract.end(); iter++)
-    {
-        auto& modPath = iter.key();
-        auto& mod = iter.value();
-
-        QString extractToDir;
-        if (mod.type == ModType::Extract)
-        {
-            extractToDir = getDirForModType(mod.extractTo, mod.extractTo_raw);
-        }
-        else if (mod.type == ModType::TexturePackExtract)
-        {
-            extractToDir = FS::PathCombine("texturepacks", "extracted");
-        }
-        else if (mod.type == ModType::ResourcePackExtract)
-        {
-            extractToDir = FS::PathCombine("resourcepacks", "extracted");
-        }
-
-        QDir extractDir(m_stagingPath);
-        auto extractToPath = FS::PathCombine(extractDir.absolutePath(),
-                                             "minecraft", extractToDir);
-
-        QString folderToExtract = "";
-        if (mod.type == ModType::Extract)
-        {
-            folderToExtract = mod.extractFolder;
-            folderToExtract.remove(QRegularExpression("^/"));
-        }
-
-        qDebug() << "Extracting " + mod.file + " to " + extractToDir;
-        if (!MMCZip::extractDir(modPath, folderToExtract, extractToPath))
-        {
-            // assume error
-            return false;
-        }
-    }
-
-    for (auto iter = toDecomp.begin(); iter != toDecomp.end(); iter++)
-    {
-        auto& modPath = iter.key();
-        auto& mod = iter.value();
-        auto extractToDir =
-            getDirForModType(mod.decompType, mod.decompType_raw);
-
-        QDir extractDir(m_stagingPath);
-        auto extractToPath =
-            FS::PathCombine(extractDir.absolutePath(), "minecraft",
-                            extractToDir, mod.decompFile);
-        if (!extractToPath.startsWith(
-                FS::PathCombine(extractDir.absolutePath(), "minecraft") + '/'))
-        {
-            qWarning() << "Not extracting" << mod.decompFile
-                       << "as it tries to place itself outside of the instance";
-            return false;
-        }
-
-        qDebug() << "Extracting " + mod.decompFile + " to " + extractToDir;
-        if (!MMCZip::extractFile(modPath, mod.decompFile, extractToPath))
-        {
-            qWarning() << "Failed to extract" << mod.decompFile;
-            return false;
-        }
-    }
-
-    for (auto iter = toCopy.begin(); iter != toCopy.end(); iter++)
-    {
-        auto& from = iter.key();
-        auto& to = iter.value();
-
-        // If the file already exists, assume the mod is the correct copy - and
-        // remove the copy from the Configs.zip
-        QFileInfo fileInfo(to);
-        if (fileInfo.exists())
-        {
-            if (!QFile::remove(to))
-            {
-                qWarning() << "Failed to delete" << to;
-                return false;
-            }
-        }
-
-        FS::copy fileCopyOperation(from, to);
-        if (!fileCopyOperation.run())
-        {
-            qWarning() << "Failed to copy" << from << "to" << to;
-            return false;
-        }
-    }
-    return true;
 }
 
 void PackInstallTask::install()
