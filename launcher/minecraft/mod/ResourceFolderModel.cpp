@@ -57,7 +57,23 @@ ResourceFolderModel::ResourceFolderModel(QDir dir, QObject* parent)
             &ResourceFolderModel::directoryChanged);
 }
 
-ResourceFolderModel::~ResourceFolderModel() = default;
+ResourceFolderModel::~ResourceFolderModel()
+{
+    m_watcher_update_timer.stop();
+    m_thread_pool.clear();
+    if (m_current_update_task)
+    {
+        m_current_update_task->abort();
+    }
+    for (const auto& task : std::as_const(m_active_parse_tasks))
+    {
+        if (task)
+        {
+            task->abort();
+        }
+    }
+    m_thread_pool.waitForDone();
+}
 
 bool ResourceFolderModel::startWatching(const QStringList paths)
 {
