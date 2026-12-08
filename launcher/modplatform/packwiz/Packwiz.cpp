@@ -291,11 +291,17 @@ void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
 
 void V1::deleteModIndex(QDir& index_dir, QVariant& mod_id)
 {
-    for (auto& file_name : index_dir.entryList(QDir::Filter::Files))
+    if (!mod_id.isValid() || mod_id.isNull())
+    {
+        return;
+    }
+
+    for (auto& file_name :
+         index_dir.entryList({"*.pw.toml"}, QDir::Filter::Files))
     {
         auto mod = getIndexForMod(index_dir, file_name);
 
-        if (mod.mod_id() == mod_id)
+        if (mod.isValid() && mod.mod_id() == mod_id)
         {
             // Index files are named after the slug, not the display name, so
             // use the file we found
@@ -355,6 +361,10 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
 
     // index_file.close();
 
+    if (slug.endsWith(".pw.toml"))
+    {
+        slug.chop(8);
+    }
     mod.slug = slug;
 
     {  // Basic info
@@ -438,11 +448,17 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
 
 V1::Mod V1::getIndexForMod(QDir& index_dir, QVariant& mod_id)
 {
-    for (auto& file_name : index_dir.entryList(QDir::Filter::Files))
+    if (!mod_id.isValid() || mod_id.isNull())
+    {
+        return {};
+    }
+
+    for (auto& file_name :
+         index_dir.entryList({"*.pw.toml"}, QDir::Filter::Files))
     {
         auto mod = getIndexForMod(index_dir, file_name);
 
-        if (mod.mod_id() == mod_id)
+        if (mod.isValid() && mod.mod_id() == mod_id)
         {
             return mod;
         }
