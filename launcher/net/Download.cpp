@@ -161,10 +161,7 @@ void Download::executeTask()
                              QNetworkRequest::ManualRedirectPolicy);
     }
 
-    if (!(m_options & Option::AllowHttp2))
-    {
-        request.setTransferTimeout(60000);
-    }
+    request.setTransferTimeout(60000);
 
     emit details(m_url.toString());
     QNetworkReply* rep = m_network->get(request);
