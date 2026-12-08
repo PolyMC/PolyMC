@@ -8,7 +8,7 @@ BUILD="$PWD/build"
 mkdir -p "$ARTIFACTS_DIR"
 _artifact="$ARTIFACTS_DIR/PolyMC-macOS${_id}-${VERSION}.tar.gz"
 APP="$INSTALL/PolyMC.app"
-EXE="$APP/Contents/MacOS/polymc"
+EXE="$APP/Contents/MacOS/PolyMC"
 
 cmake --install "$BUILD" --prefix "$INSTALL"
 
