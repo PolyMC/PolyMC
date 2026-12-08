@@ -42,7 +42,7 @@
 #include "LocalPeer.h"
 #include <QCoreApplication>
 #include <QDataStream>
-#include <QTime>
+#include <QElapsedTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDir>
@@ -210,13 +210,29 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
     }
 
     // wait for 'ack'
-    if(!socket.waitForReadyRead(timeout))
+    const qint64 ackLen = static_cast<qint64>(qstrlen(ack));
+    QElapsedTimer ackTimer;
+    ackTimer.start();
+    while (socket.bytesAvailable() < ackLen)
     {
-        return false;
+        int waitMs = -1;
+        if (timeout >= 0)
+        {
+            const qint64 remainingMs = static_cast<qint64>(timeout) - ackTimer.elapsed();
+            if (remainingMs <= 0)
+            {
+                return false;
+            }
+            waitMs = static_cast<int>(remainingMs);
+        }
+        if (!socket.waitForReadyRead(waitMs))
+        {
+            return false;
+        }
     }
 
     // make sure we got 'ack'
-    if(!(socket.read(qstrlen(ack)) == ack))
+    if (socket.read(ackLen) != ack)
     {
         return false;
     }
@@ -232,10 +248,15 @@ void LocalPeer::receiveConnection()
         return;
     }
 
-    while (socket->bytesAvailable() < (int)sizeof(quint32))
+    constexpr qint64 receiveTimeoutMs = 2000;
+    QElapsedTimer receiveTimer;
+    receiveTimer.start();
+
+    while (socket->bytesAvailable() < static_cast<qint64>(sizeof(quint32)))
     {
+        const qint64 remainingMs = receiveTimeoutMs - receiveTimer.elapsed();
         // This returns false right away once the other side is gone, so don't keep spinning on it
-        if (!socket->waitForReadyRead())
+        if (remainingMs <= 0 || !socket->waitForReadyRead(static_cast<int>(remainingMs)))
         {
             qWarning("QtLocalPeer: Connection closed before receiving a message: %s", socket->errorString().toLatin1().constData());
             delete socket;
@@ -265,9 +286,13 @@ void LocalPeer::receiveConnection()
         }
         remaining -= static_cast<quint32>(got);
         uMsgBuf += got;
-        if (remaining > 0 && !socket->waitForReadyRead(2000))
+        if (remaining > 0)
         {
-            break;
+            const qint64 remainingMs = receiveTimeoutMs - receiveTimer.elapsed();
+            if (remainingMs <= 0 || !socket->waitForReadyRead(static_cast<int>(remainingMs)))
+            {
+                break;
+            }
         }
     }
     // remaining is left over when the other side stopped sending or went away, don't use a half received message
