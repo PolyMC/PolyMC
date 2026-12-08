@@ -18,7 +18,6 @@
 #include <QDebug>
 
 #include <algorithm>
-#include <functional>
 #include <utility>
 
 #include "Version.h"
@@ -183,8 +182,14 @@ void VersionList::setName(const QString& name)
 void VersionList::setVersions(const QVector<VersionPtr>& versions)
 {
     beginResetModel();
+    for (const VersionPtr& version : std::as_const(m_versions))
+    {
+        version->disconnect(this);
+    }
     m_versions = versions;
     std::sort(m_versions.begin(), m_versions.end(), isNewerVersion);
+    m_versionRows.clear();
+    m_versionRows.reserve(m_versions.size());
     for (int i = 0; i < m_versions.size(); ++i)
     {
         m_lookup.insert(m_versions.at(i)->version(), m_versions.at(i));
@@ -248,6 +253,8 @@ void VersionList::merge(const VersionListPtr& other)
     // TODO: do not reset the whole model. maybe?
     beginResetModel();
     m_versions.clear();
+    m_versionRows.clear();
+    m_versionRows.reserve(other->m_versions.size());
     if (other->m_versions.isEmpty())
     {
         qWarning() << "Empty list loaded ...";
@@ -278,29 +285,59 @@ void VersionList::merge(const VersionListPtr& other)
 
 void VersionList::setupAddedVersion(const int row, const VersionPtr& version)
 {
-    // FIXME: do not disconnect from everythin, disconnect only the lambdas here
-    version->disconnect();
+    version->disconnect(this);
+    m_versionRows.insert(version.get(), row);
     connect(version.get(), &Version::requiresChanged, this,
-            std::bind(&VersionList::versionRequiresChanged, this, row));
+            &VersionList::versionRequiresChanged);
     connect(version.get(), &Version::timeChanged, this,
-            std::bind(&VersionList::versionTimeChanged, this, row));
+            &VersionList::versionTimeChanged);
     connect(version.get(), &Version::typeChanged, this,
-            std::bind(&VersionList::versionTypeChanged, this, row));
+            &VersionList::versionTypeChanged);
 }
 
-void VersionList::versionRequiresChanged(int row)
+int VersionList::rowForSender() const
 {
+    const auto it = m_versionRows.constFind(sender());
+    if (it == m_versionRows.cend())
+    {
+        return -1;
+    }
+    const int row = it.value();
+    if (row < 0 || row >= m_versions.size())
+    {
+        return -1;
+    }
+    return row;
+}
+
+void VersionList::versionRequiresChanged()
+{
+    const int row = rowForSender();
+    if (row < 0)
+    {
+        return;
+    }
     emit dataChanged(index(row), index(row), QVector<int>() << RequiresRole);
 }
 
-void VersionList::versionTimeChanged(int row)
+void VersionList::versionTimeChanged()
 {
+    const int row = rowForSender();
+    if (row < 0)
+    {
+        return;
+    }
     emit dataChanged(index(row), index(row),
                      QVector<int>() << TimeRole << SortRole);
 }
 
-void VersionList::versionTypeChanged(int row)
+void VersionList::versionTypeChanged()
 {
+    const int row = rowForSender();
+    if (row < 0)
+    {
+        return;
+    }
     emit dataChanged(index(row), index(row), QVector<int>() << TypeRole);
 }
 
