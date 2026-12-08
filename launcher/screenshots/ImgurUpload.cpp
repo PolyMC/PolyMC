@@ -57,7 +57,6 @@ ImgurUpload::ImgurUpload(ScreenShot::Ptr shot) : NetAction(), m_shot(shot)
 
 void ImgurUpload::executeTask()
 {
-    finished = false;
     m_state = Task::State::Running;
     QNetworkRequest request(m_url);
     request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -99,6 +98,10 @@ void ImgurUpload::executeTask()
     // delete) it
     multipart->setParent(rep);
 
+    if (m_reply)
+    {
+        m_reply->disconnect(this);
+    }
     m_reply.reset(rep);
     connect(rep, &QNetworkReply::uploadProgress, this,
             &ImgurUpload::downloadProgress);
@@ -109,37 +112,40 @@ void ImgurUpload::executeTask()
 }
 void ImgurUpload::downloadError(QNetworkReply::NetworkError /*error*/)
 {
-    qCritical() << "ImgurUpload failed with error" << m_reply->errorString()
-                << "Server reply:\n"
-                << m_reply->readAll();
-    if (finished)
+    if (!m_reply)
     {
-        qCritical() << "Double finished ImgurUpload!";
         return;
     }
-    // Don't set the state here, emitFailed() does nothing if the task isn't
-    // running anymore
-    finished = true;
-    m_reply.reset();
-    emitFailed();
+    // Failure is handled in downloadFinished() after Qt finishes the reply.
+    qCritical() << "ImgurUpload failed with error" << m_reply->errorString();
 }
 void ImgurUpload::downloadFinished()
 {
-    if (finished)
+    if (!m_reply)
     {
-        qCritical() << "Double finished ImgurUpload!";
         return;
     }
-    QByteArray data = m_reply->readAll();
+    m_reply->disconnect(this);
+    const auto error = m_reply->error();
+    const QString errorString = m_reply->errorString();
+    const QByteArray data = m_reply->readAll();
     m_reply.reset();
+
+    if (error != QNetworkReply::NoError)
+    {
+        qCritical() << "ImgurUpload failed with error" << errorString
+                    << "Server reply:\n"
+                    << data;
+        emitFailed(errorString);
+        return;
+    }
+
     QJsonParseError jsonError;
     QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
     if (jsonError.error != QJsonParseError::NoError)
     {
         qDebug() << "imgur server did not reply with JSON"
                  << jsonError.errorString();
-        finished = true;
-        m_reply.reset();
         emitFailed();
         return;
     }
@@ -147,8 +153,6 @@ void ImgurUpload::downloadFinished()
     if (!object.value("success").toBool())
     {
         qDebug() << "Screenshot upload not successful:" << doc.toJson();
-        finished = true;
-        m_reply.reset();
         emitFailed();
         return;
     }
@@ -156,7 +160,6 @@ void ImgurUpload::downloadFinished()
     m_shot->m_imgurId = uploaded.value("id").toString();
     m_shot->m_url = uploaded.value("link").toString();
     m_shot->m_imgurDeleteHash = uploaded.value("deletehash").toString();
-    finished = true;
     emitSucceeded();
     return;
 }

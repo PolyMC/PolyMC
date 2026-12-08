@@ -65,5 +65,4 @@ public slots:
 
 private:
     ScreenShot::Ptr m_shot;
-    bool finished = true;
 };
