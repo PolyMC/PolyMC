@@ -43,6 +43,8 @@
 #include <QFileInfo>
 #include <QString>
 
+#include <memory>
+
 namespace FS
 {
 
@@ -102,7 +104,14 @@ public:
     }
     copy& blacklist(const IPathMatcher* filter)
     {
+        m_ownedBlacklist.reset();
         m_blacklist = filter;
+        return *this;
+    }
+    copy& blacklist(std::shared_ptr<const IPathMatcher> filter)
+    {
+        m_ownedBlacklist = std::move(filter);
+        m_blacklist = m_ownedBlacklist.get();
         return *this;
     }
     bool run()
@@ -115,6 +124,7 @@ private:
 
 private:
     bool m_followSymlinks = true;
+    std::shared_ptr<const IPathMatcher> m_ownedBlacklist;
     const IPathMatcher* m_blacklist = nullptr;
     QDir m_src;
     QDir m_dst;
