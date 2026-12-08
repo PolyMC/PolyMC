@@ -86,7 +86,7 @@ private slots:
     {
         // source
         QString source =
-            QFINDTESTDATA("testdata/ResourceFolderModel/test_folder");
+            QFINDTESTDATA("testdata/ResourcePackParse/test_folder");
 
         // sanity check
         QVERIFY(!source.endsWith('/'));
@@ -148,7 +148,7 @@ private slots:
 
     void test_addFromWatch()
     {
-        QString source = QFINDTESTDATA("testdata/ResourceFolderModel");
+        QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
         ModFolderModel model(source);
 
@@ -169,9 +169,9 @@ private slots:
     void test_removeResource()
     {
         QString folder_resource =
-            QFINDTESTDATA("testdata/ResourceFolderModel/test_folder");
+            QFINDTESTDATA("testdata/ResourcePackParse/test_folder");
         QString file_mod =
-            QFINDTESTDATA("testdata/ResourceFolderModel/supercoolmod.jar");
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
 
         QTemporaryDir tmp;
 
@@ -218,9 +218,9 @@ private slots:
     void test_enable_disable()
     {
         QString folder_resource =
-            QFINDTESTDATA("testdata/ResourceFolderModel/test_folder");
+            QFINDTESTDATA("testdata/ResourcePackParse/test_folder");
         QString file_mod =
-            QFINDTESTDATA("testdata/ResourceFolderModel/supercoolmod.jar");
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
 
         QTemporaryDir tmp;
         ResourceFolderModel model(tmp.path());

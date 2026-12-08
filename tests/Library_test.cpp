@@ -89,7 +89,7 @@ private slots:
     {
         cache.reset(new HttpMetaCache());
         cache->addBase("libraries", QDir("libraries").absolutePath());
-        dataDir = QDir(QFINDTESTDATA("testdata/Library")).absolutePath();
+        dataDir = QDir(QFINDTESTDATA("testdata/MojangVersionFormat")).absolutePath();
     }
     void test_legacy()
     {
@@ -142,17 +142,17 @@ private slots:
         QStringList failedFiles;
         test.setHint("local");
         auto downloads = test.getDownloads(r, cache.get(), failedFiles,
-                                           QFINDTESTDATA("testdata/Library"));
+                                           QFINDTESTDATA("testdata/MojangVersionFormat"));
         QCOMPARE(downloads.size(), 0);
         qDebug() << failedFiles;
         QCOMPARE(failedFiles.size(), 0);
 
         QStringList jar, native, native32, native64;
         test.getApplicableFiles(r, jar, native, native32, native64,
-                                QFINDTESTDATA("testdata/Library"));
+                                QFINDTESTDATA("testdata/MojangVersionFormat"));
         QCOMPARE(
             jar,
-            {QFileInfo(QFINDTESTDATA("testdata/Library/codecwav-20101023.jar"))
+            {QFileInfo(QFINDTESTDATA("testdata/MojangVersionFormat/codecwav-20101023.jar"))
                  .absoluteFilePath()});
         QCOMPARE(native, {});
         QCOMPARE(native32, {});
@@ -276,24 +276,24 @@ private slots:
         {
             QStringList jar, native, native32, native64;
             test.getApplicableFiles(r, jar, native, native32, native64,
-                                    QFINDTESTDATA("testdata/Library"));
+                                    QFINDTESTDATA("testdata/MojangVersionFormat"));
             QCOMPARE(jar, {});
             QCOMPARE(native, {});
             QCOMPARE(
                 native32,
                 {QFileInfo(
                      QFINDTESTDATA(
-                         "testdata/Library/testname-testversion-linux-32.jar"))
+                         "testdata/MojangVersionFormat/testname-testversion-linux-32.jar"))
                      .absoluteFilePath()});
-            QCOMPARE(native64, {QFileInfo(QFINDTESTDATA("testdata/Library") +
+            QCOMPARE(native64, {QFileInfo(QFINDTESTDATA("testdata/MojangVersionFormat") +
                                           "/testname-testversion-linux-64.jar")
                                     .absoluteFilePath()});
             QStringList failedFiles;
             auto dls = test.getDownloads(r, cache.get(), failedFiles,
-                                         QFINDTESTDATA("testdata/Library"));
+                                         QFINDTESTDATA("testdata/MojangVersionFormat"));
             QCOMPARE(dls.size(), 0);
             QCOMPARE(failedFiles,
-                     {QFileInfo(QFINDTESTDATA("testdata/Library") +
+                     {QFileInfo(QFINDTESTDATA("testdata/MojangVersionFormat") +
                                 "/testname-testversion-linux-64.jar")
                           .absoluteFilePath()});
         }
@@ -302,7 +302,7 @@ private slots:
     {
         RuntimeContext r = dummyContext("osx");
         auto test =
-            readMojangJson(QFINDTESTDATA("testdata/Library/lib-simple.json"));
+            readMojangJson(QFINDTESTDATA("testdata/MojangVersionFormat/lib-simple.json"));
         {
             QStringList jar, native, native32, native64;
             test->getApplicableFiles(r, jar, native, native32, native64,
@@ -331,10 +331,10 @@ private slots:
         {
             QStringList jar, native, native32, native64;
             test->getApplicableFiles(r, jar, native, native32, native64,
-                                     QFINDTESTDATA("testdata/Library"));
+                                     QFINDTESTDATA("testdata/MojangVersionFormat"));
             QCOMPARE(jar,
                      {QFileInfo(QFINDTESTDATA(
-                                    "testdata/Library/codecwav-20101023.jar"))
+                                    "testdata/MojangVersionFormat/codecwav-20101023.jar"))
                           .absoluteFilePath()});
             QCOMPARE(native, {});
             QCOMPARE(native32, {});
@@ -344,7 +344,7 @@ private slots:
         {
             QStringList failedFiles;
             auto dls = test->getDownloads(r, cache.get(), failedFiles,
-                                          QFINDTESTDATA("testdata/Library"));
+                                          QFINDTESTDATA("testdata/MojangVersionFormat"));
             QCOMPARE(dls.size(), 0);
             QCOMPARE(failedFiles, {});
         }
@@ -353,15 +353,15 @@ private slots:
     {
         RuntimeContext r = dummyContext("osx");
         auto test =
-            readMojangJson(QFINDTESTDATA("testdata/Library/lib-simple.json"));
+            readMojangJson(QFINDTESTDATA("testdata/MojangVersionFormat/lib-simple.json"));
         test->setHint("local");
         {
             QStringList jar, native, native32, native64;
             test->getApplicableFiles(r, jar, native, native32, native64,
-                                     QFINDTESTDATA("testdata/Library"));
+                                     QFINDTESTDATA("testdata/MojangVersionFormat"));
             QCOMPARE(jar,
                      {QFileInfo(QFINDTESTDATA(
-                                    "testdata/Library/codecwav-20101023.jar"))
+                                    "testdata/MojangVersionFormat/codecwav-20101023.jar"))
                           .absoluteFilePath()});
             QCOMPARE(native, {});
             QCOMPARE(native32, {});
@@ -371,7 +371,7 @@ private slots:
         {
             QStringList failedFiles;
             auto dls = test->getDownloads(r, cache.get(), failedFiles,
-                                          QFINDTESTDATA("testdata/Library"));
+                                          QFINDTESTDATA("testdata/MojangVersionFormat"));
             QCOMPARE(dls.size(), 0);
             QCOMPARE(failedFiles, {});
         }
@@ -380,7 +380,7 @@ private slots:
     {
         RuntimeContext r = dummyContext("osx");
         auto test =
-            readMojangJson(QFINDTESTDATA("testdata/Library/lib-native.json"));
+            readMojangJson(QFINDTESTDATA("testdata/MojangVersionFormat/lib-native.json"));
         QStringList jar, native, native32, native64;
         test->getApplicableFiles(r, jar, native, native32, native64, QString());
         QCOMPARE(jar, QStringList());
@@ -403,7 +403,7 @@ private slots:
     {
         RuntimeContext r = dummyContext("windows");
         auto test = readMojangJson(
-            QFINDTESTDATA("testdata/Library/lib-native-arch.json"));
+            QFINDTESTDATA("testdata/MojangVersionFormat/lib-native-arch.json"));
         QStringList jar, native, native32, native64;
         test->getApplicableFiles(r, jar, native, native32, native64, QString());
         QCOMPARE(jar, {});
