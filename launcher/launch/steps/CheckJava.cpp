@@ -112,12 +112,8 @@ void CheckJava::executeTask()
     }
     else
     {
-        auto verString = instance->settings()->get("JavaVersion").toString();
-        auto archString =
-            instance->settings()->get("JavaArchitecture").toString();
-        auto realArchString = settings->get("JavaRealArchitecture").toString();
-        auto vendorString = instance->settings()->get("JavaVendor").toString();
-        printJavaInfo(verString, archString, realArchString, vendorString);
+        printJavaInfo(storedVersion, storedArchitecture, storedRealArchitecture,
+                      storedVendor);
     }
     emitSucceeded();
 }

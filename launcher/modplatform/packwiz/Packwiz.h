@@ -24,7 +24,6 @@
 #include <QUrl>
 #include <QVariant>
 
-struct toml_table_t;
 class QDir;
 
 // Mod from launcher/minecraft/mod/Mod.h
@@ -35,9 +34,6 @@ namespace Packwiz
 
 QString getRealIndexName(QDir& index_dir, QString normalized_index_name,
                          bool should_match = false);
-
-QString stringEntry(toml_table_t* parent, const char* entry_name);
-int intEntry(toml_table_t* parent, const char* entry_name);
 
 class V1
 {

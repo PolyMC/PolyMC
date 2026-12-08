@@ -1,8 +1,6 @@
 #include "FlameModIndex.h"
 
 #include "Json.h"
-#include "minecraft/MinecraftInstance.h"
-#include "minecraft/PackProfile.h"
 #include "modplatform/flame/FlameAPI.h"
 
 #include <QString>
@@ -109,11 +107,9 @@ static QString enumToString(int hash_algorithm)
 void FlameMod::loadIndexedPackVersions(
     ModPlatform::IndexedPack& pack, QJsonArray& arr,
     const shared_qobject_ptr<QNetworkAccessManager>& /*network*/,
-    BaseInstance* inst)
+    BaseInstance* /*inst*/)
 {
     QVector<ModPlatform::IndexedVersion> unsortedVersions;
-    auto profile = (dynamic_cast<MinecraftInstance*>(inst))->getPackProfile();
-    QString mcVersion = profile->getComponentVersion("net.minecraft");
 
     for (auto versionIter : arr)
     {

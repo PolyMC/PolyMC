@@ -23,4 +23,4 @@ uint64_t getSystemMemoryInMiB();
 
 KernelInfo getKernelInfo();
 
-}; // namespace SystemInformation
+}  // namespace SystemInformation
