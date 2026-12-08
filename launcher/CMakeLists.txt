@@ -1025,12 +1025,21 @@ qt_add_resources(LAUNCHER_RESOURCES
 
 ######## Windows resource files ########
 if(WIN32)
-    set(LAUNCHER_RCS)
-
-    list(APPEND LAUNCHER_RCS
+    set(LAUNCHER_RCS
         ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}
-        ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
     )
+
+    if(MSVC)
+        list(APPEND LAUNCHER_RCS
+            ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
+        )
+    else()
+        set_source_files_properties(
+            ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}
+            PROPERTIES OBJECT_DEPENDS
+            ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
+        )
+    endif()
 endif()
 
 # Add executable
