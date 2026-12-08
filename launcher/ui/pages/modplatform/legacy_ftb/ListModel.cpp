@@ -216,9 +216,9 @@ void ListModel::fill(ModpackList newModpacks)
 
 void ListModel::addPack(const Modpack& modpack)
 {
-    beginResetModel();
+    beginInsertRows(QModelIndex(), modpacks.size(), modpacks.size());
     this->modpacks.append(modpack);
-    endResetModel();
+    endInsertRows();
 }
 
 void ListModel::clear()
@@ -245,13 +245,15 @@ void ListModel::remove(int row)
     endRemoveRows();
 }
 
-void ListModel::onLogoLoaded()
+void ListModel::onLogoLoaded(const QString& logo)
 {
-    // Any of the packs may use this logo, not just the first two
-    if (!modpacks.isEmpty())
+    for (int i = 0; i < modpacks.size(); i++)
     {
-        emit dataChanged(createIndex(0, 0),
-                         createIndex(modpacks.size() - 1, 0));
+        if (modpacks[i].logo == logo)
+        {
+            emit dataChanged(createIndex(i, 0), createIndex(i, 0),
+                             {Qt::DecorationRole});
+        }
     }
 }
 
