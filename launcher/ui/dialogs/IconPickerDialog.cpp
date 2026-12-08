@@ -142,13 +142,13 @@ void IconPickerDialog::activated(QModelIndex index)
 void IconPickerDialog::selectionChanged(QItemSelection selected,
                                         QItemSelection /*deselected*/)
 {
-    if (selected.empty())
+    const auto indexes = selected.indexes();
+    if (indexes.isEmpty())
     {
         return;
     }
 
-    QString key =
-        selected.first().indexes().first().data(Qt::UserRole).toString();
+    QString key = indexes.first().data(Qt::UserRole).toString();
     if (!key.isEmpty())
     {
         selectedIconKey = key;
@@ -167,13 +167,18 @@ int IconPickerDialog::execWithSelection(QString selection)
         model_index,
         QItemSelectionModel::Current | QItemSelectionModel::Select);
 
-    QMetaObject::invokeMethod(this, "delayed_scroll", Qt::QueuedConnection,
-                              Q_ARG(QModelIndex, model_index));
+    QMetaObject::invokeMethod(
+        this, "delayed_scroll", Qt::QueuedConnection,
+        Q_ARG(QPersistentModelIndex, QPersistentModelIndex(model_index)));
     return QDialog::exec();
 }
 
-void IconPickerDialog::delayed_scroll(QModelIndex model_index)
+void IconPickerDialog::delayed_scroll(QPersistentModelIndex model_index)
 {
+    if (!model_index.isValid())
+    {
+        return;
+    }
     auto contentsWidget = ui->iconView;
     contentsWidget->scrollTo(model_index);
 }
