@@ -11,7 +11,6 @@ pacman -Syu --noconfirm --overwrite "*" \
 	base-devel \
 	cmake \
 	curl \
-	extra-cmake-modules \
 	git \
 	jdk8-openjdk \
 	ninja \
