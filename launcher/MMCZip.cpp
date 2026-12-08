@@ -427,7 +427,14 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
         // Symbolic links could point anywhere, and later entries would be
         // written through them
         QuaZipFileInfo64 info;
-        if (zip->getCurrentFileInfo(&info) && info.isSymbolicLink())
+        if (!zip->getCurrentFileInfo(&info))
+        {
+            qWarning() << "extractSubDir: Failed to get file info for"
+                       << original_name;
+            JlCompress::removeFile(extracted);
+            return std::nullopt;
+        }
+        if (info.isSymbolicLink())
         {
             qDebug() << "extractSubDir: Skipping symbolic link"
                      << original_name;
