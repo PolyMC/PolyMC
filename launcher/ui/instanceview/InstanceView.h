@@ -49,7 +49,6 @@
 #include <QUrl>
 #include <QVector>
 #include "VisualGroup.h"
-#include <functional>
 #include <utility>
 
 struct InstanceViewRoles
@@ -72,8 +71,8 @@ public:
 
     void setModel(QAbstractItemModel* model) override;
 
-    using visibilityFunction = std::function<bool(const QString&)>;
-    void setSourceOfGroupCollapseStatus(const visibilityFunction& f)
+    using visibilityFunction = bool (*)(const QString&);
+    void setSourceOfGroupCollapseStatus(visibilityFunction f)
     {
         fVisibility = f;
     }
@@ -148,7 +147,7 @@ private:
     friend struct VisualGroup;
     QList<VisualGroup*> m_groups;
 
-    visibilityFunction fVisibility;
+    visibilityFunction fVisibility = nullptr;
 
     // geometry
     int m_leftMargin = 5;
