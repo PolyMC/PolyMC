@@ -358,7 +358,11 @@ bool InstanceList::trashInstance(const InstanceId& id)
     }
 
     qDebug() << "Instance" << id << "has been trashed by the launcher.";
-    m_trashHistory.push({id, inst->instanceRoot(), trashedLoc, cachedGroupId});
+    if (!trashedLoc.isEmpty())
+    {
+        m_trashHistory.push(
+            {id, inst->instanceRoot(), trashedLoc, cachedGroupId});
+    }
 
     return true;
 }
@@ -377,6 +381,12 @@ void InstanceList::undoTrashInstance()
     }
 
     auto top = m_trashHistory.pop();
+    if (top.trashPath.isEmpty())
+    {
+        qWarning() << "Cannot recover instance" << top.id
+                   << "from trash: trash path is unavailable.";
+        return;
+    }
 
     while (QDir(top.polyPath).exists())
     {
@@ -387,9 +397,16 @@ void InstanceList::undoTrashInstance()
     qDebug() << "Moving" << top.trashPath << "back to" << top.polyPath;
     if (!QFile(top.trashPath).rename(top.polyPath))
     {
-        qWarning() << "Failed to move" << top.trashPath << "back to"
-                   << top.polyPath;
-        return;
+        FS::copy copier(top.trashPath, top.polyPath);
+        copier.followSymlinks(false);
+        if (!copier.run())
+        {
+            FS::deletePath(top.polyPath);
+            qWarning() << "Failed to move" << top.trashPath << "back to"
+                       << top.polyPath;
+            return;
+        }
+        FS::deletePath(top.trashPath);
     }
 
     instanceSet.insert(top.id);
