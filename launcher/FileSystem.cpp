@@ -503,12 +503,22 @@ QString ResolveExecutable(QString path)
 QString NormalizePath(QString path)
 {
     QDir a = QDir::currentPath();
-    QString currentAbsolute = a.absolutePath();
+    QString currentAbsolute = QDir::cleanPath(a.absolutePath());
 
     QDir b(path);
-    QString newAbsolute = b.absolutePath();
+    QString newAbsolute = QDir::cleanPath(b.absolutePath());
 
-    if (newAbsolute.startsWith(currentAbsolute))
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    const QString currentPrefix = currentAbsolute.endsWith('/')
+                                      ? currentAbsolute
+                                      : currentAbsolute + '/';
+
+    if (newAbsolute.compare(currentAbsolute, cs) == 0 ||
+        newAbsolute.startsWith(currentPrefix, cs))
     {
         return a.relativeFilePath(newAbsolute);
     }
