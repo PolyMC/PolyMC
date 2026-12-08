@@ -18,6 +18,7 @@
 
 #include <QAbstractListModel>
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -63,13 +64,25 @@ private slots:
     void logoLoaded(QString logo, bool stale);
 
 private:
+    struct PendingLogo
+    {
+        QString logo;
+        bool stale = false;
+    };
+
+    void onPackRequestFinished();
+    void onPackDownloadDestroyed(QObject* obj);
     void packRequestFinished(const std::shared_ptr<QByteArray>& body);
     void requestLogo(QString file, QString url);
+    void onLogoJobFinished();
+    void onLogoJobDestroyed(QObject* obj);
     void onPacksJobFinished();
 
 private:
     QList<FTB::Modpack> modpacks;
     LogoMap m_logoMap;
+    QHash<QObject*, std::shared_ptr<QByteArray>> m_packResponses;
+    QHash<QObject*, PendingLogo> m_pendingLogos;
 
     NetJob::Ptr jobPtr;
     QByteArray response;

@@ -32,9 +32,23 @@
 #include <QSize>
 #include <QUrl>
 
-#include <functional>
 #include <memory>
 #include <utility>
+
+namespace
+{
+class BufferLifetimeGuard : public QObject
+{
+public:
+    BufferLifetimeGuard(std::shared_ptr<QByteArray> buffer, QObject* parent)
+        : QObject(parent), m_buffer(std::move(buffer))
+    {
+    }
+
+private:
+    std::shared_ptr<QByteArray> m_buffer;
+};
+}  // namespace
 
 namespace Ftb
 {
@@ -173,9 +187,12 @@ void ListModel::requestFinished()
         auto packResponse = std::make_shared<QByteArray>();
         auto dl =
             Net::Download::makeByteArray(QUrl(packUrl), packResponse.get());
-        QObject::connect(
-            dl.get(), &Net::Download::succeeded, this,
-            std::bind(&ListModel::packRequestFinished, this, packResponse));
+        new BufferLifetimeGuard(packResponse, dl.get());
+        m_packResponses.insert(dl.get(), packResponse);
+        QObject::connect(dl.get(), &Net::Download::succeeded, this,
+                         &ListModel::onPackRequestFinished);
+        QObject::connect(dl.get(), &QObject::destroyed, this,
+                         &ListModel::onPackDownloadDestroyed);
         netJob->addNetAction(dl);
     }
     jobPtr = netJob;
@@ -193,6 +210,23 @@ void ListModel::onPacksJobFinished()
 void ListModel::requestFailed(QString /*reason*/)
 {
     jobPtr.reset();
+}
+
+void ListModel::onPackRequestFinished()
+{
+    auto it = m_packResponses.find(sender());
+    if (it == m_packResponses.end())
+    {
+        return;
+    }
+    auto body = it.value();
+    m_packResponses.erase(it);
+    packRequestFinished(body);
+}
+
+void ListModel::onPackDownloadDestroyed(QObject* obj)
+{
+    m_packResponses.remove(obj);
 }
 
 void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
@@ -287,6 +321,23 @@ void ListModel::logoLoaded(QString logo, bool stale)
     }
 }
 
+void ListModel::onLogoJobFinished()
+{
+    auto it = m_pendingLogos.find(sender());
+    if (it == m_pendingLogos.end())
+    {
+        return;
+    }
+    const PendingLogo pending = it.value();
+    m_pendingLogos.erase(it);
+    logoLoaded(pending.logo, pending.stale);
+}
+
+void ListModel::onLogoJobDestroyed(QObject* obj)
+{
+    m_pendingLogos.remove(obj);
+}
+
 void ListModel::requestLogo(QString logo, QString url)
 {
     if (m_logoMap.contains(logo))
@@ -304,8 +355,11 @@ void ListModel::requestLogo(QString logo, QString url)
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
     auto fullPath = entry->getFullPath();
+    m_pendingLogos.insert(job, PendingLogo{logo, stale});
     QObject::connect(job, &NetJob::finished, this,
-                     std::bind(&ListModel::logoLoaded, this, logo, stale));
+                     &ListModel::onLogoJobFinished);
+    QObject::connect(job, &QObject::destroyed, this,
+                     &ListModel::onLogoJobDestroyed);
 
     auto& newLogoEntry = m_logoMap[logo];
     newLogoEntry.downloadJob = job;
