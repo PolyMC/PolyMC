@@ -38,6 +38,7 @@
 #include <QSortFilterProxyModel>
 #include <QPixmap>
 #include <QPixmapCache>
+#include <QSignalBlocker>
 #include <meta/VersionList.h>
 
 class VersionFilterModel : public QSortFilterProxyModel
@@ -399,10 +400,15 @@ void VersionProxyModel::setSourceModel(QAbstractItemModel* replacingRaw)
     beginResetModel();
 
     m_columns.clear();
+    hasRecommended = false;
+    hasLatest = false;
     if (!replacing)
     {
         roles.clear();
-        filterModel->setSourceModel(replacing);
+        {
+            QSignalBlocker blocker(filterModel);
+            filterModel->setSourceModel(replacing);
+        }
         endResetModel();
         return;
     }
@@ -446,7 +452,10 @@ void VersionProxyModel::setSourceModel(QAbstractItemModel* replacingRaw)
     {
         hasLatest = true;
     }
-    filterModel->setSourceModel(replacing);
+    {
+        QSignalBlocker blocker(filterModel);
+        filterModel->setSourceModel(replacing);
+    }
 
     endResetModel();
 }
