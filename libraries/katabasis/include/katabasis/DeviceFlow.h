@@ -4,6 +4,7 @@
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QPair>
+#include <QPointer>
 
 #include "Reply.h"
 #include "RequestParameter.h"
@@ -55,6 +56,7 @@ public:
     /// Constructor.
     /// @param  parent  Parent object.
     explicit DeviceFlow(Options & opts, Token & token, QObject *parent = 0, QNetworkAccessManager *manager = 0);
+    ~DeviceFlow() override;
 
     /// Get refresh token.
     QString refreshToken();
@@ -140,7 +142,11 @@ protected:
     Token &token_;
 
 private:
+    void abortReply(QPointer<QNetworkReply> &reply);
+
     PollServer *pollServer_ = nullptr;
+    QPointer<QNetworkReply> tokenReply_;
+    QPointer<QNetworkReply> refreshReply_;
     Activity activity_ = Activity::Idle;
 };
 

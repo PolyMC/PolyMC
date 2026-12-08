@@ -66,6 +66,25 @@ DeviceFlow::DeviceFlow(Options & opts, Token & token, QObject *parent, QNetworkA
     options_ = opts;
 }
 
+DeviceFlow::~DeviceFlow() {
+    if (pollServer_) {
+        pollServer_->disconnect(this);
+        pollServer_->stop();
+    }
+    abortReply(tokenReply_);
+    abortReply(refreshReply_);
+}
+
+void DeviceFlow::abortReply(QPointer<QNetworkReply> &reply) {
+    if (reply) {
+        timedReplies_.remove(reply);
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
+        reply.clear();
+    }
+}
+
 bool DeviceFlow::linked() {
     return token_.validity != Validity::None;
 }
@@ -122,6 +141,7 @@ void DeviceFlow::setPollServer(PollServer *server)
 {
     if (pollServer_) {
         pollServer_->disconnect(this);
+        pollServer_->stop();
         pollServer_->deleteLater();
     }
 
@@ -161,6 +181,7 @@ void DeviceFlow::login() {
     qDebug() << "DeviceFlow::link";
 
     setPollServer(nullptr);
+    abortReply(tokenReply_);
     updateActivity(Activity::LoggingIn);
     setLinked(false);
     setToken("");
@@ -183,6 +204,8 @@ void DeviceFlow::login() {
         deviceRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
     }
     QNetworkReply *tokenReply = manager_->post(deviceRequest, payload);
+    tokenReply_ = tokenReply;
+    timedReplies_.add(tokenReply);
 
     connect(tokenReply, &QNetworkReply::finished, this, &DeviceFlow::onDeviceAuthReplyFinished, Qt::QueuedConnection);
 }
@@ -198,6 +221,10 @@ void DeviceFlow::onDeviceAuthReplyFinished()
       return;
     }
     QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> replyGuard(tokenReply);
+    timedReplies_.remove(tokenReply);
+    if (tokenReply == tokenReply_) {
+        tokenReply_.clear();
+    }
     if (tokenReply->error() == QNetworkReply::NoError) {
         QByteArray replyData = tokenReply->readAll();
 
@@ -344,6 +371,9 @@ void DeviceFlow::serverHasClosed(bool paramsfound)
 
 void DeviceFlow::logout() {
     qDebug() << "DeviceFlow::unlink";
+    setPollServer(nullptr);
+    abortReply(tokenReply_);
+    abortReply(refreshReply_);
     updateActivity(Activity::LoggingOut);
     // FIXME: implement logout flows... if they exist
     token_ = Token();
@@ -397,8 +427,10 @@ bool DeviceFlow::refresh() {
     parameters.append(RequestParameter(OAUTH2_REFRESH_TOKEN, refreshToken().toUtf8()));
     parameters.append(RequestParameter(OAUTH2_GRANT_TYPE, OAUTH2_REFRESH_TOKEN));
 
+    abortReply(refreshReply_);
     QByteArray data = createQueryParameters(parameters);
     QNetworkReply *refreshReply = manager_->post(refreshRequest, data);
+    refreshReply_ = refreshReply;
     timedReplies_.add(refreshReply);
     connect(refreshReply, &QNetworkReply::finished, this, &DeviceFlow::onRefreshFinished, Qt::QueuedConnection);
     return true;
@@ -409,6 +441,9 @@ void DeviceFlow::onRefreshFinished() {
     if (!refreshReply) {
         qDebug() << "DeviceFlow::onRefreshFinished: reply is null";
         return;
+    }
+    if (refreshReply == refreshReply_) {
+        refreshReply_.clear();
     }
 
     auto networkError = refreshReply->error();

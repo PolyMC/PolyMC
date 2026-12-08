@@ -38,6 +38,29 @@ PollServer::PollServer(QNetworkAccessManager *manager, const QNetworkRequest &re
     connect(&pollTimer, SIGNAL(timeout()), this, SLOT(onPollTimeout()));
 }
 
+PollServer::~PollServer()
+{
+    stop();
+}
+
+void PollServer::stop()
+{
+    expired_ = true;
+    expirationTimer.stop();
+    pollTimer.stop();
+    abortActiveReply();
+}
+
+void PollServer::abortActiveReply()
+{
+    if (activeReply_) {
+        activeReply_->disconnect(this);
+        activeReply_->abort();
+        activeReply_->deleteLater();
+        activeReply_.clear();
+    }
+}
+
 int PollServer::interval() const
 {
     return pollTimer.interval() / 1000;
@@ -57,14 +80,21 @@ void PollServer::startPolling()
 
 void PollServer::onPollTimeout()
 {
+    if (expired_ || !expirationTimer.isActive()) {
+        return;
+    }
     qDebug() << "PollServer::onPollTimeout: retrying";
-    QNetworkReply * reply = manager_->post(request_, payload_);
+    abortActiveReply();
+    QNetworkReply *reply = manager_->post(request_, payload_);
+    activeReply_ = reply;
     connect(reply, SIGNAL(finished()), this, SLOT(onReplyFinished()));
 }
 
 void PollServer::onExpiration()
 {
+    expired_ = true;
     pollTimer.stop();
+    abortActiveReply();
     emit serverClosed(false);
 }
 
@@ -74,6 +104,13 @@ void PollServer::onReplyFinished()
 
     if (!reply) {
         qDebug() << "PollServer::onReplyFinished: reply is null";
+        return;
+    }
+    if (reply == activeReply_) {
+        activeReply_.clear();
+    }
+    if (expired_ || !expirationTimer.isActive()) {
+        reply->deleteLater();
         return;
     }
 
