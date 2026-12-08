@@ -152,15 +152,13 @@ QMimeData* InstanceList::mimeData(const QModelIndexList& indexes) const
 
 int InstanceList::rowCount(const QModelIndex& parent) const
 {
-    Q_UNUSED(parent);
-    return m_instances.count();
+    return parent.isValid() ? 0 : m_instances.count();
 }
 
 QModelIndex InstanceList::index(int row, int column,
                                 const QModelIndex& parent) const
 {
-    Q_UNUSED(parent);
-    if (row < 0 || row >= m_instances.size())
+    if (parent.isValid() || column != 0 || row < 0 || row >= m_instances.size())
     {
         return QModelIndex();
     }

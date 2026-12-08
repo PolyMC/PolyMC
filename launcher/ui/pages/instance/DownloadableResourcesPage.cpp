@@ -24,6 +24,7 @@
 #include "ui/dialogs/ProgressDialog.h"
 
 #include <QMessageBox>
+#include <QPointer>
 
 DownloadableResourcesPage::DownloadableResourcesPage(
     BaseInstance* instance, std::shared_ptr<ResourceFolderModel> model,
@@ -34,15 +35,20 @@ DownloadableResourcesPage::DownloadableResourcesPage(
 
 void DownloadableResourcesPage::runTasks(const QList<ModDownloadTask*>& toRun)
 {
-    ConcurrentTask tasks(this);
+    ConcurrentTask tasks(nullptr);
     for (auto* task : toRun)
     {
         tasks.addTask(task);
     }
 
+    QPointer<DownloadableResourcesPage> self(this);
     ProgressDialog loadDialog(this);
     loadDialog.setSkipButton(true, tr("Abort"));
     loadDialog.execWithTask(&tasks);
+    if (!self)
+    {
+        return;
+    }
 
     if (tasks.wasSuccessful())
     {

@@ -17,6 +17,7 @@
 
 #include <QCheckBox>
 #include <QModelIndex>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 #include "BaseVersion.h"
@@ -81,7 +82,7 @@ private:
     BaseVersionList* m_vlist = nullptr;
     VersionProxyModel* m_proxyModel = nullptr;
     int resizeOnColumn = 0;
-    Task* loadTask;
+    QPointer<Task> loadTask;
     bool preselectedAlready = false;
 
 private:

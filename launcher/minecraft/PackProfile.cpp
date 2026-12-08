@@ -774,9 +774,9 @@ void PackProfile::move(const int index, const MoveDirection direction)
     {
         theirIndex = rowCount() - 1;
     }
-    if (theirIndex == -1)
+    if (theirIndex < 0)
     {
-        theirIndex = rowCount() - 1;
+        theirIndex = 0;
     }
     if (index == theirIndex)
     {
@@ -791,7 +791,10 @@ void PackProfile::move(const int index, const MoveDirection direction)
     {
         return;
     }
-    beginMoveRows(QModelIndex(), index, index, QModelIndex(), togap);
+    if (!beginMoveRows(QModelIndex(), index, index, QModelIndex(), togap))
+    {
+        return;
+    }
     d->components.swapItemsAt(index, theirIndex);
     endMoveRows();
     invalidateLaunchProfile();

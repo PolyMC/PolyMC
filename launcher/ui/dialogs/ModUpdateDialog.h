@@ -10,6 +10,7 @@
 
 #include "BaseInstance.h"
 #include "ModDownloadTask.h"
+#include "QObjectPtr.h"
 #include "ReviewMessageBox.h"
 
 #include "minecraft/mod/ModFolderModel.h"
@@ -19,10 +20,8 @@
 #include "modplatform/ModIndex.h"
 
 class Mod;
-class ModrinthCheckUpdate;
-class FlameCheckUpdate;
 class ConcurrentTask;
-class Task;
+class QTreeWidgetItem;
 
 class ModUpdateDialog final : public ReviewMessageBox
 {
@@ -32,14 +31,11 @@ public:
                              BaseInstance* instance,
                              const std::shared_ptr<ModFolderModel> mod_model,
                              QList<Mod*>& search_for, bool update_mods = true);
-    ~ModUpdateDialog() override
-    {
-        qDeleteAll(m_tasks);
-    }
+    ~ModUpdateDialog() override;
 
     void checkCandidates();
 
-    void appendMod(const CheckUpdateTask::UpdatableMod& info);
+    QTreeWidgetItem* appendMod(const CheckUpdateTask::UpdatableMod& info);
 
     const QList<ModDownloadTask*> getTasks();
     QDir indexDir() const
@@ -71,9 +67,6 @@ private:
 
     QWidget* m_parent;
 
-    ModrinthCheckUpdate* m_modrinth_check_task = nullptr;
-    FlameCheckUpdate* m_flame_check_task = nullptr;
-
     const std::shared_ptr<ModFolderModel> m_mod_model;
 
     QList<Mod*>& m_candidates;
@@ -81,11 +74,11 @@ private:
     QList<Mod*> m_flame_to_update;
     QHash<QString, ModPlatform::Provider> m_fallback_provider;
 
-    ConcurrentTask* m_second_try_metadata;
+    shared_qobject_ptr<ConcurrentTask> m_second_try_metadata;
     QList<std::tuple<Mod*, QString>> m_failed_metadata;
     QList<std::tuple<Mod*, QString, QUrl>> m_failed_check_update;
 
-    QHash<QString, ModDownloadTask*> m_tasks;
+    QHash<QTreeWidgetItem*, ModDownloadTask*> m_tasks;
     ModAPI::ResourceType m_type;
     QString m_typeString;
     BaseInstance* m_instance;

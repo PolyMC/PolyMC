@@ -64,6 +64,7 @@
 #include <QMimeData>
 #include <QObject>
 #include <QPixmap>
+#include <QPointer>
 #include <QRunnable>
 #include <QSize>
 #include <QStyleOptionViewItem>
@@ -392,7 +393,8 @@ ScreenshotsPage::~ScreenshotsPage()
 
 void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
 
     if (ui->listView->selectionModel()->selectedRows().size() > 1)
     {
@@ -400,7 +402,7 @@ void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
     }
 
     menu->exec(ui->listView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 QMenu* ScreenshotsPage::createPopupMenu()
@@ -416,23 +418,33 @@ void ScreenshotsPage::onItemActivated(QModelIndex index)
     {
         return;
     }
-    auto info = m_model->fileInfo(index);
-    QString fileName = info.absoluteFilePath();
+    auto sourceIndex = m_filterModel->mapToSource(index);
+    if (!sourceIndex.isValid())
+    {
+        return;
+    }
+    auto info = m_model->fileInfo(sourceIndex);
     DesktopServices::openPath(info.absoluteFilePath());
 }
 
-void ScreenshotsPage::onCurrentSelectionChanged(const QItemSelection& selected)
+void ScreenshotsPage::onCurrentSelectionChanged()
 {
+    auto* selectionModel = ui->listView->selectionModel();
+    const auto selected =
+        selectionModel ? selectionModel->selectedRows() : QModelIndexList();
     bool allReadable = !selected.isEmpty();
     bool allWritable = !selected.isEmpty();
 
-    for (auto index : selected.indexes())
+    for (const auto& index : selected)
     {
-        if (!index.isValid())
+        auto sourceIndex = m_filterModel->mapToSource(index);
+        if (!sourceIndex.isValid())
         {
+            allReadable = false;
+            allWritable = false;
             break;
         }
-        auto info = m_model->fileInfo(index);
+        auto info = m_model->fileInfo(sourceIndex);
         if (!info.isReadable())
         {
             allReadable = false;
@@ -468,7 +480,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
         NetJob::Ptr(new NetJob("Screenshot Upload", APPLICATION->network()));
     if (selection.size() < 2)
     {
-        auto item = selection.at(0);
+        auto item = m_filterModel->mapToSource(selection.at(0));
         auto info = m_model->fileInfo(item);
         auto screenshot = std::make_shared<ScreenShot>(info);
         job->addNetAction(ImgurUpload::make(screenshot));
@@ -501,9 +513,9 @@ void ScreenshotsPage::on_actionUpload_triggered()
         return;
     }
 
-    for (auto item : std::as_const(selection))
+    for (const auto& item : std::as_const(selection))
     {
-        auto info = m_model->fileInfo(item);
+        auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
         auto screenshot = std::make_shared<ScreenShot>(info);
         uploaded.push_back(screenshot);
         job->addNetAction(ImgurUpload::make(screenshot));
@@ -549,7 +561,7 @@ void ScreenshotsPage::on_actionCopy_Image_triggered()
 
     // You can only copy one image to the clipboard. In the case of multiple
     // selected files, only the first one gets copied.
-    auto item = selection[0];
+    auto item = m_filterModel->mapToSource(selection[0]);
     auto info = m_model->fileInfo(item);
     QImage image(info.absoluteFilePath());
     if (image.isNull())
@@ -573,9 +585,9 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
     }
 
     QString buf = "";
-    for (auto item : std::as_const(selection))
+    for (const auto& item : std::as_const(selection))
     {
-        auto info = m_model->fileInfo(item);
+        auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
         buf += "file:///" + info.absoluteFilePath() + "\r\n";
     }
     QMimeData* mimeData = new QMimeData();
@@ -585,21 +597,25 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
 
 void ScreenshotsPage::on_actionDelete_triggered()
 {
+    QPointer<ScreenshotsPage> self(this);
     auto mbox = CustomMessageBox::selectable(
         this, tr("Are you sure?"),
         tr("This will delete all selected screenshots."), QMessageBox::Warning,
         QMessageBox::Yes | QMessageBox::No);
-    std::unique_ptr<QMessageBox> box(mbox);
 
-    if (box->exec() != QMessageBox::Yes)
+    if (mbox->exec() != QMessageBox::Yes || !self)
     {
         return;
     }
 
-    auto selected = ui->listView->selectionModel()->selectedIndexes();
-    for (auto item : std::as_const(selected))
+    auto selected = ui->listView->selectionModel()->selectedRows();
+    for (const auto& item : std::as_const(selected))
     {
-        m_model->remove(item);
+        auto sourceItem = m_filterModel->mapToSource(item);
+        if (sourceItem.isValid())
+        {
+            m_model->remove(sourceItem);
+        }
     }
 }
 
@@ -629,10 +645,9 @@ void ScreenshotsPage::openedImpl()
             ui->listView->setModel(m_filterModel.get());
             connect(ui->listView->selectionModel(),
                     &QItemSelectionModel::selectionChanged, this,
-                    &ScreenshotsPage::onCurrentSelectionChanged);
-            onCurrentSelectionChanged(
-                ui->listView->selectionModel()
-                    ->selection());  // set initial button enable states
+                    &ScreenshotsPage::onCurrentSelectionChanged,
+                    Qt::UniqueConnection);
+            onCurrentSelectionChanged();  // set initial button enable states
             ui->listView->setRootIndex(m_filterModel->mapFromSource(idx));
         }
         else

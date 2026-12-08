@@ -124,6 +124,12 @@ void TechnicPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 {
     ui->versionSelectionBox->clear();
 
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
+
     if (!first.isValid())
     {
         if (isOpened)
@@ -131,12 +137,6 @@ void TechnicPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
             dialog->setSuggestedPack();
         }
         return;
-    }
-
-    if (jobPtr && jobPtr->isRunning())
-    {
-        jobPtr->disconnect(this);
-        jobPtr->abort();
     }
 
     current = model->data(first, Qt::UserRole).value<Technic::Modpack>();

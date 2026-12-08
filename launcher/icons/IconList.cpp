@@ -95,8 +95,35 @@ IconList::IconList(const QStringList& builtinPaths, QString path,
 void IconList::sortIconList()
 {
     qDebug() << "Sorting icon list...";
+    emit layoutAboutToBeChanged();
+    const auto persistent = persistentIndexList();
+    QList<QPair<QModelIndex, QString>> oldKeys;
+    oldKeys.reserve(persistent.size());
+    for (const auto& idx : persistent)
+    {
+        if (idx.isValid() && idx.row() >= 0 && idx.row() < icons.size())
+        {
+            oldKeys.append({idx, icons[idx.row()].m_key});
+        }
+    }
     std::sort(icons.begin(), icons.end(), iconKeyLess);
     reindex();
+    QModelIndexList from;
+    QModelIndexList to;
+    from.reserve(oldKeys.size());
+    to.reserve(oldKeys.size());
+    for (const auto& entry : std::as_const(oldKeys))
+    {
+        from.append(entry.first);
+        int newRow = name_index.value(entry.second, -1);
+        to.append(newRow >= 0 ? index(newRow, entry.first.column())
+                              : QModelIndex());
+    }
+    if (!from.isEmpty())
+    {
+        changePersistentIndexList(from, to);
+    }
+    emit layoutChanged();
 }
 
 void IconList::directoryChanged(const QString& path)
@@ -348,9 +375,9 @@ QVariant IconList::data(const QModelIndex& index, int role) const
     }
 }
 
-int IconList::rowCount(const QModelIndex& /*parent*/) const
+int IconList::rowCount(const QModelIndex& parent) const
 {
-    return icons.size();
+    return parent.isValid() ? 0 : icons.size();
 }
 
 void IconList::installIcons(const QStringList& iconFiles)

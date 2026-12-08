@@ -65,9 +65,15 @@ QString GuiUtil::fetchFlameKey(QWidget* parentWidget)
         return "";
     }
 
-    ProgressDialog prog(parentWidget);
+    QPointer<QWidget> parentGuard(parentWidget);
+    QPointer<ProgressDialog> prog = new ProgressDialog(parentWidget);
     auto flameKeyTask = std::make_unique<FetchFlameAPIKey>();
-    prog.execWithTask(flameKeyTask.get());
+    prog->execWithTask(flameKeyTask.get());
+    delete prog;
+    if (parentWidget && !parentGuard)
+    {
+        return QString();
+    }
 
     if (!flameKeyTask->wasSuccessful())
     {

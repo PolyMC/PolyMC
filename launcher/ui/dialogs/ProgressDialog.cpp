@@ -54,7 +54,10 @@ void ProgressDialog::setSkipButton(bool present, QString label)
 void ProgressDialog::on_skipButton_clicked(bool checked)
 {
     Q_UNUSED(checked);
-    task->abort();
+    if (task)
+    {
+        task->abort();
+    }
 }
 
 ProgressDialog::~ProgressDialog()
@@ -71,6 +74,11 @@ void ProgressDialog::updateSize()
 
 int ProgressDialog::execWithTask(Task* newTask)
 {
+    if (this->task)
+    {
+        disconnect(this->task, nullptr, this, nullptr);
+        disconnect(this->task, nullptr, ui->skipButton, nullptr);
+    }
     this->task = newTask;
 
     if (!task)
@@ -99,11 +107,8 @@ int ProgressDialog::execWithTask(Task* newTask)
             &QPushButton::setEnabled);
 
     m_is_multi_step = task->isMultiStep();
-    if (!m_is_multi_step)
-    {
-        ui->globalStatusLabel->setHidden(true);
-        ui->globalProgressBar->setHidden(true);
-    }
+    ui->globalStatusLabel->setHidden(!m_is_multi_step);
+    ui->globalProgressBar->setHidden(!m_is_multi_step);
 
     // It's a good idea to start the task after we entered the dialog's event
     // loop :^)
@@ -123,14 +128,20 @@ int ProgressDialog::execWithTask(Task* newTask)
 // TODO: only provide the unique_ptr overloads
 int ProgressDialog::execWithTask(std::unique_ptr<Task>&& newTask)
 {
-    connect(this, &ProgressDialog::destroyed, newTask.get(),
-            &Task::deleteLater);
+    if (newTask)
+    {
+        connect(this, &ProgressDialog::destroyed, newTask.get(),
+                &Task::deleteLater);
+    }
     return execWithTask(newTask.release());
 }
 int ProgressDialog::execWithTask(std::unique_ptr<Task>& newTask)
 {
-    connect(this, &ProgressDialog::destroyed, newTask.get(),
-            &Task::deleteLater);
+    if (newTask)
+    {
+        connect(this, &ProgressDialog::destroyed, newTask.get(),
+                &Task::deleteLater);
+    }
     return execWithTask(newTask.release());
 }
 
@@ -225,7 +236,7 @@ void ProgressDialog::changeProgress(qint64 current, qint64 total)
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)
 {
-    if (ui->skipButton->isVisible())
+    if (ui->skipButton->isVisible() && ui->skipButton->isEnabled())
     {
         if (e->key() == Qt::Key_Escape)
         {
@@ -240,6 +251,10 @@ void ProgressDialog::keyPressEvent(QKeyEvent* e)
             ui->skipButton->setDefault(true);
             return;
         }
+    }
+    else if (ui->skipButton->isVisible() && e->key() == Qt::Key_Escape)
+    {
+        return;
     }
     QDialog::keyPressEvent(e);
 }

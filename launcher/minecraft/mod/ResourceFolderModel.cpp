@@ -251,7 +251,7 @@ bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
 
     for (auto i : indexes)
     {
-        if (i.column() != 0)
+        if (!validateIndex(i) || i.column() != 0)
         {
             continue;
         }

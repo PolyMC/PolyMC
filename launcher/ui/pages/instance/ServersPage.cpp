@@ -74,6 +74,7 @@
 #include <QList>
 #include <QLocale>
 #include <QPixmap>
+#include <QPointer>
 #include <QSize>
 #include <QVariant>
 
@@ -1373,9 +1374,10 @@ void ServersPage::retranslate()
 
 void ServersPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
     menu->exec(ui->serversView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 QMenu* ServersPage::createPopupMenu()
