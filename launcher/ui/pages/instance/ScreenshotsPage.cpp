@@ -64,6 +64,7 @@
 #include <QMimeData>
 #include <QObject>
 #include <QPixmap>
+#include <QPointer>
 #include <QRunnable>
 #include <QSize>
 #include <QStyleOptionViewItem>
@@ -585,13 +586,13 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
 
 void ScreenshotsPage::on_actionDelete_triggered()
 {
+    QPointer<ScreenshotsPage> self(this);
     auto mbox = CustomMessageBox::selectable(
         this, tr("Are you sure?"),
         tr("This will delete all selected screenshots."), QMessageBox::Warning,
         QMessageBox::Yes | QMessageBox::No);
-    std::unique_ptr<QMessageBox> box(mbox);
 
-    if (box->exec() != QMessageBox::Yes)
+    if (mbox->exec() != QMessageBox::Yes || !self)
     {
         return;
     }
