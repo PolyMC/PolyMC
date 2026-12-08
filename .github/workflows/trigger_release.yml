@@ -41,7 +41,9 @@ jobs:
         uses: actions/download-artifact@v8
 
       - name: Grab and store version
-        run: echo "VERSION=${{ github.ref_name }}" >> $GITHUB_ENV
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: echo "VERSION=${REF_NAME}" >> "$GITHUB_ENV"
 
       - name: Package artifacts properly
         run: ./.ci/pack.sh

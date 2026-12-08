@@ -6,7 +6,7 @@ ARTIFACTS_DIR="$PWD/artifacts"
 BUILD="$PWD/build"
 
 mkdir -p "$ARTIFACTS_DIR"
-_artifact="$ARTIFACTS_DIR/PolyMC-macOS${_id}-${VERSION}.tar.gz"
+_artifact="$ARTIFACTS_DIR/PolyMC-macOS-${VERSION}.tar.gz"
 APP="$INSTALL/PolyMC.app"
 EXE="$APP/Contents/MacOS/PolyMC"
 
@@ -46,13 +46,17 @@ if [ -n "$SPARKLE_KEY" ]; then
 
 	rm -f "$_keyfile"
 	trap - EXIT HUP INT TERM
-	cat >> "$GITHUB_STEP_SUMMARY" <<-EOF
-	### Artifact Information :information_source:
-	- :memo: Sparkle Signature (ed25519): \`$signature\`
-	EOF
+	if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+		cat >> "$GITHUB_STEP_SUMMARY" <<-EOF
+		### Artifact Information :information_source:
+		- :memo: Sparkle Signature (ed25519): \`$signature\`
+		EOF
+	fi
 else
-	cat >> "$GITHUB_STEP_SUMMARY" <<-EOF
-	### Artifact Information :information_source:
-	- :warning: Sparkle Signature (ed25519): No private key available (likely a pull request or fork)
-	EOF
+	if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+		cat >> "$GITHUB_STEP_SUMMARY" <<-EOF
+		### Artifact Information :information_source:
+		- :warning: Sparkle Signature (ed25519): No private key available (likely a pull request or fork)
+		EOF
+	fi
 fi
