@@ -496,23 +496,14 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     if (m_liveCheck)
     {
-        QFile check(liveCheckFile);
-        if (check.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        try
         {
-            auto payload = appID.toString().toUtf8();
-            if (check.write(payload) == payload.size())
-            {
-                check.close();
-            }
-            else
-            {
-                qWarning() << "Could not write into" << liveCheckFile << "!";
-                check.remove();  // also closes file!
-            }
+            FS::write(liveCheckFile, appID.toString().toUtf8());
         }
-        else
+        catch (const Exception& e)
         {
-            qWarning() << "Could not open" << liveCheckFile << "for writing!";
+            qWarning() << "Could not write" << liveCheckFile << ":"
+                       << e.cause();
         }
     }
 

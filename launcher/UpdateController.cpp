@@ -11,8 +11,8 @@
 #include <updater/GoUpdate.h>
 #include "UpdateController.h"
 #include <QApplication>
-#include <thread>
-#include <chrono>
+#include <QEventLoop>
+#include <QTimer>
 #include <utility>
 #include <LocalPeer.h>
 
@@ -312,7 +312,9 @@ void UpdateController::installUpdates()
         {
             attempts++;
             QString key;
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            QEventLoop loop;
+            QTimer::singleShot(250, &loop, &QEventLoop::quit);
+            loop.exec(QEventLoop::ExcludeUserInputEvents);
             if (!QFile::exists(updaterLiveCheckFile))
             {
                 qWarning() << "Couldn't find the" << updaterLiveCheckFile
@@ -336,7 +338,7 @@ void UpdateController::installUpdates()
                     startFailed = true;
                     qDebug() << "Process started with key " << key
                              << "apparently died or is not reponding...";
-                    break;
+                    continue;
                 }
             }
             catch (const Exception&)
