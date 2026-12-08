@@ -38,7 +38,7 @@ QAbstractItemView* AccessibleInstanceView::view() const
 
 int AccessibleInstanceView::logicalIndex(const QModelIndex& index) const
 {
-    if (!view()->model() || !index.isValid())
+    if (!view() || !view()->model() || !index.isValid())
     {
         return -1;
     }
@@ -66,7 +66,7 @@ AccessibleInstanceView::~AccessibleInstanceView()
 
 QAccessibleInterface* AccessibleInstanceView::cellAt(int row, int column) const
 {
-    if (!view()->model())
+    if (!view() || !view()->model())
     {
         return 0;
     }
@@ -90,7 +90,7 @@ QAccessibleInterface* AccessibleInstanceView::caption() const
 
 QString AccessibleInstanceView::columnDescription(int column) const
 {
-    if (!view()->model())
+    if (!view() || !view()->model())
     {
         return QString();
     }
@@ -100,7 +100,7 @@ QString AccessibleInstanceView::columnDescription(int column) const
 
 int AccessibleInstanceView::columnCount() const
 {
-    if (!view()->model())
+    if (!view() || !view()->model())
     {
         return 0;
     }
@@ -109,7 +109,7 @@ int AccessibleInstanceView::columnCount() const
 
 int AccessibleInstanceView::rowCount() const
 {
-    if (!view()->model())
+    if (!view() || !view()->model())
     {
         return 0;
     }
@@ -118,7 +118,7 @@ int AccessibleInstanceView::rowCount() const
 
 int AccessibleInstanceView::selectedCellCount() const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return 0;
     }
@@ -127,7 +127,7 @@ int AccessibleInstanceView::selectedCellCount() const
 
 int AccessibleInstanceView::selectedColumnCount() const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return 0;
     }
@@ -136,7 +136,7 @@ int AccessibleInstanceView::selectedColumnCount() const
 
 int AccessibleInstanceView::selectedRowCount() const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return 0;
     }
@@ -145,7 +145,7 @@ int AccessibleInstanceView::selectedRowCount() const
 
 QString AccessibleInstanceView::rowDescription(int row) const
 {
-    if (!view()->model())
+    if (!view() || !view()->model())
     {
         return QString();
     }
@@ -155,7 +155,7 @@ QString AccessibleInstanceView::rowDescription(int row) const
 QList<QAccessibleInterface*> AccessibleInstanceView::selectedCells() const
 {
     QList<QAccessibleInterface*> cells;
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return cells;
     }
@@ -164,14 +164,17 @@ QList<QAccessibleInterface*> AccessibleInstanceView::selectedCells() const
     cells.reserve(selectedIndexes.size());
     for (const QModelIndex& index : selectedIndexes)
     {
-        cells.append(child(logicalIndex(index)));
+        if (QAccessibleInterface* cell = child(logicalIndex(index)))
+        {
+            cells.append(cell);
+        }
     }
     return cells;
 }
 
 QList<int> AccessibleInstanceView::selectedColumns() const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return QList<int>();
     }
@@ -191,7 +194,7 @@ QList<int> AccessibleInstanceView::selectedColumns() const
 
 QList<int> AccessibleInstanceView::selectedRows() const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return QList<int>();
     }
@@ -217,7 +220,7 @@ QAccessibleInterface* AccessibleInstanceView::summary() const
 
 bool AccessibleInstanceView::isColumnSelected(int column) const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return false;
     }
@@ -227,7 +230,7 @@ bool AccessibleInstanceView::isColumnSelected(int column) const
 
 bool AccessibleInstanceView::isRowSelected(int row) const
 {
-    if (!view()->selectionModel())
+    if (!view() || !view()->selectionModel())
     {
         return false;
     }
@@ -237,7 +240,7 @@ bool AccessibleInstanceView::isRowSelected(int row) const
 
 bool AccessibleInstanceView::selectRow(int row)
 {
-    if (!view()->model() || !view()->selectionModel())
+    if (!view() || !view()->model() || !view()->selectionModel())
     {
         return false;
     }
@@ -288,7 +291,7 @@ bool AccessibleInstanceView::selectRow(int row)
 
 bool AccessibleInstanceView::selectColumn(int column)
 {
-    if (!view()->model() || !view()->selectionModel())
+    if (!view() || !view()->model() || !view()->selectionModel())
     {
         return false;
     }
@@ -340,7 +343,7 @@ bool AccessibleInstanceView::selectColumn(int column)
 
 bool AccessibleInstanceView::unselectRow(int row)
 {
-    if (!view()->model() || !view()->selectionModel())
+    if (!view() || !view()->model() || !view()->selectionModel())
     {
         return false;
     }
@@ -403,6 +406,10 @@ bool AccessibleInstanceView::unselectRow(int row)
 
 bool AccessibleInstanceView::unselectColumn(int column)
 {
+    if (!view())
+    {
+        return false;
+    }
     auto model = view()->model();
     if (!model || !view()->selectionModel())
     {
@@ -470,6 +477,10 @@ QAccessible::State AccessibleInstanceView::state() const
 
 QAccessibleInterface* AccessibleInstanceView::childAt(int x, int y) const
 {
+    if (!view() || !view()->viewport())
+    {
+        return 0;
+    }
     QPoint viewportOffset = view()->viewport()->mapTo(view(), QPoint(0, 0));
     QPoint indexPosition = view()->mapFromGlobal(QPoint(x, y) - viewportOffset);
     // FIXME: if indexPosition < 0 in one coordinate, return header
@@ -484,7 +495,7 @@ QAccessibleInterface* AccessibleInstanceView::childAt(int x, int y) const
 
 int AccessibleInstanceView::childCount() const
 {
-    if (!view()->model())
+    if (!view() || !view()->model())
     {
         return 0;
     }
@@ -494,12 +505,12 @@ int AccessibleInstanceView::childCount() const
 int AccessibleInstanceView::indexOfChild(
     const QAccessibleInterface* iface) const
 {
-    if (!view()->model())
+    if (!view() || !view()->model() || !iface)
     {
         return -1;
     }
     QAccessibleInterface* parent = iface->parent();
-    if (parent->object() != view())
+    if (!parent || parent->object() != view())
     {
         return -1;
     }
@@ -529,6 +540,10 @@ int AccessibleInstanceView::indexOfChild(
 
 QString AccessibleInstanceView::text(QAccessible::Text t) const
 {
+    if (!view())
+    {
+        return QString();
+    }
     if (t == QAccessible::Description)
     {
         return view()->accessibleDescription();
@@ -538,7 +553,7 @@ QString AccessibleInstanceView::text(QAccessible::Text t) const
 
 QRect AccessibleInstanceView::rect() const
 {
-    if (!view()->isVisible())
+    if (!view() || !view()->isVisible())
     {
         return QRect();
     }
@@ -563,7 +578,7 @@ QAccessibleInterface* AccessibleInstanceView::parent() const
 
 QAccessibleInterface* AccessibleInstanceView::child(int logicalIndex) const
 {
-    if (!view()->model())
+    if (!view() || !view()->model() || logicalIndex < 0)
     {
         return 0;
     }
@@ -575,6 +590,10 @@ QAccessibleInterface* AccessibleInstanceView::child(int logicalIndex) const
     }
 
     int columns = view()->model()->columnCount();
+    if (columns <= 0)
+    {
+        return 0;
+    }
 
     int row = logicalIndex / columns;
     int column = logicalIndex % columns;
@@ -764,7 +783,7 @@ int AccessibleInstanceViewItem::rowIndex() const
 
 bool AccessibleInstanceViewItem::isSelected() const
 {
-    if (!isValid())
+    if (!isValid() || !view->selectionModel())
     {
         return false;
     }
@@ -802,7 +821,7 @@ QStringList AccessibleInstanceViewItem::keyBindingsForAction(
 
 void AccessibleInstanceViewItem::selectCell()
 {
-    if (!isValid())
+    if (!isValid() || !view->selectionModel())
     {
         return;
     }
@@ -812,8 +831,9 @@ void AccessibleInstanceViewItem::selectCell()
         return;
     }
 
-    Q_ASSERT(table());
-    QAccessibleTableInterface* cellTable = table()->tableInterface();
+    QAccessibleInterface* tableIface = table();
+    QAccessibleTableInterface* cellTable =
+        tableIface ? tableIface->tableInterface() : nullptr;
 
     switch (view->selectionBehavior())
     {
@@ -843,7 +863,7 @@ void AccessibleInstanceViewItem::selectCell()
 
 void AccessibleInstanceViewItem::unselectCell()
 {
-    if (!isValid())
+    if (!isValid() || !view->selectionModel())
     {
         return;
     }
@@ -853,7 +873,9 @@ void AccessibleInstanceViewItem::unselectCell()
         return;
     }
 
-    QAccessibleTableInterface* cellTable = table()->tableInterface();
+    QAccessibleInterface* tableIface = table();
+    QAccessibleTableInterface* cellTable =
+        tableIface ? tableIface->tableInterface() : nullptr;
 
     switch (view->selectionBehavior())
     {
@@ -910,13 +932,16 @@ QAccessible::State AccessibleInstanceViewItem::state() const
         st.invisible = true;
     }
 
-    if (view->selectionModel()->isSelected(m_index))
+    if (QItemSelectionModel* selectionModel = view->selectionModel())
     {
-        st.selected = true;
-    }
-    if (view->selectionModel()->currentIndex() == m_index)
-    {
-        st.focused = true;
+        if (selectionModel->isSelected(m_index))
+        {
+            st.selected = true;
+        }
+        if (selectionModel->currentIndex() == m_index)
+        {
+            st.focused = true;
+        }
     }
     if (m_index.model()->data(m_index, Qt::CheckStateRole).toInt() ==
         Qt::Checked)
@@ -952,7 +977,10 @@ QRect AccessibleInstanceViewItem::rect() const
 
     if (!r.isNull())
     {
-        r.translate(view->viewport()->mapTo(view, QPoint(0, 0)));
+        if (view->viewport())
+        {
+            r.translate(view->viewport()->mapTo(view, QPoint(0, 0)));
+        }
         r.translate(view->mapToGlobal(QPoint(0, 0)));
     }
     return r;
