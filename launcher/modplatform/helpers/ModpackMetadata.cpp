@@ -72,32 +72,40 @@ void generate(const QDir& mods, const QList<Entry>& entries)
                 new Mod(QFileInfo(mods.filePath(entry.file_name))));
         }
 
-        auto* task = new EnsureMetadataTask(batch_mods, index_dir,
-                                            batch.first().provider,
-                                            batch.first().source);
-        ModpackUpdateDisabler disabler(index_dir);
-        QObject::connect(task, &EnsureMetadataTask::metadataReady, &disabler,
-                         &ModpackUpdateDisabler::disableUpdates);
-
-        SequentialTask sequence(nullptr, "ModpackMetadata");
-        if (task->getHashingTask())
         {
-            sequence.addTask(task->getHashingTask());
-        }
-        sequence.addTask(task);
+            auto* task = new EnsureMetadataTask(batch_mods, index_dir,
+                                                batch.first().provider,
+                                                batch.first().source);
+            ModpackUpdateDisabler disabler(index_dir);
+            QObject::connect(task, &EnsureMetadataTask::metadataReady,
+                             &disabler, &ModpackUpdateDisabler::disableUpdates);
 
-        QEventLoop loop;
-        QObject::connect(&sequence, &Task::finished, &loop, &QEventLoop::quit);
-        sequence.start();
-        if (!sequence.isFinished())
-        {
-            loop.exec();
-        }
+            SequentialTask sequence(nullptr, "ModpackMetadata");
+            if (task->getHashingTask())
+            {
+                sequence.addTask(task->getHashingTask());
+            }
+            sequence.addTask(task);
 
-        if (!sequence.wasSuccessful())
-        {
-            qWarning() << "Couldn't look up the mods of the modpack:"
-                       << sequence.failReason();
+            QEventLoop loop;
+            QObject::connect(&sequence, &Task::finished, &loop,
+                             &QEventLoop::quit);
+            sequence.start();
+            if (!sequence.isFinished())
+            {
+                loop.exec();
+            }
+            if (sequence.isRunning())
+            {
+                sequence.abort();
+            }
+            QObject::disconnect(task, nullptr, nullptr, nullptr);
+
+            if (!sequence.wasSuccessful())
+            {
+                qWarning() << "Couldn't look up the mods of the modpack:"
+                           << sequence.failReason();
+            }
         }
 
         qDeleteAll(batch_mods);

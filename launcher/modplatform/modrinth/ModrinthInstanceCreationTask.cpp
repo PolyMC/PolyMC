@@ -43,7 +43,7 @@ bool ModrinthCreationTask::abort()
     }
 
     m_abort = true;
-    if (m_files_job)
+    if (m_files_job && m_files_job->isRunning())
     {
         m_files_job->abort();
     }
@@ -386,13 +386,25 @@ bool ModrinthCreationTask::createInstance()
     m_files_job->start();
 
     connect(this, &Task::aborted, &loop, &QEventLoop::quit);
-    loop.exec();
+    if (!m_files_job->isFinished())
+    {
+        loop.exec();
+    }
+    if (m_files_job->isRunning())
+    {
+        m_files_job->abort();
+    }
     m_fallback_downloads.clear();
 
-    bool ended_well = m_files_job->wasSuccessful();
+    bool ended_well = m_files_job->wasSuccessful() && !m_abort;
     if (m_files_job->getState() == Task::State::Failed)
     {
         setError(m_files_job->failReason());
+    }
+
+    if (ended_well)
+    {
+        setAbortable(false);
     }
 
     if (ended_well &&
@@ -404,10 +416,14 @@ bool ModrinthCreationTask::createInstance()
             metadata_entries);
     }
 
+    if (m_abort)
+    {
+        return false;
+    }
+
     // Update information of the already installed instance, if any.
     if (m_instance && ended_well)
     {
-        setAbortable(false);
         auto inst = m_instance.value();
 
         // Only change the name if it didn't use a custom name, so that the

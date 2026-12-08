@@ -649,6 +649,11 @@ bool FlameCreationTask::createInstance()
     // instance then either
     bool did_succeed = getError().isEmpty() && !m_abort;
 
+    if (did_succeed)
+    {
+        setAbortable(false);
+    }
+
     if (did_succeed &&
         !APPLICATION->settings()->get("ModMetadataDisabled").toBool())
     {
@@ -661,7 +666,6 @@ bool FlameCreationTask::createInstance()
     // Update information of the already installed instance, if any.
     if (m_instance && did_succeed)
     {
-        setAbortable(false);
         auto inst = m_instance.value();
 
         // Only change the name if it didn't use a custom name, so that the
