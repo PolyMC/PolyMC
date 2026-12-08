@@ -21,12 +21,15 @@ class ModrinthCheckUpdate : public CheckUpdateTask
     Q_OBJECT
 
 public:
-    ModrinthCheckUpdate(QList<Mod*>& mods, std::list<Version>& mcVersions,
+    ModrinthCheckUpdate(const QList<Mod*>& mods,
+                        const std::list<Version>& mcVersions,
                         ModAPI::ModLoaderTypes loaders,
                         std::shared_ptr<ModFolderModel> mods_folder)
-        : CheckUpdateTask(mods, mcVersions, loaders, mods_folder)
+        : CheckUpdateTask(mods, mcVersions, loaders, std::move(mods_folder))
     {
     }
+
+    ~ModrinthCheckUpdate() override;
 
 public slots:
     bool abort() override;

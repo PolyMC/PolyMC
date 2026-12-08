@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QObject>
+#include <QSet>
 
 #include <memory>
 #include <string>
@@ -169,7 +170,7 @@ QString FlameAPI::getModDescription(int modId)
 }
 
 ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
-    const QByteArray& response)
+    const QByteArray& response, const std::list<Version>& mcVersions)
 {
     ModPlatform::IndexedVersion ver;
 
@@ -184,6 +185,12 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
         return ver;
     }
 
+    QSet<QString> allowed_versions;
+    for (const auto& mc_ver : mcVersions)
+    {
+        allowed_versions.insert(mc_ver.toString());
+    }
+
     try
     {
         auto obj = Json::requireObject(doc);
@@ -196,6 +203,26 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
         {
             auto file_obj = Json::requireObject(file);
             auto file_tmp = FlameMod::loadIndexedPackVersion(file_obj);
+            if (!file_tmp.addonId.isValid())
+            {
+                continue;
+            }
+            if (!allowed_versions.isEmpty())
+            {
+                bool matches = false;
+                for (const auto& file_mc_ver : std::as_const(file_tmp.mcVersion))
+                {
+                    if (allowed_versions.contains(file_mc_ver))
+                    {
+                        matches = true;
+                        break;
+                    }
+                }
+                if (!matches)
+                {
+                    continue;
+                }
+            }
             if (file_tmp.date > ver_tmp.date)
             {
                 ver_tmp = file_tmp;

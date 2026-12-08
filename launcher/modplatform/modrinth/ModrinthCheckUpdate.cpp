@@ -8,6 +8,7 @@
 #include <QMap>
 #include <QObject>
 #include <QPair>
+#include <QPointer>
 #include <QStringList>
 
 #include <memory>
@@ -41,6 +42,15 @@ private:
 
 }  // namespace
 
+ModrinthCheckUpdate::~ModrinthCheckUpdate()
+{
+    m_was_aborted = true;
+    if (m_current_task)
+    {
+        m_current_task->abort();
+    }
+}
+
 bool ModrinthCheckUpdate::abort()
 {
     m_was_aborted = true;
@@ -70,7 +80,7 @@ void ModrinthCheckUpdate::executeTask()
         ModrinthUpdateProviderCaps.hashType(ModPlatform::Provider::MODRINTH)
             .first();
 
-    ConcurrentTask hashing_task(this, "MakeModrinthHashesTask", 10);
+    ConcurrentTask hashing_task(nullptr, "MakeModrinthHashesTask", 10);
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -98,6 +108,7 @@ void ModrinthCheckUpdate::executeTask()
         }
     }
 
+    QPointer<ModrinthCheckUpdate> self(this);
     if (!hashers.isEmpty())
     {
         QEventLoop loop;
@@ -111,6 +122,10 @@ void ModrinthCheckUpdate::executeTask()
         if (hashing_task.isRunning())
         {
             hashing_task.abort();
+        }
+        if (!self)
+        {
+            return;
         }
         m_current_task = nullptr;
 
@@ -158,6 +173,10 @@ void ModrinthCheckUpdate::executeTask()
             return;
         }
         auto error = checkSource(it.key(), it.value(), best_hash_type);
+        if (!self)
+        {
+            return;
+        }
         if (m_was_aborted || getState() == Task::State::AbortedByUser)
         {
             if (isRunning())
@@ -209,6 +228,7 @@ QString ModrinthCheckUpdate::checkSource(const QString& url,
     new ModrinthUpdateBufferGuard(response, job.get());
 
     QEventLoop lock;
+    QPointer<ModrinthCheckUpdate> self(this);
 
     connect(job.get(), &Task::finished, &lock, &QEventLoop::quit);
 
@@ -224,6 +244,10 @@ QString ModrinthCheckUpdate::checkSource(const QString& url,
     if (job->isRunning())
     {
         job->abort();
+    }
+    if (!self)
+    {
+        return {};
     }
 
     m_current_task = nullptr;

@@ -15,6 +15,7 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QPointer>
 #include <QString>
 
 #include <memory>
@@ -36,6 +37,15 @@ QByteArray succeededData(const Net::Download::Ptr& download,
 
 }  // namespace
 
+FlameCheckUpdate::~FlameCheckUpdate()
+{
+    m_was_aborted = true;
+    if (m_net_job)
+    {
+        m_net_job->abort();
+    }
+}
+
 bool FlameCheckUpdate::abort()
 {
     m_was_aborted = true;
@@ -46,11 +56,10 @@ bool FlameCheckUpdate::abort()
     return true;
 }
 
-ModPlatform::IndexedPack getProjectInfo(ModPlatform::IndexedVersion& ver_info)
+ModPlatform::IndexedPack FlameCheckUpdate::getProjectInfo(
+    const ModPlatform::IndexedVersion& ver_info)
 {
     ModPlatform::IndexedPack pack;
-
-    QEventLoop loop;
 
     NetJob::Ptr get_project_job =
         new NetJob("Flame::GetProjectJob", APPLICATION->network());
@@ -61,20 +70,7 @@ ModPlatform::IndexedPack getProjectInfo(ModPlatform::IndexedVersion& ver_info)
     auto dl = Net::Download::makeByteArray(url, response);
     get_project_job->addNetAction(dl);
 
-    QObject::connect(get_project_job.get(), &NetJob::finished, &loop,
-                     &QEventLoop::quit);
-
-    get_project_job->start();
-    if (!get_project_job->isFinished())
-    {
-        loop.exec();
-    }
-    if (get_project_job->isRunning())
-    {
-        get_project_job->abort();
-    }
-
-    if (get_project_job->wasSuccessful())
+    if (runJob(get_project_job, false) && get_project_job->wasSuccessful())
     {
         QJsonParseError parse_error{};
         QJsonDocument doc = QJsonDocument::fromJson(*response, &parse_error);
@@ -141,12 +137,17 @@ static ModPlatform::IndexedVersion parseFileInfo(const QByteArray& response)
     return ver;
 }
 
-bool FlameCheckUpdate::runJob(NetJob::Ptr job)
+bool FlameCheckUpdate::runJob(NetJob::Ptr job, bool report_progress)
 {
     QEventLoop loop;
+    QPointer<FlameCheckUpdate> self(this);
     connect(job.get(), &Task::finished, &loop, &QEventLoop::quit);
-    connect(job.get(), &Task::progress, this, &FlameCheckUpdate::setProgress);
-    connect(job.get(), &Task::details, this, &Task::details);
+    if (report_progress)
+    {
+        connect(job.get(), &Task::progress, this,
+                &FlameCheckUpdate::setProgress);
+        connect(job.get(), &Task::details, this, &Task::details);
+    }
 
     m_net_job = job.get();
     job->start();
@@ -157,6 +158,10 @@ bool FlameCheckUpdate::runJob(NetJob::Ptr job)
     if (job->isRunning())
     {
         job->abort();
+    }
+    if (!self)
+    {
+        return false;
     }
     m_net_job = nullptr;
 
@@ -200,10 +205,18 @@ void FlameCheckUpdate::executeTask()
         checks.push_back(check);
     }
 
+    QPointer<FlameCheckUpdate> self(this);
     setStatus(tr("Getting API responses from CurseForge..."));
     if (!checks.empty() && !runJob(versions_job))
     {
-        emitAborted();
+        if (self)
+        {
+            emitAborted();
+        }
+        return;
+    }
+    if (!self)
+    {
         return;
     }
 
@@ -227,7 +240,7 @@ void FlameCheckUpdate::executeTask()
     {
         auto* mod = check.mod;
         auto latest_ver = FlameAPI::parseLatestVersion(
-            succeededData(check.download, check.response));
+            succeededData(check.download, check.response), m_game_versions);
 
         if (!latest_ver.addonId.isValid())
         {
@@ -242,6 +255,10 @@ void FlameCheckUpdate::executeTask()
             latest_ver.fileId != mod->metadata()->file_id)
         {
             auto pack = getProjectInfo(latest_ver);
+            if (!self)
+            {
+                return;
+            }
             if (m_was_aborted)
             {
                 emitAborted();
@@ -290,7 +307,14 @@ void FlameCheckUpdate::executeTask()
     setStatus(tr("Getting changelogs from CurseForge..."));
     if (!updates.empty() && !runJob(details_job))
     {
-        emitAborted();
+        if (self)
+        {
+            emitAborted();
+        }
+        return;
+    }
+    if (!self)
+    {
         return;
     }
 
