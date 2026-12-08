@@ -118,8 +118,10 @@ void DeviceFlow::setExtraTokens(QVariantMap extraTokens) {
 
 void DeviceFlow::setPollServer(PollServer *server)
 {
-    if (pollServer_)
+    if (pollServer_) {
+        pollServer_->disconnect(this);
         pollServer_->deleteLater();
+    }
 
     pollServer_ = server;
 }
@@ -156,6 +158,7 @@ void DeviceFlow::setGrantType(const QString &value)
 void DeviceFlow::login() {
     qDebug() << "DeviceFlow::link";
 
+    setPollServer(nullptr);
     updateActivity(Activity::LoggingIn);
     setLinked(false);
     setToken("");
@@ -166,11 +169,17 @@ void DeviceFlow::login() {
     QList<RequestParameter> parameters;
     parameters.append(RequestParameter(OAUTH2_CLIENT_ID, options_.clientIdentifier.toUtf8()));
     parameters.append(RequestParameter(OAUTH2_SCOPE, options_.scope.toUtf8()));
+    for (auto it = extraReqParams_.constBegin(); it != extraReqParams_.constEnd(); ++it) {
+        parameters.append(RequestParameter(it.key().toUtf8(), it.value().toString().toUtf8()));
+    }
     QByteArray payload = createQueryParameters(parameters);
 
     QUrl url(options_.authorizationUrl);
     QNetworkRequest deviceRequest(url);
-    deviceRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    deviceRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
+    if (!options_.userAgent.isEmpty()) {
+        deviceRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
+    }
     QNetworkReply *tokenReply = manager_->post(deviceRequest, payload);
 
     connect(tokenReply, &QNetworkReply::finished, this, &DeviceFlow::onDeviceAuthReplyFinished, Qt::QueuedConnection);
@@ -197,12 +206,18 @@ void DeviceFlow::onDeviceAuthReplyFinished()
 
         QVariantMap params = parseJsonResponse(replyData);
 
+#ifndef NDEBUG
         // Dump tokens
-        qDebug() << "DeviceFlow::onDeviceAuthReplyFinished: Tokens returned:\n";
-        foreach (QString key, params.keys()) {
+        qDebug() << "DeviceFlow::onDeviceAuthReplyFinished: Tokens returned:";
+        for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
             // SENSITIVE DATA in RelWithDebInfo or Debug builds, so it is truncated first
-            qDebug() << key << ": "<< params.value( key ).toString();
+            QString val = it.value().toString();
+            if (it.key() == OAUTH2_DEVICE_CODE) {
+                val = val.left(4) + QStringLiteral("...");
+            }
+            qDebug() << it.key() << ": " << val;
         }
+#endif
 
         // Check for mandatory parameters
         if (hasMandatoryDeviceAuthParams(params)) {
@@ -250,7 +265,10 @@ void DeviceFlow::startPollServer(const QVariantMap &params, int expiresIn)
 
     QUrl url(options_.accessTokenUrl);
     QNetworkRequest authRequest(url);
-    authRequest.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
+    authRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
+    if (!options_.userAgent.isEmpty()) {
+        authRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
+    }
 
     const QString deviceCode = params[OAUTH2_DEVICE_CODE].toString();
     const QString grantType = grantType_.isEmpty() ? OAUTH2_GRANT_TYPE_DEVICE : grantType_;
@@ -383,6 +401,9 @@ bool DeviceFlow::refresh() {
 
     QNetworkRequest refreshRequest(options_.accessTokenUrl);
     refreshRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
+    if (!options_.userAgent.isEmpty()) {
+        refreshRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
+    }
     QMap<QString, QString> parameters;
     parameters.insert(OAUTH2_CLIENT_ID, options_.clientIdentifier);
     if ( !options_.clientSecret.isEmpty() ) {
