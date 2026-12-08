@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <QHash>
 #include <QString>
 #include <QList>
 #include "net/Mode.h"
 #include "ComponentUpdateTask.h"
 
+class QObject;
 class PackProfile;
 
 struct RemoteLoadStatus
@@ -26,6 +28,7 @@ struct ComponentUpdateTaskData
 {
     PackProfile* m_list = nullptr;
     QList<RemoteLoadStatus> remoteLoadStatusList;
+    QHash<const QObject*, size_t> remoteLoadTaskIndices;
     bool remoteLoadSuccessful = true;
     size_t remoteTasksInProgress = 0;
     // How many times dependency resolution had to start over, to stop it from
