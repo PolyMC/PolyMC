@@ -8,9 +8,7 @@
 #include <QThread>
 
 #include <atomic>
-#include <functional>
 #include <memory>
-#include <utility>
 
 #include "minecraft/mod/Resource.h"
 
@@ -34,20 +32,16 @@ public:
     }
 
 public:
-    BasicFolderLoadTask(QDir dir)
-        : Task(nullptr, false),
-          m_dir(dir),
-          m_result(new Result),
-          m_thread_to_spawn_into(thread())
+    using CreateFunc = Resource* (*)(const QFileInfo&);
+
+    BasicFolderLoadTask(QDir dir) : BasicFolderLoadTask(dir, createResource)
     {
-        m_create_func = createResource;
     }
-    BasicFolderLoadTask(
-        QDir dir, std::function<Resource*(QFileInfo const&)> create_function)
+    BasicFolderLoadTask(QDir dir, CreateFunc create_function)
         : Task(nullptr, false),
           m_dir(dir),
           m_result(new Result),
-          m_create_func(std::move(create_function)),
+          m_create_func(create_function ? create_function : createResource),
           m_thread_to_spawn_into(thread())
     {
     }
@@ -98,7 +92,7 @@ private:
 
     std::atomic<bool> m_aborted = false;
 
-    std::function<Resource*(QFileInfo const&)> m_create_func;
+    CreateFunc m_create_func;
 
     /** This is the thread in which we should put new mod objects */
     QThread* m_thread_to_spawn_into;
