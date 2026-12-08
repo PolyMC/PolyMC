@@ -168,13 +168,24 @@ QString EnsureMetadataTask::getExistingHash(Mod* mod)
 
 bool EnsureMetadataTask::abort()
 {
-    // Prevent sending signals to a dead object
-    disconnect(this, 0, 0, 0);
+    if (!isRunning())
+    {
+        return true;
+    }
 
     if (m_current_task)
     {
-        return m_current_task->abort();
+        disconnect(m_current_task.get(), nullptr, this, nullptr);
+        m_current_task->abort();
+        m_current_task.reset();
     }
+
+    m_mods.clear();
+    m_temp_versions.clear();
+    m_addon_ids.clear();
+    m_response.clear();
+
+    emitAborted();
     return true;
 }
 
@@ -226,6 +237,12 @@ void EnsureMetadataTask::executeTask()
         case (ModPlatform::Provider::FLAME):
             version_task = flameVersionsTask();
             break;
+    }
+
+    if (!version_task)
+    {
+        invalidateLeftover();
+        return;
     }
 
     connect(version_task.get(), &Task::finished, this,
@@ -483,6 +500,10 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
 
         for (auto entry : std::as_const(entries))
         {
+            if (!isRunning())
+            {
+                return;
+            }
             // A malformed project shouldn't stop the remaining projects from
             // getting their metadata
             ModPlatform::IndexedPack pack;
@@ -695,6 +716,10 @@ void EnsureMetadataTask::onFlameProjectsReceived()
 
         for (auto entry : std::as_const(entries))
         {
+            if (!isRunning())
+            {
+                return;
+            }
             auto entry_obj = Json::requireObject(entry);
 
             auto id = QString::number(Json::requireInteger(entry_obj, "id"));
