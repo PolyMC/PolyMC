@@ -2,8 +2,9 @@
 #include <QByteArray>
 
 #include <GZip.h>
-#include <random>
 #include <cstdint>
+#include <cstring>
+#include <random>
 
 void fib(int& prev, int& cur)
 {
@@ -20,17 +21,20 @@ private slots:
     void test_Through()
     {
         // test up to 10 MB
-        static const int size = 10 * 1024 * 1024;
+        static constexpr int size = 10 * 1024 * 1024;
+        static_assert(size % sizeof(uint32_t) == 0);
         QByteArray random;
+        random.resize(size);
         QByteArray compressed;
         QByteArray decompressed;
-        std::default_random_engine eng((std::random_device())());
-        std::uniform_int_distribution<uint32_t> idis(0);
+        std::mt19937 eng(0x506f6c79u);
 
         // initialize random buffer
-        for (int i = 0; i < size; i++)
+        char* data = random.data();
+        for (int i = 0; i < size; i += static_cast<int>(sizeof(uint32_t)))
         {
-            random.append(char(idis(eng)));
+            const uint32_t word = eng();
+            std::memcpy(data + i, &word, sizeof(word));
         }
 
         // initialize fibonacci
@@ -40,13 +44,13 @@ private slots:
         // test if fibonacci long random buffers pass through GZip
         do
         {
-            QByteArray copy = random;
-            copy.resize(cur);
+            const QByteArray slice =
+                QByteArray::fromRawData(random.constData(), cur);
             compressed.clear();
             decompressed.clear();
-            QVERIFY(GZip::zip(copy, compressed));
+            QVERIFY(GZip::zip(slice, compressed));
             QVERIFY(GZip::unzip(compressed, decompressed));
-            QCOMPARE(decompressed, copy);
+            QCOMPARE(decompressed, slice);
             fib(prev, cur);
         } while (cur < size);
     }
