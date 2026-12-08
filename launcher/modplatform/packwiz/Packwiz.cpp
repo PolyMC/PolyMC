@@ -21,6 +21,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <string>
@@ -191,29 +192,25 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
 
     auto normalized_fname = indexFileName(mod.slug);
     auto real_fname = getRealIndexName(index_dir, normalized_fname);
-
-    QFile index_file(index_dir.absoluteFilePath(real_fname));
+    auto target_path = index_dir.absoluteFilePath(normalized_fname);
 
     // A bare file name would be relative to the working directory, not the
     // index folder
     if (real_fname != normalized_fname)
     {
-        index_file.rename(index_dir.absoluteFilePath(normalized_fname));
+        QFile old_file(index_dir.absoluteFilePath(real_fname));
+        if (old_file.exists() && !old_file.rename(target_path))
+        {
+            qWarning() << "Could not rename metadata file" << real_fname << "to"
+                       << normalized_fname << ":" << old_file.errorString();
+        }
     }
 
-    // There's already data on there!
-    // TODO: We should do more stuff here, as the user is likely trying to
-    // override a file. In this case, check versions and ask the user what
-    // they want to do!
-    if (index_file.exists())
+    QSaveFile index_file(target_path);
+    if (!index_file.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
-        index_file.remove();
-    }
-
-    if (!index_file.open(QIODevice::ReadWrite))
-    {
-        qCritical()
-            << QString("Could not open file %1!").arg(indexFileName(mod.name));
+        qCritical() << QString("Could not open file %1: %2")
+                           .arg(normalized_fname, index_file.errorString());
         return;
     }
 
@@ -237,10 +234,11 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         switch (mod.provider)
         {
             case (ModPlatform::Provider::FLAME):
+                in_stream << QString("file-id = %1\n")
+                                 .arg(QString::number(mod.file_id.toLongLong()));
                 in_stream
-                    << QString("file-id = %1\n").arg(mod.file_id.toString());
-                in_stream << QString("project-id = %1\n")
-                                 .arg(mod.project_id.toString());
+                    << QString("project-id = %1\n")
+                           .arg(QString::number(mod.project_id.toLongLong()));
                 break;
             case (ModPlatform::Provider::MODRINTH):
                 addToStream(in_stream, "mod-id", mod.mod_id().toString());
@@ -257,8 +255,12 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         addToStream(in_stream, "do_updates", mod.do_updates);
     }
 
-    index_file.flush();
-    index_file.close();
+    in_stream.flush();
+    if (!index_file.commit())
+    {
+        qCritical() << QString("Could not commit file %1: %2")
+                           .arg(normalized_fname, index_file.errorString());
+    }
 }
 
 void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
