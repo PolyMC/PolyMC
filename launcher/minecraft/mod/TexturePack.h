@@ -23,6 +23,7 @@
 
 #include <QImage>
 #include <QMutex>
+#include <QMutexLocker>
 #include <QPixmap>
 #include <QPixmapCache>
 #include <QSize>
@@ -46,6 +47,7 @@ public:
     /** Gets the description of the texture pack. */
     [[nodiscard]] QString description() const
     {
+        QMutexLocker locker(&m_data_lock);
         return m_description;
     }
 
