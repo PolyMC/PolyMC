@@ -26,6 +26,11 @@ ListModel::ListModel(QObject* parent)
 
 ListModel::~ListModel()
 {
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
 }
 
 int ListModel::rowCount(const QModelIndex& /*parent*/) const

@@ -72,6 +72,15 @@ ModpackListModel::ModpackListModel(ModrinthPage* parent)
             &ModpackListModel::onExtraProjects);
 }
 
+ModpackListModel::~ModpackListModel()
+{
+    if (jobPtr && jobPtr->isRunning())
+    {
+        jobPtr->disconnect(this);
+        jobPtr->abort();
+    }
+}
+
 QString ModpackListModel::debugName() const
 {
     return m_parent->debugName();

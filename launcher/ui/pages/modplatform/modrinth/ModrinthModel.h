@@ -63,7 +63,7 @@ class ModpackListModel : public QAbstractListModel
 
 public:
     ModpackListModel(ModrinthPage* parent);
-    ~ModpackListModel() override = default;
+    ~ModpackListModel() override;
 
     inline int rowCount(const QModelIndex& /*parent*/) const override
     {
