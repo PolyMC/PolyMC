@@ -27,6 +27,10 @@ jobs:
   build_debug:
     name: Build Debug
     uses: ./.github/workflows/build.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     with:
       build_type: Debug
       devel: "true"
@@ -45,6 +49,7 @@ jobs:
         with:
           submodules: 'true'
           path: 'PolyMC-source'
+          persist-credentials: false
 
       - name: Grab and store version
         run: echo "VERSION=$(git rev-parse --short=10 HEAD)" >> $GITHUB_ENV

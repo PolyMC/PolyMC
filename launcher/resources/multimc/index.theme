@@ -2,7 +2,7 @@
 Name=multimc
 Comment=Default Icons
 Inherits=default
-Directories=8x8,16x16,22x22,24x24,32x32,32x32/instances,48x48,50x50/instances,64x64,128x128/instances,256x256,scalable,scalable/instances
+Directories=8x8,16x16,22x22,24x24,32x32,32x32/instances,48x48,50x50/instances,64x64,128x128,128x128/instances,256x256,scalable,scalable/instances
 
 [8x8]
 Size=8
@@ -21,6 +21,7 @@ Size=32
 
 [32x32/instances]
 Size=32
+Type=Scalable
 MinSize=1
 MaxSize=32
 
@@ -35,11 +36,13 @@ Size=64
 
 [128x128]
 Size=128
+Type=Scalable
 MinSize=33
 MaxSize=128
 
 [128x128/instances]
 Size=128
+Type=Scalable
 MinSize=33
 MaxSize=128
 
@@ -54,5 +57,6 @@ MaxSize=256
 
 [scalable/instances]
 Size=128
+Type=Scalable
 MinSize=16
 MaxSize=256

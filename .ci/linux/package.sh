@@ -5,7 +5,9 @@ BUILDDIR="${BUILDDIR:-$ROOTDIR/build}"
 ARTIFACTS_DIR="$ROOTDIR/artifacts"
 INSTALL="$PWD/install"
 
-SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/refs/heads/main/useful-tools/quick-sharun.sh"
+ANYLINUX_COMMIT="78f0d741867e04f0241abf052b4802bcdff35cb5"
+SHARUN="https://raw.githubusercontent.com/pkgforge-dev/Anylinux-AppImages/${ANYLINUX_COMMIT}/useful-tools/quick-sharun.sh"
+SHARUN_SHA256="df955ea266e8a040d59683b3d0fe5efccb25065281e2deb45743b9ddcdfe3a06"
 
 cmake --install "$BUILDDIR" --prefix "${INSTALL}/usr"
 
@@ -29,7 +31,8 @@ UPINFO="gh-releases-zsync|PolyMC|PolyMC|latest|PolyMC-Linux-${ARCH}-*.AppImage.z
 export UPINFO
 
 # deploy
-curl -L --retry 30 "$SHARUN" -o quick-sharun
+curl -fsSL --retry 30 "$SHARUN" -o quick-sharun
+printf '%s  %s\n' "$SHARUN_SHA256" "quick-sharun" | sha256sum -c -
 chmod a+x quick-sharun
 ./quick-sharun "${INSTALL}/usr/bin/polymc" "${INSTALL}/usr/share/"
 

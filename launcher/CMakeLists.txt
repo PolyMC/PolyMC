@@ -635,19 +635,6 @@ SET(LAUNCHER_SOURCES
     KonamiCode.h
     KonamiCode.cpp
 
-    # Bundled resources
-    resources/backgrounds/backgrounds.qrc
-    resources/multimc/multimc.qrc
-    resources/pe_dark/pe_dark.qrc
-    resources/pe_light/pe_light.qrc
-    resources/pe_colored/pe_colored.qrc
-    resources/pe_blue/pe_blue.qrc
-    resources/OSX/OSX.qrc
-    resources/iOS/iOS.qrc
-    resources/flat/flat.qrc
-    resources/documents/documents.qrc
-    ../${Launcher_Branding_LogoQRC}
-
     # Icons
     icons/MMCIcon.h
     icons/MMCIcon.cpp
@@ -1013,12 +1000,21 @@ qt_add_resources(LAUNCHER_RESOURCES
 
 ######## Windows resource files ########
 if(WIN32)
-    set(LAUNCHER_RCS)
-
-    list(APPEND LAUNCHER_RCS
+    set(LAUNCHER_RCS
         ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}
-        ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
     )
+
+    if(MSVC)
+        list(APPEND LAUNCHER_RCS
+            ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
+        )
+    else()
+        set_source_files_properties(
+            ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}
+            PROPERTIES OBJECT_DEPENDS
+            ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
+        )
+    endif()
 endif()
 
 # Add executable
@@ -1055,7 +1051,6 @@ target_link_libraries(Launcher_logic
     tomlplusplus::tomlplusplus
     BuildConfig
     Katabasis
-    Qt6::Widgets
 )
 
 if (UNIX AND NOT CYGWIN AND NOT APPLE)
@@ -1072,7 +1067,6 @@ target_link_libraries(Launcher_logic
     Qt6::Gui
     Qt6::Widgets
     Qt6::Charts
-    ${Launcher_QT_LIBS}
 )
 target_link_libraries(Launcher_logic
     QuaZip::QuaZip
@@ -1084,10 +1078,12 @@ if(APPLE)
     set(CMAKE_MACOSX_RPATH 1)
     set(CMAKE_INSTALL_RPATH "@loader_path/../Frameworks/")
 
-    file(DOWNLOAD ${MACOSX_SPARKLE_DOWNLOAD_URL} ${CMAKE_BINARY_DIR}/Sparkle.tar.xz EXPECTED_HASH SHA256=${MACOSX_SPARKLE_SHA256})
-    file(ARCHIVE_EXTRACT INPUT ${CMAKE_BINARY_DIR}/Sparkle.tar.xz DESTINATION ${CMAKE_BINARY_DIR}/frameworks/Sparkle)
+    if(NOT EXISTS "${MACOSX_SPARKLE_DIR}/Sparkle.framework")
+        file(DOWNLOAD ${MACOSX_SPARKLE_DOWNLOAD_URL} ${CMAKE_BINARY_DIR}/Sparkle.tar.xz EXPECTED_HASH SHA256=${MACOSX_SPARKLE_SHA256})
+        file(ARCHIVE_EXTRACT INPUT ${CMAKE_BINARY_DIR}/Sparkle.tar.xz DESTINATION "${MACOSX_SPARKLE_DIR}")
+    endif()
 
-    find_library(SPARKLE_FRAMEWORK Sparkle "${CMAKE_BINARY_DIR}/frameworks/Sparkle")
+    find_library(SPARKLE_FRAMEWORK Sparkle PATHS "${MACOSX_SPARKLE_DIR}" NO_DEFAULT_PATH REQUIRED)
     target_link_libraries(Launcher_logic
         "-framework AppKit"
         "-framework Carbon"
@@ -1097,12 +1093,10 @@ if(APPLE)
     target_link_libraries(Launcher_logic ${SPARKLE_FRAMEWORK})
 endif()
 
-target_link_libraries(Launcher_logic)
-
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
 target_link_libraries(${Launcher_Name} Launcher_logic)
 
-if(DEFINED Launcher_APP_BINARY_NAME)
+if(DEFINED Launcher_APP_BINARY_NAME AND NOT APPLE)
     set_target_properties(${Launcher_Name} PROPERTIES OUTPUT_NAME "${Launcher_APP_BINARY_NAME}")
 endif()
 if(DEFINED Launcher_BINARY_RPATH)
@@ -1143,98 +1137,76 @@ if(INSTALL_BUNDLE STREQUAL "full")
         CODE "file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${RESOURCES_DEST_DIR}/qt.conf\" \" \")"
         COMPONENT Runtime
     )
+    function(polymc_install_qt_plugins subdir)
+        if(NOT EXISTS "${QT_PLUGINS_DIR}/${subdir}")
+            return()
+        endif()
+
+        set(_base_excludes)
+        foreach(_pattern IN LISTS ARGN)
+            list(APPEND _base_excludes REGEX "${_pattern}" EXCLUDE)
+        endforeach()
+
+        set(_release_excludes
+            ${_base_excludes}
+            REGEX "_debug\\.[^/]+$" EXCLUDE
+            REGEX "\\.dSYM(/|$)" EXCLUDE
+            REGEX "\\.pdb$" EXCLUDE
+        )
+
+        if(WIN32)
+            file(GLOB _plugin_dlls LIST_DIRECTORIES false "${QT_PLUGINS_DIR}/${subdir}/*.dll")
+            foreach(_dll IN LISTS _plugin_dlls)
+                get_filename_component(_stem "${_dll}" NAME_WE)
+                if(_stem MATCHES "d$")
+                    string(REGEX REPLACE "d$" "" _release_stem "${_stem}")
+                    if(EXISTS "${QT_PLUGINS_DIR}/${subdir}/${_release_stem}.dll")
+                        string(REGEX REPLACE "([][+.*()^$?|\\\\])" "\\\\\\1" _escaped_stem "${_stem}")
+                        list(APPEND _release_excludes REGEX "/${_escaped_stem}\\.dll$" EXCLUDE)
+                    endif()
+                endif()
+            endforeach()
+        endif()
+
+        get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+        if(_is_multi_config)
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                CONFIGURATIONS Debug RelWithDebInfo
+                ${_base_excludes}
+            )
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                CONFIGURATIONS Release MinSizeRel
+                ${_release_excludes}
+            )
+        elseif(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                ${_base_excludes}
+            )
+        else()
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                ${_release_excludes}
+            )
+        endif()
+    endfunction()
+
     # Bundle plugins
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-        # Image formats
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/imageformats"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "tga|tiff|mng" EXCLUDE
-        )
-        # Icon engines
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/iconengines"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "fontawesome" EXCLUDE
-        )
-        # Platform plugins
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/platforms"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "minimal|linuxfb|offscreen" EXCLUDE
-        )
-        # Style plugins
-        if(EXISTS "${QT_PLUGINS_DIR}/styles")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/styles"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-            )
-        endif()
-        # TLS plugins (Qt 6 only)
-        if(EXISTS "${QT_PLUGINS_DIR}/tls")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/tls"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-            )
-        endif()
-    else()
-        # Image formats
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/imageformats"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "tga|tiff|mng" EXCLUDE
-            REGEX "d\\." EXCLUDE
-            REGEX "_debug\\." EXCLUDE
-            REGEX "\\.dSYM" EXCLUDE
-        )
-        # Icon engines
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/iconengines"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "fontawesome" EXCLUDE
-            REGEX "d\\." EXCLUDE
-            REGEX "_debug\\." EXCLUDE
-            REGEX "\\.dSYM" EXCLUDE
-        )
-        # Platform plugins
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/platforms"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "minimal|linuxfb|offscreen" EXCLUDE
-            REGEX "d\\." EXCLUDE
-            REGEX "_debug\\." EXCLUDE
-            REGEX "\\.dSYM" EXCLUDE
-        )
-        # Style plugins
-        if(EXISTS "${QT_PLUGINS_DIR}/styles")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/styles"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                REGEX "d\\." EXCLUDE
-                REGEX "_debug\\." EXCLUDE
-                REGEX "\\.dSYM" EXCLUDE
-            )
-        endif()
-        # TLS plugins (Qt 6 only)
-        if(EXISTS "${QT_PLUGINS_DIR}/tls")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/tls"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                REGEX "_debug\\." EXCLUDE
-                REGEX "\\.dSYM" EXCLUDE
-            )
-        endif()
-    endif()
+    polymc_install_qt_plugins(imageformats "/[^/]*(tga|tiff|mng)[^/]*$")
+    polymc_install_qt_plugins(iconengines "/[^/]*fontawesome[^/]*$")
+    polymc_install_qt_plugins(platforms "/[^/]*(minimal|linuxfb|offscreen)[^/]*$")
+    polymc_install_qt_plugins(styles)
+    polymc_install_qt_plugins(tls)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/install_prereqs.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/install_prereqs.cmake"

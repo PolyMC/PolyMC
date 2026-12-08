@@ -10,6 +10,10 @@ jobs:
   build_release:
     name: Build Release
     uses: ./.github/workflows/build.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     with:
       build_type: Release
       version: ${{ github.ref_name }}
@@ -20,6 +24,8 @@ jobs:
   create_release:
     needs: build_release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -29,12 +35,15 @@ jobs:
         with:
           submodules: 'true'
           path: 'PolyMC-source'
+          persist-credentials: false
 
       - name: Download artifacts
         uses: actions/download-artifact@v8
 
       - name: Grab and store version
-        run: echo "VERSION=${{ github.ref_name }}" >> $GITHUB_ENV
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: echo "VERSION=${REF_NAME}" >> "$GITHUB_ENV"
 
       - name: Package artifacts properly
         run: ./.ci/pack.sh
@@ -45,7 +54,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: ${{ github.ref }}
+          tag_name: ${{ github.ref_name }}
           name: PolyMC ${{ github.ref_name }}
           draft: true
           prerelease: false

@@ -20,6 +20,8 @@
   mesa-demos,
   libpulseaudio,
   qtbase,
+  qtsvg,
+  qtimageformats,
   libGL,
   vulkan-loader,
   glfw,
@@ -56,6 +58,8 @@ symlinkJoin {
   nativeBuildInputs = [ wrapQtAppsHook ];
   buildInputs = [
     qtbase
+    qtsvg
+    qtimageformats
     qtwayland
   ];
 
@@ -96,7 +100,7 @@ symlinkJoin {
     in
     [
       "--prefix POLYMC_JAVA_PATHS : ${lib.makeSearchPath "bin/java" jdks}"
-      "--set LD_LIBRARY_PATH ${addDriverRunpath.driverLink}/lib:${lib.makeLibraryPath runtimeLibs}:${mangohud}/lib/mangohud"
+      "--prefix LD_LIBRARY_PATH : ${addDriverRunpath.driverLink}/lib:${lib.makeLibraryPath runtimeLibs}:${mangohud}/lib/mangohud"
       "--prefix PATH : ${lib.makeBinPath runtimeBins}"
     ];
 

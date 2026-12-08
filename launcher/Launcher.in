@@ -2,7 +2,7 @@
 # Basic start script for running the launcher with the libs packaged with it.
 
 function printerror {
-    printf "$1"
+    printf '%b' "$1"
     if which zenity >/dev/null; then zenity --error --text="$1" &>/dev/null;
     elif which kdialog >/dev/null; then kdialog --error "$1" &>/dev/null;
     fi
@@ -25,10 +25,12 @@ export LAUNCHER_LD_PRELOAD=""
 export LAUNCHER_QT_PLUGIN_PATH="${LAUNCHER_DIR}/plugins"
 export LAUNCHER_QT_FONTPATH="${LAUNCHER_DIR}/fonts"
 
-export LD_LIBRARY_PATH="$LAUNCHER_LD_LIBRARY_PATH:$LD_LIBRARY_PATH"
-export LD_PRELOAD="$LAUNCHER_LD_PRELOAD:$LD_PRELOAD"
-export QT_PLUGIN_PATH="$LAUNCHER_QT_PLUGIN_PATH:$QT_PLUGIN_PATH"
-export QT_FONTPATH="$LAUNCHER_QT_FONTPATH:$QT_FONTPATH"
+export LD_LIBRARY_PATH="${LAUNCHER_LD_LIBRARY_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+if [ -n "$LAUNCHER_LD_PRELOAD" ]; then
+    export LD_PRELOAD="${LAUNCHER_LD_PRELOAD}${LD_PRELOAD:+:$LD_PRELOAD}"
+fi
+export QT_PLUGIN_PATH="${LAUNCHER_QT_PLUGIN_PATH}${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+export QT_FONTPATH="${LAUNCHER_QT_FONTPATH}${QT_FONTPATH:+:$QT_FONTPATH}"
 
 # Detect missing dependencies...
 DEPS_LIST=`ldd "${LAUNCHER_DIR}"/plugins/*/*.so 2>/dev/null | grep "not found" | sort -u | awk -vORS=", " '{ print $1 }'`

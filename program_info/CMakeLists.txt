@@ -32,6 +32,12 @@ set(Launcher_Branding_LogoQRC "program_info/polymc.qrc" PARENT_SCOPE)
 
 set(Launcher_Portable_File "program_info/portable.txt" PARENT_SCOPE)
 
+if(NOT MSVC)
+    set(Launcher_RC_MANIFEST "1 RT_MANIFEST \"polymc.manifest\"")
+else()
+    set(Launcher_RC_MANIFEST "")
+endif()
+
 configure_file(org.polymc.PolyMC.desktop.in org.polymc.PolyMC.desktop)
 configure_file(org.polymc.PolyMC.metainfo.xml.in org.polymc.PolyMC.metainfo.xml)
 configure_file(polymc.rc.in polymc.rc @ONLY)

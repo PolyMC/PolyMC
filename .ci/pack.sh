@@ -11,7 +11,7 @@ find . -type f \( \
 
 # mk source tarball
 mv PolyMC-source PolyMC-"${VERSION}"
-tar czf "dist/PolyMC-$VERSION.tar.gz" "PolyMC-${VERSION}"
+tar --exclude-vcs -czf "dist/PolyMC-$VERSION.tar.gz" "PolyMC-${VERSION}"
 
 echo "-- artifacts installed in $PWD/dist"
 
