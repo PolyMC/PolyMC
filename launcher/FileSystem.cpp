@@ -316,6 +316,31 @@ bool copy::run(const QString& offset)
 #if defined Q_OS_WIN32
 namespace
 {
+bool isNameSurrogateReparsePoint(const std::wstring& nativePath)
+{
+    HANDLE handle = CreateFileW(
+        nativePath.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return true;
+    }
+
+    FILE_ATTRIBUTE_TAG_INFO info{};
+    const BOOL ok = GetFileInformationByHandleEx(handle, FileAttributeTagInfo,
+                                                 &info, sizeof(info));
+    CloseHandle(handle);
+    if (!ok)
+    {
+        return true;
+    }
+
+    return (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+           IsReparseTagNameSurrogate(info.ReparseTag);
+}
+
 bool deletePathNoFollow(const QString& path)
 {
     const auto nativePath = QDir::toNativeSeparators(path).toStdWString();
@@ -331,9 +356,11 @@ bool deletePathNoFollow(const QString& path)
         return false;
     }
 
+    const bool isSurrogate = (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                             isNameSurrogateReparsePoint(nativePath);
+
     bool ok = true;
-    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) &&
-        !(attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) && !isSurrogate)
     {
         const auto entries = QDir(path).entryInfoList(
             QDir::NoDotAndDotDot | QDir::System | QDir::Hidden | QDir::AllDirs |
@@ -342,6 +369,11 @@ bool deletePathNoFollow(const QString& path)
         {
             ok &= deletePathNoFollow(entry.absoluteFilePath());
         }
+    }
+
+    if ((attrs & FILE_ATTRIBUTE_READONLY) && !isSurrogate)
+    {
+        SetFileAttributesW(nativePath.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
     }
 
     const BOOL removed = (attrs & FILE_ATTRIBUTE_DIRECTORY)
