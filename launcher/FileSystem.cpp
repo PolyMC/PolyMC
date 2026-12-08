@@ -630,6 +630,15 @@ bool mergeFolders(QString dstpath, QString srcpath)
     std::error_code ec;
     fs::path fullSrcPath = toStdString(srcpath);
     fs::path fullDstPath = toStdString(dstpath);
+
+    fs::create_directories(fullDstPath, ec);
+    if (ec)
+    {
+        qCritical() << "Failed to create destination directory" << dstpath
+                    << ":" << QString::fromStdString(ec.message());
+        return false;
+    }
+
     std::vector<fs::directory_entry> entries;
     for (fs::recursive_directory_iterator it(fullSrcPath, ec), end;
          !ec && it != end; it.increment(ec))
@@ -648,18 +657,25 @@ bool mergeFolders(QString dstpath, QString srcpath)
         std::error_code entry_ec;
         fs::path childDst =
             fullDstPath / entry.path().lexically_relative(fullSrcPath);
-        if (entry.is_directory(entry_ec))
+        const auto dstStatus = fs::symlink_status(childDst, entry_ec);
+        if (dstStatus.type() == fs::file_type::not_found)
         {
-            if (!fs::exists(childDst, entry_ec) && !entry_ec)
-            {
-                fs::create_directory(childDst, entry_ec);
-            }
+            entry_ec.clear();
         }
-        else if (entry.is_regular_file(entry_ec))
+
+        if (!entry_ec && entry.is_symlink(entry_ec))
         {
-            if (fs::exists(childDst, entry_ec) && !entry_ec)
+            fs::create_directories(childDst.parent_path(), entry_ec);
+            if (!entry_ec && fs::exists(dstStatus))
             {
-                fs::remove(childDst, entry_ec);
+                if (fs::is_directory(dstStatus))
+                {
+                    fs::remove_all(childDst, entry_ec);
+                }
+                else
+                {
+                    fs::remove(childDst, entry_ec);
+                }
             }
             if (!entry_ec)
             {
@@ -667,8 +683,45 @@ bool mergeFolders(QString dstpath, QString srcpath)
                 if (entry_ec)
                 {
                     entry_ec.clear();
-                    fs::copy(entry.path(), childDst, fs::copy_options::none,
-                             entry_ec);
+                    fs::copy_symlink(entry.path(), childDst, entry_ec);
+                }
+            }
+        }
+        else if (!entry_ec && entry.is_directory(entry_ec))
+        {
+            if (!entry_ec && fs::exists(dstStatus) &&
+                !fs::is_directory(dstStatus))
+            {
+                fs::remove(childDst, entry_ec);
+            }
+            if (!entry_ec && !fs::is_directory(dstStatus))
+            {
+                fs::create_directories(childDst, entry_ec);
+            }
+        }
+        else if (!entry_ec && entry.is_regular_file(entry_ec))
+        {
+            fs::create_directories(childDst.parent_path(), entry_ec);
+            if (!entry_ec && fs::exists(dstStatus))
+            {
+                if (fs::is_directory(dstStatus))
+                {
+                    fs::remove_all(childDst, entry_ec);
+                }
+                else
+                {
+                    fs::remove(childDst, entry_ec);
+                }
+            }
+            if (!entry_ec)
+            {
+                fs::rename(entry.path(), childDst, entry_ec);
+                if (entry_ec)
+                {
+                    entry_ec.clear();
+                    fs::copy_file(entry.path(), childDst,
+                                  fs::copy_options::overwrite_existing,
+                                  entry_ec);
                 }
             }
         }
