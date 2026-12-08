@@ -308,6 +308,7 @@ Package Package::fromInspectedFolder(const QString& folderPath)
                 qCritical() << "Folder inspection: Unknown filesystem object:"
                             << fileInfo.absoluteFilePath();
                 out.valid = false;
+                break;
             }
             out.addLink(relPath, targetPath);
         }
@@ -404,10 +405,16 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
         auto new_executable = iter2->second.executable;
         if (current_hash != new_hash)
         {
+            auto sourceIter = to.sources.find(iter2->second.hash);
+            if (sourceIter == to.sources.end())
+            {
+                out.valid = false;
+                return out;
+            }
             out.deletes.push_back(path);
             out.downloads.emplace(std::pair<Path, FileDownload>{
-                path, FileDownload(to.sources.at(iter2->second.hash),
-                                   iter2->second.executable)});
+                path,
+                FileDownload(sourceIter->second, iter2->second.executable)});
         }
         else if (current_executable != new_executable)
         {
@@ -419,9 +426,15 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
         auto path = iter->first;
         if (!from.files.count(path))
         {
+            auto sourceIter = to.sources.find(iter->second.hash);
+            if (sourceIter == to.sources.end())
+            {
+                out.valid = false;
+                return out;
+            }
             out.downloads.emplace(std::pair<Path, FileDownload>{
-                path, FileDownload(to.sources.at(iter->second.hash),
-                                   iter->second.executable)});
+                path,
+                FileDownload(sourceIter->second, iter->second.executable)});
         }
     }
 
