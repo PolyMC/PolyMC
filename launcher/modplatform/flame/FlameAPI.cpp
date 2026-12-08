@@ -15,6 +15,7 @@
 #include <QJsonParseError>
 #include <QObject>
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -92,25 +93,30 @@ QString FlameAPI::getModFileChangelog(int modId, int fileId)
 {
     QEventLoop lock;
 
-    auto* netJob =
+    NetJob::Ptr netJob =
         new NetJob(QString("Flame::FileChangelog"), APPLICATION->network());
-    auto* response = new QByteArray();
-    netJob->addNetAction(Net::Download::makeByteArray(
-        getModFileChangelogURL(modId, fileId), response));
+    auto response = std::make_shared<QByteArray>();
+    auto dl = Net::Download::makeByteArray(
+        getModFileChangelogURL(modId, fileId), response);
+    netJob->addNetAction(dl);
 
-    QObject::connect(netJob, &NetJob::finished, &lock, &QEventLoop::quit);
+    QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
 
     netJob->start();
-    lock.exec();
+    if (!netJob->isFinished())
+    {
+        lock.exec();
+    }
+    if (netJob->isRunning())
+    {
+        netJob->abort();
+    }
 
     QString changelog;
     if (netJob->wasSuccessful())
     {
         changelog = parseModFileChangelog(*response);
     }
-
-    netJob->deleteLater();
-    delete response;
 
     return changelog;
 }
@@ -119,18 +125,26 @@ QString FlameAPI::getModDescription(int modId)
 {
     QEventLoop lock;
 
-    auto* netJob =
+    NetJob::Ptr netJob =
         new NetJob(QString("Flame::ModDescription"), APPLICATION->network());
-    auto* response = new QByteArray();
-    netJob->addNetAction(Net::Download::makeByteArray(
+    auto response = std::make_shared<QByteArray>();
+    auto dl = Net::Download::makeByteArray(
         QString("https://api.curseforge.com/v1/mods/%1/description")
             .arg(QString::number(modId)),
-        response));
+        response);
+    netJob->addNetAction(dl);
 
-    QObject::connect(netJob, &NetJob::finished, &lock, &QEventLoop::quit);
+    QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
 
     netJob->start();
-    lock.exec();
+    if (!netJob->isFinished())
+    {
+        lock.exec();
+    }
+    if (netJob->isRunning())
+    {
+        netJob->abort();
+    }
 
     QString description;
     if (netJob->wasSuccessful())
@@ -150,9 +164,6 @@ QString FlameAPI::getModDescription(int modId)
             description = Json::ensureString(doc.object(), "data");
         }
     }
-
-    netJob->deleteLater();
-    delete response;
 
     return description;
 }
@@ -208,28 +219,31 @@ ModPlatform::IndexedVersion FlameAPI::getLatestVersion(VersionSearchArgs&& args)
 {
     QEventLoop loop;
 
-    auto netJob =
+    NetJob::Ptr netJob =
         new NetJob(QString("Flame::GetLatestVersion(%1)").arg(args.addonId),
                    APPLICATION->network());
-    auto response = new QByteArray();
+    auto response = std::make_shared<QByteArray>();
     ModPlatform::IndexedVersion ver;
 
-    netJob->addNetAction(
-        Net::Download::makeByteArray(getVersionsURL(args), response));
+    auto dl = Net::Download::makeByteArray(getVersionsURL(args), response);
+    netJob->addNetAction(dl);
 
-    QObject::connect(netJob, &NetJob::finished, &loop, &QEventLoop::quit);
+    QObject::connect(netJob.get(), &NetJob::finished, &loop, &QEventLoop::quit);
 
     netJob->start();
-
-    loop.exec();
+    if (!netJob->isFinished())
+    {
+        loop.exec();
+    }
+    if (netJob->isRunning())
+    {
+        netJob->abort();
+    }
 
     if (netJob->wasSuccessful())
     {
         ver = parseLatestVersion(*response);
     }
-
-    netJob->deleteLater();
-    delete response;
 
     return ver;
 }
