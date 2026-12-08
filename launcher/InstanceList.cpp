@@ -1047,6 +1047,7 @@ private slots:
         // we actually failed, retry?
         if (sleepTime == maxBackoff)
         {
+            m_parent->destroyStagingPath(m_stagingPath);
             emitFailed(
                 tr("Failed to commit instance, even after multiple retries. It "
                    "is being blocked by something."));
