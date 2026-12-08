@@ -61,16 +61,19 @@ AtlOptionalModListModel::AtlOptionalModListModel(
     // fill mod index
     for (int i = 0; i < m_mods.size(); i++)
     {
-        auto mod = m_mods.at(i);
+        const auto& mod = m_mods.at(i);
         m_index[mod.name] = i;
+        m_selection[mod.name] = false;
     }
 
     // set initial state
     for (int i = 0; i < m_mods.size(); i++)
     {
-        auto mod = m_mods.at(i);
-        m_selection[mod.name] = false;
-        setMod(mod, i, mod.selected, false);
+        const auto& mod = m_mods.at(i);
+        if (mod.selected)
+        {
+            setMod(mod, i, true, false);
+        }
     }
 }
 
@@ -258,11 +261,16 @@ void AtlOptionalModListModel::shareCodeSuccess()
     {
         m_selection[mod.name] = false;
     }
+    m_dependants.clear();
 
     // Make the selections, as per the share code.
     for (const auto& mod : std::as_const(response.data.mods))
     {
-        m_selection[mod.name] = mod.selected;
+        if (mod.selected && m_index.contains(mod.name))
+        {
+            auto index = m_index[mod.name];
+            setMod(m_mods.at(index), index, true, false);
+        }
     }
 
     emit dataChanged(
@@ -281,7 +289,17 @@ void AtlOptionalModListModel::selectRecommended()
 {
     for (const auto& mod : std::as_const(m_mods))
     {
-        m_selection[mod.name] = mod.recommended;
+        m_selection[mod.name] = false;
+    }
+    m_dependants.clear();
+
+    for (int i = 0; i < m_mods.size(); i++)
+    {
+        const auto& mod = m_mods.at(i);
+        if (mod.recommended)
+        {
+            setMod(mod, i, true, false);
+        }
     }
 
     emit dataChanged(
@@ -295,6 +313,7 @@ void AtlOptionalModListModel::clearAll()
     {
         m_selection[mod.name] = false;
     }
+    m_dependants.clear();
 
     emit dataChanged(
         AtlOptionalModListModel::index(0, EnabledColumn),
