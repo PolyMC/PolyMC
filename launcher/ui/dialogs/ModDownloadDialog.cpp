@@ -138,8 +138,8 @@ void ModDownloadDialog::confirm()
     auto keys = modTask.keys();
     keys.sort(Qt::CaseInsensitive);
 
-    auto confirm_dialog = ReviewMessageBox::create(
-        this, tr("Confirm %1 to download").arg(m_typeString));
+    std::unique_ptr<ReviewMessageBox> confirm_dialog(ReviewMessageBox::create(
+        this, tr("Confirm %1 to download").arg(m_typeString)));
     confirm_dialog->setDescription(
         tr("You're about to download the following %1:").arg(m_typeString));
     confirm_dialog->setCheckLabel(
