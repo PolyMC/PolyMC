@@ -37,8 +37,10 @@
 #include "ui_UpdateDialog.h"
 #include <QDebug>
 #include <QJsonObject>
+#include <QObject>
 #include <QRegularExpression>
 #include <QUrl>
+#include <utility>
 #include "Application.h"
 #include <settings/SettingsObject.h>
 #include <Json.h>
@@ -46,6 +48,21 @@
 
 #include "BuildConfig.h"
 #include "Markdown.h"
+
+namespace
+{
+class ChangelogBufferGuard : public QObject
+{
+public:
+    ChangelogBufferGuard(std::shared_ptr<QByteArray> buffer, QObject* parent)
+        : QObject(parent), m_buffer(std::move(buffer))
+    {
+    }
+
+private:
+    std::shared_ptr<QByteArray> m_buffer;
+};
+}  // namespace
 
 UpdateDialog::UpdateDialog(bool hasUpdate, QWidget* parent)
     : QDialog(parent), ui(new Ui::UpdateDialog)
@@ -73,17 +90,30 @@ UpdateDialog::UpdateDialog(bool hasUpdate, QWidget* parent)
 
 UpdateDialog::~UpdateDialog()
 {
-    if (dljob && dljob->isRunning())
+    if (dljob)
     {
-        dljob->abort();
+        disconnect(dljob.get(), nullptr, this, nullptr);
+        if (dljob->isRunning())
+        {
+            dljob->abort();
+        }
     }
     delete ui;
 }
 
 void UpdateDialog::loadChangelog()
 {
+    if (dljob)
+    {
+        disconnect(dljob.get(), nullptr, this, nullptr);
+        if (dljob->isRunning())
+        {
+            dljob->abort();
+        }
+    }
     auto channel = APPLICATION->settings()->get("UpdateChannel").toString();
     dljob = new NetJob("Changelog", APPLICATION->network());
+    changelogData = std::make_shared<QByteArray>();
     QString url;
     if (channel == "stable")
     {
@@ -100,8 +130,12 @@ void UpdateDialog::loadChangelog()
                   .arg(BuildConfig.GIT_COMMIT, channel);
         m_changelogType = CHANGELOG_COMMITS;
     }
-    dljob->addNetAction(
-        Net::Download::makeByteArray(QUrl(url), &changelogData));
+    auto download =
+        Net::Download::makeByteArray(QUrl(url), changelogData.get());
+    // Keep the buffer alive until the Download (and its ByteArraySink) is
+    // destroyed, since NetJob/Download are freed via deleteLater().
+    new ChangelogBufferGuard(changelogData, download.get());
+    dljob->addNetAction(download);
     connect(dljob.get(), &NetJob::succeeded, this,
             &UpdateDialog::changelogLoaded);
     connect(dljob.get(), &NetJob::failed, this, &UpdateDialog::changelogFailed);
@@ -226,17 +260,21 @@ QString reprocessCommits(QByteArray json)
 
 void UpdateDialog::changelogLoaded()
 {
+    if (!changelogData)
+    {
+        return;
+    }
     QString result;
     switch (m_changelogType)
     {
         case CHANGELOG_COMMITS:
-            result = reprocessCommits(changelogData);
+            result = reprocessCommits(*changelogData);
             break;
         case CHANGELOG_MARKDOWN:
-            result = reprocessMarkdown(changelogData);
+            result = reprocessMarkdown(*changelogData);
             break;
     }
-    changelogData.clear();
+    changelogData->clear();
     ui->changelogBrowser->setHtml(result);
 }
 

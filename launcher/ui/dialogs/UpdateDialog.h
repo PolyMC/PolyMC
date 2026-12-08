@@ -15,9 +15,10 @@
 
 #pragma once
 
-#include <QDialog>
 #include <QByteArray>
+#include <QDialog>
 #include <QString>
+#include <memory>
 #include "net/NetJob.h"
 
 namespace Ui
@@ -63,7 +64,7 @@ protected:
 
 private:
     Ui::UpdateDialog* ui;
-    QByteArray changelogData;
+    std::shared_ptr<QByteArray> changelogData;
     NetJob::Ptr dljob;
     ChangelogType m_changelogType = CHANGELOG_MARKDOWN;
 };
