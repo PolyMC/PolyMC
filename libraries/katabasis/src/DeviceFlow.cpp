@@ -44,13 +44,15 @@ bool hasMandatoryDeviceAuthParams(const QVariantMap& params)
 QByteArray createQueryParameters(const QList<Katabasis::RequestParameter> &parameters) {
     QByteArray ret;
     bool first = true;
-    for( auto & h: parameters) {
+    for (const auto &h : parameters) {
         if (first) {
             first = false;
         } else {
-            ret.append("&");
+            ret.append('&');
         }
-        ret.append(QUrl::toPercentEncoding(h.name) + "=" + QUrl::toPercentEncoding(h.value));
+        ret.append(QUrl::toPercentEncoding(h.name));
+        ret.append('=');
+        ret.append(QUrl::toPercentEncoding(h.value));
     }
     return ret;
 }
@@ -250,8 +252,8 @@ void DeviceFlow::onDeviceAuthReplyFinished()
         qWarning() << "DeviceFlow::onDeviceAuthReplyFinished: Token reply error:" << tokenReply->errorString();
 
         QVariantMap params = parseJsonResponse(tokenReply->readAll());
-        foreach (QString key, params.keys()) {
-            qDebug() << "\t" << key << ": " << params.value(key).toString();
+        for (auto it = params.constBegin(); it != params.constEnd(); ++it) {
+            qDebug() << "\t" << it.key() << ": " << it.value().toString();
         }
 
         updateActivity(Activity::FailedHard);
@@ -366,23 +368,6 @@ void DeviceFlow::setRefreshToken(const QString &v) {
     token_.refresh_token = v;
 }
 
-namespace {
-QByteArray buildRequestBody(const QMap<QString, QString> &parameters) {
-    QByteArray body;
-    bool first = true;
-    foreach (QString key, parameters.keys()) {
-        if (first) {
-            first = false;
-        } else {
-            body.append("&");
-        }
-        QString value = parameters.value(key);
-        body.append(QUrl::toPercentEncoding(key) + QString("=").toUtf8() + QUrl::toPercentEncoding(value));
-    }
-    return body;
-}
-}
-
 bool DeviceFlow::refresh() {
     qDebug() << "DeviceFlow::refresh: Token: ..." << refreshToken().right(7);
 
@@ -404,15 +389,15 @@ bool DeviceFlow::refresh() {
     if (!options_.userAgent.isEmpty()) {
         refreshRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
     }
-    QMap<QString, QString> parameters;
-    parameters.insert(OAUTH2_CLIENT_ID, options_.clientIdentifier);
-    if ( !options_.clientSecret.isEmpty() ) {
-        parameters.insert(OAUTH2_CLIENT_SECRET, options_.clientSecret);
+    QList<RequestParameter> parameters;
+    parameters.append(RequestParameter(OAUTH2_CLIENT_ID, options_.clientIdentifier.toUtf8()));
+    if (!options_.clientSecret.isEmpty()) {
+        parameters.append(RequestParameter(OAUTH2_CLIENT_SECRET, options_.clientSecret.toUtf8()));
     }
-    parameters.insert(OAUTH2_REFRESH_TOKEN, refreshToken());
-    parameters.insert(OAUTH2_GRANT_TYPE, OAUTH2_REFRESH_TOKEN);
+    parameters.append(RequestParameter(OAUTH2_REFRESH_TOKEN, refreshToken().toUtf8()));
+    parameters.append(RequestParameter(OAUTH2_GRANT_TYPE, OAUTH2_REFRESH_TOKEN));
 
-    QByteArray data = buildRequestBody(parameters);
+    QByteArray data = createQueryParameters(parameters);
     QNetworkReply *refreshReply = manager_->post(refreshRequest, data);
     timedReplies_.add(refreshReply);
     connect(refreshReply, &QNetworkReply::finished, this, &DeviceFlow::onRefreshFinished, Qt::QueuedConnection);
