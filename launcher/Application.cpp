@@ -96,6 +96,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
 #include <QStandardPaths>
+#include <QStringConverter>
 #include <QStringList>
 #include <QDebug>
 #include <QMutex>
@@ -181,7 +182,10 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
     logging = true;
     APPLICATION->logFile->write(out.toUtf8());
     APPLICATION->logFile->flush();
-    QTextStream(stderr) << out;
+    QTextStream err(stderr);
+    err.setEncoding(QStringConverter::System);
+    err << out;
+    err.flush();
     fflush(stderr);
     logging = false;
 }
