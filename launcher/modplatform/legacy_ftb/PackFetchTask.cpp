@@ -46,6 +46,27 @@
 namespace LegacyFTB
 {
 
+PackFetchTask::~PackFetchTask()
+{
+    if (jobPtr && jobPtr->isRunning())
+    {
+        QObject::disconnect(jobPtr.get(), nullptr, this, nullptr);
+        jobPtr->abort();
+    }
+    for (auto& entry : m_private_jobs)
+    {
+        if (entry.job)
+        {
+            QObject::disconnect(entry.job.get(), nullptr, this, nullptr);
+            if (entry.job->isRunning())
+            {
+                entry.job->abort();
+            }
+        }
+    }
+    m_private_jobs.clear();
+}
+
 void PackFetchTask::fetch()
 {
     publicPacks.clear();
@@ -84,13 +105,14 @@ void PackFetchTask::fetchPrivate(const QStringList& toFetch)
 
     for (const auto& packCode : toFetch)
     {
-        QByteArray* data = new QByteArray();
-        NetJob* job = new NetJob("Fetching private pack", m_network);
-        job->addNetAction(Net::Download::makeByteArray(
-            privatePackBaseUrl.arg(packCode), data));
+        auto data = std::make_shared<QByteArray>();
+        NetJob::Ptr job = new NetJob("Fetching private pack", m_network);
+        auto dl = Net::Download::makeByteArray(
+            privatePackBaseUrl.arg(packCode), data);
+        job->addNetAction(dl);
 
-        m_private_jobs.insert(job, {job, data, packCode});
-        QObject::connect(job, &NetJob::finished, this,
+        m_private_jobs.insert(job.get(), {job, data, packCode});
+        QObject::connect(job.get(), &NetJob::finished, this,
                          &PackFetchTask::onPrivatePackFinished);
 
         job->start();
@@ -125,10 +147,6 @@ void PackFetchTask::onPrivatePackFinished()
     {
         emit aborted();
     }
-    entry.job->deleteLater();
-
-    entry.data->clear();
-    delete entry.data;
 }
 
 void PackFetchTask::fileDownloadFinished()
