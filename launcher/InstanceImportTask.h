@@ -36,6 +36,7 @@
 #pragma once
 
 #include "InstanceTask.h"
+#include "QObjectPtr.h"
 #include "net/NetJob.h"
 #include <QUrl>
 #include <QFuture>
@@ -61,6 +62,7 @@ class InstanceImportTask : public InstanceTask
 public:
     explicit InstanceImportTask(const QUrl sourceUrl,
                                 QWidget* parent = nullptr);
+    ~InstanceImportTask() override;
 
     bool abort() override;
     // The Modrinth source and project a Modrinth pack is installed from
@@ -86,6 +88,8 @@ private:
     void processFlame();
     void processModrinth();
     void onCreationTaskSucceeded();
+    void onCreationTaskFailed(QString reason);
+    void onCreationTaskAborted();
     void runCreationTask(InstanceCreationTask* task);
 
 private slots:
@@ -117,5 +121,5 @@ private: /* data */
 
     // FIXME: nuke
     QWidget* m_parent;
-    InstanceCreationTask* m_creation_task = nullptr;
+    unique_qobject_ptr<InstanceCreationTask> m_creation_task;
 };
