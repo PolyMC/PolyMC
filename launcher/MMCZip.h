@@ -42,7 +42,6 @@
 #include <QFileInfo>
 #include <QSet>
 #include "minecraft/mod/Mod.h"
-#include <functional>
 
 #include <quazip/quazip.h>
 #include <optional>
@@ -50,13 +49,13 @@
 
 namespace MMCZip
 {
-using FilterFunction = std::function<bool(const QString&)>;
+using FilterFunction = bool (*)(const QString&);
 
 /**
  * Merge two zip files, using a filter function
  */
 bool mergeZipFiles(QuaZip* into, QFileInfo from, QSet<QString>& contained,
-                   const FilterFunction& filter = nullptr);
+                   FilterFunction filter = nullptr);
 
 /**
  * Compress directory, by providing a list of files to compress
