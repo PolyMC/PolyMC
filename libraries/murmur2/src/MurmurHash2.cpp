@@ -34,11 +34,13 @@ static uint32_t MurmurHash2(const char* data, uint32_t size)
     return info.h;
 }
 
-uint32_t MurmurHash2(std::ifstream&& file_stream, std::size_t buffer_size, std::function<bool(char)> filter_out)
+uint32_t MurmurHash2(std::ifstream&& file_stream, std::size_t buffer_size, bool (*filter_out)(char))
 {
-    bool filtered[256];
-    for (int c = 0; c < 256; c++)
-        filtered[c] = filter_out(static_cast<char>(c));
+    bool filtered[256] = {};
+    if (filter_out != nullptr) {
+        for (int c = 0; c < 256; c++)
+            filtered[c] = filter_out(static_cast<char>(c));
+    }
 
     file_stream.seekg(0, file_stream.end);
     auto length = static_cast<std::streamoff>(file_stream.tellg());
