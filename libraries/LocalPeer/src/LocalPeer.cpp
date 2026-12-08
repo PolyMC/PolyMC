@@ -234,12 +234,20 @@ void LocalPeer::receiveConnection()
     uMsg.resize(remaining);
     int got = 0;
     char* uMsgBuf = uMsg.data();
-    do
+    while (remaining > 0)
     {
-        got = ds.readRawData(uMsgBuf, remaining);
-        remaining -= got;
+        got = ds.readRawData(uMsgBuf, static_cast<int>(remaining));
+        if (got < 0)
+        {
+            break;
+        }
+        remaining -= static_cast<quint32>(got);
         uMsgBuf += got;
-    } while (remaining && got >= 0 && socket->waitForReadyRead(2000));
+        if (remaining > 0 && !socket->waitForReadyRead(2000))
+        {
+            break;
+        }
+    }
     // remaining is left over when the other side stopped sending or went away, don't use a half received message
     if (got < 0 || remaining)
     {
