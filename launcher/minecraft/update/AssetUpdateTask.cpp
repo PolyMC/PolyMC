@@ -40,6 +40,11 @@ void AssetUpdateTask::executeTask()
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
     auto assets = profile->getMinecraftAssets();
+    if (!AssetsUtils::isValidAssetsId(assets->id))
+    {
+        emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
+        return;
+    }
     QUrl indexUrl = assets->url;
     QString localPath = assets->id + ".json";
     auto job = new NetJob(tr("Asset index for %1").arg(m_inst->name()),
@@ -84,15 +89,19 @@ void AssetUpdateTask::assetIndexFinished()
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
     auto assets = profile->getMinecraftAssets();
+    if (!AssetsUtils::isValidAssetsId(assets->id))
+    {
+        emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
+        return;
+    }
 
-    QString asset_fname = "assets/indexes/" + assets->id + ".json";
+    auto metacache = APPLICATION->metacache();
+    auto entry = metacache->resolveEntry("asset_indexes", assets->id + ".json");
     // FIXME: this looks like a job for a generic validator based on json
     // schema?
-    if (!AssetsUtils::loadAssetsIndexJson(assets->id, asset_fname, index))
+    if (!AssetsUtils::loadAssetsIndexJson(assets->id, entry->getFullPath(),
+                                          index))
     {
-        auto metacache = APPLICATION->metacache();
-        auto entry =
-            metacache->resolveEntry("asset_indexes", assets->id + ".json");
         metacache->evictEntry(entry);
         emitFailed(tr("Failed to read the assets index!"));
         return;
