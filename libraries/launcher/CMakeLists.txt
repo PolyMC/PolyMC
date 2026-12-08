@@ -31,5 +31,5 @@ install(FILES legacy-jar-security.properties
     DESTINATION ${PROP_DEST_DIR})
 
 # needed for local builds
-file(COPY_FILE legacy-jar-security.properties
-    ${CMAKE_BINARY_DIR}/legacy-jar-security.properties)
+configure_file(legacy-jar-security.properties
+    ${CMAKE_BINARY_DIR}/legacy-jar-security.properties COPYONLY)
