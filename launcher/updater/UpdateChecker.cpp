@@ -37,7 +37,7 @@ UpdateChecker::UpdateChecker(shared_qobject_ptr<QNetworkAccessManager> nam,
     m_currentChannel = currentChannel;
 
 #ifdef Q_OS_MACOS
-    m_externalUpdater = new MacSparkleUpdater();
+    m_externalUpdater = std::make_unique<MacSparkleUpdater>();
 #endif
 }
 
@@ -73,7 +73,7 @@ bool UpdateChecker::hasChannels() const
 
 ExternalUpdater* UpdateChecker::getExternalUpdater()
 {
-    return m_externalUpdater;
+    return m_externalUpdater.get();
 }
 
 void UpdateChecker::checkForUpdate(const QString& updateChannel,
@@ -153,7 +153,7 @@ void UpdateChecker::checkForUpdate(const QString& updateChannel,
         {
             qCritical() << "failed to select any update repository for: "
                         << updateChannel;
-            emit updateCheckFailed();
+            updateCheckFailed();
             return;
         }
 
@@ -206,21 +206,38 @@ void UpdateChecker::updateCheckFinished()
     }
 
     qDebug() << "Processing repository version list.";
-    QJsonObject newestVersion;
+    bool foundVersion = false;
+    int newBuildNumber = -1;
     QJsonArray versions = object.value("Versions").toArray();
     for (const QJsonValue& versionVal : std::as_const(versions))
     {
         QJsonObject version = versionVal.toObject();
-        if (newestVersion.value("Id").toVariant().toInt() <
-            version.value("Id").toVariant().toInt())
+        bool idOk = false;
+        int versionId = version.value("Id").toVariant().toInt(&idOk);
+        if (!idOk)
         {
-            newestVersion = version;
+            continue;
         }
+        if (!foundVersion || newBuildNumber < versionId)
+        {
+            foundVersion = true;
+            newBuildNumber = versionId;
+        }
+    }
+
+    if (!foundVersion)
+    {
+        qWarning() << "Repository version list contained no valid versions.";
+        if (m_notify_no_update)
+        {
+            emit noUpdateFound();
+        }
+        m_updateChecking = false;
+        return;
     }
 
     // We've got the version with the greatest ID number. Now compare it to our
     // current build number and update if they're different.
-    int newBuildNumber = newestVersion.value("Id").toVariant().toInt();
     if (newBuildNumber != m_currentBuild)
     {
         qDebug() << "Found newer version with ID" << newBuildNumber;
@@ -285,6 +302,8 @@ void UpdateChecker::chanListDownloadFinished()
         qCritical() << "Failed to parse channel list JSON:"
                     << jsonError.errorString() << "at" << jsonError.offset;
         m_chanListLoading = false;
+        m_checkUpdateWaiting = false;
+        emit channelListLoaded();
         return;
     }
 
@@ -299,6 +318,8 @@ void UpdateChecker::chanListDownloadFinished()
                        "version mismatch. We're using"
                     << CHANLIST_FORMAT << "server has" << formatVersion;
         m_chanListLoading = false;
+        m_checkUpdateWaiting = false;
+        emit channelListLoaded();
         return;
     }
 
@@ -341,7 +362,10 @@ void UpdateChecker::chanListDownloadFinished()
 
 void UpdateChecker::chanListDownloadFailed(QString reason)
 {
+    chanListJob.reset();
+    chanlistData->clear();
     m_chanListLoading = false;
+    m_checkUpdateWaiting = false;
     qCritical() << QString("Failed to download channel list: %1").arg(reason);
     emit channelListLoaded();
 }

@@ -154,5 +154,5 @@ private:
      * functions in this class other than checkForUpdate are not useful. Call
      * functions from this external updater object instead.
      */
-    ExternalUpdater* m_externalUpdater = nullptr;
+    std::unique_ptr<ExternalUpdater> m_externalUpdater;
 };
