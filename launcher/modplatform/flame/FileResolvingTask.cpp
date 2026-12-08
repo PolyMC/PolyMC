@@ -42,6 +42,7 @@ Flame::FileResolvingTask::~FileResolvingTask()
         m_dljob->abort();
     }
     m_modrinthDownloads.clear();
+    blockedProjects.clear();
 }
 
 bool Flame::FileResolvingTask::abort()
@@ -87,7 +88,6 @@ bool Flame::FileResolvingTask::stageAborted()
     {
         return false;
     }
-    qDeleteAll(blockedProjects);
     m_modrinthDownloads.clear();
     blockedProjects.clear();
     emitAborted();
@@ -102,7 +102,7 @@ void Flame::FileResolvingTask::netJobFinished()
     }
     setProgress(1, 3);
     m_modrinthDownloads.clear();
-    blockedProjects = QMap<File*, QByteArray*>();
+    blockedProjects.clear();
     QJsonDocument doc;
 
     try
@@ -154,7 +154,7 @@ void Flame::FileResolvingTask::netJobFinished()
             {
                 auto url = QString("%1/version_file/%2?algorithm=sha1")
                                .arg(BuildConfig.MODRINTH_PROD_URL, hash);
-                auto output = new QByteArray();
+                auto output = std::make_shared<QByteArray>();
                 auto dl = Net::Download::makeByteArray(QUrl(url), output);
                 m_modrinthDownloads.insert(dl.get(), &out);
                 QObject::connect(
@@ -197,7 +197,6 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         auto bytes = blockedProjects[out];
         if (!out->resolved)
         {
-            delete bytes;
             continue;
         }
         QJsonDocument doc = QJsonDocument::fromJson(*bytes);
@@ -226,7 +225,6 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
                        << out->fileName << ":" << e.cause();
             out->resolved = false;
         }
-        delete bytes;
     }
     // copy to an output list and filter out projects found on modrinth
     m_blocked.clear();
