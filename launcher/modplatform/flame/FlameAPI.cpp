@@ -7,6 +7,7 @@
 #include "net/Download.h"
 #include "net/Upload.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QEventLoop>
 #include <QJsonArray>
@@ -102,6 +103,11 @@ QString FlameAPI::getModFileChangelog(int modId, int fileId)
     netJob->addNetAction(dl);
 
     QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
+    if (auto* app = QCoreApplication::instance())
+    {
+        QObject::connect(app, &QCoreApplication::aboutToQuit, &lock,
+                         &QEventLoop::quit);
+    }
 
     netJob->start();
     if (!netJob->isFinished())
@@ -136,6 +142,11 @@ QString FlameAPI::getModDescription(int modId)
     netJob->addNetAction(dl);
 
     QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
+    if (auto* app = QCoreApplication::instance())
+    {
+        QObject::connect(app, &QCoreApplication::aboutToQuit, &lock,
+                         &QEventLoop::quit);
+    }
 
     netJob->start();
     if (!netJob->isFinished())

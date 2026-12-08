@@ -40,7 +40,9 @@
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
+#include <QCoreApplication>
 #include <QEventLoop>
+#include <QPointer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -392,7 +394,12 @@ void PackInstallTask::onDownloadSucceeded()
         m_support->displayMessage(message);
     }
 
+    QPointer<PackInstallTask> self(this);
     auto ver = getComponentVersion("net.minecraft", m_version.minecraft);
+    if (!self)
+    {
+        return;
+    }
     if (!ver)
     {
         emitFailed(tr("Failed to get local metadata index for '%1' v%2")
@@ -805,6 +812,7 @@ bool PackInstallTask::createLibrariesComponent(
         {"8a7c21f32d77ee08b393dd3921ced8eb", "1.10.2"},
         {"b9bef8abc8dc309069aeba6fbbe58980", "1.12.1-SNAPSHOT"}};
 
+    QPointer<PackInstallTask> self(this);
     for (const auto& lib : std::as_const(m_version.libraries))
     {
         // If the library is LiteLoader, we need to ignore it and handle it
@@ -813,6 +821,10 @@ bool PackInstallTask::createLibrariesComponent(
         {
             auto ver = getComponentVersion("com.mumfrey.liteloader",
                                            liteLoaderMap.value(lib.md5));
+            if (!self)
+            {
+                return false;
+            }
             if (ver)
             {
                 componentsToInstall.insert("com.mumfrey.liteloader", ver);
@@ -1261,8 +1273,13 @@ void PackInstallTask::downloadMods()
 
             if (mod.type == ModType::Forge)
             {
+                QPointer<PackInstallTask> self(this);
                 auto ver =
                     getComponentVersion("net.minecraftforge", mod.version);
+                if (!self)
+                {
+                    return;
+                }
                 if (ver)
                 {
                     componentsToInstall.insert("net.minecraftforge", ver);
@@ -1351,10 +1368,18 @@ void PackInstallTask::install()
     auto components = instance.getPackProfile();
     components->buildingFromScratch();
 
+    QPointer<PackInstallTask> self(this);
     // Use a component to add libraries BEFORE Minecraft
     if (!createLibrariesComponent(instance.instanceRoot(), components))
     {
-        emitFailed(tr("Failed to create libraries component"));
+        if (self)
+        {
+            emitFailed(tr("Failed to create libraries component"));
+        }
+        return;
+    }
+    if (!self)
+    {
         return;
     }
 
@@ -1365,7 +1390,7 @@ void PackInstallTask::install()
     if (m_version.loader.type == QString("forge"))
     {
         auto version = getVersionForLoader("net.minecraftforge");
-        if (version == Q_NULLPTR)
+        if (!self || version == Q_NULLPTR)
         {
             return;
         }
@@ -1375,7 +1400,7 @@ void PackInstallTask::install()
     else if (m_version.loader.type == QString("neoforge"))
     {
         auto version = getVersionForLoader("net.neoforged.neoforge");
-        if (version == Q_NULLPTR)
+        if (!self || version == Q_NULLPTR)
         {
             return;
         }
@@ -1385,7 +1410,7 @@ void PackInstallTask::install()
     else if (m_version.loader.type == QString("fabric"))
     {
         auto version = getVersionForLoader("net.fabricmc.fabric-loader");
-        if (version == Q_NULLPTR)
+        if (!self || version == Q_NULLPTR)
         {
             return;
         }
@@ -1441,10 +1466,15 @@ static Meta::VersionPtr getComponentVersion(const QString& uid,
         auto task = vlist->getLoadTask();
 
         // Without a running task there is nothing that would ever stop the loop
-        if (task)
+        if (task && !task->isFinished())
         {
             QObject::connect(task.get(), &Task::finished, &loop,
                              &QEventLoop::quit);
+            if (auto* app = QCoreApplication::instance())
+            {
+                QObject::connect(app, &QCoreApplication::aboutToQuit, &loop,
+                                 &QEventLoop::quit);
+            }
             loop.exec();
         }
     }
@@ -1463,10 +1493,15 @@ static Meta::VersionPtr getComponentVersion(const QString& uid,
         ver->load(Net::Mode::Online);
         auto task = ver->getCurrentTask();
 
-        if (task)
+        if (task && !task->isFinished())
         {
             QObject::connect(task.get(), &Task::finished, &loop,
                              &QEventLoop::quit);
+            if (auto* app = QCoreApplication::instance())
+            {
+                QObject::connect(app, &QCoreApplication::aboutToQuit, &loop,
+                                 &QEventLoop::quit);
+            }
             loop.exec();
         }
     }

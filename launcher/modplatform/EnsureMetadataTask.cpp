@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QPointer>
 #include <utility>
 
 #include "Json.h"
@@ -537,12 +538,17 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
 
             auto* mod = mod_iter.value();
 
+            QPointer<EnsureMetadataTask> self(this);
             try
             {
                 setStatus(tr("Parsing API response from Modrinth for '%1'...")
                               .arg(mod->name()));
 
                 modrinthCallback(pack, m_temp_versions.find(hash).value(), mod);
+                if (!self)
+                {
+                    return;
+                }
             }
             catch (Json::JsonException& e)
             {
@@ -739,6 +745,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             }
             auto mod = mod_iter.value();
 
+            QPointer<EnsureMetadataTask> self(this);
             try
             {
                 setStatus(tr("Parsing API response from CurseForge for "
@@ -749,6 +756,10 @@ void EnsureMetadataTask::onFlameProjectsReceived()
                 FlameMod::loadIndexedPack(pack, entry_obj);
 
                 flameCallback(pack, m_temp_versions.find(hash).value(), mod);
+                if (!self)
+                {
+                    return;
+                }
             }
             catch (Json::JsonException& e)
             {
@@ -777,6 +788,8 @@ void EnsureMetadataTask::modrinthCallback(ModPlatform::IndexedPack& pack,
         ver.fileName.chop(9);
     }
 
+    QPointer<EnsureMetadataTask> self(this);
+    QPointer<Mod> mod_guard(mod);
     QDir tmp_index_dir(m_index_dir);
 
     {
@@ -792,6 +805,11 @@ void EnsureMetadataTask::modrinthCallback(ModPlatform::IndexedPack& pack,
         {
             loop.exec();
         }
+    }
+
+    if (!self || !mod_guard)
+    {
+        return;
     }
 
     auto metadata = Metadata::get(tmp_index_dir, pack.slug);

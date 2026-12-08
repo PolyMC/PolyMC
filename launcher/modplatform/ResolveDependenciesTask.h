@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QList>
+#include <QPointer>
 #include <QSet>
 #include <QString>
 
@@ -50,6 +51,7 @@ public:
 
     ResolveDependenciesTask(QList<Selected> selected, BaseInstance* instance,
                             QList<Mod*> installed);
+    ~ResolveDependenciesTask() override;
 
     const QList<Resolved>& resolved() const
     {
@@ -109,7 +111,7 @@ private:
                               const QString& source, const QString& project);
 
     QList<Selected> m_selected;
-    BaseInstance* m_instance;
+    QPointer<BaseInstance> m_instance;
     QList<Mod*> m_installed;
 
     QString m_minecraft_version;
