@@ -359,15 +359,27 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
         return std::nullopt;
     }
 
+    QString cleanSubdir = QDir::cleanPath(subdir);
+    if (cleanSubdir == "." || cleanSubdir == "/")
+    {
+        cleanSubdir.clear();
+    }
+    while (cleanSubdir.startsWith('/'))
+    {
+        cleanSubdir.remove(0, 1);
+    }
+    while (cleanSubdir.endsWith('/'))
+    {
+        cleanSubdir.chop(1);
+    }
+
     do
     {
-        QString name = zip->getCurrentFileName();
-        if (!QDir::cleanPath(name).startsWith(subdir))
-        {
-            continue;
-        }
-        if (QDir::isAbsolutePath(name) ||
-            QDir::cleanPath(name).startsWith(".."))
+        const QString rawName = zip->getCurrentFileName();
+        const bool isDirEntry = rawName.endsWith('/');
+        const QString cleanName = QDir::cleanPath(rawName);
+        if (QDir::isAbsolutePath(rawName) || QDir::isAbsolutePath(cleanName) ||
+            cleanName == ".." || cleanName.startsWith("../"))
         {
             qDebug()
                 << "extractSubDir: Skipping file that tries to place itself in "
@@ -375,7 +387,28 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
             continue;
         }
 
-        name.remove(0, subdir.size());
+        QString name;
+        if (cleanSubdir.isEmpty())
+        {
+            name = (cleanName == ".") ? QString() : cleanName;
+        }
+        else if (cleanName == cleanSubdir)
+        {
+            name.clear();
+        }
+        else if (cleanName.startsWith(cleanSubdir + '/'))
+        {
+            name = cleanName.mid(cleanSubdir.size() + 1);
+        }
+        else
+        {
+            continue;
+        }
+
+        if (isDirEntry && !name.isEmpty() && !name.endsWith('/'))
+        {
+            name.append('/');
+        }
         auto original_name = name;
 
         // The checks above run on the full entry name, so make sure the path we
