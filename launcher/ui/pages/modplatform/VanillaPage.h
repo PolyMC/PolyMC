@@ -49,6 +49,7 @@ class VanillaPage;
 }
 
 class NewInstanceDialog;
+class QAbstractButton;
 
 class VanillaPage : public QWidget, public BasePage
 {
@@ -89,6 +90,7 @@ public slots:
 private slots:
     void triggerSearch();
     void filterChanged();
+    void onLoaderFilterToggled(QAbstractButton* button, bool checked);
     void loaderFilterChanged();
 
 private:
