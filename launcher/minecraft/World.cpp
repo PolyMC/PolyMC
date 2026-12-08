@@ -594,16 +594,20 @@ void World::loadFromLevelDat(QByteArray data)
 
 bool World::replace(World& with)
 {
+    if (!with.isValid() || m_containerFile == with.m_containerFile)
+    {
+        return false;
+    }
     if (!destroy())
     {
         return false;
     }
-    bool success =
-        FS::copy(with.m_containerFile.filePath(), m_containerFile.path()).run();
+    QString targetPath =
+        FS::PathCombine(m_containerFile.path(), with.m_folderName);
+    bool success = FS::copy(with.m_containerFile.filePath(), targetPath).run();
     if (success)
     {
-        m_folderName = with.m_folderName;
-        m_containerFile.refresh();
+        repath(QFileInfo(targetPath));
     }
     return success;
 }
