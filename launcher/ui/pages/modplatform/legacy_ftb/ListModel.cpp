@@ -84,7 +84,7 @@ bool FilterModel::lessThan(const QModelIndex& left,
 
     // UHM, some inavlid value set?!
     qWarning() << "Invalid sorting set!";
-    return true;
+    return false;
 }
 
 bool FilterModel::filterAcceptsRow(int /*sourceRow*/,
@@ -142,14 +142,14 @@ QString ListModel::translatePackType(PackType type) const
     return QString();
 }
 
-int ListModel::rowCount(const QModelIndex& /*parent*/) const
+int ListModel::rowCount(const QModelIndex& parent) const
 {
-    return modpacks.size();
+    return parent.isValid() ? 0 : modpacks.size();
 }
 
-int ListModel::columnCount(const QModelIndex& /*parent*/) const
+int ListModel::columnCount(const QModelIndex& parent) const
 {
-    return 1;
+    return parent.isValid() ? 0 : 1;
 }
 
 QVariant ListModel::data(const QModelIndex& index, int role) const
@@ -157,7 +157,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
-        return QString("INVALID INDEX %1").arg(pos);
+        return {};
     }
 
     Modpack pack = modpacks.at(pos);

@@ -112,7 +112,7 @@ QVariant ModpackListModel::data(const QModelIndex& index, int role) const
     int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
-        return QString("INVALID INDEX %1").arg(pos);
+        return {};
     }
 
     Modrinth::Modpack pack = modpacks.at(pos);
@@ -159,8 +159,13 @@ QVariant ModpackListModel::data(const QModelIndex& index, int role) const
 }
 
 bool ModpackListModel::setData(const QModelIndex& index, const QVariant& value,
-                               int /*role*/)
+                               int role)
 {
+    if (role != Qt::UserRole)
+    {
+        return false;
+    }
+
     int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
@@ -168,6 +173,7 @@ bool ModpackListModel::setData(const QModelIndex& index, const QVariant& value,
     }
 
     modpacks[pos] = value.value<Modrinth::Modpack>();
+    emit dataChanged(index, index, {role});
 
     return true;
 }
