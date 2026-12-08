@@ -51,6 +51,7 @@ private:
     void downloadNext();
     int languageRank(const Language& language) const;
     bool languageLess(const Language& first, const Language& second) const;
+    int findInsertRow(const Language& language) const;
 
     // hide copy constructor
     TranslationsModel(const TranslationsModel&) = delete;

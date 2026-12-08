@@ -48,9 +48,8 @@
 #include <QUrl>
 #include <QCryptographicHash>
 
-#include <algorithm>
 #include <cstddef>
-#include <functional>
+#include <utility>
 
 #include "FileSystem.h"
 #include "Exception.h"
@@ -399,16 +398,32 @@ void TranslationsModel::reloadLocalFiles()
     {
         return;
     }
-    beginInsertRows(QModelIndex(), 0,
-                    d->m_languages.size() + languages.size() - 1);
-    for (auto& language : languages)
+    for (const auto& language : std::as_const(languages))
     {
-        d->m_languages.append(language);
+        const int row = findInsertRow(language);
+        beginInsertRows(QModelIndex(), row, row);
+        d->m_languages.insert(row, language);
+        endInsertRows();
     }
-    std::sort(d->m_languages.begin(), d->m_languages.end(),
-              std::bind(&TranslationsModel::languageLess, this,
-                        std::placeholders::_1, std::placeholders::_2));
-    endInsertRows();
+}
+
+int TranslationsModel::findInsertRow(const Language& language) const
+{
+    int low = 0;
+    int high = d->m_languages.size();
+    while (low < high)
+    {
+        const int mid = low + (high - low) / 2;
+        if (languageLess(d->m_languages.at(mid), language))
+        {
+            low = mid + 1;
+        }
+        else
+        {
+            high = mid;
+        }
+    }
+    return low;
 }
 
 int TranslationsModel::languageRank(const Language& language) const
