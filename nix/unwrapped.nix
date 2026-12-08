@@ -30,7 +30,7 @@ stdenv.mkDerivation {
 
   nativeBuildInputs = [ cmake ninja jdk8 file ];
   buildInputs = [ qtbase qtsvg qtimageformats quazip zlib qtcharts ]
-    ++ lib.optional (lib.versionAtLeast qtbase.version "6") qtwayland
+    ++ lib.optional (stdenv.isLinux && lib.versionAtLeast qtbase.version "6") qtwayland
     ++ lib.optional gamemodeSupport gamemode;
 
   postUnpack = ''
@@ -38,12 +38,12 @@ stdenv.mkDerivation {
     rm -rf source/libraries/libnbtplusplus
     mkdir source/libraries/libnbtplusplus
     cp -a ${libnbtplusplus}/* source/libraries/libnbtplusplus
-    chmod a+r+w source/libraries/libnbtplusplus/*
+    chmod -R u+w source/libraries/libnbtplusplus
     # Copy tomlplusplus
     rm -rf source/libraries/tomlplusplus
     mkdir source/libraries/tomlplusplus
     cp -a ${tomlplusplus}/* source/libraries/tomlplusplus
-    chmod a+r+w source/libraries/tomlplusplus/*
+    chmod -R u+w source/libraries/tomlplusplus
   '';
 
   dontWrapQtApps = true;
@@ -51,7 +51,6 @@ stdenv.mkDerivation {
   cmakeFlags = [
     "-GNinja"
     "-DLauncher_QT_VERSION_MAJOR=${lib.versions.major qtbase.version}"
-    "-DLauncher_BUILD_PLATFORM=nix"
   ]
   ++ lib.optionals enableLTO [ "-DENABLE_LTO=on" ]
   ++ lib.optionals (msaClientID != "") [ "-DLauncher_MSA_CLIENT_ID=${msaClientID}" ];
@@ -66,7 +65,7 @@ stdenv.mkDerivation {
       their own mods, texture packs, saves, etc) and helps you manage them and
       their associated options with a simple interface.
     '';
-    platforms = platforms.unix;
+    platforms = platforms.linux;
     license = licenses.gpl3Only;
     maintainers = with maintainers; [ starcraft66 kloenk ];
   };
