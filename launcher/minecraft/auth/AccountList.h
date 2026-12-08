@@ -167,6 +167,7 @@ private slots:
 
     void authSucceeded();
     void authFailed(QString reason);
+    void authAborted();
 
 protected:
     QList<QString> m_refreshQueue;

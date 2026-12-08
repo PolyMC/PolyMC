@@ -825,6 +825,11 @@ void AccountList::queueRefresh(QString accountId)
 
 void AccountList::tryNext()
 {
+    if (m_currentTask)
+    {
+        return;
+    }
+
     while (m_refreshQueue.length())
     {
         auto accountId = m_refreshQueue.front();
@@ -842,6 +847,8 @@ void AccountList::tryNext()
                             &AccountList::authSucceeded);
                     connect(m_currentTask.get(), &AccountTask::failed, this,
                             &AccountList::authFailed);
+                    connect(m_currentTask.get(), &AccountTask::aborted, this,
+                            &AccountList::authAborted);
                     m_currentTask->start();
                     qDebug() << "RefreshSchedule: Processing account "
                              << account->accountDisplayString()
@@ -861,6 +868,10 @@ void AccountList::tryNext()
 void AccountList::authSucceeded()
 {
     qDebug() << "RefreshSchedule: Background account refresh succeeded";
+    if (m_currentTask)
+    {
+        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    }
     m_currentTask.reset();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
@@ -870,6 +881,22 @@ void AccountList::authFailed(QString reason)
 {
     qDebug() << "RefreshSchedule: Background account refresh failed: "
              << reason;
+    if (m_currentTask)
+    {
+        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    }
+    m_currentTask.reset();
+    m_currentAccount.reset();
+    m_nextTimer->start(1000 * 20);
+}
+
+void AccountList::authAborted()
+{
+    qDebug() << "RefreshSchedule: Background account refresh aborted";
+    if (m_currentTask)
+    {
+        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+    }
     m_currentTask.reset();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
