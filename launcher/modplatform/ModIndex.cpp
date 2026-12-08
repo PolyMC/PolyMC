@@ -18,9 +18,12 @@
 
 #include "modplatform/ModIndex.h"
 
+#include <QByteArrayView>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QIODevice>
+
+#include <vector>
 
 namespace ModPlatform
 {
@@ -77,16 +80,23 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
             break;
     }
 
-    QCryptographicHash hash(algo);
-    while (!device->atEnd())
+    if (!device || !device->isOpen() || !device->isReadable())
     {
-        auto chunk = device->read(1024 * 1024);
-        if (chunk.isEmpty())
-        {
-            qCritical() << "Failed to read JAR to create hash!";
-            break;
-        }
-        hash.addData(chunk);
+        qCritical() << "Failed to read JAR to create hash!";
+        return {};
+    }
+
+    QCryptographicHash hash(algo);
+    std::vector<char> buffer(256 * 1024);
+    qint64 length = 0;
+    while ((length = device->read(buffer.data(), buffer.size())) > 0)
+    {
+        hash.addData(QByteArrayView{buffer.data(), qsizetype(length)});
+    }
+    if (length < 0)
+    {
+        qCritical() << "Failed to read JAR to create hash!";
+        return {};
     }
 
     Q_ASSERT(hash.result().length() == hash.hashLength(algo));
