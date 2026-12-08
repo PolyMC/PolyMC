@@ -253,7 +253,10 @@ void UpdateController::installUpdates()
 
     // try to start the new binary
     args = qApp->arguments();
-    args.removeFirst();
+    if (!args.isEmpty())
+    {
+        args.removeFirst();
+    }
 
     bool doLiveCheck = true;
     bool startFailed = false;
@@ -358,7 +361,7 @@ void UpdateController::installUpdates()
     }
     else
     {
-        origin.rmdir(m_updateFilesDir);
+        FS::deletePath(origin.filePath(m_updateFilesDir));
         qApp->quit();
         return;
     }
