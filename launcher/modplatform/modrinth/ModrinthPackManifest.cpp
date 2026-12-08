@@ -195,7 +195,6 @@ ModpackVersion loadIndexedVersion(QJsonObject& obj)
 
     for (auto file_iter : std::as_const(files))
     {
-        File indexed_file;
         auto parent = Json::requireObject(file_iter);
         auto is_primary = Json::ensureBoolean(parent, "primary", false);
         if (!is_primary)
