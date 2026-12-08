@@ -175,7 +175,8 @@ QVariant VersionProxyModel::headerData(int section, Qt::Orientation orientation,
 
 QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
 {
-    if (!index.isValid())
+    if (!index.isValid() || index.column() < 0 ||
+        index.column() >= m_columns.size())
     {
         return QVariant();
     }
@@ -359,24 +360,25 @@ QModelIndex VersionProxyModel::index(int row, int column,
     return QAbstractItemModel::createIndex(row, column);
 }
 
-int VersionProxyModel::columnCount(const QModelIndex& /*parent*/) const
+int VersionProxyModel::columnCount(const QModelIndex& parent) const
 {
-    return m_columns.size();
+    return parent.isValid() ? 0 : m_columns.size();
 }
 
-int VersionProxyModel::rowCount(const QModelIndex& /*parent*/) const
+int VersionProxyModel::rowCount(const QModelIndex& parent) const
 {
-    if (sourceModel())
+    if (parent.isValid() || !sourceModel())
     {
-        return sourceModel()->rowCount();
+        return 0;
     }
-    return 0;
+    return sourceModel()->rowCount();
 }
 
 void VersionProxyModel::sourceDataChanged(
     const QModelIndex& source_top_left, const QModelIndex& source_bottom_right)
 {
-    if (source_top_left.parent() != source_bottom_right.parent())
+    if (source_top_left.parent() != source_bottom_right.parent() ||
+        m_columns.isEmpty())
     {
         return;
     }
@@ -503,7 +505,14 @@ void VersionProxyModel::setFilter(const BaseVersionList::ModelRoles column,
                                   Filter* f)
 {
     filterModel->filterAboutToChange();
-    m_filters[column].reset(f);
+    if (f)
+    {
+        m_filters[column].reset(f);
+    }
+    else
+    {
+        m_filters.remove(column);
+    }
     filterModel->filterChanged();
 }
 
@@ -593,7 +602,18 @@ void VersionProxyModel::sourceLayoutChanged(
 
 void VersionProxyModel::setCurrentVersion(const QString& version)
 {
+    if (m_currentVersion == version)
+    {
+        return;
+    }
     m_currentVersion = version;
+    const int rows = rowCount();
+    const int nameCol = static_cast<int>(m_columns.indexOf(Name));
+    if (rows > 0 && nameCol >= 0)
+    {
+        emit dataChanged(index(0, nameCol), index(rows - 1, nameCol),
+                         {Qt::DisplayRole});
+    }
 }
 
 #include "VersionProxyModel.moc"
