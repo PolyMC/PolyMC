@@ -210,4 +210,9 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent)
     }
 }
 
+SkinUploadDialog::~SkinUploadDialog()
+{
+    delete ui;
+}
+
 #include "moc_SkinUploadDialog.cpp"
