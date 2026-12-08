@@ -162,14 +162,14 @@ struct Package
     }
     void addFolder(Path folder);
     void addFile(const Path& path, const File& file);
-    void addLink(const Path& path, const Path& target);
+    void addLink(const Path& path, const QString& target);
     void addSource(const FileSource& source);
 
     std::map<Hash, FileSource> sources;
     bool valid = true;
     std::set<Path> folders;
     std::map<Path, File> files;
-    std::map<Path, Path> symlinks;
+    std::map<Path, QString> symlinks;
 };
 
 struct FileDownload : FileSource
@@ -190,7 +190,7 @@ struct UpdateOperations
     std::vector<Path> rmdirs;
     std::vector<Path> mkdirs;
     std::map<Path, FileDownload> downloads;
-    std::map<Path, Path> mklinks;
+    std::map<Path, QString> mklinks;
     std::map<Path, bool> executable_fixes;
 };
 

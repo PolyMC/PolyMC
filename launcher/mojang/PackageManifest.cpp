@@ -74,7 +74,7 @@ void Package::addFolder(Path folder)
     } while (folder.has_parent_path());
 }
 
-void Package::addLink(const Path& path, const Path& target)
+void Package::addLink(const Path& path, const QString& target)
 {
     addFolder(path.parent_path());
     symlinks[path] = target;
@@ -168,7 +168,6 @@ void fromJson(QJsonDocument& doc, Package& out)
         else if (type == "link")
         {
             auto target = Json::requireString(fileObject, "target");
-            out.symlinks[objectPath] = target;
             out.addLink(objectPath, target);
         }
         else
@@ -226,7 +225,7 @@ namespace
 {
 // FIXME: Qt obscures symlink targets by making them absolute. that is useless.
 // this is the workaround - we do it ourselves
-bool actually_read_symlink_target(const QString& filepath, Path& out)
+bool actually_read_symlink_target(const QString& filepath, QString& out)
 {
     struct ::stat st;
     // FIXME: here, we assume the native filesystem encoding. May the Gods have
@@ -255,7 +254,8 @@ bool actually_read_symlink_target(const QString& filepath, Path& out)
             // buffer was long enough and we managed to read the link target.
             // RETURN here.
             temp.resize(link_length);
-            out = Path(QString::fromUtf8(temp.c_str()));
+            out = QString::fromUtf8(temp.data(),
+                                    static_cast<qsizetype>(temp.size()));
             return true;
         }
         temp.resize(temp.size() * 2);
@@ -293,7 +293,7 @@ Package Package::fromInspectedFolder(const QString& folderPath)
 #ifndef Q_OS_WIN32
         if (fileInfo.isSymLink())
         {
-            Path targetPath;
+            QString targetPath;
             if (!actually_read_symlink_target(fileInfo.filePath(), targetPath))
             {
                 qCritical() << "Folder inspection: Unknown filesystem object:"
