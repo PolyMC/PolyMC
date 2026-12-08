@@ -20,8 +20,6 @@
 #include "ModrinthAPI.h"
 
 #include "Json.h"
-#include "minecraft/MinecraftInstance.h"
-#include "minecraft/PackProfile.h"
 
 #include <QObject>
 #include <QVector>
@@ -136,12 +134,9 @@ void Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
 void Modrinth::loadIndexedPackVersions(
     ModPlatform::IndexedPack& pack, QJsonArray& arr,
     const shared_qobject_ptr<QNetworkAccessManager>& /*network*/,
-    BaseInstance* inst)
+    BaseInstance* /*inst*/)
 {
     QVector<ModPlatform::IndexedVersion> unsortedVersions;
-    QString mcVersion = (static_cast<MinecraftInstance*>(inst))
-                            ->getPackProfile()
-                            ->getComponentVersion("net.minecraft");
 
     for (auto versionIter : arr)
     {
