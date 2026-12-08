@@ -2,6 +2,7 @@
 
 #include "InstanceCreationTask.h"
 
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -67,10 +68,16 @@ private:
     // The source a mod of the pack is looked up on, by where it is
     // downloaded from. None for files that aren't on a Modrinth source.
     std::optional<Modrinth::Source> metadataSource(const QUrl& url) const;
-    void onFileDownloadFailed(Modrinth::File& file, const QString& path,
-                              const QWeakPointer<Net::Download>& action);
+    void onFileDownloadFailed();
 
 private:
+    struct FallbackDownload
+    {
+        Modrinth::File* file;
+        QString path;
+        QWeakPointer<Net::Download> action;
+    };
+
     QWidget* m_parent = nullptr;
 
     QString minecraftVersion, fabricVersion, quiltVersion, forgeVersion,
@@ -82,6 +89,7 @@ private:
 
     std::vector<Modrinth::File> m_files;
     NetJob::Ptr m_files_job;
+    QHash<QObject*, FallbackDownload> m_fallback_downloads;
 
     std::optional<InstancePtr> m_instance;
 };

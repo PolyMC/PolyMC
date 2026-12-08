@@ -33,7 +33,6 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-#include <functional>
 #include <memory>
 
 bool ModrinthCreationTask::abort()
@@ -356,6 +355,7 @@ bool ModrinthCreationTask::createInstance()
         }
     }
 
+    m_fallback_downloads.clear();
     for (auto& file : m_files)
     {
         auto path = FS::PathCombine(m_stagingPath, ".minecraft", file.path);
@@ -370,10 +370,10 @@ bool ModrinthCreationTask::createInstance()
         {
             // FIXME: This really needs to be put into a ConcurrentTask of
             // MultipleOptionsTask's , once those exist :)
-            auto param = dl.toWeakRef();
-            connect(dl.get(), &NetAction::failed,
-                    std::bind(&ModrinthCreationTask::onFileDownloadFailed, this,
-                              std::ref(file), path, param));
+            m_fallback_downloads.insert(dl.get(),
+                                        {&file, path, dl.toWeakRef()});
+            connect(dl.get(), &NetAction::failed, this,
+                    &ModrinthCreationTask::onFileDownloadFailed);
         }
     }
 
@@ -387,6 +387,7 @@ bool ModrinthCreationTask::createInstance()
 
     connect(this, &Task::aborted, &loop, &QEventLoop::quit);
     loop.exec();
+    m_fallback_downloads.clear();
 
     bool ended_well = m_files_job->wasSuccessful();
     if (m_files_job->getState() == Task::State::Failed)
@@ -850,15 +851,22 @@ QString ModrinthCreationTask::getManagedPackID() const
     return {};
 }
 
-void ModrinthCreationTask::onFileDownloadFailed(
-    Modrinth::File& file, const QString& path,
-    const QWeakPointer<Net::Download>& action)
+void ModrinthCreationTask::onFileDownloadFailed()
 {
-    auto ndl = Net::Download::makeFile(file.downloads.dequeue(), path);
-    ndl->addValidator(
-        new Net::ChecksumValidator(file.hashAlgorithm, file.hash));
+    auto it = m_fallback_downloads.find(sender());
+    if (it == m_fallback_downloads.end())
+    {
+        return;
+    }
+    auto fallback = std::move(it.value());
+    m_fallback_downloads.erase(it);
+
+    auto ndl = Net::Download::makeFile(fallback.file->downloads.dequeue(),
+                                       fallback.path);
+    ndl->addValidator(new Net::ChecksumValidator(fallback.file->hashAlgorithm,
+                                                 fallback.file->hash));
     m_files_job->addNetAction(ndl);
-    if (auto shared = action.lock())
+    if (auto shared = fallback.action.lock())
     {
         shared->succeeded();
     }
