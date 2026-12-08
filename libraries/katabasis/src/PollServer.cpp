@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 
@@ -24,10 +26,10 @@ PollServer::PollServer(QNetworkAccessManager *manager, const QNetworkRequest &re
     , manager_(manager)
     , request_(request)
     , payload_(payload)
-    , expiresIn_(expiresIn)
+    , expiresIn_(std::clamp(expiresIn, 1, 86400))
 {
     expirationTimer.setTimerType(Qt::VeryCoarseTimer);
-    expirationTimer.setInterval(expiresIn * 1000);
+    expirationTimer.setInterval(expiresIn_ * 1000);
     expirationTimer.setSingleShot(true);
     connect(&expirationTimer, SIGNAL(timeout()), this, SLOT(onExpiration()));
     expirationTimer.start();
@@ -68,7 +70,7 @@ int PollServer::interval() const
 
 void PollServer::setInterval(int interval)
 {
-    pollTimer.setInterval(interval * 1000);
+    pollTimer.setInterval(std::clamp(interval, 1, 300) * 1000);
 }
 
 void PollServer::startPolling()
