@@ -10,6 +10,11 @@ MultipleOptionsTask::MultipleOptionsTask(QObject* parent,
 
 void MultipleOptionsTask::startNext()
 {
+    if (m_aborted)
+    {
+        return;
+    }
+
     if (m_done.size() != m_failed.size())
     {
         emitSucceeded();
