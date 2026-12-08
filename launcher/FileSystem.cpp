@@ -481,6 +481,7 @@ QString ResolveExecutable(QString path)
     {
         return QString();
     }
+    path = QDir::fromNativeSeparators(path);
     if (!path.contains('/'))
     {
         path = QStandardPaths::findExecutable(path);
