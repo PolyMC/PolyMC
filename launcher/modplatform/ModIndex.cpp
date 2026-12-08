@@ -65,19 +65,53 @@ QStringList ProviderCapabilities::hashType(Provider p)
 
 QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
 {
+    if (type.isEmpty())
+    {
+        auto types = hashType(p);
+        if (!types.isEmpty())
+        {
+            type = types.first();
+        }
+    }
+
     QCryptographicHash::Algorithm algo = QCryptographicHash::Sha1;
     switch (p)
     {
         case Provider::MODRINTH:
         {
-            algo = (type == "sha1") ? QCryptographicHash::Sha1
-                                    : QCryptographicHash::Sha512;
+            if (type == "sha1")
+            {
+                algo = QCryptographicHash::Sha1;
+            }
+            else if (type == "sha512")
+            {
+                algo = QCryptographicHash::Sha512;
+            }
+            else
+            {
+                qWarning() << "Unsupported Modrinth hash type:" << type;
+                return {};
+            }
             break;
         }
         case Provider::FLAME:
-            algo = (type == "sha1") ? QCryptographicHash::Sha1
-                                    : QCryptographicHash::Md5;
+        {
+            if (type == "sha1")
+            {
+                algo = QCryptographicHash::Sha1;
+            }
+            else if (type == "md5")
+            {
+                algo = QCryptographicHash::Md5;
+            }
+            else
+            {
+                qWarning() << "Unsupported CurseForge cryptographic hash type:"
+                           << type;
+                return {};
+            }
             break;
+        }
     }
 
     if (!device || !device->isOpen() || !device->isReadable())
