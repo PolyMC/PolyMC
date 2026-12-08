@@ -95,8 +95,6 @@ void addToStream(QTextStream& stream, QString&& key, QString value)
     stream << QString("%1 = \"%2\"\n").arg(key, escape(value));
 }
 
-}  // namespace
-
 // Helper functions for extracting data from the TOML file
 QString stringEntry(const toml::table& table, const std::string& entry_name)
 {
@@ -125,6 +123,8 @@ int intEntry(const toml::table& table, const std::string& entry_name)
 
     return node.value_or(0);
 }
+
+}  // namespace
 
 V1::Mod V1::createModFormat(QDir& /*index_dir*/,
                             ModPlatform::IndexedPack& mod_pack,
