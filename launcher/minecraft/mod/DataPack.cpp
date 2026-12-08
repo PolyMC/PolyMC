@@ -167,3 +167,5 @@ PackFormatTable DataPack::versionTable() const
     return {s_data_pack_format_versions,
             std::size(s_data_pack_format_versions)};
 }
+
+#include "moc_DataPack.cpp"
