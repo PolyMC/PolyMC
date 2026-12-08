@@ -1,5 +1,6 @@
 #include "GoUpdate.h"
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QCryptographicHash>
@@ -16,6 +17,41 @@
 
 namespace GoUpdate
 {
+
+namespace
+{
+bool isSafeUpdatePath(const QString& path)
+{
+    if (path.isEmpty() || path.contains(QChar('\0')))
+    {
+        return false;
+    }
+    if (QDir::isAbsolutePath(path) || path.startsWith('/') ||
+        path.startsWith('\\'))
+    {
+        return false;
+    }
+    if (path.size() >= 2 && path.at(1) == ':')
+    {
+        return false;
+    }
+
+    QString normalized = path;
+    normalized.replace('\\', '/');
+    if (!FS::isSafeRelativePath(normalized))
+    {
+        return false;
+    }
+
+    const QString cleaned = QDir::cleanPath(normalized);
+    if (cleaned.isEmpty() || cleaned == "." || cleaned == ".." ||
+        cleaned.startsWith("../") || cleaned.startsWith('/'))
+    {
+        return false;
+    }
+    return true;
+}
+}  // namespace
 
 bool parseVersionInfo(const QByteArray& data, VersionFileList& list,
                       QString& error)
@@ -41,6 +77,14 @@ bool parseVersionInfo(const QByteArray& data, VersionFileList& list,
         QJsonObject fileObj = fileValue.toObject();
 
         QString file_path = fileObj.value("Path").toString();
+        if (!isSafeUpdatePath(file_path))
+        {
+            error = QString("Unsafe file path in version info: %1")
+                        .arg(file_path);
+            qCritical() << error;
+            list.clear();
+            return false;
+        }
 
         VersionFileEntry file{
             file_path,
@@ -85,6 +129,13 @@ bool processFileLists(const VersionFileList& currentVersion,
     // that isn't in the new version's list.
     for (const VersionFileEntry& entry : currentVersion)
     {
+        if (!isSafeUpdatePath(entry.path))
+        {
+            qCritical() << "Refusing unsafe path in current version list:"
+                        << entry.path;
+            ops.clear();
+            return false;
+        }
         QFileInfo toDelete(FS::PathCombine(rootPath, entry.path));
         if (!toDelete.exists())
         {
@@ -120,6 +171,13 @@ bool processFileLists(const VersionFileList& currentVersion,
     // them.
     for (const VersionFileEntry& entry : newVersion)
     {
+        if (!isSafeUpdatePath(entry.path))
+        {
+            qCritical() << "Refusing unsafe path in new version list:"
+                        << entry.path;
+            ops.clear();
+            return false;
+        }
         // TODO: Let's not MD5sum a ton of files on the GUI thread. We should
         // probably find a way to do this in the background.
         QString fileMD5;
@@ -196,10 +254,13 @@ bool processFileLists(const VersionFileList& currentVersion,
 
             qDebug() << "Will download" << entry.path << "from" << source.url;
 
-            // Download it to updatedir/<filepath>-<md5> where filepath is the
-            // file's path with slashes replaced by underscores.
-            QString dlPath = FS::PathCombine(
-                tempPath, QString(entry.path).replace("/", "_"));
+            // Download into tempPath using a hashed filename to avoid path
+            // separator/traversal issues and name collisions.
+            const QString hashedName = QString::fromLatin1(
+                QCryptographicHash::hash(entry.path.toUtf8(),
+                                         QCryptographicHash::Sha256)
+                    .toHex());
+            QString dlPath = FS::PathCombine(tempPath, hashedName);
 
             // We need to download the file to the updatefiles folder and add a
             // task to copy it to its install path.
