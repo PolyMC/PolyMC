@@ -131,6 +131,7 @@ Task::State FileSink::init(QNetworkRequest& request)
     {
         return Task::State::Running;
     }
+    discardOutput();
     return Task::State::Failed;
 }
 
