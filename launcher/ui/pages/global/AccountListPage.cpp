@@ -126,9 +126,10 @@ void AccountListPage::retranslate()
 
 void AccountListPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
     menu->exec(ui->listView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 void AccountListPage::changeEvent(QEvent* event)

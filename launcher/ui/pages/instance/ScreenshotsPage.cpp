@@ -393,7 +393,8 @@ ScreenshotsPage::~ScreenshotsPage()
 
 void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
 
     if (ui->listView->selectionModel()->selectedRows().size() > 1)
     {
@@ -401,7 +402,7 @@ void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
     }
 
     menu->exec(ui->listView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 QMenu* ScreenshotsPage::createPopupMenu()

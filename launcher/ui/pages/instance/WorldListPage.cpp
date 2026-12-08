@@ -156,9 +156,10 @@ WorldListPage::~WorldListPage()
 
 void WorldListPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
     menu->exec(ui->worldTreeView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 QMenu* WorldListPage::createPopupMenu()
