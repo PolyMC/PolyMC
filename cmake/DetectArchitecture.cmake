@@ -50,6 +50,14 @@ endif()
 
 set(MULTIARCH_BUILD 0)
 
+if (DEFINED DETECTED_ARCHITECTURE)
+    set(ARCHITECTURE "${DETECTED_ARCHITECTURE}")
+    set(ARCHITECTURE_${ARCHITECTURE} 1)
+    add_definitions(-DARCHITECTURE_${ARCHITECTURE}=1)
+    message(STATUS "[DetectArchitecture] Target architecture: ${ARCHITECTURE} (cached)")
+    return()
+endif()
+
 include(CheckCSourceCompiles)
 include(CheckSymbolExists)
 function(detect_architecture symbol arch)
@@ -229,5 +237,6 @@ if (NOT DEFINED ARCHITECTURE)
     set(ARCHITECTURE_GENERIC 1)
 endif()
 
+set(DETECTED_ARCHITECTURE "${ARCHITECTURE}" CACHE INTERNAL "Detected target architecture")
 add_definitions(-DARCHITECTURE_${ARCHITECTURE}=1)
 message(STATUS "[DetectArchitecture] Target architecture: ${ARCHITECTURE}")
