@@ -108,6 +108,7 @@ public slots:
 private:
     std::unique_ptr<Sink> m_sink;
     Options m_options;
+    State m_downloadState = State::Inactive;
 };
 }  // namespace Net
 

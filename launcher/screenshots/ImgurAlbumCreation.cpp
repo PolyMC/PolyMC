@@ -119,8 +119,7 @@ void ImgurAlbumCreation::downloadFinished()
         const QJsonObject album = object.value("data").toObject();
         m_deleteHash = album.value("deletehash").toString();
         m_id = album.value("id").toString();
-        m_state = State::Succeeded;
-        emit succeeded();
+        emitSucceeded();
         return;
     }
     else

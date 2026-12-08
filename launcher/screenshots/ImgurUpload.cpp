@@ -156,9 +156,8 @@ void ImgurUpload::downloadFinished()
     m_shot->m_imgurId = uploaded.value("id").toString();
     m_shot->m_url = uploaded.value("link").toString();
     m_shot->m_imgurDeleteHash = uploaded.value("deletehash").toString();
-    m_state = Task::State::Succeeded;
     finished = true;
-    emit succeeded();
+    emitSucceeded();
     return;
 }
 void ImgurUpload::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
