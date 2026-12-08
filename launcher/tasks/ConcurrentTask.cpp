@@ -137,6 +137,8 @@ void ConcurrentTask::startNext()
     connect(next.get(), &Task::succeeded, this,
             &ConcurrentTask::onSubTaskSucceeded);
     connect(next.get(), &Task::failed, this, &ConcurrentTask::onSubTaskFailed);
+    connect(next.get(), &Task::aborted, this,
+            &ConcurrentTask::onSubTaskAborted);
 
     connect(next.get(), &Task::status, this, &ConcurrentTask::subTaskStatus);
     connect(next.get(), &Task::stepStatus, this,
@@ -185,6 +187,17 @@ void ConcurrentTask::onSubTaskFailed(const QString& msg)
         return;
     }
     subTaskFailed(task, msg);
+}
+
+void ConcurrentTask::onSubTaskAborted()
+{
+    Task* taskPtr = qobject_cast<Task*>(sender());
+    Task::Ptr task = m_doing.value(taskPtr);
+    if (!task)
+    {
+        return;
+    }
+    subTaskFailed(task, tr("Aborted"));
 }
 
 void ConcurrentTask::onSubTaskDetails(const QString& details)

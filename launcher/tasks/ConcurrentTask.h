@@ -80,6 +80,7 @@ protected:
 private slots:
     void onSubTaskSucceeded();
     void onSubTaskFailed(const QString& msg);
+    void onSubTaskAborted();
     void onSubTaskDetails(const QString& details);
 
 private:
