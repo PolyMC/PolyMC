@@ -103,7 +103,6 @@ void LookupServerAddress::resolve(const QString& address, quint16 port)
     m_output->port = port;
 
     emitSucceeded();
-    m_dnsLookup->deleteLater();
 }
 
 #include "moc_LookupServerAddress.cpp"
