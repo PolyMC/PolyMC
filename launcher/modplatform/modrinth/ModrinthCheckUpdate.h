@@ -6,7 +6,7 @@
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/modrinth/ModrinthSource.h"
-#include "net/NetJob.h"
+#include "tasks/Task.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -43,5 +43,6 @@ private:
                                 const QString& format,
                                 const Modrinth::Source& source);
 
-    NetJob* m_net_job = nullptr;
+    Task* m_current_task = nullptr;
+    bool m_was_aborted = false;
 };
