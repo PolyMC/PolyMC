@@ -186,7 +186,11 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
         // Try twice, in case the other instance is just starting up
         socket.connectToServer(socketName);
         connOk = socket.waitForConnected(timeout/2);
-        if (!connOk && i < (tries - 1))
+        if (connOk)
+        {
+            break;
+        }
+        if (i < (tries - 1))
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
