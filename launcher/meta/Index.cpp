@@ -15,8 +15,6 @@
 
 #include "Index.h"
 
-#include <functional>
-
 #include "VersionList.h"
 #include "JsonFormat.h"
 
@@ -31,7 +29,7 @@ Index::Index(const QVector<VersionListPtr>& lists, QObject* parent)
     for (int i = 0; i < m_lists.size(); ++i)
     {
         m_uids.insert(m_lists.at(i)->uid(), m_lists.at(i));
-        connectVersionList(i, m_lists.at(i));
+        connectVersionList(m_lists.at(i));
     }
 }
 
@@ -127,7 +125,7 @@ void Index::merge(const std::shared_ptr<Index>& other)
                 m_uids.insert(list->uid(), list);
             }
             m_lists.append(existing ? existing : list);
-            connectVersionList(m_lists.size() - 1, m_lists.last());
+            connectVersionList(m_lists.last());
         }
         endResetModel();
     }
@@ -142,7 +140,7 @@ void Index::merge(const std::shared_ptr<Index>& other)
             else
             {
                 beginInsertRows(QModelIndex(), m_lists.size(), m_lists.size());
-                connectVersionList(m_lists.size(), list);
+                connectVersionList(list);
                 m_lists.append(list);
                 m_uids.insert(list->uid(), list);
                 endInsertRows();
@@ -151,15 +149,28 @@ void Index::merge(const std::shared_ptr<Index>& other)
     }
 }
 
-void Index::connectVersionList(const int row, const VersionListPtr& list)
+void Index::connectVersionList(const VersionListPtr& list)
 {
     connect(list.get(), &VersionList::nameChanged, this,
-            std::bind(&Index::versionListNameChanged, this, row));
+            &Index::versionListNameChanged, Qt::UniqueConnection);
 }
 
-void Index::versionListNameChanged(int row)
+void Index::versionListNameChanged()
 {
-    emit dataChanged(index(row), index(row), QVector<int>() << Qt::DisplayRole);
+    auto* list = qobject_cast<VersionList*>(sender());
+    if (!list)
+    {
+        return;
+    }
+    for (int row = 0; row < m_lists.size(); ++row)
+    {
+        if (m_lists.at(row).get() == list)
+        {
+            emit dataChanged(index(row), index(row),
+                             QVector<int>() << Qt::DisplayRole);
+            return;
+        }
+    }
 }
 }  // namespace Meta
 
