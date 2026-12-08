@@ -157,31 +157,42 @@ static const QLatin1String liveCheckFile("live.check");
 
 namespace
 {
+QMutex logMutex;
+bool logShutdown = false;
+
 void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
                     const QString& msg)
 {
-    const char* levels = "DWCFIS";
-    const QString format("%1 %2 %3\n");
-
-    qint64 msecstotal = APPLICATION->timeSinceStart();
-    qint64 seconds = msecstotal / 1000;
-    qint64 msecs = msecstotal % 1000;
-    QString foo;
-    char buf[1025] = {0};
-    ::snprintf(buf, 1024, "%5lld.%03lld", seconds, msecs);
-
-    QString out = format.arg(buf).arg(levels[type]).arg(msg);
-
-    static QMutex logMutex;
     thread_local bool logging = false;
     if (logging)
     {
         return;
     }
+
     QMutexLocker locker(&logMutex);
+    if (logShutdown)
+    {
+        return;
+    }
+
+    const char* levels = "DWCFIS";
+    const QString format("%1 %2 %3\n");
+
+    auto* app = APPLICATION;
+    qint64 msecstotal = app ? app->timeSinceStart() : 0;
+    qint64 seconds = msecstotal / 1000;
+    qint64 msecs = msecstotal % 1000;
+    char buf[1025] = {0};
+    ::snprintf(buf, 1024, "%5lld.%03lld", seconds, msecs);
+
+    QString out = format.arg(buf).arg(levels[type]).arg(msg);
+
     logging = true;
-    APPLICATION->logFile->write(out.toUtf8());
-    APPLICATION->logFile->flush();
+    if (app && app->logFile && app->logFile->isOpen())
+    {
+        app->logFile->write(out.toUtf8());
+        app->logFile->flush();
+    }
     QTextStream err(stderr);
     err.setEncoding(QStringConverter::System);
     err << out;
@@ -459,6 +470,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                     "The launcher cannot continue until you fix this problem.")
                     .arg(dataPath));
             return;
+        }
+        {
+            QMutexLocker locker(&logMutex);
+            logShutdown = false;
         }
         qInstallMessageHandler(appDebugOutput);
         qDebug() << "<> Log initialized.";
@@ -955,10 +970,13 @@ void Application::onAboutToQuit()
     {
         m_metacache->SaveNow();
     }
-    if (logFile)
     {
-        logFile->flush();
-        logFile->close();
+        QMutexLocker locker(&logMutex);
+        if (logFile)
+        {
+            logFile->flush();
+            logFile->close();
+        }
     }
 }
 
@@ -1161,6 +1179,16 @@ Application::~Application()
 {
     // Shut down logger by setting the logger function to nothing
     qInstallMessageHandler(nullptr);
+    {
+        QMutexLocker locker(&logMutex);
+        logShutdown = true;
+        if (logFile)
+        {
+            logFile->flush();
+            logFile->close();
+            logFile.reset();
+        }
+    }
 
 #if defined Q_OS_WIN32
     // Detach from Windows console
