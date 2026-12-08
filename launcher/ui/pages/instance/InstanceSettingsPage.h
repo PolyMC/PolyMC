@@ -111,7 +111,7 @@ private:
     SettingsObjectPtr m_settings;
     shared_qobject_ptr<AccountList> m_accounts;
     unique_qobject_ptr<JavaCommon::TestCheck> checker;
-    std::shared_ptr<JavaChecker> m_secWarnChecker;
+    unique_qobject_ptr<JavaChecker> m_secWarnChecker;
     QString m_secWarnJavaPath;
     JavaVersion m_secWarnJavaVersion;
     bool m_secWarnJavaChecked = false;
