@@ -31,13 +31,13 @@ PollServer::PollServer(QNetworkAccessManager *manager, const QNetworkRequest &re
     expirationTimer.setTimerType(Qt::VeryCoarseTimer);
     expirationTimer.setInterval(expiresIn_ * 1000);
     expirationTimer.setSingleShot(true);
-    connect(&expirationTimer, SIGNAL(timeout()), this, SLOT(onExpiration()));
+    connect(&expirationTimer, &QTimer::timeout, this, &PollServer::onExpiration);
     expirationTimer.start();
 
     pollTimer.setTimerType(Qt::VeryCoarseTimer);
     pollTimer.setInterval(5 * 1000);
     pollTimer.setSingleShot(true);
-    connect(&pollTimer, SIGNAL(timeout()), this, SLOT(onPollTimeout()));
+    connect(&pollTimer, &QTimer::timeout, this, &PollServer::onPollTimeout);
 }
 
 PollServer::~PollServer()
@@ -89,7 +89,7 @@ void PollServer::onPollTimeout()
     abortActiveReply();
     QNetworkReply *reply = manager_->post(request_, payload_);
     activeReply_ = reply;
-    connect(reply, SIGNAL(finished()), this, SLOT(onReplyFinished()));
+    connect(reply, &QNetworkReply::finished, this, &PollServer::onReplyFinished);
 }
 
 void PollServer::onExpiration()
