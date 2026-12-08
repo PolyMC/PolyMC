@@ -440,7 +440,22 @@ QString PathCombine(const QString& path1, const QString& path2,
 
 bool isSafeRelativePath(const QString& path)
 {
-    const auto segments = QDir::fromNativeSeparators(path).split('/');
+    if (path.isEmpty() || QDir::isAbsolutePath(path))
+    {
+        return false;
+    }
+
+    const QString normalized = QDir::fromNativeSeparators(path);
+    if (normalized.startsWith('/') || normalized.startsWith('\\'))
+    {
+        return false;
+    }
+    if (normalized.size() >= 2 && normalized[1] == ':')
+    {
+        return false;
+    }
+
+    const auto segments = normalized.split('/');
     for (auto segment : segments)
     {
         while (segment.endsWith(' '))
