@@ -24,6 +24,7 @@
 #include <QTextStream>
 
 #include <string>
+#include <string_view>
 
 #include <toml++/toml.h>
 #include "modplatform/ModIndex.h"
@@ -313,12 +314,24 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         return {};
     }
 
+    QString file_path = index_dir.absoluteFilePath(real_fname);
+    QFile index_file(file_path);
+    if (!index_file.open(QIODevice::ReadOnly))
+    {
+        qWarning() << QString("Could not open file %1!").arg(normalized_fname);
+        qWarning() << "Reason: " << index_file.errorString();
+        return {};
+    }
+    const QByteArray raw_data = index_file.readAll();
+    const std::string_view toml_view(raw_data.constData(),
+                                     static_cast<size_t>(raw_data.size()));
+    const std::string source_path = file_path.toStdString();
+
     toml::table table;
 #if TOML_EXCEPTIONS
     try
     {
-        table = toml::parse_file(
-            index_dir.absoluteFilePath(real_fname).toStdString());
+        table = toml::parse(toml_view, source_path);
     }
     catch (const toml::parse_error& err)
     {
@@ -327,8 +340,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         return {};
     }
 #else
-    toml::parse_result table_parse_result =
-        toml::parse_file(index_dir.absoluteFilePath(real_fname).toStdString());
+    toml::parse_result table_parse_result = toml::parse(toml_view, source_path);
     if (!table_parse_result)
     {
         qWarning() << QString("Could not open file %1!").arg(normalized_fname);
