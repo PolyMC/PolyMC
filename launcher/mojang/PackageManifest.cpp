@@ -126,6 +126,7 @@ void fromJson(QJsonDocument& doc, Package& out)
         {
             FileSource bestSource;
             File file;
+            bool hasRaw = false;
             file.executable =
                 Json::ensureBoolean(fileObject, "executable", false);
             auto downloads = Json::requireObject(fileObject, "downloads");
@@ -136,7 +137,14 @@ void fromJson(QJsonDocument& doc, Package& out)
 
                 auto downloadObject = Json::requireObject(iter2.value());
                 source.hash = Json::requireString(downloadObject, "sha1");
-                source.size = Json::requireInteger(downloadObject, "size");
+                const auto sizeValue = downloadObject.value("size");
+                const qint64 parsedSize = sizeValue.toInteger(-1);
+                if (!sizeValue.isDouble() || parsedSize < 0)
+                {
+                    throw JSONValidationError("Invalid size for file " +
+                                              objectPath.toString());
+                }
+                source.size = static_cast<std::uint64_t>(parsedSize);
                 source.url = Json::requireString(downloadObject, "url");
 
                 auto compression = iter2.key();
@@ -145,6 +153,7 @@ void fromJson(QJsonDocument& doc, Package& out)
                     file.hash = source.hash;
                     file.size = source.size;
                     source.compression = Compression::Raw;
+                    hasRaw = true;
                 }
                 else if (compression == "lzma")
                 {
@@ -156,7 +165,7 @@ void fromJson(QJsonDocument& doc, Package& out)
                 }
                 bestSource.upgrade(source);
             }
-            if (bestSource.isBad())
+            if (bestSource.isBad() || !hasRaw)
             {
                 throw JSONValidationError(
                     "No valid compression method for file " +

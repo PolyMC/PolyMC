@@ -129,7 +129,7 @@ struct FileSource
     Compression compression = Compression::Unknown;
     Hash hash;
     QString url;
-    std::size_t size = 0;
+    std::uint64_t size = 0;
     void upgrade(const FileSource& other)
     {
         if (compression == Compression::Unknown || other.size < size)
