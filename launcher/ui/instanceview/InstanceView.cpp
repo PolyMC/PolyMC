@@ -511,11 +511,12 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
 
     QStyleOptionViewItem option;
     initViewItemOption(&option);
-    if ((model()->flags(index) & Qt::ItemIsEnabled) &&
+    if (model() && persistent.isValid() &&
+        (model()->flags(persistent) & Qt::ItemIsEnabled) &&
         !style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick,
                             &option, this))
     {
-        emit activated(index);
+        emit activated(persistent);
     }
 }
 
