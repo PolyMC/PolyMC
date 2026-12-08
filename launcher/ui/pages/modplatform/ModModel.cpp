@@ -14,6 +14,7 @@
 #include <QDebug>
 #include <QJsonParseError>
 #include <QNetworkRequest>
+#include <QPointer>
 #include <QSize>
 
 #include <utility>
@@ -361,31 +362,57 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
 
 void ListModel::searchRequestFailed(QString /*reason*/)
 {
-    auto failed_action = jobPtr->getFailedActions().at(0);
-    if (!failed_action->m_reply)
+    bool network_error = false;
+    bool api_outdated = false;
+    if (jobPtr)
+    {
+        auto failed_actions = jobPtr->getFailedActions();
+        if (!failed_actions.isEmpty() && failed_actions.at(0))
+        {
+            auto* failed_action = failed_actions.at(0);
+            if (!failed_action->m_reply)
+            {
+                network_error = true;
+            }
+            else if (failed_action->m_reply
+                         ->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                         .toInt() == 409)
+            {
+                api_outdated = true;
+            }
+        }
+    }
+    jobPtr.reset();
+
+    bool reset_requested = (searchState == ResetRequested);
+    searchState = reset_requested ? None : Finished;
+
+    QPointer<ListModel> guard(this);
+    if (network_error)
     {
         // Network error
         QMessageBox::critical(
-            nullptr, tr("Error"),
+            m_parent, tr("Error"),
             tr("A network error occurred. Could not load mods."));
     }
-    else if (failed_action->m_reply &&
-             failed_action->m_reply
-                     ->attribute(QNetworkRequest::HttpStatusCodeAttribute)
-                     .toInt() == 409)
+    else if (api_outdated)
     {
         // 409 Gone, notify user to update
         QMessageBox::critical(
-            nullptr, tr("Error"),
+            m_parent, tr("Error"),
             //: %1 refers to the launcher itself
             QString("%1 %2")
                 .arg(m_parent->displayName())
                 .arg(tr("API version too old!\nPlease update %1!")
                          .arg(BuildConfig.LAUNCHER_NAME)));
     }
-    jobPtr.reset();
 
-    if (searchState == ResetRequested)
+    if (!guard)
+    {
+        return;
+    }
+
+    if (reset_requested && searchState == None && !jobPtr)
     {
         beginResetModel();
         modpacks.clear();
@@ -393,10 +420,6 @@ void ListModel::searchRequestFailed(QString /*reason*/)
 
         nextSearchOffset = 0;
         performPaginatedSearch();
-    }
-    else
-    {
-        searchState = Finished;
     }
 }
 
