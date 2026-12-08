@@ -58,10 +58,13 @@ public: /* methods */
     }
     bool abort() override
     {
+        QByteArray{}.swap(data);
         return true;
     }
     bool validate(QNetworkReply&) override
     {
+        QByteArray payload;
+        payload.swap(data);
         if (!m_entity || !*m_entity)
         {
             return false;
@@ -70,9 +73,9 @@ public: /* methods */
         auto fname = entity->localFilename();
         try
         {
-            auto doc = Json::requireDocument(data, fname);
+            auto doc = Json::requireDocument(payload, fname);
             auto obj = Json::requireObject(doc, fname);
-            entity->parseRemote(obj, data);
+            entity->parseRemote(obj, payload);
             return true;
         }
         catch (const Exception& e)
@@ -91,6 +94,40 @@ static QString metaFileSha256(const QByteArray& data)
 {
     return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
 }
+
+namespace Meta
+{
+class BaseEntityUpdateWatcher : public QObject
+{
+public:
+    BaseEntityUpdateWatcher(std::shared_ptr<BaseEntity*> guard, NetJob* task)
+        : QObject(task), m_entityGuard(std::move(guard)), m_task(task)
+    {
+    }
+
+    void onSucceeded()
+    {
+        if (!m_entityGuard || !*m_entityGuard)
+        {
+            return;
+        }
+        (*m_entityGuard)->onUpdateTaskSucceeded(m_task);
+    }
+
+    void onFinished()
+    {
+        if (!m_entityGuard || !*m_entityGuard)
+        {
+            return;
+        }
+        (*m_entityGuard)->onUpdateTaskFinished(m_task);
+    }
+
+private:
+    std::shared_ptr<BaseEntity*> m_entityGuard;
+    NetJob* m_task;
+};
+}  // namespace Meta
 
 Meta::BaseEntity::~BaseEntity()
 {
@@ -191,7 +228,31 @@ void Meta::BaseEntity::load(Net::Mode loadType)
      */
     dl->addValidator(new ParsingValidator(m_entityGuard));
     m_updateTask->addNetAction(dl);
+    auto* taskPtr = m_updateTask.get();
+    auto* watcher = new BaseEntityUpdateWatcher(m_entityGuard, taskPtr);
+    QObject::connect(taskPtr, &Task::succeeded, watcher,
+                     &BaseEntityUpdateWatcher::onSucceeded);
+    QObject::connect(taskPtr, &Task::finished, watcher,
+                     &BaseEntityUpdateWatcher::onFinished);
     m_updateTask->start();
+}
+
+void Meta::BaseEntity::onUpdateTaskSucceeded(NetJob* task)
+{
+    if (m_updateTask.get() != task)
+    {
+        return;
+    }
+    m_loadStatus = LoadStatus::Remote;
+}
+
+void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)
+{
+    if (m_updateTask.get() != task)
+    {
+        return;
+    }
+    m_updateTask.reset();
 }
 
 void Meta::BaseEntity::parseRemote(const QJsonObject& obj,
