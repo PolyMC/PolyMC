@@ -666,10 +666,6 @@ SET(LAUNCHER_SOURCES
     ui/InstanceWindow.h
     ui/InstanceWindow.cpp
 
-    # FIXME: maybe find a better home for this.
-    SkinUtils.cpp
-    SkinUtils.h
-
     # GUI - setup wizard
     ui/setupwizard/SetupWizard.h
     ui/setupwizard/SetupWizard.cpp
