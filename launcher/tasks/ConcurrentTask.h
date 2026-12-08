@@ -13,7 +13,7 @@ class ConcurrentTask : public Task
 public:
     explicit ConcurrentTask(QObject* parent = nullptr, QString task_name = "",
                             int max_concurrent = 6);
-    ~ConcurrentTask() override;
+    ~ConcurrentTask() override = default;
 
     bool canAbort() const override
     {

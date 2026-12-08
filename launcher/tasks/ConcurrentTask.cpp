@@ -13,17 +13,6 @@ ConcurrentTask::ConcurrentTask(QObject* parent, QString task_name,
     setObjectName(task_name);
 }
 
-ConcurrentTask::~ConcurrentTask()
-{
-    for (const auto& task : std::as_const(m_queue))
-    {
-        if (task)
-        {
-            task->deleteLater();
-        }
-    }
-}
-
 qint64 ConcurrentTask::getStepProgress() const
 {
     return m_stepProgress;
