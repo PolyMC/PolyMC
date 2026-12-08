@@ -281,8 +281,15 @@ void JavaInstallDialog::loadMajors()
         m_majorTask->abort();
         m_majorTask.reset();
     }
+    if (m_releaseTask)
+    {
+        disconnect(m_releaseTask.get(), nullptr, this, nullptr);
+        m_releaseTask->abort();
+        m_releaseTask.reset();
+    }
     m_releaseTree->clear();
     m_shownReleases.clear();
+    updateButtons();
 
     auto provider = currentProvider();
     if (m_majors.contains(provider))
