@@ -69,6 +69,22 @@ JavaInstallDialog::JavaInstallDialog(QWidget* parent) : QDialog(parent)
     updateButtons();
 }
 
+JavaInstallDialog::~JavaInstallDialog()
+{
+    if (m_majorTask)
+    {
+        disconnect(m_majorTask.get(), nullptr, this, nullptr);
+        m_majorTask->abort();
+        m_majorTask.reset();
+    }
+    if (m_releaseTask)
+    {
+        disconnect(m_releaseTask.get(), nullptr, this, nullptr);
+        m_releaseTask->abort();
+        m_releaseTask.reset();
+    }
+}
+
 // Creates the provider box, the version lists, their search fields and the
 // buttons. Layout and signals are set up separately.
 void JavaInstallDialog::createWidgets()
