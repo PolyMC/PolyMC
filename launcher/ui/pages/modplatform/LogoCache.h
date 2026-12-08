@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QIcon>
 #include <QMap>
 #include <QObject>
@@ -28,16 +29,24 @@ signals:
     void logoLoaded(const QString& name);
 
 private:
+    struct PendingLogo
+    {
+        QString name;
+        QString file;
+    };
+
     bool skips(const QString& name, const QString& url) const;
     void request(const QString& name, const QString& url);
-    void onDownloaded(const QString& name, const QString& file);
-    void onFailed(const QString& name);
+    void onDownloaded();
+    void onFailed();
+    void onJobDestroyed(QObject* obj);
 
     QString m_base;
     QString m_job;
     QString m_placeholder;
     Skip m_skip;
     QMap<QString, QIcon> m_icons;
+    QHash<QObject*, PendingLogo> m_pending;
     QStringList m_loading;
     QStringList m_failed;
 };
