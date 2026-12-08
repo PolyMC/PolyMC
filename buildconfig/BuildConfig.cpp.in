@@ -90,6 +90,12 @@ Config::Config()
     {
         GIT_REFSPEC = "refs/heads/stable";
         GIT_TAG = versionString();
+        GIT_COMMIT.clear();
+    }
+    if (GIT_COMMIT == QStringLiteral("GITDIR-NOTFOUND")
+        || GIT_COMMIT == QStringLiteral("HEAD-HASH-NOTFOUND"))
+    {
+        GIT_COMMIT.clear();
     }
 
     if (GIT_REFSPEC.startsWith("refs/heads/"))
