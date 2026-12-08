@@ -104,16 +104,10 @@ VersionProxyModel::VersionProxyModel(QObject* parent)
             &VersionProxyModel::sourceRowsAboutToBeRemoved);
     connect(filterModel, &QAbstractItemModel::rowsRemoved, this,
             &VersionProxyModel::sourceRowsRemoved);
-    // FIXME: implement when needed
-    /*
-    connect(replacing, &QAbstractItemModel::rowsAboutToBeMoved, this,
-    &VersionProxyModel::sourceRowsAboutToBeMoved); connect(replacing,
-    &QAbstractItemModel::rowsMoved, this, &VersionProxyModel::sourceRowsMoved);
-    connect(replacing, &QAbstractItemModel::layoutAboutToBeChanged, this,
-    &VersionProxyModel::sourceLayoutAboutToBeChanged); connect(replacing,
-    &QAbstractItemModel::layoutChanged, this,
-    &VersionProxyModel::sourceLayoutChanged);
-    */
+    connect(filterModel, &QAbstractItemModel::layoutAboutToBeChanged, this,
+            &VersionProxyModel::sourceLayoutAboutToBeChanged);
+    connect(filterModel, &QAbstractItemModel::layoutChanged, this,
+            &VersionProxyModel::sourceLayoutChanged);
     connect(filterModel, &QAbstractItemModel::modelAboutToBeReset, this,
             &VersionProxyModel::sourceAboutToBeReset);
     connect(filterModel, &QAbstractItemModel::modelReset, this,
@@ -550,6 +544,51 @@ void VersionProxyModel::sourceRowsRemoved(const QModelIndex& /*parent*/,
                                           int /*first*/, int /*last*/)
 {
     endRemoveRows();
+}
+
+void VersionProxyModel::sourceLayoutAboutToBeChanged(
+    const QList<QPersistentModelIndex>& /*parents*/,
+    QAbstractItemModel::LayoutChangeHint hint)
+{
+    emit layoutAboutToBeChanged({}, hint);
+    m_layoutChangePersistentIndexes.clear();
+    m_layoutChangeSourceIndexes.clear();
+    const auto persistentIndexes = persistentIndexList();
+    m_layoutChangePersistentIndexes.reserve(persistentIndexes.size());
+    m_layoutChangeSourceIndexes.reserve(persistentIndexes.size());
+    for (const QModelIndex& proxyPersistentIndex : persistentIndexes)
+    {
+        m_layoutChangePersistentIndexes.append(proxyPersistentIndex);
+        m_layoutChangeSourceIndexes.append(
+            QPersistentModelIndex(mapToSource(proxyPersistentIndex)));
+    }
+}
+
+void VersionProxyModel::sourceLayoutChanged(
+    const QList<QPersistentModelIndex>& /*parents*/,
+    QAbstractItemModel::LayoutChangeHint hint)
+{
+    QModelIndexList toList;
+    toList.reserve(m_layoutChangePersistentIndexes.size());
+    for (int i = 0; i < m_layoutChangePersistentIndexes.size(); ++i)
+    {
+        const QModelIndex& oldProxyIndex =
+            m_layoutChangePersistentIndexes.at(i);
+        const QPersistentModelIndex& sourceIndex =
+            m_layoutChangeSourceIndexes.at(i);
+        if (sourceIndex.isValid())
+        {
+            toList.append(index(sourceIndex.row(), oldProxyIndex.column()));
+        }
+        else
+        {
+            toList.append(QModelIndex());
+        }
+    }
+    changePersistentIndexList(m_layoutChangePersistentIndexes, toList);
+    m_layoutChangePersistentIndexes.clear();
+    m_layoutChangeSourceIndexes.clear();
+    emit layoutChanged({}, hint);
 }
 
 void VersionProxyModel::setCurrentVersion(const QString& version)
