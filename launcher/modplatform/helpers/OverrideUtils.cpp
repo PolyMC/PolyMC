@@ -58,12 +58,14 @@ QStringList readOverrides(const QString& name, const QString& parent_folder)
 
     QStringList previous_overrides;
 
-    QString entry;
-    do
+    while (!file.atEnd())
     {
-        entry = file.readLine();
-        previous_overrides.append(entry.trimmed());
-    } while (!entry.isEmpty());
+        auto entry = QString::fromUtf8(file.readLine()).trimmed();
+        if (!entry.isEmpty())
+        {
+            previous_overrides.append(entry);
+        }
+    }
 
     file.close();
 
