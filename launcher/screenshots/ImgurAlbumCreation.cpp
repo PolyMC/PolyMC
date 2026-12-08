@@ -91,12 +91,21 @@ void ImgurAlbumCreation::executeTask()
 }
 void ImgurAlbumCreation::downloadError(QNetworkReply::NetworkError /*error*/)
 {
+    if (!m_reply)
+    {
+        return;
+    }
     // The failure is handled in downloadFinished(), setting the state here
     // would make emitFailed() do nothing
     qDebug() << m_reply->errorString();
 }
 void ImgurAlbumCreation::downloadFinished()
 {
+    if (!m_reply)
+    {
+        return;
+    }
+    m_reply->disconnect(this);
     if (m_reply->error() == QNetworkReply::NoError)
     {
         QByteArray data = m_reply->readAll();
@@ -135,3 +144,5 @@ void ImgurAlbumCreation::downloadProgress(qint64 bytesReceived,
 {
     setProgress(bytesReceived, bytesTotal);
 }
+
+#include "moc_ImgurAlbumCreation.cpp"

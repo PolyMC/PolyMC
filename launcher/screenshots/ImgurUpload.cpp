@@ -167,3 +167,5 @@ void ImgurUpload::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
 {
     setProgress(bytesReceived, bytesTotal);
 }
+
+#include "moc_ImgurUpload.cpp"
