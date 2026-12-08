@@ -64,6 +64,7 @@ public:
                         QModelIndex index);
     void requestModVersions(const ModPlatform::IndexedPack& current,
                             QModelIndex index);
+    void cancelCurrentRequests();
 
     virtual void loadIndexedPack(ModPlatform::IndexedPack& m,
                                  QJsonObject& obj) = 0;

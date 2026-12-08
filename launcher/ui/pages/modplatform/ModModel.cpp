@@ -24,7 +24,7 @@ namespace ModPlatform
 
 namespace
 {
-void stopJob(NetJob* job, QObject* receiver)
+void stopModModelJob(NetJob* job, QObject* receiver)
 {
     if (job && job->isRunning())
     {
@@ -46,9 +46,9 @@ ListModel::ListModel(ModPage* parent)
 
 ListModel::~ListModel()
 {
-    stopJob(jobPtr.get(), this);
-    stopJob(m_info_job.get(), this);
-    stopJob(m_versions_job.get(), this);
+    stopModModelJob(jobPtr.get(), this);
+    stopModModelJob(m_info_job.get(), this);
+    stopModModelJob(m_versions_job.get(), this);
 }
 
 QString ListModel::debugName() const
@@ -148,7 +148,7 @@ void ListModel::requestModVersions(ModPlatform::IndexedPack const& current,
                         (dynamic_cast<ModPage*>(parent()))->m_instance))
                        ->getPackProfile();
 
-    stopJob(m_versions_job.get(), this);
+    stopModModelJob(m_versions_job.get(), this);
 
     m_versions_addon = current.addonId.toString();
     m_versions_index = index;
@@ -167,7 +167,7 @@ void ListModel::performPaginatedSearch()
                         (dynamic_cast<ModPage*>(parent()))->m_instance))
                        ->getPackProfile();
 
-    stopJob(jobPtr.get(), this);
+    stopModModelJob(jobPtr.get(), this);
     searchState = None;
 
     jobPtr = m_parent->apiProvider()->searchMods(
@@ -224,7 +224,7 @@ void ListModel::addExtraPacks(const QList<ModPlatform::IndexedPack>& packs)
 void ListModel::requestModInfo(const ModPlatform::IndexedPack& current,
                                QModelIndex index)
 {
-    stopJob(m_info_job.get(), this);
+    stopModModelJob(m_info_job.get(), this);
 
     m_info_addon = current.addonId;
     m_info_index = index;
@@ -233,6 +233,12 @@ void ListModel::requestModInfo(const ModPlatform::IndexedPack& current,
     connect(m_info_job.get(), &NetJob::succeeded, this,
             &ListModel::infoRequestSucceeded);
     m_info_job->start();
+}
+
+void ListModel::cancelCurrentRequests()
+{
+    stopModModelJob(m_info_job.get(), this);
+    stopModModelJob(m_versions_job.get(), this);
 }
 
 void ListModel::refresh()

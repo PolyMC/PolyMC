@@ -63,7 +63,7 @@
 
 namespace
 {
-void stopJob(NetJob* job, QObject* receiver)
+void stopModrinthPageJob(NetJob* job, QObject* receiver)
 {
     if (job && job->isRunning())
     {
@@ -116,8 +116,8 @@ ModrinthPage::ModrinthPage(NewInstanceDialog* dialog, Modrinth::Source source,
 
 ModrinthPage::~ModrinthPage()
 {
-    stopJob(m_info_job.get(), this);
-    stopJob(m_versions_job.get(), this);
+    stopModrinthPageJob(m_info_job.get(), this);
+    stopModrinthPageJob(m_versions_job.get(), this);
     delete ui;
 }
 
@@ -151,6 +151,9 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 {
     ui->versionSelectionBox->clear();
 
+    stopModrinthPageJob(m_info_job.get(), this);
+    stopModrinthPageJob(m_versions_job.get(), this);
+
     if (!curr.isValid())
     {
         if (isOpened)
@@ -159,9 +162,6 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         }
         return;
     }
-
-    stopJob(m_info_job.get(), this);
-    stopJob(m_versions_job.get(), this);
 
     current = m_model->data(curr, Qt::UserRole).value<Modrinth::Modpack>();
 
