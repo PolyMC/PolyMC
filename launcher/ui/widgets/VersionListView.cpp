@@ -48,41 +48,42 @@ VersionListView::VersionListView(QWidget* parent) : QTreeView(parent)
     m_emptyString = tr("No versions are currently available.");
 }
 
+int VersionListView::itemCount() const
+{
+    return model() ? model()->rowCount(rootIndex()) : 0;
+}
+
 void VersionListView::rowsInserted(const QModelIndex& parent, int start,
                                    int end)
 {
-    m_itemCount += end - start + 1;
-    updateEmptyViewPort();
     QTreeView::rowsInserted(parent, start, end);
-}
-
-void VersionListView::rowsAboutToBeRemoved(const QModelIndex& parent, int start,
-                                           int end)
-{
-    m_itemCount -= end - start + 1;
     updateEmptyViewPort();
-    QTreeView::rowsAboutToBeRemoved(parent, start, end);
 }
 
 void VersionListView::setModel(QAbstractItemModel* model)
 {
-    m_itemCount = model ? model->rowCount() : 0;
-    updateEmptyViewPort();
+    if (auto* oldModel = this->model())
+    {
+        disconnect(oldModel, &QAbstractItemModel::rowsRemoved, this,
+                   &VersionListView::updateEmptyViewPort);
+        disconnect(oldModel, &QAbstractItemModel::layoutChanged, this,
+                   &VersionListView::updateEmptyViewPort);
+    }
     QTreeView::setModel(model);
+    if (model)
+    {
+        connect(model, &QAbstractItemModel::rowsRemoved, this,
+                &VersionListView::updateEmptyViewPort);
+        connect(model, &QAbstractItemModel::layoutChanged, this,
+                &VersionListView::updateEmptyViewPort);
+    }
+    updateEmptyViewPort();
 }
 
 void VersionListView::reset()
 {
-    if (model())
-    {
-        m_itemCount = model()->rowCount();
-    }
-    else
-    {
-        m_itemCount = 0;
-    }
-    updateEmptyViewPort();
     QTreeView::reset();
+    updateEmptyViewPort();
 }
 
 void VersionListView::setEmptyString(QString emptyString)
@@ -109,7 +110,7 @@ void VersionListView::updateEmptyViewPort()
     setAccessibleDescription(currentEmptyString());
 #endif /* !QT_NO_ACCESSIBILITY */
 
-    if (!m_itemCount)
+    if (itemCount() == 0)
     {
         viewport()->update();
     }
@@ -117,7 +118,7 @@ void VersionListView::updateEmptyViewPort()
 
 void VersionListView::paintEvent(QPaintEvent* event)
 {
-    if (m_itemCount)
+    if (itemCount() > 0)
     {
         QTreeView::paintEvent(event);
     }
@@ -129,7 +130,7 @@ void VersionListView::paintEvent(QPaintEvent* event)
 
 QString VersionListView::currentEmptyString() const
 {
-    if (m_itemCount)
+    if (itemCount() > 0)
     {
         return QString();
     }
@@ -148,6 +149,10 @@ QString VersionListView::currentEmptyString() const
 void VersionListView::paintInfoLabel(QPaintEvent* event) const
 {
     QString emptyString = currentEmptyString();
+    if (emptyString.isEmpty())
+    {
+        return;
+    }
 
     // calculate the rect for the overlay
     QPainter painter(viewport());
