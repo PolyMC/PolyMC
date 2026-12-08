@@ -60,6 +60,7 @@
 #include <QHostAddress>
 #include <QHostInfo>
 #include <QJsonParseError>
+#include <QHash>
 #include <QQueue>
 #include <QImageReader>
 #include <QBuffer>
@@ -76,7 +77,6 @@
 #include <QSize>
 #include <QVariant>
 
-#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -1096,12 +1096,10 @@ public:
         auto target = MinecraftServerTarget::parse(addr);
 
         auto* pinger = new ServerPinger(target.address, target.port, this);
-        connect(
-            pinger, &ServerPinger::done, this,
-            std::bind(&ServersModel::onPingDone, this, persistentIdx,
-                      generation, std::placeholders::_1, std::placeholders::_2,
-                      std::placeholders::_3, std::placeholders::_4,
-                      std::placeholders::_5, std::placeholders::_6));
+        m_pendingPings.insert(pinger, PendingPing{persistentIdx, generation});
+        connect(pinger, &ServerPinger::done, this, &ServersModel::onPingDone);
+        connect(pinger, &QObject::destroyed, this,
+                &ServersModel::onPingerDestroyed);
         pinger->ping();
     }
 
@@ -1183,16 +1181,23 @@ private:
         return m_dirty;
     }
 
-    void onPingDone(const QPersistentModelIndex& target, quint64 generation,
-                    bool success, int current, int max, int ping,
+    void onPingDone(bool success, int current, int max, int ping,
                     const QString& motd, const QByteArray& icon)
     {
-        if (!target.isValid())
+        auto it = m_pendingPings.find(sender());
+        if (it == m_pendingPings.end())
         {
             return;
         }
-        int r = target.row();
-        if (m_servers[r].m_pingGeneration != generation)
+        const PendingPing pending = it.value();
+        m_pendingPings.erase(it);
+
+        if (!pending.target.isValid())
+        {
+            return;
+        }
+        int r = pending.target.row();
+        if (m_servers[r].m_pingGeneration != pending.generation)
         {
             return;
         }
@@ -1213,6 +1218,11 @@ private:
             }
         }
         emit dataChanged(index(r, 0), index(r, COLUMN_COUNT - 1));
+    }
+
+    void onPingerDestroyed(QObject* obj)
+    {
+        m_pendingPings.remove(obj);
     }
 
     void updateFSObserver()
@@ -1249,6 +1259,12 @@ private:
     }
 
 private:
+    struct PendingPing
+    {
+        QPersistentModelIndex target;
+        quint64 generation = 0;
+    };
+
     bool m_loaded = false;
     bool m_locked = false;
     bool m_observed = false;
@@ -1259,6 +1275,7 @@ private:
     QTimer m_saveTimer;
     QQueue<QPersistentModelIndex> m_pingQueue;
     QTimer m_pingStaggerTimer;
+    QHash<QObject*, PendingPing> m_pendingPings;
 
     static constexpr int PING_BATCH_SIZE = 3;
 
