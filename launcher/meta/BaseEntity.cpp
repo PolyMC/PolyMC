@@ -23,6 +23,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QObject>
+#include <utility>
 
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
@@ -38,7 +39,8 @@
 class ParsingValidator : public Net::Validator
 {
 public: /* con/des */
-    ParsingValidator(Meta::BaseEntity* entity) : m_entity(entity) {};
+    explicit ParsingValidator(std::shared_ptr<Meta::BaseEntity*> entity)
+        : m_entity(std::move(entity)) {};
     virtual ~ParsingValidator() {};
 
 public: /* methods */
@@ -60,12 +62,17 @@ public: /* methods */
     }
     bool validate(QNetworkReply&) override
     {
-        auto fname = m_entity->localFilename();
+        if (!m_entity || !*m_entity)
+        {
+            return false;
+        }
+        auto* entity = *m_entity;
+        auto fname = entity->localFilename();
         try
         {
             auto doc = Json::requireDocument(data, fname);
             auto obj = Json::requireObject(doc, fname);
-            m_entity->parseRemote(obj, data);
+            entity->parseRemote(obj, data);
             return true;
         }
         catch (const Exception& e)
@@ -77,7 +84,7 @@ public: /* methods */
 
 private: /* data */
     QByteArray data;
-    Meta::BaseEntity* m_entity;
+    std::shared_ptr<Meta::BaseEntity*> m_entity;
 };
 
 static QString metaFileSha256(const QByteArray& data)
@@ -87,6 +94,14 @@ static QString metaFileSha256(const QByteArray& data)
 
 Meta::BaseEntity::~BaseEntity()
 {
+    if (m_entityGuard)
+    {
+        *m_entityGuard = nullptr;
+    }
+    if (m_updateTask && m_updateTask->isRunning())
+    {
+        m_updateTask->abort();
+    }
 }
 
 QUrl Meta::BaseEntity::url() const
@@ -174,7 +189,7 @@ void Meta::BaseEntity::load(Net::Mode loadType)
      * The validator parses the file and loads it into the object.
      * If that fails, the file is not written to storage.
      */
-    dl->addValidator(new ParsingValidator(this));
+    dl->addValidator(new ParsingValidator(m_entityGuard));
     m_updateTask->addNetAction(dl);
     m_updateTask->start();
 }
