@@ -7,6 +7,8 @@
 , zlib
 , file
 , qtbase
+, qtsvg
+, qtimageformats
 , quazip
 , kdePackages
 , qtcharts
@@ -28,7 +30,7 @@ stdenv.mkDerivation {
   src = lib.cleanSource self;
 
   nativeBuildInputs = [ cmake kdePackages.extra-cmake-modules ninja jdk8 file ];
-  buildInputs = [ qtbase quazip zlib qtcharts ]
+  buildInputs = [ qtbase qtsvg qtimageformats quazip zlib qtcharts ]
     ++ lib.optional (lib.versionAtLeast qtbase.version "6") qtwayland
     ++ lib.optional gamemodeSupport gamemode;
 

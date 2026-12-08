@@ -20,6 +20,8 @@
   mesa-demos,
   libpulseaudio,
   qtbase,
+  qtsvg,
+  qtimageformats,
   libGL,
   vulkan-loader,
   glfw,
@@ -56,6 +58,8 @@ symlinkJoin {
   nativeBuildInputs = [ wrapQtAppsHook ];
   buildInputs = [
     qtbase
+    qtsvg
+    qtimageformats
     qtwayland
   ];
 
