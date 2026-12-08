@@ -1,6 +1,47 @@
 #include "RecursiveFileSystemWatcher.h"
 
 #include <QFileInfo>
+#include <QSet>
+
+namespace
+{
+void addDirToWatcherRecursive(QFileSystemWatcher* watcher, bool watchFiles,
+                              const QDir& current, bool isRootCall,
+                              QSet<QString>& watchedDirs,
+                              QSet<QString>& watchedFiles)
+{
+    const QString absPath = current.absolutePath();
+    const bool alreadyWatched = watchedDirs.contains(absPath);
+    if (!alreadyWatched)
+    {
+        watcher->addPath(absPath);
+        watchedDirs.insert(absPath);
+    }
+    if (!alreadyWatched || isRootCall)
+    {
+        for (const QString& directory : current.entryList(
+                 QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden))
+        {
+            addDirToWatcherRecursive(watcher, watchFiles,
+                                     QDir(current.absoluteFilePath(directory)),
+                                     false, watchedDirs, watchedFiles);
+        }
+        if (watchFiles)
+        {
+            for (const QFileInfo& info :
+                 current.entryInfoList(QDir::Files | QDir::Hidden))
+            {
+                const QString filePath = info.absoluteFilePath();
+                if (!watchedFiles.contains(filePath))
+                {
+                    watcher->addPath(filePath);
+                    watchedFiles.insert(filePath);
+                }
+            }
+        }
+    }
+}
+}  // namespace
 
 RecursiveFileSystemWatcher::RecursiveFileSystemWatcher(QObject* parent)
     : QObject(parent), m_watcher(new QFileSystemWatcher(this))
@@ -65,19 +106,14 @@ void RecursiveFileSystemWatcher::setFiles(const QStringList& files)
 
 void RecursiveFileSystemWatcher::addFilesToWatcherRecursive(const QDir& dir)
 {
-    m_watcher->addPath(dir.absolutePath());
-    for (const QString& directory :
-         dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-    {
-        addFilesToWatcherRecursive(dir.absoluteFilePath(directory));
-    }
-    if (m_watchFiles)
-    {
-        for (const QFileInfo& info : dir.entryInfoList(QDir::Files))
-        {
-            m_watcher->addPath(info.absoluteFilePath());
-        }
-    }
+    const auto existingDirs = m_watcher->directories();
+    QSet<QString> watchedDirs(existingDirs.begin(), existingDirs.end());
+    const auto existingFiles =
+        m_watchFiles ? m_watcher->files() : QStringList();
+    QSet<QString> watchedFiles(existingFiles.begin(), existingFiles.end());
+
+    addDirToWatcherRecursive(m_watcher, m_watchFiles, dir, true, watchedDirs,
+                             watchedFiles);
 }
 QStringList RecursiveFileSystemWatcher::scanRecursive(const QDir& directory)
 {
@@ -107,8 +143,12 @@ void RecursiveFileSystemWatcher::fileChange(const QString& path)
 {
     emit fileChanged(path);
 }
-void RecursiveFileSystemWatcher::directoryChange(const QString& /*path*/)
+void RecursiveFileSystemWatcher::directoryChange(const QString& path)
 {
+    if (m_isEnabled && QFileInfo::exists(path))
+    {
+        addFilesToWatcherRecursive(QDir(path));
+    }
     setFiles(scanRecursive(m_root));
 }
 
