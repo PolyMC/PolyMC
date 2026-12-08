@@ -77,6 +77,11 @@ protected:
 
     Task* m_details_owner = nullptr;
 
+private slots:
+    void onSubTaskSucceeded();
+    void onSubTaskFailed(const QString& msg);
+    void onSubTaskDetails(const QString& details);
+
 private:
     void startQueuedTask(Task::Ptr task);
 };
