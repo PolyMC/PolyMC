@@ -152,9 +152,12 @@ bool LockedFile::lock(LockMode mode, bool block)
                 rmutexes.append(mutex);
         }
         if (rmutexes.size()) {
-            DWORD res = WaitForMultipleObjects(rmutexes.size(), rmutexes.constData(),
-                                            TRUE, block ? INFINITE : 0);
-            if (res != WAIT_OBJECT_0 && res != WAIT_ABANDONED) {
+            const DWORD count = static_cast<DWORD>(rmutexes.size());
+            DWORD res = WaitForMultipleObjects(count, rmutexes.constData(),
+                                               TRUE, block ? INFINITE : 0);
+            const bool acquired = (res == WAIT_OBJECT_0)
+                                  || (res >= WAIT_ABANDONED_0 && res < WAIT_ABANDONED_0 + count);
+            if (!acquired) {
                 if (res != WAIT_TIMEOUT)
                     qErrnoWarning("QtLockedFile::lock(): WaitForMultipleObjects failed");
                 m_lock_mode = WriteLock;  // trick unlock() to clean up - semiyucky
