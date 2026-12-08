@@ -152,13 +152,13 @@ bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
     auto result = compressDirFiles(&zip, dir, files);
 
     zip.close();
-    if (zip.getZipError() != 0)
+    if (!result || zip.getZipError() != 0)
     {
         QFile::remove(fileCompressed);
         return false;
     }
 
-    return result;
+    return true;
 }
 
 // ours
@@ -545,12 +545,6 @@ bool MMCZip::extractFile(QString fileCompressed, QString file, QString target)
     QuaZip zip(fileCompressed);
     if (!zip.open(QuaZip::mdUnzip))
     {
-        // check if this is a minimum size empty zip file...
-        QFileInfo fileInfo(fileCompressed);
-        if (fileInfo.size() == 22)
-        {
-            return true;
-        }
         qWarning() << "Could not open archive for unzipping:" << fileCompressed
                    << "Error:" << zip.getZipError();
         return false;
