@@ -1425,7 +1425,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
         {
             controller->setParentWidget(window);
         }
-        else if (m_mainWindow)
+        else if (m_mainWindow && m_mainWindow->isVisible())
         {
             controller->setParentWidget(m_mainWindow);
         }
@@ -1609,6 +1609,8 @@ MainWindow* Application::showMainWindow()
         m_mainWindow->setWindowState(m_mainWindow->windowState() &
                                      ~Qt::WindowMinimized);
         m_mainWindow->show();
+        m_mainWindow->raise();
+        m_mainWindow->activateWindow();
         m_openWindows++;
     }
     else
@@ -1687,7 +1689,9 @@ void Application::on_windowClose()
         extras.window = nullptr;
         if (extras.controller)
         {
-            extras.controller->setParentWidget(m_mainWindow);
+            extras.controller->setParentWidget(
+                (m_mainWindow && m_mainWindow->isVisible()) ? m_mainWindow
+                                                            : nullptr);
         }
     }
     // quit when there are no more windows.
