@@ -13,6 +13,10 @@ jobs:
   build:
     name: "CodeQL"
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
 
     steps:
       - name: Checkout
@@ -38,12 +42,14 @@ jobs:
             languages: cpp, java
 
       - name: Configure CMake
-        run: ./.ci/configure.sh
+        run: ./.ci/configure.sh -DUSE_CCACHE=OFF
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
 
       - name: Build
         run: cmake --build build
+        env:
+          CCACHE_DISABLE: 1
 
       - name: Test
         run: ctest --test-dir build --output-on-failure

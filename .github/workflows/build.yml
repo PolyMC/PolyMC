@@ -31,6 +31,10 @@ jobs:
 
   codeql:
     uses: ./.github/workflows/codeql.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     with:
       build_type: ${{ inputs.build_type || 'Debug' }}
       version: ${{ inputs.version }}

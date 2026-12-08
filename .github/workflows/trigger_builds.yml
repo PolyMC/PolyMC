@@ -27,6 +27,10 @@ jobs:
   build_debug:
     name: Build Debug
     uses: ./.github/workflows/build.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     with:
       build_type: Debug
       devel: "true"

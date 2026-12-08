@@ -10,6 +10,10 @@ jobs:
   build_release:
     name: Build Release
     uses: ./.github/workflows/build.yml
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
     with:
       build_type: Release
       version: ${{ github.ref_name }}
