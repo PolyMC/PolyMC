@@ -275,7 +275,7 @@ bool moveDirectory(const QString& source, const QString& target)
     }
     qWarning() << "Could not rename" << source << "to" << target
                << ", copying instead";
-    if (!FS::copy(source, target)())
+    if (!FS::copy(source, target).run())
     {
         FS::deletePath(target);
         return false;

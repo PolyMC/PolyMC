@@ -376,7 +376,7 @@ void PackInstallTask::install()
         auto& to = iter.key();
         auto& from = iter.value();
         FS::copy fileCopyOperation(from, to);
-        if (!fileCopyOperation())
+        if (!fileCopyOperation.run())
         {
             qWarning() << "Failed to copy" << from << "to" << to;
             emitFailed(tr("Failed to copy files"));

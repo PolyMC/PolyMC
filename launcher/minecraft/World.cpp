@@ -372,7 +372,7 @@ bool World::install(const QString& to, const QString& name)
     else if (m_containerFile.isDir())
     {
         QString from = m_containerFile.filePath();
-        ok = FS::copy(from, finalPath)();
+        ok = FS::copy(from, finalPath).run();
     }
 
     if (ok && !name.isEmpty() && m_actualName != name)
@@ -599,7 +599,7 @@ bool World::replace(World& with)
         return false;
     }
     bool success =
-        FS::copy(with.m_containerFile.filePath(), m_containerFile.path())();
+        FS::copy(with.m_containerFile.filePath(), m_containerFile.path()).run();
     if (success)
     {
         m_folderName = with.m_folderName;

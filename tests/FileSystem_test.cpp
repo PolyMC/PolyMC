@@ -20,7 +20,7 @@ void copyAndVerify(const QString& folder)
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
-    c();
+    c.run();
 
     for (auto entry : target_dir.entryList())
     {
@@ -41,7 +41,7 @@ void copyWithBlacklistAndVerify(const QString& folder)
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
     c.blacklist(new RegexpMatcher("[.]?mcmeta"));
-    c();
+    c.run();
 
     for (auto entry : target_dir.entryList())
     {
@@ -61,7 +61,7 @@ void copyWithDotHiddenAndVerify(const QString& folder)
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
-    c();
+    c.run();
 
     auto filter =
         QDir::Filter::Files | QDir::Filter::Dirs | QDir::Filter::Hidden;

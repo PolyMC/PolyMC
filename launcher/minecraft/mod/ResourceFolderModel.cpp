@@ -200,7 +200,7 @@ bool ResourceFolderModel::installResource(QString original_path)
                 return false;
             }
 
-            if (!FS::copy(original_path, new_path)())
+            if (!FS::copy(original_path, new_path).run())
             {
                 qWarning() << "Copy of folder from" << original_path << "to"
                            << new_path << "has (potentially partially) failed.";
