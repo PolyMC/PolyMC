@@ -17,7 +17,6 @@ pacman -Syu --noconfirm --overwrite "*" \
 	patchelf \
 	qt6-tools \
 	qt6-charts \
-	qt6-5compat \
 	qt6-imageformats \
 	qt6-svg \
 	scdoc \

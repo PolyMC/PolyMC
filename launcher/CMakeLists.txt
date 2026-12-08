@@ -637,19 +637,6 @@ SET(LAUNCHER_SOURCES
     KonamiCode.h
     KonamiCode.cpp
 
-    # Bundled resources
-    resources/backgrounds/backgrounds.qrc
-    resources/multimc/multimc.qrc
-    resources/pe_dark/pe_dark.qrc
-    resources/pe_light/pe_light.qrc
-    resources/pe_colored/pe_colored.qrc
-    resources/pe_blue/pe_blue.qrc
-    resources/OSX/OSX.qrc
-    resources/iOS/iOS.qrc
-    resources/flat/flat.qrc
-    resources/documents/documents.qrc
-    ../${Launcher_Branding_LogoQRC}
-
     # Icons
     icons/MMCIcon.h
     icons/MMCIcon.cpp
@@ -1076,7 +1063,6 @@ target_link_libraries(Launcher_logic
     tomlplusplus::tomlplusplus
     BuildConfig
     Katabasis
-    Qt6::Widgets
 )
 
 if (UNIX AND NOT CYGWIN AND NOT APPLE)
@@ -1093,7 +1079,6 @@ target_link_libraries(Launcher_logic
     Qt6::Gui
     Qt6::Widgets
     Qt6::Charts
-    ${Launcher_QT_LIBS}
 )
 target_link_libraries(Launcher_logic
     QuaZip::QuaZip
@@ -1119,8 +1104,6 @@ if(APPLE)
     )
     target_link_libraries(Launcher_logic ${SPARKLE_FRAMEWORK})
 endif()
-
-target_link_libraries(Launcher_logic)
 
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
 target_link_libraries(${Launcher_Name} Launcher_logic)
