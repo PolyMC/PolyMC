@@ -33,6 +33,7 @@ jobs:
         with:
           submodules: 'true'
           path: 'PolyMC-source'
+          persist-credentials: false
 
       - name: Download artifacts
         uses: actions/download-artifact@v8
