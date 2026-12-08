@@ -552,6 +552,46 @@ bool MMCZip::extractFile(QString fileCompressed, QString file, QString target)
     return MMCZip::extractRelFile(&zip, file, target);
 }
 
+namespace
+{
+bool collectFileListRecursivelyImpl(const QDir& directory, QFileInfoList* files,
+                                    QSet<QString>& visitedCanonicalDirs)
+{
+    if (!directory.exists())
+    {
+        return false;  // shouldn't ever happen
+    }
+
+    const QString canonicalPath = directory.canonicalPath();
+    if (canonicalPath.isEmpty() || visitedCanonicalDirs.contains(canonicalPath))
+    {
+        return true;
+    }
+    visitedCanonicalDirs.insert(canonicalPath);
+
+    // recurse directories
+    QFileInfoList entries = directory.entryInfoList(
+        QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    for (const auto& e : std::as_const(entries))
+    {
+        if (!collectFileListRecursivelyImpl(QDir(e.filePath()), files,
+                                            visitedCanonicalDirs))
+        {
+            return false;
+        }
+    }
+
+    // collect files
+    entries = directory.entryInfoList(QDir::Files | QDir::Hidden);
+    for (const auto& e : std::as_const(entries))
+    {
+        files->append(
+            e);  // we want the original paths for MMCZip::compressDirFiles
+    }
+    return true;
+}
+}  // namespace
+
 bool MMCZip::collectFileListRecursively(const QString& rootDir,
                                         const QString& subDir,
                                         QFileInfoList* files)
@@ -572,30 +612,9 @@ bool MMCZip::collectFileListRecursively(const QString& rootDir,
         directory = QDir(subDir);
     }
 
-    if (!directory.exists())
-    {
-        return false;  // shouldn't ever happen
-    }
-
-    // recurse directories
-    QFileInfoList entries = directory.entryInfoList(
-        QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
-    for (const auto& e : std::as_const(entries))
-    {
-        if (!collectFileListRecursively(rootDir, e.filePath(), files))
-        {
-            return false;
-        }
-    }
-
-    // collect files
-    entries = directory.entryInfoList(QDir::Files);
-    for (const auto& e : std::as_const(entries))
-    {
-        files->append(
-            e);  // we want the original paths for MMCZip::compressDirFiles
-    }
-    return true;
+    QSet<QString> visitedCanonicalDirs;
+    return collectFileListRecursivelyImpl(directory, files,
+                                          visitedCanonicalDirs);
 }
 
 void MMCZip::initTextCodecs()
