@@ -1015,7 +1015,7 @@ protected:
 private slots:
     void childSucceded()
     {
-        unsigned sleepTime = backoff();
+        unsigned sleepTime = backoff.next();
         if (m_parent->commitStagedInstance(m_stagingPath, m_instance_name,
                                            m_groupName,
                                            m_child->shouldOverride()))
