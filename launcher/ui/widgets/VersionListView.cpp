@@ -66,7 +66,7 @@ void VersionListView::rowsAboutToBeRemoved(const QModelIndex& parent, int start,
 
 void VersionListView::setModel(QAbstractItemModel* model)
 {
-    m_itemCount = model->rowCount();
+    m_itemCount = model ? model->rowCount() : 0;
     updateEmptyViewPort();
     QTreeView::setModel(model);
 }

@@ -37,21 +37,28 @@ ModListView::ModListView(QWidget* parent) : QTreeView(parent)
 void ModListView::setModel(QAbstractItemModel* model)
 {
     QTreeView::setModel(model);
+    if (!model)
+    {
+        return;
+    }
     auto head = header();
     head->setStretchLastSection(false);
-    // HACK: this is true for the checkbox column of mod lists
-    auto string = model->headerData(0, head->orientation()).toString();
     if (head->count() < 1)
     {
         return;
     }
+    // HACK: this is true for the checkbox column of mod lists
+    auto string = model->headerData(0, head->orientation()).toString();
     if (!string.size())
     {
         for (int i = 0; i < head->count(); i++)
         {
             head->setSectionResizeMode(i, QHeaderView::ResizeToContents);
         }
-        head->setSectionResizeMode(1, QHeaderView::Stretch);
+        if (head->count() > 1)
+        {
+            head->setSectionResizeMode(1, QHeaderView::Stretch);
+        }
     }
     else
     {

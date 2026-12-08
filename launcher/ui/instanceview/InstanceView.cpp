@@ -88,11 +88,21 @@ InstanceView::~InstanceView()
 
 void InstanceView::setModel(QAbstractItemModel* model)
 {
+    if (auto* oldModel = this->model())
+    {
+        disconnect(oldModel, &QAbstractItemModel::modelReset, this,
+                   &InstanceView::modelReset);
+        disconnect(oldModel, &QAbstractItemModel::rowsRemoved, this,
+                   &InstanceView::rowsRemoved);
+    }
     QAbstractItemView::setModel(model);
-    connect(model, &QAbstractItemModel::modelReset, this,
-            &InstanceView::modelReset);
-    connect(model, &QAbstractItemModel::rowsRemoved, this,
-            &InstanceView::rowsRemoved);
+    if (model)
+    {
+        connect(model, &QAbstractItemModel::modelReset, this,
+                &InstanceView::modelReset);
+        connect(model, &QAbstractItemModel::rowsRemoved, this,
+                &InstanceView::rowsRemoved);
+    }
 }
 
 void InstanceView::dataChanged(const QModelIndex& /*topLeft*/,
@@ -202,28 +212,33 @@ void InstanceView::updateGeometries()
 
     QMap<LocaleString, VisualGroup*> cats;
 
-    for (int i = 0; i < model()->rowCount(); ++i)
+    if (model())
     {
-        const QString groupName =
-            model()->index(i, 0).data(InstanceViewRoles::GroupRole).toString();
-        if (!cats.contains(groupName))
+        for (int i = 0; i < model()->rowCount(); ++i)
         {
-            VisualGroup* old = this->category(groupName);
-            if (old)
+            const QString groupName = model()
+                                          ->index(i, 0)
+                                          .data(InstanceViewRoles::GroupRole)
+                                          .toString();
+            if (!cats.contains(groupName))
             {
-                auto cat = new VisualGroup(old);
-                cats.insert(groupName, cat);
-                cat->update();
-            }
-            else
-            {
-                auto cat = new VisualGroup(groupName, this);
-                if (fVisibility)
+                VisualGroup* old = this->category(groupName);
+                if (old)
                 {
-                    cat->collapsed = fVisibility(groupName);
+                    auto cat = new VisualGroup(old);
+                    cats.insert(groupName, cat);
+                    cat->update();
                 }
-                cats.insert(groupName, cat);
-                cat->update();
+                else
+                {
+                    auto cat = new VisualGroup(groupName, this);
+                    if (fVisibility)
+                    {
+                        cat->collapsed = fVisibility(groupName);
+                    }
+                    cats.insert(groupName, cat);
+                    cat->update();
+                }
             }
         }
     }
@@ -321,7 +336,8 @@ void InstanceView::mousePressEvent(QMouseEvent* event)
     QPersistentModelIndex index = indexAt(visualPos);
 
     m_pressedIndex = index;
-    m_pressedAlreadySelected = selectionModel()->isSelected(m_pressedIndex);
+    m_pressedAlreadySelected =
+        selectionModel() && selectionModel()->isSelected(m_pressedIndex);
     m_pressedPosition = geometryPos;
 
     VisualGroup::HitResults hitresult;
@@ -345,7 +361,11 @@ void InstanceView::mousePressEvent(QMouseEvent* event)
         // position when the user is interacting with it (ie. clicking on it)
         bool autoScroll = hasAutoScroll();
         setAutoScroll(false);
-        selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+        if (selectionModel())
+        {
+            selectionModel()->setCurrentIndex(index,
+                                              QItemSelectionModel::NoUpdate);
+        }
 
         setAutoScroll(autoScroll);
         QRect rect(visualPos, visualPos);
@@ -354,7 +374,7 @@ void InstanceView::mousePressEvent(QMouseEvent* event)
         // signal handlers may change the model
         emit pressed(index);
     }
-    else
+    else if (selectionModel())
     {
         // Forces a finalize() even if mouse is pressed, but not on a item
         selectionModel()->select(QModelIndex(), QItemSelectionModel::Select);
@@ -381,7 +401,10 @@ void InstanceView::mouseMoveEvent(QMouseEvent* event)
             QApplication::startDragDistance())
         {
             m_pressedIndex = QModelIndex();
-            startDrag(model()->supportedDragActions());
+            if (model())
+            {
+                startDrag(model()->supportedDragActions());
+            }
             setState(NoState);
             stopAutoScroll();
         }
@@ -482,7 +505,7 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
         {
             option.state |= QStyle::State_Selected;
         }
-        if ((model()->flags(index) & Qt::ItemIsEnabled) &&
+        if (model() && (model()->flags(index) & Qt::ItemIsEnabled) &&
             style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick,
                                &option, this))
         {
@@ -549,6 +572,11 @@ void InstanceView::paintEvent(QPaintEvent* /*event*/)
         option.rect = backup;
     }
 
+    if (!model())
+    {
+        return;
+    }
+
     for (int i = 0; i < model()->rowCount(); ++i)
     {
         const QModelIndex index = model()->index(i, 0);
@@ -559,11 +587,10 @@ void InstanceView::paintEvent(QPaintEvent* /*event*/)
         Qt::ItemFlags flags = index.flags();
         option.rect = visualRect(index);
         option.features |= QStyleOptionViewItem::WrapText;
-        if (flags & Qt::ItemIsSelectable && selectionModel()->isSelected(index))
+        if ((flags & Qt::ItemIsSelectable) && selectionModel() &&
+            selectionModel()->isSelected(index))
         {
-            option.state |= selectionModel()->isSelected(index)
-                                ? QStyle::State_Selected
-                                : QStyle::State_None;
+            option.state |= QStyle::State_Selected;
         }
         else
         {
@@ -719,6 +746,11 @@ void InstanceView::startDrag(Qt::DropActions supportedActions)
 {
     executeDelayedItemsLayout();
 
+    if (!model() || !selectionModel())
+    {
+        return;
+    }
+
     QModelIndexList indexes = selectionModel()->selectedIndexes();
     if (indexes.count() == 0)
     {
@@ -769,6 +801,10 @@ QRect InstanceView::geometryRect(const QModelIndex& index) const
     }
 
     const VisualGroup* cat = category(index);
+    if (!cat)
+    {
+        return QRect();
+    }
     QPair<int, int> pos = cat->positionOf(index);
     int x = pos.first;
     // int y = pos.second;
@@ -789,6 +825,11 @@ QModelIndex InstanceView::indexAt(const QPoint& point) const
 {
     const_cast<InstanceView*>(this)->executeDelayedItemsLayout();
 
+    if (!model())
+    {
+        return QModelIndex();
+    }
+
     for (int i = 0; i < model()->rowCount(); ++i)
     {
         QModelIndex index = model()->index(i, 0);
@@ -804,6 +845,11 @@ void InstanceView::setSelection(
     const QRect& rect, const QItemSelectionModel::SelectionFlags commands)
 {
     executeDelayedItemsLayout();
+
+    if (!model() || !selectionModel())
+    {
+        return;
+    }
 
     for (int i = 0; i < model()->rowCount(); ++i)
     {
@@ -881,6 +927,10 @@ QRegion InstanceView::visualRegionForSelection(
     const QItemSelection& selection) const
 {
     QRegion region;
+    if (!model())
+    {
+        return region;
+    }
     for (auto& range : selection)
     {
         int start_row = range.top();
