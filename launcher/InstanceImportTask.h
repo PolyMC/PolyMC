@@ -46,11 +46,9 @@
 #include "modplatform/flame/PackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
-#include <memory>
 #include <optional>
 #include <utility>
 
-class QuaZip;
 class InstanceCreationTask;
 namespace Flame
 {
@@ -103,7 +101,6 @@ private: /* data */
     QUrl m_sourceUrl;
     QString m_archivePath;
     bool m_downloadRequired = false;
-    std::unique_ptr<QuaZip> m_packZip;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
     QVector<Flame::File> m_blockedMods;

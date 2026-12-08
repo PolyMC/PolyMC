@@ -63,6 +63,20 @@
 #include <quazip/quazip.h>
 #include <quazip/quazipdir.h>
 
+#include <memory>
+#include <optional>
+#include <utility>
+
+namespace
+{
+std::optional<QStringList> extractModpackSubDir(
+    const std::shared_ptr<QuaZip>& packZip, const QString& root,
+    const QString& targetPath)
+{
+    return MMCZip::extractSubDir(packZip.get(), root, targetPath);
+}
+}  // namespace
+
 InstanceImportTask::InstanceImportTask(const QUrl sourceUrl, QWidget* parent)
 {
     m_sourceUrl = sourceUrl;
@@ -154,14 +168,14 @@ void InstanceImportTask::processZipPack()
     qDebug() << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
-    m_packZip.reset(new QuaZip(m_archivePath));
-    if (!m_packZip->open(QuaZip::mdUnzip))
+    auto packZip = std::make_shared<QuaZip>(m_archivePath);
+    if (!packZip->open(QuaZip::mdUnzip))
     {
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
 
-    QuaZipDir packZipDir(m_packZip.get());
+    QuaZipDir packZipDir(packZip.get());
 
     // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
     bool modrinthFound = packZipDir.exists("/modrinth.index.json");
@@ -189,7 +203,7 @@ void InstanceImportTask::processZipPack()
     else
     {
         auto [rootDirectory, fileName] = MMCZip::findFolderOfFileInZip(
-            m_packZip.get(), {"manifest.json", "instance.cfg"});
+            packZip.get(), {"manifest.json", "instance.cfg"});
         if (fileName == "manifest.json")
         {
             // process as Flame pack
@@ -214,9 +228,10 @@ void InstanceImportTask::processZipPack()
     setAbortable(false);
 
     // make sure we extract just the pack
-    m_extractFuture =
-        QtConcurrent::run(QThreadPool::globalInstance(), MMCZip::extractSubDir,
-                          m_packZip.get(), root, extractDir.absolutePath());
+    QString targetPath = extractDir.absolutePath();
+    m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
+                                        &extractModpackSubDir,
+                                        std::move(packZip), root, targetPath);
     connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished,
             this, &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled,
@@ -227,7 +242,10 @@ void InstanceImportTask::processZipPack()
 void InstanceImportTask::extractFinished()
 {
     setAbortable(true);
-    m_packZip.reset();
+    if (m_extractFuture.isCanceled())
+    {
+        return;
+    }
     if (!m_extractFuture.result())
     {
         emitFailed(tr("Failed to extract modpack"));
