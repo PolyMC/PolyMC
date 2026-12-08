@@ -594,6 +594,11 @@ void MMCZip::initTextCodecs()
 
 std::optional<QByteArray> MMCZip::readFile(QuaZip* zip, const QString& file)
 {
+    if (!zip)
+    {
+        return std::nullopt;
+    }
+
     unzFile unz = zip->getUnzFile();
     if (!unz || unzLocateFile(unz, file.toUtf8().constData(), 1) != UNZ_OK)
     {
