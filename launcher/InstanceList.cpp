@@ -358,7 +358,11 @@ bool InstanceList::trashInstance(const InstanceId& id)
     }
 
     qDebug() << "Instance" << id << "has been trashed by the launcher.";
-    m_trashHistory.push({id, inst->instanceRoot(), trashedLoc, cachedGroupId});
+    if (!trashedLoc.isEmpty())
+    {
+        m_trashHistory.push(
+            {id, inst->instanceRoot(), trashedLoc, cachedGroupId});
+    }
 
     return true;
 }
@@ -377,6 +381,12 @@ void InstanceList::undoTrashInstance()
     }
 
     auto top = m_trashHistory.pop();
+    if (top.trashPath.isEmpty())
+    {
+        qWarning() << "Cannot recover instance" << top.id
+                   << "from trash: trash path is unavailable.";
+        return;
+    }
 
     while (QDir(top.polyPath).exists())
     {
@@ -387,9 +397,16 @@ void InstanceList::undoTrashInstance()
     qDebug() << "Moving" << top.trashPath << "back to" << top.polyPath;
     if (!QFile(top.trashPath).rename(top.polyPath))
     {
-        qWarning() << "Failed to move" << top.trashPath << "back to"
-                   << top.polyPath;
-        return;
+        FS::copy copier(top.trashPath, top.polyPath);
+        copier.followSymlinks(false);
+        if (!copier.run())
+        {
+            FS::deletePath(top.polyPath);
+            qWarning() << "Failed to move" << top.trashPath << "back to"
+                       << top.polyPath;
+            return;
+        }
+        FS::deletePath(top.trashPath);
     }
 
     instanceSet.insert(top.id);
@@ -921,14 +938,35 @@ void InstanceList::instanceDirContentsChanged(const QString& path)
 void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
                                         const QVariant& value)
 {
-    QString newInstDir = QDir(value.toString()).canonicalPath();
+    const QString targetDir = value.toString();
+    if (!QDir::current().exists(targetDir))
+    {
+        QDir::current().mkpath(targetDir);
+    }
+
+    QString newInstDir = QDir(targetDir).canonicalPath();
+    if (newInstDir.isEmpty())
+    {
+        newInstDir = QDir(targetDir).absolutePath();
+    }
     if (newInstDir != m_instDir)
     {
         if (m_groupsLoaded)
         {
             saveGroupList();
         }
+        if (m_watcher && !m_instDir.isEmpty())
+        {
+            m_watcher->removePath(m_instDir);
+        }
         m_instDir = newInstDir;
+        if (m_watcher && !m_instDir.isEmpty())
+        {
+            m_watcher->addPath(m_instDir);
+        }
+        m_instanceGroupIndex.clear();
+        m_collapsedGroups.clear();
+        m_groupNameCache.clear();
         m_groupsLoaded = false;
         emit instancesChanged();
     }
@@ -1026,6 +1064,7 @@ private slots:
         // we actually failed, retry?
         if (sleepTime == maxBackoff)
         {
+            m_parent->destroyStagingPath(m_stagingPath);
             emitFailed(
                 tr("Failed to commit instance, even after multiple retries. It "
                    "is being blocked by something."));

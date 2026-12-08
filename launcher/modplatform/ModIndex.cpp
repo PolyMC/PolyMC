@@ -18,9 +18,12 @@
 
 #include "modplatform/ModIndex.h"
 
+#include <QByteArrayView>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QIODevice>
+
+#include <vector>
 
 namespace ModPlatform
 {
@@ -62,31 +65,72 @@ QStringList ProviderCapabilities::hashType(Provider p)
 
 QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
 {
+    if (type.isEmpty())
+    {
+        auto types = hashType(p);
+        if (!types.isEmpty())
+        {
+            type = types.first();
+        }
+    }
+
     QCryptographicHash::Algorithm algo = QCryptographicHash::Sha1;
     switch (p)
     {
         case Provider::MODRINTH:
         {
-            algo = (type == "sha1") ? QCryptographicHash::Sha1
-                                    : QCryptographicHash::Sha512;
+            if (type == "sha1")
+            {
+                algo = QCryptographicHash::Sha1;
+            }
+            else if (type == "sha512")
+            {
+                algo = QCryptographicHash::Sha512;
+            }
+            else
+            {
+                qWarning() << "Unsupported Modrinth hash type:" << type;
+                return {};
+            }
             break;
         }
         case Provider::FLAME:
-            algo = (type == "sha1") ? QCryptographicHash::Sha1
-                                    : QCryptographicHash::Md5;
+        {
+            if (type == "sha1")
+            {
+                algo = QCryptographicHash::Sha1;
+            }
+            else if (type == "md5")
+            {
+                algo = QCryptographicHash::Md5;
+            }
+            else
+            {
+                qWarning() << "Unsupported CurseForge cryptographic hash type:"
+                           << type;
+                return {};
+            }
             break;
+        }
+    }
+
+    if (!device || !device->isOpen() || !device->isReadable())
+    {
+        qCritical() << "Failed to read JAR to create hash!";
+        return {};
     }
 
     QCryptographicHash hash(algo);
-    while (!device->atEnd())
+    std::vector<char> buffer(256 * 1024);
+    qint64 length = 0;
+    while ((length = device->read(buffer.data(), buffer.size())) > 0)
     {
-        auto chunk = device->read(1024 * 1024);
-        if (chunk.isEmpty())
-        {
-            qCritical() << "Failed to read JAR to create hash!";
-            break;
-        }
-        hash.addData(chunk);
+        hash.addData(QByteArrayView{buffer.data(), qsizetype(length)});
+    }
+    if (length < 0)
+    {
+        qCritical() << "Failed to read JAR to create hash!";
+        return {};
     }
 
     Q_ASSERT(hash.result().length() == hash.hashLength(algo));

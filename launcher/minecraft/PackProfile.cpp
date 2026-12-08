@@ -123,22 +123,42 @@ static QJsonObject componentToJsonV1(ComponentPtr component)
     return obj;
 }
 
+static bool isSafeComponentPathPart(const QString& value)
+{
+    if (value.isEmpty() || value.contains('/') || value.contains('\\') ||
+        value.contains(':') || !FS::isSafeRelativePath(value))
+    {
+        return false;
+    }
+    auto trimmed = value;
+    while (trimmed.endsWith(' '))
+    {
+        trimmed.chop(1);
+    }
+    return !trimmed.isEmpty() && trimmed != ".";
+}
+
 static ComponentPtr componentFromJsonV1(PackProfile* parent,
                                         const QString& /*componentJsonPattern*/,
                                         const QJsonObject& obj)
 {
     // critical
     auto uid = Json::requireString(obj.value("uid"));
-    // The uid is used as a file name in the patches folder, so it must not be
-    // able to point anywhere else
-    if (uid.isEmpty() || uid.contains('/') || uid.contains('\\') ||
-        uid.contains(':'))
+    // The uid is used as a file name in the patches and meta folders, so it
+    // must not be able to point anywhere else
+    if (!isSafeComponentPathPart(uid))
     {
         throw JSONValidationError(
             QObject::tr("Invalid component uid: %1").arg(uid));
     }
+    auto version = Json::ensureString(obj.value("version"));
+    if (!version.isEmpty() && !isSafeComponentPathPart(version))
+    {
+        throw JSONValidationError(
+            QObject::tr("Invalid component version: %1").arg(version));
+    }
     auto component = new Component(parent, uid);
-    component->m_version = Json::ensureString(obj.value("version"));
+    component->m_version = version;
     component->m_dependencyOnly =
         Json::ensureBoolean(obj.value("dependencyOnly"), false);
     component->m_important = Json::ensureBoolean(obj.value("important"), false);

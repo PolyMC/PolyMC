@@ -34,6 +34,7 @@
  */
 
 #include "MojangVersionFormat.h"
+#include "AssetsUtils.h"
 #include "MojangDownloadInfo.h"
 #include "Rule.h"
 
@@ -86,6 +87,11 @@ static void readAssetIndex(MojangAssetIndexInfo::Ptr out,
 {
     out->totalSize = requireInteger(obj, "totalSize");
     out->id = requireString(obj, "id");
+    if (!AssetsUtils::isValidAssetsId(out->id))
+    {
+        throw JSONValidationError(
+            QString("Asset index id '%1' is invalid.").arg(out->id));
+    }
     // out->known = true;
 }
 }  // namespace Bits
@@ -220,6 +226,11 @@ void MojangVersionFormat::readVersionProperties(const QJsonObject& in,
     }
     else if (!out->assets.isNull())
     {
+        if (!AssetsUtils::isValidAssetsId(out->assets))
+        {
+            throw JSONValidationError(
+                QString("Asset index id '%1' is invalid.").arg(out->assets));
+        }
         out->mojangAssetIndex =
             std::make_shared<MojangAssetIndexInfo>(out->assets);
     }

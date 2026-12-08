@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QObject>
 
+#include <limits>
 #include <zlib.h>
 
 #include "MMCZip.h"
@@ -148,17 +149,33 @@ QString field(const char* data, int size)
 
 qint64 octal(const char* data, int size)
 {
+    constexpr quint64 maxAllowed =
+        static_cast<quint64>(std::numeric_limits<qint64>::max() - 511);
     // GNU base-256 encoding for large values
-    if (static_cast<unsigned char>(data[0]) & 0x80)
+    auto first = static_cast<unsigned char>(data[0]);
+    if (first & 0x80)
     {
-        qint64 value = 0;
+        // Reject negative base-256 encodings
+        if (first & 0x40)
+        {
+            return -1;
+        }
+        quint64 value = first & 0x3F;
         for (int i = 1; i < size; i++)
         {
+            if (value > (maxAllowed >> 8))
+            {
+                return -1;
+            }
             value = (value << 8) | static_cast<unsigned char>(data[i]);
         }
-        return value;
+        if (value > maxAllowed)
+        {
+            return -1;
+        }
+        return static_cast<qint64>(value);
     }
-    qint64 value = 0;
+    quint64 value = 0;
     for (int i = 0; i < size && data[i]; i++)
     {
         if (data[i] == ' ')
@@ -169,9 +186,14 @@ qint64 octal(const char* data, int size)
         {
             break;
         }
-        value = value * 8 + (data[i] - '0');
+        quint64 digit = static_cast<quint64>(data[i] - '0');
+        if (value > (maxAllowed - digit) / 8)
+        {
+            return -1;
+        }
+        value = value * 8 + digit;
     }
-    return value;
+    return static_cast<qint64>(value);
 }
 
 // Parses "<len> key=value\n" records of a pax extended header.
@@ -187,7 +209,7 @@ void parsePax(const QByteArray& data, QString& path, QString& linkPath)
         }
         bool ok = false;
         int length = data.mid(pos, space - pos).toInt(&ok);
-        if (!ok || length <= 0 || pos + length > data.size())
+        if (!ok || length < (space - pos) + 2 || length > data.size() - pos)
         {
             return;
         }
@@ -375,6 +397,10 @@ QString extractTarGz(const QString& archive, const QString& target)
 
         qint64 size = octal(header + 124, 12);
         qint64 mode = octal(header + 100, 8);
+        if (size < 0 || mode < 0)
+        {
+            return QObject::tr("Archive contains an invalid header.");
+        }
         char type = header[156];
         qint64 padded = (size + 511) & ~qint64(511);
 

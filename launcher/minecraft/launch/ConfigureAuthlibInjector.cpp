@@ -13,6 +13,7 @@
 #include <Qt>
 
 #include "Application.h"
+#include "FileSystem.h"
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
@@ -84,7 +85,7 @@ void ConfigureAuthlibInjector::latestJsonDownloaded()
     QJsonObject obj = doc.object();
 
     QString authlibInjectorJarUrl = obj["download_url"].toString();
-    if (authlibInjectorJarUrl.isNull())
+    if (authlibInjectorJarUrl.isEmpty())
     {
         return emitFailed(
             QString("Failed to parse authlib-injector info json: "
@@ -92,7 +93,7 @@ void ConfigureAuthlibInjector::latestJsonDownloaded()
     }
 
     QString sha256Sum = obj["checksums"].toObject()["sha256"].toString();
-    if (sha256Sum.isNull())
+    if (sha256Sum.isEmpty())
     {
         return emitFailed(
             "Failed to parse authlib-injector info json: sha256 "
@@ -101,7 +102,11 @@ void ConfigureAuthlibInjector::latestJsonDownloaded()
 
     auto sha256SumRaw = QByteArray::fromHex(sha256Sum.toLatin1());
 
-    QString filename = QFileInfo(authlibInjectorJarUrl).fileName();
+    QString filename = QFileInfo(QUrl(authlibInjectorJarUrl).path()).fileName();
+    if (filename.isEmpty() || !FS::isSafeRelativePath(filename))
+    {
+        filename = QStringLiteral("authlib-injector.jar");
+    }
     m_entry =
         APPLICATION->metacache()->resolveEntry("authlibinjector", filename);
     m_job = std::make_unique<NetJob>("Download authlibinjector java agent",

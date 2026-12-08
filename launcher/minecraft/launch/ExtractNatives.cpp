@@ -63,11 +63,11 @@ static bool unzipNatives(QString source, QString targetFolder,
     {
         QString name = zip.getCurrentFileName();
         auto lowercase = name.toLower();
-        if (nativeGLFW && name.contains("glfw"))
+        if (nativeGLFW && lowercase.contains("glfw"))
         {
             continue;
         }
-        if (nativeOpenAL && name.contains("openal"))
+        if (nativeOpenAL && lowercase.contains("openal"))
         {
             continue;
         }
@@ -86,7 +86,12 @@ static bool unzipNatives(QString source, QString targetFolder,
             continue;
         }
         QuaZipFileInfo64 info;
-        if (zip.getCurrentFileInfo(&info) && info.isSymbolicLink())
+        if (!zip.getCurrentFileInfo(&info))
+        {
+            qWarning() << "Failed to read zip metadata for native" << name;
+            return false;
+        }
+        if (info.isSymbolicLink())
         {
             qWarning() << "Skipping native" << name
                        << "as it is a symbolic link";
