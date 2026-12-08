@@ -277,13 +277,19 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr newAccount)
         }
         if (currentDefaultAccount != newDefaultAccount)
         {
-            emit dataChanged(index(currentDefaultAccountIdx),
-                             index(currentDefaultAccountIdx,
-                                   columnCount(QModelIndex()) - 1));
-            emit dataChanged(
-                index(newDefaultAccountIdx),
-                index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
             m_defaultAccount = newDefaultAccount;
+            if (currentDefaultAccountIdx != -1)
+            {
+                emit dataChanged(index(currentDefaultAccountIdx),
+                                 index(currentDefaultAccountIdx,
+                                       columnCount(QModelIndex()) - 1));
+            }
+            if (newDefaultAccountIdx != -1)
+            {
+                emit dataChanged(
+                    index(newDefaultAccountIdx),
+                    index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
+            }
             onDefaultAccountChanged();
         }
     }
