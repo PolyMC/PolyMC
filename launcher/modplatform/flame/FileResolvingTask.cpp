@@ -14,17 +14,11 @@
 #include <QVariantList>
 
 #include <algorithm>
-#include <functional>
 #include <iterator>
 #include <utility>
 
 namespace
 {
-
-void markResolved(Flame::File& file)
-{
-    file.resolved = true;
-}
 
 bool isUnresolved(Flame::File* file)
 {
@@ -47,6 +41,7 @@ Flame::FileResolvingTask::~FileResolvingTask()
         disconnect(m_dljob.get(), nullptr, this, nullptr);
         m_dljob->abort();
     }
+    m_modrinthDownloads.clear();
 }
 
 bool Flame::FileResolvingTask::abort()
@@ -93,6 +88,7 @@ bool Flame::FileResolvingTask::stageAborted()
         return false;
     }
     qDeleteAll(blockedProjects);
+    m_modrinthDownloads.clear();
     blockedProjects.clear();
     emitAborted();
     return true;
@@ -105,6 +101,7 @@ void Flame::FileResolvingTask::netJobFinished()
         return;
     }
     setProgress(1, 3);
+    m_modrinthDownloads.clear();
     blockedProjects = QMap<File*, QByteArray*>();
     QJsonDocument doc;
 
@@ -159,8 +156,10 @@ void Flame::FileResolvingTask::netJobFinished()
                                .arg(BuildConfig.MODRINTH_PROD_URL, hash);
                 auto output = new QByteArray();
                 auto dl = Net::Download::makeByteArray(QUrl(url), output);
-                QObject::connect(dl.get(), &Net::Download::succeeded,
-                                 std::bind(markResolved, std::ref(out)));
+                m_modrinthDownloads.insert(dl.get(), &out);
+                QObject::connect(
+                    dl.get(), &Net::Download::succeeded, this,
+                    &Flame::FileResolvingTask::onModrinthDownloadSucceeded);
 
                 m_dljob->addNetAction(dl);
                 blockedProjects.insert(&out, output);
@@ -171,6 +170,15 @@ void Flame::FileResolvingTask::netJobFinished()
             &Flame::FileResolvingTask::modrinthCheckFinished);
 
     m_dljob->start();
+}
+
+void Flame::FileResolvingTask::onModrinthDownloadSucceeded()
+{
+    auto* file = m_modrinthDownloads.take(sender());
+    if (file)
+    {
+        file->resolved = true;
+    }
 }
 
 void Flame::FileResolvingTask::modrinthCheckFinished()
@@ -225,6 +233,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
     auto it = blockedProjects.keys();
     std::copy_if(it.begin(), it.end(), std::back_inserter(m_blocked),
                  isUnresolved);
+    m_modrinthDownloads.clear();
     blockedProjects.clear();
     // Display not found mods early
     if (!m_blocked.empty())

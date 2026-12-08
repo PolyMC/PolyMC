@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QMap>
 #include <QNetworkAccessManager>
@@ -47,10 +48,12 @@ private: /* data */
     std::shared_ptr<QByteArray> result;
     NetJob::Ptr m_dljob;
 
+    void onModrinthDownloadSucceeded();
     void modrinthCheckFinished();
     void onSlugJobFinished();
     bool stageAborted();
 
+    QHash<QObject*, File*> m_modrinthDownloads;
     QMap<File*, QByteArray*> blockedProjects;
     QList<File*> m_blocked;
     QVector<QByteArray> m_slugs;
