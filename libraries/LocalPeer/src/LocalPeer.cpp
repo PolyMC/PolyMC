@@ -118,10 +118,14 @@ LocalPeer::LocalPeer(QObject * parent, const ApplicationId &appId)
     : QObject(parent), id(appId)
 {
     socketName = id.toString();
-    server.reset(new QLocalServer());
     QString lockName = QDir(QDir::tempPath()).absolutePath() + QLatin1Char('/') + socketName + QLatin1String("-lockfile");
     lockFile.reset(new LockedFile(lockName));
-    lockFile->open(QIODevice::ReadWrite);
+    if (!lockFile->open(QIODevice::ReadWrite))
+    {
+        qWarning("QtLocalPeer: Failed to open lock file %s: %s",
+                 qPrintable(lockName), qPrintable(lockFile->errorString()));
+    }
+    server.reset(new QLocalServer());
 }
 
 LocalPeer::~LocalPeer()
@@ -135,11 +139,25 @@ ApplicationId LocalPeer::applicationId() const
 
 bool LocalPeer::isClient()
 {
-    if (lockFile->isLocked())
+    if (lockFile->isLocked() || server->isListening())
         return false;
 
-    if (!lockFile->lock(LockedFile::WriteLock, false))
-        return true;
+    if (lockFile->isOpen())
+    {
+        if (!lockFile->lock(LockedFile::WriteLock, false))
+            return true;
+    }
+    else
+    {
+        // Lock file could not be opened; probe whether a live instance is listening
+        QLocalSocket probe;
+        probe.connectToServer(socketName);
+        if (probe.waitForConnected(250))
+        {
+            probe.disconnectFromServer();
+            return true;
+        }
+    }
 
     bool res = server->listen(socketName);
 #if defined(Q_OS_UNIX)
@@ -151,7 +169,7 @@ bool LocalPeer::isClient()
 #endif
     if (!res)
         qWarning("QtSingleCoreApplication: listen on local socket failed, %s", qPrintable(server->errorString()));
-    QObject::connect(server.get(), &QLocalServer::newConnection, this, &LocalPeer::receiveConnection);
+    QObject::connect(server.get(), &QLocalServer::newConnection, this, &LocalPeer::receiveConnection, Qt::UniqueConnection);
     return false;
 }
 
