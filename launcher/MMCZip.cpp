@@ -208,23 +208,24 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
         }
         else if (mod->type() == ResourceType::SINGLEFILE)
         {
-            // FIXME: buggy - does not work with addedFiles
             auto filename = mod->fileinfo();
-            if (!JlCompress::compressFile(&zipOut, filename.absoluteFilePath(),
-                                          filename.fileName()))
+            if (!addedFiles.contains(filename.fileName()))
             {
-                zipOut.close();
-                QFile::remove(targetJarPath);
-                qCritical() << "Failed to add" << mod->fileinfo().fileName()
-                            << "to the jar.";
-                return false;
+                if (!JlCompress::compressFile(&zipOut,
+                                              filename.absoluteFilePath(),
+                                              filename.fileName()))
+                {
+                    zipOut.close();
+                    QFile::remove(targetJarPath);
+                    qCritical() << "Failed to add" << mod->fileinfo().fileName()
+                                << "to the jar.";
+                    return false;
+                }
+                addedFiles.insert(filename.fileName());
             }
-            addedFiles.insert(filename.fileName());
         }
         else if (mod->type() == ResourceType::FOLDER)
         {
-            // untested, but seems to be unused / not possible to reach
-            // FIXME: buggy - does not work with addedFiles
             auto filename = mod->fileinfo();
             QString what_to_zip = filename.absoluteFilePath();
             QDir dir(what_to_zip);
@@ -233,12 +234,17 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
             auto found = QFileInfoList();
             MMCZip::collectFileListRecursively(what_to_zip, nullptr, &found);
 
+            QDir parentDir(parent_dir);
             auto files = QFileInfoList();
+            QStringList relPaths;
             for (const auto& e : std::as_const(found))
             {
-                if (!addedFiles.contains(e.filePath()))
+                const QString relPath =
+                    parentDir.relativeFilePath(e.absoluteFilePath());
+                if (!addedFiles.contains(relPath))
                 {
                     files.append(e);
+                    relPaths.append(relPath);
                 }
             }
 
@@ -249,6 +255,10 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
                 qCritical() << "Failed to add" << mod->fileinfo().fileName()
                             << "to the jar.";
                 return false;
+            }
+            for (const auto& relPath : std::as_const(relPaths))
+            {
+                addedFiles.insert(relPath);
             }
             qDebug() << "Adding folder " << filename.fileName() << " from "
                      << filename.absoluteFilePath();
