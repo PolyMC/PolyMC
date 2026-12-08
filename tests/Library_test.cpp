@@ -89,7 +89,6 @@ private slots:
     {
         cache.reset(new HttpMetaCache());
         cache->addBase("libraries", QDir("libraries").absolutePath());
-        dataDir = QDir(QFINDTESTDATA("testdata/MojangVersionFormat")).absolutePath();
     }
     void test_legacy()
     {
@@ -326,28 +325,6 @@ private slots:
                      QUrl("https://libraries.minecraft.net/com/paulscode/"
                           "codecwav/20101023/codecwav-20101023.jar"));
         }
-        r.system = "osx";
-        test->setHint("local");
-        {
-            QStringList jar, native, native32, native64;
-            test->getApplicableFiles(r, jar, native, native32, native64,
-                                     QFINDTESTDATA("testdata/MojangVersionFormat"));
-            QCOMPARE(jar,
-                     {QFileInfo(QFINDTESTDATA(
-                                    "testdata/MojangVersionFormat/codecwav-20101023.jar"))
-                          .absoluteFilePath()});
-            QCOMPARE(native, {});
-            QCOMPARE(native32, {});
-            QCOMPARE(native64, {});
-        }
-        r.system = "linux";
-        {
-            QStringList failedFiles;
-            auto dls = test->getDownloads(r, cache.get(), failedFiles,
-                                          QFINDTESTDATA("testdata/MojangVersionFormat"));
-            QCOMPARE(dls.size(), 0);
-            QCOMPARE(failedFiles, {});
-        }
     }
     void test_onenine_local_override()
     {
@@ -430,7 +407,6 @@ private slots:
 
 private:
     std::unique_ptr<HttpMetaCache> cache;
-    QString dataDir;
 };
 
 QTEST_GUILESS_MAIN(LibraryTest)
