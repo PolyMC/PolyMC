@@ -81,12 +81,13 @@ public final class EntryPoint {
     }
 
     private Action parseLine(String inData) throws ParseException {
-        String[] tokens = inData.split("\\s+", 2);
-
-        if (tokens.length == 0)
+        if (inData.isEmpty())
             throw new ParseException("Unexpected empty string!");
 
-        switch (tokens[0]) {
+        int sep = inData.indexOf(' ');
+        String key = sep == -1 ? inData : inData.substring(0, sep);
+
+        switch (key) {
             case "launch": {
                 return Action.Launch;
             }
@@ -96,10 +97,10 @@ public final class EntryPoint {
             }
 
             default: {
-                if (tokens.length != 2)
+                if (sep == -1)
                     throw new ParseException("Error while parsing:" + inData);
 
-                params.add(tokens[0], tokens[1]);
+                params.add(key, inData.substring(sep + 1));
 
                 return Action.Proceed;
             }
