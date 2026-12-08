@@ -17,6 +17,8 @@ class Usable
     friend class UseLock;
 
 public:
+    virtual ~Usable() = default;
+
     std::size_t useCount() const
     {
         return m_useCount;
@@ -49,16 +51,28 @@ private:
 class UseLock
 {
 public:
-    UseLock(shared_qobject_ptr<Usable> usable) : m_usable(usable)
+    explicit UseLock(shared_qobject_ptr<Usable> usable)
+        : m_usable(std::move(usable))
     {
         // this doesn't use shared pointer use count, because that wouldn't be
         // correct. this count is separate.
-        m_usable->incrementUses();
+        if (m_usable)
+        {
+            m_usable->incrementUses();
+        }
     }
     ~UseLock()
     {
-        m_usable->decrementUses();
+        if (m_usable)
+        {
+            m_usable->decrementUses();
+        }
     }
+
+    UseLock(const UseLock&) = delete;
+    UseLock& operator=(const UseLock&) = delete;
+    UseLock(UseLock&&) = delete;
+    UseLock& operator=(UseLock&&) = delete;
 
 private:
     shared_qobject_ptr<Usable> m_usable;
