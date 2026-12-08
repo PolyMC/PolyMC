@@ -485,49 +485,6 @@ QString getDesktopDir()
     return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
 }
 
-// Cross-platform Shortcut creation
-bool createShortCut(QString location, QString dest, QStringList args,
-                    QString name, QString icon)
-{
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
-    location = PathCombine(location, name + ".desktop");
-
-    QFile f(location);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
-        return false;
-    QTextStream stream(&f);
-
-    QString argstring;
-    if (!args.empty())
-        argstring = " '" + args.join("' '") + "'";
-
-    stream << "[Desktop Entry]"
-           << "\n";
-    stream << "Type=Application"
-           << "\n";
-    stream << "TryExec=" << dest.toLocal8Bit() << "\n";
-    stream << "Exec=" << dest.toLocal8Bit() << argstring.toLocal8Bit() << "\n";
-    stream << "Name=" << name.toLocal8Bit() << "\n";
-    stream << "Icon=" << icon.toLocal8Bit() << "\n";
-
-    stream.flush();
-    f.close();
-
-    f.setPermissions(f.permissions() | QFileDevice::ExeOwner |
-                     QFileDevice::ExeGroup | QFileDevice::ExeOther);
-
-    return true;
-#else
-    Q_UNUSED(location);
-    Q_UNUSED(dest);
-    Q_UNUSED(args);
-    Q_UNUSED(name);
-    Q_UNUSED(icon);
-    qWarning("Desktop Shortcuts not supported on your platform!");
-    return false;
-#endif
-}
-
 bool mergeFolders(QString dstpath, QString srcpath)
 {
     bool ok = true;
