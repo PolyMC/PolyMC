@@ -52,20 +52,27 @@ ModPlatform::IndexedPack getProjectInfo(ModPlatform::IndexedVersion& ver_info)
 
     QEventLoop loop;
 
-    auto get_project_job =
+    NetJob::Ptr get_project_job =
         new NetJob("Flame::GetProjectJob", APPLICATION->network());
 
-    auto response = new QByteArray();
+    auto response = std::make_shared<QByteArray>();
     auto url = QString("https://api.curseforge.com/v1/mods/%1")
                    .arg(ver_info.addonId.toString());
     auto dl = Net::Download::makeByteArray(url, response);
     get_project_job->addNetAction(dl);
 
-    QObject::connect(get_project_job, &NetJob::finished, &loop,
+    QObject::connect(get_project_job.get(), &NetJob::finished, &loop,
                      &QEventLoop::quit);
 
     get_project_job->start();
-    loop.exec();
+    if (!get_project_job->isFinished())
+    {
+        loop.exec();
+    }
+    if (get_project_job->isRunning())
+    {
+        get_project_job->abort();
+    }
 
     if (get_project_job->wasSuccessful())
     {
@@ -94,9 +101,6 @@ ModPlatform::IndexedPack getProjectInfo(ModPlatform::IndexedVersion& ver_info)
             }
         }
     }
-
-    get_project_job->deleteLater();
-    delete response;
 
     return pack;
 }
@@ -146,10 +150,17 @@ bool FlameCheckUpdate::runJob(NetJob::Ptr job)
 
     m_net_job = job.get();
     job->start();
-    loop.exec();
+    if (!job->isFinished())
+    {
+        loop.exec();
+    }
+    if (job->isRunning())
+    {
+        job->abort();
+    }
     m_net_job = nullptr;
 
-    return !m_was_aborted;
+    return !m_was_aborted && job->isFinished();
 }
 
 /* Check for update:
@@ -184,7 +195,7 @@ void FlameCheckUpdate::executeTask()
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders};
         check.download = Net::Download::makeByteArray(
-            flameUpdateApi.getLatestVersionURL(args), check.response.get());
+            flameUpdateApi.getLatestVersionURL(args), check.response);
         versions_job->addNetAction(check.download);
         checks.push_back(check);
     }
@@ -261,7 +272,7 @@ void FlameCheckUpdate::executeTask()
             update.changelog_download = Net::Download::makeByteArray(
                 flameUpdateApi.getModFileChangelogURL(
                     latest_ver.addonId.toInt(), latest_ver.fileId.toInt()),
-                update.changelog.get());
+                update.changelog);
             details_job->addNetAction(update.changelog_download);
             if (update.old_version.isEmpty() &&
                 mod->status() != ModStatus::NotInstalled)
@@ -269,7 +280,7 @@ void FlameCheckUpdate::executeTask()
                 update.file_info_download = Net::Download::makeByteArray(
                     getFileInfoURL(latest_ver.addonId.toInt(),
                                    mod->metadata()->file_id.toInt()),
-                    update.file_info.get());
+                    update.file_info);
                 details_job->addNetAction(update.file_info_download);
             }
             updates.push_back(update);
