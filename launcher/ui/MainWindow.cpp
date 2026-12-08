@@ -1558,10 +1558,23 @@ void MainWindow::updateToolsMenu()
                                               currentInstanceRunning);
 
     QMenu* launchMenu = ui->actionLaunchInstance->menu();
-    launchButton->setPopupMode(QToolButton::MenuButtonPopup);
+    if (launchButton)
+    {
+        launchButton->setPopupMode(QToolButton::MenuButtonPopup);
+    }
     if (launchMenu)
     {
-        launchMenu->clear();
+        // The launch actions are owned by launchMenu. Delete them later instead
+        // of letting clear() delete them right away: this runs when one of them
+        // gets triggered, while that action is still emitting its signals.
+        for (auto* action : launchMenu->actions())
+        {
+            launchMenu->removeAction(action);
+            if (action->parent() == launchMenu)
+            {
+                action->deleteLater();
+            }
+        }
     }
     else
     {
