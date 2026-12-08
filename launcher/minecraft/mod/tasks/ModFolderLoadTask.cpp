@@ -61,57 +61,53 @@ void ModFolderLoadTask::executeTask()
         connect(this, &Task::finished, this->thread(), &QThread::quit);
     }
 
+    std::map<QString, std::unique_ptr<Mod>> mods;
+
     if (m_is_indexed)
     {
         // Read metadata first
-        getFromMetadata();
+        getFromMetadata(mods);
     }
 
     // Read JAR files that don't have metadata
     m_mods_dir.refresh();
     for (const auto& entry : m_mods_dir.entryInfoList())
     {
-        Mod* mod(new Mod(entry));
+        auto mod = std::make_unique<Mod>(entry);
+        const QString id = mod->internal_id();
 
         if (mod->enabled())
         {
-            if (m_result->mods.contains(mod->internal_id()))
+            auto it = mods.find(id);
+            if (it != mods.end())
             {
-                m_result->mods[mod->internal_id()]->setStatus(
-                    ModStatus::Installed);
-                // Delete the object we just created, since a valid one is
-                // already in the mods list.
-                delete mod;
+                it->second->setStatus(ModStatus::Installed);
             }
             else
             {
-                m_result->mods[mod->internal_id()] = mod;
-                m_result->mods[mod->internal_id()]->setStatus(
-                    ModStatus::NoMetadata);
+                mod->setStatus(ModStatus::NoMetadata);
+                mods[id] = std::move(mod);
             }
         }
         else
         {
-            QString chopped_id = mod->internal_id().chopped(9);
-            if (m_result->mods.contains(chopped_id))
+            QString chopped_id = id.chopped(9);
+            auto it = mods.find(chopped_id);
+            if (it != mods.end())
             {
-                m_result->mods[mod->internal_id()] = mod;
-
-                auto metadata = m_result->mods[chopped_id]->metadata();
+                auto metadata = it->second->metadata();
                 if (metadata)
                 {
                     mod->setMetadata(*metadata);
-
-                    m_result->mods[mod->internal_id()]->setStatus(
-                        ModStatus::Installed);
-                    m_result->mods.remove(chopped_id);
+                    mod->setStatus(ModStatus::Installed);
+                    mods.erase(it);
                 }
+                mods[id] = std::move(mod);
             }
             else
             {
-                m_result->mods[mod->internal_id()] = mod;
-                m_result->mods[mod->internal_id()]->setStatus(
-                    ModStatus::NoMetadata);
+                mod->setStatus(ModStatus::NoMetadata);
+                mods[id] = std::move(mod);
             }
         }
     }
@@ -120,27 +116,31 @@ void ModFolderLoadTask::executeTask()
     // See https://github.com/PolyMC/PolyMC/issues/996
     if (m_clean_orphan)
     {
-        QMutableMapIterator iter(m_result->mods);
-        while (iter.hasNext())
+        for (auto iter = mods.begin(); iter != mods.end();)
         {
-            auto mod = iter.next().value();
-            if (mod->status() == ModStatus::NotInstalled)
+            if (iter->second->status() == ModStatus::NotInstalled)
             {
                 // Only remove the metadata: the file it points to doesn't
                 // exist, and the filename comes from the metadata itself, so it
                 // can't be trusted for deletion
-                if (mod->metadata())
+                if (iter->second->metadata())
                 {
-                    Metadata::remove(m_index_dir, mod->metadata()->slug);
+                    Metadata::remove(m_index_dir,
+                                     iter->second->metadata()->slug);
                 }
-                iter.remove();
+                iter = mods.erase(iter);
+            }
+            else
+            {
+                ++iter;
             }
         }
     }
 
-    for (const auto& mod : std::as_const(m_result->mods))
+    for (auto& [id, mod] : mods)
     {
         mod->moveToThread(m_thread_to_spawn_into);
+        m_result->mods.insert(id, Mod::Ptr(mod.release()));
     }
 
     if (m_aborted)
@@ -153,7 +153,8 @@ void ModFolderLoadTask::executeTask()
     }
 }
 
-void ModFolderLoadTask::getFromMetadata()
+void ModFolderLoadTask::getFromMetadata(
+    std::map<QString, std::unique_ptr<Mod>>& mods)
 {
     m_index_dir.refresh();
     for (const auto& entry : m_index_dir.entryList(QDir::Files))
@@ -165,9 +166,10 @@ void ModFolderLoadTask::getFromMetadata()
             continue;
         }
 
-        auto* mod = new Mod(m_mods_dir, metadata);
+        auto mod = std::make_unique<Mod>(m_mods_dir, metadata);
         mod->setStatus(ModStatus::NotInstalled);
-        m_result->mods[mod->internal_id()] = mod;
+        const QString id = mod->internal_id();
+        mods[id] = std::move(mod);
     }
 }
 
