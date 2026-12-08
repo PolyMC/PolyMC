@@ -21,6 +21,7 @@
 
 class Mod;
 class ConcurrentTask;
+class QTreeWidgetItem;
 
 class ModUpdateDialog final : public ReviewMessageBox
 {
@@ -34,7 +35,7 @@ public:
 
     void checkCandidates();
 
-    void appendMod(const CheckUpdateTask::UpdatableMod& info);
+    QTreeWidgetItem* appendMod(const CheckUpdateTask::UpdatableMod& info);
 
     const QList<ModDownloadTask*> getTasks();
     QDir indexDir() const
@@ -77,7 +78,7 @@ private:
     QList<std::tuple<Mod*, QString>> m_failed_metadata;
     QList<std::tuple<Mod*, QString, QUrl>> m_failed_check_update;
 
-    QHash<QString, ModDownloadTask*> m_tasks;
+    QHash<QTreeWidgetItem*, ModDownloadTask*> m_tasks;
     ModAPI::ResourceType m_type;
     QString m_typeString;
     BaseInstance* m_instance;
