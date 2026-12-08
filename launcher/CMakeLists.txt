@@ -1166,98 +1166,76 @@ if(INSTALL_BUNDLE STREQUAL "full")
         CODE "file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${RESOURCES_DEST_DIR}/qt.conf\" \" \")"
         COMPONENT Runtime
     )
+    function(polymc_install_qt_plugins subdir)
+        if(NOT EXISTS "${QT_PLUGINS_DIR}/${subdir}")
+            return()
+        endif()
+
+        set(_base_excludes)
+        foreach(_pattern IN LISTS ARGN)
+            list(APPEND _base_excludes REGEX "${_pattern}" EXCLUDE)
+        endforeach()
+
+        set(_release_excludes
+            ${_base_excludes}
+            REGEX "_debug\\.[^/]+$" EXCLUDE
+            REGEX "\\.dSYM(/|$)" EXCLUDE
+            REGEX "\\.pdb$" EXCLUDE
+        )
+
+        if(WIN32)
+            file(GLOB _plugin_dlls LIST_DIRECTORIES false "${QT_PLUGINS_DIR}/${subdir}/*.dll")
+            foreach(_dll IN LISTS _plugin_dlls)
+                get_filename_component(_stem "${_dll}" NAME_WE)
+                if(_stem MATCHES "d$")
+                    string(REGEX REPLACE "d$" "" _release_stem "${_stem}")
+                    if(EXISTS "${QT_PLUGINS_DIR}/${subdir}/${_release_stem}.dll")
+                        string(REGEX REPLACE "([][+.*()^$?|\\\\])" "\\\\\\1" _escaped_stem "${_stem}")
+                        list(APPEND _release_excludes REGEX "/${_escaped_stem}\\.dll$" EXCLUDE)
+                    endif()
+                endif()
+            endforeach()
+        endif()
+
+        get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+        if(_is_multi_config)
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                CONFIGURATIONS Debug RelWithDebInfo
+                ${_base_excludes}
+            )
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                CONFIGURATIONS Release MinSizeRel
+                ${_release_excludes}
+            )
+        elseif(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                ${_base_excludes}
+            )
+        else()
+            install(
+                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
+                DESTINATION ${PLUGIN_DEST_DIR}
+                COMPONENT Runtime
+                ${_release_excludes}
+            )
+        endif()
+    endfunction()
+
     # Bundle plugins
-    if(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-        # Image formats
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/imageformats"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "tga|tiff|mng" EXCLUDE
-        )
-        # Icon engines
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/iconengines"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "fontawesome" EXCLUDE
-        )
-        # Platform plugins
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/platforms"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "minimal|linuxfb|offscreen" EXCLUDE
-        )
-        # Style plugins
-        if(EXISTS "${QT_PLUGINS_DIR}/styles")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/styles"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-            )
-        endif()
-        # TLS plugins (Qt 6 only)
-        if(EXISTS "${QT_PLUGINS_DIR}/tls")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/tls"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-            )
-        endif()
-    else()
-        # Image formats
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/imageformats"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "tga|tiff|mng" EXCLUDE
-            REGEX "d\\." EXCLUDE
-            REGEX "_debug\\." EXCLUDE
-            REGEX "\\.dSYM" EXCLUDE
-        )
-        # Icon engines
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/iconengines"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "fontawesome" EXCLUDE
-            REGEX "d\\." EXCLUDE
-            REGEX "_debug\\." EXCLUDE
-            REGEX "\\.dSYM" EXCLUDE
-        )
-        # Platform plugins
-        install(
-            DIRECTORY "${QT_PLUGINS_DIR}/platforms"
-            DESTINATION ${PLUGIN_DEST_DIR}
-            COMPONENT Runtime
-            REGEX "minimal|linuxfb|offscreen" EXCLUDE
-            REGEX "d\\." EXCLUDE
-            REGEX "_debug\\." EXCLUDE
-            REGEX "\\.dSYM" EXCLUDE
-        )
-        # Style plugins
-        if(EXISTS "${QT_PLUGINS_DIR}/styles")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/styles"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                REGEX "d\\." EXCLUDE
-                REGEX "_debug\\." EXCLUDE
-                REGEX "\\.dSYM" EXCLUDE
-            )
-        endif()
-        # TLS plugins (Qt 6 only)
-        if(EXISTS "${QT_PLUGINS_DIR}/tls")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/tls"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                REGEX "_debug\\." EXCLUDE
-                REGEX "\\.dSYM" EXCLUDE
-            )
-        endif()
-    endif()
+    polymc_install_qt_plugins(imageformats "/[^/]*(tga|tiff|mng)[^/]*$")
+    polymc_install_qt_plugins(iconengines "/[^/]*fontawesome[^/]*$")
+    polymc_install_qt_plugins(platforms "/[^/]*(minimal|linuxfb|offscreen)[^/]*$")
+    polymc_install_qt_plugins(styles)
+    polymc_install_qt_plugins(tls)
     configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/install_prereqs.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/install_prereqs.cmake"
