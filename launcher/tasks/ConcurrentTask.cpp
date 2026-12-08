@@ -63,6 +63,11 @@ void ConcurrentTask::executeTask()
 
 bool ConcurrentTask::abort()
 {
+    if (isFinished())
+    {
+        return true;
+    }
+
     m_queue.clear();
     m_aborted = true;
     ++m_runGeneration;
@@ -79,8 +84,9 @@ bool ConcurrentTask::abort()
         }
         else
         {
-            // Don't call emitAborted() here, we want to bypass the 'is the task
-            // running' check
+            // Transition out of Inactive before emitting terminal signals.
+            m_state = State::AbortedByUser;
+            m_failReason = "Aborted.";
             emit aborted();
             emit finished();
         }
