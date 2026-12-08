@@ -921,14 +921,35 @@ void InstanceList::instanceDirContentsChanged(const QString& path)
 void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
                                         const QVariant& value)
 {
-    QString newInstDir = QDir(value.toString()).canonicalPath();
+    const QString targetDir = value.toString();
+    if (!QDir::current().exists(targetDir))
+    {
+        QDir::current().mkpath(targetDir);
+    }
+
+    QString newInstDir = QDir(targetDir).canonicalPath();
+    if (newInstDir.isEmpty())
+    {
+        newInstDir = QDir(targetDir).absolutePath();
+    }
     if (newInstDir != m_instDir)
     {
         if (m_groupsLoaded)
         {
             saveGroupList();
         }
+        if (m_watcher && !m_instDir.isEmpty())
+        {
+            m_watcher->removePath(m_instDir);
+        }
         m_instDir = newInstDir;
+        if (m_watcher && !m_instDir.isEmpty())
+        {
+            m_watcher->addPath(m_instDir);
+        }
+        m_instanceGroupIndex.clear();
+        m_collapsedGroups.clear();
+        m_groupNameCache.clear();
         m_groupsLoaded = false;
         emit instancesChanged();
     }
