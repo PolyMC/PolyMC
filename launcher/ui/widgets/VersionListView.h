@@ -40,18 +40,16 @@ public slots:
     virtual void reset() override;
 
 protected slots:
-    virtual void rowsAboutToBeRemoved(const QModelIndex& parent, int start,
-                                      int end) override;
     virtual void rowsInserted(const QModelIndex& parent, int start,
                               int end) override;
 
 private: /* methods */
+    int itemCount() const;
     void paintInfoLabel(QPaintEvent* event) const;
     void updateEmptyViewPort();
     QString currentEmptyString() const;
 
 private: /* variables */
-    int m_itemCount = 0;
     QString m_emptyString;
     QString m_emptyErrorString;
     EmptyMode m_emptyMode = Empty;

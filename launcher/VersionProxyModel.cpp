@@ -38,6 +38,7 @@
 #include <QSortFilterProxyModel>
 #include <QPixmap>
 #include <QPixmapCache>
+#include <QSignalBlocker>
 #include <meta/VersionList.h>
 
 class VersionFilterModel : public QSortFilterProxyModel
@@ -103,16 +104,10 @@ VersionProxyModel::VersionProxyModel(QObject* parent)
             &VersionProxyModel::sourceRowsAboutToBeRemoved);
     connect(filterModel, &QAbstractItemModel::rowsRemoved, this,
             &VersionProxyModel::sourceRowsRemoved);
-    // FIXME: implement when needed
-    /*
-    connect(replacing, &QAbstractItemModel::rowsAboutToBeMoved, this,
-    &VersionProxyModel::sourceRowsAboutToBeMoved); connect(replacing,
-    &QAbstractItemModel::rowsMoved, this, &VersionProxyModel::sourceRowsMoved);
-    connect(replacing, &QAbstractItemModel::layoutAboutToBeChanged, this,
-    &VersionProxyModel::sourceLayoutAboutToBeChanged); connect(replacing,
-    &QAbstractItemModel::layoutChanged, this,
-    &VersionProxyModel::sourceLayoutChanged);
-    */
+    connect(filterModel, &QAbstractItemModel::layoutAboutToBeChanged, this,
+            &VersionProxyModel::sourceLayoutAboutToBeChanged);
+    connect(filterModel, &QAbstractItemModel::layoutChanged, this,
+            &VersionProxyModel::sourceLayoutChanged);
     connect(filterModel, &QAbstractItemModel::modelAboutToBeReset, this,
             &VersionProxyModel::sourceAboutToBeReset);
     connect(filterModel, &QAbstractItemModel::modelReset, this,
@@ -180,7 +175,8 @@ QVariant VersionProxyModel::headerData(int section, Qt::Orientation orientation,
 
 QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
 {
-    if (!index.isValid())
+    if (!index.isValid() || index.column() < 0 ||
+        index.column() >= m_columns.size())
     {
         return QVariant();
     }
@@ -364,24 +360,25 @@ QModelIndex VersionProxyModel::index(int row, int column,
     return QAbstractItemModel::createIndex(row, column);
 }
 
-int VersionProxyModel::columnCount(const QModelIndex& /*parent*/) const
+int VersionProxyModel::columnCount(const QModelIndex& parent) const
 {
-    return m_columns.size();
+    return parent.isValid() ? 0 : m_columns.size();
 }
 
-int VersionProxyModel::rowCount(const QModelIndex& /*parent*/) const
+int VersionProxyModel::rowCount(const QModelIndex& parent) const
 {
-    if (sourceModel())
+    if (parent.isValid() || !sourceModel())
     {
-        return sourceModel()->rowCount();
+        return 0;
     }
-    return 0;
+    return sourceModel()->rowCount();
 }
 
 void VersionProxyModel::sourceDataChanged(
     const QModelIndex& source_top_left, const QModelIndex& source_bottom_right)
 {
-    if (source_top_left.parent() != source_bottom_right.parent())
+    if (source_top_left.parent() != source_bottom_right.parent() ||
+        m_columns.isEmpty())
     {
         return;
     }
@@ -399,10 +396,15 @@ void VersionProxyModel::setSourceModel(QAbstractItemModel* replacingRaw)
     beginResetModel();
 
     m_columns.clear();
+    hasRecommended = false;
+    hasLatest = false;
     if (!replacing)
     {
         roles.clear();
-        filterModel->setSourceModel(replacing);
+        {
+            QSignalBlocker blocker(filterModel);
+            filterModel->setSourceModel(replacing);
+        }
         endResetModel();
         return;
     }
@@ -446,7 +448,10 @@ void VersionProxyModel::setSourceModel(QAbstractItemModel* replacingRaw)
     {
         hasLatest = true;
     }
-    filterModel->setSourceModel(replacing);
+    {
+        QSignalBlocker blocker(filterModel);
+        filterModel->setSourceModel(replacing);
+    }
 
     endResetModel();
 }
@@ -500,7 +505,14 @@ void VersionProxyModel::setFilter(const BaseVersionList::ModelRoles column,
                                   Filter* f)
 {
     filterModel->filterAboutToChange();
-    m_filters[column].reset(f);
+    if (f)
+    {
+        m_filters[column].reset(f);
+    }
+    else
+    {
+        m_filters.remove(column);
+    }
     filterModel->filterChanged();
 }
 
@@ -543,9 +555,65 @@ void VersionProxyModel::sourceRowsRemoved(const QModelIndex& /*parent*/,
     endRemoveRows();
 }
 
+void VersionProxyModel::sourceLayoutAboutToBeChanged(
+    const QList<QPersistentModelIndex>& /*parents*/,
+    QAbstractItemModel::LayoutChangeHint hint)
+{
+    emit layoutAboutToBeChanged({}, hint);
+    m_layoutChangePersistentIndexes.clear();
+    m_layoutChangeSourceIndexes.clear();
+    const auto persistentIndexes = persistentIndexList();
+    m_layoutChangePersistentIndexes.reserve(persistentIndexes.size());
+    m_layoutChangeSourceIndexes.reserve(persistentIndexes.size());
+    for (const QModelIndex& proxyPersistentIndex : persistentIndexes)
+    {
+        m_layoutChangePersistentIndexes.append(proxyPersistentIndex);
+        m_layoutChangeSourceIndexes.append(
+            QPersistentModelIndex(mapToSource(proxyPersistentIndex)));
+    }
+}
+
+void VersionProxyModel::sourceLayoutChanged(
+    const QList<QPersistentModelIndex>& /*parents*/,
+    QAbstractItemModel::LayoutChangeHint hint)
+{
+    QModelIndexList toList;
+    toList.reserve(m_layoutChangePersistentIndexes.size());
+    for (int i = 0; i < m_layoutChangePersistentIndexes.size(); ++i)
+    {
+        const QModelIndex& oldProxyIndex =
+            m_layoutChangePersistentIndexes.at(i);
+        const QPersistentModelIndex& sourceIndex =
+            m_layoutChangeSourceIndexes.at(i);
+        if (sourceIndex.isValid())
+        {
+            toList.append(index(sourceIndex.row(), oldProxyIndex.column()));
+        }
+        else
+        {
+            toList.append(QModelIndex());
+        }
+    }
+    changePersistentIndexList(m_layoutChangePersistentIndexes, toList);
+    m_layoutChangePersistentIndexes.clear();
+    m_layoutChangeSourceIndexes.clear();
+    emit layoutChanged({}, hint);
+}
+
 void VersionProxyModel::setCurrentVersion(const QString& version)
 {
+    if (m_currentVersion == version)
+    {
+        return;
+    }
     m_currentVersion = version;
+    const int rows = rowCount();
+    const int nameCol = static_cast<int>(m_columns.indexOf(Name));
+    if (rows > 0 && nameCol >= 0)
+    {
+        emit dataChanged(index(0, nameCol), index(rows - 1, nameCol),
+                         {Qt::DisplayRole});
+    }
 }
 
 #include "VersionProxyModel.moc"

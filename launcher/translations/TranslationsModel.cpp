@@ -538,14 +538,14 @@ QVariant TranslationsModel::headerData(int section, Qt::Orientation orientation,
     return QAbstractListModel::headerData(section, orientation, role);
 }
 
-int TranslationsModel::rowCount(const QModelIndex& /*parent*/) const
+int TranslationsModel::rowCount(const QModelIndex& parent) const
 {
-    return d->m_languages.size();
+    return parent.isValid() ? 0 : d->m_languages.size();
 }
 
-int TranslationsModel::columnCount(const QModelIndex& /*parent*/) const
+int TranslationsModel::columnCount(const QModelIndex& parent) const
 {
-    return 2;
+    return parent.isValid() ? 0 : 2;
 }
 
 QVector<Language>::iterator TranslationsModel::findLanguage(const QString& key)

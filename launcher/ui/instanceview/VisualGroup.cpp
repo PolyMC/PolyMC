@@ -65,7 +65,7 @@ VisualGroup::VisualGroup(const VisualGroup* other)
 void VisualGroup::update()
 {
     auto temp_items = items();
-    auto itemsPerRow = view->itemsPerRow();
+    auto itemsPerRow = qMax(1, view->itemsPerRow());
 
     int numRows = qMax(1, qCeil((qreal)temp_items.size() / (qreal)itemsPerRow));
     rows = QVector<VisualRow>(numRows);
@@ -125,12 +125,20 @@ QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
 int VisualGroup::rowTopOf(const QModelIndex& index) const
 {
     auto position = positionOf(index);
+    if (position.second < 0 || position.second >= rows.size())
+    {
+        return 0;
+    }
     return rows[position.second].top;
 }
 
 int VisualGroup::rowHeightOf(const QModelIndex& index) const
 {
     auto position = positionOf(index);
+    if (position.second < 0 || position.second >= rows.size())
+    {
+        return 0;
+    }
     return rows[position.second].height;
 }
 
@@ -327,11 +335,11 @@ int VisualGroup::headerHeight() const
 
 int VisualGroup::contentHeight() const
 {
-    if (collapsed)
+    if (collapsed || rows.isEmpty())
     {
         return 0;
     }
-    auto last = rows[numRows() - 1];
+    const auto& last = rows[numRows() - 1];
     return last.top + last.height;
 }
 

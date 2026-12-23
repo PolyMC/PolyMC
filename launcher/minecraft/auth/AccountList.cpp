@@ -277,13 +277,19 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr newAccount)
         }
         if (currentDefaultAccount != newDefaultAccount)
         {
-            emit dataChanged(index(currentDefaultAccountIdx),
-                             index(currentDefaultAccountIdx,
-                                   columnCount(QModelIndex()) - 1));
-            emit dataChanged(
-                index(newDefaultAccountIdx),
-                index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
             m_defaultAccount = newDefaultAccount;
+            if (currentDefaultAccountIdx != -1)
+            {
+                emit dataChanged(index(currentDefaultAccountIdx),
+                                 index(currentDefaultAccountIdx,
+                                       columnCount(QModelIndex()) - 1));
+            }
+            if (newDefaultAccountIdx != -1)
+            {
+                emit dataChanged(
+                    index(newDefaultAccountIdx),
+                    index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
+            }
             onDefaultAccountChanged();
         }
     }
@@ -534,22 +540,19 @@ Qt::ItemFlags AccountList::flags(const QModelIndex& index) const
 bool AccountList::setData(const QModelIndex& idx, const QVariant& value,
                           int role)
 {
-    if (idx.row() < 0 || idx.row() >= rowCount(idx) || !idx.isValid())
+    if (!idx.isValid() || idx.row() < 0 || idx.row() >= rowCount(idx))
     {
         return false;
     }
 
-    if (role == Qt::CheckStateRole)
+    if (role == Qt::CheckStateRole && value == Qt::Checked)
     {
-        if (value == Qt::Checked)
-        {
-            MinecraftAccountPtr account = at(idx.row());
-            setDefaultAccount(account);
-        }
+        MinecraftAccountPtr account = at(idx.row());
+        setDefaultAccount(account);
+        return true;
     }
 
-    emit dataChanged(idx, index(idx.row(), columnCount(QModelIndex()) - 1));
-    return true;
+    return false;
 }
 
 bool AccountList::loadList()

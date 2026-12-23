@@ -81,7 +81,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
-        return QString("INVALID INDEX %1").arg(pos);
+        return {};
     }
 
     ModPlatform::IndexedPack pack = modpacks.at(pos);
@@ -128,8 +128,13 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
 }
 
 bool ListModel::setData(const QModelIndex& index, const QVariant& value,
-                        int /*role*/)
+                        int role)
 {
+    if (role != Qt::UserRole)
+    {
+        return false;
+    }
+
     int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
@@ -137,6 +142,7 @@ bool ListModel::setData(const QModelIndex& index, const QVariant& value,
     }
 
     modpacks[pos] = value.value<ModPlatform::IndexedPack>();
+    emit dataChanged(index, index, {role});
 
     return true;
 }

@@ -296,6 +296,10 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
         {
             return world.name();
         }
+        case GameModeRole:
+        {
+            return world.gameType().toTranslatedString();
+        }
         case LastPlayedRole:
         {
             return world.lastPlayed();
@@ -313,9 +317,13 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
     }
 }
 
-QVariant WorldList::headerData(int section, Qt::Orientation /*orientation*/,
+QVariant WorldList::headerData(int section, Qt::Orientation orientation,
                                int role) const
 {
+    if (orientation != Qt::Horizontal)
+    {
+        return QVariant();
+    }
     switch (role)
     {
         case Qt::DisplayRole:
@@ -360,51 +368,16 @@ QStringList WorldList::mimeTypes() const
     return types;
 }
 
-class WorldMimeData : public QMimeData
-{
-    Q_OBJECT
-
-public:
-    WorldMimeData(QList<World> worlds)
-    {
-        m_worlds = worlds;
-    }
-    QStringList formats() const
-    {
-        return QMimeData::formats() << "text/uri-list";
-    }
-
-protected:
-    QVariant retrieveData(const QString& mimetype, QMetaType type) const
-    {
-        QList<QUrl> urls;
-        for (auto& world : m_worlds)
-        {
-            if (!world.isValid() || !world.isOnFS())
-            {
-                continue;
-            }
-            QString worldPath = world.container().absoluteFilePath();
-            qDebug() << worldPath;
-            urls.append(QUrl::fromLocalFile(worldPath));
-        }
-        const_cast<WorldMimeData*>(this)->setUrls(urls);
-        return QMimeData::retrieveData(mimetype, type);
-    }
-
-private:
-    QList<World> m_worlds;
-};
-
 QMimeData* WorldList::mimeData(const QModelIndexList& indexes) const
 {
-    if (indexes.size() == 0)
+    auto* mime = new QMimeData();
+    if (indexes.isEmpty())
     {
-        return new QMimeData();
+        return mime;
     }
 
-    QList<World> selectedWorlds;
-    for (auto idx : indexes)
+    QList<QUrl> urls;
+    for (const auto& idx : indexes)
     {
         if (idx.column() != 0)
         {
@@ -415,13 +388,18 @@ QMimeData* WorldList::mimeData(const QModelIndexList& indexes) const
         {
             continue;
         }
-        selectedWorlds.append(this->worlds[row]);
+        const auto& world = this->worlds[row];
+        if (!world.isValid() || !world.isOnFS())
+        {
+            continue;
+        }
+        urls.append(QUrl::fromLocalFile(world.container().absoluteFilePath()));
     }
-    if (!selectedWorlds.size())
+    if (!urls.isEmpty())
     {
-        return new QMimeData();
+        mime->setUrls(urls);
     }
-    return new WorldMimeData(selectedWorlds);
+    return mime;
 }
 
 Qt::ItemFlags WorldList::flags(const QModelIndex& index) const
@@ -507,7 +485,5 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
     }
     return false;
 }
-
-#include "WorldList.moc"
 
 #include "moc_WorldList.cpp"

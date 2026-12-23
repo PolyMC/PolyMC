@@ -338,12 +338,11 @@ void VersionPage::on_actionReload_triggered()
 
 void VersionPage::on_actionRemove_triggered()
 {
-    if (ui->packageView->currentIndex().isValid())
+    auto row = currentRow();
+    if (row >= 0)
     {
         // FIXME: use actual model, not reloading.
-        if (!m_profile->remove(
-                m_filterModel->mapToSource(ui->packageView->currentIndex())
-                    .row()))
+        if (!m_profile->remove(row))
         {
             QMessageBox::critical(this, tr("Error"),
                                   tr("Couldn't remove file"));
@@ -729,9 +728,16 @@ void VersionPage::preselect(int row)
         static_cast<QAbstractProxyModel*>(m_filterModel->sourceModel());
     auto model_index = m_filterModel->mapFromSource(
         icon_proxy->mapFromSource(m_profile->index(row)));
-    ui->packageView->selectionModel()->select(
+    if (!model_index.isValid())
+    {
+        ui->packageView->selectionModel()->clearSelection();
+        ui->packageView->selectionModel()->clearCurrentIndex();
+        updateButtons(-1);
+        return;
+    }
+    ui->packageView->selectionModel()->setCurrentIndex(
         model_index,
-        QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
+        QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
     updateButtons(row);
 }
 

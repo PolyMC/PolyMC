@@ -61,16 +61,19 @@ AtlOptionalModListModel::AtlOptionalModListModel(
     // fill mod index
     for (int i = 0; i < m_mods.size(); i++)
     {
-        auto mod = m_mods.at(i);
+        const auto& mod = m_mods.at(i);
         m_index[mod.name] = i;
+        m_selection[mod.name] = false;
     }
 
     // set initial state
     for (int i = 0; i < m_mods.size(); i++)
     {
-        auto mod = m_mods.at(i);
-        m_selection[mod.name] = false;
-        setMod(mod, i, mod.selected, false);
+        const auto& mod = m_mods.at(i);
+        if (mod.selected)
+        {
+            setMod(mod, i, true, false);
+        }
     }
 }
 
@@ -98,19 +101,24 @@ QVector<QString> AtlOptionalModListModel::getResult()
     return result;
 }
 
-int AtlOptionalModListModel::rowCount(const QModelIndex& /*parent*/) const
+int AtlOptionalModListModel::rowCount(const QModelIndex& parent) const
 {
-    return m_mods.size();
+    return parent.isValid() ? 0 : m_mods.size();
 }
 
-int AtlOptionalModListModel::columnCount(const QModelIndex& /*parent*/) const
+int AtlOptionalModListModel::columnCount(const QModelIndex& parent) const
 {
     // Enabled, Name, Description
-    return 3;
+    return parent.isValid() ? 0 : 3;
 }
 
 QVariant AtlOptionalModListModel::data(const QModelIndex& index, int role) const
 {
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_mods.size())
+    {
+        return {};
+    }
+
     auto row = index.row();
     auto mod = m_mods.at(row);
 
@@ -151,14 +159,23 @@ QVariant AtlOptionalModListModel::data(const QModelIndex& index, int role) const
 }
 
 bool AtlOptionalModListModel::setData(const QModelIndex& index,
-                                      const QVariant& /*value*/, int role)
+                                      const QVariant& value, int role)
 {
+    if (!index.isValid() || index.column() != EnabledColumn ||
+        index.row() < 0 || index.row() >= m_mods.size())
+    {
+        return false;
+    }
+
     if (role == Qt::CheckStateRole)
     {
         auto row = index.row();
-        auto mod = m_mods.at(row);
-
-        toggleMod(mod, row);
+        const auto& mod = m_mods.at(row);
+        const bool enable = value.toInt() == Qt::Checked;
+        if (m_selection[mod.name] != enable)
+        {
+            toggleMod(mod, row);
+        }
         return true;
     }
 
@@ -258,16 +275,25 @@ void AtlOptionalModListModel::shareCodeSuccess()
     {
         m_selection[mod.name] = false;
     }
+    m_dependants.clear();
 
     // Make the selections, as per the share code.
     for (const auto& mod : std::as_const(response.data.mods))
     {
-        m_selection[mod.name] = mod.selected;
+        if (mod.selected && m_index.contains(mod.name))
+        {
+            auto index = m_index[mod.name];
+            setMod(m_mods.at(index), index, true, false);
+        }
     }
 
-    emit dataChanged(
-        AtlOptionalModListModel::index(0, EnabledColumn),
-        AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn));
+    if (!m_mods.isEmpty())
+    {
+        emit dataChanged(
+            AtlOptionalModListModel::index(0, EnabledColumn),
+            AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn),
+            {Qt::CheckStateRole});
+    }
 }
 
 void AtlOptionalModListModel::shareCodeFailure(const QString& /*reason*/)
@@ -281,12 +307,26 @@ void AtlOptionalModListModel::selectRecommended()
 {
     for (const auto& mod : std::as_const(m_mods))
     {
-        m_selection[mod.name] = mod.recommended;
+        m_selection[mod.name] = false;
+    }
+    m_dependants.clear();
+
+    for (int i = 0; i < m_mods.size(); i++)
+    {
+        const auto& mod = m_mods.at(i);
+        if (mod.recommended)
+        {
+            setMod(mod, i, true, false);
+        }
     }
 
-    emit dataChanged(
-        AtlOptionalModListModel::index(0, EnabledColumn),
-        AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn));
+    if (!m_mods.isEmpty())
+    {
+        emit dataChanged(
+            AtlOptionalModListModel::index(0, EnabledColumn),
+            AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn),
+            {Qt::CheckStateRole});
+    }
 }
 
 void AtlOptionalModListModel::clearAll()
@@ -295,10 +335,15 @@ void AtlOptionalModListModel::clearAll()
     {
         m_selection[mod.name] = false;
     }
+    m_dependants.clear();
 
-    emit dataChanged(
-        AtlOptionalModListModel::index(0, EnabledColumn),
-        AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn));
+    if (!m_mods.isEmpty())
+    {
+        emit dataChanged(
+            AtlOptionalModListModel::index(0, EnabledColumn),
+            AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn),
+            {Qt::CheckStateRole});
+    }
 }
 
 void AtlOptionalModListModel::toggleMod(const ATLauncher::VersionMod& mod,

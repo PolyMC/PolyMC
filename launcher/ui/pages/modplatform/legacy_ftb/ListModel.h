@@ -47,7 +47,7 @@ private:
     LogoCache* m_logos;
 
     QString translatePackType(PackType type) const;
-    void onLogoLoaded();
+    void onLogoLoaded(const QString& logo);
 
 public:
     ListModel(QObject* parent);

@@ -102,15 +102,14 @@ BaseVersionList::RoleList BaseVersionList::providesRoles() const
     return {VersionPointerRole, VersionRole, VersionIdRole, TypeRole};
 }
 
-int BaseVersionList::rowCount(const QModelIndex& /*parent*/) const
+int BaseVersionList::rowCount(const QModelIndex& parent) const
 {
-    // Return count
-    return count();
+    return parent.isValid() ? 0 : count();
 }
 
-int BaseVersionList::columnCount(const QModelIndex& /*parent*/) const
+int BaseVersionList::columnCount(const QModelIndex& parent) const
 {
-    return 1;
+    return parent.isValid() ? 0 : 1;
 }
 
 QHash<int, QByteArray> BaseVersionList::roleNames() const

@@ -65,13 +65,13 @@ public:
     ModpackListModel(ModrinthPage* parent);
     ~ModpackListModel() override;
 
-    inline int rowCount(const QModelIndex& /*parent*/) const override
+    inline int rowCount(const QModelIndex& parent) const override
     {
-        return modpacks.size();
+        return parent.isValid() ? 0 : modpacks.size();
     };
-    inline int columnCount(const QModelIndex& /*parent*/) const override
+    inline int columnCount(const QModelIndex& parent) const override
     {
-        return 1;
+        return parent.isValid() ? 0 : 1;
     };
     inline Qt::ItemFlags flags(const QModelIndex& index) const override
     {

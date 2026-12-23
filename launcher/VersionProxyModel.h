@@ -72,11 +72,19 @@ private slots:
                                     int last);
     void sourceRowsRemoved(const QModelIndex& parent, int first, int last);
 
+    void sourceLayoutAboutToBeChanged(
+        const QList<QPersistentModelIndex>& parents,
+        QAbstractItemModel::LayoutChangeHint hint);
+    void sourceLayoutChanged(const QList<QPersistentModelIndex>& parents,
+                             QAbstractItemModel::LayoutChangeHint hint);
+
 private:
     QList<Column> m_columns;
     FilterMap m_filters;
     BaseVersionList::RoleList roles;
     VersionFilterModel* filterModel;
+    QModelIndexList m_layoutChangePersistentIndexes;
+    QList<QPersistentModelIndex> m_layoutChangeSourceIndexes;
     bool hasRecommended = false;
     bool hasLatest = false;
     QString m_currentVersion;

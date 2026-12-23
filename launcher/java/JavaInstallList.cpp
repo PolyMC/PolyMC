@@ -161,9 +161,7 @@ static bool sortJavas(const BaseVersionPtr& left, const BaseVersionPtr& right)
 
 void JavaInstallList::sortVersions()
 {
-    beginResetModel();
     std::sort(m_vlist.begin(), m_vlist.end(), sortJavas);
-    endResetModel();
 }
 
 JavaListLoadTask::JavaListLoadTask(JavaInstallList* vlist) : Task()

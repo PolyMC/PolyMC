@@ -96,7 +96,7 @@ bool FilterModel::lessThan(const QModelIndex& left,
 
     // Invalid sorting set, somehow...
     qWarning() << "Invalid sorting set!";
-    return true;
+    return false;
 }
 
 }  // namespace Ftb
