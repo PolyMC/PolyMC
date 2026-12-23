@@ -171,19 +171,6 @@ void BaseInstance::setManagedPack(const QString& type, const QString& id,
     m_settings->set("ManagedPackVersionName", version);
 }
 
-void BaseInstance::copyManagedPack(BaseInstance& other)
-{
-    SettingsObject::Lock lock(m_settings);
-    m_settings->set("ManagedPack", other.isManagedPack());
-    m_settings->set("ManagedPackType", other.getManagedPackType());
-    m_settings->set("ManagedPackID", other.getManagedPackID());
-    m_settings->set("ManagedPackName", other.getManagedPackName());
-    m_settings->set("ManagedPackVersionID", other.getManagedPackVersionID());
-    m_settings->set("ManagedPackVersionName",
-                    other.getManagedPackVersionName());
-    m_settings->set("ManagedPackSource", other.getManagedPackSource());
-}
-
 QString BaseInstance::getManagedPackSource() const
 {
     return m_settings->get("ManagedPackSource").toString();
