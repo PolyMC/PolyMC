@@ -33,13 +33,6 @@ jobs:
         with:
           submodules: 'true'
 
-      - name: Setup
-        uses: ./.github/workflows/setup
-        with:
-          os: ${{ matrix.os }}
-          arch: ${{ matrix.arch }}
-          version: ${{ inputs.version }}
-
       - name: Setup MSYS2
         uses: msys2/setup-msys2@v2
         id: msys2
@@ -54,9 +47,22 @@ jobs:
             ccache:p
             nsis:u
 
-      - name: Put MSYS2 location in env
-        shell: bash
-        run: echo "MSYS2_LOCATION=${{ steps.msys2.outputs.msys2-location }}" >> "$GITHUB_ENV"
+      - name: Expose MSYS2 paths
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+          MSYS2_SYSTEM: ${{ matrix.msystem }}
+        run: |
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "MSYS2_LOCATION=$env:MSYS2_LOCATION"
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Join-Path $env:MSYS2_LOCATION "$env:MSYS2_SYSTEM\bin")
+
+      - name: Setup
+        uses: ./.github/workflows/setup
+        with:
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch }}
+          version: ${{ inputs.version }}
+          ccache_install: 'no'
 
       - name: Build
         uses: ./.github/workflows/build
