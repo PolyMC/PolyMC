@@ -15,6 +15,7 @@
 #include <QObject>
 #include <QSet>
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -203,7 +204,7 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addonIds,
 }
 
 NetJob::Ptr FlameAPI::getFiles(const QStringList& fileIds,
-                               QByteArray* response) const
+                               std::shared_ptr<QByteArray> response) const
 {
     auto* netJob =
         new NetJob(QString("Flame::GetFiles"), APPLICATION->network());
@@ -221,8 +222,8 @@ NetJob::Ptr FlameAPI::getFiles(const QStringList& fileIds,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        QString("https://api.curseforge.com/v1/mods/files"), response,
-        body_raw));
+        QString("https://api.curseforge.com/v1/mods/files"),
+        std::move(response), body_raw));
 
     auto* logger = new RequestBodyLogger(body_raw, netJob);
     QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);

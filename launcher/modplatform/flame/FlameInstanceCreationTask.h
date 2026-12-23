@@ -5,12 +5,12 @@
 
 #include <QByteArray>
 #include <QDir>
-#include <QEventLoop>
 #include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 
+#include <memory>
 #include <optional>
 
 #include "BaseInstance.h"
@@ -20,7 +20,7 @@
 #include "modplatform/flame/FileResolvingTask.h"
 #include "modplatform/flame/PackManifest.h"
 
-#include "net/NetJob.h"
+#include "tasks/Task.h"
 
 class FlameCreationTask final : public InstanceCreationTask
 {
@@ -35,28 +35,33 @@ public:
         setParentSettings(global_settings);
     }
 
+    ~FlameCreationTask() override;
+
     bool abort() override;
 
-    bool updateInstance() override;
-    bool createInstance() override;
-
-private slots:
-    void setupDownloadJob(QEventLoop&);
+    void startUpdate() override;
+    void startCreation() override;
 
 private:
+    void stopSubtasks();
+    void onOldFilesJobFinished();
     void onOldFilesResolved(const QByteArray& response,
                             QMap<int, Flame::File>& files, const QDir& dir);
-    void onFilesJobSucceeded();
-    void onFilesJobFailed(QString reason);
+    void onModIdsResolved();
+    void setupDownloadJob();
+    void onFilesJobFinished();
+    void onMetadataFinished();
+    void finalizeCreation();
 
     QWidget* m_parent = nullptr;
 
+    Task::Ptr m_current_task;
     shared_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
     Flame::Manifest m_pack;
 
-    // Handle to allow aborting
-    NetJob* m_process_update_file_info_job = nullptr;
-    NetJob::Ptr m_files_job = nullptr;
+    std::shared_ptr<QByteArray> m_old_files_response;
+    QMap<int, Flame::File> m_old_files;
+    QDir m_old_minecraft_dir;
 
     // The mods of the pack, to look up once they're installed
     QList<ModpackMetadata::Entry> m_metadata_entries;

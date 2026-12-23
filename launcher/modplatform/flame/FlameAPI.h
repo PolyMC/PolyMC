@@ -11,6 +11,7 @@
 #include <QUrl>
 
 #include <list>
+#include <memory>
 
 class FlameAPI : public NetworkModAPI
 {
@@ -33,7 +34,7 @@ public:
     NetJob::Ptr getProjects(QStringList addonIds,
                             QByteArray* response) const override;
     NetJob::Ptr getFiles(const QStringList& fileIds,
-                         QByteArray* response) const;
+                         std::shared_ptr<QByteArray> response) const;
 
 private:
     inline int getSortFieldInt(QString sortString) const
