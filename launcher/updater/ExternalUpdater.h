@@ -37,6 +37,8 @@ class ExternalUpdater : public QObject
     Q_OBJECT
 
 public:
+    ~ExternalUpdater() override = default;
+
     /*!
      * Check for updates manually, showing the user a progress bar and an alert
      * if no updates are found.

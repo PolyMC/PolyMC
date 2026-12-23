@@ -26,9 +26,6 @@ Here are the current features of PolyMC.
 *-l, --launch*=INSTANCE_ID
 	Launch the instance specified by INSTANCE_ID.
 
-*--alive*
-	Write a small 'live.check' file after PolyMC starts.
-
 *-h, --help*
 	Display help text and exit.
 

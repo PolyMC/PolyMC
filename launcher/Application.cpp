@@ -115,7 +115,10 @@
 
 #include "java/JavaInstallList.h"
 
-#include "updater/UpdateChecker.h"
+#include "updater/ExternalUpdater.h"
+#ifdef Q_OS_MACOS
+#include "updater/MacSparkleUpdater.h"
+#endif
 
 #include "tools/JProfiler.h"
 #include "tools/JVisualVM.h"
@@ -152,8 +155,6 @@
 
 #define STRINGIFY(x) #x
 #define TOSTRING(x) STRINGIFY(x)
-
-static const QLatin1String liveCheckFile("live.check");
 
 namespace
 {
@@ -275,8 +276,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
           "Use the account specified by its profile name (only valid in "
           "combination with --launch)",
           "profile"},
-         {"alive", "Write a small '" + liveCheckFile +
-                       "' file after the launcher starts"},
          {{"I", "import"},
           "Import instance from specified zip (local path or URL)",
           "file"}});
@@ -288,7 +287,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     m_instanceIdToLaunch = parser.value("launch");
     m_serverToJoin = parser.value("server");
     m_profileToUse = parser.value("profile");
-    m_liveCheck = parser.isSet("alive");
     m_zipToImport = QUrl::fromUserInput(
         parser.value("import"), QDir::currentPath(), QUrl::AssumeLocalFile);
 
@@ -509,19 +507,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         qDebug() << "<> Paths set.";
     }
 
-    if (m_liveCheck)
-    {
-        try
-        {
-            FS::write(liveCheckFile, appID.toString().toUtf8());
-        }
-        catch (const Exception& e)
-        {
-            qWarning() << "Could not write" << liveCheckFile << ":"
-                       << e.cause();
-        }
-    }
-
     // Initialize application settings
     {
         m_settings.reset(
@@ -530,7 +515,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Multiple channels are separated by spaces
         m_settings->registerSetting("UpdateChannel",
                                     BuildConfig.VERSION_CHANNEL);
-        m_settings->registerSetting("AutoUpdate", true);
 
         // Theming
         m_settings->registerSetting("IconTheme", QString("pe_colored"));
@@ -686,8 +670,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         m_settings->registerSetting("NewInstanceGeometry", "");
 
-        m_settings->registerSetting("UpdateDialogGeometry", "");
-
         m_settings->registerSetting("ModDownloadGeometry", "");
 
         // HACK: This code feels so stupid is there a less stupid way of doing
@@ -788,17 +770,13 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     }
 
     // initialize the updater
+#ifdef Q_OS_MACOS
     if (BuildConfig.UPDATER_ENABLED)
     {
-        auto platform = BuildConfig.BUILD_PLATFORM;
-        auto channelUrl =
-            BuildConfig.UPDATER_BASE + platform + "/channels.json";
-        qDebug() << "Initializing updater with platform: " << platform << " -- "
-                 << channelUrl;
-        m_updateChecker.reset(new UpdateChecker(m_network, channelUrl,
-                                                BuildConfig.VERSION_CHANNEL));
+        m_updater = std::make_unique<MacSparkleUpdater>();
         qDebug() << "<> Updater started.";
     }
+#endif
 
     // Instance icons
     {
@@ -1392,12 +1370,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
                          MinecraftServerTargetPtr serverToJoin,
                          MinecraftAccountPtr accountToUse)
 {
-    if (m_updateRunning)
-    {
-        qDebug() << "Cannot launch instances while an update is running. "
-                    "Please try again when updates are completed.";
-    }
-    else if (instance->canLaunch())
+    if (instance->canLaunch())
     {
         auto& extras = m_instanceExtras[instance->id()];
         if (extras.controller)
@@ -1511,11 +1484,6 @@ bool Application::shouldExitNow() const
 bool Application::updatesAreAllowed()
 {
     return m_runningInstances == 0;
-}
-
-void Application::updateIsRunning(bool running)
-{
-    m_updateRunning = running;
 }
 
 void Application::controllerSucceeded()

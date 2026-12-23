@@ -51,7 +51,6 @@
 #include "BaseInstance.h"
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
-#include "updater/GoUpdate.h"
 
 class LaunchController;
 class NewsChecker;
@@ -199,10 +198,6 @@ private slots:
 
     void selectionBad();
 
-    void updateAvailable(const GoUpdate::Status& status);
-
-    void updateNotAvailable();
-
     void defaultAccountChanged();
 
     void changeActiveAccount();
@@ -212,11 +207,6 @@ private slots:
     void updateNewsLabel();
 
     void updateCat();
-
-    /*!
-     * Runs the DownloadTask and installs updates.
-     */
-    void downloadUpdates(GoUpdate::Status status);
 
     void konamiTriggered();
 

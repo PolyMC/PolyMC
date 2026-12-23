@@ -70,7 +70,7 @@ class AccountList;
 class IconList;
 class QNetworkAccessManager;
 class JavaInstallList;
-class UpdateChecker;
+class ExternalUpdater;
 class BaseDetachedToolFactory;
 class TranslationsModel;
 class ITheme;
@@ -137,9 +137,9 @@ public:
 
     void setApplicationTheme(const QString& name, bool initial);
 
-    shared_qobject_ptr<UpdateChecker> updateChecker()
+    ExternalUpdater* updater() const
     {
-        return m_updateChecker;
+        return m_updater.get();
     }
 
     std::shared_ptr<TranslationsModel> translations();
@@ -200,12 +200,6 @@ public:
     QString getUserAgent();
     QString getUserAgentUncached();
 
-    /// this is the root of the 'installation'. Used for automatic updates
-    const QString& root()
-    {
-        return m_rootPath;
-    }
-
     const Capabilities capabilities()
     {
         return m_capabilities;
@@ -226,7 +220,6 @@ public:
                                        QString page = QString());
     MainWindow* showMainWindow();
 
-    void updateIsRunning(bool running);
     bool updatesAreAllowed();
 
     void ShowGlobalSettings(class QWidget* parent,
@@ -279,7 +272,7 @@ private:
 
     shared_qobject_ptr<QNetworkAccessManager> m_network;
 
-    shared_qobject_ptr<UpdateChecker> m_updateChecker;
+    std::unique_ptr<ExternalUpdater> m_updater;
     shared_qobject_ptr<AccountList> m_accounts;
 
     shared_qobject_ptr<HttpMetaCache> m_metacache;
@@ -322,7 +315,6 @@ private:
     // main state variables
     size_t m_openWindows = 0;
     size_t m_runningInstances = 0;
-    bool m_updateRunning = false;
 
     // main window, if any
     MainWindow* m_mainWindow = nullptr;
@@ -337,7 +329,6 @@ public:
     QString m_instanceIdToLaunch;
     QString m_serverToJoin;
     QString m_profileToUse;
-    bool m_liveCheck = false;
     QUrl m_zipToImport;
     std::unique_ptr<QFile> logFile;
 };

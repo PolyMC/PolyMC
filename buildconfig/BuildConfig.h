@@ -82,9 +82,6 @@ public:
     /// A string containing the build timestamp
     QString BUILD_DATE;
 
-    /// URL for the updater's channel
-    QString UPDATER_BASE;
-
     /// The public key used to sign releases for the Sparkle updater appcast
     QString MAC_SPARKLE_PUB_KEY;
 
