@@ -55,6 +55,7 @@
 #include "ui/pages/modplatform/ftb/FtbPage.h"
 #include "ui/pages/modplatform/legacy_ftb/Page.h"
 #include "ui/pages/modplatform/flame/FlamePage.h"
+#include "ui/pages/modplatform/gtnh/GtnhPage.h"
 #include "ui/pages/modplatform/ImportPage.h"
 #include "ui/pages/modplatform/modrinth/ModrinthPage.h"
 #include "modplatform/modrinth/ModrinthSource.h"
@@ -170,8 +171,6 @@ QList<BasePage*> NewInstanceDialog::getPages()
     {
         pages.append(new FlamePage(this));
     }
-    pages.append(new FtbPage(this));
-    pages.append(new LegacyFTB::Page(this));
     pages.append(new ModrinthPage(this));
     for (const auto& source : Modrinth::customSources())
     {
@@ -179,6 +178,9 @@ QList<BasePage*> NewInstanceDialog::getPages()
         pages.append(new ModrinthPage(this, source));
     }
     pages.append(new TechnicPage(this));
+    pages.append(new FtbPage(this));
+    pages.append(new LegacyFTB::Page(this));
+    pages.append(new GtnhPage(this));
 
     return pages;
 }

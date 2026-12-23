@@ -794,6 +794,9 @@ SET(LAUNCHER_SOURCES
     ui/pages/modplatform/ImportPage.cpp
     ui/pages/modplatform/ImportPage.h
 
+    ui/pages/modplatform/gtnh/GtnhPage.cpp
+    ui/pages/modplatform/gtnh/GtnhPage.h
+
     ui/pages/modplatform/modrinth/ModrinthModModel.cpp
     ui/pages/modplatform/modrinth/ModrinthModModel.h
     ui/pages/modplatform/modrinth/ModrinthModPage.cpp

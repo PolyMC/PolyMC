@@ -39,6 +39,7 @@
 #include <QStringList>
 #include <QDateTime>
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QSet>
@@ -106,6 +107,10 @@ public: /* data */
     /// Prism Launcher: the Java runtimes of a Java component, like
     /// net.minecraft.java, as listed by the metadata server
     QJsonArray runtimes;
+
+    /// PolyMC: where to get the instance zips of a modpack component, like
+    /// com.gtnewhorizons.gtnh, as listed by the metadata server
+    QJsonObject modpack;
 
     /// Mojang: type of the Minecraft version
     QString type;
