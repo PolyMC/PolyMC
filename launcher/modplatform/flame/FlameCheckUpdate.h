@@ -1,15 +1,20 @@
 #pragma once
 
+#include <QByteArray>
 #include <QList>
+#include <QString>
 
 #include <list>
 #include <memory>
+#include <vector>
 
 #include "Version.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ModFolderModel.h"
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModAPI.h"
+#include "modplatform/ModIndex.h"
+#include "net/Download.h"
 #include "net/NetJob.h"
 
 class FlameCheckUpdate : public CheckUpdateTask
@@ -34,11 +39,40 @@ protected slots:
     void executeTask() override;
 
 private:
-    bool runJob(NetJob::Ptr job, bool report_progress = true);
-    ModPlatform::IndexedPack getProjectInfo(
-        const ModPlatform::IndexedVersion& ver_info);
+    struct VersionCheck
+    {
+        Mod* mod;
+        std::shared_ptr<QByteArray> response;
+        Net::Download::Ptr download;
+    };
 
-    NetJob* m_net_job = nullptr;
+    struct BlockedMod
+    {
+        Mod* mod;
+        ModPlatform::IndexedVersion version;
+        std::shared_ptr<QByteArray> response;
+        Net::Download::Ptr download;
+    };
 
-    bool m_was_aborted = false;
+    struct Update
+    {
+        Mod* mod;
+        ModPlatform::IndexedVersion version;
+        QString old_version;
+        std::shared_ptr<QByteArray> changelog;
+        std::shared_ptr<QByteArray> file_info;
+        Net::Download::Ptr changelog_download;
+        Net::Download::Ptr file_info_download;
+    };
+
+    void clearState();
+    void startJob(NetJob::Ptr job, void (FlameCheckUpdate::*onFinished)());
+    void onVersionsFinished();
+    void onDetailsFinished();
+    void finishUpdates();
+
+    NetJob::Ptr m_net_job;
+    std::vector<VersionCheck> m_checks;
+    std::vector<BlockedMod> m_blocked;
+    std::vector<Update> m_updates;
 };
