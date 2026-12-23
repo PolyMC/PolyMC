@@ -336,6 +336,16 @@ Upload::Ptr Upload::makeByteArray(QUrl url, QByteArray* output,
     up->m_post_data = std::move(m_post_data);
     return up;
 }
+
+Upload::Ptr Upload::makeByteArray(QUrl url, std::shared_ptr<QByteArray> output,
+                                  QByteArray m_post_data)
+{
+    auto* up = new Upload();
+    up->m_url = std::move(url);
+    up->m_sink.reset(new ByteArraySink(std::move(output)));
+    up->m_post_data = std::move(m_post_data);
+    return up;
+}
 }  // namespace Net
 
 #include "moc_Upload.cpp"

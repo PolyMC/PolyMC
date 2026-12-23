@@ -6,6 +6,9 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <memory>
+#include <utility>
+
 #include "Application.h"
 #include "Json.h"
 #include "net/Download.h"
@@ -36,7 +39,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
                                         QString hash_format,
                                         std::list<Version> mcVersions,
                                         ModLoaderTypes loaders,
-                                        QByteArray* response)
+                                        std::shared_ptr<QByteArray> response)
 {
     auto* netJob = new NetJob(QString("Modrinth::GetLatestVersions"),
                               APPLICATION->network());
@@ -59,7 +62,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        apiRoot() + "/version_files/update", response, body_raw));
+        apiRoot() + "/version_files/update", std::move(response), body_raw));
 
     return netJob;
 }

@@ -56,6 +56,9 @@ class Upload : public NetAction
 public:
     static Upload::Ptr makeByteArray(QUrl url, QByteArray* output,
                                      QByteArray m_post_data);
+    static Upload::Ptr makeByteArray(QUrl url,
+                                     std::shared_ptr<QByteArray> output,
+                                     QByteArray m_post_data);
     bool abort() override;
     bool canAbort() const override
     {
