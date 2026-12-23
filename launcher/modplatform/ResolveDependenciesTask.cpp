@@ -4,11 +4,9 @@
 
 #include <QByteArray>
 #include <QDebug>
-#include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QPointer>
 
 #include <utility>
 
@@ -43,9 +41,9 @@ ResolveDependenciesTask::ResolveDependenciesTask(QList<Selected> selected,
 
 ResolveDependenciesTask::~ResolveDependenciesTask()
 {
-    m_stopped = true;
     if (m_current_job)
     {
+        disconnect(m_current_job.get(), nullptr, this, nullptr);
         m_current_job->abort();
     }
 }
@@ -71,12 +69,30 @@ QString ResolveDependenciesTask::unresolvedText() const
 
 bool ResolveDependenciesTask::abort()
 {
-    m_stopped = true;
+    if (!isRunning())
+    {
+        return true;
+    }
+
+    bool aborted = true;
     if (m_current_job)
     {
-        m_current_job->abort();
+        auto job = std::move(m_current_job);
+        disconnect(job.get(), nullptr, this, nullptr);
+        aborted = job->abort();
     }
-    return true;
+    m_pending.clear();
+    m_response.clear();
+
+    if (aborted)
+    {
+        emitAborted();
+    }
+    else
+    {
+        emitFailed(tr("Failed to abort task."));
+    }
+    return aborted;
 }
 
 QString ResolveDependenciesTask::projectKey(ModPlatform::Provider provider,
@@ -89,6 +105,13 @@ QString ResolveDependenciesTask::projectKey(ModPlatform::Provider provider,
 
 void ResolveDependenciesTask::executeTask()
 {
+    m_current_job.reset();
+    m_pending.clear();
+    m_known.clear();
+    m_resolved.clear();
+    m_unresolved.clear();
+    m_response.clear();
+
     setStatus(tr("Resolving dependencies..."));
 
     auto* instance = dynamic_cast<MinecraftInstance*>(m_instance.data());
@@ -130,32 +153,7 @@ void ResolveDependenciesTask::executeTask()
                           selected.pack.name, 1);
     }
 
-    QPointer<ResolveDependenciesTask> self(this);
-    while (!m_pending.isEmpty() && !m_stopped)
-    {
-        auto pending = m_pending.takeFirst();
-        if (pending.dependency.type != ModPlatform::DependencyType::Required)
-        {
-            continue;
-        }
-
-        auto target = findTarget(pending);
-        if (target)
-        {
-            resolve(pending, *target);
-            if (!self)
-            {
-                return;
-            }
-        }
-    }
-
-    if (m_stopped)
-    {
-        emitAborted();
-        return;
-    }
-    emitSucceeded();
+    processNext();
 }
 
 void ResolveDependenciesTask::queueDependencies(
@@ -244,220 +242,330 @@ ResolveDependenciesTask::findTarget(const Pending& pending)
     return {};
 }
 
-void ResolveDependenciesTask::resolve(const Pending& pending,
-                                      const Target& target)
+void ResolveDependenciesTask::processNext()
 {
-    // Dependencies naming only a version only tell their project once looked
-    // up
-    auto key = projectKey(target.provider, target.source.api_url,
-                          target.project.isEmpty() ? "version:" + target.version
-                                                   : target.project);
-    if (m_known.contains(key))
+    while (!m_pending.isEmpty())
     {
-        return;
-    }
-    m_known.insert(key);
-
-    if (pending.depth > max_dependency_depth ||
-        m_resolved.size() >= max_dependencies)
-    {
-        addUnresolved(pending, tr("Too many nested dependencies to resolve."));
-        return;
-    }
-
-    QPointer<ResolveDependenciesTask> self(this);
-    ModPlatform::IndexedPack pack;
-    ModPlatform::IndexedVersion version;
-    auto error = target.provider == ModPlatform::Provider::FLAME
-                     ? resolveFlame(target, pack, version)
-                     : resolveModrinth(target, pack, version);
-    if (!self || m_stopped)
-    {
-        return;
-    }
-    if (!error.isEmpty())
-    {
-        if (pending.dependency.name.isEmpty() && !pack.name.isEmpty())
+        auto pending = m_pending.takeFirst();
+        if (pending.dependency.type != ModPlatform::DependencyType::Required)
         {
-            auto named = pending;
-            named.dependency.name = pack.name;
-            addUnresolved(named, error);
+            continue;
+        }
+
+        auto target = findTarget(pending);
+        if (!target)
+        {
+            continue;
+        }
+
+        // Dependencies naming only a version only tell their project once
+        // looked up
+        auto key = projectKey(target->provider, target->source.api_url,
+                              target->project.isEmpty()
+                                  ? "version:" + target->version
+                                  : target->project);
+        if (m_known.contains(key))
+        {
+            continue;
+        }
+        m_known.insert(key);
+
+        if (pending.depth > max_dependency_depth ||
+            m_resolved.size() >= max_dependencies)
+        {
+            addUnresolved(pending,
+                          tr("Too many nested dependencies to resolve."));
+            continue;
+        }
+
+        m_active_pending = std::move(pending);
+        m_active_target = std::move(*target);
+        m_active_pack = {};
+        m_active_version = {};
+
+        if (m_active_target.provider == ModPlatform::Provider::MODRINTH &&
+            !m_active_target.version.isEmpty())
+        {
+            ModrinthAPI api(m_active_target.source);
+            startJob(api.getVersion(m_active_target.version, &m_response),
+                     &ResolveDependenciesTask::onVersionFetched);
             return;
         }
-        addUnresolved(pending, error);
+
+        fetchProject();
         return;
     }
 
-    if (target.project.isEmpty())
-    {
-        auto pack_key = projectKey(target.provider, target.source.api_url,
-                                   pack.addonId.toString());
-        if (m_known.contains(pack_key))
-        {
-            return;
-        }
-        m_known.insert(pack_key);
-    }
-
-    qDebug() << "Found dependency" << pack.name << "of" << pending.required_by;
-    m_resolved.append({pack, version, pending.required_by});
-    queueDependencies(version, target.provider, target.source, pack.name,
-                      pending.depth + 1);
+    emitSucceeded();
 }
 
-QString ResolveDependenciesTask::resolveModrinth(
-    const Target& target, ModPlatform::IndexedPack& pack,
-    ModPlatform::IndexedVersion& version)
+void ResolveDependenciesTask::fetchProject()
 {
-    ModrinthAPI api(target.source);
-    auto platform = target.source.displayName();
-    auto project = target.project;
-    QPointer<ResolveDependenciesTask> self(this);
+    if (m_active_target.provider == ModPlatform::Provider::FLAME)
+    {
+        FlameAPI api;
+        startJob(api.getProject(m_active_target.project, &m_response),
+                 &ResolveDependenciesTask::onProjectFetched);
+    }
+    else
+    {
+        ModrinthAPI api(m_active_target.source);
+        startJob(api.getProject(m_active_target.project, &m_response),
+                 &ResolveDependenciesTask::onProjectFetched);
+    }
+}
+
+void ResolveDependenciesTask::fetchVersions()
+{
+    ModAPI::VersionSearchArgs args{m_active_target.project,
+                                   {Version(m_minecraft_version)},
+                                   m_loaders,
+                                   ModAPI::Mod};
+    if (m_active_target.provider == ModPlatform::Provider::FLAME)
+    {
+        FlameAPI api;
+        startJob(api.getVersions(std::move(args), &m_response),
+                 &ResolveDependenciesTask::onVersionsFetched);
+    }
+    else
+    {
+        ModrinthAPI api(m_active_target.source);
+        startJob(api.getVersions(std::move(args), &m_response),
+                 &ResolveDependenciesTask::onVersionsFetched);
+    }
+}
+
+QString ResolveDependenciesTask::activePlatform() const
+{
+    return m_active_target.provider == ModPlatform::Provider::FLAME
+               ? QStringLiteral("CurseForge")
+               : m_active_target.source.displayName();
+}
+
+bool ResolveDependenciesTask::takeSucceededJob(const QString& failureMessage)
+{
+    auto job = std::move(m_current_job);
+    if (!isRunning())
+    {
+        return false;
+    }
+    if (job && job->getState() == Task::State::AbortedByUser)
+    {
+        emitAborted();
+        return false;
+    }
+    if (!job || !job->wasSuccessful())
+    {
+        finishCurrent(failureMessage);
+        return false;
+    }
+    return true;
+}
+
+void ResolveDependenciesTask::onVersionFetched()
+{
+    const auto platform = activePlatform();
+    if (!takeSucceededJob(tr("Failed to fetch the required version from %1.")
+                              .arg(platform)))
+    {
+        return;
+    }
 
     try
     {
-        if (!target.version.isEmpty())
-        {
-            QByteArray response;
-            if (!runJob(api.getVersion(target.version, &response)))
-            {
-                return tr("Failed to fetch the required version from %1.")
-                    .arg(platform);
-            }
-            auto obj = Json::requireObject(QJsonDocument::fromJson(response));
-            version = Modrinth::loadIndexedPackVersion(obj);
-            if (version.downloadUrl.isEmpty())
-            {
-                return tr("The required version has no downloadable file.");
-            }
-            project = version.addonId.toString();
-        }
-
-        QByteArray project_response;
-        if (!runJob(api.getProject(project, &project_response)))
-        {
-            return tr("The project was not found on %1.").arg(platform);
-        }
-        auto project_obj =
-            Json::requireObject(QJsonDocument::fromJson(project_response));
-        Modrinth::loadIndexedPack(pack, project_obj, ModAPI::Mod, &api);
-
-        if (!target.version.isEmpty())
-        {
-            return {};
-        }
-
-        QByteArray versions_response;
-        if (!runJob(api.getVersions({project,
-                                     {Version(m_minecraft_version)},
-                                     m_loaders,
-                                     ModAPI::Mod},
-                                    &versions_response)))
-        {
-            return tr("Failed to fetch the project's versions from %1.")
-                .arg(platform);
-        }
-        if (!self)
-        {
-            return {};
-        }
-        auto versions =
-            Json::requireArray(QJsonDocument::fromJson(versions_response));
-        Modrinth::loadIndexedPackVersions(
-            pack, versions, APPLICATION->network(), m_instance.data());
+        auto obj = Json::requireObject(QJsonDocument::fromJson(m_response));
+        m_active_version = Modrinth::loadIndexedPackVersion(obj);
     }
     catch (const Json::JsonException& e)
     {
         qWarning() << "Couldn't read a dependency from" << platform << ":"
                    << e.cause();
-        return tr("%1 returned an invalid response.").arg(platform);
+        finishCurrent(tr("%1 returned an invalid response.").arg(platform));
+        return;
     }
 
-    // Newest first
-    for (const auto& candidate : std::as_const(pack.versions))
+    if (m_active_version.downloadUrl.isEmpty())
     {
-        if (isCompatible(candidate))
-        {
-            version = candidate;
-            return {};
-        }
+        finishCurrent(tr("The required version has no downloadable file."));
+        return;
     }
-    return tr("No version is compatible with Minecraft %1 and this "
-              "instance's mod loader.")
-        .arg(m_minecraft_version);
+
+    const auto project = m_active_version.addonId.toString();
+    if (m_active_target.project.isEmpty())
+    {
+        auto pack_key = projectKey(m_active_target.provider,
+                                   m_active_target.source.api_url, project);
+        if (m_known.contains(pack_key))
+        {
+            processNext();
+            return;
+        }
+        m_known.insert(pack_key);
+    }
+    m_active_target.project = project;
+
+    fetchProject();
 }
 
-QString ResolveDependenciesTask::resolveFlame(
-    const Target& target, ModPlatform::IndexedPack& pack,
-    ModPlatform::IndexedVersion& version)
+void ResolveDependenciesTask::onProjectFetched()
 {
-    FlameAPI api;
-    QPointer<ResolveDependenciesTask> self(this);
+    const auto platform = activePlatform();
+    if (!takeSucceededJob(tr("The project was not found on %1.").arg(platform)))
+    {
+        return;
+    }
 
+    const bool is_flame =
+        m_active_target.provider == ModPlatform::Provider::FLAME;
     try
     {
-        QByteArray project_response;
-        if (!runJob(api.getProject(target.project, &project_response)))
+        auto doc = QJsonDocument::fromJson(m_response);
+        if (is_flame)
         {
-            return tr("The project was not found on CurseForge.");
+            auto project_obj =
+                Json::requireObject(Json::requireObject(doc), "data");
+            FlameMod::loadIndexedPack(m_active_pack, project_obj);
         }
-        auto project_obj = Json::requireObject(
-            Json::requireObject(QJsonDocument::fromJson(project_response)),
-            "data");
-        FlameMod::loadIndexedPack(pack, project_obj);
-
-        QByteArray versions_response;
-        if (!runJob(api.getVersions({target.project,
-                                     {Version(m_minecraft_version)},
-                                     m_loaders,
-                                     ModAPI::Mod},
-                                    &versions_response)))
+        else
         {
-            return tr(
-                "Failed to fetch the project's versions from CurseForge.");
+            ModrinthAPI api(m_active_target.source);
+            auto project_obj = Json::requireObject(doc);
+            Modrinth::loadIndexedPack(m_active_pack, project_obj, ModAPI::Mod,
+                                      &api);
         }
-        if (!self)
-        {
-            return {};
-        }
-        auto versions = Json::requireArray(
-            Json::requireObject(QJsonDocument::fromJson(versions_response)),
-            "data");
-        FlameMod::loadIndexedPackVersions(
-            pack, versions, APPLICATION->network(), m_instance.data());
     }
     catch (const Json::JsonException& e)
     {
-        qWarning() << "Couldn't read a dependency from CurseForge:"
+        qWarning() << "Couldn't read a dependency from" << platform << ":"
                    << e.cause();
-        return tr("CurseForge returned an invalid response.");
+        finishCurrent(tr("%1 returned an invalid response.").arg(platform));
+        return;
     }
 
-    bool blocked = false;
-    for (const auto& candidate : std::as_const(pack.versions))
+    if (!is_flame && !m_active_target.version.isEmpty())
     {
-        if (!candidate.mcVersion.contains(m_minecraft_version))
-        {
-            continue;
-        }
-        // Its author doesn't allow other launchers to download it
-        if (candidate.downloadUrl.isEmpty())
-        {
-            blocked = true;
-            continue;
-        }
-        version = candidate;
-        return {};
+        finishCurrent({});
+        return;
     }
 
-    if (blocked)
+    fetchVersions();
+}
+
+void ResolveDependenciesTask::onVersionsFetched()
+{
+    const auto platform = activePlatform();
+    if (!takeSucceededJob(tr("Failed to fetch the project's versions from %1.")
+                              .arg(platform)))
     {
-        return tr(
-            "The author has disabled downloads from third-party launchers.");
+        return;
     }
-    return tr("No version is compatible with Minecraft %1 and this "
-              "instance's mod loader.")
-        .arg(m_minecraft_version);
+
+    const bool is_flame =
+        m_active_target.provider == ModPlatform::Provider::FLAME;
+    try
+    {
+        auto doc = QJsonDocument::fromJson(m_response);
+        if (is_flame)
+        {
+            auto versions =
+                Json::requireArray(Json::requireObject(doc), "data");
+            FlameMod::loadIndexedPackVersions(
+                m_active_pack, versions, APPLICATION->network(),
+                m_instance.data());
+        }
+        else
+        {
+            auto versions = Json::requireArray(doc);
+            Modrinth::loadIndexedPackVersions(
+                m_active_pack, versions, APPLICATION->network(),
+                m_instance.data());
+        }
+    }
+    catch (const Json::JsonException& e)
+    {
+        qWarning() << "Couldn't read a dependency from" << platform << ":"
+                   << e.cause();
+        finishCurrent(tr("%1 returned an invalid response.").arg(platform));
+        return;
+    }
+
+    if (is_flame)
+    {
+        bool blocked = false;
+        for (const auto& candidate : std::as_const(m_active_pack.versions))
+        {
+            if (!candidate.mcVersion.contains(m_minecraft_version))
+            {
+                continue;
+            }
+            // Its author doesn't allow other launchers to download it
+            if (candidate.downloadUrl.isEmpty())
+            {
+                blocked = true;
+                continue;
+            }
+            m_active_version = candidate;
+            finishCurrent({});
+            return;
+        }
+
+        if (blocked)
+        {
+            finishCurrent(tr("The author has disabled downloads from "
+                             "third-party launchers."));
+            return;
+        }
+    }
+    else
+    {
+        // Newest first
+        for (const auto& candidate : std::as_const(m_active_pack.versions))
+        {
+            if (isCompatible(candidate))
+            {
+                m_active_version = candidate;
+                finishCurrent({});
+                return;
+            }
+        }
+    }
+
+    finishCurrent(tr("No version is compatible with Minecraft %1 and this "
+                     "instance's mod loader.")
+                      .arg(m_minecraft_version));
+}
+
+void ResolveDependenciesTask::finishCurrent(const QString& error)
+{
+    if (!error.isEmpty())
+    {
+        if (m_active_pending.dependency.name.isEmpty() &&
+            !m_active_pack.name.isEmpty())
+        {
+            m_active_pending.dependency.name = m_active_pack.name;
+        }
+        addUnresolved(m_active_pending, error);
+        processNext();
+        return;
+    }
+
+    qDebug() << "Found dependency" << m_active_pack.name << "of"
+             << m_active_pending.required_by;
+    m_resolved.append(
+        {m_active_pack, m_active_version, m_active_pending.required_by});
+    queueDependencies(m_active_version, m_active_target.provider,
+                      m_active_target.source, m_active_pack.name,
+                      m_active_pending.depth + 1);
+    processNext();
+}
+
+void ResolveDependenciesTask::startJob(
+    NetJob::Ptr job, void (ResolveDependenciesTask::*onFinished)())
+{
+    m_response.clear();
+    m_current_job = std::move(job);
+    connect(m_current_job.get(), &Task::finished, this, onFinished);
+    m_current_job->start();
 }
 
 bool ResolveDependenciesTask::isCompatible(
@@ -478,36 +586,6 @@ bool ResolveDependenciesTask::isCompatible(
         }
     }
     return false;
-}
-
-bool ResolveDependenciesTask::runJob(const NetJob::Ptr& job)
-{
-    if (!job || m_stopped)
-    {
-        return false;
-    }
-
-    QPointer<ResolveDependenciesTask> self(this);
-    m_current_job = job;
-
-    QEventLoop loop;
-    connect(job.get(), &Task::finished, &loop, &QEventLoop::quit);
-    job->start();
-    if (!job->isFinished())
-    {
-        loop.exec();
-    }
-    if (job->isRunning())
-    {
-        job->abort();
-    }
-    if (!self)
-    {
-        return false;
-    }
-
-    m_current_job.reset();
-    return !m_stopped && job->wasSuccessful();
 }
 
 #include "moc_ResolveDependenciesTask.cpp"
