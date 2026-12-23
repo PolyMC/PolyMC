@@ -46,8 +46,9 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDir>
+#include <QFile>
+#include <QLockFile>
 #include <QRegularExpression>
-#include "LockedFile.h"
 
 #if defined(Q_OS_WIN)
 #include <QLibrary>
@@ -118,13 +119,9 @@ LocalPeer::LocalPeer(QObject * parent, const ApplicationId &appId)
     : QObject(parent), id(appId)
 {
     socketName = id.toString();
-    QString lockName = QDir(QDir::tempPath()).absolutePath() + QLatin1Char('/') + socketName + QLatin1String("-lockfile");
-    lockFile.reset(new LockedFile(lockName));
-    if (!lockFile->open(QIODevice::ReadWrite))
-    {
-        qWarning("QtLocalPeer: Failed to open lock file %s: %s",
-                 qPrintable(lockName), qPrintable(lockFile->errorString()));
-    }
+    QString lockName = QDir(QDir::tempPath()).absolutePath() + QLatin1Char('/') + socketName + QLatin1String(".lock");
+    lockFile.reset(new QLockFile(lockName));
+    lockFile->setStaleLockTime(0);
     server.reset(new QLocalServer());
 }
 
@@ -142,14 +139,44 @@ bool LocalPeer::isClient()
     if (lockFile->isLocked() || server->isListening())
         return false;
 
-    if (lockFile->isOpen())
+    bool locked = lockFile->tryLock();
+    if (!locked && lockFile->error() == QLockFile::LockFailedError)
     {
-        if (!lockFile->lock(LockedFile::WriteLock, false))
-            return true;
+        qint64 pid = 0;
+        bool hasInfo = lockFile->getLockInfo(&pid, nullptr, nullptr);
+        if (!hasInfo)
+        {
+            // Give a simultaneously starting peer a moment to finish writing
+            // lock metadata before treating an empty/corrupt file as stale.
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            hasInfo = lockFile->getLockInfo(&pid, nullptr, nullptr);
+        }
+
+        // With staleLockTime(0), QLockFile will not clean up an empty/corrupt
+        // lock file, nor a stale lock whose PID happens to match ours (e.g.
+        // across PID namespaces). removeStaleLockFile() still refuses to delete
+        // the file while an active handle or flock holds it.
+        if (!hasInfo || pid == QCoreApplication::applicationPid())
+        {
+            if (lockFile->removeStaleLockFile())
+            {
+                locked = lockFile->tryLock();
+            }
+        }
     }
-    else
+
+    if (!locked)
     {
-        // Lock file could not be opened; probe whether a live instance is listening
+        if (lockFile->error() == QLockFile::LockFailedError)
+        {
+            return true;
+        }
+
+        qWarning("QtLocalPeer: Failed to lock %s (error %d)",
+                 qPrintable(lockFile->fileName()),
+                 static_cast<int>(lockFile->error()));
+
+        // Lock file could not be created; probe whether a live instance is listening
         QLocalSocket probe;
         probe.connectToServer(socketName);
         if (probe.waitForConnected(250))
