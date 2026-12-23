@@ -204,6 +204,11 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         out->runtimes = requireArray(root.value("runtimes"));
     }
 
+    if (root.contains("modpack"))
+    {
+        out->modpack = requireObject(root.value("modpack"));
+    }
+
     if (root.contains("jarMods"))
     {
         for (auto libVal : requireArray(root.value("jarMods")))
