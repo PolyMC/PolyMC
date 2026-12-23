@@ -69,6 +69,7 @@
 #include <QColor>
 #include <QDebug>
 #include <QFileInfo>
+#include <QIcon>
 #include <QItemSelectionModel>
 #include <QJsonValue>
 #include <QList>
@@ -154,6 +155,30 @@ struct Server
         }
     }
 
+    void setIconBytes(const QByteArray& bytes)
+    {
+        m_icon = bytes;
+        m_cachedIcon = QIcon();
+        m_iconDecoded = false;
+    }
+
+    const QIcon& cachedIcon() const
+    {
+        if (!m_iconDecoded)
+        {
+            m_iconDecoded = true;
+            if (!m_icon.isEmpty())
+            {
+                QPixmap px;
+                if (px.loadFromData(m_icon))
+                {
+                    m_cachedIcon = QIcon(px);
+                }
+            }
+        }
+        return m_cachedIcon;
+    }
+
     // Data - persistent and user changeable
     QString m_name;
     QString m_address;
@@ -161,6 +186,8 @@ struct Server
 
     // Data - persistent and automatically updated
     QByteArray m_icon;
+    mutable QIcon m_cachedIcon;
+    mutable bool m_iconDecoded = false;
 
     // Data - temporary
     bool m_checked = false;
@@ -210,7 +237,8 @@ static bool serializeServerDat(const QString& filename,
         }
         std::ostringstream s;
         nbt::io::write_tag("", *levelInfo, s);
-        QByteArray val(s.str().data(), (int)s.str().size());
+        const std::string data = s.str();
+        QByteArray val(data.data(), static_cast<qsizetype>(data.size()));
         FS::write(filename, val);
         return true;
     }
@@ -581,12 +609,11 @@ private:
                     {
                         break;
                     }
-                    QString jsonStr =
-                        QString::fromUtf8(m_buffer.constData() + pos, jsonLen);
-
                     QJsonParseError parseError;
-                    QJsonDocument doc =
-                        QJsonDocument::fromJson(jsonStr.toUtf8(), &parseError);
+                    QJsonDocument doc = QJsonDocument::fromJson(
+                        QByteArray::fromRawData(m_buffer.constData() + pos,
+                                                jsonLen),
+                        &parseError);
                     if (parseError.error != QJsonParseError::NoError ||
                         !doc.isObject())
                     {
@@ -873,14 +900,10 @@ public:
                 {
                     case Qt::DecorationRole:
                     {
-                        auto& bytes = m_servers[row].m_icon;
-                        if (bytes.size())
+                        const QIcon& icon = m_servers[row].cachedIcon();
+                        if (!icon.isNull())
                         {
-                            QPixmap px;
-                            if (px.loadFromData(bytes))
-                            {
-                                return QIcon(px);
-                            }
+                            return icon;
                         }
                         return APPLICATION->getThemedIcon("unknown_server");
                     }
@@ -1223,7 +1246,7 @@ private:
         m_servers[r].m_motd = motd;
         if (!icon.isEmpty() && icon != m_servers[r].m_icon)
         {
-            m_servers[r].m_icon = icon;
+            m_servers[r].setIconBytes(icon);
             // While the game runs it owns servers.dat, writing our
             // copy then could undo its changes
             if (!m_locked)

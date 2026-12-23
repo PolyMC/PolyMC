@@ -67,11 +67,7 @@ FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
         Qt::ScrollBarAsNeeded);
     ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
 
-    for (int i = 0; i < filterModel->getAvailableSortings().size(); i++)
-    {
-        ui->sortByBox->addItem(
-            filterModel->getAvailableSortings().keys().at(i));
-    }
+    ui->sortByBox->addItems(filterModel->getAvailableSortings().keys());
     ui->sortByBox->setCurrentText(filterModel->translateCurrentSorting());
 
     connect(ui->searchEdit, &QLineEdit::textChanged, this,

@@ -59,6 +59,7 @@ struct VisualGroup
     /* logic */
     /// update the internal list of items and flow them into the rows.
     void update();
+    void update(const QList<QModelIndex>& groupItems);
 
     /// draw the header at y-position.
     void drawHeader(QPainter* painter, const QStyleOptionViewItem& option);

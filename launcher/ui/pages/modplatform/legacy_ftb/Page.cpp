@@ -77,12 +77,7 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
         ui->publicPackList->setIndentation(0);
         ui->publicPackList->setIconSize(QSize(42, 42));
 
-        for (int i = 0; i < publicFilterModel->getAvailableSortings().size();
-             i++)
-        {
-            ui->sortByBox->addItem(
-                publicFilterModel->getAvailableSortings().keys().at(i));
-        }
+        ui->sortByBox->addItems(publicFilterModel->getAvailableSortings().keys());
 
         ui->sortByBox->setCurrentText(
             publicFilterModel->translateCurrentSorting());

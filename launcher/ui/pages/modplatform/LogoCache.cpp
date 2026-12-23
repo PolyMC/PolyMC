@@ -54,9 +54,9 @@ LogoCache::~LogoCache()
 
 QIcon LogoCache::icon(const QString& name, const QString& url)
 {
-    if (m_icons.contains(name))
+    if (auto it = m_icons.constFind(name); it != m_icons.constEnd())
     {
-        return m_icons.value(name);
+        return *it;
     }
     request(name, url);
     return APPLICATION->getThemedIcon(m_placeholder);
@@ -101,9 +101,8 @@ void LogoCache::request(const QString& name, const QString& url)
     connect(job, &QObject::destroyed, this, &LogoCache::onJobDestroyed);
     connect(job, &NetJob::finished, job, &QObject::deleteLater);
 
+    m_loading.insert(name);
     job->start();
-
-    m_loading.append(name);
 }
 
 void LogoCache::onDownloaded()
@@ -116,7 +115,7 @@ void LogoCache::onDownloaded()
     const PendingLogo pending = it.value();
     m_pending.erase(it);
 
-    m_loading.removeAll(pending.name);
+    m_loading.remove(pending.name);
     m_icons.insert(pending.name, QIcon(pending.file));
     emit logoLoaded(pending.name);
 }
@@ -131,8 +130,8 @@ void LogoCache::onFailed()
     const QString name = it->name;
     m_pending.erase(it);
 
-    m_failed.append(name);
-    m_loading.removeAll(name);
+    m_failed.insert(name);
+    m_loading.remove(name);
 }
 
 void LogoCache::onJobDestroyed(QObject* obj)

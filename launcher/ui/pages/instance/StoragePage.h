@@ -21,12 +21,16 @@
 
 #pragma once
 
-#include <QWidget>
+#include <QFutureWatcher>
 #include <QIcon>
 #include <QString>
+#include <QWidget>
 #include <QtCharts/QChart>
 #include <QtCharts/QChartView>
 #include <QtCharts/QPieSeries>
+
+#include <atomic>
+#include <memory>
 
 #include "BaseInstance.h"
 #include "ui/pages/BasePage.h"
@@ -82,8 +86,28 @@ protected:
     bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
+    struct StorageUsage
+    {
+        qint64 resourcePacks = 0;
+        qint64 mods = 0;
+        qint64 saves = 0;
+        qint64 screenshots = 0;
+        qint64 logs = 0;
+        qint64 used = 0;
+        qint64 remaining = 0;
+        bool hasStorageInfo = false;
+    };
+
+    static StorageUsage calculateStorageUsage(
+        QString gameRoot, QString instanceRoot, QString modsRoot,
+        std::shared_ptr<std::atomic_bool> cancelled);
+
     void clearScreenshots();
     void clearLogs();
+
+    void onCalculationFinished();
+    void applyCalculations(const StorageUsage& usage);
+
     void gotoResourcePacks();
     void gotoMods();
     void gotoWorlds();
@@ -98,4 +122,7 @@ private:
     QChartView* m_chart_view = nullptr;
 
     QMessageBox* m_confirmation_box;
+
+    QFutureWatcher<StorageUsage> m_calcWatcher;
+    std::shared_ptr<std::atomic_bool> m_calcCancelled;
 };

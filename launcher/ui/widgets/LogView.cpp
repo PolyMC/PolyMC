@@ -144,6 +144,14 @@ void LogView::rowsAboutToBeInserted(const QModelIndex& parent, int first,
 
 void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
 {
+    if (!m_model || first > last)
+    {
+        return;
+    }
+
+    QTextCursor workCursor(document());
+    workCursor.movePosition(QTextCursor::End);
+    workCursor.beginEditBlock();
     for (int i = first; i <= last; i++)
     {
         auto idx = m_model->index(i, 0, parent);
@@ -174,11 +182,10 @@ void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
         {
             format.setBackground(bg.value<QColor>());
         }
-        auto workCursor = textCursor();
-        workCursor.movePosition(QTextCursor::End);
         workCursor.insertText(text, format);
         workCursor.insertBlock();
     }
+    workCursor.endEditBlock();
     if (m_scroll && !m_scrolling)
     {
         m_scrolling = true;

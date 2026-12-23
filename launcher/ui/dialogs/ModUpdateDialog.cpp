@@ -27,7 +27,6 @@
 #include <QFontMetrics>
 #include <QMap>
 #include <QMessageBox>
-#include <QRegularExpression>
 #include <QStringList>
 #include <QTextBrowser>
 #include <QTreeWidgetItem>
@@ -601,10 +600,8 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
 
         // HACK: Is there a better way of achieving this?
         auto font_height = QFontMetrics(changelog_area->font()).height();
-        changelog_area->setMaximumHeight((changelog_area->toPlainText().count(
-                                              QRegularExpression("\n|<br>")) +
-                                          2) *
-                                         font_height);
+        changelog_area->setMaximumHeight(
+            (changelog_area->toPlainText().count('\n') + 2) * font_height);
 
         ui->modTreeWidget->setItemWidget(changelog, 0, changelog_area);
     }

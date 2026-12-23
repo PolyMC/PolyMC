@@ -126,7 +126,6 @@ void MSALoginDialog::externalLoginTick()
 {
     m_externalLoginElapsed++;
     ui->progressBar->setValue(m_externalLoginElapsed);
-    ui->progressBar->repaint();
 
     if (m_externalLoginElapsed >= m_externalLoginTimeout)
     {

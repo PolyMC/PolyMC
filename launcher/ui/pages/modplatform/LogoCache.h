@@ -2,10 +2,9 @@
 
 #include <QHash>
 #include <QIcon>
-#include <QMap>
 #include <QObject>
+#include <QSet>
 #include <QString>
-#include <QStringList>
 
 class NetJob;
 
@@ -49,8 +48,8 @@ private:
     QString m_job;
     QString m_placeholder;
     Skip m_skip;
-    QMap<QString, QIcon> m_icons;
+    QHash<QString, QIcon> m_icons;
     QHash<QObject*, PendingLogo> m_pending;
-    QStringList m_loading;
-    QStringList m_failed;
+    QSet<QString> m_loading;
+    QSet<QString> m_failed;
 };

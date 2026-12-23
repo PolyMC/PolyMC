@@ -38,6 +38,8 @@
 #include <BaseInstance.h>
 #include <MMCZip.h>
 #include <QFileDialog>
+#include <QFuture>
+#include <QFutureWatcher>
 #include <QMessageBox>
 #include <QFileSystemModel>
 
@@ -51,12 +53,16 @@
 #include <QHeaderView>
 #include <QSize>
 #include <QStringList>
+#include <QThreadPool>
 #include <QVariant>
+#include <QtConcurrentRun>
 #include <utility>
 #include "Exception.h"
 #include "MMCStrings.h"
+#include "ProgressDialog.h"
 #include "SeparatorPrefixTree.h"
 #include "Application.h"
+#include "tasks/Task.h"
 #include <icons/IconList.h>
 #include <FileSystem.h>
 
@@ -408,7 +414,90 @@ int areaOf(QSize size)
 {
     return size.width() * size.height();
 }
+
+bool exportInstanceFiles(const QString& root, const QString& output,
+                         const QStringList& blockedPaths)
+{
+    QFileInfoList allFiles;
+    if (!MMCZip::collectFileListRecursively(root, QString(), &allFiles))
+    {
+        return false;
+    }
+
+    SeparatorPrefixTree<'/'> blocked(blockedPaths);
+    QDir rootDir(root);
+    QFileInfoList files;
+    files.reserve(allFiles.size());
+    for (const auto& file : std::as_const(allFiles))
+    {
+        if (!blocked.covers(rootDir.relativeFilePath(file.absoluteFilePath())))
+        {
+            files.append(file);
+        }
+    }
+
+    return MMCZip::compressDirFiles(output, root, files);
+}
 }  // namespace
+
+class ExportInstanceTask : public Task
+{
+    Q_OBJECT
+
+public:
+    ExportInstanceTask(QString instanceName, QString instanceRoot,
+                       QString outputPath, QStringList blockedPaths,
+                       QObject* parent = nullptr)
+        : Task(parent),
+          m_instanceName(std::move(instanceName)),
+          m_instanceRoot(std::move(instanceRoot)),
+          m_outputPath(std::move(outputPath)),
+          m_blockedPaths(std::move(blockedPaths))
+    {
+        connect(&m_watcher, &QFutureWatcher<bool>::finished, this,
+                &ExportInstanceTask::exportFinished);
+    }
+
+    ~ExportInstanceTask() override
+    {
+        if (m_future.isRunning())
+        {
+            m_future.waitForFinished();
+        }
+    }
+
+protected:
+    void executeTask() override
+    {
+        setStatus(tr("Exporting %1...").arg(m_instanceName));
+        setProgress(0, 0);
+        m_future = QtConcurrent::run(QThreadPool::globalInstance(),
+                                     &exportInstanceFiles, m_instanceRoot,
+                                     m_outputPath, m_blockedPaths);
+        m_watcher.setFuture(m_future);
+    }
+
+private slots:
+    void exportFinished()
+    {
+        if (m_future.result())
+        {
+            emitSucceeded();
+        }
+        else
+        {
+            emitFailed(tr("Unable to export instance"));
+        }
+    }
+
+private:
+    QString m_instanceName;
+    QString m_instanceRoot;
+    QString m_outputPath;
+    QStringList m_blockedPaths;
+    QFuture<bool> m_future;
+    QFutureWatcher<bool> m_watcher;
+};
 
 void SaveIcon(InstancePtr m_instance)
 {
@@ -474,28 +563,17 @@ bool ExportInstanceDialog::doExport()
 
     SaveIcon(m_instance);
 
-    auto& blocked = proxyModel->blockedPaths();
-    auto all_files = QFileInfoList();
-    if (!MMCZip::collectFileListRecursively(m_instance->instanceRoot(), nullptr,
-                                            &all_files))
+    ExportInstanceTask exportTask(m_instance->name(),
+                                  m_instance->instanceRoot(), output,
+                                  proxyModel->blockedPaths().toStringList());
+    ProgressDialog progress(this);
+    progress.setWindowTitle(tr("Exporting %1").arg(m_instance->name()));
+    if (progress.execWithTask(&exportTask) != QDialog::Accepted)
     {
-        QMessageBox::warning(this, tr("Error"),
-                             tr("Unable to export instance"));
-        return false;
-    }
-    QDir root_dir(m_instance->instanceRoot());
-    auto files = QFileInfoList();
-    for (const auto& file : std::as_const(all_files))
-    {
-        if (!blocked.covers(root_dir.relativeFilePath(file.absoluteFilePath())))
-        {
-            files.append(file);
-        }
-    }
-    if (!MMCZip::compressDirFiles(output, m_instance->instanceRoot(), files))
-    {
-        QMessageBox::warning(this, tr("Error"),
-                             tr("Unable to export instance"));
+        const QString reason = exportTask.failReason().isEmpty()
+                                   ? tr("Unable to export instance")
+                                   : exportTask.failReason();
+        QMessageBox::warning(this, tr("Error"), reason);
         return false;
     }
     return true;

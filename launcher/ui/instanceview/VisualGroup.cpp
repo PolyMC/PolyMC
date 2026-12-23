@@ -64,17 +64,24 @@ VisualGroup::VisualGroup(const VisualGroup* other)
 
 void VisualGroup::update()
 {
-    auto temp_items = items();
+    update(items());
+}
+
+void VisualGroup::update(const QList<QModelIndex>& temp_items)
+{
     auto itemsPerRow = qMax(1, view->itemsPerRow());
 
     int numRows = qMax(1, qCeil((qreal)temp_items.size() / (qreal)itemsPerRow));
     rows = QVector<VisualRow>(numRows);
 
+    QStyleOptionViewItem viewItemOption;
+    view->initViewItemOption(&viewItemOption);
+
     int maxRowHeight = 0;
     int positionInRow = 0;
     int currentRow = 0;
     int offsetFromTop = 0;
-    for (auto item : std::as_const(temp_items))
+    for (const auto& item : temp_items)
     {
         if (positionInRow == itemsPerRow)
         {
@@ -85,9 +92,6 @@ void VisualGroup::update()
             positionInRow = 0;
             maxRowHeight = 0;
         }
-
-        QStyleOptionViewItem viewItemOption;
-        view->initViewItemOption(&viewItemOption);
 
         auto itemHeight =
             view->itemDelegate()->sizeHint(viewItemOption, item).height();

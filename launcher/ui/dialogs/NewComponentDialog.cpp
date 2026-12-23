@@ -70,8 +70,9 @@ NewComponentDialog::~NewComponentDialog()
 
 void NewComponentDialog::updateDialogState()
 {
+    static const QRegularExpression nonAlphaRegex("[^a-z]");
     auto protoUid = ui->nameTextBox->text().toLower();
-    protoUid.remove(QRegularExpression("[^a-z]"));
+    protoUid.remove(nonAlphaRegex);
     if (protoUid.isEmpty())
     {
         ui->uidTextBox->setPlaceholderText(originalPlaceholderText);

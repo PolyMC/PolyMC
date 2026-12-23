@@ -18,6 +18,9 @@
 #include <QSortFilterProxyModel>
 #include <QCollator>
 #include <QString>
+#include <QVariant>
+
+class Setting;
 
 class InstanceProxyModel : public QSortFilterProxyModel
 {
@@ -28,6 +31,9 @@ public:
 
 public slots:
     void setSearchTerm(const QString& term);
+
+private slots:
+    void onSortModeChanged(const Setting& setting, const QVariant& value);
 
 protected:
     QVariant data(const QModelIndex& index, int role) const override;
@@ -41,4 +47,5 @@ protected:
 private:
     QCollator m_naturalSort;
     QString searchTerm;
+    bool m_sortByLastLaunch = false;
 };

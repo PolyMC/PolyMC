@@ -39,6 +39,7 @@
 #include <QApplication>
 #include <QtMath>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QListView>
 #include <QPersistentModelIndex>
 #include <QDrag>
@@ -215,42 +216,46 @@ void InstanceView::updateGeometries()
     }
     geometryCache.clear();
 
-    QMap<LocaleString, VisualGroup*> cats;
+    QMap<LocaleString, QList<QModelIndex>> groupedItems;
 
     if (model())
     {
-        for (int i = 0; i < model()->rowCount(); ++i)
+        const int rowCount = model()->rowCount();
+        for (int i = 0; i < rowCount; ++i)
         {
-            const QString groupName = model()
-                                          ->index(i, 0)
-                                          .data(InstanceViewRoles::GroupRole)
-                                          .toString();
-            if (!cats.contains(groupName))
+            const QModelIndex idx = model()->index(i, 0);
+            const QString groupName =
+                idx.data(InstanceViewRoles::GroupRole).toString();
+            groupedItems[groupName].append(idx);
+        }
+    }
+
+    QList<VisualGroup*> newGroups;
+    newGroups.reserve(groupedItems.size());
+    for (auto it = groupedItems.cbegin(); it != groupedItems.cend(); ++it)
+    {
+        const QString& groupName = it.key();
+        VisualGroup* old = this->category(groupName);
+        VisualGroup* cat = nullptr;
+        if (old)
+        {
+            cat = new VisualGroup(old);
+        }
+        else
+        {
+            cat = new VisualGroup(groupName, this);
+            if (fVisibility)
             {
-                VisualGroup* old = this->category(groupName);
-                if (old)
-                {
-                    auto cat = new VisualGroup(old);
-                    cats.insert(groupName, cat);
-                    cat->update();
-                }
-                else
-                {
-                    auto cat = new VisualGroup(groupName, this);
-                    if (fVisibility)
-                    {
-                        cat->collapsed = fVisibility(groupName);
-                    }
-                    cats.insert(groupName, cat);
-                    cat->update();
-                }
+                cat->collapsed = fVisibility(groupName);
             }
         }
+        cat->update(it.value());
+        newGroups.append(cat);
     }
 
     m_pressedCategory = nullptr;
     qDeleteAll(m_groups);
-    m_groups = cats.values();
+    m_groups = std::move(newGroups);
     updateScrollbar();
     viewport()->update();
 }
@@ -548,9 +553,11 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
     }
 }
 
-void InstanceView::paintEvent(QPaintEvent* /*event*/)
+void InstanceView::paintEvent(QPaintEvent* event)
 {
     executeDelayedItemsLayout();
+
+    const QRect paintRect = event->rect();
 
     QPainter painter(this->viewport());
 
@@ -572,8 +579,10 @@ void InstanceView::paintEvent(QPaintEvent* /*event*/)
         option.rect.setHeight(height);
         option.rect.setLeft(m_leftMargin);
         option.rect.setRight(wpWidth - m_rightMargin);
-        category->drawHeader(&painter, option);
-        y += category->totalHeight() + m_categoryMargin;
+        if (paintRect.intersects(option.rect))
+        {
+            category->drawHeader(&painter, option);
+        }
         option.rect = backup;
     }
 
@@ -589,9 +598,14 @@ void InstanceView::paintEvent(QPaintEvent* /*event*/)
         {
             continue;
         }
+        QRect itemRect = visualRect(index);
+        if (!paintRect.intersects(itemRect))
+        {
+            continue;
+        }
         Qt::ItemFlags flags = index.flags();
         QStyleOptionViewItem itemOption = option;
-        itemOption.rect = visualRect(index);
+        itemOption.rect = itemRect;
         itemOption.features |= QStyleOptionViewItem::WrapText;
         if ((flags & Qt::ItemIsSelectable) && selectionModel() &&
             selectionModel()->isSelected(index))
@@ -819,14 +833,15 @@ QRect InstanceView::geometryRect(const QModelIndex& index) const
     }
     QPair<int, int> pos = cat->positionOf(index);
     int x = pos.first;
-    // int y = pos.second;
+    int rowTop = (pos.second >= 0 && pos.second < cat->rows.size())
+                     ? cat->rows[pos.second].top
+                     : 0;
 
     QStyleOptionViewItem option;
     initViewItemOption(&option);
 
     QRect out;
-    out.setTop(cat->verticalPosition() + cat->headerHeight() + 5 +
-               cat->rowTopOf(index));
+    out.setTop(cat->verticalPosition() + cat->headerHeight() + 5 + rowTop);
     out.setLeft(m_spacing + x * (itemWidth() + m_spacing));
     out.setSize(itemDelegate()->sizeHint(option, index));
     geometryCache.insert(row, new QRect(out));

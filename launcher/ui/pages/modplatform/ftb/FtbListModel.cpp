@@ -24,13 +24,17 @@
 
 #include <QDebug>
 #include <QFileInfo>
+#include <QFutureWatcher>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QPainter>
+#include <QPixmap>
 #include <QPoint>
 #include <QSize>
+#include <QThreadPool>
 #include <QUrl>
+#include <QtConcurrentRun>
 
 #include <memory>
 #include <utility>
@@ -48,6 +52,44 @@ public:
 private:
     std::shared_ptr<QByteArray> m_buffer;
 };
+
+QImage loadSmallLogo(QString fullpath, bool stale)
+{
+    const QString smallPath = fullpath + ".small";
+    if (!stale && QFileInfo::exists(smallPath))
+    {
+        return QImage(smallPath);
+    }
+
+    QImage image(fullpath);
+    if (image.isNull())
+    {
+        return {};
+    }
+
+    QImage scaled;
+    if (image.width() > image.height())
+    {
+        scaled = image.scaledToWidth(512).scaledToWidth(
+            256, Qt::SmoothTransformation);
+    }
+    else
+    {
+        scaled = image.scaledToHeight(512).scaledToHeight(
+            256, Qt::SmoothTransformation);
+    }
+
+    QPoint offset((256 - scaled.width()) / 2, (256 - scaled.height()) / 2);
+    QImage square(QSize(256, 256), QImage::Format_ARGB32);
+    square.fill(Qt::transparent);
+
+    QPainter painter(&square);
+    painter.drawImage(offset, scaled);
+    painter.end();
+
+    square.save(smallPath, "PNG");
+    return square;
+}
 }  // namespace
 
 namespace Ftb
@@ -65,6 +107,7 @@ ListModel::~ListModel()
         jobPtr->abort();
     }
     m_pendingLogos.clear();
+    m_pendingLogoTasks.clear();
     for (auto& logo : m_logoMap)
     {
         if (logo.downloadJob && logo.downloadJob->isRunning())
@@ -243,15 +286,18 @@ void ListModel::onPackDownloadDestroyed(QObject* obj)
 
 void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
 {
+    QByteArray data = std::move(*body);
+    *body = {};
+
     QJsonParseError parse_error;
-    QJsonDocument doc = QJsonDocument::fromJson(*body, &parse_error);
+    QJsonDocument doc = QJsonDocument::fromJson(data, &parse_error);
 
     if (parse_error.error != QJsonParseError::NoError)
     {
         qWarning() << "Error while parsing JSON response from FTB at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << *body;
+        qWarning() << data;
         return;
     }
 
@@ -264,7 +310,7 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << QString::fromUtf8(*body);
+        qDebug() << QString::fromUtf8(data);
         qWarning() << "Error while reading pack manifest from FTB: "
                    << e.cause();
         return;
@@ -287,42 +333,48 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
 
 void ListModel::logoLoaded(int packId, bool stale)
 {
-    auto& logoObj = m_logoMap[packId];
-    logoObj.downloadJob.reset();
-    QString smallPath = logoObj.fullpath + ".small";
-
-    QFileInfo smallInfo(smallPath);
-
-    if (stale || !smallInfo.exists())
+    auto iter = m_logoMap.find(packId);
+    if (iter == m_logoMap.end())
     {
-        QImage image(logoObj.fullpath);
-        if (image.isNull())
-        {
-            return;
-        }
-        QImage scaled;
-        if (image.width() > image.height())
-        {
-            scaled = image.scaledToWidth(512).scaledToWidth(
-                256, Qt::SmoothTransformation);
-        }
-        else
-        {
-            scaled = image.scaledToHeight(512).scaledToHeight(
-                256, Qt::SmoothTransformation);
-        }
-        QPoint offset((256 - scaled.width()) / 2, (256 - scaled.height()) / 2);
-        QImage square(QSize(256, 256), QImage::Format_ARGB32);
-        square.fill(Qt::transparent);
+        return;
+    }
+    iter->downloadJob.reset();
 
-        QPainter painter(&square);
-        painter.drawImage(offset, scaled);
-        painter.end();
+    auto* watcher = new QFutureWatcher<QImage>(this);
+    m_pendingLogoTasks.insert(watcher, packId);
+    QObject::connect(watcher, &QFutureWatcher<QImage>::finished, this,
+                     &ListModel::onLogoProcessed);
+    QObject::connect(watcher, &QObject::destroyed, this,
+                     &ListModel::onLogoTaskDestroyed);
+    watcher->setFuture(QtConcurrent::run(QThreadPool::globalInstance(),
+                                         &loadSmallLogo, iter->fullpath,
+                                         stale));
+}
 
-        square.save(logoObj.fullpath + ".small", "PNG");
+void ListModel::onLogoProcessed()
+{
+    auto* watcher = static_cast<QFutureWatcher<QImage>*>(sender());
+    auto it = m_pendingLogoTasks.find(watcher);
+    if (it == m_pendingLogoTasks.end())
+    {
+        return;
+    }
+    const int packId = it.value();
+    m_pendingLogoTasks.erase(it);
+
+    const QImage image = watcher->result();
+    watcher->deleteLater();
+    if (image.isNull())
+    {
+        return;
     }
 
-    logoObj.result = QIcon(logoObj.fullpath + ".small");
+    auto logoIt = m_logoMap.find(packId);
+    if (logoIt == m_logoMap.end())
+    {
+        return;
+    }
+    logoIt->result = QIcon(QPixmap::fromImage(image));
     for (int i = 0; i < modpacks.size(); i++)
     {
         if (modpacks[i].id == packId)
@@ -331,6 +383,11 @@ void ListModel::logoLoaded(int packId, bool stale)
                              {Qt::DecorationRole});
         }
     }
+}
+
+void ListModel::onLogoTaskDestroyed(QObject* obj)
+{
+    m_pendingLogoTasks.remove(obj);
 }
 
 void ListModel::onLogoJobFinished()

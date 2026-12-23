@@ -37,7 +37,6 @@
 #include <QChar>
 #include <QLabel>
 #include <QList>
-#include <QMap>
 
 #include "InfoFrame.h"
 #include "ui_InfoFrame.h"
@@ -46,6 +45,66 @@
 
 namespace
 {
+// https://minecraft.wiki/w/Formatting_codes#Color_codes
+QLatin1String colorCodeToHex(QChar code)
+{
+    switch (code.unicode())
+    {
+        case '0':
+            return QLatin1String("#000000");
+        case '1':
+            return QLatin1String("#0000AA");
+        case '2':
+            return QLatin1String("#00AA00");
+        case '3':
+            return QLatin1String("#00AAAA");
+        case '4':
+            return QLatin1String("#AA0000");
+        case '5':
+            return QLatin1String("#AA00AA");
+        case '6':
+            return QLatin1String("#FFAA00");
+        case '7':
+            return QLatin1String("#AAAAAA");
+        case '8':
+            return QLatin1String("#555555");
+        case '9':
+            return QLatin1String("#5555FF");
+        case 'a':
+            return QLatin1String("#55FF55");
+        case 'b':
+            return QLatin1String("#55FFFF");
+        case 'c':
+            return QLatin1String("#FF5555");
+        case 'd':
+            return QLatin1String("#FF55FF");
+        case 'e':
+            return QLatin1String("#FFFF55");
+        case 'f':
+            return QLatin1String("#FFFFFF");
+        default:
+            return QLatin1String();
+    }
+}
+
+// https://minecraft.wiki/w/Formatting_codes#Formatting_codes
+QLatin1String formattingCodeToTag(QChar code)
+{
+    switch (code.unicode())
+    {
+        case 'l':
+            return QLatin1String("b");
+        case 'm':
+            return QLatin1String("s");
+        case 'n':
+            return QLatin1String("u");
+        case 'o':
+            return QLatin1String("i");
+        default:
+            return QLatin1String();
+    }
+}
+
 void appendHtmlEscapedChar(QString& out, QChar c)
 {
     switch (c.unicode())
@@ -203,18 +262,8 @@ QString InfoFrame::renderColorCodes(QString input)
     //
     // TODO: Wrap links inside <a> tags
 
-    // https://minecraft.wiki/w/Formatting_codes#Color_codes
-    const QMap<QChar, QString> color_codes_map = {
-        {'0', "#000000"}, {'1', "#0000AA"}, {'2', "#00AA00"}, {'3', "#00AAAA"},
-        {'4', "#AA0000"}, {'5', "#AA00AA"}, {'6', "#FFAA00"}, {'7', "#AAAAAA"},
-        {'8', "#555555"}, {'9', "#5555FF"}, {'a', "#55FF55"}, {'b', "#55FFFF"},
-        {'c', "#FF5555"}, {'d', "#FF55FF"}, {'e', "#FFFF55"}, {'f', "#FFFFFF"}};
-    // https://minecraft.wiki/w/Formatting_codes#Formatting_codes
-    const QMap<QChar, QString> formatting_codes_map = {
-        {'l', "b"}, {'m', "s"}, {'n', "u"}, {'o', "i"}};
-
-    QString html("<html>");
-    QList<QString> tags{};
+    QString html(QStringLiteral("<html>"));
+    QList<QLatin1String> tags;
 
     auto it = input.constBegin();
     while (it != input.constEnd())
@@ -224,25 +273,30 @@ QString InfoFrame::renderColorCodes(QString input)
         {
             auto const& code = *(++it);  // incrementing here!
 
-            auto const color_entry = color_codes_map.constFind(code);
-            auto const tag_entry = formatting_codes_map.constFind(code);
+            const QLatin1String colorHex = colorCodeToHex(code);
+            const QLatin1String tagName = formattingCodeToTag(code);
 
-            if (color_entry != color_codes_map.constEnd())
+            if (!colorHex.isEmpty())
             {  // color code
-                html += QString("<span style=\"color: %1;\">")
-                            .arg(color_entry.value());
-                tags << "span";
+                html += QStringLiteral("<span style=\"color: ");
+                html += colorHex;
+                html += QStringLiteral(";\">");
+                tags << QLatin1String("span");
             }
-            else if (tag_entry != formatting_codes_map.constEnd())
+            else if (!tagName.isEmpty())
             {  // formatting code
-                html += QString("<%1>").arg(tag_entry.value());
-                tags << tag_entry.value();
+                html += '<';
+                html += tagName;
+                html += '>';
+                tags << tagName;
             }
             else if (code == 'r')
             {  // reset all formatting
                 while (!tags.isEmpty())
                 {
-                    html += QString("</%1>").arg(tags.takeLast());
+                    html += QStringLiteral("</");
+                    html += tags.takeLast();
+                    html += '>';
                 }
             }
             else
@@ -259,9 +313,11 @@ QString InfoFrame::renderColorCodes(QString input)
     }
     while (!tags.isEmpty())
     {
-        html += QString("</%1>").arg(tags.takeLast());
+        html += QStringLiteral("</");
+        html += tags.takeLast();
+        html += '>';
     }
-    html += "</html>";
+    html += QStringLiteral("</html>");
 
     return html;
 }

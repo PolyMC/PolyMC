@@ -1791,7 +1791,11 @@ void MainWindow::updatesAllowedChanged(bool allowed)
  */
 void MainWindow::changeActiveAccount()
 {
-    QAction* sAction = (QAction*)sender();
+    QAction* sAction = qobject_cast<QAction*>(sender());
+    if (!sAction)
+    {
+        return;
+    }
 
     // Profile's associated Mojang username
     if (sAction->data().userType() != QMetaType::Int)
@@ -1807,8 +1811,17 @@ void MainWindow::changeActiveAccount()
         index = -1;
     }
     auto accounts = APPLICATION->accounts();
-    accounts->setDefaultAccount(index == -1 ? nullptr : accounts->at(index));
-    defaultAccountChanged();
+    MinecraftAccountPtr newAccount = nullptr;
+    if (index >= 0 && index < accounts->count())
+    {
+        newAccount = accounts->at(index);
+    }
+    if (accounts->defaultAccount() == newAccount)
+    {
+        sAction->setChecked(true);
+        return;
+    }
+    accounts->setDefaultAccount(newAccount);
 }
 
 void MainWindow::defaultAccountChanged()

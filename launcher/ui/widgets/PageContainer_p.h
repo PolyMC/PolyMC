@@ -24,7 +24,10 @@
 #include <QList>
 #include <QPixmap>
 #include <QSize>
+#include <QString>
 #include <QVariant>
+#include <QVector>
+#include <utility>
 
 #include "ui/pages/BasePage.h"
 
@@ -71,14 +74,27 @@ public:
                 return m_pages.at(index.row())->displayName();
             case Qt::DecorationRole:
             {
+                const QString currentTheme = QIcon::themeName();
+                if (m_cachedIconTheme != currentTheme)
+                {
+                    m_cachedIconTheme = currentTheme;
+                    m_iconCache.fill({0, QIcon()});
+                }
                 QIcon icon = m_pages.at(index.row())->icon();
                 if (icon.isNull())
                 {
-                    icon = m_emptyIcon;
+                    return m_emptyIcon;
                 }
-                // HACK: fixes icon stretching on windows. TODO: report Qt bug
-                // for this
-                return QIcon(icon.pixmap(QSize(48, 48)));
+                const qint64 key = icon.cacheKey();
+                auto& cached = m_iconCache[index.row()];
+                if (cached.first != key)
+                {
+                    // HACK: fixes icon stretching on windows. TODO: report Qt
+                    // bug for this
+                    cached.first = key;
+                    cached.second = QIcon(icon.pixmap(QSize(48, 48)));
+                }
+                return cached.second;
             }
         }
         return QVariant();
@@ -88,6 +104,9 @@ public:
     {
         beginResetModel();
         m_pages = pages;
+        m_cachedIconTheme = QIcon::themeName();
+        m_iconCache.resize(m_pages.size());
+        m_iconCache.fill({0, QIcon()});
         endResetModel();
     }
     const QList<BasePage*>& pages() const
@@ -118,6 +137,8 @@ public:
 
     QList<BasePage*> m_pages;
     QIcon m_emptyIcon;
+    mutable QString m_cachedIconTheme;
+    mutable QVector<std::pair<qint64, QIcon>> m_iconCache;
 };
 
 class PageView : public QListView

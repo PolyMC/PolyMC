@@ -27,15 +27,21 @@
 #include <QPainter>
 #include <QString>
 #include <QtCharts/QPieSlice>
+#include <QtConcurrentRun>
 #include "ui_StoragePage.h"
 
-qint64 getDirectorySize(QString path)
+static qint64 getDirectorySize(const QString& path,
+                               const std::atomic_bool& cancelled)
 {
     QDirIterator it(path, QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks,
                     QDirIterator::Subdirectories);
     qint64 fileSizeTotal = 0;
     while (it.hasNext())
     {
+        if (cancelled.load(std::memory_order_relaxed))
+        {
+            return 0;
+        }
         it.next();
         fileSizeTotal += it.fileInfo().size();
     }
@@ -72,10 +78,18 @@ StoragePage::StoragePage(BaseInstance* inst, QWidget* parent)
             &StoragePage::handleClearLogsButton);
     connect(ui->button_clear_all, &QPushButton::clicked, this,
             &StoragePage::handleClearAllButton);
+
+    connect(&m_calcWatcher, &QFutureWatcher<StorageUsage>::finished, this,
+            &StoragePage::onCalculationFinished);
 }
 
 StoragePage::~StoragePage()
 {
+    if (m_calcCancelled)
+    {
+        m_calcCancelled->store(true, std::memory_order_relaxed);
+    }
+    m_calcWatcher.disconnect();
     delete ui;
 }
 
@@ -106,26 +120,25 @@ void StoragePage::gotoOtherLogs()
 
 void StoragePage::openedImpl()
 {
-    if (m_chart)
+    if (!m_chart)
     {
-        return;
+        m_series = new QPieSeries();
+        m_series->setLabelsVisible();
+        m_series->setLabelsPosition(QPieSlice::LabelInsideHorizontal);
+        m_chart_view = new QChartView(this);
+        m_chart = new QChart();
+        m_chart->addSeries(m_series);
+        m_chart->setBackgroundVisible(false);
+        m_chart->setMargins(QMargins(0, 0, 0, 0));
+        m_chart->legend()->setAlignment(Qt::AlignLeft);
+        m_chart->legend()->setLabelColor(
+            QApplication::palette().text().color());
+        m_chart_view->setChart(m_chart);
+        m_chart_view->setRenderHint(QPainter::Antialiasing);
+        m_chart_view->installEventFilter(this);
+
+        ui->verticalLayout->addWidget(m_chart_view);
     }
-
-    m_series = new QPieSeries();
-    m_series->setLabelsVisible();
-    m_series->setLabelsPosition(QPieSlice::LabelInsideHorizontal);
-    m_chart_view = new QChartView(this);
-    m_chart = new QChart();
-    m_chart->addSeries(m_series);
-    m_chart->setBackgroundVisible(false);
-    m_chart->setMargins(QMargins(0, 0, 0, 0));
-    m_chart->legend()->setAlignment(Qt::AlignLeft);
-    m_chart->legend()->setLabelColor(QApplication::palette().text().color());
-    m_chart_view->setChart(m_chart);
-    m_chart_view->setRenderHint(QPainter::Antialiasing);
-    m_chart_view->installEventFilter(this);
-
-    ui->verticalLayout->addWidget(m_chart_view);
 
     updateCalculations();
 }
@@ -191,52 +204,96 @@ void StoragePage::handleClearAllButton()
     updateCalculations();
 }
 
+StoragePage::StorageUsage StoragePage::calculateStorageUsage(
+    QString gameRoot, QString instanceRoot, QString modsRoot,
+    std::shared_ptr<std::atomic_bool> cancelled)
+{
+    StorageUsage usage;
+    usage.resourcePacks =
+        getDirectorySize(gameRoot + "/texturepacks", *cancelled) +
+        getDirectorySize(gameRoot + "/resourcepacks", *cancelled);
+    usage.mods = getDirectorySize(modsRoot, *cancelled);
+    usage.saves = getDirectorySize(gameRoot + "/saves", *cancelled);
+    usage.screenshots =
+        getDirectorySize(gameRoot + "/screenshots", *cancelled);
+    usage.logs = getDirectorySize(gameRoot + "/logs", *cancelled);
+
+    if (!cancelled->load(std::memory_order_relaxed))
+    {
+        QStorageInfo storageInfo(gameRoot);
+        if (!storageInfo.isValid())
+        {
+            storageInfo = QStorageInfo(instanceRoot);
+        }
+        if (storageInfo.isValid())
+        {
+            const qint64 available = storageInfo.bytesAvailable();
+            const qint64 total = storageInfo.bytesTotal();
+            if (available >= 0 && total >= available)
+            {
+                usage.hasStorageInfo = true;
+                usage.remaining = available;
+                usage.used = total - available;
+            }
+        }
+    }
+    return usage;
+}
+
+void StoragePage::onCalculationFinished()
+{
+    if (m_calcWatcher.isCanceled())
+    {
+        return;
+    }
+    applyCalculations(m_calcWatcher.result());
+}
+
 void StoragePage::updateCalculations()
 {
-    auto size_resource_packs =
-        getDirectorySize((m_inst->gameRoot() + "/texturepacks")) +
-        getDirectorySize((m_inst->gameRoot() + "/resourcepacks"));
-    auto size_mods = getDirectorySize(m_inst->modsRoot());
-    auto size_saves = getDirectorySize((m_inst->gameRoot() + "/saves"));
-    auto size_screenshots =
-        getDirectorySize((m_inst->gameRoot() + "/screenshots"));
-    auto size_logs = getDirectorySize((m_inst->gameRoot() + "/logs"));
-
-    QStorageInfo storageInfo(m_inst->gameRoot());
-    if (!storageInfo.isValid())
+    if (!m_chart)
     {
-        storageInfo = QStorageInfo(m_inst->instanceRoot());
+        return;
     }
-    bool hasStorageInfo = false;
-    qint64 size_remaining = 0;
-    qint64 size_used = 0;
-    if (storageInfo.isValid())
+
+    if (m_calcCancelled)
     {
-        const qint64 available = storageInfo.bytesAvailable();
-        const qint64 total = storageInfo.bytesTotal();
-        if (available >= 0 && total >= available)
-        {
-            hasStorageInfo = true;
-            size_remaining = available;
-            size_used = total - available;
-        }
+        m_calcCancelled->store(true, std::memory_order_relaxed);
+    }
+    auto cancelled = std::make_shared<std::atomic_bool>(false);
+    m_calcCancelled = cancelled;
+
+    const QString gameRoot = m_inst->gameRoot();
+    const QString instanceRoot = m_inst->instanceRoot();
+    const QString modsRoot = m_inst->modsRoot();
+
+    m_calcWatcher.setFuture(QtConcurrent::run(
+        &StoragePage::calculateStorageUsage, gameRoot, instanceRoot, modsRoot,
+        cancelled));
+}
+
+void StoragePage::applyCalculations(const StorageUsage& usage)
+{
+    if (!m_series || !m_chart_view)
+    {
+        return;
     }
 
     auto locale = this->locale();
     ui->label_resource_packs->setText(
-        locale.formattedDataSize(size_resource_packs));
-    ui->label_mods->setText(locale.formattedDataSize(size_mods));
-    ui->label_saves->setText(locale.formattedDataSize(size_saves));
-    ui->label_screenshots->setText(locale.formattedDataSize(size_screenshots));
-    ui->label_logs->setText(locale.formattedDataSize(size_logs));
-    ui->label_combined->setText(
-        locale.formattedDataSize(size_resource_packs + size_mods + size_saves +
-                                 size_screenshots + size_logs));
+        locale.formattedDataSize(usage.resourcePacks));
+    ui->label_mods->setText(locale.formattedDataSize(usage.mods));
+    ui->label_saves->setText(locale.formattedDataSize(usage.saves));
+    ui->label_screenshots->setText(locale.formattedDataSize(usage.screenshots));
+    ui->label_logs->setText(locale.formattedDataSize(usage.logs));
+    ui->label_combined->setText(locale.formattedDataSize(
+        usage.resourcePacks + usage.mods + usage.saves + usage.screenshots +
+        usage.logs));
 
-    if (hasStorageInfo)
+    if (usage.hasStorageInfo)
     {
-        ui->label_used->setText(locale.formattedDataSize(size_used));
-        ui->label_remaining->setText(locale.formattedDataSize(size_remaining));
+        ui->label_used->setText(locale.formattedDataSize(usage.used));
+        ui->label_remaining->setText(locale.formattedDataSize(usage.remaining));
     }
     else
     {
@@ -245,11 +302,11 @@ void StoragePage::updateCalculations()
     }
 
     m_series->clear();
-    m_series->append(tr("Resource packs"), size_resource_packs);
-    m_series->append(tr("Mods"), size_mods);
-    m_series->append(tr("Saves"), size_saves);
-    m_series->append(tr("Screenshots"), size_screenshots);
-    m_series->append(tr("Logs"), size_logs);
+    m_series->append(tr("Resource packs"), usage.resourcePacks);
+    m_series->append(tr("Mods"), usage.mods);
+    m_series->append(tr("Saves"), usage.saves);
+    m_series->append(tr("Screenshots"), usage.screenshots);
+    m_series->append(tr("Logs"), usage.logs);
 
     for (auto slice : m_series->slices())
     {

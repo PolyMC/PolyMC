@@ -229,14 +229,7 @@ void ModpackListModel::performPaginatedSearch()
 
 bool ModpackListModel::isListed(const QString& id) const
 {
-    for (const auto& pack : modpacks)
-    {
-        if (pack.id == id)
-        {
-            return true;
-        }
-    }
-    return false;
+    return m_listedIds.contains(id);
 }
 
 void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
@@ -259,6 +252,7 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
         {
             continue;
         }
+        m_listedIds.insert(pack.id);
 
         auto status = ModrinthExtraProjects::statusLabel(project);
         if (!status.isEmpty())
@@ -274,10 +268,9 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
     }
 
     beginInsertRows(QModelIndex(), 0, packs.size() - 1);
-    for (int i = 0; i < packs.size(); i++)
-    {
-        modpacks.insert(i, packs.at(i));
-    }
+    packs.reserve(packs.size() + modpacks.size());
+    packs.append(modpacks);
+    modpacks = std::move(packs);
     endInsertRows();
 }
 
@@ -315,6 +308,7 @@ void ModpackListModel::refresh()
     {
         beginResetModel();
         modpacks.clear();
+        m_listedIds.clear();
         endResetModel();
         searchState = None;
     }
@@ -404,6 +398,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
             // Packs found besides the search may be in it too
             if (!isListed(pack.id))
             {
+                m_listedIds.insert(pack.id);
                 newList.append(pack);
             }
         }
@@ -496,6 +491,7 @@ void ModpackListModel::searchRequestFailed(QString reason)
     {
         beginResetModel();
         modpacks.clear();
+        m_listedIds.clear();
         endResetModel();
 
         nextSearchOffset = 0;
@@ -512,6 +508,7 @@ void ModpackListModel::searchRequestAborted()
     {
         beginResetModel();
         modpacks.clear();
+        m_listedIds.clear();
         endResetModel();
 
         searchState = None;

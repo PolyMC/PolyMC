@@ -75,6 +75,8 @@ private:
     void requestLogo(int packId, const QString& url);
     void onLogoJobFinished();
     void onLogoJobDestroyed(QObject* obj);
+    void onLogoProcessed();
+    void onLogoTaskDestroyed(QObject* obj);
     void onPacksJobFinished();
 
 private:
@@ -82,6 +84,7 @@ private:
     LogoMap m_logoMap;
     QHash<QObject*, std::shared_ptr<QByteArray>> m_packResponses;
     QHash<QObject*, PendingLogo> m_pendingLogos;
+    QHash<QObject*, int> m_pendingLogoTasks;
 
     NetJob::Ptr jobPtr;
     QByteArray response;

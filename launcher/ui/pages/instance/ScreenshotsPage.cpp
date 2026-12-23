@@ -47,13 +47,13 @@
 #include <QClipboard>
 #include <QKeyEvent>
 #include <QMenu>
-#include <QRegularExpression>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QIdentityProxyModel>
 #include <QImage>
 #include <QItemSelectionModel>
@@ -90,8 +90,8 @@
 #include <FileSystem.h>
 #include <DesktopServices.h>
 
-typedef RWStorage<QString, QIcon> SharedIconCache;
-typedef std::shared_ptr<SharedIconCache> SharedIconCachePtr;
+typedef RWStorage<QString, QImage> SharedImageCache;
+typedef std::shared_ptr<SharedImageCache> SharedImageCachePtr;
 
 class ThumbnailingResult : public QObject
 {
@@ -113,7 +113,7 @@ signals:
 class ThumbnailRunnable : public QRunnable
 {
 public:
-    ThumbnailRunnable(QString path, SharedIconCachePtr cache)
+    ThumbnailRunnable(QString path, SharedImageCachePtr cache)
     {
         m_path = path;
         m_cache = cache;
@@ -123,10 +123,12 @@ public:
         QFileInfo info(m_path);
         if (info.isDir())
         {
+            m_resultEmitter.emitResultsFailed(m_path);
             return;
         }
         if ((info.suffix().compare("png", Qt::CaseInsensitive) != 0))
         {
+            m_resultEmitter.emitResultsFailed(m_path);
             return;
         }
         int tries = 5;
@@ -134,6 +136,7 @@ public:
         {
             if (!m_cache->stale(m_path))
             {
+                m_resultEmitter.emitResultsReady(m_path);
                 return;
             }
             QImage image(m_path);
@@ -163,15 +166,14 @@ public:
             painter.drawImage(offset, scaled);
             painter.end();
 
-            QIcon icon(QPixmap::fromImage(square));
-            m_cache->add(m_path, icon);
+            m_cache->add(m_path, square);
             m_resultEmitter.emitResultsReady(m_path);
             return;
         }
         m_resultEmitter.emitResultsFailed(m_path);
     }
     QString m_path;
-    SharedIconCachePtr m_cache;
+    SharedImageCachePtr m_cache;
     ThumbnailingResult m_resultEmitter;
 };
 
@@ -184,9 +186,8 @@ public:
     explicit FilterModel(QObject* parent = 0) : QIdentityProxyModel(parent)
     {
         m_thumbnailingPool.setMaxThreadCount(4);
-        m_thumbnailCache = std::make_shared<SharedIconCache>();
-        m_thumbnailCache->add("placeholder", APPLICATION->getThemedIcon(
-                                                 "screenshot-placeholder"));
+        m_thumbnailCache = std::make_shared<SharedImageCache>();
+        m_placeholder = APPLICATION->getThemedIcon("screenshot-placeholder");
         connect(&watcher, &QFileSystemWatcher::fileChanged, this,
                 &FilterModel::fileChanged);
         // FIXME: the watched file set is not updated when files are removed
@@ -205,30 +206,41 @@ public:
         }
         if (role == Qt::DisplayRole || role == Qt::EditRole)
         {
-            QVariant result =
-                sourceModel()->data(mapToSource(proxyIndex), role);
-            return result.toString().remove(QRegularExpression("\\.png$"));
+            QString name =
+                sourceModel()->data(mapToSource(proxyIndex), role).toString();
+            if (name.endsWith(QLatin1String(".png"), Qt::CaseInsensitive))
+            {
+                name.chop(4);
+            }
+            return name;
         }
         if (role == Qt::DecorationRole)
         {
             QVariant result = sourceModel()->data(
                 mapToSource(proxyIndex), QFileSystemModel::FilePathRole);
             QString filePath = result.toString();
-            QIcon temp;
             if (!watched.contains(filePath))
             {
                 ((QFileSystemWatcher&)watcher).addPath(filePath);
                 ((QSet<QString>&)watched).insert(filePath);
             }
+            auto it = m_iconCache.constFind(filePath);
+            if (it != m_iconCache.cend())
+            {
+                return it.value();
+            }
+            QImage temp;
             if (m_thumbnailCache->get(filePath, temp))
             {
-                return temp;
+                QIcon icon(QPixmap::fromImage(temp));
+                m_iconCache.insert(filePath, icon);
+                return icon;
             }
-            if (!m_failed.contains(filePath))
+            if (!m_failed.contains(filePath) && !m_pending.contains(filePath))
             {
                 ((FilterModel*)this)->thumbnailImage(filePath);
             }
-            return (m_thumbnailCache->get("placeholder"));
+            return m_placeholder;
         }
         return sourceModel()->data(mapToSource(proxyIndex), role);
     }
@@ -257,6 +269,11 @@ public:
 private:
     void thumbnailImage(QString path)
     {
+        if (m_pending.contains(path))
+        {
+            return;
+        }
+        m_pending.insert(path);
         auto runnable = new ThumbnailRunnable(path, m_thumbnailCache);
         connect(&(runnable->m_resultEmitter), &ThumbnailingResult::resultsReady,
                 this, &FilterModel::thumbnailReady);
@@ -266,26 +283,66 @@ private:
         m_thumbnailingPool.start(runnable);
     }
 private slots:
-    void thumbnailReady(QString /*path*/)
+    void thumbnailReady(QString path)
     {
-        emit layoutChanged();
+        m_pending.remove(path);
+        QImage image;
+        if (m_thumbnailCache->get(path, image))
+        {
+            m_iconCache.insert(path, QIcon(QPixmap::fromImage(image)));
+        }
+        if (auto* fsModel = qobject_cast<QFileSystemModel*>(sourceModel()))
+        {
+            QModelIndex sourceIdx = fsModel->index(path);
+            if (sourceIdx.isValid())
+            {
+                QModelIndex proxyIdx = mapFromSource(sourceIdx);
+                if (proxyIdx.isValid())
+                {
+                    emit dataChanged(proxyIdx, proxyIdx, {Qt::DecorationRole});
+                }
+            }
+        }
+        if (m_needsReload.remove(path))
+        {
+            thumbnailImage(path);
+        }
     }
     void thumbnailFailed(QString path)
     {
+        m_pending.remove(path);
+        if (m_needsReload.remove(path))
+        {
+            thumbnailImage(path);
+            return;
+        }
         m_failed.insert(path);
     }
     void fileChanged(QString filepath)
     {
+        m_failed.remove(filepath);
         m_thumbnailCache->setStale(filepath);
-        thumbnailImage(filepath);
+        m_iconCache.remove(filepath);
+        if (m_pending.contains(filepath))
+        {
+            m_needsReload.insert(filepath);
+        }
+        else
+        {
+            thumbnailImage(filepath);
+        }
         // reinsert the path...
         watcher.removePath(filepath);
         watcher.addPath(filepath);
     }
 
 private:
-    SharedIconCachePtr m_thumbnailCache;
+    SharedImageCachePtr m_thumbnailCache;
+    mutable QHash<QString, QIcon> m_iconCache;
+    QIcon m_placeholder;
     QThreadPool m_thumbnailingPool;
+    QSet<QString> m_pending;
+    QSet<QString> m_needsReload;
     QSet<QString> m_failed;
     QSet<QString> watched;
     QFileSystemWatcher watcher;

@@ -20,6 +20,8 @@
 #include "Application.h"
 #include "BaseInstance.h"
 #include <icons/IconList.h>
+#include <settings/Setting.h>
+#include <settings/SettingsObject.h>
 
 #include <QLocale>
 #include <QVariant>
@@ -32,7 +34,19 @@ InstanceProxyModel::InstanceProxyModel(QObject* parent)
     // FIXME: use loaded translation as source of locale instead, hook this up
     // to translation changes
     m_naturalSort.setLocale(QLocale::system());
+    if (auto setting = APPLICATION->settings()->getSetting("InstSortMode"))
+    {
+        m_sortByLastLaunch = (setting->get().toString() == "LastLaunch");
+        connect(setting.get(), &Setting::SettingChanged, this,
+                &InstanceProxyModel::onSortModeChanged);
+    }
     setDynamicSortFilter(true);
+}
+
+void InstanceProxyModel::onSortModeChanged(const Setting& /*setting*/,
+                                           const QVariant& value)
+{
+    m_sortByLastLaunch = (value.toString() == "LastLaunch");
 }
 
 void InstanceProxyModel::setSearchTerm(const QString& term)
@@ -93,8 +107,7 @@ bool InstanceProxyModel::subSortLessThan(const QModelIndex& left,
         static_cast<BaseInstance*>(left.internalPointer());
     BaseInstance* pdataRight =
         static_cast<BaseInstance*>(right.internalPointer());
-    QString sortMode = APPLICATION->settings()->get("InstSortMode").toString();
-    if (sortMode == "LastLaunch")
+    if (m_sortByLastLaunch)
     {
         return pdataLeft->lastLaunch() > pdataRight->lastLaunch();
     }

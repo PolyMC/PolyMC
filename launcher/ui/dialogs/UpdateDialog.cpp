@@ -144,12 +144,12 @@ void UpdateDialog::loadChangelog()
 
 QString reprocessMarkdown(QByteArray markdown)
 {
+    static const QRegularExpression issueRegex("GH-([0-9]+)");
     QString output = Markdown::toHtml(markdown);
 
     output.replace(
-        QRegularExpression("GH-([0-9]+)"),
+        issueRegex,
         "<a href=\"https://github.com/PolyMC/PolyMC/issues/\\1\">GH-\\1</a>");
-    qDebug() << output;
     return output;
 }
 
@@ -157,6 +157,9 @@ namespace
 {
 void printCommits(QString& result, const QJsonObject& root)
 {
+    static const QRegularExpression regexp(
+        "(?<prefix>(GH-(?<issuenr>[0-9]+))|(NOISSUE)|(SCRATCH))? "
+        "*(?<rest>.*) *");
     result +=
         "<table cellspacing=0 cellpadding=2 style='border-width: 1px; "
         "border-style: solid'>";
@@ -176,9 +179,6 @@ void printCommits(QString& result, const QJsonObject& root)
         auto commit_info = Json::requireObject(commitobj, "commit");
         auto commit_message = Json::requireString(commit_info, "message");
         auto lines = commit_message.split('\n');
-        QRegularExpression regexp(
-            "(?<prefix>(GH-(?<issuenr>[0-9]+))|(NOISSUE)|(SCRATCH))? "
-            "*(?<rest>.*) *");
         auto match =
             regexp.match(lines.takeFirst(), 0, QRegularExpression::NormalMatch);
         auto issuenr = match.captured("issuenr");
