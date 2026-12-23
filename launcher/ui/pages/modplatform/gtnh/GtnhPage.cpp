@@ -126,12 +126,13 @@ void GtnhPage::retranslate()
 
 void GtnhPage::openedImpl()
 {
+    // Replaces the suggestion of the previous page, also while there is no
+    // version to suggest yet
+    suggestCurrent();
     if (!m_loaded)
     {
         fetchVersions();
-        return;
     }
-    suggestCurrent();
 }
 
 void GtnhPage::fetchVersions()
