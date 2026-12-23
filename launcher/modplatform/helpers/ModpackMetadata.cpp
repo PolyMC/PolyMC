@@ -14,19 +14,34 @@
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Mod.h"
 #include "modplatform/EnsureMetadataTask.h"
-#include "tasks/SequentialTask.h"
+#include "tasks/ConcurrentTask.h"
 
 namespace ModpackMetadata
 {
 
 namespace
 {
-class ModpackUpdateDisabler : public QObject
+class ModpackMetadataTask : public ConcurrentTask
 {
 public:
-    explicit ModpackUpdateDisabler(QDir index_dir, QObject* parent = nullptr)
-        : QObject(parent), m_index_dir(std::move(index_dir))
+    explicit ModpackMetadataTask(QDir index_dir)
+        : ConcurrentTask(nullptr, "ModpackMetadata", 1),
+          m_index_dir(std::move(index_dir))
     {
+    }
+
+    ~ModpackMetadataTask() override
+    {
+        if (isRunning())
+        {
+            abort();
+        }
+        qDeleteAll(m_mods);
+    }
+
+    void takeMod(Mod* mod)
+    {
+        m_mods.append(mod);
     }
 
     void disableUpdates(Mod* mod)
@@ -43,10 +58,11 @@ public:
 
 private:
     QDir m_index_dir;
+    QList<Mod*> m_mods;
 };
 }  // namespace
 
-void generate(const QDir& mods, const QList<Entry>& entries)
+Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
 {
     QDir index_dir(mods.filePath(".index"));
 
@@ -64,52 +80,62 @@ void generate(const QDir& mods, const QList<Entry>& entries)
         batches[key].append(entry);
     }
 
+    if (batches.isEmpty())
+    {
+        return nullptr;
+    }
+
+    shared_qobject_ptr<ModpackMetadataTask> sequence(
+        new ModpackMetadataTask(index_dir));
     for (const auto& batch : std::as_const(batches))
     {
         QList<Mod*> batch_mods;
         for (const auto& entry : batch)
         {
-            batch_mods.append(
-                new Mod(QFileInfo(mods.filePath(entry.file_name))));
+            auto* mod = new Mod(QFileInfo(mods.filePath(entry.file_name)));
+            batch_mods.append(mod);
+            sequence->takeMod(mod);
         }
 
+        auto* task = new EnsureMetadataTask(batch_mods, index_dir,
+                                            batch.first().provider,
+                                            batch.first().source);
+        QObject::connect(task, &EnsureMetadataTask::metadataReady,
+                         sequence.get(), &ModpackMetadataTask::disableUpdates);
+        if (task->getHashingTask())
         {
-            auto* task = new EnsureMetadataTask(batch_mods, index_dir,
-                                                batch.first().provider,
-                                                batch.first().source);
-            ModpackUpdateDisabler disabler(index_dir);
-            QObject::connect(task, &EnsureMetadataTask::metadataReady,
-                             &disabler, &ModpackUpdateDisabler::disableUpdates);
-
-            SequentialTask sequence(nullptr, "ModpackMetadata");
-            if (task->getHashingTask())
-            {
-                sequence.addTask(task->getHashingTask());
-            }
-            sequence.addTask(task);
-
-            QEventLoop loop;
-            QObject::connect(&sequence, &Task::finished, &loop,
-                             &QEventLoop::quit);
-            sequence.start();
-            if (!sequence.isFinished())
-            {
-                loop.exec();
-            }
-            if (sequence.isRunning())
-            {
-                sequence.abort();
-            }
-            QObject::disconnect(task, nullptr, nullptr, nullptr);
-
-            if (!sequence.wasSuccessful())
-            {
-                qWarning() << "Couldn't look up the mods of the modpack:"
-                           << sequence.failReason();
-            }
+            sequence->addTask(task->getHashingTask());
         }
+        sequence->addTask(task);
+    }
 
-        qDeleteAll(batch_mods);
+    return sequence;
+}
+
+void generate(const QDir& mods, const QList<Entry>& entries)
+{
+    auto sequence = createTask(mods, entries);
+    if (!sequence)
+    {
+        return;
+    }
+
+    QEventLoop loop;
+    QObject::connect(sequence.get(), &Task::finished, &loop, &QEventLoop::quit);
+    sequence->start();
+    if (!sequence->isFinished())
+    {
+        loop.exec();
+    }
+    if (sequence->isRunning())
+    {
+        sequence->abort();
+    }
+
+    if (!sequence->wasSuccessful())
+    {
+        qWarning() << "Couldn't look up the mods of the modpack:"
+                   << sequence->failReason();
     }
 }
 
