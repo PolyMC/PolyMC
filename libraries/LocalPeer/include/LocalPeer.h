@@ -45,7 +45,7 @@
 
 
 class QLocalServer;
-class LockedFile;
+class QLockFile;
 
 class ApplicationId
 {
@@ -96,6 +96,6 @@ protected:
     ApplicationId id;
     QString socketName;
     // lockFile must outlive server so the socket is closed and unlinked while locked
-    std::unique_ptr<LockedFile> lockFile;
+    std::unique_ptr<QLockFile> lockFile;
     std::unique_ptr<QLocalServer> server;
 };
