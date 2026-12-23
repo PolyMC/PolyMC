@@ -378,6 +378,10 @@ bool ProcessSuspender::resume()
         return false;
     }
 
+    if (!sendSignal(m_process, false))
+    {
+        return false;
+    }
     m_suspended = false;
-    return sendSignal(m_process, false);
+    return true;
 }

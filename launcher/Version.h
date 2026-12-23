@@ -84,8 +84,9 @@ private:
 
             if (numPart.size())
             {
-                numValid = true;
-                m_numPart = numPart.toInt();
+                bool ok = false;
+                m_numPart = numPart.toULongLong(&ok);
+                numValid = ok;
             }
             auto stringPart = QStringView{m_fullString}.mid(cutoff);
 
@@ -98,7 +99,7 @@ private:
         {
         }
         bool numValid = false;
-        int m_numPart = 0;
+        quint64 m_numPart = 0;
         QString m_stringPart;
         QString m_fullString;
 

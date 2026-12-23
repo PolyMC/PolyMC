@@ -31,8 +31,9 @@ public:
         auto sepIndex = path.indexOf(Tseparator);
         if (sepIndex == -1)
         {
-            children[path] = SeparatorPrefixTree(true);
-            return children[path];
+            auto& node = children[path];
+            node.m_contained = true;
+            return node;
         }
         else
         {
@@ -49,7 +50,7 @@ public:
     bool contains(QString path) const
     {
         auto node = find(path);
-        return node != nullptr;
+        return node != nullptr && node->contained();
     }
 
     /// does the tree cover a path? That means the prefix of the path is

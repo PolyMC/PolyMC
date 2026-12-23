@@ -108,6 +108,8 @@ private:
     std::unique_ptr<Sink> m_sink;
     Options m_options;
     State m_downloadState = State::Inactive;
+    int m_redirectCount = 0;
+    bool m_redirecting = false;
 };
 }  // namespace Net
 

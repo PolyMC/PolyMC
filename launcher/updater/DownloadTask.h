@@ -57,9 +57,6 @@ public:
     /// Get the list of operations that should be done
     OperationList operations();
 
-    /// set updater download behavior
-    void setUseLocalUpdater(bool useLocal);
-
 protected:
     //! Entry point for tasks.
     virtual void executeTask() override;

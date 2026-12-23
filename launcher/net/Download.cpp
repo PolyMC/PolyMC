@@ -108,6 +108,12 @@ void Download::executeTask()
 {
     setStatus(tr("Downloading %1").arg(m_url.toString()));
 
+    if (!m_redirecting)
+    {
+        m_redirectCount = 0;
+    }
+    m_redirecting = false;
+
     if (m_downloadState == Task::State::AbortedByUser)
     {
         qWarning() << "Attempt to start an aborted Download:"
@@ -137,12 +143,20 @@ void Download::executeTask()
             return;
     }
 
-    if (APPLICATION->capabilities() & Application::SupportsFlame &&
-        (request.url().host().contains("api.curseforge.com") ||
-         request.url().host().contains("edge.forgecdn.net")))
+    const auto url = request.url();
+    const auto host = url.host();
+    const bool isHttps =
+        url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0;
+    if (APPLICATION->capabilities() & Application::SupportsFlame && isHttps &&
+        (host.compare(QStringLiteral("api.curseforge.com"),
+                      Qt::CaseInsensitive) == 0 ||
+         host.compare(QStringLiteral("edge.forgecdn.net"),
+                      Qt::CaseInsensitive) == 0))
     {
         request.setRawHeader("x-api-key",
                              APPLICATION->getFlameAPIKey().toUtf8());
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::ManualRedirectPolicy);
     }
     else
     {
@@ -223,6 +237,16 @@ void Download::sslErrors(const QList<QSslError>& errors)
 
 bool Download::handleRedirect()
 {
+    constexpr int MaxRedirects = 20;
+    const QVariant statusCodeV =
+        m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+    const int statusCode = statusCodeV.toInt();
+    if (statusCode != 301 && statusCode != 302 && statusCode != 303 &&
+        statusCode != 307 && statusCode != 308)
+    {
+        return false;
+    }
+
     QUrl redirect = m_reply->header(QNetworkRequest::LocationHeader).toUrl();
     if (!redirect.isValid())
     {
@@ -241,27 +265,8 @@ bool Download::handleRedirect()
         }
         QString redirectStr = QString::fromUtf8(redirectBA);
 
-        if (redirectStr.startsWith("//"))
-        {
-            /*
-             * IF the URL begins with //, we need to insert the URL scheme.
-             * See: https://bugreports.qt.io/browse/QTBUG-41061
-             * See: http://tools.ietf.org/html/rfc3986#section-4.2
-             */
-            redirectStr = m_reply->url().scheme() + ":" + redirectStr;
-        }
-        else if (redirectStr.startsWith("/"))
-        {
-            /*
-             * IF the URL begins with /, we need to process it as a relative URL
-             */
-            auto url = m_reply->url();
-            url.setPath(redirectStr, QUrl::TolerantMode);
-            redirectStr = url.toString();
-        }
-
         /*
-         * Next, make sure the URL is parsed in tolerant mode. Qt doesn't parse
+         * Make sure the URL is parsed in tolerant mode. Qt doesn't parse
          * the location header in tolerant mode, which causes issues.
          * FIXME: report Qt bug for this
          */
@@ -279,7 +284,27 @@ bool Download::handleRedirect()
         qDebug() << "Location header:" << redirect;
     }
 
-    m_url = QUrl(redirect.toString());
+    if (redirect.isRelative())
+    {
+        redirect = m_reply->url().resolved(redirect);
+    }
+    if (!redirect.isValid())
+    {
+        qWarning() << "Failed to resolve redirect URL:" << redirect;
+        downloadError(QNetworkReply::ProtocolFailure);
+        return false;
+    }
+
+    if (m_redirectCount >= MaxRedirects)
+    {
+        qWarning() << "Too many redirects for" << m_url.toString();
+        downloadError(QNetworkReply::TooManyRedirectsError);
+        return false;
+    }
+
+    ++m_redirectCount;
+    m_redirecting = true;
+    m_url = redirect;
     qDebug() << "Following redirect to " << m_url.toString();
     startAction(m_network);
 

@@ -155,12 +155,18 @@ MetaEntryPtr HttpMetaCache::resolveEntry(QString base, QString resource_path,
             SaveEventually();
         }
 
-        // Get rid of old entries, to prevent cache problems
+        // Mark expired entries stale while keeping validators for HTTP 304
         auto current_time = QDateTime::currentSecsSinceEpoch();
-        if (entry->isExpired(current_time - (file_last_changed / 1000)))
+        const qint64 validated_time = entry->local_validated_timestamp > 0
+                                          ? entry->local_validated_timestamp
+                                          : (file_last_changed / 1000);
+        if (entry->isExpired(current_time - validated_time))
         {
-            qWarning() << "Removing cache entry because of old age!";
-            break;
+            qDebug() << "Cache entry expired, marking stale for revalidation:"
+                     << resource_path;
+            entry->basePath = getBasePath(base);
+            entry->stale = true;
+            return entry;
         }
 
         fresh = true;
@@ -295,11 +301,14 @@ void HttpMetaCache::Load()
 
         auto foo = new MetaEntry();
         foo->baseId = base;
+        foo->basePath = entrymap.base_path;
         foo->relativePath = Json::ensureString(element_obj, "path");
         foo->md5sum = Json::ensureString(element_obj, "md5sum");
         foo->etag = Json::ensureString(element_obj, "etag");
         foo->local_changed_timestamp =
             Json::ensureDouble(element_obj, "last_changed_timestamp");
+        foo->local_validated_timestamp =
+            Json::ensureDouble(element_obj, "last_validated_timestamp", 0);
         foo->remote_changed_timestamp =
             Json::ensureString(element_obj, "remote_changed_timestamp");
 
@@ -355,6 +364,9 @@ void HttpMetaCache::SaveNow()
             Json::writeString(entryObj, "etag", entry->etag);
             entryObj.insert("last_changed_timestamp",
                             QJsonValue(double(entry->local_changed_timestamp)));
+            entryObj.insert(
+                "last_validated_timestamp",
+                QJsonValue(double(entry->local_validated_timestamp)));
             Json::writeString(entryObj, "remote_changed_timestamp",
                               entry->remote_changed_timestamp);
             if (entry->isEternal())

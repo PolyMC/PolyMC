@@ -25,6 +25,7 @@
 #include <QStringList>
 #include <QVariant>
 
+#include <cstdint>
 #include <utility>
 
 #include "BaseInstance.h"
@@ -157,7 +158,7 @@ public:
      */
     bool destroyStagingPath(const QString& keyPath);
 
-    int getTotalPlayTime();
+    int64_t getTotalPlayTime();
 
     Qt::DropActions supportedDragActions() const override;
 
@@ -201,7 +202,7 @@ private:
 
 private:
     int m_watchLevel = 0;
-    int totalPlayTime = 0;
+    int64_t totalPlayTime = 0;
     bool m_dirty = false;
     QList<InstancePtr> m_instances;
     QSet<QString> m_groupNameCache;

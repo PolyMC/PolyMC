@@ -76,6 +76,8 @@ private:
     std::unique_ptr<Sink> m_sink;
     QByteArray m_post_data;
     State m_uploadState = State::Inactive;
+    int m_redirectCount = 0;
+    bool m_redirecting = false;
 
     bool handleRedirect();
 };

@@ -45,11 +45,6 @@ public:
      */
     QString getLastLoadErrorMsg() const;
 
-    /*!
-     * Returns true if the news has been loaded successfully.
-     */
-    bool isNewsLoaded() const;
-
     //! True if the news is currently loading. If true, reloadNews() will do
     //! nothing.
     bool isLoadingNews() const;
@@ -89,9 +84,6 @@ protected: /* data */
 
     //! The network job to use to load the news.
     NetJob::Ptr m_newsNetJob;
-
-    //! True if news has been loaded.
-    bool m_loadedNews;
 
     std::shared_ptr<QByteArray> newsData = std::make_shared<QByteArray>();
 

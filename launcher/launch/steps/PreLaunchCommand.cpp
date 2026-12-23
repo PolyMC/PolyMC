@@ -76,10 +76,22 @@ void PreLaunchCommand::on_state(LoggedProcess::State state)
     switch (state)
     {
         case LoggedProcess::Aborted:
+        {
+            auto error = tr("Pre-Launch command was aborted.\n\n");
+            emit logLine(error, MessageLevel::Fatal);
+            emitFailed(error);
+            return;
+        }
         case LoggedProcess::Crashed:
+        {
+            auto error = tr("Pre-Launch command crashed.\n\n");
+            emit logLine(error, MessageLevel::Fatal);
+            emitFailed(error);
+            return;
+        }
         case LoggedProcess::FailedToStart:
         {
-            auto error = failureMessage();
+            auto error = tr("Pre-Launch command failed to start.\n\n");
             emit logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;

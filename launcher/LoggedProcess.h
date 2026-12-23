@@ -108,7 +108,6 @@ private:
         PolyMCTextDecoder(PolyMCTextCodec::codecForLocale());
     QString m_err_leftover;
     QString m_out_leftover;
-    bool m_killed = false;
     State m_state = NotRunning;
     int m_exit_code = 0;
     bool m_is_aborting = false;

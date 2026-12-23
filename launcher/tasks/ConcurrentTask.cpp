@@ -118,7 +118,7 @@ bool ConcurrentTask::abort()
 
 void ConcurrentTask::startNext()
 {
-    if (m_aborted || m_doing.count() > m_total_max_size)
+    if (m_aborted)
     {
         return;
     }
@@ -145,7 +145,7 @@ void ConcurrentTask::startNext()
         return;
     }
 
-    if (m_queue.isEmpty())
+    if (m_queue.isEmpty() || m_doing.count() >= m_total_max_size)
     {
         return;
     }

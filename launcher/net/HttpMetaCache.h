@@ -74,6 +74,14 @@ public:
     {
         local_changed_timestamp = new_local_timestamp;
     }
+    qint64 getLocalValidatedTimestamp() const
+    {
+        return local_validated_timestamp;
+    }
+    void setLocalValidatedTimestamp(qint64 new_validated_timestamp)
+    {
+        local_validated_timestamp = new_validated_timestamp;
+    }
 
     QString getETag()
     {
@@ -134,6 +142,7 @@ protected:
     QString etag;
 
     qint64 local_changed_timestamp = 0;
+    qint64 local_validated_timestamp = 0;
     QString remote_changed_timestamp;  // QString for now, RFC 2822 encoded time
     qint64 current_age = 0;
     qint64 max_age = 0;

@@ -45,6 +45,10 @@ void Update::executeTask()
 
 void Update::proceed()
 {
+    if (m_aborted || !m_updateTask)
+    {
+        return;
+    }
     m_updateTask->start();
 }
 
@@ -76,14 +80,16 @@ bool Update::canAbort() const
 
 bool Update::abort()
 {
-    m_aborted = true;
     if (m_updateTask)
     {
-        if (m_updateTask->canAbort())
+        if (!m_updateTask->canAbort())
         {
-            return m_updateTask->abort();
+            return false;
         }
+        m_aborted = true;
+        return m_updateTask->abort();
     }
+    m_aborted = true;
     return true;
 }
 

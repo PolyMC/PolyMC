@@ -19,9 +19,13 @@
 #include "QuitAfterGameStop.h"
 #include "Application.h"
 
+#include <QMetaObject>
+
 void QuitAfterGameStop::executeTask()
 {
-    APPLICATION->quit();
+    emitSucceeded();
+    QMetaObject::invokeMethod(APPLICATION, &QCoreApplication::quit,
+                              Qt::QueuedConnection);
 }
 
 #include "moc_QuitAfterGameStop.cpp"

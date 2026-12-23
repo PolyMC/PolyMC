@@ -50,10 +50,8 @@ ModDownloadTask::ModDownloadTask(
                                 mods->dir().absoluteFilePath(getFilename())));
     connect(m_filesNetJob.get(), &NetJob::succeeded, this,
             &ModDownloadTask::downloadSucceeded);
-    connect(m_filesNetJob.get(), &NetJob::progress, this,
-            &ModDownloadTask::downloadProgressChanged);
-    connect(m_filesNetJob.get(), &NetJob::failed, this,
-            &ModDownloadTask::downloadFailed);
+    connect(m_filesNetJob.get(), &NetJob::finished, this,
+            &ModDownloadTask::downloadFinished);
 
     addTask(m_filesNetJob);
 }
@@ -77,7 +75,6 @@ void ModDownloadTask::executeTask()
 
 void ModDownloadTask::downloadSucceeded()
 {
-    m_filesNetJob.reset();
     auto name = std::get<0>(to_delete);
     auto filename = std::get<1>(to_delete);
     if (!name.isEmpty() && filename != m_mod_version.fileName)
@@ -90,15 +87,9 @@ void ModDownloadTask::downloadSucceeded()
     }
 }
 
-void ModDownloadTask::downloadFailed(QString reason)
+void ModDownloadTask::downloadFinished()
 {
-    emitFailed(reason);
     m_filesNetJob.reset();
-}
-
-void ModDownloadTask::downloadProgressChanged(qint64 current, qint64 total)
-{
-    emit progress(current, total);
 }
 
 // This indirection is done so that we don't delete a mod before being sure it

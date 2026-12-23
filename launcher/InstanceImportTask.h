@@ -72,11 +72,6 @@ public:
         m_modrinth_project = std::move(project);
     }
 
-    const QVector<Flame::File>& getBlockedFiles() const
-    {
-        return m_blockedMods;
-    }
-
 protected:
     //! Entry point for tasks.
     virtual void executeTask() override;
@@ -107,7 +102,6 @@ private: /* data */
     bool m_downloadRequired = false;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
-    QVector<Flame::File> m_blockedMods;
     Modrinth::Source m_modrinth_source;
     QString m_modrinth_project;
     enum class ModpackType

@@ -85,7 +85,6 @@ protected:
     virtual void executeTask();
 
 private:
-    QWidget* m_window;
     QString m_pasteLink;
     QString m_baseUrl;
     QString m_uploadUrl;

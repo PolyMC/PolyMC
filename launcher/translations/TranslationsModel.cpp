@@ -183,13 +183,11 @@ struct TranslationsModel::Private
     std::unique_ptr<QTranslator> m_qt_translator;
     std::unique_ptr<QTranslator> m_app_translator;
 
-    Net::Download::Ptr m_index_task;
     QString m_downloadingTranslation;
     NetJob::Ptr m_dl_job;
     NetJob::Ptr m_index_job;
     QString m_nextDownload;
 
-    std::unique_ptr<POTranslator> m_po_translator;
     QFileSystemWatcher* watcher;
 
     const QString m_system_locale = QLocale::system().name();
@@ -289,7 +287,7 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
         {
             qCritical() << "Translations Download Failed: index file is of "
                            "unknown format version"
-                        << file_type;
+                        << version;
             return;
         }
         auto langObjs = Json::requireObject(doc, "languages");
@@ -721,9 +719,9 @@ void TranslationsModel::downloadIndex()
     MetaEntryPtr entry =
         APPLICATION->metacache()->resolveEntry("translations", "index_v2.json");
     entry->setStale(true);
-    d->m_index_task = Net::Download::makeCached(
+    auto indexTask = Net::Download::makeCached(
         QUrl(BuildConfig.TRANSLATIONS_BASE_URL + "index_v2.json"), entry);
-    d->m_index_job->addNetAction(d->m_index_task);
+    d->m_index_job->addNetAction(indexTask);
     connect(d->m_index_job.get(), &NetJob::failed, this,
             &TranslationsModel::indexFailed);
     connect(d->m_index_job.get(), &NetJob::succeeded, this,
@@ -761,6 +759,12 @@ void TranslationsModel::downloadTranslation(QString key)
     if (lang == decltype(lang){})
     {
         qWarning() << "Will not download an unknown translation" << key;
+        return;
+    }
+    if (lang->file_name.isEmpty())
+    {
+        qWarning() << "Will not download translation with no remote file"
+                   << key;
         return;
     }
 
@@ -807,6 +811,12 @@ void TranslationsModel::dlGood()
 {
     qDebug() << "Got translation:" << d->m_downloadingTranslation;
 
+    auto lang = findLanguage(d->m_downloadingTranslation);
+    if (lang != decltype(lang){})
+    {
+        lang->updated = true;
+    }
+
     if (d->m_downloadingTranslation == d->m_selectedLanguage)
     {
         selectLanguage(d->m_selectedLanguage);
@@ -818,8 +828,33 @@ void TranslationsModel::dlGood()
 void TranslationsModel::indexFailed(QString reason)
 {
     qCritical() << "Translations Index Download Failed:" << reason;
-    // Still set up the language from whatever we have locally
-    indexReceived();
+    d->m_index_job.reset();
+
+    if (d->no_language_set)
+    {
+        reloadLocalFiles();
+
+        auto language = d->m_system_locale;
+        auto languageIterator = findLanguage(language);
+        if (languageIterator == decltype(languageIterator){})
+        {
+            language = d->m_system_language;
+            languageIterator = findLanguage(language);
+        }
+
+        if (languageIterator != decltype(languageIterator){} &&
+            (languageIterator->localFileType != FileType::NONE ||
+             languageIterator->key == defaultLangCode))
+        {
+            selectLanguage(language);
+            APPLICATION->settings()->set("Language", selectedLanguage());
+            d->no_language_set = false;
+        }
+        else
+        {
+            selectLanguage(defaultLangCode);
+        }
+    }
 }
 
 #include "moc_TranslationsModel.cpp"

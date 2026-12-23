@@ -112,13 +112,19 @@ bool JVisualVMFactory::check(const QString& path, QString* error)
 {
     if (path.isEmpty())
     {
-        *error = QObject::tr("Empty path");
+        if (error)
+        {
+            *error = QObject::tr("Empty path");
+        }
         return false;
     }
     QFileInfo finfo(path);
     if (!finfo.isExecutable() || !finfo.fileName().contains("visualvm"))
     {
-        *error = QObject::tr("Invalid path to JVisualVM");
+        if (error)
+        {
+            *error = QObject::tr("Invalid path to JVisualVM");
+        }
         return false;
     }
     return true;

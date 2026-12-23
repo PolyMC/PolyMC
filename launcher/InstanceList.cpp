@@ -528,7 +528,6 @@ InstanceList::InstListError InstanceList::loadList()
     {
         if (existingIds.contains(id))
         {
-            auto instPair = existingIds[id];
             existingIds.remove(id);
             qDebug() << "Should keep and soft-reload" << id;
         }
@@ -1201,7 +1200,7 @@ bool InstanceList::destroyStagingPath(const QString& keyPath)
     return FS::deletePath(keyPath);
 }
 
-int InstanceList::getTotalPlayTime()
+int64_t InstanceList::getTotalPlayTime()
 {
     updateTotalPlayTime();
     return totalPlayTime;

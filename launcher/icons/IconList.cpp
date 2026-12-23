@@ -54,6 +54,19 @@ bool iconKeyLess(const MMCIcon& first, const MMCIcon& second)
 {
     return first.m_key.localeAwareCompare(second.m_key) < 0;
 }
+
+QString keyFromFileInfo(const QFileInfo& file)
+{
+    const QString suffix = file.suffix();
+    // The icon doesn't have a known image suffix, but it can have other dots in
+    // the name, so preserve the full filename as the key
+    if (suffix != "jpeg" && suffix != "png" && suffix != "jpg" &&
+        suffix != "ico" && suffix != "svg" && suffix != "gif")
+    {
+        return file.fileName();
+    }
+    return file.completeBaseName();
+}
 }  // namespace
 
 IconList::IconList(const QStringList& builtinPaths, QString path,
@@ -175,16 +188,7 @@ void IconList::directoryChanged(const QString& path)
     {
         qDebug() << "Removing " << remove;
         QFileInfo rmfile(remove);
-        QString key = rmfile.completeBaseName();
-
-        QString suffix = rmfile.suffix();
-        // The icon doesnt have a suffix, but it can have other .s in the name,
-        // so we account for those as well
-        if (suffix != "jpeg" && suffix != "png" && suffix != "jpg" &&
-            suffix != "ico" && suffix != "svg" && suffix != "gif")
-        {
-            key = rmfile.fileName();
-        }
+        QString key = keyFromFileInfo(rmfile);
 
         int idx = getIconIndex(key);
         if (idx == -1)
@@ -212,16 +216,7 @@ void IconList::directoryChanged(const QString& path)
         qDebug() << "Adding " << add;
 
         QFileInfo addfile(add);
-        QString key = addfile.completeBaseName();
-
-        QString suffix = addfile.suffix();
-        // The icon doesnt have a suffix, but it can have other .s in the name,
-        // so we account for those as well
-        if (suffix != "jpeg" && suffix != "png" && suffix != "jpg" &&
-            suffix != "ico" && suffix != "svg" && suffix != "gif")
-        {
-            key = addfile.fileName();
-        }
+        QString key = keyFromFileInfo(addfile);
 
         if (addIcon(key, QString(), addfile.filePath(), IconType::FileBased))
         {
@@ -241,7 +236,7 @@ void IconList::fileChanged(const QString& path)
     {
         return;
     }
-    QString key = checkfile.completeBaseName();
+    QString key = keyFromFileInfo(checkfile);
     int idx = getIconIndex(key);
     if (idx == -1)
     {
@@ -337,15 +332,7 @@ bool IconList::dropMimeData(const QMimeData* data, Qt::DropAction action,
 
 Qt::ItemFlags IconList::flags(const QModelIndex& index) const
 {
-    Qt::ItemFlags defaultFlags = QAbstractListModel::flags(index);
-    if (index.isValid())
-    {
-        return Qt::ItemIsDropEnabled | defaultFlags;
-    }
-    else
-    {
-        return Qt::ItemIsDropEnabled | defaultFlags;
-    }
+    return Qt::ItemIsDropEnabled | QAbstractListModel::flags(index);
 }
 
 QVariant IconList::data(const QModelIndex& index, int role) const

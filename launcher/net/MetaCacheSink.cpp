@@ -95,7 +95,10 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
         m_entry->setMD5Sum(m_md5Node->hash().toHex().constData());
     }
 
-    m_entry->setETag(reply.rawHeader("ETag").constData());
+    if (reply.hasRawHeader("ETag"))
+    {
+        m_entry->setETag(reply.rawHeader("ETag").constData());
+    }
 
     if (reply.hasRawHeader("Last-Modified"))
     {
@@ -105,27 +108,32 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
 
     m_entry->setLocalChangedTimestamp(
         output_file_info.lastModified().toUTC().toMSecsSinceEpoch());
+    m_entry->setLocalValidatedTimestamp(QDateTime::currentSecsSinceEpoch());
 
     {  // Cache lifetime
+        bool has_max_age = false;
         if (m_is_eternal)
         {
             qDebug() << "[MetaCache] Adding eternal cache entry:"
                      << m_entry->getFullPath();
             m_entry->makeEternal(true);
+            has_max_age = true;
         }
-        else if (reply.hasRawHeader("Cache-Control"))
+        if (!has_max_age && reply.hasRawHeader("Cache-Control"))
         {
-            auto cache_control_header = reply.rawHeader("Cache-Control");
-            // qDebug() << "[MetaCache] Parsing 'Cache-Control' header with" <<
-            // cache_control_header;
-
-            QRegularExpression max_age_expr("max-age=([0-9]+)");
-            qint64 max_age = max_age_expr.match(cache_control_header)
-                                 .captured(1)
-                                 .toLongLong();
-            m_entry->setMaximumAge(max_age);
+            const QString cache_control_header =
+                QString::fromLatin1(reply.rawHeader("Cache-Control"));
+            static const QRegularExpression max_age_expr(
+                QStringLiteral("(?:^|[\\s,])max-age=([0-9]+)"),
+                QRegularExpression::CaseInsensitiveOption);
+            const auto match = max_age_expr.match(cache_control_header);
+            if (match.hasMatch())
+            {
+                m_entry->setMaximumAge(match.captured(1).toLongLong());
+                has_max_age = true;
+            }
         }
-        else if (reply.hasRawHeader("Expires"))
+        if (!has_max_age && reply.hasRawHeader("Expires"))
         {
             auto expires_header = reply.rawHeader("Expires");
             // qDebug() << "[MetaCache] Parsing 'Expires' header with" <<
@@ -145,8 +153,9 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
                                        QDateTime::currentSecsSinceEpoch()
                                  : 0;
             m_entry->setMaximumAge(max_age);
+            has_max_age = true;
         }
-        else
+        if (!has_max_age)
         {
             m_entry->setMaximumAge(MAX_TIME_TO_EXPIRE);
         }

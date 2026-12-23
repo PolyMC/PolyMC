@@ -38,8 +38,9 @@
 #include <QJsonParseError>
 
 #include "FileSystem.h"
+#include <cmath>
 #include <cstring>
-#include <math.h>
+#include <limits>
 
 namespace Json
 {
@@ -187,11 +188,13 @@ const char* convert(const QJsonValue& value, int& out)
     {
         return complaint;
     }
-    if (fmod(real, 1) != 0)
+    if (!std::isfinite(real) || std::fmod(real, 1.0) != 0.0 ||
+        real < static_cast<double>((std::numeric_limits<int>::min)()) ||
+        real > static_cast<double>((std::numeric_limits<int>::max)()))
     {
         return " is not an integer";
     }
-    out = int(real);
+    out = static_cast<int>(real);
     return nullptr;
 }
 

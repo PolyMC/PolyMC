@@ -119,20 +119,29 @@ bool JProfilerFactory::check(const QString& path, QString* error)
 {
     if (path.isEmpty())
     {
-        *error = QObject::tr("Empty path");
+        if (error)
+        {
+            *error = QObject::tr("Empty path");
+        }
         return false;
     }
     QDir dir(path);
     if (!dir.exists())
     {
-        *error = QObject::tr("Path does not exist");
+        if (error)
+        {
+            *error = QObject::tr("Path does not exist");
+        }
         return false;
     }
     if (!dir.exists("bin") ||
         !(dir.exists("bin/jprofiler") || dir.exists("bin/jprofiler.exe")) ||
         !dir.exists("bin/agent.jar"))
     {
-        *error = QObject::tr("Invalid JProfiler install");
+        if (error)
+        {
+            *error = QObject::tr("Invalid JProfiler install");
+        }
         return false;
     }
     return true;

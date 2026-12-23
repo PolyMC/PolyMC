@@ -65,14 +65,11 @@ private:
     NetJob::Ptr m_filesNetJob;
     LocalModUpdateTask::Ptr m_update_task;
 
-    void downloadProgressChanged(qint64 current, qint64 total);
-
-    void downloadFailed(QString reason);
-
     void downloadSucceeded();
 
     std::tuple<QString, QString> to_delete{"", ""};
 
 private slots:
+    void downloadFinished();
     void hasOldMod(QString name, QString filename);
 };

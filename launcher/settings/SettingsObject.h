@@ -49,11 +49,17 @@ public:
     public:
         Lock(SettingsObjectPtr locked) : m_locked(locked)
         {
-            m_locked->suspendSave();
+            if (m_locked)
+            {
+                m_locked->suspendSave();
+            }
         }
         ~Lock()
         {
-            m_locked->resumeSave();
+            if (m_locked)
+            {
+                m_locked->resumeSave();
+            }
         }
 
     private:
@@ -216,10 +222,14 @@ protected:
 
     friend class Setting;
 
+private slots:
+    void onSettingChanged(const Setting& setting, const QVariant& value);
+
 private:
     QMap<QString, std::shared_ptr<Setting>> m_settings;
+    const Setting* m_reloadingSetting = nullptr;
 
 protected:
-    bool m_suspendSave = false;
+    int m_suspendSaveCount = 0;
     bool m_doSave = false;
 };

@@ -39,6 +39,10 @@ SettingsObject::~SettingsObject()
 std::shared_ptr<Setting> SettingsObject::registerOverride(
     std::shared_ptr<Setting> original, std::shared_ptr<Setting> gate)
 {
+    if (!original || !gate)
+    {
+        return nullptr;
+    }
     if (contains(original->id()))
     {
         qCritical() << QString(
@@ -56,6 +60,10 @@ std::shared_ptr<Setting> SettingsObject::registerOverride(
 std::shared_ptr<Setting> SettingsObject::registerPassthrough(
     std::shared_ptr<Setting> original, std::shared_ptr<Setting> gate)
 {
+    if (!original)
+    {
+        return nullptr;
+    }
     if (contains(original->id()))
     {
         qCritical() << QString(
@@ -141,17 +149,28 @@ bool SettingsObject::contains(const QString& id)
 
 bool SettingsObject::reload()
 {
-    for (auto setting : m_settings.values())
+    for (const auto& setting : m_settings.values())
     {
-        setting->set(setting->get());
+        m_reloadingSetting = setting.get();
+        emit setting->SettingChanged(*setting, setting->get());
+        m_reloadingSetting = nullptr;
     }
     return true;
+}
+
+void SettingsObject::onSettingChanged(const Setting& setting,
+                                      const QVariant& value)
+{
+    if (m_reloadingSetting != &setting)
+    {
+        changeSetting(setting, value);
+    }
 }
 
 void SettingsObject::connectSignals(const Setting& setting)
 {
     connect(&setting, &Setting::SettingChanged, this,
-            &SettingsObject::changeSetting);
+            &SettingsObject::onSettingChanged);
     connect(&setting, &Setting::SettingChanged, this,
             &SettingsObject::SettingChanged);
 

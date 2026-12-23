@@ -155,6 +155,7 @@ bool INIFile::loadFile(QString fileName)
 
 bool INIFile::loadFile(QByteArray file)
 {
+    clear();
     QTextStream in(file);
 
     QStringList lines = in.readAll().split('\n');

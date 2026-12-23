@@ -771,7 +771,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
         QString proxyTypeStr = settings()->get("ProxyType").toString();
         QString addr = settings()->get("ProxyAddr").toString();
-        int port = settings()->get("ProxyPort").value<qint16>();
+        quint16 port = settings()->get("ProxyPort").value<quint16>();
         QString user = settings()->get("ProxyUser").toString();
         QString pass = settings()->get("ProxyPass").toString();
         updateProxySettings(proxyTypeStr, addr, port, user, pass);
@@ -882,7 +882,6 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_metacache->addBase("general", QDir("cache").absolutePath());
         m_metacache->addBase("ATLauncherPacks",
                              QDir("cache/ATLauncherPacks").absolutePath());
-        m_metacache->addBase("FTBPacks", QDir("cache/FTBPacks").absolutePath());
         m_metacache->addBase("FTBPacks", QDir("cache/FTBPacks").absolutePath());
         m_metacache->addBase("TechnicPacks",
                              QDir("cache/TechnicPacks").absolutePath());
@@ -1330,7 +1329,6 @@ bool Application::isFlatpak()
 
 void Application::setApplicationTheme(const QString& name, bool initial)
 {
-    auto systemPalette = qApp->palette();
     auto themeIter = m_themes.find(name);
     if (themeIter != m_themes.end())
     {
@@ -1712,16 +1710,18 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
         addr = addr.mid(1, addr.size() - 2);
     }
 
+    const auto proxyPort = static_cast<quint16>(qBound(0, port, 65535));
+
     // Set the application proxy settings.
     if (proxyTypeStr == "SOCKS5")
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
-            QNetworkProxy::Socks5Proxy, addr, port, user, password));
+            QNetworkProxy::Socks5Proxy, addr, proxyPort, user, password));
     }
     else if (proxyTypeStr == "HTTP")
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
-            QNetworkProxy::HttpProxy, addr, port, user, password));
+            QNetworkProxy::HttpProxy, addr, proxyPort, user, password));
     }
     else if (proxyTypeStr == "None")
     {

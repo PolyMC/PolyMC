@@ -62,7 +62,7 @@ struct Require
 };
 
 inline Q_DECL_PURE_FUNCTION size_t qHash(const Require& key,
-                                         uint seed = 0) Q_DECL_NOTHROW
+                                         size_t seed = 0) Q_DECL_NOTHROW
 {
     return qHash(key.uid, seed);
 }

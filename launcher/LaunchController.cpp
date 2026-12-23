@@ -309,6 +309,7 @@ void LaunchController::login()
                 // This means some sort of soft error that we can fix with a
                 // refresh ... so let's refresh.
             case AccountState::Unchecked:
+            case AccountState::Queued:
             {
                 m_accountToUse->refresh();
                 [[fallthrough]];
@@ -325,13 +326,6 @@ void LaunchController::login()
                 auto task = m_accountToUse->currentTask();
                 progDialog.execWithTask(task.get());
                 continue;
-            }
-            case AccountState::Queued:
-            {
-                // FIXME: this is missing - the meaning is that the account is
-                // queued for refresh and we should wait for that
-                qWarning() << "AccountState::Queued is not implemented";
-                return;
             }
             case AccountState::Expired:
             {
@@ -480,9 +474,10 @@ void LaunchController::readyForLaunch()
     QString error;
     if (!m_profiler->check(&error))
     {
-        m_launcher->abort();
         QMessageBox::critical(m_parentWidget, tr("Error!"),
                               tr("Couldn't start profiler: %1").arg(error));
+        disconnect(m_launcher.get(), nullptr, this, nullptr);
+        m_launcher->abort();
         emitFailed("Profiler startup failed!");
         return;
     }
@@ -568,6 +563,7 @@ void LaunchController::onProfilerAborted(const QString& message)
     msg.addButton(QMessageBox::Ok);
     msg.setModal(true);
     msg.exec();
+    disconnect(m_launcher.get(), nullptr, this, nullptr);
     m_launcher->abort();
     emitFailed("Profiler startup failed!");
 }

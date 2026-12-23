@@ -46,6 +46,10 @@ QString findBestIconIn(const QString& folder, const QString& iconKey)
             }
         }
     }
+    if (best_filename.isEmpty())
+    {
+        return QString();
+    }
     return FS::PathCombine(folder, best_filename);
 }
 

@@ -14,7 +14,6 @@ namespace mojang_files
 {
 
 using Hash = QString;
-extern const Hash empty_hash;
 
 // simple-ish path implementation. assumes always relative and does not allow
 // '..' entries

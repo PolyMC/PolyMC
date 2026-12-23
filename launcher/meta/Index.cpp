@@ -107,8 +107,7 @@ void Index::parse(const QJsonObject& obj)
 
 void Index::merge(const std::shared_ptr<Index>& other)
 {
-    const QVector<VersionListPtr> lists =
-        std::dynamic_pointer_cast<Index>(other)->m_lists;
+    const QVector<VersionListPtr>& lists = other->m_lists;
     // initial load, no need to merge
     if (m_lists.isEmpty())
     {
@@ -133,9 +132,18 @@ void Index::merge(const std::shared_ptr<Index>& other)
     {
         for (const VersionListPtr& list : lists)
         {
-            if (m_uids.contains(list->uid()))
+            VersionListPtr existing = m_uids.value(list->uid());
+            if (existing)
             {
-                m_uids[list->uid()]->mergeFromIndex(list);
+                existing->mergeFromIndex(list);
+                if (!m_lists.contains(existing))
+                {
+                    beginInsertRows(QModelIndex(), m_lists.size(),
+                                    m_lists.size());
+                    connectVersionList(existing);
+                    m_lists.append(existing);
+                    endInsertRows();
+                }
             }
             else
             {

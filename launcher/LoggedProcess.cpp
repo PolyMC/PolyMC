@@ -82,14 +82,20 @@ void LoggedProcess::on_stdErr()
 {
     auto lines =
         reprocess(readAllStandardError(), m_err_decoder, m_err_leftover);
-    emit log(lines, MessageLevel::StdErr);
+    if (!lines.isEmpty())
+    {
+        emit log(lines, MessageLevel::StdErr);
+    }
 }
 
 void LoggedProcess::on_stdOut()
 {
     auto lines =
         reprocess(readAllStandardOutput(), m_out_decoder, m_out_leftover);
-    emit log(lines, MessageLevel::StdOut);
+    if (!lines.isEmpty())
+    {
+        emit log(lines, MessageLevel::StdOut);
+    }
 }
 
 void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
@@ -211,11 +217,9 @@ bool LoggedProcess::resume()
     if (!m_suspender.resume())
     {
         emit log({tr("Couldn't resume the process.")}, MessageLevel::Error);
+        return false;
     }
-    else
-    {
-        emit log({tr("Process resumed.")}, MessageLevel::Launcher);
-    }
+    emit log({tr("Process resumed.")}, MessageLevel::Launcher);
     emit suspendStateChanged();
     return true;
 }

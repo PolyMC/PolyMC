@@ -22,8 +22,9 @@ public:
 
     inline bool isMultiStep() const override
     {
-        return m_total_max_size == 1 && m_queue.size() > 1;
-    };
+        return m_total_max_size == 1 &&
+               (isRunning() ? m_total_size : m_queue.size()) > 1;
+    }
     qint64 getStepProgress() const override;
     qint64 getStepTotalProgress() const override;
 
@@ -68,7 +69,7 @@ protected:
     QHash<Task*, Task::Ptr> m_failed;
 
     int m_total_max_size;
-    int m_total_size;
+    int m_total_size = 0;
 
     qint64 m_stepProgress = 0;
     qint64 m_stepTotalProgress = 100;

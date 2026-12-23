@@ -21,8 +21,6 @@
 namespace mojang_files
 {
 
-const Hash hash_of_empty_string = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
-
 int Path::compare(const Path& rhs) const
 {
     auto left_cursor = begin();

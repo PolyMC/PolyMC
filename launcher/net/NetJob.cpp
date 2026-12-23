@@ -36,6 +36,7 @@
 
 #include "NetJob.h"
 
+#include <algorithm>
 #include <utility>
 
 bool NetJob::addNetAction(NetAction::Ptr action)
@@ -46,6 +47,12 @@ bool NetJob::addNetAction(NetAction::Ptr action)
     action->setNetwork(m_network);
 
     return true;
+}
+
+void NetJob::executeTask()
+{
+    m_try = 1;
+    ConcurrentTask::executeTask();
 }
 
 void NetJob::startNext()
@@ -65,8 +72,17 @@ void NetJob::startNext()
             m_try += 1;
             while (!m_failed.isEmpty())
             {
-                m_queue.enqueue(m_failed.take(*m_failed.keyBegin()));
+                auto task = m_failed.take(*m_failed.keyBegin());
+                m_done.remove(task.get());
+                m_queue.enqueue(task);
             }
+            const int num_starts =
+                std::min(m_total_max_size, static_cast<int>(m_queue.size()));
+            for (int i = 0; i < num_starts; ++i)
+            {
+                ConcurrentTask::startNext();
+            }
+            return;
         }
         else if (!m_failed.isEmpty() && isRunning() && !m_aborted)
         {
@@ -120,9 +136,13 @@ bool NetJob::abort()
     m_queue.clear();
 
     // abort active downloads
+    m_details_owner = nullptr;
     auto toKill = m_doing.values();
+    m_doing.clear();
     for (auto part : std::as_const(toKill))
     {
+        disconnect(part.get(), nullptr, this, nullptr);
+        m_failed.insert(part.get(), part);
         fullyAborted &= part->abort();
     }
 
@@ -143,7 +163,10 @@ QList<NetAction*> NetJob::getFailedActions()
     QList<NetAction*> failed;
     for (const auto& index : std::as_const(m_failed))
     {
-        failed.push_back(dynamic_cast<NetAction*>(index.get()));
+        if (auto* action = dynamic_cast<NetAction*>(index.get()))
+        {
+            failed.push_back(action);
+        }
     }
     return failed;
 }
@@ -153,7 +176,10 @@ QList<QString> NetJob::getFailedFiles()
     QList<QString> failed;
     for (const auto& index : std::as_const(m_failed))
     {
-        failed.append(static_cast<NetAction*>(index.get())->url().toString());
+        if (auto* action = dynamic_cast<NetAction*>(index.get()))
+        {
+            failed.append(action->url().toString());
+        }
     }
     return failed;
 }

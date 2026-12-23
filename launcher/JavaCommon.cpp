@@ -43,12 +43,12 @@ bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
 {
     if (jvmargs.contains("-XX:PermSize=") ||
         jvmargs.contains(QRegularExpression("-Xm[sx]")) ||
-        jvmargs.contains("-XX-MaxHeapSize") ||
+        jvmargs.contains("-XX:MaxHeapSize") ||
         jvmargs.contains("-XX:InitialHeapSize"))
     {
         auto warnStr = QObject::tr(
             "You tried to manually set a JVM memory option (using "
-            "\"-XX:PermSize\", \"-XX-MaxHeapSize\", \"-XX:InitialHeapSize\", "
+            "\"-XX:PermSize\", \"-XX:MaxHeapSize\", \"-XX:InitialHeapSize\", "
             "\"-Xmx\" or \"-Xms\").\n"
             "There are dedicated boxes for these in the settings (Java tab, in "
             "the Memory group at the top).\n"
@@ -86,11 +86,12 @@ void JavaCommon::javaWasOk(QWidget* parent, const JavaCheckResult& result)
             "Java test succeeded!<br />Platform reported: %1<br />Java version "
             "reported: %2<br />Java vendor "
             "reported: %3<br />")
-            .arg(result.realPlatform, result.javaVersion.toString(),
-                 result.javaVendor);
+            .arg(result.realPlatform.toHtmlEscaped(),
+                 result.javaVersion.toString().toHtmlEscaped(),
+                 result.javaVendor.toHtmlEscaped());
     if (result.errorLog.size())
     {
-        auto htmlError = result.errorLog;
+        auto htmlError = result.errorLog.toHtmlEscaped();
         htmlError.replace('\n', "<br />");
         text +=
             QObject::tr("<br />Warnings:<br /><font color=\"orange\">%1</font>")
@@ -103,7 +104,7 @@ void JavaCommon::javaWasOk(QWidget* parent, const JavaCheckResult& result)
 
 void JavaCommon::javaArgsWereBad(QWidget* parent, const JavaCheckResult& result)
 {
-    auto htmlError = result.errorLog;
+    auto htmlError = result.errorLog.toHtmlEscaped();
     QString text;
     htmlError.replace('\n', "<br />");
     text += QObject::tr(

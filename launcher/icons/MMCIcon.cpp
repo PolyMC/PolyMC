@@ -93,9 +93,18 @@ QIcon MMCIcon::icon() const
 
 void MMCIcon::remove(IconType rm_type)
 {
+    if (rm_type >= IconType::ICONS_TOTAL)
+    {
+        return;
+    }
     m_images[rm_type].filename = QString();
     m_images[rm_type].icon = QIcon();
-    for (auto iter = rm_type; iter != IconType::ToBeDeleted; iter--)
+    m_images[rm_type].key = QString();
+    if (rm_type != m_current_type)
+    {
+        return;
+    }
+    for (auto iter = IconType::FileBased; iter != IconType::ToBeDeleted; iter--)
     {
         if (m_images[iter].present())
         {

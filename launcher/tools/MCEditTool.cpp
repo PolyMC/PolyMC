@@ -50,6 +50,10 @@ QString MCEditTool::getProgramPath()
     return path();
 #else
     const QString mceditPath = path();
+    if (mceditPath.isEmpty())
+    {
+        return QString();
+    }
     QDir mceditDir(mceditPath);
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
     if (mceditDir.exists("mcedit.sh"))

@@ -62,12 +62,9 @@ void deleteReplyLater(QNetworkReply* reply)
 }
 }  // namespace
 
-PasteUpload::PasteUpload(QWidget* window, QString text, QString baseUrl,
+PasteUpload::PasteUpload(QWidget* /*window*/, QString text, QString baseUrl,
                          PasteType pasteType)
-    : m_window(window),
-      m_baseUrl(baseUrl),
-      m_pasteType(pasteType),
-      m_text(text.toUtf8())
+    : m_baseUrl(baseUrl), m_pasteType(pasteType), m_text(text.toUtf8())
 {
     if (m_baseUrl == "")
     {
@@ -122,8 +119,6 @@ void PasteUpload::executeTask()
         }
         case Hastebin:
         {
-            request.setHeader(QNetworkRequest::UserAgentHeader,
-                              APPLICATION->getUserAgentUncached().toUtf8());
             rep = APPLICATION->network()->post(request, m_text);
             break;
         }

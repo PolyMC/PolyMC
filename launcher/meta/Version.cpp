@@ -20,6 +20,28 @@
 
 #include "JsonFormat.h"
 
+namespace
+{
+bool requireSetsEqual(const Meta::RequireSet& first,
+                      const Meta::RequireSet& second)
+{
+    if (first.size() != second.size())
+    {
+        return false;
+    }
+    auto itA = first.cbegin();
+    auto itB = second.cbegin();
+    for (; itA != first.cend(); ++itA, ++itB)
+    {
+        if (!itA->deepEquals(*itB))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace
+
 Meta::Version::Version(const QString& uid, const QString& version)
     : BaseVersion(), m_uid(uid), m_version(version)
 {
@@ -77,8 +99,11 @@ void Meta::Version::mergeFromList(const Meta::VersionPtr& other)
     {
         setTime(other->m_time);
     }
-    m_requires = other->m_requires;
-    m_conflicts = other->m_conflicts;
+    if (!requireSetsEqual(m_requires, other->m_requires) ||
+        !requireSetsEqual(m_conflicts, other->m_conflicts))
+    {
+        setRequires(other->m_requires, other->m_conflicts);
+    }
     if (m_volatile != other->m_volatile)
     {
         setVolatile(other->m_volatile);

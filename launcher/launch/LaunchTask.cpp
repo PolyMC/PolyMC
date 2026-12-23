@@ -159,6 +159,7 @@ void LaunchTask::proceed()
     {
         return;
     }
+    state = LaunchTask::Running;
     m_steps[currentStep]->proceed();
 }
 
@@ -296,6 +297,7 @@ void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
 
 void LaunchTask::emitSucceeded()
 {
+    state = LaunchTask::Finished;
     m_instance->setSuspendState(false, false);
     m_instance->setRunning(false);
     Task::emitSucceeded();
@@ -303,6 +305,10 @@ void LaunchTask::emitSucceeded()
 
 void LaunchTask::emitFailed(QString reason)
 {
+    if (state != LaunchTask::Aborted)
+    {
+        state = LaunchTask::Failed;
+    }
     m_instance->setSuspendState(false, false);
     m_instance->setRunning(false);
     m_instance->setCrashed(true);

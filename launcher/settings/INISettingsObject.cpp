@@ -37,13 +37,16 @@ bool INISettingsObject::reload()
 
 void INISettingsObject::suspendSave()
 {
-    m_suspendSave = true;
+    ++m_suspendSaveCount;
 }
 
 void INISettingsObject::resumeSave()
 {
-    m_suspendSave = false;
-    if (m_doSave)
+    if (m_suspendSaveCount > 0)
+    {
+        --m_suspendSaveCount;
+    }
+    if (m_suspendSaveCount == 0 && m_doSave)
     {
         m_doSave = false;
         m_ini.saveFile(m_filePath);
@@ -79,7 +82,7 @@ void INISettingsObject::changeSetting(const Setting& setting,
 
 void INISettingsObject::doSave()
 {
-    if (m_suspendSave)
+    if (m_suspendSaveCount > 0)
     {
         m_doSave = true;
     }

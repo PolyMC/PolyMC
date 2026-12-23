@@ -78,6 +78,7 @@ public slots:
     bool abort() override;
 
 protected:
+    void executeTask() override;
     void updateState() override;
 
 private:
