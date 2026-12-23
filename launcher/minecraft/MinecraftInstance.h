@@ -138,6 +138,7 @@ public:
     QStringList extraArguments() override;
     QStringList verboseDescription(
         MinecraftServerTargetPtr serverToJoin) override;
+    bool hasJarMods() const;
     QList<Mod*> getJarMods() const;
     QString createLaunchScript(AuthSessionPtr session,
                                MinecraftServerTargetPtr serverToJoin);

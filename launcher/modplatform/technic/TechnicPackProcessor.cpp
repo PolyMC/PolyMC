@@ -29,9 +29,10 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMap>
 
+#include <array>
 #include <memory>
+#include <utility>
 
 void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                                         const QString& instName,
@@ -225,20 +226,23 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                 else
                 {
                     // <Technic library name prefix> -> <our component name>
-                    static QMap<QString, QString> loaderMap{
-                        {"net.minecraftforge:minecraftforge:",
-                         "net.minecraftforge"},
-                        {"net.fabricmc:fabric-loader:",
-                         "net.fabricmc.fabric-loader"},
-                        {"org.quiltmc:quilt-loader:",
-                         "org.quiltmc.quilt-loader"}};
-                    for (const auto& loader : loaderMap.keys())
+                    static const std::array<
+                        std::pair<QLatin1String, QLatin1String>, 3>
+                        loaderMap{{
+                            {QLatin1String(
+                                 "net.minecraftforge:minecraftforge:"),
+                             QLatin1String("net.minecraftforge")},
+                            {QLatin1String("net.fabricmc:fabric-loader:"),
+                             QLatin1String("net.fabricmc.fabric-loader")},
+                            {QLatin1String("org.quiltmc:quilt-loader:"),
+                             QLatin1String("org.quiltmc.quilt-loader")},
+                        }};
+                    for (const auto& [prefix, component] : loaderMap)
                     {
-                        if (libraryName.startsWith(loader))
+                        if (libraryName.startsWith(prefix))
                         {
                             components->setComponentVersion(
-                                loaderMap.value(loader),
-                                libraryName.section(':', 2));
+                                component, libraryName.section(':', 2));
                             break;
                         }
                     }

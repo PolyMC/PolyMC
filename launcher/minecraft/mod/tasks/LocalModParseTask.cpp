@@ -5,11 +5,13 @@
 #include <QByteArray>
 #include <QDebug>
 #include <QFile>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
+#include <optional>
 #include <utility>
 
 #include "FileSystem.h"
@@ -367,6 +369,17 @@ ModDetails ReadLiteModInfo(QByteArray contents)
     return details;
 }
 
+std::optional<QByteArray> takeFile(QHash<QByteArray, QByteArray>& files,
+                                   const QByteArray& name)
+{
+    auto it = files.find(name);
+    if (it == files.end())
+    {
+        return std::nullopt;
+    }
+    return std::move(it.value());
+}
+
 }  // namespace
 
 LocalModParseTask::LocalModParseTask(int token, ResourceType type,
@@ -387,10 +400,15 @@ void LocalModParseTask::processAsZip()
         return;
     }
 
-    auto modsToml = MMCZip::readFile(&zip, "META-INF/neoforge.mods.toml");
+    auto files = MMCZip::readFiles(
+        &zip, {"META-INF/neoforge.mods.toml", "META-INF/mods.toml",
+               "META-INF/MANIFEST.MF", "mcmod.info", "quilt.mod.json",
+               "fabric.mod.json", "forgeversion.properties"});
+
+    auto modsToml = takeFile(files, "META-INF/neoforge.mods.toml");
     if (!modsToml)
     {
-        modsToml = MMCZip::readFile(&zip, "META-INF/mods.toml");
+        modsToml = takeFile(files, "META-INF/mods.toml");
     }
 
     if (modsToml)
@@ -400,7 +418,7 @@ void LocalModParseTask::processAsZip()
         // to replace ${file.jarVersion} with the actual version, as needed
         if (m_result->details.version == "${file.jarVersion}")
         {
-            if (auto manifest = MMCZip::readFile(&zip, "META-INF/MANIFEST.MF"))
+            if (auto manifest = takeFile(files, "META-INF/MANIFEST.MF"))
             {
                 // quick and dirty line-by-line parser
                 static constexpr char prefix[] = "Implementation-Version: ";
@@ -432,20 +450,19 @@ void LocalModParseTask::processAsZip()
             }
         }
     }
-    else if (auto mcmodInfo = MMCZip::readFile(&zip, "mcmod.info"))
+    else if (auto mcmodInfo = takeFile(files, "mcmod.info"))
     {
         m_result->details = ReadMCModInfo(std::move(*mcmodInfo));
     }
-    else if (auto quiltModJson = MMCZip::readFile(&zip, "quilt.mod.json"))
+    else if (auto quiltModJson = takeFile(files, "quilt.mod.json"))
     {
         m_result->details = ReadQuiltModInfo(std::move(*quiltModJson));
     }
-    else if (auto fabricModJson = MMCZip::readFile(&zip, "fabric.mod.json"))
+    else if (auto fabricModJson = takeFile(files, "fabric.mod.json"))
     {
         m_result->details = ReadFabricModInfo(std::move(*fabricModJson));
     }
-    else if (auto forgeVersion =
-                 MMCZip::readFile(&zip, "forgeversion.properties"))
+    else if (auto forgeVersion = takeFile(files, "forgeversion.properties"))
     {
         m_result->details = ReadForgeInfo(std::move(*forgeVersion));
     }

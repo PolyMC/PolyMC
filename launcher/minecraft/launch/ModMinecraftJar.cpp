@@ -50,10 +50,17 @@ void ModMinecraftJar::executeTask()
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
 
     // getJarMods() gives us new objects that nobody else owns
-    auto jarModsCheck = m_inst->getJarMods();
-    bool hasJarMods = !jarModsCheck.isEmpty();
-    qDeleteAll(jarModsCheck);
-    if (!hasJarMods)
+    auto jarMods = m_inst->getJarMods();
+    struct JarModDeleter
+    {
+        QList<Mod*>& mods;
+        ~JarModDeleter()
+        {
+            qDeleteAll(mods);
+        }
+    } jarModDeleter{jarMods};
+
+    if (jarMods.isEmpty())
     {
         emitSucceeded();
         return;
@@ -81,41 +88,30 @@ void ModMinecraftJar::executeTask()
         emitFailed(tr("Couldn't find the Minecraft launch profile."));
         return;
     }
-    auto jarMods = m_inst->getJarMods();
-    if (jarMods.size())
+    auto mainJar = profile->getMainJar();
+    if (!mainJar)
     {
-        auto mainJar = profile->getMainJar();
-        if (!mainJar)
-        {
-            qDeleteAll(jarMods);
-            emitFailed(
-                tr("Couldn't find the Minecraft jar file to add the jar mods "
-                   "to."));
-            return;
-        }
-        QStringList jars, temp1, temp2, temp3, temp4;
-        mainJar->getApplicableFiles(m_inst->runtimeContext(), jars, temp1,
-                                    temp2, temp3,
-                                    m_inst->getLocalLibraryPath());
-        // Native libraries only end up in the native lists, leaving this one
-        // empty
-        if (jars.isEmpty())
-        {
-            qDeleteAll(jarMods);
-            emitFailed(
-                tr("Couldn't find the Minecraft jar file to add the jar mods "
-                   "to."));
-            return;
-        }
-        auto sourceJarPath = jars[0];
-        bool created =
-            MMCZip::createModdedJar(sourceJarPath, finalJarPath, jarMods);
-        qDeleteAll(jarMods);
-        if (!created)
-        {
-            emitFailed(tr("Failed to create the custom Minecraft jar file."));
-            return;
-        }
+        emitFailed(
+            tr("Couldn't find the Minecraft jar file to add the jar mods to."));
+        return;
+    }
+    QStringList jars, temp1, temp2, temp3, temp4;
+    mainJar->getApplicableFiles(m_inst->runtimeContext(), jars, temp1, temp2,
+                                temp3, m_inst->getLocalLibraryPath());
+    // Native libraries only end up in the native lists, leaving this one
+    // empty
+    if (jars.isEmpty())
+    {
+        emitFailed(
+            tr("Couldn't find the Minecraft jar file to add the jar mods "
+               "to."));
+        return;
+    }
+    auto sourceJarPath = jars[0];
+    if (!MMCZip::createModdedJar(sourceJarPath, finalJarPath, jarMods))
+    {
+        emitFailed(tr("Failed to create the custom Minecraft jar file."));
+        return;
     }
     emitSucceeded();
 }

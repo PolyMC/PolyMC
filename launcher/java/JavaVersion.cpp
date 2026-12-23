@@ -22,19 +22,14 @@ JavaVersion& JavaVersion::operator=(const QString& javaVersionString)
 {
     m_string = javaVersionString;
 
-    QRegularExpression pattern;
-    if (javaVersionString.startsWith("1."))
-    {
-        pattern = QRegularExpression(
-            "^1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
-            "(-(?<prerelease>[a-zA-Z0-9]+))?");
-    }
-    else
-    {
-        pattern = QRegularExpression(
-            "^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
-            "?<prerelease>[a-zA-Z0-9]+))?");
-    }
+    static const QRegularExpression oldPattern(
+        "^1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
+        "(-(?<prerelease>[a-zA-Z0-9]+))?");
+    static const QRegularExpression newPattern(
+        "^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
+        "?<prerelease>[a-zA-Z0-9]+))?");
+    const QRegularExpression& pattern =
+        javaVersionString.startsWith("1.") ? oldPattern : newPattern;
 
     auto match = pattern.match(m_string);
     m_parseable = match.hasMatch();

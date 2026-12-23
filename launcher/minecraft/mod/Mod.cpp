@@ -133,7 +133,8 @@ bool Mod::applyFilter(QRegularExpression filter) const
         return true;
     }
 
-    for (auto& author : authors())
+    const auto authorList = authors();
+    for (const auto& author : authorList)
     {
         if (filter.match(author).hasMatch())
         {

@@ -45,6 +45,8 @@
 #include "net/NetJob.h"
 
 #include <QByteArray>
+#include <QFuture>
+#include <QFutureWatcher>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -60,7 +62,7 @@ class PackInstallTask final : public InstanceTask
 public:
     explicit PackInstallTask(const Modpack& pack, QString version,
                              QWidget* parent = nullptr);
-    ~PackInstallTask() override = default;
+    ~PackInstallTask() override;
 
     bool canAbort() const override
     {
@@ -79,11 +81,13 @@ private slots:
     void onManifestDownloadFailed(QString reason);
     void onResolveModsFailed(QString reason);
     void onModDownloadFailed(QString reason);
+    void onFilesCopied();
 
 private:
     void resolveMods();
     void downloadPack();
     void install();
+    void finishInstall();
 
 private:
     bool m_abortable = true;
@@ -101,6 +105,8 @@ private:
     Version m_version;
 
     QMap<QString, QString> m_files_to_copy;
+    QFuture<bool> m_copy_future;
+    QFutureWatcher<bool> m_copy_future_watcher;
 
     // FIXME: nuke
     QWidget* m_parent;

@@ -127,7 +127,6 @@ void FTB::loadModpack(FTB::Modpack& m, QJsonObject& obj)
         loadTag(tag, tagObj);
         m.tags.append(tag);
     }
-    m.updated = Json::requireInteger(obj, "updated");
 }
 
 static void loadVersionTarget(FTB::VersionTarget& a, QJsonObject& obj)

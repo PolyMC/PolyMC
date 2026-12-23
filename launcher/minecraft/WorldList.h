@@ -130,6 +130,8 @@ signals:
 
 private:
     void updateFinished();
+    void startPendingInstalls();
+    void installFinished();
 
 protected:
     QFileSystemWatcher* m_watcher;
@@ -138,4 +140,7 @@ protected:
     QList<World> worlds;
     QFutureWatcher<QList<World>> m_update_watcher;
     bool m_update_pending = false;
+    QFutureWatcher<void> m_install_watcher;
+    QList<QFileInfo> m_pending_installs;
+    bool m_resume_watching_after_install = false;
 };

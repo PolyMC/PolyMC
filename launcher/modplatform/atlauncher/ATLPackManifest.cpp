@@ -40,17 +40,17 @@
 
 #include "Json.h"
 
-static ATLauncher::DownloadType parseDownloadType(QString rawType)
+static ATLauncher::DownloadType parseDownloadType(const QString& rawType)
 {
-    if (rawType == QString("server"))
+    if (rawType == QLatin1String("server"))
     {
         return ATLauncher::DownloadType::Server;
     }
-    else if (rawType == QString("browser"))
+    else if (rawType == QLatin1String("browser"))
     {
         return ATLauncher::DownloadType::Browser;
     }
-    else if (rawType == QString("direct"))
+    else if (rawType == QLatin1String("direct"))
     {
         return ATLauncher::DownloadType::Direct;
     }
@@ -58,83 +58,83 @@ static ATLauncher::DownloadType parseDownloadType(QString rawType)
     return ATLauncher::DownloadType::Unknown;
 }
 
-static ATLauncher::ModType parseModType(QString rawType)
+static ATLauncher::ModType parseModType(const QString& rawType)
 {
     // See https://wiki.atlauncher.com/mod_types
-    if (rawType == QString("root"))
+    if (rawType == QLatin1String("root"))
     {
         return ATLauncher::ModType::Root;
     }
-    else if (rawType == QString("forge"))
+    else if (rawType == QLatin1String("forge"))
     {
         return ATLauncher::ModType::Forge;
     }
-    else if (rawType == QString("jar"))
+    else if (rawType == QLatin1String("jar"))
     {
         return ATLauncher::ModType::Jar;
     }
-    else if (rawType == QString("mods"))
+    else if (rawType == QLatin1String("mods"))
     {
         return ATLauncher::ModType::Mods;
     }
-    else if (rawType == QString("flan"))
+    else if (rawType == QLatin1String("flan"))
     {
         return ATLauncher::ModType::Flan;
     }
-    else if (rawType == QString("dependency") ||
-             rawType == QString("depandency"))
+    else if (rawType == QLatin1String("dependency") ||
+             rawType == QLatin1String("depandency"))
     {
         return ATLauncher::ModType::Dependency;
     }
-    else if (rawType == QString("ic2lib"))
+    else if (rawType == QLatin1String("ic2lib"))
     {
         return ATLauncher::ModType::Ic2Lib;
     }
-    else if (rawType == QString("denlib"))
+    else if (rawType == QLatin1String("denlib"))
     {
         return ATLauncher::ModType::DenLib;
     }
-    else if (rawType == QString("coremods"))
+    else if (rawType == QLatin1String("coremods"))
     {
         return ATLauncher::ModType::Coremods;
     }
-    else if (rawType == QString("mcpc"))
+    else if (rawType == QLatin1String("mcpc"))
     {
         return ATLauncher::ModType::MCPC;
     }
-    else if (rawType == QString("plugins"))
+    else if (rawType == QLatin1String("plugins"))
     {
         return ATLauncher::ModType::Plugins;
     }
-    else if (rawType == QString("extract"))
+    else if (rawType == QLatin1String("extract"))
     {
         return ATLauncher::ModType::Extract;
     }
-    else if (rawType == QString("decomp"))
+    else if (rawType == QLatin1String("decomp"))
     {
         return ATLauncher::ModType::Decomp;
     }
-    else if (rawType == QString("texturepack"))
+    else if (rawType == QLatin1String("texturepack"))
     {
         return ATLauncher::ModType::TexturePack;
     }
-    else if (rawType == QString("resourcepack"))
+    else if (rawType == QLatin1String("resourcepack"))
     {
         return ATLauncher::ModType::ResourcePack;
     }
-    else if (rawType == QString("shaderpack"))
+    else if (rawType == QLatin1String("shaderpack"))
     {
         return ATLauncher::ModType::ShaderPack;
     }
-    else if (rawType == QString("texturepackextract"))
+    else if (rawType == QLatin1String("texturepackextract"))
     {
         return ATLauncher::ModType::TexturePackExtract;
     }
-    else if (rawType == QString("resourcepackextract"))
+    else if (rawType == QLatin1String("resourcepackextract"))
     {
         return ATLauncher::ModType::ResourcePackExtract;
     }
-    else if (rawType == QString("millenaire"))
+    else if (rawType == QLatin1String("millenaire"))
     {
         return ATLauncher::ModType::Millenaire;
     }

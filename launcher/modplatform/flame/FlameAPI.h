@@ -20,8 +20,6 @@ public:
     QString getModFileChangelog(int modId, int fileId);
     QString getModDescription(int modId);
 
-    ModPlatform::IndexedVersion getLatestVersion(VersionSearchArgs&& args);
-
     QString getLatestVersionURL(VersionSearchArgs& args) const
     {
         return getVersionsURL(args);

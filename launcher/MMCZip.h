@@ -38,10 +38,13 @@
 #include <QString>
 #include <QStringList>
 #include <QByteArray>
+#include <QByteArrayView>
+#include <QHash>
 #include <QList>
 #include <QFileInfo>
 #include <QSet>
 #include "minecraft/mod/Mod.h"
+#include <initializer_list>
 
 #include <quazip/quazip.h>
 #include <optional>
@@ -139,6 +142,8 @@ std::optional<QStringList> extractDir(QString fileCompressed, QString subdir,
 bool extractFile(QString fileCompressed, QString file, QString dir);
 
 std::optional<QByteArray> readFile(QuaZip* zip, const QString& file);
+QHash<QByteArray, QByteArray> readFiles(
+    QuaZip* zip, std::initializer_list<QByteArrayView> files);
 
 void initTextCodecs();
 

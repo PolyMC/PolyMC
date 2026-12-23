@@ -1,6 +1,7 @@
 #pragma once
 #include "IPathMatcher.h"
 #include <QRegularExpression>
+#include <QStringView>
 
 class RegexpMatcher : public IPathMatcher
 {
@@ -33,8 +34,13 @@ public:
             auto slash = string.lastIndexOf('/');
             if (slash != -1)
             {
-                auto part = string.mid(slash + 1);
-                return m_regexp.match(part).hasMatch();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+                return m_regexp.matchView(QStringView(string).sliced(slash + 1))
+                    .hasMatch();
+#else
+                return m_regexp.match(QStringView(string).sliced(slash + 1))
+                    .hasMatch();
+#endif
             }
         }
         return m_regexp.match(string).hasMatch();

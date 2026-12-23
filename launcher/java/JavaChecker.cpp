@@ -92,8 +92,7 @@ void JavaChecker::performCheck()
     process->setProgram(m_path);
     process->setProcessChannelMode(QProcess::SeparateChannels);
     process->setProcessEnvironment(CleanEnviroment());
-    qDebug() << "Running java checker: " + m_path + args.join(" ");
-    ;
+    qDebug() << "Running java checker:" << m_path << args.join(" ");
 
     connect(process.get(), &QProcess::finished, this, &JavaChecker::finished);
     connect(process.get(), &QProcess::errorOccurred, this, &JavaChecker::error);
@@ -156,8 +155,6 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
         return;
     }
 
-    bool success = true;
-
     QMap<QString, QString> results;
 
     QStringList lines = m_stdout.split("\n", Qt::SkipEmptyParts);
@@ -183,7 +180,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     }
 
     if (!results.contains("os.arch") || !results.contains("java.version") ||
-        !results.contains("java.vendor") || !success)
+        !results.contains("java.vendor"))
     {
         result.validity = JavaCheckResult::Validity::ReturnedInvalidData;
         emit checkFinished(result);

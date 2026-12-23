@@ -146,24 +146,28 @@ void processZIP(const QFileInfo& file_info, Result& out)
     }
 
     // some old texture packs might use other schemas, so fallback to those
-    static const QStringList candidates = {
+    static const QByteArray candidates[] = {
         "pack.txt", "pack.json", "manifest.json", "manifest.json.txt"};
 
-    for (const QString& c : candidates)
+    auto files = MMCZip::readFiles(
+        &zip, {"pack.txt", "pack.json", "manifest.json", "manifest.json.txt",
+               "pack.png"});
+
+    for (const QByteArray& c : candidates)
     {
-        auto data = MMCZip::readFile(&zip, c);
-        if (!data || data->isEmpty())
+        auto it = files.find(c);
+        if (it == files.end() || it.value().isEmpty())
         {
             continue;
         }
 
-        TexturePackUtils::processPackTXT(out, std::move(*data));
+        TexturePackUtils::processPackTXT(out, std::move(it.value()));
         break;
     }
 
-    if (auto packPng = MMCZip::readFile(&zip, "pack.png"))
+    if (auto it = files.find("pack.png"); it != files.end())
     {
-        TexturePackUtils::processPackPNG(out, std::move(*packPng));
+        TexturePackUtils::processPackPNG(out, std::move(it.value()));
     }
 
     zip.close();

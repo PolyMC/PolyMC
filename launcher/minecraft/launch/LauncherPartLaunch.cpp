@@ -69,10 +69,9 @@ LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent) : LaunchStep(parent)
 
 void LauncherPartLaunch::closeWindowsOnLogin(QStringList lines)
 {
-    if (lines
-            .filter(QRegularExpression(
-                ".*Setting user.+", QRegularExpression::CaseInsensitiveOption))
-            .length() != 0)
+    static const QRegularExpression settingUserRe(
+        ".*Setting user.+", QRegularExpression::CaseInsensitiveOption);
+    if (lines.filter(settingUserRe).length() != 0)
     {
         APPLICATION->closeAllWindows();
         disconnect(&m_process, &LoggedProcess::log, this,

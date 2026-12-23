@@ -28,11 +28,19 @@ void TexturePack::setDescription(QString new_description)
 
 void TexturePack::setImage(QImage new_image)
 {
-    QMutexLocker locker(&m_data_lock);
-
     Q_ASSERT(!new_image.isNull());
 
-    m_pack_image = new_image;
+    constexpr QSize max_size(128, 128);
+    if (new_image.width() > max_size.width() ||
+        new_image.height() > max_size.height())
+    {
+        new_image = new_image.scaled(max_size, Qt::KeepAspectRatio,
+                                     Qt::SmoothTransformation);
+    }
+
+    QMutexLocker locker(&m_data_lock);
+
+    m_pack_image = std::move(new_image);
     m_pack_image_cache_key = QPixmapCache::Key();
 }
 

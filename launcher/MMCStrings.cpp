@@ -90,7 +90,12 @@ int Strings::naturalCompare(const QString& s1, const QString& s2,
                 c2 = c2.toLower();
             }
         }
-        int r = QString::localeAwareCompare(c1, c2);
+        if (c1 == c2)
+        {
+            continue;
+        }
+        int r = QString::localeAwareCompare(QStringView(&c1, 1),
+                                            QStringView(&c2, 1));
         if (r < 0)
         {
             return -1;

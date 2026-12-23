@@ -47,6 +47,7 @@ void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& m, QJsonObject& obj)
     m.system = Json::ensureBoolean(obj, "system", false);
     m.description = Json::ensureString(obj, "description", "");
 
-    m.safeName = Json::requireString(obj, "name")
-                     .replace(QRegularExpression("[^A-Za-z0-9]"), "");
+    static const QRegularExpression nonAlnum("[^A-Za-z0-9]");
+    m.safeName = m.name;
+    m.safeName.remove(nonAlnum);
 }

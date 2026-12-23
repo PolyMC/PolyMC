@@ -71,6 +71,20 @@ static QList<World> loadWorlds(const QString& path)
     return worlds;
 }
 
+static void installWorlds(const QList<QFileInfo>& files, const QString& destDir)
+{
+    for (const QFileInfo& filename : files)
+    {
+        qDebug() << "installing: " << filename.absoluteFilePath();
+        World w(filename);
+        if (!w.isValid())
+        {
+            continue;
+        }
+        w.install(destDir);
+    }
+}
+
 WorldList::WorldList(const QString& dir) : QAbstractListModel(), m_dir(dir)
 {
     FS::ensureFolderPathExists(m_dir.absolutePath());
@@ -83,6 +97,8 @@ WorldList::WorldList(const QString& dir) : QAbstractListModel(), m_dir(dir)
             &WorldList::directoryChanged);
     connect(&m_update_watcher, &QFutureWatcher<QList<World>>::finished, this,
             &WorldList::updateFinished);
+    connect(&m_install_watcher, &QFutureWatcher<void>::finished, this,
+            &WorldList::installFinished);
 }
 
 void WorldList::updateFinished()
@@ -241,8 +257,6 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
         return QVariant();
     }
 
-    QLocale locale;
-
     auto& world = worlds[row];
     switch (role)
     {
@@ -259,7 +273,7 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
                     return world.lastPlayed();
 
                 case SizeColumn:
-                    return locale.formattedDataSize(world.bytes());
+                    return QLocale().formattedDataSize(world.bytes());
 
                 default:
                     return QVariant();
@@ -439,6 +453,32 @@ void WorldList::installWorld(QFileInfo filename)
     w.install(m_dir.absolutePath());
 }
 
+void WorldList::startPendingInstalls()
+{
+    QList<QFileInfo> batch;
+    batch.swap(m_pending_installs);
+    m_install_watcher.setFuture(
+        QtConcurrent::run(installWorlds, batch, m_dir.absolutePath()));
+}
+
+void WorldList::installFinished()
+{
+    if (!m_pending_installs.isEmpty())
+    {
+        startPendingInstalls();
+        return;
+    }
+    if (m_resume_watching_after_install)
+    {
+        m_resume_watching_after_install = false;
+        startWatching();
+    }
+    else
+    {
+        update();
+    }
+}
+
 bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
                              int /*row*/, int /*column*/,
                              const QModelIndex& /*parent*/)
@@ -455,31 +495,34 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
     // files dropped from outside?
     if (data->hasUrls())
     {
-        bool was_watching = is_watching;
-        if (was_watching)
-        {
-            stopWatching();
-        }
-        auto urls = data->urls();
-        for (const auto& url : std::as_const(urls))
+        const auto existing = m_dir.entryInfoList();
+        const auto urls = data->urls();
+        QList<QFileInfo> toInstall;
+        for (const auto& url : urls)
         {
             // only local files may be dropped...
             if (!url.isLocalFile())
             {
                 continue;
             }
-            QString filename = url.toLocalFile();
-
-            QFileInfo worldInfo(filename);
-
-            if (!m_dir.entryInfoList().contains(worldInfo))
+            QFileInfo worldInfo(url.toLocalFile());
+            if (!existing.contains(worldInfo))
             {
-                installWorld(worldInfo);
+                toInstall.append(worldInfo);
             }
         }
-        if (was_watching)
+        if (!toInstall.isEmpty())
         {
-            startWatching();
+            if (is_watching)
+            {
+                m_resume_watching_after_install = true;
+                stopWatching();
+            }
+            m_pending_installs.append(toInstall);
+            if (!m_install_watcher.isRunning())
+            {
+                startPendingInstalls();
+            }
         }
         return true;
     }

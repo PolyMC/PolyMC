@@ -52,6 +52,7 @@ BaseInstance::BaseInstance(SettingsObjectPtr globalSettings,
     m_settings = settings;
     m_global_settings = globalSettings;
     m_rootDir = rootDir;
+    m_id = QFileInfo(m_rootDir).fileName();
 
     m_settings->registerSetting("name", "Unnamed Instance");
     m_settings->registerSetting("iconKey", "default");
@@ -161,6 +162,7 @@ void BaseInstance::setManagedPack(const QString& type, const QString& id,
                                   const QString& name, const QString& versionId,
                                   const QString& version)
 {
+    SettingsObject::Lock lock(m_settings);
     m_settings->set("ManagedPack", true);
     m_settings->set("ManagedPackType", type);
     m_settings->set("ManagedPackID", id);
@@ -171,6 +173,7 @@ void BaseInstance::setManagedPack(const QString& type, const QString& id,
 
 void BaseInstance::copyManagedPack(BaseInstance& other)
 {
+    SettingsObject::Lock lock(m_settings);
     m_settings->set("ManagedPack", other.isManagedPack());
     m_settings->set("ManagedPackType", other.getManagedPackType());
     m_settings->set("ManagedPackID", other.getManagedPackID());
@@ -241,7 +244,7 @@ BaseInstance::Status BaseInstance::currentStatus() const
 
 QString BaseInstance::id() const
 {
-    return QFileInfo(instanceRoot()).fileName();
+    return m_id;
 }
 
 bool BaseInstance::isRunning() const
@@ -276,10 +279,14 @@ void BaseInstance::setRunning(bool running)
     {
         QDateTime timeEnded = QDateTime::currentDateTime();
 
-        qint64 current = settings()->get("totalTimePlayed").toLongLong();
-        settings()->set("totalTimePlayed",
-                        current + m_timeStarted.secsTo(timeEnded));
-        settings()->set("lastTimePlayed", m_timeStarted.secsTo(timeEnded));
+        auto s = settings();
+        {
+            SettingsObject::Lock lock(s);
+            qint64 current = s->get("totalTimePlayed").toLongLong();
+            qint64 elapsed = m_timeStarted.secsTo(timeEnded);
+            s->set("totalTimePlayed", current + elapsed);
+            s->set("lastTimePlayed", elapsed);
+        }
 
         emit propertiesChanged(this);
     }
@@ -332,8 +339,10 @@ int64_t BaseInstance::lastTimePlayed() const
 
 void BaseInstance::resetTimePlayed()
 {
-    settings()->reset("totalTimePlayed");
-    settings()->reset("lastTimePlayed");
+    auto s = settings();
+    SettingsObject::Lock lock(s);
+    s->reset("totalTimePlayed");
+    s->reset("lastTimePlayed");
 }
 
 QString BaseInstance::instanceType() const
@@ -421,8 +430,9 @@ QString BaseInstance::name() const
 
 QString BaseInstance::windowTitle() const
 {
+    static const QRegularExpression whitespaceRegex("\\s+");
     return BuildConfig.LAUNCHER_NAME + ": " +
-           name().replace(QRegularExpression("\\s+"), " ");
+           name().replace(whitespaceRegex, " ");
 }
 
 // FIXME: why is this here? move it to MinecraftInstance!!!

@@ -102,8 +102,7 @@ private:
                             ModPlatform::IndexedVersion& version);
     QString resolveFlame(const Target& target, ModPlatform::IndexedPack& pack,
                          ModPlatform::IndexedVersion& version);
-    bool isCompatible(const ModPlatform::IndexedVersion& version,
-                      ModPlatform::Provider provider) const;
+    bool isCompatible(const ModPlatform::IndexedVersion& version) const;
     bool runJob(const NetJob::Ptr& job);
     void addUnresolved(const Pending& pending, const QString& reason);
 

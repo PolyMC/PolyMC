@@ -182,8 +182,8 @@ QByteArray serializeLevelDat(nbt::tag_compound* levelInfo)
 {
     std::ostringstream s;
     nbt::io::write_tag("", *levelInfo, s);
-    QByteArray val(s.str().data(), (int)s.str().size());
-    return val;
+    const std::string str = s.str();
+    return QByteArray(str.data(), static_cast<qsizetype>(str.size()));
 }
 
 QString getLevelDatFromFS(const QFileInfo& file)

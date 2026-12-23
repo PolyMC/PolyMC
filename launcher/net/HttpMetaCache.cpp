@@ -141,10 +141,12 @@ MetaEntryPtr HttpMetaCache::resolveEntry(QString base, QString resource_path,
             {
                 break;
             }
-            QString md5sum = QCryptographicHash::hash(input.readAll(),
-                                                      QCryptographicHash::Md5)
-                                 .toHex()
-                                 .constData();
+            QCryptographicHash hash(QCryptographicHash::Md5);
+            if (!hash.addData(&input))
+            {
+                break;
+            }
+            QString md5sum = QString::fromLatin1(hash.result().toHex());
             if (entry->md5sum != md5sum)
             {
                 break;

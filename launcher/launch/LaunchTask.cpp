@@ -39,6 +39,10 @@
 #include "MessageLevel.h"
 #include "tasks/Task.h"
 
+#include <QStringView>
+
+#include <algorithm>
+
 void LaunchTask::init()
 {
     m_instance->setRunning(true);
@@ -142,10 +146,10 @@ void LaunchTask::setCensorFilter(QMap<QString, QString> filter)
     m_censorFilter = filter;
 }
 
-QString LaunchTask::censorPrivateInfo(QString in)
+QString LaunchTask::censorPrivateInfo(QString in) const
 {
-    auto iter = m_censorFilter.begin();
-    while (iter != m_censorFilter.end())
+    auto iter = m_censorFilter.cbegin();
+    while (iter != m_censorFilter.cend())
     {
         in.replace(iter.key(), iter.value());
         iter++;
@@ -315,28 +319,78 @@ void LaunchTask::emitFailed(QString reason)
     Task::emitFailed(reason);
 }
 
+namespace
+{
+bool longerStringFirst(const QString& a, const QString& b)
+{
+    return a.size() > b.size();
+}
+
+QStringList sortedEnvironmentKeys(const QProcessEnvironment& env)
+{
+    QStringList keys = env.keys();
+    std::sort(keys.begin(), keys.end(), &longerStringFirst);
+    return keys;
+}
+
+void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
+                                 const QStringList& sortedKeys)
+{
+    if (!str.contains('$'))
+    {
+        return;
+    }
+
+    QString out;
+    out.reserve(str.size());
+    qsizetype pos = 0;
+    while (pos < str.size())
+    {
+        const qsizetype dollar = str.indexOf('$', pos);
+        if (dollar == -1)
+        {
+            out.append(QStringView(str).sliced(pos));
+            break;
+        }
+        out.append(QStringView(str).sliced(pos, dollar - pos));
+
+        const QStringView afterDollar = QStringView(str).sliced(dollar + 1);
+        bool matched = false;
+        for (const QString& key : sortedKeys)
+        {
+            if (!key.isEmpty() && afterDollar.startsWith(key))
+            {
+                out.append(env.value(key));
+                pos = dollar + 1 + key.size();
+                matched = true;
+                break;
+            }
+        }
+        if (!matched)
+        {
+            out.append('$');
+            pos = dollar + 1;
+        }
+    }
+    str = std::move(out);
+}
+}  // namespace
+
 void LaunchTask::substituteVariables(QStringList& args) const
 {
     auto env = m_instance->createEnvironment();
-
-    const QStringList keys = env.keys();
-    for (qsizetype i = keys.size(); i > 0; --i)
+    const QStringList keys = sortedEnvironmentKeys(env);
+    for (QString& arg : args)
     {
-        const QString& key = keys.at(i - 1);
-        args.replaceInStrings("$" + key, env.value(key));
+        substituteVariablesInString(arg, env, keys);
     }
 }
 
 void LaunchTask::substituteVariables(QString& cmd) const
 {
     auto env = m_instance->createEnvironment();
-
-    const QStringList keys = env.keys();
-    for (qsizetype i = keys.size(); i > 0; --i)
-    {
-        const QString& key = keys.at(i - 1);
-        cmd.replace("$" + key, env.value(key));
-    }
+    const QStringList keys = sortedEnvironmentKeys(env);
+    substituteVariablesInString(cmd, env, keys);
 }
 
 #include "moc_LaunchTask.cpp"

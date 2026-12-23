@@ -118,7 +118,7 @@ public: /* methods */
 public:
     void substituteVariables(QStringList& args) const;
     void substituteVariables(QString& cmd) const;
-    QString censorPrivateInfo(QString in);
+    QString censorPrivateInfo(QString in) const;
 
 protected: /* methods */
     virtual void emitFailed(QString reason) override;

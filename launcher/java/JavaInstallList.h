@@ -83,5 +83,4 @@ public slots:
 protected:
     shared_qobject_ptr<JavaCheckerJob> m_job;
     QPointer<JavaInstallList> m_list;
-    JavaInstall* m_currentRecommended;
 };

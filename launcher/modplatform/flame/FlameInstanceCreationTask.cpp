@@ -31,6 +31,7 @@
 #include <QJsonParseError>
 #include <QList>
 #include <QMessageBox>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QUrl>
 
@@ -610,7 +611,7 @@ bool FlameCreationTask::createInstance()
         {
             qWarning() << "Blocked mods found, displaying mod list";
 
-            auto message_dialog = new BlockedModsDialog(
+            QPointer<BlockedModsDialog> message_dialog = new BlockedModsDialog(
                 m_parent, tr("Blocked mods found"),
                 tr("The following mods were blocked on third party "
                    "launchers.<br/>"
@@ -620,6 +621,10 @@ bool FlameCreationTask::createInstance()
             message_dialog->setModal(true);
 
             should_download = message_dialog->exec();
+            if (message_dialog)
+            {
+                delete message_dialog;
+            }
         }
 
         if (should_download)

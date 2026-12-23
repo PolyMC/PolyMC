@@ -206,7 +206,10 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         if (mod.type == ModType::Extract)
         {
             folderToExtract = mod.extractFolder;
-            folderToExtract.remove(QRegularExpression("^/"));
+            if (folderToExtract.startsWith('/'))
+            {
+                folderToExtract.remove(0, 1);
+            }
         }
 
         qDebug() << "Extracting " + mod.file + " to " + extractToDir;
@@ -285,7 +288,9 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
 {
     m_support = support;
     m_pack_name = packName;
-    m_pack_safe_name = packName.replace(QRegularExpression("[^A-Za-z0-9]"), "");
+    static const QRegularExpression nonAlnum("[^A-Za-z0-9]");
+    m_pack_safe_name = packName;
+    m_pack_safe_name.remove(nonAlnum);
     m_version_name = version;
     m_install_mode = installMode;
 }

@@ -454,25 +454,20 @@ static bool gatherRequirementsFromComponents(const ComponentContainer& input,
         auto& componentRequires = component->m_cachedRequires;
         for (const auto& componentRequire : componentRequires)
         {
-            auto found = output.cbegin();
-            while (found != output.cend() && found->uid != componentRequire.uid)
-            {
-                ++found;
-            }
-
             RequireEx componenRequireEx;
             componenRequireEx.uid = componentRequire.uid;
             componenRequireEx.suggests = componentRequire.suggests;
             componenRequireEx.equalsVersion = componentRequire.equalsVersion;
             componenRequireEx.indexOfFirstDependee = componentNum;
 
-            if (found != output.cend())
+            auto found = output.find(componenRequireEx);
+            if (found != output.end())
             {
                 // found... process it further
                 auto result = composeRequirement(componenRequireEx, *found);
                 if (result.ok)
                 {
-                    output.erase(componenRequireEx);
+                    output.erase(found);
                     output.insert(result.outcome);
                 }
                 else
@@ -561,7 +556,6 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
                 }
                 else
                 {
-                    toAdd.insert(req);
                     decision = Decision::Missing;
                 }
                 break;
@@ -573,7 +567,6 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
                 const auto& compIter = index.find(req.uid);
                 if (compIter == index.cend())
                 {
-                    toAdd.insert(req);
                     decision = Decision::Missing;
                     break;
                 }

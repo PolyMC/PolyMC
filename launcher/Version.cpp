@@ -18,14 +18,14 @@ bool Version::operator<(const Version& other) const
         return m_era < other.m_era;
     }
 
-    const int size = qMax(m_sections.size(), other.m_sections.size());
-    for (int i = 0; i < size; ++i)
+    static const Section zeroSection(QStringLiteral("0"));
+    const qsizetype size = qMax(m_sections.size(), other.m_sections.size());
+    for (qsizetype i = 0; i < size; ++i)
     {
-        const Section sec1 =
-            (i >= m_sections.size()) ? Section("0") : m_sections.at(i);
-        const Section sec2 = (i >= other.m_sections.size())
-                                 ? Section("0")
-                                 : other.m_sections.at(i);
+        const Section& sec1 =
+            (i >= m_sections.size()) ? zeroSection : m_sections.at(i);
+        const Section& sec2 =
+            (i >= other.m_sections.size()) ? zeroSection : other.m_sections.at(i);
         if (sec1 != sec2)
         {
             return sec1 < sec2;
@@ -36,34 +36,15 @@ bool Version::operator<(const Version& other) const
 }
 bool Version::operator<=(const Version& other) const
 {
-    return *this < other || *this == other;
+    return !(other < *this);
 }
 bool Version::operator>(const Version& other) const
 {
-    if (m_era != other.m_era)
-    {
-        return m_era > other.m_era;
-    }
-
-    const int size = qMax(m_sections.size(), other.m_sections.size());
-    for (int i = 0; i < size; ++i)
-    {
-        const Section sec1 =
-            (i >= m_sections.size()) ? Section("0") : m_sections.at(i);
-        const Section sec2 = (i >= other.m_sections.size())
-                                 ? Section("0")
-                                 : other.m_sections.at(i);
-        if (sec1 != sec2)
-        {
-            return sec1 > sec2;
-        }
-    }
-
-    return false;
+    return other < *this;
 }
 bool Version::operator>=(const Version& other) const
 {
-    return *this > other || *this == other;
+    return !(*this < other);
 }
 bool Version::operator==(const Version& other) const
 {
@@ -72,14 +53,14 @@ bool Version::operator==(const Version& other) const
         return false;
     }
 
-    const int size = qMax(m_sections.size(), other.m_sections.size());
-    for (int i = 0; i < size; ++i)
+    static const Section zeroSection(QStringLiteral("0"));
+    const qsizetype size = qMax(m_sections.size(), other.m_sections.size());
+    for (qsizetype i = 0; i < size; ++i)
     {
-        const Section sec1 =
-            (i >= m_sections.size()) ? Section("0") : m_sections.at(i);
-        const Section sec2 = (i >= other.m_sections.size())
-                                 ? Section("0")
-                                 : other.m_sections.at(i);
+        const Section& sec1 =
+            (i >= m_sections.size()) ? zeroSection : m_sections.at(i);
+        const Section& sec2 =
+            (i >= other.m_sections.size()) ? zeroSection : other.m_sections.at(i);
         if (sec1 != sec2)
         {
             return false;
@@ -113,7 +94,8 @@ bool Version::isPreAuthlib() const
         return false;
     }
 
-    return *this < Version("1.7.2");
+    static const Version authlibVersion(QStringLiteral("1.7.2"));
+    return *this < authlibVersion;
 }
 
 void Version::parse()

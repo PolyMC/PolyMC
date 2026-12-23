@@ -255,39 +255,6 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
     return ver;
 }
 
-ModPlatform::IndexedVersion FlameAPI::getLatestVersion(VersionSearchArgs&& args)
-{
-    QEventLoop loop;
-
-    NetJob::Ptr netJob =
-        new NetJob(QString("Flame::GetLatestVersion(%1)").arg(args.addonId),
-                   APPLICATION->network());
-    auto response = std::make_shared<QByteArray>();
-    ModPlatform::IndexedVersion ver;
-
-    auto dl = Net::Download::makeByteArray(getVersionsURL(args), response);
-    netJob->addNetAction(dl);
-
-    QObject::connect(netJob.get(), &NetJob::finished, &loop, &QEventLoop::quit);
-
-    netJob->start();
-    if (!netJob->isFinished())
-    {
-        loop.exec();
-    }
-    if (netJob->isRunning())
-    {
-        netJob->abort();
-    }
-
-    if (netJob->wasSuccessful())
-    {
-        ver = parseLatestVersion(*response);
-    }
-
-    return ver;
-}
-
 NetJob::Ptr FlameAPI::getProjects(QStringList addonIds,
                                   QByteArray* response) const
 {

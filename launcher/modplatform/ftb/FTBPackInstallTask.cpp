@@ -51,7 +51,6 @@
 #include "BuildConfig.h"
 #include "ui/dialogs/BlockedModsDialog.h"
 
-#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QDialog>
@@ -59,8 +58,11 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QPointer>
 #include <QStringList>
+#include <QThreadPool>
 #include <QUrl>
+#include <QtConcurrentRun>
 
 #include <memory>
 #include <utility>
@@ -68,10 +70,41 @@
 namespace FTB
 {
 
+namespace
+{
+
+bool copyFilesWorker(QMap<QString, QString> filesToCopy)
+{
+    for (auto iter = filesToCopy.constBegin(); iter != filesToCopy.constEnd();
+         ++iter)
+    {
+        const auto& to = iter.key();
+        const auto& from = iter.value();
+        FS::copy fileCopyOperation(from, to);
+        if (!fileCopyOperation.run())
+        {
+            qWarning() << "Failed to copy" << from << "to" << to;
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
 PackInstallTask::PackInstallTask(const Modpack& pack, QString version,
                                  QWidget* parent)
     : m_pack(pack), m_version_name(std::move(version)), m_parent(parent)
 {
+}
+
+PackInstallTask::~PackInstallTask()
+{
+    disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
+    if (m_copy_future.isRunning())
+    {
+        m_copy_future.waitForFinished();
+    }
 }
 
 bool PackInstallTask::abort()
@@ -269,7 +302,8 @@ void PackInstallTask::onResolveModsSucceeded()
     {
         qDebug() << "Blocked files found, displaying file list";
 
-        auto message_dialog = new BlockedModsDialog(
+        QPointer<PackInstallTask> self(this);
+        QPointer<BlockedModsDialog> message_dialog = new BlockedModsDialog(
             m_parent, tr("Blocked files found"),
             tr("The following files are not available for download in third "
                "party launchers.<br/>"
@@ -277,7 +311,17 @@ void PackInstallTask::onResolveModsSucceeded()
                "instance."),
             text, urls);
 
-        if (message_dialog->exec() == QDialog::Accepted)
+        auto result = message_dialog->exec();
+        if (message_dialog)
+        {
+            delete message_dialog;
+        }
+        if (!self)
+        {
+            return;
+        }
+
+        if (result == QDialog::Accepted)
         {
             downloadPack();
         }
@@ -369,30 +413,38 @@ void PackInstallTask::install()
 {
     setStatus(tr("Copying modpack files..."));
     setProgress(0, m_files_to_copy.size());
-    QCoreApplication::processEvents();
 
     m_abortable = false;
 
-    int i = 0;
-    for (auto iter = m_files_to_copy.constBegin();
-         iter != m_files_to_copy.constEnd(); iter++)
+    if (m_files_to_copy.isEmpty())
     {
-        auto& to = iter.key();
-        auto& from = iter.value();
-        FS::copy fileCopyOperation(from, to);
-        if (!fileCopyOperation.run())
-        {
-            qWarning() << "Failed to copy" << from << "to" << to;
-            emitFailed(tr("Failed to copy files"));
-            return;
-        }
-
-        setProgress(i++, m_files_to_copy.size());
-        QCoreApplication::processEvents();
+        finishInstall();
+        return;
     }
 
+    m_copy_future = QtConcurrent::run(QThreadPool::globalInstance(),
+                                      copyFilesWorker, m_files_to_copy);
+    connect(&m_copy_future_watcher, &QFutureWatcher<bool>::finished, this,
+            &PackInstallTask::onFilesCopied);
+    m_copy_future_watcher.setFuture(m_copy_future);
+}
+
+void PackInstallTask::onFilesCopied()
+{
+    disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
+    if (!m_copy_future.result())
+    {
+        emitFailed(tr("Failed to copy files"));
+        return;
+    }
+
+    setProgress(m_files_to_copy.size(), m_files_to_copy.size());
+    finishInstall();
+}
+
+void PackInstallTask::finishInstall()
+{
     setStatus(tr("Installing modpack..."));
-    QCoreApplication::processEvents();
 
     auto instanceConfigPath = FS::PathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =
@@ -471,7 +523,7 @@ void PackInstallTask::onManifestDownloadFailed(QString reason)
 }
 void PackInstallTask::onResolveModsFailed(QString reason)
 {
-    m_net_job.reset();
+    m_mod_id_resolver_task.reset();
     emitFailed(reason);
 }
 void PackInstallTask::onModDownloadFailed(QString reason)

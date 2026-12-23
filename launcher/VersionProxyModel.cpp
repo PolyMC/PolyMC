@@ -54,12 +54,16 @@ public:
     }
 
     bool filterAcceptsRow(int source_row,
-                          const QModelIndex& source_parent) const
+                          const QModelIndex& source_parent) const override
     {
         const auto& filters = m_parent->filters();
-        for (auto it = filters.begin(); it != filters.end(); ++it)
+        if (filters.isEmpty())
         {
-            auto idx = sourceModel()->index(source_row, 0, source_parent);
+            return true;
+        }
+        const auto idx = sourceModel()->index(source_row, 0, source_parent);
+        for (auto it = filters.cbegin(); it != filters.cend(); ++it)
+        {
             auto data = sourceModel()->data(idx, it.key());
             auto match = data.toString();
             if (!it.value()->accepts(match))
@@ -477,21 +481,17 @@ QModelIndex VersionProxyModel::getRecommended() const
 
 QModelIndex VersionProxyModel::getVersion(const QString& version) const
 {
-    int found = -1;
-    for (int i = 0; i < rowCount(); i++)
+    const int rows = rowCount();
+    for (int i = 0; i < rows; i++)
     {
         auto value = sourceModel()->data(mapToSource(index(i, 0)),
                                          BaseVersionList::VersionRole);
         if (value.toString() == version)
         {
-            found = i;
+            return index(i, 0);
         }
     }
-    if (found == -1)
-    {
-        return QModelIndex();
-    }
-    return index(found, 0);
+    return QModelIndex();
 }
 
 void VersionProxyModel::clearFilters()

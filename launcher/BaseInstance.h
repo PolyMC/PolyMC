@@ -355,6 +355,7 @@ protected slots:
 
 protected: /* data */
     QString m_rootDir;
+    QString m_id;
     SettingsObjectPtr m_settings;
     QString m_runtimeJavaPath;
     // InstanceFlags m_flags;

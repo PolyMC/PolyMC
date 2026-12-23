@@ -203,7 +203,7 @@ QVariant InstanceList::data(const QModelIndex& index, int role) const
         // HACK: see InstanceView.h in gui!
         case GroupRole:
         {
-            return getInstanceGroup(pdata->id());
+            return m_instanceGroupIndex.value(pdata->id());
         }
         default:
             break;
@@ -300,20 +300,16 @@ void InstanceList::deleteGroup(const QString& name)
 {
     bool removed = false;
     qDebug() << "Delete group" << name;
-    for (auto& instance : m_instances)
+    for (int idx = 0; idx < m_instances.size(); ++idx)
     {
-        const auto& instID = instance->id();
-        auto instGroupName = getInstanceGroup(instID);
-        if (instGroupName == name)
+        const auto& instID = m_instances[idx]->id();
+        auto iter = m_instanceGroupIndex.find(instID);
+        if (iter != m_instanceGroupIndex.end() && *iter == name)
         {
-            m_instanceGroupIndex.remove(instID);
+            m_instanceGroupIndex.erase(iter);
             qDebug() << "Remove" << instID << "from group" << name;
             removed = true;
-            auto idx = getInstIndex(instance.get());
-            if (idx >= 0)
-            {
-                emit dataChanged(index(idx), index(idx), {GroupRole});
-            }
+            emit dataChanged(index(idx), index(idx), {GroupRole});
         }
     }
     m_groupNameCache.remove(name);
@@ -670,7 +666,7 @@ InstancePtr InstanceList::getInstanceByManagedName(
         return {};
     }
 
-    for (auto instance : m_instances)
+    for (const auto& instance : m_instances)
     {
         if (instance->getManagedPackName() == managed_name)
         {

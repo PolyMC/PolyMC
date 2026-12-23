@@ -246,40 +246,19 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
         index.mapToResources = mapToResources.toBool(false);
     }
 
-    QJsonValue objects = root.value("objects");
-    QVariantMap map = objects.toVariant().toMap();
+    QJsonObject objects = root.value("objects").toObject();
+    static const QRegularExpression hashRegex(
+        QRegularExpression::anchoredPattern("[0-9a-fA-F]{40}"));
 
-    for (QVariantMap::const_iterator iter = map.begin(); iter != map.end();
-         ++iter)
+    for (auto iter = objects.constBegin(); iter != objects.constEnd(); ++iter)
     {
-        // qDebug() << iter.key();
-
-        const QVariant& variant = iter.value();
-        QVariantMap nested_objects = variant.toMap();
-
+        const QJsonObject nested = iter.value().toObject();
         AssetObject object;
-
-        for (QVariantMap::const_iterator nested_iter = nested_objects.begin();
-             nested_iter != nested_objects.end(); ++nested_iter)
-        {
-            // qDebug() << nested_iter.key() << nested_iter.value().toString();
-            QString key = nested_iter.key();
-            const QVariant& value = nested_iter.value();
-
-            if (key == "hash")
-            {
-                object.hash = value.toString();
-            }
-            else if (key == "size")
-            {
-                object.size = value.toDouble();
-            }
-        }
+        object.hash = nested.value("hash").toString();
+        object.size = nested.value("size").toInteger();
 
         // The hash and the name are both used to build file paths, so skip
         // anything that could point outside of the assets folders
-        static const QRegularExpression hashRegex(
-            QRegularExpression::anchoredPattern("[0-9a-fA-F]{40}"));
         if (!hashRegex.match(object.hash).hasMatch() ||
             !FS::isSafeRelativePath(iter.key()))
         {
@@ -394,9 +373,11 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
     if (!targetPath.isNull())
     {
         auto presentFiles = collectPathsFromDir(targetPath);
-        for (const QString& map : index.objects.keys())
+        for (auto iter = index.objects.constBegin();
+             iter != index.objects.constEnd(); ++iter)
         {
-            AssetObject asset_object = index.objects.value(map);
+            const QString& map = iter.key();
+            const AssetObject& asset_object = iter.value();
             QString target_path = FS::PathCombine(targetPath, map);
             QFile target(target_path);
 
@@ -440,12 +421,18 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
 
 }  // namespace AssetsUtils
 
-NetAction::Ptr AssetObject::getDownloadAction()
+NetAction::Ptr AssetObject::getDownloadAction() const
+{
+    return getDownloadAction(assetResourceBaseUrl());
+}
+
+NetAction::Ptr AssetObject::getDownloadAction(const QUrl& baseUrl) const
 {
     QFileInfo objectFile(getLocalPath());
     if ((!objectFile.isFile()) || (objectFile.size() != size))
     {
-        auto objectDL = Net::Download::makeFile(getUrl(), objectFile.filePath());
+        auto objectDL =
+            Net::Download::makeFile(getUrl(baseUrl), objectFile.filePath());
         if (hash.size())
         {
             auto rawHash = QByteArray::fromHex(hash.toLatin1());
@@ -458,17 +445,22 @@ NetAction::Ptr AssetObject::getDownloadAction()
     return nullptr;
 }
 
-QString AssetObject::getLocalPath()
+QString AssetObject::getLocalPath() const
 {
     return "assets/objects/" + getRelPath();
 }
 
-QUrl AssetObject::getUrl()
+QUrl AssetObject::getUrl() const
 {
-    return assetResourceBaseUrl().resolved(QUrl(getRelPath()));
+    return getUrl(assetResourceBaseUrl());
 }
 
-QString AssetObject::getRelPath()
+QUrl AssetObject::getUrl(const QUrl& baseUrl) const
+{
+    return baseUrl.resolved(QUrl(getRelPath()));
+}
+
+QString AssetObject::getRelPath() const
 {
     return hash.left(2) + "/" + hash;
 }
@@ -477,9 +469,10 @@ NetJob::Ptr AssetsIndex::getDownloadJob()
 {
     auto job = new NetJob(QObject::tr("Assets for %1").arg(id),
                           APPLICATION->network(), nullptr, 32);
-    for (auto& object : objects.values())
+    const QUrl baseUrl = assetResourceBaseUrl();
+    for (auto iter = objects.constBegin(); iter != objects.constEnd(); ++iter)
     {
-        auto dl = object.getDownloadAction();
+        auto dl = iter.value().getDownloadAction(baseUrl);
         if (dl)
         {
             job->addNetAction(dl);

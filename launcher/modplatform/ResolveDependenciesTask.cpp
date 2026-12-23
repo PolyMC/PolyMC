@@ -376,7 +376,7 @@ QString ResolveDependenciesTask::resolveModrinth(
     // Newest first
     for (const auto& candidate : std::as_const(pack.versions))
     {
-        if (isCompatible(candidate, ModPlatform::Provider::MODRINTH))
+        if (isCompatible(candidate))
         {
             version = candidate;
             return {};
@@ -461,17 +461,12 @@ QString ResolveDependenciesTask::resolveFlame(
 }
 
 bool ResolveDependenciesTask::isCompatible(
-    const ModPlatform::IndexedVersion& version,
-    ModPlatform::Provider provider) const
+    const ModPlatform::IndexedVersion& version) const
 {
     if (!version.mcVersion.contains(m_minecraft_version) ||
         version.downloadUrl.isEmpty())
     {
         return false;
-    }
-    if (provider == ModPlatform::Provider::FLAME)
-    {
-        return true;
     }
 
     auto loaders = ModrinthAPI::getModLoaderStrings(m_loaders);

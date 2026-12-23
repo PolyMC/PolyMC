@@ -292,40 +292,42 @@ QString ModrinthCheckUpdate::parseLatestVersions(
 
     try
     {
-        for (auto hash : mappings.keys())
+        // Sometimes a version may have multiple files, one with
+        // "forge" and one with "fabric", so we may want to filter
+        // it
+        QString loader_filter;
+        static constexpr ModAPI::ModLoaderType flags[] = {
+            ModAPI::ModLoaderType::Forge, ModAPI::ModLoaderType::NeoForge,
+            ModAPI::ModLoaderType::Fabric, ModAPI::ModLoaderType::Quilt};
+        for (auto flag : flags)
         {
+            if (m_loaders.testFlag(flag))
+            {
+                loader_filter = ModAPI::getModLoaderString(flag);
+                break;
+            }
+        }
+
+        for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
+        {
+            const auto& hash = it.key();
+            auto* mod = it.value();
             auto project_obj = doc[hash].toObject();
 
             // If the returned project is empty, but we have Modrinth
             // metadata, it means this specific version is not available
             if (project_obj.isEmpty())
             {
-                qDebug() << "Mod " << mappings.find(hash).value()->name()
+                qDebug() << "Mod " << mod->name()
                          << " got an empty response.";
                 qDebug() << "Hash: " << hash;
 
-                emit checkFailed(mappings.find(hash).value(),
+                emit checkFailed(mod,
                                  tr("No valid version found for this mod. It's "
                                     "probably unavailable for the current game "
                                     "version / mod loader."));
 
                 continue;
-            }
-
-            // Sometimes a version may have multiple files, one with
-            // "forge" and one with "fabric", so we may want to filter
-            // it
-            QString loader_filter;
-            static auto flags = {
-                ModAPI::ModLoaderType::Forge, ModAPI::ModLoaderType::NeoForge,
-                ModAPI::ModLoaderType::Fabric, ModAPI::ModLoaderType::Quilt};
-            for (auto flag : flags)
-            {
-                if (m_loaders.testFlag(flag))
-                {
-                    loader_filter = ModAPI::getModLoaderString(flag);
-                    break;
-                }
             }
 
             // Currently, we rely on a couple heuristics to determine
@@ -345,19 +347,10 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 qCritical() << "Modrinth mod without download url!";
                 qCritical() << project_ver.fileName;
 
-                emit checkFailed(mappings.find(hash).value(),
-                                 tr("Mod has an empty download URL"));
+                emit checkFailed(mod, tr("Mod has an empty download URL"));
 
                 continue;
             }
-
-            auto mod_iter = mappings.find(hash);
-            if (mod_iter == mappings.end())
-            {
-                qCritical() << "Failed to remap mod from Modrinth!";
-                continue;
-            }
-            auto mod = *mod_iter;
 
             auto key = project_ver.hash;
             if ((key != hash && project_ver.is_preferred) ||

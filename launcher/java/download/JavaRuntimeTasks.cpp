@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 #include "Application.h"
 #include "ArchiveExtractor.h"
@@ -689,6 +690,8 @@ InstallTask::InstallTask(Release release)
     setAbortable(true);
     connect(&m_extractWatcher, &QFutureWatcher<QString>::finished, this,
             &InstallTask::extractFinished);
+    connect(&m_installWatcher, &QFutureWatcher<InstallOutcome>::finished, this,
+            &InstallTask::installFinished);
 }
 
 InstallTask::InstallTask(Provider provider, QList<int> majors)
@@ -697,6 +700,8 @@ InstallTask::InstallTask(Provider provider, QList<int> majors)
     setAbortable(true);
     connect(&m_extractWatcher, &QFutureWatcher<QString>::finished, this,
             &InstallTask::extractFinished);
+    connect(&m_installWatcher, &QFutureWatcher<InstallOutcome>::finished, this,
+            &InstallTask::installFinished);
 }
 
 bool InstallTask::abort()
@@ -875,26 +880,30 @@ void InstallTask::downloadArchive()
     runJob(job, &InstallTask::extract);
 }
 
+QString InstallTask::extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
+                                    QString archive, QString files)
+{
+    Q_UNUSED(tempDir);
+    auto error = ArchiveExtractor::extract(archive, files);
+    QFile::remove(archive);
+    return error;
+}
+
 void InstallTask::extract()
 {
     setStatus(tr("Extracting Java %1...").arg(m_release.version));
     setAbortable(false);
-    auto tempDir = m_tempDir;
-    auto archive = tempDir->filePath("archive");
-    auto files = tempDir->filePath("files");
+    auto archive = m_tempDir->filePath("archive");
+    auto files = m_tempDir->filePath("files");
     m_extractWatcher.setFuture(
-        QtConcurrent::run([tempDir = std::move(tempDir),
-                           archive = std::move(archive),
-                           files = std::move(files)]() {
-            return ArchiveExtractor::extract(archive, files);
-        }));
+        QtConcurrent::run(&InstallTask::extractArchive, m_tempDir, archive,
+                          files));
 }
 
 void InstallTask::extractFinished()
 {
     setAbortable(true);
     auto error = m_extractWatcher.result();
-    QFile::remove(m_tempDir->filePath("archive"));
     if (!error.isEmpty())
     {
         emitFailed(error);
@@ -981,11 +990,20 @@ void InstallTask::downloadMojangFiles()
 
 void InstallTask::finishMojangFiles()
 {
-    for (auto& path : m_executables)
+    install();
+}
+
+InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
+    std::shared_ptr<QTemporaryDir> tempDir, Provider provider, Release release,
+    QString targetRoot, QStringList executables, QList<Link> links)
+{
+    InstallOutcome outcome;
+
+    for (const auto& path : std::as_const(executables))
     {
         makeExecutable(path);
     }
-    for (auto& link : m_links)
+    for (const auto& link : std::as_const(links))
     {
         QDir().mkpath(QFileInfo(link.path).absolutePath());
         if (!QFile::link(link.target, link.path))
@@ -994,16 +1012,10 @@ void InstallTask::finishMojangFiles()
                        << link.target;
         }
     }
-    install();
-}
-
-void InstallTask::install()
-{
-    setStatus(tr("Installing Java %1...").arg(m_release.version));
 
     // archives usually wrap everything in a single folder, use that as the
     // runtime root
-    QString source = m_tempDir->filePath("files");
+    QString source = tempDir->filePath("files");
     auto entries = QDir(source).entryInfoList(
         QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
     if (entries.size() == 1 && entries[0].isDir() && !entries[0].isSymLink())
@@ -1013,48 +1025,75 @@ void InstallTask::install()
 
     if (findJavaBinary(source).isEmpty())
     {
-        emitFailed(tr("The downloaded Java %1 does not contain %2.")
-                       .arg(m_release.version, javaBinaryName()));
-        return;
+        outcome.error = tr("The downloaded Java %1 does not contain %2.")
+                            .arg(release.version, javaBinaryName());
+        return outcome;
     }
 
-    QDir root(runtimesRoot());
-    auto folder =
-        runtimeFolderName(m_provider, m_release.type, m_release.version,
-                          m_release.mojangComponent);
+    QDir root(targetRoot);
+    auto folder = runtimeFolderName(provider, release.type, release.version,
+                                    release.mojangComponent);
     auto target = root.absoluteFilePath(folder);
     if (QFileInfo::exists(target) && !FS::deletePath(target))
     {
-        emitFailed(tr("Could not replace %1. Is it still in use?").arg(target));
-        return;
+        outcome.error =
+            tr("Could not replace %1. Is it still in use?").arg(target);
+        return outcome;
     }
     if (!moveDirectory(source, target))
     {
-        emitFailed(tr("Could not move Java into %1").arg(target));
-        return;
+        outcome.error = tr("Could not move Java into %1").arg(target);
+        return outcome;
     }
 
-    m_result.provider = m_provider;
-    m_result.major = m_release.major;
-    m_result.version = m_release.version;
-    m_result.arch = hostArch();
-    m_result.type = m_release.type;
-    m_result.directory = target;
-    m_result.javaPath = findJavaBinary(target);
+    outcome.runtime.provider = provider;
+    outcome.runtime.major = release.major;
+    outcome.runtime.version = release.version;
+    outcome.runtime.arch = hostArch();
+    outcome.runtime.type = release.type;
+    outcome.runtime.directory = target;
+    outcome.runtime.javaPath = findJavaBinary(target);
 #ifndef Q_OS_WIN
-    for (auto& entry : QDir(QFileInfo(m_result.javaPath).absolutePath())
-                           .entryInfoList(QDir::Files))
+    for (const auto& entry :
+         QDir(QFileInfo(outcome.runtime.javaPath).absolutePath())
+             .entryInfoList(QDir::Files))
     {
         makeExecutable(entry.absoluteFilePath());
     }
 #endif
 
-    if (!writeMetadata(m_result))
+    if (!writeMetadata(outcome.runtime))
     {
-        emitFailed(tr("Could not write the metadata of Java %1.")
-                       .arg(m_release.version));
+        outcome.error = tr("Could not write the metadata of Java %1.")
+                            .arg(release.version);
+        return outcome;
+    }
+    return outcome;
+}
+
+void InstallTask::install()
+{
+    setStatus(tr("Installing Java %1...").arg(m_release.version));
+    setAbortable(false);
+    QStringList executables;
+    executables.swap(m_executables);
+    QList<Link> links;
+    links.swap(m_links);
+    m_installWatcher.setFuture(QtConcurrent::run(
+        &InstallTask::installRuntimeFiles, m_tempDir, m_provider, m_release,
+        runtimesRoot(), std::move(executables), std::move(links)));
+}
+
+void InstallTask::installFinished()
+{
+    setAbortable(true);
+    auto outcome = m_installWatcher.result();
+    if (!outcome.error.isEmpty())
+    {
+        emitFailed(outcome.error);
         return;
     }
+    m_result = std::move(outcome.runtime);
     m_tempDir.reset();
     emitSucceeded();
 }

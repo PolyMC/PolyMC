@@ -330,10 +330,15 @@ Package Package::fromInspectedFolder(const QString& folderPath)
                 out.valid = false;
                 break;
             }
-            f.hash = QCryptographicHash::hash(input.readAll(),
-                                              QCryptographicHash::Sha1)
-                         .toHex()
-                         .constData();
+            QCryptographicHash hash(QCryptographicHash::Sha1);
+            if (!hash.addData(&input))
+            {
+                qCritical() << "Folder inspection: Failed to read file:"
+                            << fileInfo.absoluteFilePath();
+                out.valid = false;
+                break;
+            }
+            f.hash = QString::fromLatin1(hash.result().toHex());
             out.addFile(relPath, f);
         }
         else

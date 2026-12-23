@@ -56,9 +56,11 @@ struct RuntimeContext
     // two architectures
     bool isLegacyArch() const
     {
-        QSet<QString> legacyArchitectures{"amd64", "x86_64", "i386", "i686",
-                                          "x86"};
-        return legacyArchitectures.contains(mappedJavaRealArchitecture());
+        const QString arch = mappedJavaRealArchitecture();
+        return arch == QLatin1String("amd64") ||
+               arch == QLatin1String("x86_64") ||
+               arch == QLatin1String("i386") ||
+               arch == QLatin1String("i686") || arch == QLatin1String("x86");
     }
 
     bool classifierMatches(QString target) const

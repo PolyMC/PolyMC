@@ -301,7 +301,7 @@ QFileDevice::Permissions toPermissions(qint64 mode)
 // Writes the next `size` bytes of the archive to `path` and skips the padding
 // up to `padded`. Returns an error message, or an empty string on success.
 QString writeFile(GzReader& reader, const QString& path, qint64 size,
-                  qint64 padded, qint64 mode)
+                  qint64 padded, qint64 mode, QByteArray& buffer)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile out(path);
@@ -310,7 +310,6 @@ QString writeFile(GzReader& reader, const QString& path, qint64 size,
         return QObject::tr("Could not write %1: %2")
             .arg(path, out.errorString());
     }
-    QByteArray buffer(65536, '\0');
     qint64 left = size;
     while (left > 0)
     {
@@ -364,6 +363,7 @@ QString extractTarGz(const QString& archive, const QString& target)
     QString paxPath;
     QString paxLink;
     char header[512];
+    QByteArray fileBuffer(65536, '\0');
 
     struct Link
     {
@@ -489,7 +489,8 @@ QString extractTarGz(const QString& archive, const QString& target)
             case '\0':
             case '7':
             {
-                auto error = writeFile(reader, path, size, padded, mode);
+                auto error =
+                    writeFile(reader, path, size, padded, mode, fileBuffer);
                 if (!error.isEmpty())
                 {
                     return error;

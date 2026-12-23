@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QJsonValue>
+#include <QSet>
 #include <utility>
 #include <FileSystem.h>
 
@@ -125,8 +126,15 @@ bool processFileLists(const VersionFileList& currentVersion,
                       NetJob::Ptr job, OperationList& ops)
 {
     // First, if we've loaded the current version's file list, we need to
-    // iterate through it and delete anything in the current one version's list
+    // iterate through it and delete anything in the current version's list
     // that isn't in the new version's list.
+    QSet<QString> newPaths;
+    newPaths.reserve(newVersion.size());
+    for (const VersionFileEntry& newEntry : newVersion)
+    {
+        newPaths.insert(newEntry.path);
+    }
+
     for (const VersionFileEntry& entry : currentVersion)
     {
         if (!isSafeUpdatePath(entry.path))
@@ -142,28 +150,15 @@ bool processFileLists(const VersionFileList& currentVersion,
             qCritical() << "Expected file " << toDelete.absoluteFilePath()
                         << " doesn't exist!";
         }
-        bool keep = false;
 
-        //
-        for (const VersionFileEntry& newEntry : newVersion)
+        if (newPaths.contains(entry.path))
         {
-            if (newEntry.path == entry.path)
-            {
-                qDebug() << "Not deleting" << entry.path
-                         << "because it is still present in the new version.";
-                keep = true;
-                break;
-            }
+            qDebug() << "Not deleting" << entry.path
+                     << "because it is still present in the new version.";
         }
-
-        // If the loop reaches the end and we didn't find a match, delete the
-        // file.
-        if (!keep)
+        else if (toDelete.exists())
         {
-            if (toDelete.exists())
-            {
-                ops.append(Operation::DeleteOp(entry.path));
-            }
+            ops.append(Operation::DeleteOp(entry.path));
         }
     }
 
@@ -214,10 +209,13 @@ bool processFileLists(const VersionFileList& currentVersion,
         if (!needs_upgrade)
         {
             QCryptographicHash hash(QCryptographicHash::Md5);
-            auto foo = entryFile.readAll();
-
-            hash.addData(foo);
-            fileMD5 = hash.result().toHex();
+            if (!hash.addData(&entryFile))
+            {
+                qCritical() << "File " << realEntryPath << " cannot be read.";
+                ops.clear();
+                return false;
+            }
+            fileMD5 = QString::fromLatin1(hash.result().toHex());
             if ((fileMD5 != entry.md5))
             {
                 qDebug() << "MD5Sum does not match!";

@@ -136,14 +136,15 @@ void processZIP(const QFileInfo& file_info, Result& out)
         return;
     }
 
-    if (auto mcmeta = MMCZip::readFile(&zip, "pack.mcmeta"))
+    auto files = MMCZip::readFiles(&zip, {"pack.mcmeta", "pack.png"});
+    if (auto it = files.find("pack.mcmeta"); it != files.end())
     {
-        ResourcePackUtils::processMCMeta(out, std::move(*mcmeta));
+        ResourcePackUtils::processMCMeta(out, std::move(it.value()));
     }
 
-    if (auto packPng = MMCZip::readFile(&zip, "pack.png"))
+    if (auto it = files.find("pack.png"); it != files.end())
     {
-        ResourcePackUtils::processPackPNG(out, std::move(*packPng));
+        ResourcePackUtils::processPackPNG(out, std::move(it.value()));
     }
 
     zip.close();

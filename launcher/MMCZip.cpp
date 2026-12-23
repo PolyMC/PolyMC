@@ -622,19 +622,10 @@ void MMCZip::initTextCodecs()
     QuaZip zip;
 }
 
-std::optional<QByteArray> MMCZip::readFile(QuaZip* zip, const QString& file)
+namespace
 {
-    if (!zip)
-    {
-        return std::nullopt;
-    }
-
-    unzFile unz = zip->getUnzFile();
-    if (!unz || unzLocateFile(unz, file.toUtf8().constData(), 1) != UNZ_OK)
-    {
-        return std::nullopt;
-    }
-
+std::optional<QByteArray> readCurrentZipFile(unzFile unz)
+{
     if (unzOpenCurrentFile(unz) != UNZ_OK)
     {
         return std::nullopt;
@@ -653,4 +644,82 @@ std::optional<QByteArray> MMCZip::readFile(QuaZip* zip, const QString& file)
         return std::nullopt;
     }
     return data;
+}
+}  // namespace
+
+std::optional<QByteArray> MMCZip::readFile(QuaZip* zip, const QString& file)
+{
+    if (!zip)
+    {
+        return std::nullopt;
+    }
+
+    unzFile unz = zip->getUnzFile();
+    if (!unz || unzLocateFile(unz, file.toUtf8().constData(), 1) != UNZ_OK)
+    {
+        return std::nullopt;
+    }
+
+    return readCurrentZipFile(unz);
+}
+
+QHash<QByteArray, QByteArray> MMCZip::readFiles(
+    QuaZip* zip, std::initializer_list<QByteArrayView> files)
+{
+    QHash<QByteArray, QByteArray> results;
+    unzFile unz = zip ? zip->getUnzFile() : nullptr;
+    if (!unz || files.size() == 0)
+    {
+        return results;
+    }
+
+    qsizetype maxLen = 0;
+    for (QByteArrayView name : files)
+    {
+        if (name.size() > maxLen)
+        {
+            maxLen = name.size();
+        }
+    }
+
+    QByteArray nameBuf(maxLen + 1, '\0');
+    qsizetype remaining = static_cast<qsizetype>(files.size());
+
+    for (int err = unzGoToFirstFile(unz); err == UNZ_OK && remaining > 0;
+         err = unzGoToNextFile(unz))
+    {
+        unz_file_info64 info;
+        if (unzGetCurrentFileInfo64(unz, &info, nameBuf.data(),
+                                    static_cast<uLong>(nameBuf.size()), nullptr,
+                                    0, nullptr, 0) != UNZ_OK)
+        {
+            continue;
+        }
+        if (static_cast<qsizetype>(info.size_filename) > maxLen)
+        {
+            continue;
+        }
+
+        const QByteArrayView entryName(
+            nameBuf.constData(), static_cast<qsizetype>(info.size_filename));
+        for (QByteArrayView target : files)
+        {
+            if (entryName != target)
+            {
+                continue;
+            }
+            const QByteArray key = target.toByteArray();
+            if (!results.contains(key))
+            {
+                if (auto data = readCurrentZipFile(unz))
+                {
+                    results.insert(key, std::move(*data));
+                    --remaining;
+                }
+            }
+            break;
+        }
+    }
+
+    return results;
 }

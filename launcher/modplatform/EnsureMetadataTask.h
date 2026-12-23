@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QHash>
 #include <QList>
+#include <QMultiHash>
 #include <QString>
 
 #include "ModIndex.h"
@@ -64,7 +65,6 @@ private:
 
     // Hashes and stuff
     Hashing::Hasher::Ptr createNewHash(Mod*);
-    QString getExistingHash(Mod*);
 
     void onHashSucceeded();
     void onHashFailed();
@@ -76,11 +76,9 @@ private:
     void onFlameVersionsReceived();
     void onFlameProjectsReceived();
 
-private slots:
-    void modrinthCallback(ModPlatform::IndexedPack& pack,
-                          ModPlatform::IndexedVersion& ver, Mod*);
-    void flameCallback(ModPlatform::IndexedPack& pack,
-                       ModPlatform::IndexedVersion& ver, Mod*);
+    void updateMetadata(ModPlatform::IndexedPack& pack,
+                        ModPlatform::IndexedVersion& ver, Mod* mod,
+                        const QString& hash);
 
 signals:
     void metadataReady(Mod*);
@@ -98,5 +96,5 @@ private:
     shared_qobject_ptr<ConcurrentTask> m_hashing_task;
     NetJob::Ptr m_current_task;
     QByteArray m_response;
-    QHash<QString, QString> m_addon_ids;
+    QMultiHash<QString, QString> m_addon_ids;
 };

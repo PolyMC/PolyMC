@@ -143,30 +143,6 @@ Hashing::Hasher::Ptr EnsureMetadataTask::createNewHash(Mod* mod)
                                  m_provider);
 }
 
-QString EnsureMetadataTask::getExistingHash(Mod* mod)
-{
-    // Check for already computed hashes
-    // (linear on the number of mods vs. linear on the size of the mod's JAR)
-    auto it = m_mods.keyValueBegin();
-    while (it != m_mods.keyValueEnd())
-    {
-        if ((*it).second == mod)
-        {
-            break;
-        }
-        it++;
-    }
-
-    // We already have the hash computed
-    if (it != m_mods.keyValueEnd())
-    {
-        return (*it).first;
-    }
-
-    // No existing hash
-    return {};
-}
-
 bool EnsureMetadataTask::abort()
 {
     if (!isRunning())
@@ -338,12 +314,8 @@ void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
     qDebug() << QString("Generated metadata for %1").arg(m->name());
     emit metadataReady(m);
 
-    if (remove == RemoveFromList::Yes)
+    if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
-        if (key.isEmpty())
-        {
-            key = getExistingHash(m);
-        }
         m_mods.remove(key);
     }
 }
@@ -364,12 +336,8 @@ void EnsureMetadataTask::emitFail(Mod* m, QString key, RemoveFromList remove)
     qDebug() << QString("Failed to generate metadata for %1").arg(m->name());
     emit metadataFailed(m);
 
-    if (remove == RemoveFromList::Yes)
+    if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
-        if (key.isEmpty())
-        {
-            key = getExistingHash(m);
-        }
         m_mods.remove(key);
     }
 }
@@ -437,7 +405,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
                 qDebug() << e.cause();
                 qDebug() << entries;
 
-                emitFail(mod);
+                emitFail(mod, hash);
             }
         }
     }
@@ -451,26 +419,30 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
 NetJob::Ptr EnsureMetadataTask::modrinthProjectsTask()
 {
     m_addon_ids.clear();
-    for (auto const& data : std::as_const(m_temp_versions))
+    for (auto it = m_temp_versions.cbegin(); it != m_temp_versions.cend(); ++it)
     {
-        m_addon_ids.insert(data.addonId.toString(), data.hash);
+        auto id_str = it.value().addonId.toString();
+        if (!id_str.isEmpty())
+        {
+            m_addon_ids.insert(id_str, it.key());
+        }
     }
 
+    auto unique_ids = m_addon_ids.uniqueKeys();
     NetJob::Ptr proj_task;
 
-    if (m_addon_ids.isEmpty())
+    if (unique_ids.isEmpty())
     {
         qWarning() << "No addonId found!";
     }
-    else if (m_addon_ids.size() == 1)
+    else if (unique_ids.size() == 1)
     {
-        proj_task = ModrinthAPI(m_source).getProject(*m_addon_ids.keyBegin(),
-                                                     &m_response);
+        proj_task =
+            ModrinthAPI(m_source).getProject(unique_ids.first(), &m_response);
     }
     else
     {
-        proj_task =
-            ModrinthAPI(m_source).getProjects(m_addon_ids.keys(), &m_response);
+        proj_task = ModrinthAPI(m_source).getProjects(unique_ids, &m_response);
     }
 
     // Prevents unfortunate timings when aborting the task
@@ -502,7 +474,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
     try
     {
         QJsonArray entries;
-        if (m_addon_ids.size() == 1)
+        if (m_addon_ids.uniqueKeys().size() == 1)
         {
             entries = {doc.object()};
         }
@@ -533,41 +505,56 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
                 continue;
             }
 
-            auto hash_iter = m_addon_ids.constFind(pack.addonId.toString());
-            if (hash_iter == m_addon_ids.constEnd())
+            const auto hashes = m_addon_ids.values(pack.addonId.toString());
+            if (hashes.isEmpty())
             {
                 qWarning() << "Invalid project id from the API response.";
                 continue;
             }
-            auto hash = hash_iter.value();
-
-            auto mod_iter = m_mods.find(hash);
-            if (mod_iter == m_mods.end())
-            {
-                qWarning() << "Invalid project id from the API response.";
-                continue;
-            }
-
-            auto* mod = mod_iter.value();
 
             QPointer<EnsureMetadataTask> self(this);
-            try
+            for (const auto& hash : hashes)
             {
-                setStatus(tr("Parsing API response from Modrinth for '%1'...")
-                              .arg(mod->name()));
-
-                modrinthCallback(pack, m_temp_versions.find(hash).value(), mod);
-                if (!self)
+                if (!self || !isRunning())
                 {
                     return;
                 }
-            }
-            catch (Json::JsonException& e)
-            {
-                qDebug() << e.cause();
-                qDebug() << entries;
 
-                emitFail(mod);
+                auto mod_iter = m_mods.find(hash);
+                if (mod_iter == m_mods.end())
+                {
+                    qWarning() << "Invalid project id from the API response.";
+                    continue;
+                }
+
+                auto ver_iter = m_temp_versions.find(hash);
+                if (ver_iter == m_temp_versions.end())
+                {
+                    qWarning() << "Missing version data for mod hash.";
+                    continue;
+                }
+
+                auto* mod = mod_iter.value();
+
+                try
+                {
+                    setStatus(
+                        tr("Parsing API response from Modrinth for '%1'...")
+                            .arg(mod->name()));
+
+                    updateMetadata(pack, ver_iter.value(), mod, hash);
+                    if (!self)
+                    {
+                        return;
+                    }
+                }
+                catch (Json::JsonException& e)
+                {
+                    qDebug() << e.cause();
+                    qDebug() << entries;
+
+                    emitFail(mod, hash);
+                }
             }
         }
     }
@@ -602,7 +589,7 @@ void EnsureMetadataTask::onFlameVersionsReceived()
     if (parse_error.error != QJsonParseError::NoError)
     {
         qWarning() << "Error while parsing JSON response from "
-                      "Modrinth::CurrentVersions at "
+                      "Flame::MatchFingerprints at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
         qWarning() << m_response;
@@ -679,19 +666,20 @@ NetJob::Ptr EnsureMetadataTask::flameProjectsTask()
         }
     }
 
+    auto unique_ids = m_addon_ids.uniqueKeys();
     NetJob::Ptr proj_task;
 
-    if (m_addon_ids.isEmpty())
+    if (unique_ids.isEmpty())
     {
         qWarning() << "No addonId found!";
     }
-    else if (m_addon_ids.size() == 1)
+    else if (unique_ids.size() == 1)
     {
-        proj_task = flame_api.getProject(*m_addon_ids.keyBegin(), &m_response);
+        proj_task = flame_api.getProject(unique_ids.first(), &m_response);
     }
     else
     {
-        proj_task = flame_api.getProjects(m_addon_ids.keys(), &m_response);
+        proj_task = flame_api.getProjects(unique_ids, &m_response);
     }
 
     // Prevents unfortunate timings when aborting the task
@@ -712,7 +700,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
     auto doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Modrinth "
+        qWarning() << "Error while parsing JSON response from CurseForge "
                       "projects task at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
@@ -723,7 +711,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
     try
     {
         QJsonArray entries;
-        if (m_addon_ids.size() == 1)
+        if (m_addon_ids.uniqueKeys().size() == 1)
         {
             entries = {Json::requireObject(Json::requireObject(doc), "data")};
         }
@@ -741,44 +729,59 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             auto entry_obj = Json::requireObject(entry);
 
             auto id = QString::number(Json::requireInteger(entry_obj, "id"));
-            auto hash_iter = m_addon_ids.constFind(id);
-            if (hash_iter == m_addon_ids.constEnd())
+            const auto hashes = m_addon_ids.values(id);
+            if (hashes.isEmpty())
             {
                 qWarning() << "Invalid project id from the API response.";
                 continue;
             }
-            auto hash = hash_iter.value();
-
-            auto mod_iter = m_mods.find(hash);
-            if (mod_iter == m_mods.end())
-            {
-                qWarning() << "Invalid project id from the API response.";
-                continue;
-            }
-            auto mod = mod_iter.value();
 
             QPointer<EnsureMetadataTask> self(this);
-            try
+            for (const auto& hash : hashes)
             {
-                setStatus(tr("Parsing API response from CurseForge for "
-                             "'%1'...")
-                              .arg(mod->name()));
-
-                ModPlatform::IndexedPack pack;
-                FlameMod::loadIndexedPack(pack, entry_obj);
-
-                flameCallback(pack, m_temp_versions.find(hash).value(), mod);
-                if (!self)
+                if (!self || !isRunning())
                 {
                     return;
                 }
-            }
-            catch (Json::JsonException& e)
-            {
-                qDebug() << e.cause();
-                qDebug() << entries;
 
-                emitFail(mod);
+                auto mod_iter = m_mods.find(hash);
+                if (mod_iter == m_mods.end())
+                {
+                    qWarning() << "Invalid project id from the API response.";
+                    continue;
+                }
+
+                auto ver_iter = m_temp_versions.find(hash);
+                if (ver_iter == m_temp_versions.end())
+                {
+                    qWarning() << "Missing version data for mod hash.";
+                    continue;
+                }
+
+                auto* mod = mod_iter.value();
+
+                try
+                {
+                    setStatus(tr("Parsing API response from CurseForge for "
+                                 "'%1'...")
+                                  .arg(mod->name()));
+
+                    ModPlatform::IndexedPack pack;
+                    FlameMod::loadIndexedPack(pack, entry_obj);
+
+                    updateMetadata(pack, ver_iter.value(), mod, hash);
+                    if (!self)
+                    {
+                        return;
+                    }
+                }
+                catch (Json::JsonException& e)
+                {
+                    qDebug() << e.cause();
+                    qDebug() << entries;
+
+                    emitFail(mod, hash);
+                }
             }
         }
     }
@@ -789,9 +792,9 @@ void EnsureMetadataTask::onFlameProjectsReceived()
     }
 }
 
-void EnsureMetadataTask::modrinthCallback(ModPlatform::IndexedPack& pack,
-                                          ModPlatform::IndexedVersion& ver,
-                                          Mod* mod)
+void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
+                                        ModPlatform::IndexedVersion& ver,
+                                        Mod* mod, const QString& hash)
 {
     // Prevent file name mismatch
     ver.fileName = mod->fileinfo().fileName();
@@ -828,63 +831,13 @@ void EnsureMetadataTask::modrinthCallback(ModPlatform::IndexedPack& pack,
     if (!metadata.isValid())
     {
         qCritical() << "Failed to generate metadata at last step!";
-        emitFail(mod);
+        emitFail(mod, hash);
         return;
     }
 
     mod->setMetadata(metadata);
 
-    emitReady(mod);
-}
-
-void EnsureMetadataTask::flameCallback(ModPlatform::IndexedPack& pack,
-                                       ModPlatform::IndexedVersion& ver,
-                                       Mod* mod)
-{
-    try
-    {
-        // Prevent file name mismatch
-        ver.fileName = mod->fileinfo().fileName();
-        if (ver.fileName.endsWith(".disabled"))
-        {
-            ver.fileName.chop(9);
-        }
-
-        QDir tmp_index_dir(m_index_dir);
-
-        {
-            LocalModUpdateTask update_metadata(m_index_dir, pack, ver);
-            QEventLoop loop;
-
-            QObject::connect(&update_metadata, &Task::finished, &loop,
-                             &QEventLoop::quit);
-
-            update_metadata.start();
-
-            if (!update_metadata.isFinished())
-            {
-                loop.exec();
-            }
-        }
-
-        auto metadata = Metadata::get(tmp_index_dir, pack.slug);
-        if (!metadata.isValid())
-        {
-            qCritical() << "Failed to generate metadata at last step!";
-            emitFail(mod);
-            return;
-        }
-
-        mod->setMetadata(metadata);
-
-        emitReady(mod);
-    }
-    catch (Json::JsonException& e)
-    {
-        qDebug() << e.cause();
-
-        emitFail(mod);
-    }
+    emitReady(mod, hash);
 }
 
 #include "moc_EnsureMetadataTask.cpp"

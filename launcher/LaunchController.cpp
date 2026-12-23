@@ -46,6 +46,7 @@
 
 #include <QDebug>
 #include <QDialog>
+#include <QHash>
 #include <QLineEdit>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -61,7 +62,123 @@
 #include "MessageLevel.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountTask.h"
+#include "launch/LaunchStep.h"
 #include "launch/steps/TextPrint.h"
+
+namespace
+{
+class ResolveServersStep : public LaunchStep
+{
+public:
+    explicit ResolveServersStep(LaunchTask* parent, QStringList servers)
+        : LaunchStep(parent), m_servers(std::move(servers))
+    {
+    }
+
+    ~ResolveServersStep() override
+    {
+        abortLookups();
+    }
+
+    void executeTask() override
+    {
+        if (m_servers.isEmpty())
+        {
+            emitSucceeded();
+            return;
+        }
+        m_results.resize(m_servers.size());
+        m_pending = m_servers.size();
+        m_lookupIds.reserve(m_servers.size());
+        for (qsizetype i = 0; i < m_servers.size(); ++i)
+        {
+            const int lookupId = QHostInfo::lookupHost(
+                m_servers[i], this, &ResolveServersStep::onHostResolved);
+            m_lookupIds.insert(lookupId, i);
+        }
+    }
+
+    bool canAbort() const override
+    {
+        return true;
+    }
+
+    bool abort() override
+    {
+        if (isFinished())
+        {
+            return true;
+        }
+        abortLookups();
+        emitFailed(QStringLiteral("Aborted."));
+        return true;
+    }
+
+private:
+    void abortLookups()
+    {
+        for (auto it = m_lookupIds.cbegin(); it != m_lookupIds.cend(); ++it)
+        {
+            QHostInfo::abortHostLookup(it.key());
+        }
+        m_lookupIds.clear();
+        m_pending = 0;
+    }
+
+    void onHostResolved(QHostInfo hostInfo)
+    {
+        if (isFinished())
+        {
+            return;
+        }
+        auto it = m_lookupIds.find(hostInfo.lookupId());
+        if (it == m_lookupIds.end())
+        {
+            return;
+        }
+        const qsizetype idx = it.value();
+        m_lookupIds.erase(it);
+
+        QString entry;
+        entry += m_servers[idx];
+        entry += QLatin1String(" resolves to:\n    [");
+        const auto addresses = hostInfo.addresses();
+        if (!addresses.isEmpty())
+        {
+            for (qsizetype i = 0; i < addresses.size(); ++i)
+            {
+                if (i > 0)
+                {
+                    entry += QLatin1String(", ");
+                }
+                entry += addresses[i].toString();
+            }
+        }
+        else
+        {
+            entry += QLatin1String("N/A");
+        }
+        entry += QLatin1String("]\n\n");
+        m_results[idx] = std::move(entry);
+
+        if (--m_pending == 0)
+        {
+            QString resolved;
+            for (const auto& part : m_results)
+            {
+                resolved += part;
+            }
+            emit logLines({resolved}, MessageLevel::Launcher);
+            emitSucceeded();
+        }
+    }
+
+    QStringList m_servers;
+    QStringList m_results;
+    QHash<int, qsizetype> m_lookupIds;
+    qsizetype m_pending = 0;
+};
+}  // namespace
 
 LaunchController::LaunchController(QObject* parent) : Task(parent)
 {
@@ -414,36 +531,12 @@ void LaunchController::launchInstance()
     {
         online_mode = "online";
 
-        // Prepend Server Status
-        QStringList servers = {"authserver.mojang.com", "session.minecraft.net",
-                               "textures.minecraft.net", "api.mojang.com"};
-        QString resolved_servers = "";
-        QHostInfo host_info;
-
-        for (const QString& server : servers)
-        {
-            host_info = QHostInfo::fromName(server);
-            resolved_servers =
-                resolved_servers + server + " resolves to:\n    [";
-            if (!host_info.addresses().isEmpty())
-            {
-                for (const QHostAddress& address : host_info.addresses())
-                {
-                    resolved_servers = resolved_servers + address.toString();
-                    if (!host_info.addresses().endsWith(address))
-                    {
-                        resolved_servers = resolved_servers + ", ";
-                    }
-                }
-            }
-            else
-            {
-                resolved_servers = resolved_servers + "N/A";
-            }
-            resolved_servers = resolved_servers + "]\n\n";
-        }
-        m_launcher->prependStep(new TextPrint(
-            m_launcher.get(), resolved_servers, MessageLevel::Launcher));
+        // Prepend Server Status (asynchronous DNS lookup)
+        const QStringList servers = {"session.minecraft.net",
+                                     "textures.minecraft.net",
+                                     "api.mojang.com"};
+        m_launcher->prependStep(
+            new ResolveServersStep(m_launcher.get(), servers));
     }
     else
     {

@@ -155,6 +155,7 @@ private slots:
     void jobFailed(QString reason);
     void releaseListFinished();
     void extractFinished();
+    void installFinished();
 
 private:
     struct Link
@@ -162,6 +163,18 @@ private:
         QString path;
         QString target;
     };
+    struct InstallOutcome
+    {
+        QString error;
+        InstalledRuntime runtime;
+    };
+
+    static QString extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
+                                  QString archive, QString files);
+    static InstallOutcome installRuntimeFiles(
+        std::shared_ptr<QTemporaryDir> tempDir, Provider provider,
+        Release release, QString targetRoot, QStringList executables,
+        QList<Link> links);
 
     void resolveNext();
     void download();
@@ -188,6 +201,7 @@ private:
     QList<Link> m_links;
     QStringList m_executables;
     QFutureWatcher<QString> m_extractWatcher;
+    QFutureWatcher<InstallOutcome> m_installWatcher;
     bool m_aborted = false;
 
     InstalledRuntime m_result;

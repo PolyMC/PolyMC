@@ -92,8 +92,9 @@ QString LogModel::toPlainText()
     out.reserve(m_numLines * 80);
     for (int i = 0; i < m_numLines; i++)
     {
-        QString& line = m_content[(m_firstLine + i) % m_maxLines].line;
-        out.append(line + '\n');
+        const QString& line = m_content[(m_firstLine + i) % m_maxLines].line;
+        out.append(line);
+        out.append(QLatin1Char('\n'));
     }
     out.squeeze();
     return out;

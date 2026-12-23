@@ -111,9 +111,7 @@ bool GZip::zip(const QByteArray& uncompressedBytes, QByteArray& compressedBytes)
         return true;
     }
 
-    unsigned compLength = qMin(uncompressedBytes.size(), 16);
     compressedBytes.clear();
-    compressedBytes.resize(compLength);
 
     z_stream zs;
     memset(&zs, 0, sizeof(zs));
@@ -124,25 +122,27 @@ bool GZip::zip(const QByteArray& uncompressedBytes, QByteArray& compressedBytes)
         return false;
     }
 
-    zs.next_in = (Bytef*)uncompressedBytes.data();
-    zs.avail_in = uncompressedBytes.size();
+    zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(uncompressedBytes.data()));
+    zs.avail_in = static_cast<uInt>(uncompressedBytes.size());
+
+    const auto bound =
+        deflateBound(&zs, static_cast<uLong>(uncompressedBytes.size()));
+    compressedBytes.resize(static_cast<qsizetype>(bound));
 
     int ret;
-    compressedBytes.resize(uncompressedBytes.size());
-
-    unsigned offset = 0;
-    unsigned temp = 0;
+    qsizetype offset = 0;
     do
     {
-        auto remaining = compressedBytes.size() - offset;
-        if (remaining < 1)
+        if (offset >= compressedBytes.size())
         {
             compressedBytes.resize(compressedBytes.size() * 2);
         }
-        zs.next_out = (Bytef*)(compressedBytes.data() + offset);
-        temp = zs.avail_out = compressedBytes.size() - offset;
+        const auto available =
+            static_cast<uInt>(compressedBytes.size() - offset);
+        zs.next_out = reinterpret_cast<Bytef*>(compressedBytes.data() + offset);
+        zs.avail_out = available;
         ret = deflate(&zs, Z_FINISH);
-        offset += temp - zs.avail_out;
+        offset += static_cast<qsizetype>(available - zs.avail_out);
     } while (ret == Z_OK);
 
     compressedBytes.resize(offset);

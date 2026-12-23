@@ -7,6 +7,7 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QObject>
+#include <QSet>
 
 #include <utility>
 
@@ -120,12 +121,13 @@ void remove(const QDir& mods, const QStringList& files)
         return;
     }
 
+    const QSet<QString> removed_files(files.cbegin(), files.cend());
     const auto index_files =
         index_dir.entryList({"*.pw.toml"}, QDir::Files | QDir::Hidden);
     for (const auto& index_file : index_files)
     {
         auto metadata = Metadata::get(index_dir, index_file);
-        if (metadata.isValid() && files.contains(metadata.filename))
+        if (metadata.isValid() && removed_files.contains(metadata.filename))
         {
             qDebug() << "Removing the metadata of" << metadata.filename;
             Metadata::remove(index_dir, index_file);
