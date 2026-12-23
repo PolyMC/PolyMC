@@ -444,7 +444,13 @@ bool isPathInsideDir(const QString& targetPath, const QString& baseDir)
         QDir::cleanPath(QFileInfo(targetPath).absoluteFilePath());
     const auto baseAbsolute =
         QDir::cleanPath(QFileInfo(baseDir).absoluteFilePath());
-    return targetAbsolute.startsWith(baseAbsolute + '/');
+    if (targetAbsolute == baseAbsolute)
+    {
+        return false;
+    }
+    const QString prefix =
+        baseAbsolute.endsWith('/') ? baseAbsolute : baseAbsolute + '/';
+    return targetAbsolute.startsWith(prefix);
 }
 
 bool isSafeRelativePath(const QString& path)

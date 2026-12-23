@@ -230,6 +230,13 @@ private slots:
         QVERIFY(!FS::isPathInsideDir(FS::PathCombine(base, "../outside"),
                                      base));
         QVERIFY(!FS::isPathInsideDir(base + "2", base));
+
+        // Paths under the filesystem root are inside it, but the root is
+        // not inside itself.
+        const QString root = QDir::rootPath();
+        QVERIFY(FS::isPathInsideDir(FS::PathCombine(root, "polymc-test"),
+                                    root));
+        QVERIFY(!FS::isPathInsideDir(root, root));
     }
 };
 
