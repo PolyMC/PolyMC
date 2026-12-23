@@ -47,7 +47,6 @@
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QUrl>
-#include <QUrlQuery>
 
 std::array<PasteUpload::PasteTypeInfo, 4> PasteUpload::PasteTypes = {
     {{"0x0.st", "https://0x0.st", ""},
@@ -130,12 +129,10 @@ void PasteUpload::executeTask()
         }
         case Mclogs:
         {
-            QUrlQuery postData;
-            postData.addQueryItem("content", m_text);
             request.setHeader(QNetworkRequest::ContentTypeHeader,
                               "application/x-www-form-urlencoded");
-            rep = APPLICATION->network()->post(request,
-                                               postData.toString().toUtf8());
+            rep = APPLICATION->network()->post(
+                request, "content=" + m_text.toPercentEncoding());
             break;
         }
         case PasteGG:
@@ -181,35 +178,41 @@ void PasteUpload::executeTask()
 
 void PasteUpload::downloadError(QNetworkReply::NetworkError error)
 {
-    // error happened during download.
-    qCritical() << "Network error: " << error;
-    emitFailed(m_reply->errorString());
+    // error happened during upload; handled in downloadFinished().
+    qCritical() << "Network error:" << error;
 }
 
 void PasteUpload::downloadFinished()
 {
+    if (!m_reply)
+    {
+        return;
+    }
+
+    m_reply->disconnect(this);
     QByteArray data = m_reply->readAll();
+    const auto error = m_reply->error();
+    const QString errorString = m_reply->errorString();
     int statusCode =
         m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    QString reasonPhrase =
+        m_reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute)
+            .toString();
+    m_reply.reset();
 
-    if (m_reply->error() != QNetworkReply::NetworkError::NoError)
+    if (error != QNetworkReply::NetworkError::NoError)
     {
-        emitFailed(tr("Network error: %1").arg(m_reply->errorString()));
-        m_reply.reset();
+        emitFailed(tr("Network error: %1").arg(errorString));
         return;
     }
     else if (statusCode != 200 && statusCode != 201)
     {
-        QString reasonPhrase =
-            m_reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute)
-                .toString();
         emitFailed(tr("Error: %1 returned unexpected status code %2 %3")
                        .arg(m_uploadUrl)
                        .arg(statusCode)
                        .arg(reasonPhrase));
         qCritical() << m_uploadUrl << " returned unexpected status code "
                     << statusCode << " with body: " << data;
-        m_reply.reset();
         return;
     }
 
@@ -244,10 +247,10 @@ void PasteUpload::downloadFinished()
             bool success = jsonObj["success"].toBool();
             if (!success)
             {
-                QString error = jsonObj["error"].toString();
+                QString errMsg = jsonObj["error"].toString();
                 emitFailed(tr("Error: %1 returned an error: %2")
-                               .arg(m_uploadUrl, error));
-                qCritical() << m_uploadUrl << " returned error: " << error;
+                               .arg(m_uploadUrl, errMsg));
+                qCritical() << m_uploadUrl << " returned error: " << errMsg;
                 qCritical() << "Response body: " << data;
                 return;
             }
@@ -265,15 +268,15 @@ void PasteUpload::downloadFinished()
             QString status = jsonObj["status"].toString();
             if (status != "success")
             {
-                QString error = jsonObj["error"].toString();
+                QString errCode = jsonObj["error"].toString();
                 QString message = (jsonObj.contains("message") &&
                                    jsonObj["message"].isString())
                                       ? jsonObj["message"].toString()
                                       : "none";
                 emitFailed(tr("Error: %1 returned an error code: %2\nError "
                               "message: %3")
-                               .arg(m_uploadUrl, error, message));
-                qCritical() << m_uploadUrl << " returned error: " << error;
+                               .arg(m_uploadUrl, errCode, message));
+                qCritical() << m_uploadUrl << " returned error: " << errCode;
                 qCritical() << "Error message: " << message;
                 qCritical() << "Response body: " << data;
                 return;

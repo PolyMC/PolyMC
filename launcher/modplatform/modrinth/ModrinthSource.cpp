@@ -3,6 +3,7 @@
 #include "ModrinthSource.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QFile>
@@ -20,7 +21,9 @@
 #include <QSet>
 #include <QSize>
 #include <QUrl>
+#include <QUuid>
 
+#include <memory>
 #include <utility>
 
 #include "Application.h"
@@ -139,12 +142,27 @@ QString modrinthSourceIconPath(const Source& source)
                            "modrinth_sources", source.key() + ".png");
 }
 
+bool loadedSourceIconsCleanupRegistered = false;
+
+void clearLoadedSourceIcons();
+
 // The cached icons already loaded, by source key. Mod lists ask for them
 // every time they're drawn.
 QHash<QString, QIcon>& loadedSourceIcons()
 {
     static QHash<QString, QIcon> icons;
+    if (!loadedSourceIconsCleanupRegistered)
+    {
+        loadedSourceIconsCleanupRegistered = true;
+        qAddPostRoutine(clearLoadedSourceIcons);
+    }
     return icons;
+}
+
+void clearLoadedSourceIcons()
+{
+    loadedSourceIcons().clear();
+    loadedSourceIconsCleanupRegistered = false;
 }
 
 // Finds the icon a source's website declares and caches it as a PNG. Labrinth
@@ -158,11 +176,38 @@ public:
     {
     }
 
+    ~ModrinthSourceIconFetcher() override
+    {
+        if (m_page_job)
+        {
+            m_page_job->disconnect(this);
+            if (m_page_job->isRunning())
+            {
+                m_page_job->abort();
+            }
+            m_page_job.reset();
+        }
+        if (m_icon_job)
+        {
+            m_icon_job->disconnect(this);
+            if (m_icon_job->isRunning())
+            {
+                m_icon_job->abort();
+            }
+            m_icon_job.reset();
+        }
+        if (!m_download_path.isEmpty())
+        {
+            QFile::remove(m_download_path);
+        }
+    }
+
     void start()
     {
+        m_page = std::make_shared<QByteArray>();
         m_page_job = new NetJob("Modrinth source page", APPLICATION->network());
         m_page_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(m_source.websiteRoot() + "/"), &m_page));
+            QUrl(m_source.websiteRoot() + "/"), m_page));
         connect(m_page_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onPageFinished);
         m_page_job->start();
@@ -178,7 +223,9 @@ private:
             return;
         }
 
-        m_download_path = modrinthSourceIconPath(m_source) + ".download";
+        m_download_path =
+            modrinthSourceIconPath(m_source) + "." +
+            QUuid::createUuid().toString(QUuid::Id128) + ".download";
         m_icon_job = new NetJob("Modrinth source icon", APPLICATION->network());
         m_icon_job->addNetAction(Net::Download::makeFile(url, m_download_path));
         connect(m_icon_job.get(), &NetJob::finished, this,
@@ -217,6 +264,7 @@ private:
         }
 
         QFile::remove(m_download_path);
+        m_download_path.clear();
         deleteLater();
     }
 
@@ -235,7 +283,7 @@ private:
         QUrl best;
         int best_rank = 0;
 
-        auto tags = link_tag.globalMatch(QString::fromUtf8(m_page));
+        auto tags = link_tag.globalMatch(QString::fromUtf8(*m_page));
         while (tags.hasNext())
         {
             auto tag = tags.next().captured(0);
@@ -272,7 +320,7 @@ private:
     Source m_source;
     NetJob::Ptr m_page_job;
     NetJob::Ptr m_icon_job;
-    QByteArray m_page;
+    std::shared_ptr<QByteArray> m_page;
     QString m_download_path;
 };
 }  // namespace

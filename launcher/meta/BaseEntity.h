@@ -66,7 +66,13 @@ protected: /* data */
     QString m_fileSha256;
 
 private:
+    friend class BaseEntityUpdateWatcher;
+    void onUpdateTaskSucceeded(NetJob* task);
+    void onUpdateTaskFinished(NetJob* task);
+
     LoadStatus m_loadStatus = LoadStatus::NotLoaded;
     NetJob::Ptr m_updateTask;
+    std::shared_ptr<BaseEntity*> m_entityGuard =
+        std::make_shared<BaseEntity*>(this);
 };
 }  // namespace Meta

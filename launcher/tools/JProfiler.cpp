@@ -19,6 +19,7 @@ public:
 private slots:
     void profilerStarted();
     void profilerFinished(int exit, QProcess::ExitStatus status);
+    void profilerError(QProcess::ProcessError error);
 
 protected:
     void beginProfilingImpl(shared_qobject_ptr<LaunchTask> process);
@@ -46,9 +47,27 @@ void JProfiler::profilerFinished(int /*exit*/, QProcess::ExitStatus status)
     }
     if (m_profilerProcess)
     {
+        m_profilerProcess->disconnect(this);
         m_profilerProcess->deleteLater();
-        m_profilerProcess = 0;
+        m_profilerProcess = nullptr;
     }
+}
+
+void JProfiler::profilerError(QProcess::ProcessError error)
+{
+    if (error != QProcess::FailedToStart)
+    {
+        return;
+    }
+    const QString errorString =
+        m_profilerProcess ? m_profilerProcess->errorString() : QString();
+    if (m_profilerProcess)
+    {
+        m_profilerProcess->disconnect(this);
+        m_profilerProcess->deleteLater();
+        m_profilerProcess = nullptr;
+    }
+    emit abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
 }
 
 void JProfiler::beginProfilingImpl(shared_qobject_ptr<LaunchTask> process)
@@ -71,6 +90,8 @@ void JProfiler::beginProfilingImpl(shared_qobject_ptr<LaunchTask> process)
 
     connect(profiler, &QProcess::started, this, &JProfiler::profilerStarted);
     connect(profiler, &QProcess::finished, this, &JProfiler::profilerFinished);
+    connect(profiler, &QProcess::errorOccurred, this,
+            &JProfiler::profilerError);
 
     m_profilerProcess = profiler;
     profiler->start();

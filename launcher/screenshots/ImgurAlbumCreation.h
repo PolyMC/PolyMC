@@ -46,6 +46,7 @@
 typedef shared_qobject_ptr<class ImgurAlbumCreation> ImgurAlbumCreationPtr;
 class ImgurAlbumCreation : public NetAction
 {
+    Q_OBJECT
 public:
     explicit ImgurAlbumCreation(QList<ScreenShot::Ptr> screenshots);
     static ImgurAlbumCreationPtr make(QList<ScreenShot::Ptr> screenshots)

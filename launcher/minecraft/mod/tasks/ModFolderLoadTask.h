@@ -42,6 +42,7 @@
 #include <QString>
 #include <QThread>
 #include <atomic>
+#include <map>
 #include <memory>
 #include "minecraft/mod/Mod.h"
 #include "tasks/Task.h"
@@ -77,7 +78,7 @@ public:
     void executeTask() override;
 
 private:
-    void getFromMetadata();
+    void getFromMetadata(std::map<QString, std::unique_ptr<Mod>>& mods);
 
 private:
     QDir m_mods_dir, m_index_dir;

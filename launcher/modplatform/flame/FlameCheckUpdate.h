@@ -17,12 +17,15 @@ class FlameCheckUpdate : public CheckUpdateTask
     Q_OBJECT
 
 public:
-    FlameCheckUpdate(QList<Mod*>& mods, std::list<Version>& mcVersions,
+    FlameCheckUpdate(const QList<Mod*>& mods,
+                     const std::list<Version>& mcVersions,
                      ModAPI::ModLoaderTypes loaders,
                      std::shared_ptr<ModFolderModel> mods_folder)
-        : CheckUpdateTask(mods, mcVersions, loaders, mods_folder)
+        : CheckUpdateTask(mods, mcVersions, loaders, std::move(mods_folder))
     {
     }
+
+    ~FlameCheckUpdate() override;
 
 public slots:
     bool abort() override;
@@ -31,7 +34,9 @@ protected slots:
     void executeTask() override;
 
 private:
-    bool runJob(NetJob::Ptr job);
+    bool runJob(NetJob::Ptr job, bool report_progress = true);
+    ModPlatform::IndexedPack getProjectInfo(
+        const ModPlatform::IndexedVersion& ver_info);
 
     NetJob* m_net_job = nullptr;
 

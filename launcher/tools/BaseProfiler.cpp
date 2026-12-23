@@ -2,6 +2,7 @@
 #include "QObjectPtr.h"
 
 #include <QProcess>
+#include <QTimer>
 
 BaseProfiler::BaseProfiler(SettingsObjectPtr settings, InstancePtr instance,
                            QObject* parent)
@@ -25,9 +26,19 @@ void BaseProfiler::abortProfilingImpl()
     {
         return;
     }
-    m_profilerProcess->terminate();
-    m_profilerProcess->deleteLater();
-    m_profilerProcess = 0;
+    QProcess* process = m_profilerProcess;
+    m_profilerProcess = nullptr;
+    process->disconnect(this);
+    if (process->state() == QProcess::NotRunning)
+    {
+        process->deleteLater();
+    }
+    else
+    {
+        connect(process, &QProcess::finished, process, &QObject::deleteLater);
+        QTimer::singleShot(3000, process, &QProcess::kill);
+        process->terminate();
+    }
     emit abortLaunch(tr("Profiler aborted"));
 }
 

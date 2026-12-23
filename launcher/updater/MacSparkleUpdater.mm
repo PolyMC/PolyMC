@@ -42,13 +42,22 @@
 - (id)initWithUpdater:(SPUUpdater *)updater
 {
     self = [super init];
-    _updater = updater;
-    [self addObserver:self
-           forKeyPath:@"updater.canCheckForUpdates"
-              options:NSKeyValueObservingOptionNew
-              context:nil];
+    if (self)
+    {
+        _updater = updater;
+        [self addObserver:self
+               forKeyPath:@"updater.canCheckForUpdates"
+                  options:NSKeyValueObservingOptionNew
+                  context:nil];
+    }
 
     return self;
+}
+
+- (void)dealloc
+{
+    [_callback release];
+    [super dealloc];
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath
@@ -59,7 +68,17 @@
     if ([keyPath isEqualToString:@"updater.canCheckForUpdates"])
     {
         bool canCheck = [change[NSKeyValueChangeNewKey] boolValue];
-        self.callback(canCheck);
+        if (self.callback)
+        {
+            self.callback(canCheck);
+        }
+    }
+    else
+    {
+        [super observeValueForKeyPath:keyPath
+                             ofObject:object
+                               change:change
+                              context:context];
     }
 }
 
@@ -72,6 +91,12 @@
 @end
 
 @implementation UpdaterDelegate
+
+- (void)dealloc
+{
+    [_allowedChannels release];
+    [super dealloc];
+}
 
 - (NSSet<NSString *> *)allowedChannelsForUpdater:(SPUUpdater *)updater
 {
@@ -86,46 +111,50 @@ public:
     SPUStandardUpdaterController *updaterController;
     UpdaterObserver *updaterObserver;
     UpdaterDelegate *updaterDelegate;
-    NSAutoreleasePool *autoReleasePool;
 };
 
 MacSparkleUpdater::MacSparkleUpdater()
 {
     priv = new MacSparkleUpdater::Private();
 
-    // Enable Cocoa's memory management.
-    NSApplicationLoad();
-    priv->autoReleasePool = [[NSAutoreleasePool alloc] init];
+    @autoreleasepool
+    {
+        // Enable Cocoa's memory management.
+        NSApplicationLoad();
 
-    // Delegate is used for setting/getting allowed update channels.
-    priv->updaterDelegate = [[UpdaterDelegate alloc] init];
+        // Delegate is used for setting/getting allowed update channels.
+        priv->updaterDelegate = [[UpdaterDelegate alloc] init];
 
-    // Controller is the interface for actually doing the updates.
-    priv->updaterController =
-        [[SPUStandardUpdaterController alloc] initWithStartingUpdater:true
-                                                      updaterDelegate:priv->updaterDelegate
-                                                   userDriverDelegate:nil];
+        // Load configured channels onto the delegate before starting Sparkle.
+        loadChannelsFromSettings();
 
-    priv->updaterObserver =
-        [[UpdaterObserver alloc] initWithUpdater:priv->updaterController.updater];
-    // Use KVO to run a callback that emits a Qt signal when `canCheckForUpdates` changes, so the UI
-    // can respond accordingly.
-    priv->updaterObserver.callback = ^(bool canCheck) {
-        emit canCheckForUpdatesChanged(canCheck);
-    };
+        // Controller is the interface for actually doing the updates.
+        priv->updaterController =
+            [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES
+                                                          updaterDelegate:priv->updaterDelegate
+                                                       userDriverDelegate:nil];
 
-    loadChannelsFromSettings();
+        priv->updaterObserver =
+            [[UpdaterObserver alloc] initWithUpdater:priv->updaterController.updater];
+        // Use KVO to run a callback that emits a Qt signal when `canCheckForUpdates` changes, so the UI
+        // can respond accordingly.
+        priv->updaterObserver.callback = ^(bool canCheck) {
+            emit canCheckForUpdatesChanged(canCheck);
+        };
+    }
 }
 
 MacSparkleUpdater::~MacSparkleUpdater()
 {
-    [priv->updaterObserver removeObserver:priv->updaterObserver
-                               forKeyPath:@"updater.canCheckForUpdates"];
+    @autoreleasepool
+    {
+        [priv->updaterObserver removeObserver:priv->updaterObserver
+                                   forKeyPath:@"updater.canCheckForUpdates"];
 
-    [priv->updaterController release];
-    [priv->updaterObserver release];
-    [priv->updaterDelegate release];
-    [priv->autoReleasePool release];
+        [priv->updaterController release];
+        [priv->updaterObserver release];
+        [priv->updaterDelegate release];
+    }
     delete priv;
 }
 
@@ -225,7 +254,9 @@ void MacSparkleUpdater::setBetaAllowed(bool allowed)
 
 void MacSparkleUpdater::loadChannelsFromSettings()
 {
-    QStringList channelList = APPLICATION->settings()->get("UpdateChannel").toString().split(" ");
+    QStringList channelList =
+        APPLICATION->settings()->get("UpdateChannel").toString().split(
+            ' ', Qt::SkipEmptyParts);
     QSet<QString> channels(channelList.begin(), channelList.end());
     setAllowedChannels(channels);
 }

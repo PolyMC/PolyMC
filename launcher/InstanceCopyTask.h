@@ -24,6 +24,6 @@ private: /* data */
     InstancePtr m_origInstance;
     QFuture<bool> m_copyFuture;
     QFutureWatcher<bool> m_copyFutureWatcher;
-    std::unique_ptr<IPathMatcher> m_matcher;
+    std::shared_ptr<const IPathMatcher> m_matcher;
     bool m_keepPlaytime;
 };

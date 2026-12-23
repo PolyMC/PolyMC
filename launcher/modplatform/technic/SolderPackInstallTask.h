@@ -57,6 +57,7 @@ public:
         shared_qobject_ptr<QNetworkAccessManager> network,
         const QUrl& solderUrl, const QString& pack, const QString& version,
         const QString& minecraftVersion);
+    ~SolderPackInstallTask() override;
 
     bool canAbort() const override
     {
@@ -78,8 +79,6 @@ private slots:
     void extractAborted();
 
 private:
-    bool extractDownloadedMods();
-
     bool m_abortable = false;
 
     shared_qobject_ptr<QNetworkAccessManager> m_network;

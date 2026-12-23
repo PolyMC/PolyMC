@@ -252,6 +252,10 @@ void VersionList::merge(const VersionListPtr& other)
 
     // TODO: do not reset the whole model. maybe?
     beginResetModel();
+    for (const VersionPtr& version : std::as_const(m_versions))
+    {
+        version->disconnect(this);
+    }
     m_versions.clear();
     m_versionRows.clear();
     m_versionRows.reserve(other->m_versions.size());
@@ -266,6 +270,7 @@ void VersionList::merge(const VersionListPtr& other)
         if (m_lookup.contains(version->version()))
         {
             auto existing = m_lookup.value(version->version());
+            existing->disconnect(this);
             existing->mergeFromList(version);
             version = existing;
         }

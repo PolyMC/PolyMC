@@ -20,9 +20,13 @@
 #pragma once
 
 #include <QByteArray>
+#include <QFileInfo>
+#include <QImage>
 #include <QObject>
+#include <QString>
 
 #include <atomic>
+#include <utility>
 
 #include "minecraft/mod/TexturePack.h"
 
@@ -30,6 +34,22 @@
 
 namespace TexturePackUtils
 {
+struct Result
+{
+    QString description;
+    bool has_description = false;
+
+    QImage image;
+};
+
+void applyResult(TexturePack& pack, Result&& result);
+
+bool process(ResourceType type, const QFileInfo& file_info, Result& out);
+void processZIP(const QFileInfo& file_info, Result& out);
+void processFolder(const QFileInfo& file_info, Result& out);
+void processPackTXT(Result& out, QByteArray&& raw_data);
+void processPackPNG(Result& out, QByteArray&& raw_data);
+
 bool process(TexturePack& pack);
 
 void processZIP(TexturePack& pack);
@@ -43,7 +63,8 @@ class LocalTexturePackParseTask : public Task
 {
     Q_OBJECT
 public:
-    LocalTexturePackParseTask(int token, TexturePack& rp);
+    LocalTexturePackParseTask(int token, ResourceType type,
+                              const QFileInfo& file_info);
 
     [[nodiscard]] bool canAbort() const override
     {
@@ -58,10 +79,17 @@ public:
         return m_token;
     }
 
+    TexturePackUtils::Result takeResult()
+    {
+        return std::move(m_result);
+    }
+
 private:
     int m_token;
 
-    TexturePack& m_texture_pack;
+    ResourceType m_type;
+    QFileInfo m_file_info;
+    TexturePackUtils::Result m_result;
 
     std::atomic<bool> m_aborted = false;
 };

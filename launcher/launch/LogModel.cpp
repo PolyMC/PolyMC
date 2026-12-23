@@ -101,6 +101,10 @@ QString LogModel::toPlainText()
 
 void LogModel::setMaxLines(int maxLines)
 {
+    if (maxLines <= 0)
+    {
+        return;
+    }
     // no-op
     if (maxLines == m_maxLines)
     {
@@ -126,6 +130,8 @@ void LogModel::setMaxLines(int maxLines)
             newContent[i] = m_content[(m_firstLine + i) % m_maxLines];
         }
         m_content.swap(newContent);
+        m_firstLine = 0;
+        m_maxLines = maxLines;
     }
     else
     {
@@ -137,13 +143,12 @@ void LogModel::setMaxLines(int maxLines)
         {
             newContent[i] = m_content[(m_firstLine + lead + i) % m_maxLines];
         }
-        // the new size, m_maxLines is still the old one here
         m_numLines = maxLines;
         m_content.swap(newContent);
+        m_firstLine = 0;
+        m_maxLines = maxLines;
         endRemoveRows();
     }
-    m_firstLine = 0;
-    m_maxLines = maxLines;
 }
 
 int LogModel::getMaxLines()

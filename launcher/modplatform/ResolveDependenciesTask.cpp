@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 
 #include <utility>
 
@@ -38,6 +39,15 @@ ResolveDependenciesTask::ResolveDependenciesTask(QList<Selected> selected,
       m_instance(instance),
       m_installed(std::move(installed))
 {
+}
+
+ResolveDependenciesTask::~ResolveDependenciesTask()
+{
+    m_stopped = true;
+    if (m_current_job)
+    {
+        m_current_job->abort();
+    }
 }
 
 QString ResolveDependenciesTask::unresolvedText() const
@@ -81,7 +91,7 @@ void ResolveDependenciesTask::executeTask()
 {
     setStatus(tr("Resolving dependencies..."));
 
-    auto* instance = dynamic_cast<MinecraftInstance*>(m_instance);
+    auto* instance = dynamic_cast<MinecraftInstance*>(m_instance.data());
     if (!instance)
     {
         emitSucceeded();
@@ -120,6 +130,7 @@ void ResolveDependenciesTask::executeTask()
                           selected.pack.name, 1);
     }
 
+    QPointer<ResolveDependenciesTask> self(this);
     while (!m_pending.isEmpty() && !m_stopped)
     {
         auto pending = m_pending.takeFirst();
@@ -132,6 +143,10 @@ void ResolveDependenciesTask::executeTask()
         if (target)
         {
             resolve(pending, *target);
+            if (!self)
+            {
+                return;
+            }
         }
     }
 
@@ -250,12 +265,13 @@ void ResolveDependenciesTask::resolve(const Pending& pending,
         return;
     }
 
+    QPointer<ResolveDependenciesTask> self(this);
     ModPlatform::IndexedPack pack;
     ModPlatform::IndexedVersion version;
     auto error = target.provider == ModPlatform::Provider::FLAME
                      ? resolveFlame(target, pack, version)
                      : resolveModrinth(target, pack, version);
-    if (m_stopped)
+    if (!self || m_stopped)
     {
         return;
     }
@@ -296,6 +312,7 @@ QString ResolveDependenciesTask::resolveModrinth(
     ModrinthAPI api(target.source);
     auto platform = target.source.displayName();
     auto project = target.project;
+    QPointer<ResolveDependenciesTask> self(this);
 
     try
     {
@@ -340,10 +357,14 @@ QString ResolveDependenciesTask::resolveModrinth(
             return tr("Failed to fetch the project's versions from %1.")
                 .arg(platform);
         }
+        if (!self)
+        {
+            return {};
+        }
         auto versions =
             Json::requireArray(QJsonDocument::fromJson(versions_response));
-        Modrinth::loadIndexedPackVersions(pack, versions,
-                                          APPLICATION->network(), m_instance);
+        Modrinth::loadIndexedPackVersions(
+            pack, versions, APPLICATION->network(), m_instance.data());
     }
     catch (const Json::JsonException& e)
     {
@@ -371,6 +392,7 @@ QString ResolveDependenciesTask::resolveFlame(
     ModPlatform::IndexedVersion& version)
 {
     FlameAPI api;
+    QPointer<ResolveDependenciesTask> self(this);
 
     try
     {
@@ -394,11 +416,15 @@ QString ResolveDependenciesTask::resolveFlame(
             return tr(
                 "Failed to fetch the project's versions from CurseForge.");
         }
+        if (!self)
+        {
+            return {};
+        }
         auto versions = Json::requireArray(
             Json::requireObject(QJsonDocument::fromJson(versions_response)),
             "data");
-        FlameMod::loadIndexedPackVersions(pack, versions,
-                                          APPLICATION->network(), m_instance);
+        FlameMod::loadIndexedPackVersions(
+            pack, versions, APPLICATION->network(), m_instance.data());
     }
     catch (const Json::JsonException& e)
     {
@@ -466,6 +492,7 @@ bool ResolveDependenciesTask::runJob(const NetJob::Ptr& job)
         return false;
     }
 
+    QPointer<ResolveDependenciesTask> self(this);
     m_current_job = job;
 
     QEventLoop loop;
@@ -475,9 +502,17 @@ bool ResolveDependenciesTask::runJob(const NetJob::Ptr& job)
     {
         loop.exec();
     }
+    if (job->isRunning())
+    {
+        job->abort();
+    }
+    if (!self)
+    {
+        return false;
+    }
 
     m_current_job.reset();
-    return job->wasSuccessful();
+    return !m_stopped && job->wasSuccessful();
 }
 
 #include "moc_ResolveDependenciesTask.cpp"

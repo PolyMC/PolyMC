@@ -41,6 +41,12 @@ void LookupServerAddress::setOutputAddressPtr(MinecraftServerTargetPtr output)
 
 bool LookupServerAddress::abort()
 {
+    if (isFinished())
+    {
+        return true;
+    }
+    disconnect(m_dnsLookup, &QDnsLookup::finished, this,
+               &LookupServerAddress::on_dnsLookupFinished);
     m_dnsLookup->abort();
     emitFailed("Aborted");
     return true;
@@ -53,7 +59,8 @@ void LookupServerAddress::executeTask()
 
 void LookupServerAddress::on_dnsLookupFinished()
 {
-    if (isFinished())
+    if (isFinished() ||
+        m_dnsLookup->error() == QDnsLookup::OperationCancelledError)
     {
         // Aborted
         return;
@@ -103,7 +110,6 @@ void LookupServerAddress::resolve(const QString& address, quint16 port)
     m_output->port = port;
 
     emitSucceeded();
-    m_dnsLookup->deleteLater();
 }
 
 #include "moc_LookupServerAddress.cpp"

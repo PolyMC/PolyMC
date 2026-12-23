@@ -184,7 +184,7 @@ private:
     NetJob::Ptr m_job;
     void (InstallTask::*m_afterJob)() = nullptr;
     std::shared_ptr<QByteArray> m_data = std::make_shared<QByteArray>();
-    std::unique_ptr<QTemporaryDir> m_tempDir;
+    std::shared_ptr<QTemporaryDir> m_tempDir;
     QList<Link> m_links;
     QStringList m_executables;
     QFutureWatcher<QString> m_extractWatcher;

@@ -75,6 +75,7 @@ public slots:
 private:
     std::unique_ptr<Sink> m_sink;
     QByteArray m_post_data;
+    State m_uploadState = State::Inactive;
 
     bool handleRedirect();
 };

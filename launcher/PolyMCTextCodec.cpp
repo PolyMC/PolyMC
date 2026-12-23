@@ -25,10 +25,13 @@
 #include <QGlobalStatic>
 #include <QHash>
 #include <QList>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QStringEncoder>
 
 #include <optional>
 
+static QMutex static_codec_mutex;
 static QHash<QStringConverter::Encoding, PolyMCTextCodec*>*
     static_hash_quazip_codecs = nullptr;
 
@@ -40,6 +43,7 @@ public:
     }
     ~PolyMCTextCodecCleanup()
     {
+        QMutexLocker locker(&static_codec_mutex);
         if (static_hash_quazip_codecs)
         {
             QList<PolyMCTextCodec*> list_quazip_codecs =
@@ -54,11 +58,9 @@ public:
 
 Q_GLOBAL_STATIC(PolyMCTextCodecCleanup, createPolyMCTextCodecCleanup)
 
-PolyMCTextCodec::PolyMCTextCodec()
+namespace
 {
-}
-
-void PolyMCTextCodec::setup()
+void setupLocked()
 {
     if (static_hash_quazip_codecs)
     {
@@ -69,10 +71,20 @@ void PolyMCTextCodec::setup()
     static_hash_quazip_codecs =
         new QHash<QStringConverter::Encoding, PolyMCTextCodec*>;
 }
+}  // namespace
+
+PolyMCTextCodec::PolyMCTextCodec()
+{
+}
+
+void PolyMCTextCodec::setup()
+{
+    QMutexLocker locker(&static_codec_mutex);
+    setupLocked();
+}
 
 PolyMCTextCodec* PolyMCTextCodec::codecForName(const QByteArray& name)
 {
-    PolyMCTextCodec::setup();
     QStringConverter::Encoding encoding = QStringConverter::Utf8;
 
     std::optional<QStringConverter::Encoding> opt_encoding =
@@ -81,9 +93,13 @@ PolyMCTextCodec* PolyMCTextCodec::codecForName(const QByteArray& name)
     {
         encoding = opt_encoding.value();
     }
-    if (static_hash_quazip_codecs->contains(encoding))
+
+    QMutexLocker locker(&static_codec_mutex);
+    setupLocked();
+    if (auto it = static_hash_quazip_codecs->constFind(encoding);
+        it != static_hash_quazip_codecs->constEnd())
     {
-        return static_hash_quazip_codecs->value(encoding);
+        return it.value();
     }
 
     PolyMCTextCodec* codec = new PolyMCTextCodec();
@@ -95,7 +111,6 @@ PolyMCTextCodec* PolyMCTextCodec::codecForName(const QByteArray& name)
 
 PolyMCTextCodec* PolyMCTextCodec::codecForLocale()
 {
-    PolyMCTextCodec::setup();
     return PolyMCTextCodec::codecForName(
         QStringConverter::nameForEncoding(QStringConverter::System));
 }

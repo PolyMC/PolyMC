@@ -38,15 +38,32 @@
 namespace ResourcePackUtils
 {
 
-bool process(ResourcePack& pack)
+void applyResult(ResourcePack& pack, Result&& result)
 {
-    switch (pack.type())
+    if (result.has_description)
+    {
+        pack.setDescription(std::move(result.description));
+    }
+    if (result.has_pack_format)
+    {
+        pack.setPackFormat(result.pack_format, result.min_format,
+                           result.max_format);
+    }
+    if (!result.image.isNull())
+    {
+        pack.setImage(std::move(result.image));
+    }
+}
+
+bool process(ResourceType type, const QFileInfo& file_info, Result& out)
+{
+    switch (type)
     {
         case ResourceType::FOLDER:
-            ResourcePackUtils::processFolder(pack);
+            ResourcePackUtils::processFolder(file_info, out);
             return true;
         case ResourceType::ZIPFILE:
-            ResourcePackUtils::processZIP(pack);
+            ResourcePackUtils::processZIP(file_info, out);
             return true;
         default:
             qWarning() << "Invalid type for resource pack parse task!";
@@ -54,12 +71,21 @@ bool process(ResourcePack& pack)
     }
 }
 
-void processFolder(ResourcePack& pack)
+bool process(ResourcePack& pack)
 {
-    Q_ASSERT(pack.type() == ResourceType::FOLDER);
+    Result result;
+    if (!process(pack.type(), pack.fileinfo(), result))
+    {
+        return false;
+    }
+    applyResult(pack, std::move(result));
+    return true;
+}
 
+void processFolder(const QFileInfo& file_info, Result& out)
+{
     QFileInfo mcmeta_file_info(
-        FS::PathCombine(pack.fileinfo().filePath(), "pack.mcmeta"));
+        FS::PathCombine(file_info.filePath(), "pack.mcmeta"));
     if (mcmeta_file_info.isFile())
     {
         QFile mcmeta_file(mcmeta_file_info.filePath());
@@ -70,34 +96,41 @@ void processFolder(ResourcePack& pack)
 
         auto data = mcmeta_file.readAll();
 
-        ResourcePackUtils::processMCMeta(pack, std::move(data));
+        ResourcePackUtils::processMCMeta(out, std::move(data));
 
         mcmeta_file.close();
     }
 
     QFileInfo image_file_info(
-        FS::PathCombine(pack.fileinfo().filePath(), "pack.png"));
+        FS::PathCombine(file_info.filePath(), "pack.png"));
     if (image_file_info.isFile())
     {
-        QFile mcmeta_file(image_file_info.filePath());
-        if (!mcmeta_file.open(QIODevice::ReadOnly))
+        QFile image_file(image_file_info.filePath());
+        if (!image_file.open(QIODevice::ReadOnly))
         {
             return;
         }
 
-        auto data = mcmeta_file.readAll();
+        auto data = image_file.readAll();
 
-        ResourcePackUtils::processPackPNG(pack, std::move(data));
+        ResourcePackUtils::processPackPNG(out, std::move(data));
 
-        mcmeta_file.close();
+        image_file.close();
     }
 }
 
-void processZIP(ResourcePack& pack)
+void processFolder(ResourcePack& pack)
 {
-    Q_ASSERT(pack.type() == ResourceType::ZIPFILE);
+    Q_ASSERT(pack.type() == ResourceType::FOLDER);
 
-    QuaZip zip(pack.fileinfo().filePath());
+    Result result;
+    processFolder(pack.fileinfo(), result);
+    applyResult(pack, std::move(result));
+}
+
+void processZIP(const QFileInfo& file_info, Result& out)
+{
+    QuaZip zip(file_info.filePath());
     if (!zip.open(QuaZip::mdUnzip))
     {
         return;
@@ -105,15 +138,24 @@ void processZIP(ResourcePack& pack)
 
     if (auto mcmeta = MMCZip::readFile(&zip, "pack.mcmeta"))
     {
-        ResourcePackUtils::processMCMeta(pack, std::move(*mcmeta));
+        ResourcePackUtils::processMCMeta(out, std::move(*mcmeta));
     }
 
     if (auto packPng = MMCZip::readFile(&zip, "pack.png"))
     {
-        ResourcePackUtils::processPackPNG(pack, std::move(*packPng));
+        ResourcePackUtils::processPackPNG(out, std::move(*packPng));
     }
 
     zip.close();
+}
+
+void processZIP(ResourcePack& pack)
+{
+    Q_ASSERT(pack.type() == ResourceType::ZIPFILE);
+
+    Result result;
+    processZIP(pack.fileinfo(), result);
+    applyResult(pack, std::move(result));
 }
 
 // this is either a single major version, or [major, minor]
@@ -156,15 +198,15 @@ static QString parsePackDescription(const QJsonValue& value)
 }
 
 // https://minecraft.wiki/w/Tutorials/Creating_a_resource_pack#Formatting_pack.mcmeta
-void processMCMeta(ResourcePack& pack, QByteArray&& raw_data)
+void processMCMeta(Result& out, QByteArray&& raw_data)
 {
     try
     {
         auto json_doc = QJsonDocument::fromJson(raw_data);
         auto pack_obj = Json::requireObject(json_doc.object(), "pack", {});
 
-        pack.setDescription(
-            parsePackDescription(pack_obj.value("description")));
+        out.description = parsePackDescription(pack_obj.value("description"));
+        out.has_description = true;
 
         int packFormat = 0;
         std::pair<int, int> minFormat;
@@ -182,7 +224,10 @@ void processMCMeta(ResourcePack& pack, QByteArray&& raw_data)
             maxFormat = parsePackFormatVersion(pack_obj.value("max_format"));
         }
 
-        pack.setPackFormat(packFormat, minFormat, maxFormat);
+        out.pack_format = packFormat;
+        out.min_format = minFormat;
+        out.max_format = maxFormat;
+        out.has_pack_format = true;
     }
     catch (Json::JsonException& e)
     {
@@ -190,23 +235,46 @@ void processMCMeta(ResourcePack& pack, QByteArray&& raw_data)
     }
 }
 
-void processPackPNG(ResourcePack& pack, QByteArray&& raw_data)
+void processMCMeta(ResourcePack& pack, QByteArray&& raw_data)
+{
+    Result result;
+    processMCMeta(result, std::move(raw_data));
+    applyResult(pack, std::move(result));
+}
+
+void processPackPNG(Result& out, QByteArray&& raw_data)
 {
     auto img = QImage::fromData(raw_data);
     if (!img.isNull())
     {
-        pack.setImage(img);
+        constexpr QSize max_size(128, 128);
+        if (img.width() > max_size.width() || img.height() > max_size.height())
+        {
+            img = img.scaled(max_size, Qt::KeepAspectRatio,
+                             Qt::SmoothTransformation);
+        }
+        out.image = std::move(img);
     }
     else
     {
         qWarning() << "Failed to parse pack.png.";
     }
 }
+
+void processPackPNG(ResourcePack& pack, QByteArray&& raw_data)
+{
+    Result result;
+    processPackPNG(result, std::move(raw_data));
+    applyResult(pack, std::move(result));
+}
 }  // namespace ResourcePackUtils
 
-LocalResourcePackParseTask::LocalResourcePackParseTask(int token,
-                                                       ResourcePack& rp)
-    : Task(nullptr, false), m_token(token), m_resource_pack(rp)
+LocalResourcePackParseTask::LocalResourcePackParseTask(
+    int token, ResourceType type, const QFileInfo& file_info)
+    : Task(nullptr, false),
+      m_token(token),
+      m_type(type),
+      m_file_info(file_info)
 {
 }
 
@@ -218,9 +286,7 @@ bool LocalResourcePackParseTask::abort()
 
 void LocalResourcePackParseTask::executeTask()
 {
-    Q_ASSERT(m_resource_pack.valid());
-
-    if (!ResourcePackUtils::process(m_resource_pack))
+    if (!ResourcePackUtils::process(m_type, m_file_info, m_result))
     {
         emitFailed();
         return;

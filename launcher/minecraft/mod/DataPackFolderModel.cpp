@@ -164,7 +164,29 @@ Task* DataPackFolderModel::createUpdateTask()
 Task* DataPackFolderModel::createParseTask(Resource& resource)
 {
     return new LocalResourcePackParseTask(m_next_resolution_ticket,
-                                          static_cast<DataPack&>(resource));
+                                          resource.type(), resource.fileinfo());
+}
+
+void DataPackFolderModel::onParseSucceeded(int ticket, QString resource_id)
+{
+    auto iter = m_active_parse_tasks.constFind(ticket);
+    if (iter == m_active_parse_tasks.constEnd())
+    {
+        return;
+    }
+
+    auto row_iter = m_resources_index.constFind(resource_id);
+    if (row_iter == m_resources_index.constEnd())
+    {
+        return;
+    }
+    int row = row_iter.value();
+
+    auto* parse_task = static_cast<LocalResourcePackParseTask*>(iter->get());
+    Q_ASSERT(parse_task->token() == ticket);
+
+    ResourcePackUtils::applyResult(*at(row), parse_task->takeResult());
+    emit dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 #include "moc_DataPackFolderModel.cpp"

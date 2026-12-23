@@ -6,9 +6,12 @@
 #include <QEventLoop>
 #include <QJsonDocument>
 #include <QMap>
+#include <QObject>
 #include <QPair>
+#include <QPointer>
 #include <QStringList>
 
+#include <memory>
 #include <utility>
 
 #include "Json.h"
@@ -22,11 +25,38 @@
 
 static ModPlatform::ProviderCapabilities ModrinthUpdateProviderCaps;
 
+namespace
+{
+
+class ModrinthUpdateBufferGuard : public QObject
+{
+public:
+    ModrinthUpdateBufferGuard(std::shared_ptr<QByteArray> buffer, QObject* parent)
+        : QObject(parent), m_buffer(std::move(buffer))
+    {
+    }
+
+private:
+    std::shared_ptr<QByteArray> m_buffer;
+};
+
+}  // namespace
+
+ModrinthCheckUpdate::~ModrinthCheckUpdate()
+{
+    m_was_aborted = true;
+    if (m_current_task)
+    {
+        m_current_task->abort();
+    }
+}
+
 bool ModrinthCheckUpdate::abort()
 {
-    if (m_net_job)
+    m_was_aborted = true;
+    if (m_current_task)
     {
-        return m_net_job->abort();
+        return m_current_task->abort();
     }
     return true;
 }
@@ -38,6 +68,7 @@ bool ModrinthCheckUpdate::abort()
  * */
 void ModrinthCheckUpdate::executeTask()
 {
+    m_was_aborted = false;
     setStatus(tr("Preparing mods for Modrinth..."));
     setProgress(0, 3);
 
@@ -49,7 +80,7 @@ void ModrinthCheckUpdate::executeTask()
         ModrinthUpdateProviderCaps.hashType(ModPlatform::Provider::MODRINTH)
             .first();
 
-    ConcurrentTask hashing_task(this, "MakeModrinthHashesTask", 10);
+    ConcurrentTask hashing_task(nullptr, "MakeModrinthHashesTask", 10);
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -77,10 +108,34 @@ void ModrinthCheckUpdate::executeTask()
         }
     }
 
-    QEventLoop loop;
-    connect(&hashing_task, &Task::finished, &loop, &QEventLoop::quit);
-    hashing_task.start();
-    loop.exec();
+    QPointer<ModrinthCheckUpdate> self(this);
+    if (!hashers.isEmpty())
+    {
+        QEventLoop loop;
+        connect(&hashing_task, &Task::finished, &loop, &QEventLoop::quit);
+        m_current_task = &hashing_task;
+        hashing_task.start();
+        if (!hashing_task.isFinished())
+        {
+            loop.exec();
+        }
+        if (hashing_task.isRunning())
+        {
+            hashing_task.abort();
+        }
+        if (!self)
+        {
+            return;
+        }
+        m_current_task = nullptr;
+
+        if (m_was_aborted ||
+            hashing_task.getState() == Task::State::AbortedByUser)
+        {
+            emitAborted();
+            return;
+        }
+    }
 
     for (const auto& [mod, hasher] : std::as_const(hashers))
     {
@@ -112,15 +167,34 @@ void ModrinthCheckUpdate::executeTask()
     for (auto it = mappings_by_source.cbegin(); it != mappings_by_source.cend();
          ++it)
     {
-        auto error = checkSource(it.key(), it.value(), best_hash_type);
-        if (getState() == Task::State::AbortedByUser)
+        if (m_was_aborted)
         {
+            emitAborted();
+            return;
+        }
+        auto error = checkSource(it.key(), it.value(), best_hash_type);
+        if (!self)
+        {
+            return;
+        }
+        if (m_was_aborted || getState() == Task::State::AbortedByUser)
+        {
+            if (isRunning())
+            {
+                emitAborted();
+            }
             return;
         }
         if (!error.isEmpty())
         {
             errors.append(error);
         }
+    }
+
+    if (m_was_aborted)
+    {
+        emitAborted();
+        return;
     }
 
     if (!errors.isEmpty())
@@ -148,26 +222,38 @@ QString ModrinthCheckUpdate::checkSource(const QString& url,
         return {};
     }
 
-    QByteArray response;
+    auto response = std::make_shared<QByteArray>();
     auto job = ModrinthAPI(*source).latestVersions(
-        mappings.keys(), format, m_game_versions, m_loaders, &response);
+        mappings.keys(), format, m_game_versions, m_loaders, response.get());
+    new ModrinthUpdateBufferGuard(response, job.get());
 
     QEventLoop lock;
+    QPointer<ModrinthCheckUpdate> self(this);
 
     connect(job.get(), &Task::finished, &lock, &QEventLoop::quit);
 
     setStatus(tr("Waiting for the API response from %1...")
                   .arg(source->displayName()));
 
-    m_net_job = job.get();
+    m_current_task = job.get();
     job->start();
+    if (!job->isFinished())
+    {
+        lock.exec();
+    }
+    if (job->isRunning())
+    {
+        job->abort();
+    }
+    if (!self)
+    {
+        return {};
+    }
 
-    lock.exec();
-
-    m_net_job = nullptr;
+    m_current_task = nullptr;
 
     // abort() only aborts the request, report it from here
-    if (job->getState() == Task::State::AbortedByUser)
+    if (m_was_aborted || job->getState() == Task::State::AbortedByUser)
     {
         emitAborted();
         return {};
@@ -178,7 +264,7 @@ QString ModrinthCheckUpdate::checkSource(const QString& url,
     }
     if (job->wasSuccessful())
     {
-        return parseLatestVersions(response, mappings, format, *source);
+        return parseLatestVersions(*response, mappings, format, *source);
     }
     return {};
 }

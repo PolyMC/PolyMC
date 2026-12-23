@@ -54,7 +54,7 @@ private: /* data */
     bool stageAborted();
 
     QHash<QObject*, File*> m_modrinthDownloads;
-    QMap<File*, QByteArray*> blockedProjects;
+    QMap<File*, std::shared_ptr<QByteArray>> blockedProjects;
     QList<File*> m_blocked;
     QVector<QByteArray> m_slugs;
 };

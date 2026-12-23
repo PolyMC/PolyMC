@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QPointer>
 #include <utility>
 
 #include "Json.h"
@@ -168,13 +169,24 @@ QString EnsureMetadataTask::getExistingHash(Mod* mod)
 
 bool EnsureMetadataTask::abort()
 {
-    // Prevent sending signals to a dead object
-    disconnect(this, 0, 0, 0);
+    if (!isRunning())
+    {
+        return true;
+    }
 
     if (m_current_task)
     {
-        return m_current_task->abort();
+        disconnect(m_current_task.get(), nullptr, this, nullptr);
+        m_current_task->abort();
+        m_current_task.reset();
     }
+
+    m_mods.clear();
+    m_temp_versions.clear();
+    m_addon_ids.clear();
+    m_response.clear();
+
+    emitAborted();
     return true;
 }
 
@@ -226,6 +238,12 @@ void EnsureMetadataTask::executeTask()
         case (ModPlatform::Provider::FLAME):
             version_task = flameVersionsTask();
             break;
+    }
+
+    if (!version_task)
+    {
+        invalidateLeftover();
+        return;
     }
 
     connect(version_task.get(), &Task::finished, this,
@@ -483,6 +501,10 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
 
         for (auto entry : std::as_const(entries))
         {
+            if (!isRunning())
+            {
+                return;
+            }
             // A malformed project shouldn't stop the remaining projects from
             // getting their metadata
             ModPlatform::IndexedPack pack;
@@ -516,12 +538,17 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
 
             auto* mod = mod_iter.value();
 
+            QPointer<EnsureMetadataTask> self(this);
             try
             {
                 setStatus(tr("Parsing API response from Modrinth for '%1'...")
                               .arg(mod->name()));
 
                 modrinthCallback(pack, m_temp_versions.find(hash).value(), mod);
+                if (!self)
+                {
+                    return;
+                }
             }
             catch (Json::JsonException& e)
             {
@@ -695,6 +722,10 @@ void EnsureMetadataTask::onFlameProjectsReceived()
 
         for (auto entry : std::as_const(entries))
         {
+            if (!isRunning())
+            {
+                return;
+            }
             auto entry_obj = Json::requireObject(entry);
 
             auto id = QString::number(Json::requireInteger(entry_obj, "id"));
@@ -714,6 +745,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             }
             auto mod = mod_iter.value();
 
+            QPointer<EnsureMetadataTask> self(this);
             try
             {
                 setStatus(tr("Parsing API response from CurseForge for "
@@ -724,6 +756,10 @@ void EnsureMetadataTask::onFlameProjectsReceived()
                 FlameMod::loadIndexedPack(pack, entry_obj);
 
                 flameCallback(pack, m_temp_versions.find(hash).value(), mod);
+                if (!self)
+                {
+                    return;
+                }
             }
             catch (Json::JsonException& e)
             {
@@ -752,6 +788,8 @@ void EnsureMetadataTask::modrinthCallback(ModPlatform::IndexedPack& pack,
         ver.fileName.chop(9);
     }
 
+    QPointer<EnsureMetadataTask> self(this);
+    QPointer<Mod> mod_guard(mod);
     QDir tmp_index_dir(m_index_dir);
 
     {
@@ -767,6 +805,11 @@ void EnsureMetadataTask::modrinthCallback(ModPlatform::IndexedPack& pack,
         {
             loop.exec();
         }
+    }
+
+    if (!self || !mod_guard)
+    {
+        return;
     }
 
     auto metadata = Metadata::get(tmp_index_dir, pack.slug);

@@ -3,10 +3,12 @@
 #include "net/NetJob.h"
 #include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QNetworkAccessManager>
+#include <memory>
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
 
@@ -20,7 +22,7 @@ class PackFetchTask : public QObject
 public:
     PackFetchTask(shared_qobject_ptr<QNetworkAccessManager> network)
         : QObject(nullptr), m_network(network) {};
-    virtual ~PackFetchTask() = default;
+    virtual ~PackFetchTask();
 
     void fetch();
     void fetchPrivate(const QStringList& toFetch);
@@ -28,8 +30,8 @@ public:
 private:
     struct PrivatePackJob
     {
-        NetJob* job;
-        QByteArray* data;
+        NetJob::Ptr job;
+        std::shared_ptr<QByteArray> data;
         QString code;
     };
 

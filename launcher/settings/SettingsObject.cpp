@@ -18,6 +18,7 @@
 #include "settings/OverrideSetting.h"
 #include "PassthroughSetting.h"
 #include <QDebug>
+#include <utility>
 
 SettingsObject::SettingsObject(QObject* parent) : QObject(parent)
 {
@@ -25,6 +26,13 @@ SettingsObject::SettingsObject(QObject* parent) : QObject(parent)
 
 SettingsObject::~SettingsObject()
 {
+    for (const auto& setting : std::as_const(m_settings))
+    {
+        if (setting && setting->m_storage == this)
+        {
+            setting->m_storage = nullptr;
+        }
+    }
     m_settings.clear();
 }
 

@@ -13,17 +13,6 @@ ConcurrentTask::ConcurrentTask(QObject* parent, QString task_name,
     setObjectName(task_name);
 }
 
-ConcurrentTask::~ConcurrentTask()
-{
-    for (const auto& task : std::as_const(m_queue))
-    {
-        if (task)
-        {
-            task->deleteLater();
-        }
-    }
-}
-
 qint64 ConcurrentTask::getStepProgress() const
 {
     return m_stepProgress;
@@ -49,24 +38,40 @@ void ConcurrentTask::addTask(Task::Ptr task)
 void ConcurrentTask::executeTask()
 {
     // Tasks can be started again after an abort, don't keep acting like we're
-    // still aborted then
+    // still aborted or carry over state from a previous run
     m_aborted = false;
+    ++m_runGeneration;
     m_details_owner = nullptr;
+    for (const auto& task : std::as_const(m_doing))
+    {
+        disconnect(task.get(), nullptr, this, nullptr);
+    }
+    m_doing.clear();
+    m_done.clear();
+    m_failed.clear();
     m_total_size = m_queue.size();
 
     // Start the least amount of tasks needed, but at least one
+    const quint64 generation = m_runGeneration;
     int num_starts = std::max(1, std::min(m_total_max_size, m_total_size));
     for (int i = 0; i < num_starts; i++)
     {
-        QMetaObject::invokeMethod(this, &ConcurrentTask::startNext,
-                                  Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, &ConcurrentTask::startNextForGeneration,
+                                  Qt::QueuedConnection, generation);
     }
 }
 
 bool ConcurrentTask::abort()
 {
+    if (isFinished())
+    {
+        return true;
+    }
+
     m_queue.clear();
     m_aborted = true;
+    ++m_runGeneration;
+    m_details_owner = nullptr;
 
     if (m_doing.isEmpty())
     {
@@ -79,8 +84,9 @@ bool ConcurrentTask::abort()
         }
         else
         {
-            // Don't call emitAborted() here, we want to bypass the 'is the task
-            // running' check
+            // Transition out of Inactive before emitting terminal signals.
+            m_state = State::AbortedByUser;
+            m_failReason = "Aborted.";
             emit aborted();
             emit finished();
         }
@@ -91,8 +97,10 @@ bool ConcurrentTask::abort()
     bool suceedeed = true;
 
     const QList<Task::Ptr> doing = m_doing.values();
+    m_doing.clear();
     for (const Task::Ptr& task : doing)
     {
+        disconnect(task.get(), nullptr, this, nullptr);
         suceedeed &= task->abort();
     }
 
@@ -148,6 +156,8 @@ void ConcurrentTask::startNext()
     connect(next.get(), &Task::succeeded, this,
             &ConcurrentTask::onSubTaskSucceeded);
     connect(next.get(), &Task::failed, this, &ConcurrentTask::onSubTaskFailed);
+    connect(next.get(), &Task::aborted, this,
+            &ConcurrentTask::onSubTaskAborted);
 
     connect(next.get(), &Task::status, this, &ConcurrentTask::subTaskStatus);
     connect(next.get(), &Task::stepStatus, this,
@@ -164,13 +174,22 @@ void ConcurrentTask::startNext()
 
     // We may have been aborted before this gets to run, don't start anything
     // then
+    const quint64 generation = m_runGeneration;
     QMetaObject::invokeMethod(this, &ConcurrentTask::startQueuedTask,
-                              Qt::QueuedConnection, next);
+                              Qt::QueuedConnection, next, generation);
 }
 
-void ConcurrentTask::startQueuedTask(Task::Ptr task)
+void ConcurrentTask::startNextForGeneration(quint64 generation)
 {
-    if (!m_aborted)
+    if (generation == m_runGeneration)
+    {
+        startNext();
+    }
+}
+
+void ConcurrentTask::startQueuedTask(Task::Ptr task, quint64 generation)
+{
+    if (!m_aborted && generation == m_runGeneration)
     {
         task->start();
     }
@@ -196,6 +215,17 @@ void ConcurrentTask::onSubTaskFailed(const QString& msg)
         return;
     }
     subTaskFailed(task, msg);
+}
+
+void ConcurrentTask::onSubTaskAborted()
+{
+    Task* taskPtr = qobject_cast<Task*>(sender());
+    Task::Ptr task = m_doing.value(taskPtr);
+    if (!task)
+    {
+        return;
+    }
+    subTaskFailed(task, tr("Aborted"));
 }
 
 void ConcurrentTask::onSubTaskDetails(const QString& details)

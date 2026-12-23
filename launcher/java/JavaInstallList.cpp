@@ -251,7 +251,10 @@ void JavaListLoadTask::javaCheckerFinished()
         }
     }
 
-    m_list->updateListData(javas_bvp);
+    if (m_list)
+    {
+        m_list->updateListData(javas_bvp);
+    }
     emitSucceeded();
 }
 

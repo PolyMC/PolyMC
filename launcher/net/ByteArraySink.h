@@ -37,21 +37,23 @@
 
 #include <QByteArray>
 
+#include <memory>
+#include <utility>
+
 #include "Sink.h"
 
 namespace Net
 {
 
 /*
- * Sink object for downloads that uses an external QByteArray it doesn't own as
- * a target.
- * FIXME: It is possible that the QByteArray is freed while we're doing some
- * operation on it, causing a segmentation fault.
+ * Sink object for downloads that writes into an external or shared QByteArray.
  */
 class ByteArraySink : public Sink
 {
 public:
-    ByteArraySink(QByteArray* output) : m_output(output) {};
+    explicit ByteArraySink(QByteArray* output) : m_output(output) {};
+    explicit ByteArraySink(std::shared_ptr<QByteArray> output)
+        : m_ownedOutput(std::move(output)), m_output(m_ownedOutput.get()) {};
 
     virtual ~ByteArraySink() = default;
 
@@ -98,6 +100,7 @@ public:
     }
 
 private:
+    std::shared_ptr<QByteArray> m_ownedOutput;
     QByteArray* m_output;
 };
 }  // namespace Net

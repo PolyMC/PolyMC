@@ -63,11 +63,27 @@
 #include <quazip/quazip.h>
 #include <quazip/quazipdir.h>
 
+#include <memory>
+#include <optional>
+#include <utility>
+
+namespace
+{
+std::optional<QStringList> extractModpackSubDir(
+    const std::shared_ptr<QuaZip>& packZip, const QString& root,
+    const QString& targetPath)
+{
+    return MMCZip::extractSubDir(packZip.get(), root, targetPath);
+}
+}  // namespace
+
 InstanceImportTask::InstanceImportTask(const QUrl sourceUrl, QWidget* parent)
 {
     m_sourceUrl = sourceUrl;
     m_parent = parent;
 }
+
+InstanceImportTask::~InstanceImportTask() = default;
 
 bool InstanceImportTask::abort()
 {
@@ -78,7 +94,11 @@ bool InstanceImportTask::abort()
 
     if (m_filesNetJob)
     {
-        m_filesNetJob->abort();
+        return m_filesNetJob->abort();
+    }
+    if (m_creation_task)
+    {
+        return m_creation_task->abort();
     }
     m_extractFuture.cancel();
 
@@ -126,14 +146,14 @@ void InstanceImportTask::executeTask()
 
 void InstanceImportTask::downloadSucceeded()
 {
-    processZipPack();
     m_filesNetJob.reset();
+    processZipPack();
 }
 
 void InstanceImportTask::downloadFailed(QString reason)
 {
-    emitFailed(reason);
     m_filesNetJob.reset();
+    emitFailed(reason);
 }
 
 void InstanceImportTask::downloadProgressChanged(qint64 current, qint64 total)
@@ -143,8 +163,8 @@ void InstanceImportTask::downloadProgressChanged(qint64 current, qint64 total)
 
 void InstanceImportTask::downloadAborted()
 {
-    emitAborted();
     m_filesNetJob.reset();
+    emitAborted();
 }
 
 void InstanceImportTask::processZipPack()
@@ -154,14 +174,14 @@ void InstanceImportTask::processZipPack()
     qDebug() << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
-    m_packZip.reset(new QuaZip(m_archivePath));
-    if (!m_packZip->open(QuaZip::mdUnzip))
+    auto packZip = std::make_shared<QuaZip>(m_archivePath);
+    if (!packZip->open(QuaZip::mdUnzip))
     {
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
 
-    QuaZipDir packZipDir(m_packZip.get());
+    QuaZipDir packZipDir(packZip.get());
 
     // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
     bool modrinthFound = packZipDir.exists("/modrinth.index.json");
@@ -189,7 +209,7 @@ void InstanceImportTask::processZipPack()
     else
     {
         auto [rootDirectory, fileName] = MMCZip::findFolderOfFileInZip(
-            m_packZip.get(), {"manifest.json", "instance.cfg"});
+            packZip.get(), {"manifest.json", "instance.cfg"});
         if (fileName == "manifest.json")
         {
             // process as Flame pack
@@ -214,9 +234,10 @@ void InstanceImportTask::processZipPack()
     setAbortable(false);
 
     // make sure we extract just the pack
-    m_extractFuture =
-        QtConcurrent::run(QThreadPool::globalInstance(), MMCZip::extractSubDir,
-                          m_packZip.get(), root, extractDir.absolutePath());
+    QString targetPath = extractDir.absolutePath();
+    m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
+                                        &extractModpackSubDir,
+                                        std::move(packZip), root, targetPath);
     connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished,
             this, &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled,
@@ -227,7 +248,10 @@ void InstanceImportTask::processZipPack()
 void InstanceImportTask::extractFinished()
 {
     setAbortable(true);
-    m_packZip.reset();
+    if (m_extractFuture.isCanceled())
+    {
+        return;
+    }
     if (!m_extractFuture.result())
     {
         emitFailed(tr("Failed to extract modpack"));
@@ -261,34 +285,45 @@ void InstanceImportTask::extractAborted()
 
 void InstanceImportTask::onCreationTaskSucceeded()
 {
-    setOverride(m_creation_task->shouldOverride());
+    const bool overrideExisting =
+        m_creation_task ? m_creation_task->shouldOverride() : false;
+    m_creation_task.reset();
+    setOverride(overrideExisting);
     emitSucceeded();
+}
+
+void InstanceImportTask::onCreationTaskFailed(QString reason)
+{
+    m_creation_task.reset();
+    emitFailed(reason);
+}
+
+void InstanceImportTask::onCreationTaskAborted()
+{
+    m_creation_task.reset();
+    emitAborted();
 }
 
 void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 {
-    m_creation_task = task;
+    m_creation_task.reset(task);
 
     m_creation_task->setName(*this);
     m_creation_task->setIcon(m_instIcon);
     m_creation_task->setGroup(m_instGroup);
 
-    connect(m_creation_task, &Task::succeeded, this,
+    connect(m_creation_task.get(), &Task::succeeded, this,
             &InstanceImportTask::onCreationTaskSucceeded);
-    connect(m_creation_task, &Task::failed, this,
-            &InstanceImportTask::emitFailed);
-    connect(m_creation_task, &Task::progress, this,
+    connect(m_creation_task.get(), &Task::failed, this,
+            &InstanceImportTask::onCreationTaskFailed);
+    connect(m_creation_task.get(), &Task::aborted, this,
+            &InstanceImportTask::onCreationTaskAborted);
+    connect(m_creation_task.get(), &Task::progress, this,
             &InstanceImportTask::setProgress);
-    connect(m_creation_task, &Task::status, this,
+    connect(m_creation_task.get(), &Task::status, this,
             &InstanceImportTask::setStatus);
-    connect(m_creation_task, &Task::details, this, &Task::details);
-    connect(m_creation_task, &Task::finished, m_creation_task,
-            &InstanceCreationTask::deleteLater);
-
-    connect(this, &Task::aborted, m_creation_task,
-            &InstanceCreationTask::abort);
-    connect(m_creation_task, &Task::aborted, this, &Task::abort);
-    connect(m_creation_task, &Task::abortStatusChanged, this,
+    connect(m_creation_task.get(), &Task::details, this, &Task::details);
+    connect(m_creation_task.get(), &Task::abortStatusChanged, this,
             &Task::setAbortable);
 
     m_creation_task->start();

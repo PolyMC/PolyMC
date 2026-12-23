@@ -97,9 +97,7 @@ public:
     explicit PackInstallTask(UserInteractionSupport* support, QString packName,
                              QString version,
                              InstallMode installMode = InstallMode::Install);
-    virtual ~PackInstallTask()
-    {
-    }
+    virtual ~PackInstallTask();
 
     bool canAbort() const override
     {
@@ -143,9 +141,6 @@ private:
     void installConfigs();
     void extractConfigs();
     void downloadMods();
-    bool extractMods(const QMap<QString, VersionMod>& toExtract,
-                     const QMap<QString, VersionMod>& toDecomp,
-                     const QMap<QString, QString>& toCopy);
     void install();
 
 private:

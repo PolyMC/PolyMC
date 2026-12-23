@@ -6,7 +6,7 @@
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/modrinth/ModrinthSource.h"
-#include "net/NetJob.h"
+#include "tasks/Task.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -21,12 +21,15 @@ class ModrinthCheckUpdate : public CheckUpdateTask
     Q_OBJECT
 
 public:
-    ModrinthCheckUpdate(QList<Mod*>& mods, std::list<Version>& mcVersions,
+    ModrinthCheckUpdate(const QList<Mod*>& mods,
+                        const std::list<Version>& mcVersions,
                         ModAPI::ModLoaderTypes loaders,
                         std::shared_ptr<ModFolderModel> mods_folder)
-        : CheckUpdateTask(mods, mcVersions, loaders, mods_folder)
+        : CheckUpdateTask(mods, mcVersions, loaders, std::move(mods_folder))
     {
     }
+
+    ~ModrinthCheckUpdate() override;
 
 public slots:
     bool abort() override;
@@ -43,5 +46,6 @@ private:
                                 const QString& format,
                                 const Modrinth::Source& source);
 
-    NetJob* m_net_job = nullptr;
+    Task* m_current_task = nullptr;
+    bool m_was_aborted = false;
 };

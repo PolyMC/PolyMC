@@ -35,7 +35,7 @@ void InstanceCopyTask::executeTask()
     setStatus(tr("Copying instance %1").arg(m_origInstance->name()));
 
     FS::copy folderCopy(m_origInstance->instanceRoot(), m_stagingPath);
-    folderCopy.followSymlinks(false).blacklist(m_matcher.get());
+    folderCopy.followSymlinks(false).blacklist(m_matcher);
 
     m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(),
                                      &runFolderCopy, std::move(folderCopy));
@@ -48,6 +48,10 @@ void InstanceCopyTask::executeTask()
 
 void InstanceCopyTask::copyFinished()
 {
+    if (m_copyFuture.isCanceled())
+    {
+        return;
+    }
     auto successful = m_copyFuture.result();
     if (!successful)
     {

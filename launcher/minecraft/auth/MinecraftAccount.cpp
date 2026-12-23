@@ -181,6 +181,10 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::login(QString password)
     {
         m_currentTask.reset(new AuthlibInjectorLogin(&data, password));
     }
+    if (!m_currentTask)
+    {
+        return nullptr;
+    }
     connect(m_currentTask.get(), &Task::succeeded, this,
             &MinecraftAccount::authSucceeded);
     connect(m_currentTask.get(), &Task::failed, this,
@@ -240,6 +244,10 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::refresh()
     {
         m_currentTask.reset(new AuthlibInjectorRefresh(&data));
     }
+    if (!m_currentTask)
+    {
+        return nullptr;
+    }
 
     connect(m_currentTask.get(), &Task::succeeded, this,
             &MinecraftAccount::authSucceeded);
@@ -265,6 +273,10 @@ void MinecraftAccount::authSucceeded()
 
 void MinecraftAccount::authAborted()
 {
+    if (data.accountState == AccountState::Working)
+    {
+        data.accountState = AccountState::Unchecked;
+    }
     authFailed(tr("Aborted"));
 }
 

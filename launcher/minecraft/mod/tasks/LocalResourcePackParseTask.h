@@ -19,9 +19,13 @@
 #pragma once
 
 #include <QByteArray>
+#include <QFileInfo>
+#include <QImage>
 #include <QObject>
+#include <QString>
 
 #include <atomic>
+#include <utility>
 
 #include "minecraft/mod/ResourcePack.h"
 
@@ -29,6 +33,27 @@
 
 namespace ResourcePackUtils
 {
+struct Result
+{
+    int pack_format = 0;
+    std::pair<int, int> min_format = {0, 0};
+    std::pair<int, int> max_format = {0, 0};
+    bool has_pack_format = false;
+
+    QString description;
+    bool has_description = false;
+
+    QImage image;
+};
+
+void applyResult(ResourcePack& pack, Result&& result);
+
+bool process(ResourceType type, const QFileInfo& file_info, Result& out);
+void processZIP(const QFileInfo& file_info, Result& out);
+void processFolder(const QFileInfo& file_info, Result& out);
+void processMCMeta(Result& out, QByteArray&& raw_data);
+void processPackPNG(Result& out, QByteArray&& raw_data);
+
 bool process(ResourcePack& pack);
 
 void processZIP(ResourcePack& pack);
@@ -42,7 +67,8 @@ class LocalResourcePackParseTask : public Task
 {
     Q_OBJECT
 public:
-    LocalResourcePackParseTask(int token, ResourcePack& rp);
+    LocalResourcePackParseTask(int token, ResourceType type,
+                               const QFileInfo& file_info);
 
     [[nodiscard]] bool canAbort() const override
     {
@@ -57,10 +83,17 @@ public:
         return m_token;
     }
 
+    ResourcePackUtils::Result takeResult()
+    {
+        return std::move(m_result);
+    }
+
 private:
     int m_token;
 
-    ResourcePack& m_resource_pack;
+    ResourceType m_type;
+    QFileInfo m_file_info;
+    ResourcePackUtils::Result m_result;
 
     std::atomic<bool> m_aborted = false;
 };

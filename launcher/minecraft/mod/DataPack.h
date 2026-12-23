@@ -23,6 +23,7 @@
 
 class DataPack : public ResourcePack
 {
+    Q_OBJECT
 public:
     DataPack(QObject* parent = nullptr) : ResourcePack(parent)
     {

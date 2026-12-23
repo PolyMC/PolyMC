@@ -1,12 +1,11 @@
 #pragma once
+#include "QObjectPtr.h"
 #include <java/JavaChecker.h>
 
 #include <QObject>
 #include <QPointer>
 #include <QString>
 #include <QWidget>
-
-#include <memory>
 
 /**
  * Common UI bits for the java pages to use.
@@ -51,7 +50,7 @@ private slots:
     void checkFinishedWithArgs(const JavaCheckResult& result);
 
 private:
-    std::shared_ptr<JavaChecker> checker;
+    unique_qobject_ptr<JavaChecker> checker;
     QPointer<QWidget> m_parent;
     QString m_path;
     QString m_args;

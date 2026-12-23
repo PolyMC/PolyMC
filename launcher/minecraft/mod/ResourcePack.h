@@ -4,6 +4,7 @@
 
 #include <QImage>
 #include <QMutex>
+#include <QMutexLocker>
 #include <QPixmap>
 #include <QPixmapCache>
 #include <QSize>
@@ -63,6 +64,7 @@ public:
     /** Gets the numerical ID of the pack format. */
     [[nodiscard]] int packFormat() const
     {
+        QMutexLocker locker(&m_data_lock);
         return m_pack_format;
     }
 
@@ -76,6 +78,7 @@ public:
     /** Gets the description of the resource pack. */
     [[nodiscard]] QString description() const
     {
+        QMutexLocker locker(&m_data_lock);
         return m_description;
     }
 

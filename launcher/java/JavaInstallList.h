@@ -18,6 +18,7 @@
 #include <QObject>
 #include <QAbstractListModel>
 #include <QList>
+#include <QPointer>
 #include <QVariant>
 
 #include "BaseVersion.h"
@@ -81,6 +82,6 @@ public slots:
 
 protected:
     shared_qobject_ptr<JavaCheckerJob> m_job;
-    JavaInstallList* m_list;
+    QPointer<JavaInstallList> m_list;
     JavaInstall* m_currentRecommended;
 };

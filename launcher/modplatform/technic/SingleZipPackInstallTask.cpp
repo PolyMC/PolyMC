@@ -36,6 +36,15 @@ Technic::SingleZipPackInstallTask::SingleZipPackInstallTask(
     m_minecraftVersion = minecraftVersion;
 }
 
+Technic::SingleZipPackInstallTask::~SingleZipPackInstallTask()
+{
+    disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
+    if (m_extractFuture.isRunning())
+    {
+        m_extractFuture.waitForFinished();
+    }
+}
+
 bool Technic::SingleZipPackInstallTask::abort()
 {
     if (m_abortable)
