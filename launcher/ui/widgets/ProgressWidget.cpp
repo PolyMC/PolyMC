@@ -1,7 +1,6 @@
 // Licensed under the Apache-2.0 license. See README.md for details.
 
 #include "ProgressWidget.h"
-#include <QEventLoop>
 #include <QLabel>
 #include <QProgressBar>
 #include <QVBoxLayout>
@@ -81,29 +80,6 @@ void ProgressWidget::start(Task* task)
     {
         QMetaObject::invokeMethod(m_task, &Task::start, Qt::QueuedConnection);
     }
-}
-
-bool ProgressWidget::exec(std::shared_ptr<Task> task)
-{
-    if (!task)
-    {
-        return false;
-    }
-
-    if (task->isFinished())
-    {
-        return task->wasSuccessful();
-    }
-
-    QEventLoop loop;
-
-    connect(task.get(), &Task::finished, &loop, &QEventLoop::quit);
-
-    start(task.get());
-
-    loop.exec();
-
-    return task->wasSuccessful();
 }
 
 void ProgressWidget::show()
