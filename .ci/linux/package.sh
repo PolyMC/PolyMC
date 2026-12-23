@@ -15,8 +15,7 @@ cmake --install "$BUILDDIR" --prefix "${INSTALL}/usr"
 export ICON="$ROOTDIR/program_info/org.polymc.PolyMC.svg"
 export DESKTOP="$BUILDDIR/program_info/org.polymc.PolyMC.desktop"
 export OPTIMIZE_LAUNCH=1
-export DEPLOY_OPENGL=0
-export DEPLOY_VULKAN=0
+export USE_HOST_DRIVERS=1
 
 ADD_HOOKS=""
 if [ "${DEVEL:-true}" != "true" ]; then
