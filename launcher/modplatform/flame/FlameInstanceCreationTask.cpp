@@ -44,6 +44,20 @@ const static QMap<QString, QString> forgemap = {{"1.2.5", "3.4.9.171"},
 
 static const FlameAPI flameInstanceApi;
 
+namespace
+{
+
+bool isPathInsideDir(const QString& targetPath, const QString& baseDir)
+{
+    const auto targetAbsolute =
+        QDir::cleanPath(QFileInfo(targetPath).absoluteFilePath());
+    const auto baseAbsolute =
+        QDir::cleanPath(QFileInfo(baseDir).absoluteFilePath());
+    return targetAbsolute.startsWith(baseAbsolute + '/');
+}
+
+}  // namespace
+
 bool FlameCreationTask::abort()
 {
     if (!canAbort())
@@ -318,11 +332,26 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
         {
             continue;
         }
+        if (!FS::isSafeRelativePath(file.fileName) ||
+            !FS::isSafeRelativePath(file.targetFolder))
+        {
+            qWarning() << "Refusing to schedule unsafe path for removal:"
+                       << file.targetFolder << file.fileName;
+            continue;
+        }
 
         QString relative_path(
             FS::PathCombine(file.targetFolder, file.fileName));
+        QString full_path = dir.absoluteFilePath(relative_path);
+        if (!isPathInsideDir(full_path, dir.absolutePath()))
+        {
+            qWarning() << "Refusing to schedule path outside instance for "
+                          "removal:"
+                       << full_path;
+            continue;
+        }
         qDebug() << "Scheduling" << relative_path << "for removal";
-        m_files_to_remove.append(dir.absoluteFilePath(relative_path));
+        m_files_to_remove.append(full_path);
     }
 }
 
@@ -658,17 +687,38 @@ bool FlameCreationTask::createInstance()
 void FlameCreationTask::setupDownloadJob(QEventLoop& loop)
 {
     m_files_job = new NetJob(tr("Mod download"), APPLICATION->network());
+    const QString minecraftDir = FS::PathCombine(m_stagingPath, "minecraft");
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
         QString filename = result.fileName;
+        if (filename.isEmpty())
+        {
+            continue;
+        }
         if (!result.required)
         {
             filename += ".disabled";
         }
 
+        if (!FS::isSafeRelativePath(filename) ||
+            !FS::isSafeRelativePath(result.targetFolder))
+        {
+            qWarning() << "Refusing to download unsafe path:"
+                       << result.targetFolder << filename;
+            logWarning(tr("Skipped file with unsafe path: %1").arg(filename));
+            continue;
+        }
+
         auto relpath =
             FS::PathCombine("minecraft", result.targetFolder, filename);
         auto path = FS::PathCombine(m_stagingPath, relpath);
+        if (!isPathInsideDir(path, minecraftDir))
+        {
+            qWarning() << "Refusing to download file outside instance:" << path;
+            logWarning(
+                tr("Skipped file outside instance directory: %1").arg(filename));
+            continue;
+        }
 
         // Blocked mods too, the user may have added them by hand
         if (result.type == Flame::File::Type::Mod &&

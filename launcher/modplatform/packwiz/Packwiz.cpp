@@ -21,9 +21,11 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 
 #include <string>
+#include <string_view>
 
 #include <toml++/toml.h>
 #include "modplatform/ModIndex.h"
@@ -190,29 +192,25 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
 
     auto normalized_fname = indexFileName(mod.slug);
     auto real_fname = getRealIndexName(index_dir, normalized_fname);
-
-    QFile index_file(index_dir.absoluteFilePath(real_fname));
+    auto target_path = index_dir.absoluteFilePath(normalized_fname);
 
     // A bare file name would be relative to the working directory, not the
     // index folder
     if (real_fname != normalized_fname)
     {
-        index_file.rename(index_dir.absoluteFilePath(normalized_fname));
+        QFile old_file(index_dir.absoluteFilePath(real_fname));
+        if (old_file.exists() && !old_file.rename(target_path))
+        {
+            qWarning() << "Could not rename metadata file" << real_fname << "to"
+                       << normalized_fname << ":" << old_file.errorString();
+        }
     }
 
-    // There's already data on there!
-    // TODO: We should do more stuff here, as the user is likely trying to
-    // override a file. In this case, check versions and ask the user what
-    // they want to do!
-    if (index_file.exists())
+    QSaveFile index_file(target_path);
+    if (!index_file.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
-        index_file.remove();
-    }
-
-    if (!index_file.open(QIODevice::ReadWrite))
-    {
-        qCritical()
-            << QString("Could not open file %1!").arg(indexFileName(mod.name));
+        qCritical() << QString("Could not open file %1: %2")
+                           .arg(normalized_fname, index_file.errorString());
         return;
     }
 
@@ -236,10 +234,11 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         switch (mod.provider)
         {
             case (ModPlatform::Provider::FLAME):
+                in_stream << QString("file-id = %1\n")
+                                 .arg(QString::number(mod.file_id.toLongLong()));
                 in_stream
-                    << QString("file-id = %1\n").arg(mod.file_id.toString());
-                in_stream << QString("project-id = %1\n")
-                                 .arg(mod.project_id.toString());
+                    << QString("project-id = %1\n")
+                           .arg(QString::number(mod.project_id.toLongLong()));
                 break;
             case (ModPlatform::Provider::MODRINTH):
                 addToStream(in_stream, "mod-id", mod.mod_id().toString());
@@ -256,8 +255,12 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         addToStream(in_stream, "do_updates", mod.do_updates);
     }
 
-    index_file.flush();
-    index_file.close();
+    in_stream.flush();
+    if (!index_file.commit())
+    {
+        qCritical() << QString("Could not commit file %1: %2")
+                           .arg(normalized_fname, index_file.errorString());
+    }
 }
 
 void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
@@ -288,11 +291,17 @@ void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
 
 void V1::deleteModIndex(QDir& index_dir, QVariant& mod_id)
 {
-    for (auto& file_name : index_dir.entryList(QDir::Filter::Files))
+    if (!mod_id.isValid() || mod_id.isNull())
+    {
+        return;
+    }
+
+    for (auto& file_name :
+         index_dir.entryList({"*.pw.toml"}, QDir::Filter::Files))
     {
         auto mod = getIndexForMod(index_dir, file_name);
 
-        if (mod.mod_id() == mod_id)
+        if (mod.isValid() && mod.mod_id() == mod_id)
         {
             // Index files are named after the slug, not the display name, so
             // use the file we found
@@ -313,12 +322,24 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         return {};
     }
 
+    QString file_path = index_dir.absoluteFilePath(real_fname);
+    QFile index_file(file_path);
+    if (!index_file.open(QIODevice::ReadOnly))
+    {
+        qWarning() << QString("Could not open file %1!").arg(normalized_fname);
+        qWarning() << "Reason: " << index_file.errorString();
+        return {};
+    }
+    const QByteArray raw_data = index_file.readAll();
+    const std::string_view toml_view(raw_data.constData(),
+                                     static_cast<size_t>(raw_data.size()));
+    const std::string source_path = file_path.toStdString();
+
     toml::table table;
 #if TOML_EXCEPTIONS
     try
     {
-        table = toml::parse_file(
-            index_dir.absoluteFilePath(real_fname).toStdString());
+        table = toml::parse(toml_view, source_path);
     }
     catch (const toml::parse_error& err)
     {
@@ -327,8 +348,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         return {};
     }
 #else
-    toml::parse_result table_parse_result =
-        toml::parse_file(index_dir.absoluteFilePath(real_fname).toStdString());
+    toml::parse_result table_parse_result = toml::parse(toml_view, source_path);
     if (!table_parse_result)
     {
         qWarning() << QString("Could not open file %1!").arg(normalized_fname);
@@ -341,6 +361,10 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
 
     // index_file.close();
 
+    if (slug.endsWith(".pw.toml"))
+    {
+        slug.chop(8);
+    }
     mod.slug = slug;
 
     {  // Basic info
@@ -424,11 +448,17 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
 
 V1::Mod V1::getIndexForMod(QDir& index_dir, QVariant& mod_id)
 {
-    for (auto& file_name : index_dir.entryList(QDir::Filter::Files))
+    if (!mod_id.isValid() || mod_id.isNull())
+    {
+        return {};
+    }
+
+    for (auto& file_name :
+         index_dir.entryList({"*.pw.toml"}, QDir::Filter::Files))
     {
         auto mod = getIndexForMod(index_dir, file_name);
 
-        if (mod.mod_id() == mod_id)
+        if (mod.isValid() && mod.mod_id() == mod_id)
         {
             return mod;
         }

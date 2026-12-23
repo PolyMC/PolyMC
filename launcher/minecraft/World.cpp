@@ -269,9 +269,9 @@ void World::repath(const QFileInfo& file)
     m_containerFile = file;
     m_folderName = file.fileName();
     m_size = calculateWorldSize(file);
+    m_iconFile = QString();
     if (file.isFile() && file.suffix() == "zip")
     {
-        m_iconFile = QString();
         readFromZip(file);
     }
     else if (file.isDir())
@@ -433,10 +433,26 @@ bool World::rename(const QString& newName)
 
     QDir parentDir(m_containerFile.absoluteFilePath());
     parentDir.cdUp();
-    QFile container(m_containerFile.absoluteFilePath());
     auto dirName =
         FS::DirNameFromString(m_actualName, parentDir.absolutePath());
-    container.rename(parentDir.absoluteFilePath(dirName));
+    auto newPath = parentDir.absoluteFilePath(dirName);
+    if (newPath != m_containerFile.absoluteFilePath())
+    {
+        QFile container(m_containerFile.absoluteFilePath());
+        if (!container.rename(newPath))
+        {
+            qWarning() << "Failed to rename world directory"
+                       << m_containerFile.absoluteFilePath() << "to" << newPath;
+            return false;
+        }
+        m_containerFile = QFileInfo(newPath);
+        m_folderName = m_containerFile.fileName();
+        QFileInfo assumedIconPath(m_containerFile.absoluteFilePath() +
+                                  "/icon.png");
+        m_iconFile = assumedIconPath.exists()
+                         ? assumedIconPath.absoluteFilePath()
+                         : QString();
+    }
 
     return true;
 }
@@ -594,16 +610,20 @@ void World::loadFromLevelDat(QByteArray data)
 
 bool World::replace(World& with)
 {
+    if (!with.isValid() || m_containerFile == with.m_containerFile)
+    {
+        return false;
+    }
     if (!destroy())
     {
         return false;
     }
-    bool success =
-        FS::copy(with.m_containerFile.filePath(), m_containerFile.path()).run();
+    QString targetPath =
+        FS::PathCombine(m_containerFile.path(), with.m_folderName);
+    bool success = FS::copy(with.m_containerFile.filePath(), targetPath).run();
     if (success)
     {
-        m_folderName = with.m_folderName;
-        m_containerFile.refresh();
+        repath(QFileInfo(targetPath));
     }
     return success;
 }

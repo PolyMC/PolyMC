@@ -179,16 +179,31 @@ bool WorldList::deleteWorld(int index)
 
 bool WorldList::deleteWorlds(int first, int last)
 {
-    for (int i = first; i <= last; i++)
+    if (first < 0 || last < first || last >= worlds.size())
     {
-        World& m = worlds[i];
-        m.destroy();
+        return false;
     }
-    beginRemoveRows(QModelIndex(), first, last);
-    worlds.erase(worlds.begin() + first, worlds.begin() + last + 1);
-    endRemoveRows();
-    emit changed();
-    return true;
+    bool allSucceeded = true;
+    bool anyRemoved = false;
+    for (int i = last; i >= first; --i)
+    {
+        if (worlds[i].destroy())
+        {
+            beginRemoveRows(QModelIndex(), i, i);
+            worlds.removeAt(i);
+            endRemoveRows();
+            anyRemoved = true;
+        }
+        else
+        {
+            allSucceeded = false;
+        }
+    }
+    if (anyRemoved)
+    {
+        emit changed();
+    }
+    return allSucceeded;
 }
 
 bool WorldList::resetIcon(int row)

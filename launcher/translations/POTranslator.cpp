@@ -103,17 +103,14 @@ public:
                     case '7':
                     {
                         int octal_start = i;
-                        while ((c = operator[](i)) >= '0' && c <= '7')
+                        while (i < size() - 1 && i - octal_start < 3 &&
+                               (c = operator[](i)) >= '0' && c <= '7')
                         {
                             i++;
-                            if (i == length() - 1)
-                            {
-                                qDebug() << "Something went bad while parsing "
-                                            "an octal escape string...";
-                                return false;
-                            }
                         }
-                        msg += mid(octal_start, i - octal_start).toUInt(0, 8);
+                        msg += static_cast<char>(
+                            mid(octal_start, i - octal_start)
+                                .toUInt(nullptr, 8));
                         // i is on the first character after the escape now,
                         // step back so the loop doesn't skip it
                         i--;
@@ -124,17 +121,19 @@ public:
                         // chomp the 'x'
                         i++;
                         int hex_start = i;
-                        while (isxdigit(operator[](i)))
+                        while (i < size() - 1 &&
+                               std::isxdigit(
+                                   static_cast<unsigned char>(operator[](i))))
                         {
                             i++;
-                            if (i == length() - 1)
-                            {
-                                qDebug() << "Something went bad while parsing "
-                                            "a hex escape string...";
-                                return false;
-                            }
                         }
-                        msg += mid(hex_start, i - hex_start).toUInt(0, 16);
+                        if (i == hex_start)
+                        {
+                            qDebug() << "Invalid empty hex escape sequence";
+                            return false;
+                        }
+                        msg += static_cast<char>(
+                            mid(hex_start, i - hex_start).toUInt(nullptr, 16));
                         // i is on the first character after the escape now,
                         // step back so the loop doesn't skip it
                         i--;
@@ -169,15 +168,21 @@ public:
 
 namespace
 {
-void endEntry(QByteArray& context, QByteArray& disambiguation, QByteArray& id,
-              QByteArray& str, bool& fuzzy, bool& next,
-              QHash<QByteArray, POEntry>& mapping,
+void endEntry(QByteArray& context, QByteArray& id, QByteArray& str,
+              bool& fuzzy, bool& next, QHash<QByteArray, POEntry>& mapping,
               QHash<QByteArray, POEntry>& disambiguated)
 {
     auto strStr = QString::fromUtf8(str);
     // NOTE: PO header has empty id. We skip it.
     if (!id.isEmpty())
     {
+        QByteArray disambiguation;
+        const int sep = context.indexOf('|');
+        if (sep != -1)
+        {
+            disambiguation = context.mid(sep + 1);
+            context.truncate(sep);
+        }
         auto normalKey = context + "|" + id;
         mapping.insert(normalKey, {strStr, fuzzy});
         if (!disambiguation.isEmpty())
@@ -187,7 +192,6 @@ void endEntry(QByteArray& context, QByteArray& disambiguation, QByteArray& id,
         }
     }
     context.clear();
-    disambiguation.clear();
     id.clear();
     str.clear();
     fuzzy = next;
@@ -206,7 +210,6 @@ void POTranslatorPrivate::reload()
     }
 
     QByteArray context;
-    QByteArray disambiguation;
     QByteArray id;
     QByteArray str;
     bool fuzzy = false;
@@ -281,8 +284,8 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                     break;
                 case Mode::MessageString:
-                    endEntry(context, disambiguation, id, str, fuzzy, nextFuzzy,
-                             newMapping, newMapping_disambiguation);
+                    endEntry(context, id, str, fuzzy, nextFuzzy, newMapping,
+                             newMapping_disambiguation);
                     break;
                 case Mode::MessageContext:
                 case Mode::MessageId:
@@ -291,12 +294,6 @@ void POTranslatorPrivate::reload()
             }
             if (line.chompString(context))
             {
-                auto parts = context.split('|');
-                context = parts[0];
-                if (parts.size() > 1 && !parts[1].isEmpty())
-                {
-                    disambiguation = parts[1];
-                }
                 mode = Mode::MessageContext;
             }
         }
@@ -308,8 +305,8 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                     break;
                 case Mode::MessageString:
-                    endEntry(context, disambiguation, id, str, fuzzy, nextFuzzy,
-                             newMapping, newMapping_disambiguation);
+                    endEntry(context, id, str, fuzzy, nextFuzzy, newMapping,
+                             newMapping_disambiguation);
                     break;
                 case Mode::MessageId:
                     qDebug() << "Unexpected msgid line:" << lineNumber;
@@ -344,7 +341,7 @@ void POTranslatorPrivate::reload()
         }
         lineNumber++;
     }
-    endEntry(context, disambiguation, id, str, fuzzy, nextFuzzy, newMapping,
+    endEntry(context, id, str, fuzzy, nextFuzzy, newMapping,
              newMapping_disambiguation);
     mapping = std::move(newMapping);
     mapping_disambiguatrion = std::move(newMapping_disambiguation);

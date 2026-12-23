@@ -46,6 +46,10 @@ struct AssetsIndex
 /// FIXME: this is absolutely horrendous. REDO!!!!
 namespace AssetsUtils
 {
+/// Returns whether an assets index ID is safe to use as a single path
+/// component.
+bool isValidAssetsId(const QString& assetsId);
+
 /// Returns whether a host name or address belongs to the local machine or a
 /// local network.
 bool isLocalMetadataHost(const QString& host);

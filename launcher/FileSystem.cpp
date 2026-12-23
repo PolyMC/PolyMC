@@ -222,7 +222,7 @@ bool copy::run(const QString& offset)
     auto src = PathCombine(m_src.absolutePath(), offset);
     auto dst = PathCombine(m_dst.absolutePath(), offset);
 
-    std::error_code err{};
+    bool ok = true;
 
     fs::copy_options opt = copy_opts::none;
 
@@ -234,15 +234,33 @@ bool copy::run(const QString& offset)
 
     // We can't use copy_opts::recursive because we need to take into account
     // the blacklisted paths, so we iterate over the source directory, and if
-    // there's no blacklist match, we copy the file.
-    if (QDir src_dir(src); src_dir.exists())
+    // there's no blacklist match, we copy the entry.
+    if (QFileInfo root_info(src);
+        root_info.isDir() && (!root_info.isSymLink() || m_followSymlinks))
     {
-        QDirIterator source_it(src, QDir::Filter::Files | QDir::Filter::Hidden,
-                               QDirIterator::Subdirectories);
+        QDir src_dir(src);
+        if (!ensureFolderPathExists(dst))
+        {
+            qWarning() << "Failed to create directory:" << dst;
+            ok = false;
+        }
+
+        QDirIterator::IteratorFlags it_flags = QDirIterator::Subdirectories;
+        if (m_followSymlinks)
+        {
+            it_flags |= QDirIterator::FollowSymlinks;
+        }
+
+        QDirIterator source_it(
+            src,
+            QDir::Filter::Files | QDir::Filter::Dirs |
+                QDir::Filter::NoDotAndDotDot | QDir::Filter::Hidden,
+            it_flags);
 
         while (source_it.hasNext())
         {
             auto src_path = source_it.next();
+            auto src_info = source_it.fileInfo();
             auto relative_path = src_dir.relativeFilePath(src_path);
 
             auto dst_path = PathCombine(dst, relative_path);
@@ -255,11 +273,26 @@ bool copy::run(const QString& offset)
                 continue;
             }
 
+            if (src_info.isDir() && (!src_info.isSymLink() || m_followSymlinks))
+            {
+                if (!ensureFolderPathExists(dst_path))
+                {
+                    qWarning() << "Failed to create directory:" << dst_path;
+                    ok = false;
+                }
+                continue;
+            }
+
+            std::error_code err{};
             testAndCopy(opt, err, src_path, dst_path);
+            if (err)
+            {
+                ok = false;
+            }
         }
     }
     else
-    {  // src_dir could still be a file, try to copy it directly.
+    {  // src could be a file or a directory symlink (when not following).
         if (m_blacklist && m_blacklist->matches(src))
         {
             qDebug() << "Attempted to copy blacklisted file:";
@@ -268,16 +301,46 @@ bool copy::run(const QString& offset)
         }
         else
         {
+            std::error_code err{};
             testAndCopy(opt, err, src, dst);
+            if (err)
+            {
+                ok = false;
+            }
         }
     }
 
-    return err.value() == 0;
+    return ok;
 }
 
 #if defined Q_OS_WIN32
 namespace
 {
+bool isNameSurrogateReparsePoint(const std::wstring& nativePath)
+{
+    HANDLE handle = CreateFileW(
+        nativePath.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return true;
+    }
+
+    FILE_ATTRIBUTE_TAG_INFO info{};
+    const BOOL ok = GetFileInformationByHandleEx(handle, FileAttributeTagInfo,
+                                                 &info, sizeof(info));
+    CloseHandle(handle);
+    if (!ok)
+    {
+        return true;
+    }
+
+    return (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+           IsReparseTagNameSurrogate(info.ReparseTag);
+}
+
 bool deletePathNoFollow(const QString& path)
 {
     const auto nativePath = QDir::toNativeSeparators(path).toStdWString();
@@ -293,9 +356,11 @@ bool deletePathNoFollow(const QString& path)
         return false;
     }
 
+    const bool isSurrogate = (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                             isNameSurrogateReparsePoint(nativePath);
+
     bool ok = true;
-    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) &&
-        !(attrs & FILE_ATTRIBUTE_REPARSE_POINT))
+    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) && !isSurrogate)
     {
         const auto entries = QDir(path).entryInfoList(
             QDir::NoDotAndDotDot | QDir::System | QDir::Hidden | QDir::AllDirs |
@@ -304,6 +369,11 @@ bool deletePathNoFollow(const QString& path)
         {
             ok &= deletePathNoFollow(entry.absoluteFilePath());
         }
+    }
+
+    if ((attrs & FILE_ATTRIBUTE_READONLY) && !isSurrogate)
+    {
+        SetFileAttributesW(nativePath.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
     }
 
     const BOOL removed = (attrs & FILE_ATTRIBUTE_DIRECTORY)
@@ -370,7 +440,22 @@ QString PathCombine(const QString& path1, const QString& path2,
 
 bool isSafeRelativePath(const QString& path)
 {
-    const auto segments = QDir::fromNativeSeparators(path).split('/');
+    if (path.isEmpty() || QDir::isAbsolutePath(path))
+    {
+        return false;
+    }
+
+    const QString normalized = QDir::fromNativeSeparators(path);
+    if (normalized.startsWith('/') || normalized.startsWith('\\'))
+    {
+        return false;
+    }
+    if (normalized.size() >= 2 && normalized[1] == ':')
+    {
+        return false;
+    }
+
+    const auto segments = normalized.split('/');
     for (auto segment : segments)
     {
         while (segment.endsWith(' '))
@@ -396,6 +481,7 @@ QString ResolveExecutable(QString path)
     {
         return QString();
     }
+    path = QDir::fromNativeSeparators(path);
     if (!path.contains('/'))
     {
         path = QStandardPaths::findExecutable(path);
@@ -417,12 +503,22 @@ QString ResolveExecutable(QString path)
 QString NormalizePath(QString path)
 {
     QDir a = QDir::currentPath();
-    QString currentAbsolute = a.absolutePath();
+    QString currentAbsolute = QDir::cleanPath(a.absolutePath());
 
     QDir b(path);
-    QString newAbsolute = b.absolutePath();
+    QString newAbsolute = QDir::cleanPath(b.absolutePath());
 
-    if (newAbsolute.startsWith(currentAbsolute))
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    const QString currentPrefix = currentAbsolute.endsWith('/')
+                                      ? currentAbsolute
+                                      : currentAbsolute + '/';
+
+    if (newAbsolute.compare(currentAbsolute, cs) == 0 ||
+        newAbsolute.startsWith(currentPrefix, cs))
     {
         return a.relativeFilePath(newAbsolute);
     }
@@ -491,6 +587,15 @@ bool mergeFolders(QString dstpath, QString srcpath)
     std::error_code ec;
     fs::path fullSrcPath = toStdString(srcpath);
     fs::path fullDstPath = toStdString(dstpath);
+
+    fs::create_directories(fullDstPath, ec);
+    if (ec)
+    {
+        qCritical() << "Failed to create destination directory" << dstpath
+                    << ":" << QString::fromStdString(ec.message());
+        return false;
+    }
+
     std::vector<fs::directory_entry> entries;
     for (fs::recursive_directory_iterator it(fullSrcPath, ec), end;
          !ec && it != end; it.increment(ec))
@@ -509,18 +614,25 @@ bool mergeFolders(QString dstpath, QString srcpath)
         std::error_code entry_ec;
         fs::path childDst =
             fullDstPath / entry.path().lexically_relative(fullSrcPath);
-        if (entry.is_directory(entry_ec))
+        const auto dstStatus = fs::symlink_status(childDst, entry_ec);
+        if (dstStatus.type() == fs::file_type::not_found)
         {
-            if (!fs::exists(childDst, entry_ec) && !entry_ec)
-            {
-                fs::create_directory(childDst, entry_ec);
-            }
+            entry_ec.clear();
         }
-        else if (entry.is_regular_file(entry_ec))
+
+        if (!entry_ec && entry.is_symlink(entry_ec))
         {
-            if (fs::exists(childDst, entry_ec) && !entry_ec)
+            fs::create_directories(childDst.parent_path(), entry_ec);
+            if (!entry_ec && fs::exists(dstStatus))
             {
-                fs::remove(childDst, entry_ec);
+                if (fs::is_directory(dstStatus))
+                {
+                    fs::remove_all(childDst, entry_ec);
+                }
+                else
+                {
+                    fs::remove(childDst, entry_ec);
+                }
             }
             if (!entry_ec)
             {
@@ -528,8 +640,45 @@ bool mergeFolders(QString dstpath, QString srcpath)
                 if (entry_ec)
                 {
                     entry_ec.clear();
-                    fs::copy(entry.path(), childDst, fs::copy_options::none,
-                             entry_ec);
+                    fs::copy_symlink(entry.path(), childDst, entry_ec);
+                }
+            }
+        }
+        else if (!entry_ec && entry.is_directory(entry_ec))
+        {
+            if (!entry_ec && fs::exists(dstStatus) &&
+                !fs::is_directory(dstStatus))
+            {
+                fs::remove(childDst, entry_ec);
+            }
+            if (!entry_ec && !fs::is_directory(dstStatus))
+            {
+                fs::create_directories(childDst, entry_ec);
+            }
+        }
+        else if (!entry_ec && entry.is_regular_file(entry_ec))
+        {
+            fs::create_directories(childDst.parent_path(), entry_ec);
+            if (!entry_ec && fs::exists(dstStatus))
+            {
+                if (fs::is_directory(dstStatus))
+                {
+                    fs::remove_all(childDst, entry_ec);
+                }
+                else
+                {
+                    fs::remove(childDst, entry_ec);
+                }
+            }
+            if (!entry_ec)
+            {
+                fs::rename(entry.path(), childDst, entry_ec);
+                if (entry_ec)
+                {
+                    entry_ec.clear();
+                    fs::copy_file(entry.path(), childDst,
+                                  fs::copy_options::overwrite_existing,
+                                  entry_ec);
                 }
             }
         }

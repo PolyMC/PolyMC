@@ -105,7 +105,25 @@ QUrl Meta::BaseEntity::url() const
 
 bool Meta::BaseEntity::loadLocalFile()
 {
-    const QString fname = QDir("meta").absoluteFilePath(localFilename());
+    const QString relPath = localFilename();
+    if (relPath.isEmpty() || QDir::isAbsolutePath(relPath) ||
+        relPath.contains(':') || !FS::isSafeRelativePath(relPath))
+    {
+        qWarning() << "Refusing to load unsafe meta path:" << relPath;
+        return false;
+    }
+
+    const QDir metaDir("meta");
+    const QString metaRoot = QDir::cleanPath(metaDir.absolutePath());
+    const QString metaPrefix =
+        metaRoot.endsWith('/') ? metaRoot : metaRoot + '/';
+    const QString fname = QDir::cleanPath(metaDir.absoluteFilePath(relPath));
+    if (!fname.startsWith(metaPrefix))
+    {
+        qWarning() << "Refusing to load meta path outside meta dir:" << fname;
+        return false;
+    }
+
     if (!QFile::exists(fname))
     {
         return false;

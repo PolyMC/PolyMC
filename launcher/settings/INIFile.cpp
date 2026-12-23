@@ -166,10 +166,15 @@ bool INIFile::loadFile(QByteArray file)
         // found too
         int commentIndex = -1;
         QString line = lineRaw;
-        // Search for comments until no more escaped # are available
+        // Search for comments until an unescaped # is found
         while ((commentIndex = line.indexOf('#', commentIndex + 1)) != -1)
         {
-            if (commentIndex > 0 && line.at(commentIndex - 1) == '\\')
+            int backslashes = 0;
+            for (int j = commentIndex - 1; j >= 0 && line.at(j) == '\\'; --j)
+            {
+                ++backslashes;
+            }
+            if (backslashes % 2 == 1)
             {
                 continue;
             }

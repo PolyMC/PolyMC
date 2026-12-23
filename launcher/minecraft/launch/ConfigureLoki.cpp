@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "Application.h"
+#include "FileSystem.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
 #include "net/NetAction.h"
@@ -100,6 +101,14 @@ void ConfigureLoki::indexDownloaded()
             versions.first().toObject().value("version").toString();
     }
 
+    if (selectedVersion.isEmpty() || selectedVersion.contains('/') ||
+        selectedVersion.contains('\\') || selectedVersion.contains(':') ||
+        !FS::isSafeRelativePath(selectedVersion))
+    {
+        return emitFailed(
+            "Failed to parse Loki index json: invalid version string");
+    }
+
     m_entry = APPLICATION->metacache()->resolveEntry(
         "loki", QString("%1.json").arg(selectedVersion));
     m_selected_version = selectedVersion;
@@ -158,7 +167,7 @@ void ConfigureLoki::versionDownloaded()
     }
 
     QString filename = QFileInfo(QUrl(lokiJarUrl).path()).fileName();
-    if (filename.isEmpty())
+    if (filename.isEmpty() || !FS::isSafeRelativePath(filename))
     {
         filename = QString("Loki-%1.jar").arg(m_selected_version);
     }

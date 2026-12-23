@@ -79,7 +79,7 @@ void PackageManifestTest::test_parse()
     auto symlinkPath = Path("a/b/c.txt");
     QVERIFY(manifest.symlinks.count(symlinkPath));
     auto& symlink = manifest.symlinks[symlinkPath];
-    QVERIFY(symlink == Path("../b.txt"));
+    QVERIFY(symlink == "../b.txt");
     QVERIFY(manifest.sources.size() == 1);
 }
 
@@ -132,7 +132,7 @@ void PackageManifestTest::test_inspect_symlinks()
     QVERIFY(manifest.symlinks.size() == 1);
     QVERIFY(manifest.symlinks.count(Path("a/b/b.txt")));
     qDebug() << manifest.symlinks[Path("a/b/b.txt")];
-    QVERIFY(manifest.symlinks[Path("a/b/b.txt")] == Path("../b.txt"));
+    QVERIFY(manifest.symlinks[Path("a/b/b.txt")] == "../b.txt");
 }
 #endif
 
