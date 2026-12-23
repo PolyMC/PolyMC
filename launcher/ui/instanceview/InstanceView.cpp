@@ -81,6 +81,7 @@ InstanceView::InstanceView(QWidget* parent) : QAbstractItemView(parent)
 
 InstanceView::~InstanceView()
 {
+    m_pressedCategory = nullptr;
     qDeleteAll(m_groups);
     m_groups.clear();
 }
@@ -227,6 +228,7 @@ void InstanceView::updateGeometries()
         }
     }
 
+    m_pressedCategory = nullptr;
     qDeleteAll(m_groups);
     m_groups = cats.values();
     updateScrollbar();
@@ -428,35 +430,35 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
     QPoint geometryPos = event->pos() + offset();
     QPersistentModelIndex index = indexAt(visualPos);
 
+    VisualGroup* pressedCategory = m_pressedCategory;
+    m_pressedCategory = nullptr;
+
     VisualGroup::HitResults hitresult;
 
-    bool click = (index == m_pressedIndex && index.isValid()) ||
-                 (m_pressedCategory &&
-                  m_pressedCategory == categoryAt(geometryPos, hitresult));
+    bool categoryClick = pressedCategory &&
+                         pressedCategory == categoryAt(geometryPos, hitresult);
 
-    if (click && m_pressedCategory)
+    if (categoryClick)
     {
         if (state() == ExpandingState)
         {
-            m_pressedCategory->collapsed = false;
-            emit groupStateChanged(m_pressedCategory->text, false);
+            pressedCategory->collapsed = false;
+            emit groupStateChanged(pressedCategory->text, false);
 
             updateGeometries();
             viewport()->update();
             event->accept();
-            m_pressedCategory = nullptr;
             setState(NoState);
             return;
         }
         else if (state() == CollapsingState)
         {
-            m_pressedCategory->collapsed = true;
-            emit groupStateChanged(m_pressedCategory->text, true);
+            pressedCategory->collapsed = true;
+            emit groupStateChanged(pressedCategory->text, true);
 
             updateGeometries();
             viewport()->update();
             event->accept();
-            m_pressedCategory = nullptr;
             setState(NoState);
             return;
         }
@@ -466,7 +468,7 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
 
     setState(NoState);
 
-    if (click)
+    if (index == m_pressedIndex && index.isValid())
     {
         if (event->button() == Qt::LeftButton)
         {
@@ -509,11 +511,12 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
 
     QStyleOptionViewItem option;
     initViewItemOption(&option);
-    if ((model()->flags(index) & Qt::ItemIsEnabled) &&
+    if (model() && persistent.isValid() &&
+        (model()->flags(persistent) & Qt::ItemIsEnabled) &&
         !style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick,
                             &option, this))
     {
-        emit activated(index);
+        emit activated(persistent);
     }
 }
 

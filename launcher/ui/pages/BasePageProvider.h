@@ -23,6 +23,7 @@
 class BasePageProvider
 {
 public:
+    virtual ~BasePageProvider() = default;
     virtual QList<BasePage*> getPages() = 0;
     virtual QString dialogTitle() = 0;
 };

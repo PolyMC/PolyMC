@@ -46,6 +46,7 @@
 #include <QIcon>
 #include <QIdentityProxyModel>
 #include <QItemSelectionModel>
+#include <QPointer>
 #include <QStringList>
 #include <QVariant>
 
@@ -191,9 +192,10 @@ VersionPage::~VersionPage()
 
 void VersionPage::showContextMenu(const QPoint& pos)
 {
-    auto menu = ui->toolBar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->toolBar->createContextMenu(this, tr("Context menu"));
     menu->exec(ui->packageView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 void VersionPage::packageCurrent(const QModelIndex& current,

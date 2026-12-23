@@ -132,14 +132,15 @@ void SkinUploadDialog::on_buttonBox_accepted()
                 break;
             }
             skinUpload.addTask(shared_qobject_ptr<SkinUpload>(
-                new SkinUpload(this, m_acct->accessToken(), skinData, model)));
+                new SkinUpload(nullptr, m_acct->accessToken(), skinData,
+                               model)));
         }
 
         auto selectedCape = ui->capeCombo->currentData().toString();
         if (selectedCape != m_acct->accountData()->minecraftProfile.currentCape)
         {
             skinUpload.addTask(shared_qobject_ptr<CapeChange>(
-                new CapeChange(this, m_acct->accessToken(), selectedCape)));
+                new CapeChange(nullptr, m_acct->accessToken(), selectedCape)));
         }
         if (prog.execWithTask(&skinUpload) != QDialog::Accepted)
         {
@@ -208,6 +209,11 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent)
             ui->capeCombo->setCurrentIndex(index);
         }
     }
+}
+
+SkinUploadDialog::~SkinUploadDialog()
+{
+    delete ui;
 }
 
 #include "moc_SkinUploadDialog.cpp"

@@ -106,6 +106,8 @@ protected:
 
 class CoreModFolderPage : public ModFolderPage
 {
+    Q_OBJECT
+
 public:
     explicit CoreModFolderPage(BaseInstance* inst,
                                std::shared_ptr<ModFolderModel> mods,

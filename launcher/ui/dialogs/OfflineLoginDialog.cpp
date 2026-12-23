@@ -12,15 +12,10 @@
 #include <climits>
 #include <utility>
 
-static bool regexDisabled = false;
-
 OfflineLoginDialog::OfflineLoginDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::OfflineLoginDialog)
 {
     ui->setupUi(this);
-    // The checkbox starts unchecked for every new dialog, so the check has to
-    // be enabled again too
-    regexDisabled = false;
     ui->progressBar->setVisible(false);
     ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(false);
     ui->userTextBox->setFocus();
@@ -64,8 +59,6 @@ void OfflineLoginDialog::setUserInputsEnabled(bool enable)
 
 void OfflineLoginDialog::on_ignoreUsernameGuidelines_stateChanged(int value)
 {
-    regexDisabled = (bool)value;
-
     if (value == Qt::Checked)
     {
         ui->userTextBox->setMaxLength(INT_MAX);
@@ -81,7 +74,8 @@ void OfflineLoginDialog::on_ignoreUsernameGuidelines_stateChanged(int value)
 // Enable the OK button only when the textbox contains something.
 void OfflineLoginDialog::on_userTextBox_textEdited(const QString& newText)
 {
-    bool expr = !regexDisabled ? regex.match(newText).hasMatch() : true;
+    bool expr = ui->ignoreUsernameGuidelines->isChecked() ||
+                regex.match(newText).hasMatch();
 
     ui->buttonBox->button(QDialogButtonBox::Ok)
         ->setEnabled(!newText.isEmpty() && expr);

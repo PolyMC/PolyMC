@@ -7,6 +7,8 @@
 #include <QString>
 #include <QStringList>
 
+class NetJob;
+
 class LogoCache : public QObject
 {
     Q_OBJECT
@@ -21,6 +23,7 @@ public:
 
     LogoCache(QString base, QString job, QString placeholder, Skip skip,
               QObject* parent);
+    ~LogoCache() override;
 
     QIcon icon(const QString& name, const QString& url);
     QString path(const QString& name, const QString& url);
@@ -31,6 +34,7 @@ signals:
 private:
     struct PendingLogo
     {
+        NetJob* job = nullptr;
         QString name;
         QString file;
     };

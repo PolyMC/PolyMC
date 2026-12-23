@@ -150,6 +150,12 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 {
     ui->versionSelectionBox->clear();
 
+    if (m_versions_job && m_versions_job->isRunning())
+    {
+        m_versions_job->disconnect(this);
+        m_versions_job->abort();
+    }
+
     if (!curr.isValid())
     {
         if (isOpened)
@@ -157,12 +163,6 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
             dialog->setSuggestedPack();
         }
         return;
-    }
-
-    if (m_versions_job && m_versions_job->isRunning())
-    {
-        m_versions_job->disconnect(this);
-        m_versions_job->abort();
     }
 
     current = listModel->data(curr, Qt::UserRole).value<Flame::IndexedPack>();

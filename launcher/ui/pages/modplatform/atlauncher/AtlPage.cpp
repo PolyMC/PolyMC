@@ -55,6 +55,7 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
 
     filterModel = new Atl::FilterModel(this);
     listModel = new Atl::ListModel(this);
+    m_uiSupport = new AtlUserInteractionSupportImpl(this);
     filterModel->setSourceModel(listModel);
     ui->packView->setModel(filterModel);
     ui->packView->setSortingEnabled(true);
@@ -123,10 +124,9 @@ void AtlPage::suggestCurrent()
         return;
     }
 
-    auto uiSupport = new AtlUserInteractionSupportImpl(this);
     dialog->setSuggestedPack(selected.name, selectedVersion,
                              new ATLauncher::PackInstallTask(
-                                 uiSupport, selected.name, selectedVersion));
+                                 m_uiSupport, selected.name, selectedVersion));
 
     auto editedLogoName = selected.safeName;
     auto url = (BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/images/%1.png")

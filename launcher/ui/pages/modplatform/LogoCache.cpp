@@ -5,6 +5,7 @@
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
 
+#include <QFileInfo>
 #include <QUrl>
 
 #include <utility>
@@ -13,7 +14,8 @@ namespace
 {
 QString entryName(const QString& name)
 {
-    return QString("logos/%1").arg(name.section(".", 0, 0));
+    const QString base = QFileInfo(name).completeBaseName();
+    return QString("logos/%1").arg(base.isEmpty() ? name : base);
 }
 }  // namespace
 
@@ -25,6 +27,29 @@ LogoCache::LogoCache(QString base, QString job, QString placeholder, Skip skip,
       m_placeholder(std::move(placeholder)),
       m_skip(skip)
 {
+}
+
+LogoCache::~LogoCache()
+{
+    const auto pending = std::move(m_pending);
+    m_pending.clear();
+    for (auto it = pending.cbegin(); it != pending.cend(); ++it)
+    {
+        NetJob* job = it->job;
+        if (!job)
+        {
+            continue;
+        }
+        job->disconnect(this);
+        if (job->isRunning())
+        {
+            job->abort();
+        }
+        else
+        {
+            job->deleteLater();
+        }
+    }
 }
 
 QIcon LogoCache::icon(const QString& name, const QString& url)
@@ -68,7 +93,7 @@ void LogoCache::request(const QString& name, const QString& url)
         new NetJob(QString("%1 %2").arg(m_job, name), APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
-    m_pending.insert(job, PendingLogo{name, entry->getFullPath()});
+    m_pending.insert(job, PendingLogo{job, name, entry->getFullPath()});
     // succeeded, not finished: finished also comes after a failure, which would
     // store an empty logo
     connect(job, &NetJob::succeeded, this, &LogoCache::onDownloaded);

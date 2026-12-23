@@ -63,9 +63,9 @@ void RemoteTextBrowser::onAnchorClicked(const QUrl& url)
 
 void RemoteTextBrowser::applyLoadedImage(QUrl url, const QImage& img)
 {
-    m_loading.remove(url);
     if (img.isNull())
     {
+        m_loading.remove(url);
         m_failed.insert(url);
 
         // don't render this image at all
@@ -73,6 +73,11 @@ void RemoteTextBrowser::applyLoadedImage(QUrl url, const QImage& img)
 
         return;
     }
+
+    // Keep url in m_loading until flushLoadedImages() registers it on the
+    // document so repeated loadResource() calls (e.g. disk-cache hits during
+    // setHtml() or duplicate <img> tags) do not re-decode the same image.
+    m_loading.insert(url);
 
     const bool wasEmpty = m_pendingImages.isEmpty();
     m_pendingImages.append({std::move(url), img});
@@ -97,6 +102,7 @@ void RemoteTextBrowser::flushLoadedImages()
 void RemoteTextBrowser::addLoadedImage(QUrl url, QImage img)
 {
     document()->addResource(QTextDocument::ImageResource, url, img);
+    m_loading.remove(url);
     rerender(document(), url, img.size());
 }
 
@@ -130,6 +136,13 @@ void RemoteTextBrowser::onImageDownloadFailed(const QString& reason)
 void RemoteTextBrowser::onJobDestroyed(QObject* obj)
 {
     m_pendingJobs.remove(obj);
+    for (qsizetype i = m_jobs.size() - 1; i >= 0; --i)
+    {
+        if (!m_jobs[i] || m_jobs[i] == obj)
+        {
+            m_jobs.removeAt(i);
+        }
+    }
 }
 
 QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
@@ -194,12 +207,17 @@ void RemoteTextBrowser::setHtml(const QString& text)
     // abort remaining jobs
     const auto jobs = m_jobs;
     m_jobs.clear();
+    m_pendingJobs.clear();
 
     for (auto job : jobs)
     {
-        if (job && job->isRunning())
+        if (job)
         {
-            job->abort();
+            disconnect(job, nullptr, this, nullptr);
+            if (job->isRunning())
+            {
+                job->abort();
+            }
         }
     }
 

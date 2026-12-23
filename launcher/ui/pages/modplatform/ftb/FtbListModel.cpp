@@ -64,6 +64,15 @@ ListModel::~ListModel()
         jobPtr->disconnect(this);
         jobPtr->abort();
     }
+    m_pendingLogos.clear();
+    for (auto& logo : m_logoMap)
+    {
+        if (logo.downloadJob && logo.downloadJob->isRunning())
+        {
+            logo.downloadJob->disconnect(this);
+            logo.downloadJob->abort();
+        }
+    }
 }
 
 int ListModel::rowCount(const QModelIndex& /*parent*/) const

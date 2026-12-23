@@ -101,7 +101,6 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
       m_parent(parent),
       m_mod_model(mods),
       m_candidates(search_for),
-      m_second_try_metadata(new ConcurrentTask()),
       m_type(type),
       m_typeString(m_type == ModAPI::Mod ? tr("mod") : tr("pack")),
       m_instance(instance),
@@ -115,6 +114,11 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
         tr("You're about to update the following %1s:").arg(m_typeString));
     ui->onlyCheckedLabel->setText(
         tr("Only %1s with a check will be updated!").arg(m_typeString));
+}
+
+ModUpdateDialog::~ModUpdateDialog()
+{
+    qDeleteAll(m_tasks);
 }
 
 void ModUpdateDialog::checkCandidates()
@@ -160,23 +164,25 @@ void ModUpdateDialog::checkCandidates()
         auto loaders = mcLoaders(m_instance);
 
         SequentialTask check_task(m_parent, tr("Checking for updates"));
+        shared_qobject_ptr<ModrinthCheckUpdate> modrinth_check_task;
+        shared_qobject_ptr<FlameCheckUpdate> flame_check_task;
 
         if (!m_modrinth_to_update.empty())
         {
-            m_modrinth_check_task = new ModrinthCheckUpdate(
-                m_modrinth_to_update, versions, loaders, m_mod_model);
-            connect(m_modrinth_check_task, &CheckUpdateTask::checkFailed, this,
-                    &ModUpdateDialog::onCheckFailed);
-            check_task.addTask(m_modrinth_check_task);
+            modrinth_check_task.reset(new ModrinthCheckUpdate(
+                m_modrinth_to_update, versions, loaders, m_mod_model));
+            connect(modrinth_check_task.get(), &CheckUpdateTask::checkFailed,
+                    this, &ModUpdateDialog::onCheckFailed);
+            check_task.addTask(modrinth_check_task);
         }
 
         if (!m_flame_to_update.empty())
         {
-            m_flame_check_task = new FlameCheckUpdate(
-                m_flame_to_update, versions, loaders, m_mod_model);
-            connect(m_flame_check_task, &CheckUpdateTask::checkFailed, this,
+            flame_check_task.reset(new FlameCheckUpdate(
+                m_flame_to_update, versions, loaders, m_mod_model));
+            connect(flame_check_task.get(), &CheckUpdateTask::checkFailed, this,
                     &ModUpdateDialog::onCheckFailed);
-            check_task.addTask(m_flame_check_task);
+            check_task.addTask(flame_check_task);
         }
 
         connect(&check_task, &Task::failed, this,
@@ -203,35 +209,51 @@ void ModUpdateDialog::checkCandidates()
         // If the dialog was skipped / some download error happened
         if (ret == QDialog::DialogCode::Rejected)
         {
+            if (modrinth_check_task)
+            {
+                auto modrinth_updates = modrinth_check_task->getUpdatable();
+                for (auto& updatable : modrinth_updates)
+                {
+                    delete updatable.download;
+                }
+            }
+            if (flame_check_task)
+            {
+                auto flame_updates = flame_check_task->getUpdatable();
+                for (auto& updatable : flame_updates)
+                {
+                    delete updatable.download;
+                }
+            }
             m_aborted = true;
             break;
         }
 
         // Add found updates for Modrinth
-        if (m_modrinth_check_task)
+        if (modrinth_check_task)
         {
-            auto modrinth_updates = m_modrinth_check_task->getUpdatable();
+            auto modrinth_updates = modrinth_check_task->getUpdatable();
             for (auto& updatable : modrinth_updates)
             {
                 qDebug() << QString("Mod %1 has an update available!")
                                 .arg(updatable.name);
 
-                appendMod(updatable);
-                m_tasks.insert(updatable.name, updatable.download);
+                auto* item = appendMod(updatable);
+                m_tasks.insert(item, updatable.download);
             }
         }
 
         // Add found updated for Flame
-        if (m_flame_check_task)
+        if (flame_check_task)
         {
-            auto flame_updates = m_flame_check_task->getUpdatable();
+            auto flame_updates = flame_check_task->getUpdatable();
             for (auto& updatable : flame_updates)
             {
                 qDebug() << QString("Mod %1 has an update available!")
                                 .arg(updatable.name);
 
-                appendMod(updatable);
-                m_tasks.insert(updatable.name, updatable.download);
+                auto* item = appendMod(updatable);
+                m_tasks.insert(item, updatable.download);
             }
         }
 
@@ -437,12 +459,15 @@ bool ModUpdateDialog::ensureMetadata()
         seq.addTask(flame_task);
     }
 
+    m_second_try_metadata.reset(new ConcurrentTask());
     seq.addTask(m_second_try_metadata);
 
     ProgressDialog checking_dialog(m_parent);
     checking_dialog.setSkipButton(true, tr("Abort"));
     checking_dialog.setWindowTitle(tr("Generating metadata..."));
     auto ret_metadata = checking_dialog.execWithTask(&seq);
+
+    m_second_try_metadata.reset();
 
     return (ret_metadata != QDialog::DialogCode::Rejected);
 }
@@ -469,7 +494,7 @@ void ModUpdateDialog::onMetadataEnsured(Mod* mod)
 void ModUpdateDialog::onFirstMetadataFailed(Mod* mod)
 {
     auto it = m_fallback_provider.constFind(mod->internal_id());
-    if (it == m_fallback_provider.cend())
+    if (it == m_fallback_provider.cend() || !m_second_try_metadata)
     {
         onMetadataFailed(mod);
         return;
@@ -493,7 +518,8 @@ void ModUpdateDialog::onMetadataFailed(Mod* mod)
     m_failed_metadata.append({mod, reason});
 }
 
-void ModUpdateDialog::appendMod(CheckUpdateTask::UpdatableMod const& info)
+QTreeWidgetItem* ModUpdateDialog::appendMod(
+    CheckUpdateTask::UpdatableMod const& info)
 {
     auto item_top = new QTreeWidgetItem(ui->modTreeWidget);
     item_top->setCheckState(0, Qt::CheckState::Checked);
@@ -558,6 +584,7 @@ void ModUpdateDialog::appendMod(CheckUpdateTask::UpdatableMod const& info)
     }
 
     ui->modTreeWidget->addTopLevelItem(item_top);
+    return item_top;
 }
 
 bool ModUpdateDialog::resolveUpdateDependencies()
@@ -579,7 +606,16 @@ bool ModUpdateDialog::resolveUpdateDependencies()
 
     for (const auto& dependency : task.resolved())
     {
-        if (m_tasks.contains(dependency.pack.name))
+        bool already_added = false;
+        for (auto it = m_tasks.cbegin(); it != m_tasks.cend(); ++it)
+        {
+            if (it.key()->text(0) == dependency.pack.name)
+            {
+                already_added = true;
+                break;
+            }
+        }
+        if (already_added)
         {
             continue;
         }
@@ -600,8 +636,8 @@ bool ModUpdateDialog::resolveUpdateDependencies()
                 source ? source->displayName() : dependency.pack.apiUrl;
         }
 
-        appendMod(info);
-        m_tasks.insert(dependency.pack.name, download);
+        auto* item = appendMod(info);
+        m_tasks.insert(item, download);
     }
 
     if (task.unresolved().isEmpty())
@@ -629,7 +665,7 @@ const QList<ModDownloadTask*> ModUpdateDialog::getTasks()
     {
         if (item->checkState(0) == Qt::CheckState::Checked)
         {
-            if (auto* task = m_tasks.take(item->text(0)))
+            if (auto* task = m_tasks.take(item))
             {
                 list.push_back(task);
             }

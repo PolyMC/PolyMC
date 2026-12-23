@@ -14,6 +14,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
+#include <QPointer>
 #include <QWidget>
 
 #include <utility>
@@ -101,13 +102,14 @@ void ExternalResourcesPage::setupDownloadAction(const QString& text,
 
 void ExternalResourcesPage::ShowContextMenu(const QPoint& pos)
 {
-    auto menu = ui->actionsToolbar->createContextMenu(this, tr("Context menu"));
+    QPointer<QMenu> menu =
+        ui->actionsToolbar->createContextMenu(this, tr("Context menu"));
     if (menu->actions().contains(ui->actionUpdateItem))
     {
         menu->insertAction(ui->actionUpdateItem, ui->actionDisableUpdates);
     }
     menu->exec(ui->treeView->mapToGlobal(pos));
-    delete menu;
+    delete menu.data();
 }
 
 void ExternalResourcesPage::openedImpl()

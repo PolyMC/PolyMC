@@ -52,6 +52,7 @@ namespace Ui
 class AtlPage;
 }
 
+class AtlUserInteractionSupportImpl;
 class NewInstanceDialog;
 
 class AtlPage : public QWidget, public BasePage
@@ -98,6 +99,7 @@ private:
     NewInstanceDialog* dialog = nullptr;
     Atl::ListModel* listModel = nullptr;
     Atl::FilterModel* filterModel = nullptr;
+    AtlUserInteractionSupportImpl* m_uiSupport = nullptr;
 
     ATLauncher::IndexedPack selected;
     QString selectedVersion;

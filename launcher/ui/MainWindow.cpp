@@ -1558,10 +1558,23 @@ void MainWindow::updateToolsMenu()
                                               currentInstanceRunning);
 
     QMenu* launchMenu = ui->actionLaunchInstance->menu();
-    launchButton->setPopupMode(QToolButton::MenuButtonPopup);
+    if (launchButton)
+    {
+        launchButton->setPopupMode(QToolButton::MenuButtonPopup);
+    }
     if (launchMenu)
     {
-        launchMenu->clear();
+        // The launch actions are owned by launchMenu. Delete them later instead
+        // of letting clear() delete them right away: this runs when one of them
+        // gets triggered, while that action is still emitting its signals.
+        for (auto* action : launchMenu->actions())
+        {
+            launchMenu->removeAction(action);
+            if (action->parent() == launchMenu)
+            {
+                action->deleteLater();
+            }
+        }
     }
     else
     {
@@ -2723,19 +2736,20 @@ void MainWindow::startTask(Task* task)
 void MainWindow::instanceChanged(const QModelIndex& current,
                                  const QModelIndex& /*previous*/)
 {
-    if (!current.isValid())
-    {
-        APPLICATION->settings()->set("SelectedInstance", QString());
-        selectionBad();
-        return;
-    }
     if (m_selectedInstance)
     {
         disconnect(m_selectedInstance.get(),
                    &BaseInstance::runningStatusChanged, this,
                    &MainWindow::refreshCurrentInstance);
         disconnect(m_selectedInstance.get(),
-                   &BaseInstance::suspendStatusChanged, this, nullptr);
+                   &BaseInstance::suspendStatusChanged, this,
+                   &MainWindow::onSuspendStatusChanged);
+    }
+    if (!current.isValid())
+    {
+        APPLICATION->settings()->set("SelectedInstance", QString());
+        selectionBad();
+        return;
     }
     QString id = current.data(InstanceList::InstanceIDRole).toString();
     m_selectedInstance = APPLICATION->instances()->getInstanceById(id);
@@ -2821,11 +2835,25 @@ void MainWindow::instanceDataChanged(const QModelIndex& topLeft,
 void MainWindow::selectionBad()
 {
     // start by reseting everything...
+    if (m_selectedInstance)
+    {
+        disconnect(m_selectedInstance.get(),
+                   &BaseInstance::runningStatusChanged, this,
+                   &MainWindow::refreshCurrentInstance);
+        disconnect(m_selectedInstance.get(),
+                   &BaseInstance::suspendStatusChanged, this,
+                   &MainWindow::onSuspendStatusChanged);
+    }
     m_selectedInstance = nullptr;
 
     statusBar()->clearMessage();
     ui->instanceToolBar->setEnabled(false);
     ui->setInstanceActionsEnabled(false);
+    ui->actionKillInstance->setEnabled(false);
+    ui->actionPauseInstance->setEnabled(false);
+    ui->actionPauseInstance->setVisible(true);
+    ui->actionResumeInstance->setEnabled(false);
+    ui->actionResumeInstance->setVisible(false);
     updateToolsMenu();
     ui->renameButton->setText(tr("Rename Instance"));
     updateInstanceToolIcon("grass");

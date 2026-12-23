@@ -44,8 +44,24 @@
 #include <QUrl>
 #include <QApplication>
 #include <QClipboard>
+#include <QObject>
 
 #include <utility>
+
+namespace
+{
+class MSALoginAccountLifetimeGuard : public QObject
+{
+public:
+    MSALoginAccountLifetimeGuard(MinecraftAccountPtr account, QObject* parent)
+        : QObject(parent), m_account(std::move(account))
+    {
+    }
+
+private:
+    MinecraftAccountPtr m_account;
+};
+}  // namespace
 
 MSALoginDialog::MSALoginDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::MSALoginDialog)
@@ -90,6 +106,21 @@ int MSALoginDialog::exec()
 
 MSALoginDialog::~MSALoginDialog()
 {
+    m_externalLoginTimer.stop();
+    if (m_loginTask)
+    {
+        disconnect(m_loginTask.get(), nullptr, this, nullptr);
+        if (m_loginTask->isRunning())
+        {
+            m_loginTask->abort();
+        }
+        if (m_account)
+        {
+            // Keep the account alive until the task is destroyed, since
+            // AccountTask holds a raw pointer to MinecraftAccount::data.
+            new MSALoginAccountLifetimeGuard(m_account, m_loginTask.get());
+        }
+    }
     delete ui;
 }
 
