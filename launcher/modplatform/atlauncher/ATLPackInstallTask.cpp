@@ -40,8 +40,6 @@
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
-#include <QCoreApplication>
-#include <QEventLoop>
 #include <QPointer>
 #include <QFile>
 #include <QFileInfo>
@@ -104,6 +102,58 @@ QString convertToSystemPath(const QString& path)
 bool isMinecraftRequire(const Meta::Require& req)
 {
     return req.uid == "net.minecraft";
+}
+
+QString loaderUidForType(const QString& type)
+{
+    if (type == QStringLiteral("forge"))
+    {
+        return QStringLiteral("net.minecraftforge");
+    }
+    if (type == QStringLiteral("neoforge"))
+    {
+        return QStringLiteral("net.neoforged.neoforge");
+    }
+    if (type == QStringLiteral("fabric"))
+    {
+        return QStringLiteral("net.fabricmc.fabric-loader");
+    }
+    return {};
+}
+
+const QMap<QString, QString>& liteLoaderMap()
+{
+    const static QMap<QString, QString> map = {
+        {"61179803bcd5fb7790789b790908663d", "1.12-SNAPSHOT"},
+        {"1420785ecbfed5aff4a586c5c9dd97eb", "1.12.2-SNAPSHOT"},
+        {"073f68e2fcb518b91fd0d99462441714", "1.6.2_03"},
+        {"10a15b52fc59b1bfb9c05b56de1097d6", "1.6.2_02"},
+        {"b52f90f08303edd3d4c374e268a5acf1", "1.6.2_04"},
+        {"ea747e24e03e24b7cad5bc8a246e0319", "1.6.2_01"},
+        {"55785ccc82c07ff0ba038fe24be63ea2", "1.7.10_01"},
+        {"63ada46e033d0cb6782bada09ad5ca4e", "1.7.10_04"},
+        {"7983e4b28217c9ae8569074388409c86", "1.7.10_03"},
+        {"c09882458d74fe0697c7681b8993097e", "1.7.10_02"},
+        {"db7235aefd407ac1fde09a7baba50839", "1.7.10_00"},
+        {"6e9028816027f53957bd8fcdfabae064", "1.8"},
+        {"5e732dc446f9fe2abe5f9decaec40cde", "1.10-SNAPSHOT"},
+        {"3a98b5ed95810bf164e71c1a53be568d", "1.11.2-SNAPSHOT"},
+        {"ba8e6285966d7d988a96496f48cbddaa", "1.8.9-SNAPSHOT"},
+        {"8524af3ac3325a82444cc75ae6e9112f", "1.11-SNAPSHOT"},
+        {"53639d52340479ccf206a04f5e16606f", "1.5.2_01"},
+        {"1fcdcf66ce0a0806b7ad8686afdce3f7", "1.6.4_00"},
+        {"531c116f71ae2b11033f9a11a0f8e668", "1.6.4_01"},
+        {"4009eeb99c9068f608d3483a6439af88", "1.7.2_03"},
+        {"66f343354b8417abce1a10d557d2c6e9", "1.7.2_04"},
+        {"ab554c21f28fbc4ae9b098bcb5f4cceb", "1.7.2_05"},
+        {"e1d76a05a3723920e2f80a5e66c45f16", "1.7.2_02"},
+        {"00318cb0c787934d523f63cdfe8ddde4", "1.9-SNAPSHOT"},
+        {"986fd1ee9525cb0dcab7609401cef754", "1.9.4-SNAPSHOT"},
+        {"571ad5e6edd5ff40259570c9be588bb5", "1.9.4"},
+        {"1cdd72f7232e45551f16cc8ffd27ccf3", "1.10.2-SNAPSHOT"},
+        {"8a7c21f32d77ee08b393dd3921ced8eb", "1.10.2"},
+        {"b9bef8abc8dc309069aeba6fbbe58980", "1.12.1-SNAPSHOT"}};
+    return map;
 }
 
 QString resolveDirForModType(ModType type, const QString& raw,
@@ -297,6 +347,7 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
 
 PackInstallTask::~PackInstallTask()
 {
+    disconnectMetaTasks();
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     disconnect(&m_modExtractFutureWatcher, nullptr, this, nullptr);
     if (m_extractFuture.isRunning())
@@ -309,8 +360,28 @@ PackInstallTask::~PackInstallTask()
     }
 }
 
+void PackInstallTask::disconnectMetaTasks()
+{
+    for (const auto& task : std::as_const(m_meta_tasks))
+    {
+        if (task)
+        {
+            disconnect(task.get(), nullptr, this, nullptr);
+        }
+    }
+    m_meta_tasks.clear();
+    m_on_meta_loaded = nullptr;
+}
+
 bool PackInstallTask::abort()
 {
+    if (!m_meta_tasks.isEmpty())
+    {
+        disconnectMetaTasks();
+        m_meta_versions_to_load.clear();
+        emitAborted();
+        return true;
+    }
     if (abortable && jobPtr)
     {
         return jobPtr->abort();
@@ -376,19 +447,16 @@ void PackInstallTask::onDownloadSucceeded()
 
     // Derived from the installation mode
     QString message;
-    bool resetDirectory;
 
     switch (m_install_mode)
     {
         case InstallMode::Reinstall:
         case InstallMode::Update:
             message = m_version.messages.update;
-            resetDirectory = true;
             break;
 
         case InstallMode::Install:
             message = m_version.messages.install;
-            resetDirectory = false;
             break;
 
         default:
@@ -399,15 +467,147 @@ void PackInstallTask::onDownloadSucceeded()
     // Display message if one exists
     if (!message.isEmpty())
     {
+        QPointer<PackInstallTask> self(this);
         m_support->displayMessage(message);
+        if (!self || !isRunning())
+        {
+            return;
+        }
     }
 
-    QPointer<PackInstallTask> self(this);
-    auto ver = getComponentVersion("net.minecraft", m_version.minecraft);
-    if (!self)
+    preloadMetadata();
+}
+
+void PackInstallTask::preloadMetadata()
+{
+    m_meta_versions_to_load.clear();
+    m_meta_versions_to_load.append({"net.minecraft", m_version.minecraft});
+
+    const auto& liteloader = liteLoaderMap();
+    for (const auto& lib : std::as_const(m_version.libraries))
     {
-        return;
+        auto it = liteloader.constFind(lib.md5);
+        if (it != liteloader.cend())
+        {
+            m_meta_versions_to_load.append(
+                {"com.mumfrey.liteloader", it.value()});
+        }
     }
+    for (const auto& mod : std::as_const(m_version.mods))
+    {
+        if (mod.client && mod.type == ModType::Forge)
+        {
+            m_meta_versions_to_load.append({"net.minecraftforge", mod.version});
+        }
+    }
+
+    QSet<QString> list_uids;
+    for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
+    {
+        Q_UNUSED(version);
+        list_uids.insert(uid);
+    }
+    if (m_version.loader.recommended || m_version.loader.latest ||
+        m_version.loader.choose)
+    {
+        auto uid = loaderUidForType(m_version.loader.type);
+        if (!uid.isEmpty())
+        {
+            list_uids.insert(uid);
+        }
+    }
+
+    QList<Task::Ptr> tasks;
+    for (const auto& uid : std::as_const(list_uids))
+    {
+        auto vlist = APPLICATION->metadataIndex()->get(uid);
+        if (vlist && !vlist->isLoaded())
+        {
+            if (auto task = vlist->getLoadTask())
+            {
+                tasks.append(task);
+            }
+        }
+    }
+
+    setStatus(tr("Loading metadata..."));
+    waitForMetaTasks(tasks, &PackInstallTask::onMetaListsLoaded);
+}
+
+void PackInstallTask::waitForMetaTasks(
+    const QList<Task::Ptr>& tasks, void (PackInstallTask::*onComplete)())
+{
+    disconnectMetaTasks();
+    m_on_meta_loaded = onComplete;
+
+    for (const auto& task : tasks)
+    {
+        if (!task || task->isFinished() || m_meta_tasks.contains(task))
+        {
+            continue;
+        }
+        m_meta_tasks.append(task);
+        connect(task.get(), &Task::finished, this,
+                &PackInstallTask::onMetaTaskFinished);
+    }
+
+    if (m_meta_tasks.isEmpty())
+    {
+        auto next = m_on_meta_loaded;
+        m_on_meta_loaded = nullptr;
+        (this->*next)();
+    }
+}
+
+void PackInstallTask::onMetaTaskFinished()
+{
+    auto* finished_task = sender();
+    for (int i = 0; i < m_meta_tasks.size(); ++i)
+    {
+        if (m_meta_tasks.at(i).get() == finished_task)
+        {
+            disconnect(finished_task, nullptr, this, nullptr);
+            m_meta_tasks.removeAt(i);
+            break;
+        }
+    }
+
+    if (m_meta_tasks.isEmpty() && m_on_meta_loaded && isRunning())
+    {
+        auto next = m_on_meta_loaded;
+        m_on_meta_loaded = nullptr;
+        (this->*next)();
+    }
+}
+
+void PackInstallTask::onMetaListsLoaded()
+{
+    QList<Task::Ptr> tasks;
+    for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
+    {
+        auto vlist = APPLICATION->metadataIndex()->get(uid);
+        if (!vlist)
+        {
+            continue;
+        }
+        auto ver = vlist->getVersion(version);
+        if (ver && !ver->isLoaded())
+        {
+            ver->load(Net::Mode::Online);
+            if (auto task = ver->getCurrentTask())
+            {
+                tasks.append(task);
+            }
+        }
+    }
+    m_meta_versions_to_load.clear();
+
+    waitForMetaTasks(tasks, &PackInstallTask::onMetaVersionsLoaded);
+}
+
+void PackInstallTask::onMetaVersionsLoaded()
+{
+    auto ver = getComponentVersion("net.minecraft", m_version.minecraft);
     if (!ver)
     {
         emitFailed(tr("Failed to get local metadata index for '%1' v%2")
@@ -416,7 +616,8 @@ void PackInstallTask::onDownloadSucceeded()
     }
     minecraftVersion = ver;
 
-    if (resetDirectory)
+    if (m_install_mode == InstallMode::Reinstall ||
+        m_install_mode == InstallMode::Update)
     {
         deleteExistingFiles();
     }
@@ -623,29 +824,6 @@ QString PackInstallTask::getVersionForLoader(QString uid)
             return Q_NULLPTR;
         }
 
-        if (!vlist->isLoaded())
-        {
-            QEventLoop loop;
-            QPointer<PackInstallTask> self(this);
-            auto task = vlist->getLoadTask();
-
-            if (task && !task->isFinished())
-            {
-                QObject::connect(task.get(), &Task::finished, &loop,
-                                 &QEventLoop::quit);
-                if (auto* app = QCoreApplication::instance())
-                {
-                    QObject::connect(app, &QCoreApplication::aboutToQuit, &loop,
-                                     &QEventLoop::quit);
-                }
-                loop.exec();
-            }
-            if (!self)
-            {
-                return {};
-            }
-        }
-
         if (m_version.loader.recommended || m_version.loader.latest)
         {
             for (int i = 0; i < vlist->versions().size(); i++)
@@ -809,50 +987,16 @@ bool PackInstallTask::createLibrariesComponent(
     auto f = std::make_shared<VersionFile>();
     f->name = m_pack_name + " " + m_version_name + " (libraries)";
 
-    const static QMap<QString, QString> liteLoaderMap = {
-        {"61179803bcd5fb7790789b790908663d", "1.12-SNAPSHOT"},
-        {"1420785ecbfed5aff4a586c5c9dd97eb", "1.12.2-SNAPSHOT"},
-        {"073f68e2fcb518b91fd0d99462441714", "1.6.2_03"},
-        {"10a15b52fc59b1bfb9c05b56de1097d6", "1.6.2_02"},
-        {"b52f90f08303edd3d4c374e268a5acf1", "1.6.2_04"},
-        {"ea747e24e03e24b7cad5bc8a246e0319", "1.6.2_01"},
-        {"55785ccc82c07ff0ba038fe24be63ea2", "1.7.10_01"},
-        {"63ada46e033d0cb6782bada09ad5ca4e", "1.7.10_04"},
-        {"7983e4b28217c9ae8569074388409c86", "1.7.10_03"},
-        {"c09882458d74fe0697c7681b8993097e", "1.7.10_02"},
-        {"db7235aefd407ac1fde09a7baba50839", "1.7.10_00"},
-        {"6e9028816027f53957bd8fcdfabae064", "1.8"},
-        {"5e732dc446f9fe2abe5f9decaec40cde", "1.10-SNAPSHOT"},
-        {"3a98b5ed95810bf164e71c1a53be568d", "1.11.2-SNAPSHOT"},
-        {"ba8e6285966d7d988a96496f48cbddaa", "1.8.9-SNAPSHOT"},
-        {"8524af3ac3325a82444cc75ae6e9112f", "1.11-SNAPSHOT"},
-        {"53639d52340479ccf206a04f5e16606f", "1.5.2_01"},
-        {"1fcdcf66ce0a0806b7ad8686afdce3f7", "1.6.4_00"},
-        {"531c116f71ae2b11033f9a11a0f8e668", "1.6.4_01"},
-        {"4009eeb99c9068f608d3483a6439af88", "1.7.2_03"},
-        {"66f343354b8417abce1a10d557d2c6e9", "1.7.2_04"},
-        {"ab554c21f28fbc4ae9b098bcb5f4cceb", "1.7.2_05"},
-        {"e1d76a05a3723920e2f80a5e66c45f16", "1.7.2_02"},
-        {"00318cb0c787934d523f63cdfe8ddde4", "1.9-SNAPSHOT"},
-        {"986fd1ee9525cb0dcab7609401cef754", "1.9.4-SNAPSHOT"},
-        {"571ad5e6edd5ff40259570c9be588bb5", "1.9.4"},
-        {"1cdd72f7232e45551f16cc8ffd27ccf3", "1.10.2-SNAPSHOT"},
-        {"8a7c21f32d77ee08b393dd3921ced8eb", "1.10.2"},
-        {"b9bef8abc8dc309069aeba6fbbe58980", "1.12.1-SNAPSHOT"}};
-
-    QPointer<PackInstallTask> self(this);
+    const auto& liteloader = liteLoaderMap();
     for (const auto& lib : std::as_const(m_version.libraries))
     {
         // If the library is LiteLoader, we need to ignore it and handle it
         // separately.
-        if (liteLoaderMap.contains(lib.md5))
+        auto it = liteloader.constFind(lib.md5);
+        if (it != liteloader.cend())
         {
-            auto ver = getComponentVersion("com.mumfrey.liteloader",
-                                           liteLoaderMap.value(lib.md5));
-            if (!self)
-            {
-                return false;
-            }
+            auto ver =
+                getComponentVersion("com.mumfrey.liteloader", it.value());
             if (ver)
             {
                 componentsToInstall.insert("com.mumfrey.liteloader", ver);
@@ -1289,13 +1433,8 @@ void PackInstallTask::downloadMods()
 
             if (mod.type == ModType::Forge)
             {
-                QPointer<PackInstallTask> self(this);
                 auto ver =
                     getComponentVersion("net.minecraftforge", mod.version);
-                if (!self)
-                {
-                    return;
-                }
                 if (ver)
                 {
                     componentsToInstall.insert("net.minecraftforge", ver);
@@ -1400,18 +1539,13 @@ void PackInstallTask::install()
     auto components = instance.getPackProfile();
     components->buildingFromScratch();
 
-    QPointer<PackInstallTask> self(this);
     // Use a component to add libraries BEFORE Minecraft
     if (!createLibrariesComponent(instance.instanceRoot(), components))
     {
-        if (self && isRunning())
+        if (isRunning())
         {
             emitFailed(tr("Failed to create libraries component"));
         }
-        return;
-    }
-    if (!self)
-    {
         return;
     }
 
@@ -1419,40 +1553,23 @@ void PackInstallTask::install()
     components->setComponentVersion("net.minecraft", m_version.minecraft, true);
 
     // Loader
-    if (m_version.loader.type == QString("forge"))
+    if (!m_version.loader.type.isEmpty())
     {
-        auto version = getVersionForLoader("net.minecraftforge");
+        auto loader_uid = loaderUidForType(m_version.loader.type);
+        if (loader_uid.isEmpty())
+        {
+            emitFailed(tr("Unknown loader type: ") + m_version.loader.type);
+            return;
+        }
+
+        QPointer<PackInstallTask> self(this);
+        auto version = getVersionForLoader(loader_uid);
         if (!self || version == Q_NULLPTR)
         {
             return;
         }
 
-        components->setComponentVersion("net.minecraftforge", version);
-    }
-    else if (m_version.loader.type == QString("neoforge"))
-    {
-        auto version = getVersionForLoader("net.neoforged.neoforge");
-        if (!self || version == Q_NULLPTR)
-        {
-            return;
-        }
-
-        components->setComponentVersion("net.neoforged.neoforge", version);
-    }
-    else if (m_version.loader.type == QString("fabric"))
-    {
-        auto version = getVersionForLoader("net.fabricmc.fabric-loader");
-        if (!self || version == Q_NULLPTR)
-        {
-            return;
-        }
-
-        components->setComponentVersion("net.fabricmc.fabric-loader", version);
-    }
-    else if (m_version.loader.type != QString())
-    {
-        emitFailed(tr("Unknown loader type: ") + m_version.loader.type);
-        return;
+        components->setComponentVersion(loader_uid, version);
     }
 
     for (const auto& componentUid : componentsToInstall.keys())
@@ -1491,54 +1608,7 @@ static Meta::VersionPtr getComponentVersion(const QString& uid,
     {
         return {};
     }
-
-    if (!vlist->isLoaded())
-    {
-        QEventLoop loop;
-        auto task = vlist->getLoadTask();
-
-        // Without a running task there is nothing that would ever stop the loop
-        if (task && !task->isFinished())
-        {
-            QObject::connect(task.get(), &Task::finished, &loop,
-                             &QEventLoop::quit);
-            if (auto* app = QCoreApplication::instance())
-            {
-                QObject::connect(app, &QCoreApplication::aboutToQuit, &loop,
-                                 &QEventLoop::quit);
-            }
-            loop.exec();
-        }
-    }
-
-    auto ver = vlist->getVersion(version);
-    if (!ver)
-    {
-        return {};
-    }
-
-    // Load the version itself, loading the list again doesn't load the
-    // version's data
-    if (!ver->isLoaded())
-    {
-        QEventLoop loop;
-        ver->load(Net::Mode::Online);
-        auto task = ver->getCurrentTask();
-
-        if (task && !task->isFinished())
-        {
-            QObject::connect(task.get(), &Task::finished, &loop,
-                             &QEventLoop::quit);
-            if (auto* app = QCoreApplication::instance())
-            {
-                QObject::connect(app, &QCoreApplication::aboutToQuit, &loop,
-                                 &QEventLoop::quit);
-            }
-            loop.exec();
-        }
-    }
-
-    return ver;
+    return vlist->getVersion(version);
 }
 
 }  // namespace ATLauncher
