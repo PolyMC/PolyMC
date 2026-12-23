@@ -45,20 +45,6 @@ const static QMap<QString, QString> forgemap = {{"1.2.5", "3.4.9.171"},
 
 static const FlameAPI flameInstanceApi;
 
-namespace
-{
-
-bool isPathInsideDir(const QString& targetPath, const QString& baseDir)
-{
-    const auto targetAbsolute =
-        QDir::cleanPath(QFileInfo(targetPath).absoluteFilePath());
-    const auto baseAbsolute =
-        QDir::cleanPath(QFileInfo(baseDir).absoluteFilePath());
-    return targetAbsolute.startsWith(baseAbsolute + '/');
-}
-
-}  // namespace
-
 bool FlameCreationTask::abort()
 {
     if (!canAbort())
@@ -343,7 +329,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
         QString relative_path(
             FS::PathCombine(file.targetFolder, file.fileName));
         QString full_path = dir.absoluteFilePath(relative_path);
-        if (!isPathInsideDir(full_path, dir.absolutePath()))
+        if (!FS::isPathInsideDir(full_path, dir.absolutePath()))
         {
             qWarning() << "Refusing to schedule path outside instance for "
                           "removal:"
@@ -394,7 +380,7 @@ bool FlameCreationTask::createInstance()
         const auto stagingAbsolute =
             QDir::cleanPath(QFileInfo(m_stagingPath).absoluteFilePath());
         if (overrideAbsolute != stagingAbsolute &&
-            !overrideAbsolute.startsWith(stagingAbsolute + '/'))
+            !FS::isPathInsideDir(overridePath, m_stagingPath))
         {
             auto warn = CustomMessageBox::selectable(
                 m_parent, tr("Dangerous Path Override!"),
@@ -721,7 +707,7 @@ void FlameCreationTask::setupDownloadJob(QEventLoop& loop)
         auto relpath =
             FS::PathCombine("minecraft", result.targetFolder, filename);
         auto path = FS::PathCombine(m_stagingPath, relpath);
-        if (!isPathInsideDir(path, minecraftDir))
+        if (!FS::isPathInsideDir(path, minecraftDir))
         {
             qWarning() << "Refusing to download file outside instance:" << path;
             logWarning(

@@ -210,6 +210,27 @@ private slots:
         QCOMPARE(FS::getDesktopDir(), QStandardPaths::writableLocation(
                                           QStandardPaths::DesktopLocation));
     }
+
+    void test_isPathInsideDir()
+    {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        const QString base = tempDir.path();
+        const QString overrides = FS::PathCombine(base, "overrides");
+
+        // A missing or empty overrides folder is still inside the base.
+        QVERIFY(FS::isPathInsideDir(overrides, base));
+        QVERIFY(QDir().mkdir(overrides));
+        QVERIFY(FS::isPathInsideDir(overrides, base));
+
+        // The base itself is not inside itself, and traversal or sibling
+        // paths with a shared prefix are outside.
+        QVERIFY(!FS::isPathInsideDir(base, base));
+        QVERIFY(!FS::isPathInsideDir(FS::PathCombine(base, "../outside"),
+                                     base));
+        QVERIFY(!FS::isPathInsideDir(base + "2", base));
+    }
 };
 
 QTEST_GUILESS_MAIN(FileSystemTest)

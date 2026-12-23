@@ -154,6 +154,12 @@ QString PathCombine(const QString& path1, const QString& path2,
  */
 bool isSafeRelativePath(const QString& path);
 
+/**
+ * Check that a path is strictly inside a base directory, without requiring
+ * either path to exist. Both paths are made absolute and cleaned first.
+ */
+bool isPathInsideDir(const QString& targetPath, const QString& baseDir);
+
 QString AbsolutePath(QString path);
 
 /**

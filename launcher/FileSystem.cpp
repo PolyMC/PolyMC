@@ -438,6 +438,15 @@ QString PathCombine(const QString& path1, const QString& path2,
     return PathCombine(PathCombine(path1, path2, path3), path4);
 }
 
+bool isPathInsideDir(const QString& targetPath, const QString& baseDir)
+{
+    const auto targetAbsolute =
+        QDir::cleanPath(QFileInfo(targetPath).absoluteFilePath());
+    const auto baseAbsolute =
+        QDir::cleanPath(QFileInfo(baseDir).absoluteFilePath());
+    return targetAbsolute.startsWith(baseAbsolute + '/');
+}
+
 bool isSafeRelativePath(const QString& path)
 {
     if (path.isEmpty() || QDir::isAbsolutePath(path))
