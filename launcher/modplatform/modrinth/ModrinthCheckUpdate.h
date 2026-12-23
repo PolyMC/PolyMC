@@ -5,13 +5,16 @@
 #include "minecraft/mod/ModFolderModel.h"
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModAPI.h"
+#include "modplatform/helpers/HashUtils.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "tasks/Task.h"
 
 #include <QByteArray>
 #include <QHash>
 #include <QList>
+#include <QPair>
 #include <QString>
+#include <QStringList>
 
 #include <list>
 #include <memory>
@@ -38,14 +41,27 @@ protected slots:
     void executeTask() override;
 
 private:
-    QString checkSource(const QString& url,
-                        const QHash<QString, Mod*>& mappings,
-                        const QString& format);
+    struct SourceBatch
+    {
+        Modrinth::Source source;
+        QHash<QString, Mod*> mappings;
+    };
+
+    void clearState();
+    void startSourceChecks();
+    void checkNextSource();
+    void onHashingFinished();
+    void onSourceJobFinished();
     QString parseLatestVersions(const QByteArray& response,
                                 const QHash<QString, Mod*>& mappings,
                                 const QString& format,
                                 const Modrinth::Source& source);
 
-    Task* m_current_task = nullptr;
-    bool m_was_aborted = false;
+    Task::Ptr m_current_task;
+    QList<QPair<Mod*, Hashing::Hasher::Ptr>> m_hashers;
+    QHash<QString, Mod*> m_mappings;
+    QString m_hash_format;
+    QList<SourceBatch> m_pending_sources;
+    std::shared_ptr<QByteArray> m_response;
+    QStringList m_errors;
 };

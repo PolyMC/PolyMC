@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QList>
 #include <QPointer>
 #include <QSet>
@@ -96,14 +97,18 @@ private:
                            const Modrinth::Source& source,
                            const QString& parent, int depth);
     std::optional<Target> findTarget(const Pending& pending);
-    void resolve(const Pending& pending, const Target& target);
-    QString resolveModrinth(const Target& target,
-                            ModPlatform::IndexedPack& pack,
-                            ModPlatform::IndexedVersion& version);
-    QString resolveFlame(const Target& target, ModPlatform::IndexedPack& pack,
-                         ModPlatform::IndexedVersion& version);
+    void processNext();
+    void fetchProject();
+    void fetchVersions();
+    void onVersionFetched();
+    void onProjectFetched();
+    void onVersionsFetched();
+    void finishCurrent(const QString& error);
+    void startJob(NetJob::Ptr job,
+                  void (ResolveDependenciesTask::*onFinished)());
+    bool takeSucceededJob(const QString& failureMessage);
+    QString activePlatform() const;
     bool isCompatible(const ModPlatform::IndexedVersion& version) const;
-    bool runJob(const NetJob::Ptr& job);
     void addUnresolved(const Pending& pending, const QString& reason);
 
     static QString projectKey(ModPlatform::Provider provider,
@@ -123,6 +128,10 @@ private:
     QList<Resolved> m_resolved;
     QList<Unresolved> m_unresolved;
 
+    Pending m_active_pending;
+    Target m_active_target;
+    ModPlatform::IndexedPack m_active_pack;
+    ModPlatform::IndexedVersion m_active_version;
+    QByteArray m_response;
     NetJob::Ptr m_current_job;
-    bool m_stopped = false;
 };

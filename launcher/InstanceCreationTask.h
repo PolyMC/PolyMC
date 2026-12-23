@@ -18,28 +18,24 @@ protected:
     /**
      * Tries to update an already existing instance.
      *
-     * This can be implemented by subclasses to provide a way of updating an
-     * already existing instance, according to that implementation's concept of
-     * 'identity' (i.e. instances that are updates / downgrades of one another).
-     *
-     * If this returns true, createInstance() will not run, so you should do all
-     * update steps in here. Otherwise, createInstance() is run as normal.
+     * Call finishUpdate(true) if the update completed in-place (skipping
+     * startCreation()), or finishUpdate(false) to proceed to startCreation().
      */
-    virtual bool updateInstance()
+    virtual void startUpdate()
     {
-        return false;
-    };
+        finishUpdate(false);
+    }
 
     /**
-     * Creates a new instance.
-     *
-     * Returns whether the instance creation was successful (true) or not
-     * (false).
+     * Creates a new instance and calls finishCreation(succeeded) when done.
      */
-    virtual bool createInstance()
+    virtual void startCreation()
     {
-        return false;
-    };
+        finishCreation(false);
+    }
+
+    void finishUpdate(bool updated_in_place);
+    void finishCreation(bool succeeded);
 
     QString getError() const
     {

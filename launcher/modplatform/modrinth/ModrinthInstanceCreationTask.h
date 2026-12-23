@@ -1,6 +1,7 @@
 #pragma once
 
 #include "InstanceCreationTask.h"
+#include "modplatform/helpers/ModpackMetadata.h"
 
 #include <QHash>
 #include <QList>
@@ -43,10 +44,12 @@ public:
         setParentSettings(global_settings);
     }
 
+    ~ModrinthCreationTask() override;
+
     bool abort() override;
 
-    bool updateInstance() override;
-    bool createInstance() override;
+    void startUpdate() override;
+    void startCreation() override;
 
 private:
     bool parseManifest(const QString&, std::vector<Modrinth::File>&,
@@ -72,7 +75,11 @@ private:
     // The source a mod of the pack is looked up on, by where it is
     // downloaded from. None for files that aren't on a Modrinth source.
     std::optional<Modrinth::Source> metadataSource(const QUrl& url) const;
+    void stopSubtasks();
     void onFileDownloadFailed();
+    void onFilesJobFinished();
+    void onMetadataFinished();
+    void finalizeCreation();
 
 private:
     struct FallbackDownload
@@ -94,6 +101,8 @@ private:
     std::vector<Modrinth::File> m_files;
     bool m_manifest_parsed = false;
     NetJob::Ptr m_files_job;
+    Task::Ptr m_metadata_task;
+    QList<ModpackMetadata::Entry> m_metadata_entries;
     QHash<QObject*, FallbackDownload> m_fallback_downloads;
 
     std::optional<InstancePtr> m_instance;

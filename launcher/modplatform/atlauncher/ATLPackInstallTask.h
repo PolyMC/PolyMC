@@ -44,11 +44,14 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "meta/Version.h"
+#include "tasks/Task.h"
 
 #include <QByteArray>
 #include <QFuture>
 #include <QFutureWatcher>
+#include <QList>
 #include <QMap>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -138,6 +141,13 @@ private:
     void onExtractCanceled();
 
     void deleteExistingFiles();
+    void preloadMetadata();
+    void waitForMetaTasks(const QList<Task::Ptr>& tasks,
+                          void (PackInstallTask::*onComplete)());
+    void disconnectMetaTasks();
+    void onMetaTaskFinished();
+    void onMetaListsLoaded();
+    void onMetaVersionsLoaded();
     void installConfigs();
     void extractConfigs();
     void downloadMods();
@@ -150,6 +160,9 @@ private:
 
     NetJob::Ptr jobPtr;
     QByteArray response;
+    QList<Task::Ptr> m_meta_tasks;
+    QList<QPair<QString, QString>> m_meta_versions_to_load;
+    void (PackInstallTask::*m_on_meta_loaded)() = nullptr;
 
     InstallMode m_install_mode;
     QString m_pack_name;

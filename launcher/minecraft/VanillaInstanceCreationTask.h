@@ -17,7 +17,7 @@ public:
     VanillaCreationTask(BaseVersionPtr version, QString loader,
                         BaseVersionPtr loader_version);
 
-    bool createInstance() override;
+    void startCreation() override;
 
 private:
     // Version to update to / create of the instance.

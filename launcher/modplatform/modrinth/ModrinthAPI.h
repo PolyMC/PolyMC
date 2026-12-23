@@ -31,6 +31,7 @@
 #include <QUrl>
 
 #include <list>
+#include <memory>
 #include <utility>
 
 class ModrinthAPI : public NetworkModAPI
@@ -47,7 +48,8 @@ public:
 
     NetJob::Ptr latestVersions(const QStringList& hashes, QString hash_format,
                                std::list<Version> mcVersions,
-                               ModLoaderTypes loaders, QByteArray* response);
+                               ModLoaderTypes loaders,
+                               std::shared_ptr<QByteArray> response);
 
     NetJob::Ptr getProjects(QStringList addonIds,
                             QByteArray* response) const override;

@@ -9,6 +9,7 @@
 
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#include "tasks/Task.h"
 
 namespace ModpackMetadata
 {
@@ -27,7 +28,7 @@ struct Entry
 // metadata with update checks disabled. They follow the pack: updated on their
 // own, an old copy would be left behind when the pack updates them. Mods that
 // can't be found get no metadata.
-void generate(const QDir& mods, const QList<Entry>& entries);
+Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries);
 
 // Removes the metadata of mod files a modpack update removed from the mods
 // folder

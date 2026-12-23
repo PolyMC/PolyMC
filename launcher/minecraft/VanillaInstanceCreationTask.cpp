@@ -18,7 +18,7 @@ VanillaCreationTask::VanillaCreationTask(BaseVersionPtr version, QString loader,
 {
 }
 
-bool VanillaCreationTask::createInstance()
+void VanillaCreationTask::startCreation()
 {
     setStatus(tr("Creating instance from version %1").arg(m_version->name()));
 
@@ -43,7 +43,7 @@ bool VanillaCreationTask::createInstance()
     }
     instance_settings->resumeSave();
 
-    return true;
+    finishCreation(true);
 }
 
 #include "moc_VanillaInstanceCreationTask.cpp"

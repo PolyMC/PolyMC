@@ -1,6 +1,7 @@
 #include "FlameModModel.h"
 #include "Application.h"
 #include "Json.h"
+#include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
 
 namespace FlameMod
@@ -13,6 +14,13 @@ const char* ListModel::sorts[6]{"Featured", "Popularity", "LastUpdated",
 void ListModel::loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj)
 {
     FlameMod::loadIndexedPack(m, obj);
+}
+
+NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
+                                     QByteArray* response) const
+{
+    auto* api = static_cast<const FlameAPI*>(m_parent->apiProvider());
+    return api->getModDescription(current.addonId.toString(), response);
 }
 
 // We already deal with the URLs when initializing the pack, due to the API

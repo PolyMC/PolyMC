@@ -227,6 +227,13 @@ void ListModel::addExtraPacks(const QList<ModPlatform::IndexedPack>& packs)
     endInsertRows();
 }
 
+NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
+                                     QByteArray* response) const
+{
+    return m_parent->apiProvider()->getProject(current.addonId.toString(),
+                                               response);
+}
+
 void ListModel::requestModInfo(const ModPlatform::IndexedPack& current,
                                QModelIndex index)
 {
@@ -234,8 +241,7 @@ void ListModel::requestModInfo(const ModPlatform::IndexedPack& current,
 
     m_info_addon = current.addonId;
     m_info_index = index;
-    m_info_job = m_parent->apiProvider()->getProject(current.addonId.toString(),
-                                                     &m_info_response);
+    m_info_job = createInfoJob(current, &m_info_response);
     connect(m_info_job.get(), &NetJob::succeeded, this,
             &ListModel::infoRequestSucceeded);
     m_info_job->start();
@@ -461,6 +467,8 @@ void ListModel::searchRequestAborted()
 
 void ListModel::infoRequestSucceeded()
 {
+    m_info_job.reset();
+
     QJsonParseError parse_error{};
     QJsonDocument doc = QJsonDocument::fromJson(m_info_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)

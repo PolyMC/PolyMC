@@ -93,6 +93,8 @@ protected slots:
     void performPaginatedSearch();
 
 protected:
+    virtual NetJob::Ptr createInfoJob(const ModPlatform::IndexedPack& current,
+                                      QByteArray* response) const;
     // Called when a new search starts, to look for packs the search can't
     // find, added with addExtraPacks()
     virtual void searchExtra()

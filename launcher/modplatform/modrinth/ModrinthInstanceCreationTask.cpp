@@ -24,7 +24,6 @@
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
-#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonObject>
@@ -56,6 +55,35 @@ public:
 
 }  // namespace
 
+ModrinthCreationTask::~ModrinthCreationTask()
+{
+    stopSubtasks();
+}
+
+void ModrinthCreationTask::stopSubtasks()
+{
+    if (m_files_job)
+    {
+        disconnect(m_files_job.get(), nullptr, this, nullptr);
+        if (m_files_job->isRunning())
+        {
+            m_files_job->abort();
+        }
+        m_files_job.reset();
+    }
+    m_fallback_downloads.clear();
+    m_metadata_entries.clear();
+    if (m_metadata_task)
+    {
+        disconnect(m_metadata_task.get(), nullptr, this, nullptr);
+        if (m_metadata_task->isRunning())
+        {
+            m_metadata_task->abort();
+        }
+        m_metadata_task.reset();
+    }
+}
+
 bool ModrinthCreationTask::abort()
 {
     if (!canAbort())
@@ -64,14 +92,11 @@ bool ModrinthCreationTask::abort()
     }
 
     m_abort = true;
-    if (m_files_job && m_files_job->isRunning())
-    {
-        m_files_job->abort();
-    }
+    stopSubtasks();
     return Task::abort();
 }
 
-bool ModrinthCreationTask::updateInstance()
+void ModrinthCreationTask::startUpdate()
 {
     auto instance_list = APPLICATION->instances();
 
@@ -85,20 +110,23 @@ bool ModrinthCreationTask::updateInstance()
 
         if (!inst)
         {
-            return false;
+            finishUpdate(false);
+            return;
         }
     }
 
     // A pack with the same name from another source is a different pack
     if (inst->getManagedPackSource() != m_pack_source.api_url)
     {
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     QString index_path = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(index_path, m_files, true, false))
     {
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     auto version_name = inst->getManagedPackVersionName();
@@ -125,13 +153,15 @@ bool ModrinthCreationTask::updateInstance()
 
     if (info->clickedButton() == info->button(QMessageBox::Ok))
     {
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     if (info->clickedButton() == info->button(QMessageBox::Reset))
     {
         m_abort = true;
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     // Remove repeated files, we don't need to download them!
@@ -244,7 +274,8 @@ bool ModrinthCreationTask::updateInstance()
         if (dialog->exec() != QMessageBox::Ok)
         {
             m_abort = true;
-            return false;
+            finishUpdate(false);
+            return;
         }
     }
 
@@ -253,29 +284,32 @@ bool ModrinthCreationTask::updateInstance()
 
     m_instance = inst;
 
-    // We let it go through the createInstance() stage, just with a couple
+    // We let it go through the creation stage, just with a couple
     // modifications for updating
-    return false;
+    finishUpdate(false);
 }
 
 // https://docs.modrinth.com/docs/modpacks/format_definition/
-bool ModrinthCreationTask::createInstance()
+void ModrinthCreationTask::startCreation()
 {
-    QEventLoop loop;
+    m_metadata_entries.clear();
+    m_files_job.reset();
+    m_metadata_task.reset();
 
     QString parent_folder(FS::PathCombine(m_stagingPath, "mrpack"));
 
     QString index_path = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!m_manifest_parsed && !parseManifest(index_path, m_files, true, true))
     {
-        return false;
+        finishCreation(false);
+        return;
     }
 
     if (!confirmNonModrinthDownloads())
     {
         m_abort = true;
         emitAborted();
-        return false;
+        return;
     }
 
     // Keep index file in case we need it some other time (like when changing
@@ -298,7 +332,8 @@ bool ModrinthCreationTask::createInstance()
         {
             setError(tr("Could not rename the overrides folder:\n") +
                      "overrides");
-            return false;
+            finishCreation(false);
+            return;
         }
     }
 
@@ -316,60 +351,63 @@ bool ModrinthCreationTask::createInstance()
         {
             setError(tr("Could not overwrite / create new files:\n") +
                      "client overrides");
-            return false;
+            finishCreation(false);
+            return;
         }
         FS::deletePath(client_override_path);
     }
 
     QString configPath = FS::PathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
-    MinecraftInstance instance(m_globalSettings, instanceSettings,
-                               m_stagingPath);
+    {
+        MinecraftInstance instance(m_globalSettings, instanceSettings,
+                                   m_stagingPath);
 
-    auto components = instance.getPackProfile();
-    components->buildingFromScratch();
-    components->setComponentVersion("net.minecraft", minecraftVersion, true);
+        auto components = instance.getPackProfile();
+        components->buildingFromScratch();
+        components->setComponentVersion("net.minecraft", minecraftVersion,
+                                        true);
 
-    if (!fabricVersion.isEmpty())
-    {
-        components->setComponentVersion("net.fabricmc.fabric-loader",
-                                        fabricVersion);
-    }
-    if (!quiltVersion.isEmpty())
-    {
-        components->setComponentVersion("org.quiltmc.quilt-loader",
-                                        quiltVersion);
-    }
-    if (!forgeVersion.isEmpty())
-    {
-        components->setComponentVersion("net.minecraftforge", forgeVersion);
-    }
-    if (!neoforgeVersion.isEmpty())
-    {
-        components->setComponentVersion("net.neoforged.neoforge",
-                                        neoforgeVersion);
-    }
+        if (!fabricVersion.isEmpty())
+        {
+            components->setComponentVersion("net.fabricmc.fabric-loader",
+                                            fabricVersion);
+        }
+        if (!quiltVersion.isEmpty())
+        {
+            components->setComponentVersion("org.quiltmc.quilt-loader",
+                                            quiltVersion);
+        }
+        if (!forgeVersion.isEmpty())
+        {
+            components->setComponentVersion("net.minecraftforge", forgeVersion);
+        }
+        if (!neoforgeVersion.isEmpty())
+        {
+            components->setComponentVersion("net.neoforged.neoforge",
+                                            neoforgeVersion);
+        }
 
-    if (m_instIcon != "default")
-    {
-        instance.setIconKey(m_instIcon);
-    }
-    else
-    {
-        instance.setIconKey("modrinth");
-    }
+        if (m_instIcon != "default")
+        {
+            instance.setIconKey(m_instIcon);
+        }
+        else
+        {
+            instance.setIconKey("modrinth");
+        }
 
-    instance.setManagedPack("modrinth", getManagedPackID(), m_managed_name,
-                            m_managed_version_id, version());
-    instance.setManagedPackSource(m_pack_source.api_url);
-    instance.setName(name());
-    instance.saveNow();
+        instance.setManagedPack("modrinth", getManagedPackID(), m_managed_name,
+                                m_managed_version_id, version());
+        instance.setManagedPackSource(m_pack_source.api_url);
+        instance.setName(name());
+        instance.saveNow();
+    }
 
     m_files_job = new FallbackNetJob(tr("Mod download"), APPLICATION->network());
 
     // Where the mods are looked up afterwards, decided before downloading
     // takes their URLs
-    QList<ModpackMetadata::Entry> metadata_entries;
     for (const auto& file : m_files)
     {
         QFileInfo file_info(file.path);
@@ -380,8 +418,9 @@ bool ModrinthCreationTask::createInstance()
         auto source = metadataSource(file.downloads.front());
         if (source)
         {
-            metadata_entries.append({file_info.fileName(),
-                                     ModPlatform::Provider::MODRINTH, *source});
+            m_metadata_entries.append({file_info.fileName(),
+                                       ModPlatform::Provider::MODRINTH,
+                                       *source});
         }
     }
 
@@ -407,74 +446,103 @@ bool ModrinthCreationTask::createInstance()
         }
     }
 
-    connect(m_files_job.get(), &NetJob::finished, &loop, &QEventLoop::quit);
+    connect(m_files_job.get(), &NetJob::finished, this,
+            &ModrinthCreationTask::onFilesJobFinished);
     connect(m_files_job.get(), &NetJob::progress, this,
             &ModrinthCreationTask::setProgress);
     connect(m_files_job.get(), &NetJob::details, this, &Task::details);
 
     setStatus(tr("Downloading mods..."));
     m_files_job->start();
+}
 
-    connect(this, &Task::aborted, &loop, &QEventLoop::quit);
-    if (!m_files_job->isFinished())
-    {
-        loop.exec();
-    }
-    if (m_files_job->isRunning())
-    {
-        m_files_job->abort();
-    }
+void ModrinthCreationTask::onFilesJobFinished()
+{
+    auto job = std::move(m_files_job);
     m_fallback_downloads.clear();
-
-    bool ended_well = m_files_job->wasSuccessful() && !m_abort;
-    if (m_files_job->getState() == Task::State::Failed)
+    if (!isRunning())
     {
-        setError(m_files_job->failReason());
+        return;
     }
 
-    if (ended_well)
+    bool ended_well = job && job->wasSuccessful() && !m_abort;
+    if (job && job->getState() == Task::State::Failed)
     {
-        setAbortable(false);
+        setError(job->failReason());
     }
 
-    if (ended_well &&
-        !APPLICATION->settings()->get("ModMetadataDisabled").toBool())
+    if (!ended_well)
     {
-        setStatus(tr("Generating metadata for the modpack's mods..."));
-        ModpackMetadata::generate(
+        m_metadata_entries.clear();
+        finishCreation(false);
+        return;
+    }
+
+    setAbortable(false);
+
+    if (!APPLICATION->settings()->get("ModMetadataDisabled").toBool())
+    {
+        m_metadata_task = ModpackMetadata::createTask(
             QDir(FS::PathCombine(m_stagingPath, ".minecraft", "mods")),
-            metadata_entries);
+            m_metadata_entries);
+        m_metadata_entries.clear();
+        if (m_metadata_task)
+        {
+            setStatus(tr("Generating metadata for the modpack's mods..."));
+            connect(m_metadata_task.get(), &Task::finished, this,
+                    &ModrinthCreationTask::onMetadataFinished);
+            m_metadata_task->start();
+            return;
+        }
     }
 
-    if (m_abort)
+    m_metadata_entries.clear();
+    finalizeCreation();
+}
+
+void ModrinthCreationTask::onMetadataFinished()
+{
+    auto task = std::move(m_metadata_task);
+    if (!isRunning())
     {
-        return false;
+        return;
+    }
+    if (task && !task->wasSuccessful())
+    {
+        qWarning() << "Couldn't look up the mods of the modpack:"
+                   << task->failReason();
     }
 
+    finalizeCreation();
+}
+
+void ModrinthCreationTask::finalizeCreation()
+{
     // Update information of the already installed instance, if any.
-    if (m_instance && ended_well)
+    if (m_instance)
     {
         auto inst = m_instance.value();
 
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
         // one, we update the version string. NOTE: This needs to come before
-        // the copyManagedPack call!
+        // the setManagedPack call!
         const auto old_version = inst->getManagedPackVersionName();
         if (!old_version.isEmpty() && inst->name().contains(old_version))
         {
-            if (askForChangingInstanceName(m_parent, inst->name(),
-                                           instance.name()) ==
+            if (askForChangingInstanceName(m_parent, inst->name(), name()) ==
                 InstanceNameChange::ShouldChange)
             {
-                inst->setName(instance.name());
+                inst->setName(name());
             }
         }
 
-        inst->copyManagedPack(instance);
+        inst->setManagedPack("modrinth", getManagedPackID(), m_managed_name,
+                             m_managed_version_id, version());
+        inst->setManagedPackSource(m_pack_source.api_url);
     }
 
-    return ended_well;
+    finishCreation(true);
 }
 
 bool ModrinthCreationTask::parseManifest(const QString& index_path,

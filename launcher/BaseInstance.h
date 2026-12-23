@@ -159,7 +159,6 @@ public:
     void setManagedPack(const QString& type, const QString& id,
                         const QString& name, const QString& versionId,
                         const QString& version);
-    void copyManagedPack(BaseInstance& other);
     // API URL of the Modrinth-compatible source a Modrinth pack came from,
     // empty for official Modrinth
     QString getManagedPackSource() const;

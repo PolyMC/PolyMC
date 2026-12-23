@@ -14,8 +14,17 @@ InstanceCreationTask::InstanceCreationTask() = default;
 void InstanceCreationTask::executeTask()
 {
     setAbortable(true);
+    startUpdate();
+}
 
-    if (updateInstance())
+void InstanceCreationTask::finishUpdate(bool updated_in_place)
+{
+    if (!isRunning())
+    {
+        return;
+    }
+
+    if (updated_in_place)
     {
         emitSucceeded();
         return;
@@ -28,10 +37,21 @@ void InstanceCreationTask::executeTask()
         return;
     }
 
-    if (!createInstance())
+    startCreation();
+}
+
+void InstanceCreationTask::finishCreation(bool succeeded)
+{
+    if (!isRunning())
+    {
+        return;
+    }
+
+    if (!succeeded)
     {
         if (m_abort)
         {
+            emitAborted();
             return;
         }
 

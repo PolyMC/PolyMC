@@ -11,14 +11,15 @@
 #include <QUrl>
 
 #include <list>
+#include <memory>
 
 class FlameAPI : public NetworkModAPI
 {
 public:
     NetJob::Ptr matchFingerprints(const QList<uint>& fingerprints,
                                   QByteArray* response);
-    QString getModFileChangelog(int modId, int fileId);
-    QString getModDescription(int modId);
+    NetJob::Ptr getModDescription(const QString& addonId,
+                                  QByteArray* response) const;
 
     QString getLatestVersionURL(VersionSearchArgs& args) const
     {
@@ -33,7 +34,7 @@ public:
     NetJob::Ptr getProjects(QStringList addonIds,
                             QByteArray* response) const override;
     NetJob::Ptr getFiles(const QStringList& fileIds,
-                         QByteArray* response) const;
+                         std::shared_ptr<QByteArray> response) const;
 
 private:
     inline int getSortFieldInt(QString sortString) const

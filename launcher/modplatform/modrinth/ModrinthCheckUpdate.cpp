@@ -3,18 +3,14 @@
 #include "ModrinthPackIndex.h"
 
 #include <QDebug>
-#include <QEventLoop>
 #include <QJsonDocument>
 #include <QMap>
-#include <QObject>
-#include <QPair>
-#include <QPointer>
-#include <QStringList>
 
 #include <memory>
 #include <utility>
 
 #include "Json.h"
+#include "QObjectPtr.h"
 #include "modplatform/ModIndex.h"
 
 #include "ModDownloadTask.h"
@@ -25,40 +21,50 @@
 
 static ModPlatform::ProviderCapabilities ModrinthUpdateProviderCaps;
 
-namespace
-{
-
-class ModrinthUpdateBufferGuard : public QObject
-{
-public:
-    ModrinthUpdateBufferGuard(std::shared_ptr<QByteArray> buffer, QObject* parent)
-        : QObject(parent), m_buffer(std::move(buffer))
-    {
-    }
-
-private:
-    std::shared_ptr<QByteArray> m_buffer;
-};
-
-}  // namespace
-
 ModrinthCheckUpdate::~ModrinthCheckUpdate()
 {
-    m_was_aborted = true;
     if (m_current_task)
     {
+        disconnect(m_current_task.get(), nullptr, this, nullptr);
         m_current_task->abort();
     }
 }
 
+void ModrinthCheckUpdate::clearState()
+{
+    m_hashers.clear();
+    m_mappings.clear();
+    m_pending_sources.clear();
+    m_response.reset();
+    m_errors.clear();
+}
+
 bool ModrinthCheckUpdate::abort()
 {
-    m_was_aborted = true;
+    if (!isRunning())
+    {
+        return true;
+    }
+
+    bool aborted = true;
     if (m_current_task)
     {
-        return m_current_task->abort();
+        auto task = std::move(m_current_task);
+        disconnect(task.get(), nullptr, this, nullptr);
+        aborted = task->abort();
     }
-    return true;
+
+    clearState();
+
+    if (aborted)
+    {
+        emitAborted();
+    }
+    else
+    {
+        emitFailed(tr("Failed to abort task."));
+    }
+    return aborted;
 }
 
 /* Check for update:
@@ -68,19 +74,18 @@ bool ModrinthCheckUpdate::abort()
  * */
 void ModrinthCheckUpdate::executeTask()
 {
-    m_was_aborted = false;
+    m_current_task.reset();
+    clearState();
+
     setStatus(tr("Preparing mods for Modrinth..."));
     setProgress(0, 3);
 
-    QHash<QString, Mod*> mappings;
-
-    // Create all hashes
-    QList<QPair<Mod*, Hashing::Hasher::Ptr>> hashers;
-    auto best_hash_type =
+    m_hash_format =
         ModrinthUpdateProviderCaps.hashType(ModPlatform::Provider::MODRINTH)
             .first();
 
-    ConcurrentTask hashing_task(nullptr, "MakeModrinthHashesTask", 10);
+    shared_qobject_ptr<ConcurrentTask> hashing_task(
+        new ConcurrentTask(nullptr, "MakeModrinthHashesTask", 10));
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -92,181 +97,157 @@ void ModrinthCheckUpdate::executeTask()
 
         auto hash = mod->metadata()->hash;
 
-        // Sadly the API can only handle one hash type per call, se we
-        // need to generate a new hash if the current one is innadequate
+        // Sadly the API can only handle one hash type per call, so we
+        // need to generate a new hash if the current one is inadequate
         // (though it will rarely happen, if at all)
-        if (mod->metadata()->hash_format != best_hash_type)
+        if (mod->metadata()->hash_format != m_hash_format)
         {
             auto hash_task = Hashing::createModrinthHasher(
                 mod->fileinfo().absoluteFilePath());
-            hashers.append({mod, hash_task});
-            hashing_task.addTask(hash_task);
+            m_hashers.append({mod, hash_task});
+            hashing_task->addTask(hash_task);
         }
         else
         {
-            mappings.insert(hash, mod);
+            m_mappings.insert(hash, mod);
         }
     }
 
-    QPointer<ModrinthCheckUpdate> self(this);
-    if (!hashers.isEmpty())
+    if (!m_hashers.isEmpty())
     {
-        QEventLoop loop;
-        connect(&hashing_task, &Task::finished, &loop, &QEventLoop::quit);
-        m_current_task = &hashing_task;
-        hashing_task.start();
-        if (!hashing_task.isFinished())
-        {
-            loop.exec();
-        }
-        if (hashing_task.isRunning())
-        {
-            hashing_task.abort();
-        }
-        if (!self)
-        {
-            return;
-        }
-        m_current_task = nullptr;
-
-        if (m_was_aborted ||
-            hashing_task.getState() == Task::State::AbortedByUser)
-        {
-            emitAborted();
-            return;
-        }
+        m_current_task = hashing_task;
+        connect(m_current_task.get(), &Task::finished, this,
+                &ModrinthCheckUpdate::onHashingFinished);
+        m_current_task->start();
+        return;
     }
 
-    for (const auto& [mod, hasher] : std::as_const(hashers))
+    startSourceChecks();
+}
+
+void ModrinthCheckUpdate::onHashingFinished()
+{
+    auto task = std::move(m_current_task);
+    if (!isRunning())
+    {
+        return;
+    }
+    if (task && task->getState() == Task::State::AbortedByUser)
+    {
+        emitAborted();
+        return;
+    }
+
+    for (const auto& [mod, hasher] : std::as_const(m_hashers))
     {
         if (hasher->wasSuccessful())
         {
-            QString hash(hasher->getResult());
-            mappings.insert(hash, mod);
+            m_mappings.insert(hasher->getResult(), mod);
         }
         else if (hasher->getState() == Task::State::Failed)
         {
             emit checkFailed(mod, tr("Failed to generate hash"));
         }
     }
+    m_hashers.clear();
 
+    startSourceChecks();
+}
+
+void ModrinthCheckUpdate::startSourceChecks()
+{
     // A project ID only means something on the source it came from, so ask
     // every source about its own mods
     QMap<QString, QHash<QString, Mod*>> mappings_by_source;
-    for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
+    for (auto it = m_mappings.cbegin(); it != m_mappings.cend(); ++it)
     {
         mappings_by_source[it.value()->metadata()->api_url].insert(it.key(),
                                                                    it.value());
     }
+    m_mappings.clear();
 
-    setProgress(1, 3);
-
-    // Collect errors here and report them once at the end, emitting failed()
-    // directly would be followed by emitSucceeded()
-    QStringList errors;
     for (auto it = mappings_by_source.cbegin(); it != mappings_by_source.cend();
          ++it)
     {
-        if (m_was_aborted)
+        auto source = Modrinth::findSource(it.key());
+        if (!source)
         {
-            emitAborted();
-            return;
-        }
-        auto error = checkSource(it.key(), it.value(), best_hash_type);
-        if (!self)
-        {
-            return;
-        }
-        if (m_was_aborted || getState() == Task::State::AbortedByUser)
-        {
-            if (isRunning())
+            for (auto* mod : it.value())
             {
-                emitAborted();
+                emit checkFailed(
+                    mod, tr("The source %1 is no longer in your Modrinth "
+                            "sources.")
+                             .arg(it.key()));
             }
-            return;
+            continue;
         }
-        if (!error.isEmpty())
-        {
-            errors.append(error);
-        }
+        m_pending_sources.append({*source, it.value()});
     }
 
-    if (m_was_aborted)
-    {
-        emitAborted();
-        return;
-    }
-
-    if (!errors.isEmpty())
-    {
-        emitFailed(errors.join('\n'));
-        return;
-    }
-    emitSucceeded();
+    setProgress(1, 3);
+    checkNextSource();
 }
 
-QString ModrinthCheckUpdate::checkSource(const QString& url,
-                                         const QHash<QString, Mod*>& mappings,
-                                         const QString& format)
+void ModrinthCheckUpdate::checkNextSource()
 {
-    auto source = Modrinth::findSource(url);
-    if (!source)
+    if (m_pending_sources.isEmpty())
     {
-        for (auto* mod : mappings)
+        if (!m_errors.isEmpty())
         {
-            emit checkFailed(mod,
-                             tr("The source %1 is no longer in your Modrinth "
-                                "sources.")
-                                 .arg(url));
+            emitFailed(m_errors.join('\n'));
+            return;
         }
-        return {};
+        emitSucceeded();
+        return;
     }
 
-    auto response = std::make_shared<QByteArray>();
-    auto job = ModrinthAPI(*source).latestVersions(
-        mappings.keys(), format, m_game_versions, m_loaders, response.get());
-    new ModrinthUpdateBufferGuard(response, job.get());
-
-    QEventLoop lock;
-    QPointer<ModrinthCheckUpdate> self(this);
-
-    connect(job.get(), &Task::finished, &lock, &QEventLoop::quit);
+    const auto& batch = m_pending_sources.first();
+    m_response = std::make_shared<QByteArray>();
+    auto job = ModrinthAPI(batch.source)
+                   .latestVersions(batch.mappings.keys(), m_hash_format,
+                                   m_game_versions, m_loaders, m_response);
 
     setStatus(tr("Waiting for the API response from %1...")
-                  .arg(source->displayName()));
+                  .arg(batch.source.displayName()));
 
-    m_current_task = job.get();
-    job->start();
-    if (!job->isFinished())
-    {
-        lock.exec();
-    }
-    if (job->isRunning())
-    {
-        job->abort();
-    }
-    if (!self)
-    {
-        return {};
-    }
+    m_current_task = job;
+    connect(m_current_task.get(), &Task::finished, this,
+            &ModrinthCheckUpdate::onSourceJobFinished);
+    m_current_task->start();
+}
 
-    m_current_task = nullptr;
-
-    // abort() only aborts the request, report it from here
-    if (m_was_aborted || job->getState() == Task::State::AbortedByUser)
+void ModrinthCheckUpdate::onSourceJobFinished()
+{
+    auto job = std::move(m_current_task);
+    auto response = std::move(m_response);
+    if (!isRunning() || m_pending_sources.isEmpty())
+    {
+        return;
+    }
+    auto batch = m_pending_sources.takeFirst();
+    if (job && job->getState() == Task::State::AbortedByUser)
     {
         emitAborted();
-        return {};
+        return;
     }
-    if (job->getState() == Task::State::Failed)
+
+    QString error;
+    if (job && job->getState() == Task::State::Failed)
     {
-        return job->failReason();
+        error = job->failReason();
     }
-    if (job->wasSuccessful())
+    else if (job && job->wasSuccessful() && response)
     {
-        return parseLatestVersions(*response, mappings, format, *source);
+        error = parseLatestVersions(*response, batch.mappings, m_hash_format,
+                                    batch.source);
     }
-    return {};
+
+    if (!error.isEmpty())
+    {
+        m_errors.append(error);
+    }
+
+    checkNextSource();
 }
 
 QString ModrinthCheckUpdate::parseLatestVersions(
