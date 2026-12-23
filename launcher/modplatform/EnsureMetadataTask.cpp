@@ -1,7 +1,6 @@
 #include "EnsureMetadataTask.h"
 
 #include <QDebug>
-#include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
@@ -803,31 +802,10 @@ void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
         ver.fileName.chop(9);
     }
 
-    QPointer<EnsureMetadataTask> self(this);
-    QPointer<Mod> mod_guard(mod);
-    QDir tmp_index_dir(m_index_dir);
+    LocalModUpdateTask update_metadata(m_index_dir, pack, ver);
+    update_metadata.start();
 
-    {
-        LocalModUpdateTask update_metadata(m_index_dir, pack, ver);
-        QEventLoop loop;
-
-        QObject::connect(&update_metadata, &Task::finished, &loop,
-                         &QEventLoop::quit);
-
-        update_metadata.start();
-
-        if (!update_metadata.isFinished())
-        {
-            loop.exec();
-        }
-    }
-
-    if (!self || !mod_guard)
-    {
-        return;
-    }
-
-    auto metadata = Metadata::get(tmp_index_dir, pack.slug);
+    auto metadata = Metadata::get(m_index_dir, pack.slug);
     if (!metadata.isValid())
     {
         qCritical() << "Failed to generate metadata at last step!";
