@@ -15,6 +15,19 @@ public:
 protected:
     void executeTask() final override;
 
+    virtual void startUpdate()
+    {
+        finishUpdate(updateInstance());
+    }
+
+    virtual void startCreation()
+    {
+        finishCreation(createInstance());
+    }
+
+    void finishUpdate(bool updated_in_place);
+    void finishCreation(bool succeeded);
+
     /**
      * Tries to update an already existing instance.
      *
