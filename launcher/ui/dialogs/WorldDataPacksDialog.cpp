@@ -38,8 +38,15 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* inst,
     m_verticalLayout->addWidget(m_page);
     m_page->show();
 
-    resize(std::max(0.75 * parent->width(), 400.0),
-           std::max(0.75 * parent->height(), 400.0));
+    if (parent)
+    {
+        resize(std::max(0.75 * parent->width(), 400.0),
+               std::max(0.75 * parent->height(), 400.0));
+    }
+    else
+    {
+        resize(800, 600);
+    }
 
     setWindowTitle(tr("Datapacks - %1").arg(worldName));
     setWindowModality(Qt::WindowModal);

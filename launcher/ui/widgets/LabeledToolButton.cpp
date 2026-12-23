@@ -118,11 +118,16 @@ void LabeledToolButton::resizeEvent(QResizeEvent* event)
 void LabeledToolButton::resetIcon()
 {
     auto iconSz = m_icon.actualSize(QSize(160, 80));
-    float w = iconSz.width();
-    float h = iconSz.height();
+    if (iconSz.isEmpty())
+    {
+        m_label->setPixmap(QPixmap());
+        return;
+    }
+    float w = static_cast<float>(iconSz.width());
+    float h = static_cast<float>(iconSz.height());
     float ar = w / h;
     // FIXME: hardcoded max size of 160x80
-    int newW = 80 * ar;
+    int newW = static_cast<int>(80.0f * ar);
     if (newW > 160)
     {
         newW = 160;

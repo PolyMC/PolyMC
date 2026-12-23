@@ -220,7 +220,8 @@ void AtlOptionalModListModel::useShareCode(const QString& code)
         m_jobPtr->abort();
     }
     m_jobPtr.reset(new NetJob("Atl::Request", APPLICATION->network()));
-    auto url = BuildConfig.ATL_API_BASE_URL + "share-codes/" + code;
+    auto url = BuildConfig.ATL_API_BASE_URL + "share-codes/" +
+               QString::fromUtf8(QUrl::toPercentEncoding(code.trimmed()));
     m_jobPtr->addNetAction(
         Net::Download::makeByteArray(QUrl(url), &m_response));
 

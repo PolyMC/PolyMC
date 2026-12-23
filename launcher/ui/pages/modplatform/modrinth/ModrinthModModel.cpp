@@ -95,7 +95,7 @@ void ListModel::loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj)
 {
     // Modrinth list models only live on Modrinth pages
     auto* api = static_cast<const ModrinthAPI*>(m_parent->apiProvider());
-    Modrinth::loadIndexedPack(m, obj, ModAPI::Mod, api);
+    Modrinth::loadIndexedPack(m, obj, m_parent->resourceType(), api);
 }
 
 void ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m, QJsonObject& obj)

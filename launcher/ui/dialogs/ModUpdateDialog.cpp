@@ -38,17 +38,37 @@ static ModPlatform::ProviderCapabilities UpdateDialogProviderCaps;
 
 static std::list<Version> mcVersions(BaseInstance* inst)
 {
-    return {static_cast<MinecraftInstance*>(inst)
-                ->getPackProfile()
-                ->getComponent("net.minecraft")
-                ->getVersion()};
+    auto* mc = dynamic_cast<MinecraftInstance*>(inst);
+    if (!mc)
+    {
+        return {};
+    }
+    auto profile = mc->getPackProfile();
+    if (!profile)
+    {
+        return {};
+    }
+    auto component = profile->getComponent("net.minecraft");
+    if (!component)
+    {
+        return {};
+    }
+    return {component->getVersion()};
 }
 
 static ModAPI::ModLoaderTypes mcLoaders(BaseInstance* inst)
 {
-    return {static_cast<MinecraftInstance*>(inst)
-                ->getPackProfile()
-                ->getModLoaders()};
+    auto* mc = dynamic_cast<MinecraftInstance*>(inst);
+    if (!mc)
+    {
+        return {};
+    }
+    auto profile = mc->getPackProfile();
+    if (!profile)
+    {
+        return {};
+    }
+    return profile->getModLoaders();
 }
 
 namespace
@@ -143,7 +163,9 @@ void ModUpdateDialog::checkCandidates()
                 const auto& reason = std::get<1>(failed);
                 text +=
                     tr("Name: %1<br>File name: %2<br>Reason: %3<br><br>")
-                        .arg(mod->name(), mod->fileinfo().fileName(), reason);
+                        .arg(mod->name().toHtmlEscaped(),
+                             mod->fileinfo().fileName().toHtmlEscaped(),
+                             reason.toHtmlEscaped());
             }
 
             ScrollMessageBox message_dialog(
@@ -199,7 +221,7 @@ void ModUpdateDialog::checkCandidates()
             QStringList warnings = check_task.warnings();
             if (warnings.count())
             {
-                CustomMessageBox::selectable(this, tr("Warnings"),
+                CustomMessageBox::selectable(m_parent, tr("Warnings"),
                                              warnings.join('\n'),
                                              QMessageBox::Warning)
                     ->exec();
@@ -276,18 +298,22 @@ void ModUpdateDialog::checkCandidates()
 
                 qDebug() << mod->name() << " failed to check for updates!";
 
-                text += tr("Mod name: %1").arg(mod->name()) + "<br>";
+                text +=
+                    tr("Mod name: %1").arg(mod->name().toHtmlEscaped()) +
+                    "<br>";
                 if (!reason.isEmpty())
                 {
-                    text += tr("Reason: %1").arg(reason) + "<br>";
+                    text +=
+                        tr("Reason: %1").arg(reason.toHtmlEscaped()) + "<br>";
                 }
                 if (!recover_url.isEmpty())
                 {
+                    auto escapedUrl = recover_url.toString().toHtmlEscaped();
                     //: %1 is the link to download it manually
                     text += tr("Possible solution: Getting the latest version "
                                "manually:<br>%1<br>")
-                                .arg(QString("<a href='%1'>%1</a>")
-                                         .arg(recover_url.toString()));
+                                .arg(QString("<a href=\"%1\">%1</a>")
+                                         .arg(escapedUrl));
                 }
                 text += "<br>";
             }
@@ -342,7 +368,7 @@ void ModUpdateDialog::onCheckFailed(Mod* mod, QString reason, QUrl recovery)
 
 void ModUpdateDialog::onCheckTaskFailed(QString reason)
 {
-    CustomMessageBox::selectable(this, tr("Error"), reason,
+    CustomMessageBox::selectable(m_parent, tr("Error"), reason,
                                  QMessageBox::Critical)
         ->exec();
 }
@@ -389,7 +415,7 @@ bool ModUpdateDialog::ensureMetadata()
             continue;
         }
 
-        ChooseProviderDialog chooser(this);
+        ChooseProviderDialog chooser(m_parent);
         chooser.setDescription(
             tr("'%1' does not have any metadata yet. We need to generate it in "
                "order to track relevant information on how to update this %2. "
@@ -583,7 +609,6 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
         ui->modTreeWidget->setItemWidget(changelog, 0, changelog_area);
     }
 
-    ui->modTreeWidget->addTopLevelItem(item_top);
     return item_top;
 }
 

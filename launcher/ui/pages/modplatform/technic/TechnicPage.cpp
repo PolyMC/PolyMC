@@ -43,6 +43,7 @@
 #include <QJsonParseError>
 #include <QJsonValueRef>
 #include <QKeyEvent>
+#include <QSignalBlocker>
 #include <QUrl>
 
 #include "ui/dialogs/NewInstanceDialog.h"
@@ -79,7 +80,8 @@ bool TechnicPage::eventFilter(QObject* watched, QEvent* event)
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
         QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return)
+        if (keyEvent->key() == Qt::Key_Return ||
+            keyEvent->key() == Qt::Key_Enter)
         {
             triggerSearch();
             keyEvent->accept();
@@ -132,6 +134,7 @@ void TechnicPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
     if (!first.isValid())
     {
+        current = {};
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -164,9 +167,18 @@ void TechnicPage::suggestCurrent()
 
     if (current.metadataLoaded)
     {
-        metadataLoaded();
+        if (ui->versionSelectionBox->count() == 0)
+        {
+            metadataLoaded();
+        }
+        else
+        {
+            selectVersion();
+        }
         return;
     }
+
+    dialog->setSuggestedPack();
 
     NetJob* netJob =
         new NetJob(QString("Technic::PackMeta(%1)").arg(current.name),
@@ -278,45 +290,50 @@ void TechnicPage::metadataLoaded()
     }
 
     // Display versions from Solder
-    if (!current.isSolder)
     {
-        // If the pack isn't a Solder pack, it only has the single version
-        ui->versionSelectionBox->addItem(current.currentVersion);
-    }
-    else if (current.versionsLoaded)
-    {
-        // reverse foreach, so that the newest versions are first
-        for (auto i = current.versions.size(); i--;)
+        const QSignalBlocker blocker(ui->versionSelectionBox);
+        ui->versionSelectionBox->clear();
+        if (!current.isSolder)
         {
-            ui->versionSelectionBox->addItem(current.versions.at(i));
+            // If the pack isn't a Solder pack, it only has the single version
+            ui->versionSelectionBox->addItem(current.currentVersion);
         }
-        ui->versionSelectionBox->setCurrentText(current.recommended);
-    }
-    else
-    {
-        // For now, until the versions are pulled from the Solder instance,
-        // display the current version so we can display something quicker
-        ui->versionSelectionBox->addItem(current.currentVersion);
-
-        auto* netJob =
-            new NetJob(QString("Technic::SolderMeta(%1)").arg(current.name),
-                       APPLICATION->network());
-        auto url = QString("%1/modpack/%2").arg(current.url, current.slug);
-        netJob->addNetAction(
-            Net::Download::makeByteArray(QUrl(url), &response));
-
-        // Use finished, so a failed request also ends up using the fallback
-        // version list
-        QObject::connect(netJob, &NetJob::finished, this,
-                         &TechnicPage::onSolderLoaded);
-
-        if (jobPtr && jobPtr->isRunning())
+        else if (current.versionsLoaded)
         {
-            jobPtr->disconnect(this);
-            jobPtr->abort();
+            // reverse foreach, so that the newest versions are first
+            for (auto i = current.versions.size(); i--;)
+            {
+                ui->versionSelectionBox->addItem(current.versions.at(i));
+            }
+            ui->versionSelectionBox->setCurrentText(current.recommended);
         }
-        jobPtr = netJob;
-        jobPtr->start();
+        else
+        {
+            // For now, until the versions are pulled from the Solder instance,
+            // display the current version so we can display something quicker
+            ui->versionSelectionBox->addItem(current.currentVersion);
+
+            auto* netJob =
+                new NetJob(QString("Technic::SolderMeta(%1)").arg(current.name),
+                           APPLICATION->network());
+            auto url = QString("%1/modpack/%2").arg(current.url, current.slug);
+            netJob->addNetAction(
+                Net::Download::makeByteArray(QUrl(url), &response));
+
+            // Use finished, so a failed request also ends up using the fallback
+            // version list
+            QObject::connect(netJob, &NetJob::finished, this,
+                             &TechnicPage::onSolderLoaded);
+
+            if (jobPtr && jobPtr->isRunning())
+            {
+                jobPtr->disconnect(this);
+                jobPtr->abort();
+            }
+            jobPtr = netJob;
+            jobPtr->start();
+        }
+        selectedVersion = ui->versionSelectionBox->currentText();
     }
 
     selectVersion();

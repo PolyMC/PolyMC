@@ -177,9 +177,9 @@ void JavaInstallDialog::connectSignals()
     connect(m_releaseTree, &QTreeWidget::itemDoubleClicked, this,
             &JavaInstallDialog::releaseDoubleClicked);
     connect(m_majorSearch, &QLineEdit::textChanged, this,
-            &JavaInstallDialog::applyFilters);
+            &JavaInstallDialog::applyMajorFilters);
     connect(m_releaseSearch, &QLineEdit::textChanged, this,
-            &JavaInstallDialog::applyFilters);
+            &JavaInstallDialog::applyReleaseFilters);
     connect(m_recommended, &QCheckBox::toggled, this,
             &JavaInstallDialog::applyFilters);
     connect(m_refreshButton, &QPushButton::clicked, this,
@@ -334,7 +334,7 @@ void JavaInstallDialog::showMajors()
             new QTreeWidgetItem(m_majorTree, {tr("Java %1").arg(major)});
         item->setData(0, ROLE_MAJOR, major);
     }
-    applyFilters();
+    applyMajorFilters();
 }
 
 void JavaInstallDialog::loadReleases()
@@ -425,10 +425,20 @@ void JavaInstallDialog::showReleases()
         item->setToolTip(0, release.version);
         item->setToolTip(1, release.url);
     }
-    applyFilters();
+    applyReleaseFilters();
 }
 
 void JavaInstallDialog::applyFilters()
+{
+    auto* previousMajor = m_majorTree->currentItem();
+    applyMajorFilters();
+    if (m_majorTree->currentItem() == previousMajor)
+    {
+        applyReleaseFilters();
+    }
+}
+
+void JavaInstallDialog::applyMajorFilters()
 {
     bool recommended = m_recommended->isChecked();
 
@@ -453,11 +463,22 @@ void JavaInstallDialog::applyFilters()
         }
     }
     auto currentMajorItem = m_majorTree->currentItem();
-    if ((!currentMajorItem || currentMajorItem->isHidden()) &&
-        firstVisibleMajor)
+    if (!currentMajorItem || currentMajorItem->isHidden())
     {
-        m_majorTree->setCurrentItem(firstVisibleMajor);
+        if (currentMajorItem != firstVisibleMajor)
+        {
+            m_majorTree->setCurrentItem(firstVisibleMajor);
+        }
+        else if (!firstVisibleMajor)
+        {
+            updateButtons();
+        }
     }
+}
+
+void JavaInstallDialog::applyReleaseFilters()
+{
+    bool recommended = m_recommended->isChecked();
 
     auto releaseFilter = m_releaseSearch->text().trimmed();
     QTreeWidgetItem* firstVisibleRelease = nullptr;
@@ -481,10 +502,12 @@ void JavaInstallDialog::applyFilters()
         }
     }
     auto currentReleaseItem = m_releaseTree->currentItem();
-    if ((!currentReleaseItem || currentReleaseItem->isHidden()) &&
-        firstVisibleRelease)
+    if (!currentReleaseItem || currentReleaseItem->isHidden())
     {
-        m_releaseTree->setCurrentItem(firstVisibleRelease);
+        if (currentReleaseItem != firstVisibleRelease)
+        {
+            m_releaseTree->setCurrentItem(firstVisibleRelease);
+        }
     }
 
     updateButtons();

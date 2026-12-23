@@ -41,8 +41,6 @@ public:
 private:
     explicit MSALoginDialog(QWidget* parent = 0);
 
-    void setUserInputsEnabled(bool enable);
-
 protected slots:
     void onTaskFailed(const QString& reason);
     void onTaskSucceeded();

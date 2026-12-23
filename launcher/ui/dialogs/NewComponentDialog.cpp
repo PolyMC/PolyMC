@@ -114,6 +114,7 @@ QString NewComponentDialog::uid() const
 void NewComponentDialog::setBlacklist(QStringList badUids)
 {
     uidBlacklist = badUids;
+    updateDialogState();
 }
 
 #include "moc_NewComponentDialog.cpp"

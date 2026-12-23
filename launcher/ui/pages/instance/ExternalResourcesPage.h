@@ -88,4 +88,5 @@ protected:
     QString m_viewFilter;
 
     bool m_controlsEnabled = true;
+    bool m_hasDownloadAction = false;
 };

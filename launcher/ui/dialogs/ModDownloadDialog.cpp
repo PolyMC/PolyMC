@@ -54,8 +54,15 @@ ModDownloadDialog::ModDownloadDialog(
     setObjectName(QStringLiteral("ModDownloadDialog"));
     m_verticalLayout->setObjectName(QStringLiteral("verticalLayout"));
 
-    resize(std::max(0.5 * parent->width(), 400.0),
-           std::max(0.75 * parent->height(), 400.0));
+    if (parent)
+    {
+        resize(std::max(0.5 * parent->width(), 400.0),
+               std::max(0.75 * parent->height(), 400.0));
+    }
+    else
+    {
+        resize(800, 600);
+    }
 
     setWindowIcon(APPLICATION->getThemedIcon("new"));
     // NOTE: m_buttons must be initialized before PageContainer, because it
@@ -103,7 +110,6 @@ ModDownloadDialog::ModDownloadDialog(
     connect(HelpButton, &QPushButton::clicked, m_container,
             &PageContainer::help);
 
-    QMetaObject::connectSlotsByName(this);
     setWindowModality(Qt::WindowModal);
     setWindowTitle(dialogTitle());
 
@@ -254,6 +260,10 @@ QList<BasePage*> ModDownloadDialog::getPages()
 void ModDownloadDialog::addSelectedMod(QString name, ModDownloadTask* task)
 {
     removeSelectedMod(name);
+    if (!task)
+    {
+        return;
+    }
     modTask.insert(name, task);
     // Picked by hand, it stays picked
     m_required_by.remove(name);

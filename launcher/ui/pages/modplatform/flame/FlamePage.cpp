@@ -114,7 +114,8 @@ bool FlamePage::eventFilter(QObject* watched, QEvent* event)
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
         QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return)
+        if (keyEvent->key() == Qt::Key_Return ||
+            keyEvent->key() == Qt::Key_Enter)
         {
             triggerSearch();
             keyEvent->accept();

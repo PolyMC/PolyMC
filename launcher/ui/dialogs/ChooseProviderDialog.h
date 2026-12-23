@@ -13,10 +13,6 @@ namespace Ui
 class ChooseProviderDialog;
 }
 
-class Mod;
-class NetJob;
-class ModUpdateDialog;
-
 class ChooseProviderDialog : public QDialog
 {
     Q_OBJECT
@@ -59,7 +55,6 @@ private slots:
 
 private:
     void addProviders();
-    void disableInput();
 
     Choice getSelectedChoice() const;
 

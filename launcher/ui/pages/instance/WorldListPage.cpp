@@ -340,11 +340,11 @@ void WorldListPage::on_actionMCEdit_triggered()
 #else
         m_mceditProcess.reset(new LoggedProcess());
         m_mceditProcess->setDetachable(true);
+        m_mceditProcess->setWorkingDirectory(mceditPath);
         connect(m_mceditProcess.get(), &LoggedProcess::stateChanged, this,
                 &WorldListPage::mceditState);
-        m_mceditProcess->start(program, {fullPath});
-        m_mceditProcess->setWorkingDirectory(mceditPath);
         m_mceditStarting = true;
+        m_mceditProcess->start(program, {fullPath});
 #endif
     }
     else
@@ -377,6 +377,7 @@ void WorldListPage::mceditState(LoggedProcess::State state)
         case LoggedProcess::FailedToStart:
         case LoggedProcess::Crashed:
         case LoggedProcess::Aborted:
+            m_mceditStarting = false;
             mceditError();
             return;
         default:

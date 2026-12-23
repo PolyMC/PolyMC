@@ -78,11 +78,9 @@ class IconProxy : public QIdentityProxyModel
 {
     Q_OBJECT
 public:
-    IconProxy(QWidget* parentWidget) : QIdentityProxyModel(parentWidget)
+    explicit IconProxy(QWidget* parentWidget)
+        : QIdentityProxyModel(parentWidget)
     {
-        connect(parentWidget, &QObject::destroyed, this,
-                &IconProxy::widgetGone);
-        m_parentWidget = parentWidget;
     }
 
     virtual QVariant data(const QModelIndex& proxyIndex,
@@ -90,7 +88,7 @@ public:
     {
         QVariant var = QIdentityProxyModel::data(proxyIndex, role);
         int column = proxyIndex.column();
-        if (column == 0 && role == Qt::DecorationRole && m_parentWidget)
+        if (column == 0 && role == Qt::DecorationRole)
         {
             if (!var.isNull())
             {
@@ -108,14 +106,6 @@ public:
         }
         return var;
     }
-private slots:
-    void widgetGone()
-    {
-        m_parentWidget = nullptr;
-    }
-
-private:
-    QWidget* m_parentWidget = nullptr;
 };
 
 QIcon VersionPage::icon() const
@@ -161,7 +151,6 @@ VersionPage::VersionPage(MinecraftInstance* inst, QWidget* parent)
     m_filterModel->setFilterKeyColumn(-1);
 
     ui->packageView->setModel(m_filterModel);
-    ui->packageView->installEventFilter(this);
     ui->packageView->setSelectionMode(QAbstractItemView::SingleSelection);
     ui->packageView->setContextMenuPolicy(Qt::CustomContextMenu);
 
@@ -333,7 +322,10 @@ bool VersionPage::reloadPackProfile()
 void VersionPage::on_actionReload_triggered()
 {
     reloadPackProfile();
-    m_container->refreshContainer();
+    if (m_container)
+    {
+        m_container->refreshContainer();
+    }
 }
 
 void VersionPage::on_actionRemove_triggered()
@@ -350,7 +342,10 @@ void VersionPage::on_actionRemove_triggered()
     }
     updateButtons();
     reloadPackProfile();
-    m_container->refreshContainer();
+    if (m_container)
+    {
+        m_container->refreshContainer();
+    }
 }
 
 void VersionPage::on_actionInstall_mods_triggered()
@@ -421,6 +416,10 @@ void VersionPage::on_actionChange_version_triggered()
         return;
     }
     auto patch = m_profile->getComponent(versionRow);
+    if (!patch)
+    {
+        return;
+    }
     auto name = patch->getName();
     auto list = patch->getVersionList();
     if (!list)
@@ -433,6 +432,11 @@ void VersionPage::on_actionChange_version_triggered()
     if (uid == "net.minecraftforge")
     {
         on_actionInstall_Forge_triggered();
+        return;
+    }
+    else if (uid == "net.neoforged.neoforge")
+    {
+        on_actionInstall_NeoForge_triggered();
         return;
     }
     else if (uid == "com.mumfrey.liteloader")
@@ -472,7 +476,10 @@ void VersionPage::on_actionChange_version_triggered()
     m_profile->setComponentVersion(uid, vselect.selectedVersion()->descriptor(),
                                    important);
     m_profile->resolve(Net::Mode::Online);
-    m_container->refreshContainer();
+    if (m_container)
+    {
+        m_container->refreshContainer();
+    }
 }
 
 void VersionPage::on_actionDownload_All_triggered()
@@ -500,7 +507,10 @@ void VersionPage::on_actionDownload_All_triggered()
     // FIXME: unused return value
     tDialog.execWithTask(updateTask.get());
     updateButtons();
-    m_container->refreshContainer();
+    if (m_container)
+    {
+        m_container->refreshContainer();
+    }
 }
 
 void VersionPage::on_actionInstall_Forge_triggered()
@@ -532,7 +542,10 @@ void VersionPage::on_actionInstall_Forge_triggered()
         m_profile->resolve(Net::Mode::Online);
         // m_profile->installVersion();
         preselect(m_profile->rowCount(QModelIndex()) - 1);
-        m_container->refreshContainer();
+        if (m_container)
+        {
+            m_container->refreshContainer();
+        }
     }
 }
 
@@ -568,7 +581,10 @@ void VersionPage::on_actionInstall_NeoForge_triggered()
         m_profile->resolve(Net::Mode::Online);
         // m_profile->installVersion();
         preselect(m_profile->rowCount(QModelIndex()) - 1);
-        m_container->refreshContainer();
+        if (m_container)
+        {
+            m_container->refreshContainer();
+        }
     }
 }
 
@@ -601,7 +617,10 @@ void VersionPage::on_actionInstall_Fabric_triggered()
                                        vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         preselect(m_profile->rowCount(QModelIndex()) - 1);
-        m_container->refreshContainer();
+        if (m_container)
+        {
+            m_container->refreshContainer();
+        }
     }
 }
 
@@ -633,7 +652,10 @@ void VersionPage::on_actionInstall_Quilt_triggered()
                                        vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         preselect(m_profile->rowCount(QModelIndex()) - 1);
-        m_container->refreshContainer();
+        if (m_container)
+        {
+            m_container->refreshContainer();
+        }
     }
 }
 
@@ -644,7 +666,10 @@ void VersionPage::on_actionAdd_Empty_triggered()
     for (int i = 0; i < m_profile->rowCount(); i++)
     {
         auto comp = m_profile->getComponent(i);
-        blacklist.push_back(comp->getID());
+        if (comp)
+        {
+            blacklist.push_back(comp->getID());
+        }
     }
     compdialog.setBlacklist(blacklist);
     if (compdialog.exec())
@@ -687,7 +712,10 @@ void VersionPage::on_actionInstall_LiteLoader_triggered()
         m_profile->resolve(Net::Mode::Online);
         // m_profile->installVersion(vselect.selectedVersion());
         preselect(m_profile->rowCount(QModelIndex()) - 1);
-        m_container->refreshContainer();
+        if (m_container)
+        {
+            m_container->refreshContainer();
+        }
     }
 }
 
@@ -779,7 +807,7 @@ void VersionPage::on_actionCustomize_triggered()
         return;
     }
     auto patch = m_profile->getComponent(version);
-    if (!patch->getVersionFile())
+    if (!patch || !patch->getVersionFile())
     {
         // TODO: wait for the update task to finish here...
         return;
@@ -822,7 +850,10 @@ void VersionPage::on_actionRevert_triggered()
     }
     updateButtons();
     preselect(currentIdx);
-    m_container->refreshContainer();
+    if (m_container)
+    {
+        m_container->refreshContainer();
+    }
 }
 
 void VersionPage::onFilterTextChanged(const QString& newContents)

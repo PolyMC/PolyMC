@@ -82,6 +82,8 @@ protected:
     bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
+    void clearScreenshots();
+    void clearLogs();
     void gotoResourcePacks();
     void gotoMods();
     void gotoWorlds();

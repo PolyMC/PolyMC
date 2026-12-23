@@ -196,12 +196,13 @@ void ModrinthSourceDialog::test()
     }
 
     stopTest();
-    auto entered = source();
+    m_tested_source = source();
 
     m_search_result.clear();
-    m_test_result->setText(tr("Connecting to %1...").arg(entered.api_url));
-    m_search_reply =
-        get(QUrl(entered.api_url + "/search?limit=1"), entered.token);
+    m_test_result->setText(
+        tr("Connecting to %1...").arg(m_tested_source.api_url));
+    m_search_reply = get(QUrl(m_tested_source.api_url + "/search?limit=1"),
+                         m_tested_source.token);
     connect(m_search_reply, &QNetworkReply::finished, this,
             &ModrinthSourceDialog::onSearchFinished);
 }
@@ -238,10 +239,10 @@ void ModrinthSourceDialog::onSearchFinished()
                          nullptr, obj.value("total_hits").toInt());
     m_test_result->setText(m_search_result);
 
-    auto entered = source();
-    if (!entered.token.isEmpty())
+    if (!m_tested_source.token.isEmpty())
     {
-        m_user_reply = get(QUrl(entered.api_url + "/user"), entered.token);
+        m_user_reply = get(QUrl(m_tested_source.api_url + "/user"),
+                           m_tested_source.token);
         connect(m_user_reply, &QNetworkReply::finished, this,
                 &ModrinthSourceDialog::onUserFinished);
     }
@@ -274,11 +275,38 @@ void ModrinthSourceDialog::onUserFinished()
             tr("Couldn't verify the token: %1").arg(reply->errorString()));
         return;
     }
+    if (status < 200 || status >= 300)
+    {
+        if (status >= 300 && status < 400)
+        {
+            m_test_result->setText(
+                m_search_result + "\n" +
+                tr("Couldn't verify the token: unexpected redirect (HTTP %1).")
+                    .arg(status));
+        }
+        else
+        {
+            m_test_result->setText(
+                m_search_result + "\n" +
+                tr("Couldn't verify the token: HTTP %1.").arg(status));
+        }
+        return;
+    }
 
-    auto user = QJsonDocument::fromJson(reply->readAll()).object();
-    m_test_result->setText(
-        m_search_result + "\n" +
-        tr("Signed in as %1.").arg(user.value("username").toString()));
+    QJsonParseError parse_error{};
+    auto doc = QJsonDocument::fromJson(reply->readAll(), &parse_error);
+    const auto username = doc.object().value("username").toString();
+    if (parse_error.error != QJsonParseError::NoError || !doc.isObject() ||
+        username.isEmpty())
+    {
+        m_test_result->setText(
+            m_search_result + "\n" +
+            tr("Couldn't verify the token: invalid server response."));
+        return;
+    }
+
+    m_test_result->setText(m_search_result + "\n" +
+                           tr("Signed in as %1.").arg(username));
 }
 
 void ModrinthSourceDialog::stopTest()
@@ -294,6 +322,7 @@ void ModrinthSourceDialog::stopTest()
     }
     m_search_reply = nullptr;
     m_user_reply = nullptr;
+    m_tested_source = {};
 }
 
 #include "moc_ModrinthSourceDialog.cpp"

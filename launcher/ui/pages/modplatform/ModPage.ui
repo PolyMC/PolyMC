@@ -13,11 +13,11 @@
   <layout class="QGridLayout" name="gridLayout">
    <item row="1" column="0" colspan="4">
     <layout class="QGridLayout" name="gridLayout_3">
-     <item row="1" column="2">
+     <item row="2" column="2">
       <widget class="RemoteTextBrowser" name="packDescription">
       </widget>
      </item>
-     <item row="1" column="0">
+     <item row="2" column="0">
       <widget class="QListView" name="packView">
        <property name="horizontalScrollBarPolicy">
         <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>

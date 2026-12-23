@@ -23,6 +23,7 @@
 #include <QPushButton>
 #include <QSize>
 
+#include <algorithm>
 #include <limits>
 
 #include "tasks/Task.h"
@@ -210,12 +211,20 @@ void ProgressDialog::changeDetails(const QString& details)
 // instead of letting them overflow
 static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total)
 {
+    if (total <= 0)
+    {
+        bar->setRange(0, 0);
+        bar->setValue(0);
+        return;
+    }
+
+    current = std::clamp<qint64>(current, 0, total);
     while (total > std::numeric_limits<int>::max())
     {
         total /= 2;
         current /= 2;
     }
-    bar->setMaximum(static_cast<int>(total));
+    bar->setRange(0, static_cast<int>(total));
     bar->setValue(static_cast<int>(current));
 }
 

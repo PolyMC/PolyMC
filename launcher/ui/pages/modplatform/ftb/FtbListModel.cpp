@@ -107,7 +107,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
         QIcon placeholder =
             APPLICATION->getThemedIcon("screenshot-placeholder");
 
-        auto iter = m_logoMap.find(pack.name);
+        auto iter = m_logoMap.find(pack.id);
         if (iter != m_logoMap.end())
         {
             auto& logo = *iter;
@@ -122,7 +122,8 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
         {
             if (art.type == "square")
             {
-                ((ListModel*)this)->requestLogo(pack.name, art.url);
+                const_cast<ListModel*>(this)->requestLogo(pack.id, art.url);
+                break;
             }
         }
         return placeholder;
@@ -137,16 +138,18 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     return QVariant();
 }
 
-QString ListModel::logoPath(const QString& logo, const QString& url)
+QString ListModel::logoPath(int packId, const QString& url)
 {
-    if (m_logoMap.contains(logo))
+    auto iter = m_logoMap.constFind(packId);
+    if (iter != m_logoMap.constEnd())
     {
-        return APPLICATION->metacache()
-            ->resolveEntry("FTBPacks",
-                           QString("logos/%1").arg(logo.section(".", 0, 0)))
-            ->getFullPath();
+        if (!iter->result.isNull())
+        {
+            return iter->fullpath;
+        }
+        return {};
     }
-    requestLogo(logo, url);
+    requestLogo(packId, url);
     return {};
 }
 
@@ -282,9 +285,9 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
     }
 }
 
-void ListModel::logoLoaded(QString logo, bool stale)
+void ListModel::logoLoaded(int packId, bool stale)
 {
-    auto& logoObj = m_logoMap[logo];
+    auto& logoObj = m_logoMap[packId];
     logoObj.downloadJob.reset();
     QString smallPath = logoObj.fullpath + ".small";
 
@@ -322,7 +325,7 @@ void ListModel::logoLoaded(QString logo, bool stale)
     logoObj.result = QIcon(logoObj.fullpath + ".small");
     for (int i = 0; i < modpacks.size(); i++)
     {
-        if (modpacks[i].name == logo)
+        if (modpacks[i].id == packId)
         {
             emit dataChanged(createIndex(i, 0), createIndex(i, 0),
                              {Qt::DecorationRole});
@@ -339,7 +342,7 @@ void ListModel::onLogoJobFinished()
     }
     const PendingLogo pending = it.value();
     m_pendingLogos.erase(it);
-    logoLoaded(pending.logo, pending.stale);
+    logoLoaded(pending.packId, pending.stale);
 }
 
 void ListModel::onLogoJobDestroyed(QObject* obj)
@@ -347,30 +350,30 @@ void ListModel::onLogoJobDestroyed(QObject* obj)
     m_pendingLogos.remove(obj);
 }
 
-void ListModel::requestLogo(QString logo, QString url)
+void ListModel::requestLogo(int packId, const QString& url)
 {
-    if (m_logoMap.contains(logo))
+    if (m_logoMap.contains(packId))
     {
         return;
     }
 
     MetaEntryPtr entry = APPLICATION->metacache()->resolveEntry(
-        "FTBPacks", QString("logos/%1").arg(logo.section(".", 0, 0)));
+        "FTBPacks", QString("logos/ftb_%1").arg(packId));
 
     bool stale = entry->isStale();
 
-    NetJob* job = new NetJob(QString("FTB Icon Download %1").arg(logo),
+    NetJob* job = new NetJob(QString("FTB Icon Download %1").arg(packId),
                              APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
     auto fullPath = entry->getFullPath();
-    m_pendingLogos.insert(job, PendingLogo{logo, stale});
+    m_pendingLogos.insert(job, PendingLogo{packId, stale});
     QObject::connect(job, &NetJob::finished, this,
                      &ListModel::onLogoJobFinished);
     QObject::connect(job, &QObject::destroyed, this,
                      &ListModel::onLogoJobDestroyed);
 
-    auto& newLogoEntry = m_logoMap[logo];
+    auto& newLogoEntry = m_logoMap[packId];
     newLogoEntry.downloadJob = job;
     newLogoEntry.fullpath = fullPath;
     job->start();

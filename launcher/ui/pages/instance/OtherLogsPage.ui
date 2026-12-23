@@ -74,7 +74,7 @@
          <item row="3" column="3">
           <widget class="QPushButton" name="btnDelete">
            <property name="toolTip">
-            <string>Clear the log</string>
+            <string>Delete the selected log</string>
            </property>
            <property name="text">
             <string>Delete</string>
@@ -94,7 +94,7 @@
          <item row="3" column="4">
           <widget class="QPushButton" name="btnClean">
            <property name="toolTip">
-            <string>Clear the log</string>
+            <string>Delete all log files</string>
            </property>
            <property name="text">
             <string>Clean</string>

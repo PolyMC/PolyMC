@@ -20,20 +20,13 @@
 
 #include "BaseVersion.h"
 #include "BaseVersionList.h"
-#include "tasks/Task.h"
 
+class QCloseEvent;
 class QVBoxLayout;
 class QHBoxLayout;
 class QDialogButtonBox;
 class VersionSelectWidget;
 class QPushButton;
-
-namespace Ui
-{
-class VersionSelectDialog;
-}
-
-class VersionProxyModel;
 
 class VersionSelectDialog : public QDialog
 {
@@ -55,15 +48,19 @@ public:
     void setEmptyErrorString(QString emptyErrorString);
     void setResizeOn(int column);
 
+public slots:
+    void reject() override;
+
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private slots:
     void on_refreshButton_clicked();
 
 private:
     void retranslate();
-    void selectRecommended();
 
 private:
-    QString m_currentVersion;
     VersionSelectWidget* m_versionWidget = nullptr;
     QVBoxLayout* m_verticalLayout = nullptr;
     QHBoxLayout* m_horizontalLayout = nullptr;
@@ -72,9 +69,6 @@ private:
 
     BaseVersionList* m_vlist = nullptr;
 
-    VersionProxyModel* m_proxyModel = nullptr;
-
     int resizeOnColumn = -1;
-
-    Task* loadTask = nullptr;
+    bool m_cancelable = true;
 };

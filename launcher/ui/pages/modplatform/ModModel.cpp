@@ -164,6 +164,8 @@ void ListModel::requestModVersions(ModPlatform::IndexedPack const& current,
         &m_versions_response);
     connect(m_versions_job.get(), &NetJob::succeeded, this,
             &ListModel::versionRequestSucceeded);
+    connect(m_versions_job.get(), &NetJob::failed, this,
+            &ListModel::versionRequestFailed);
     m_versions_job->start();
 }
 
@@ -309,6 +311,8 @@ void ListModel::searchRequestSucceeded()
                    << " at " << parse_error.offset
                    << " reason: " << parse_error.errorString();
         qWarning() << m_search_response;
+        jobPtr.reset();
+        searchState = Finished;
         return;
     }
 
@@ -451,6 +455,7 @@ void ListModel::searchRequestAborted()
         modpacks.clear();
         endResetModel();
 
+        searchState = None;
         nextSearchOffset = 0;
         performPaginatedSearch();
     }
@@ -512,6 +517,8 @@ void ListModel::infoRequestSucceeded()
 
 void ListModel::versionRequestSucceeded()
 {
+    m_versions_job.reset();
+
     QJsonParseError parse_error{};
     QJsonDocument doc =
         QJsonDocument::fromJson(m_versions_response, &parse_error);
@@ -522,6 +529,10 @@ void ListModel::versionRequestSucceeded()
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
         qWarning() << m_versions_response;
+        if (m_versions_addon == m_parent->getCurrent().addonId)
+        {
+            m_parent->updateModVersions();
+        }
         return;
     }
 
@@ -560,6 +571,18 @@ void ListModel::versionRequestSucceeded()
         }
     }
 
+    m_parent->updateModVersions();
+}
+
+void ListModel::versionRequestFailed(QString reason)
+{
+    qWarning() << "Error while fetching" << debugName()
+               << "mod versions:" << reason;
+    m_versions_job.reset();
+    if (m_versions_addon != m_parent->getCurrent().addonId)
+    {
+        return;
+    }
     m_parent->updateModVersions();
 }
 

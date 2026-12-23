@@ -174,6 +174,11 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
         pixmaps.append("checkupdate");
     }
 
+    if (pixmaps.isEmpty())
+    {
+        return;
+    }
+
     static const int itemSide = 24;
     static const int spacing = 1;
     const int itemsPerRow =
@@ -181,28 +186,21 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
                        double(itemSide + spacing)));
     const int rows = qCeil((double)pixmaps.size() / (double)itemsPerRow);
     QListIterator<QString> it(pixmaps);
+    painter->save();
     painter->translate(option.rect.topLeft());
-    for (int y = 0; y < rows; ++y)
+    for (int y = 0; y < rows && it.hasNext(); ++y)
     {
-        for (int x = 0; x < itemsPerRow; ++x)
+        for (int x = 0; x < itemsPerRow && it.hasNext(); ++x)
         {
-            if (!it.hasNext())
-            {
-                return;
-            }
             // FIXME: inject this.
             auto icon = QIcon::fromTheme(it.next());
-            // opt.icon.paint(painter, iconbox, Qt::AlignCenter, mode, state);
-            const QPixmap pixmap;
-            // itemSide
-            QRect badgeRect(option.rect.width() - x * itemSide +
-                                qMax(x - 1, 0) * spacing - itemSide,
-                            y * itemSide + qMax(y - 1, 0) * spacing, itemSide,
-                            itemSide);
+            QRect badgeRect(option.rect.width() - (x + 1) * itemSide -
+                                x * spacing,
+                            y * (itemSide + spacing), itemSide, itemSide);
             icon.paint(painter, badgeRect, Qt::AlignCenter, mode, state);
         }
     }
-    painter->translate(-option.rect.topLeft());
+    painter->restore();
 }
 
 static QSize viewItemTextSize(const QStyleOptionViewItem* option)

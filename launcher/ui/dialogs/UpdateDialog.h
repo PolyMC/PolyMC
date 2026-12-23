@@ -47,6 +47,7 @@ public:
     ~UpdateDialog();
 
 public slots:
+    void done(int r) override;
     void on_btnUpdateNow_clicked();
     void on_btnUpdateLater_clicked();
 
@@ -58,9 +59,6 @@ public slots:
 
     /// Slot for when the chengelog fails to load...
     void changelogFailed(QString reason);
-
-protected:
-    void closeEvent(QCloseEvent*) override;
 
 private:
     Ui::UpdateDialog* ui;

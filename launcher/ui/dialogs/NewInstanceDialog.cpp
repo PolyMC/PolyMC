@@ -47,7 +47,6 @@
 #include <QDialogButtonBox>
 #include <QIcon>
 #include <QSet>
-#include <QUrl>
 #include <utility>
 
 #include "ui/widgets/PageContainer.h"
@@ -74,11 +73,18 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 
     auto groupList = APPLICATION->instances()->getGroups();
     auto groups = QSet<QString>(groupList.begin(), groupList.end());
+    groups.remove("");
+    if (!initialGroup.isEmpty())
+    {
+        groups.remove(initialGroup);
+    }
     groupList = groups.values();
 
     groupList.sort(Qt::CaseInsensitive);
-    groupList.removeOne("");
-    groupList.push_front(initialGroup);
+    if (!initialGroup.isEmpty())
+    {
+        groupList.push_front(initialGroup);
+    }
     groupList.push_front("");
     ui->groupBox->addItems(groupList);
     int index = groupList.indexOf(initialGroup);
@@ -126,7 +132,6 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 
     if (!url.isEmpty())
     {
-        QUrl actualUrl(url);
         m_container->selectPage("import");
         importPage->setUrl(url);
     }
@@ -191,19 +196,7 @@ NewInstanceDialog::~NewInstanceDialog()
 void NewInstanceDialog::setSuggestedPack(const QString& name,
                                          InstanceTask* task)
 {
-    creationTask.reset(task);
-
-    ui->instNameTextBox->setPlaceholderText(name);
-    importVersion.clear();
-
-    if (!task)
-    {
-        ui->iconButton->setIcon(APPLICATION->icons()->getIcon("default"));
-        importIcon = false;
-    }
-
-    auto allowOK = task && !instName().isEmpty();
-    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(allowOK);
+    setSuggestedPack(name, QString(), task);
 }
 
 void NewInstanceDialog::setSuggestedPack(const QString& name, QString version,
@@ -216,7 +209,8 @@ void NewInstanceDialog::setSuggestedPack(const QString& name, QString version,
 
     if (!task)
     {
-        ui->iconButton->setIcon(APPLICATION->icons()->getIcon("default"));
+        InstIconKey = "default";
+        ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
         importIcon = false;
     }
 
@@ -237,6 +231,7 @@ void NewInstanceDialog::setSuggestedIconFromFile(const QString& path,
 
 void NewInstanceDialog::setSuggestedIcon(const QString& key)
 {
+    InstIconKey = key;
     auto icon = APPLICATION->icons()->getIcon(key);
     importIcon = false;
 
@@ -245,8 +240,11 @@ void NewInstanceDialog::setSuggestedIcon(const QString& key)
 
 InstanceTask* NewInstanceDialog::extractTask()
 {
-    InstanceTask* extracted = creationTask.get();
-    creationTask.release();
+    InstanceTask* extracted = creationTask.release();
+    if (!extracted)
+    {
+        return nullptr;
+    }
 
     InstanceName inst_name(ui->instNameTextBox->placeholderText().trimmed(),
                            importVersion);
@@ -319,8 +317,6 @@ void NewInstanceDialog::importIconNow()
         InstIconKey = importIconName;
         importIcon = false;
     }
-    APPLICATION->settings()->set("NewInstanceGeometry",
-                                 saveGeometry().toBase64());
 }
 
 #include "moc_NewInstanceDialog.cpp"

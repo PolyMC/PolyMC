@@ -137,10 +137,6 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
 
     // set up instance and launch process recognition
     {
-        auto launchTask = m_instance->getLaunchTask();
-        instanceLaunchTaskChanged(launchTask);
-        connect(m_instance.get(), &BaseInstance::launchTaskChanged, this,
-                &InstanceWindow::instanceLaunchTaskChanged);
         connect(m_instance.get(), &BaseInstance::runningStatusChanged, this,
                 &InstanceWindow::runningStateChanged);
         connect(m_instance.get(), &BaseInstance::suspendStatusChanged, this,
@@ -174,6 +170,7 @@ void InstanceWindow::updateLaunchButtons()
         m_killButton->setText(tr("Kill"));
         m_killButton->setObjectName("killButton");
         m_killButton->setToolTip(tr("Kill the running instance"));
+        m_killButton->setEnabled(true);
     }
     else if (!m_instance->canLaunch())
     {
@@ -190,14 +187,12 @@ void InstanceWindow::updateLaunchButtons()
 
         // Disable demo-mode if not available.
         auto instance = dynamic_cast<MinecraftInstance*>(m_instance.get());
-        if (instance)
-        {
-            m_launchDemoButton->setEnabled(instance->supportsDemo());
-        }
+        m_launchDemoButton->setEnabled(instance && instance->supportsDemo());
 
         m_killButton->setText(tr("Launch"));
         m_killButton->setObjectName("launchButton");
         m_killButton->setToolTip(tr("Launch the instance"));
+        m_killButton->setEnabled(true);
     }
     m_pauseButton->setVisible(m_instance->canSuspend());
     if (m_instance->isSuspended())
@@ -223,12 +218,6 @@ void InstanceWindow::on_btnLaunchMinecraftOffline_clicked()
 void InstanceWindow::on_btnLaunchMinecraftDemo_clicked()
 {
     APPLICATION->launch(m_instance, false, true, nullptr);
-}
-
-void InstanceWindow::instanceLaunchTaskChanged(
-    shared_qobject_ptr<LaunchTask> proc)
-{
-    m_proc = proc;
 }
 
 void InstanceWindow::runningStateChanged(bool running)
@@ -326,6 +315,7 @@ bool InstanceWindow::requestClose()
 {
     if (m_container->prepareToClose())
     {
+        m_doNotSave = true;
         close();
         return true;
     }

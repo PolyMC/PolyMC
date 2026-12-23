@@ -41,6 +41,7 @@
 #include <QDir>
 #include <QItemSelectionModel>
 #include <QMessageBox>
+#include <QPointer>
 #include <QString>
 
 #include <utility>
@@ -60,7 +61,7 @@
 ModFolderPage::ModFolderPage(BaseInstance* inst,
                              std::shared_ptr<ModFolderModel> mods,
                              QWidget* parent)
-    : DownloadableResourcesPage(inst, mods, parent), m_model(mods)
+    : DownloadableResourcesPage(inst, mods, parent), m_modModel(mods)
 {
     // This is structured like that so that these changes
     // do not affect the Resource pack and Shader pack tabs
@@ -105,15 +106,15 @@ ModFolderPage::ModFolderPage(BaseInstance* inst,
 void ModFolderPage::updateDisableUpdatesAction()
 {
     ui->actionDisableUpdates->setEnabled(
-        ui->treeView->selectionModel()->hasSelection());
+        m_controlsEnabled && ui->treeView->selectionModel()->hasSelection());
     onDisableUpdatesChange();
 }
 
 bool ModFolderPage::checkAllowUpdate()
 {
-    return (!m_instance || !m_instance->isRunning()) &&
+    return m_controlsEnabled &&
            (ui->treeView->selectionModel()->hasSelection() ||
-            !m_model->empty());
+            !m_modModel->empty());
 }
 
 void ModFolderPage::updateUpdateAction()
@@ -127,14 +128,14 @@ void ModFolderPage::onModsUpdateFinished()
 
     // Prevent a weird crash when trying to open the mods page
     // twice in a session o.O
-    disconnect(m_model.get(), &ModFolderModel::updateFinished, this, 0);
+    disconnect(m_modModel.get(), &ModFolderModel::updateFinished, this, 0);
 }
 
 void ModFolderPage::runningStateChanged(bool running)
 {
     ExternalResourcesPage::runningStateChanged(running);
-    ui->actionDownloadItem->setEnabled(!running);
-    ui->actionUpdateItem->setEnabled(!running);
+    updateUpdateAction();
+    updateDisableUpdatesAction();
 }
 
 bool ModFolderPage::shouldDisplay() const
@@ -147,7 +148,7 @@ bool ModFolderPage::onSelectionChanged(const QModelIndex& current,
 {
     auto sourceCurrent = m_filterModel->mapToSource(current);
     int row = sourceCurrent.row();
-    Mod const* m = m_model->at(row);
+    Mod const* m = m_modModel->at(row);
     if (m)
     {
         ui->frame->updateWithMod(*m);
@@ -165,7 +166,7 @@ void ModFolderPage::removeItem()
 
     auto selection = m_filterModel->mapSelectionToSource(
         ui->treeView->selectionModel()->selection());
-    m_model->deleteMods(selection.indexes());
+    m_modModel->deleteMods(selection.indexes());
 }
 
 void ModFolderPage::installMods()
@@ -188,7 +189,7 @@ void ModFolderPage::installMods()
         return;
     }
 
-    ModDownloadDialog mdownload(m_model, this, ModAPI::Mod, m_instance);
+    ModDownloadDialog mdownload(m_modModel, this, ModAPI::Mod, m_instance);
     if (mdownload.exec())
     {
         runTasks(mdownload.getTasks());
@@ -197,18 +198,23 @@ void ModFolderPage::installMods()
 
 void ModFolderPage::updateMods()
 {
-    bool was_watching = m_model->stopWatching();
+    if (!m_controlsEnabled)
+    {
+        return;
+    }
+
+    bool was_watching = m_modModel->stopWatching();
 
     auto selection =
         m_filterModel
             ->mapSelectionToSource(ui->treeView->selectionModel()->selection())
             .indexes();
-    auto mods_list = m_model->selectedMods(selection);
+    auto mods_list = m_modModel->selectedMods(selection);
 
     bool use_all = mods_list.empty();
     if (use_all)
     {
-        mods_list = m_model->allMods();
+        mods_list = m_modModel->allMods();
     }
 
     auto tempModList = mods_list;
@@ -221,7 +227,7 @@ void ModFolderPage::updateMods()
         }
     }
 
-    ModUpdateDialog update_dialog(this, ModAPI::Mod, m_instance, m_model,
+    ModUpdateDialog update_dialog(this, ModAPI::Mod, m_instance, m_modModel,
                                   mods_list);
     update_dialog.checkCandidates();
 
@@ -260,40 +266,67 @@ void ModFolderPage::updateMods()
 
     if (was_watching)
     {
-        m_model->startWatching();
+        m_modModel->startWatching();
     }
 }
 
 void ModFolderPage::disableUpdates()
 {
-    bool was_watching = m_model->stopWatching();
+    if (!m_controlsEnabled)
+    {
+        return;
+    }
+
+    bool was_watching = m_modModel->stopWatching();
 
     auto selection =
         m_filterModel
             ->mapSelectionToSource(ui->treeView->selectionModel()->selection())
             .indexes();
-    auto mods_list = m_model->selectedMods(selection);
+    auto mods_list = m_modModel->selectedMods(selection);
 
-    for (const auto& mod : std::as_const(mods_list))
+    QList<Mod*> missing_metadata;
+    for (auto* mod : std::as_const(mods_list))
     {
-        if (mod->metadata() && mod->metadata()->hasDoUpdates())
+        if (!mod->metadata())
         {
-            mod->metadata()->do_updates == "true"
-                ? mod->metadata()->do_updates = "false"
-                : mod->metadata()->do_updates = "true";
-            QDir Dir = m_model->indexDir();
-            Metadata::update(Dir, *(mod->metadata()));
+            missing_metadata.append(mod);
         }
-        else if (!mod->metadata())
+    }
+
+    const bool generated_single =
+        mods_list.length() == 1 && missing_metadata.length() == 1;
+
+    if (!missing_metadata.isEmpty())
+    {
+        QPointer<ModFolderPage> self(this);
+        auto model = m_modModel;
+        ModUpdateDialog metadataGenDialog(this, ModAPI::Mod, m_instance,
+                                          m_modModel, missing_metadata, false);
+        metadataGenDialog.ensureMetadata();
+        if (!self)
         {
-            ModUpdateDialog MetadataGenDialog(this, ModAPI::Mod, m_instance,
-                                              m_model, mods_list, false);
-            MetadataGenDialog.ensureMetadata();
-            // There is still no metadata when the user skipped it, or the mod
-            // wasn't found anywhere
-            if (mods_list.length() > 1 && mod->metadata())
+            if (was_watching)
             {
-                mod->metadata()->do_updates = "false";
+                model->startWatching();
+            }
+            return;
+        }
+    }
+
+    if (!generated_single)
+    {
+        QDir dir = m_modModel->indexDir();
+        for (const auto& mod : std::as_const(mods_list))
+        {
+            if (mod->metadata())
+            {
+                mod->metadata()->do_updates =
+                    (mod->metadata()->hasDoUpdates() &&
+                     mod->metadata()->do_updates == "true")
+                        ? "false"
+                        : "true";
+                Metadata::update(dir, *(mod->metadata()));
             }
         }
     }
@@ -302,7 +335,7 @@ void ModFolderPage::disableUpdates()
 
     if (was_watching)
     {
-        m_model->startWatching();
+        m_modModel->startWatching();
     }
 }
 
@@ -312,9 +345,9 @@ void ModFolderPage::onDisableUpdatesChange()
         m_filterModel
             ->mapSelectionToSource(ui->treeView->selectionModel()->selection())
             .indexes();
-    auto mods_list = m_model->selectedMods(selection);
+    auto mods_list = m_modModel->selectedMods(selection);
 
-    if (ui->treeView->selectionModel()->hasSelection())
+    if (ui->treeView->selectionModel()->hasSelection() && !mods_list.isEmpty())
     {
         if (mods_list.length() > 1)
         {

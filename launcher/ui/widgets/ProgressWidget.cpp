@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QVBoxLayout>
+#include <limits>
 
 #include "tasks/Task.h"
 
@@ -42,6 +43,7 @@ void ProgressWidget::progressFormat(QString format)
     else
     {
         m_bar->setFormat(format);
+        m_bar->setTextVisible(true);
     }
 }
 
@@ -69,25 +71,37 @@ void ProgressWidget::watch(Task* task)
 
 void ProgressWidget::start(Task* task)
 {
+    if (!task)
+    {
+        return;
+    }
+
     watch(task);
     if (!m_task->isRunning())
     {
-        QMetaObject::invokeMethod(m_task, "start", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(m_task, &Task::start, Qt::QueuedConnection);
     }
 }
 
 bool ProgressWidget::exec(std::shared_ptr<Task> task)
 {
+    if (!task)
+    {
+        return false;
+    }
+
+    if (task->isFinished())
+    {
+        return task->wasSuccessful();
+    }
+
     QEventLoop loop;
 
     connect(task.get(), &Task::finished, &loop, &QEventLoop::quit);
 
     start(task.get());
 
-    if (task->isRunning())
-    {
-        loop.exec();
-    }
+    loop.exec();
 
     return task->wasSuccessful();
 }
@@ -103,7 +117,7 @@ void ProgressWidget::hide()
 
 void ProgressWidget::handleTaskFinish()
 {
-    if (!m_task->wasSuccessful() && m_label)
+    if (m_task && !m_task->wasSuccessful() && m_label)
     {
         m_label->setText(m_task->failReason());
     }
@@ -122,8 +136,14 @@ void ProgressWidget::handleTaskStatus(const QString& status)
 }
 void ProgressWidget::handleTaskProgress(qint64 current, qint64 total)
 {
-    m_bar->setMaximum(total);
-    m_bar->setValue(current);
+    while (total > std::numeric_limits<int>::max() ||
+           current > std::numeric_limits<int>::max())
+    {
+        total /= 2;
+        current /= 2;
+    }
+    m_bar->setMaximum(static_cast<int>(total));
+    m_bar->setValue(static_cast<int>(current));
 }
 void ProgressWidget::taskDestroyed()
 {

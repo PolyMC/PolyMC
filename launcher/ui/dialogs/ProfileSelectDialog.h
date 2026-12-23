@@ -16,6 +16,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QFlags>
 #include <QString>
 
 #include "QObjectPtr.h"
@@ -31,7 +32,7 @@ class ProfileSelectDialog : public QDialog
 {
     Q_OBJECT
 public:
-    enum Flags
+    enum Flag
     {
         NoFlags = 0,
 
@@ -40,7 +41,7 @@ public:
          * the account they've selected should be used as the global default for
          * all instances.
          */
-        GlobalDefaultCheckbox,
+        GlobalDefaultCheckbox = 1 << 0,
 
         /*!
          * Shows a check box on the dialog that allows the user to specify that
@@ -48,16 +49,18 @@ public:
          * instance they are currently launching. This is not currently
          * implemented.
          */
-        InstanceDefaultCheckbox,
+        InstanceDefaultCheckbox = 1 << 1,
     };
+    Q_DECLARE_FLAGS(Flags, Flag)
 
     /*!
      * Constructs a new account select dialog with the given parent and message.
      * The message will be shown at the top of the dialog. It is an empty string
      * by default.
      */
-    explicit ProfileSelectDialog(const QString& message = "", int flags = 0,
-                                 QWidget* parent = 0);
+    explicit ProfileSelectDialog(const QString& message = "",
+                                 Flags flags = NoFlags,
+                                 QWidget* parent = nullptr);
     ~ProfileSelectDialog();
 
     /*!
@@ -76,7 +79,7 @@ public:
      * Returns true if the user checked the "use as instance default" checkbox.
      * If the checkbox wasn't shown, this function returns false.
      */
-    bool useAsInstDefaullt() const;
+    bool useAsInstDefault() const;
 
 public slots:
     void on_buttonBox_accepted();
@@ -92,3 +95,5 @@ protected:
 private:
     Ui::ProfileSelectDialog* ui;
 };
+
+Q_DECLARE_OPERATORS_FOR_FLAGS(ProfileSelectDialog::Flags)

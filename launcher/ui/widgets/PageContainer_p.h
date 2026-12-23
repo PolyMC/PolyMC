@@ -107,6 +107,15 @@ public:
         return nullptr;
     }
 
+    void notifyDisplayNamesChanged()
+    {
+        if (!m_pages.isEmpty())
+        {
+            emit dataChanged(index(0), index(m_pages.size() - 1),
+                             {Qt::DisplayRole});
+        }
+    }
+
     QList<BasePage*> m_pages;
     QIcon m_emptyIcon;
 };
@@ -119,6 +128,7 @@ public:
         setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::Expanding);
         setItemDelegate(new PageViewDelegate(this));
         setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        verticalScrollBar()->installEventFilter(this);
     }
 
     virtual QSize sizeHint() const

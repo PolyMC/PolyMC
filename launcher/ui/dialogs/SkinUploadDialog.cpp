@@ -35,7 +35,6 @@
 
 #include <QFileInfo>
 #include <QFileDialog>
-#include <QPainter>
 #include <QFile>
 #include <QMessageBox>
 #include <QMimeDatabase>
@@ -59,7 +58,7 @@
 
 void SkinUploadDialog::on_buttonBox_rejected()
 {
-    close();
+    reject();
 }
 
 void SkinUploadDialog::on_buttonBox_accepted()
@@ -70,6 +69,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
     SequentialTask skinUpload;
     QString message;
     QMessageBox::Icon icon = QMessageBox::Warning;
+    bool succeeded = false;
 
     do
     {
@@ -149,11 +149,15 @@ void SkinUploadDialog::on_buttonBox_accepted()
         }
         message = tr("Success");
         icon = QMessageBox::Information;
+        succeeded = true;
     } while (0);
 
     CustomMessageBox::selectable(this, tr("Skin Upload"), message, icon)
         ->exec();
-    close();
+    if (succeeded)
+    {
+        accept();
+    }
 }
 
 void SkinUploadDialog::on_skinBrowseBtn_clicked()
@@ -192,10 +196,8 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent)
             QPixmap capeImage;
             if (capeImage.loadFromData(cape.data, "PNG"))
             {
-                QPixmap preview = QPixmap(10, 16);
-                QPainter painter(&preview);
-                painter.drawPixmap(0, 0, capeImage.copy(1, 1, 10, 16));
-                ui->capeCombo->addItem(capeImage, cape.alias, cape.id);
+                ui->capeCombo->addItem(capeImage.copy(1, 1, 10, 16), cape.alias,
+                                       cape.id);
                 if (currentCape == cape.id)
                 {
                     ui->capeCombo->setCurrentIndex(index);

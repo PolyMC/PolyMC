@@ -246,7 +246,7 @@ void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
                                          ? QStandardPaths::standardLocations(
                                                QStandardPaths::
                                                    ApplicationsLocation)
-                                               .first()
+                                               .value(0)
 #endif
                                          : ui->jsonEditorTextBox->text());
 

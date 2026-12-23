@@ -23,6 +23,7 @@ public:
 
 private:
     Ui::PasteWizardPage* ui;
+    QString m_prevPasteURL;
 };
 
 #endif  // PASTEDEFAULTSCONFIRMATIONWIZARD_H

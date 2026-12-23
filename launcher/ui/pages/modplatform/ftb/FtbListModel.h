@@ -20,7 +20,6 @@
 #include <QByteArray>
 #include <QHash>
 #include <QList>
-#include <QMap>
 #include <QString>
 #include <QVariant>
 
@@ -40,7 +39,7 @@ struct Logo
     QIcon result;
 };
 
-typedef QMap<QString, Logo> LogoMap;
+typedef QHash<int, Logo> LogoMap;
 
 class ListModel : public QAbstractListModel
 {
@@ -56,24 +55,24 @@ public:
 
     void request();
 
-    QString logoPath(const QString& logo, const QString& url);
+    QString logoPath(int packId, const QString& url);
 
 private slots:
     void requestFinished();
     void requestFailed(QString reason);
-    void logoLoaded(QString logo, bool stale);
+    void logoLoaded(int packId, bool stale);
 
 private:
     struct PendingLogo
     {
-        QString logo;
+        int packId = 0;
         bool stale = false;
     };
 
     void onPackRequestFinished();
     void onPackDownloadDestroyed(QObject* obj);
     void packRequestFinished(const std::shared_ptr<QByteArray>& body);
-    void requestLogo(QString file, QString url);
+    void requestLogo(int packId, const QString& url);
     void onLogoJobFinished();
     void onLogoJobDestroyed(QObject* obj);
     void onPacksJobFinished();

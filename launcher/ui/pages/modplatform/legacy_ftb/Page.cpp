@@ -42,6 +42,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPersistentModelIndex>
+#include <QSignalBlocker>
 #include <QSize>
 
 #include "Application.h"
@@ -135,9 +136,9 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
             &QItemSelectionModel::currentChanged, this,
             &Page::onPrivatePackSelectionChanged);
 
-    connect(ui->addPackBtn, &QPushButton::pressed, this,
+    connect(ui->addPackBtn, &QPushButton::clicked, this,
             &Page::onAddPackClicked);
-    connect(ui->removePackBtn, &QPushButton::pressed, this,
+    connect(ui->removePackBtn, &QPushButton::clicked, this,
             &Page::onRemovePackClicked);
 
     connect(ui->tabWidget, &QTabWidget::currentChanged, this,
@@ -323,39 +324,45 @@ void Page::onPrivatePackSelectionChanged(QModelIndex now, QModelIndex /*prev*/)
 
 void Page::onPackSelectionChanged(Modpack* pack)
 {
-    ui->versionSelectionBox->clear();
-    if (pack)
     {
-        currentModpackInfo->setHtml(
-            "Pack by <b>" + pack->author + "</b>" + "<br>Minecraft " +
-            pack->mcVersion + "<br>" + "<br>" + pack->description + "<ul><li>" +
-            pack->mods.replace(";", "</li><li>") + "</li></ul>");
-        bool currentAdded = false;
-
-        for (int i = 0; i < pack->oldVersions.size(); i++)
-        {
-            if (pack->currentVersion == pack->oldVersions.at(i))
-            {
-                currentAdded = true;
-            }
-            ui->versionSelectionBox->addItem(pack->oldVersions.at(i));
-        }
-
-        if (!currentAdded)
-        {
-            ui->versionSelectionBox->addItem(pack->currentVersion);
-        }
-        selected = *pack;
-    }
-    else
-    {
-        currentModpackInfo->setHtml("");
+        const QSignalBlocker blocker(ui->versionSelectionBox);
         ui->versionSelectionBox->clear();
-        if (isOpened)
+        if (pack)
         {
-            dialog->setSuggestedPack();
+            selected = *pack;
+            currentModpackInfo->setHtml(
+                "Pack by <b>" + pack->author + "</b>" + "<br>Minecraft " +
+                pack->mcVersion + "<br>" + "<br>" + pack->description +
+                "<ul><li>" + pack->mods.replace(";", "</li><li>") +
+                "</li></ul>");
+            bool currentAdded = false;
+
+            for (int i = 0; i < pack->oldVersions.size(); i++)
+            {
+                if (pack->currentVersion == pack->oldVersions.at(i))
+                {
+                    currentAdded = true;
+                }
+                ui->versionSelectionBox->addItem(pack->oldVersions.at(i));
+            }
+
+            if (!currentAdded)
+            {
+                ui->versionSelectionBox->addItem(pack->currentVersion);
+            }
+            selectedVersion = ui->versionSelectionBox->currentText();
         }
-        return;
+        else
+        {
+            selected = {};
+            selectedVersion.clear();
+            currentModpackInfo->setHtml("");
+            if (isOpened)
+            {
+                dialog->setSuggestedPack();
+            }
+            return;
+        }
     }
     suggestCurrent();
 }

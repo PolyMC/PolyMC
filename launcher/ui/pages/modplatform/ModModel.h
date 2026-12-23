@@ -86,6 +86,7 @@ public slots:
     void infoRequestSucceeded();
 
     void versionRequestSucceeded();
+    void versionRequestFailed(QString reason);
 
 protected slots:
     void performPaginatedSearch();

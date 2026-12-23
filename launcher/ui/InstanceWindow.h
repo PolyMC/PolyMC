@@ -76,7 +76,6 @@ private slots:
     void on_btnLaunchMinecraftOffline_clicked();
     void on_btnLaunchMinecraftDemo_clicked();
 
-    void instanceLaunchTaskChanged(shared_qobject_ptr<LaunchTask> proc);
     void runningStateChanged(bool running);
     void on_instanceStatusChanged(BaseInstance::Status,
                                   BaseInstance::Status newStatus);
@@ -88,7 +87,6 @@ private:
     void updateLaunchButtons();
 
 private:
-    shared_qobject_ptr<LaunchTask> m_proc;
     InstancePtr m_instance;
     bool m_doNotSave = false;
     PageContainer* m_container = nullptr;

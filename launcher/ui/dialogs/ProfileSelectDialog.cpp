@@ -17,7 +17,6 @@
 #include "ui_ProfileSelectDialog.h"
 
 #include <QItemSelectionModel>
-#include <QDebug>
 #include <QAbstractItemView>
 #include <QList>
 #include <QModelIndex>
@@ -26,7 +25,7 @@
 
 #include "Application.h"
 
-ProfileSelectDialog::ProfileSelectDialog(const QString& message, int flags,
+ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
                                          QWidget* parent)
     : QDialog(parent), ui(new Ui::ProfileSelectDialog)
 {
@@ -47,7 +46,6 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, int flags,
     {
         view->setHeaderLabel(tr("Name"));
     }
-    QList<QTreeWidgetItem*> items;
     for (int i = 0; i < m_accounts->count(); i++)
     {
         MinecraftAccountPtr account = m_accounts->at(i);
@@ -65,18 +63,15 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, int flags,
         item->setIcon(0, account->getFace());
         item->setData(0, AccountList::PointerRole,
                       QVariant::fromValue(account));
-        items.append(item);
     }
-    view->addTopLevelItems(items);
 
     // Set the message label.
     ui->msgLabel->setVisible(!message.isEmpty());
     ui->msgLabel->setText(message);
 
     // Flags...
-    ui->globalDefaultCheck->setVisible(flags & GlobalDefaultCheckbox);
-    ui->instDefaultCheck->setVisible(flags & InstanceDefaultCheckbox);
-    qDebug() << flags;
+    ui->globalDefaultCheck->setVisible(flags.testFlag(GlobalDefaultCheckbox));
+    ui->instDefaultCheck->setVisible(flags.testFlag(InstanceDefaultCheckbox));
 
     // Select the first entry in the list.
     ui->listView->setCurrentIndex(ui->listView->model()->index(0, 0));
@@ -100,7 +95,7 @@ bool ProfileSelectDialog::useAsGlobalDefault() const
     return ui->globalDefaultCheck->isChecked();
 }
 
-bool ProfileSelectDialog::useAsInstDefaullt() const
+bool ProfileSelectDialog::useAsInstDefault() const
 {
     return ui->instDefaultCheck->isChecked();
 }
@@ -115,12 +110,12 @@ void ProfileSelectDialog::on_buttonBox_accepted()
         m_selected = selected.data(AccountList::PointerRole)
                          .value<MinecraftAccountPtr>();
     }
-    close();
+    accept();
 }
 
 void ProfileSelectDialog::on_buttonBox_rejected()
 {
-    close();
+    reject();
 }
 
 #include "moc_ProfileSelectDialog.cpp"

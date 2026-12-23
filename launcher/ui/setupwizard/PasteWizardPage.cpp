@@ -9,6 +9,7 @@ PasteWizardPage::PasteWizardPage(QWidget* parent)
     : BaseWizardPage(parent), ui(new Ui::PasteWizardPage)
 {
     ui->setupUi(this);
+    m_prevPasteURL = APPLICATION->settings()->get("PastebinURL").toString();
 }
 
 PasteWizardPage::~PasteWizardPage()
@@ -23,18 +24,17 @@ void PasteWizardPage::initializePage()
 bool PasteWizardPage::validatePage()
 {
     auto s = APPLICATION->settings();
-    QString prevPasteURL = s->get("PastebinURL").toString();
     s->reset("PastebinURL");
     if (ui->previousSettingsRadioButton->isChecked())
     {
         bool usingDefaultBase =
-            prevPasteURL ==
+            m_prevPasteURL ==
             PasteUpload::PasteTypes.at(PasteUpload::PasteType::NullPointer)
                 .defaultBase;
         s->set("PastebinType", PasteUpload::PasteType::NullPointer);
         if (!usingDefaultBase)
         {
-            s->set("PastebinCustomAPIBase", prevPasteURL);
+            s->set("PastebinCustomAPIBase", m_prevPasteURL);
         }
     }
 

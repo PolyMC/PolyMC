@@ -129,6 +129,7 @@ void ModrinthPage::retranslate()
 void ModrinthPage::openedImpl()
 {
     BasePage::openedImpl();
+    suggestCurrent();
     triggerSearch();
 }
 
@@ -137,7 +138,8 @@ bool ModrinthPage::eventFilter(QObject* watched, QEvent* event)
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
         auto* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return)
+        if (keyEvent->key() == Qt::Key_Return ||
+            keyEvent->key() == Qt::Key_Enter)
         {
             this->triggerSearch();
             keyEvent->accept();
@@ -344,10 +346,22 @@ void ModrinthPage::updateUI()
     }
 
     // TODO: Implement multiple authors with links
-    text += "<br>" + tr(" by ") +
-            QString("<a href=%1>%2</a>")
-                .arg(std::get<1>(current.author).toString(),
-                     std::get<0>(current.author));
+    const QString authorName = std::get<0>(current.author);
+    const QString authorUrl = std::get<1>(current.author).toString();
+    if (!authorName.isEmpty())
+    {
+        if (authorUrl.isEmpty())
+        {
+            text += "<br>" + tr(" by ") + authorName.toHtmlEscaped();
+        }
+        else
+        {
+            text += "<br>" + tr(" by ") +
+                    QString("<a href=\"%1\">%2</a>")
+                        .arg(authorUrl.toHtmlEscaped(),
+                             authorName.toHtmlEscaped());
+        }
+    }
 
     if (current.extraInfoLoaded)
     {
@@ -401,9 +415,16 @@ void ModrinthPage::updateUI()
 
     text += "<hr>";
 
-    text += Markdown::toHtml(current.extra.body.toUtf8());
+    if (current.extra.body.isEmpty())
+    {
+        text += current.description;
+    }
+    else
+    {
+        text += Markdown::toHtml(current.extra.body.toUtf8());
+    }
 
-    ui->packDescription->setHtml(text + current.description);
+    ui->packDescription->setHtml(text);
 }
 
 void ModrinthPage::suggestCurrent()

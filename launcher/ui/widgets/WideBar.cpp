@@ -21,8 +21,8 @@ private slots:
     void actionChanged()
     {
         setEnabled(m_action->isEnabled());
-        setChecked(m_action->isChecked());
         setCheckable(m_action->isCheckable());
+        setChecked(m_action->isChecked());
         setText(m_action->text());
         setIcon(m_action->icon());
         setToolTip(m_action->toolTip());
@@ -155,7 +155,7 @@ void WideBar::insertSeparator(QAction* before)
     }
 
     auto entry = new BarEntry();
-    entry->qAction = QToolBar::insertSeparator(before);
+    entry->qAction = QToolBar::insertSeparator((*iter)->qAction);
     entry->type = BarEntry::Separator;
     m_entries.insert(iter, entry);
 }

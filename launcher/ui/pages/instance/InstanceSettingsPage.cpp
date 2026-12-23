@@ -45,6 +45,9 @@
 #include <QPixmap>
 #include <QSpinBox>
 
+#include <algorithm>
+#include <limits>
+
 #include "ui/dialogs/VersionSelectDialog.h"
 #include "ui/widgets/CustomCommands.h"
 
@@ -68,8 +71,13 @@ InstanceSettingsPage::InstanceSettingsPage(BaseInstance* inst, QWidget* parent)
     ui->setupUi(this);
     ui->accountComboBox->setPlaceholderText(tr("No account selected"));
 
-    ui->maxMemSpinBox->setMaximum(
-        static_cast<int32_t>(SystemInformation::getSystemMemoryInMiB()));
+    if (auto sysMem = SystemInformation::getSystemMemoryInMiB(); sysMem > 0)
+    {
+        int maxMem = static_cast<int>(std::min<uint64_t>(
+            sysMem, static_cast<uint64_t>(std::numeric_limits<int>::max())));
+        ui->minMemSpinBox->setMaximum(maxMem);
+        ui->maxMemSpinBox->setMaximum(maxMem);
+    }
     connect(ui->openGlobalJavaSettingsButton, &QCommandLinkButton::clicked,
             this, &InstanceSettingsPage::globalSettingsButtonClicked);
     connect(APPLICATION, &Application::globalSettingsAboutToOpen, this,
@@ -119,11 +127,15 @@ void InstanceSettingsPage::globalSettingsButtonClicked(bool)
         case 0:
             APPLICATION->ShowGlobalSettings(this, "java-settings");
             return;
-        case 1:
-            APPLICATION->ShowGlobalSettings(this, "minecraft-settings");
-            return;
         case 2:
             APPLICATION->ShowGlobalSettings(this, "custom-commands");
+            return;
+        case 1:
+        case 3:
+        case 4:
+        case 5:
+        default:
+            APPLICATION->ShowGlobalSettings(this, "minecraft-settings");
             return;
     }
 }
@@ -507,8 +519,11 @@ void InstanceSettingsPage::loadSettings()
 
     ui->accountGroupBox->setChecked(
         m_settings->get("OverrideAccount").toBool());
+    ui->accountComboBox->clear();
     if (m_accounts->count() > 0)
     {
+        ui->accountComboBox->setEnabled(true);
+        ui->accountComboBox->setPlaceholderText(tr("No account selected"));
         for (int i = 0; i < m_accounts->count(); i++)
         {
             MinecraftAccountPtr account = m_accounts->at(i);

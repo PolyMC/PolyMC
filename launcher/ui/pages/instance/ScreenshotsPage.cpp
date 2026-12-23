@@ -70,6 +70,7 @@
 #include <QStyleOptionViewItem>
 #include <QThread>
 #include <QThreadPool>
+#include <QUrl>
 #include <QVariant>
 #include <QWidget>
 
@@ -584,14 +585,15 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
         return;
     }
 
-    QString buf = "";
+    QList<QUrl> urls;
+    urls.reserve(selection.size());
     for (const auto& item : std::as_const(selection))
     {
         auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
-        buf += "file:///" + info.absoluteFilePath() + "\r\n";
+        urls.append(QUrl::fromLocalFile(info.absoluteFilePath()));
     }
     QMimeData* mimeData = new QMimeData();
-    mimeData->setData("text/uri-list", buf.toLocal8Bit());
+    mimeData->setUrls(urls);
     QApplication::clipboard()->setMimeData(mimeData);
 }
 

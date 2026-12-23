@@ -32,14 +32,8 @@
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "ui/pages/BasePageProvider.h"
 
-namespace Ui
-{
-class ModDownloadDialog;
-}
-
 class PageContainer;
 class QDialogButtonBox;
-class ModrinthModPage;
 
 class ModDownloadDialog final : public QDialog, public BasePageProvider
 {
@@ -57,8 +51,7 @@ public:
     QString dialogTitle() override;
     QList<BasePage*> getPages() override;
 
-    void addSelectedMod(QString name = QString(),
-                        ModDownloadTask* task = nullptr);
+    void addSelectedMod(QString name, ModDownloadTask* task);
     void removeSelectedMod(QString name = QString());
     bool isModSelected(QString name, QString filename) const;
     bool isModSelected(QString name) const;
@@ -78,7 +71,6 @@ private:
     // Adds the dependencies of the picked mods, returns false to go back
     bool resolveDependencies();
 
-    Ui::ModDownloadDialog* ui = nullptr;
     PageContainer* m_container = nullptr;
     QDialogButtonBox* m_buttons = nullptr;
     QVBoxLayout* m_verticalLayout = nullptr;

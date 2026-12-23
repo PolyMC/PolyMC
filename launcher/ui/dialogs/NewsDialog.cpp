@@ -26,14 +26,16 @@ NewsDialog::NewsDialog(QList<NewsEntryPtr> entries, QWidget* parent)
     auto first_item = ui->articleListWidget->item(0);
     if (!first_item)
     {
+        ui->articleTitleLabel->clear();
         return;
     }
     first_item->setSelected(true);
 
     auto article_entry = m_entries.constFind(first_item->text()).value();
     ui->articleTitleLabel->setText(
-        QString("<a href='%1'>%2</a>")
-            .arg(article_entry->link, first_item->text()));
+        QString("<a href=\"%1\">%2</a>")
+            .arg(article_entry->link.toHtmlEscaped(),
+                 first_item->text().toHtmlEscaped()));
     ui->currentArticleContentBrowser->setText(article_entry->content);
 }
 
@@ -52,7 +54,9 @@ void NewsDialog::selectedArticleChanged(const QString& new_title)
     auto const& article_entry = article_entry_ptr.value();
 
     ui->articleTitleLabel->setText(
-        QString("<a href='%1'>%2</a>").arg(article_entry->link, new_title));
+        QString("<a href=\"%1\">%2</a>")
+            .arg(article_entry->link.toHtmlEscaped(),
+                 new_title.toHtmlEscaped()));
     ui->currentArticleContentBrowser->setText(article_entry->content);
 }
 

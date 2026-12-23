@@ -31,7 +31,8 @@
 
 qint64 getDirectorySize(QString path)
 {
-    QDirIterator it(path, QDirIterator::Subdirectories);
+    QDirIterator it(path, QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                    QDirIterator::Subdirectories);
     qint64 fileSizeTotal = 0;
     while (it.hasNext())
     {
@@ -41,25 +42,18 @@ qint64 getDirectorySize(QString path)
     return fileSizeTotal;
 }
 
-void clearDirectoryInner(QString path)
-{
-    QDir(path).removeRecursively();
-}
-
 StoragePage::StoragePage(BaseInstance* inst, QWidget* parent)
     : QWidget(parent), ui(new Ui::StoragePage), m_inst(inst)
 {
     ui->setupUi(this);
 
     m_confirmation_box = new QMessageBox(this);
-    m_confirmation_box->setWindowTitle("Confirmation");
+    m_confirmation_box->setWindowTitle(tr("Confirmation"));
     m_confirmation_box->setIcon(QMessageBox::Warning);
-    m_confirmation_box->setText("Are you sure you want to proceed?");
+    m_confirmation_box->setText(tr("Are you sure you want to proceed?"));
     m_confirmation_box->setStandardButtons(QMessageBox::Yes);
     m_confirmation_box->addButton(QMessageBox::No);
     m_confirmation_box->setDefaultButton(QMessageBox::No);
-
-    ui->retranslateUi(this);
 
     connect(ui->button_goto_resouce_packs, &QPushButton::clicked, this,
             &StoragePage::gotoResourcePacks);
@@ -117,17 +111,17 @@ void StoragePage::openedImpl()
         return;
     }
 
-    m_series = new QPieSeries(this);
+    m_series = new QPieSeries();
     m_series->setLabelsVisible();
     m_series->setLabelsPosition(QPieSlice::LabelInsideHorizontal);
     m_chart_view = new QChartView(this);
     m_chart = new QChart();
-    m_chart->setParent(this);
     m_chart->addSeries(m_series);
     m_chart->setBackgroundVisible(false);
     m_chart->setMargins(QMargins(0, 0, 0, 0));
     m_chart->legend()->setAlignment(Qt::AlignLeft);
     m_chart->legend()->setLabelColor(QApplication::palette().text().color());
+    m_chart_view->setChart(m_chart);
     m_chart_view->setRenderHint(QPainter::Antialiasing);
     m_chart_view->installEventFilter(this);
 
@@ -144,6 +138,23 @@ bool StoragePage::apply()
 void StoragePage::retranslate()
 {
     ui->retranslateUi(this);
+    if (m_confirmation_box)
+    {
+        m_confirmation_box->setWindowTitle(tr("Confirmation"));
+        m_confirmation_box->setText(tr("Are you sure you want to proceed?"));
+    }
+}
+
+void StoragePage::clearScreenshots()
+{
+    auto path = m_inst->gameRoot() + "/screenshots";
+    QDir(path).removeRecursively();
+}
+
+void StoragePage::clearLogs()
+{
+    auto path = m_inst->gameRoot() + "/logs";
+    QDir(path).removeRecursively();
 }
 
 void StoragePage::handleClearScreenshotsButton()
@@ -153,8 +164,7 @@ void StoragePage::handleClearScreenshotsButton()
         return;
     }
 
-    auto path = m_inst->gameRoot() + "/screenshots";
-    QDir(path).removeRecursively();
+    clearScreenshots();
     updateCalculations();
 }
 
@@ -165,8 +175,7 @@ void StoragePage::handleClearLogsButton()
         return;
     }
 
-    auto path = m_inst->gameRoot() + "/logs";
-    QDir(path).removeRecursively();
+    clearLogs();
     updateCalculations();
 }
 
@@ -177,8 +186,9 @@ void StoragePage::handleClearAllButton()
         return;
     }
 
-    handleClearScreenshotsButton();
-    handleClearLogsButton();
+    clearScreenshots();
+    clearLogs();
+    updateCalculations();
 }
 
 void StoragePage::updateCalculations()
@@ -192,9 +202,25 @@ void StoragePage::updateCalculations()
         getDirectorySize((m_inst->gameRoot() + "/screenshots"));
     auto size_logs = getDirectorySize((m_inst->gameRoot() + "/logs"));
 
-    auto storage_info = QStorageInfo(QDir(m_inst->gameRoot()));
-    auto size_remaining = storage_info.bytesAvailable();
-    auto size_used = storage_info.bytesTotal() - size_remaining;
+    QStorageInfo storageInfo(m_inst->gameRoot());
+    if (!storageInfo.isValid())
+    {
+        storageInfo = QStorageInfo(m_inst->instanceRoot());
+    }
+    bool hasStorageInfo = false;
+    qint64 size_remaining = 0;
+    qint64 size_used = 0;
+    if (storageInfo.isValid())
+    {
+        const qint64 available = storageInfo.bytesAvailable();
+        const qint64 total = storageInfo.bytesTotal();
+        if (available >= 0 && total >= available)
+        {
+            hasStorageInfo = true;
+            size_remaining = available;
+            size_used = total - available;
+        }
+    }
 
     auto locale = this->locale();
     ui->label_resource_packs->setText(
@@ -207,17 +233,24 @@ void StoragePage::updateCalculations()
         locale.formattedDataSize(size_resource_packs + size_mods + size_saves +
                                  size_screenshots + size_logs));
 
-    ui->label_used->setText(locale.formattedDataSize(size_used));
-    ui->label_remaining->setText(locale.formattedDataSize(size_remaining));
+    if (hasStorageInfo)
+    {
+        ui->label_used->setText(locale.formattedDataSize(size_used));
+        ui->label_remaining->setText(locale.formattedDataSize(size_remaining));
+    }
+    else
+    {
+        ui->label_used->setText(tr("Unknown"));
+        ui->label_remaining->setText(tr("Unknown"));
+    }
 
     m_series->clear();
-    m_series->append("Resource packs", size_resource_packs);
-    m_series->append("Mods", size_mods);
-    m_series->append("Saves", size_saves);
-    m_series->append("Screenshots", size_screenshots);
-    m_series->append("Logs", size_logs);
+    m_series->append(tr("Resource packs"), size_resource_packs);
+    m_series->append(tr("Mods"), size_mods);
+    m_series->append(tr("Saves"), size_saves);
+    m_series->append(tr("Screenshots"), size_screenshots);
+    m_series->append(tr("Logs"), size_logs);
 
-    m_chart_view->setChart(m_chart);
     for (auto slice : m_series->slices())
     {
         slice->setLabel(

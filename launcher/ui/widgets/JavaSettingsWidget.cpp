@@ -14,7 +14,10 @@
 #include <QFileInfo>
 #include <QMessageBox>
 
+#include <algorithm>
+#include <limits>
 #include <memory>
+#include <utility>
 
 #include "JavaCommon.h"
 #include "java/JavaInstall.h"
@@ -29,6 +32,12 @@
 #include "BuildConfig.h"
 
 #include "SystemInformation.h"
+
+namespace
+{
+constexpr int kLowMemoryWarningThresholdMiB = 1024;
+constexpr int kFallbackMaxMemoryMiB = 65536;
+}  // namespace
 
 JavaSettingsWidget::JavaSettingsWidget(QWidget* parent) : QWidget(parent)
 {
@@ -93,6 +102,13 @@ void JavaSettingsWidget::setupUi()
     m_gridLayout_2 = new QGridLayout(m_memoryGroupBox);
     m_gridLayout_2->setObjectName(QStringLiteral("gridLayout_2"));
 
+    const int maxSpinMemory =
+        (m_availableMemory == 0)
+            ? kFallbackMaxMemoryMiB
+            : static_cast<int>(std::clamp<uint64_t>(
+                  m_availableMemory, 64,
+                  static_cast<uint64_t>(std::numeric_limits<int>::max())));
+
     m_labelMinMem = new QLabel(m_memoryGroupBox);
     m_labelMinMem->setObjectName(QStringLiteral("labelMinMem"));
     m_gridLayout_2->addWidget(m_labelMinMem, 0, 0, 1, 1);
@@ -101,7 +117,7 @@ void JavaSettingsWidget::setupUi()
     m_minMemSpinBox->setObjectName(QStringLiteral("minMemSpinBox"));
     m_minMemSpinBox->setSuffix(QStringLiteral(" MiB"));
     m_minMemSpinBox->setMinimum(1);
-    m_minMemSpinBox->setMaximum(m_availableMemory);
+    m_minMemSpinBox->setMaximum(maxSpinMemory);
     m_minMemSpinBox->setSingleStep(128);
     m_labelMinMem->setBuddy(m_minMemSpinBox);
     m_gridLayout_2->addWidget(m_minMemSpinBox, 0, 1, 1, 1);
@@ -114,7 +130,7 @@ void JavaSettingsWidget::setupUi()
     m_maxMemSpinBox->setObjectName(QStringLiteral("maxMemSpinBox"));
     m_maxMemSpinBox->setSuffix(QStringLiteral(" MiB"));
     m_maxMemSpinBox->setMinimum(8);
-    m_maxMemSpinBox->setMaximum(m_availableMemory);
+    m_maxMemSpinBox->setMaximum(maxSpinMemory);
     m_maxMemSpinBox->setSingleStep(128);
     m_labelMaxMem->setBuddy(m_maxMemSpinBox);
     m_gridLayout_2->addWidget(m_maxMemSpinBox, 1, 1, 1, 1);
@@ -144,7 +160,7 @@ void JavaSettingsWidget::setupUi()
     m_permGenSpinBox->setObjectName(QStringLiteral("permGenSpinBox"));
     m_permGenSpinBox->setSuffix(QStringLiteral(" MiB"));
     m_permGenSpinBox->setMinimum(64);
-    m_permGenSpinBox->setMaximum(m_availableMemory);
+    m_permGenSpinBox->setMaximum(maxSpinMemory);
     m_permGenSpinBox->setSingleStep(8);
     m_gridLayout_2->addWidget(m_permGenSpinBox, 3, 1, 1, 1);
     m_permGenSpinBox->setVisible(false);
@@ -167,7 +183,8 @@ void JavaSettingsWidget::initialize()
     m_maxMemSpinBox->setValue(observedMaxMemory);
     m_permGenSpinBox->setValue(observedPermGenMemory);
 
-    m_lowMemWarnWidget->setVisible(m_maxMemSpinBox->value() < 256);
+    m_lowMemWarnWidget->setVisible(m_maxMemSpinBox->value() <
+                                   kLowMemoryWarningThresholdMiB);
 }
 
 void JavaSettingsWidget::refresh()
@@ -204,7 +221,7 @@ JavaSettingsWidget::ValidationStatus JavaSettingsWidget::validate()
                     QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No,
                     QMessageBox::NoButton)
                     ->exec();
-            if (button == QMessageBox::No)
+            if (button != QMessageBox::Yes)
             {
                 return ValidationStatus::Bad;
             }
@@ -272,17 +289,7 @@ void JavaSettingsWidget::memoryValueChanged(int)
         checkJavaPathOnEdit(m_javaPathTextBox->text());
     }
 
-    if (max < 1024)
-    {
-        m_lowMemWarnLabel->setText(
-            tr("Allocating less than 1024 MiB may cause performance issues on "
-               "newer versions! Use with caution."));
-        m_lowMemWarnWidget->show();
-    }
-    else
-    {
-        m_lowMemWarnWidget->hide();
-    }
+    m_lowMemWarnWidget->setVisible(max < kLowMemoryWarningThresholdMiB);
 }
 
 void JavaSettingsWidget::normalizeMemory()
@@ -348,7 +355,7 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
         {
             text += QObject::tr(
                 "The specified Java binary didn't start properly.<br />");
-            auto htmlError = m_result.errorLog;
+            auto htmlError = m_result.errorLog.toHtmlEscaped();
             if (!htmlError.isEmpty())
             {
                 htmlError.replace('\n', "<br />");
@@ -361,7 +368,7 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
         {
             text += QObject::tr(
                 "The specified Java binary returned unexpected results:<br />");
-            auto htmlOut = m_result.outLog;
+            auto htmlOut = m_result.outLog.toHtmlEscaped();
             if (!htmlOut.isEmpty())
             {
                 htmlOut.replace('\n', "<br />");
@@ -375,8 +382,8 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
                         "Java test succeeded!<br />Platform reported: %1<br "
                         "/>Java version "
                         "reported: %2<br />")
-                        .arg(m_result.realPlatform,
-                             m_result.javaVersion.toString());
+                        .arg(m_result.realPlatform.toHtmlEscaped(),
+                             m_result.javaVersion.toString().toHtmlEscaped());
             break;
         case JavaStatus::Pending:
             // TODO: abort here?
@@ -481,8 +488,8 @@ void JavaSettingsWidget::checkFinished(const JavaCheckResult& result)
     m_checker.reset();
     if (!queuedCheck.isNull())
     {
-        checkJavaPath(queuedCheck);
-        queuedCheck.clear();
+        QString nextCheck = std::exchange(queuedCheck, QString());
+        checkJavaPath(nextCheck);
     }
 }
 
@@ -494,8 +501,8 @@ void JavaSettingsWidget::retranslate()
     m_labelMinMem->setText(tr("Minimum memory allocation:"));
     m_labelMaxMem->setText(tr("Maximum memory allocation:"));
     m_lowMemWarnLabel->setText(
-        tr("Values below 256 MiB may cause instability on newer versions! Use "
-           "with caution."));
+        tr("Allocating less than 1024 MiB may cause performance issues on "
+           "newer versions! Use with caution."));
     m_minMemSpinBox->setToolTip(
         tr("The amount of memory Minecraft is started with."));
     m_permGenSpinBox->setToolTip(

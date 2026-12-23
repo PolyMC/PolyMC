@@ -4,6 +4,7 @@
 #include <QAbstractButton>
 
 #include "Application.h"
+#include "meta/Version.h"
 #include "tasks/Task.h"
 
 unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
@@ -14,25 +15,125 @@ unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
     if (!filter_widget->versionList()->isLoaded())
     {
         auto task = filter_widget->versionList()->getLoadTask();
-
-        // Use the widget as context, the task can outlive it when the time
-        // limit runs out
-        connect(task.get(), &Task::failed, filter_widget,
-                &ModFilterWidget::onVersionIndexFailed);
-
-        if (!task->isRunning())
+        if (task)
         {
-            task->start();
+            // Use the widget as context, the task can outlive it
+            connect(task.get(), &Task::succeeded, filter_widget,
+                    &ModFilterWidget::onVersionIndexLoaded);
+            connect(task.get(), &Task::failed, filter_widget,
+                    &ModFilterWidget::onVersionIndexFailed);
+
+            if (!task->isRunning())
+            {
+                task->start();
+            }
+        }
+        else if (!filter_widget->versionList()->isLoaded())
+        {
+            filter_widget->onVersionIndexFailed();
         }
     }
 
     return unique_qobject_ptr<ModFilterWidget>(filter_widget);
 }
 
+void ModFilterWidget::onVersionIndexLoaded()
+{
+    m_version_index_failed = false;
+    if (m_instance)
+    {
+        updateMajorVersionButton();
+    }
+    if (m_version_id == VersionButtonID::Major)
+    {
+        auto previous_versions = m_filter->versions;
+        populateMajorVersions();
+        if (m_filter->versions != previous_versions)
+        {
+            emit filterChanged();
+        }
+    }
+}
+
 void ModFilterWidget::onVersionIndexFailed()
 {
-    disableVersionButton(VersionButtonID::Major,
-                         tr("failed to get version index"));
+    m_version_index_failed = true;
+    if (m_instance)
+    {
+        updateMajorVersionButton();
+    }
+    else if (!m_version_list->isLoaded())
+    {
+        disableVersionButton(VersionButtonID::Major,
+                             tr("failed to get version index"));
+    }
+}
+
+void ModFilterWidget::updateMajorVersionButton()
+{
+    // we can't do this for snapshots sadly
+    if (!mcVersionStr().contains('.'))
+    {
+        ui->majorVersionButton->setText(
+            tr("Major version match (unsupported)"));
+        disableVersionButton(VersionButtonID::Major);
+        return;
+    }
+
+    auto mcVersionSplit = mcVersionStr().split(".");
+    ui->majorVersionButton->setText(
+        tr("Major version match (= %1.%2.x)")
+            .arg(mcVersionSplit[0], mcVersionSplit[1]));
+
+    if (m_version_list->isLoaded())
+    {
+        ui->majorVersionButton->setEnabled(true);
+    }
+    else if (m_version_index_failed)
+    {
+        disableVersionButton(VersionButtonID::Major,
+                             tr("failed to get version index"));
+    }
+    else
+    {
+        disableVersionButton(VersionButtonID::Major, tr("loading..."));
+    }
+}
+
+void ModFilterWidget::populateMajorVersions()
+{
+    m_filter->versions.clear();
+    auto versionSplit = mcVersionStr().split(".");
+    if (versionSplit.size() < 2)
+    {
+        return;
+    }
+
+    const QString major_version =
+        QString("%1.%2").arg(versionSplit[0], versionSplit[1]);
+    const QString major_prefix = major_version + QLatin1Char('.');
+
+    if (m_version_list)
+    {
+        const auto versions = m_version_list->versions();
+        for (const auto& ver : versions)
+        {
+            if (!ver || ver->type() != QLatin1String("release"))
+            {
+                continue;
+            }
+            const QString verStr = ver->version();
+            if (verStr == major_version || verStr.startsWith(major_prefix))
+            {
+                m_filter->versions.emplace_back(verStr);
+            }
+        }
+    }
+
+    if (m_filter->versions.empty())
+    {
+        m_filter->versions.push_front(mcVersion());
+    }
 }
 
 ModFilterWidget::ModFilterWidget(const Version& def, QWidget* parent)
@@ -65,20 +166,7 @@ void ModFilterWidget::setInstance(MinecraftInstance* instance)
     ui->strictVersionButton->setText(
         tr("Strict match (= %1)").arg(mcVersionStr()));
 
-    // we can't do this for snapshots sadly
-    if (mcVersionStr().contains('.'))
-    {
-        auto mcVersionSplit = mcVersionStr().split(".");
-        ui->majorVersionButton->setText(
-            tr("Major version match (= %1.%2.x)")
-                .arg(mcVersionSplit[0], mcVersionSplit[1]));
-    }
-    else
-    {
-        ui->majorVersionButton->setText(
-            tr("Major version match (unsupported)"));
-        disableVersionButton(Major);
-    }
+    updateMajorVersionButton();
     ui->allVersionsButton->setText(tr("Any version"));
     // ui->betweenVersionsButton->setText(
     //     tr("Between two versions"));
@@ -126,8 +214,6 @@ void ModFilterWidget::onVersionFilterChanged(int id)
     // ui->lowerVersionComboBox->setEnabled(id == VersionButtonID::Between);
     // ui->upperVersionComboBox->setEnabled(id == VersionButtonID::Between);
 
-    int index = 1;
-
     auto cast_id = (VersionButtonID)id;
     if (cast_id != m_version_id)
     {
@@ -146,22 +232,8 @@ void ModFilterWidget::onVersionFilterChanged(int id)
             m_filter->versions.push_front(mcVersion());
             break;
         case (VersionButtonID::Major):
-        {
-            auto versionSplit = mcVersionStr().split(".");
-
-            auto major_version =
-                QString("%1.%2").arg(versionSplit[0], versionSplit[1]);
-            QString version_str = major_version;
-
-            while (m_version_list->hasVersion(version_str))
-            {
-                m_filter->versions.emplace_back(version_str);
-                version_str = QString("%1.%2").arg(major_version,
-                                                   QString::number(index++));
-            }
-
+            populateMajorVersions();
             break;
-        }
         case (VersionButtonID::All):
             // Empty list to avoid enumerating all versions :P
             break;

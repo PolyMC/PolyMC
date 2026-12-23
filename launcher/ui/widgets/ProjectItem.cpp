@@ -12,6 +12,21 @@
 
 #include <algorithm>
 
+namespace
+{
+void bumpTitleFontSize(QFont& font)
+{
+    if (font.pointSize() > 0)
+    {
+        font.setPointSize(font.pointSize() + 2);
+    }
+    else if (font.pixelSize() > 0)
+    {
+        font.setPixelSize(font.pixelSize() + 2);
+    }
+}
+}  // namespace
+
 ProjectItemDelegate::ProjectItemDelegate(QWidget* parent)
     : QStyledItemDelegate(parent)
 {
@@ -46,32 +61,35 @@ void ProjectItemDelegate::paint(QPainter* painter,
 
     if (!opt.icon.isNull())
     {  // Icon painting
+        auto icon_size = opt.decorationSize;
+        int raw_width = icon_size.width();
+        int raw_height = icon_size.height();
+        float desired_dim = static_cast<float>(rect.height() - 10);
+
+        if (raw_width > 0 && raw_height > 0 && desired_dim > 0.0f)
         {
-            auto icon_size = opt.decorationSize;
-            icon_width = icon_size.width();
-            icon_height = icon_size.height();
+            float scaleRatio =
+                raw_width > raw_height
+                    ? desired_dim / static_cast<float>(raw_width)
+                    : desired_dim / static_cast<float>(raw_height);
 
-            float desired_dim = rect.height() - 10;
-
-            auto scaleRatio = icon_width > icon_height
-                                  ? desired_dim / icon_width
-                                  : desired_dim / icon_height;
-
-            icon_width *= scaleRatio;
-            icon_height *= scaleRatio;
+            icon_width =
+                static_cast<int>(static_cast<float>(raw_width) * scaleRatio);
+            icon_height =
+                static_cast<int>(static_cast<float>(raw_height) * scaleRatio);
 
             icon_x_margin = (rect.height() - icon_width) / 2;
             icon_y_margin = (rect.height() - icon_height) / 2;
-        }
 
-        // Centralize icon with a margin to separate from the other elements
-        int x = rect.x() + icon_x_margin;
-        int y = rect.y() + icon_y_margin;
+            // Centralize icon with a margin to separate from the other elements
+            int x = rect.x() + icon_x_margin;
+            int y = rect.y() + icon_y_margin;
 
-        // Prevent 'scaling null pixmap' warnings
-        if (icon_width > 0 && icon_height > 0)
-        {
-            opt.icon.paint(painter, x, y, icon_width, icon_height);
+            // Prevent 'scaling null pixmap' warnings
+            if (icon_width > 0 && icon_height > 0)
+            {
+                opt.icon.paint(painter, x, y, icon_width, icon_height);
+            }
         }
     }
 
@@ -92,7 +110,7 @@ void ProjectItemDelegate::paint(QPainter* painter,
             font.setUnderline(true);
         }
 
-        font.setPointSize(font.pointSize() + 2);
+        bumpTitleFontSize(font);
         painter->setFont(font);
 
         QFontMetrics fontMetrics{font};
@@ -140,7 +158,7 @@ QSize ProjectItemDelegate::sizeHint(const QStyleOptionViewItem& option,
             font.setUnderline(true);
         }
 
-        font.setPointSize(font.pointSize() + 2);
+        bumpTitleFontSize(font);
 
         // Ensure enough space for the title
         height += QFontMetrics{font}.height();

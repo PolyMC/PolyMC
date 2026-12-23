@@ -45,6 +45,8 @@
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 
+#include <algorithm>
+
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "ui/pages/BasePage.h"
 #include <Application.h>
@@ -60,7 +62,13 @@ class TrimmedRegExValidator : public QRegularExpressionValidator
 
     virtual QValidator::State validate(QString& input, int& npos) const override
     {
+        int leading = 0;
+        while (leading < input.size() && input.at(leading).isSpace())
+        {
+            ++leading;
+        }
         input = input.trimmed();
+        npos = std::clamp(npos - leading, 0, static_cast<int>(input.size()));
         return QRegularExpressionValidator::validate(input, npos);
     }
 };

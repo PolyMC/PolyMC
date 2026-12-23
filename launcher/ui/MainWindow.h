@@ -176,8 +176,6 @@ private slots:
 
     void on_actionScreenshots_triggered();
 
-    void taskEnd();
-
     /**
      * called when an icon is changed in the icon model.
      */
@@ -200,8 +198,6 @@ private slots:
                              const QModelIndex& bottomRight);
 
     void selectionBad();
-
-    void startTask(Task* task);
 
     void updateAvailable(const GoUpdate::Status& status);
 
@@ -251,12 +247,10 @@ private:
     void launchSelectedInstanceWithProfiler();
     void launchSelectedInstanceWithProfilerOffline();
     void launchSelectedInstanceWithProfilerAction(bool online);
-    void onInstanceUpdateFailed(QString reason);
     void onSuspendStatusChanged();
 
     void runModalTask(Task* task);
     void instanceFromInstanceTask(InstanceTask* task);
-    void finalizeInstance(InstancePtr inst);
 
 private:
     std::unique_ptr<Ui> ui;
@@ -275,7 +269,4 @@ private:
 
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;
-
-    // managed by the application object
-    Task* m_versionLoadTask = nullptr;
 };

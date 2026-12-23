@@ -590,24 +590,31 @@ void InstanceView::paintEvent(QPaintEvent* /*event*/)
             continue;
         }
         Qt::ItemFlags flags = index.flags();
-        option.rect = visualRect(index);
-        option.features |= QStyleOptionViewItem::WrapText;
+        QStyleOptionViewItem itemOption = option;
+        itemOption.rect = visualRect(index);
+        itemOption.features |= QStyleOptionViewItem::WrapText;
         if ((flags & Qt::ItemIsSelectable) && selectionModel() &&
             selectionModel()->isSelected(index))
         {
-            option.state |= QStyle::State_Selected;
+            itemOption.state |= QStyle::State_Selected;
         }
         else
         {
-            option.state &= ~QStyle::State_Selected;
+            itemOption.state &= ~QStyle::State_Selected;
         }
-        option.state |= (index == currentIndex()) ? QStyle::State_HasFocus
-                                                  : QStyle::State_None;
+        if (index == currentIndex())
+        {
+            itemOption.state |= QStyle::State_HasFocus;
+        }
+        else
+        {
+            itemOption.state &= ~QStyle::State_HasFocus;
+        }
         if (!(flags & Qt::ItemIsEnabled))
         {
-            option.state &= ~QStyle::State_Enabled;
+            itemOption.state &= ~QStyle::State_Enabled;
         }
-        itemDelegate()->paint(&painter, option, index);
+        itemDelegate()->paint(&painter, itemOption, index);
     }
 
     /*
@@ -863,7 +870,7 @@ void InstanceView::setSelection(
         if (itemRect.intersects(rect))
         {
             selectionModel()->select(index, commands);
-            update(itemRect.translated(-offset()));
+            viewport()->update(itemRect);
         }
     }
 }

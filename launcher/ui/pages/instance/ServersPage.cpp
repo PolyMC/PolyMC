@@ -362,8 +362,20 @@ private slots:
         {
             return;
         }
-        m_buffer.append(m_socket->readAll());
+        constexpr qint64 maxBufferSize = MAX_STATUS_PACKET_SIZE + 5;
+        const qint64 remaining = maxBufferSize - m_buffer.size();
+        if (remaining <= 0)
+        {
+            finish(false);
+            return;
+        }
+        m_buffer.append(m_socket->read(remaining));
         tryParsePackets();
+        if (!m_finished && m_socket->bytesAvailable() > 0 &&
+            m_buffer.size() >= maxBufferSize)
+        {
+            finish(false);
+        }
     }
 
     void onSocketError(QAbstractSocket::SocketError)
@@ -501,7 +513,7 @@ private:
 
     bool tryReadVarInt(int& pos, int& out) const
     {
-        out = 0;
+        quint32 value = 0;
         int shift = 0;
         while (true)
         {
@@ -510,10 +522,11 @@ private:
                 return false;
             }
             quint8 b = static_cast<quint8>(m_buffer.at(pos++));
-            out |= (b & 0x7F) << shift;
+            value |= static_cast<quint32>(b & 0x7F) << shift;
             shift += 7;
             if (!(b & 0x80))
             {
+                out = static_cast<int>(value);
                 return true;
             }
             if (shift >= 35)
@@ -778,7 +791,7 @@ public:
         {
             return false;
         }
-        if (row <= 0)
+        if (row <= 0 || row >= rowCount())
         {
             return false;
         }
@@ -796,7 +809,7 @@ public:
             return false;
         }
         int count = rowCount();
-        if (row + 1 >= count)
+        if (row < 0 || row + 1 >= count)
         {
             return false;
         }
@@ -1543,7 +1556,12 @@ void ServersPage::on_actionMove_Down_triggered()
 
 void ServersPage::on_actionJoin_triggered()
 {
-    const auto& address = m_model->at(currentServer)->m_address;
+    auto* server = m_model->at(currentServer);
+    if (!server)
+    {
+        return;
+    }
+    const auto& address = server->m_address;
     APPLICATION->launch(m_inst, true, false, nullptr,
                         std::make_shared<MinecraftServerTarget>(
                             MinecraftServerTarget::parse(address)));

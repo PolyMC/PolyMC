@@ -50,7 +50,6 @@ namespace Ui
 {
 class LogPage;
 }
-class QTextCharFormat;
 class LogFormatProxyModel;
 
 class LogPage : public QWidget, public BasePage

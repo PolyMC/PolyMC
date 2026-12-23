@@ -115,20 +115,24 @@ void ImportPage::updateState()
         {
             // FIXME: actually do some validation of what's inside here... this
             // is fake AF
-            QFileInfo fi(input);
+            QFileInfo fi(url.toLocalFile());
 
             // Allow non-latin people to use ZIP files!
             bool isZip =
                 QMimeDatabase().mimeTypeForUrl(url).suffixes().contains("zip");
             // mrpack is a modrinth pack
-            bool isMRPack = fi.suffix() == "mrpack";
+            bool isMRPack =
+                fi.suffix().compare("mrpack", Qt::CaseInsensitive) == 0;
 
-            if (fi.exists() && (isZip || isMRPack))
+            if (fi.exists() && fi.isFile() && (isZip || isMRPack))
             {
-                QFileInfo urlFileInfo(url.fileName());
-                dialog->setSuggestedPack(urlFileInfo.completeBaseName(),
+                dialog->setSuggestedPack(fi.completeBaseName(),
                                          new InstanceImportTask(url, this));
                 dialog->setSuggestedIcon("default");
+            }
+            else
+            {
+                dialog->setSuggestedPack();
             }
         }
         else

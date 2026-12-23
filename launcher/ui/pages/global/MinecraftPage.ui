@@ -39,7 +39,7 @@
      </property>
      <widget class="QWidget" name="windowTab">
       <attribute name="title">
-       <string notr="true">Window</string>
+       <string>Window</string>
       </attribute>
       <layout class="QVBoxLayout" name="verticalLayout_3">
        <item>

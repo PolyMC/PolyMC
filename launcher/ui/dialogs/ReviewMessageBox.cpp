@@ -45,15 +45,11 @@ void ReviewMessageBox::appendMod(ModInformation&& info)
     auto filenameItem = new QTreeWidgetItem(itemTop);
     filenameItem->setText(0, tr("Filename: %1").arg(info.filename));
 
-    itemTop->insertChildren(0, {filenameItem});
-
     if (!info.required_by.isEmpty())
     {
         auto requiredByItem = new QTreeWidgetItem(itemTop);
         requiredByItem->setText(0, tr("Required by: %1").arg(info.required_by));
     }
-
-    ui->modTreeWidget->addTopLevelItem(itemTop);
 }
 
 QStringList ReviewMessageBox::deselectedMods()

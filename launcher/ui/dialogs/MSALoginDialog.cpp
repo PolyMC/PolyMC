@@ -69,7 +69,6 @@ MSALoginDialog::MSALoginDialog(QWidget* parent)
     ui->setupUi(this);
     ui->progressBar->setVisible(false);
     ui->actionButton->setVisible(false);
-    // ui->buttonBox->button(QDialogButtonBox::Cancel)->setEnabled(false);
 
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -79,7 +78,6 @@ MSALoginDialog::MSALoginDialog(QWidget* parent)
 
 int MSALoginDialog::exec()
 {
-    setUserInputsEnabled(false);
     ui->progressBar->setVisible(true);
 
     // Setup the login task and start it
@@ -157,12 +155,12 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
     ui->progressBar->setMaximum(expiresIn);
     ui->progressBar->setValue(m_externalLoginElapsed);
 
-    QString urlString = uri.toString();
+    QString urlString = uri.toString().toHtmlEscaped();
     QString linkString =
         QString("<a href=\"%1\">%2</a>").arg(urlString, urlString);
     ui->label->setText(tr("<p>Please open up %1 in a browser and put in the "
                           "code <b>%2</b> to proceed with login.</p>")
-                           .arg(linkString, code));
+                           .arg(linkString, code.toHtmlEscaped()));
     m_verification_uri = uri;
     m_verification_code = code;
     ui->actionButton->setVisible(true);
@@ -174,11 +172,6 @@ void MSALoginDialog::hideVerificationUriAndCode()
     ui->actionButton->setVisible(false);
 }
 
-void MSALoginDialog::setUserInputsEnabled(bool enable)
-{
-    ui->buttonBox->setEnabled(enable);
-}
-
 void MSALoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
@@ -188,7 +181,8 @@ void MSALoginDialog::onTaskFailed(const QString& reason)
     {
         if (line.size())
         {
-            processed += "<font color='red'>" + line + "</font><br />";
+            processed +=
+                "<font color='red'>" + line.toHtmlEscaped() + "</font><br />";
         }
         else
         {
@@ -197,8 +191,6 @@ void MSALoginDialog::onTaskFailed(const QString& reason)
     }
     ui->label->setText(processed);
 
-    // Re-enable user-interaction
-    setUserInputsEnabled(true);
     ui->progressBar->setVisible(false);
     ui->actionButton->setVisible(false);
 }

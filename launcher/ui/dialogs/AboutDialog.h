@@ -15,9 +15,7 @@
 
 #pragma once
 
-#include <QByteArray>
 #include <QDialog>
-#include <net/NetJob.h>
 
 namespace Ui
 {
@@ -34,7 +32,4 @@ public:
 
 private:
     Ui::AboutDialog* ui;
-
-    NetJob::Ptr netJob;
-    QByteArray dataSink;
 };

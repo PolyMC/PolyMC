@@ -57,11 +57,6 @@ public:
                            QWidget* parent = nullptr);
     virtual ~ModFolderPage() = default;
 
-    void setFilter(const QString& filter)
-    {
-        m_fileSelectionFilter = filter;
-    }
-
     virtual QString displayName() const override
     {
         return tr("Mods");
@@ -101,7 +96,7 @@ private:
     void onModsUpdateFinished();
 
 protected:
-    std::shared_ptr<ModFolderModel> m_model;
+    std::shared_ptr<ModFolderModel> m_modModel;
 };
 
 class CoreModFolderPage : public ModFolderPage

@@ -36,15 +36,14 @@
 #pragma once
 
 #include <memory>
-#include <QWidget>
 #include <QString>
+#include <QTextCharFormat>
+#include <QWidget>
 
 #include "ui/pages/BasePage.h"
 #include <Application.h>
 #include "ui/ColorCache.h"
-#include <translations/TranslationsModel.h>
 
-class QTextCharFormat;
 class SettingsObject;
 
 namespace Ui
@@ -62,7 +61,7 @@ public:
 
     QString displayName() const override
     {
-        return "Launcher";
+        return tr("Launcher");
     }
     QIcon icon() const override
     {
@@ -115,9 +114,7 @@ private:
     QString m_currentUpdateChannel;
 
     // default format for the font preview...
-    QTextCharFormat* defaultFormat;
+    QTextCharFormat defaultFormat;
 
     std::unique_ptr<LogColorCache> m_colors;
-
-    std::shared_ptr<TranslationsModel> m_languageModel;
 };

@@ -86,7 +86,10 @@ private:
         return {mcVersionStr()};
     }
 
+    void onVersionIndexLoaded();
     void onVersionIndexFailed();
+    void updateMajorVersionButton();
+    void populateMajorVersions();
 
 private slots:
     void onVersionFilterChanged(int id);
@@ -109,4 +112,5 @@ private:
     /* Used to tell if the filter was changed since the last getFilter() call */
     VersionButtonID m_last_version_id = VersionButtonID::Strict;
     VersionButtonID m_version_id = VersionButtonID::Strict;
+    bool m_version_index_failed = false;
 };

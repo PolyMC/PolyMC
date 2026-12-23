@@ -169,9 +169,13 @@ void OtherLogsPage::on_selectLogBox_currentIndexChanged(const int index)
     }
     else
     {
+        QPointer<OtherLogsPage> self(this);
         m_currentFile = file;
         on_btnReload_clicked();
-        setControlsEnabled(true);
+        if (self && !m_currentFile.isEmpty())
+        {
+            setControlsEnabled(true);
+        }
     }
 }
 
@@ -185,14 +189,14 @@ void OtherLogsPage::on_btnReload_clicked()
     QFile file(FS::PathCombine(m_path, m_currentFile));
     if (!file.open(QFile::ReadOnly))
     {
-        setControlsEnabled(false);
-        ui->btnReload->setEnabled(true);  // allow reload
-        // Show the name before forgetting it
-        QMessageBox::critical(this, tr("Error"),
-                              tr("Unable to open %1 for reading: %2")
-                                  .arg(m_currentFile, file.errorString()));
+        const QString failedFile = m_currentFile;
         m_currentFile = QString();
         ui->text->clear();
+        setControlsEnabled(false);
+        ui->btnReload->setEnabled(true);  // allow reload
+        QMessageBox::critical(this, tr("Error"),
+                              tr("Unable to open %1 for reading: %2")
+                                  .arg(failedFile, file.errorString()));
     }
     else
     {

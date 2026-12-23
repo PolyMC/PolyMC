@@ -301,6 +301,7 @@ void Technic::ListModel::searchRequestFailed()
         modpacks.clear();
         endResetModel();
 
+        searchState = None;
         performSearch();
     }
     else

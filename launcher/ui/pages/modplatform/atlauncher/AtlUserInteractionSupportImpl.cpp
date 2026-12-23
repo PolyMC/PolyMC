@@ -52,8 +52,9 @@ bool isMinecraftRequire(const Meta::Require& req)
 }
 }  // namespace
 
-AtlUserInteractionSupportImpl::AtlUserInteractionSupportImpl(QWidget* parent)
-    : QObject(parent), m_parent(parent)
+AtlUserInteractionSupportImpl::AtlUserInteractionSupportImpl(
+    QWidget* dialogParent, QObject* parent)
+    : QObject(parent ? parent : dialogParent), m_parent(dialogParent)
 {
 }
 

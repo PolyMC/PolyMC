@@ -52,5 +52,6 @@ private:
 
     QPointer<QNetworkReply> m_search_reply;
     QPointer<QNetworkReply> m_user_reply;
+    Modrinth::Source m_tested_source;
     QString m_search_result;
 };

@@ -90,9 +90,10 @@ QMenu* ExternalResourcesPage::createPopupMenu()
 void ExternalResourcesPage::setupDownloadAction(const QString& text,
                                                 const QString& tooltip)
 {
+    m_hasDownloadAction = true;
     ui->actionDownloadItem->setText(text);
     ui->actionDownloadItem->setToolTip(tooltip);
-    ui->actionDownloadItem->setEnabled(true);
+    ui->actionDownloadItem->setEnabled(m_controlsEnabled);
     ui->actionAddItem->setText(tr("Add file"));
     ui->actionAddItem->setToolTip(tr("Add a locally downloaded file"));
 
@@ -157,6 +158,10 @@ void ExternalResourcesPage::runningStateChanged(bool running)
     ui->actionDisableItem->setEnabled(m_controlsEnabled);
     ui->actionEnableItem->setEnabled(m_controlsEnabled);
     ui->actionRemoveItem->setEnabled(m_controlsEnabled);
+    if (m_hasDownloadAction)
+    {
+        ui->actionDownloadItem->setEnabled(m_controlsEnabled);
+    }
 }
 
 bool ExternalResourcesPage::shouldDisplay() const

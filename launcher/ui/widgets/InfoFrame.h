@@ -56,9 +56,11 @@ public slots:
 
 private:
     void updateHiddenState();
+    void setColorCodedDescription(QString text);
 
 private:
     Ui::InfoFrame* ui;
     QString m_description;
+    bool m_descriptionIsHtml = false;
     class QMessageBox* m_current_box = nullptr;
 };

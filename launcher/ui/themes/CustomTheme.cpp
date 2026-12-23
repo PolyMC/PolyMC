@@ -88,8 +88,13 @@ static bool readThemeJson(const QString& path, QPalette& palette,
                             "HighlightedText");
 
             // fade
-            fadeColor = readColor(colorsRoot, "fadeColor");
-            fadeAmount = Json::ensureDouble(colorsRoot, "fadeAmount", 0.5);
+            auto parsedFadeColor = readColor(colorsRoot, "fadeColor");
+            if (parsedFadeColor.isValid())
+            {
+                fadeColor = parsedFadeColor;
+            }
+            fadeAmount =
+                Json::ensureDouble(colorsRoot, "fadeAmount", fadeAmount);
         }
         catch (const Exception& e)
         {
@@ -150,6 +155,13 @@ static bool writeThemeJson(const QString& path, const QPalette& palette,
 CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
 {
     m_id = folder;
+    m_name = "Custom";
+    m_palette = baseTheme->colorScheme();
+    m_styleSheet = baseTheme->appStyleSheet();
+    m_fadeColor = baseTheme->fadeColor();
+    m_fadeAmount = baseTheme->fadeAmount();
+    m_widgets = baseTheme->qtTheme();
+
     QString path = FS::PathCombine("themes", m_id);
     QString pathResources = FS::PathCombine("themes", m_id, "resources");
 
@@ -159,14 +171,11 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
         !FS::ensureFolderPathExists(pathResources))
     {
         qWarning() << "couldn't create folder for theme!";
-        m_palette = baseTheme->colorScheme();
-        m_styleSheet = baseTheme->appStyleSheet();
         return;
     }
 
     auto themeFilePath = FS::PathCombine(path, themeFile);
 
-    m_palette = baseTheme->colorScheme();
     if (!readThemeJson(themeFilePath, m_palette, m_fadeAmount, m_fadeColor,
                        m_name, m_widgets))
     {
@@ -183,7 +192,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
                            "Custom", m_widgets);
         }
     }
-    else
+    else if (m_fadeColor.isValid())
     {
         m_palette = fadeInactive(m_palette, m_fadeAmount, m_fadeColor);
     }

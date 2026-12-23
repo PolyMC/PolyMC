@@ -306,13 +306,14 @@ QSize RemoteTextBrowser::fittedSize(const QSize& imageSize,
                 authorSize.height()};
     }
 
-    const int maxWidth = viewport()->width() - 16;
+    const int viewportWidth = viewport() ? viewport()->width() : 0;
+    const int maxWidth = viewportWidth - 16;
     if (maxWidth >= 64 && size.width() > maxWidth)
     {
         size *= maxWidth / size.width();
     }
 
-    return size.toSize();
+    return size.toSize().expandedTo({1, 1});
 }
 
 void RemoteTextBrowser::applyFormat(const QSize& size, const QVariant& mark,

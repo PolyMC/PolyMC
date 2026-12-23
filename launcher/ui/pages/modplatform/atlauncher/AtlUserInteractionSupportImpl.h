@@ -36,6 +36,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 #include <QWidget>
@@ -50,7 +51,8 @@ class AtlUserInteractionSupportImpl : public QObject,
     Q_OBJECT
 
 public:
-    AtlUserInteractionSupportImpl(QWidget* parent);
+    AtlUserInteractionSupportImpl(QWidget* dialogParent,
+                                  QObject* parent = nullptr);
 
 private:
     QString chooseVersion(Meta::VersionListPtr vlist,
@@ -61,5 +63,5 @@ private:
     void displayMessage(QString message) override;
 
 private:
-    QWidget* m_parent;
+    QPointer<QWidget> m_parent;
 };

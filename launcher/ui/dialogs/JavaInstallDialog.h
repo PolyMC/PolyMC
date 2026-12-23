@@ -72,6 +72,8 @@ private:
     void showMajors();
     void showReleases();
     void applyFilters();
+    void applyMajorFilters();
+    void applyReleaseFilters();
     void updateButtons();
 
     void setPlaceholder(QTreeWidget* tree, const QString& text);

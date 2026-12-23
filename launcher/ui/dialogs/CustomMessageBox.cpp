@@ -27,7 +27,6 @@ QMessageBox* selectable(QWidget* parent, const QString& title,
     messageBox->setText(text);
     messageBox->setStandardButtons(buttons);
     messageBox->setDefaultButton(defaultButton);
-    messageBox->setTextInteractionFlags(Qt::TextSelectableByMouse);
     messageBox->setIcon(icon);
     messageBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
     QObject::connect(messageBox, &QDialog::finished, messageBox,

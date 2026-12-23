@@ -195,14 +195,21 @@ void printCommits(QString& result, const QJsonObject& root)
         }
         else if (prefix.length())
         {
-            result += QString("<a href=\"%1\">%2</a>").arg(commit_url, prefix);
+            result += QString("<a href=\"%1\">%2</a>")
+                          .arg(commit_url.toHtmlEscaped(),
+                               prefix.toHtmlEscaped());
         }
         else
         {
-            result += QString("<a href=\"%1\">NOISSUE</a>").arg(commit_url);
+            result += QString("<a href=\"%1\">NOISSUE</a>")
+                          .arg(commit_url.toHtmlEscaped());
         }
         result += "</td>";
         lines.prepend(rest);
+        for (auto& line : lines)
+        {
+            line = line.toHtmlEscaped();
+        }
         result += "<td><p>" + lines.join("<br />") + "</p></td></tr>";
     }
     result += "</table>";
@@ -225,7 +232,7 @@ QString reprocessCommits(QByteArray json)
             return QObject::tr(
                        "<p>There are no code changes between your current "
                        "version and latest %1.</p>")
-                .arg(channel);
+                .arg(channel.toHtmlEscaped());
         }
         else if (status == "ahead")
         {
@@ -247,7 +254,7 @@ QString reprocessCommits(QByteArray json)
         result += QObject::tr(
                       "<p>You can <a href=\"%1\">look at the changes on "
                       "github</a>.</p>")
-                      .arg(diff_url);
+                      .arg(diff_url.toHtmlEscaped());
         return result;
     }
     catch (const JSONValidationError& e)
@@ -281,9 +288,9 @@ void UpdateDialog::changelogLoaded()
 void UpdateDialog::changelogFailed(QString reason)
 {
     ui->changelogBrowser->setHtml(
-        tr("<p align=\"center\" <span style=\"font-size:22pt;\">Failed to "
+        tr("<p align=\"center\"><span style=\"font-size:22pt;\">Failed to "
            "fetch changelog... Error: %1</span></p>")
-            .arg(reason));
+            .arg(reason.toHtmlEscaped()));
 }
 
 void UpdateDialog::on_btnUpdateLater_clicked()
@@ -296,11 +303,11 @@ void UpdateDialog::on_btnUpdateNow_clicked()
     done(UPDATE_NOW);
 }
 
-void UpdateDialog::closeEvent(QCloseEvent* evt)
+void UpdateDialog::done(int r)
 {
     APPLICATION->settings()->set("UpdateDialogGeometry",
                                  saveGeometry().toBase64());
-    QDialog::closeEvent(evt);
+    QDialog::done(r);
 }
 
 #include "moc_UpdateDialog.cpp"

@@ -288,6 +288,7 @@ void Flame::ListModel::searchRequestFailed(QString /*reason*/)
         modpacks.clear();
         endResetModel();
 
+        searchState = None;
         nextSearchOffset = 0;
         performPaginatedSearch();
     }

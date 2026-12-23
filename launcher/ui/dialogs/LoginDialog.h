@@ -35,7 +35,7 @@ public:
     ~LoginDialog();
 
     /*
-     * @param type: Mojang or Authlib
+     * @param type: AuthlibInjector
      */
     static MinecraftAccountPtr newAccount(
         QWidget* parent, QString message,
