@@ -29,7 +29,6 @@ struct Entry
 // own, an old copy would be left behind when the pack updates them. Mods that
 // can't be found get no metadata.
 Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries);
-void generate(const QDir& mods, const QList<Entry>& entries);
 
 // Removes the metadata of mod files a modpack update removed from the mods
 // folder

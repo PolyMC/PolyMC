@@ -3,7 +3,6 @@
 #include "ModpackMetadata.h"
 
 #include <QDebug>
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QMap>
 #include <QObject>
@@ -110,33 +109,6 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
     }
 
     return sequence;
-}
-
-void generate(const QDir& mods, const QList<Entry>& entries)
-{
-    auto sequence = createTask(mods, entries);
-    if (!sequence)
-    {
-        return;
-    }
-
-    QEventLoop loop;
-    QObject::connect(sequence.get(), &Task::finished, &loop, &QEventLoop::quit);
-    sequence->start();
-    if (!sequence->isFinished())
-    {
-        loop.exec();
-    }
-    if (sequence->isRunning())
-    {
-        sequence->abort();
-    }
-
-    if (!sequence->wasSuccessful())
-    {
-        qWarning() << "Couldn't look up the mods of the modpack:"
-                   << sequence->failReason();
-    }
 }
 
 void remove(const QDir& mods, const QStringList& files)

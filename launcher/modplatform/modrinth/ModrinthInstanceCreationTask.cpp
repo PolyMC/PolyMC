@@ -96,7 +96,7 @@ bool ModrinthCreationTask::abort()
     return Task::abort();
 }
 
-bool ModrinthCreationTask::updateInstance()
+void ModrinthCreationTask::startUpdate()
 {
     auto instance_list = APPLICATION->instances();
 
@@ -110,20 +110,23 @@ bool ModrinthCreationTask::updateInstance()
 
         if (!inst)
         {
-            return false;
+            finishUpdate(false);
+            return;
         }
     }
 
     // A pack with the same name from another source is a different pack
     if (inst->getManagedPackSource() != m_pack_source.api_url)
     {
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     QString index_path = FS::PathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(index_path, m_files, true, false))
     {
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     auto version_name = inst->getManagedPackVersionName();
@@ -150,13 +153,15 @@ bool ModrinthCreationTask::updateInstance()
 
     if (info->clickedButton() == info->button(QMessageBox::Ok))
     {
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     if (info->clickedButton() == info->button(QMessageBox::Reset))
     {
         m_abort = true;
-        return false;
+        finishUpdate(false);
+        return;
     }
 
     // Remove repeated files, we don't need to download them!
@@ -269,7 +274,8 @@ bool ModrinthCreationTask::updateInstance()
         if (dialog->exec() != QMessageBox::Ok)
         {
             m_abort = true;
-            return false;
+            finishUpdate(false);
+            return;
         }
     }
 
@@ -278,9 +284,9 @@ bool ModrinthCreationTask::updateInstance()
 
     m_instance = inst;
 
-    // We let it go through the createInstance() stage, just with a couple
+    // We let it go through the creation stage, just with a couple
     // modifications for updating
-    return false;
+    finishUpdate(false);
 }
 
 // https://docs.modrinth.com/docs/modpacks/format_definition/

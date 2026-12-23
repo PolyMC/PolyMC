@@ -48,7 +48,7 @@ public:
 
     bool abort() override;
 
-    bool updateInstance() override;
+    void startUpdate() override;
     void startCreation() override;
 
 private:
