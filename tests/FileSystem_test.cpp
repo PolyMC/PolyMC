@@ -40,7 +40,8 @@ void copyWithBlacklistAndVerify(const QString& folder)
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
-    c.blacklist(new RegexpMatcher("[.]?mcmeta"));
+    RegexpMatcher matcher("[.]?mcmeta");
+    c.blacklist(&matcher);
     c.run();
 
     for (auto entry : target_dir.entryList())
@@ -151,7 +152,7 @@ private slots:
         QTest::newRow("win 3")
             << "C:/abc/def/ghi/jkl" << "C:\\abc" << "def\\" << "ghi\\jkl";
         QTest::newRow("win 4")
-            << "C:/abc/def/ghi/jkl" << "C:\\abc\\" << "def" << "ghi\\jkl";
+            << "C:/abc/def/ghi/jkl" << "C:\\abc\\" << "def\\" << "ghi\\jkl";
 #endif
     }
 

@@ -41,7 +41,7 @@ static inline qreal wrap(qreal a, qreal d = 1.0)
 // "safer" behavior on NaN (isnan(a) -> return 0.0)
 static inline qreal normalize(qreal a)
 {
-    return (a < 1.0 ? (a > 0.0 ? a : 0.0) : 1.0);
+    return (a > 0.0 ? (a < 1.0 ? a : 1.0) : 0.0);
 }
 
 
@@ -361,5 +361,5 @@ QColor Rainbow::overlayColors(const QColor &base, const QColor &paint,
     p.setCompositionMode(comp);
     p.fillRect(0, 0, 1, 1, paint);
     p.end();
-    return img.pixel(0, 0);
+    return img.pixelColor(0, 0);
 }

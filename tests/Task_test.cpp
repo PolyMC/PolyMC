@@ -110,88 +110,98 @@ private slots:
 
     void test_basicConcurrentRun()
     {
-        BasicTask t1;
-        BasicTask t2;
-        BasicTask t3;
+        Task::Ptr t1(new BasicTask);
+        Task::Ptr t2(new BasicTask);
+        Task::Ptr t3(new BasicTask);
 
         ConcurrentTask t;
 
-        t.addTask(&t1);
-        t.addTask(&t2);
-        t.addTask(&t3);
+        t.addTask(t1);
+        t.addTask(t2);
+        t.addTask(t3);
 
         QSignalSpy finished(&t, &Task::finished);
         t.start();
         QVERIFY2(!finished.isEmpty() || finished.wait(1000),
                  "Task didn't finish as it should.");
-        verifyFinishedTasks(t, QList<const Task*>{&t1, &t2, &t3},
+        verifyFinishedTasks(t, QList<const Task*>{t1.get(), t2.get(), t3.get()},
                             QList<const Task*>{});
     }
 
     // Tests if starting new tasks after the 6 initial ones is working
     void test_moreConcurrentRun()
     {
-        BasicTask t1, t2, t3, t4, t5, t6, t7, t8, t9;
+        Task::Ptr t1(new BasicTask);
+        Task::Ptr t2(new BasicTask);
+        Task::Ptr t3(new BasicTask);
+        Task::Ptr t4(new BasicTask);
+        Task::Ptr t5(new BasicTask);
+        Task::Ptr t6(new BasicTask);
+        Task::Ptr t7(new BasicTask);
+        Task::Ptr t8(new BasicTask);
+        Task::Ptr t9(new BasicTask);
 
         ConcurrentTask t;
 
-        t.addTask(&t1);
-        t.addTask(&t2);
-        t.addTask(&t3);
-        t.addTask(&t4);
-        t.addTask(&t5);
-        t.addTask(&t6);
-        t.addTask(&t7);
-        t.addTask(&t8);
-        t.addTask(&t9);
+        t.addTask(t1);
+        t.addTask(t2);
+        t.addTask(t3);
+        t.addTask(t4);
+        t.addTask(t5);
+        t.addTask(t6);
+        t.addTask(t7);
+        t.addTask(t8);
+        t.addTask(t9);
 
         QSignalSpy finished(&t, &Task::finished);
         t.start();
         QVERIFY2(!finished.isEmpty() || finished.wait(1000),
                  "Task didn't finish as it should.");
         verifyFinishedTasks(
-            t, QList<const Task*>{&t1, &t2, &t3, &t4, &t5, &t6, &t7, &t8, &t9},
+            t,
+            QList<const Task*>{t1.get(), t2.get(), t3.get(), t4.get(), t5.get(),
+                               t6.get(), t7.get(), t8.get(), t9.get()},
             QList<const Task*>{});
     }
 
     void test_basicSequentialRun()
     {
-        BasicTask t1;
-        BasicTask t2;
-        BasicTask t3;
+        Task::Ptr t1(new BasicTask);
+        Task::Ptr t2(new BasicTask);
+        Task::Ptr t3(new BasicTask);
 
         SequentialTask t;
 
-        t.addTask(&t1);
-        t.addTask(&t2);
-        t.addTask(&t3);
+        t.addTask(t1);
+        t.addTask(t2);
+        t.addTask(t3);
 
         QSignalSpy finished(&t, &Task::finished);
         t.start();
         QVERIFY2(!finished.isEmpty() || finished.wait(1000),
                  "Task didn't finish as it should.");
-        verifyFinishedTasks(t, QList<const Task*>{&t1, &t2, &t3},
+        verifyFinishedTasks(t, QList<const Task*>{t1.get(), t2.get(), t3.get()},
                             QList<const Task*>{});
     }
 
     void test_basicMultipleOptionsRun()
     {
-        BasicTask t1;
-        BasicTask t2;
-        BasicTask t3;
+        Task::Ptr t1(new BasicTask);
+        Task::Ptr t2(new BasicTask);
+        Task::Ptr t3(new BasicTask);
 
         MultipleOptionsTask t;
 
-        t.addTask(&t1);
-        t.addTask(&t2);
-        t.addTask(&t3);
+        t.addTask(t1);
+        t.addTask(t2);
+        t.addTask(t3);
 
         QSignalSpy finished(&t, &Task::finished);
         t.start();
         QVERIFY2(!finished.isEmpty() || finished.wait(1000),
                  "Task didn't finish as it should.");
-        verifyFinishedTasks(t, QList<const Task*>{&t1},
-                            QList<const Task*>{&t2, &t3});
+        verifyFinishedTasks(t, QList<const Task*>{t1.get()},
+                            QList<const Task*>{t2.get(), t3.get()});
     }
 };
 

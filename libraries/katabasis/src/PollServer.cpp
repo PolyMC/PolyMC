@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 
@@ -24,18 +26,41 @@ PollServer::PollServer(QNetworkAccessManager *manager, const QNetworkRequest &re
     , manager_(manager)
     , request_(request)
     , payload_(payload)
-    , expiresIn_(expiresIn)
+    , expiresIn_(std::clamp(expiresIn, 1, 86400))
 {
     expirationTimer.setTimerType(Qt::VeryCoarseTimer);
-    expirationTimer.setInterval(expiresIn * 1000);
+    expirationTimer.setInterval(expiresIn_ * 1000);
     expirationTimer.setSingleShot(true);
-    connect(&expirationTimer, SIGNAL(timeout()), this, SLOT(onExpiration()));
+    connect(&expirationTimer, &QTimer::timeout, this, &PollServer::onExpiration);
     expirationTimer.start();
 
     pollTimer.setTimerType(Qt::VeryCoarseTimer);
     pollTimer.setInterval(5 * 1000);
     pollTimer.setSingleShot(true);
-    connect(&pollTimer, SIGNAL(timeout()), this, SLOT(onPollTimeout()));
+    connect(&pollTimer, &QTimer::timeout, this, &PollServer::onPollTimeout);
+}
+
+PollServer::~PollServer()
+{
+    stop();
+}
+
+void PollServer::stop()
+{
+    expired_ = true;
+    expirationTimer.stop();
+    pollTimer.stop();
+    abortActiveReply();
+}
+
+void PollServer::abortActiveReply()
+{
+    if (activeReply_) {
+        activeReply_->disconnect(this);
+        activeReply_->abort();
+        activeReply_->deleteLater();
+        activeReply_.clear();
+    }
 }
 
 int PollServer::interval() const
@@ -45,7 +70,7 @@ int PollServer::interval() const
 
 void PollServer::setInterval(int interval)
 {
-    pollTimer.setInterval(interval * 1000);
+    pollTimer.setInterval(std::clamp(interval, 1, 300) * 1000);
 }
 
 void PollServer::startPolling()
@@ -57,14 +82,21 @@ void PollServer::startPolling()
 
 void PollServer::onPollTimeout()
 {
+    if (expired_ || !expirationTimer.isActive()) {
+        return;
+    }
     qDebug() << "PollServer::onPollTimeout: retrying";
-    QNetworkReply * reply = manager_->post(request_, payload_);
-    connect(reply, SIGNAL(finished()), this, SLOT(onReplyFinished()));
+    abortActiveReply();
+    QNetworkReply *reply = manager_->post(request_, payload_);
+    activeReply_ = reply;
+    connect(reply, &QNetworkReply::finished, this, &PollServer::onReplyFinished);
 }
 
 void PollServer::onExpiration()
 {
+    expired_ = true;
     pollTimer.stop();
+    abortActiveReply();
     emit serverClosed(false);
 }
 
@@ -74,6 +106,13 @@ void PollServer::onReplyFinished()
 
     if (!reply) {
         qDebug() << "PollServer::onReplyFinished: reply is null";
+        return;
+    }
+    if (reply == activeReply_) {
+        activeReply_.clear();
+    }
+    if (expired_ || !expirationTimer.isActive()) {
+        reply->deleteLater();
         return;
     }
 

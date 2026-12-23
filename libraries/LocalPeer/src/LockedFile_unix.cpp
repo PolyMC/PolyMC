@@ -61,13 +61,16 @@ bool LockedFile::lock(LockMode mode, bool block)
     if (m_lock_mode != NoLock)
         unlock();
 
-    struct flock fl;
+    struct flock fl{};
     fl.l_whence = SEEK_SET;
     fl.l_start = 0;
     fl.l_len = 0;
     fl.l_type = (mode == ReadLock) ? F_RDLCK : F_WRLCK;
     int cmd = block ? F_SETLKW : F_SETLK;
-    int ret = fcntl(handle(), cmd, &fl);
+    int ret;
+    do {
+        ret = fcntl(handle(), cmd, &fl);
+    } while (ret == -1 && errno == EINTR && block);
 
     if (ret == -1) {
         if (errno != EINTR && errno != EAGAIN)
@@ -91,15 +94,18 @@ bool LockedFile::unlock()
     if (!isLocked())
         return true;
 
-    struct flock fl;
+    struct flock fl{};
     fl.l_whence = SEEK_SET;
     fl.l_start = 0;
     fl.l_len = 0;
     fl.l_type = F_UNLCK;
-    int ret = fcntl(handle(), F_SETLKW, &fl);
+    int ret;
+    do {
+        ret = fcntl(handle(), F_SETLKW, &fl);
+    } while (ret == -1 && errno == EINTR);
 
     if (ret == -1) {
-        qWarning("QtLockedFile::lock(): fcntl: %s", strerror(errno));
+        qWarning("QtLockedFile::unlock(): fcntl: %s", strerror(errno));
         return false;
     }
 

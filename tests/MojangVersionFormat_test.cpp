@@ -1,5 +1,4 @@
 #include <QTest>
-#include <QDebug>
 #include <QFile>
 #include <QJsonDocument>
 
@@ -20,18 +19,6 @@ class MojangVersionFormatTest : public QObject
         jsonFile.close();
         return QJsonDocument::fromJson(data);
     }
-    static void writeJson(const char* file, QJsonDocument doc)
-    {
-        QFile jsonFile(file);
-        if (!jsonFile.open(QIODevice::WriteOnly | QIODevice::Text))
-        {
-            qFatal("Couldn't open %s", file);
-        }
-        auto data = doc.toJson(QJsonDocument::Indented);
-        qDebug() << QString::fromUtf8(data);
-        jsonFile.write(data);
-        jsonFile.close();
-    }
 
 private slots:
     void test_Through_Simple()
@@ -41,7 +28,6 @@ private slots:
         auto vfile =
             MojangVersionFormat::versionFileFromJson(doc, "1.9-simple.json");
         auto doc2 = MojangVersionFormat::versionFileToJson(vfile);
-        writeJson("1.9-simple-passthorugh.json", doc2);
 
         QCOMPARE(doc.toJson(), doc2.toJson());
     }
@@ -52,7 +38,6 @@ private slots:
             readJson(QFINDTESTDATA("testdata/MojangVersionFormat/1.9.json"));
         auto vfile = MojangVersionFormat::versionFileFromJson(doc, "1.9.json");
         auto doc2 = MojangVersionFormat::versionFileToJson(vfile);
-        writeJson("1.9-passthorugh.json", doc2);
         QCOMPARE(doc.toJson(), doc2.toJson());
     }
 };

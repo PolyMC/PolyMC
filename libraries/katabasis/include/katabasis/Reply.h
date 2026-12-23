@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QPointer>
 #include <QTimer>
 #include <QNetworkRequest>
 #include <QNetworkReply>
@@ -26,12 +27,13 @@ public slots:
     void onTimeOut();
 
 public:
-    QNetworkReply *reply;
+    QPointer<QNetworkReply> reply;
     bool timedOut = false;
 };
 
 /// List of O2Replies.
 class ReplyList {
+    Q_DISABLE_COPY(ReplyList)
 public:
     ReplyList() { ignoreSslErrors_ = false; }
 

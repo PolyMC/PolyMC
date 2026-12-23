@@ -118,13 +118,14 @@ __attribute__((always_inline)) static inline int internal_bind_libgamemode_symbo
 	char *dl_error = NULL;
 
 	/* Safely look up the symbol */
+	(void)dlerror();
 	symbol_lookup = dlsym(handle, name);
 	dl_error = dlerror();
 	if (required && (dl_error || !symbol_lookup)) {
 		snprintf(internal_gamemode_client_error_string,
 		         sizeof(internal_gamemode_client_error_string),
 		         "dlsym failed - %s",
-		         dl_error);
+		         dl_error ? dl_error : "symbol is NULL");
 		return -1;
 	}
 
@@ -192,10 +193,11 @@ __attribute__((always_inline)) static inline int internal_load_libgamemode(void)
 		 * this may need to change if ever ABI-breaking changes are made) */
 		libgamemode = dlopen("libgamemode.so", RTLD_NOW);
 		if (!libgamemode) {
+			const char *err = dlerror();
 			snprintf(internal_gamemode_client_error_string,
 			         sizeof(internal_gamemode_client_error_string),
 			         "dlopen failed - %s",
-			         dlerror());
+			         err ? err : "unknown error");
 			internal_libgamemode_loaded = -1;
 			return -1;
 		}
@@ -210,6 +212,7 @@ __attribute__((always_inline)) static inline int internal_load_libgamemode(void)
 		                                     binder->functor,
 		                                     binder->func_size,
 		                                     binder->required)) {
+			dlclose(libgamemode);
 			internal_libgamemode_loaded = -1;
 			return -1;
 		};

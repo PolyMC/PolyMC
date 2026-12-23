@@ -1,3 +1,4 @@
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <settings/INIFile.h>
@@ -42,17 +43,19 @@ private slots:
         QString b =
             "a\nb\t\n\\\\\\C:\\Program files\\terrible\\name\\of "
             "something\\#thisIsNotAComment";
-        QString filename = "test_SaveLoad.ini";
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+        QString filename = tempDir.filePath("test_SaveLoad.ini");
 
         // save
         INIFile f;
         f.set("a", a);
         f.set("b", b);
-        f.saveFile(filename);
+        QVERIFY(f.saveFile(filename));
 
         // load
         INIFile f2;
-        f2.loadFile(filename);
+        QVERIFY(f2.loadFile(filename));
         QCOMPARE(a, f2.get("a", "NOT SET").toString());
         QCOMPARE(b, f2.get("b", "NOT SET").toString());
     }
