@@ -7,9 +7,7 @@
 #include "net/Download.h"
 #include "net/Upload.h"
 
-#include <QCoreApplication>
 #include <QDebug>
-#include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -17,7 +15,6 @@
 #include <QObject>
 #include <QSet>
 
-#include <memory>
 #include <string>
 #include <utility>
 
@@ -91,56 +88,16 @@ QString FlameAPI::parseModFileChangelog(const QByteArray& response)
     return Json::ensureString(doc.object(), "data");
 }
 
-QString FlameAPI::getModDescription(int modId)
+NetJob::Ptr FlameAPI::getModDescription(const QString& addonId,
+                                        QByteArray* response) const
 {
-    QEventLoop lock;
-
-    NetJob::Ptr netJob =
+    auto* netJob =
         new NetJob(QString("Flame::ModDescription"), APPLICATION->network());
-    auto response = std::make_shared<QByteArray>();
-    auto dl = Net::Download::makeByteArray(
+    netJob->addNetAction(Net::Download::makeByteArray(
         QString("https://api.curseforge.com/v1/mods/%1/description")
-            .arg(QString::number(modId)),
-        response);
-    netJob->addNetAction(dl);
-
-    QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
-    if (auto* app = QCoreApplication::instance())
-    {
-        QObject::connect(app, &QCoreApplication::aboutToQuit, &lock,
-                         &QEventLoop::quit);
-    }
-
-    netJob->start();
-    if (!netJob->isFinished())
-    {
-        lock.exec();
-    }
-    if (netJob->isRunning())
-    {
-        netJob->abort();
-    }
-
-    QString description;
-    if (netJob->wasSuccessful())
-    {
-        QJsonParseError parse_error{};
-        QJsonDocument doc = QJsonDocument::fromJson(*response, &parse_error);
-        if (parse_error.error != QJsonParseError::NoError)
-        {
-            qWarning() << "Error while parsing JSON response from "
-                          "Flame::ModDescription at "
-                       << parse_error.offset
-                       << " reason: " << parse_error.errorString();
-            qWarning() << *response;
-        }
-        else
-        {
-            description = Json::ensureString(doc.object(), "data");
-        }
-    }
-
-    return description;
+            .arg(addonId),
+        response));
+    return netJob;
 }
 
 ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(

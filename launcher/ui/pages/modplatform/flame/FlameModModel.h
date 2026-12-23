@@ -2,11 +2,13 @@
 
 #include "FlameModPage.h"
 
+#include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
 #include "modplatform/ModIndex.h"
+#include "net/NetJob.h"
 #include "ui/pages/modplatform/ModModel.h"
 
 namespace FlameMod
@@ -23,6 +25,8 @@ public:
     ~ListModel() override = default;
 
 private:
+    NetJob::Ptr createInfoJob(const ModPlatform::IndexedPack& current,
+                              QByteArray* response) const override;
     void loadIndexedPack(ModPlatform::IndexedPack& m,
                          QJsonObject& obj) override;
     void loadExtraPackInfo(ModPlatform::IndexedPack& m,

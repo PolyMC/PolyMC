@@ -1,7 +1,6 @@
 #include "FlameModIndex.h"
 
 #include "Json.h"
-#include "modplatform/flame/FlameAPI.h"
 
 #include <QString>
 #include <QVector>
@@ -9,7 +8,6 @@
 #include <algorithm>
 #include <utility>
 
-static FlameAPI flameIndexApi;
 static ModPlatform::ProviderCapabilities FlameIndexProviderCaps;
 
 namespace
@@ -80,9 +78,9 @@ void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& obj)
     }
 }
 
-void FlameMod::loadBody(ModPlatform::IndexedPack& pack, QJsonObject& /*obj*/)
+void FlameMod::loadBody(ModPlatform::IndexedPack& pack, QJsonObject& obj)
 {
-    pack.extraData.body = flameIndexApi.getModDescription(pack.addonId.toInt());
+    pack.extraData.body = Json::ensureString(obj, "data");
     pack.extraDataLoaded = true;
 }
 
