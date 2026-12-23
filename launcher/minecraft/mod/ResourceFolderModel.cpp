@@ -97,7 +97,8 @@ bool ResourceFolderModel::startWatching(const QStringList paths)
 
     update();
 
-    m_is_watching = !m_is_watching;
+    m_is_watching =
+        !m_watcher.directories().isEmpty() || !m_watcher.files().isEmpty();
     return m_is_watching;
 }
 
@@ -109,8 +110,23 @@ bool ResourceFolderModel::stopWatching(const QStringList paths)
     }
 
     m_watcher_update_timer.stop();
-    auto couldnt_be_stopped = m_watcher.removePaths(paths);
+    const auto watchedDirs = m_watcher.directories();
+    const auto watchedFiles = m_watcher.files();
+    QStringList watchedPaths;
     for (const auto& path : paths)
+    {
+        if (watchedDirs.contains(path) || watchedFiles.contains(path))
+        {
+            watchedPaths.append(path);
+        }
+    }
+
+    QStringList couldnt_be_stopped;
+    if (!watchedPaths.isEmpty())
+    {
+        couldnt_be_stopped = m_watcher.removePaths(watchedPaths);
+    }
+    for (const auto& path : watchedPaths)
     {
         if (couldnt_be_stopped.contains(path))
         {
@@ -122,8 +138,9 @@ bool ResourceFolderModel::stopWatching(const QStringList paths)
         }
     }
 
-    m_is_watching = !m_is_watching;
-    return !m_is_watching;
+    m_is_watching =
+        !m_watcher.directories().isEmpty() || !m_watcher.files().isEmpty();
+    return couldnt_be_stopped.isEmpty();
 }
 
 bool ResourceFolderModel::installResource(QString original_path)
@@ -200,7 +217,7 @@ bool ResourceFolderModel::installResource(QString original_path)
 
             if (!m_is_watching)
             {
-                return update();
+                update();
             }
 
             return true;
@@ -226,7 +243,7 @@ bool ResourceFolderModel::installResource(QString original_path)
 
             if (!m_is_watching)
             {
-                return update();
+                update();
             }
 
             return true;
@@ -331,12 +348,11 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
     return succeeded;
 }
 
-static QMutex s_update_task_mutex;
 bool ResourceFolderModel::update()
 {
     // We hold a lock here to prevent race conditions on the
     // m_current_update_task reset.
-    QMutexLocker lock(&s_update_task_mutex);
+    QMutexLocker lock(&m_update_task_mutex);
 
     // Already updating, so we schedule a future update and return.
     if (m_current_update_task)
@@ -368,10 +384,18 @@ bool ResourceFolderModel::update()
 
 void ResourceFolderModel::updateTaskFinished()
 {
-    m_current_update_task.reset();
-    if (m_scheduled_update)
+    bool shouldUpdate = false;
     {
-        m_scheduled_update = false;
+        QMutexLocker lock(&m_update_task_mutex);
+        m_current_update_task.reset();
+        if (m_scheduled_update)
+        {
+            m_scheduled_update = false;
+            shouldUpdate = true;
+        }
+    }
+    if (shouldUpdate)
+    {
         update();
     }
     else
@@ -426,16 +450,22 @@ void ResourceFolderModel::parseTaskFinished()
     m_parse_task_info.erase(info_it);
 
     Task::Ptr task = m_active_parse_tasks.value(ticket);
+    bool succeeded = false;
     if (task)
     {
         if (task->wasSuccessful())
         {
+            succeeded = true;
             onParseSucceeded(ticket, resource->internal_id());
         }
         else if (task->getState() == Task::State::Failed)
         {
             onParseFailed(ticket, resource->internal_id());
         }
+    }
+    if (resource && resource->resolutionTicket() == ticket)
+    {
+        resource->finishResolving(succeeded || resource->isResolved());
     }
     m_active_parse_tasks.remove(ticket);
 }
@@ -697,7 +727,9 @@ void ResourceFolderModel::enableInteraction(bool enabled)
     m_can_interact = enabled;
     if (size())
     {
-        emit dataChanged(index(0), index(static_cast<int>(size()) - 1));
+        emit dataChanged(index(0, 0),
+                         index(static_cast<int>(size()) - 1,
+                               columnCount(QModelIndex()) - 1));
     }
 }
 

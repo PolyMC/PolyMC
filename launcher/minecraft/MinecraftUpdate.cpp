@@ -102,7 +102,8 @@ void MinecraftUpdate::next()
                    &MinecraftUpdate::subtaskSucceeded);
         disconnect(task.get(), &Task::failed, this,
                    &MinecraftUpdate::subtaskFailed);
-        disconnect(task.get(), &Task::aborted, this, &Task::abort);
+        disconnect(task.get(), &Task::aborted, this,
+                   &MinecraftUpdate::subtaskAborted);
         disconnect(task.get(), &Task::progress, this,
                    &MinecraftUpdate::progress);
         disconnect(task.get(), &Task::status, this,
@@ -114,18 +115,32 @@ void MinecraftUpdate::next()
         return;
     }
     auto task = m_tasks[m_currentTask];
-    // if the task is already finished by the time we look at it, skip it
+    // if the task is already finished by the time we look at it, propagate
+    // failure or skip on success
     if (task->isFinished())
     {
-        qCritical() << "MinecraftUpdate: Skipping finished subtask"
-                    << m_currentTask << ":" << task.get();
+        if (!task->wasSuccessful())
+        {
+            if (task->getState() == Task::State::AbortedByUser)
+            {
+                emitAborted();
+            }
+            else
+            {
+                emitFailed(task->failReason());
+            }
+            return;
+        }
+        qDebug() << "MinecraftUpdate: Skipping finished subtask"
+                 << m_currentTask << ":" << task.get();
         next();
         return;
     }
     connect(task.get(), &Task::succeeded, this,
             &MinecraftUpdate::subtaskSucceeded);
     connect(task.get(), &Task::failed, this, &MinecraftUpdate::subtaskFailed);
-    connect(task.get(), &Task::aborted, this, &Task::abort);
+    connect(task.get(), &Task::aborted, this,
+            &MinecraftUpdate::subtaskAborted);
     connect(task.get(), &Task::progress, this, &MinecraftUpdate::progress);
     connect(task.get(), &Task::status, this, &MinecraftUpdate::setStatus);
     // if the task is already running, do not start it again
@@ -173,6 +188,15 @@ void MinecraftUpdate::subtaskFailed(QString error)
         return;
     }
     emitFailed(error);
+}
+
+void MinecraftUpdate::subtaskAborted()
+{
+    if (isFinished())
+    {
+        return;
+    }
+    emitAborted();
 }
 
 bool MinecraftUpdate::abort()

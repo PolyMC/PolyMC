@@ -34,6 +34,27 @@
 #include <QUrl>
 
 #include <memory>
+#include <utility>
+
+namespace
+{
+
+class FallbackNetJob : public NetJob
+{
+public:
+    using NetJob::NetJob;
+
+    void addFallbackAction(NetAction::Ptr action)
+    {
+        addNetAction(std::move(action));
+        if (isRunning())
+        {
+            ++m_total_size;
+        }
+    }
+};
+
+}  // namespace
 
 bool ModrinthCreationTask::abort()
 {
@@ -236,7 +257,7 @@ bool ModrinthCreationTask::createInstance()
     QString parent_folder(FS::PathCombine(m_stagingPath, "mrpack"));
 
     QString index_path = FS::PathCombine(m_stagingPath, "modrinth.index.json");
-    if (m_files.empty() && !parseManifest(index_path, m_files, true, true))
+    if (!m_manifest_parsed && !parseManifest(index_path, m_files, true, true))
     {
         return false;
     }
@@ -335,7 +356,7 @@ bool ModrinthCreationTask::createInstance()
     instance.setName(name());
     instance.saveNow();
 
-    m_files_job = new NetJob(tr("Mod download"), APPLICATION->network());
+    m_files_job = new FallbackNetJob(tr("Mod download"), APPLICATION->network());
 
     // Where the mods are looked up afterwards, decided before downloading
     // takes their URLs
@@ -430,7 +451,8 @@ bool ModrinthCreationTask::createInstance()
         // previous custom name is preserved, but if we're using the original
         // one, we update the version string. NOTE: This needs to come before
         // the copyManagedPack call!
-        if (inst->name().contains(inst->getManagedPackVersionName()))
+        const auto old_version = inst->getManagedPackVersionName();
+        if (!old_version.isEmpty() && inst->name().contains(old_version))
         {
             if (askForChangingInstanceName(m_parent, inst->name(),
                                            instance.name()) ==
@@ -662,6 +684,11 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
         return false;
     }
 
+    if (set_managed_info)
+    {
+        m_manifest_parsed = true;
+    }
+
     return true;
 }
 
@@ -877,11 +904,24 @@ void ModrinthCreationTask::onFileDownloadFailed()
     auto fallback = std::move(it.value());
     m_fallback_downloads.erase(it);
 
+    if (!fallback.file || fallback.file->downloads.isEmpty() || !m_files_job ||
+        !m_files_job->isRunning())
+    {
+        return;
+    }
+
     auto ndl = Net::Download::makeFile(fallback.file->downloads.dequeue(),
                                        fallback.path);
     ndl->addValidator(new Net::ChecksumValidator(fallback.file->hashAlgorithm,
                                                  fallback.file->hash));
-    m_files_job->addNetAction(ndl);
+    static_cast<FallbackNetJob*>(m_files_job.get())->addFallbackAction(ndl);
+    if (!fallback.file->downloads.isEmpty())
+    {
+        m_fallback_downloads.insert(
+            ndl.get(), {fallback.file, fallback.path, ndl.toWeakRef()});
+        connect(ndl.get(), &NetAction::failed, this,
+                &ModrinthCreationTask::onFileDownloadFailed);
+    }
     if (auto shared = fallback.action.lock())
     {
         shared->succeeded();

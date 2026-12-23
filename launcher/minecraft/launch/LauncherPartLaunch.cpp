@@ -69,7 +69,6 @@ LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent) : LaunchStep(parent)
 
 void LauncherPartLaunch::closeWindowsOnLogin(QStringList lines)
 {
-    qDebug() << lines;
     if (lines
             .filter(QRegularExpression(
                 ".*Setting user.+", QRegularExpression::CaseInsensitiveOption))
@@ -187,7 +186,7 @@ void LauncherPartLaunch::executeTask()
 #endif
     args << "org.polymc.EntryPoint";
 
-    qDebug() << args.join(' ');
+    qDebug() << m_parent->censorPrivateInfo(args.join(' '));
 
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
     if (!wrapperCommandStr.isEmpty())
@@ -246,6 +245,12 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         case LoggedProcess::Aborted:
         case LoggedProcess::Crashed:
         {
+            auto instance = m_parent->instance();
+            if (instance->settings()->get("CloseAfterLaunch").toBool())
+            {
+                APPLICATION->showMainWindow();
+            }
+
             m_parent->setPid(-1);
             emitFailed(tr("Game crashed."));
             return;

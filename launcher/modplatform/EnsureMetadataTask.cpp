@@ -64,7 +64,7 @@ EnsureMetadataTask::EnsureMetadataTask(Mod* mod, QDir dir,
     auto hash = hash_task->computeHash();
     if (hash.isEmpty())
     {
-        emitFail(mod, "", RemoveFromList::No);
+        m_failed_initial_mods.append(mod);
     }
     else
     {
@@ -194,6 +194,12 @@ void EnsureMetadataTask::executeTask()
 {
     setStatus(tr("Checking if mods have metadata..."));
 
+    for (auto* mod : std::as_const(m_failed_initial_mods))
+    {
+        emitFail(mod, {}, RemoveFromList::No);
+    }
+    m_failed_initial_mods.clear();
+
     // Remove the handled mods through the iterator, removing them from the list
     // while looping over it isn't safe
     for (auto it = m_mods.begin(); it != m_mods.end();)
@@ -226,6 +232,12 @@ void EnsureMetadataTask::executeTask()
         }
 
         ++it;
+    }
+
+    if (m_mods.isEmpty())
+    {
+        emitSucceeded();
+        return;
     }
 
     NetJob::Ptr version_task;
@@ -623,7 +635,7 @@ void EnsureMetadataTask::onFlameVersionsReceived()
             {
                 qWarning() << "Fingerprint match is empty!";
 
-                return;
+                continue;
             }
 
             auto fingerprint = QString::number(

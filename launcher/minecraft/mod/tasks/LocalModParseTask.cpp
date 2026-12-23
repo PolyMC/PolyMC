@@ -403,14 +403,16 @@ void LocalModParseTask::processAsZip()
             if (auto manifest = MMCZip::readFile(&zip, "META-INF/MANIFEST.MF"))
             {
                 // quick and dirty line-by-line parser
+                static constexpr char prefix[] = "Implementation-Version: ";
                 auto manifestLines = manifest->split('\n');
-                QString manifestVersion = "";
-                for (auto& line : manifestLines)
+                QString manifestVersion;
+                for (const auto& line : std::as_const(manifestLines))
                 {
-                    if (QString(line).startsWith("Implementation-Version: "))
+                    if (line.startsWith(prefix))
                     {
                         manifestVersion =
-                            QString(line).remove("Implementation-Version: ");
+                            QString::fromUtf8(line.mid(sizeof(prefix) - 1))
+                                .trimmed();
                         break;
                     }
                 }
@@ -494,6 +496,12 @@ bool LocalModParseTask::abort()
 
 void LocalModParseTask::executeTask()
 {
+    if (m_aborted)
+    {
+        emitAborted();
+        return;
+    }
+
     switch (m_type)
     {
         case ResourceType::ZIPFILE:
@@ -511,7 +519,7 @@ void LocalModParseTask::executeTask()
 
     if (m_aborted)
     {
-        emit finished();
+        emitAborted();
     }
     else
     {

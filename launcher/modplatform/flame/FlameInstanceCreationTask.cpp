@@ -230,24 +230,32 @@ bool FlameCreationTask::updateInstance()
             fileIds.append(QString::number(file.fileId));
         }
 
-        QByteArray raw_response;
-        auto job = flameInstanceApi.getFiles(fileIds, &raw_response);
-
-        QEventLoop loop;
-
-        connect(job.get(), &NetJob::finished, &loop, &QEventLoop::quit);
-
-        m_process_update_file_info_job = job.get();
-        job->start();
-
-        loop.exec();
-
-        m_process_update_file_info_job = nullptr;
-
-        if (job->wasSuccessful())
+        if (!fileIds.isEmpty())
         {
-            onOldFilesResolved(raw_response, fileIds, old_files,
-                               old_minecraft_dir);
+            QByteArray raw_response;
+            auto job = flameInstanceApi.getFiles(fileIds, &raw_response);
+
+            QEventLoop loop;
+
+            connect(job.get(), &NetJob::finished, &loop, &QEventLoop::quit);
+
+            m_process_update_file_info_job = job.get();
+            job->start();
+            if (!job->isFinished())
+            {
+                loop.exec();
+            }
+            if (job->isRunning())
+            {
+                job->abort();
+            }
+
+            m_process_update_file_info_job = nullptr;
+
+            if (job->wasSuccessful())
+            {
+                onOldFilesResolved(raw_response, old_files, old_minecraft_dir);
+            }
         }
     }
     else
@@ -278,7 +286,6 @@ bool FlameCreationTask::updateInstance()
 }
 
 void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
-                                           const QStringList& ids,
                                            QMap<int, Flame::File>& files,
                                            const QDir& dir)
 {
@@ -297,15 +304,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
 
     try
     {
-        QJsonArray entries;
-        if (ids.size() == 1)
-        {
-            entries = {Json::requireObject(Json::requireObject(doc), "data")};
-        }
-        else
-        {
-            entries = Json::requireArray(Json::requireObject(doc), "data");
-        }
+        auto entries = Json::requireArray(Json::requireObject(doc), "data");
 
         for (auto entry : std::as_const(entries))
         {
@@ -599,8 +598,9 @@ bool FlameCreationTask::createInstance()
         {
             if (!result.resolved || result.url.isEmpty())
             {
-                text += QString("%1: <a href='%2'>%2</a><br/>")
-                            .arg(result.fileName, result.websiteUrl);
+                text += QString("%1: <a href=\"%2\">%2</a><br/>")
+                            .arg(result.fileName.toHtmlEscaped(),
+                                 result.websiteUrl.toHtmlEscaped());
                 urls.append(QUrl(result.websiteUrl));
             }
         }

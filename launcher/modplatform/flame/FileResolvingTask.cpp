@@ -164,6 +164,10 @@ void Flame::FileResolvingTask::netJobFinished()
                 m_dljob->addNetAction(dl);
                 blockedProjects.insert(&out, output);
             }
+            else
+            {
+                blockedProjects.insert(&out, {});
+            }
         }
     }
     connect(m_dljob.get(), &NetJob::finished, this,
@@ -195,7 +199,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
     {
         auto& out = *it;
         auto bytes = blockedProjects[out];
-        if (!out->resolved)
+        if (!out->resolved || !bytes)
         {
             continue;
         }
@@ -203,6 +207,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         auto obj = doc.object();
         try
         {
+            bool found_primary = false;
             auto array = Json::requireArray(obj, "files");
             for (auto file : std::as_const(array))
             {
@@ -211,10 +216,15 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
                 if (primary)
                 {
                     out->url = Json::requireUrl(fileObj, "url");
+                    found_primary = !out->url.isEmpty();
                     qDebug()
                         << "Found alternative on modrinth " << out->fileName;
                     break;
                 }
+            }
+            if (!found_primary)
+            {
+                out->resolved = false;
             }
         }
         catch (const JSONValidationError& e)

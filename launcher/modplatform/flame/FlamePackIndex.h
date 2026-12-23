@@ -18,8 +18,8 @@ struct ModpackAuthor
 
 struct IndexedVersion
 {
-    int addonId;
-    int fileId;
+    int addonId = 0;
+    int fileId = 0;
     QString version;
     QString mcVersion;
     QString downloadUrl;
@@ -35,7 +35,7 @@ struct ModpackExtra
 
 struct IndexedPack
 {
-    int addonId;
+    int addonId = 0;
     QString name;
     QString description;
     QList<ModpackAuthor> authors;

@@ -50,6 +50,7 @@
 
 #include "MMCZip.h"
 #include "FileSystem.h"
+#include <quazip/quazip.h>
 #include "net/Download.h"
 #include "settings/INISettingsObject.h"
 #include "minecraft/MinecraftInstance.h"
@@ -69,6 +70,15 @@ PackInstallTask::PackInstallTask(
     m_pack = pack;
     m_version = version;
     m_network = network;
+}
+
+PackInstallTask::~PackInstallTask()
+{
+    disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
+    if (m_extractFuture.isRunning())
+    {
+        m_extractFuture.waitForFinished();
+    }
 }
 
 void PackInstallTask::executeTask()
@@ -98,20 +108,22 @@ void PackInstallTask::downloadPack()
         url = (BuildConfig.LEGACY_FTB_CDN_BASE_URL + "modpacks/%1")
                   .arg(packoffset);
     }
-    netJobContainer->addNetAction(Net::Download::makeCached(url, entry));
+    auto dl = Net::Download::makeCached(url, entry);
+    netJobContainer->addNetAction(dl);
     archivePath = entry->getFullPath();
 
     connect(netJobContainer.get(), &NetJob::succeeded, this,
             &PackInstallTask::onDownloadSucceeded);
     connect(netJobContainer.get(), &NetJob::failed, this,
             &PackInstallTask::onDownloadFailed);
-    connect(netJobContainer.get(), &NetJob::progress, this,
+    connect(dl.get(), &Net::Download::progress, this,
             &PackInstallTask::onDownloadProgress);
     connect(netJobContainer.get(), &NetJob::aborted, this,
             &PackInstallTask::onDownloadAborted);
+    abortable = true;
     netJobContainer->start();
 
-    progress(1, 4);
+    setProgress(1, 4);
 }
 
 void PackInstallTask::onDownloadSucceeded()
@@ -129,27 +141,40 @@ void PackInstallTask::onDownloadFailed(QString reason)
 void PackInstallTask::onDownloadProgress(qint64 current, qint64 total)
 {
     abortable = true;
-    progress(current, total * 4);
-    setStatus(
-        tr("Downloading zip for %1 (%2%)").arg(m_pack.name).arg(current / 10));
+    if (total > 0)
+    {
+        setProgress(current, total * 4);
+        setStatus(tr("Downloading zip for %1 (%2%)")
+                      .arg(m_pack.name)
+                      .arg((current * 100) / total));
+    }
+    else
+    {
+        setProgress(1, 4);
+        setStatus(tr("Downloading zip for %1").arg(m_pack.name));
+    }
 }
 
 void PackInstallTask::onDownloadAborted()
 {
+    abortable = false;
     emitAborted();
 }
 
 void PackInstallTask::unzip()
 {
-    progress(2, 4);
+    setProgress(2, 4);
     setStatus(tr("Extracting modpack"));
     QDir extractDir(m_stagingPath);
 
-    m_packZip.reset(new QuaZip(archivePath));
-    if (!m_packZip->open(QuaZip::mdUnzip))
     {
-        emitFailed(tr("Failed to open modpack file %1!").arg(archivePath));
-        return;
+        QuaZip packZip(archivePath);
+        if (!packZip.open(QuaZip::mdUnzip))
+        {
+            emitFailed(tr("Failed to open modpack file %1!").arg(archivePath));
+            return;
+        }
+        packZip.close();
     }
 
     m_extractFuture =
@@ -181,7 +206,7 @@ void PackInstallTask::onUnzipCanceled()
 
 void PackInstallTask::install()
 {
-    progress(3, 4);
+    setProgress(3, 4);
     setStatus(tr("Installing modpack"));
     QDir unzipMcDir(m_stagingPath + "/unzip/minecraft");
     if (unzipMcDir.exists())
@@ -267,7 +292,7 @@ void PackInstallTask::install()
 
     components->saveNow();
 
-    progress(4, 4);
+    setProgress(4, 4);
 
     instance.setName(name());
     if (m_instIcon == "default")
@@ -282,7 +307,7 @@ void PackInstallTask::install()
 
 bool PackInstallTask::abort()
 {
-    if (abortable)
+    if (abortable && netJobContainer)
     {
         return netJobContainer->abort();
     }

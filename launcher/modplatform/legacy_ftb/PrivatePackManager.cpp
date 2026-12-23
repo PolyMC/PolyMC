@@ -47,9 +47,17 @@ void PrivatePackManager::load()
 {
     try
     {
-        auto foo = QString::fromUtf8(FS::read(m_filename))
-                       .split('\n', Qt::SkipEmptyParts);
-        currentPacks = QSet<QString>(foo.begin(), foo.end());
+        currentPacks.clear();
+        const auto lines = QString::fromUtf8(FS::read(m_filename))
+                               .split('\n', Qt::SkipEmptyParts);
+        for (const auto& line : lines)
+        {
+            auto trimmed = line.trimmed();
+            if (!trimmed.isEmpty())
+            {
+                currentPacks.insert(trimmed);
+            }
+        }
 
         dirty = false;
     }

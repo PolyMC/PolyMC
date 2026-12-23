@@ -52,6 +52,7 @@ private slots:
     bool abort() override;
     void subtaskSucceeded();
     void subtaskFailed(QString error);
+    void subtaskAborted();
 
 private:
     void next();

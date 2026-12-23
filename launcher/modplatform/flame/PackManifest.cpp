@@ -82,18 +82,16 @@ void Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
 bool Flame::File::parseFromObject(const QJsonObject& obj, bool throw_on_blocked)
 {
     fileName = Json::requireString(obj, "fileName");
-    // This is a piece of a Flame project JSON pulled out into the file metadata
-    // (here) for convenience It is also optional
-    type = File::Type::SingleFile;
-
     if (fileName.endsWith(".zip"))
     {
         // this is probably a resource pack
+        type = File::Type::SingleFile;
         targetFolder = "resourcepacks";
     }
     else
     {
         // this is probably a mod, dunno what else could modpacks download
+        type = File::Type::Mod;
         targetFolder = "mods";
     }
     // get the hash

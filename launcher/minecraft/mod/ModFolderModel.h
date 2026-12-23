@@ -120,6 +120,8 @@ private slots:
     void onParseSucceeded(int ticket, QString resource_id) override;
 
 protected:
+    bool updateUnchangedResource(Resource* current, Resource* updated) override;
+
     bool m_is_indexed;
     bool m_first_folder_load = true;
 };

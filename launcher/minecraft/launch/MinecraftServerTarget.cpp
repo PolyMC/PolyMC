@@ -63,7 +63,7 @@ MinecraftServerTarget MinecraftServerTarget::parse(const QString& input)
         // silently wrap it around
         realPort = split[1].toUShort(&ok);
 
-        if (!ok)
+        if (!ok || realPort == 0)
         {
             realPort = 25565;
         }

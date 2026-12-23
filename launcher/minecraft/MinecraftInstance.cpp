@@ -38,6 +38,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QTimeZone>
 #include <QRegularExpression>
 #include <QVariant>
@@ -1190,7 +1191,9 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
             MinecraftServerTarget::parse(fullAddress)));
     }
 
-    if (serverToJoin && serverToJoin->port == 25565)
+    if (serverToJoin && !serverToJoin->address.isEmpty() &&
+        serverToJoin->port == 25565 && !supportsQuickPlay() &&
+        !QHostAddress().setAddress(serverToJoin->address))
     {
         // Resolve server address to join on launch
         auto* step = new LookupServerAddress(pptr);

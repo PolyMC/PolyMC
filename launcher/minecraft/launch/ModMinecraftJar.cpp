@@ -76,10 +76,23 @@ void ModMinecraftJar::executeTask()
     // create temporary modded jar, if needed
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
+    if (!profile)
+    {
+        emitFailed(tr("Couldn't find the Minecraft launch profile."));
+        return;
+    }
     auto jarMods = m_inst->getJarMods();
     if (jarMods.size())
     {
         auto mainJar = profile->getMainJar();
+        if (!mainJar)
+        {
+            qDeleteAll(jarMods);
+            emitFailed(
+                tr("Couldn't find the Minecraft jar file to add the jar mods "
+                   "to."));
+            return;
+        }
         QStringList jars, temp1, temp2, temp3, temp4;
         mainJar->getApplicableFiles(m_inst->runtimeContext(), jars, temp1,
                                     temp2, temp3,

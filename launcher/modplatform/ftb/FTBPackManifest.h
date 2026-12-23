@@ -48,58 +48,58 @@ namespace FTB
 
 struct Specs
 {
-    int id;
-    int minimum;
-    int recommended;
+    int id = 0;
+    int minimum = 0;
+    int recommended = 0;
 };
 
 struct Tag
 {
-    int id;
+    int id = 0;
     QString name;
 };
 
 struct Art
 {
-    int id;
+    int id = 0;
     QString url;
     QString type;
-    int width;
-    int height;
-    bool compressed;
+    int width = 0;
+    int height = 0;
+    bool compressed = false;
     QString sha1;
-    int64_t updated;
+    int64_t updated = 0;
 };
 
 struct Author
 {
-    int id;
+    int id = 0;
     QString name;
     QString type;
     QString website;
-    int64_t updated;
+    int64_t updated = 0;
 };
 
 struct VersionInfo
 {
-    int id;
+    int id = 0;
     QString name;
     QString type;
-    int64_t updated;
+    int64_t updated = 0;
     Specs specs;
 };
 
 struct Modpack
 {
-    int id;
+    int id = 0;
     QString name;
     QString synopsis;
     QString description;
     QString type;
-    bool featured;
-    int installs;
-    int plays;
-    int64_t updated;
+    bool featured = false;
+    int installs = 0;
+    int plays = 0;
+    int64_t updated = 0;
     QVector<Art> art;
     QVector<Author> authors;
     QVector<VersionInfo> versions;
@@ -108,44 +108,44 @@ struct Modpack
 
 struct VersionTarget
 {
-    int id;
+    int id = 0;
     QString type;
     QString name;
     QString version;
-    int64_t updated;
+    int64_t updated = 0;
 };
 
 struct VersionFileCurseForge
 {
-    int project_id;
-    int file_id;
+    int project_id = 0;
+    int file_id = 0;
 };
 
 struct VersionFile
 {
-    int id;
+    int id = 0;
     QString type;
     QString path;
     QString name;
     QString version;
     QString url;
     QString sha1;
-    bool clientOnly;
-    bool serverOnly;
-    bool optional;
-    int64_t updated;
+    bool clientOnly = false;
+    bool serverOnly = false;
+    bool optional = false;
+    int64_t updated = 0;
     VersionFileCurseForge curseforge;
 };
 
 struct Version
 {
-    int id;
-    int parent;
+    int id = 0;
+    int parent = 0;
     QString name;
     QString type;
-    int installs;
-    int plays;
-    int64_t updated;
+    int installs = 0;
+    int plays = 0;
+    int64_t updated = 0;
     Specs specs;
     QVector<VersionTarget> targets;
     QVector<VersionFile> files;
@@ -154,7 +154,7 @@ struct Version
 struct VersionChangelog
 {
     QString content;
-    int64_t updated;
+    int64_t updated = 0;
 };
 
 void loadModpack(Modpack& m, QJsonObject& obj);

@@ -96,25 +96,28 @@ void runPciconf(QStringList& log)
     FILE* pciconf = popen("pciconf -lv -a vgapci0", "r");
     if (!pciconf)
         return;
-    while (fgets(buff, 512, pciconf) != NULL)
+    while (fgets(buff, sizeof(buff), pciconf) != NULL)
     {
-        if (strncmp(buff, "    vendor", 10) == 0)
+        if (strncmp(buff, "    vendor", 10) == 0 ||
+            strncmp(buff, "    device", 10) == 0)
         {
             std::string str(buff);
-            strcard.append(str.substr(
-                str.find_first_of("'") + 1,
-                str.find_last_not_of("'") - (str.find_first_of("'") + 2)));
-            strcard.append(" ");
+            auto start = str.find_first_of('\'');
+            auto end = str.find_last_of('\'');
+            if (start != std::string::npos && end != std::string::npos &&
+                end > start + 1)
+            {
+                if (!strcard.empty())
+                {
+                    strcard.append(" ");
+                }
+                strcard.append(str.substr(start + 1, end - start - 1));
+            }
         }
-        else if (strncmp(buff, "    device", 10) == 0)
-        {
-            std::string str2(buff);
-            strcard.append(str2.substr(
-                str2.find_first_of("'") + 1,
-                str2.find_last_not_of("'") - (str2.find_first_of("'") + 2)));
-        }
+    }
+    if (!strcard.empty())
+    {
         log << QString::fromStdString(strcard);
-        break;
     }
     pclose(pciconf);
 }

@@ -85,7 +85,6 @@ protected:
 protected slots:
     void processReply();
     void refreshTimers(qint64, qint64);
-    void heartbeat();
     void sslErrors(QList<QSslError>);
     void abortByTimeout();
 
@@ -99,9 +98,6 @@ private:
 protected:
     QPointer<QNetworkReply> m_netReply;
     QTimer timeout_keeper;
-    QTimer counter;
-    int count = 0;  // num msec since time reset
 
     const int timeout_max = 30000;
-    const int time_step = 50;
 };

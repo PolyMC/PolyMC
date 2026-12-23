@@ -83,12 +83,8 @@ void Yggdrasil::sendRequest(QUrl endpoint, QByteArray content)
             &Yggdrasil::sslErrors);
     timeout_keeper.setSingleShot(true);
     timeout_keeper.start(timeout_max);
-    counter.setSingleShot(false);
-    counter.start(time_step);
-    progress(0, timeout_max);
     connect(&timeout_keeper, &QTimer::timeout, this,
             &Yggdrasil::abortByTimeout);
-    connect(&counter, &QTimer::timeout, this, &Yggdrasil::heartbeat);
 }
 
 void Yggdrasil::executeTask()
@@ -176,7 +172,6 @@ void Yggdrasil::login(QString password)
 
     QUrl reqUrl = getBaseUrl() + "/authenticate";
     qDebug() << "baseurl = " << getBaseUrl() << "requrl = " << reqUrl;
-    QNetworkRequest netRequest(reqUrl);
     QByteArray requestData = doc.toJson();
 
     sendRequest(reqUrl, requestData);
@@ -186,20 +181,11 @@ void Yggdrasil::refreshTimers(qint64, qint64)
 {
     timeout_keeper.stop();
     timeout_keeper.start(timeout_max);
-    progress(count = 0, timeout_max);
-}
-
-void Yggdrasil::heartbeat()
-{
-    count += time_step;
-    progress(count, timeout_max);
 }
 
 bool Yggdrasil::abort()
 {
     timeout_keeper.stop();
-    counter.stop();
-    progress(timeout_max, timeout_max);
     // TODO: actually use this in a meaningful way
     m_aborted = Yggdrasil::BY_USER;
     if (m_netReply)
@@ -212,8 +198,6 @@ bool Yggdrasil::abort()
 void Yggdrasil::abortByTimeout()
 {
     timeout_keeper.stop();
-    counter.stop();
-    progress(timeout_max, timeout_max);
     // TODO: actually use this in a meaningful way
     m_aborted = Yggdrasil::BY_TIMEOUT;
     if (m_netReply)
@@ -318,7 +302,6 @@ void Yggdrasil::processResponse(QJsonObject responseData)
 void Yggdrasil::processReply()
 {
     timeout_keeper.stop();
-    counter.stop();
 
     QPointer<QNetworkReply> reply = m_netReply;
     m_netReply = nullptr;

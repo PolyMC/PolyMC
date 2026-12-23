@@ -88,6 +88,7 @@ signals:
 
 private:
     QHash<QString, Mod*> m_mods;
+    QList<Mod*> m_failed_initial_mods;
     QHash<QObject*, Mod*> m_hash_mods;
     QDir m_index_dir;
     ModPlatform::Provider m_provider;

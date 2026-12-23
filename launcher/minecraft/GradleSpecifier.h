@@ -61,6 +61,13 @@ struct GradleSpecifier
          4 "jdk15"
          5 "jar"
         */
+        m_invalidValue.clear();
+        m_groupId.clear();
+        m_artifactId.clear();
+        m_version.clear();
+        m_classifier.clear();
+        m_extension = DefaultVariable<QString>("jar");
+
         QRegularExpression matcher(
             QRegularExpression::anchoredPattern("([^:@]+):([^:@]+):([^:@]+)"
                                                 "(?::([^:@]+))?"
@@ -174,6 +181,14 @@ struct GradleSpecifier
     }
     bool operator==(const GradleSpecifier& other) const
     {
+        if (m_valid != other.m_valid)
+        {
+            return false;
+        }
+        if (!m_valid)
+        {
+            return m_invalidValue == other.m_invalidValue;
+        }
         if (m_groupId != other.m_groupId)
         {
             {

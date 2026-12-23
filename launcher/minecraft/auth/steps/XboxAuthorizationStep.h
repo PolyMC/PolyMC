@@ -20,7 +20,6 @@ public:
     virtual ~XboxAuthorizationStep() noexcept;
 
     void perform() override;
-    void rehydrate() override;
 
     QString describe() override;
 

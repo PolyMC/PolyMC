@@ -246,10 +246,14 @@ void PackInstallTask::onResolveModsSucceeded()
         if (!results_file.resolved || results_file.url.isEmpty())
         {
             QString type(local_file.type);
-
-            type[0] = type[0].toUpper();
-            text += QString("%1: %2 - <a href='%3'>%3</a><br/>")
-                        .arg(type, local_file.name, results_file.websiteUrl);
+            if (!type.isEmpty())
+            {
+                type[0] = type[0].toUpper();
+            }
+            text += QString("%1: %2 - <a href=\"%3\">%3</a><br/>")
+                        .arg(type.toHtmlEscaped(),
+                             local_file.name.toHtmlEscaped(),
+                             results_file.websiteUrl.toHtmlEscaped());
             urls.append(QUrl(results_file.websiteUrl));
             anyBlocked = true;
         }

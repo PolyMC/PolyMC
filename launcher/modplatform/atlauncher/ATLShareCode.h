@@ -27,7 +27,7 @@ namespace ATLauncher
 
 struct ShareCodeMod
 {
-    bool selected;
+    bool selected = false;
     QString name;
 };
 
@@ -40,8 +40,8 @@ struct ShareCode
 
 struct ShareCodeResponse
 {
-    bool error;
-    int code;
+    bool error = false;
+    int code = 0;
     QString message;
     ShareCode data;
 };

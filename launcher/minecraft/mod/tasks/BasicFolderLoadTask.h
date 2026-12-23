@@ -66,6 +66,11 @@ public:
         m_dir.refresh();
         for (const auto& entry : m_dir.entryInfoList())
         {
+            if (m_aborted)
+            {
+                emitAborted();
+                return;
+            }
             auto resource = m_create_func(entry);
             resource->moveToThread(m_thread_to_spawn_into);
             m_result->resources.insert(resource->internal_id(), resource);
@@ -73,7 +78,7 @@ public:
 
         if (m_aborted)
         {
-            emit finished();
+            emitAborted();
         }
         else
         {

@@ -36,6 +36,7 @@
 #pragma once
 
 #include <memory>
+#include <utility>
 
 #include <QString>
 #include <QStringList>
@@ -108,15 +109,15 @@ struct ModDetails
         return *this;
     }
 
-    ModDetails& operator=(ModDetails&& other)
+    ModDetails& operator=(ModDetails&& other) noexcept
     {
-        this->mod_id = other.mod_id;
-        this->name = other.name;
-        this->version = other.version;
-        this->mcversion = other.mcversion;
-        this->homeurl = other.homeurl;
-        this->description = other.description;
-        this->authors = other.authors;
+        this->mod_id = std::move(other.mod_id);
+        this->name = std::move(other.name);
+        this->version = std::move(other.version);
+        this->mcversion = std::move(other.mcversion);
+        this->homeurl = std::move(other.homeurl);
+        this->description = std::move(other.description);
+        this->authors = std::move(other.authors);
         this->status = other.status;
 
         return *this;

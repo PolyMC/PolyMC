@@ -462,6 +462,7 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
                 // we don't know the cape ID as it is not returned from the
                 // session server so just fake it - changing capes is probably
                 // locked anyway :(
+                capeOut.id = "cape";
                 capeOut.alias = "cape";
             }
         }

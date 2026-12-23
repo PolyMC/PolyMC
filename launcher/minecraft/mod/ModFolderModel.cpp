@@ -340,6 +340,46 @@ QList<Mod*> ModFolderModel::allMods()
     return mods;
 }
 
+static bool metadataEqual(const Metadata::ModStruct* a,
+                          const Metadata::ModStruct* b)
+{
+    if (a == b)
+    {
+        return true;
+    }
+    if (!a || !b)
+    {
+        return false;
+    }
+    return a->slug == b->slug && a->name == b->name &&
+           a->filename == b->filename && a->side == b->side &&
+           a->mode == b->mode && a->url == b->url &&
+           a->hash_format == b->hash_format && a->hash == b->hash &&
+           a->provider == b->provider && a->file_id == b->file_id &&
+           a->project_id == b->project_id && a->api_url == b->api_url &&
+           a->do_updates == b->do_updates;
+}
+
+bool ModFolderModel::updateUnchangedResource(Resource* current,
+                                             Resource* updated)
+{
+    auto* current_mod = static_cast<Mod*>(current);
+    auto* updated_mod = static_cast<Mod*>(updated);
+
+    const bool meta_changed = !metadataEqual(current_mod->metadata().get(),
+                                             updated_mod->metadata().get());
+    const bool status_changed = current_mod->status() != updated_mod->status();
+    if (!meta_changed && !status_changed)
+    {
+        return false;
+    }
+
+    auto new_metadata = updated_mod->metadata();
+    current_mod->setMetadata(std::move(new_metadata));
+    current_mod->setStatus(updated_mod->status());
+    return true;
+}
+
 void ModFolderModel::onUpdateSucceeded()
 {
     auto update_results =

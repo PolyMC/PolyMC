@@ -26,13 +26,13 @@ JavaVersion& JavaVersion::operator=(const QString& javaVersionString)
     if (javaVersionString.startsWith("1."))
     {
         pattern = QRegularExpression(
-            "1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
+            "^1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
             "(-(?<prerelease>[a-zA-Z0-9]+))?");
     }
     else
     {
         pattern = QRegularExpression(
-            "(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
+            "^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
             "?<prerelease>[a-zA-Z0-9]+))?");
     }
 
@@ -75,7 +75,11 @@ bool JavaVersion::requiresSecBypass()
 
 bool JavaVersion::operator<(const JavaVersion& rhs) const
 {
-    if (m_parseable && rhs.m_parseable)
+    if (m_parseable != rhs.m_parseable)
+    {
+        return !m_parseable;
+    }
+    if (m_parseable)
     {
         auto major = m_major;
         auto rmajor = rhs.m_major;
@@ -147,7 +151,11 @@ bool JavaVersion::operator<(const JavaVersion& rhs) const
 
 bool JavaVersion::operator==(const JavaVersion& rhs) const
 {
-    if (m_parseable && rhs.m_parseable)
+    if (m_parseable != rhs.m_parseable)
+    {
+        return false;
+    }
+    if (m_parseable)
     {
         return m_major == rhs.m_major && m_minor == rhs.m_minor &&
                m_security == rhs.m_security && m_prerelease == rhs.m_prerelease;

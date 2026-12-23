@@ -306,7 +306,7 @@ PackInstallTask::~PackInstallTask()
 
 bool PackInstallTask::abort()
 {
-    if (abortable)
+    if (abortable && jobPtr)
     {
         return jobPtr->abort();
     }
@@ -325,7 +325,6 @@ void PackInstallTask::executeTask()
     netJob->addNetAction(
         Net::Download::makeByteArray(QUrl(searchUrl), &response));
     jobPtr = netJob;
-    jobPtr->start();
 
     QObject::connect(netJob, &NetJob::succeeded, this,
                      &PackInstallTask::onDownloadSucceeded);
@@ -333,10 +332,14 @@ void PackInstallTask::executeTask()
                      &PackInstallTask::onDownloadFailed);
     QObject::connect(netJob, &NetJob::aborted, this,
                      &PackInstallTask::onDownloadAborted);
+
+    abortable = true;
+    jobPtr->start();
 }
 
 void PackInstallTask::onDownloadSucceeded()
 {
+    abortable = false;
     qDebug() << "PackInstallTask::onDownloadSucceeded: "
              << QThread::currentThreadId();
     jobPtr.reset();
@@ -425,6 +428,7 @@ void PackInstallTask::onDownloadSucceeded()
 
 void PackInstallTask::onDownloadFailed(QString reason)
 {
+    abortable = false;
     qDebug() << "PackInstallTask::onDownloadFailed: "
              << QThread::currentThreadId();
     jobPtr.reset();
@@ -433,6 +437,7 @@ void PackInstallTask::onDownloadFailed(QString reason)
 
 void PackInstallTask::onDownloadAborted()
 {
+    abortable = false;
     jobPtr.reset();
     emitAborted();
 }
@@ -477,7 +482,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
         auto targetPath = convertToSystemPath(item.target);
         auto path = FS::PathCombine(basePath, targetPath);
 
-        if (candidate.startsWith(path))
+        if (candidate == path || candidate.startsWith(path + '/'))
         {
             return true;
         }
@@ -500,7 +505,7 @@ void PackInstallTask::deleteExistingFiles()
     // Setup defaults, as per https://wiki.atlauncher.com/pack-admin/xml/delete
     VersionDeletes deletes;
     deletes.folders.append(VersionDelete{"root", "mods%s%"});
-    deletes.folders.append(VersionDelete{"root", "configs%s%"});
+    deletes.folders.append(VersionDelete{"root", "config%s%"});
     deletes.folders.append(VersionDelete{"root", "bin%s%"});
 
     // Setup defaults, as per https://wiki.atlauncher.com/pack-admin/xml/keep
@@ -615,7 +620,25 @@ QString PackInstallTask::getVersionForLoader(QString uid)
 
         if (!vlist->isLoaded())
         {
-            vlist->load(Net::Mode::Online);
+            QEventLoop loop;
+            QPointer<PackInstallTask> self(this);
+            auto task = vlist->getLoadTask();
+
+            if (task && !task->isFinished())
+            {
+                QObject::connect(task.get(), &Task::finished, &loop,
+                                 &QEventLoop::quit);
+                if (auto* app = QCoreApplication::instance())
+                {
+                    QObject::connect(app, &QCoreApplication::aboutToQuit, &loop,
+                                     &QEventLoop::quit);
+                }
+                loop.exec();
+            }
+            if (!self)
+            {
+                return {};
+            }
         }
 
         if (m_version.loader.recommended || m_version.loader.latest)
@@ -841,8 +864,12 @@ bool PackInstallTask::createLibrariesComponent(
             if (libSpecifier.matchName(existingLib))
             {
                 // If the pack specifies a newer version of the lib, use that!
-                libExempt = Version(libSpecifier.version()) >=
-                            Version(existingLib.version());
+                if (Version(libSpecifier.version()) <=
+                    Version(existingLib.version()))
+                {
+                    libExempt = true;
+                    break;
+                }
             }
         }
         if (libExempt)
@@ -881,7 +908,7 @@ bool PackInstallTask::createLibrariesComponent(
     if (!file.open(QFile::WriteOnly))
     {
         qCritical() << "Error opening" << file.fileName()
-                    << "for reading:" << file.errorString();
+                    << "for writing:" << file.errorString();
         return false;
     }
     file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
@@ -992,7 +1019,7 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
     if (!file.open(QFile::WriteOnly))
     {
         qCritical() << "Error opening" << file.fileName()
-                    << "for reading:" << file.errorString();
+                    << "for writing:" << file.errorString();
         return false;
     }
     file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
@@ -1244,22 +1271,6 @@ void PackInstallTask::downloadMods()
                 continue;
             }
 
-            auto entry = APPLICATION->metacache()->resolveEntry(
-                "ATLauncherPacks", cacheName);
-            if (mod.md5.isEmpty())
-            {
-                entry->setStale(true);
-            }
-
-            auto dl = Net::Download::makeCached(url, entry);
-            if (!mod.md5.isEmpty())
-            {
-                auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());
-                dl->addValidator(new Net::ChecksumValidator(
-                    QCryptographicHash::Md5, rawMd5));
-            }
-            jobPtr->addNetAction(dl);
-
             auto path =
                 FS::PathCombine(m_stagingPath, "minecraft", relpath, mod.file);
             if (!path.startsWith(FS::PathCombine(m_stagingPath, "minecraft") +
@@ -1297,6 +1308,22 @@ void PackInstallTask::downloadMods()
             }
 
             // Download after Forge handling, to avoid downloading Forge twice.
+            auto entry = APPLICATION->metacache()->resolveEntry(
+                "ATLauncherPacks", cacheName);
+            if (mod.md5.isEmpty())
+            {
+                entry->setStale(true);
+            }
+
+            auto dl = Net::Download::makeCached(url, entry);
+            if (!mod.md5.isEmpty())
+            {
+                auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());
+                dl->addValidator(new Net::ChecksumValidator(
+                    QCryptographicHash::Md5, rawMd5));
+            }
+            jobPtr->addNetAction(dl);
+
             qDebug() << "Will download" << url << "to" << path;
             modsToCopy[entry->getFullPath()] = path;
         }
@@ -1372,7 +1399,7 @@ void PackInstallTask::install()
     // Use a component to add libraries BEFORE Minecraft
     if (!createLibrariesComponent(instance.instanceRoot(), components))
     {
-        if (self)
+        if (self && isRunning())
         {
             emitFailed(tr("Failed to create libraries component"));
         }

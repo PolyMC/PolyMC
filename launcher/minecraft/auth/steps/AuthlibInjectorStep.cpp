@@ -1,10 +1,22 @@
 #include "AuthlibInjectorStep.h"
-#include "Application.h"
+#include "minecraft/auth/AuthRequest.h"
 
 #include <QDebug>
 #include <QHostAddress>
 #include <QNetworkRequest>
 #include <QUrl>
+
+namespace
+{
+QString stripTrailingSlashes(QString urlStr)
+{
+    while (urlStr.endsWith('/'))
+    {
+        urlStr.chop(1);
+    }
+    return urlStr;
+}
+}  // namespace
 
 AuthlibInjectorStep::AuthlibInjectorStep(AccountData* data) : AuthStep(data)
 {
@@ -20,40 +32,81 @@ QString AuthlibInjectorStep::describe()
 void AuthlibInjectorStep::perform()
 {
     // Default to the same as the base URL
-    QUrl url(m_data->authlibInjectorBaseUrl);
+    QString base = m_data->authlibInjectorBaseUrl.trimmed();
+    QUrl url(base);
     if (url.scheme() != "http" && url.scheme() != "https")
     {
-        QString base = m_data->authlibInjectorBaseUrl;
+        qsizetype sepIdx = base.indexOf('/');
+        for (QChar sep : {'?', '#'})
+        {
+            qsizetype idx = base.indexOf(sep);
+            if (idx != -1 && (sepIdx == -1 || idx < sepIdx))
+            {
+                sepIdx = idx;
+            }
+        }
+        QString hostPart = sepIdx == -1 ? base : base.left(sepIdx);
+        QString suffix = sepIdx == -1 ? QString() : base.mid(sepIdx);
         QHostAddress literal;
-        if (literal.setAddress(base) &&
+        if (literal.setAddress(hostPart) &&
             literal.protocol() == QAbstractSocket::IPv6Protocol)
         {
-            base = '[' + base + ']';
+            base = '[' + hostPart + ']' + suffix;
         }
         url = QUrl("https://" + base);
     }
     qDebug() << url << url.toString() << url.isLocalFile();
-    m_data->authlibInjectorApiLocation = url.toString();
-    QNetworkRequest request = QNetworkRequest(url);
-    m_reply.reset(APPLICATION->network()->get(request));
-    connect(m_reply.get(), &QNetworkReply::finished, this,
+    if (!url.isValid() || url.host().isEmpty())
+    {
+        emit finished(AccountTaskState::STATE_FAILED_HARD,
+                      tr("Invalid authlib injector API URL"));
+        return;
+    }
+
+    m_data->authlibInjectorApiLocation = stripTrailingSlashes(url.toString());
+    QNetworkRequest req(url);
+    auto* request = new AuthRequest(this);
+    connect(request, &AuthRequest::finished, this,
             &AuthlibInjectorStep::onRequestDone);
+    request->get(req);
     qDebug() << "Fetching authlib injector API URL";
 }
 
-void AuthlibInjectorStep::rehydrate()
+void AuthlibInjectorStep::onRequestDone(
+    QNetworkReply::NetworkError /*error*/, QByteArray /*data*/,
+    QList<QNetworkReply::RawHeaderPair> headers)
 {
-    // NOOP, for now. We only save bools and there's nothing to check.
-}
+    auto* requestor = qobject_cast<AuthRequest*>(QObject::sender());
+    const QUrl effectiveUrl = requestor ? requestor->url() : QUrl();
+    if (requestor)
+    {
+        requestor->deleteLater();
+    }
 
-void AuthlibInjectorStep::onRequestDone()
-{
-    if (m_reply->hasRawHeader("x-authlib-injector-api-location"))
+    QByteArray apiLocationHeader;
+    bool hasApiLocationHeader = false;
+    for (const auto& header : headers)
+    {
+        if (header.first.compare("x-authlib-injector-api-location",
+                                 Qt::CaseInsensitive) == 0)
+        {
+            apiLocationHeader = header.second;
+            hasApiLocationHeader = true;
+            break;
+        }
+    }
+
+    if (hasApiLocationHeader)
     {
         QString authlibInjectorApiLocationHeader =
-            m_reply->rawHeader("x-authlib-injector-api-location");
-        QUrl url = authlibInjectorApiLocationHeader;
-        if (!url.isValid())
+            QString::fromUtf8(apiLocationHeader).trimmed();
+        QUrl headerUrl(authlibInjectorApiLocationHeader);
+        QUrl resolvedUrl =
+            headerUrl.isValid() ? effectiveUrl.resolved(headerUrl) : QUrl();
+        if (!resolvedUrl.isValid() ||
+            (resolvedUrl.scheme() != "http" &&
+             resolvedUrl.scheme() != "https") ||
+            resolvedUrl.host().isEmpty())
         {
             qDebug() << "Invalid Authlib Injector API URL specified by server: "
                      << authlibInjectorApiLocationHeader;
@@ -63,7 +116,7 @@ void AuthlibInjectorStep::onRequestDone()
         else
         {
             m_data->authlibInjectorApiLocation =
-                authlibInjectorApiLocationHeader;
+                stripTrailingSlashes(resolvedUrl.toString());
             qDebug() << "Authlib injector API URL: "
                      << m_data->authlibInjectorApiLocation;
             emit finished(AccountTaskState::STATE_WORKING,

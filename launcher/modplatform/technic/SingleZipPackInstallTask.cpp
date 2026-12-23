@@ -47,7 +47,7 @@ Technic::SingleZipPackInstallTask::~SingleZipPackInstallTask()
 
 bool Technic::SingleZipPackInstallTask::abort()
 {
-    if (m_abortable)
+    if (m_abortable && m_filesNetJob)
     {
         return m_filesNetJob->abort();
     }
@@ -89,6 +89,7 @@ void Technic::SingleZipPackInstallTask::executeTask()
             &Technic::SingleZipPackInstallTask::downloadFailed);
     connect(job, &NetJob::aborted, this,
             &Technic::SingleZipPackInstallTask::downloadAborted);
+    m_abortable = true;
     m_filesNetJob->start();
 }
 

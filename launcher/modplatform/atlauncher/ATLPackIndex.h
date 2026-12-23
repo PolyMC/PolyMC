@@ -34,12 +34,12 @@ struct IndexedVersion
 
 struct IndexedPack
 {
-    int id;
-    int position;
+    int id = 0;
+    int position = 0;
     QString name;
-    PackType type;
+    PackType type = PackType::Public;
     QVector<IndexedVersion> versions;
-    bool system;
+    bool system = false;
     QString description;
 
     QString safeName;

@@ -138,6 +138,12 @@ public:
         m_resolution_ticket = resolutionTicket;
     }
 
+    void finishResolving(bool resolved)
+    {
+        m_is_resolving = false;
+        m_is_resolved = resolved;
+    }
+
     // Delete all files of this resource.
     bool destroy();
 

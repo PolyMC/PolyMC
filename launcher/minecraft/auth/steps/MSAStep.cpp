@@ -74,23 +74,6 @@ QString MSAStep::describe()
     return tr("Logging in with Microsoft account.");
 }
 
-void MSAStep::rehydrate()
-{
-    switch (m_action)
-    {
-        case Refresh:
-        {
-            // TODO: check the tokens and see if they are old (older than a day)
-            return;
-        }
-        case Login:
-        {
-            // NOOP
-            return;
-        }
-    }
-}
-
 void MSAStep::perform()
 {
     switch (m_action)
@@ -114,7 +97,11 @@ void MSAStep::perform()
             extraOpts["prompt"] = "select_account";
             m_oauth2->setExtraRequestParams(extraOpts);
 
+            const QString internalId = m_data->internalId;
+            const AccountState accountState = m_data->accountState;
             *m_data = AccountData();
+            m_data->internalId = internalId;
+            m_data->accountState = accountState;
             m_data->msaClientID = m_clientId;
             m_oauth2->login();
             return;

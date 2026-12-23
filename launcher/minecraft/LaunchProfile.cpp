@@ -52,8 +52,11 @@ void LaunchProfile::clear()
     m_libraries.clear();
     m_mavenFiles.clear();
     m_agents.clear();
+    m_nativeLibraries.clear();
     m_traits.clear();
     m_jarMods.clear();
+    m_mods.clear();
+    m_compatibleJavaMajors.clear();
     m_mainJar.reset();
     m_problemSeverity = ProblemSeverity::None;
 }

@@ -136,6 +136,7 @@ protected:
     void endActivity();
 
 private:
+    int findMatchingAccount(const MinecraftAccountPtr& account) const;
     uint32_t m_activityCount = 0;
 signals:
     void listChanged();

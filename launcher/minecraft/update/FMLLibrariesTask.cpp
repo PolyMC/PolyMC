@@ -151,6 +151,10 @@ bool FMLLibrariesTask::abort()
     else
     {
         qWarning() << "Prematurely aborted FMLLibrariesTask";
+        if (isRunning())
+        {
+            emitAborted();
+        }
     }
     return true;
 }

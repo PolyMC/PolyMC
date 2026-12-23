@@ -184,6 +184,10 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
     const QByteArray& response, const std::list<Version>& mcVersions)
 {
     ModPlatform::IndexedVersion ver;
+    if (response.isEmpty())
+    {
+        return ver;
+    }
 
     QJsonParseError parse_error{};
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
@@ -207,7 +211,6 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
         auto obj = Json::requireObject(doc);
         auto arr = Json::requireArray(obj, "data");
 
-        QJsonObject latest_file_obj;
         ModPlatform::IndexedVersion ver_tmp;
 
         for (auto file : std::as_const(arr))
@@ -237,11 +240,10 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
             if (file_tmp.date > ver_tmp.date)
             {
                 ver_tmp = file_tmp;
-                latest_file_obj = file_obj;
             }
         }
 
-        ver = FlameMod::loadIndexedPackVersion(latest_file_obj);
+        ver = ver_tmp;
     }
     catch (Json::JsonException& e)
     {

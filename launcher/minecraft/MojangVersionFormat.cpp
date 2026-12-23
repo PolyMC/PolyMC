@@ -421,6 +421,7 @@ LibraryPtr MojangVersionFormat::libraryFromJson(ProblemContainer& problems,
             {
                 qWarning() << filename
                            << "contains an invalid native (skipping)";
+                continue;
             }
             // FIXME: Skip unknown platforms
             out->m_nativeClassifiers[it.key()] = it.value().toString();

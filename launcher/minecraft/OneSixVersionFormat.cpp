@@ -328,7 +328,7 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
     }
     if (root.contains("conflicts"))
     {
-        Meta::parseRequires(root, &out->conflicts);
+        Meta::parseRequires(root, &out->conflicts, "conflicts");
     }
     if (root.contains("volatile"))
     {

@@ -25,6 +25,7 @@ void Resource::parseFile()
     QString file_name{m_file_info.fileName()};
 
     m_type = ResourceType::UNKNOWN;
+    m_enabled = true;
 
     m_internal_id = file_name;
 

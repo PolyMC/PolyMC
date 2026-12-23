@@ -236,13 +236,14 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
     {
         return {};
     }
-    int i = 0;
+    int selected_index = -1;
+    int primary_index = -1;
+    bool matched_preferred = false;
 
     // Find correct file (needed in cases where one version may have multiple
-    // files) Will default to the last one if there's no primary (though I think
-    // Modrinth requires that at least one file is primary, idk) NOTE:
-    // files.count() is 1-indexed, so we need to subtract 1 to become 0-indexed
-    while (i < files.count() - 1)
+    // files). Prefer an explicit preferred_file_name match, then the primary
+    // file, defaulting to the last file if neither is found.
+    for (int i = 0; i < files.count(); ++i)
     {
         auto parent = files[i].toObject();
         auto fileName = Json::requireString(parent, "filename");
@@ -250,26 +251,31 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
         if (!preferred_file_name.isEmpty() &&
             fileName.contains(preferred_file_name))
         {
-            file.is_preferred = true;
+            selected_index = i;
+            matched_preferred = true;
             break;
         }
 
-        // Grab the primary file, if available
-        if (Json::requireBoolean(parent, "primary"))
+        if (primary_index < 0 && Json::requireBoolean(parent, "primary"))
         {
-            break;
+            primary_index = i;
         }
-
-        i++;
     }
 
-    auto parent = files[i].toObject();
+    if (selected_index < 0)
+    {
+        selected_index =
+            (primary_index >= 0) ? primary_index : (files.count() - 1);
+    }
+
+    auto parent = files[selected_index].toObject();
     if (parent.contains("url"))
     {
         file.downloadUrl = Json::requireString(parent, "url");
         file.fileName = Json::requireString(parent, "filename");
-        file.is_preferred =
-            Json::requireBoolean(parent, "primary") || (files.count() == 1);
+        file.is_preferred = matched_preferred ||
+                            Json::requireBoolean(parent, "primary") ||
+                            (files.count() == 1);
         auto hash_list = Json::requireObject(parent, "hashes");
 
         if (hash_list.contains(preferred_hash_type))

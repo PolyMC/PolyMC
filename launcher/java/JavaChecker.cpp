@@ -149,7 +149,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     qDebug() << "Java checker finished with status " << status << " exit code "
              << exitcode;
 
-    if (status == QProcess::CrashExit || exitcode == 1)
+    if (status == QProcess::CrashExit || exitcode != 0)
     {
         result.validity = JavaCheckResult::Validity::Errored;
         emit checkFinished(result);

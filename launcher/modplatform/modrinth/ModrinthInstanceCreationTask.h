@@ -88,6 +88,7 @@ private:
     QString m_project_id;
 
     std::vector<Modrinth::File> m_files;
+    bool m_manifest_parsed = false;
     NetJob::Ptr m_files_job;
     QHash<QObject*, FallbackDownload> m_fallback_downloads;
 

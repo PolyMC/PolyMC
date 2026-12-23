@@ -27,11 +27,6 @@ void GetSkinStep::perform()
     requestor->get(request);
 }
 
-void GetSkinStep::rehydrate()
-{
-    // NOOP, for now.
-}
-
 void GetSkinStep::onRequestDone(QNetworkReply::NetworkError error,
                                 QByteArray data,
                                 QList<QNetworkReply::RawHeaderPair> /*headers*/
@@ -44,7 +39,7 @@ void GetSkinStep::onRequestDone(QNetworkReply::NetworkError error,
     {
         m_data->minecraftProfile.skin.data = data;
     }
-    emit finished(AccountTaskState::STATE_SUCCEEDED, tr("Got skin"));
+    emit finished(AccountTaskState::STATE_WORKING, tr("Got skin"));
 }
 
 #include "moc_GetSkinStep.cpp"

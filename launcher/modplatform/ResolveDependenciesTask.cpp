@@ -61,7 +61,7 @@ QString ResolveDependenciesTask::unresolvedText() const
                 "<br>" + dependency.reason.toHtmlEscaped() + "<br>";
         if (!dependency.url.isEmpty())
         {
-            text += QString("<a href='%1'>%1</a><br>")
+            text += QString("<a href=\"%1\">%1</a><br>")
                         .arg(dependency.url.toHtmlEscaped());
         }
         text += "<br>";

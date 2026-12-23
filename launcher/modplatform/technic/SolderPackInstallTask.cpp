@@ -162,6 +162,14 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
         m_minecraftVersion = build.minecraft;
     }
 
+    if (!m_outputDir.isValid())
+    {
+        m_filesNetJob.reset();
+        emitFailed(tr("Failed to create temporary directory for modpack "
+                      "downloads."));
+        return;
+    }
+
     m_filesNetJob = new NetJob(tr("Downloading modpack"), m_network);
 
     int i = 0;

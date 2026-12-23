@@ -148,17 +148,17 @@ bool isLocalMetadataHost(const QString& host)
         return false;
     }
 
-    if (address.isLoopback() || address == QHostAddress::AnyIPv4 ||
-        address == QHostAddress::AnyIPv6)
-    {
-        return true;
-    }
-
     bool hasIPv4Form = false;
     const quint32 ipv4Form = address.toIPv4Address(&hasIPv4Form);
     if (hasIPv4Form)
     {
         address.setAddress(ipv4Form);
+    }
+
+    if (address.isLoopback() || address == QHostAddress::AnyIPv4 ||
+        address == QHostAddress::AnyIPv6)
+    {
+        return true;
     }
 
     const QPair<QHostAddress, int> localSubnets[] = {

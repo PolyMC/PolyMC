@@ -29,29 +29,41 @@
 #include <windows.h>
 #endif
 
+namespace
+{
+bool matchesProject(const Metadata::ModStruct& meta,
+                    const ModPlatform::IndexedPack& mod)
+{
+    return meta.isValid() && meta.project_id == mod.addonId &&
+           meta.provider == mod.provider && meta.api_url == mod.apiUrl;
+}
+}  // namespace
+
 LocalModUpdateTask::LocalModUpdateTask(QDir index_dir,
                                        ModPlatform::IndexedPack& mod,
                                        ModPlatform::IndexedVersion& mod_version)
     : m_index_dir(index_dir), m_mod(mod), m_mod_version(mod_version)
 {
-    // Ensure a '.index' folder exists in the mods folder, and create it if it
-    // does not
-    if (!FS::ensureFolderPathExists(index_dir.path()))
-    {
-        emitFailed(
-            QString("Unable to create index for mod %1!").arg(m_mod.name));
-    }
-
-#ifdef Q_OS_WIN32
-    SetFileAttributesW(
-        index_dir.path().toStdWString().c_str(),
-        FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
-#endif
 }
 
 void LocalModUpdateTask::executeTask()
 {
     setStatus(tr("Updating index for mod:\n%1").arg(m_mod.name));
+
+    // Ensure a '.index' folder exists in the mods folder, and create it if it
+    // does not
+    if (!FS::ensureFolderPathExists(m_index_dir.path()))
+    {
+        emitFailed(
+            tr("Unable to create index for mod %1!").arg(m_mod.name));
+        return;
+    }
+
+#ifdef Q_OS_WIN32
+    SetFileAttributesW(
+        m_index_dir.path().toStdWString().c_str(),
+        FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
+#endif
 
     Metadata::ModStruct old_metadata;
     if (!m_mod.slug.isEmpty() &&
@@ -59,15 +71,13 @@ void LocalModUpdateTask::executeTask()
     {
         old_metadata = Metadata::get(m_index_dir, m_mod.slug);
     }
-    if (!old_metadata.isValid() || old_metadata.mod_id() != m_mod.addonId)
+    if (!matchesProject(old_metadata, m_mod))
     {
         old_metadata = Metadata::get(m_index_dir, m_mod.addonId);
 
         // The same ID on another provider or Modrinth-compatible source is
         // a different project, so it isn't the old version of this one
-        if (old_metadata.isValid() &&
-            (old_metadata.provider != m_mod.provider ||
-             old_metadata.api_url != m_mod.apiUrl))
+        if (!matchesProject(old_metadata, m_mod))
         {
             old_metadata = {};
         }

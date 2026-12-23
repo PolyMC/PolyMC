@@ -71,7 +71,7 @@ public:
 
     struct SearchArgs
     {
-        int offset;
+        int offset = 0;
         QString search;
         QString sorting;
         ModLoaderTypes loaders;
@@ -123,12 +123,17 @@ public:
 protected:
     inline QString getGameVersionsString(std::list<Version> mcVersions) const
     {
+        if (mcVersions.empty())
+        {
+            return {};
+        }
+
         QString s;
         for (auto& ver : mcVersions)
         {
             s += QString("\"%1\",").arg(ver.toString());
         }
-        s.remove(s.length() - 1, 1);  // remove last comma
+        s.chop(1);  // remove last comma
         return s;
     }
 };

@@ -186,11 +186,12 @@ void AuthRequest::finish()
         return;
     }
     data = reply_->readAll();
+    url_ = reply_->url();
+    QList<QNetworkReply::RawHeaderPair> headers = reply_->rawHeaderPairs();
     status_ = Idle;
     timedReplies_.remove(reply_);
     reply_->disconnect(this);
     reply_->deleteLater();
-    QList<QNetworkReply::RawHeaderPair> headers = reply_->rawHeaderPairs();
     emit finished(error_, data, headers);
 }
 

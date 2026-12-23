@@ -84,9 +84,9 @@ enum class DownloadType
 struct VersionLoader
 {
     QString type;
-    bool latest;
-    bool recommended;
-    bool choose;
+    bool latest = false;
+    bool recommended = false;
+    bool choose = false;
 
     QString version;
 };
@@ -97,7 +97,7 @@ struct VersionLibrary
     QString file;
     QString server;
     QString md5;
-    DownloadType download;
+    DownloadType download = DownloadType::Unknown;
     QString download_raw;
 };
 
@@ -108,39 +108,39 @@ struct VersionMod
     QString url;
     QString file;
     QString md5;
-    DownloadType download;
+    DownloadType download = DownloadType::Unknown;
     QString download_raw;
-    ModType type;
+    ModType type = ModType::Unknown;
     QString type_raw;
 
-    ModType extractTo;
+    ModType extractTo = ModType::Unknown;
     QString extractTo_raw;
     QString extractFolder;
 
-    ModType decompType;
+    ModType decompType = ModType::Unknown;
     QString decompType_raw;
     QString decompFile;
 
     QString description;
-    bool optional;
-    bool recommended;
-    bool selected;
-    bool hidden;
-    bool library;
+    bool optional = false;
+    bool recommended = false;
+    bool selected = false;
+    bool hidden = false;
+    bool library = false;
     QString group;
     QVector<QString> depends;
     QString colour;
     QString warning;
 
-    bool client;
+    bool client = false;
 
     // computed
-    bool effectively_hidden;
+    bool effectively_hidden = false;
 };
 
 struct VersionConfigs
 {
-    int filesize;
+    int filesize = 0;
     QString sha1;
 };
 
@@ -190,7 +190,7 @@ struct PackVersion
 {
     QString version;
     QString minecraft;
-    bool noConfigs;
+    bool noConfigs = false;
     PackVersionMainClass mainClass;
     PackVersionExtraArguments extraArguments;
 

@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 
 #include <iterator>
+#include <limits>
 
 #include "Version.h"
 
@@ -220,7 +221,7 @@ std::pair<Version, Version> compatibleVersionsFor(
     const PackFormatTable& table, const PackFormatSnapshot& fmt)
 {
     std::pair<Version, Version> res = {{}, {}};
-    if (fmt.min_format > fmt.max_format)
+    if (fmt.max_format.first != 0 && fmt.min_format > fmt.max_format)
     {
         return res;
     }
@@ -263,6 +264,20 @@ std::pair<Version, Version> compatibleVersionsFor(
     // if no valid version was found it will be unrecognized
     return res;
 }
+
+std::pair<std::pair<int, int>, std::pair<int, int>> formatKey(
+    const PackFormatSnapshot& snap)
+{
+    if (snap.min_format.first != 0)
+    {
+        constexpr int maxInt = std::numeric_limits<int>::max();
+        auto maxFmt = snap.max_format.first != 0
+                          ? snap.max_format
+                          : std::pair<int, int>{maxInt, maxInt};
+        return {snap.min_format, maxFmt};
+    }
+    return {{snap.pack_format, 0}, {snap.pack_format, 0}};
+}
 }  // namespace
 
 QString ResourcePack::toString() const
@@ -275,6 +290,38 @@ QString ResourcePack::toString() const
 
     const PackFormatTable table = versionTable();
     auto compat = compatibleVersionsFor(table, snap);
+    const bool hasValidMinFormat =
+        snap.min_format.first != 0 &&
+        (snap.max_format.first == 0 || snap.min_format <= snap.max_format) &&
+        findPackFormat(table, snap.min_format) != nullptr;
+
+    if (hasValidMinFormat)
+    {
+        if (compat.first.toString().isEmpty())
+        {
+            return tr("Unrecognized");
+        }
+
+        const auto minStr = fmtToStr(snap.min_format);
+        QString fmt = minStr;
+        if (snap.max_format.first == 0)
+        {
+            fmt += QStringLiteral("+");
+        }
+        else if (snap.min_format != snap.max_format)
+        {
+            fmt += QStringLiteral(" - %1").arg(fmtToStr(snap.max_format));
+        }
+
+        auto ver = compat.first.toString();
+        if (compat.first != compat.second)
+        {
+            ver += QStringLiteral(" - %1").arg(compat.second.toString());
+        }
+
+        return QStringLiteral("%1 (%2)").arg(fmt, ver);
+    }
+
     if (snap.pack_format != 0)
     {
         // this does not have a min/max range
@@ -288,29 +335,7 @@ QString ResourcePack::toString() const
                  compat.second.toString());
     }
 
-    // no valid pack format at all
-    if (compat.first.toString().isEmpty())
-    {
-        return tr("Unrecognized");
-    }
-
-    // min and max are defined
-    const auto minStr = fmtToStr(snap.min_format);
-    const auto maxStr = fmtToStr(snap.max_format);
-
-    auto fmt = minStr;
-    if (snap.min_format != snap.max_format)
-    {
-        fmt += QStringLiteral(" - %1").arg(maxStr);
-    }
-
-    auto ver = compat.first.toString();
-    if (compat.first != compat.second)
-    {
-        ver += QStringLiteral(" - %1").arg(compat.second.toString());
-    }
-
-    return QStringLiteral("%1 (%2)").arg(fmt, ver);
+    return tr("Unrecognized");
 }
 
 std::pair<Version, Version> ResourcePack::compatibleVersions() const
@@ -342,8 +367,20 @@ std::pair<int, bool> ResourcePack::compare(const Resource& other,
         }
         case SortType::PACK_FORMAT:
         {
-            auto this_ver = packFormat();
-            auto other_ver = cast_other.packFormat();
+            PackFormatSnapshot this_snap;
+            {
+                QMutexLocker locker(&m_data_lock);
+                this_snap = {m_pack_format, m_minFormat, m_maxFormat};
+            }
+            PackFormatSnapshot other_snap;
+            {
+                QMutexLocker locker(&cast_other.m_data_lock);
+                other_snap = {cast_other.m_pack_format, cast_other.m_minFormat,
+                              cast_other.m_maxFormat};
+            }
+
+            auto this_ver = formatKey(this_snap);
+            auto other_ver = formatKey(other_snap);
 
             if (this_ver > other_ver)
             {

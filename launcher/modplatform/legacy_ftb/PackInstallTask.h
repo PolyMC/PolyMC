@@ -1,7 +1,6 @@
 #pragma once
 #include "InstanceTask.h"
 #include "net/NetJob.h"
-#include <quazip/quazip.h>
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
 
@@ -24,9 +23,7 @@ class PackInstallTask : public InstanceTask
 public:
     explicit PackInstallTask(shared_qobject_ptr<QNetworkAccessManager> network,
                              const Modpack& pack, QString version);
-    virtual ~PackInstallTask()
-    {
-    }
+    ~PackInstallTask() override;
 
     bool canAbort() const override
     {
@@ -55,7 +52,6 @@ private slots:
 private: /* data */
     shared_qobject_ptr<QNetworkAccessManager> m_network;
     bool abortable = false;
-    std::unique_ptr<QuaZip> m_packZip;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
     NetJob::Ptr netJobContainer;

@@ -23,11 +23,6 @@ QString YggdrasilStep::describe()
         .arg(m_data->authlibInjectorBaseUrl);
 }
 
-void YggdrasilStep::rehydrate()
-{
-    // NOOP, for now.
-}
-
 void YggdrasilStep::perform()
 {
     if (m_password.size())
@@ -48,38 +43,32 @@ void YggdrasilStep::onAuthSucceeded()
 
 void YggdrasilStep::onAuthFailed()
 {
-    // TODO: hook these in again, expand to MSA
-    // m_error = m_yggdrasil->m_error;
-    // m_aborted = m_yggdrasil->m_aborted;
-
     auto state = m_yggdrasil->taskState();
+    const QString reason = m_yggdrasil->failReason();
     QString errorMessage =
-        tr("%1 user authentication failed").arg(m_data->authlibInjectorBaseUrl);
+        reason.isEmpty()
+            ? tr("%1 user authentication failed")
+                  .arg(m_data->authlibInjectorBaseUrl)
+            : reason;
 
     // NOTE: soft error in the first step means 'offline'
     if (state == AccountTaskState::STATE_FAILED_SOFT)
     {
         state = AccountTaskState::STATE_OFFLINE;
-        switch (m_data->type)
+        if (m_data->type == AccountType::AuthlibInjector)
         {
-            case AccountType::AuthlibInjector:
+            if (m_data->authlibInjectorBaseUrl.isEmpty())
             {
-                if (m_data->authlibInjectorBaseUrl.isEmpty())
-                {
-                    errorMessage =
-                        tr("User authentication ended with a network error, "
-                           "did specify a url?");
-                }
-                else
-                {
-                    errorMessage =
-                        tr("%1 user authentication ended with a network error")
-                            .arg(m_data->authlibInjectorBaseUrl);
-                }
-                break;
+                errorMessage =
+                    tr("User authentication ended with a network error, "
+                       "did specify a url?");
             }
-            default:
-                break;
+            else if (reason.isEmpty())
+            {
+                errorMessage =
+                    tr("%1 user authentication ended with a network error")
+                        .arg(m_data->authlibInjectorBaseUrl);
+            }
         }
     }
     emit finished(state, errorMessage);

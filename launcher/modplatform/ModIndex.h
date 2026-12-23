@@ -120,7 +120,7 @@ struct ExtraPackData
 struct IndexedPack
 {
     QVariant addonId;
-    Provider provider;
+    Provider provider = Provider::MODRINTH;
     // API URL of the Modrinth-compatible source, empty for official Modrinth
     QString apiUrl;
     QString name;

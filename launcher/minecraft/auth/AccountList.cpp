@@ -133,6 +133,37 @@ QStringList AccountList::profileNames() const
     return out;
 }
 
+int AccountList::findMatchingAccount(const MinecraftAccountPtr& account) const
+{
+    const auto profileId = account->profileId();
+    if (profileId.isEmpty())
+    {
+        return -1;
+    }
+
+    const auto type = account->accountData()->type;
+    const auto baseUrl = account->accountData()->authlibInjectorBaseUrl;
+    for (int i = 0; i < m_accounts.size(); i++)
+    {
+        const auto& existing = m_accounts[i];
+        if (existing->profileId() != profileId)
+        {
+            continue;
+        }
+        if (existing->accountData()->type != type)
+        {
+            continue;
+        }
+        if (type == AccountType::AuthlibInjector &&
+            existing->accountData()->authlibInjectorBaseUrl != baseUrl)
+        {
+            continue;
+        }
+        return i;
+    }
+    return -1;
+}
+
 void AccountList::addAccount(const MinecraftAccountPtr account)
 {
     // NOTE: Do not allow adding something that's already there. We shouldn't
@@ -148,58 +179,46 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
             &AccountList::accountChanged);
     connect(account.get(), &MinecraftAccount::activityChanged, this,
             &AccountList::accountActivityChanged);
-
-    // override/replace existing account with the same profileId AND account
-    // type
-    auto profileId = account->profileId();
-    do
+    if (account->isActive())
     {
-        if (!profileId.size())
-        {
-            break;
-        }
+        beginActivity();
+    }
 
-        auto existingAccount = findAccountByProfileId(profileId);
-        if (existingAccount == -1)
-        {
-            break;
-        }
-
+    // override/replace existing account with the same profileId, account type,
+    // and server URL
+    int existingAccount = findMatchingAccount(account);
+    if (existingAccount != -1)
+    {
         MinecraftAccountPtr existingAccountPtr = m_accounts[existingAccount];
-
-        // Check if account types match
-        if (existingAccountPtr->accountData()->type !=
-            account->accountData()->type)
-        {
-            break;
-        }
-
-        // For authlib injector accounts, also check the server URL
-        if (account->accountData()->type == AccountType::AuthlibInjector &&
-            existingAccountPtr->accountData()->authlibInjectorBaseUrl !=
-                account->accountData()->authlibInjectorBaseUrl)
-        {
-            break;
-        }
-
         qDebug() << "Replacing old account with a new one with the "
                     "same profile ID, account type, and server!";
 
+        bool defaultChanged = (m_defaultAccount == existingAccountPtr);
         m_accounts[existingAccount] = account;
-        if (m_defaultAccount == existingAccountPtr)
+        if (defaultChanged)
         {
             m_defaultAccount = account;
         }
-        // disconnect notifications for changes in the account being
-        // replaced
-        disconnect(existingAccountPtr.get(), &MinecraftAccount::changed, this,
-                   &AccountList::accountChanged);
+
+        // disconnect all notifications for the account being replaced
+        bool wasActive = existingAccountPtr->isActive();
+        existingAccountPtr->disconnect(this);
+        if (wasActive)
+        {
+            emit listActivityChanged();
+            endActivity();
+        }
+
         emit dataChanged(
             index(existingAccount),
             index(existingAccount, columnCount(QModelIndex()) - 1));
         onListChanged();
+        if (defaultChanged)
+        {
+            emit defaultAccountChanged();
+        }
         return;
-    } while (0);
+    }
 
     // if we don't have this profileId yet, add the account to the end
     int row = m_accounts.count();
@@ -217,18 +236,29 @@ void AccountList::removeAccount(QModelIndex index)
     int row = index.row();
     if (index.isValid() && row >= 0 && row < m_accounts.size())
     {
-        auto& account = m_accounts[row];
-        if (account == m_defaultAccount)
+        auto account = m_accounts[row];
+        bool defaultChanged = (account == m_defaultAccount);
+        if (defaultChanged)
         {
             m_defaultAccount = nullptr;
-            onDefaultAccountChanged();
         }
+        bool wasActive = account->isActive();
         account->disconnect(this);
 
         beginRemoveRows(QModelIndex(), row, row);
-        m_accounts.removeAt(index.row());
+        m_accounts.removeAt(row);
         endRemoveRows();
+
+        if (wasActive)
+        {
+            emit listActivityChanged();
+            endActivity();
+        }
         onListChanged();
+        if (defaultChanged)
+        {
+            emit defaultAccountChanged();
+        }
     }
 }
 
@@ -444,8 +474,6 @@ QVariant AccountList::data(const QModelIndex& index, int role) const
                     {
                         return tr("No", "Can Migrate?");
                     }
-                    qWarning() << "Unhandled case in MigrationColumn";
-                    [[fallthrough]];
                 }
                 default:
                     return QVariant();
@@ -646,13 +674,9 @@ bool AccountList::loadV3(QJsonObject& root)
             MinecraftAccount::loadFromJsonV3(accountObj);
         if (account.get() != nullptr)
         {
-            auto profileId = account->profileId();
-            if (profileId.size())
+            if (findMatchingAccount(account) != -1)
             {
-                if (findAccountByProfileId(profileId) != -1)
-                {
-                    continue;
-                }
+                continue;
             }
             connect(account.get(), &MinecraftAccount::changed, this,
                     &AccountList::accountChanged);
@@ -777,9 +801,12 @@ void AccountList::fillQueue()
     if (m_defaultAccount && m_defaultAccount->shouldRefresh())
     {
         auto idToRefresh = m_defaultAccount->internalId();
-        m_refreshQueue.push_back(idToRefresh);
-        qDebug() << "AccountList: Queued default account with internal ID "
-                 << idToRefresh << " to refresh first";
+        if (m_refreshQueue.indexOf(idToRefresh) == -1)
+        {
+            m_refreshQueue.push_back(idToRefresh);
+            qDebug() << "AccountList: Queued default account with internal ID "
+                     << idToRefresh << " to refresh first";
+        }
     }
 
     for (int i = 0; i < count(); i++)
@@ -830,6 +857,11 @@ void AccountList::tryNext()
 {
     if (m_currentTask)
     {
+        return;
+    }
+    if (isActive())
+    {
+        m_nextTimer->start(1000 * 20);
         return;
     }
 

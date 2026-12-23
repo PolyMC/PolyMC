@@ -189,6 +189,10 @@ private:
 
     inline QString getMultipleModInfoURL(QStringList ids) const
     {
+        if (ids.isEmpty())
+        {
+            return apiRoot() + QStringLiteral("/projects?ids=[]");
+        }
         return apiRoot() +
                QString("/projects?ids=[\"%1\"]").arg(ids.join("\",\""));
     };
@@ -209,13 +213,18 @@ private:
 
     QString getGameVersionsArray(std::list<Version> mcVersions) const
     {
+        if (mcVersions.empty())
+        {
+            return {};
+        }
+
         QString s;
         for (auto& ver : mcVersions)
         {
             s += QString("\"versions:%1\",").arg(ver.toString());
         }
-        s.remove(s.length() - 1, 1);  // remove last comma
-        return s.isEmpty() ? QString() : QString("[%1],").arg(s);
+        s.chop(1);  // remove last comma
+        return QString("[%1],").arg(s);
     }
 
     inline bool validateModLoaders(ModLoaderTypes loaders) const

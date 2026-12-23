@@ -12,7 +12,6 @@ public:
     virtual ~OfflineStep() noexcept;
 
     void perform() override;
-    void rehydrate() override;
 
     QString describe() override;
 };

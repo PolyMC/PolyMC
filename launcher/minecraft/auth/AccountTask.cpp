@@ -41,7 +41,11 @@
 AccountTask::AccountTask(AccountData* data, QObject* parent)
     : Task(parent), m_data(data)
 {
-    changeState(AccountTaskState::STATE_CREATED);
+    setStatus(AccountTask::getStateMessage());
+    if (m_data)
+    {
+        m_data->errorString.clear();
+    }
 }
 
 QString AccountTask::getStateMessage() const
@@ -73,8 +77,6 @@ QString AccountTask::getStateMessage() const
 bool AccountTask::changeState(AccountTaskState newState, QString reason)
 {
     m_taskState = newState;
-    // FIXME: virtual method invoked in constructor.
-    // We want that behavior, but maybe make it less weird?
     setStatus(getStateMessage());
     switch (newState)
     {

@@ -307,8 +307,11 @@ void World::readFromFS(const QFileInfo& file)
         is_valid = false;
         return;
     }
+    auto levelDatPath = getLevelDatFromFS(file);
+    levelDatTime = levelDatPath.isEmpty()
+                       ? file.lastModified()
+                       : QFileInfo(levelDatPath).lastModified();
     loadFromLevelDat(bytes);
-    levelDatTime = file.lastModified();
 }
 
 void World::readFromZip(const QFileInfo& file)

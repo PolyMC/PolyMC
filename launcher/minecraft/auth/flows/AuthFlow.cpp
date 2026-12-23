@@ -70,6 +70,11 @@ QString AuthFlow::getStateMessage() const
 
 void AuthFlow::stepFinished(AccountTaskState resultingState, QString message)
 {
+    if (resultingState == AccountTaskState::STATE_SUCCEEDED)
+    {
+        m_currentStep.reset();
+        m_data->validity_ = Katabasis::Validity::Certain;
+    }
     if (changeState(resultingState, message))
     {
         nextStep();
