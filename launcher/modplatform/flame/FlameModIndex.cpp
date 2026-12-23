@@ -129,8 +129,7 @@ void FlameMod::loadIndexedPackVersions(
     pack.versionsLoaded = true;
 }
 
-ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(
-    QJsonObject& obj, bool load_changelog)
+ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(QJsonObject& obj)
 {
     auto versionArray = Json::requireArray(obj, "gameVersions");
     if (versionArray.isEmpty())
@@ -199,12 +198,6 @@ ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(
             file.hash_type = hash_algo;
             break;
         }
-    }
-
-    if (load_changelog)
-    {
-        file.changelog = flameIndexApi.getModFileChangelog(file.addonId.toInt(),
-                                                           file.fileId.toInt());
     }
 
     return file;

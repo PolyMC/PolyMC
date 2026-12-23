@@ -91,43 +91,6 @@ QString FlameAPI::parseModFileChangelog(const QByteArray& response)
     return Json::ensureString(doc.object(), "data");
 }
 
-QString FlameAPI::getModFileChangelog(int modId, int fileId)
-{
-    QEventLoop lock;
-
-    NetJob::Ptr netJob =
-        new NetJob(QString("Flame::FileChangelog"), APPLICATION->network());
-    auto response = std::make_shared<QByteArray>();
-    auto dl = Net::Download::makeByteArray(
-        getModFileChangelogURL(modId, fileId), response);
-    netJob->addNetAction(dl);
-
-    QObject::connect(netJob.get(), &NetJob::finished, &lock, &QEventLoop::quit);
-    if (auto* app = QCoreApplication::instance())
-    {
-        QObject::connect(app, &QCoreApplication::aboutToQuit, &lock,
-                         &QEventLoop::quit);
-    }
-
-    netJob->start();
-    if (!netJob->isFinished())
-    {
-        lock.exec();
-    }
-    if (netJob->isRunning())
-    {
-        netJob->abort();
-    }
-
-    QString changelog;
-    if (netJob->wasSuccessful())
-    {
-        changelog = parseModFileChangelog(*response);
-    }
-
-    return changelog;
-}
-
 QString FlameAPI::getModDescription(int modId)
 {
     QEventLoop lock;

@@ -17,7 +17,6 @@ class FlameAPI : public NetworkModAPI
 public:
     NetJob::Ptr matchFingerprints(const QList<uint>& fingerprints,
                                   QByteArray* response);
-    QString getModFileChangelog(int modId, int fileId);
     QString getModDescription(int modId);
 
     QString getLatestVersionURL(VersionSearchArgs& args) const
