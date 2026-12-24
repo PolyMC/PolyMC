@@ -42,10 +42,6 @@ void TexturePackPage::installTexturePacks()
     {
         return;
     }
-    if (m_instance->typeName() != "Minecraft")
-    {
-        return;  // this is a null instance or a legacy instance
-    }
 
     ModDownloadDialog mdownload(m_model, this, ModAPI::ResourcePack,
                                 m_instance);
