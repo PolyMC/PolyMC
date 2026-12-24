@@ -41,27 +41,11 @@
 
 #include <QtWidgets/QPushButton>
 #include <QDialogButtonBox>
+#include <QMetaObject>
 #include <QUrl>
 #include <QApplication>
 #include <QClipboard>
 #include <QObject>
-
-#include <utility>
-
-namespace
-{
-class MSALoginAccountLifetimeGuard : public QObject
-{
-public:
-    MSALoginAccountLifetimeGuard(MinecraftAccountPtr account, QObject* parent)
-        : QObject(parent), m_account(std::move(account))
-    {
-    }
-
-private:
-    MinecraftAccountPtr m_account;
-};
-}  // namespace
 
 MSALoginDialog::MSALoginDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::MSALoginDialog)
@@ -74,11 +58,30 @@ MSALoginDialog::MSALoginDialog(QWidget* parent)
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(ui->actionButton, &QPushButton::clicked, this,
             &MSALoginDialog::openUriAndCopyCode);
+    connect(&m_externalLoginTimer, &QTimer::timeout, this,
+            &MSALoginDialog::externalLoginTick);
 }
 
-int MSALoginDialog::exec()
+void MSALoginDialog::open()
 {
-    ui->progressBar->setVisible(true);
+    m_cancelled = false;
+    if (!m_loginTask)
+    {
+        ui->progressBar->setVisible(true);
+        ui->label->setText(tr("Sending request to auth servers..."));
+        QMetaObject::invokeMethod(this, &MSALoginDialog::startLogin,
+                                  Qt::QueuedConnection);
+    }
+
+    QDialog::open();
+}
+
+void MSALoginDialog::startLogin()
+{
+    if (m_cancelled || m_loginTask)
+    {
+        return;
+    }
 
     // Setup the login task and start it
     m_account = MinecraftAccount::createBlankMSA();
@@ -95,15 +98,18 @@ int MSALoginDialog::exec()
             &MSALoginDialog::showVerificationUriAndCode);
     connect(m_loginTask.get(), &AccountTask::hideVerificationUriAndCode, this,
             &MSALoginDialog::hideVerificationUriAndCode);
-    connect(&m_externalLoginTimer, &QTimer::timeout, this,
-            &MSALoginDialog::externalLoginTick);
     m_loginTask->start();
-
-    return QDialog::exec();
 }
 
-MSALoginDialog::~MSALoginDialog()
+void MSALoginDialog::done(int result)
 {
+    stopLoginTask();
+    QDialog::done(result);
+}
+
+void MSALoginDialog::stopLoginTask()
+{
+    m_cancelled = true;
     m_externalLoginTimer.stop();
     if (m_loginTask)
     {
@@ -112,13 +118,13 @@ MSALoginDialog::~MSALoginDialog()
         {
             m_loginTask->abort();
         }
-        if (m_account)
-        {
-            // Keep the account alive until the task is destroyed, since
-            // AccountTask holds a raw pointer to MinecraftAccount::data.
-            new MSALoginAccountLifetimeGuard(m_account, m_loginTask.get());
-        }
+        m_loginTask.reset();
     }
+}
+
+MSALoginDialog::~MSALoginDialog()
+{
+    stopLoginTask();
     delete ui;
 }
 
@@ -142,16 +148,16 @@ void MSALoginDialog::openUriAndCopyCode()
 
 void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
                                                 const QString& code,
-                                                int expiresIn)
+                                                int expiresin)
 {
     m_externalLoginElapsed = 0;
-    m_externalLoginTimeout = expiresIn;
+    m_externalLoginTimeout = expiresin;
 
     m_externalLoginTimer.setInterval(1000);
     m_externalLoginTimer.setSingleShot(false);
     m_externalLoginTimer.start();
 
-    ui->progressBar->setMaximum(expiresIn);
+    ui->progressBar->setMaximum(expiresin);
     ui->progressBar->setValue(m_externalLoginElapsed);
 
     QString urlString = uri.toString().toHtmlEscaped();
@@ -208,18 +214,6 @@ void MSALoginDialog::onTaskProgress(qint64 current, qint64 total)
 {
     ui->progressBar->setMaximum(total);
     ui->progressBar->setValue(current);
-}
-
-// Public interface
-MinecraftAccountPtr MSALoginDialog::newAccount(QWidget* parent, QString msg)
-{
-    MSALoginDialog dlg(parent);
-    dlg.ui->label->setText(msg);
-    if (dlg.exec() == QDialog::Accepted)
-    {
-        return dlg.m_account;
-    }
-    return nullptr;
 }
 
 #include "moc_MSALoginDialog.cpp"

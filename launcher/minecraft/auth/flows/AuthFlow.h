@@ -25,6 +25,7 @@ public:
     QString getStateMessage() const override;
 
     void executeTask() override;
+    bool abort() override;
 
 signals:
     void activityChanged(Katabasis::Activity activity);

@@ -63,17 +63,18 @@ namespace Katabasis {
 
 DeviceFlow::DeviceFlow(Options & opts, Token & token, QObject *parent, QNetworkAccessManager *manager) : QObject(parent), token_(token) {
     manager_ = manager ? manager : new QNetworkAccessManager(this);
-    qRegisterMetaType<QNetworkReply::NetworkError>("QNetworkReply::NetworkError");
     options_ = opts;
 }
 
 DeviceFlow::~DeviceFlow() {
-    if (pollServer_) {
-        pollServer_->disconnect(this);
-        pollServer_->stop();
-    }
+    abort();
+}
+
+void DeviceFlow::abort() {
+    setPollServer(nullptr);
     abortReply(tokenReply_);
     abortReply(refreshReply_);
+    activity_ = Activity::Idle;
 }
 
 void DeviceFlow::abortReply(QPointer<QNetworkReply> &reply) {
@@ -319,14 +320,20 @@ void DeviceFlow::startPollServer(const QVariantMap &params, int expiresIn)
             pollServer->setInterval(interval);
         }
     }
-    connect(pollServer, &PollServer::verificationReceived, this, &DeviceFlow::onVerificationReceived);
-    connect(pollServer, &PollServer::serverClosed, this, &DeviceFlow::serverHasClosed);
+    connect(pollServer, &PollServer::verificationReceived, this, &DeviceFlow::onVerificationReceived, Qt::QueuedConnection);
+    connect(pollServer, &PollServer::expired, this, &DeviceFlow::onPollExpired, Qt::QueuedConnection);
     setPollServer(pollServer);
     pollServer->startPolling();
 }
 
 // Once the user completes the flow, update the internal state and report it to observers
-void DeviceFlow::onVerificationReceived(const QMap<QString, QString> response) {
+void DeviceFlow::onVerificationReceived(const QMap<QString, QString> &response) {
+    PollServer *server = qobject_cast<PollServer *>(sender());
+    if (!server || server != pollServer_) {
+        return;
+    }
+    setPollServer(nullptr);
+
     qDebug() << "DeviceFlow::onVerificationReceived: Emitting closeBrowser()";
     emit closeBrowser();
 
@@ -358,15 +365,16 @@ void DeviceFlow::onVerificationReceived(const QMap<QString, QString> response) {
     }
 }
 
-// Or if the flow fails or the polling times out, update the internal state with error and report it to observers
-void DeviceFlow::serverHasClosed(bool paramsfound)
+// If polling times out before the user completes the flow, mark failure and clean up
+void DeviceFlow::onPollExpired()
 {
-    if ( !paramsfound ) {
-        // server has probably timed out after receiving first response
-        updateActivity(Activity::FailedHard);
+    PollServer *server = qobject_cast<PollServer *>(sender());
+    if (!server || server != pollServer_) {
+        return;
     }
     // poll server is not re-used for later auth requests
-    setPollServer(NULL);
+    setPollServer(nullptr);
+    updateActivity(Activity::FailedHard);
 }
 
 void DeviceFlow::logout() {

@@ -15,6 +15,7 @@ public:
     virtual ~YggdrasilStep() noexcept;
 
     void perform() override;
+    void abort() override;
 
     QString describe() override;
 

@@ -57,8 +57,6 @@
 
 #include "Application.h"
 
-#include "BuildConfig.h"
-
 AccountListPage::AccountListPage(QWidget* parent)
     : QMainWindow(parent), ui(new Ui::AccountListPage)
 {
@@ -185,32 +183,41 @@ void AccountListPage::on_actionAddAuthlibInjector_triggered()
 
 void AccountListPage::on_actionAddMicrosoft_triggered()
 {
-    // TODO: ????
-    if (BuildConfig.BUILD_PLATFORM == "osx64")
+    if (m_msa_login_dialog)
     {
-        CustomMessageBox::selectable(
-            this, tr("Microsoft Accounts not available"),
-            //: %1 refers to the launcher itself
-            tr("Microsoft accounts are only usable on macOS 10.13 or newer, "
-               "with fully updated %1.\n\n"
-               "Please update both your operating system and %1.")
-                .arg(BuildConfig.LAUNCHER_NAME),
-            QMessageBox::Warning)
-            ->exec();
+        m_msa_login_dialog->raise();
+        m_msa_login_dialog->activateWindow();
         return;
     }
-    MinecraftAccountPtr account = MSALoginDialog::newAccount(
-        this, tr("Please enter your Mojang account email and password to add "
-                 "your account."));
 
-    if (account)
+    auto* dialog = new MSALoginDialog(this);
+    m_msa_login_dialog = dialog;
+    connect(dialog, &QDialog::finished, this,
+            &AccountListPage::onMsaLoginFinished);
+    dialog->open();
+}
+
+void AccountListPage::onMsaLoginFinished(int result)
+{
+    MSALoginDialog* dialog = m_msa_login_dialog;
+    m_msa_login_dialog.clear();
+    if (!dialog)
     {
-        m_accounts->addAccount(account);
-        if (m_accounts->count() == 1)
+        return;
+    }
+
+    if (result == QDialog::Accepted)
+    {
+        if (auto account = dialog->account())
         {
-            m_accounts->setDefaultAccount(account);
+            m_accounts->addAccount(account);
+            if (m_accounts->count() == 1)
+            {
+                m_accounts->setDefaultAccount(account);
+            }
         }
     }
+    dialog->deleteLater();
 }
 
 void AccountListPage::on_actionAddOffline_triggered()

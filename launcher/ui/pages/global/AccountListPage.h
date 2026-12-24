@@ -37,6 +37,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QPointer>
 
 #include "ui/pages/BasePage.h"
 #include "QObjectPtr.h"
@@ -50,6 +51,7 @@ class AccountListPage;
 }
 
 class AuthenticateTask;
+class MSALoginDialog;
 
 class AccountListPage : public QMainWindow, public BasePage
 {
@@ -100,9 +102,13 @@ public slots:
 protected slots:
     void ShowContextMenu(const QPoint& pos);
 
+private slots:
+    void onMsaLoginFinished(int result);
+
 private:
     void changeEvent(QEvent* event) override;
     QMenu* createPopupMenu() override;
     shared_qobject_ptr<AccountList> m_accounts;
+    QPointer<MSALoginDialog> m_msa_login_dialog;
     Ui::AccountListPage* ui;
 };

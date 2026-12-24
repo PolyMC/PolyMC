@@ -5,6 +5,25 @@
 AuthFlow::AuthFlow(AccountData* data, QObject* parent)
     : AccountTask(data, parent)
 {
+    setAbortable(true);
+}
+
+bool AuthFlow::abort()
+{
+    if (!isRunning())
+    {
+        return false;
+    }
+    if (m_currentStep)
+    {
+        disconnect(m_currentStep.get(), nullptr, this, nullptr);
+        m_currentStep->abort();
+        m_currentStep.reset();
+    }
+    m_steps.clear();
+    emit hideVerificationUriAndCode();
+    emitAborted();
+    return true;
 }
 
 void AuthFlow::succeed()
@@ -70,6 +89,10 @@ QString AuthFlow::getStateMessage() const
 
 void AuthFlow::stepFinished(AccountTaskState resultingState, QString message)
 {
+    if (m_currentStep)
+    {
+        disconnect(m_currentStep.get(), nullptr, this, nullptr);
+    }
     if (resultingState == AccountTaskState::STATE_SUCCEEDED)
     {
         m_currentStep.reset();
@@ -78,6 +101,11 @@ void AuthFlow::stepFinished(AccountTaskState resultingState, QString message)
     if (changeState(resultingState, message))
     {
         nextStep();
+    }
+    else
+    {
+        m_currentStep.reset();
+        m_steps.clear();
     }
 }
 

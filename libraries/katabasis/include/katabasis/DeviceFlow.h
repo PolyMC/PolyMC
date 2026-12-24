@@ -11,7 +11,6 @@
 
 namespace Katabasis {
 
-class ReplyServer;
 class PollServer;
 
 /// Simple OAuth2 Device Flow authenticator.
@@ -54,7 +53,7 @@ public:
 public:
     /// Constructor.
     /// @param  parent  Parent object.
-    explicit DeviceFlow(Options & opts, Token & token, QObject *parent = 0, QNetworkAccessManager *manager = 0);
+    explicit DeviceFlow(Options & opts, Token & token, QObject *parent = nullptr, QNetworkAccessManager *manager = nullptr);
     ~DeviceFlow() override;
 
     /// Get refresh token.
@@ -73,8 +72,8 @@ public slots:
     /// Refresh token.
     bool refresh();
 
-    /// Handle situation where reply server has opted to close its connection
-    void serverHasClosed(bool paramsfound = false);
+    /// Abort any in-flight login, polling, or refresh operation without changing tokens.
+    void abort();
 
 signals:
     /// Emitted when client needs to open a web browser window, with the given URL.
@@ -89,11 +88,13 @@ signals:
     /// Emitted when the internal state changes
     void activityChanged(Activity activity);
 
-public slots:
-    /// Handle verification response.
-    void onVerificationReceived(QMap<QString, QString>);
-
 protected slots:
+    /// Handle verification response from PollServer.
+    void onVerificationReceived(const QMap<QString, QString> &response);
+
+    /// Handle PollServer expiration.
+    void onPollExpired();
+
     /// Handle completion of a Device Authorization Request
     void onDeviceAuthReplyFinished();
 
@@ -142,7 +143,7 @@ protected:
 private:
     void abortReply(QPointer<QNetworkReply> &reply);
 
-    PollServer *pollServer_ = nullptr;
+    QPointer<PollServer> pollServer_;
     QPointer<QNetworkReply> tokenReply_;
     QPointer<QNetworkReply> refreshReply_;
     Activity activity_ = Activity::Idle;

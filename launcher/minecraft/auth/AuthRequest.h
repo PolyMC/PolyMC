@@ -4,6 +4,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QObject>
+#include <QPointer>
 #include <QSslError>
 #include <QString>
 #include <QUrl>
@@ -21,6 +22,7 @@ public slots:
     void get(const QNetworkRequest& req, int timeout = 60 * 1000);
     void post(const QNetworkRequest& req, const QByteArray& data,
               int timeout = 60 * 1000);
+    void abort();
 
 signals:
 
@@ -59,7 +61,7 @@ protected:
         Requesting
     };
 
-    QNetworkReply* reply_ = nullptr;
+    QPointer<QNetworkReply> reply_;
     Status status_ = Idle;
     QUrl url_;
 };

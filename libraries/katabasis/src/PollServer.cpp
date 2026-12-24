@@ -2,6 +2,7 @@
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QScopedPointer>
 
 #include "katabasis/PollServer.h"
 #include "JsonResponse.h"
@@ -89,15 +90,16 @@ void PollServer::onPollTimeout()
     abortActiveReply();
     QNetworkReply *reply = manager_->post(request_, payload_);
     activeReply_ = reply;
-    connect(reply, &QNetworkReply::finished, this, &PollServer::onReplyFinished);
+    connect(reply, &QNetworkReply::finished, this, &PollServer::onReplyFinished, Qt::QueuedConnection);
 }
 
 void PollServer::onExpiration()
 {
-    expired_ = true;
-    pollTimer.stop();
-    abortActiveReply();
-    emit serverClosed(false);
+    if (expired_) {
+        return;
+    }
+    stop();
+    emit expired();
 }
 
 void PollServer::onReplyFinished()
@@ -108,11 +110,11 @@ void PollServer::onReplyFinished()
         qDebug() << "PollServer::onReplyFinished: reply is null";
         return;
     }
+    QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> replyGuard(reply);
     if (reply == activeReply_) {
         activeReply_.clear();
     }
     if (expired_ || !expirationTimer.isActive()) {
-        reply->deleteLater();
         return;
     }
 
@@ -124,7 +126,8 @@ void PollServer::onReplyFinished()
     // qDebug() << "PollServer::onReplyFinished: replyData\n";
     // qDebug() << QString( replyData );
 
-    if (reply->error() == QNetworkReply::TimeoutError) {
+    if (reply->error() == QNetworkReply::TimeoutError ||
+        reply->error() == QNetworkReply::OperationCanceledError) {
         // rfc8628#section-3.2
         // "On encountering a connection timeout, clients MUST unilaterally
         // reduce their polling frequency before retrying.  The use of an
@@ -150,13 +153,11 @@ void PollServer::onReplyFinished()
             pollTimer.start();
         }
         else {
-            expirationTimer.stop();
-            emit serverClosed(true);
-            // let O2 handle the other cases
+            stop();
+            // let DeviceFlow handle the terminal response
             emit verificationReceived(params);
         }
     }
-    reply->deleteLater();
 }
 
 }

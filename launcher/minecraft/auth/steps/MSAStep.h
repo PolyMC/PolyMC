@@ -56,6 +56,7 @@ public:
     virtual ~MSAStep() noexcept;
 
     void perform() override;
+    void abort() override;
 
     QString describe() override;
 

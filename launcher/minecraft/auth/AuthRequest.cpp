@@ -45,12 +45,18 @@ AuthRequest::AuthRequest(QObject* parent) : QObject(parent)
 
 AuthRequest::~AuthRequest()
 {
-    if (status_ == Requesting && reply_)
+    abort();
+}
+
+void AuthRequest::abort()
+{
+    status_ = Idle;
+    if (reply_)
     {
         reply_->disconnect(this);
         reply_->abort();
         reply_->deleteLater();
-        reply_ = nullptr;
+        reply_.clear();
     }
 }
 
@@ -87,13 +93,13 @@ void AuthRequest::attachReply(QNetworkReply* reply)
     connect(reply_, &QNetworkReply::errorOccurred, this,
             &AuthRequest::onRequestError);
     connect(reply_, &QNetworkReply::finished, this,
-            &AuthRequest::onRequestFinished);
+            &AuthRequest::onRequestFinished, Qt::QueuedConnection);
     connect(reply_, &QNetworkReply::sslErrors, this, &AuthRequest::onSslErrors);
 }
 
 void AuthRequest::onRequestFinished()
 {
-    if (status_ == Idle)
+    if (status_ == Idle || !reply_)
     {
         return;
     }
@@ -116,7 +122,7 @@ void AuthRequest::onRequestFinished()
 void AuthRequest::onRequestError(QNetworkReply::NetworkError error)
 {
     qWarning() << "AuthRequest::onRequestError: Error" << (int)error;
-    if (status_ == Idle)
+    if (status_ == Idle || !reply_)
     {
         return;
     }

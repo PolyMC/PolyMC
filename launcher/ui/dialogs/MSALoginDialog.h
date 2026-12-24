@@ -33,33 +33,40 @@ class MSALoginDialog : public QDialog
     Q_OBJECT
 
 public:
-    ~MSALoginDialog();
+    explicit MSALoginDialog(QWidget* parent = nullptr);
+    ~MSALoginDialog() override;
 
-    static MinecraftAccountPtr newAccount(QWidget* parent, QString message);
-    int exec() override;
+    MinecraftAccountPtr account() const
+    {
+        return m_account;
+    }
 
-private:
-    explicit MSALoginDialog(QWidget* parent = 0);
+    void open() override;
+    void done(int result) override;
 
 protected slots:
+    void startLogin();
     void onTaskFailed(const QString& reason);
     void onTaskSucceeded();
     void onTaskStatus(const QString& status);
     void onTaskProgress(qint64 current, qint64 total);
     void showVerificationUriAndCode(const QUrl& uri, const QString& code,
-                                    int expiresIn);
+                                    int expiresin);
     void hideVerificationUriAndCode();
     void openUriAndCopyCode();
 
     void externalLoginTick();
 
 private:
+    void stopLoginTask();
+
     Ui::MSALoginDialog* ui;
     MinecraftAccountPtr m_account;
     shared_qobject_ptr<AccountTask> m_loginTask;
     QTimer m_externalLoginTimer;
     int m_externalLoginElapsed = 0;
     int m_externalLoginTimeout = 0;
+    bool m_cancelled = false;
     QUrl m_verification_uri;
     QString m_verification_code;
 };

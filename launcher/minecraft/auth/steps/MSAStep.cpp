@@ -74,6 +74,11 @@ QString MSAStep::describe()
     return tr("Logging in with Microsoft account.");
 }
 
+void MSAStep::abort()
+{
+    m_oauth2->abort();
+}
+
 void MSAStep::perform()
 {
     switch (m_action)
@@ -130,9 +135,10 @@ void MSAStep::onOAuthActivityChanged(Katabasis::Activity activity)
             if (!extraTokens.isEmpty())
             {
                 qDebug() << "Extra tokens in response:";
-                foreach (QString key, extraTokens.keys())
+                for (auto it = extraTokens.cbegin(); it != extraTokens.cend();
+                     ++it)
                 {
-                    qDebug() << "\t" << key << ":" << extraTokens.value(key);
+                    qDebug() << "\t" << it.key() << ":" << it.value();
                 }
             }
 #endif

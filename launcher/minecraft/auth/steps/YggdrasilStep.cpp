@@ -23,6 +23,12 @@ QString YggdrasilStep::describe()
         .arg(m_data->authlibInjectorBaseUrl);
 }
 
+void YggdrasilStep::abort()
+{
+    disconnect(m_yggdrasil, nullptr, this, nullptr);
+    m_yggdrasil->abort();
+}
+
 void YggdrasilStep::perform()
 {
     if (m_password.size())

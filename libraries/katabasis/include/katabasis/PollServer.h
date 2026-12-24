@@ -19,7 +19,7 @@ class PollServer : public QObject
     Q_OBJECT
 
 public:
-    explicit PollServer(QNetworkAccessManager * manager, const QNetworkRequest &request, const QByteArray & payload, int expiresIn, QObject *parent = 0);
+    explicit PollServer(QNetworkAccessManager *manager, const QNetworkRequest &request, const QByteArray &payload, int expiresIn, QObject *parent = nullptr);
     ~PollServer() override;
 
     /// Seconds to wait between polling requests
@@ -29,7 +29,7 @@ public:
 
 signals:
     void verificationReceived(QMap<QString, QString>);
-    void serverClosed(bool); // whether it has found parameters
+    void expired();
 
 public slots:
     void startPolling();
