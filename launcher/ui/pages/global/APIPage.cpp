@@ -124,9 +124,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
             PasteUpload::PasteTypes.at(pasteType).name, pasteType);
     }
 
-    void (QComboBox::*currentIndexChangedSignal)(int)(
-        &QComboBox::currentIndexChanged);
-    connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this,
+    connect(ui->pasteTypeComboBox, &QComboBox::currentIndexChanged, this,
             &APIPage::updateBaseURLPlaceholder);
     // This function needs to be called even when the ComboBox's index is still
     // in its default state.
@@ -150,7 +148,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
     loadSettings();
 
     resetBaseURLNote();
-    connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this,
+    connect(ui->pasteTypeComboBox, &QComboBox::currentIndexChanged, this,
             &APIPage::updateBaseURLNote);
     connect(ui->baseURLEntry, &QLineEdit::textEdited, this,
             &APIPage::resetBaseURLNote);

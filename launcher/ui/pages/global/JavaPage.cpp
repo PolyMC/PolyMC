@@ -87,8 +87,8 @@ JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
     connect(ui->minMemSpinBox, &QSpinBox::editingFinished, this,
             &JavaPage::normalizeMemory);
 
-    connect(ui->maxMemSpinBox, QOverload<int>::of(&QSpinBox::valueChanged),
-            this, &JavaPage::updateMemoryWarning);
+    connect(ui->maxMemSpinBox, &QSpinBox::valueChanged, this,
+            &JavaPage::updateMemoryWarning);
 
     connect(ui->maxMemSpinBox, &QSpinBox::editingFinished, this,
             &JavaPage::normalizeMemory);

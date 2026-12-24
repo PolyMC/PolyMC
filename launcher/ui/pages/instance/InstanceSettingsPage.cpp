@@ -94,16 +94,16 @@ InstanceSettingsPage::InstanceSettingsPage(BaseInstance* inst, QWidget* parent)
     connect(ui->minMemSpinBox, &QSpinBox::editingFinished, this,
             &InstanceSettingsPage::normalizeMemory);
 
-    connect(ui->maxMemSpinBox, QOverload<int>::of(&QSpinBox::valueChanged),
-            this, &InstanceSettingsPage::updateMemoryWarning);
+    connect(ui->maxMemSpinBox, &QSpinBox::valueChanged, this,
+            &InstanceSettingsPage::updateMemoryWarning);
 
     connect(ui->maxMemSpinBox, &QSpinBox::editingFinished, this,
             &InstanceSettingsPage::normalizeMemory);
 
     updateMemoryWarning();
 
-    connect(ui->managedJavaComboBox, QOverload<int>::of(&QComboBox::activated),
-            this, &InstanceSettingsPage::managedJavaSelected);
+    connect(ui->managedJavaComboBox, &QComboBox::activated, this,
+            &InstanceSettingsPage::managedJavaSelected);
     connect(ui->javaPathTextBox, &QLineEdit::textChanged, this,
             &InstanceSettingsPage::syncManagedJavaSelection);
 

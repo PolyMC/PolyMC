@@ -115,8 +115,7 @@ GtnhPage::GtnhPage(NewInstanceDialog* dialog, QWidget* parent)
     connect(m_showBetas, &QCheckBox::toggled, this, &GtnhPage::populateList);
     connect(m_showNightlies, &QCheckBox::toggled, this,
             &GtnhPage::populateList);
-    connect(m_javaBox, QOverload<int>::of(&QComboBox::activated), this,
-            &GtnhPage::onJavaChanged);
+    connect(m_javaBox, &QComboBox::activated, this, &GtnhPage::onJavaChanged);
 }
 
 void GtnhPage::onJavaChanged()

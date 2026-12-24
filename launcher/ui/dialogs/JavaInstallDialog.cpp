@@ -168,8 +168,8 @@ void JavaInstallDialog::createLayout()
 // builds, and the search fields and the Recommended box filter both lists.
 void JavaInstallDialog::connectSignals()
 {
-    connect(m_providerBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &JavaInstallDialog::providerChanged);
+    connect(m_providerBox, &QComboBox::currentIndexChanged, this,
+            &JavaInstallDialog::providerChanged);
     connect(m_majorTree, &QTreeWidget::currentItemChanged, this,
             &JavaInstallDialog::majorChanged);
     connect(m_releaseTree, &QTreeWidget::currentItemChanged, this,
