@@ -57,12 +57,12 @@ void tokenToJSONV3(QJsonObject& parent, const Katabasis::Token& t,
     QJsonObject out;
     if (t.issueInstant.isValid())
     {
-        out["iat"] = QJsonValue(t.issueInstant.toMSecsSinceEpoch() / 1000);
+        out["iat"] = QJsonValue(t.issueInstant.toSecsSinceEpoch());
     }
 
     if (t.notAfter.isValid())
     {
-        out["exp"] = QJsonValue(t.notAfter.toMSecsSinceEpoch() / 1000);
+        out["exp"] = QJsonValue(t.notAfter.toSecsSinceEpoch());
     }
 
     bool save = false;
@@ -99,15 +99,14 @@ Katabasis::Token tokenFromJSONV3(const QJsonObject& parent,
     auto issueInstant = tokenObject.value("iat");
     if (issueInstant.isDouble())
     {
-        out.issueInstant = QDateTime::fromMSecsSinceEpoch(
-            ((int64_t)issueInstant.toDouble()) * 1000);
+        out.issueInstant =
+            QDateTime::fromSecsSinceEpoch(issueInstant.toInteger());
     }
 
     auto notAfter = tokenObject.value("exp");
     if (notAfter.isDouble())
     {
-        out.notAfter = QDateTime::fromMSecsSinceEpoch(
-            ((int64_t)notAfter.toDouble()) * 1000);
+        out.notAfter = QDateTime::fromSecsSinceEpoch(notAfter.toInteger());
     }
 
     auto token = tokenObject.value("token");

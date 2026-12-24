@@ -46,7 +46,7 @@ bool getNumber(QJsonValue value, int64_t& out)
     {
         return false;
     }
-    out = (int64_t)value.toDouble();
+    out = value.toInteger();
     return true;
 }
 

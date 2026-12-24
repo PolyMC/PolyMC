@@ -14,6 +14,7 @@
  */
 #include "DirectJavaLaunch.h"
 
+#include <QDir>
 #include <QStandardPaths>
 #include <QStringList>
 #include <memory>
@@ -49,13 +50,7 @@ void DirectJavaLaunch::executeTask()
 
     auto classPathEntries = minecraftInstance->getClassPath();
     args.append("-cp");
-    QString classpath;
-#ifdef Q_OS_WIN32
-    classpath = classPathEntries.join(';');
-#else
-    classpath = classPathEntries.join(':');
-#endif
-    args.append(classpath);
+    args.append(classPathEntries.join(QDir::listSeparator()));
     args.append(minecraftInstance->getMainClass());
 
     QString allArgs = args.join(", ");

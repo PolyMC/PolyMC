@@ -2,6 +2,7 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QFileInfo>
 #include <QtConcurrentRun>
 
 #include <filesystem>
@@ -66,15 +67,8 @@ static bool shouldFilterOut(char c)
 
 static QString hashFlameFile(const QString& path)
 {
-    // Go through std::filesystem::path, a plain narrow string can't represent
-    // every path on Windows
-#ifdef Q_OS_WIN
-    std::ifstream file_stream(std::filesystem::path(path.toStdWString()),
+    std::ifstream file_stream(QFileInfo(path).filesystemFilePath(),
                               std::ifstream::binary);
-#else
-    std::ifstream file_stream(std::filesystem::path(path.toStdString()),
-                              std::ifstream::binary);
-#endif
     if (!file_stream.is_open())
     {
         qCritical() << QString("Failed to open JAR file in %1").arg(path);
