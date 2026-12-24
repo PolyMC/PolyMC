@@ -114,9 +114,8 @@ public:
 };
 
 MacSparkleUpdater::MacSparkleUpdater()
+    : priv(std::make_unique<MacSparkleUpdater::Private>())
 {
-    priv = new MacSparkleUpdater::Private();
-
     @autoreleasepool
     {
         // Delegate is used for setting/getting allowed update channels.
@@ -152,7 +151,6 @@ MacSparkleUpdater::~MacSparkleUpdater()
         [priv->updaterObserver release];
         [priv->updaterDelegate release];
     }
-    delete priv;
 }
 
 void MacSparkleUpdater::checkForUpdates()

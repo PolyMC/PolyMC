@@ -349,17 +349,13 @@ void POTranslatorPrivate::reload()
 }
 
 POTranslator::POTranslator(const QString& filename, QObject* parent)
-    : QTranslator(parent)
+    : QTranslator(parent), d(std::make_unique<POTranslatorPrivate>())
 {
-    d = new POTranslatorPrivate;
     d->filename = filename;
     d->reload();
 }
 
-POTranslator::~POTranslator()
-{
-    delete d;
-}
+POTranslator::~POTranslator() = default;
 
 QString POTranslator::translate(const char* context, const char* sourceText,
                                 const char* disambiguation, int /*n*/) const

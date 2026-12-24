@@ -47,12 +47,7 @@
 LogView::LogView(QWidget* parent) : QPlainTextEdit(parent)
 {
     setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    m_defaultFormat = new QTextCharFormat(currentCharFormat());
-}
-
-LogView::~LogView()
-{
-    delete m_defaultFormat;
+    m_defaultFormat = currentCharFormat();
 }
 
 void LogView::setWordWrap(bool wrapping)
@@ -166,7 +161,7 @@ void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
         {
             text.replace(c, QChar::LineSeparator);
         }
-        QTextCharFormat format(*m_defaultFormat);
+        QTextCharFormat format(m_defaultFormat);
         auto font = m_model->data(idx, Qt::FontRole);
         if (font.isValid())
         {

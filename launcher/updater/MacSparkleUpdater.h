@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <memory>
 #include "ExternalUpdater.h"
 
 /*!
@@ -132,7 +133,7 @@ public:
 private:
     class Private;
 
-    Private* priv;
+    std::unique_ptr<Private> priv;
 
     void loadChannelsFromSettings();
 };

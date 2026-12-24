@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QTranslator>
+#include <memory>
 
 struct POTranslatorPrivate;
 
@@ -16,5 +17,5 @@ public:
     bool isEmpty() const override;
 
 private:
-    POTranslatorPrivate* d;
+    std::unique_ptr<POTranslatorPrivate> d;
 };

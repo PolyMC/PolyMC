@@ -636,21 +636,19 @@ bool TranslationsModel::selectLanguage(QString key)
         {
             qDebug() << "Loading Application Language File for"
                      << langCode.toLocal8Bit().constData() << "...";
-            auto poTranslator = new POTranslator(
+            auto poTranslator = std::make_unique<POTranslator>(
                 FS::PathCombine(d->m_dir.path(), langCode + ".po"));
             if (poTranslator->isEmpty())
             {
-                delete poTranslator;
                 qCritical() << "Loading Application Language File failed.";
                 break;
             }
-            if (!QCoreApplication::installTranslator(poTranslator))
+            if (!QCoreApplication::installTranslator(poTranslator.get()))
             {
-                delete poTranslator;
                 qCritical() << "Installing Application Language File failed.";
                 break;
             }
-            d->m_app_translator.reset(poTranslator);
+            d->m_app_translator = std::move(poTranslator);
         }
         else if (langIterator->localFileType == FileType::QM)
         {

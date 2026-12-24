@@ -11,7 +11,7 @@ class LogView : public QPlainTextEdit
     Q_OBJECT
 public:
     explicit LogView(QWidget* parent = nullptr);
-    virtual ~LogView();
+    ~LogView() override = default;
 
     virtual void setModel(QAbstractItemModel* model);
     QAbstractItemModel* model() const;
@@ -32,7 +32,7 @@ protected slots:
 
 protected:
     QAbstractItemModel* m_model = nullptr;
-    QTextCharFormat* m_defaultFormat = nullptr;
+    QTextCharFormat m_defaultFormat;
     bool m_scroll = false;
     bool m_scrolling = false;
 };

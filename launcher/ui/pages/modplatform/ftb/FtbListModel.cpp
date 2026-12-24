@@ -41,18 +41,6 @@
 
 namespace
 {
-class BufferLifetimeGuard : public QObject
-{
-public:
-    BufferLifetimeGuard(std::shared_ptr<QByteArray> buffer, QObject* parent)
-        : QObject(parent), m_buffer(std::move(buffer))
-    {
-    }
-
-private:
-    std::shared_ptr<QByteArray> m_buffer;
-};
-
 QImage loadSmallLogo(QString fullpath, bool stale)
 {
     const QString smallPath = fullpath + ".small";
@@ -240,9 +228,7 @@ void ListModel::requestFinished()
         auto packUrl =
             (BuildConfig.FTB_API_BASE_URL + "/modpack/%1").arg(pack.toInt());
         auto packResponse = std::make_shared<QByteArray>();
-        auto dl =
-            Net::Download::makeByteArray(QUrl(packUrl), packResponse.get());
-        new BufferLifetimeGuard(packResponse, dl.get());
+        auto dl = Net::Download::makeByteArray(QUrl(packUrl), packResponse);
         m_packResponses.insert(dl.get(), packResponse);
         QObject::connect(dl.get(), &Net::Download::succeeded, this,
                          &ListModel::onPackRequestFinished);
