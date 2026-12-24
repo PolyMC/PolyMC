@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <QFutureWatcher>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -34,7 +35,7 @@ class InstanceStaging : public Task
 public:
     InstanceStaging(InstanceList* parent, InstanceTask* child, QString path,
                     const InstanceName& name, QString group);
-    ~InstanceStaging() override = default;
+    ~InstanceStaging() override;
 
     static QString createStagingPath(const QString& root);
     static bool destroyStagingPath(const QString& path);
@@ -47,6 +48,7 @@ protected:
     QStringList warnings() const override;
 
 private Q_SLOTS:
+    void writeDownloadRecord();
     void childSucceeded();
     void childFailed(const QString& reason);
     void childAborted();
@@ -64,4 +66,5 @@ private:
     InstanceName m_instance_name;
     QString m_group_name;
     QTimer m_backoff_timer;
+    QFutureWatcher<bool> m_record_watcher;
 };

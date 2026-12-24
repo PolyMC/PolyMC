@@ -66,6 +66,12 @@
 #include "tasks/TransferProgress.h"
 #include <icons/IconList.h>
 #include <FileSystem.h>
+#include "BuildConfig.h"
+#include "minecraft/Component.h"
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
+#include "modplatform/ModpackExportTask.h"
+#include "ui/dialogs/ModpackExportReviewDialog.h"
 
 using namespace Qt::StringLiterals;
 
@@ -351,7 +357,7 @@ public:
         endResetModel();
     }
 
-    const SeparatorPrefixTree<'/'>& blockedPaths() const
+    const SeparatorPrefixTree<u'/'>& blockedPaths() const
     {
         return blocked;
     }
@@ -372,7 +378,7 @@ protected:
 
 private:
     InstancePtr m_instance;
-    SeparatorPrefixTree<'/'> blocked;
+    SeparatorPrefixTree<u'/'> blocked;
 };
 
 ExportInstanceDialog::ExportInstanceDialog(InstancePtr instance,
@@ -398,6 +404,68 @@ ExportInstanceDialog::ExportInstanceDialog(InstancePtr instance,
     auto* header_view = ui->treeView->header();
     header_view->setSectionResizeMode(QHeaderView::ResizeToContents);
     header_view->setSectionResizeMode(0, QHeaderView::Stretch);
+
+    // Only the modpack formats have item data
+    ui->formatComboBox->addItem(
+        tr("%1 instance (.zip)").arg(BuildConfig.LAUNCHER_DISPLAYNAME));
+    {
+        ui->formatComboBox->addItem(
+            tr("Modrinth modpack (.mrpack)"),
+            static_cast<int>(ModpackExport::Format::Modrinth));
+        // Files can't be looked up on CurseForge without an API key
+        if (APPLICATION->capabilities() & Application::SupportsFlame)
+        {
+            ui->formatComboBox->addItem(
+                tr("CurseForge modpack (.zip)"),
+                static_cast<int>(ModpackExport::Format::CurseForge));
+        }
+    }
+    connect(ui->formatComboBox, &QComboBox::currentIndexChanged, this,
+            &ExportInstanceDialog::formatChanged);
+
+    const auto pack_version = m_instance->getManagedPackVersionName();
+    ui->nameEdit->setText(m_instance->name());
+    ui->versionEdit->setText(pack_version.isEmpty() ? u"1.0.0"_s : pack_version);
+    formatChanged();
+}
+
+void ExportInstanceDialog::formatChanged()
+{
+    const auto format = ui->formatComboBox->currentData();
+    const bool is_modpack = format.isValid();
+    const bool is_modrinth =
+        is_modpack &&
+        format.toInt() == static_cast<int>(ModpackExport::Format::Modrinth);
+
+    const std::pair<QWidget*, bool> fields[] = {
+        {ui->nameEdit, is_modpack},
+        {ui->versionEdit, is_modpack},
+        {ui->authorEdit, is_modpack && !is_modrinth},
+        {ui->summaryEdit, is_modrinth}};
+    for (const auto& [field, visible] : fields)
+    {
+        field->setVisible(visible);
+        ui->formLayout->labelForField(field)->setVisible(visible);
+    }
+
+    ui->disabledCheckBox->setVisible(is_modpack);
+
+    // Full exports and modpacks each remember their own selection
+    if (is_modpack != m_is_modpack)
+    {
+        savePackIgnore();
+        m_is_modpack = is_modpack;
+        loadPackIgnore();
+    }
+
+    // Modpacks only contain files from the game folder
+    auto root = m_instance->instanceRoot();
+    if (is_modpack && QFileInfo::exists(m_instance->gameRoot()))
+    {
+        root = m_instance->gameRoot();
+    }
+    auto model = qobject_cast<QFileSystemModel*>(proxyModel->sourceModel());
+    ui->treeView->setRootIndex(proxyModel->mapFromSource(model->index(root)));
 }
 
 ExportInstanceDialog::~ExportInstanceDialog()
@@ -423,7 +491,7 @@ bool exportInstanceFiles(const QString& root, const QString& output,
         return false;
     }
 
-    const SeparatorPrefixTree<'/'> blocked_tree(blocked);
+    const SeparatorPrefixTree<u'/'> blocked_tree(blocked);
     const QDir root_dir(root);
     QFileInfoList files;
     files.reserve(all_files.size());
@@ -543,8 +611,129 @@ void SaveIcon(InstancePtr instance)
     pixmap.save(FS::pathCombine(instance->instanceRoot(), icon_key + u".png"_s));
 }
 
+namespace
+{
+bool reviewModpack(ModpackExport::Format format,
+                   const QList<ModpackExport::ReviewEntry>& entries,
+                   QWidget* parent)
+{
+    ModpackExportReviewDialog review(
+        format == ModpackExport::Format::Modrinth ? u"Modrinth"_s
+                                                  : u"CurseForge"_s,
+        entries, parent);
+    return review.exec() == QDialog::Accepted;
+}
+}  // namespace
+
+bool ExportInstanceDialog::doModpackExport()
+{
+    const auto& instance = m_instance;
+
+    ModpackExport::Options options;
+    options.format = static_cast<ModpackExport::Format>(
+        ui->formatComboBox->currentData().toInt());
+    options.name = ui->nameEdit->text().trimmed();
+    options.version = ui->versionEdit->text().trimmed();
+    options.author = ui->authorEdit->text().trimmed();
+    options.summary = ui->summaryEdit->text().trimmed();
+    if (options.name.isEmpty() || options.version.isEmpty())
+    {
+        QMessageBox::warning(this, tr("Error"),
+                             tr("The modpack needs a name and a version."));
+        return false;
+    }
+
+    const bool is_modrinth = options.format == ModpackExport::Format::Modrinth;
+    const QString suffix = is_modrinth ? u"mrpack"_s : u"zip"_s;
+    const auto file_name = FS::removeInvalidFilenameChars(
+        u"%1-%2.%3"_s.arg(options.name, options.version, suffix));
+    QFileDialog file_dialog(this, tr("Export %1").arg(m_instance->name()),
+                            FS::pathCombine(QDir::homePath(), file_name),
+                            is_modrinth ? tr("Modrinth modpack (*.mrpack)")
+                                        : tr("CurseForge modpack (*.zip)"));
+    file_dialog.setAcceptMode(QFileDialog::AcceptSave);
+    file_dialog.setDefaultSuffix(suffix);
+    if (file_dialog.exec() != QDialog::Accepted ||
+        file_dialog.selectedFiles().isEmpty())
+    {
+        return false;
+    }
+    options.outputPath = file_dialog.selectedFiles().first();
+
+    options.instanceRoot = instance->instanceRoot();
+    options.gameRoot = instance->gameRoot();
+    options.blockedPaths = proxyModel->blockedPaths().toStringList();
+    options.includeDisabled = ui->disabledCheckBox->isChecked();
+
+    auto profile = instance->getPackProfile();
+    if (profile->rowCount() == 0)
+    {
+        // The components are only loaded once something needs them
+        profile->reload(Net::Mode::Offline);
+    }
+    const QHash<QString, QString*> versions{
+        {u"net.minecraft"_s, &options.minecraftVersion},
+        {u"net.minecraftforge"_s, &options.forgeVersion},
+        {u"net.neoforged.neoforge"_s, &options.neoforgeVersion},
+        {u"net.fabricmc.fabric-loader"_s, &options.fabricVersion},
+        {u"org.quiltmc.quilt-loader"_s, &options.quiltVersion}};
+    QStringList unsupported;
+    for (int i = 0; i < profile->rowCount(); i++)
+    {
+        auto component = profile->getComponent(i);
+        if (!component->isEnabled())
+        {
+            continue;
+        }
+        if (auto version = versions.value(component->getID()))
+        {
+            // The cached version is empty until the metadata was loaded once
+            *version = component->getVersion();
+            if (version->isEmpty())
+            {
+                *version = component->m_version;
+            }
+        }
+        else if (!component->m_dependencyOnly)
+        {
+            const auto name = component->getName();
+            unsupported.append(name.isEmpty() ? component->getID() : name);
+        }
+    }
+
+    ModpackExportTask task(options);
+    ProgressDialog progress(this);
+    progress.setWindowTitle(tr("Exporting %1").arg(m_instance->name()));
+    progress.setSkipButton(true, tr("Abort"));
+    task.setReviewFunction(
+&reviewModpack, &progress);
+    if (progress.execWithTask(&task) != QDialog::Accepted)
+    {
+        if (task.getState() != Task::State::AbortedByUser)
+        {
+            QMessageBox::warning(this, tr("Error"), task.failReason());
+        }
+        return false;
+    }
+
+    if (!unsupported.isEmpty())
+    {
+        QMessageBox::information(
+            this, tr("Modpack exported"),
+            tr("The modpack format doesn't support these components of the "
+               "instance, so they were left out: %1")
+                .arg(unsupported.join(u", "_s)));
+    }
+    return true;
+}
+
 bool ExportInstanceDialog::doExport()
 {
+    if (ui->formatComboBox->currentData().isValid())
+    {
+        return doModpackExport();
+    }
+
     const QString name = FS::removeInvalidFilenameChars(m_instance->name());
 
     const QString output = QFileDialog::getSaveFileName(
@@ -607,7 +796,8 @@ void ExportInstanceDialog::rowsInserted(QModelIndex parent, int top, int bottom)
 
 QString ExportInstanceDialog::ignoreFileName() const
 {
-    return FS::pathCombine(m_instance->instanceRoot(), u".packignore"_s);
+    return FS::pathCombine(m_instance->instanceRoot(),
+                           m_is_modpack ? u".modpackignore"_s : u".packignore"_s);
 }
 
 void ExportInstanceDialog::loadPackIgnore()
@@ -616,6 +806,18 @@ void ExportInstanceDialog::loadPackIgnore()
     QFile ignore_file(filename);
     if (!ignore_file.open(QIODevice::ReadOnly))
     {
+        QStringList blocked;
+        if (m_is_modpack)
+        {
+            const auto game_folder =
+                QDir(m_instance->instanceRoot())
+                    .relativeFilePath(m_instance->gameRoot());
+            for (const auto& path : ModpackExport::defaultBlockedPaths())
+            {
+                blocked.append(FS::pathCombine(game_folder, path));
+            }
+        }
+        proxyModel->setBlockedPaths(blocked);
         return;
     }
     const QByteArray ignore_data = ignore_file.readAll();

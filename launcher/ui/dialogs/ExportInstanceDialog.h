@@ -41,6 +41,7 @@ public:
 
 private:
     bool doExport();
+    bool doModpackExport();
     void loadPackIgnore();
     void savePackIgnore();
     QString ignoreFileName() const;
@@ -49,7 +50,9 @@ private:
     Ui::ExportInstanceDialog* ui;
     InstancePtr m_instance;
     PackIgnoreProxy* proxyModel;
+    bool m_is_modpack = false;
 
 private Q_SLOTS:
+    void formatChanged();
     void rowsInserted(QModelIndex parent, int top, int bottom);
 };

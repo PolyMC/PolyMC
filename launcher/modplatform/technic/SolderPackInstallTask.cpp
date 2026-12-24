@@ -195,6 +195,8 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
         const QString path =
             FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(index));
 
+        // Every mod is a zip that gets extracted into the game folder
+        recordArchive(mod.url);
         auto download = Net::Download::makeFile(QUrl(mod.url), path);
         if (!mod.md5.isEmpty())
         {

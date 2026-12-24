@@ -583,7 +583,7 @@ void FlameCreationTask::startCreation()
     QString forge_version;
     QString fabric_version;
     QString neoforge_version;
-    // TODO: is Quilt relevant here?
+    QString quilt_version;
     for (const auto& loader : std::as_const(m_pack.minecraft.modLoaders))
     {
         const QStringView id(loader.id);
@@ -599,7 +599,18 @@ void FlameCreationTask::startCreation()
         }
         if (id.startsWith("neoforge-"_L1))
         {
-            neoforge_version = id.sliced(9).toString();
+            QStringView version = id.sliced(9);
+            // CurseForge has the Minecraft version in the IDs for 1.20.1
+            if (version.startsWith("1.20.1-"_L1))
+            {
+                version = version.sliced(7);
+            }
+            neoforge_version = version.toString();
+            continue;
+        }
+        if (id.startsWith("quilt-"_L1))
+        {
+            quilt_version = id.sliced(6).toString();
             continue;
         }
         logWarning(tr("Unknown mod loader in manifest: %1").arg(id));
@@ -668,6 +679,11 @@ void FlameCreationTask::startCreation()
         {
             components->setComponentVersion(u"net.neoforged.neoforge"_s,
                                             neoforge_version);
+        }
+        if (!quilt_version.isEmpty())
+        {
+            components->setComponentVersion(u"org.quiltmc.quilt-loader"_s,
+                                            quilt_version);
         }
 
         if (!m_instance)
@@ -886,6 +902,9 @@ void FlameCreationTask::setupDownloadJob()
                         download->setExpectedSize(result.fileLength);
                     }
                     files_job->addNetAction(std::move(download));
+                    recordDownload(path,
+                                   result.url.toString(QUrl::FullyEncoded),
+                                   result.projectId, result.fileId);
                 }
                 break;
             }

@@ -501,6 +501,35 @@ void ZipWriter::abortAndFree() noexcept
     }
 }
 
+bool ZipWriter::addData(const QString& name, const QByteArray& data)
+{
+    struct archive_entry* entry = archive_entry_new();
+    if (!entry)
+    {
+        return false;
+    }
+
+    const QByteArray name_utf8 = name.toUtf8();
+    archive_entry_set_pathname_utf8(entry, name_utf8.constData());
+    archive_entry_set_filetype(entry, AE_IFREG);
+    archive_entry_set_size(entry, data.size());
+    archive_entry_set_perm(entry, 0644U);
+    archive_entry_set_mtime(entry, QDateTime::currentSecsSinceEpoch(), 0);
+
+    const int header_ret = archive_write_header(m_archive, entry);
+    archive_entry_free(entry);
+    if (header_ret < ARCHIVE_OK ||
+        archive_write_data(m_archive, data.constData(),
+                           static_cast<size_t>(data.size())) != data.size() ||
+        archive_write_finish_entry(m_archive) < ARCHIVE_OK)
+    {
+        qCCritical(lcFS) << "Failed to write" << name << ":"
+                         << archiveErrorString(m_archive);
+        return false;
+    }
+    return true;
+}
+
 bool ZipWriter::addDiskFile(const QFileInfo& source, const QString& relative)
 {
     QFile file(source.absoluteFilePath());

@@ -434,6 +434,8 @@ void PackInstallTask::downloadPack()
 
         qCDebug(lcModPlatform) << "Will download" << file.url << "to" << path;
         m_files_to_copy[path] = entry->getFullPath();
+        recordDownload(path, file.url, file.curseforge.project_id,
+                       file.curseforge.file_id);
 
         auto download = Net::Download::makeCached(QUrl(file.url), entry);
         if (file.size > 0)

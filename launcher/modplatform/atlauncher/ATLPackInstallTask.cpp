@@ -1339,6 +1339,9 @@ void PackInstallTask::onConfigsDownloaded()
 {
     abortable = false;
     jobPtr.reset();
+    recordArchive(u"%1packs/%2/versions/%3/Configs.zip"_s
+                      .arg(BuildConfig.ATL_DOWNLOAD_SERVER_URL,
+                           m_pack_safe_name, m_version_name));
     extractConfigs();
 }
 
@@ -1502,6 +1505,7 @@ void PackInstallTask::downloadMods()
                 entry->setStale(true);
             }
             modsToExtract.insert(entry->getFullPath(), mod);
+            recordArchive(url);
 
             auto download = Net::Download::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
@@ -1533,6 +1537,7 @@ void PackInstallTask::downloadMods()
                 entry->setStale(true);
             }
             modsToDecomp.insert(entry->getFullPath(), mod);
+            recordArchive(url);
 
             auto download = Net::Download::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
@@ -1620,6 +1625,7 @@ void PackInstallTask::downloadMods()
 
             qCDebug(lcModPlatform) << "Will download" << url << "to" << path;
             modsToCopy[entry->getFullPath()] = path;
+            recordDownload(path, url);
         }
     }
 

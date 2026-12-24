@@ -3,6 +3,7 @@
 #include <QString>
 #include <utility>
 
+#include "modplatform/helpers/DownloadRecord.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
 
@@ -89,7 +90,20 @@ public:
         return m_target_instance_id;
     }
 
+    // What was downloaded for the instance, complete once the task succeeded
+    const DownloadRecord::Record& downloadRecord() const
+    {
+        return m_download_record;
+    }
+
 protected:
+    // A file downloaded to a path in the staging folder. Replaces an earlier
+    // download to the same path.
+    void recordDownload(const QString& path, const QString& url,
+                        qint64 flame_project_id = 0, qint64 flame_file_id = 0);
+    // A download that gets extracted into the instance
+    void recordArchive(const QString& url);
+
     void setOverride(bool override)
     {
         m_override_existing = override;
@@ -103,4 +117,5 @@ protected: /* data */
     QString m_target_instance_id;
 
     bool m_override_existing = false;
+    DownloadRecord::Record m_download_record;
 };

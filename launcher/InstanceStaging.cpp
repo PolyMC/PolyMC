@@ -38,11 +38,13 @@
 
 #include <QDebug>
 #include <QUuid>
+#include <QtConcurrentRun>
 
 #include <utility>
 
 #include "FileSystem.h"
 #include "InstanceList.h"
+#include "minecraft/MinecraftInstance.h"
 
 #ifdef Q_OS_WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -69,7 +71,10 @@ InstanceStaging::InstanceStaging(InstanceList* parent, InstanceTask* child,
       m_instance_name(name),
       m_group_name(std::move(group))
 {
-    connect(child, &Task::succeeded, this, &InstanceStaging::childSucceeded);
+    connect(child, &Task::succeeded, this,
+            &InstanceStaging::writeDownloadRecord);
+    connect(&m_record_watcher, &QFutureWatcher<bool>::finished, this,
+            &InstanceStaging::childSucceeded);
     connect(child, &Task::failed, this, &InstanceStaging::childFailed);
     connect(child, &Task::aborted, this, &InstanceStaging::childAborted);
     connect(child, &Task::abortStatusChanged, this,
@@ -83,6 +88,11 @@ InstanceStaging::InstanceStaging(InstanceList* parent, InstanceTask* child,
     m_backoff_timer.setSingleShot(true);
     connect(&m_backoff_timer, &QTimer::timeout, this,
             &InstanceStaging::childSucceeded);
+}
+
+InstanceStaging::~InstanceStaging()
+{
+    m_record_watcher.waitForFinished();
 }
 
 QString InstanceStaging::createStagingPath(const QString& root)
@@ -120,7 +130,7 @@ bool InstanceStaging::abort()
 
 bool InstanceStaging::canAbort() const
 {
-    return m_child->canAbort();
+    return !m_child->isFinished() && m_child->canAbort();
 }
 
 void InstanceStaging::executeTask()
@@ -138,6 +148,31 @@ void InstanceStaging::executeTask()
 QStringList InstanceStaging::warnings() const
 {
     return m_child->warnings();
+}
+
+// The instance is still fine without the record, so this can't fail
+void InstanceStaging::writeDownloadRecord()
+{
+    setAbortable(false);
+
+    InstancePtr updated;
+    if (!m_child->targetInstanceId().isEmpty())
+    {
+        updated = m_parent->getInstanceById(m_child->targetInstanceId());
+    }
+    else if (m_child->shouldOverride())
+    {
+        updated =
+            m_parent->getInstanceByManagedName(m_instance_name.originalName());
+        if (!updated)
+        {
+            updated = m_parent->getInstanceByManagedName(
+                m_instance_name.modifiedName());
+        }
+    }
+    m_record_watcher.setFuture(QtConcurrent::run(
+        &DownloadRecord::write, m_staging_path, m_child->downloadRecord(),
+        updated ? updated->instanceRoot() : QString()));
 }
 
 void InstanceStaging::childSucceeded()

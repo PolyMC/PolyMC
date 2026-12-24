@@ -82,6 +82,7 @@ void Technic::SingleZipPackInstallTask::executeTask()
     m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
     m_filesNetJob->addNetAction(Net::Download::makeCached(m_sourceUrl, entry));
     m_archivePath = entry->getFullPath();
+    recordArchive(m_sourceUrl.toString(QUrl::FullyEncoded));
     auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
             &Technic::SingleZipPackInstallTask::downloadSucceeded);

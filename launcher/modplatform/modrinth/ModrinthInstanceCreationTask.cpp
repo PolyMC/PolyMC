@@ -169,7 +169,8 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
                 info->exec();
             }
 
-            if (file.path.endsWith(".jar"_L1))
+            if (file.path.endsWith(".jar"_L1) ||
+                file.path.endsWith(".zip"_L1))
             {
                 file.path += u".disabled"_s;
             }
@@ -791,6 +792,8 @@ void ModrinthCreationTask::startCreation()
         const QString path = *resolved;
         qCDebug(lcModPlatform) << "Will try to download" << file.downloads.front() << "to"
                  << path;
+        recordDownload(path,
+                       file.downloads.front().toString(QUrl::FullyEncoded));
         auto download = Net::Download::makeFile(file.downloads.dequeue(), path);
         if (file.fileSize > 0)
         {
@@ -1275,6 +1278,9 @@ void ModrinthCreationTask::onFileDownloadFailed()
         return;
     }
 
+    recordDownload(
+        fallback.path,
+        fallback.file->downloads.front().toString(QUrl::FullyEncoded));
     auto next_download = Net::Download::makeFile(
         fallback.file->downloads.dequeue(), fallback.path);
     if (fallback.file->fileSize > 0)

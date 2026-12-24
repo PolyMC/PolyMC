@@ -104,6 +104,7 @@ public:
     [[nodiscard]] bool close();
     void abortAndFree() noexcept;
 
+    [[nodiscard]] bool addData(const QString& name, const QByteArray& data);
     [[nodiscard]] bool addDiskFile(const QFileInfo& source,
                                    const QString& relative);
     [[nodiscard]] bool addEntryFromReader(Reader& reader,

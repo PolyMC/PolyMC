@@ -15,6 +15,96 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
+    <layout class="QFormLayout" name="formLayout">
+     <item row="0" column="0">
+      <widget class="QLabel" name="formatLabel">
+       <property name="text">
+        <string>&amp;Format:</string>
+       </property>
+       <property name="buddy">
+        <cstring>formatComboBox</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="0" column="1">
+      <widget class="QComboBox" name="formatComboBox"/>
+     </item>
+     <item row="1" column="0">
+      <widget class="QLabel" name="nameLabel">
+       <property name="text">
+        <string>&amp;Name:</string>
+       </property>
+       <property name="buddy">
+        <cstring>nameEdit</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="1" column="1">
+      <widget class="QLineEdit" name="nameEdit"/>
+     </item>
+     <item row="2" column="0">
+      <widget class="QLabel" name="versionLabel">
+       <property name="text">
+        <string>&amp;Version:</string>
+       </property>
+       <property name="buddy">
+        <cstring>versionEdit</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="2" column="1">
+      <widget class="QLineEdit" name="versionEdit"/>
+     </item>
+     <item row="3" column="0">
+      <widget class="QLabel" name="authorLabel">
+       <property name="text">
+        <string>&amp;Author:</string>
+       </property>
+       <property name="buddy">
+        <cstring>authorEdit</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="3" column="1">
+      <widget class="QLineEdit" name="authorEdit">
+       <property name="placeholderText">
+        <string>Optional</string>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="0">
+      <widget class="QLabel" name="summaryLabel">
+       <property name="text">
+        <string>&amp;Summary:</string>
+       </property>
+       <property name="buddy">
+        <cstring>summaryEdit</cstring>
+       </property>
+      </widget>
+     </item>
+     <item row="4" column="1">
+      <widget class="QLineEdit" name="summaryEdit">
+       <property name="placeholderText">
+        <string>Optional</string>
+       </property>
+      </widget>
+     </item>
+     <item row="5" column="1">
+      <widget class="QCheckBox" name="disabledCheckBox">
+       <property name="toolTip">
+        <string>Disabled mods and packs are optional in the modpack. Without this, they are left out.</string>
+       </property>
+       <property name="text">
+        <string>Include &amp;disabled mods and packs</string>
+       </property>
+       <property name="checked">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
     <widget class="QTreeView" name="treeView">
      <property name="accessibleName">
       <string>Instance files</string>
@@ -46,6 +136,12 @@
   </layout>
  </widget>
  <tabstops>
+  <tabstop>formatComboBox</tabstop>
+  <tabstop>nameEdit</tabstop>
+  <tabstop>versionEdit</tabstop>
+  <tabstop>authorEdit</tabstop>
+  <tabstop>summaryEdit</tabstop>
+  <tabstop>disabledCheckBox</tabstop>
   <tabstop>treeView</tabstop>
  </tabstops>
  <resources/>

@@ -1,5 +1,7 @@
 #include "InstanceTask.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QMessageBox>
 
 #include "ui/dialogs/CustomMessageBox.h"
@@ -25,6 +27,34 @@ InstanceNameChange askForChangingInstanceName(QWidget* parent,
         return InstanceNameChange::ShouldChange;
     }
     return InstanceNameChange::ShouldKeep;
+}
+
+void InstanceTask::recordDownload(const QString& path, const QString& url,
+                                  qint64 flame_project_id, qint64 flame_file_id)
+{
+    const auto clean_url = DownloadRecord::cleanUrl(url);
+    if (clean_url.isEmpty())
+    {
+        return;
+    }
+
+    DownloadRecord::File file;
+    file.url = clean_url;
+    file.flameProjectId = flame_project_id;
+    file.flameFileId = flame_file_id;
+    m_download_record.files.insert(
+        QDir(m_stagingPath)
+            .relativeFilePath(QFileInfo(path).absoluteFilePath()),
+        file);
+}
+
+void InstanceTask::recordArchive(const QString& url)
+{
+    const auto clean_url = DownloadRecord::cleanUrl(url);
+    if (!clean_url.isEmpty() && !m_download_record.archives.contains(clean_url))
+    {
+        m_download_record.archives.append(clean_url);
+    }
 }
 
 QString InstanceName::name() const

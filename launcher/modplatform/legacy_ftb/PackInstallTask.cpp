@@ -122,6 +122,8 @@ void PackInstallTask::downloadPack()
     {
         url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"modpacks/%1"_s)
                   .arg(pack_offset);
+        // Not for private packs, instances can be shared
+        recordArchive(url);
     }
     auto download = Net::Download::makeCached(QUrl(url), entry);
     netJobContainer->addNetAction(std::move(download));

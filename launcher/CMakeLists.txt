@@ -154,6 +154,7 @@ set(LAUNCHER_SOURCES
     modplatform/CheckUpdateTask.h
     modplatform/EnsureMetadataTask.cpp
     modplatform/ModIndex.cpp
+    modplatform/ModpackExportTask.cpp
     modplatform/ResolveDependenciesTask.cpp
     modplatform/atlauncher/ATLPackIndex.cpp
     modplatform/atlauncher/ATLPackInstallTask.cpp
@@ -168,6 +169,7 @@ set(LAUNCHER_SOURCES
     modplatform/flame/PackManifest.cpp
     modplatform/ftb/FTBPackInstallTask.cpp
     modplatform/ftb/FTBPackManifest.cpp
+    modplatform/helpers/DownloadRecord.cpp
     modplatform/helpers/HashUtils.cpp
     modplatform/helpers/ModpackMetadata.cpp
     modplatform/helpers/NetworkModAPI.cpp
@@ -232,6 +234,7 @@ set(LAUNCHER_SOURCES
     ui/dialogs/IconPickerDialog.cpp
     ui/dialogs/JavaInstallDialog.cpp
     ui/dialogs/LoginDialog.cpp
+    ui/dialogs/ModpackExportReviewDialog.cpp
     ui/dialogs/MSALoginDialog.cpp
     ui/dialogs/ModDownloadDialog.cpp
     ui/dialogs/ModFilterDialog.cpp

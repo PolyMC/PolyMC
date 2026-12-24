@@ -253,6 +253,7 @@ void InstanceImportTask::executeTask()
 void InstanceImportTask::downloadSucceeded()
 {
     m_filesNetJob.reset();
+    recordArchive(m_sourceUrl.toString(QUrl::FullyEncoded));
     processZipPack();
 }
 
@@ -394,6 +395,10 @@ void InstanceImportTask::onCreationTaskSucceeded()
 {
     const bool override_existing =
         m_creation_task ? m_creation_task->shouldOverride() : false;
+    if (m_creation_task)
+    {
+        m_download_record.files = m_creation_task->downloadRecord().files;
+    }
     m_creation_task.reset();
     setOverride(override_existing);
     emitSucceeded();
