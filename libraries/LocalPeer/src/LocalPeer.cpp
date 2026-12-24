@@ -46,15 +46,11 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDir>
-#include <QFile>
 #include <QLockFile>
 #include <QRegularExpression>
 
 #if defined(Q_OS_WIN)
-#include <QLibrary>
 #include <qt_windows.h>
-typedef BOOL(WINAPI*PProcessIdToSessionId)(DWORD,DWORD*);
-static PProcessIdToSessionId pProcessIdToSessionId = 0;
 #endif
 #if defined(Q_OS_UNIX)
 #include <sys/types.h>
@@ -80,15 +76,9 @@ ApplicationId ApplicationId::fromTraditionalApp()
     quint16 idNum = qChecksum(idc);
     auto socketName = QLatin1String("qtsingleapp-") + prefix + QLatin1Char('-') + QString::number(idNum, 16);
 #if defined(Q_OS_WIN)
-    if (!pProcessIdToSessionId)
+    DWORD sessionId = 0;
+    if (::ProcessIdToSessionId(GetCurrentProcessId(), &sessionId))
     {
-        QLibrary lib("kernel32");
-        pProcessIdToSessionId = (PProcessIdToSessionId)lib.resolve("ProcessIdToSessionId");
-    }
-    if (pProcessIdToSessionId)
-    {
-        DWORD sessionId = 0;
-        pProcessIdToSessionId(GetCurrentProcessId(), &sessionId);
         socketName += QLatin1Char('-') + QString::number(sessionId, 16);
     }
 #else
@@ -187,13 +177,10 @@ bool LocalPeer::isClient()
     }
 
     bool res = server->listen(socketName);
-#if defined(Q_OS_UNIX)
-    // ### Workaround
     if (!res && server->serverError() == QAbstractSocket::AddressInUseError) {
-        QFile::remove(QDir::cleanPath(QDir::tempPath())+QLatin1Char('/')+socketName);
+        QLocalServer::removeServer(socketName);
         res = server->listen(socketName);
     }
-#endif
     if (!res)
         qWarning("QtSingleCoreApplication: listen on local socket failed, %s", qPrintable(server->errorString()));
     QObject::connect(server.get(), &QLocalServer::newConnection, this, &LocalPeer::receiveConnection, Qt::UniqueConnection);
@@ -269,7 +256,7 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
 
 void LocalPeer::receiveConnection()
 {
-    QLocalSocket* socket = server->nextPendingConnection();
+    std::unique_ptr<QLocalSocket> socket(server->nextPendingConnection());
     if (!socket)
     {
         return;
@@ -286,11 +273,10 @@ void LocalPeer::receiveConnection()
         if (remainingMs <= 0 || !socket->waitForReadyRead(static_cast<int>(remainingMs)))
         {
             qWarning("QtLocalPeer: Connection closed before receiving a message: %s", socket->errorString().toLatin1().constData());
-            delete socket;
             return;
         }
     }
-    QDataStream ds(socket);
+    QDataStream ds(socket.get());
     QByteArray uMsg;
     quint32 remaining;
     ds >> remaining;
@@ -298,7 +284,6 @@ void LocalPeer::receiveConnection()
     if (remaining > 16 * 1024 * 1024)
     {
         qWarning("QtLocalPeer: Refusing message of %u bytes", remaining);
-        delete socket;
         return;
     }
     uMsg.resize(remaining);
@@ -326,12 +311,14 @@ void LocalPeer::receiveConnection()
     if (got < 0 || remaining)
     {
         qWarning("QtLocalPeer: Message reception failed %s", socket->errorString().toLatin1().constData());
-        delete socket;
         return;
     }
     socket->write(ack, qstrlen(ack));
     socket->waitForBytesWritten(1000);
-    socket->waitForDisconnected(1000); // make sure client reads ack
-    delete socket;
+    if (socket->state() != QLocalSocket::UnconnectedState)
+    {
+        socket->waitForDisconnected(1000); // make sure client reads ack
+    }
+    socket.reset();
     emit messageReceived(uMsg); //### (might take a long time to return)
 }
