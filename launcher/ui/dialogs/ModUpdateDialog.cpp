@@ -125,7 +125,7 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
       m_instance(instance),
       m_update_mods(update_mods)
 {
-    ReviewMessageBox::setGeometry(0, 0, 800, 600);
+    resize(800, 600);
 
     setWindowTitle(tr("Confirm %1s to update").arg(m_typeString));
 
