@@ -232,7 +232,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
             dir.cdUp();
             QString parent_dir = dir.absolutePath();
             auto found = QFileInfoList();
-            MMCZip::collectFileListRecursively(what_to_zip, nullptr, &found);
+            MMCZip::collectFileListRecursively(what_to_zip, QString(), &found);
 
             QDir parentDir(parent_dir);
             auto files = QFileInfoList();
@@ -603,7 +603,7 @@ bool MMCZip::collectFileListRecursively(const QString& rootDir,
     }
 
     QDir directory;
-    if (subDir == nullptr)
+    if (subDir.isEmpty())
     {
         directory = rootDirectory;
     }

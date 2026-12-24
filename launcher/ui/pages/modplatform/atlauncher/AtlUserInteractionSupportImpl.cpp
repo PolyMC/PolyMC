@@ -71,7 +71,7 @@ QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionListPtr vlist,
                                                      QString minecraftVersion)
 {
     VersionSelectDialog vselect(vlist.get(), "Choose Version", m_parent, false);
-    if (minecraftVersion != nullptr)
+    if (!minecraftVersion.isEmpty())
     {
         vselect.setExactFilter(BaseVersionList::ParentVersionRole,
                                minecraftVersion);
@@ -94,7 +94,7 @@ QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionListPtr vlist,
 
         // filter by minecraft version, if the loader depends on a certain
         // version.
-        if (minecraftVersion != nullptr)
+        if (!minecraftVersion.isEmpty())
         {
             auto iter =
                 std::find_if(reqs.begin(), reqs.end(), isMinecraftRequire);

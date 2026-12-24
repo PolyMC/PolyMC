@@ -175,7 +175,7 @@ QString resolveDirForModType(ModType type, const QString& raw,
         case ModType::TexturePackExtract:
         case ModType::ResourcePackExtract:
         case ModType::MCPC:
-            return Q_NULLPTR;
+            return {};
         case ModType::Forge:
             // Forge detection happens later on, if it cannot be detected it
             // will install a jarmod component.
@@ -203,16 +203,16 @@ QString resolveDirForModType(ModType type, const QString& raw,
             return "shaderpacks";
         case ModType::Millenaire:
             qWarning() << "Unsupported mod type: " + raw;
-            return Q_NULLPTR;
+            return {};
         case ModType::Unknown:
             if (isUnknown)
             {
                 *isUnknown = true;
             }
-            return Q_NULLPTR;
+            return {};
     }
 
-    return Q_NULLPTR;
+    return {};
 }
 
 bool extractModsWorker(QString stagingPath, QString minecraftVersion,
@@ -821,7 +821,7 @@ QString PackInstallTask::getVersionForLoader(QString uid)
         {
             emitFailed(
                 tr("Failed to get local metadata index for %1").arg(uid));
-            return Q_NULLPTR;
+            return {};
         }
 
         if (m_version.loader.recommended || m_version.loader.latest)
@@ -863,7 +863,7 @@ QString PackInstallTask::getVersionForLoader(QString uid)
 
             emitFailed(tr("Failed to find version for %1 loader")
                            .arg(m_version.loader.type));
-            return Q_NULLPTR;
+            return {};
         }
         else if (m_version.loader.choose)
         {
@@ -871,7 +871,7 @@ QString PackInstallTask::getVersionForLoader(QString uid)
             QString version;
             if (m_version.loader.type == "fabric")
             {
-                version = m_support->chooseVersion(vlist, Q_NULLPTR);
+                version = m_support->chooseVersion(vlist, {});
             }
             else
             {
@@ -884,17 +884,16 @@ QString PackInstallTask::getVersionForLoader(QString uid)
             {
                 emitFailed(tr("No version was chosen for the %1 loader")
                                .arg(m_version.loader.type));
-                return Q_NULLPTR;
+                return {};
             }
             return version;
         }
     }
 
-    if (m_version.loader.version == Q_NULLPTR ||
-        m_version.loader.version.isEmpty())
+    if (m_version.loader.version.isEmpty())
     {
         emitFailed(tr("No loader version set for modpack!"));
-        return Q_NULLPTR;
+        return {};
     }
 
     return m_version.loader.version;
@@ -1415,7 +1414,7 @@ void PackInstallTask::downloadMods()
             {
                 return;
             }
-            if (relpath == Q_NULLPTR)
+            if (relpath.isEmpty())
             {
                 continue;
             }
@@ -1564,7 +1563,7 @@ void PackInstallTask::install()
 
         QPointer<PackInstallTask> self(this);
         auto version = getVersionForLoader(loader_uid);
-        if (!self || version == Q_NULLPTR)
+        if (!self || version.isEmpty())
         {
             return;
         }

@@ -150,7 +150,7 @@ void initTextCodecs();
 /**
  * Populate a QFileInfoList with a directory tree recursively.
  * \param rootDir directory to start off
- * \param subDir subdirectory, should be nullptr for first invocation
+ * \param subDir subdirectory, should be empty for first invocation
  * \param files resulting list of QFileInfo
  * \return true for success or false for failure
  */
