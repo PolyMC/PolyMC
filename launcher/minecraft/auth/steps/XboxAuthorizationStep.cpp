@@ -1,8 +1,10 @@
 #include "XboxAuthorizationStep.h"
 
 #include <QNetworkRequest>
-#include <QJsonParseError>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
 #include <QUrl>
 #include <QDebug>
 
@@ -33,20 +35,16 @@ QString XboxAuthorizationStep::describe()
 
 void XboxAuthorizationStep::perform()
 {
-    QString xbox_auth_template = R"XXX(
-{
-    "Properties": {
-        "SandboxId": "RETAIL",
-        "UserTokens": [
-            "%1"
-        ]
-    },
-    "RelyingParty": "%2",
-    "TokenType": "JWT"
-}
-)XXX";
-    auto xbox_auth_data =
-        xbox_auth_template.arg(m_data->userToken.token, m_relyingParty);
+    QJsonObject properties{
+        {"SandboxId", QStringLiteral("RETAIL")},
+        {"UserTokens", QJsonArray{m_data->userToken.token}},
+    };
+    QJsonObject payload{
+        {"Properties", properties},
+        {"RelyingParty", m_relyingParty},
+        {"TokenType", QStringLiteral("JWT")},
+    };
+    auto xbox_auth_data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
     // http://xboxlive.com
     QNetworkRequest request =
         QNetworkRequest(QUrl("https://xsts.auth.xboxlive.com/xsts/authorize"));
@@ -55,7 +53,7 @@ void XboxAuthorizationStep::perform()
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
             &XboxAuthorizationStep::onRequestDone);
-    requestor->post(request, xbox_auth_data.toUtf8());
+    requestor->post(request, xbox_auth_data);
     qDebug() << "Getting authorization token for " << m_relyingParty;
 }
 

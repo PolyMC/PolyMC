@@ -281,8 +281,8 @@ void ProfileSetupDialog::setupProfile(const QString& profileName)
     request.setRawHeader("Authorization",
                          QString("Bearer %1").arg(token).toUtf8());
 
-    QString payloadTemplate("{\"profileName\":\"%1\"}");
-    auto payload = payloadTemplate.arg(profileName).toUtf8();
+    QJsonObject payloadObject{{"profileName", profileName}};
+    auto payload = QJsonDocument(payloadObject).toJson(QJsonDocument::Compact);
 
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,

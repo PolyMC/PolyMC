@@ -1,5 +1,7 @@
 #include "LauncherLoginStep.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkRequest>
 #include <QUrl>
 #include <QDebug>
@@ -26,13 +28,11 @@ void LauncherLoginStep::perform()
     auto uhs = m_data->mojangservicesToken.extra["uhs"].toString();
     auto xToken = m_data->mojangservicesToken.token;
 
-    QString mc_auth_template = R"XXX(
-{
-    "xtoken": "XBL3.0 x=%1;%2",
-    "platform": "PC_LAUNCHER"
-}
-)XXX";
-    auto requestBody = mc_auth_template.arg(uhs, xToken);
+    QJsonObject payload{
+        {"xtoken", QStringLiteral("XBL3.0 x=%1;%2").arg(uhs, xToken)},
+        {"platform", QStringLiteral("PC_LAUNCHER")},
+    };
+    auto requestBody = QJsonDocument(payload).toJson(QJsonDocument::Compact);
 
     QNetworkRequest request = QNetworkRequest(QUrl(requestURL));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
@@ -40,7 +40,7 @@ void LauncherLoginStep::perform()
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
             &LauncherLoginStep::onRequestDone);
-    requestor->post(request, requestBody.toUtf8());
+    requestor->post(request, requestBody);
     qDebug() << "Getting Minecraft access token...";
 }
 

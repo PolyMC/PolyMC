@@ -1,5 +1,7 @@
 #include "XboxUserStep.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkRequest>
 #include <QUrl>
 #include <QDebug>
@@ -23,18 +25,17 @@ QString XboxUserStep::describe()
 
 void XboxUserStep::perform()
 {
-    QString xbox_auth_template = R"XXX(
-{
-    "Properties": {
-        "AuthMethod": "RPS",
-        "SiteName": "user.auth.xboxlive.com",
-        "RpsTicket": "d=%1"
-    },
-    "RelyingParty": "http://auth.xboxlive.com",
-    "TokenType": "JWT"
-}
-)XXX";
-    auto xbox_auth_data = xbox_auth_template.arg(m_data->msaToken.token);
+    QJsonObject properties{
+        {"AuthMethod", QStringLiteral("RPS")},
+        {"SiteName", QStringLiteral("user.auth.xboxlive.com")},
+        {"RpsTicket", QStringLiteral("d=%1").arg(m_data->msaToken.token)},
+    };
+    QJsonObject payload{
+        {"Properties", properties},
+        {"RelyingParty", QStringLiteral("http://auth.xboxlive.com")},
+        {"TokenType", QStringLiteral("JWT")},
+    };
+    auto xbox_auth_data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
 
     QNetworkRequest request = QNetworkRequest(
         QUrl("https://user.auth.xboxlive.com/user/authenticate"));
@@ -43,7 +44,7 @@ void XboxUserStep::perform()
     auto* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
             &XboxUserStep::onRequestDone);
-    requestor->post(request, xbox_auth_data.toUtf8());
+    requestor->post(request, xbox_auth_data);
     qDebug() << "First layer of XBox auth ... commencing.";
 }
 
