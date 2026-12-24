@@ -34,11 +34,10 @@
  */
 
 #include <QDebug>
-#include <QTimer>
+#include <QNetworkAccessManager>
 
 #include "Application.h"
 #include "AuthRequest.h"
-#include "katabasis/Globals.h"
 
 AuthRequest::AuthRequest(QObject* parent) : QObject(parent)
 {
@@ -51,38 +50,45 @@ AuthRequest::~AuthRequest()
         reply_->disconnect(this);
         reply_->abort();
         reply_->deleteLater();
+        reply_ = nullptr;
     }
 }
 
 void AuthRequest::get(const QNetworkRequest& req, int timeout /* = 60*1000*/)
 {
-    setup(req, QNetworkAccessManager::GetOperation);
-    reply_ = APPLICATION->network()->get(request_);
-    status_ = Requesting;
-    timedReplies_.add(new Katabasis::Reply(reply_, timeout));
-    connect(reply_, &QNetworkReply::errorOccurred, this,
-            &AuthRequest::onRequestError);
-    connect(reply_, &QNetworkReply::finished, this,
-            &AuthRequest::onRequestFinished);
-    connect(reply_, &QNetworkReply::sslErrors, this, &AuthRequest::onSslErrors);
+    QNetworkRequest request = prepareRequest(req, timeout);
+    attachReply(APPLICATION->network()->get(request));
 }
 
 void AuthRequest::post(const QNetworkRequest& req, const QByteArray& data,
                        int timeout /* = 60*1000*/)
 {
-    setup(req, QNetworkAccessManager::PostOperation);
-    data_ = data;
-    status_ = Requesting;
-    reply_ = APPLICATION->network()->post(request_, data_);
-    timedReplies_.add(new Katabasis::Reply(reply_, timeout));
+    QNetworkRequest request = prepareRequest(req, timeout);
+    attachReply(APPLICATION->network()->post(request, data));
+}
 
+QNetworkRequest AuthRequest::prepareRequest(const QNetworkRequest& req,
+                                            int timeout)
+{
+    QNetworkRequest request = req;
+    request.setTransferTimeout(timeout);
+
+    url_ = req.url();
+    status_ = Requesting;
+    error_ = QNetworkReply::NoError;
+    errorString_.clear();
+    httpStatus_ = 0;
+    return request;
+}
+
+void AuthRequest::attachReply(QNetworkReply* reply)
+{
+    reply_ = reply;
     connect(reply_, &QNetworkReply::errorOccurred, this,
             &AuthRequest::onRequestError);
     connect(reply_, &QNetworkReply::finished, this,
             &AuthRequest::onRequestFinished);
     connect(reply_, &QNetworkReply::sslErrors, this, &AuthRequest::onSslErrors);
-    connect(reply_, &QNetworkReply::uploadProgress, this,
-            &AuthRequest::onUploadProgress);
 }
 
 void AuthRequest::onRequestFinished()
@@ -97,7 +103,14 @@ void AuthRequest::onRequestFinished()
     }
     httpStatus_ =
         reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    finish();
+    QByteArray data = reply_->readAll();
+    url_ = reply_->url();
+    QList<QNetworkReply::RawHeaderPair> headers = reply_->rawHeaderPairs();
+    status_ = Idle;
+    reply_->disconnect(this);
+    reply_->deleteLater();
+    reply_ = nullptr;
+    emit finished(error_, data, headers);
 }
 
 void AuthRequest::onRequestError(QNetworkReply::NetworkError error)
@@ -119,8 +132,6 @@ void AuthRequest::onRequestError(QNetworkReply::NetworkError error)
     qWarning() << "AuthRequest::onRequestError: HTTP status" << httpStatus_
                << reply_->attribute(QNetworkRequest::HttpReasonPhraseAttribute)
                       .toString();
-
-    // QTimer::singleShot(10, this, SLOT(finish()));
 }
 
 void AuthRequest::onSslErrors(QList<QSslError> errors)
@@ -133,66 +144,6 @@ void AuthRequest::onSslErrors(QList<QSslError> errors)
         qCritical() << "Certificate in question:\n" << cert.toText();
         i++;
     }
-}
-
-void AuthRequest::onUploadProgress(qint64 uploaded, qint64 total)
-{
-    if (status_ == Idle)
-    {
-        qWarning() << "AuthRequest::onUploadProgress: No pending request";
-        return;
-    }
-    if (reply_ != qobject_cast<QNetworkReply*>(sender()))
-    {
-        return;
-    }
-    // Restart timeout because request in progress
-    Katabasis::Reply* o2Reply = timedReplies_.find(reply_);
-    if (o2Reply)
-    {
-        o2Reply->start();
-    }
-    emit uploadProgress(uploaded, total);
-}
-
-void AuthRequest::setup(const QNetworkRequest& req,
-                        QNetworkAccessManager::Operation operation,
-                        const QByteArray& verb)
-{
-    request_ = req;
-    operation_ = operation;
-    url_ = req.url();
-
-    QUrl url = url_;
-    request_.setUrl(url);
-
-    if (!verb.isEmpty())
-    {
-        request_.setRawHeader(Katabasis::HTTP_HTTP_HEADER, verb);
-    }
-
-    status_ = Requesting;
-    error_ = QNetworkReply::NoError;
-    errorString_.clear();
-    httpStatus_ = 0;
-}
-
-void AuthRequest::finish()
-{
-    QByteArray data;
-    if (status_ == Idle)
-    {
-        qWarning() << "AuthRequest::finish: No pending request";
-        return;
-    }
-    data = reply_->readAll();
-    url_ = reply_->url();
-    QList<QNetworkReply::RawHeaderPair> headers = reply_->rawHeaderPairs();
-    status_ = Idle;
-    timedReplies_.remove(reply_);
-    reply_->disconnect(this);
-    reply_->deleteLater();
-    emit finished(error_, data, headers);
 }
 
 #include "moc_AuthRequest.cpp"

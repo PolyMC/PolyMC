@@ -1,16 +1,12 @@
 #pragma once
-#include <QObject>
-#include <QNetworkRequest>
-#include <QNetworkReply>
-#include <QNetworkAccessManager>
-#include <QUrl>
 #include <QByteArray>
-#include <QString>
 #include <QList>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QObject>
 #include <QSslError>
-#include <QTimer>
-
-#include "katabasis/Reply.h"
+#include <QString>
+#include <QUrl>
 
 /// Makes authentication requests.
 class AuthRequest : public QObject
@@ -18,8 +14,8 @@ class AuthRequest : public QObject
     Q_OBJECT
 
 public:
-    explicit AuthRequest(QObject* parent = 0);
-    ~AuthRequest();
+    explicit AuthRequest(QObject* parent = nullptr);
+    ~AuthRequest() override;
 
 public slots:
     void get(const QNetworkRequest& req, int timeout = 60 * 1000);
@@ -32,9 +28,6 @@ signals:
     void finished(QNetworkReply::NetworkError error, QByteArray data,
                   QList<QNetworkReply::RawHeaderPair> headers);
 
-    /// Emitted when an upload has progressed.
-    void uploadProgress(qint64 bytesSent, qint64 bytesTotal);
-
 protected slots:
 
     /// Handle request finished.
@@ -45,12 +38,6 @@ protected slots:
 
     /// Handle ssl errors.
     void onSslErrors(QList<QSslError> errors);
-
-    /// Finish the request, emit finished() signal.
-    void finish();
-
-    /// Handle upload progress.
-    void onUploadProgress(qint64 uploaded, qint64 total);
 
 public:
     QUrl url() const
@@ -63,9 +50,8 @@ public:
     QString errorString_;
 
 protected:
-    void setup(const QNetworkRequest& request,
-               QNetworkAccessManager::Operation operation,
-               const QByteArray& verb = QByteArray());
+    QNetworkRequest prepareRequest(const QNetworkRequest& req, int timeout);
+    void attachReply(QNetworkReply* reply);
 
     enum Status
     {
@@ -73,12 +59,7 @@ protected:
         Requesting
     };
 
-    QNetworkRequest request_;
-    QByteArray data_;
     QNetworkReply* reply_ = nullptr;
     Status status_ = Idle;
-    QNetworkAccessManager::Operation operation_ =
-        QNetworkAccessManager::UnknownOperation;
     QUrl url_;
-    Katabasis::ReplyList timedReplies_;
 };
