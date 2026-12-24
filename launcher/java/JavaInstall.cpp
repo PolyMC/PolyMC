@@ -9,11 +9,11 @@ int JavaInstall::compare(const JavaInstall& other) const
     {
         return archCompare;
     }
-    if (id < other.id)
+    if (other.id < id)
     {
         return -1;
     }
-    if (other.id < id)
+    if (id < other.id)
     {
         return 1;
     }

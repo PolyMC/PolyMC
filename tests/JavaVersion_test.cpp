@@ -57,6 +57,14 @@ private slots:
         // old format major version
         QTest::newRow("1.5.0_33 < 1.6.0_33")
             << "1.5.0_33" << "1.6.0_33" << true << false << false;
+        // cross-major ordering across Java 8 and modern releases
+        QTest::newRow("1.8.0_312 < 9")
+            << "1.8.0_312" << "9" << true << false << false;
+        QTest::newRow("9 < 11") << "9" << "11" << true << false << false;
+        QTest::newRow("11 < 17") << "11" << "17" << true << false << false;
+        QTest::newRow("17 < 21") << "17" << "21" << true << false << false;
+        QTest::newRow("21 > 1.8.0_312")
+            << "21" << "1.8.0_312" << false << false << true;
         // new format - first release vs first security patch
         QTest::newRow("9 < 9.0.1") << "9" << "9.0.1" << true << false << false;
         QTest::newRow("9.0.1 > 9") << "9.0.1" << "9" << false << false << true;

@@ -76,24 +76,11 @@ bool JavaVersion::operator<(const JavaVersion& rhs) const
     }
     if (m_parseable)
     {
-        auto major = m_major;
-        auto rmajor = rhs.m_major;
-
-        // HACK: discourage using java 9
-        if (major > 8)
-        {
-            major = -major;
-        }
-        if (rmajor > 8)
-        {
-            rmajor = -rmajor;
-        }
-
-        if (major < rmajor)
+        if (m_major < rhs.m_major)
         {
             return true;
         }
-        if (major > rmajor)
+        if (m_major > rhs.m_major)
         {
             return false;
         }
