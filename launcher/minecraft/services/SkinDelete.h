@@ -21,7 +21,7 @@ private:
 protected:
     virtual void executeTask();
 
-public slots:
+private slots:
     void downloadError(QNetworkReply::NetworkError);
     void downloadFinished();
 };

@@ -72,10 +72,6 @@ void SkinDelete::downloadFinished()
 {
     auto reply = m_reply;
     m_reply.reset();
-    if (!reply)
-    {
-        return;
-    }
     // if the download failed
     if (reply->error() != QNetworkReply::NetworkError::NoError)
     {

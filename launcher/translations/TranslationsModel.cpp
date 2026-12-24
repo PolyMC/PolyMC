@@ -581,16 +581,10 @@ bool TranslationsModel::selectLanguage(QString key)
     }
 
     // uninstall existing translators if there are any
-    if (d->m_app_translator)
-    {
-        QCoreApplication::removeTranslator(d->m_app_translator.get());
-        d->m_app_translator.reset();
-    }
-    if (d->m_qt_translator)
-    {
-        QCoreApplication::removeTranslator(d->m_qt_translator.get());
-        d->m_qt_translator.reset();
-    }
+    QCoreApplication::removeTranslator(d->m_app_translator.get());
+    d->m_app_translator.reset();
+    QCoreApplication::removeTranslator(d->m_qt_translator.get());
+    d->m_qt_translator.reset();
 
     /*
      * FIXME: potential source of crashes:

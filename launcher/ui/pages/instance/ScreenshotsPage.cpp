@@ -487,9 +487,7 @@ void ScreenshotsPage::onItemActivated(QModelIndex index)
 
 void ScreenshotsPage::onCurrentSelectionChanged()
 {
-    auto* selectionModel = ui->listView->selectionModel();
-    const auto selected =
-        selectionModel ? selectionModel->selectedRows() : QModelIndexList();
+    const auto selected = ui->listView->selectionModel()->selectedRows();
     bool allReadable = !selected.isEmpty();
     bool allWritable = !selected.isEmpty();
 

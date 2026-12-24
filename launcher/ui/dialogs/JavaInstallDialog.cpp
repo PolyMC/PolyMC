@@ -447,7 +447,7 @@ void JavaInstallDialog::applyMajorFilters()
     for (int i = 0; i < m_majorTree->topLevelItemCount(); i++)
     {
         auto item = m_majorTree->topLevelItem(i);
-        if (!item || !item->data(0, ROLE_MAJOR).isValid())
+        if (!item->data(0, ROLE_MAJOR).isValid())
         {
             continue;
         }
@@ -485,7 +485,7 @@ void JavaInstallDialog::applyReleaseFilters()
     for (int i = 0; i < m_releaseTree->topLevelItemCount(); i++)
     {
         auto item = m_releaseTree->topLevelItem(i);
-        if (!item || !item->data(0, ROLE_INDEX).isValid())
+        if (!item->data(0, ROLE_INDEX).isValid())
         {
             continue;
         }

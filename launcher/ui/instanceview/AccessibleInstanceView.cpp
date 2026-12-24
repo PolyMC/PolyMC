@@ -477,9 +477,9 @@ QAccessible::State AccessibleInstanceView::state() const
 
 QAccessibleInterface* AccessibleInstanceView::childAt(int x, int y) const
 {
-    if (!view() || !view()->viewport())
+    if (!view())
     {
-        return 0;
+        return nullptr;
     }
     QPoint viewportOffset = view()->viewport()->mapTo(view(), QPoint(0, 0));
     QPoint indexPosition = view()->mapFromGlobal(QPoint(x, y) - viewportOffset);
@@ -977,10 +977,7 @@ QRect AccessibleInstanceViewItem::rect() const
 
     if (!r.isNull())
     {
-        if (view->viewport())
-        {
-            r.translate(view->viewport()->mapTo(view, QPoint(0, 0)));
-        }
+        r.translate(view->viewport()->mapTo(view, QPoint(0, 0)));
         r.translate(view->mapToGlobal(QPoint(0, 0)));
     }
     return r;

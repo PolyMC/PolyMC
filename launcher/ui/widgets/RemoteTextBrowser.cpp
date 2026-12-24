@@ -227,10 +227,6 @@ void RemoteTextBrowser::setHtml(const QString& text)
     QTextBrowser::setHtml(text);
 
     auto doc = document();
-    if (!doc)
-    {
-        return;
-    }
 
     // collect image urls
     const auto frags = collectFragments(doc);
@@ -306,7 +302,7 @@ QSize RemoteTextBrowser::fittedSize(const QSize& imageSize,
                 authorSize.height()};
     }
 
-    const int viewportWidth = viewport() ? viewport()->width() : 0;
+    const int viewportWidth = viewport()->width();
     const int maxWidth = viewportWidth - 16;
     if (maxWidth >= 64 && size.width() > maxWidth)
     {
@@ -343,7 +339,7 @@ QImage RemoteTextBrowser::loadScaled(const QString& path)
         return {};
     }
 
-    const int viewportWidth = viewport() ? viewport()->width() : 0;
+    const int viewportWidth = viewport()->width();
     const auto w = viewportWidth - 16;
 
     if (w >= 64)

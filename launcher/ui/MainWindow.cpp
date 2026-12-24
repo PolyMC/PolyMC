@@ -2044,25 +2044,10 @@ void MainWindow::on_actionCopyInstance_triggered()
 void MainWindow::addInstance(QString url)
 {
     QString groupName;
-    do
+    if (auto* action = qobject_cast<QAction*>(sender()))
     {
-        QObject* obj = sender();
-        if (!obj)
-        {
-            break;
-        }
-        QAction* action = qobject_cast<QAction*>(obj);
-        if (!action)
-        {
-            break;
-        }
-        auto map = action->data().toMap();
-        if (!map.contains("group"))
-        {
-            break;
-        }
-        groupName = map["group"].toString();
-    } while (0);
+        groupName = action->data().toMap().value("group").toString();
+    }
 
     if (groupName.isEmpty())
     {
@@ -2267,12 +2252,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
 
 void MainWindow::deleteGroup()
 {
-    QObject* obj = sender();
-    if (!obj)
-    {
-        return;
-    }
-    QAction* action = qobject_cast<QAction*>(obj);
+    auto* action = qobject_cast<QAction*>(sender());
     if (!action)
     {
         return;

@@ -38,14 +38,7 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
     view->setColumnCount(1);
     view->setRootIsDecorated(false);
     // FIXME: use a real model, not this
-    if (QTreeWidgetItem* header = view->headerItem())
-    {
-        header->setText(0, tr("Name"));
-    }
-    else
-    {
-        view->setHeaderLabel(tr("Name"));
-    }
+    view->setHeaderLabel(tr("Name"));
     for (int i = 0; i < m_accounts->count(); i++)
     {
         MinecraftAccountPtr account = m_accounts->at(i);
