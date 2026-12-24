@@ -71,7 +71,6 @@ class IconList;
 class QNetworkAccessManager;
 class JavaInstallList;
 class ExternalUpdater;
-class BaseDetachedToolFactory;
 class TranslationsModel;
 class ITheme;
 class MCEditTool;

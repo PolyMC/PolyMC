@@ -1,9 +1,5 @@
 #include "BaseExternalTool.h"
 
-#ifdef Q_OS_WIN
-#include <windows.h>
-#endif
-
 #include "BaseInstance.h"
 
 BaseExternalTool::BaseExternalTool(SettingsObjectPtr settings,
@@ -16,25 +12,8 @@ BaseExternalTool::~BaseExternalTool()
 {
 }
 
-BaseDetachedTool::BaseDetachedTool(SettingsObjectPtr settings,
-                                   InstancePtr instance, QObject* parent)
-    : BaseExternalTool(settings, instance, parent)
-{
-}
-
-void BaseDetachedTool::run()
-{
-    runImpl();
-}
-
 BaseExternalToolFactory::~BaseExternalToolFactory()
 {
-}
-
-BaseDetachedTool* BaseDetachedToolFactory::createDetachedTool(
-    InstancePtr instance, QObject* parent)
-{
-    return qobject_cast<BaseDetachedTool*>(createTool(instance, parent));
 }
 
 #include "moc_BaseExternalTool.cpp"

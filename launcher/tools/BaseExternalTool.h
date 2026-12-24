@@ -7,7 +7,6 @@
 
 class BaseInstance;
 class SettingsObject;
-class QProcess;
 
 class BaseExternalTool : public QObject
 {
@@ -20,20 +19,6 @@ public:
 protected:
     InstancePtr m_instance;
     SettingsObjectPtr globalSettings;
-};
-
-class BaseDetachedTool : public BaseExternalTool
-{
-    Q_OBJECT
-public:
-    explicit BaseDetachedTool(SettingsObjectPtr settings, InstancePtr instance,
-                              QObject* parent = 0);
-
-public slots:
-    void run();
-
-protected:
-    virtual void runImpl() = 0;
 };
 
 class BaseExternalToolFactory
@@ -53,11 +38,4 @@ public:
 
 protected:
     SettingsObjectPtr globalSettings;
-};
-
-class BaseDetachedToolFactory : public BaseExternalToolFactory
-{
-public:
-    virtual BaseDetachedTool* createDetachedTool(InstancePtr instance,
-                                                 QObject* parent = 0);
 };
