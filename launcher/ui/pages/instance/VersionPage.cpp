@@ -516,10 +516,6 @@ void VersionPage::on_actionDownload_All_triggered()
 void VersionPage::on_actionInstall_Forge_triggered()
 {
     auto vlist = APPLICATION->metadataIndex()->get("net.minecraftforge");
-    if (!vlist)
-    {
-        return;
-    }
     VersionSelectDialog vselect(vlist.get(), tr("Select Forge version"), this);
     vselect.setExactFilter(BaseVersionList::ParentVersionRole,
                            m_profile->getComponentVersion("net.minecraft"));
@@ -552,10 +548,6 @@ void VersionPage::on_actionInstall_Forge_triggered()
 void VersionPage::on_actionInstall_NeoForge_triggered()
 {
     auto vlist = APPLICATION->metadataIndex()->get("net.neoforged.neoforge");
-    if (!vlist)
-    {
-        return;
-    }
     VersionSelectDialog vselect(vlist.get(), tr("Select NeoForge version"),
                                 this);
     vselect.setExactFilter(BaseVersionList::ParentVersionRole,
@@ -592,10 +584,6 @@ void VersionPage::on_actionInstall_Fabric_triggered()
 {
     auto vlist =
         APPLICATION->metadataIndex()->get("net.fabricmc.fabric-loader");
-    if (!vlist)
-    {
-        return;
-    }
     VersionSelectDialog vselect(vlist.get(), tr("Select Fabric Loader version"),
                                 this);
     vselect.setEmptyString(
@@ -627,10 +615,6 @@ void VersionPage::on_actionInstall_Fabric_triggered()
 void VersionPage::on_actionInstall_Quilt_triggered()
 {
     auto vlist = APPLICATION->metadataIndex()->get("org.quiltmc.quilt-loader");
-    if (!vlist)
-    {
-        return;
-    }
     VersionSelectDialog vselect(vlist.get(), tr("Select Quilt Loader version"),
                                 this);
     vselect.setEmptyString(
@@ -683,10 +667,6 @@ void VersionPage::on_actionAdd_Empty_triggered()
 void VersionPage::on_actionInstall_LiteLoader_triggered()
 {
     auto vlist = APPLICATION->metadataIndex()->get("com.mumfrey.liteloader");
-    if (!vlist)
-    {
-        return;
-    }
     VersionSelectDialog vselect(vlist.get(), tr("Select LiteLoader version"),
                                 this);
     vselect.setExactFilter(BaseVersionList::ParentVersionRole,

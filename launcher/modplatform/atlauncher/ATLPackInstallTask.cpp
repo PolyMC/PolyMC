@@ -521,7 +521,7 @@ void PackInstallTask::preloadMetadata()
     for (const auto& uid : std::as_const(list_uids))
     {
         auto vlist = APPLICATION->metadataIndex()->get(uid);
-        if (vlist && !vlist->isLoaded())
+        if (!vlist->isLoaded())
         {
             if (auto task = vlist->getLoadTask())
             {
@@ -817,12 +817,6 @@ QString PackInstallTask::getVersionForLoader(QString uid)
         m_version.loader.choose)
     {
         auto vlist = APPLICATION->metadataIndex()->get(uid);
-        if (!vlist)
-        {
-            emitFailed(
-                tr("Failed to get local metadata index for %1").arg(uid));
-            return {};
-        }
 
         if (m_version.loader.recommended || m_version.loader.latest)
         {

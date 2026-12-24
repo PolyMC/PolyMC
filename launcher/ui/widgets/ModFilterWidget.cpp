@@ -113,20 +113,17 @@ void ModFilterWidget::populateMajorVersions()
         QString("%1.%2").arg(versionSplit[0], versionSplit[1]);
     const QString major_prefix = major_version + QLatin1Char('.');
 
-    if (m_version_list)
+    const auto versions = m_version_list->versions();
+    for (const auto& ver : versions)
     {
-        const auto versions = m_version_list->versions();
-        for (const auto& ver : versions)
+        if (ver->type() != QLatin1String("release"))
         {
-            if (!ver || ver->type() != QLatin1String("release"))
-            {
-                continue;
-            }
-            const QString verStr = ver->version();
-            if (verStr == major_version || verStr.startsWith(major_prefix))
-            {
-                m_filter->versions.emplace_back(verStr);
-            }
+            continue;
+        }
+        const QString verStr = ver->version();
+        if (verStr == major_version || verStr.startsWith(major_prefix))
+        {
+            m_filter->versions.emplace_back(verStr);
         }
     }
 
