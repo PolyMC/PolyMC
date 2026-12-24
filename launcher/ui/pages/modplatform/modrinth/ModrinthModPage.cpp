@@ -51,9 +51,6 @@ ModrinthModPage::ModrinthModPage(ModDownloadDialog* dialog,
     : ModPage(dialog, type, instance, new ModrinthAPI(source)),
       m_source(std::move(source))
 {
-    listModel = new Modrinth::ListModel(this);
-    ui->packView->setModel(listModel);
-
     // index is used to set the sorting with the modrinth api
     ui->sortByBox->addItem(tr("Sort by Relevance"));
     ui->sortByBox->addItem(tr("Sort by Downloads"));
@@ -61,17 +58,7 @@ ModrinthModPage::ModrinthModPage(ModDownloadDialog* dialog,
     ui->sortByBox->addItem(tr("Sort by Last Updated"));
     ui->sortByBox->addItem(tr("Sort by Newest"));
 
-    // sometimes Qt just ignores virtual slots and doesn't work as intended it
-    // seems, so it's best not to connect them in the parent's constructor...
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
-            &ModrinthModPage::triggerSearch);
-    connect(ui->packView->selectionModel(),
-            &QItemSelectionModel::currentChanged, this,
-            &ModrinthModPage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
-            &ModrinthModPage::onVersionSelectionChanged);
-    connect(ui->modSelectionButton, &QPushButton::clicked, this,
-            &ModrinthModPage::onModSelected);
+    initializeListModel(new Modrinth::ListModel(this));
 }
 
 bool ModrinthModPage::validateVersion(ModPlatform::IndexedVersion& ver,
@@ -95,14 +82,6 @@ bool ModrinthModPage::validateVersion(ModPlatform::IndexedVersion& ver,
         }
     }
     return ver.mcVersion.contains(mineVer) && loaderCompatible;
-}
-
-// I don't know why, but doing this on the parent class makes it so that
-// other mod providers start loading before being selected, at least with
-// my Qt, so we need to implement this in every derived class...
-bool ModrinthModPage::shouldDisplay() const
-{
-    return true;
 }
 
 #include "moc_ModrinthModPage.cpp"

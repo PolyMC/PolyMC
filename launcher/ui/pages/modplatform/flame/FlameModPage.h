@@ -90,6 +90,4 @@ public:
         ModPlatform::IndexedVersion& ver, QString mineVer,
         ModAPI::ModLoaderTypes loaders = ModAPI::Unspecified) const override;
     bool optedOut(ModPlatform::IndexedVersion& ver) const override;
-
-    bool shouldDisplay() const override;
 };

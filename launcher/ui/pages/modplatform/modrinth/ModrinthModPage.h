@@ -96,8 +96,6 @@ public:
         ModPlatform::IndexedVersion& ver, QString mineVer,
         ModAPI::ModLoaderTypes loaders = ModAPI::Unspecified) const override;
 
-    bool shouldDisplay() const override;
-
 private:
     Modrinth::Source m_source;
 };

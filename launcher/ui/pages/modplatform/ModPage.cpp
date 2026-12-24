@@ -90,6 +90,10 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
             &ModPage::filterMods);
     connect(ui->packView, &QListView::doubleClicked, this,
             &ModPage::onModSelected);
+    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+            &ModPage::onVersionSelectionChanged);
+    connect(ui->modSelectionButton, &QPushButton::clicked, this,
+            &ModPage::onModSelected);
 
     m_search_timer.setTimerType(Qt::TimerType::CoarseTimer);
     m_search_timer.setSingleShot(true);
@@ -116,6 +120,17 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
 ModPage::~ModPage()
 {
     delete ui;
+}
+
+void ModPage::initializeListModel(ModPlatform::ListModel* model)
+{
+    listModel = model;
+    ui->packView->setModel(listModel);
+    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
+            &ModPage::triggerSearch);
+    connect(ui->packView->selectionModel(),
+            &QItemSelectionModel::currentChanged, this,
+            &ModPage::onSelectionChanged);
 }
 
 void ModPage::addFilterWidget(ModPage* page, BaseInstance* instance)

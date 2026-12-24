@@ -48,9 +48,6 @@ FlameModPage::FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
                            BaseInstance* instance)
     : ModPage(dialog, type, instance, new FlameAPI())
 {
-    listModel = new FlameMod::ListModel(this);
-    ui->packView->setModel(listModel);
-
     // index is used to set the sorting with the flame api
     ui->sortByBox->addItem(tr("Sort by Featured"));
     ui->sortByBox->addItem(tr("Sort by Popularity"));
@@ -59,17 +56,7 @@ FlameModPage::FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
     ui->sortByBox->addItem(tr("Sort by Author"));
     ui->sortByBox->addItem(tr("Sort by Downloads"));
 
-    // sometimes Qt just ignores virtual slots and doesn't work as intended it
-    // seems, so it's best not to connect them in the parent's contructor...
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
-            &FlameModPage::triggerSearch);
-    connect(ui->packView->selectionModel(),
-            &QItemSelectionModel::currentChanged, this,
-            &FlameModPage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
-            &FlameModPage::onVersionSelectionChanged);
-    connect(ui->modSelectionButton, &QPushButton::clicked, this,
-            &FlameModPage::onModSelected);
+    initializeListModel(new FlameMod::ListModel(this));
 }
 
 bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& ver,
@@ -83,14 +70,6 @@ bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& ver,
 bool FlameModPage::optedOut(ModPlatform::IndexedVersion& ver) const
 {
     return ver.downloadUrl.isEmpty();
-}
-
-// I don't know why, but doing this on the parent class makes it so that
-// other mod providers start loading before being selected, at least with
-// my Qt, so we need to implement this in every derived class...
-bool FlameModPage::shouldDisplay() const
-{
-    return true;
 }
 
 #include "moc_FlameModPage.cpp"

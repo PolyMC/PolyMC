@@ -60,7 +60,6 @@ public:
 
     void updateUi();
 
-    bool shouldDisplay() const override = 0;
     virtual bool validateVersion(
         ModPlatform::IndexedVersion& ver, QString mineVer,
         ModAPI::ModLoaderTypes loaders = ModAPI::Unspecified) const = 0;
@@ -107,6 +106,7 @@ public:
 protected:
     ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
             BaseInstance* instance, ModAPI* api);
+    void initializeListModel(ModPlatform::ListModel* model);
     void updateSelectionButton();
 
 protected slots:
