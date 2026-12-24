@@ -3,7 +3,6 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
-#include <QMetaType>
 #include <QString>
 #include <QVector>
 
@@ -53,5 +52,3 @@ void loadIndexedPack(IndexedPack& m, QJsonObject& obj);
 void loadIndexedInfo(IndexedPack&, QJsonObject&);
 void loadIndexedPackVersions(IndexedPack& m, QJsonArray& arr);
 }  // namespace Flame
-
-Q_DECLARE_METATYPE(Flame::IndexedPack)

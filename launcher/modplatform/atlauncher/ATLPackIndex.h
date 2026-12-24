@@ -21,7 +21,6 @@
 #include <QJsonObject>
 #include <QString>
 #include <QVector>
-#include <QMetaType>
 
 namespace ATLauncher
 {
@@ -47,5 +46,3 @@ struct IndexedPack
 
 void loadIndexedPack(IndexedPack& m, QJsonObject& obj);
 }  // namespace ATLauncher
-
-Q_DECLARE_METATYPE(ATLauncher::IndexedPack)

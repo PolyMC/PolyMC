@@ -35,7 +35,6 @@
 
 #pragma once
 
-#include <QMetaType>
 #include <QString>
 #include <QVector>
 
@@ -66,5 +65,3 @@ struct Modpack
     QVector<QString> versions;
 };
 }  // namespace Technic
-
-Q_DECLARE_METATYPE(Technic::Modpack)

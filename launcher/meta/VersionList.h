@@ -114,4 +114,3 @@ private:
     int rowForSender() const;
 };
 }  // namespace Meta
-Q_DECLARE_METATYPE(Meta::VersionListPtr)

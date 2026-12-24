@@ -19,7 +19,6 @@
 #pragma once
 
 #include <QList>
-#include <QMetaType>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -140,6 +139,3 @@ struct IndexedPack
 };
 
 }  // namespace ModPlatform
-
-Q_DECLARE_METATYPE(ModPlatform::IndexedPack)
-Q_DECLARE_METATYPE(ModPlatform::Provider)

@@ -17,7 +17,6 @@
 
 #include <memory>
 #include <QString>
-#include <QMetaType>
 
 /*!
  * An abstract base class for versions.
@@ -48,5 +47,3 @@ public:
 };
 
 typedef std::shared_ptr<BaseVersion> BaseVersionPtr;
-
-Q_DECLARE_METATYPE(BaseVersionPtr)

@@ -50,7 +50,6 @@ class AccountTask;
 class MinecraftAccount;
 
 typedef shared_qobject_ptr<MinecraftAccount> MinecraftAccountPtr;
-Q_DECLARE_METATYPE(MinecraftAccountPtr)
 
 /**
  * Object that stores information about a certain Mojang account.

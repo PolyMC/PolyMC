@@ -39,7 +39,6 @@
 #include <QString>
 #include <QVector>
 #include <QJsonObject>
-#include <QMetaType>
 
 #include <cstdint>
 
@@ -161,5 +160,3 @@ void loadModpack(Modpack& m, QJsonObject& obj);
 
 void loadVersion(Version& m, QJsonObject& obj);
 }  // namespace FTB
-
-Q_DECLARE_METATYPE(FTB::Modpack)

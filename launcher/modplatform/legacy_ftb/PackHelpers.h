@@ -3,7 +3,6 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
-#include <QMetaType>
 
 namespace LegacyFTB
 {
@@ -41,6 +40,3 @@ struct Modpack
 typedef QList<Modpack> ModpackList;
 
 }  // namespace LegacyFTB
-
-// We need it for the proxy model
-Q_DECLARE_METATYPE(LegacyFTB::Modpack)

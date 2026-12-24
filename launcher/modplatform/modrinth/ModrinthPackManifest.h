@@ -36,8 +36,6 @@
 
 #pragma once
 
-#include <QMetaType>
-
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -131,6 +129,3 @@ bool validateDownloadUrl(const QUrl&);
 bool isModrinthCdnUrl(const QUrl&);
 
 }  // namespace Modrinth
-
-Q_DECLARE_METATYPE(Modrinth::Modpack)
-Q_DECLARE_METATYPE(Modrinth::ModpackVersion)

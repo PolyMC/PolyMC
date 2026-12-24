@@ -18,7 +18,6 @@
 #include <QDebug>
 #include <QHash>
 #include <QJsonObject>
-#include <QMetaType>
 #include <QString>
 
 #include "Exception.h"
@@ -91,5 +90,3 @@ inline QDebug operator<<(QDebug debug, const Meta::Require& /* set */)
 {
     return debug;
 }
-
-Q_DECLARE_METATYPE(std::set<Meta::Require>)

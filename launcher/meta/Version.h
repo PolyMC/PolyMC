@@ -115,5 +115,3 @@ private:
     VersionFilePtr m_data;
 };
 }  // namespace Meta
-
-Q_DECLARE_METATYPE(Meta::VersionPtr)
