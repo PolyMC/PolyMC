@@ -39,13 +39,8 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
     ignoreDuplicates->setHidden(true);
     ignoreDuplicates->setChecked(
         APPLICATION->settings()->get("IgnoreJavaSymlinks").toBool());
-    connect(ignoreDuplicates,
-#if QT_VERSION < QT_VERSION_CHECK(6, 7, 0)
-            &QCheckBox::stateChanged,
-#else
-            &QCheckBox::checkStateChanged,
-#endif
-            this, &VersionSelectWidget::updateSymlinkSetting);
+    connect(ignoreDuplicates, &QCheckBox::toggled, this,
+            &VersionSelectWidget::updateSymlinkSetting);
 
     verticalLayout->addWidget(ignoreDuplicates);
 

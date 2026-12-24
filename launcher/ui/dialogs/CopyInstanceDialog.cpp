@@ -74,8 +74,8 @@ CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
     }
     ui->groupBox->setCurrentIndex(index);
     ui->groupBox->lineEdit()->setPlaceholderText(tr("No group"));
-    ui->copySavesCheckbox->setChecked(m_copySaves);
-    ui->keepPlaytimeCheckbox->setChecked(m_keepPlaytime);
+    ui->copySavesCheckbox->setChecked(true);
+    ui->keepPlaytimeCheckbox->setChecked(true);
     updateDialogState();
 }
 
@@ -133,36 +133,12 @@ void CopyInstanceDialog::on_instNameTextBox_textChanged(const QString& /*arg1*/)
 
 bool CopyInstanceDialog::shouldCopySaves() const
 {
-    return m_copySaves;
-}
-
-void CopyInstanceDialog::on_copySavesCheckbox_stateChanged(int state)
-{
-    if (state == Qt::Unchecked)
-    {
-        m_copySaves = false;
-    }
-    else if (state == Qt::Checked)
-    {
-        m_copySaves = true;
-    }
+    return ui->copySavesCheckbox->isChecked();
 }
 
 bool CopyInstanceDialog::shouldKeepPlaytime() const
 {
-    return m_keepPlaytime;
-}
-
-void CopyInstanceDialog::on_keepPlaytimeCheckbox_stateChanged(int state)
-{
-    if (state == Qt::Unchecked)
-    {
-        m_keepPlaytime = false;
-    }
-    else if (state == Qt::Checked)
-    {
-        m_keepPlaytime = true;
-    }
+    return ui->keepPlaytimeCheckbox->isChecked();
 }
 
 #include "moc_CopyInstanceDialog.cpp"

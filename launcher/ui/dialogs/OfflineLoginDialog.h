@@ -35,7 +35,7 @@ protected slots:
     void onTaskProgress(qint64 current, qint64 total);
 
     void on_userTextBox_textEdited(const QString& newText);
-    void on_ignoreUsernameGuidelines_stateChanged(int value);
+    void onIgnoreUsernameGuidelinesToggled(bool checked);
 
 private:
     Ui::OfflineLoginDialog* ui;

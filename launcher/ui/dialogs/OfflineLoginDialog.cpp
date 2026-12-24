@@ -22,6 +22,8 @@ OfflineLoginDialog::OfflineLoginDialog(QWidget* parent)
 
     connect(ui->buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(ui->buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(ui->ignoreUsernameGuidelines, &QCheckBox::toggled, this,
+            &OfflineLoginDialog::onIgnoreUsernameGuidelinesToggled);
 
     regex = QRegularExpression("^[a-zA-Z0-9_]{2,16}$");
 }
@@ -58,9 +60,9 @@ void OfflineLoginDialog::setUserInputsEnabled(bool enable)
     ui->buttonBox->setEnabled(enable);
 }
 
-void OfflineLoginDialog::on_ignoreUsernameGuidelines_stateChanged(int value)
+void OfflineLoginDialog::onIgnoreUsernameGuidelinesToggled(bool checked)
 {
-    if (value == Qt::Checked)
+    if (checked)
     {
         ui->userTextBox->setMaxLength(INT_MAX);
     }
