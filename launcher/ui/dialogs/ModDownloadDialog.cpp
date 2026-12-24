@@ -273,11 +273,7 @@ void ModDownloadDialog::addSelectedMod(QString name, ModDownloadTask* task)
 
 void ModDownloadDialog::removeSelectedMod(QString name)
 {
-    if (modTask.contains(name))
-    {
-        delete modTask.find(name).value();
-    }
-    modTask.remove(name);
+    delete modTask.take(name);
     m_required_by.remove(name);
 
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.isEmpty());

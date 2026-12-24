@@ -673,10 +673,7 @@ void FlameCreationTask::onModIdsResolved()
             message_dialog->setModal(true);
 
             should_download = message_dialog->exec();
-            if (message_dialog)
-            {
-                delete message_dialog;
-            }
+            delete message_dialog;
             if (!self || !isRunning())
             {
                 return;

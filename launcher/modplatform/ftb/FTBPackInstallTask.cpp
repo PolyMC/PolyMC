@@ -312,10 +312,7 @@ void PackInstallTask::onResolveModsSucceeded()
             text, urls);
 
         auto result = message_dialog->exec();
-        if (message_dialog)
-        {
-            delete message_dialog;
-        }
+        delete message_dialog;
         if (!self)
         {
             return;
