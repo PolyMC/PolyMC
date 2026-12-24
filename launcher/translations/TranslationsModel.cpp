@@ -236,7 +236,7 @@ void TranslationsModel::indexReceived()
         auto language = d->m_system_locale;
         auto languageIterator = findLanguage(language);
 
-        if (languageIterator == decltype(languageIterator){})
+        if (languageIterator == d->m_languages.end())
         {
             language = d->m_system_language;
         }
@@ -556,7 +556,7 @@ QVector<Language>::iterator TranslationsModel::findLanguage(const QString& key)
             return iter;
         }
     }
-    return {};
+    return d->m_languages.end();
 }
 
 bool TranslationsModel::selectLanguage(QString key)
@@ -569,7 +569,7 @@ bool TranslationsModel::selectLanguage(QString key)
         d->no_language_set = true;
     }
 
-    if (langIterator == decltype(langIterator){})
+    if (langIterator == d->m_languages.end())
     {
         qWarning() << "Selected invalid language" << key << ", defaulting to"
                    << defaultLangCode;
@@ -695,9 +695,8 @@ bool TranslationsModel::selectLanguage(QString key)
 QModelIndex TranslationsModel::selectedIndex()
 {
     auto found = findLanguage(d->m_selectedLanguage);
-    if (found != decltype(found){})
+    if (found != d->m_languages.end())
     {
-        // QVector iterator freely converts to pointer to contained type
         return index(found - d->m_languages.begin(), 0, QModelIndex());
     }
     return QModelIndex();
@@ -737,7 +736,7 @@ void TranslationsModel::updateLanguage(QString key)
         return;
     }
     auto found = findLanguage(key);
-    if (found == decltype(found){})
+    if (found == d->m_languages.end())
     {
         qWarning() << "Cannot update invalid language" << key;
         return;
@@ -756,7 +755,7 @@ void TranslationsModel::downloadTranslation(QString key)
         return;
     }
     auto lang = findLanguage(key);
-    if (lang == decltype(lang){})
+    if (lang == d->m_languages.end())
     {
         qWarning() << "Will not download an unknown translation" << key;
         return;
@@ -812,7 +811,7 @@ void TranslationsModel::dlGood()
     qDebug() << "Got translation:" << d->m_downloadingTranslation;
 
     auto lang = findLanguage(d->m_downloadingTranslation);
-    if (lang != decltype(lang){})
+    if (lang != d->m_languages.end())
     {
         lang->updated = true;
     }
@@ -836,13 +835,13 @@ void TranslationsModel::indexFailed(QString reason)
 
         auto language = d->m_system_locale;
         auto languageIterator = findLanguage(language);
-        if (languageIterator == decltype(languageIterator){})
+        if (languageIterator == d->m_languages.end())
         {
             language = d->m_system_language;
             languageIterator = findLanguage(language);
         }
 
-        if (languageIterator != decltype(languageIterator){} &&
+        if (languageIterator != d->m_languages.end() &&
             (languageIterator->localFileType != FileType::NONE ||
              languageIterator->key == defaultLangCode))
         {
