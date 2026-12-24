@@ -997,7 +997,7 @@ void ModrinthCreationTask::onFileDownloadFailed()
     auto fallback = std::move(it.value());
     m_fallback_downloads.erase(it);
 
-    if (!fallback.file || fallback.file->downloads.isEmpty() || !m_files_job ||
+    if (fallback.file->downloads.isEmpty() || !m_files_job ||
         !m_files_job->isRunning())
     {
         return;

@@ -17,7 +17,7 @@
 
 OverrideSetting::OverrideSetting(std::shared_ptr<Setting> other,
                                  std::shared_ptr<Setting> gate)
-    : Setting(other ? other->configKeys() : QStringList(), QVariant())
+    : Setting(other->configKeys(), QVariant())
 {
     Q_ASSERT(other);
     Q_ASSERT(gate);

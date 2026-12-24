@@ -79,11 +79,7 @@ void ModDownloadTask::downloadSucceeded()
     auto filename = std::get<1>(to_delete);
     if (!name.isEmpty() && filename != m_mod_version.fileName)
     {
-        auto modModel = std::dynamic_pointer_cast<ModFolderModel>(mods);
-        if (modModel)
-        {
-            modModel->uninstallMod(filename, true);
-        }
+        static_cast<ModFolderModel*>(mods.get())->uninstallMod(filename, true);
     }
 }
 

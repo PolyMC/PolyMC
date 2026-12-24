@@ -67,10 +67,7 @@ ResourceFolderModel::~ResourceFolderModel()
     }
     for (const auto& task : std::as_const(m_active_parse_tasks))
     {
-        if (task)
-        {
-            task->abort();
-        }
+        task->abort();
     }
     m_thread_pool.waitForDone();
 }
@@ -450,20 +447,18 @@ void ResourceFolderModel::parseTaskFinished()
     m_parse_task_info.erase(info_it);
 
     Task::Ptr task = m_active_parse_tasks.value(ticket);
+    Q_ASSERT(task);
     bool succeeded = false;
-    if (task)
+    if (task->wasSuccessful())
     {
-        if (task->wasSuccessful())
-        {
-            succeeded = true;
-            onParseSucceeded(ticket, resource->internal_id());
-        }
-        else if (task->getState() == Task::State::Failed)
-        {
-            onParseFailed(ticket, resource->internal_id());
-        }
+        succeeded = true;
+        onParseSucceeded(ticket, resource->internal_id());
     }
-    if (resource && resource->resolutionTicket() == ticket)
+    else if (task->getState() == Task::State::Failed)
+    {
+        onParseFailed(ticket, resource->internal_id());
+    }
+    if (resource->resolutionTicket() == ticket)
     {
         resource->finishResolving(succeeded || resource->isResolved());
     }

@@ -98,10 +98,6 @@ void ImgurUpload::executeTask()
     // delete) it
     multipart->setParent(rep);
 
-    if (m_reply)
-    {
-        m_reply->disconnect(this);
-    }
     m_reply.reset(rep);
     connect(rep, &QNetworkReply::uploadProgress, this,
             &ImgurUpload::downloadProgress);
@@ -112,19 +108,11 @@ void ImgurUpload::executeTask()
 }
 void ImgurUpload::downloadError(QNetworkReply::NetworkError /*error*/)
 {
-    if (!m_reply)
-    {
-        return;
-    }
     // Failure is handled in downloadFinished() after Qt finishes the reply.
     qCritical() << "ImgurUpload failed with error" << m_reply->errorString();
 }
 void ImgurUpload::downloadFinished()
 {
-    if (!m_reply)
-    {
-        return;
-    }
     m_reply->disconnect(this);
     const auto error = m_reply->error();
     const QString errorString = m_reply->errorString();

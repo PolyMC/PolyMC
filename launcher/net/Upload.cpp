@@ -175,7 +175,7 @@ void Upload::downloadFinished()
     {
         qDebug() << "Upload failed in previous step:" << m_url.toString();
         m_sink->abort();
-        const QString errorString = m_reply ? m_reply->errorString() : QString();
+        const QString errorString = m_reply->errorString();
         m_reply.reset();
         emitFailed(errorString);
         return;

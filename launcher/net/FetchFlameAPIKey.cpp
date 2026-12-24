@@ -51,11 +51,6 @@ void FetchFlameAPIKey::networkError(QNetworkReply::NetworkError error)
 
 void FetchFlameAPIKey::downloadFinished()
 {
-    if (!m_reply)
-    {
-        return;
-    }
-
     m_reply->disconnect(this);
     const auto error = m_reply->error();
     const QString errorString = m_reply->errorString();

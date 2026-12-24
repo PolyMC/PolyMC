@@ -747,7 +747,7 @@ void InstanceList::saveGroupList()
                     "list of instances yet.";
         return;
     }
-    WatchLock foo(m_watcher, m_instDir);
+    WatchLock foo(*m_watcher, m_instDir);
     QString groupFileName = m_instDir + "/instgroups.json";
     QMap<QString, QSet<QString>> reverseGroupMap;
     for (auto iter = m_instanceGroupIndex.begin();
@@ -948,12 +948,12 @@ void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
         {
             saveGroupList();
         }
-        if (m_watcher && !m_instDir.isEmpty())
+        if (!m_instDir.isEmpty())
         {
             m_watcher->removePath(m_instDir);
         }
         m_instDir = newInstDir;
-        if (m_watcher && !m_instDir.isEmpty())
+        if (!m_instDir.isEmpty())
         {
             m_watcher->addPath(m_instDir);
         }
@@ -1023,7 +1023,7 @@ public:
     }
     bool canAbort() const override
     {
-        return (m_child && m_child->canAbort());
+        return m_child->canAbort();
     }
 
 protected:
@@ -1156,7 +1156,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
     }
 
     {
-        WatchLock lock(m_watcher, m_instDir);
+        WatchLock lock(*m_watcher, m_instDir);
         QString destination = FS::PathCombine(m_instDir, instID);
 
         if (should_override)

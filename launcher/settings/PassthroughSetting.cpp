@@ -17,7 +17,7 @@
 
 PassthroughSetting::PassthroughSetting(std::shared_ptr<Setting> other,
                                        std::shared_ptr<Setting> gate)
-    : Setting(other ? other->configKeys() : QStringList(), QVariant())
+    : Setting(other->configKeys(), QVariant())
 {
     Q_ASSERT(other);
     m_other = other;

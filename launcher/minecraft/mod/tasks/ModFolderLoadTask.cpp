@@ -132,11 +132,7 @@ void ModFolderLoadTask::executeTask()
                 // Only remove the metadata: the file it points to doesn't
                 // exist, and the filename comes from the metadata itself, so it
                 // can't be trusted for deletion
-                if (iter->second->metadata())
-                {
-                    Metadata::remove(m_index_dir,
-                                     iter->second->metadata()->slug);
-                }
+                Metadata::remove(m_index_dir, iter->second->metadata()->slug);
                 iter = mods.erase(iter);
             }
             else

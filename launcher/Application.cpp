@@ -940,22 +940,13 @@ void Application::insertTheme(ITheme* theme)
 
 void Application::onAboutToQuit()
 {
-    if (m_instances)
-    {
-        // save any remaining instance state
-        m_instances->saveNow();
-    }
-    if (m_metacache)
-    {
-        m_metacache->SaveNow();
-    }
+    // save any remaining instance state
+    m_instances->saveNow();
+    m_metacache->SaveNow();
     {
         QMutexLocker locker(&logMutex);
-        if (logFile)
-        {
-            logFile->flush();
-            logFile->close();
-        }
+        logFile->flush();
+        logFile->close();
     }
 }
 
@@ -1553,10 +1544,6 @@ void Application::controllerFailed(const QString& error)
 
 void Application::ShowGlobalSettings(class QWidget* parent, QString open_page)
 {
-    if (!m_globalSettingsProvider)
-    {
-        return;
-    }
     emit globalSettingsAboutToOpen();
     {
         SettingsObject::Lock lock(APPLICATION->settings());

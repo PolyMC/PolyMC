@@ -33,7 +33,7 @@ public:
 
     QString m_result;
 
-public slots:
+private slots:
     void downloadFinished();
 
 protected:

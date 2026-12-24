@@ -101,10 +101,7 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
                                             batch.first().source);
         QObject::connect(task, &EnsureMetadataTask::metadataReady,
                          sequence.get(), &ModpackMetadataTask::disableUpdates);
-        if (task->getHashingTask())
-        {
-            sequence->addTask(task->getHashingTask());
-        }
+        sequence->addTask(task->getHashingTask());
         sequence->addTask(task);
     }
 

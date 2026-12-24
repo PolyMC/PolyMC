@@ -364,10 +364,7 @@ void PackInstallTask::disconnectMetaTasks()
 {
     for (const auto& task : std::as_const(m_meta_tasks))
     {
-        if (task)
-        {
-            disconnect(task.get(), nullptr, this, nullptr);
-        }
+        disconnect(task.get(), nullptr, this, nullptr);
     }
     m_meta_tasks.clear();
     m_on_meta_loaded = nullptr;

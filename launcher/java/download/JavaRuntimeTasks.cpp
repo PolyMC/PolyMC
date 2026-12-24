@@ -885,14 +885,15 @@ void ReleaseListTask::metaVersionLoaded()
     m_metaTask.reset();
     auto version = APPLICATION->metadataIndex()->get(
         metaUid(m_provider), QString("java%1").arg(m_major));
-    if (!version->isLoaded() || !version->data())
+    const auto data = version->data();
+    if (!data)
     {
         emitFailed(
             tr("Could not load the Java %1 builds from the metadata server.")
                 .arg(m_major));
         return;
     }
-    m_releases = parseMeta(version->data()->runtimes, m_provider, m_major);
+    m_releases = parseMeta(data->runtimes, m_provider, m_major);
     std::stable_sort(m_releases.begin(), m_releases.end(), newerRelease);
     emitSucceeded();
 }

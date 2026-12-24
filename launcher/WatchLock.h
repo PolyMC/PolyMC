@@ -6,20 +6,14 @@
 
 struct WatchLock
 {
-    WatchLock(QFileSystemWatcher* watcher, const QString& directory)
+    WatchLock(QFileSystemWatcher& watcher, const QString& directory)
         : m_watcher(watcher), m_directory(directory)
     {
-        if (m_watcher)
-        {
-            m_watcher->removePath(m_directory);
-        }
+        m_watcher.removePath(m_directory);
     }
     ~WatchLock()
     {
-        if (m_watcher)
-        {
-            m_watcher->addPath(m_directory);
-        }
+        m_watcher.addPath(m_directory);
     }
 
     WatchLock(const WatchLock&) = delete;
@@ -27,6 +21,6 @@ struct WatchLock
     WatchLock(WatchLock&&) = delete;
     WatchLock& operator=(WatchLock&&) = delete;
 
-    QFileSystemWatcher* m_watcher;
+    QFileSystemWatcher& m_watcher;
     QString m_directory;
 };

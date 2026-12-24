@@ -157,11 +157,6 @@ std::unique_ptr<nbt::tag_compound> parseLevelDat(QByteArray data)
             return nullptr;
         }
 
-        if (pair.second == nullptr)
-        {
-            return nullptr;
-        }
-
         return std::move(pair.second);
     }
     catch (const nbt::io::input_error& e)

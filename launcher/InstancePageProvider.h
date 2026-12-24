@@ -68,12 +68,8 @@ public:
             FS::PathCombine(onesix->gameRoot(), "screenshots")));
         values.append(new InstanceSettingsPage(onesix.get()));
         values.append(new StoragePage(onesix.get()));
-        auto logMatcher = inst->getLogFileMatcher();
-        if (logMatcher)
-        {
-            values.append(
-                new OtherLogsPage(inst->getLogFileRoot(), logMatcher));
-        }
+        values.append(new OtherLogsPage(inst->getLogFileRoot(),
+                                        onesix->getLogFileMatcher()));
         return values;
     }
 

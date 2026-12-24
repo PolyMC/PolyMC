@@ -371,7 +371,7 @@ int VersionProxyModel::columnCount(const QModelIndex& parent) const
 
 int VersionProxyModel::rowCount(const QModelIndex& parent) const
 {
-    if (parent.isValid() || !sourceModel())
+    if (parent.isValid())
     {
         return 0;
     }

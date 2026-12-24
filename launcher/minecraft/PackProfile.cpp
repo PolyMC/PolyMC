@@ -816,7 +816,7 @@ void PackProfile::move(const int index, const MoveDirection direction)
     auto from = getComponent(index);
     auto to = getComponent(theirIndex);
 
-    if (!from || !to || !to->isMoveable() || !from->isMoveable())
+    if (!to->isMoveable() || !from->isMoveable())
     {
         return;
     }

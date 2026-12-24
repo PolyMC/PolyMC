@@ -299,16 +299,7 @@ void EnsureMetadataTask::onProjectTaskFinished()
 
 void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
 {
-    if (!m)
-    {
-        qCritical() << "Tried to mark a null mod as ready.";
-        if (!key.isEmpty())
-        {
-            m_mods.remove(key);
-        }
-
-        return;
-    }
+    Q_ASSERT(m != nullptr);
 
     qDebug() << QString("Generated metadata for %1").arg(m->name());
     emit metadataReady(m);
@@ -321,16 +312,7 @@ void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
 
 void EnsureMetadataTask::emitFail(Mod* m, QString key, RemoveFromList remove)
 {
-    if (!m)
-    {
-        qCritical() << "Tried to mark a null mod as failed.";
-        if (!key.isEmpty())
-        {
-            m_mods.remove(key);
-        }
-
-        return;
-    }
+    Q_ASSERT(m != nullptr);
 
     qDebug() << QString("Failed to generate metadata for %1").arg(m->name());
     emit metadataFailed(m);
@@ -350,12 +332,6 @@ NetJob::Ptr EnsureMetadataTask::modrinthVersionsTask()
 
     auto ver_task = ModrinthAPI(m_source).currentVersions(
         m_mods.keys(), hash_type, &m_response);
-
-    // Prevents unfortunate timings when aborting the task
-    if (!ver_task)
-    {
-        return {};
-    }
 
     connect(ver_task.get(), &NetJob::succeeded, this,
             &EnsureMetadataTask::onModrinthVersionsReceived);

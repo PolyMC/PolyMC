@@ -65,7 +65,7 @@ public: /* methods */
     {
         QByteArray payload;
         payload.swap(data);
-        if (!m_entity || !*m_entity)
+        if (!*m_entity)
         {
             return false;
         }
@@ -107,7 +107,7 @@ public:
 
     void onSucceeded()
     {
-        if (!m_entityGuard || !*m_entityGuard)
+        if (!*m_entityGuard)
         {
             return;
         }
@@ -116,7 +116,7 @@ public:
 
     void onFinished()
     {
-        if (!m_entityGuard || !*m_entityGuard)
+        if (!*m_entityGuard)
         {
             return;
         }
@@ -131,10 +131,7 @@ private:
 
 Meta::BaseEntity::~BaseEntity()
 {
-    if (m_entityGuard)
-    {
-        *m_entityGuard = nullptr;
-    }
+    *m_entityGuard = nullptr;
     if (m_updateTask && m_updateTask->isRunning())
     {
         m_updateTask->abort();

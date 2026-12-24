@@ -42,10 +42,8 @@ AccountTask::AccountTask(AccountData* data, QObject* parent)
     : Task(parent), m_data(data)
 {
     setStatus(AccountTask::getStateMessage());
-    if (m_data)
-    {
-        m_data->errorString.clear();
-    }
+    Q_ASSERT(m_data != nullptr);
+    m_data->errorString.clear();
 }
 
 QString AccountTask::getStateMessage() const

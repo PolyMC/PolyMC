@@ -38,6 +38,11 @@ public: /* types */
     };
 
 public:
+    BaseEntity() = default;
+    BaseEntity(const BaseEntity&) = delete;
+    BaseEntity& operator=(const BaseEntity&) = delete;
+    BaseEntity(BaseEntity&&) = delete;
+    BaseEntity& operator=(BaseEntity&&) = delete;
     virtual ~BaseEntity();
 
     virtual void parse(const QJsonObject& obj) = 0;

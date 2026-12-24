@@ -285,12 +285,7 @@ std::shared_ptr<PackProfile> MinecraftInstance::getPackProfile() const
 
 QSet<QString> MinecraftInstance::traits() const
 {
-    auto components = getPackProfile();
-    if (!components)
-    {
-        return {"version-incomplete"};
-    }
-    return components->getProfile()->getTraits();
+    return m_components->getProfile()->getTraits();
 }
 
 QString MinecraftInstance::gameRoot() const
@@ -443,11 +438,6 @@ QStringList MinecraftInstance::getNativeJars()
 QStringList MinecraftInstance::extraArguments()
 {
     auto list = BaseInstance::extraArguments();
-    auto version = getPackProfile();
-    if (!version)
-    {
-        return list;
-    }
     if (hasJarMods())
     {
         list.append({"-Dfml.ignoreInvalidMinecraftCertificates=true",
@@ -710,10 +700,6 @@ QString MinecraftInstance::createLaunchScript(
 {
     QString launchScript;
 
-    if (!m_components)
-    {
-        return QString();
-    }
     auto profile = m_components->getProfile();
 
     auto mainClass = getMainClass();
@@ -1308,10 +1294,7 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
         step->setWorkingDirectory(gameRoot());
         process->appendStep(step);
     }
-    if (session)
-    {
-        process->setCensorFilter(createCensorFilterFromSession(session));
-    }
+    process->setCensorFilter(createCensorFilterFromSession(session));
     if (m_settings->get("QuitAfterGameStop").toBool())
     {
         auto step = new QuitAfterGameStop(pptr);

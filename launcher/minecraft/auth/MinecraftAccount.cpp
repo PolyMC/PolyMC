@@ -233,21 +233,17 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::refresh()
         return m_currentTask;
     }
 
-    if (data.type == AccountType::MSA)
+    switch (data.type)
     {
-        m_currentTask.reset(new MSASilent(&data));
-    }
-    else if (data.type == AccountType::Offline)
-    {
-        m_currentTask.reset(new OfflineRefresh(&data));
-    }
-    else if (data.type == AccountType::AuthlibInjector)
-    {
-        m_currentTask.reset(new AuthlibInjectorRefresh(&data));
-    }
-    if (!m_currentTask)
-    {
-        return nullptr;
+        case AccountType::MSA:
+            m_currentTask.reset(new MSASilent(&data));
+            break;
+        case AccountType::Offline:
+            m_currentTask.reset(new OfflineRefresh(&data));
+            break;
+        case AccountType::AuthlibInjector:
+            m_currentTask.reset(new AuthlibInjectorRefresh(&data));
+            break;
     }
 
     connect(m_currentTask.get(), &Task::succeeded, this,

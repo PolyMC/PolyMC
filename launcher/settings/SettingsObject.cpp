@@ -28,7 +28,7 @@ SettingsObject::~SettingsObject()
 {
     for (const auto& setting : std::as_const(m_settings))
     {
-        if (setting && setting->m_storage == this)
+        if (setting->m_storage == this)
         {
             setting->m_storage = nullptr;
         }

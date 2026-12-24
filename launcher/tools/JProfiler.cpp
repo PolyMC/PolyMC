@@ -59,14 +59,10 @@ void JProfiler::profilerError(QProcess::ProcessError error)
     {
         return;
     }
-    const QString errorString =
-        m_profilerProcess ? m_profilerProcess->errorString() : QString();
-    if (m_profilerProcess)
-    {
-        m_profilerProcess->disconnect(this);
-        m_profilerProcess->deleteLater();
-        m_profilerProcess = nullptr;
-    }
+    const QString errorString = m_profilerProcess->errorString();
+    m_profilerProcess->disconnect(this);
+    m_profilerProcess->deleteLater();
+    m_profilerProcess = nullptr;
     emit abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
 }
 

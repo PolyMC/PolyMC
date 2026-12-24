@@ -237,15 +237,10 @@ void JavaListLoadTask::javaCheckerFinished()
     }
 
     QList<BaseVersionPtr> javas_bvp;
+    javas_bvp.reserve(candidates.size());
     for (const auto& java : candidates)
     {
-        // qDebug() << java->id << java->arch << " at " << java->path;
-        BaseVersionPtr bp_java = std::dynamic_pointer_cast<BaseVersion>(java);
-
-        if (bp_java)
-        {
-            javas_bvp.append(java);
-        }
+        javas_bvp.append(java);
     }
 
     if (m_list)

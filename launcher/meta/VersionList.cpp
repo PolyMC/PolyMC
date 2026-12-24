@@ -218,10 +218,6 @@ static const Meta::VersionPtr& getBetterVersion(const Meta::VersionPtr& a,
     {
         return b;
     }
-    if (!b)
-    {
-        return a;
-    }
     if (a->type() == b->type())
     {
         // newer of same type wins

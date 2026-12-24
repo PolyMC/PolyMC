@@ -55,13 +55,10 @@ PackFetchTask::~PackFetchTask()
     }
     for (auto& entry : m_private_jobs)
     {
-        if (entry.job)
+        QObject::disconnect(entry.job.get(), nullptr, this, nullptr);
+        if (entry.job->isRunning())
         {
-            QObject::disconnect(entry.job.get(), nullptr, this, nullptr);
-            if (entry.job->isRunning())
-            {
-                entry.job->abort();
-            }
+            entry.job->abort();
         }
     }
     m_private_jobs.clear();
