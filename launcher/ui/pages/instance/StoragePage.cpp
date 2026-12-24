@@ -151,11 +151,8 @@ bool StoragePage::apply()
 void StoragePage::retranslate()
 {
     ui->retranslateUi(this);
-    if (m_confirmation_box)
-    {
-        m_confirmation_box->setWindowTitle(tr("Confirmation"));
-        m_confirmation_box->setText(tr("Are you sure you want to proceed?"));
-    }
+    m_confirmation_box->setWindowTitle(tr("Confirmation"));
+    m_confirmation_box->setText(tr("Are you sure you want to proceed?"));
 }
 
 void StoragePage::clearScreenshots()
@@ -274,11 +271,6 @@ void StoragePage::updateCalculations()
 
 void StoragePage::applyCalculations(const StorageUsage& usage)
 {
-    if (!m_series || !m_chart_view)
-    {
-        return;
-    }
-
     auto locale = this->locale();
     ui->label_resource_packs->setText(
         locale.formattedDataSize(usage.resourcePacks));

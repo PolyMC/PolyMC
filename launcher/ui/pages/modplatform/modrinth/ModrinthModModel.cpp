@@ -48,16 +48,13 @@ void ListModel::searchExtra()
 
     ModrinthExtraProjects::Filter filter;
     filter.project_type = ModrinthAPI::getProjectType(m_parent->resourceType());
-    if (auto* instance = dynamic_cast<MinecraftInstance*>(m_parent->m_instance))
+    auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
+    auto profile = instance->getPackProfile();
+    filter.minecraft_version = profile->getComponentVersion("net.minecraft");
+    if (m_parent->resourceType() == ModAPI::Mod)
     {
-        auto profile = instance->getPackProfile();
-        filter.minecraft_version =
-            profile->getComponentVersion("net.minecraft");
-        if (m_parent->resourceType() == ModAPI::Mod)
-        {
-            filter.loaders =
-                ModrinthAPI::getModLoaderStrings(profile->getModLoaders());
-        }
+        filter.loaders =
+            ModrinthAPI::getModLoaderStrings(profile->getModLoaders());
     }
 
     m_extra->search(*api, currentSearchTerm, filter);

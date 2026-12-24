@@ -497,10 +497,6 @@ void VersionPage::on_actionDownload_All_triggered()
     }
 
     auto updateTask = m_inst->createUpdateTask(Net::Mode::Online);
-    if (!updateTask)
-    {
-        return;
-    }
     ProgressDialog tDialog(this);
     connect(updateTask.get(), &Task::failed, this,
             &VersionPage::onGameUpdateError);
@@ -649,11 +645,7 @@ void VersionPage::on_actionAdd_Empty_triggered()
     QStringList blacklist;
     for (int i = 0; i < m_profile->rowCount(); i++)
     {
-        auto comp = m_profile->getComponent(i);
-        if (comp)
-        {
-            blacklist.push_back(comp->getID());
-        }
+        blacklist.push_back(m_profile->getComponent(i)->getID());
     }
     compdialog.setBlacklist(blacklist);
     if (compdialog.exec())

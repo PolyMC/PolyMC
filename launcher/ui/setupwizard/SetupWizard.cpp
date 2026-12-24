@@ -31,16 +31,7 @@ void SetupWizard::retranslate()
 
 BaseWizardPage* SetupWizard::getBasePage(int id)
 {
-    if (id == -1)
-    {
-        return nullptr;
-    }
-    auto pagePtr = page(id);
-    if (!pagePtr)
-    {
-        return nullptr;
-    }
-    return dynamic_cast<BaseWizardPage*>(pagePtr);
+    return dynamic_cast<BaseWizardPage*>(page(id));
 }
 
 BaseWizardPage* SetupWizard::getCurrentBasePage()

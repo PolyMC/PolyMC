@@ -98,8 +98,7 @@ ModFolderPage::ModFolderPage(BaseInstance* inst,
         connect(mods.get(), &ModFolderModel::updateFinished, this,
                 &ModFolderPage::onModsUpdateFinished);
 
-        ModFolderPage::runningStateChanged(m_instance &&
-                                           m_instance->isRunning());
+        ModFolderPage::runningStateChanged(m_instance->isRunning());
     }
 }
 
@@ -147,12 +146,12 @@ bool ModFolderPage::onSelectionChanged(const QModelIndex& current,
                                        const QModelIndex& /*previous*/)
 {
     auto sourceCurrent = m_filterModel->mapToSource(current);
-    int row = sourceCurrent.row();
-    Mod const* m = m_modModel->at(row);
-    if (m)
+    if (!sourceCurrent.isValid())
     {
-        ui->frame->updateWithMod(*m);
+        return true;
     }
+    int row = sourceCurrent.row();
+    ui->frame->updateWithMod(*m_modModel->at(row));
 
     return true;
 }
@@ -383,35 +382,23 @@ CoreModFolderPage::CoreModFolderPage(BaseInstance* inst,
 
 bool CoreModFolderPage::shouldDisplay() const
 {
-    if (ModFolderPage::shouldDisplay())
+    auto inst = dynamic_cast<MinecraftInstance*>(m_instance);
+    if (!inst)
     {
-        auto inst = dynamic_cast<MinecraftInstance*>(m_instance);
-        if (!inst)
-        {
-            return true;
-        }
-
-        auto version = inst->getPackProfile();
-
-        if (!version)
-        {
-            return true;
-        }
-        if (!version->getComponent("net.minecraftforge"))
-        {
-            return false;
-        }
-        if (!version->getComponent("net.minecraft"))
-        {
-            return false;
-        }
-        if (version->getComponent("net.minecraft")->getReleaseDateTime() <
-            g_VersionFilterData.legacyCutoffDate)
-        {
-            return true;
-        }
+        return true;
     }
-    return false;
+
+    auto version = inst->getPackProfile();
+    if (!version->getComponent("net.minecraftforge"))
+    {
+        return false;
+    }
+    if (!version->getComponent("net.minecraft"))
+    {
+        return false;
+    }
+    return version->getComponent("net.minecraft")->getReleaseDateTime() <
+           g_VersionFilterData.legacyCutoffDate;
 }
 
 #include "moc_ModFolderPage.cpp"

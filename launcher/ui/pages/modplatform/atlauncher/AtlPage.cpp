@@ -56,7 +56,7 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
     filterModel = new Atl::FilterModel(this);
     listModel = new Atl::ListModel(this);
     QWidget* dialogParent =
-        (dialog && dialog->parentWidget()) ? dialog->parentWidget() : this;
+        dialog->parentWidget() ? dialog->parentWidget() : this;
     m_uiSupport = new AtlUserInteractionSupportImpl(dialogParent, this);
     filterModel->setSourceModel(listModel);
     ui->packView->setModel(filterModel);

@@ -60,12 +60,9 @@ LoginDialog::~LoginDialog()
         {
             m_loginTask->abort();
         }
-        if (m_account)
-        {
-            // Keep the account alive until the task is destroyed, since
-            // AccountTask holds a raw pointer to MinecraftAccount::data.
-            new LoginAccountLifetimeGuard(m_account, m_loginTask.get());
-        }
+        // Keep the account alive until the task is destroyed, since
+        // AccountTask holds a raw pointer to MinecraftAccount::data.
+        new LoginAccountLifetimeGuard(m_account, m_loginTask.get());
     }
     delete ui;
 }
@@ -79,10 +76,7 @@ void LoginDialog::accept()
     if (m_loginTask)
     {
         disconnect(m_loginTask.get(), nullptr, this, nullptr);
-        if (m_account)
-        {
-            new LoginAccountLifetimeGuard(m_account, m_loginTask.get());
-        }
+        new LoginAccountLifetimeGuard(m_account, m_loginTask.get());
         m_loginTask.reset();
     }
 
@@ -98,11 +92,6 @@ void LoginDialog::accept()
         return;
     }
     m_loginTask = m_account->login(ui->passTextBox->text());
-    if (!m_loginTask)
-    {
-        onTaskFailed(tr("Failed to start login task."));
-        return;
-    }
     connect(m_loginTask.get(), &Task::failed, this, &LoginDialog::onTaskFailed);
     connect(m_loginTask.get(), &Task::succeeded, this,
             &LoginDialog::onTaskSucceeded);

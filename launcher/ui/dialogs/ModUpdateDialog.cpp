@@ -459,11 +459,7 @@ bool ModUpdateDialog::ensureMetadata()
         connect(modrinth_task, &EnsureMetadataTask::metadataFailed, this,
                 &ModUpdateDialog::onFirstMetadataFailed);
 
-        if (modrinth_task->getHashingTask())
-        {
-            seq.addTask(modrinth_task->getHashingTask());
-        }
-
+        seq.addTask(modrinth_task->getHashingTask());
         seq.addTask(modrinth_task);
     }
 
@@ -476,11 +472,7 @@ bool ModUpdateDialog::ensureMetadata()
         connect(flame_task, &EnsureMetadataTask::metadataFailed, this,
                 &ModUpdateDialog::onFirstMetadataFailed);
 
-        if (flame_task->getHashingTask())
-        {
-            seq.addTask(flame_task->getHashingTask());
-        }
-
+        seq.addTask(flame_task->getHashingTask());
         seq.addTask(flame_task);
     }
 

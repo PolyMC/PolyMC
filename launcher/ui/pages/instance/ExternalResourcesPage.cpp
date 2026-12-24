@@ -29,8 +29,7 @@ ExternalResourcesPage::ExternalResourcesPage(
 {
     ui->setupUi(this);
 
-    ExternalResourcesPage::runningStateChanged(m_instance &&
-                                               m_instance->isRunning());
+    ExternalResourcesPage::runningStateChanged(m_instance->isRunning());
 
     ui->actionsToolbar->insertSpacer(ui->actionViewConfigs);
 

@@ -1096,19 +1096,10 @@ public:
         {
             item->retranslate();
         }
-        if (changeIconButton)
-        {
-            changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
-        }
-        if (renameButton)
-        {
-            renameButton->setToolTip(actionRenameInstance->toolTip());
-        }
-        if (instanceSearch)
-        {
-            instanceSearch->setPlaceholderText(tr("Search instances..."));
-            instanceSearch->setAccessibleName(tr("Search instances"));
-        }
+        changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
+        renameButton->setToolTip(actionRenameInstance->toolTip());
+        instanceSearch->setPlaceholderText(tr("Search instances..."));
+        instanceSearch->setAccessibleName(tr("Search instances"));
 
         // playtime counter
         if (MainWindow->m_statusCenter)

@@ -333,11 +333,7 @@ void ModPage::retranslate()
 
 void ModPage::updateModVersions(int prev_count)
 {
-    auto* instance = dynamic_cast<MinecraftInstance*>(m_instance);
-    if (!instance)
-    {
-        return;
-    }
+    auto* instance = static_cast<MinecraftInstance*>(m_instance);
     auto packProfile = instance->getPackProfile();
 
     ui->versionSelectionBox->clear();

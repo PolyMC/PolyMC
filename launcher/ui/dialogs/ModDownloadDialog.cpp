@@ -259,11 +259,8 @@ QList<BasePage*> ModDownloadDialog::getPages()
 
 void ModDownloadDialog::addSelectedMod(QString name, ModDownloadTask* task)
 {
+    Q_ASSERT(task != nullptr);
     removeSelectedMod(name);
-    if (!task)
-    {
-        return;
-    }
     modTask.insert(name, task);
     // Picked by hand, it stays picked
     m_required_by.remove(name);
@@ -305,7 +302,7 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
                                             BasePage* selected)
 {
     // There is no previous page when the first page gets selected
-    if (!previous || !selected)
+    if (!previous)
     {
         return;
     }

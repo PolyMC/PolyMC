@@ -36,10 +36,6 @@ LogoCache::~LogoCache()
     for (auto it = pending.cbegin(); it != pending.cend(); ++it)
     {
         NetJob* job = it->job;
-        if (!job)
-        {
-            continue;
-        }
         job->disconnect(this);
         if (job->isRunning())
         {

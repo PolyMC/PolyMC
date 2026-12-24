@@ -442,7 +442,7 @@ void ModpackListModel::searchRequestFailed(QString reason)
     if (jobPtr)
     {
         auto failed_actions = jobPtr->getFailedActions();
-        if (!failed_actions.isEmpty() && failed_actions.at(0))
+        if (!failed_actions.isEmpty())
         {
             auto* failed_action = failed_actions.at(0);
             if (!failed_action->m_reply)

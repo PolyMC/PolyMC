@@ -988,8 +988,12 @@ QModelIndex InstanceView::moveCursor(
         return current;
     }
     auto cat = category(current);
+    if (!cat || cat->rows.isEmpty())
+    {
+        return current;
+    }
     int group_index = m_groups.indexOf(cat);
-    if (!cat || group_index < 0 || cat->rows.isEmpty())
+    if (group_index < 0)
     {
         return current;
     }

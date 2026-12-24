@@ -150,11 +150,7 @@ bool ListModel::setData(const QModelIndex& index, const QVariant& value,
 void ListModel::requestModVersions(ModPlatform::IndexedPack const& current,
                                    QModelIndex index)
 {
-    auto* instance = dynamic_cast<MinecraftInstance*>(m_parent->m_instance);
-    if (!instance)
-    {
-        return;
-    }
+    auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
     auto profile = instance->getPackProfile();
 
     stopModModelJob(m_versions_job.get(), this);
@@ -174,11 +170,7 @@ void ListModel::requestModVersions(ModPlatform::IndexedPack const& current,
 
 void ListModel::performPaginatedSearch()
 {
-    auto* instance = dynamic_cast<MinecraftInstance*>(m_parent->m_instance);
-    if (!instance)
-    {
-        return;
-    }
+    auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
     auto profile = instance->getPackProfile();
 
     stopModModelJob(jobPtr.get(), this);
@@ -386,7 +378,7 @@ void ListModel::searchRequestFailed(QString /*reason*/)
     if (jobPtr)
     {
         auto failed_actions = jobPtr->getFailedActions();
-        if (!failed_actions.isEmpty() && failed_actions.at(0))
+        if (!failed_actions.isEmpty())
         {
             auto* failed_action = failed_actions.at(0);
             if (!failed_action->m_reply)
