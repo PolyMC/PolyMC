@@ -455,7 +455,7 @@ QList<QString> JavaUtils::FindJavaPaths()
     QDir libraryJVMDir("/Library/Java/JavaVirtualMachines/");
     QStringList libraryJVMJavas =
         libraryJVMDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    foreach (const QString& java, libraryJVMJavas)
+    for (const QString& java : std::as_const(libraryJVMJavas))
     {
         javas.append(libraryJVMDir.absolutePath() + "/" + java +
                      "/Contents/Home/bin/java");
@@ -465,7 +465,7 @@ QList<QString> JavaUtils::FindJavaPaths()
     QDir systemLibraryJVMDir("/System/Library/Java/JavaVirtualMachines/");
     QStringList systemLibraryJVMJavas =
         systemLibraryJVMDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    foreach (const QString& java, systemLibraryJVMJavas)
+    for (const QString& java : std::as_const(systemLibraryJVMJavas))
     {
         javas.append(systemLibraryJVMDir.absolutePath() + "/" + java +
                      "/Contents/Home/bin/java");

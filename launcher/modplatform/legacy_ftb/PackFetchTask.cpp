@@ -133,7 +133,7 @@ void PackFetchTask::onPrivatePackFinished()
     {
         ModpackList packs;
         parseAndAddPacks(*entry.data, PackType::Private, packs);
-        foreach (Modpack currentPack, packs)
+        for (auto& currentPack : packs)
         {
             currentPack.packCode = entry.code;
             emit privateFileDownloadFinished(currentPack);
