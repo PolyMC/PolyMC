@@ -105,8 +105,8 @@ QString GuiUtil::uploadPaste(const QString& text, QWidget* parentWidget)
         APPLICATION->settings()->get("PastebinType").toInt());
     auto pasteCustomAPIBaseSetting =
         APPLICATION->settings()->get("PastebinCustomAPIBase").toString();
-    std::unique_ptr<PasteUpload> paste(new PasteUpload(
-        parentWidget, text, pasteCustomAPIBaseSetting, pasteTypeSetting));
+    auto paste = std::make_unique<PasteUpload>(text, pasteCustomAPIBaseSetting,
+                                               pasteTypeSetting);
 
     dialog->execWithTask(paste.get());
     delete dialog;

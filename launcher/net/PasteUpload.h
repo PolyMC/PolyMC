@@ -35,12 +35,11 @@
 
 #pragma once
 
+#include "QObjectPtr.h"
 #include "tasks/Task.h"
 #include <QByteArray>
 #include <QNetworkReply>
 #include <QString>
-#include <QWidget>
-#include <memory>
 #include <array>
 
 class PasteUpload : public Task
@@ -72,8 +71,7 @@ public:
 
     static std::array<PasteTypeInfo, 4> PasteTypes;
 
-    PasteUpload(QWidget* window, QString text, QString url,
-                PasteType pasteType);
+    PasteUpload(QString text, QString url, PasteType pasteType);
     virtual ~PasteUpload();
 
     QString pasteLink()
@@ -90,8 +88,9 @@ private:
     QString m_uploadUrl;
     PasteType m_pasteType;
     QByteArray m_text;
-    std::shared_ptr<QNetworkReply> m_reply;
-public slots:
+    unique_qobject_ptr<QNetworkReply> m_reply;
+
+private slots:
     void downloadError(QNetworkReply::NetworkError);
     void downloadFinished();
 };

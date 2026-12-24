@@ -54,19 +54,10 @@ std::array<PasteUpload::PasteTypeInfo, 4> PasteUpload::PasteTypes = {
      {"paste.gg", "https://paste.gg", "/api/v1/pastes"},
      {"mclo.gs", "https://api.mclo.gs", "/1/log"}}};
 
-namespace
-{
-void deleteReplyLater(QNetworkReply* reply)
-{
-    reply->deleteLater();
-}
-}  // namespace
-
-PasteUpload::PasteUpload(QWidget* /*window*/, QString text, QString baseUrl,
-                         PasteType pasteType)
+PasteUpload::PasteUpload(QString text, QString baseUrl, PasteType pasteType)
     : m_baseUrl(baseUrl), m_pasteType(pasteType), m_text(text.toUtf8())
 {
-    if (m_baseUrl == "")
+    if (m_baseUrl.isEmpty())
     {
         m_baseUrl = PasteTypes.at(pasteType).defaultBase;
     }
@@ -156,6 +147,9 @@ void PasteUpload::executeTask()
             rep = APPLICATION->network()->post(request, doc.toJson());
             break;
         }
+        default:
+            emitFailed(tr("Unknown paste type."));
+            return;
     }
 
     connect(rep, &QNetworkReply::uploadProgress, this, &Task::setProgress);
@@ -164,9 +158,7 @@ void PasteUpload::executeTask()
     connect(rep, &QNetworkReply::errorOccurred, this,
             &PasteUpload::downloadError);
 
-    // The reply gets released from inside its own signals, so it must not be
-    // deleted right away
-    m_reply = std::shared_ptr<QNetworkReply>(rep, deleteReplyLater);
+    m_reply.reset(rep);
 
     setStatus(tr("Uploading to %1").arg(m_uploadUrl));
 }
@@ -179,11 +171,6 @@ void PasteUpload::downloadError(QNetworkReply::NetworkError error)
 
 void PasteUpload::downloadFinished()
 {
-    if (!m_reply)
-    {
-        return;
-    }
-
     m_reply->disconnect(this);
     QByteArray data = m_reply->readAll();
     const auto error = m_reply->error();
