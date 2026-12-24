@@ -37,20 +37,56 @@
 #include "ui_MSALoginDialog.h"
 
 #include "DesktopServices.h"
+#include "QRCode.h"
 #include "minecraft/auth/AccountTask.h"
 
 #include <QtWidgets/QPushButton>
-#include <QDialogButtonBox>
-#include <QMetaObject>
-#include <QUrl>
 #include <QApplication>
 #include <QClipboard>
+#include <QDialogButtonBox>
+#include <QLayout>
+#include <QMetaObject>
 #include <QObject>
+#include <QPixmap>
+#include <QUrl>
+#include <QUrlQuery>
+
+#include <math.h>
+
+#include <algorithm>
+
+namespace
+{
+
+QUrl buildVerificationUrl(const QUrl& uri, const QString& code)
+{
+    QUrl result = uri;
+    const QString host = result.host();
+    if (!code.isEmpty() &&
+        (host.compare(QStringLiteral("www.microsoft.com"),
+                      Qt::CaseInsensitive) == 0 ||
+         host.compare(QStringLiteral("microsoft.com"), Qt::CaseInsensitive) ==
+             0) &&
+        result.path() == QStringLiteral("/link"))
+    {
+        QUrlQuery query(result);
+        if (!query.hasQueryItem(QStringLiteral("otc")))
+        {
+            query.addQueryItem(QStringLiteral("otc"), code);
+            result.setQuery(query);
+        }
+    }
+    return result;
+}
+
+}  // namespace
 
 MSALoginDialog::MSALoginDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::MSALoginDialog)
 {
     ui->setupUi(this);
+    ui->verticalLayout->setSizeConstraint(QLayout::SetFixedSize);
+    ui->qrCodeLabel->setVisible(false);
     ui->progressBar->setVisible(false);
     ui->actionButton->setVisible(false);
 
@@ -160,13 +196,39 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
     ui->progressBar->setMaximum(expiresin);
     ui->progressBar->setValue(m_externalLoginElapsed);
 
-    QString urlString = uri.toString().toHtmlEscaped();
-    QString linkString =
-        QString("<a href=\"%1\">%2</a>").arg(urlString, urlString);
-    ui->label->setText(tr("<p>Please open up %1 in a browser and put in the "
-                          "code <b>%2</b> to proceed with login.</p>")
-                           .arg(linkString, code.toHtmlEscaped()));
-    m_verification_uri = uri;
+    const QUrl login_url = buildVerificationUrl(uri, code);
+    const QString href = login_url.toString().toHtmlEscaped();
+    const QString display_url = uri.toString().toHtmlEscaped();
+    const QString link_string =
+        QString("<a href=\"%1\">%2</a>").arg(href, display_url);
+    ui->label->setText(
+        tr("<p>Please open %1 in a browser and enter the code <b>%2</b>, or "
+           "scan the QR code below, to proceed with login.</p>")
+            .arg(link_string, code.toHtmlEscaped()));
+
+    const QRCode qr = QRCode::encodeText(login_url.toString());
+    if (qr.isValid())
+    {
+        constexpr int k_border = 4;
+        constexpr int k_target_logical_px = 192;
+        const qreal dpr = devicePixelRatioF();
+        const int total_modules = qr.size() + k_border * 2;
+        const int scale =
+            std::max(1, static_cast<int>(
+                            lround(k_target_logical_px * dpr / total_modules)));
+        QPixmap pixmap = QPixmap::fromImage(qr.toImage(scale, k_border));
+        pixmap.setDevicePixelRatio(dpr);
+        ui->qrCodeLabel->setPixmap(pixmap);
+        ui->qrCodeLabel->setToolTip(login_url.toString());
+        ui->qrCodeLabel->setVisible(true);
+    }
+    else
+    {
+        ui->qrCodeLabel->clear();
+        ui->qrCodeLabel->setVisible(false);
+    }
+
+    m_verification_uri = login_url;
     m_verification_code = code;
     ui->actionButton->setVisible(true);
 }
@@ -174,6 +236,8 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
 void MSALoginDialog::hideVerificationUriAndCode()
 {
     m_externalLoginTimer.stop();
+    ui->qrCodeLabel->clear();
+    ui->qrCodeLabel->setVisible(false);
     ui->actionButton->setVisible(false);
 }
 
@@ -196,6 +260,8 @@ void MSALoginDialog::onTaskFailed(const QString& reason)
     }
     ui->label->setText(processed);
 
+    ui->qrCodeLabel->clear();
+    ui->qrCodeLabel->setVisible(false);
     ui->progressBar->setVisible(false);
     ui->actionButton->setVisible(false);
 }

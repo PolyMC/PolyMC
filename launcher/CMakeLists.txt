@@ -614,6 +614,8 @@ SET(LAUNCHER_SOURCES
     VersionProxyModel.cpp
     Markdown.h
     Markdown.cpp
+    QRCode.h
+    QRCode.cpp
 
     # Super secret!
     KonamiCode.h
