@@ -271,6 +271,11 @@ void DeviceFlow::onDeviceAuthReplyFinished()
             emit showVerificationUriAndCode(uri, userCode, expiresIn);
 
             startPollServer(params, expiresIn);
+        } else if (params.contains("error")) {
+            qWarning() << "DeviceFlow::onDeviceAuthReplyFinished: Device auth error:"
+                       << params.value("error").toString()
+                       << params.value("error_description").toString();
+            updateActivity(Activity::FailedHard);
         } else {
             qWarning() << "DeviceFlow::onDeviceAuthReplyFinished: Mandatory parameters missing from response";
             updateActivity(Activity::FailedHard);
@@ -308,7 +313,7 @@ void DeviceFlow::startPollServer(const QVariantMap &params, int expiresIn)
     if ( !options_.clientSecret.isEmpty() ) {
         parameters.append(RequestParameter(OAUTH2_CLIENT_SECRET, options_.clientSecret.toUtf8()));
     }
-    parameters.append(RequestParameter(OAUTH2_CODE, deviceCode.toUtf8()));
+    parameters.append(RequestParameter(OAUTH2_DEVICE_CODE, deviceCode.toUtf8()));
     parameters.append(RequestParameter(OAUTH2_GRANT_TYPE, grantType.toUtf8()));
     QByteArray payload = createQueryParameters(parameters);
 

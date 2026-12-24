@@ -98,10 +98,6 @@ void MSAStep::perform()
         }
         case Login:
         {
-            QVariantMap extraOpts;
-            extraOpts["prompt"] = "select_account";
-            m_oauth2->setExtraRequestParams(extraOpts);
-
             const QString internalId = m_data->internalId;
             const AccountState accountState = m_data->accountState;
             *m_data = AccountData();
