@@ -20,8 +20,8 @@ QString EntitlementsStep::describe()
 
 void EntitlementsStep::perform()
 {
-    auto uuid = QUuid::createUuid();
-    m_entitlementsRequestId = uuid.toString().remove('{').remove('}');
+    m_entitlementsRequestId =
+        QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto url =
         "https://api.minecraftservices.com/entitlements/license?requestId=" +
         m_entitlementsRequestId;
