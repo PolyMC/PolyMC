@@ -1063,9 +1063,7 @@ if(APPLE)
     find_library(SPARKLE_FRAMEWORK Sparkle PATHS "${MACOSX_SPARKLE_DIR}" NO_DEFAULT_PATH REQUIRED)
     target_link_libraries(Launcher_logic
         "-framework AppKit"
-        "-framework Carbon"
         "-framework Foundation"
-        "-framework ApplicationServices"
     )
     target_link_libraries(Launcher_logic ${SPARKLE_FRAMEWORK})
 endif()

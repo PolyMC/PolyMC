@@ -169,8 +169,7 @@ if (NOT Launcher_QT_VERSION_MAJOR IN_LIST valid_qt_versions)
 endif()
 
 # TODO: Migrate to QXmlStream
-set(QT_VERSION_MAJOR ${Launcher_QT_VERSION_MAJOR})
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets
     Concurrent Network Test Xml Charts)
 
 set(QT_PLUGINS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS})
@@ -191,11 +190,9 @@ endif()
 # removes Core5Compat dep
 set(QUAZIP_ENABLE_QTEXTCODEC OFF)
 
-# Qt 6 sets these by default. Notably causes Windows APIs to use UNICODE strings.
-add_compile_definitions(UNICODE _UNICODE)
-add_compile_definitions(NOMINMAX)
-
-set(QT_MKSPECS_DIR ${QT_DATA_DIR}/mkspecs)
+if(WIN32)
+    add_compile_definitions(NOMINMAX)
+endif()
 
 if(NOT Launcher_FORCE_BUNDLED_LIBS)
     # Find toml++
@@ -298,9 +295,6 @@ endif()
 
 ################################ Included Libs ################################
 
-include(ExternalProject)
-set_directory_properties(PROPERTIES EP_BASE External)
-
 set(CMAKE_AUTOMOC OFF)
 option(NBT_BUILD_SHARED "Build NBT shared library" OFF)
 option(NBT_USE_ZLIB "Build NBT library with zlib support" OFF)
@@ -313,10 +307,20 @@ set(CMAKE_AUTOMOC ON)
 
 if (FORCE_BUNDLED_QUAZIP)
     message(STATUS "Using bundled QuaZip")
-    set(BUILD_SHARED_LIBS 0)  # link statically to avoid conflicts.
+    set(_saved_build_shared_libs "${BUILD_SHARED_LIBS}")
+    set(_had_build_shared_libs OFF)
+    if(DEFINED BUILD_SHARED_LIBS)
+        set(_had_build_shared_libs ON)
+    endif()
+    set(BUILD_SHARED_LIBS OFF)  # link statically to avoid conflicts.
     set(QUAZIP_INSTALL 0)
     set(QUAZIP_BZIP2 OFF) # don't need bz2 in a minecraft launcher
     add_subdirectory(libraries/quazip) # zip manipulation library
+    if(_had_build_shared_libs)
+        set(BUILD_SHARED_LIBS "${_saved_build_shared_libs}")
+    else()
+        unset(BUILD_SHARED_LIBS)
+    endif()
 else()
     message(STATUS "Using system QuaZip")
 endif()
