@@ -28,49 +28,44 @@
 // launcher/minecraft/mod/Mod.h
 class Mod;
 
-/* Abstraction file for easily changing the way metadata is stored / handled
- * Needs to be a class because of -Wunused-function and no C++17
- * [[maybe_unused]]
- * */
-class Metadata
+/* Abstraction file for easily changing the way metadata is stored / handled */
+namespace Metadata
 {
-public:
-    using ModStruct = Packwiz::V1::Mod;
+using ModStruct = Packwiz::V1::Mod;
 
-    static ModStruct create(QDir& index_dir, ModPlatform::IndexedPack& mod_pack,
-                            ModPlatform::IndexedVersion& mod_version)
-    {
-        return Packwiz::V1::createModFormat(index_dir, mod_pack, mod_version);
-    }
+inline ModStruct create(QDir& index_dir, ModPlatform::IndexedPack& mod_pack,
+                        ModPlatform::IndexedVersion& mod_version)
+{
+    return Packwiz::V1::createModFormat(index_dir, mod_pack, mod_version);
+}
 
-    static ModStruct create(QDir& index_dir, Mod& internal_mod,
-                            QString mod_slug)
-    {
-        return Packwiz::V1::createModFormat(index_dir, internal_mod, mod_slug);
-    }
+inline ModStruct create(QDir& index_dir, Mod& internal_mod, QString mod_slug)
+{
+    return Packwiz::V1::createModFormat(index_dir, internal_mod, mod_slug);
+}
 
-    static void update(QDir& index_dir, ModStruct& mod)
-    {
-        Packwiz::V1::updateModIndex(index_dir, mod);
-    }
+inline void update(QDir& index_dir, ModStruct& mod)
+{
+    Packwiz::V1::updateModIndex(index_dir, mod);
+}
 
-    static void remove(QDir& index_dir, QString mod_slug)
-    {
-        Packwiz::V1::deleteModIndex(index_dir, mod_slug);
-    }
+inline void remove(QDir& index_dir, QString mod_slug)
+{
+    Packwiz::V1::deleteModIndex(index_dir, mod_slug);
+}
 
-    static void remove(QDir& index_dir, QVariant& mod_id)
-    {
-        Packwiz::V1::deleteModIndex(index_dir, mod_id);
-    }
+inline void remove(QDir& index_dir, QVariant& mod_id)
+{
+    Packwiz::V1::deleteModIndex(index_dir, mod_id);
+}
 
-    static ModStruct get(QDir& index_dir, QString mod_slug)
-    {
-        return Packwiz::V1::getIndexForMod(index_dir, mod_slug);
-    }
+inline ModStruct get(QDir& index_dir, QString mod_slug)
+{
+    return Packwiz::V1::getIndexForMod(index_dir, mod_slug);
+}
 
-    static ModStruct get(QDir& index_dir, QVariant& mod_id)
-    {
-        return Packwiz::V1::getIndexForMod(index_dir, mod_id);
-    }
-};
+inline ModStruct get(QDir& index_dir, QVariant& mod_id)
+{
+    return Packwiz::V1::getIndexForMod(index_dir, mod_id);
+}
+}  // namespace Metadata
