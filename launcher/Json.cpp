@@ -66,35 +66,16 @@ QByteArray toText(const QJsonArray& array)
     return QJsonDocument(array).toJson(QJsonDocument::Compact);
 }
 
-static bool isBinaryJson(const QByteArray& data)
-{
-    decltype(QJsonDocument::BinaryFormatTag) tag =
-        QJsonDocument::BinaryFormatTag;
-    if (data.size() < int(sizeof(tag)))
-    {
-        return false;
-    }
-    return memcmp(data.constData(), &tag,
-                  sizeof(QJsonDocument::BinaryFormatTag)) == 0;
-}
 QJsonDocument requireDocument(const QByteArray& data, const QString& what)
 {
-    if (isBinaryJson(data))
+    QJsonParseError error;
+    QJsonDocument doc = QJsonDocument::fromJson(data, &error);
+    if (error.error != QJsonParseError::NoError)
     {
-        // FIXME: Is this needed?
-        throw JsonException(what + ": Invalid JSON. Binary JSON unsupported");
+        throw JsonException(what +
+                            ": Error parsing JSON: " + error.errorString());
     }
-    else
-    {
-        QJsonParseError error;
-        QJsonDocument doc = QJsonDocument::fromJson(data, &error);
-        if (error.error != QJsonParseError::NoError)
-        {
-            throw JsonException(what +
-                                ": Error parsing JSON: " + error.errorString());
-        }
-        return doc;
-    }
+    return doc;
 }
 QJsonDocument requireDocument(const QString& filename, const QString& what)
 {

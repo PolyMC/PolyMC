@@ -144,9 +144,7 @@ void Yggdrasil::login(QString password)
 
     {
         QJsonObject agent;
-        // C++ makes string literals void* for some stupid reason, so we have to
-        // tell it QString... Thanks Obama.
-        agent.insert("name", QString("Minecraft"));
+        agent.insert("name", QLatin1String("Minecraft"));
         agent.insert("version", 1);
         req.insert("agent", agent);
     }

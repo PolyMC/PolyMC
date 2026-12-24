@@ -331,7 +331,6 @@ void HttpMetaCache::Load()
 void HttpMetaCache::SaveEventually()
 {
     // reset the save timer
-    saveBatchingTimer.stop();
     saveBatchingTimer.start(30000);
 }
 

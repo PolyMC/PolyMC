@@ -130,14 +130,6 @@ QProcessEnvironment CleanEnviroment()
         // qDebug() << "Env: " << key << value;
         env.insert(key, value);
     }
-#ifdef Q_OS_LINUX
-    // HACK: Workaround for QTBUG-42500
-    if (!env.contains("LD_LIBRARY_PATH"))
-    {
-        env.insert("LD_LIBRARY_PATH", "");
-    }
-#endif
-
     return env;
 }
 

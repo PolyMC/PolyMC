@@ -57,9 +57,7 @@ IconPickerDialog::IconPickerDialog(QWidget* parent)
     // Parented to the view, setItemDelegate() doesn't take ownership
     contentsWidget->setItemDelegate(new ListViewDelegate(contentsWidget));
 
-    // contentsWidget->setAcceptDrops(true);
     contentsWidget->setDropIndicatorShown(true);
-    contentsWidget->viewport()->setAcceptDrops(true);
     contentsWidget->setDragDropMode(QAbstractItemView::DropOnly);
     contentsWidget->setDefaultDropAction(Qt::CopyAction);
 

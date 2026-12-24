@@ -380,8 +380,10 @@ void OtherLogsPage::setControlsEnabled(const bool enabled)
 // FIXME: HACK, use LogView instead?
 static void findNext(QPlainTextEdit* _this, const QString& what, bool reverse)
 {
-    _this->find(what, reverse ? QTextDocument::FindFlag::FindBackward
-                              : QTextDocument::FindFlag(0));
+    _this->find(what, reverse
+                          ? QTextDocument::FindFlags(
+                                QTextDocument::FindFlag::FindBackward)
+                          : QTextDocument::FindFlags());
 }
 
 void OtherLogsPage::on_findButton_clicked()

@@ -57,8 +57,6 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
     connect(listView->selectionModel(), &QItemSelectionModel::currentRowChanged,
             this, &VersionSelectWidget::currentRowChanged);
 
-    QMetaObject::connectSlotsByName(this);
-
     // make checkbox the same height as the progress bar to prevent moving the
     // listview around
     const int reserved = qMax(sneakyProgressBar->sizeHint().height(),

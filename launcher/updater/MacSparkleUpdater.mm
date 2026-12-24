@@ -119,9 +119,6 @@ MacSparkleUpdater::MacSparkleUpdater()
 
     @autoreleasepool
     {
-        // Enable Cocoa's memory management.
-        NSApplicationLoad();
-
         // Delegate is used for setting/getting allowed update channels.
         priv->updaterDelegate = [[UpdaterDelegate alloc] init];
 

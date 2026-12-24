@@ -596,10 +596,6 @@ public:
             APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
 
         fileMenu = menuBar->addMenu(tr("&File"));
-        // Workaround for QTBUG-94802
-        // (https://bugreports.qt.io/browse/QTBUG-94802); also present for other
-        // menus
-        fileMenu->setSeparatorsCollapsible(false);
         fileMenu->addAction(actionAddInstance);
         fileMenu->addAction(actionLaunchInstance);
         fileMenu->addAction(actionLaunchInstanceOffline);
@@ -630,18 +626,15 @@ public:
         editMenu->addAction(actionUndoTrashInstance);
 
         viewMenu = menuBar->addMenu(tr("&View"));
-        viewMenu->setSeparatorsCollapsible(false);
         viewMenu->addAction(actionCAT);
         viewMenu->addSeparator();
 
         menuBar->addMenu(foldersMenu);
 
         profileMenu = menuBar->addMenu(tr("&Profiles"));
-        profileMenu->setSeparatorsCollapsible(false);
         profileMenu->addAction(actionManageAccounts);
 
         helpMenu = menuBar->addMenu(tr("&Help"));
-        helpMenu->setSeparatorsCollapsible(false);
         helpMenu->addAction(actionAbout);
         helpMenu->addAction(actionOpenWiki);
         helpMenu->addAction(actionNewsMenuBar);
@@ -1132,8 +1125,8 @@ MainWindow::MainWindow(QWidget* parent)
 
     // Qt doesn't like vertical moving toolbars, so we have to force them...
     // See https://github.com/PolyMC/PolyMC/issues/493
-    connect(ui->instanceToolBar.operator->(), &QToolBar::orientationChanged,
-            this, &MainWindow::keepInstanceToolbarVertical);
+    connect(ui->instanceToolBar, &QToolBar::orientationChanged, this,
+            &MainWindow::keepInstanceToolbarVertical);
 
     // OSX magic.
     setUnifiedTitleAndToolBarOnMac(true);
@@ -1221,9 +1214,7 @@ MainWindow::MainWindow(QWidget* parent)
     {
         bool cat_enable = APPLICATION->settings()->get("TheCat").toBool();
         ui->actionCAT->setChecked(cat_enable);
-        // NOTE: calling the operator like that is an ugly hack to appease
-        // ancient gcc...
-        connect(ui->actionCAT.operator->(), &QAction::toggled, this,
+        connect(ui->actionCAT, &QAction::toggled, this,
                 &MainWindow::onCatToggled);
         setCatBackground(cat_enable);
     }
@@ -1304,9 +1295,7 @@ MainWindow::MainWindow(QWidget* parent)
         bool updatesAllowed = APPLICATION->updatesAreAllowed();
         updatesAllowedChanged(updatesAllowed);
 
-        // NOTE: calling the operator like that is an ugly hack to appease
-        // ancient gcc...
-        connect(ui->actionCheckUpdate.operator->(), &QAction::triggered, this,
+        connect(ui->actionCheckUpdate, &QAction::triggered, this,
                 &MainWindow::checkForUpdates);
         connect(APPLICATION->updater(),
                 &ExternalUpdater::canCheckForUpdatesChanged, this,

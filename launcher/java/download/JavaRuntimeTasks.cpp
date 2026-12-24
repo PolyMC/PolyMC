@@ -222,12 +222,7 @@ QJsonDocument parseJson(const QByteArray& data)
 
 QDateTime parseDate(const QString& text)
 {
-    auto date = QDateTime::fromString(text, Qt::ISODate);
-    if (!date.isValid())
-    {
-        date = QDateTime::fromString(text, Qt::ISODateWithMs);
-    }
-    return date;
+    return QDateTime::fromString(text, Qt::ISODate);
 }
 
 // Path of a file inside root, or an empty string if the name would escape it.

@@ -32,8 +32,6 @@ ProgressDialog::ProgressDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
-    this->setWindowFlags(this->windowFlags() &
-                         ~Qt::WindowContextHelpButtonHint);
     ui->detailsLabel->setHidden(true);
     ui->detailsLabel->setMinimumHeight(
         ui->detailsLabel->fontMetrics().height());

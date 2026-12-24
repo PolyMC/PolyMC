@@ -67,9 +67,6 @@ int main(int argc, char* argv[])
     return 42;
 #endif
 
-    QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
-        Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-
     // initialize Qt
     Application app(argc, argv);
 

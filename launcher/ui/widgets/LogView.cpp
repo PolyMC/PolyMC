@@ -222,7 +222,7 @@ void LogView::scrollToBottom()
 
 void LogView::findNext(const QString& what, bool reverse)
 {
-    auto flags = QTextDocument::FindFlags(0);
+    QTextDocument::FindFlags flags;
     if (reverse)
     {
         flags |= QTextDocument::FindBackward;
