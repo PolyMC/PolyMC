@@ -170,12 +170,13 @@ public:
     constexpr shared_qobject_ptr() : QSharedPointer<T>()
     {
     }
-    constexpr shared_qobject_ptr(T* ptr)
-        : QSharedPointer<T>(ptr, &QObject::deleteLater)
+    shared_qobject_ptr(T* ptr)
+        : QSharedPointer<T>(ptr ? QSharedPointer<T>(ptr, &QObject::deleteLater)
+                                : QSharedPointer<T>())
     {
     }
-    constexpr shared_qobject_ptr(std::nullptr_t null_ptr)
-        : QSharedPointer<T>(null_ptr, &QObject::deleteLater)
+    constexpr shared_qobject_ptr(std::nullptr_t) noexcept
+        : QSharedPointer<T>(nullptr)
     {
     }
 
