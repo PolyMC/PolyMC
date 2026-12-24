@@ -68,16 +68,34 @@ namespace fs = std::filesystem;
 
 #if defined Q_OS_WIN32
 
-std::wstring toStdString(QString s)
+std::wstring toStdString(const QString& path)
 {
-    return s.toStdWString();
+    if (path.isEmpty())
+    {
+        return {};
+    }
+    const QString native = QDir::toNativeSeparators(path);
+    if (native.startsWith(QStringLiteral("\\\\?\\")) ||
+        native.startsWith(QStringLiteral("\\\\.\\")))
+    {
+        return native.toStdWString();
+    }
+
+    const QString abs_path = QDir::toNativeSeparators(
+        QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    if (abs_path.startsWith(QStringLiteral("\\\\")))
+    {
+        return (QStringLiteral("\\\\?\\UNC\\") + abs_path.mid(2))
+            .toStdWString();
+    }
+    return (QStringLiteral("\\\\?\\") + abs_path).toStdWString();
 }
 
 #else
 
-std::string toStdString(QString s)
+std::string toStdString(const QString& path)
 {
-    return s.toStdString();
+    return path.toStdString();
 }
 
 #endif
@@ -142,7 +160,7 @@ QByteArray read(const QString& filename)
 bool updateTimestamp(const QString& filename)
 {
 #ifdef Q_OS_WIN32
-    std::wstring filename_utf_16 = filename.toStdWString();
+    const std::wstring filename_utf_16 = toStdString(filename);
     return (_wutime64(filename_utf_16.c_str(), nullptr) == 0);
 #else
     QByteArray filenameBA = QFile::encodeName(filename);
@@ -336,7 +354,7 @@ bool isNameSurrogateReparsePoint(const std::wstring& nativePath)
 
 bool deletePathNoFollow(const QString& path)
 {
-    const auto nativePath = QDir::toNativeSeparators(path).toStdWString();
+    const auto nativePath = toStdString(path);
     const DWORD attrs = GetFileAttributesW(nativePath.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES)
     {
