@@ -70,21 +70,14 @@ void Yggdrasil::sendRequest(QUrl endpoint, QByteArray content)
     changeState(AccountTaskState::STATE_WORKING);
 
     QNetworkRequest netRequest(endpoint);
+    netRequest.setTransferTimeout(timeout_max);
     netRequest.setHeader(QNetworkRequest::ContentTypeHeader,
                          "application/json");
     m_netReply = APPLICATION->network()->post(netRequest, content);
     connect(m_netReply.data(), &QNetworkReply::finished, this,
             &Yggdrasil::processReply);
-    connect(m_netReply.data(), &QNetworkReply::uploadProgress, this,
-            &Yggdrasil::refreshTimers);
-    connect(m_netReply.data(), &QNetworkReply::downloadProgress, this,
-            &Yggdrasil::refreshTimers);
     connect(m_netReply.data(), &QNetworkReply::sslErrors, this,
             &Yggdrasil::sslErrors);
-    timeout_keeper.setSingleShot(true);
-    timeout_keeper.start(timeout_max);
-    connect(&timeout_keeper, &QTimer::timeout, this,
-            &Yggdrasil::abortByTimeout);
 }
 
 void Yggdrasil::executeTask()
@@ -177,33 +170,13 @@ void Yggdrasil::login(QString password)
     sendRequest(reqUrl, requestData);
 }
 
-void Yggdrasil::refreshTimers(qint64, qint64)
-{
-    timeout_keeper.stop();
-    timeout_keeper.start(timeout_max);
-}
-
 bool Yggdrasil::abort()
 {
-    timeout_keeper.stop();
-    // TODO: actually use this in a meaningful way
-    m_aborted = Yggdrasil::BY_USER;
     if (m_netReply)
     {
         m_netReply->abort();
     }
     return true;
-}
-
-void Yggdrasil::abortByTimeout()
-{
-    timeout_keeper.stop();
-    // TODO: actually use this in a meaningful way
-    m_aborted = Yggdrasil::BY_TIMEOUT;
-    if (m_netReply)
-    {
-        m_netReply->abort();
-    }
 }
 
 void Yggdrasil::sslErrors(QList<QSslError> errors)
@@ -301,8 +274,6 @@ void Yggdrasil::processResponse(QJsonObject responseData)
 
 void Yggdrasil::processReply()
 {
-    timeout_keeper.stop();
-
     QPointer<QNetworkReply> reply = m_netReply;
     m_netReply = nullptr;
     if (!reply)

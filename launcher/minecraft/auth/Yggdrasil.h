@@ -19,7 +19,6 @@
 
 #include <QString>
 #include <QJsonObject>
-#include <QTimer>
 #include <QSslError>
 #include <QList>
 #include <QPointer>
@@ -54,13 +53,6 @@ public:
     };
     std::shared_ptr<Error> m_error;
 
-    enum AbortedBy
-    {
-        BY_NOTHING,
-        BY_USER,
-        BY_TIMEOUT
-    } m_aborted = BY_NOTHING;
-
 protected:
     void executeTask() override;
 
@@ -84,9 +76,7 @@ protected:
 
 protected slots:
     void processReply();
-    void refreshTimers(qint64, qint64);
     void sslErrors(QList<QSslError>);
-    void abortByTimeout();
 
 public slots:
     virtual bool abort() override;
@@ -97,7 +87,6 @@ private:
 
 protected:
     QPointer<QNetworkReply> m_netReply;
-    QTimer timeout_keeper;
 
-    const int timeout_max = 30000;
+    static constexpr int timeout_max = 30000;
 };
