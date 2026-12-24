@@ -118,10 +118,10 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
                                         MMCZip::extractSubDir, m_packZip.get(),
                                         QString(""), extractDir.absolutePath());
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished,
-            this, &Technic::SingleZipPackInstallTask::extractFinished);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled,
-            this, &Technic::SingleZipPackInstallTask::extractAborted);
+    connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
+            &Technic::SingleZipPackInstallTask::extractFinished);
+    connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
+            &Technic::SingleZipPackInstallTask::extractAborted);
     m_extractFutureWatcher.setFuture(m_extractFuture);
     m_filesNetJob.reset();
 }

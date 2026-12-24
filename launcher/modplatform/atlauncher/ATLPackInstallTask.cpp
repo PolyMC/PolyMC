@@ -1266,10 +1266,10 @@ void PackInstallTask::extractConfigs()
         QThreadPool::globalInstance(),
         QOverload<QString, QString>::of(MMCZip::extractDir), archivePath,
         extractDir.absolutePath() + "/minecraft");
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished,
-            this, &PackInstallTask::onConfigsExtracted);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled,
-            this, &PackInstallTask::onExtractCanceled);
+    connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
+            &PackInstallTask::onConfigsExtracted);
+    connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
+            &PackInstallTask::onExtractCanceled);
     m_extractFutureWatcher.setFuture(m_extractFuture);
 }
 

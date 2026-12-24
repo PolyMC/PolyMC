@@ -238,10 +238,10 @@ void InstanceImportTask::processZipPack()
     m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
                                         &extractModpackSubDir,
                                         std::move(packZip), root, targetPath);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::finished,
-            this, &InstanceImportTask::extractFinished);
-    connect(&m_extractFutureWatcher, &QFutureWatcher<QStringList>::canceled,
-            this, &InstanceImportTask::extractAborted);
+    connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
+            &InstanceImportTask::extractFinished);
+    connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
+            &InstanceImportTask::extractAborted);
     m_extractFutureWatcher.setFuture(m_extractFuture);
 }
 
