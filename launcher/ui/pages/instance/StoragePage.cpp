@@ -314,7 +314,6 @@ bool StoragePage::eventFilter(QObject* /*object*/, QEvent* event)
     {
         m_chart->legend()->setLabelColor(
             QApplication::palette().text().color());
-        return true;
     }
     return false;
 }
