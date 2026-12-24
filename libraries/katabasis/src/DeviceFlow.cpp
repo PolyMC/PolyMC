@@ -8,7 +8,6 @@
 #include <QNetworkAccessManager>
 #include <QDateTime>
 #include <QCryptographicHash>
-#include <QTimer>
 #include <QVariantMap>
 #include <QUuid>
 #include <QDataStream>
@@ -22,6 +21,8 @@
 #include "JsonResponse.h"
 
 namespace {
+constexpr int defaultRequestTimeoutMs = 30 * 1000;
+
 // ref: https://tools.ietf.org/html/rfc8628#section-3.2
 // Exception: Google sign-in uses "verification_url" instead of "*_uri" - we'll accept both.
 bool hasMandatoryDeviceAuthParams(const QVariantMap& params)
@@ -77,7 +78,6 @@ DeviceFlow::~DeviceFlow() {
 
 void DeviceFlow::abortReply(QPointer<QNetworkReply> &reply) {
     if (reply) {
-        timedReplies_.remove(reply);
         reply->disconnect(this);
         reply->abort();
         reply->deleteLater();
@@ -199,13 +199,13 @@ void DeviceFlow::login() {
 
     QUrl url(options_.authorizationUrl);
     QNetworkRequest deviceRequest(url);
+    deviceRequest.setTransferTimeout(defaultRequestTimeoutMs);
     deviceRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
     if (!options_.userAgent.isEmpty()) {
         deviceRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
     }
     QNetworkReply *tokenReply = manager_->post(deviceRequest, payload);
     tokenReply_ = tokenReply;
-    timedReplies_.add(tokenReply);
 
     connect(tokenReply, &QNetworkReply::finished, this, &DeviceFlow::onDeviceAuthReplyFinished, Qt::QueuedConnection);
 }
@@ -221,7 +221,6 @@ void DeviceFlow::onDeviceAuthReplyFinished()
       return;
     }
     QScopedPointer<QNetworkReply, QScopedPointerDeleteLater> replyGuard(tokenReply);
-    timedReplies_.remove(tokenReply);
     if (tokenReply == tokenReply_) {
         tokenReply_.clear();
     }
@@ -294,6 +293,7 @@ void DeviceFlow::startPollServer(const QVariantMap &params, int expiresIn)
 
     QUrl url(options_.accessTokenUrl);
     QNetworkRequest authRequest(url);
+    authRequest.setTransferTimeout(defaultRequestTimeoutMs);
     authRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
     if (!options_.userAgent.isEmpty()) {
         authRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
@@ -415,6 +415,7 @@ bool DeviceFlow::refresh() {
     }
 
     QNetworkRequest refreshRequest(options_.accessTokenUrl);
+    refreshRequest.setTransferTimeout(defaultRequestTimeoutMs);
     refreshRequest.setHeader(QNetworkRequest::ContentTypeHeader, MIME_TYPE_XFORM);
     if (!options_.userAgent.isEmpty()) {
         refreshRequest.setHeader(QNetworkRequest::UserAgentHeader, options_.userAgent);
@@ -431,7 +432,6 @@ bool DeviceFlow::refresh() {
     QByteArray data = createQueryParameters(parameters);
     QNetworkReply *refreshReply = manager_->post(refreshRequest, data);
     refreshReply_ = refreshReply;
-    timedReplies_.add(refreshReply);
     connect(refreshReply, &QNetworkReply::finished, this, &DeviceFlow::onRefreshFinished, Qt::QueuedConnection);
     return true;
 }
@@ -454,7 +454,6 @@ void DeviceFlow::onRefreshFinished() {
         // Don't replace the token we have with nothing and call that a success.
         if (tokens.value(OAUTH2_ACCESS_TOKEN).toString().isEmpty()) {
             qWarning() << "DeviceFlow::onRefreshFinished: The response didn't contain an access token";
-            timedReplies_.remove(refreshReply);
             refreshReply->deleteLater();
             updateActivity(Activity::FailedSoft);
             return;
@@ -468,7 +467,6 @@ void DeviceFlow::onRefreshFinished() {
         else {
             qDebug() << "No new refresh token. Keep the old one.";
         }
-        timedReplies_.remove(refreshReply);
         refreshReply->deleteLater();
         updateActivity(Activity::Succeeded);
         qDebug() << "New token expires in" << expires() << "seconds";
@@ -481,7 +479,6 @@ void DeviceFlow::onRefreshFinished() {
 void DeviceFlow::onRefreshError(QNetworkReply::NetworkError error, QNetworkReply *refreshReply) {
     QString errorString = "No Reply";
     if(refreshReply) {
-        timedReplies_.remove(refreshReply);
         errorString = refreshReply->errorString();
     }
 

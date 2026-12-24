@@ -6,7 +6,6 @@
 #include <QPair>
 #include <QPointer>
 
-#include "Reply.h"
 #include "RequestParameter.h"
 #include "Bits.h"
 
@@ -135,7 +134,6 @@ protected:
 
     QVariantMap extraReqParams_;
     QNetworkAccessManager *manager_ = nullptr;
-    ReplyList timedReplies_;
     QString grantType_;
 
 protected:

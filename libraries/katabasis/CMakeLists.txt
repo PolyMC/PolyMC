@@ -23,7 +23,6 @@ set( katabasis_PRIVATE
     src/JsonResponse.cpp
     src/JsonResponse.h
     src/PollServer.cpp
-    src/Reply.cpp
 )
 
 set( katabasis_PUBLIC
@@ -31,7 +30,6 @@ set( katabasis_PUBLIC
     include/katabasis/DeviceFlow.h
     include/katabasis/Globals.h
     include/katabasis/PollServer.h
-    include/katabasis/Reply.h
     include/katabasis/RequestParameter.h
 )
 
