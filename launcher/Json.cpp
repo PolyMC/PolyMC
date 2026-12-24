@@ -38,8 +38,6 @@
 #include <QJsonParseError>
 
 #include "FileSystem.h"
-#include <cmath>
-#include <cstring>
 #include <limits>
 
 namespace Json
@@ -161,21 +159,35 @@ const char* convert(const QJsonValue& value, double& out)
     return nullptr;
 }
 
+const char* convert(const QJsonValue& value, int64_t& out)
+{
+    if (!value.isDouble())
+    {
+        return " is not an integer";
+    }
+    const qint64 parsed = value.toInteger(0);
+    if (parsed == 0 && value.toInteger(1) == 1)
+    {
+        return " is not an integer";
+    }
+    out = parsed;
+    return nullptr;
+}
+
 const char* convert(const QJsonValue& value, int& out)
 {
-    double real = 0.0;
-    const char* complaint = convert(value, real);
+    int64_t parsed = 0;
+    const char* complaint = convert(value, parsed);
     if (complaint)
     {
         return complaint;
     }
-    if (!std::isfinite(real) || std::fmod(real, 1.0) != 0.0 ||
-        real < static_cast<double>((std::numeric_limits<int>::min)()) ||
-        real > static_cast<double>((std::numeric_limits<int>::max)()))
+    if (parsed < (std::numeric_limits<int>::min)() ||
+        parsed > (std::numeric_limits<int>::max)())
     {
         return " is not an integer";
     }
-    out = static_cast<int>(real);
+    out = static_cast<int>(parsed);
     return nullptr;
 }
 
@@ -315,6 +327,7 @@ JSON_HELPERFUNCTIONS(String, QString)
 JSON_HELPERFUNCTIONS(Boolean, bool)
 JSON_HELPERFUNCTIONS(Double, double)
 JSON_HELPERFUNCTIONS(Integer, int)
+JSON_HELPERFUNCTIONS(Integer64, int64_t)
 JSON_HELPERFUNCTIONS(Url, QUrl)
 JSON_HELPERFUNCTIONS(Variant, QVariant)
 

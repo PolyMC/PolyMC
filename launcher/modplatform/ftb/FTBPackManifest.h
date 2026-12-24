@@ -47,20 +47,20 @@ namespace FTB
 
 struct Specs
 {
-    int id = 0;
+    int64_t id = 0;
     int minimum = 0;
     int recommended = 0;
 };
 
 struct Tag
 {
-    int id = 0;
+    int64_t id = 0;
     QString name;
 };
 
 struct Art
 {
-    int id = 0;
+    int64_t id = 0;
     QString url;
     QString type;
     int width = 0;
@@ -72,7 +72,7 @@ struct Art
 
 struct Author
 {
-    int id = 0;
+    int64_t id = 0;
     QString name;
     QString type;
     QString website;
@@ -81,7 +81,7 @@ struct Author
 
 struct VersionInfo
 {
-    int id = 0;
+    int64_t id = 0;
     QString name;
     QString type;
     int64_t updated = 0;
@@ -90,14 +90,14 @@ struct VersionInfo
 
 struct Modpack
 {
-    int id = 0;
+    int64_t id = 0;
     QString name;
     QString synopsis;
     QString description;
     QString type;
     bool featured = false;
-    int installs = 0;
-    int plays = 0;
+    int64_t installs = 0;
+    int64_t plays = 0;
     int64_t updated = 0;
     QVector<Art> art;
     QVector<Author> authors;
@@ -107,7 +107,7 @@ struct Modpack
 
 struct VersionTarget
 {
-    int id = 0;
+    int64_t id = 0;
     QString type;
     QString name;
     QString version;
@@ -122,7 +122,7 @@ struct VersionFileCurseForge
 
 struct VersionFile
 {
-    int id = 0;
+    int64_t id = 0;
     QString type;
     QString path;
     QString name;
@@ -138,12 +138,12 @@ struct VersionFile
 
 struct Version
 {
-    int id = 0;
-    int parent = 0;
+    int64_t id = 0;
+    int64_t parent = 0;
     QString name;
     QString type;
-    int installs = 0;
-    int plays = 0;
+    int64_t installs = 0;
+    int64_t plays = 0;
     int64_t updated = 0;
     Specs specs;
     QVector<VersionTarget> targets;

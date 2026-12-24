@@ -23,6 +23,7 @@
 #include <QString>
 #include <QVariant>
 
+#include <cstdint>
 #include <memory>
 
 #include "modplatform/ftb/FTBPackManifest.h"
@@ -39,7 +40,7 @@ struct Logo
     QIcon result;
 };
 
-typedef QHash<int, Logo> LogoMap;
+typedef QHash<int64_t, Logo> LogoMap;
 
 class ListModel : public QAbstractListModel
 {
@@ -55,24 +56,24 @@ public:
 
     void request();
 
-    QString logoPath(int packId, const QString& url);
+    QString logoPath(int64_t id, const QString& url);
 
 private slots:
     void requestFinished();
     void requestFailed(QString reason);
-    void logoLoaded(int packId, bool stale);
+    void logoLoaded(int64_t id, bool stale);
 
 private:
     struct PendingLogo
     {
-        int packId = 0;
+        int64_t packId = 0;
         bool stale = false;
     };
 
     void onPackRequestFinished();
     void onPackDownloadDestroyed(QObject* obj);
     void packRequestFinished(const std::shared_ptr<QByteArray>& body);
-    void requestLogo(int packId, const QString& url);
+    void requestLogo(int64_t id, const QString& url);
     void onLogoJobFinished();
     void onLogoJobDestroyed(QObject* obj);
     void onLogoProcessed();
@@ -84,7 +85,7 @@ private:
     LogoMap m_logoMap;
     QHash<QObject*, std::shared_ptr<QByteArray>> m_packResponses;
     QHash<QObject*, PendingLogo> m_pendingLogos;
-    QHash<QObject*, int> m_pendingLogoTasks;
+    QHash<QObject*, int64_t> m_pendingLogoTasks;
 
     NetJob::Ptr jobPtr;
     QByteArray response;

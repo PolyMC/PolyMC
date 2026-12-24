@@ -45,6 +45,8 @@
 #include <QUrl>
 #include <QVariant>
 
+#include <cstdint>
+
 #include "Exception.h"
 
 namespace Json
@@ -109,6 +111,7 @@ JSON_HELPERFUNCTIONS(String, QString)
 JSON_HELPERFUNCTIONS(Boolean, bool)
 JSON_HELPERFUNCTIONS(Double, double)
 JSON_HELPERFUNCTIONS(Integer, int)
+JSON_HELPERFUNCTIONS(Integer64, int64_t)
 JSON_HELPERFUNCTIONS(Url, QUrl)
 JSON_HELPERFUNCTIONS(Variant, QVariant)
 
