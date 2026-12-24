@@ -24,6 +24,7 @@
 
 #include "Application.h"
 #include "meta/Version.h"
+#include "tasks/Task.h"
 #include "ui/pages/BasePage.h"
 
 class NewInstanceDialog;
@@ -63,6 +64,8 @@ public:
 
 private slots:
     void onVersionsLoaded();
+    void onVersionLoaded();
+    void onJavaChanged();
     void populateList();
     void onSelectionChanged();
     void suggestCurrent();
@@ -83,6 +86,7 @@ private:
     QLabel* m_infoLabel = nullptr;
 
     QVector<Meta::VersionPtr> m_versions;
+    Task::Ptr m_versionTask;
     // The oldest Java of the download the user picked, kept between versions
     int m_preferredJava = 0;
     bool m_loading = false;

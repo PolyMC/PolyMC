@@ -57,6 +57,15 @@ bool isBeta(const Meta::VersionPtr& version)
 {
     return !isNightly(version) && version->type() != "release";
 }
+
+bool newerVersion(const Meta::VersionPtr& a, const Meta::VersionPtr& b)
+{
+    if (a->rawTime() != b->rawTime())
+    {
+        return a->rawTime() > b->rawTime();
+    }
+    return a->version() > b->version();
+}
 }
 
 GtnhPage::GtnhPage(NewInstanceDialog* dialog, QWidget* parent)
@@ -107,10 +116,13 @@ GtnhPage::GtnhPage(NewInstanceDialog* dialog, QWidget* parent)
     connect(m_showNightlies, &QCheckBox::toggled, this,
             &GtnhPage::populateList);
     connect(m_javaBox, QOverload<int>::of(&QComboBox::activated), this,
-            [this] {
-                m_preferredJava = m_javaBox->currentData(MinJavaRole).toInt();
-                suggestCurrent();
-            });
+            &GtnhPage::onJavaChanged);
+}
+
+void GtnhPage::onJavaChanged()
+{
+    m_preferredJava = m_javaBox->currentData(MinJavaRole).toInt();
+    suggestCurrent();
 }
 
 void GtnhPage::retranslate()
@@ -171,14 +183,7 @@ void GtnhPage::onVersionsLoaded()
     }
 
     m_versions = list->versions();
-    std::stable_sort(m_versions.begin(), m_versions.end(),
-                     [](const Meta::VersionPtr& a, const Meta::VersionPtr& b) {
-                         if (a->rawTime() != b->rawTime())
-                         {
-                             return a->rawTime() > b->rawTime();
-                         }
-                         return a->version() > b->version();
-                     });
+    std::stable_sort(m_versions.begin(), m_versions.end(), newerVersion);
 
     m_loaded = true;
     populateList();
@@ -243,6 +248,12 @@ Meta::VersionPtr GtnhPage::selectedVersion() const
 
 void GtnhPage::onSelectionChanged()
 {
+    if (m_versionTask)
+    {
+        disconnect(m_versionTask.get(), nullptr, this, nullptr);
+        m_versionTask.reset();
+    }
+
     m_javaBox->clear();
     m_infoLabel->clear();
     suggestCurrent();
@@ -263,20 +274,23 @@ void GtnhPage::onSelectionChanged()
         }
         if (auto task = version->getCurrentTask())
         {
+            m_versionTask = task;
             m_infoLabel->setText(tr("Loading version..."));
-            connect(
-                task.get(), &Task::finished, this,
-                [this, version] {
-                    // The user may have picked another version by now
-                    if (selectedVersion() == version)
-                    {
-                        showSelected();
-                    }
-                },
-                Qt::QueuedConnection);
+            connect(m_versionTask.get(), &Task::finished, this,
+                    &GtnhPage::onVersionLoaded, Qt::QueuedConnection);
             return;
         }
     }
+    showSelected();
+}
+
+void GtnhPage::onVersionLoaded()
+{
+    if (sender() != m_versionTask.get())
+    {
+        return;
+    }
+    m_versionTask.reset();
     showSelected();
 }
 
