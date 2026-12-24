@@ -56,11 +56,6 @@ ModFolderLoadTask::ModFolderLoadTask(QDir mods_dir, QDir index_dir,
 
 void ModFolderLoadTask::executeTask()
 {
-    if (thread() != m_thread_to_spawn_into)
-    {
-        connect(this, &Task::finished, this->thread(), &QThread::quit);
-    }
-
     std::map<QString, std::unique_ptr<Mod>> mods;
 
     if (m_is_indexed)

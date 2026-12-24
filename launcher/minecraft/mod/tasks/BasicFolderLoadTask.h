@@ -58,11 +58,6 @@ public:
 
     void executeTask() override
     {
-        if (thread() != m_thread_to_spawn_into)
-        {
-            connect(this, &Task::finished, this->thread(), &QThread::quit);
-        }
-
         m_dir.refresh();
         for (const auto& entry : m_dir.entryInfoList())
         {
