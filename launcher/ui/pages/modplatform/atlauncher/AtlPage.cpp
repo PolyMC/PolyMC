@@ -175,7 +175,7 @@ void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
 void AtlPage::onVersionSelectionChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = "";
         return;

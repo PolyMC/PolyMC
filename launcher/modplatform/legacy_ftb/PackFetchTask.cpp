@@ -233,8 +233,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
 
         if (modpack.oldVersions.size() < 1)
         {
-            if (!modpack.currentVersion.isNull() &&
-                !modpack.currentVersion.isEmpty())
+            if (!modpack.currentVersion.isEmpty())
             {
                 modpack.oldVersions.append(modpack.currentVersion);
                 qWarning() << "Added current version to oldVersions because "

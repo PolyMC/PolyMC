@@ -286,7 +286,7 @@ void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
 void ModPage::onVersionSelectionChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = -1;
         return;

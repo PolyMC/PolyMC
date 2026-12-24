@@ -291,7 +291,7 @@ void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
 
 void V1::deleteModIndex(QDir& index_dir, QVariant& mod_id)
 {
-    if (!mod_id.isValid() || mod_id.isNull())
+    if (mod_id.isNull())
     {
         return;
     }
@@ -448,7 +448,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
 
 V1::Mod V1::getIndexForMod(QDir& index_dir, QVariant& mod_id)
 {
-    if (!mod_id.isValid() || mod_id.isNull())
+    if (mod_id.isNull())
     {
         return {};
     }

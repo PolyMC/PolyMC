@@ -467,7 +467,7 @@ void ModrinthPage::triggerSearch()
 
 void ModrinthPage::onVersionSelectionChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = "";
         return;

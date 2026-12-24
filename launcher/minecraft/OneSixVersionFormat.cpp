@@ -122,7 +122,7 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
     const QJsonDocument& doc, const QString& filename, const bool requireOrder)
 {
     VersionFilePtr out(new VersionFile());
-    if (doc.isEmpty() || doc.isNull())
+    if (doc.isNull())
     {
         throw JSONValidationError(filename + " is empty or null");
     }

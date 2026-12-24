@@ -48,8 +48,8 @@ int Strings::naturalCompare(const QString& s1, const QString& s2,
                  lookAhead1 = getNextChar(s1, ++lookAheadLocation1),
                        lookAhead2 = getNextChar(s2, ++lookAheadLocation2))
             {
-                bool is1ADigit = !lookAhead1.isNull() && lookAhead1.isDigit();
-                bool is2ADigit = !lookAhead2.isNull() && lookAhead2.isDigit();
+                bool is1ADigit = lookAhead1.isDigit();
+                bool is2ADigit = lookAhead2.isDigit();
                 if (!is1ADigit && !is2ADigit)
                 {
                     break;

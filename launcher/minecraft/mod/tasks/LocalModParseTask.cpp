@@ -481,7 +481,7 @@ void LocalModParseTask::processAsFolder()
             return;
         }
         auto data = mcmod.readAll();
-        if (data.isEmpty() || data.isNull())
+        if (data.isEmpty())
         {
             return;
         }

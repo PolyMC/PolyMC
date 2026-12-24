@@ -364,7 +364,7 @@ void Page::onPackSelectionChanged(Modpack* pack)
 
 void Page::onVersionSelectionItemChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = "";
         return;

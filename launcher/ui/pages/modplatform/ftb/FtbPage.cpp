@@ -196,7 +196,7 @@ void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
 void FtbPage::onVersionSelectionChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = "";
         return;

@@ -417,7 +417,7 @@ void TechnicPage::useFallbackVersions()
 
 void TechnicPage::onVersionSelectionChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = "";
         return;

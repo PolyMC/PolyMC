@@ -263,10 +263,9 @@ T require(const QJsonValue& value, const QString& what)
 }
 
 template <typename T>
-T require(const QJsonObject& parent, const QJsonValue& value,
-          const QString& key, const QString& what)
+T require(const QJsonValue& value, const QString& key, const QString& what)
 {
-    if (value.isUndefined() && !parent.contains(key))
+    if (value.isUndefined())
     {
         const QString label = named(what, key);
         throw JsonException(label + "s parent does not contain " + label);
@@ -301,7 +300,7 @@ T ensure(const QJsonValue& value, const T& fallback)
     TYPE require##NAME(const QJsonObject& parent, const QString& key,          \
                        const QString& what)                                    \
     {                                                                          \
-        return require<TYPE>(parent, parent.value(key), key, what);            \
+        return require<TYPE>(parent.value(key), key, what);                    \
     }                                                                          \
     TYPE require##NAME(const QJsonObject& parent, const char* key,             \
                        const QString& what)                                    \
@@ -310,8 +309,7 @@ T ensure(const QJsonValue& value, const T& fallback)
         TYPE out{};                                                            \
         if (value.isUndefined() || convert(value, out))                        \
         {                                                                      \
-            return require<TYPE>(parent, value, QString::fromLatin1(key),      \
-                                 what);                                        \
+            return require<TYPE>(value, QString::fromLatin1(key), what);       \
         }                                                                      \
         return out;                                                            \
     }                                                                          \

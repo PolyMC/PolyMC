@@ -371,7 +371,7 @@ void InstanceImportTask::processMultiMC()
 
         auto importIconPath =
             IconUtils::findBestIconIn(instance.instanceRoot(), m_instIcon);
-        if (!importIconPath.isNull() && QFile::exists(importIconPath))
+        if (QFile::exists(importIconPath))
         {
             // import icon
             auto iconList = APPLICATION->icons();

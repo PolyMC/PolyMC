@@ -288,7 +288,7 @@ void FlamePage::suggestCurrent()
 
 void FlamePage::onVersionSelectionChanged(QString newData)
 {
-    if (newData.isNull() || newData.isEmpty())
+    if (newData.isEmpty())
     {
         selectedVersion = "";
         return;

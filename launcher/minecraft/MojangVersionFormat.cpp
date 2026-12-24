@@ -281,7 +281,7 @@ VersionFilePtr MojangVersionFormat::versionFileFromJson(
     const QJsonDocument& doc, const QString& filename)
 {
     VersionFilePtr out(new VersionFile());
-    if (doc.isEmpty() || doc.isNull())
+    if (doc.isNull())
     {
         throw JSONValidationError(filename + " is empty or null");
     }
