@@ -247,42 +247,22 @@ bool Download::handleRedirect()
         return false;
     }
 
-    QUrl redirect = m_reply->header(QNetworkRequest::LocationHeader).toUrl();
+    QUrl redirect =
+        m_reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
     if (!redirect.isValid())
     {
-        if (!m_reply->hasRawHeader("Location"))
+        const QByteArray redirect_ba = m_reply->rawHeader("Location");
+        if (redirect_ba.isEmpty())
         {
             // no redirect -> it's fine to continue
             return false;
         }
-        // there is a Location header, but it's not correct. we need to apply
-        // some workarounds...
-        QByteArray redirectBA = m_reply->rawHeader("Location");
-        if (redirectBA.size() == 0)
-        {
-            // empty, yet present redirect header? WTF?
-            return false;
-        }
-        QString redirectStr = QString::fromUtf8(redirectBA);
-
-        /*
-         * Make sure the URL is parsed in tolerant mode. Qt doesn't parse
-         * the location header in tolerant mode, which causes issues.
-         * FIXME: report Qt bug for this
-         */
-        redirect = QUrl(redirectStr, QUrl::TolerantMode);
-        if (!redirect.isValid())
-        {
-            qWarning() << "Failed to parse redirect URL:" << redirectStr;
-            downloadError(QNetworkReply::ProtocolFailure);
-            return false;
-        }
-        qDebug() << "Fixed location header:" << redirect;
+        qWarning() << "Failed to parse redirect URL:"
+                   << QString::fromUtf8(redirect_ba);
+        downloadError(QNetworkReply::ProtocolFailure);
+        return false;
     }
-    else
-    {
-        qDebug() << "Location header:" << redirect;
-    }
+    qDebug() << "Location header:" << redirect;
 
     if (redirect.isRelative())
     {
