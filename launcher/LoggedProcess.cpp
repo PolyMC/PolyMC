@@ -59,10 +59,11 @@ LoggedProcess::~LoggedProcess()
     }
 }
 
-QStringList reprocess(const QByteArray& data, PolyMCTextDecoder& decoder,
+QStringList reprocess(const QByteArray& data, QStringDecoder& decoder,
                       QString& leftover)
 {
-    auto str = leftover + decoder.toUnicode(data);
+    const QString decoded = decoder(data);
+    auto str = leftover + decoded;
     const auto lastLineFeed = str.lastIndexOf(QChar::LineFeed);
     if (str.size() - (lastLineFeed + 1) < 65536)
     {

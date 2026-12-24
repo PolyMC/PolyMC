@@ -14,8 +14,6 @@ set(CORE_SOURCES
     LoggedProcess.cpp
     ProcessSuspender.h
     ProcessSuspender.cpp
-    PolyMCTextCodec.h
-    PolyMCTextCodec.cpp
     MessageLevel.cpp
     MessageLevel.h
     BaseVersion.h

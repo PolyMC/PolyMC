@@ -38,8 +38,8 @@
 #include <QObject>
 #include <QProcess>
 #include <QString>
+#include <QStringDecoder>
 #include <QStringList>
-#include "PolyMCTextCodec.h"
 #include "MessageLevel.h"
 #include "ProcessSuspender.h"
 
@@ -102,10 +102,8 @@ private:
     void changeState(LoggedProcess::State state);
 
 private:
-    PolyMCTextDecoder m_err_decoder =
-        PolyMCTextDecoder(PolyMCTextCodec::codecForLocale());
-    PolyMCTextDecoder m_out_decoder =
-        PolyMCTextDecoder(PolyMCTextCodec::codecForLocale());
+    QStringDecoder m_err_decoder{QStringConverter::System};
+    QStringDecoder m_out_decoder{QStringConverter::System};
     QString m_err_leftover;
     QString m_out_leftover;
     State m_state = NotRunning;
