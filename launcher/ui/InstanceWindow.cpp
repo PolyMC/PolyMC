@@ -40,6 +40,7 @@
 #include <QPushButton>
 #include <QSpacerItem>
 #include <QSizePolicy>
+#include <QStyle>
 #include <QCloseEvent>
 #include <QByteArray>
 #include <QString>
@@ -205,9 +206,9 @@ void InstanceWindow::updateLaunchButtons()
         m_pauseButton->setText(tr("Pause"));
         m_pauseButton->setToolTip(tr("Pause the running instance"));
     }
-    // NOTE: this is a hack to force the button to recalculate its style
-    m_killButton->setStyleSheet("/* */");
-    m_killButton->setStyleSheet(QString());
+    m_killButton->style()->unpolish(m_killButton);
+    m_killButton->style()->polish(m_killButton);
+    m_killButton->update();
 }
 
 void InstanceWindow::on_btnLaunchMinecraftOffline_clicked()

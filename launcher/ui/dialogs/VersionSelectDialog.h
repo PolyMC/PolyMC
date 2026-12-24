@@ -55,7 +55,7 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private slots:
-    void on_refreshButton_clicked();
+    void refreshList();
 
 private:
     void retranslate();

@@ -2,7 +2,6 @@
 
 #include "BaseWizardPage.h"
 
-#include <QAbstractButton>
 #include <QEvent>
 #include <BuildConfig.h>
 
@@ -18,6 +17,8 @@ SetupWizard::SetupWizard(QWidget* parent) : QWizard(parent)
     retranslate();
 
     connect(this, &QWizard::currentIdChanged, this, &SetupWizard::pageChanged);
+    connect(this, &QWizard::customButtonClicked, this,
+            &SetupWizard::onCustomButtonClicked);
 }
 
 void SetupWizard::retranslate()
@@ -51,17 +52,19 @@ void SetupWizard::pageChanged(int id)
         setButtonLayout({QWizard::CustomButton1, QWizard::Stretch,
                          QWizard::BackButton, QWizard::NextButton,
                          QWizard::FinishButton});
-        auto customButton = button(QWizard::CustomButton1);
-        // This runs every time such a page is shown, don't stack up another
-        // handler each time
-        disconnect(customButton, &QAbstractButton::pressed, this, nullptr);
-        connect(customButton, &QAbstractButton::pressed, this,
-                &SetupWizard::refreshCurrentPage);
     }
     else
     {
         setButtonLayout({QWizard::Stretch, QWizard::BackButton,
                          QWizard::NextButton, QWizard::FinishButton});
+    }
+}
+
+void SetupWizard::onCustomButtonClicked(int which)
+{
+    if (which == QWizard::CustomButton1)
+    {
+        refreshCurrentPage();
     }
 }
 

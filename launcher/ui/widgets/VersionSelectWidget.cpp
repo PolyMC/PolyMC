@@ -52,14 +52,14 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
     connect(listView->selectionModel(), &QItemSelectionModel::currentRowChanged,
             this, &VersionSelectWidget::currentRowChanged);
 
+    retranslate();
+
     // make checkbox the same height as the progress bar to prevent moving the
     // listview around
     const int reserved = qMax(sneakyProgressBar->sizeHint().height(),
                               ignoreDuplicates->sizeHint().height());
     sneakyProgressBar->setMinimumHeight(reserved);
     ignoreDuplicates->setMinimumHeight(reserved);
-
-    retranslate();
 }
 
 void VersionSelectWidget::setCurrentVersion(const QString& version)

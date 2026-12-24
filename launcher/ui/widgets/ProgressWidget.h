@@ -37,12 +37,6 @@ public slots:
     /** Watch the progress of a task, and start it if needed */
     void start(Task* task);
 
-    /** Un-hide the widget if needed. */
-    void show();
-
-    /** Make the widget invisible. */
-    void hide();
-
 private slots:
     void handleTaskFinish();
     void handleTaskStatus(const QString& status);

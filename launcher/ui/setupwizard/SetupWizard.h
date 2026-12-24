@@ -38,6 +38,7 @@ public: /* con/destructors */
 
 private slots:
     void pageChanged(int id);
+    void onCustomButtonClicked(int which);
 
 private: /* methods */
     void retranslate();

@@ -82,15 +82,6 @@ void ProgressWidget::start(Task* task)
     }
 }
 
-void ProgressWidget::show()
-{
-    setHidden(false);
-}
-void ProgressWidget::hide()
-{
-    setHidden(true);
-}
-
 void ProgressWidget::handleTaskFinish()
 {
     if (m_task && !m_task->wasSuccessful() && m_label)

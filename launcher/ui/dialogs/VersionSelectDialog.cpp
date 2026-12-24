@@ -59,8 +59,9 @@ VersionSelectDialog::VersionSelectDialog(BaseVersionList* vlist, QString title,
 
     connect(m_buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(m_buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(m_refreshButton, &QPushButton::clicked, this,
+            &VersionSelectDialog::refreshList);
 
-    QMetaObject::connectSlotsByName(this);
     setWindowModality(Qt::WindowModal);
     setWindowTitle(title);
 
@@ -94,8 +95,6 @@ void VersionSelectDialog::closeEvent(QCloseEvent* event)
 
 void VersionSelectDialog::retranslate()
 {
-    // FIXME: overrides custom title given in constructor!
-    setWindowTitle(tr("Choose Version"));
     m_refreshButton->setToolTip(tr("Reloads the version list."));
     m_refreshButton->setText(tr("&Refresh"));
 
@@ -124,7 +123,6 @@ void VersionSelectDialog::setResizeOn(int column)
 
 int VersionSelectDialog::exec()
 {
-    QDialog::open();
     bool isJava = dynamic_cast<JavaInstallList*>(m_vlist) != nullptr;
     m_versionWidget->initialize(m_vlist, isJava);
     if (resizeOnColumn != -1)
@@ -139,7 +137,7 @@ BaseVersionPtr VersionSelectDialog::selectedVersion() const
     return m_versionWidget->selectedVersion();
 }
 
-void VersionSelectDialog::on_refreshButton_clicked()
+void VersionSelectDialog::refreshList()
 {
     m_versionWidget->loadList();
 }

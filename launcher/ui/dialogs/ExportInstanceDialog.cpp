@@ -543,22 +543,10 @@ bool ExportInstanceDialog::doExport()
 
     const QString output = QFileDialog::getSaveFileName(
         this, tr("Export %1").arg(m_instance->name()),
-        FS::PathCombine(QDir::homePath(), name + ".zip"), "Zip (*.zip)",
-        nullptr, QFileDialog::DontConfirmOverwrite);
+        FS::PathCombine(QDir::homePath(), name + ".zip"), "Zip (*.zip)");
     if (output.isEmpty())
     {
         return false;
-    }
-    if (QFile::exists(output))
-    {
-        auto ret = QMessageBox::question(
-            this, tr("Overwrite?"),
-            tr("This file already exists. Do you want to overwrite it?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (ret != QMessageBox::Yes)
-        {
-            return false;
-        }
     }
 
     SaveIcon(m_instance);
