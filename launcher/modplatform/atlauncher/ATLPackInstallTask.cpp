@@ -586,12 +586,12 @@ void PackInstallTask::onMetaListsLoaded()
     for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
     {
         auto vlist = APPLICATION->metadataIndex()->get(uid);
-        if (!vlist)
+        if (!vlist->hasVersion(version))
         {
             continue;
         }
         auto ver = vlist->getVersion(version);
-        if (ver && !ver->isLoaded())
+        if (!ver->isLoaded())
         {
             ver->load(Net::Mode::Online);
             if (auto task = ver->getCurrentTask())
@@ -1601,7 +1601,7 @@ static Meta::VersionPtr getComponentVersion(const QString& uid,
                                             const QString& version)
 {
     auto vlist = APPLICATION->metadataIndex()->get(uid);
-    if (!vlist)
+    if (!vlist->hasVersion(version))
     {
         return {};
     }
