@@ -26,7 +26,7 @@ QAccessibleInterface* groupViewAccessibleFactory(const QString& classname,
 
     if (classname == QLatin1String("InstanceView"))
     {
-        iface = new AccessibleInstanceView((InstanceView*)widget);
+        iface = new AccessibleInstanceView(widget);
     }
     return iface;
 }

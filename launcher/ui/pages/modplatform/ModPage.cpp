@@ -171,7 +171,7 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
-        auto* keyEvent = dynamic_cast<QKeyEvent*>(event);
+        auto* keyEvent = static_cast<QKeyEvent*>(event);
         if (keyEvent->key() == Qt::Key_Return ||
             keyEvent->key() == Qt::Key_Enter)
         {
@@ -181,17 +181,12 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
         }
         else
         {
-            if (m_search_timer.isActive())
-            {
-                m_search_timer.stop();
-            }
-
             m_search_timer.start(350);
         }
     }
     else if (watched == ui->packView && event->type() == QEvent::KeyPress)
     {
-        auto* keyEvent = dynamic_cast<QKeyEvent*>(event);
+        auto* keyEvent = static_cast<QKeyEvent*>(event);
         if (keyEvent->key() == Qt::Key_Return ||
             keyEvent->key() == Qt::Key_Enter)
         {

@@ -22,8 +22,7 @@ FMLLibrariesTask::FMLLibrariesTask(MinecraftInstance* inst)
 void FMLLibrariesTask::executeTask()
 {
     // Get the mod list
-    MinecraftInstance* inst = (MinecraftInstance*)m_inst;
-    auto components = inst->getPackProfile();
+    auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
 
     if (!profile->hasTrait("legacyFML"))
@@ -53,7 +52,7 @@ void FMLLibrariesTask::executeTask()
     // now check the lib folder inside the instance for files.
     for (auto& lib : libList)
     {
-        QFileInfo libInfo(FS::PathCombine(inst->libDir(), lib.filename));
+        QFileInfo libInfo(FS::PathCombine(m_inst->libDir(), lib.filename));
         if (libInfo.exists())
         {
             continue;
@@ -106,14 +105,13 @@ void FMLLibrariesTask::fmllibsFinished()
     if (!fmlLibsToProcess.isEmpty())
     {
         setStatus(tr("Copying FML libraries into the instance..."));
-        MinecraftInstance* inst = (MinecraftInstance*)m_inst;
         auto metacache = APPLICATION->metacache();
         int index = 0;
         for (auto& lib : fmlLibsToProcess)
         {
             progress(index, fmlLibsToProcess.size());
             auto entry = metacache->resolveEntry("fmllibs", lib.filename);
-            auto path = FS::PathCombine(inst->libDir(), lib.filename);
+            auto path = FS::PathCombine(m_inst->libDir(), lib.filename);
             if (!FS::ensureFilePathExists(path))
             {
                 emitFailed(tr(
@@ -121,7 +119,7 @@ void FMLLibrariesTask::fmllibsFinished()
                 return;
             }
             if (!QFile::copy(entry->getFullPath(),
-                             FS::PathCombine(inst->libDir(), lib.filename)))
+                             FS::PathCombine(m_inst->libDir(), lib.filename)))
             {
                 emitFailed(tr("Failed copying Forge/FML library: %1.")
                                .arg(lib.filename));

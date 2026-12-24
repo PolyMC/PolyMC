@@ -82,18 +82,16 @@ public:
                 return m_font;
             case Qt::ForegroundRole:
             {
-                MessageLevel::Enum level =
-                    (MessageLevel::Enum)QIdentityProxyModel::data(
-                        index, LogModel::LevelRole)
-                        .toInt();
+                auto level = static_cast<MessageLevel::Enum>(
+                    QIdentityProxyModel::data(index, LogModel::LevelRole)
+                        .toInt());
                 return m_colors->getFront(level);
             }
             case Qt::BackgroundRole:
             {
-                MessageLevel::Enum level =
-                    (MessageLevel::Enum)QIdentityProxyModel::data(
-                        index, LogModel::LevelRole)
-                        .toInt();
+                auto level = static_cast<MessageLevel::Enum>(
+                    QIdentityProxyModel::data(index, LogModel::LevelRole)
+                        .toInt());
                 return m_colors->getBack(level);
             }
             default:

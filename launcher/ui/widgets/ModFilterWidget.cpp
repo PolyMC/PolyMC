@@ -211,7 +211,7 @@ void ModFilterWidget::onVersionFilterChanged(int id)
     // ui->lowerVersionComboBox->setEnabled(id == VersionButtonID::Between);
     // ui->upperVersionComboBox->setEnabled(id == VersionButtonID::Between);
 
-    auto cast_id = (VersionButtonID)id;
+    auto cast_id = static_cast<VersionButtonID>(id);
     if (cast_id != m_version_id)
     {
         m_version_id = cast_id;

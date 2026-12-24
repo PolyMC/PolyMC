@@ -17,13 +17,12 @@ void LibrariesTask::executeTask()
 {
     setStatus(tr("Getting the library files from Mojang..."));
     qDebug() << m_inst->name() << ": downloading libraries";
-    MinecraftInstance* inst = (MinecraftInstance*)m_inst;
 
     // Build a list of URLs that will need to be downloaded.
-    auto components = inst->getPackProfile();
+    auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
 
-    auto job = new NetJob(tr("Libraries for instance %1").arg(inst->name()),
+    auto job = new NetJob(tr("Libraries for instance %1").arg(m_inst->name()),
                           APPLICATION->network());
     downloadJob.reset(job);
 
@@ -39,15 +38,16 @@ void LibrariesTask::executeTask()
         libArtifactPool.append(agent->library());
     }
     libArtifactPool.append(profile->getMainJar());
-    if (!processArtifactPool(inst, metacache.get(), libArtifactPool,
-                             failedLocalLibraries, inst->getLocalLibraryPath()))
+    if (!processArtifactPool(m_inst, metacache.get(), libArtifactPool,
+                             failedLocalLibraries,
+                             m_inst->getLocalLibraryPath()))
     {
         return;
     }
 
     QStringList failedLocalJarMods;
-    if (!processArtifactPool(inst, metacache.get(), profile->getJarMods(),
-                             failedLocalJarMods, inst->jarModsDir()))
+    if (!processArtifactPool(m_inst, metacache.get(), profile->getJarMods(),
+                             failedLocalJarMods, m_inst->jarModsDir()))
     {
         return;
     }
