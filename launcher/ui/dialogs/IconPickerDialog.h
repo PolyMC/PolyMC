@@ -40,11 +40,12 @@ protected:
 
 private:
     Ui::IconPickerDialog* ui;
+    QPersistentModelIndex m_pending_scroll_index;
 
 private slots:
     void selectionChanged(QItemSelection, QItemSelection);
     void activated(QModelIndex);
-    void delayed_scroll(QPersistentModelIndex);
+    void delayedScroll();
     void addNewIcon();
     void removeSelectedIcon();
     void openFolder();

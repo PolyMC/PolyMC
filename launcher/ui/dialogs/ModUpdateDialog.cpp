@@ -356,7 +356,7 @@ void ModUpdateDialog::checkCandidates()
 
     if (m_aborted || m_no_updates)
     {
-        QMetaObject::invokeMethod(this, "reject", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, &QDialog::reject, Qt::QueuedConnection);
     }
 }
 

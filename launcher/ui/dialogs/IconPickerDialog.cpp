@@ -165,20 +165,21 @@ int IconPickerDialog::execWithSelection(QString selection)
         model_index,
         QItemSelectionModel::Current | QItemSelectionModel::Select);
 
-    QMetaObject::invokeMethod(
-        this, "delayed_scroll", Qt::QueuedConnection,
-        Q_ARG(QPersistentModelIndex, QPersistentModelIndex(model_index)));
+    m_pending_scroll_index = model_index;
+    QMetaObject::invokeMethod(this, &IconPickerDialog::delayedScroll,
+                              Qt::QueuedConnection);
     return QDialog::exec();
 }
 
-void IconPickerDialog::delayed_scroll(QPersistentModelIndex model_index)
+void IconPickerDialog::delayedScroll()
 {
-    if (!model_index.isValid())
+    if (!m_pending_scroll_index.isValid())
     {
         return;
     }
     auto contentsWidget = ui->iconView;
-    contentsWidget->scrollTo(model_index);
+    contentsWidget->scrollTo(m_pending_scroll_index);
+    m_pending_scroll_index = QPersistentModelIndex();
 }
 
 IconPickerDialog::~IconPickerDialog()

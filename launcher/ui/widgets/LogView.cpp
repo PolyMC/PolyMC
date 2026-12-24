@@ -189,7 +189,8 @@ void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
     if (m_scroll && !m_scrolling)
     {
         m_scrolling = true;
-        QMetaObject::invokeMethod(this, "scrollToBottom", Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, &LogView::scrollToBottom,
+                                  Qt::QueuedConnection);
     }
 }
 
