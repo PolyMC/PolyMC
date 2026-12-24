@@ -40,7 +40,7 @@ void AutoJava::executeTask()
     }
 
     auto profile = instance->getPackProfile()->getProfile();
-    auto majors = profile ? profile->getCompatibleJavaMajors() : QList<int>();
+    auto majors = profile->getCompatibleJavaMajors();
     if (majors.isEmpty())
     {
         emit logLine(tr("This instance does not say which Java it needs, using "

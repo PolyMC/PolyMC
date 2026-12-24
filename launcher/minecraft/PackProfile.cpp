@@ -1076,25 +1076,16 @@ std::shared_ptr<LaunchProfile> PackProfile::getProfile() const
 {
     if (!d->m_profile)
     {
-        try
+        auto profile = std::make_shared<LaunchProfile>();
+        for (auto file : std::as_const(d->components))
         {
-            auto profile = std::make_shared<LaunchProfile>();
-            for (auto file : std::as_const(d->components))
-            {
-                qDebug() << "Applying" << file->getID()
-                         << (file->getProblemSeverity() ==
-                                     ProblemSeverity::Error
-                                 ? "ERROR"
-                                 : "GOOD");
-                file->applyTo(profile.get());
-            }
-            d->m_profile = profile;
+            qDebug() << "Applying" << file->getID()
+                     << (file->getProblemSeverity() == ProblemSeverity::Error
+                             ? "ERROR"
+                             : "GOOD");
+            file->applyTo(profile.get());
         }
-        catch (const Exception& error)
-        {
-            qWarning() << "Couldn't apply profile patches because: "
-                       << error.cause();
-        }
+        d->m_profile = profile;
     }
     return d->m_profile;
 }

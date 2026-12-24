@@ -83,11 +83,6 @@ void ModMinecraftJar::executeTask()
     // create temporary modded jar, if needed
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
-    if (!profile)
-    {
-        emitFailed(tr("Couldn't find the Minecraft launch profile."));
-        return;
-    }
     auto mainJar = profile->getMainJar();
     if (!mainJar)
     {

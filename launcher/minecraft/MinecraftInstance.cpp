@@ -290,12 +290,7 @@ QSet<QString> MinecraftInstance::traits() const
     {
         return {"version-incomplete"};
     }
-    auto profile = components->getProfile();
-    if (!profile)
-    {
-        return {"version-incomplete"};
-    }
-    return profile->getTraits();
+    return components->getProfile()->getTraits();
 }
 
 QString MinecraftInstance::gameRoot() const
@@ -720,10 +715,6 @@ QString MinecraftInstance::createLaunchScript(
         return QString();
     }
     auto profile = m_components->getProfile();
-    if (!profile)
-    {
-        return QString();
-    }
 
     auto mainClass = getMainClass();
     if (!mainClass.isEmpty())
