@@ -96,8 +96,6 @@
 #include "MinecraftLoadAndCheck.h"
 #include "minecraft/auth/AuthSession.h"
 
-#define IBUS "@im=ibus"
-
 // all of this because keeping things compatible with deprecated old settings
 // if either of the settings {a, b} is true, this also resolves to true
 class OrSetting : public Setting
@@ -484,12 +482,11 @@ QStringList MinecraftInstance::javaArguments()
     args << "-Xdock:icon=icon.png";
     args << QString("-Xdock:name=\"%1\"").arg(windowTitle());
 #endif
-    auto traits_ = traits();
     // HACK: fix issues on macOS with 1.13 snapshots
     // NOTE: Oracle Java option. if there are alternate jvm implementations,
     // this would be the place to customize this for them
 #ifdef Q_OS_MACOS
-    if (traits_.contains("FirstThreadOnMacOS"))
+    if (traits().contains("FirstThreadOnMacOS"))
     {
         args << QString("-XstartOnFirstThread");
     }

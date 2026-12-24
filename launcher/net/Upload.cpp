@@ -161,17 +161,8 @@ void Upload::downloadFinished()
         return;
     }
 
-    // if the download failed before this point ...
-    if (m_uploadState == State::Succeeded)
-    {
-        qDebug() << "Upload failed but we are allowed to proceed:"
-                 << m_url.toString();
-        m_sink->abort();
-        m_reply.reset();
-        emitSucceeded();
-        return;
-    }
-    else if (m_uploadState == State::Failed)
+    // if the upload failed before this point ...
+    if (m_uploadState == State::Failed)
     {
         qDebug() << "Upload failed in previous step:" << m_url.toString();
         m_sink->abort();

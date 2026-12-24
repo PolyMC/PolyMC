@@ -1250,8 +1250,6 @@ MainWindow::MainWindow(QWidget* parent)
     // https://stackoverflow.com/questions/7121718/create-a-scrollbar-in-a-submenu-qt
     accountMenu->setStyleSheet("QMenu { menu-scrollable: 1; }");
 
-    repopulateAccountsMenu();
-
     accountMenuButton = new QToolButton(this);
     accountMenuButton->setMenu(accountMenu);
     accountMenuButton->setPopupMode(QToolButton::InstantPopup);
@@ -1638,13 +1636,9 @@ void MainWindow::repopulateAccountsMenu()
     QString active_profileId = "";
     if (defaultAccount)
     {
-        // this can be called before accountMenuButton exists
-        if (accountMenuButton)
-        {
-            auto profileLabel = profileInUseFilter(
-                defaultAccount->profileName(), defaultAccount->isInUse());
-            accountMenuButton->setText(profileLabel);
-        }
+        auto profileLabel = profileInUseFilter(defaultAccount->profileName(),
+                                               defaultAccount->isInUse());
+        accountMenuButton->setText(profileLabel);
     }
 
     ui->all_actions.removeAll(&ui->actionNoAccountsAdded);
@@ -1875,19 +1869,6 @@ void MainWindow::onCatToggled(bool state)
     APPLICATION->settings()->set("TheCat", state);
 }
 
-namespace
-{
-template <typename T>
-T non_stupid_abs(T in)
-{
-    if (in < 0)
-    {
-        return -in;
-    }
-    return in;
-}
-}  // namespace
-
 void MainWindow::setCatBackground(bool enabled)
 {
     if (enabled)
@@ -1925,7 +1906,7 @@ void MainWindow::setCatBackground(bool enabled)
         {
             cat += "Catmas";
         }
-        else if (non_stupid_abs(now.daysTo(birthday)) <= 12)
+        else if (qAbs(now.daysTo(birthday)) <= 12)
         {
             cat += "Cattiversary";
         }

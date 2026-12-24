@@ -524,10 +524,6 @@ int AccessibleInstanceView::indexOfChild(
             static_cast<const AccessibleInstanceViewItem*>(iface);
         return logicalIndex(cell->m_index);
     }
-    else if (iface->role() == QAccessible::Pane)
-    {
-        return 0;  // corner button
-    }
     else
     {
         qWarning() << "AccessibleInstanceView::indexOfChild has a child with "
@@ -565,12 +561,6 @@ QAccessibleInterface* AccessibleInstanceView::parent() const
 {
     if (view() && view()->parent())
     {
-        if (qstrcmp("QComboBoxPrivateContainer",
-                    view()->parent()->metaObject()->className()) == 0)
-        {
-            return QAccessible::queryAccessibleInterface(
-                view()->parent()->parent());
-        }
         return QAccessible::queryAccessibleInterface(view()->parent());
     }
     return 0;
@@ -656,9 +646,10 @@ void AccessibleInstanceView::modelChange(
                 QAccessibleInterface* iface =
                     QAccessible::accessibleInterface(id);
                 Q_ASSERT(iface);
-                if (indexOfChild(iface) >= 0)
+                const int childIndex = indexOfChild(iface);
+                if (childIndex >= 0)
                 {
-                    newCache.insert(indexOfChild(iface), id);
+                    newCache.insert(childIndex, id);
                 }
                 else
                 {

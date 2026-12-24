@@ -703,10 +703,6 @@ class ServersModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    enum Roles
-    {
-        ServerPtrRole = Qt::UserRole,
-    };
     explicit ServersModel(const QString& path, QObject* parent = 0)
         : QAbstractListModel(parent)
     {
@@ -917,9 +913,6 @@ public:
                                 m_servers[row].m_motd);
                         }
                         return QVariant();
-                    case ServerPtrRole:
-                        return QVariant::fromValue<void*>(
-                            (void*)&m_servers[row]);
                     default:
                         return QVariant();
                 }

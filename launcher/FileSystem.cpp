@@ -63,13 +63,6 @@
 #include <utime.h>
 #endif
 
-// Snippet from
-// https://github.com/gulrak/filesystem#using-it-as-single-file-header
-
-#ifdef __APPLE__
-#include <Availability.h>  // for deployment target to support pre-catalina targets without std::fs
-#endif                     // __APPLE__
-
 #include <filesystem>
 namespace fs = std::filesystem;
 

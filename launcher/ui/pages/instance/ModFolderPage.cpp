@@ -124,10 +124,6 @@ void ModFolderPage::updateUpdateAction()
 void ModFolderPage::onModsUpdateFinished()
 {
     ui->actionUpdateItem->setEnabled(checkAllowUpdate());
-
-    // Prevent a weird crash when trying to open the mods page
-    // twice in a session o.O
-    disconnect(m_modModel.get(), &ModFolderModel::updateFinished, this, 0);
 }
 
 void ModFolderPage::runningStateChanged(bool running)

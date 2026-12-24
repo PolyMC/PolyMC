@@ -351,11 +351,7 @@ void ProfileSetupDialog::setupProfileFinished(
     {
         auto parsedError = MojangError::fromJSON(replyData);
         QString errorDetail;
-        if (parsedError.fullyParsed && !parsedError.errorMessage.isEmpty())
-        {
-            errorDetail = parsedError.errorMessage;
-        }
-        else if (!parsedError.errorMessage.isEmpty())
+        if (!parsedError.errorMessage.isEmpty())
         {
             errorDetail = parsedError.errorMessage;
         }

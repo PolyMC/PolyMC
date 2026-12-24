@@ -23,7 +23,7 @@
 
 #pragma once
 
-#include <QPainter>
+#include <QtGlobal>
 class QColor;
 
 /**
@@ -139,20 +139,4 @@ QColor tint(const QColor &base, const QColor &color, qreal amount = 0.3);
  * and @p c2.
  */
 QColor mix(const QColor &c1, const QColor &c2, qreal bias = 0.5);
-
-/**
- * Blend two colors into a new color by painting the second color over the
- * first using the specified composition mode.
- * @code
-    QColor white(Qt::white);
-    white.setAlphaF(0.5);
-    QColor lighter = Rainbow::overlayColors(myColor, white);
-   @endcode
- * @param base the base color (alpha channel is ignored).
- * @param paint the color to be overlayed onto the base color.
- * @param comp the CompositionMode used to do the blending.
- */
-QColor
-overlayColors(const QColor &base, const QColor &paint,
-              QPainter::CompositionMode comp = QPainter::CompositionMode_SourceOver);
 }

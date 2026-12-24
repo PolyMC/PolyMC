@@ -75,9 +75,8 @@ void SkinUploadDialog::on_buttonBox_accepted()
     {
         if (!input.isEmpty())
         {
-            QRegularExpression urlPrefixMatcher(
-                QRegularExpression::anchoredPattern("^([a-z]+)://.+$"));
-            bool isLocalFile = false;
+            static const QRegularExpression urlPrefixMatcher(
+                QRegularExpression::anchoredPattern("([a-z]+)://.+"));
             // it has an URL prefix -> it is an URL
             if (urlPrefixMatcher.match(input).hasMatch())
             {
@@ -96,16 +95,14 @@ void SkinUploadDialog::on_buttonBox_accepted()
                            "implemented yet.");
                     break;
                 }
-                isLocalFile = true;
                 fileName = fileURL.toLocalFile();
             }
             else
             {
                 // just assume it's a path then
-                isLocalFile = true;
                 fileName = ui->skinPathTextBox->text();
             }
-            if (isLocalFile && !QFile::exists(fileName))
+            if (!QFile::exists(fileName))
             {
                 message = tr("Skin file does not exist!");
                 break;

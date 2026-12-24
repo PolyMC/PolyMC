@@ -138,8 +138,6 @@ void InstanceView::currentChanged(const QModelIndex& current,
                                   const QModelIndex& previous)
 {
     QAbstractItemView::currentChanged(current, previous);
-    // TODO: for accessibility support, implement+register a factory, steal
-    // QAccessibleTable from Qt and return an instance of it for InstanceView.
 #ifndef QT_NO_ACCESSIBILITY
     if (QAccessible::isActive() && current.isValid())
     {
@@ -806,8 +804,6 @@ void InstanceView::startDrag(Qt::DropActions supportedActions)
 
 QRect InstanceView::visualRect(const QModelIndex& index) const
 {
-    const_cast<InstanceView*>(this)->executeDelayedItemsLayout();
-
     return geometryRect(index).translated(-offset());
 }
 

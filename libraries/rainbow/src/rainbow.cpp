@@ -24,7 +24,6 @@
 #include "../include/rainbow.h"
 
 #include <QColor>
-#include <QImage>
 #include <QtNumeric> // qIsNaN
 
 #include <math.h>
@@ -346,20 +345,4 @@ QColor Rainbow::mix(const QColor &c1, const QColor &c2, qreal bias)
     qreal a = mixQreal(c1.alphaF(), c2.alphaF(), bias);
 
     return QColor::fromRgbF(r, g, b, a);
-}
-
-QColor Rainbow::overlayColors(const QColor &base, const QColor &paint,
-                              QPainter::CompositionMode comp)
-{
-    // This isn't the fastest way, but should be "fast enough".
-    // It's also the only safe way to use QPainter::CompositionMode
-    QImage img(1, 1, QImage::Format_ARGB32_Premultiplied);
-    QPainter p(&img);
-    QColor start = base;
-    start.setAlpha(255); // opaque
-    p.fillRect(0, 0, 1, 1, start);
-    p.setCompositionMode(comp);
-    p.fillRect(0, 0, 1, 1, paint);
-    p.end();
-    return img.pixelColor(0, 0);
 }

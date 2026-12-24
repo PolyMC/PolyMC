@@ -99,10 +99,6 @@ IconList::IconList(const QStringList& builtinPaths, QString path,
             &IconList::fileChanged);
 
     directoryChanged(path);
-
-    // Forces the UI to update, so that lengthy icon names are shown properly
-    // from the start
-    emit iconUpdated({});
 }
 
 void IconList::sortIconList()
