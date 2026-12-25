@@ -57,7 +57,8 @@ bool Flame::FileResolvingTask::abort()
 void Flame::FileResolvingTask::executeTask()
 {
     m_stage = 0;
-    setStatus(tr("Resolving mod IDs..."));
+    setStatus(tr("Resolving mod IDs"));
+    setProgressFormat(QString());
     setProgress(0, 0);
     m_dljob = new NetJob("Mod id resolver", m_network);
     result.reset(new QByteArray());
@@ -198,7 +199,7 @@ void Flame::FileResolvingTask::netJobFinished()
     }
     if (m_dljob->size() > 0)
     {
-        setStatus(tr("Checking Modrinth for blocked mods..."));
+        setStatus(tr("Checking Modrinth for blocked mods"));
     }
     connect(m_dljob.get(), &NetJob::finished, this,
             &Flame::FileResolvingTask::modrinthCheckFinished);
@@ -294,7 +295,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
             m_dljob->addNetAction(dl);
             index++;
         }
-        setStatus(tr("Fetching web links for blocked mods..."));
+        setStatus(tr("Fetching web links for blocked mods"));
         // Use finished: the links are only used for display, one failed lookup
         // shouldn't stop everything
         connect(m_dljob.get(), &NetJob::finished, this,

@@ -100,13 +100,14 @@ void PackInstallTask::executeTask()
 
 void PackInstallTask::downloadPack()
 {
-    setStatus(tr("Downloading zip for %1").arg(m_pack.name));
+    setStatus(tr("Downloading modpack"));
 
     auto packoffset =
         QString("%1/%2/%3")
             .arg(m_pack.dir, m_version.replace(".", "_"), m_pack.file);
     auto entry = APPLICATION->metacache()->resolveEntry("FTBPacks", packoffset);
     netJobContainer = new NetJob("Download FTB Pack", m_network);
+    netJobContainer->setStatusSubject(tr("Downloading modpack"));
 
     entry->setStale(true);
     QString url;
@@ -128,8 +129,11 @@ void PackInstallTask::downloadPack()
             &PackInstallTask::onDownloadSucceeded);
     connect(netJobContainer.get(), &NetJob::failed, this,
             &PackInstallTask::onDownloadFailed);
+    connect(netJobContainer.get(), &NetJob::status, this, &Task::setStatus);
     connect(netJobContainer.get(), &NetJob::progress, this,
             &PackInstallTask::onDownloadProgress);
+    connect(netJobContainer.get(), &NetJob::progressFormat, this,
+            &Task::setProgressFormat);
     connect(netJobContainer.get(), &NetJob::details, this, &Task::details);
     connect(netJobContainer.get(), &NetJob::aborted, this,
             &PackInstallTask::onDownloadAborted);
@@ -153,16 +157,7 @@ void PackInstallTask::onDownloadFailed(QString reason)
 void PackInstallTask::onDownloadProgress(qint64 current, qint64 total)
 {
     abortable = true;
-    if (total > 0)
-    {
-        const qint64 clamped =
-            current < 0 ? 0 : (current > total ? total : current);
-        setProgress((clamped * 500) / total, 1000);
-    }
-    else
-    {
-        setProgress(0, 0);
-    }
+    setProgress(current, total);
 }
 
 void PackInstallTask::onDownloadAborted()
@@ -173,7 +168,8 @@ void PackInstallTask::onDownloadAborted()
 
 void PackInstallTask::unzip()
 {
-    setProgress(500, 1000);
+    setProgressFormat(QString());
+    setProgress(0, 0);
     setStatus(tr("Extracting modpack"));
     emit details(QString());
     QDir extractDir(m_stagingPath);
@@ -189,7 +185,7 @@ void PackInstallTask::unzip()
     }
 
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress, 500, 900, 1000);
+    m_progress_reporter.start(progress, tr("Extracting modpack"));
 
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractLegacyPackWorker, archivePath,
@@ -221,7 +217,8 @@ void PackInstallTask::onUnzipCanceled()
 
 void PackInstallTask::install()
 {
-    setProgress(900, 1000);
+    setProgressFormat(QString());
+    setProgress(0, 0);
     setStatus(tr("Installing modpack"));
     emit details(QString());
     QDir unzipMcDir(m_stagingPath + "/unzip/minecraft");
@@ -308,7 +305,7 @@ void PackInstallTask::install()
 
     components->saveNow();
 
-    setProgress(1000, 1000);
+    setProgress(1, 1);
 
     instance.setName(name());
     if (m_instIcon == "default")

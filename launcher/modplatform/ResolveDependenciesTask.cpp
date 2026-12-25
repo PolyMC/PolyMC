@@ -113,7 +113,7 @@ void ResolveDependenciesTask::executeTask()
     m_response.clear();
     m_processed_count = 0;
 
-    setStatus(tr("Resolving dependencies..."));
+    setStatus(tr("Resolving dependencies"));
     setProgress(0, 0);
 
     auto* instance = dynamic_cast<MinecraftInstance*>(m_instance.data());
@@ -285,10 +285,11 @@ void ResolveDependenciesTask::processNext()
         m_active_pack = {};
         m_active_version = {};
 
-        setStatus(tr("Resolving dependencies for %1...")
-                      .arg(m_active_pending.required_by));
-        setProgress(m_processed_count,
-                    m_processed_count + m_pending.size() + 1);
+        setStatus(tr("Resolving dependencies"));
+        const int total = m_processed_count + m_pending.size() + 1;
+        setProgressFormat(QStringLiteral("%1 / %2").arg(
+            QString::number(m_processed_count), QString::number(total)));
+        setProgress(m_processed_count, total);
 
         if (m_active_target.provider == ModPlatform::Provider::MODRINTH &&
             !m_active_target.version.isEmpty())

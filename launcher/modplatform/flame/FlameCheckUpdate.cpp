@@ -123,6 +123,8 @@ void FlameCheckUpdate::startJob(NetJob::Ptr job,
     connect(m_net_job.get(), &Task::finished, this, onFinished);
     connect(m_net_job.get(), &Task::progress, this,
             &FlameCheckUpdate::setProgress);
+    connect(m_net_job.get(), &Task::progressFormat, this,
+            &FlameCheckUpdate::setProgressFormat);
     connect(m_net_job.get(), &Task::details, this, &Task::details);
     m_net_job->start();
 }
@@ -137,7 +139,8 @@ void FlameCheckUpdate::executeTask()
     m_net_job.reset();
     clearState();
 
-    setStatus(tr("Preparing mods for CurseForge..."));
+    setStatus(tr("Preparing mods for CurseForge"));
+    setProgressFormat(QString());
 
     NetJob::Ptr versions_job =
         new NetJob("Flame::CheckUpdate", APPLICATION->network());
@@ -165,7 +168,7 @@ void FlameCheckUpdate::executeTask()
         return;
     }
 
-    setStatus(tr("Getting API responses from CurseForge..."));
+    setStatus(tr("Checking for updates on CurseForge"));
     startJob(std::move(versions_job), &FlameCheckUpdate::onVersionsFinished);
 }
 
@@ -183,7 +186,8 @@ void FlameCheckUpdate::onVersionsFinished()
         return;
     }
 
-    setStatus(tr("Parsing the API responses from CurseForge..."));
+    setStatus(tr("Parsing update responses from CurseForge"));
+    setProgressFormat(QString());
 
     NetJob::Ptr details_job =
         new NetJob("Flame::CheckUpdateDetails", APPLICATION->network());
@@ -252,7 +256,7 @@ void FlameCheckUpdate::onVersionsFinished()
         return;
     }
 
-    setStatus(tr("Getting changelogs from CurseForge..."));
+    setStatus(tr("Fetching changelogs from CurseForge"));
     startJob(std::move(details_job), &FlameCheckUpdate::onDetailsFinished);
 }
 
@@ -278,8 +282,8 @@ void FlameCheckUpdate::finishUpdates()
     for (const auto& blocked : m_blocked)
     {
         ModPlatform::IndexedPack pack;
-        auto data_obj = parseDataObject(
-            succeededData(blocked.download, blocked.response));
+        auto data_obj =
+            parseDataObject(succeededData(blocked.download, blocked.response));
         if (!data_obj.isEmpty())
         {
             try

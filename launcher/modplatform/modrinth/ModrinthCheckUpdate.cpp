@@ -80,7 +80,8 @@ void ModrinthCheckUpdate::executeTask()
     m_current_task.reset();
     clearState();
 
-    setStatus(tr("Preparing mods for Modrinth..."));
+    setStatus(tr("Preparing mods for Modrinth"));
+    setProgressFormat(QString());
     setProgress(0, 0);
 
     m_hash_format =
@@ -119,11 +120,12 @@ void ModrinthCheckUpdate::executeTask()
     if (!m_hashers.isEmpty())
     {
         m_had_hashing = true;
-        setStatus(
-            tr("Hashing %n mod(s) for Modrinth...", "", m_hashers.size()));
+        hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
         m_current_task = hashing_task;
         connect(m_current_task.get(), &Task::finished, this,
                 &ModrinthCheckUpdate::onHashingFinished);
+        connect(m_current_task.get(), &Task::status, this,
+                &ModrinthCheckUpdate::setStatus);
         connect(m_current_task.get(), &Task::progress, this,
                 &ModrinthCheckUpdate::onHashingProgress);
         connect(m_current_task.get(), &Task::details, this, &Task::details);
@@ -251,8 +253,8 @@ void ModrinthCheckUpdate::checkNextSource()
                    .latestVersions(batch.mappings.keys(), m_hash_format,
                                    m_game_versions, m_loaders, m_response);
 
-    setStatus(tr("Waiting for the API response from %1...")
-                  .arg(batch.source.displayName()));
+    setStatus(
+        tr("Waiting for API response from %1").arg(batch.source.displayName()));
 
     m_current_task = job;
     connect(m_current_task.get(), &Task::finished, this,
@@ -322,8 +324,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
         return parse_error.errorString();
     }
 
-    setStatus(
-        tr("Parsing the API response from %1...").arg(source.displayName()));
+    setStatus(tr("Parsing API response from %1").arg(source.displayName()));
 
     try
     {

@@ -160,11 +160,10 @@ void ModUpdateDialog::checkCandidates()
             {
                 const auto& mod = std::get<0>(failed);
                 const auto& reason = std::get<1>(failed);
-                text +=
-                    tr("Name: %1<br>File name: %2<br>Reason: %3<br><br>")
-                        .arg(mod->name().toHtmlEscaped(),
-                             mod->fileinfo().fileName().toHtmlEscaped(),
-                             reason.toHtmlEscaped());
+                text += tr("Name: %1<br>File name: %2<br>Reason: %3<br><br>")
+                            .arg(mod->name().toHtmlEscaped(),
+                                 mod->fileinfo().fileName().toHtmlEscaped(),
+                                 reason.toHtmlEscaped());
             }
 
             ScrollMessageBox message_dialog(
@@ -212,7 +211,7 @@ void ModUpdateDialog::checkCandidates()
         // Check for updates
         ProgressDialog progress_dialog(m_parent);
         progress_dialog.setSkipButton(true, tr("Abort"));
-        progress_dialog.setWindowTitle(tr("Checking for updates..."));
+        progress_dialog.setWindowTitle(tr("Checking for updates"));
         auto ret = progress_dialog.execWithTask(&check_task);
 
         if (check_task.wasSuccessful())
@@ -297,9 +296,8 @@ void ModUpdateDialog::checkCandidates()
 
                 qDebug() << mod->name() << " failed to check for updates!";
 
-                text +=
-                    tr("Mod name: %1").arg(mod->name().toHtmlEscaped()) +
-                    "<br>";
+                text += tr("Mod name: %1").arg(mod->name().toHtmlEscaped()) +
+                        "<br>";
                 if (!reason.isEmpty())
                 {
                     text +=
@@ -481,7 +479,7 @@ bool ModUpdateDialog::ensureMetadata()
 
     ProgressDialog checking_dialog(m_parent);
     checking_dialog.setSkipButton(true, tr("Abort"));
-    checking_dialog.setWindowTitle(tr("Generating metadata..."));
+    checking_dialog.setWindowTitle(tr("Generating metadata"));
     auto ret_metadata = checking_dialog.execWithTask(&seq);
 
     m_second_try_metadata.reset();

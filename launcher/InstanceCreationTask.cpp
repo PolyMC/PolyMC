@@ -70,7 +70,9 @@ void InstanceCreationTask::finishCreation(bool succeeded)
     if (shouldOverride())
     {
         setAbortable(false);
-        setStatus(tr("Removing old conflicting files..."));
+        setStatus(tr("Removing old conflicting files"));
+        setProgressFormat(QString());
+        emit details(QString());
         qDebug() << "Removing old files";
 
         // Removed mods, by mods folder, to remove their metadata too

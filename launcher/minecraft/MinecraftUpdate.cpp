@@ -106,6 +106,8 @@ void MinecraftUpdate::next()
                    &MinecraftUpdate::subtaskAborted);
         disconnect(task.get(), &Task::progress, this,
                    &MinecraftUpdate::setProgress);
+        disconnect(task.get(), &Task::progressFormat, this,
+                   &MinecraftUpdate::setProgressFormat);
         disconnect(task.get(), &Task::status, this,
                    &MinecraftUpdate::setStatus);
         disconnect(task.get(), &Task::details, this, &Task::details);
@@ -137,12 +139,15 @@ void MinecraftUpdate::next()
         next();
         return;
     }
+    setProgressFormat(QString());
     emit details(QString());
     connect(task.get(), &Task::succeeded, this,
             &MinecraftUpdate::subtaskSucceeded);
     connect(task.get(), &Task::failed, this, &MinecraftUpdate::subtaskFailed);
     connect(task.get(), &Task::aborted, this, &MinecraftUpdate::subtaskAborted);
     connect(task.get(), &Task::progress, this, &MinecraftUpdate::setProgress);
+    connect(task.get(), &Task::progressFormat, this,
+            &MinecraftUpdate::setProgressFormat);
     connect(task.get(), &Task::status, this, &MinecraftUpdate::setStatus);
     connect(task.get(), &Task::details, this, &Task::details);
     // if the task is already running, do not start it again
@@ -156,6 +161,7 @@ void MinecraftUpdate::next()
         {
             setStatus(task->getStatus());
         }
+        setProgressFormat(task->getProgressFormat());
         setProgress(task->getProgress(), task->getTotalProgress());
     }
 }

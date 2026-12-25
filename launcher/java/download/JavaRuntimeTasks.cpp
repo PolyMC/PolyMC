@@ -589,7 +589,7 @@ void VersionListTask::executeTask()
 
     // A metadata server that lists the provider's runtimes, like Prism
     // Launcher's, is used instead of the provider's own servers
-    setStatus(tr("Fetching Java versions..."));
+    setStatus(tr("Fetching Java versions"));
     m_metaTask = loadMetaIndex();
     if (m_metaTask)
     {
@@ -611,7 +611,7 @@ void VersionListTask::metaIndexLoaded()
         return;
     }
 
-    setStatus(tr("Fetching Java versions from the metadata server..."));
+    setStatus(tr("Fetching Java versions from metadata server"));
     auto list = index->get(uid);
     list->load(Net::Mode::Online);
     m_metaTask = list->getCurrentTask();
@@ -672,7 +672,7 @@ void VersionListTask::fetchFromProvider()
     }
 
     setStatus(
-        tr("Fetching Java versions from %1...").arg(providerName(m_provider)));
+        tr("Fetching Java versions from %1").arg(providerName(m_provider)));
     m_job.reset(new NetJob(tr("Java version list"), APPLICATION->network()));
     m_job->addNetAction(Net::Download::makeByteArray(url, m_data.get()));
     connect(m_job.get(), &Task::succeeded, this,
@@ -783,7 +783,7 @@ void ReleaseListTask::executeTask()
 
     // Like the version list, the metadata server comes first when it lists
     // the provider's runtimes
-    setStatus(tr("Fetching Java %1 builds...").arg(m_major));
+    setStatus(tr("Fetching Java %1 builds").arg(m_major));
     m_metaTask = loadMetaIndex();
     if (m_metaTask)
     {
@@ -805,8 +805,7 @@ void ReleaseListTask::metaIndexLoaded()
         return;
     }
 
-    setStatus(
-        tr("Fetching Java %1 builds from the metadata server...").arg(m_major));
+    setStatus(tr("Fetching Java %1 builds from metadata server").arg(m_major));
     auto list = index->get(uid);
     list->load(Net::Mode::Online);
     m_metaTask = list->getCurrentTask();
@@ -871,7 +870,7 @@ void ReleaseListTask::metaVersionLoaded()
 
 void ReleaseListTask::fetchFromProvider()
 {
-    setStatus(tr("Fetching Java %1 builds from %2...")
+    setStatus(tr("Fetching Java %1 builds from %2")
                   .arg(m_major)
                   .arg(providerName(m_provider)));
     m_job.reset(new NetJob(tr("Java release list"), APPLICATION->network()));
@@ -994,7 +993,9 @@ void InstallTask::runJob(NetJob::Ptr job, void (InstallTask::*next)())
     m_afterJob = next;
     connect(job.get(), &Task::succeeded, this, &InstallTask::jobSucceeded);
     connect(job.get(), &Task::failed, this, &InstallTask::jobFailed);
+    connect(job.get(), &Task::status, this, &Task::setStatus);
     connect(job.get(), &Task::progress, this, &Task::setProgress);
+    connect(job.get(), &Task::progressFormat, this, &Task::setProgressFormat);
     connect(job.get(), &Task::details, this, &Task::details);
     job->start();
 }
@@ -1057,14 +1058,17 @@ void InstallTask::resolveNext()
     }
 
     int major = m_majors[m_majorIndex];
-    setStatus(tr("Looking for Java %1 from %2...")
+    setStatus(tr("Looking for Java %1 from %2")
                   .arg(major)
                   .arg(providerName(m_provider)));
+    setProgressFormat(QString());
     setProgress(0, 0);
     m_listTask.reset(new ReleaseListTask(m_provider, major));
     connect(m_listTask.get(), &Task::finished, this,
             &InstallTask::releaseListFinished);
     connect(m_listTask.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_listTask.get(), &Task::progressFormat, this,
+            &Task::setProgressFormat);
     connect(m_listTask.get(), &Task::status, this, &Task::setStatus);
     connect(m_listTask.get(), &Task::details, this, &Task::details);
     m_listTask->start();
@@ -1115,8 +1119,7 @@ void InstallTask::download()
 
     if (m_release.manifest)
     {
-        setStatus(
-            tr("Fetching file list for Java %1...").arg(m_release.version));
+        setStatus(tr("Fetching file list for Java %1").arg(m_release.version));
         m_data->clear();
         auto dl = Net::Download::makeByteArray(m_release.url, m_data.get());
         if (!m_release.sha1.isEmpty())
@@ -1126,6 +1129,8 @@ void InstallTask::download()
         }
         NetJob::Ptr job(
             new NetJob(tr("Java manifest"), APPLICATION->network()));
+        job->setStatusSubject(
+            tr("Fetching file list for Java %1").arg(m_release.version));
         job->addNetAction(dl);
         runJob(job, &InstallTask::downloadMojangFiles);
         return;
@@ -1135,8 +1140,6 @@ void InstallTask::download()
 
 void InstallTask::downloadArchive()
 {
-    setStatus(tr("Downloading %1 Java %2...")
-                  .arg(providerName(m_provider), m_release.version));
     auto archive = m_tempDir->filePath("archive");
     auto dl = Net::Download::makeFile(m_release.url, archive);
     if (!m_release.sha256.isEmpty())
@@ -1150,6 +1153,9 @@ void InstallTask::downloadArchive()
                                                     m_release.sha1));
     }
     NetJob::Ptr job(new NetJob(tr("Java download"), APPLICATION->network()));
+    job->setStatusSubject(
+        tr("Downloading %1 Java %2")
+            .arg(providerName(m_provider), m_release.version));
     job->addNetAction(dl);
     runJob(job, &InstallTask::extract);
 }
@@ -1166,14 +1172,16 @@ QString InstallTask::extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
 
 void InstallTask::extract()
 {
-    setStatus(tr("Extracting Java %1...").arg(m_release.version));
+    const QString prefix = tr("Extracting Java %1").arg(m_release.version);
+    setStatus(prefix);
+    setProgressFormat(QString());
     setProgress(0, 0);
     emit details(QString());
     setAbortable(false);
     auto archive = m_tempDir->filePath("archive");
     auto files = m_tempDir->filePath("files");
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress);
+    m_progress_reporter.start(progress, prefix);
     m_extractWatcher.setFuture(QtConcurrent::run(&InstallTask::extractArchive,
                                                  m_tempDir, archive, files,
                                                  std::move(progress)));
@@ -1281,7 +1289,9 @@ void InstallTask::downloadMojangFiles()
         }
     }
 
-    setStatus(tr("Downloading Mojang Java %1...").arg(m_release.version));
+    job->setStatusSubject(
+        tr("Downloading Mojang Java %1").arg(m_release.version), tr("file"),
+        tr("files"));
     runJob(job, &InstallTask::finishMojangFiles);
 }
 
@@ -1389,7 +1399,8 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 
 void InstallTask::install()
 {
-    setStatus(tr("Installing Java %1...").arg(m_release.version));
+    setStatus(tr("Installing Java %1").arg(m_release.version));
+    setProgressFormat(QString());
     setProgress(0, 0);
     emit details(QString());
     setAbortable(false);

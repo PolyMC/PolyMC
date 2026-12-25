@@ -15,7 +15,7 @@ LibrariesTask::LibrariesTask(MinecraftInstance* inst)
 
 void LibrariesTask::executeTask()
 {
-    setStatus(tr("Getting the library files from Mojang..."));
+    setStatus(tr("Downloading libraries"));
     qDebug() << m_inst->name() << ": downloading libraries";
 
     // Build a list of URLs that will need to be downloaded.
@@ -24,6 +24,7 @@ void LibrariesTask::executeTask()
 
     auto job = new NetJob(tr("Libraries for instance %1").arg(m_inst->name()),
                           APPLICATION->network());
+    job->setStatusSubject(tr("Downloading"), tr("library"), tr("libraries"));
     downloadJob.reset(job);
 
     auto metacache = APPLICATION->metacache();
@@ -71,8 +72,12 @@ void LibrariesTask::executeTask()
             &LibrariesTask::jarlibFailed);
     connect(downloadJob.get(), &NetJob::aborted, this,
             &LibrariesTask::downloadAborted);
+    connect(downloadJob.get(), &NetJob::status, this,
+            &LibrariesTask::setStatus);
     connect(downloadJob.get(), &NetJob::progress, this,
             &LibrariesTask::setProgress);
+    connect(downloadJob.get(), &NetJob::progressFormat, this,
+            &LibrariesTask::setProgressFormat);
     connect(downloadJob.get(), &NetJob::details, this, &Task::details);
     downloadJob->start();
 }

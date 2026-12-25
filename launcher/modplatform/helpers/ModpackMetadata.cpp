@@ -24,7 +24,7 @@ class ModpackMetadataTask : public ConcurrentTask
 {
 public:
     explicit ModpackMetadataTask(QDir index_dir)
-        : ConcurrentTask(nullptr, "ModpackMetadata", 1),
+        : ConcurrentTask(nullptr, QObject::tr("Generating mod metadata"), 1),
           m_index_dir(std::move(index_dir))
     {
     }

@@ -48,14 +48,13 @@ LocalModUpdateTask::LocalModUpdateTask(QDir index_dir,
 
 void LocalModUpdateTask::executeTask()
 {
-    setStatus(tr("Updating index for mod:\n%1").arg(m_mod.name));
+    setStatus(tr("Updating mod index"));
 
     // Ensure a '.index' folder exists in the mods folder, and create it if it
     // does not
     if (!FS::ensureFolderPathExists(m_index_dir.path()))
     {
-        emitFailed(
-            tr("Unable to create index for mod %1!").arg(m_mod.name));
+        emitFailed(tr("Unable to create index for mod %1!").arg(m_mod.name));
         return;
     }
 

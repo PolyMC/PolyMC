@@ -36,7 +36,7 @@ AssetUpdateTask::~AssetUpdateTask()
 
 void AssetUpdateTask::executeTask()
 {
-    setStatus(tr("Updating assets index..."));
+    setStatus(tr("Updating assets index"));
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
     auto assets = profile->getMinecraftAssets();
@@ -49,6 +49,7 @@ void AssetUpdateTask::executeTask()
     QString localPath = assets->id + ".json";
     auto job = new NetJob(tr("Asset index for %1").arg(m_inst->name()),
                           APPLICATION->network());
+    job->setStatusSubject(tr("Updating assets index"));
 
     auto metacache = APPLICATION->metacache();
     auto entry = metacache->resolveEntry("asset_indexes", localPath);
@@ -73,8 +74,12 @@ void AssetUpdateTask::executeTask()
             &AssetUpdateTask::assetIndexFailed);
     connect(downloadJob.get(), &NetJob::aborted, this,
             &AssetUpdateTask::downloadAborted);
+    connect(downloadJob.get(), &NetJob::status, this,
+            &AssetUpdateTask::setStatus);
     connect(downloadJob.get(), &NetJob::progress, this,
             &AssetUpdateTask::setProgress);
+    connect(downloadJob.get(), &NetJob::progressFormat, this,
+            &AssetUpdateTask::setProgressFormat);
     connect(downloadJob.get(), &NetJob::details, this, &Task::details);
 
     qDebug() << m_inst->name() << ": Starting asset index download";
@@ -115,7 +120,7 @@ void AssetUpdateTask::assetIndexFinished()
     auto job = index.getDownloadJob();
     if (job)
     {
-        setStatus(tr("Getting the assets files from Mojang..."));
+        job->setStatusSubject(tr("Downloading"), tr("asset"), tr("assets"));
         downloadJob = job;
         connect(downloadJob.get(), &NetJob::succeeded, this,
                 &AssetUpdateTask::emitSucceeded);
@@ -123,8 +128,12 @@ void AssetUpdateTask::assetIndexFinished()
                 &AssetUpdateTask::assetsFailed);
         connect(downloadJob.get(), &NetJob::aborted, this,
                 &AssetUpdateTask::downloadAborted);
+        connect(downloadJob.get(), &NetJob::status, this,
+                &AssetUpdateTask::setStatus);
         connect(downloadJob.get(), &NetJob::progress, this,
                 &AssetUpdateTask::setProgress);
+        connect(downloadJob.get(), &NetJob::progressFormat, this,
+                &AssetUpdateTask::setProgressFormat);
         connect(downloadJob.get(), &NetJob::details, this, &Task::details);
         downloadJob->start();
         return;

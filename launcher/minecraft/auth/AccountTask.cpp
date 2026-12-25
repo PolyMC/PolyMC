@@ -52,9 +52,9 @@ QString AccountTask::getStateMessage() const
     switch (m_taskState)
     {
         case AccountTaskState::STATE_CREATED:
-            return "Waiting...";
+            return tr("Waiting");
         case AccountTaskState::STATE_WORKING:
-            return tr("Sending request to auth servers...");
+            return tr("Sending request to auth servers");
         case AccountTaskState::STATE_SUCCEEDED:
             return tr("Authentication task succeeded.");
         case AccountTaskState::STATE_OFFLINE:
@@ -69,7 +69,7 @@ QString AccountTask::getStateMessage() const
         case AccountTaskState::STATE_FAILED_GONE:
             return tr("Failed to authenticate. The account no longer exists.");
         default:
-            return tr("...");
+            return {};
     }
 }
 

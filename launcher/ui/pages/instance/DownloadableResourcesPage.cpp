@@ -18,6 +18,7 @@
  */
 #include "DownloadableResourcesPage.h"
 #include "ModDownloadTask.h"
+#include "minecraft/mod/ModFolderModel.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "tasks/ConcurrentTask.h"
 #include "tasks/Task.h"
@@ -36,16 +37,11 @@ DownloadableResourcesPage::DownloadableResourcesPage(
 
 void DownloadableResourcesPage::runTasks(const QList<ModDownloadTask*>& toRun)
 {
-    ConcurrentTask tasks(nullptr, tr("Downloading files"));
-    if (toRun.size() == 1)
-    {
-        tasks.setStatus(
-            tr("Downloading %1...").arg(toRun.first()->getPack().name));
-    }
-    else
-    {
-        tasks.setStatus(tr("Downloading %n file(s)...", "", toRun.size()));
-    }
+    ConcurrentTask tasks(nullptr, tr("Downloading"));
+    const bool is_mod =
+        std::dynamic_pointer_cast<ModFolderModel>(m_model) != nullptr;
+    tasks.setStatusSubject(tr("Downloading"), is_mod ? tr("mod") : tr("pack"),
+                           is_mod ? tr("mods") : tr("packs"));
     for (auto* task : toRun)
     {
         tasks.addTask(task);

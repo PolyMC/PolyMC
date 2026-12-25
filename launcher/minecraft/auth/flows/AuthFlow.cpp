@@ -78,7 +78,7 @@ QString AuthFlow::getStateMessage() const
             }
             else
             {
-                return tr("Working...");
+                return tr("Working");
             }
         }
         default:

@@ -33,11 +33,11 @@ InstanceCopyTask::InstanceCopyTask(InstancePtr origInstance, bool copySaves,
 
 void InstanceCopyTask::executeTask()
 {
-    setStatus(tr("Copying instance %1").arg(m_origInstance->name()));
+    setStatus(tr("Copying instance"));
     setProgress(0, 0);
 
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress);
+    m_progress_reporter.start(progress, tr("Copying instance"));
 
     FS::copy folderCopy(m_origInstance->instanceRoot(), m_stagingPath);
     folderCopy.followSymlinks(false).blacklist(m_matcher).progress(

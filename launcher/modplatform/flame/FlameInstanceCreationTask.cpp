@@ -249,7 +249,8 @@ void FlameCreationTask::startUpdate()
             m_old_files_response = std::make_shared<QByteArray>();
             m_current_task =
                 flameInstanceApi.getFiles(fileIds, m_old_files_response);
-            setStatus(tr("Checking old pack files..."));
+            setStatus(tr("Checking old pack files"));
+            setProgressFormat(QString());
             setProgress(0, 0);
             connect(m_current_task.get(), &Task::finished, this,
                     &FlameCreationTask::onOldFilesJobFinished);
@@ -619,6 +620,8 @@ void FlameCreationTask::startCreation()
             &FlameCreationTask::onModIdsResolved);
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::progress, this,
             &FlameCreationTask::setProgress);
+    connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::progressFormat,
+            this, &FlameCreationTask::setProgressFormat);
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::status, this,
             &FlameCreationTask::setStatus);
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::details, this,
@@ -703,6 +706,7 @@ void FlameCreationTask::setupDownloadJob()
 {
     NetJob::Ptr files_job =
         new NetJob(tr("Mod download"), APPLICATION->network());
+    files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString minecraftDir = FS::pathCombine(m_stagingPath, "minecraft");
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
@@ -788,11 +792,14 @@ void FlameCreationTask::setupDownloadJob()
     m_current_task = files_job;
     connect(files_job.get(), &NetJob::finished, this,
             &FlameCreationTask::onFilesJobFinished);
+    connect(files_job.get(), &NetJob::status, this,
+            &FlameCreationTask::setStatus);
     connect(files_job.get(), &NetJob::progress, this,
             &FlameCreationTask::setProgress);
+    connect(files_job.get(), &NetJob::progressFormat, this,
+            &FlameCreationTask::setProgressFormat);
     connect(files_job.get(), &NetJob::details, this, &Task::details);
 
-    setStatus(tr("Downloading mods..."));
     m_current_task->start();
 }
 
@@ -828,13 +835,16 @@ void FlameCreationTask::onFilesJobFinished()
         m_metadata_entries.clear();
         if (m_current_task)
         {
-            setStatus(tr("Generating metadata for the modpack's mods..."));
+            setStatus(tr("Generating mod metadata"));
+            setProgressFormat(QString());
             setProgress(0, 0);
             emit details(QString());
             connect(m_current_task.get(), &Task::finished, this,
                     &FlameCreationTask::onMetadataFinished);
             connect(m_current_task.get(), &Task::progress, this,
                     &FlameCreationTask::setProgress);
+            connect(m_current_task.get(), &Task::progressFormat, this,
+                    &FlameCreationTask::setProgressFormat);
             connect(m_current_task.get(), &Task::status, this,
                     &FlameCreationTask::setStatus);
             connect(m_current_task.get(), &Task::details, this, &Task::details);

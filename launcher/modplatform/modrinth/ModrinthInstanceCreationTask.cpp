@@ -427,6 +427,7 @@ void ModrinthCreationTask::startCreation()
 
     m_files_job =
         new FallbackNetJob(tr("Mod download"), APPLICATION->network());
+    m_files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
     // Where the mods are looked up afterwards, decided before downloading
     // takes their URLs
@@ -481,11 +482,14 @@ void ModrinthCreationTask::startCreation()
 
     connect(m_files_job.get(), &NetJob::finished, this,
             &ModrinthCreationTask::onFilesJobFinished);
+    connect(m_files_job.get(), &NetJob::status, this,
+            &ModrinthCreationTask::setStatus);
     connect(m_files_job.get(), &NetJob::progress, this,
             &ModrinthCreationTask::setProgress);
+    connect(m_files_job.get(), &NetJob::progressFormat, this,
+            &ModrinthCreationTask::setProgressFormat);
     connect(m_files_job.get(), &NetJob::details, this, &Task::details);
 
-    setStatus(tr("Downloading mods..."));
     m_files_job->start();
 }
 
@@ -521,13 +525,16 @@ void ModrinthCreationTask::onFilesJobFinished()
         m_metadata_entries.clear();
         if (m_metadata_task)
         {
-            setStatus(tr("Generating metadata for the modpack's mods..."));
+            setStatus(tr("Generating mod metadata"));
+            setProgressFormat(QString());
             setProgress(0, 0);
             emit details(QString());
             connect(m_metadata_task.get(), &Task::finished, this,
                     &ModrinthCreationTask::onMetadataFinished);
             connect(m_metadata_task.get(), &Task::progress, this,
                     &ModrinthCreationTask::setProgress);
+            connect(m_metadata_task.get(), &Task::progressFormat, this,
+                    &ModrinthCreationTask::setProgressFormat);
             connect(m_metadata_task.get(), &Task::status, this,
                     &ModrinthCreationTask::setStatus);
             connect(m_metadata_task.get(), &Task::details, this,

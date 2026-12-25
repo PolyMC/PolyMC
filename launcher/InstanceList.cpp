@@ -999,6 +999,8 @@ public:
                 &InstanceStaging::setAbortable);
         connect(child, &Task::status, this, &InstanceStaging::setStatus);
         connect(child, &Task::progress, this, &InstanceStaging::setProgress);
+        connect(child, &Task::progressFormat, this,
+                &InstanceStaging::setProgressFormat);
         connect(child, &Task::details, this, &Task::details);
         m_backoffTimer.setSingleShot(true);
         connect(&m_backoffTimer, &QTimer::timeout, this,
@@ -1061,7 +1063,8 @@ private slots:
         }
         qDebug() << "Failed to commit instance" << m_instance_name.name()
                  << "Initiating backoff:" << sleepTime;
-        setStatus(tr("Finalizing instance..."));
+        setStatus(tr("Finalizing instance"));
+        setProgressFormat(QString());
         setProgress(0, 0);
         emit details(QString());
         m_backoffTimer.start(sleepTime * 500);

@@ -121,7 +121,7 @@ void InstanceImportTask::executeTask()
     }
     else
     {
-        setStatus(tr("Downloading modpack:\n%1").arg(m_sourceUrl.toString()));
+        setStatus(tr("Downloading modpack"));
         m_downloadRequired = true;
 
         const QString path =
@@ -133,13 +133,18 @@ void InstanceImportTask::executeTask()
 
         m_filesNetJob =
             new NetJob(tr("Modpack download"), APPLICATION->network());
+        m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
         m_filesNetJob->addNetAction(
             Net::Download::makeCached(m_sourceUrl, entry));
 
         connect(m_filesNetJob.get(), &NetJob::succeeded, this,
                 &InstanceImportTask::downloadSucceeded);
+        connect(m_filesNetJob.get(), &NetJob::status, this,
+                &InstanceImportTask::setStatus);
         connect(m_filesNetJob.get(), &NetJob::progress, this,
                 &InstanceImportTask::downloadProgressChanged);
+        connect(m_filesNetJob.get(), &NetJob::progressFormat, this,
+                &InstanceImportTask::setProgressFormat);
         connect(m_filesNetJob.get(), &NetJob::details, this, &Task::details);
         connect(m_filesNetJob.get(), &NetJob::failed, this,
                 &InstanceImportTask::downloadFailed);
@@ -239,11 +244,12 @@ void InstanceImportTask::processZipPack()
     }
 
     setAbortable(false);
+    setProgressFormat(QString());
     setProgress(0, 0);
     emit details(QString());
 
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress);
+    m_progress_reporter.start(progress, tr("Extracting modpack"));
 
     // make sure we extract just the pack
     QString targetPath = extractDir.absolutePath();
@@ -335,6 +341,8 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
             &InstanceImportTask::onCreationTaskAborted);
     connect(m_creation_task.get(), &Task::progress, this,
             &InstanceImportTask::setProgress);
+    connect(m_creation_task.get(), &Task::progressFormat, this,
+            &InstanceImportTask::setProgressFormat);
     connect(m_creation_task.get(), &Task::status, this,
             &InstanceImportTask::setStatus);
     connect(m_creation_task.get(), &Task::details, this, &Task::details);

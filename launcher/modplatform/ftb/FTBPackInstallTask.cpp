@@ -106,10 +106,8 @@ bool copyFilesWorker(QMap<QString, QString> filesToCopy,
         }
         if (progress)
         {
-            const QFileInfo dst_info(to);
-            const qint64 bytes = dst_info.size();
+            const qint64 bytes = QFileInfo(to).size();
             progress->addProgress(1, bytes > 0 ? bytes : 0);
-            progress->maybeSetLabel(dst_info.fileName());
         }
     }
     return true;
@@ -159,7 +157,9 @@ bool PackInstallTask::abort()
 
 void PackInstallTask::executeTask()
 {
-    setStatus(tr("Getting the manifest..."));
+    setStatus(tr("Getting pack manifest"));
+    setProgressFormat(QString());
+    setProgress(0, 0);
 
     // Find pack version
     auto version_it = m_pack.versions.constBegin();
@@ -191,6 +191,8 @@ void PackInstallTask::executeTask()
                      &PackInstallTask::onManifestDownloadFailed);
     QObject::connect(netJob, &NetJob::progress, this,
                      &PackInstallTask::setProgress);
+    QObject::connect(netJob, &NetJob::progressFormat, this,
+                     &PackInstallTask::setProgressFormat);
     QObject::connect(netJob, &NetJob::details, this, &Task::details);
 
     m_net_job = netJob;
@@ -233,7 +235,8 @@ void PackInstallTask::onManifestDownloadSucceeded()
 
 void PackInstallTask::resolveMods()
 {
-    setStatus(tr("Resolving mods..."));
+    setStatus(tr("Resolving mods"));
+    setProgressFormat(QString());
     setProgress(0, 0);
     emit details(QString());
 
@@ -282,6 +285,9 @@ void PackInstallTask::resolveMods()
             this, &PackInstallTask::onResolveModsFailed);
     connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::progress,
             this, &PackInstallTask::setProgress);
+    connect(m_mod_id_resolver_task.get(),
+            &Flame::FileResolvingTask::progressFormat, this,
+            &PackInstallTask::setProgressFormat);
     connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::status,
             this, &PackInstallTask::setStatus);
     connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::details,
@@ -370,9 +376,8 @@ void PackInstallTask::onResolveModsSucceeded()
 
 void PackInstallTask::downloadPack()
 {
-    setStatus(tr("Downloading mods..."));
-
     auto* jobPtr = new NetJob(tr("Mod download"), APPLICATION->network());
+    jobPtr->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     for (auto const& file : std::as_const(m_version.files))
     {
         if (file.serverOnly || file.url.isEmpty())
@@ -442,7 +447,10 @@ void PackInstallTask::downloadPack()
             &PackInstallTask::onModDownloadSucceeded);
     connect(jobPtr, &NetJob::failed, this,
             &PackInstallTask::onModDownloadFailed);
+    connect(jobPtr, &NetJob::status, this, &PackInstallTask::setStatus);
     connect(jobPtr, &NetJob::progress, this, &PackInstallTask::setProgress);
+    connect(jobPtr, &NetJob::progressFormat, this,
+            &PackInstallTask::setProgressFormat);
     connect(jobPtr, &NetJob::details, this, &Task::details);
 
     m_net_job = jobPtr;
@@ -459,7 +467,8 @@ void PackInstallTask::onModDownloadSucceeded()
 
 void PackInstallTask::install()
 {
-    setStatus(tr("Copying modpack files..."));
+    setStatus(tr("Copying modpack files"));
+    setProgressFormat(QString());
     setProgress(0, 0);
     emit details(QString());
 
@@ -472,7 +481,7 @@ void PackInstallTask::install()
     }
 
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress);
+    m_progress_reporter.start(progress, tr("Copying modpack files"));
 
     m_copy_future =
         QtConcurrent::run(QThreadPool::globalInstance(), copyFilesWorker,
@@ -497,7 +506,9 @@ void PackInstallTask::onFilesCopied()
 
 void PackInstallTask::finishInstall()
 {
-    setStatus(tr("Installing modpack..."));
+    setStatus(tr("Installing modpack"));
+    setProgressFormat(QString());
+    emit details(QString());
 
     auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =

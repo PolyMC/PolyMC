@@ -62,7 +62,8 @@ ComponentUpdateTask::~ComponentUpdateTask()
 void ComponentUpdateTask::executeTask()
 {
     qDebug() << "Loading components";
-    setStatus(tr("Updating component metadata..."));
+    setStatus(tr("Updating component metadata"));
+    setProgressFormat(QString());
     setProgress(0, 0);
     d->resolutionRounds = 0;
     d->indexRefreshed = false;
@@ -246,7 +247,8 @@ void ComponentUpdateTask::loadComponents()
             {
                 // The components are checked against the hashes the new
                 // index lists, so they are loaded once it is in
-                setStatus(tr("Updating metadata index..."));
+                setStatus(tr("Updating metadata index"));
+                setProgressFormat(QString());
                 setProgress(0, 0);
                 d->waitingForIndex = true;
                 d->remoteTasksInProgress = d->remoteLoadStatusList.size();
@@ -310,7 +312,7 @@ void ComponentUpdateTask::loadComponents()
         }
         case LoadResult::RequiresRemote:
         {
-            setStatus(tr("Updating component metadata..."));
+            setStatus(tr("Updating component metadata"));
             updateRemoteProgress();
             // we wait for signals.
             break;

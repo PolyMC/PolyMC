@@ -473,10 +473,10 @@ public:
 protected:
     void executeTask() override
     {
-        setStatus(tr("Exporting %1...").arg(m_instanceName));
+        setStatus(tr("Exporting instance"));
         setProgress(0, 0);
         auto progress = std::make_shared<TransferProgress>();
-        m_progress_reporter.start(progress);
+        m_progress_reporter.start(progress, tr("Exporting instance"));
         m_future = QtConcurrent::run(
             QThreadPool::globalInstance(), &exportInstanceFiles, m_instanceRoot,
             m_outputPath, m_blockedPaths, std::move(progress));

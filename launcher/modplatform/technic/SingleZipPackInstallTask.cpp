@@ -67,20 +67,25 @@ bool Technic::SingleZipPackInstallTask::abort()
 
 void Technic::SingleZipPackInstallTask::executeTask()
 {
-    setStatus(tr("Downloading modpack:\n%1").arg(m_sourceUrl.toString()));
+    setStatus(tr("Downloading modpack"));
 
     const QString path =
         FS::urlToSafeCachePath(m_sourceUrl, QStringLiteral("pack.zip"));
     auto entry = APPLICATION->metacache()->resolveEntry("general", path);
     entry->setStale(true);
     m_filesNetJob = new NetJob(tr("Modpack download"), APPLICATION->network());
+    m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
     m_filesNetJob->addNetAction(Net::Download::makeCached(m_sourceUrl, entry));
     m_archivePath = entry->getFullPath();
     auto job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
             &Technic::SingleZipPackInstallTask::downloadSucceeded);
+    connect(job, &NetJob::status, this,
+            &Technic::SingleZipPackInstallTask::setStatus);
     connect(job, &NetJob::progress, this,
             &Technic::SingleZipPackInstallTask::downloadProgressChanged);
+    connect(job, &NetJob::progressFormat, this,
+            &Technic::SingleZipPackInstallTask::setProgressFormat);
     connect(job, &NetJob::details, this, &Task::details);
     connect(job, &NetJob::failed, this,
             &Technic::SingleZipPackInstallTask::downloadFailed);
@@ -102,7 +107,8 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     m_abortable = false;
 
     setStatus(tr("Extracting modpack"));
-    setProgress(500, 1000);
+    setProgressFormat(QString());
+    setProgress(0, 0);
     emit details(QString());
     QDir extractDir(FS::pathCombine(m_stagingPath, ".minecraft"));
     qDebug() << "Attempting to create instance from" << m_archivePath;
@@ -115,7 +121,7 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
         return;
     }
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress, 500, 1000, 1000);
+    m_progress_reporter.start(progress, tr("Extracting modpack"));
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractSingleZipSubDir, m_packZip.get(),
         extractDir.absolutePath(), std::move(progress));
@@ -138,14 +144,7 @@ void Technic::SingleZipPackInstallTask::downloadProgressChanged(qint64 current,
                                                                 qint64 total)
 {
     m_abortable = true;
-    if (total <= 0)
-    {
-        setProgress(0, 0);
-        return;
-    }
-    const qint64 clamped =
-        current < 0 ? 0 : (current > total ? total : current);
-    setProgress((clamped * 500) / total, 1000);
+    setProgress(current, total);
 }
 
 void Technic::SingleZipPackInstallTask::extractFinished()

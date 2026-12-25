@@ -336,7 +336,6 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
             const qint64 bytes = QFileInfo(*extractToPath).size();
             progress->addProgress(1, bytes > 0 ? bytes : 0);
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);
-            progress->maybeSetLabel(mod.decompFile);
         }
     }
 
@@ -360,7 +359,6 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
             const qint64 bytes = dst_info.size();
             progress->addProgress(1, bytes > 0 ? bytes : 0);
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);
-            progress->maybeSetLabel(dst_info.fileName());
         }
     }
     return true;
@@ -432,7 +430,8 @@ bool PackInstallTask::abort()
 void PackInstallTask::executeTask()
 {
     qDebug() << "PackInstallTask::executeTask: " << QThread::currentThreadId();
-    setStatus(tr("Downloading pack manifest..."));
+    setStatus(tr("Downloading pack manifest"));
+    setProgressFormat(QString());
     setProgress(0, 0);
     auto* netJob =
         new NetJob("ATLauncher::VersionFetch", APPLICATION->network());
@@ -452,6 +451,8 @@ void PackInstallTask::executeTask()
                      &PackInstallTask::onDownloadAborted);
     QObject::connect(netJob, &NetJob::progress, this,
                      &PackInstallTask::setProgress);
+    QObject::connect(netJob, &NetJob::progressFormat, this,
+                     &PackInstallTask::setProgressFormat);
     QObject::connect(netJob, &NetJob::details, this, &Task::details);
 
     abortable = true;
@@ -575,7 +576,9 @@ void PackInstallTask::preloadMetadata()
         }
     }
 
-    setStatus(tr("Loading metadata..."));
+    setStatus(tr("Loading metadata"));
+    setProgressFormat(QString());
+    emit details(QString());
     waitForMetaTasks(tasks, &PackInstallTask::onMetaListsLoaded);
 }
 
@@ -769,7 +772,7 @@ bool PackInstallTask::isInsideInstance(const QString& path) const
 
 void PackInstallTask::deleteExistingFiles()
 {
-    setStatus(tr("Deleting existing files..."));
+    setStatus(tr("Deleting existing files"));
 
     // Setup defaults, as per https://wiki.atlauncher.com/pack-admin/xml/delete
     VersionDeletes deletes;
@@ -1263,8 +1266,9 @@ void PackInstallTask::installConfigs()
 {
     qDebug() << "PackInstallTask::installConfigs: "
              << QThread::currentThreadId();
-    setStatus(tr("Downloading configs..."));
+    setStatus(tr("Downloading configs"));
     jobPtr = new NetJob(tr("Config download"), APPLICATION->network());
+    jobPtr->setStatusSubject(tr("Downloading configs"));
 
     auto path =
         QString("Configs/%1/%2.zip").arg(m_pack_safe_name).arg(m_version_name);
@@ -1293,8 +1297,11 @@ void PackInstallTask::installConfigs()
     connect(jobPtr.get(), &NetJob::succeeded, this,
             &PackInstallTask::onConfigsDownloaded);
     connect(jobPtr.get(), &NetJob::failed, this, &PackInstallTask::onJobFailed);
+    connect(jobPtr.get(), &NetJob::status, this, &PackInstallTask::setStatus);
     connect(jobPtr.get(), &NetJob::progress, this,
             &PackInstallTask::onJobProgress);
+    connect(jobPtr.get(), &NetJob::progressFormat, this,
+            &PackInstallTask::setProgressFormat);
     connect(jobPtr.get(), &NetJob::details, this, &Task::details);
     connect(jobPtr.get(), &NetJob::aborted, this,
             &PackInstallTask::onJobAborted);
@@ -1351,7 +1358,8 @@ void PackInstallTask::extractConfigs()
 {
     qDebug() << "PackInstallTask::extractConfigs: "
              << QThread::currentThreadId();
-    setStatus(tr("Extracting configs..."));
+    setStatus(tr("Extracting configs"));
+    setProgressFormat(QString());
     setProgress(0, 0);
     emit details(QString());
 
@@ -1365,7 +1373,7 @@ void PackInstallTask::extractConfigs()
     }
 
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress);
+    m_progress_reporter.start(progress, tr("Extracting configs"));
 
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractConfigsWorker, archivePath,
@@ -1394,14 +1402,15 @@ void PackInstallTask::downloadMods()
     QVector<QString> selectedMods;
     if (!optionalMods.isEmpty())
     {
-        setStatus(tr("Selecting optional mods..."));
+        setStatus(tr("Selecting optional mods"));
         selectedMods = m_support->chooseOptionalMods(m_version, optionalMods);
     }
 
-    setStatus(tr("Downloading mods..."));
+    setStatus(tr("Downloading mods"));
 
     jarmods.clear();
     jobPtr = new NetJob(tr("Mod download"), APPLICATION->network());
+    jobPtr->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     for (const auto& mod : std::as_const(m_version.mods))
     {
         // skip non-client mods
@@ -1585,8 +1594,11 @@ void PackInstallTask::downloadMods()
     connect(jobPtr.get(), &NetJob::succeeded, this,
             &PackInstallTask::onModsDownloaded);
     connect(jobPtr.get(), &NetJob::failed, this, &PackInstallTask::onJobFailed);
+    connect(jobPtr.get(), &NetJob::status, this, &PackInstallTask::setStatus);
     connect(jobPtr.get(), &NetJob::progress, this,
             &PackInstallTask::onJobProgress);
+    connect(jobPtr.get(), &NetJob::progressFormat, this,
+            &PackInstallTask::setProgressFormat);
     connect(jobPtr.get(), &NetJob::details, this, &Task::details);
     connect(jobPtr.get(), &NetJob::aborted, this,
             &PackInstallTask::onJobAborted);
@@ -1604,11 +1616,12 @@ void PackInstallTask::onModsDownloaded()
 
     if (!modsToExtract.empty() || !modsToDecomp.empty() || !modsToCopy.empty())
     {
-        setStatus(tr("Extracting mods..."));
+        setStatus(tr("Extracting mods"));
+        setProgressFormat(QString());
         setProgress(0, 0);
         emit details(QString());
         auto progress = std::make_shared<TransferProgress>();
-        m_progress_reporter.start(progress);
+        m_progress_reporter.start(progress, tr("Extracting mods"));
         m_modExtractFuture =
             QtConcurrent::run(QThreadPool::globalInstance(), extractModsWorker,
                               m_stagingPath, m_version.minecraft, modsToExtract,
@@ -1636,7 +1649,7 @@ void PackInstallTask::onModsExtracted()
     }
     else
     {
-        emitFailed(tr("Failed to extract mods..."));
+        emitFailed(tr("Failed to extract mods"));
     }
 }
 
@@ -1644,6 +1657,8 @@ void PackInstallTask::install()
 {
     qDebug() << "PackInstallTask::install: " << QThread::currentThreadId();
     setStatus(tr("Installing modpack"));
+    setProgressFormat(QString());
+    emit details(QString());
 
     auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =

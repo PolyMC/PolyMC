@@ -104,7 +104,6 @@ void Hasher::onHashFinished()
 
 void Hasher::executeTask()
 {
-    emit details(QFileInfo(m_path).fileName());
     m_watcher.setFuture(QtConcurrent::run(m_hash_function, m_path));
 }
 

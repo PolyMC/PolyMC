@@ -42,7 +42,7 @@ void FMLLibrariesTask::executeTask()
     auto& libList = fmlLibsMapping[version];
 
     // determine if we need some libs for FML or forge
-    setStatus(tr("Checking for FML libraries..."));
+    setStatus(tr("Checking for FML libraries"));
     if (!components->getComponent("net.minecraftforge"))
     {
         emitSucceeded();
@@ -68,8 +68,9 @@ void FMLLibrariesTask::executeTask()
     }
 
     // download missing libs to our place
-    setStatus(tr("Downloading FML libraries..."));
     auto dljob = new NetJob("FML libraries", APPLICATION->network());
+    dljob->setStatusSubject(tr("Downloading"), tr("FML library"),
+                            tr("FML libraries"));
     auto metacache = APPLICATION->metacache();
     Net::Download::Options options = Net::Download::Option::MakeEternal;
     for (auto& lib : fmlLibsToProcess)
@@ -84,7 +85,10 @@ void FMLLibrariesTask::executeTask()
             &FMLLibrariesTask::fmllibsFinished);
     connect(dljob, &NetJob::failed, this, &FMLLibrariesTask::fmllibsFailed);
     connect(dljob, &NetJob::aborted, this, &FMLLibrariesTask::downloadAborted);
+    connect(dljob, &NetJob::status, this, &FMLLibrariesTask::setStatus);
     connect(dljob, &NetJob::progress, this, &FMLLibrariesTask::setProgress);
+    connect(dljob, &NetJob::progressFormat, this,
+            &FMLLibrariesTask::setProgressFormat);
     connect(dljob, &NetJob::details, this, &Task::details);
     downloadJob.reset(dljob);
     downloadJob->start();
@@ -105,13 +109,15 @@ void FMLLibrariesTask::fmllibsFinished()
     downloadJob.reset();
     if (!fmlLibsToProcess.isEmpty())
     {
-        setStatus(tr("Copying FML libraries into the instance..."));
+        setStatus(tr("Copying FML libraries, %1 total files")
+                      .arg(fmlLibsToProcess.size()));
+        setProgressFormat(QString());
+        emit details(QString());
         auto metacache = APPLICATION->metacache();
         int index = 0;
         for (auto& lib : fmlLibsToProcess)
         {
             setProgress(index, fmlLibsToProcess.size());
-            emit details(lib.filename);
             auto entry = metacache->resolveEntry("fmllibs", lib.filename);
             auto path = FS::pathCombine(m_inst->libDir(), lib.filename);
             if (!FS::ensureFilePathExists(path))

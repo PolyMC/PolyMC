@@ -120,6 +120,7 @@ bool Technic::SolderPackInstallTask::abort()
 void Technic::SolderPackInstallTask::executeTask()
 {
     setStatus(tr("Resolving modpack files"));
+    setProgressFormat(QString());
     setProgress(0, 0);
 
     m_filesNetJob = new NetJob(tr("Resolving modpack files"), m_network);
@@ -132,6 +133,7 @@ void Technic::SolderPackInstallTask::executeTask()
     connect(job, &NetJob::succeeded, this,
             &Technic::SolderPackInstallTask::fileListSucceeded);
     connect(job, &NetJob::progress, this, &Task::setProgress);
+    connect(job, &NetJob::progressFormat, this, &Task::setProgressFormat);
     connect(job, &NetJob::details, this, &Task::details);
     connect(job, &NetJob::failed, this,
             &Technic::SolderPackInstallTask::downloadFailed);
@@ -144,7 +146,7 @@ void Technic::SolderPackInstallTask::executeTask()
 void Technic::SolderPackInstallTask::fileListSucceeded()
 {
     m_abortable = false;
-    setStatus(tr("Downloading modpack"));
+    setStatus(tr("Downloading mods"));
 
     QJsonParseError parse_error{};
     QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
@@ -187,6 +189,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     }
 
     m_filesNetJob = new NetJob(tr("Downloading modpack"), m_network);
+    m_filesNetJob->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
     int i = 0;
     for (const auto& mod : std::as_const(build.mods))
@@ -209,8 +212,12 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
 
     connect(m_filesNetJob.get(), &NetJob::succeeded, this,
             &Technic::SolderPackInstallTask::downloadSucceeded);
+    connect(m_filesNetJob.get(), &NetJob::status, this,
+            &Technic::SolderPackInstallTask::setStatus);
     connect(m_filesNetJob.get(), &NetJob::progress, this,
             &Technic::SolderPackInstallTask::downloadProgressChanged);
+    connect(m_filesNetJob.get(), &NetJob::progressFormat, this,
+            &Technic::SolderPackInstallTask::setProgressFormat);
     connect(m_filesNetJob.get(), &NetJob::details, this, &Task::details);
     connect(m_filesNetJob.get(), &NetJob::failed, this,
             &Technic::SolderPackInstallTask::downloadFailed);
@@ -225,11 +232,12 @@ void Technic::SolderPackInstallTask::downloadSucceeded()
     m_abortable = false;
 
     setStatus(tr("Extracting modpack"));
-    setProgress(500, 1000);
+    setProgressFormat(QString());
+    setProgress(0, 0);
     emit details(QString());
     m_filesNetJob.reset();
     auto progress = std::make_shared<TransferProgress>();
-    m_progress_reporter.start(progress, 500, 1000, 1000);
+    m_progress_reporter.start(progress, tr("Extracting modpack"));
     m_extractFuture =
         QtConcurrent::run(extractDownloadedModsWorker, m_stagingPath,
                           m_outputDir.path(), m_modCount, std::move(progress));
@@ -251,14 +259,7 @@ void Technic::SolderPackInstallTask::downloadProgressChanged(qint64 current,
                                                              qint64 total)
 {
     m_abortable = true;
-    if (total <= 0)
-    {
-        setProgress(0, 0);
-        return;
-    }
-    const qint64 clamped =
-        current < 0 ? 0 : (current > total ? total : current);
-    setProgress((clamped * 500) / total, 1000);
+    setProgress(current, total);
 }
 
 void Technic::SolderPackInstallTask::downloadAborted()

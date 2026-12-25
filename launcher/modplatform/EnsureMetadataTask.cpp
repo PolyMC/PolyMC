@@ -80,7 +80,7 @@ EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
       m_source(std::move(source))
 {
     m_hashing_task.reset(new HashingTask(nullptr, "MakeHashesTask", 10));
-    m_hashing_task->setStatus(tr("Hashing %n mod(s)...", "", mods.size()));
+    m_hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
     for (auto* mod : mods)
     {
         auto hash_task = createNewHash(mod);
@@ -168,7 +168,7 @@ bool EnsureMetadataTask::abort()
 
 void EnsureMetadataTask::executeTask()
 {
-    setStatus(tr("Checking if mods have metadata..."));
+    setStatus(tr("Checking mod metadata"));
     setProgress(0, 0);
 
     for (auto* mod : std::as_const(m_failed_initial_mods))
@@ -241,17 +241,8 @@ void EnsureMetadataTask::executeTask()
             &EnsureMetadataTask::onVersionTaskProgress);
     connect(version_task.get(), &Task::details, this, &Task::details);
 
-    if (m_mods.size() > 1)
-    {
-        setStatus(tr("Requesting metadata information from %1...")
-                      .arg(MetadataProviderCaps.readableName(m_provider)));
-    }
-    else if (!m_mods.empty())
-    {
-        setStatus(tr("Requesting metadata information from %1 for '%2'...")
-                      .arg(MetadataProviderCaps.readableName(m_provider),
-                           m_mods.begin().value()->name()));
-    }
+    setStatus(tr("Requesting metadata from %1")
+                  .arg(MetadataProviderCaps.readableName(m_provider)));
 
     m_current_task = version_task;
     m_current_task->start();
@@ -401,8 +392,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
             {
                 auto entry = Json::requireObject(entries, hash);
 
-                setStatus(tr("Parsing API response from Modrinth for '%1'...")
-                              .arg(mod->name()));
+                setStatus(tr("Parsing metadata from Modrinth"));
                 qDebug() << "Getting version for" << mod->name()
                          << "from Modrinth";
 
@@ -547,9 +537,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
 
                 try
                 {
-                    setStatus(
-                        tr("Parsing API response from Modrinth for '%1'...")
-                            .arg(mod->name()));
+                    setStatus(tr("Parsing metadata from Modrinth"));
 
                     updateMetadata(pack, ver_iter.value(), mod, hash);
                     if (!self)
@@ -643,8 +631,7 @@ void EnsureMetadataTask::onFlameVersionsReceived()
                 continue;
             }
 
-            setStatus(tr("Parsing API response from CurseForge for '%1'...")
-                          .arg((*mod)->name()));
+            setStatus(tr("Parsing metadata from CurseForge"));
 
             m_temp_versions.insert(fingerprint,
                                    FlameMod::loadIndexedPackVersion(file_obj));
@@ -771,9 +758,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
 
                 try
                 {
-                    setStatus(tr("Parsing API response from CurseForge for "
-                                 "'%1'...")
-                                  .arg(mod->name()));
+                    setStatus(tr("Parsing metadata from CurseForge"));
 
                     ModPlatform::IndexedPack pack;
                     FlameMod::loadIndexedPack(pack, entry_obj);

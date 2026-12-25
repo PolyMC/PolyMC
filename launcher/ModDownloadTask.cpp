@@ -40,7 +40,7 @@ ModDownloadTask::ModDownloadTask(
     }
 
     m_filesNetJob.reset(new NetJob(tr("Mod download"), APPLICATION->network()));
-    m_filesNetJob->setStatus(tr("Downloading %1...").arg(m_mod.name));
+    m_filesNetJob->setStatusSubject(tr("Downloading mod"));
 
     m_download = Net::Download::makeFile(
         m_mod_version.downloadUrl, mods->dir().absoluteFilePath(getFilename()));
@@ -55,7 +55,7 @@ ModDownloadTask::ModDownloadTask(
     connect(m_filesNetJob.get(), &NetJob::finished, this,
             &ModDownloadTask::downloadFinished);
 
-    setStatus(tr("Downloading %1...").arg(m_mod.name));
+    setStatusSubject(tr("Downloading mod"));
     addTask(m_filesNetJob);
 }
 
