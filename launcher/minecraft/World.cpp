@@ -632,15 +632,10 @@ bool World::destroy()
     {
         return false;
     }
-    if (m_containerFile.isDir())
+    if (m_containerFile.isDir() || m_containerFile.isFile() ||
+        m_containerFile.isSymLink())
     {
-        QDir d(m_containerFile.filePath());
-        return d.removeRecursively();
-    }
-    else if (m_containerFile.isFile())
-    {
-        QFile file(m_containerFile.absoluteFilePath());
-        return file.remove();
+        return FS::deletePath(m_containerFile.absoluteFilePath());
     }
     return true;
 }

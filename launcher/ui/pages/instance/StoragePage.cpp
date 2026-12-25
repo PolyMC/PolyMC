@@ -17,6 +17,7 @@
  */
 
 #include "StoragePage.h"
+#include "FileSystem.h"
 #include <QMessageBox>
 #include <QStorageInfo>
 #include <QApplication>
@@ -157,14 +158,14 @@ void StoragePage::retranslate()
 
 void StoragePage::clearScreenshots()
 {
-    auto path = m_inst->gameRoot() + "/screenshots";
-    QDir(path).removeRecursively();
+    auto path = FS::PathCombine(m_inst->gameRoot(), "screenshots");
+    FS::deletePath(path);
 }
 
 void StoragePage::clearLogs()
 {
-    auto path = m_inst->gameRoot() + "/logs";
-    QDir(path).removeRecursively();
+    auto path = FS::PathCombine(m_inst->gameRoot(), "logs");
+    FS::deletePath(path);
 }
 
 void StoragePage::handleClearScreenshotsButton()
@@ -211,8 +212,7 @@ StoragePage::StorageUsage StoragePage::calculateStorageUsage(
         getDirectorySize(gameRoot + "/resourcepacks", *cancelled);
     usage.mods = getDirectorySize(modsRoot, *cancelled);
     usage.saves = getDirectorySize(gameRoot + "/saves", *cancelled);
-    usage.screenshots =
-        getDirectorySize(gameRoot + "/screenshots", *cancelled);
+    usage.screenshots = getDirectorySize(gameRoot + "/screenshots", *cancelled);
     usage.logs = getDirectorySize(gameRoot + "/logs", *cancelled);
 
     if (!cancelled->load(std::memory_order_relaxed))
@@ -264,9 +264,9 @@ void StoragePage::updateCalculations()
     const QString instanceRoot = m_inst->instanceRoot();
     const QString modsRoot = m_inst->modsRoot();
 
-    m_calcWatcher.setFuture(QtConcurrent::run(
-        &StoragePage::calculateStorageUsage, gameRoot, instanceRoot, modsRoot,
-        cancelled));
+    m_calcWatcher.setFuture(
+        QtConcurrent::run(&StoragePage::calculateStorageUsage, gameRoot,
+                          instanceRoot, modsRoot, cancelled));
 }
 
 void StoragePage::applyCalculations(const StorageUsage& usage)
@@ -278,9 +278,9 @@ void StoragePage::applyCalculations(const StorageUsage& usage)
     ui->label_saves->setText(locale.formattedDataSize(usage.saves));
     ui->label_screenshots->setText(locale.formattedDataSize(usage.screenshots));
     ui->label_logs->setText(locale.formattedDataSize(usage.logs));
-    ui->label_combined->setText(locale.formattedDataSize(
-        usage.resourcePacks + usage.mods + usage.saves + usage.screenshots +
-        usage.logs));
+    ui->label_combined->setText(
+        locale.formattedDataSize(usage.resourcePacks + usage.mods +
+                                 usage.saves + usage.screenshots + usage.logs));
 
     if (usage.hasStorageInfo)
     {

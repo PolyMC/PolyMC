@@ -316,9 +316,9 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr newAccount)
             }
             if (newDefaultAccountIdx != -1)
             {
-                emit dataChanged(
-                    index(newDefaultAccountIdx),
-                    index(newDefaultAccountIdx, columnCount(QModelIndex()) - 1));
+                emit dataChanged(index(newDefaultAccountIdx),
+                                 index(newDefaultAccountIdx,
+                                       columnCount(QModelIndex()) - 1));
             }
             onDefaultAccountChanged();
         }
@@ -716,8 +716,7 @@ bool AccountList::saveList()
     QFileInfo finfo(m_listFilePath);
     if (finfo.isDir())
     {
-        QDir badDir(m_listFilePath);
-        badDir.removeRecursively();
+        FS::deletePath(m_listFilePath);
     }
 
     qDebug() << "Writing account list to" << m_listFilePath;

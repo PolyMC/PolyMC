@@ -152,8 +152,7 @@ void ExtractNatives::finalize()
 {
     auto instance = m_parent->instance();
     QString target_dir = FS::PathCombine(instance->instanceRoot(), "natives/");
-    QDir dir(target_dir);
-    dir.removeRecursively();
+    FS::deletePath(target_dir);
 }
 
 #include "moc_ExtractNatives.cpp"
