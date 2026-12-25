@@ -149,7 +149,7 @@ bool ResourceFolderModel::installResource(QString original_path)
 
     // NOTE: fix for GH-1178: remove trailing slash to avoid issues with using
     // the empty result of QFileInfo::fileName
-    original_path = FS::NormalizePath(original_path);
+    original_path = FS::normalizePath(original_path);
     QFileInfo file_info(original_path);
 
     if (!file_info.exists() || !file_info.isReadable())
@@ -168,7 +168,7 @@ bool ResourceFolderModel::installResource(QString original_path)
         return false;
     }
 
-    auto new_path = FS::NormalizePath(m_dir.filePath(file_info.fileName()));
+    auto new_path = FS::normalizePath(m_dir.filePath(file_info.fileName()));
     if (original_path == new_path)
     {
         qWarning() << "Overwriting the mod (" << original_path

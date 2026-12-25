@@ -41,8 +41,8 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                                         const QString& minecraftVersion,
                                         const bool /*isSolder*/)
 {
-    QString minecraftPath = FS::PathCombine(stagingPath, ".minecraft");
-    QString configPath = FS::PathCombine(stagingPath, "instance.cfg");
+    QString minecraftPath = FS::pathCombine(stagingPath, ".minecraft");
+    QString configPath = FS::pathCombine(stagingPath, "instance.cfg");
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
     MinecraftInstance instance(globalSettings, instanceSettings, stagingPath);
 
@@ -58,8 +58,8 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
 
     QByteArray data;
 
-    QString modpackJar = FS::PathCombine(minecraftPath, "bin", "modpack.jar");
-    QString versionJson = FS::PathCombine(minecraftPath, "bin", "version.json");
+    QString modpackJar = FS::pathCombine(minecraftPath, "bin", "modpack.jar");
+    QString versionJson = FS::pathCombine(minecraftPath, "bin", "version.json");
     QString fmlMinecraftVersion;
     QuaZip zipFile(modpackJar);
     QString error_message;

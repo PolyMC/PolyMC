@@ -461,7 +461,7 @@ void InstanceSettingsPage::loadSettings()
 
     ui->secWarnCheckbox->setChecked(secWarn);
     updateSecWarnVisibility(
-        FS::ResolveExecutable(m_settings->get("JavaPath").toString()));
+        FS::resolveExecutable(m_settings->get("JavaPath").toString()));
 
     // Custom commands
     ui->customCommands->initialize(
@@ -600,7 +600,7 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
         ui->labelPermgenNote->setVisible(visible);
         m_settings->set("PermGenVisible", visible);
 
-        m_secWarnJavaPath = FS::ResolveExecutable(java->path);
+        m_secWarnJavaPath = FS::resolveExecutable(java->path);
         m_secWarnJavaVersion = java->id;
         m_secWarnJavaChecked = true;
         ui->secWarnCheckbox->setVisible(
@@ -618,7 +618,7 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
     {
         return;
     }
-    QString cooked_path = FS::NormalizePath(raw_path);
+    QString cooked_path = FS::normalizePath(raw_path);
 
     QFileInfo javaInfo(cooked_path);
     if (!javaInfo.exists() || !javaInfo.isExecutable())
@@ -634,7 +634,7 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
 
     m_settings->set("PermGenVisible", true);
 
-    updateSecWarnVisibility(FS::ResolveExecutable(cooked_path));
+    updateSecWarnVisibility(FS::resolveExecutable(cooked_path));
 }
 
 void InstanceSettingsPage::on_javaTestBtn_clicked()
@@ -682,7 +682,7 @@ void InstanceSettingsPage::managedJavaSelected(int index)
         return;
     }
     ui->javaPathTextBox->setText(path);
-    updateSecWarnVisibility(FS::ResolveExecutable(path));
+    updateSecWarnVisibility(FS::resolveExecutable(path));
 }
 
 void InstanceSettingsPage::on_installJavaBtn_clicked()
@@ -694,7 +694,7 @@ void InstanceSettingsPage::on_installJavaBtn_clicked()
         return;
     }
     ui->javaPathTextBox->setText(runtime->javaPath);
-    updateSecWarnVisibility(FS::ResolveExecutable(runtime->javaPath));
+    updateSecWarnVisibility(FS::resolveExecutable(runtime->javaPath));
 }
 
 void InstanceSettingsPage::checkerFinished()

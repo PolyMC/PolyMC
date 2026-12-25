@@ -344,7 +344,7 @@ void JavaPage::on_javaBrowseBtn_clicked()
         return;
     }
 
-    QString cooked_path = FS::NormalizePath(raw_path);
+    QString cooked_path = FS::normalizePath(raw_path);
     QFileInfo javaInfo(cooked_path);
     ;
     if (!javaInfo.exists() || !javaInfo.isExecutable())

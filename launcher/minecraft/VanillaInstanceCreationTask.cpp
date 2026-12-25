@@ -23,7 +23,7 @@ void VanillaCreationTask::startCreation()
     setStatus(tr("Creating instance from version %1").arg(m_version->name()));
 
     auto instance_settings = std::make_shared<INISettingsObject>(
-        FS::PathCombine(m_stagingPath, "instance.cfg"));
+        FS::pathCombine(m_stagingPath, "instance.cfg"));
     instance_settings->suspendSave();
     {
         MinecraftInstance inst(m_globalSettings, instance_settings,

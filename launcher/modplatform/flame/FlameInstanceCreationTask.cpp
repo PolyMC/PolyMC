@@ -99,7 +99,7 @@ void FlameCreationTask::startUpdate()
         }
     }
 
-    QString index_path(FS::PathCombine(m_stagingPath, "manifest.json"));
+    QString index_path(FS::pathCombine(m_stagingPath, "manifest.json"));
 
     try
     {
@@ -150,8 +150,8 @@ void FlameCreationTask::startUpdate()
     QDir old_inst_dir(inst->instanceRoot());
 
     QString old_index_folder(
-        FS::PathCombine(old_inst_dir.absolutePath(), "flame"));
-    QString old_index_path(FS::PathCombine(old_index_folder, "manifest.json"));
+        FS::pathCombine(old_inst_dir.absolutePath(), "flame"));
+    QString old_index_path(FS::pathCombine(old_index_folder, "manifest.json"));
 
     QFileInfo old_index_file(old_index_path);
     Flame::Manifest old_pack;
@@ -366,7 +366,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
         }
 
         QString relative_path(
-            FS::PathCombine(file.targetFolder, file.fileName));
+            FS::pathCombine(file.targetFolder, file.fileName));
         const auto resolved =
             FS::resolvePathInside(dir.absolutePath(), relative_path);
         if (!resolved)
@@ -385,11 +385,11 @@ void FlameCreationTask::startCreation()
 {
     m_metadata_entries.clear();
 
-    QString parent_folder(FS::PathCombine(m_stagingPath, "flame"));
+    QString parent_folder(FS::pathCombine(m_stagingPath, "flame"));
 
     try
     {
-        QString index_path(FS::PathCombine(m_stagingPath, "manifest.json"));
+        QString index_path(FS::pathCombine(m_stagingPath, "manifest.json"));
         if (!m_pack.is_loaded)
         {
             Flame::loadManifest(m_pack, index_path);
@@ -398,7 +398,7 @@ void FlameCreationTask::startCreation()
         // Keep index file in case we need it some other time (like when
         // changing versions)
         QString new_index_place(
-            FS::PathCombine(parent_folder, "manifest.json"));
+            FS::pathCombine(parent_folder, "manifest.json"));
         FS::ensureFilePathExists(new_index_place);
         FS::replaceFile(index_path, new_index_place);
     }
@@ -411,7 +411,7 @@ void FlameCreationTask::startCreation()
 
     if (!m_pack.overrides.isEmpty())
     {
-        QString overridePath = FS::PathCombine(m_stagingPath, m_pack.overrides);
+        QString overridePath = FS::pathCombine(m_stagingPath, m_pack.overrides);
 
         // An override is trying to break the fourth wall, this is bad (usually)
         const auto overrideAbsolute =
@@ -466,7 +466,7 @@ void FlameCreationTask::startCreation()
             // Create a list of overrides in "overrides.txt" inside flame/
             Override::createOverrides("overrides", parent_folder, overridePath);
 
-            QString mcPath = FS::PathCombine(m_stagingPath, "minecraft");
+            QString mcPath = FS::pathCombine(m_stagingPath, "minecraft");
             if (!FS::move(overridePath, mcPath))
             {
                 setError(tr("Could not rename the overrides folder:\n") +
@@ -511,7 +511,7 @@ void FlameCreationTask::startCreation()
         logWarning(tr("Unknown mod loader in manifest: %1").arg(id));
     }
 
-    QString configPath = FS::PathCombine(m_stagingPath, "instance.cfg");
+    QString configPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
     {
         MinecraftInstance instance(m_globalSettings, instanceSettings,
@@ -582,7 +582,7 @@ void FlameCreationTask::startCreation()
         }
 
         QString jarmodsPath =
-            FS::PathCombine(m_stagingPath, "minecraft", "jarmods");
+            FS::pathCombine(m_stagingPath, "minecraft", "jarmods");
         QFileInfo jarmodsInfo(jarmodsPath);
         if (jarmodsInfo.isDir())
         {
@@ -696,7 +696,7 @@ void FlameCreationTask::setupDownloadJob()
 {
     NetJob::Ptr files_job =
         new NetJob(tr("Mod download"), APPLICATION->network());
-    const QString minecraftDir = FS::PathCombine(m_stagingPath, "minecraft");
+    const QString minecraftDir = FS::pathCombine(m_stagingPath, "minecraft");
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
         QString filename = result.fileName;
@@ -719,9 +719,9 @@ void FlameCreationTask::setupDownloadJob()
         }
 
         auto relpath =
-            FS::PathCombine("minecraft", result.targetFolder, filename);
+            FS::pathCombine("minecraft", result.targetFolder, filename);
         const auto resolved = FS::resolvePathInside(
-            minecraftDir, FS::PathCombine(result.targetFolder, filename));
+            minecraftDir, FS::pathCombine(result.targetFolder, filename));
         if (!resolved)
         {
             qWarning() << "Refusing to download file outside instance:"
@@ -812,7 +812,7 @@ void FlameCreationTask::onFilesJobFinished()
     if (!APPLICATION->settings()->get("ModMetadataDisabled").toBool())
     {
         m_current_task = ModpackMetadata::createTask(
-            QDir(FS::PathCombine(m_stagingPath, "minecraft", "mods")),
+            QDir(FS::pathCombine(m_stagingPath, "minecraft", "mods")),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_current_task)

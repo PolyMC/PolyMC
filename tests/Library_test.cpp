@@ -72,7 +72,7 @@ private:
     // get absolute path to expected storage, assuming default cache prefix
     QStringList getStorage(QString relative)
     {
-        return {FS::PathCombine(cache->getBasePath("libraries"), relative)};
+        return {FS::pathCombine(cache->getBasePath("libraries"), relative)};
     }
 
     RuntimeContext dummyContext(QString system = "linux", QString arch = "64",

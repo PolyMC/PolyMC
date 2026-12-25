@@ -2168,7 +2168,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
     auto executable_path = APPLICATION->applicationFilePath();
     auto instId = m_selectedInstance->id();
     auto name = m_selectedInstance->name();
-    QString safeName = FS::RemoveInvalidFilenameChars(name);
+    QString safeName = FS::removeInvalidFilenameChars(name);
     safeName.replace(QStringLiteral(".."), QStringLiteral("_"));
     if (safeName.isEmpty())
     {
@@ -2178,14 +2178,14 @@ void MainWindow::on_actionCreateShortcut_triggered()
     QString escapedInstId = instId;
     escapedInstId.replace('"', QStringLiteral("\\\""));
     QString shortcutPath = QDir::toNativeSeparators(
-        FS::PathCombine(desktop, QStringLiteral("Launch %1.lnk").arg(safeName)));
+        FS::pathCombine(desktop, QStringLiteral("Launch %1.lnk").arg(safeName)));
     createLink(
         QDir::toNativeSeparators(executable_path).toStdWString().c_str(),
         shortcutPath.toStdWString().c_str(),
         QStringLiteral("Launch instance %1").arg(name).toStdWString().c_str(),
         QStringLiteral("-l \"%1\"").arg(escapedInstId).toStdWString().c_str());
 #else
-    QString safeInstId = FS::RemoveInvalidFilenameChars(instId);
+    QString safeInstId = FS::removeInvalidFilenameChars(instId);
     safeInstId.replace(QStringLiteral(".."), QStringLiteral("_"));
     if (safeInstId.isEmpty())
     {
@@ -2202,7 +2202,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
         iconName.chop(8);
     }
 
-    QFile shortcut_file(FS::PathCombine(
+    QFile shortcut_file(FS::pathCombine(
         desktop, QStringLiteral("Launch %1.desktop").arg(safeInstId)));
     if (shortcut_file.open(QFile::WriteOnly | QFile::Truncate))
     {

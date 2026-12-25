@@ -350,7 +350,7 @@ void PackInstallTask::downloadPack()
                          file_info.suffix();
         if (!FS::isSafeFileName(cacheName))
         {
-            cacheName = FS::RemoveInvalidFilenameChars(cacheName);
+            cacheName = FS::removeInvalidFilenameChars(cacheName);
         }
 
         auto entry =
@@ -361,12 +361,12 @@ void PackInstallTask::downloadPack()
         }
 
         const QString minecraft_dir =
-            FS::PathCombine(m_stagingPath, "minecraft");
+            FS::pathCombine(m_stagingPath, "minecraft");
         const auto resolved =
             (file.path.isEmpty() || FS::isSafeRelativePath(file.path)) &&
                     FS::isSafeRelativePath(file.name)
                 ? FS::resolvePathInside(minecraft_dir,
-                                        FS::PathCombine(file.path, file.name))
+                                        FS::pathCombine(file.path, file.name))
                 : std::nullopt;
         if (!resolved)
         {
@@ -454,7 +454,7 @@ void PackInstallTask::finishInstall()
 {
     setStatus(tr("Installing modpack..."));
 
-    auto instanceConfigPath = FS::PathCombine(m_stagingPath, "instance.cfg");
+    auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =
         std::make_shared<INISettingsObject>(instanceConfigPath);
     instanceSettings->suspendSave();
@@ -499,7 +499,7 @@ void PackInstallTask::finishInstall()
     }
 
     // install any jar mods
-    QDir jarModsDir(FS::PathCombine(m_stagingPath, "minecraft", "jarmods"));
+    QDir jarModsDir(FS::pathCombine(m_stagingPath, "minecraft", "jarmods"));
     if (jarModsDir.exists())
     {
         QStringList jarMods;

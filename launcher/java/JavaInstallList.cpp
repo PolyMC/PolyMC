@@ -195,7 +195,7 @@ void JavaListLoadTask::executeTask()
     {
         const auto clean = canonical ? QDir(candidate).canonicalPath()
                                      : QDir::cleanPath(candidate);
-        if (FS::ResolveExecutable(candidate).isEmpty() || found.contains(clean))
+        if (FS::resolveExecutable(candidate).isEmpty() || found.contains(clean))
         {
             continue;
         }

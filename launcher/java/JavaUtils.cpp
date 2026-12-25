@@ -284,7 +284,7 @@ QList<JavaInstallPtr> JavaUtils::FindJavaFromRegistryKey(DWORD keyType,
 
                 javaVersion->id = newSubkeyName;
                 javaVersion->arch = archType;
-                javaVersion->path = QDir(FS::PathCombine(newValue, "bin"))
+                javaVersion->path = QDir(FS::pathCombine(newValue, "bin"))
                                         .absoluteFilePath("javaw.exe");
                 javas.append(javaVersion);
             } while (0);
@@ -491,8 +491,8 @@ void scanJavaDir(QList<QString>& javas, const QString& path)
             prefix = entry.filePath();
         }
 
-        javas.append(FS::PathCombine(prefix, "jre/bin/java"));
-        javas.append(FS::PathCombine(prefix, "bin/java"));
+        javas.append(FS::pathCombine(prefix, "jre/bin/java"));
+        javas.append(FS::pathCombine(prefix, "bin/java"));
     }
 }
 }  // namespace
@@ -525,22 +525,22 @@ QList<QString> JavaUtils::FindJavaPaths()
     auto appdirPath = qEnvironmentVariable("APPDIR");
     if (!appdirPath.isEmpty())
     {
-        scanJavaDir(javas, FS::PathCombine(appdirPath, "usr/lib/jvm"));
+        scanJavaDir(javas, FS::pathCombine(appdirPath, "usr/lib/jvm"));
     }
 
     // Default SDKMAN directory can be overwritten via SDKMAN_DIR env var
     // (default $HOME/.sdkman) see https://sdkman.io/install
     auto sdkmanInstallPath = qEnvironmentVariable(
-        "SDKMAN_DIR", FS::PathCombine(QDir::homePath(), ".sdkman"));
-    scanJavaDir(javas, FS::PathCombine(sdkmanInstallPath, "candidates/java"));
+        "SDKMAN_DIR", FS::pathCombine(QDir::homePath(), ".sdkman"));
+    scanJavaDir(javas, FS::pathCombine(sdkmanInstallPath, "candidates/java"));
     // Default ASDF directory can be overwritten via ASDF_DIR or ASDF_DATA_DIR
     // env vars (default $HOME/.asdf) see
     // https://asdf-vm.com/manage/configuration.html#asdf-dir
     auto asdfDataPath = qEnvironmentVariable(
         "ASDF_DATA_DIR",
         qEnvironmentVariable("ASDF_DIR",
-                             FS::PathCombine(QDir::homePath(), ".asdf")));
-    scanJavaDir(javas, FS::PathCombine(asdfDataPath, "installs/java"));
+                             FS::pathCombine(QDir::homePath(), ".asdf")));
+    scanJavaDir(javas, FS::pathCombine(asdfDataPath, "installs/java"));
 
     return addJavasFromEnv(javas);
 }

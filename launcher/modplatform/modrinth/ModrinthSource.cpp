@@ -145,7 +145,7 @@ bool isUnderModrinthApiRoot(const QUrl& url, const QString& root)
 
 QString modrinthSourceIconPath(const Source& source)
 {
-    return FS::PathCombine(APPLICATION->metacache()->getBasePath("general"),
+    return FS::pathCombine(APPLICATION->metacache()->getBasePath("general"),
                            "modrinth_sources", source.key() + ".png");
 }
 

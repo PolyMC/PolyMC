@@ -34,7 +34,7 @@ private slots:
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
-        QString zip_rp = FS::PathCombine(source, "test_resource_pack_idk.zip");
+        QString zip_rp = FS::pathCombine(source, "test_resource_pack_idk.zip");
         ResourcePack pack{QFileInfo(zip_rp)};
 
         ResourcePackUtils::processZIP(pack);
@@ -50,7 +50,7 @@ private slots:
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
-        QString folder_rp = FS::PathCombine(source, "test_folder");
+        QString folder_rp = FS::pathCombine(source, "test_folder");
         ResourcePack pack{QFileInfo(folder_rp)};
 
         ResourcePackUtils::processFolder(pack);
@@ -63,7 +63,7 @@ private slots:
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
-        QString folder_rp = FS::PathCombine(source, "another_test_folder");
+        QString folder_rp = FS::pathCombine(source, "another_test_folder");
         ResourcePack pack{QFileInfo(folder_rp)};
 
         ResourcePackUtils::process(pack);

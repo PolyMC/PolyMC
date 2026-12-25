@@ -278,9 +278,9 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
 QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
 {
     QDir assetsDir = QDir("assets/");
-    QDir indexDir = QDir(FS::PathCombine(assetsDir.path(), "indexes"));
-    QDir objectDir = QDir(FS::PathCombine(assetsDir.path(), "objects"));
-    QDir virtualDir = QDir(FS::PathCombine(assetsDir.path(), "virtual"));
+    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), "indexes"));
+    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), "objects"));
+    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), "virtual"));
 
     if (!isValidAssetsId(assetsId))
     {
@@ -289,9 +289,9 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
         return virtualDir;
     }
 
-    QString indexPath = FS::PathCombine(indexDir.path(), assetsId + ".json");
+    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + ".json");
     QFile indexFile(indexPath);
-    QDir virtualRoot(FS::PathCombine(virtualDir.path(), assetsId));
+    QDir virtualRoot(FS::pathCombine(virtualDir.path(), assetsId));
 
     if (!indexFile.exists())
     {
@@ -324,9 +324,9 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
 bool reconstructAssets(QString assetsId, QString resourcesFolder)
 {
     QDir assetsDir = QDir("assets/");
-    QDir indexDir = QDir(FS::PathCombine(assetsDir.path(), "indexes"));
-    QDir objectDir = QDir(FS::PathCombine(assetsDir.path(), "objects"));
-    QDir virtualDir = QDir(FS::PathCombine(assetsDir.path(), "virtual"));
+    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), "indexes"));
+    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), "objects"));
+    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), "virtual"));
 
     if (!isValidAssetsId(assetsId))
     {
@@ -335,9 +335,9 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
         return false;
     }
 
-    QString indexPath = FS::PathCombine(indexDir.path(), assetsId + ".json");
+    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + ".json");
     QFile indexFile(indexPath);
-    QDir virtualRoot(FS::PathCombine(virtualDir.path(), assetsId));
+    QDir virtualRoot(FS::pathCombine(virtualDir.path(), assetsId));
 
     if (!indexFile.exists())
     {
@@ -379,13 +379,13 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
         {
             const QString& map = iter.key();
             const AssetObject& asset_object = iter.value();
-            QString target_path = FS::PathCombine(targetPath, map);
+            QString target_path = FS::pathCombine(targetPath, map);
             QFile target(target_path);
 
             QString tlk = asset_object.hash.left(2);
 
             QString original_path =
-                FS::PathCombine(objectDir.path(), tlk, asset_object.hash);
+                FS::pathCombine(objectDir.path(), tlk, asset_object.hash);
             QFile original(original_path);
             if (!original.exists())
             {

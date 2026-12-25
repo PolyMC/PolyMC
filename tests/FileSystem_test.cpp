@@ -16,7 +16,7 @@ void copyAndVerify(const QString& folder)
     tempDir.setAutoRemove(true);
     qDebug() << "From:" << folder << "To:" << tempDir.path();
 
-    QDir target_dir(FS::PathCombine(tempDir.path(), "test_folder"));
+    QDir target_dir(FS::pathCombine(tempDir.path(), "test_folder"));
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
@@ -36,7 +36,7 @@ void copyWithBlacklistAndVerify(const QString& folder)
     tempDir.setAutoRemove(true);
     qDebug() << "From:" << folder << "To:" << tempDir.path();
 
-    QDir target_dir(FS::PathCombine(tempDir.path(), "test_folder"));
+    QDir target_dir(FS::pathCombine(tempDir.path(), "test_folder"));
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
@@ -58,7 +58,7 @@ void copyWithDotHiddenAndVerify(const QString& folder)
     tempDir.setAutoRemove(true);
     qDebug() << "From:" << folder << "To:" << tempDir.path();
 
-    QDir target_dir(FS::PathCombine(tempDir.path(), "test_folder"));
+    QDir target_dir(FS::pathCombine(tempDir.path(), "test_folder"));
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
@@ -89,18 +89,18 @@ class FileSystemTest : public QObject
 private slots:
     void test_pathCombine()
     {
-        QCOMPARE(QString("/foo/foo"), FS::PathCombine(bothSlash, bothSlash));
+        QCOMPARE(QString("/foo/foo"), FS::pathCombine(bothSlash, bothSlash));
         QCOMPARE(QString("foo/foo"),
-                 FS::PathCombine(trailingSlash, trailingSlash));
+                 FS::pathCombine(trailingSlash, trailingSlash));
         QCOMPARE(QString("/foo/foo"),
-                 FS::PathCombine(leadingSlash, leadingSlash));
+                 FS::pathCombine(leadingSlash, leadingSlash));
 
         QCOMPARE(QString("/foo/foo/foo"),
-                 FS::PathCombine(bothSlash, bothSlash, bothSlash));
+                 FS::pathCombine(bothSlash, bothSlash, bothSlash));
         QCOMPARE(QString("foo/foo/foo"),
-                 FS::PathCombine(trailingSlash, trailingSlash, trailingSlash));
+                 FS::pathCombine(trailingSlash, trailingSlash, trailingSlash));
         QCOMPARE(QString("/foo/foo/foo"),
-                 FS::PathCombine(leadingSlash, leadingSlash, leadingSlash));
+                 FS::pathCombine(leadingSlash, leadingSlash, leadingSlash));
     }
 
     void test_PathCombine1_data()
@@ -126,7 +126,7 @@ private slots:
         QFETCH(QString, path1);
         QFETCH(QString, path2);
 
-        QCOMPARE(FS::PathCombine(path1, path2), result);
+        QCOMPARE(FS::pathCombine(path1, path2), result);
     }
 
     void test_PathCombine2_data()
@@ -163,7 +163,7 @@ private slots:
         QFETCH(QString, path2);
         QFETCH(QString, path3);
 
-        QCOMPARE(FS::PathCombine(path1, path2, path3), result);
+        QCOMPARE(FS::pathCombine(path1, path2, path3), result);
     }
 
     void test_copy()

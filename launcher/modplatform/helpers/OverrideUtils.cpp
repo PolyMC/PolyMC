@@ -13,7 +13,7 @@ namespace Override
 void createOverrides(const QString& name, const QString& parent_folder,
                      const QString& override_path)
 {
-    QString file_path(FS::PathCombine(parent_folder, name + ".txt"));
+    QString file_path(FS::pathCombine(parent_folder, name + ".txt"));
     QByteArray content;
 
     QDir override_dir(override_path);
@@ -42,7 +42,7 @@ void createOverrides(const QString& name, const QString& parent_folder,
 
 QStringList readOverrides(const QString& name, const QString& parent_folder)
 {
-    QString file_path(FS::PathCombine(parent_folder, name + ".txt"));
+    QString file_path(FS::pathCombine(parent_folder, name + ".txt"));
 
     QFile file(file_path);
     if (!file.open(QFile::ReadOnly))

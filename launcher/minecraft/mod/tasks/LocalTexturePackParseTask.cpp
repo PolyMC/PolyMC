@@ -86,7 +86,7 @@ void processFolder(const QFileInfo& file_info, Result& out)
 
     for (const QString& c : candidates)
     {
-        QFileInfo mcmeta_file_info(FS::PathCombine(file_info.filePath(), c));
+        QFileInfo mcmeta_file_info(FS::pathCombine(file_info.filePath(), c));
         if (!mcmeta_file_info.isFile())
         {
             continue;
@@ -111,7 +111,7 @@ void processFolder(const QFileInfo& file_info, Result& out)
     }
 
     QFileInfo image_file_info(
-        FS::PathCombine(file_info.filePath(), "pack.png"));
+        FS::pathCombine(file_info.filePath(), "pack.png"));
     if (image_file_info.isFile())
     {
         QFile image_file(image_file_info.filePath());

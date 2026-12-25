@@ -54,7 +54,7 @@ bool waitForUpdate(QSignalSpy& spy)
 
 void verifyTestFolder(QString path)
 {
-    QDir target_dir(FS::PathCombine(path, "test_folder"));
+    QDir target_dir(FS::pathCombine(path, "test_folder"));
     QVERIFY(target_dir.entryList().contains("pack.mcmeta"));
     QVERIFY(target_dir.entryList().contains("assets"));
 }

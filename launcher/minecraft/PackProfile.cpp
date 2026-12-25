@@ -293,19 +293,19 @@ RuntimeContext PackProfile::runtimeContext()
 
 QString PackProfile::componentsFilePath() const
 {
-    return FS::PathCombine(d->m_instance->instanceRoot(), "mmc-pack.json");
+    return FS::pathCombine(d->m_instance->instanceRoot(), "mmc-pack.json");
 }
 
 QString PackProfile::patchesPattern() const
 {
-    return FS::PathCombine(d->m_instance->instanceRoot(), "patches", "%1.json");
+    return FS::pathCombine(d->m_instance->instanceRoot(), "patches", "%1.json");
 }
 
 QString PackProfile::patchFilePathForUid(const QString& uid) const
 {
     // Don't use QString::arg() on the pattern here, the instance path may
     // contain things like %1 itself
-    return FS::PathCombine(d->m_instance->instanceRoot(), "patches",
+    return FS::pathCombine(d->m_instance->instanceRoot(), "patches",
                            uid + ".json");
 }
 
@@ -818,7 +818,7 @@ void PackProfile::installCustomJar(QString selectedFile)
 bool PackProfile::installEmpty(const QString& uid, const QString& name)
 {
     QString patchDir =
-        FS::PathCombine(d->m_instance->instanceRoot(), "patches");
+        FS::pathCombine(d->m_instance->instanceRoot(), "patches");
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
@@ -827,7 +827,7 @@ bool PackProfile::installEmpty(const QString& uid, const QString& name)
     f->name = name;
     f->uid = uid;
     f->version = "1";
-    QString patchFileName = FS::PathCombine(patchDir, uid + ".json");
+    QString patchFileName = FS::pathCombine(patchDir, uid + ".json");
     QFile file(patchFileName);
     if (!file.open(QFile::WriteOnly))
     {
@@ -908,7 +908,7 @@ bool PackProfile::preRemoveJarMod(LibraryPtr jarmod)
 bool PackProfile::installJarMods_internal(QStringList filepaths)
 {
     QString patchDir =
-        FS::PathCombine(d->m_instance->instanceRoot(), "patches");
+        FS::pathCombine(d->m_instance->instanceRoot(), "patches");
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
@@ -927,7 +927,7 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
         QString target_id = "org.multimc.jarmod." + id;
         QString target_name = sourceInfo.completeBaseName() + " (jar mod)";
         QString finalPath =
-            FS::PathCombine(d->m_instance->jarModsDir(), target_filename);
+            FS::pathCombine(d->m_instance->jarModsDir(), target_filename);
 
         QFileInfo targetInfo(finalPath);
         if (targetInfo.exists())
@@ -950,7 +950,7 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
         f->jarMods.append(jarMod);
         f->name = target_name;
         f->uid = target_id;
-        QString patchFileName = FS::PathCombine(patchDir, target_id + ".json");
+        QString patchFileName = FS::pathCombine(patchDir, target_id + ".json");
 
         if (!FS::writeFile(patchFileName,
                            OneSixVersionFormat::versionFileToJson(f).toJson()))
@@ -969,7 +969,7 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
 bool PackProfile::installCustomJar_internal(QString filepath)
 {
     QString patchDir =
-        FS::PathCombine(d->m_instance->instanceRoot(), "patches");
+        FS::pathCombine(d->m_instance->instanceRoot(), "patches");
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
@@ -986,7 +986,7 @@ bool PackProfile::installCustomJar_internal(QString filepath)
     QString target_filename = specifier.getFileName();
     QString target_id = specifier.artifactId();
     QString target_name = sourceInfo.completeBaseName() + " (custom jar)";
-    QString finalPath = FS::PathCombine(libDir, target_filename);
+    QString finalPath = FS::pathCombine(libDir, target_filename);
 
     QFileInfo jarInfo(finalPath);
     if (jarInfo.exists())
@@ -1009,7 +1009,7 @@ bool PackProfile::installCustomJar_internal(QString filepath)
     f->mainJar = jarMod;
     f->name = target_name;
     f->uid = target_id;
-    QString patchFileName = FS::PathCombine(patchDir, target_id + ".json");
+    QString patchFileName = FS::pathCombine(patchDir, target_id + ".json");
 
     if (!FS::writeFile(patchFileName,
                        OneSixVersionFormat::versionFileToJson(f).toJson()))

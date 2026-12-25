@@ -154,7 +154,7 @@ QString runtimeFolderName(Provider provider, const QString& type,
     // Mojang only ever has one build per component, newer builds replace it
     if (provider == Provider::Mojang && !mojangComponent.isEmpty())
     {
-        return FS::RemoveInvalidFilenameChars(
+        return FS::removeInvalidFilenameChars(
             QString("mojang-%1").arg(mojangComponent));
     }
     auto name = QString("%1-%2-%3").arg(providerId(provider), type, version);

@@ -122,7 +122,7 @@ void ModrinthCreationTask::startUpdate()
         return;
     }
 
-    QString index_path = FS::PathCombine(m_stagingPath, "modrinth.index.json");
+    QString index_path = FS::pathCombine(m_stagingPath, "modrinth.index.json");
     if (!parseManifest(index_path, m_files, true, false))
     {
         finishUpdate(false);
@@ -168,10 +168,10 @@ void ModrinthCreationTask::startUpdate()
     QDir old_inst_dir(inst->instanceRoot());
 
     QString old_index_folder(
-        FS::PathCombine(old_inst_dir.absolutePath(), "mrpack"));
+        FS::pathCombine(old_inst_dir.absolutePath(), "mrpack"));
 
     QString old_index_path(
-        FS::PathCombine(old_index_folder, "modrinth.index.json"));
+        FS::pathCombine(old_index_folder, "modrinth.index.json"));
     QFileInfo old_index_file(old_index_path);
     if (old_index_file.exists())
     {
@@ -321,9 +321,9 @@ void ModrinthCreationTask::startCreation()
     m_files_job.reset();
     m_metadata_task.reset();
 
-    QString parent_folder(FS::PathCombine(m_stagingPath, "mrpack"));
+    QString parent_folder(FS::pathCombine(m_stagingPath, "mrpack"));
 
-    QString index_path = FS::PathCombine(m_stagingPath, "modrinth.index.json");
+    QString index_path = FS::pathCombine(m_stagingPath, "modrinth.index.json");
     if (!m_manifest_parsed && !parseManifest(index_path, m_files, true, true))
     {
         finishCreation(false);
@@ -340,13 +340,13 @@ void ModrinthCreationTask::startCreation()
     // Keep index file in case we need it some other time (like when changing
     // versions)
     QString new_index_place(
-        FS::PathCombine(parent_folder, "modrinth.index.json"));
+        FS::pathCombine(parent_folder, "modrinth.index.json"));
     FS::ensureFilePathExists(new_index_place);
     FS::replaceFile(index_path, new_index_place);
 
-    auto mcPath = FS::PathCombine(m_stagingPath, ".minecraft");
+    auto mcPath = FS::pathCombine(m_stagingPath, ".minecraft");
 
-    auto override_path = FS::PathCombine(m_stagingPath, "overrides");
+    auto override_path = FS::pathCombine(m_stagingPath, "overrides");
     if (QFile::exists(override_path))
     {
         // Create a list of overrides in "overrides.txt" inside mrpack/
@@ -364,7 +364,7 @@ void ModrinthCreationTask::startCreation()
 
     // Do client overrides
     auto client_override_path =
-        FS::PathCombine(m_stagingPath, "client-overrides");
+        FS::pathCombine(m_stagingPath, "client-overrides");
     if (QFile::exists(client_override_path))
     {
         // Create a list of overrides in "client-overrides.txt" inside mrpack/
@@ -382,7 +382,7 @@ void ModrinthCreationTask::startCreation()
         FS::deletePath(client_override_path);
     }
 
-    QString configPath = FS::PathCombine(m_stagingPath, "instance.cfg");
+    QString configPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
     {
         MinecraftInstance instance(m_globalSettings, instanceSettings,
@@ -516,7 +516,7 @@ void ModrinthCreationTask::onFilesJobFinished()
     if (!APPLICATION->settings()->get("ModMetadataDisabled").toBool())
     {
         m_metadata_task = ModpackMetadata::createTask(
-            QDir(FS::PathCombine(m_stagingPath, ".minecraft", "mods")),
+            QDir(FS::pathCombine(m_stagingPath, ".minecraft", "mods")),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_metadata_task)

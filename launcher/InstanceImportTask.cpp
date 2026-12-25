@@ -203,7 +203,7 @@ void InstanceImportTask::processZipPack()
         // process as Technic pack
         qDebug() << "Technic:" << technicFound;
         FS::ensureFolderPathExists(
-            FS::PathCombine(extractDir.path(), ".minecraft"));
+            FS::pathCombine(extractDir.path(), ".minecraft"));
         extractDir.cd(".minecraft");
         m_modpackType = ModpackType::Technic;
     }
@@ -349,7 +349,7 @@ void InstanceImportTask::processTechnic()
 
 void InstanceImportTask::processMultiMC()
 {
-    QString configPath = FS::PathCombine(m_stagingPath, "instance.cfg");
+    QString configPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
 
     NullInstance instance(m_globalSettings, instanceSettings, m_stagingPath);

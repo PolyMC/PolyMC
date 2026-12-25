@@ -166,7 +166,7 @@ void SkinUploadDialog::on_skinBrowseBtn_clicked()
     {
         return;
     }
-    QString cooked_path = FS::NormalizePath(raw_path);
+    QString cooked_path = FS::normalizePath(raw_path);
     ui->skinPathTextBox->setText(cooked_path);
 }
 

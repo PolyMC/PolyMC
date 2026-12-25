@@ -54,7 +54,7 @@
 QString MetaEntry::getFullPath()
 {
     // FIXME: make local?
-    return FS::PathCombine(basePath, relativePath);
+    return FS::pathCombine(basePath, relativePath);
 }
 
 HttpMetaCache::HttpMetaCache(QString path) : QObject(), m_index_file(path)
@@ -114,7 +114,7 @@ MetaEntryPtr HttpMetaCache::resolveEntry(QString base, QString resource_path,
     }
 
     auto& selected_base = m_entries[base];
-    QString real_path = FS::PathCombine(selected_base.base_path, resource_path);
+    QString real_path = FS::pathCombine(selected_base.base_path, resource_path);
     QFileInfo finfo(real_path);
 
     bool fresh = false;

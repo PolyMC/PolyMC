@@ -162,8 +162,8 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
     m_fadeAmount = baseTheme->fadeAmount();
     m_widgets = baseTheme->qtTheme();
 
-    QString path = FS::PathCombine("themes", m_id);
-    QString pathResources = FS::PathCombine("themes", m_id, "resources");
+    QString path = FS::pathCombine("themes", m_id);
+    QString pathResources = FS::pathCombine("themes", m_id, "resources");
 
     qDebug() << "Loading theme" << m_id;
 
@@ -174,7 +174,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
         return;
     }
 
-    auto themeFilePath = FS::PathCombine(path, themeFile);
+    auto themeFilePath = FS::pathCombine(path, themeFile);
 
     if (!readThemeJson(themeFilePath, m_palette, m_fadeAmount, m_fadeColor,
                        m_name, m_widgets))
@@ -197,7 +197,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
         m_palette = fadeInactive(m_palette, m_fadeAmount, m_fadeColor);
     }
 
-    auto cssFilePath = FS::PathCombine(path, styleFile);
+    auto cssFilePath = FS::pathCombine(path, styleFile);
     QFileInfo info(cssFilePath);
     if (info.isFile())
     {
@@ -231,7 +231,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
 
 QStringList CustomTheme::searchPaths()
 {
-    return {FS::PathCombine("themes", m_id, "resources")};
+    return {FS::pathCombine("themes", m_id, "resources")};
 }
 
 QString CustomTheme::id()

@@ -34,7 +34,7 @@ private slots:
     {
         QString source = QFINDTESTDATA("testdata/TexturePackParse");
 
-        QString zip_rp = FS::PathCombine(source, "test_texture_pack_idk.zip");
+        QString zip_rp = FS::pathCombine(source, "test_texture_pack_idk.zip");
         TexturePack pack{QFileInfo(zip_rp)};
 
         TexturePackUtils::processZIP(pack);
@@ -46,7 +46,7 @@ private slots:
     {
         QString source = QFINDTESTDATA("testdata/TexturePackParse");
 
-        QString folder_rp = FS::PathCombine(source, "test_texturefolder");
+        QString folder_rp = FS::pathCombine(source, "test_texturefolder");
         TexturePack pack{QFileInfo(folder_rp)};
 
         TexturePackUtils::processFolder(pack);
@@ -59,7 +59,7 @@ private slots:
         QString source = QFINDTESTDATA("testdata/TexturePackParse");
 
         QString folder_rp =
-            FS::PathCombine(source, "another_test_texturefolder");
+            FS::pathCombine(source, "another_test_texturefolder");
         TexturePack pack{QFileInfo(folder_rp)};
 
         TexturePackUtils::process(pack);

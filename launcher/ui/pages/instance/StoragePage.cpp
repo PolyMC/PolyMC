@@ -138,13 +138,13 @@ void StoragePage::retranslate()
 
 void StoragePage::clearScreenshots()
 {
-    auto path = FS::PathCombine(m_inst->gameRoot(), "screenshots");
+    auto path = FS::pathCombine(m_inst->gameRoot(), "screenshots");
     FS::deletePath(path);
 }
 
 void StoragePage::clearLogs()
 {
-    auto path = FS::PathCombine(m_inst->gameRoot(), "logs");
+    auto path = FS::pathCombine(m_inst->gameRoot(), "logs");
     FS::deletePath(path);
 }
 
@@ -188,17 +188,17 @@ StoragePage::StorageUsage StoragePage::calculateStorageUsage(
 {
     StorageUsage usage;
     usage.resourcePacks =
-        FS::directorySize(FS::PathCombine(gameRoot, "texturepacks"),
+        FS::directorySize(FS::pathCombine(gameRoot, "texturepacks"),
                           cancelled.get()) +
-        FS::directorySize(FS::PathCombine(gameRoot, "resourcepacks"),
+        FS::directorySize(FS::pathCombine(gameRoot, "resourcepacks"),
                           cancelled.get());
     usage.mods = FS::directorySize(modsRoot, cancelled.get());
     usage.saves =
-        FS::directorySize(FS::PathCombine(gameRoot, "saves"), cancelled.get());
+        FS::directorySize(FS::pathCombine(gameRoot, "saves"), cancelled.get());
     usage.screenshots = FS::directorySize(
-        FS::PathCombine(gameRoot, "screenshots"), cancelled.get());
+        FS::pathCombine(gameRoot, "screenshots"), cancelled.get());
     usage.logs =
-        FS::directorySize(FS::PathCombine(gameRoot, "logs"), cancelled.get());
+        FS::directorySize(FS::pathCombine(gameRoot, "logs"), cancelled.get());
 
     if (!cancelled->load(std::memory_order_relaxed))
     {

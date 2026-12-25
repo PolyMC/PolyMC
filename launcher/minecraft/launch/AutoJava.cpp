@@ -114,7 +114,7 @@ void AutoJava::fallBack(const QString& reason)
     emit logLine(reason, MessageLevel::Error);
 
     auto configured = APPLICATION->settings()->get("JavaPath").toString();
-    if (!configured.isEmpty() && !FS::ResolveExecutable(configured).isEmpty())
+    if (!configured.isEmpty() && !FS::resolveExecutable(configured).isEmpty())
     {
         emit logLine(tr("Falling back to the Java from the settings: %1\n")
                          .arg(configured),

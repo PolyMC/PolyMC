@@ -288,8 +288,8 @@ QSet<QString> MinecraftInstance::traits() const
 
 QString MinecraftInstance::gameRoot() const
 {
-    QFileInfo mcDir(FS::PathCombine(instanceRoot(), "minecraft"));
-    QFileInfo dotMCDir(FS::PathCombine(instanceRoot(), ".minecraft"));
+    QFileInfo mcDir(FS::pathCombine(instanceRoot(), "minecraft"));
+    QFileInfo dotMCDir(FS::pathCombine(instanceRoot(), ".minecraft"));
 
     if (mcDir.exists() && !dotMCDir.exists())
     {
@@ -303,18 +303,18 @@ QString MinecraftInstance::gameRoot() const
 
 QString MinecraftInstance::binRoot() const
 {
-    return FS::PathCombine(gameRoot(), "bin");
+    return FS::pathCombine(gameRoot(), "bin");
 }
 
 QString MinecraftInstance::getNativePath() const
 {
-    QDir natives_dir(FS::PathCombine(instanceRoot(), "natives/"));
+    QDir natives_dir(FS::pathCombine(instanceRoot(), "natives/"));
     return natives_dir.absolutePath();
 }
 
 QString MinecraftInstance::getLocalLibraryPath() const
 {
-    QDir libraries_dir(FS::PathCombine(instanceRoot(), "libraries/"));
+    QDir libraries_dir(FS::pathCombine(instanceRoot(), "libraries/"));
     return libraries_dir.absolutePath();
 }
 
@@ -340,58 +340,58 @@ bool MinecraftInstance::supportsQuickPlay() const
 
 QString MinecraftInstance::jarModsDir() const
 {
-    QDir jarmods_dir(FS::PathCombine(instanceRoot(), "jarmods/"));
+    QDir jarmods_dir(FS::pathCombine(instanceRoot(), "jarmods/"));
     return jarmods_dir.absolutePath();
 }
 
 QString MinecraftInstance::modsRoot() const
 {
-    return FS::PathCombine(gameRoot(), "mods");
+    return FS::pathCombine(gameRoot(), "mods");
 }
 
 QString MinecraftInstance::modsCacheLocation() const
 {
-    return FS::PathCombine(instanceRoot(), "mods.cache");
+    return FS::pathCombine(instanceRoot(), "mods.cache");
 }
 
 QString MinecraftInstance::coreModsDir() const
 {
-    return FS::PathCombine(gameRoot(), "coremods");
+    return FS::pathCombine(gameRoot(), "coremods");
 }
 
 QString MinecraftInstance::resourcePacksDir() const
 {
-    return FS::PathCombine(gameRoot(), "resourcepacks");
+    return FS::pathCombine(gameRoot(), "resourcepacks");
 }
 
 QString MinecraftInstance::texturePacksDir() const
 {
-    return FS::PathCombine(gameRoot(), "texturepacks");
+    return FS::pathCombine(gameRoot(), "texturepacks");
 }
 
 QString MinecraftInstance::shaderPacksDir() const
 {
-    return FS::PathCombine(gameRoot(), "shaderpacks");
+    return FS::pathCombine(gameRoot(), "shaderpacks");
 }
 
 QString MinecraftInstance::instanceConfigFolder() const
 {
-    return FS::PathCombine(gameRoot(), "config");
+    return FS::pathCombine(gameRoot(), "config");
 }
 
 QString MinecraftInstance::libDir() const
 {
-    return FS::PathCombine(gameRoot(), "lib");
+    return FS::pathCombine(gameRoot(), "lib");
 }
 
 QString MinecraftInstance::worldDir() const
 {
-    return FS::PathCombine(gameRoot(), "saves");
+    return FS::pathCombine(gameRoot(), "saves");
 }
 
 QString MinecraftInstance::resourcesDir() const
 {
-    return FS::PathCombine(gameRoot(), "resources");
+    return FS::pathCombine(gameRoot(), "resources");
 }
 
 QDir MinecraftInstance::librariesPath() const
@@ -1128,7 +1128,7 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
     auto pptr = process.get();
 
     APPLICATION->icons()->saveIcon(
-        iconKey(), FS::PathCombine(gameRoot(), "icon.png"), "PNG");
+        iconKey(), FS::pathCombine(gameRoot(), "icon.png"), "PNG");
 
     // print a header
     {

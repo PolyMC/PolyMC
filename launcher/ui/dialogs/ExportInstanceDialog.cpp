@@ -237,7 +237,7 @@ public:
                     blocked.remove(cover);
                     // block all contents, except for any cover
                     QModelIndex rootIndex = fsm->index(
-                        FS::PathCombine(m_instance->instanceRoot(), cover));
+                        FS::pathCombine(m_instance->instanceRoot(), cover));
                     QModelIndex doing = rootIndex;
                     int row = 0;
                     QStack<QModelIndex> todo;
@@ -512,7 +512,7 @@ void SaveIcon(InstancePtr m_instance)
     if (!path.isNull())
     {
         QFileInfo inInfo(path);
-        FS::copy(path, FS::PathCombine(m_instance->instanceRoot(),
+        FS::copy(path, FS::pathCombine(m_instance->instanceRoot(),
                                        inInfo.fileName()))
             .run();
         return;
@@ -534,16 +534,16 @@ void SaveIcon(InstancePtr m_instance)
         }
     }
     auto pixmap = icon.pixmap(largest);
-    pixmap.save(FS::PathCombine(m_instance->instanceRoot(), iconKey + ".png"));
+    pixmap.save(FS::pathCombine(m_instance->instanceRoot(), iconKey + ".png"));
 }
 
 bool ExportInstanceDialog::doExport()
 {
-    auto name = FS::RemoveInvalidFilenameChars(m_instance->name());
+    auto name = FS::removeInvalidFilenameChars(m_instance->name());
 
     const QString output = QFileDialog::getSaveFileName(
         this, tr("Export %1").arg(m_instance->name()),
-        FS::PathCombine(QDir::homePath(), name + ".zip"), "Zip (*.zip)");
+        FS::pathCombine(QDir::homePath(), name + ".zip"), "Zip (*.zip)");
     if (output.isEmpty())
     {
         return false;
@@ -605,7 +605,7 @@ void ExportInstanceDialog::rowsInserted(QModelIndex parent, int top, int bottom)
 
 QString ExportInstanceDialog::ignoreFileName()
 {
-    return FS::PathCombine(m_instance->instanceRoot(), ".packignore");
+    return FS::pathCombine(m_instance->instanceRoot(), ".packignore");
 }
 
 void ExportInstanceDialog::loadPackIgnore()

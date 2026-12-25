@@ -1284,7 +1284,7 @@ private:
 
     QString serversPath()
     {
-        QFileInfo foo(FS::PathCombine(m_path, "servers.dat"));
+        QFileInfo foo(FS::pathCombine(m_path, "servers.dat"));
         return foo.filePath();
     }
 

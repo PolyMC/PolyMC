@@ -269,7 +269,7 @@ void ConfigureYggdrasilAgent::jarDownloaded()
     try
     {
         FS::write(
-            FS::PathCombine(APPLICATION->metacache()->getBasePath(cacheBase()),
+            FS::pathCombine(APPLICATION->metacache()->getBasePath(cacheBase()),
                             yggdrasilLastAgentFile),
             QFileInfo(path).fileName().toUtf8());
     }
@@ -285,14 +285,14 @@ void ConfigureYggdrasilAgent::useLastJar()
 {
     auto base = APPLICATION->metacache()->getBasePath(cacheBase());
     QString filename;
-    QFile last(FS::PathCombine(base, yggdrasilLastAgentFile));
+    QFile last(FS::pathCombine(base, yggdrasilLastAgentFile));
     if (last.open(QIODevice::ReadOnly))
     {
         filename =
             QFileInfo(QString::fromUtf8(last.readAll()).trimmed()).fileName();
     }
 
-    auto path = FS::PathCombine(base, filename);
+    auto path = FS::pathCombine(base, filename);
     if (isSafeAgentFileName(filename) && QFileInfo(path).size() > 0)
     {
         qWarning() << "No source of" << agentName()

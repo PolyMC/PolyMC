@@ -331,7 +331,7 @@ void JavaSettingsWidget::on_javaBrowseBtn_clicked()
     {
         return;
     }
-    QString cooked_path = FS::NormalizePath(raw_path);
+    QString cooked_path = FS::normalizePath(raw_path);
     m_javaPathTextBox->setText(cooked_path);
     checkJavaPath(cooked_path);
 }
@@ -422,7 +422,7 @@ void JavaSettingsWidget::javaPathEdited(const QString& path)
 
 void JavaSettingsWidget::checkJavaPathOnEdit(const QString& path)
 {
-    auto realPath = FS::ResolveExecutable(path);
+    auto realPath = FS::resolveExecutable(path);
     QFileInfo pathInfo(realPath);
     if (pathInfo.baseName().toLower().contains("java"))
     {
@@ -444,7 +444,7 @@ void JavaSettingsWidget::checkJavaPath(const QString& path)
         queuedCheck = path;
         return;
     }
-    auto realPath = FS::ResolveExecutable(path);
+    auto realPath = FS::resolveExecutable(path);
     if (realPath.isNull())
     {
         setJavaStatus(JavaStatus::DoesNotExist);

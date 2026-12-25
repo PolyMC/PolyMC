@@ -50,7 +50,7 @@ QString findBestIconIn(const QString& folder, const QString& iconKey)
     {
         return QString();
     }
-    return FS::PathCombine(folder, best_filename);
+    return FS::pathCombine(folder, best_filename);
 }
 
 QString getIconFilter()

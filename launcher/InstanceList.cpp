@@ -486,7 +486,7 @@ QList<InstanceId> InstanceList::discoverInstances()
     {
         QString subDir = iter.next();
         QFileInfo dirInfo(subDir);
-        if (!QFileInfo(FS::PathCombine(subDir, "instance.cfg")).exists())
+        if (!QFileInfo(FS::pathCombine(subDir, "instance.cfg")).exists())
         {
             continue;
         }
@@ -711,9 +711,9 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
         loadGroupList();
     }
 
-    auto instanceRoot = FS::PathCombine(m_instDir, id);
+    auto instanceRoot = FS::pathCombine(m_instDir, id);
     auto instanceSettings = std::make_shared<INISettingsObject>(
-        FS::PathCombine(instanceRoot, "instance.cfg"));
+        FS::pathCombine(instanceRoot, "instance.cfg"));
     InstancePtr inst;
 
     instanceSettings->registerSetting("InstanceType", "");
@@ -1103,14 +1103,14 @@ QString InstanceList::getStagedInstancePath()
 {
     QString key = QUuid::createUuid().toString();
     QString tempDir = ".LAUNCHER_TEMP/";
-    QString relPath = FS::PathCombine(tempDir, key);
-    auto path = FS::PathCombine(m_instDir, relPath);
+    QString relPath = FS::pathCombine(tempDir, key);
+    auto path = FS::pathCombine(m_instDir, relPath);
     if (!FS::ensureFolderPathExists(path))
     {
         return QString();
     }
 #ifdef Q_OS_WIN32
-    auto tempPath = FS::PathCombine(m_instDir, tempDir);
+    auto tempPath = FS::pathCombine(m_instDir, tempDir);
     SetFileAttributesW(
         tempPath.toStdWString().c_str(),
         FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
@@ -1141,18 +1141,18 @@ bool InstanceList::commitStagedInstance(const QString& path,
         }
         else
         {
-            instID = FS::RemoveInvalidFilenameChars(instanceName.modifiedName(),
+            instID = FS::removeInvalidFilenameChars(instanceName.modifiedName(),
                                                     '-');
         }
     }
     else
     {
-        instID = FS::DirNameFromString(instanceName.modifiedName(), m_instDir);
+        instID = FS::dirNameFromString(instanceName.modifiedName(), m_instDir);
     }
 
     {
         WatchLock lock(*m_watcher, m_instDir);
-        QString destination = FS::PathCombine(m_instDir, instID);
+        QString destination = FS::pathCombine(m_instDir, instID);
 
         if (should_override)
         {

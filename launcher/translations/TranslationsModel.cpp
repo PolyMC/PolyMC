@@ -635,7 +635,7 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
             qDebug() << "Loading Application Language File for"
                      << langCode.toLocal8Bit().constData() << "...";
             auto poTranslator = std::make_unique<POTranslator>(
-                FS::PathCombine(d->m_dir.path(), langCode + ".po"));
+                FS::pathCombine(d->m_dir.path(), langCode + ".po"));
             if (poTranslator->isEmpty())
             {
                 qCritical() << "Loading Application Language File failed.";

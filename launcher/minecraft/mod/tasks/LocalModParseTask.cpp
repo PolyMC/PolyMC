@@ -472,7 +472,7 @@ void LocalModParseTask::processAsZip()
 
 void LocalModParseTask::processAsFolder()
 {
-    QFileInfo mcmod_info(FS::PathCombine(m_modFile.filePath(), "mcmod.info"));
+    QFileInfo mcmod_info(FS::pathCombine(m_modFile.filePath(), "mcmod.info"));
     if (mcmod_info.isFile())
     {
         QFile mcmod(mcmod_info.filePath());

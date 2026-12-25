@@ -151,7 +151,7 @@ void ExtractNatives::executeTask()
 void ExtractNatives::finalize()
 {
     auto instance = m_parent->instance();
-    QString target_dir = FS::PathCombine(instance->instanceRoot(), "natives/");
+    QString target_dir = FS::pathCombine(instance->instanceRoot(), "natives/");
     FS::deletePath(target_dir);
 }
 

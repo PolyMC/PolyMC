@@ -186,11 +186,11 @@ QString resolveDirForModType(ModType type, const QString& raw,
         case ModType::Flan:
             return "Flan";
         case ModType::Dependency:
-            return FS::PathCombine("mods", minecraftVersion);
+            return FS::pathCombine("mods", minecraftVersion);
         case ModType::Ic2Lib:
-            return FS::PathCombine("mods", "ic2");
+            return FS::pathCombine("mods", "ic2");
         case ModType::DenLib:
-            return FS::PathCombine("mods", "denlib");
+            return FS::pathCombine("mods", "denlib");
         case ModType::Coremods:
             return "coremods";
         case ModType::Plugins:
@@ -241,16 +241,16 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
         else if (mod.type == ModType::TexturePackExtract)
         {
-            extractToDir = FS::PathCombine("texturepacks", "extracted");
+            extractToDir = FS::pathCombine("texturepacks", "extracted");
         }
         else if (mod.type == ModType::ResourcePackExtract)
         {
-            extractToDir = FS::PathCombine("resourcepacks", "extracted");
+            extractToDir = FS::pathCombine("resourcepacks", "extracted");
         }
 
         QDir extractDir(stagingPath);
         auto minecraftDir =
-            FS::PathCombine(extractDir.absolutePath(), "minecraft");
+            FS::pathCombine(extractDir.absolutePath(), "minecraft");
         auto extractToPath =
             FS::resolvePathInside(minecraftDir, extractToDir, true);
         if (!extractToPath)
@@ -293,10 +293,10 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
 
         QDir extractDir(stagingPath);
         auto minecraftDir =
-            FS::PathCombine(extractDir.absolutePath(), "minecraft");
+            FS::pathCombine(extractDir.absolutePath(), "minecraft");
         auto extractBase = extractToDir.isEmpty()
                                ? minecraftDir
-                               : FS::PathCombine(minecraftDir, extractToDir);
+                               : FS::pathCombine(minecraftDir, extractToDir);
         auto extractToPath = FS::resolvePathInside(extractBase, mod.decompFile);
         if (!extractToPath || !FS::isPathInside(minecraftDir, *extractToPath))
         {
@@ -653,7 +653,7 @@ void PackInstallTask::onDownloadAborted()
 
 QString PackInstallTask::getPathForBase(const QString& base) const
 {
-    auto minecraftPath = FS::PathCombine(m_stagingPath, "minecraft");
+    auto minecraftPath = FS::pathCombine(m_stagingPath, "minecraft");
 
     if (base == "root")
     {
@@ -661,7 +661,7 @@ QString PackInstallTask::getPathForBase(const QString& base) const
     }
     else if (base == "config")
     {
-        return FS::PathCombine(minecraftPath, "config");
+        return FS::pathCombine(minecraftPath, "config");
     }
     else
     {
@@ -677,7 +677,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
     {
         auto basePath = getPathForBase(item.base);
         auto targetPath = convertToSystemPath(item.target);
-        auto path = FS::PathCombine(basePath, targetPath);
+        auto path = FS::pathCombine(basePath, targetPath);
 
 #ifdef Q_OS_WIN
         constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
@@ -694,7 +694,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
     {
         auto basePath = getPathForBase(item.base);
         auto targetPath = convertToSystemPath(item.target);
-        auto path = FS::PathCombine(basePath, targetPath);
+        auto path = FS::pathCombine(basePath, targetPath);
 
         if (FS::isPathInside(path, candidate, true))
         {
@@ -709,7 +709,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
 // instance's minecraft folder
 bool PackInstallTask::isInsideInstance(const QString& path) const
 {
-    return FS::isPathInside(FS::PathCombine(m_stagingPath, "minecraft"), path);
+    return FS::isPathInside(FS::pathCombine(m_stagingPath, "minecraft"), path);
 }
 
 void PackInstallTask::deleteExistingFiles()
@@ -757,7 +757,7 @@ void PackInstallTask::deleteExistingFiles()
     {
         auto basePath = getPathForBase(item.base);
         auto targetPath = convertToSystemPath(item.target);
-        auto fullPath = FS::PathCombine(basePath, targetPath);
+        auto fullPath = FS::pathCombine(basePath, targetPath);
 
         if (!isInsideInstance(fullPath))
         {
@@ -784,7 +784,7 @@ void PackInstallTask::deleteExistingFiles()
     {
         auto basePath = getPathForBase(item.base);
         auto targetPath = convertToSystemPath(item.target);
-        auto fullPath = FS::PathCombine(basePath, targetPath);
+        auto fullPath = FS::pathCombine(basePath, targetPath);
 
         if (!isInsideInstance(fullPath))
         {
@@ -1010,12 +1010,12 @@ bool PackInstallTask::createLibrariesComponent(
     auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto target_id = "org.multimc.atlauncher." + id;
 
-    auto patchDir = FS::PathCombine(instanceRoot, "patches");
+    auto patchDir = FS::pathCombine(instanceRoot, "patches");
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
     }
-    auto patchFileName = FS::PathCombine(patchDir, target_id + ".json");
+    auto patchFileName = FS::pathCombine(patchDir, target_id + ".json");
 
     auto f = std::make_shared<VersionFile>();
     f->name = m_pack_name + " " + m_version_name + " (libraries)";
@@ -1139,12 +1139,12 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
     auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto target_id = "org.multimc.atlauncher." + id;
 
-    auto patchDir = FS::PathCombine(instanceRoot, "patches");
+    auto patchDir = FS::pathCombine(instanceRoot, "patches");
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
     }
-    auto patchFileName = FS::PathCombine(patchDir, target_id + ".json");
+    auto patchFileName = FS::pathCombine(patchDir, target_id + ".json");
 
     QStringList mainClasses;
     QStringList tweakers;
@@ -1374,7 +1374,7 @@ void PackInstallTask::downloadMods()
                          fileName.suffix();
         if (!FS::isSafeFileName(cacheName))
         {
-            cacheName = FS::RemoveInvalidFilenameChars(cacheName);
+            cacheName = FS::removeInvalidFilenameChars(cacheName);
         }
 
         if (mod.type == ModType::Extract ||
@@ -1450,8 +1450,8 @@ void PackInstallTask::downloadMods()
                 continue;
             }
 
-            auto minecraftDir = FS::PathCombine(m_stagingPath, "minecraft");
-            auto targetDir = FS::PathCombine(minecraftDir, relpath);
+            auto minecraftDir = FS::pathCombine(m_stagingPath, "minecraft");
+            auto targetDir = FS::pathCombine(minecraftDir, relpath);
             auto resolvedPath = FS::resolvePathInside(targetDir, mod.file);
             if (!resolvedPath || !FS::isPathInside(minecraftDir, *resolvedPath))
             {
@@ -1560,7 +1560,7 @@ void PackInstallTask::install()
     qDebug() << "PackInstallTask::install: " << QThread::currentThreadId();
     setStatus(tr("Installing modpack"));
 
-    auto instanceConfigPath = FS::PathCombine(m_stagingPath, "instance.cfg");
+    auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =
         std::make_shared<INISettingsObject>(instanceConfigPath);
     instanceSettings->suspendSave();

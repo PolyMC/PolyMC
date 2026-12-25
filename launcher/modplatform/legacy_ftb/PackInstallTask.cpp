@@ -220,7 +220,7 @@ void PackInstallTask::install()
         }
     }
 
-    QString instanceConfigPath = FS::PathCombine(m_stagingPath, "instance.cfg");
+    QString instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =
         std::make_shared<INISettingsObject>(instanceConfigPath);
     instanceSettings->suspendSave();

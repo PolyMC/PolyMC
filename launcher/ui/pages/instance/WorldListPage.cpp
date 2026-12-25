@@ -260,7 +260,7 @@ void WorldListPage::on_actionDatapacks_triggered()
 
     WorldDataPacksDialog dialog(static_cast<MinecraftInstance*>(m_inst),
                                 worldName,
-                                FS::PathCombine(fullPath, "datapacks"), this);
+                                FS::pathCombine(fullPath, "datapacks"), this);
 
     dialog.exec();
 }

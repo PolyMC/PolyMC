@@ -58,12 +58,12 @@ bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
                                  int modCount)
 {
     int i = 0;
-    QString extractDir = FS::PathCombine(stagingPath, ".minecraft");
+    QString extractDir = FS::pathCombine(stagingPath, ".minecraft");
     FS::ensureFolderPathExists(extractDir);
 
     while (modCount > i)
     {
-        auto path = FS::PathCombine(outputDirPath, QString("%1").arg(i));
+        auto path = FS::pathCombine(outputDirPath, QString("%1").arg(i));
         if (!MMCZip::extractDir(path, extractDir))
         {
             return false;
@@ -175,7 +175,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     int i = 0;
     for (const auto& mod : std::as_const(build.mods))
     {
-        auto path = FS::PathCombine(m_outputDir.path(), QString("%1").arg(i));
+        auto path = FS::pathCombine(m_outputDir.path(), QString("%1").arg(i));
 
         auto dl = Net::Download::makeFile(mod.url, path);
         if (!mod.md5.isEmpty())

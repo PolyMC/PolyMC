@@ -85,7 +85,7 @@ bool process(ResourcePack& pack)
 void processFolder(const QFileInfo& file_info, Result& out)
 {
     QFileInfo mcmeta_file_info(
-        FS::PathCombine(file_info.filePath(), "pack.mcmeta"));
+        FS::pathCombine(file_info.filePath(), "pack.mcmeta"));
     if (mcmeta_file_info.isFile())
     {
         QFile mcmeta_file(mcmeta_file_info.filePath());
@@ -102,7 +102,7 @@ void processFolder(const QFileInfo& file_info, Result& out)
     }
 
     QFileInfo image_file_info(
-        FS::PathCombine(file_info.filePath(), "pack.png"));
+        FS::pathCombine(file_info.filePath(), "pack.png"));
     if (image_file_info.isFile())
     {
         QFile image_file(image_file_info.filePath());

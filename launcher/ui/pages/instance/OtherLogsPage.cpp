@@ -161,7 +161,7 @@ void OtherLogsPage::on_selectLogBox_currentIndexChanged(const int index)
         file = ui->selectLogBox->itemText(index);
     }
 
-    if (file.isEmpty() || !QFile::exists(FS::PathCombine(m_path, file)))
+    if (file.isEmpty() || !QFile::exists(FS::pathCombine(m_path, file)))
     {
         m_currentFile = QString();
         ui->text->clear();
@@ -186,7 +186,7 @@ void OtherLogsPage::on_btnReload_clicked()
         setControlsEnabled(false);
         return;
     }
-    QFile file(FS::PathCombine(m_path, m_currentFile));
+    QFile file(FS::pathCombine(m_path, m_currentFile));
     if (!file.open(QFile::ReadOnly))
     {
         const QString failedFile = m_currentFile;
@@ -295,7 +295,7 @@ void OtherLogsPage::on_btnDelete_clicked()
     {
         return;
     }
-    QFile file(FS::PathCombine(m_path, m_currentFile));
+    QFile file(FS::pathCombine(m_path, m_currentFile));
     if (!file.remove())
     {
         QMessageBox::critical(this, tr("Error"),
@@ -338,7 +338,7 @@ void OtherLogsPage::on_btnClean_clicked()
     QStringList failed;
     for (const auto& item : std::as_const(toDelete))
     {
-        QFile file(FS::PathCombine(m_path, item));
+        QFile file(FS::pathCombine(m_path, item));
         if (!file.remove())
         {
             failed.push_back(item);

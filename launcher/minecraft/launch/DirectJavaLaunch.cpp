@@ -58,7 +58,7 @@ void DirectJavaLaunch::executeTask()
         "Java Arguments:\n[" + m_parent->censorPrivateInfo(allArgs) + "]\n\n",
         MessageLevel::Launcher);
 
-    auto javaPath = FS::ResolveExecutable(instance->javaPath());
+    auto javaPath = FS::resolveExecutable(instance->javaPath());
 
     m_process.setProcessEnvironment(instance->createLaunchEnvironment());
 

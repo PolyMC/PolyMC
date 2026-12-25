@@ -357,7 +357,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
         const QString name = entry.fileName();
         const QString entry_path = entry.filePath();
         const QString relative = prefix.isEmpty() ? name : prefix + '/' + name;
-        const QString target = PathCombine(dst, name);
+        const QString target = pathCombine(dst, name);
 
         if (blacklist && blacklist->matches(relative))
         {
@@ -425,8 +425,8 @@ bool copy::run(const QString& offset)
     m_followSymlinks = true;
 #endif
 
-    auto src = PathCombine(m_src.absolutePath(), offset);
-    auto dst = PathCombine(m_dst.absolutePath(), offset);
+    auto src = pathCombine(m_src.absolutePath(), offset);
+    auto dst = pathCombine(m_dst.absolutePath(), offset);
 
     bool ok = true;
 
@@ -1076,7 +1076,7 @@ bool trash(QString path, QString* pathInTrash = nullptr)
     return QFile::moveToTrash(path, pathInTrash);
 }
 
-QString PathCombine(const QString& path1, const QString& path2)
+QString pathCombine(const QString& path1, const QString& path2)
 {
     if (path1.isEmpty())
     {
@@ -1089,16 +1089,16 @@ QString PathCombine(const QString& path1, const QString& path2)
     return QDir::cleanPath(path1 + '/' + path2);
 }
 
-QString PathCombine(const QString& path1, const QString& path2,
+QString pathCombine(const QString& path1, const QString& path2,
                     const QString& path3)
 {
-    return PathCombine(PathCombine(path1, path2), path3);
+    return pathCombine(pathCombine(path1, path2), path3);
 }
 
-QString PathCombine(const QString& path1, const QString& path2,
+QString pathCombine(const QString& path1, const QString& path2,
                     const QString& path3, const QString& path4)
 {
-    return PathCombine(PathCombine(path1, path2, path3), path4);
+    return pathCombine(pathCombine(path1, path2, path3), path4);
 }
 
 bool isSafeRelativePath(const QString& path)
@@ -1232,7 +1232,7 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
             }
             for (qsizetype i = tail.size() - 1; i >= 0; --i)
             {
-                resolved = PathCombine(resolved, tail.at(i));
+                resolved = pathCombine(resolved, tail.at(i));
             }
             return QDir::cleanPath(resolved);
         }
@@ -1300,7 +1300,7 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
 
             for (qsizetype i = tail.size() - 1; i >= 0; --i)
             {
-                resolved = PathCombine(resolved, tail.at(i));
+                resolved = pathCombine(resolved, tail.at(i));
             }
             return QDir::cleanPath(resolved);
         }
@@ -1431,7 +1431,7 @@ std::optional<QString> resolvePathInside(const QString& base,
                    : std::nullopt;
     }
 
-    const QString combined = PathCombine(base_abs, parts.join('/'));
+    const QString combined = pathCombine(base_abs, parts.join('/'));
 
     // Fast path: walk top-down from base_abs across the validated relative
     // segments without following links. If every existing segment is a plain
@@ -1470,7 +1470,7 @@ std::optional<QString> resolvePathInside(const QString& base,
         (base_attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
     {
         needs_canonical = true;
-        canonical_target = PathCombine(base_abs, win_parts.join('/'));
+        canonical_target = pathCombine(base_abs, win_parts.join('/'));
     }
     for (qsizetype i = 0; !needs_canonical && i < win_parts.size(); ++i)
     {
@@ -1489,13 +1489,13 @@ std::optional<QString> resolvePathInside(const QString& base,
                 break;
             }
             needs_canonical = true;
-            canonical_target = PathCombine(base_abs, win_parts.join('/'));
+            canonical_target = pathCombine(base_abs, win_parts.join('/'));
             break;
         }
         if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
         {
             needs_canonical = true;
-            canonical_target = PathCombine(base_abs, win_parts.join('/'));
+            canonical_target = pathCombine(base_abs, win_parts.join('/'));
             break;
         }
     }
@@ -1543,7 +1543,7 @@ QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
     const QString raw_host = url.host();
     const QString safe_host = raw_host.isEmpty()
                                   ? QStringLiteral("local")
-                                  : RemoveInvalidFilenameChars(raw_host);
+                                  : removeInvalidFilenameChars(raw_host);
     const QStringList raw_segments = url.adjusted(QUrl::NormalizePathSegments)
                                          .path()
                                          .split('/', Qt::SkipEmptyParts);
@@ -1554,15 +1554,15 @@ QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
         {
             continue;
         }
-        safe_segments.append(RemoveInvalidFilenameChars(segment));
+        safe_segments.append(removeInvalidFilenameChars(segment));
     }
     const QString tail = safe_segments.isEmpty()
-                             ? RemoveInvalidFilenameChars(fallback)
+                             ? removeInvalidFilenameChars(fallback)
                              : safe_segments.join('/');
     return safe_host + '/' + tail;
 }
 
-QString ResolveExecutable(QString path)
+QString resolveExecutable(QString path)
 {
     if (path.isEmpty())
     {
@@ -1587,7 +1587,7 @@ QString ResolveExecutable(QString path)
  * Any paths inside the current folder will be normalized to relative paths (to
  * current) Other paths will be made absolute
  */
-QString NormalizePath(QString path)
+QString normalizePath(QString path)
 {
     QDir a = QDir::currentPath();
     QString currentAbsolute = QDir::cleanPath(a.absolutePath());
@@ -1616,7 +1616,7 @@ QString NormalizePath(QString path)
 
 QString badFilenameChars = "\"\\/?<>:;*|!+\r\n";
 
-QString RemoveInvalidFilenameChars(QString string, QChar replaceWith)
+QString removeInvalidFilenameChars(QString string, QChar replaceWith)
 {
     const QChar safe_pad =
         (replaceWith == QLatin1Char('.') || replaceWith == QLatin1Char(' ') ||
@@ -1646,10 +1646,10 @@ QString RemoveInvalidFilenameChars(QString string, QChar replaceWith)
     return string;
 }
 
-QString DirNameFromString(QString string, QString inDir)
+QString dirNameFromString(QString string, QString inDir)
 {
     int num = 0;
-    QString baseName = RemoveInvalidFilenameChars(string, '-');
+    QString baseName = removeInvalidFilenameChars(string, '-');
     QString dirName;
     do
     {
@@ -1668,7 +1668,7 @@ QString DirNameFromString(QString string, QString inDir)
             return "";
         }
         num++;
-    } while (QFileInfo(PathCombine(inDir, dirName)).exists());
+    } while (QFileInfo(pathCombine(inDir, dirName)).exists());
     return dirName;
 }
 

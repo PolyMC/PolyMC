@@ -111,7 +111,7 @@ void ExternalToolsPage::on_jprofilerPathBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::NormalizePath(raw_dir);
+        QString cooked_dir = FS::normalizePath(raw_dir);
         if (!APPLICATION->profilers()["jprofiler"]->check(cooked_dir, &error))
         {
             QMessageBox::critical(
@@ -155,7 +155,7 @@ void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::NormalizePath(raw_dir);
+        QString cooked_dir = FS::normalizePath(raw_dir);
         if (!APPLICATION->profilers()["jvisualvm"]->check(cooked_dir, &error))
         {
             QMessageBox::critical(
@@ -204,7 +204,7 @@ void ExternalToolsPage::on_mceditPathBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::NormalizePath(raw_dir);
+        QString cooked_dir = FS::normalizePath(raw_dir);
         if (!APPLICATION->mcedit()->check(cooked_dir, error))
         {
             QMessageBox::critical(
@@ -254,7 +254,7 @@ void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
     {
         return;
     }
-    QString cooked_file = FS::NormalizePath(raw_file);
+    QString cooked_file = FS::normalizePath(raw_file);
 
     // it has to exist and be an executable
     if (QFileInfo(cooked_file).exists() &&

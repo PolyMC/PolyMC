@@ -121,7 +121,7 @@ void LauncherPage::on_instDirBrowseBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::NormalizePath(raw_dir);
+        QString cooked_dir = FS::normalizePath(raw_dir);
         if (FS::checkProblemticPathJava(QDir(cooked_dir)))
         {
             QMessageBox warning(this);
@@ -171,7 +171,7 @@ void LauncherPage::on_iconsDirBrowseBtn_clicked()
     // do not allow current dir - it's dirty. Do not allow dirs that don't exist
     if (!raw_dir.isEmpty() && QDir(raw_dir).exists())
     {
-        QString cooked_dir = FS::NormalizePath(raw_dir);
+        QString cooked_dir = FS::normalizePath(raw_dir);
         ui->iconsDirTextBox->setText(cooked_dir);
     }
 }
@@ -183,7 +183,7 @@ void LauncherPage::on_modsDirBrowseBtn_clicked()
     // do not allow current dir - it's dirty. Do not allow dirs that don't exist
     if (!raw_dir.isEmpty() && QDir(raw_dir).exists())
     {
-        QString cooked_dir = FS::NormalizePath(raw_dir);
+        QString cooked_dir = FS::normalizePath(raw_dir);
         ui->modsDirTextBox->setText(cooked_dir);
     }
 }

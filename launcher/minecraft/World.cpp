@@ -329,7 +329,7 @@ void World::readFromZip(const QFileInfo& file)
 bool World::install(const QString& to, const QString& name)
 {
     auto finalPath =
-        FS::PathCombine(to, FS::DirNameFromString(m_actualName, to));
+        FS::pathCombine(to, FS::dirNameFromString(m_actualName, to));
     if (!FS::ensureFolderPathExists(finalPath))
     {
         return false;
@@ -410,7 +410,7 @@ bool World::rename(const QString& newName)
     QDir parentDir(m_containerFile.absoluteFilePath());
     parentDir.cdUp();
     auto dirName =
-        FS::DirNameFromString(m_actualName, parentDir.absolutePath());
+        FS::dirNameFromString(m_actualName, parentDir.absolutePath());
     auto newPath = parentDir.absoluteFilePath(dirName);
     if (newPath != m_containerFile.absoluteFilePath())
     {
@@ -595,7 +595,7 @@ bool World::replace(World& with)
         return false;
     }
     QString targetPath =
-        FS::PathCombine(m_containerFile.path(), with.m_folderName);
+        FS::pathCombine(m_containerFile.path(), with.m_folderName);
     bool success = FS::copy(with.m_containerFile.filePath(), targetPath).run();
     if (success)
     {

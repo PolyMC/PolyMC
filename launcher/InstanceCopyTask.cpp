@@ -60,7 +60,7 @@ void InstanceCopyTask::copyFinished()
     }
     // FIXME: shouldn't this be able to report errors?
     auto instanceSettings = std::make_shared<INISettingsObject>(
-        FS::PathCombine(m_stagingPath, "instance.cfg"));
+        FS::pathCombine(m_stagingPath, "instance.cfg"));
 
     InstancePtr inst(
         new NullInstance(m_globalSettings, instanceSettings, m_stagingPath));

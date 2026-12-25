@@ -78,11 +78,11 @@ void Library::getApplicableFiles(const RuntimeContext& runtimeContext,
 QString Library::actualPath(bool local, const QString& folder,
                             QString relative) const
 {
-    QFileInfo out(FS::PathCombine(storagePrefix(), relative));
+    QFileInfo out(FS::pathCombine(storagePrefix(), relative));
     if (local && !folder.isEmpty())
     {
         QString fileName = out.fileName();
-        return QFileInfo(FS::PathCombine(folder, fileName)).absoluteFilePath();
+        return QFileInfo(FS::pathCombine(folder, fileName)).absoluteFilePath();
     }
     return out.absoluteFilePath();
 }
@@ -93,7 +93,7 @@ bool checkLocalFile(const QString& folder, QStringList& failed, QString storage)
 {
     QFileInfo fileinfo(storage);
     QString fileName = fileinfo.fileName();
-    auto fullPath = FS::PathCombine(folder, fileName);
+    auto fullPath = FS::pathCombine(folder, fileName);
     QFileInfo localFileInfo(fullPath);
     if (!localFileInfo.exists())
     {

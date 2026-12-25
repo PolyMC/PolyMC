@@ -301,12 +301,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Root path is used for updates and portable data
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
         QDir foo(
-            FS::PathCombine(binPath, ".."));  // typically portable-root or /usr
+            FS::pathCombine(binPath, ".."));  // typically portable-root or /usr
         m_rootPath = foo.absolutePath();
 #elif defined(Q_OS_WIN32)
         m_rootPath = binPath;
 #elif defined(Q_OS_MACOS)
-        QDir foo(FS::PathCombine(binPath, "../.."));
+        QDir foo(FS::pathCombine(binPath, "../.."));
         m_rootPath = foo.absolutePath();
         // on macOS, touch the root to force Finder to reload the .app metadata
         // (and fix any icon change issues)
@@ -327,7 +327,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     }
     else
     {
-        QDir foo(FS::PathCombine(
+        QDir foo(FS::pathCombine(
             QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
             ".."));
         dataPath = foo.absolutePath();
@@ -336,7 +336,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 #ifdef Q_OS_LINUX
         // TODO: this should be removed in a future version
         // TODO: provide a migration path similar to macOS migration
-        QDir bar(FS::PathCombine(QStandardPaths::writableLocation(
+        QDir bar(FS::pathCombine(QStandardPaths::writableLocation(
                                      QStandardPaths::GenericDataLocation),
                                  "polymc"));
         if (bar.exists())
@@ -347,7 +347,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 #endif
 
 #ifndef Q_OS_MACOS
-        if (QFile::exists(FS::PathCombine(m_rootPath, "portable.txt")))
+        if (QFile::exists(FS::pathCombine(m_rootPath, "portable.txt")))
         {
             dataPath = m_rootPath;
             adjustedBy = "Portable data path";
@@ -963,7 +963,7 @@ bool Application::isJavaSetupRequired()
         return true;
     }
     QString currentJavaPath = settings()->get("JavaPath").toString();
-    QString actualPath = FS::ResolveExecutable(currentJavaPath);
+    QString actualPath = FS::resolveExecutable(currentJavaPath);
     if (actualPath.isNull())
     {
         return true;
@@ -1780,15 +1780,15 @@ QString Application::getJarPath(QString jarFile)
 {
     QStringList potentialPaths = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
-        FS::PathCombine(m_rootPath, "share/jars"),
+        FS::pathCombine(m_rootPath, "share/jars"),
 #elif defined(Q_OS_MACOS)
-        FS::PathCombine(m_rootPath, "Contents/Resources/jars"),
+        FS::pathCombine(m_rootPath, "Contents/Resources/jars"),
 #endif
-        FS::PathCombine(m_rootPath, "jars"),
-        FS::PathCombine(applicationDirPath(), "jars")};
+        FS::pathCombine(m_rootPath, "jars"),
+        FS::pathCombine(applicationDirPath(), "jars")};
     for (const QString& p : potentialPaths)
     {
-        QString jarPath = FS::PathCombine(p, jarFile);
+        QString jarPath = FS::pathCombine(p, jarFile);
         if (QFileInfo(jarPath).isFile())
         {
             return jarPath;
@@ -1801,13 +1801,13 @@ QString Application::getPropertiesPath(QString propFile)
 {
     QStringList potentialPaths = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
-        FS::PathCombine(m_rootPath, "share/polymc"),
+        FS::pathCombine(m_rootPath, "share/polymc"),
 #endif
-        FS::PathCombine(m_rootPath, "Contents/Resources"),
+        FS::pathCombine(m_rootPath, "Contents/Resources"),
         applicationDirPath()};
     for (const QString& p : potentialPaths)
     {
-        QString propPath = FS::PathCombine(p, propFile);
+        QString propPath = FS::pathCombine(p, propFile);
         if (QFileInfo(propPath).isFile())
         {
             return propPath;

@@ -383,7 +383,7 @@ void IconList::installIcons(const QStringList& iconFiles)
         {
             continue;
         }
-        QString target = FS::PathCombine(getDirectory(), fileinfo.fileName());
+        QString target = FS::pathCombine(getDirectory(), fileinfo.fileName());
 
         if (!QFile::copy(file, target))
         {
@@ -406,7 +406,7 @@ void IconList::installIcon(const QString& file, const QString& name)
     }
 
     FS::ensureFolderPathExists(getDirectory());
-    QString target = FS::PathCombine(getDirectory(), name);
+    QString target = FS::pathCombine(getDirectory(), name);
 
     QFile::copy(file, target);
 }

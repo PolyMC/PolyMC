@@ -65,7 +65,7 @@ public:
         values.append(new WorldListPage(onesix.get(), onesix->worldList()));
         values.append(new ServersPage(onesix));
         values.append(new ScreenshotsPage(
-            FS::PathCombine(onesix->gameRoot(), "screenshots")));
+            FS::pathCombine(onesix->gameRoot(), "screenshots")));
         values.append(new InstanceSettingsPage(onesix.get()));
         values.append(new StoragePage(onesix.get()));
         values.append(new OtherLogsPage(inst->getLogFileRoot(),

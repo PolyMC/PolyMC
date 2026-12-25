@@ -177,10 +177,10 @@ bool deletePath(QString path);
  */
 bool trash(QString path, QString* pathInTrash);
 
-QString PathCombine(const QString& path1, const QString& path2);
-QString PathCombine(const QString& path1, const QString& path2,
+QString pathCombine(const QString& path1, const QString& path2);
+QString pathCombine(const QString& path1, const QString& path2,
                     const QString& path3);
-QString PathCombine(const QString& path1, const QString& path2,
+QString pathCombine(const QString& path1, const QString& path2,
                     const QString& path3, const QString& path4);
 
 /**
@@ -230,7 +230,7 @@ QString urlToSafeCachePath(const QUrl& url,
  *
  * @return absolute path to executable or null string
  */
-QString ResolveExecutable(QString path);
+QString resolveExecutable(QString path);
 
 /**
  * Normalize path
@@ -240,11 +240,11 @@ QString ResolveExecutable(QString path);
  *
  * Returns false if the path logic somehow filed (and normalizedPath in invalid)
  */
-QString NormalizePath(QString path);
+QString normalizePath(QString path);
 
-QString RemoveInvalidFilenameChars(QString string, QChar replaceWith = '-');
+QString removeInvalidFilenameChars(QString string, QChar replaceWith = '-');
 
-QString DirNameFromString(QString string, QString inDir = ".");
+QString dirNameFromString(QString string, QString inDir = ".");
 
 /// Checks if the a given Path contains "!"
 bool checkProblemticPathJava(QDir folder);
