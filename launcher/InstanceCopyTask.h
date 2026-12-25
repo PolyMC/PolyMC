@@ -6,6 +6,7 @@
 #include "BaseInstance.h"
 #include "InstanceTask.h"
 #include "pathmatcher/IPathMatcher.h"
+#include "tasks/TransferProgress.h"
 
 class InstanceCopyTask : public InstanceTask
 {
@@ -24,6 +25,7 @@ private: /* data */
     InstancePtr m_origInstance;
     QFuture<bool> m_copyFuture;
     QFutureWatcher<bool> m_copyFutureWatcher;
+    TransferProgressReporter m_progress_reporter;
     std::shared_ptr<const IPathMatcher> m_matcher;
     bool m_keepPlaytime;
 };

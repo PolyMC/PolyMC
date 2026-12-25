@@ -1061,6 +1061,9 @@ private slots:
         }
         qDebug() << "Failed to commit instance" << m_instance_name.name()
                  << "Initiating backoff:" << sleepTime;
+        setStatus(tr("Finalizing instance..."));
+        setProgress(0, 0);
+        emit details(QString());
         m_backoffTimer.start(sleepTime * 500);
     }
     void childFailed(const QString& reason)

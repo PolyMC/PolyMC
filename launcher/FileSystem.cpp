@@ -34,6 +34,7 @@
  */
 
 #include "FileSystem.h"
+#include "tasks/TransferProgress.h"
 
 #include <QDebug>
 #include <QDir>
@@ -621,6 +622,8 @@ struct FileCopyJob
 {
     QString source;
     QString target;
+    QString label;
+    int64_t bytes = 0;
     bool ensured = false;
 };
 
@@ -628,6 +631,7 @@ struct CopyJobsShared
 {
     const std::vector<FileCopyJob>* jobs = nullptr;
     fs::copy_options options = fs::copy_options::none;
+    TransferProgress* progress = nullptr;
     std::atomic<size_t> next{0};
     std::atomic<bool> ok{true};
 };
@@ -650,6 +654,11 @@ void copyFilesWorker(CopyJobsShared* shared)
         {
             local_ok = false;
         }
+        if (shared->progress)
+        {
+            shared->progress->addProgress(1, job.bytes);
+            shared->progress->maybeSetLabel(job.label);
+        }
     }
     if (!local_ok)
     {
@@ -658,11 +667,22 @@ void copyFilesWorker(CopyJobsShared* shared)
 }
 
 bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
-                     fs::copy_options options)
+                     fs::copy_options options, TransferProgress* progress)
 {
     if (jobs.empty())
     {
         return true;
+    }
+    if (progress)
+    {
+        int64_t total_bytes = 0;
+        for (const FileCopyJob& job : jobs)
+        {
+            total_bytes += job.bytes;
+        }
+        progress->total_items.store(static_cast<int64_t>(jobs.size()),
+                                    std::memory_order_relaxed);
+        progress->total_bytes.store(total_bytes, std::memory_order_relaxed);
     }
     const unsigned int workers =
         chooseWorkerCount(jobs.size(), 16, k_max_copy_workers);
@@ -678,6 +698,11 @@ bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
             {
                 ok = false;
             }
+            if (progress)
+            {
+                progress->addProgress(1, job.bytes);
+                progress->maybeSetLabel(job.label);
+            }
         }
         return ok;
     }
@@ -685,6 +710,7 @@ bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
     CopyJobsShared shared;
     shared.jobs = &jobs;
     shared.options = options;
+    shared.progress = progress;
     std::vector<std::thread> threads;
     threads.reserve(workers - 1);
     for (unsigned int i = 1; i < workers; ++i)
@@ -797,7 +823,8 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
             continue;
         }
 
-        jobs.push_back({entry_path, target, dir_ensured});
+        jobs.push_back({entry_path, target, relative,
+                        entry.size() > 0 ? entry.size() : 0, dir_ensured});
     }
 
     if (!src_key.isEmpty())
@@ -863,7 +890,7 @@ bool copy::run(const QString& offset)
         const QString dst_key = canonicalKey(dst);
         ok = copyDirectoryTree(src, dst, QString(), dst_key, m_blacklist,
                                m_followSymlinks, opt, ancestors, jobs, 0);
-        if (!executeCopyJobs(jobs, opt))
+        if (!executeCopyJobs(jobs, opt, m_progress.get()))
         {
             ok = false;
         }

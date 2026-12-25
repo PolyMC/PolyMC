@@ -63,6 +63,7 @@
 #include "SeparatorPrefixTree.h"
 #include "Application.h"
 #include "tasks/Task.h"
+#include "tasks/TransferProgress.h"
 #include <icons/IconList.h>
 #include <FileSystem.h>
 
@@ -416,7 +417,8 @@ int areaOf(QSize size)
 }
 
 bool exportInstanceFiles(const QString& root, const QString& output,
-                         const QStringList& blockedPaths)
+                         const QStringList& blockedPaths,
+                         std::shared_ptr<TransferProgress> progress)
 {
     QFileInfoList allFiles;
     if (!MMCZip::collectFileListRecursively(root, QString(), &allFiles))
@@ -436,7 +438,7 @@ bool exportInstanceFiles(const QString& root, const QString& output,
         }
     }
 
-    return MMCZip::compressDirFiles(output, root, files);
+    return MMCZip::compressDirFiles(output, root, files, std::move(progress));
 }
 }  // namespace
 
@@ -452,7 +454,8 @@ public:
           m_instanceName(std::move(instanceName)),
           m_instanceRoot(std::move(instanceRoot)),
           m_outputPath(std::move(outputPath)),
-          m_blockedPaths(std::move(blockedPaths))
+          m_blockedPaths(std::move(blockedPaths)),
+          m_progress_reporter(this, this)
     {
         connect(&m_watcher, &QFutureWatcher<bool>::finished, this,
                 &ExportInstanceTask::exportFinished);
@@ -460,6 +463,7 @@ public:
 
     ~ExportInstanceTask() override
     {
+        m_progress_reporter.stop();
         if (m_future.isRunning())
         {
             m_future.waitForFinished();
@@ -471,15 +475,18 @@ protected:
     {
         setStatus(tr("Exporting %1...").arg(m_instanceName));
         setProgress(0, 0);
-        m_future = QtConcurrent::run(QThreadPool::globalInstance(),
-                                     &exportInstanceFiles, m_instanceRoot,
-                                     m_outputPath, m_blockedPaths);
+        auto progress = std::make_shared<TransferProgress>();
+        m_progress_reporter.start(progress);
+        m_future = QtConcurrent::run(
+            QThreadPool::globalInstance(), &exportInstanceFiles, m_instanceRoot,
+            m_outputPath, m_blockedPaths, std::move(progress));
         m_watcher.setFuture(m_future);
     }
 
 private slots:
     void exportFinished()
     {
+        m_progress_reporter.stop();
         if (m_future.result())
         {
             emitSucceeded();
@@ -497,6 +504,7 @@ private:
     QStringList m_blockedPaths;
     QFuture<bool> m_future;
     QFutureWatcher<bool> m_watcher;
+    TransferProgressReporter m_progress_reporter;
 };
 
 void SaveIcon(InstancePtr m_instance)
@@ -512,8 +520,8 @@ void SaveIcon(InstancePtr m_instance)
     if (!path.isNull())
     {
         QFileInfo inInfo(path);
-        FS::copy(path, FS::pathCombine(m_instance->instanceRoot(),
-                                       inInfo.fileName()))
+        FS::copy(path,
+                 FS::pathCombine(m_instance->instanceRoot(), inInfo.fileName()))
             .run();
         return;
     }

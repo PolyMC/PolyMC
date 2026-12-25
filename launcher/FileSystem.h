@@ -43,6 +43,8 @@
 #include <QFileDevice>
 #include <QFileInfo>
 #include <QString>
+
+struct TransferProgress;
 #include <QUrl>
 
 #include <atomic>
@@ -131,6 +133,11 @@ public:
         m_blacklist = m_ownedBlacklist.get();
         return *this;
     }
+    copy& progress(std::shared_ptr<TransferProgress> tracker)
+    {
+        m_progress = std::move(tracker);
+        return *this;
+    }
     bool run()
     {
         return run(QString());
@@ -144,6 +151,7 @@ private:
     bool m_overwrite = false;
     std::shared_ptr<const IPathMatcher> m_ownedBlacklist;
     const IPathMatcher* m_blacklist = nullptr;
+    std::shared_ptr<TransferProgress> m_progress;
     QDir m_src;
     QDir m_dst;
 };

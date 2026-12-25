@@ -383,6 +383,8 @@ set(TASKS_SOURCES
     tasks/SequentialTask.cpp
     tasks/MultipleOptionsTask.h
     tasks/MultipleOptionsTask.cpp
+    tasks/TransferProgress.h
+    tasks/TransferProgress.cpp
 )
 
 set(SETTINGS_SOURCES

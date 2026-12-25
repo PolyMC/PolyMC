@@ -43,6 +43,7 @@
 #include "MMCZip.h"
 #include "FileSystem.h"
 #include "minecraft/mod/Resource.h"
+#include "tasks/TransferProgress.h"
 
 #include <QDebug>
 #include <QDir>
@@ -120,10 +121,30 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
 
 bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files)
 {
+    return compressDirFiles(zip, std::move(dir), std::move(files), nullptr);
+}
+
+bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files,
+                              std::shared_ptr<TransferProgress> progress)
+{
     QDir directory(dir);
     if (!directory.exists())
     {
         return false;
+    }
+
+    if (progress)
+    {
+        int64_t total_bytes = 0;
+        for (const auto& e : std::as_const(files))
+        {
+            if (e.size() > 0)
+            {
+                total_bytes += e.size();
+            }
+        }
+        progress->total_items.store(files.size(), std::memory_order_relaxed);
+        progress->total_bytes.store(total_bytes, std::memory_order_relaxed);
     }
 
     for (const auto& e : files)
@@ -133,6 +154,11 @@ bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files)
         {
             return false;
         }
+        if (progress)
+        {
+            progress->addProgress(1, e.size() > 0 ? e.size() : 0);
+            progress->maybeSetLabel(filePath);
+        }
     }
 
     return true;
@@ -140,6 +166,14 @@ bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files)
 
 bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
                               QFileInfoList files)
+{
+    return compressDirFiles(std::move(fileCompressed), std::move(dir),
+                            std::move(files), nullptr);
+}
+
+bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
+                              QFileInfoList files,
+                              std::shared_ptr<TransferProgress> progress)
 {
     QuaZip zip(fileCompressed);
     FS::ensureFilePathExists(fileCompressed);
@@ -149,7 +183,7 @@ bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
         return false;
     }
 
-    auto result = compressDirFiles(&zip, dir, files);
+    auto result = compressDirFiles(&zip, dir, files, std::move(progress));
 
     zip.close();
     if (!result || zip.getZipError() != 0)
@@ -347,6 +381,13 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
                                                  const QString& subdir,
                                                  const QString& target)
 {
+    return extractSubDir(zip, subdir, target, nullptr);
+}
+
+std::optional<QStringList> MMCZip::extractSubDir(
+    QuaZip* zip, const QString& subdir, const QString& target,
+    std::shared_ptr<TransferProgress> progress)
+{
     QStringList extracted;
 
     qDebug() << "Extracting subdir" << subdir << "from" << zip->getZipName()
@@ -366,6 +407,11 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
     {
         qWarning() << "Failed to seek to first file in zip";
         return std::nullopt;
+    }
+
+    if (progress)
+    {
+        progress->total_items.fetch_add(numEntries, std::memory_order_relaxed);
     }
 
     QString cleanSubdir = QDir::cleanPath(subdir);
@@ -390,6 +436,10 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
             qDebug()
                 << "extractSubDir: Skipping file that tries to place itself in "
                    "an absolute location or in a parent directory.";
+            if (progress)
+            {
+                progress->addProgress(1, 0);
+            }
             continue;
         }
         QString normalizedRaw = rawName;
@@ -412,6 +462,10 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
         }
         else
         {
+            if (progress)
+            {
+                progress->addProgress(1, 0);
+            }
             continue;
         }
 
@@ -430,6 +484,10 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
             qDebug() << "extractSubDir: Skipping file that tries to place "
                         "itself outside of the target directory:"
                      << original_name;
+            if (progress)
+            {
+                progress->addProgress(1, 0);
+            }
             continue;
         }
 
@@ -447,6 +505,10 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
         {
             qDebug() << "extractSubDir: Skipping symbolic link"
                      << original_name;
+            if (progress)
+            {
+                progress->addProgress(1, 0);
+            }
             continue;
         }
 
@@ -477,6 +539,17 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
                                   QFileDevice::Permission::WriteUser |
                                   QFileDevice::Permission::ExeUser);
 
+        if (progress)
+        {
+            const int64_t bytes =
+                isDirEntry ? 0 : static_cast<int64_t>(info.uncompressedSize);
+            progress->addProgress(1, bytes);
+            if (!isDirEntry && !original_name.isEmpty())
+            {
+                progress->maybeSetLabel(original_name);
+            }
+        }
+
         qDebug() << "Extracted file" << original_name << "to" << absFilePath;
     } while (zip->goToNextFile());
     return extracted;
@@ -493,26 +566,13 @@ bool MMCZip::extractRelFile(QuaZip* zip, const QString& file,
 std::optional<QStringList> MMCZip::extractDir(QString fileCompressed,
                                               QString dir)
 {
-    QuaZip zip(fileCompressed);
-    if (!zip.open(QuaZip::mdUnzip))
-    {
-        // check if this is a minimum size empty zip file...
-        QFileInfo fileInfo(fileCompressed);
-        if (fileInfo.size() == 22)
-        {
-            return QStringList();
-        }
-        qWarning() << "Could not open archive for unzipping:" << fileCompressed
-                   << "Error:" << zip.getZipError();
-        ;
-        return std::nullopt;
-    }
-    return MMCZip::extractSubDir(&zip, "", dir);
+    return extractDir(std::move(fileCompressed), std::move(dir),
+                      std::shared_ptr<TransferProgress>{});
 }
 
-// ours
-std::optional<QStringList> MMCZip::extractDir(QString fileCompressed,
-                                              QString subdir, QString dir)
+std::optional<QStringList> MMCZip::extractDir(
+    QString fileCompressed, QString dir,
+    std::shared_ptr<TransferProgress> progress)
 {
     QuaZip zip(fileCompressed);
     if (!zip.open(QuaZip::mdUnzip))
@@ -525,10 +585,37 @@ std::optional<QStringList> MMCZip::extractDir(QString fileCompressed,
         }
         qWarning() << "Could not open archive for unzipping:" << fileCompressed
                    << "Error:" << zip.getZipError();
-        ;
         return std::nullopt;
     }
-    return MMCZip::extractSubDir(&zip, subdir, dir);
+    return MMCZip::extractSubDir(&zip, "", dir, std::move(progress));
+}
+
+// ours
+std::optional<QStringList> MMCZip::extractDir(QString fileCompressed,
+                                              QString subdir, QString dir)
+{
+    return extractDir(std::move(fileCompressed), std::move(subdir),
+                      std::move(dir), nullptr);
+}
+
+std::optional<QStringList> MMCZip::extractDir(
+    QString fileCompressed, QString subdir, QString dir,
+    std::shared_ptr<TransferProgress> progress)
+{
+    QuaZip zip(fileCompressed);
+    if (!zip.open(QuaZip::mdUnzip))
+    {
+        // check if this is a minimum size empty zip file...
+        QFileInfo fileInfo(fileCompressed);
+        if (fileInfo.size() == 22)
+        {
+            return QStringList();
+        }
+        qWarning() << "Could not open archive for unzipping:" << fileCompressed
+                   << "Error:" << zip.getZipError();
+        return std::nullopt;
+    }
+    return MMCZip::extractSubDir(&zip, subdir, dir, std::move(progress));
 }
 
 // ours

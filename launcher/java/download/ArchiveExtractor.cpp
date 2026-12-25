@@ -28,6 +28,7 @@
 
 #include "FileSystem.h"
 #include "MMCZip.h"
+#include "tasks/TransferProgress.h"
 
 namespace ArchiveExtractor
 {
@@ -39,7 +40,8 @@ namespace
 class GzReader
 {
 public:
-    explicit GzReader(QFile& file) : m_file(file)
+    explicit GzReader(QFile& file, TransferProgress* progress = nullptr)
+        : m_file(file), m_progress(progress)
     {
         m_ok = inflateInit2(&m_stream, 16 + MAX_WBITS) == Z_OK;
     }
@@ -105,6 +107,11 @@ private:
                 {
                     return false;
                 }
+                if (m_progress)
+                {
+                    m_progress->bar_current.fetch_add(
+                        got, std::memory_order_relaxed);
+                }
                 m_stream.next_in = reinterpret_cast<Bytef*>(m_in);
                 m_stream.avail_in = static_cast<uInt>(got);
             }
@@ -127,6 +134,7 @@ private:
     }
 
     QFile& m_file;
+    TransferProgress* m_progress = nullptr;
     z_stream m_stream{};
     bool m_ok = false;
     static constexpr int BUFFER_SIZE = 65536;
@@ -314,7 +322,8 @@ QString writeFile(GzReader& reader, const QString& path, qint64 size,
     return {};
 }
 
-QString extractTarGz(const QString& archive, const QString& target)
+QString extractTarGz(const QString& archive, const QString& target,
+                     TransferProgress* progress)
 {
     QFile file(archive);
     if (!file.open(QIODevice::ReadOnly))
@@ -323,7 +332,12 @@ QString extractTarGz(const QString& archive, const QString& target)
             .arg(archive, file.errorString());
     }
 
-    GzReader reader(file);
+    if (progress)
+    {
+        progress->bar_total.store(file.size(), std::memory_order_relaxed);
+    }
+
+    GzReader reader(file, progress);
     if (!reader.ok())
     {
         return QObject::tr("Could not initialize the decompressor.");
@@ -474,6 +488,11 @@ QString extractTarGz(const QString& archive, const QString& target)
                 {
                     return error;
                 }
+                if (progress)
+                {
+                    progress->addProgress(1, size);
+                    progress->maybeSetLabel(name);
+                }
                 break;
             }
             case '5':
@@ -596,6 +615,12 @@ QString extractTarGz(const QString& archive, const QString& target)
 
 QString extract(const QString& archive, const QString& target)
 {
+    return extract(archive, target, nullptr);
+}
+
+QString extract(const QString& archive, const QString& target,
+                std::shared_ptr<TransferProgress> progress)
+{
     QFile file(archive);
     if (!file.open(QIODevice::ReadOnly))
     {
@@ -607,12 +632,12 @@ QString extract(const QString& archive, const QString& target)
 
     if (magic.startsWith("\x1f\x8b"))
     {
-        return extractTarGz(archive, target);
+        return extractTarGz(archive, target, progress.get());
     }
 
     if (magic.startsWith("PK"))
     {
-        if (!MMCZip::extractDir(archive, target))
+        if (!MMCZip::extractDir(archive, target, std::move(progress)))
         {
             return QObject::tr("Could not extract %1").arg(archive);
         }

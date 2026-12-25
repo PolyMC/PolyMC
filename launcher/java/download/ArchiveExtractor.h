@@ -18,6 +18,9 @@
 #pragma once
 
 #include <QString>
+#include <memory>
+
+struct TransferProgress;
 
 namespace ArchiveExtractor
 {
@@ -31,5 +34,7 @@ namespace ArchiveExtractor
  * Returns an empty string on success, an error message otherwise.
  */
 QString extract(const QString& archive, const QString& target);
+QString extract(const QString& archive, const QString& target,
+                std::shared_ptr<TransferProgress> progress);
 
 }  // namespace ArchiveExtractor

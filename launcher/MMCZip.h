@@ -47,8 +47,11 @@
 #include <initializer_list>
 
 #include <quazip/quazip.h>
+#include <memory>
 #include <optional>
 #include <utility>
+
+struct TransferProgress;
 
 namespace MMCZip
 {
@@ -69,6 +72,8 @@ bool mergeZipFiles(QuaZip* into, QFileInfo from, QSet<QString>& contained,
  * \return true for success or false for failure
  */
 bool compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files);
+bool compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files,
+                      std::shared_ptr<TransferProgress> progress);
 
 /**
  * Compress directory, by providing a list of files to compress
@@ -79,6 +84,8 @@ bool compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files);
  * \return true for success or false for failure
  */
 bool compressDirFiles(QString fileCompressed, QString dir, QFileInfoList files);
+bool compressDirFiles(QString fileCompressed, QString dir, QFileInfoList files,
+                      std::shared_ptr<TransferProgress> progress);
 
 /**
  * take a source jar, add mods to it, resulting in target jar
@@ -108,6 +115,9 @@ bool findFilesInZip(QuaZip* zip, const QString& what, QStringList& result,
  */
 std::optional<QStringList> extractSubDir(QuaZip* zip, const QString& subdir,
                                          const QString& target);
+std::optional<QStringList> extractSubDir(
+    QuaZip* zip, const QString& subdir, const QString& target,
+    std::shared_ptr<TransferProgress> progress);
 
 bool extractRelFile(QuaZip* zip, const QString& file, const QString& target);
 
@@ -119,6 +129,9 @@ bool extractRelFile(QuaZip* zip, const QString& file, const QString& target);
  * \return The list of the full paths of the files extracted, empty on failure.
  */
 std::optional<QStringList> extractDir(QString fileCompressed, QString dir);
+std::optional<QStringList> extractDir(
+    QString fileCompressed, QString dir,
+    std::shared_ptr<TransferProgress> progress);
 
 /**
  * Extract a subdirectory from an archive
@@ -130,6 +143,9 @@ std::optional<QStringList> extractDir(QString fileCompressed, QString dir);
  */
 std::optional<QStringList> extractDir(QString fileCompressed, QString subdir,
                                       QString dir);
+std::optional<QStringList> extractDir(
+    QString fileCompressed, QString subdir, QString dir,
+    std::shared_ptr<TransferProgress> progress);
 
 /**
  * Extract a single file from an archive into a directory

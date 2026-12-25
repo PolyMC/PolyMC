@@ -17,6 +17,7 @@ bool runFolderCopy(FS::copy folderCopy)
 
 InstanceCopyTask::InstanceCopyTask(InstancePtr origInstance, bool copySaves,
                                    bool keepPlaytime)
+    : m_progress_reporter(this, this)
 {
     m_origInstance = origInstance;
     m_keepPlaytime = keepPlaytime;
@@ -33,9 +34,14 @@ InstanceCopyTask::InstanceCopyTask(InstancePtr origInstance, bool copySaves,
 void InstanceCopyTask::executeTask()
 {
     setStatus(tr("Copying instance %1").arg(m_origInstance->name()));
+    setProgress(0, 0);
+
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress);
 
     FS::copy folderCopy(m_origInstance->instanceRoot(), m_stagingPath);
-    folderCopy.followSymlinks(false).blacklist(m_matcher);
+    folderCopy.followSymlinks(false).blacklist(m_matcher).progress(
+        std::move(progress));
 
     m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(),
                                      &runFolderCopy, std::move(folderCopy));
@@ -48,6 +54,7 @@ void InstanceCopyTask::executeTask()
 
 void InstanceCopyTask::copyFinished()
 {
+    m_progress_reporter.stop();
     if (m_copyFuture.isCanceled())
     {
         return;
@@ -75,6 +82,7 @@ void InstanceCopyTask::copyFinished()
 
 void InstanceCopyTask::copyAborted()
 {
+    m_progress_reporter.stop();
     emitFailed(tr("Instance folder copy has been aborted."));
     return;
 }

@@ -100,9 +100,11 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
-    m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
-                                        MMCZip::extractSubDir, m_packZip.get(),
-                                        QString(""), extractDir.absolutePath());
+    m_extractFuture = QtConcurrent::run(
+        QThreadPool::globalInstance(),
+        QOverload<QuaZip*, const QString&, const QString&>::of(
+            MMCZip::extractSubDir),
+        m_packZip.get(), QString(""), extractDir.absolutePath());
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &Technic::SingleZipPackInstallTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
