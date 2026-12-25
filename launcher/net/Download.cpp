@@ -45,11 +45,22 @@
 #include "FileSink.h"
 #include "MetaCacheSink.h"
 
+#include <algorithm>
+
 #include "Application.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
 namespace Net
 {
+
+namespace
+{
+bool isRedirectStatusCode(int code)
+{
+    return code == 301 || code == 302 || code == 303 || code == 307 ||
+           code == 308;
+}
+}  // namespace
 
 Download::Download() : NetAction()
 {
@@ -111,6 +122,7 @@ void Download::executeTask()
     if (!m_redirecting)
     {
         m_redirectCount = 0;
+        m_cache_hit = false;
     }
     m_redirecting = false;
 
@@ -129,10 +141,20 @@ void Download::executeTask()
     {
         case State::Succeeded:
             qDebug() << "Download cache hit " << m_url.toString();
+            m_cache_hit = true;
+            if (m_expected_size > 0)
+            {
+                setProgress(m_expected_size, m_expected_size);
+            }
+            else
+            {
+                setProgress(1, 1);
+            }
             emitSucceeded();
             return;
         case State::Running:
             qDebug() << "Downloading " << m_url.toString();
+            setProgress(0, m_expected_size);
             break;
         case State::Inactive:
         case State::Failed:
@@ -193,9 +215,36 @@ void Download::executeTask()
     connect(rep, &QNetworkReply::readyRead, this, &Download::downloadReadyRead);
 }
 
-void Download::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
+void Download::downloadProgress(qint64 received, qint64 total)
 {
-    setProgress(bytesReceived, bytesTotal);
+    if (m_reply)
+    {
+        const int code =
+            m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                .toInt();
+        if (isRedirectStatusCode(code))
+        {
+            return;
+        }
+    }
+
+    const qint64 clamped = std::max<qint64>(0, received);
+    qint64 effective = total;
+    if (effective <= 0)
+    {
+        effective =
+            m_expected_size > 0 ? std::max(m_expected_size, clamped) : 0;
+    }
+    else if (clamped > effective)
+    {
+        effective = clamped;
+    }
+
+    if (clamped == m_progress && effective == m_progressTotal)
+    {
+        return;
+    }
+    setProgress(clamped, effective);
 }
 
 void Download::downloadError(QNetworkReply::NetworkError error)
@@ -241,8 +290,7 @@ bool Download::handleRedirect()
     const QVariant statusCodeV =
         m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
     const int statusCode = statusCodeV.toInt();
-    if (statusCode != 301 && statusCode != 302 && statusCode != 303 &&
-        statusCode != 307 && statusCode != 308)
+    if (!isRedirectStatusCode(statusCode))
     {
         return false;
     }
@@ -352,6 +400,15 @@ void Download::downloadFinished()
     }
 
     m_reply.reset();
+    const qint64 done =
+        m_progressTotal > 0
+            ? std::max(m_progress, m_progressTotal)
+            : (m_expected_size > 0 ? std::max(m_progress, m_expected_size)
+                                   : std::max<qint64>(m_progress, 1));
+    if (m_progress != done || m_progressTotal != done)
+    {
+        setProgress(done, done);
+    }
     qDebug() << "Download succeeded:" << m_url.toString();
     emitSucceeded();
 }

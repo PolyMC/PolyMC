@@ -90,12 +90,20 @@ public:
     {
         return true;
     };
+    bool reportsByteProgress() const override
+    {
+        return true;
+    }
+    bool wasCacheHit() const override
+    {
+        return m_cache_hit;
+    }
 
 private:
     bool handleRedirect();
 
 protected slots:
-    void downloadProgress(qint64 bytesReceived, qint64 bytesTotal) override;
+    void downloadProgress(qint64 received, qint64 total) override;
     void downloadError(QNetworkReply::NetworkError error) override;
     void sslErrors(const QList<QSslError>& errors);
     void downloadFinished() override;
@@ -110,6 +118,7 @@ private:
     State m_downloadState = State::Inactive;
     int m_redirectCount = 0;
     bool m_redirecting = false;
+    bool m_cache_hit = false;
 };
 }  // namespace Net
 

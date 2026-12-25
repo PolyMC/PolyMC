@@ -92,7 +92,7 @@ public:
         return m_state;
     }
 
-    QString getStatus()
+    QString getStatus() const
     {
         return m_status;
     }
@@ -101,11 +101,11 @@ public:
         return m_status;
     }
 
-    qint64 getProgress()
+    qint64 getProgress() const
     {
         return m_progress;
     }
-    qint64 getTotalProgress()
+    qint64 getTotalProgress() const
     {
         return m_progressTotal;
     }
@@ -116,6 +116,28 @@ public:
     virtual qint64 getStepTotalProgress() const
     {
         return 100;
+    }
+
+    virtual qint64 expectedSize() const
+    {
+        return m_expected_size;
+    }
+    void setExpectedSize(qint64 size)
+    {
+        m_expected_size = size > 0 ? size : 0;
+        if (m_state == State::Inactive && m_expected_size > 0)
+        {
+            m_progress = 0;
+            m_progressTotal = m_expected_size;
+        }
+    }
+    virtual bool reportsByteProgress() const
+    {
+        return false;
+    }
+    virtual bool wasCacheHit() const
+    {
+        return false;
     }
 
 protected:
@@ -185,6 +207,7 @@ protected:
     // off
     qint64 m_progress = 0;
     qint64 m_progressTotal = 100;
+    qint64 m_expected_size = 0;
 
     // TODO: Nuke in favor of QLoggingCategory
     bool m_show_debug = true;

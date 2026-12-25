@@ -66,7 +66,7 @@ public:
     };
 
 protected slots:
-    void downloadProgress(qint64 bytesReceived, qint64 bytesTotal) override;
+    void downloadProgress(qint64 received, qint64 total) override;
     void downloadError(QNetworkReply::NetworkError error) override;
     void sslErrors(const QList<QSslError>& errors);
     void downloadFinished() override;

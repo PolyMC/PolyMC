@@ -451,7 +451,7 @@ NetAction::Ptr AssetObject::getDownloadAction(const QUrl& baseUrl) const
             objectDL->addValidator(
                 new Net::ChecksumValidator(QCryptographicHash::Sha1, rawHash));
         }
-        objectDL->setProgress(objectDL->getProgress(), size);
+        objectDL->setExpectedSize(size);
         return objectDL;
     }
     return nullptr;

@@ -40,6 +40,7 @@
 #include <QNetworkRequest>
 #include <QString>
 
+#include <algorithm>
 #include <utility>
 #include "ByteArraySink.h"
 #include "Application.h"
@@ -47,6 +48,15 @@
 
 namespace Net
 {
+
+namespace
+{
+bool isRedirectStatusCode(int code)
+{
+    return code == 301 || code == 302 || code == 303 || code == 307 ||
+           code == 308;
+}
+}  // namespace
 
 bool Upload::abort()
 {
@@ -62,9 +72,36 @@ bool Upload::abort()
     return true;
 }
 
-void Upload::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
+void Upload::downloadProgress(qint64 received, qint64 total)
 {
-    setProgress(bytesReceived, bytesTotal);
+    if (m_reply)
+    {
+        const int code =
+            m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                .toInt();
+        if (isRedirectStatusCode(code))
+        {
+            return;
+        }
+    }
+
+    const qint64 clamped = std::max<qint64>(0, received);
+    qint64 effective = total;
+    if (effective <= 0)
+    {
+        effective =
+            m_expected_size > 0 ? std::max(m_expected_size, clamped) : 0;
+    }
+    else if (clamped > effective)
+    {
+        effective = clamped;
+    }
+
+    if (clamped == m_progress && effective == m_progressTotal)
+    {
+        return;
+    }
+    setProgress(clamped, effective);
 }
 
 void Upload::downloadError(QNetworkReply::NetworkError error)
@@ -102,8 +139,7 @@ bool Upload::handleRedirect()
     const QVariant statusCodeV =
         m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
     const int statusCode = statusCodeV.toInt();
-    if (statusCode != 301 && statusCode != 302 && statusCode != 303 &&
-        statusCode != 307 && statusCode != 308)
+    if (!isRedirectStatusCode(statusCode))
     {
         return false;
     }
@@ -202,6 +238,15 @@ void Upload::downloadFinished()
         return;
     }
     m_reply.reset();
+    const qint64 done =
+        m_progressTotal > 0
+            ? std::max(m_progress, m_progressTotal)
+            : (m_expected_size > 0 ? std::max(m_progress, m_expected_size)
+                                   : std::max<qint64>(m_progress, 1));
+    if (m_progress != done || m_progressTotal != done)
+    {
+        setProgress(done, done);
+    }
     qDebug() << "Upload succeeded:" << m_url.toString();
     emitSucceeded();
 }
@@ -241,6 +286,7 @@ void Upload::executeTask()
             return;
         case State::Running:
             qDebug() << "Uploading " << m_url.toString();
+            setProgress(0, m_expected_size);
             break;
         case State::Inactive:
         case State::Failed:
@@ -281,6 +327,7 @@ void Upload::executeTask()
     }
     // TODO other types of post requests ?
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    emit details(m_url.toString());
     QNetworkReply* rep = m_network->post(request, m_post_data);
 
     if (m_reply)
