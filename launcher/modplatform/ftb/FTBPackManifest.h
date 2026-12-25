@@ -129,6 +129,7 @@ struct VersionFile
     QString version;
     QString url;
     QString sha1;
+    int64_t size = 0;
     bool clientOnly = false;
     bool serverOnly = false;
     bool optional = false;

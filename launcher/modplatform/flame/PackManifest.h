@@ -61,6 +61,7 @@ struct File
     bool resolved = false;
     QString fileName;
     QUrl url;
+    qint64 fileLength = 0;
     QString targetFolder = QStringLiteral("mods");
     enum class Type
     {

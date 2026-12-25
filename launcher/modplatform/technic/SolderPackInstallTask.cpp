@@ -55,18 +55,28 @@ namespace
 {
 
 bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
-                                 int modCount)
+                                 int modCount,
+                                 std::shared_ptr<TransferProgress> progress)
 {
     int i = 0;
     QString extractDir = FS::pathCombine(stagingPath, ".minecraft");
     FS::ensureFolderPathExists(extractDir);
 
+    if (progress)
+    {
+        progress->bar_total.store(modCount, std::memory_order_relaxed);
+    }
+
     while (modCount > i)
     {
         auto path = FS::pathCombine(outputDirPath, QString("%1").arg(i));
-        if (!MMCZip::extractDir(path, extractDir))
+        if (!MMCZip::extractDir(path, extractDir, progress))
         {
             return false;
+        }
+        if (progress)
+        {
+            progress->bar_current.fetch_add(1, std::memory_order_relaxed);
         }
         i++;
     }
@@ -79,6 +89,7 @@ Technic::SolderPackInstallTask::SolderPackInstallTask(
     shared_qobject_ptr<QNetworkAccessManager> network, const QUrl& solderUrl,
     const QString& pack, const QString& version,
     const QString& minecraftVersion)
+    : m_progress_reporter(this, this)
 {
     m_solderUrl = solderUrl;
     m_pack = pack;
@@ -89,6 +100,7 @@ Technic::SolderPackInstallTask::SolderPackInstallTask(
 
 Technic::SolderPackInstallTask::~SolderPackInstallTask()
 {
+    m_progress_reporter.stop();
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     if (m_extractFuture.isRunning())
     {
@@ -108,6 +120,7 @@ bool Technic::SolderPackInstallTask::abort()
 void Technic::SolderPackInstallTask::executeTask()
 {
     setStatus(tr("Resolving modpack files"));
+    setProgress(0, 0);
 
     m_filesNetJob = new NetJob(tr("Resolving modpack files"), m_network);
     auto sourceUrl = QString("%1/modpack/%2/%3")
@@ -118,6 +131,8 @@ void Technic::SolderPackInstallTask::executeTask()
     auto job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
             &Technic::SolderPackInstallTask::fileListSucceeded);
+    connect(job, &NetJob::progress, this, &Task::setProgress);
+    connect(job, &NetJob::details, this, &Task::details);
     connect(job, &NetJob::failed, this,
             &Technic::SolderPackInstallTask::downloadFailed);
     connect(job, &NetJob::aborted, this,
@@ -165,8 +180,9 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     if (!m_outputDir.isValid())
     {
         m_filesNetJob.reset();
-        emitFailed(tr("Failed to create temporary directory for modpack "
-                      "downloads."));
+        emitFailed(
+            tr("Failed to create temporary directory for modpack "
+               "downloads."));
         return;
     }
 
@@ -195,6 +211,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
             &Technic::SolderPackInstallTask::downloadSucceeded);
     connect(m_filesNetJob.get(), &NetJob::progress, this,
             &Technic::SolderPackInstallTask::downloadProgressChanged);
+    connect(m_filesNetJob.get(), &NetJob::details, this, &Task::details);
     connect(m_filesNetJob.get(), &NetJob::failed, this,
             &Technic::SolderPackInstallTask::downloadFailed);
     connect(m_filesNetJob.get(), &NetJob::aborted, this,
@@ -208,10 +225,14 @@ void Technic::SolderPackInstallTask::downloadSucceeded()
     m_abortable = false;
 
     setStatus(tr("Extracting modpack"));
+    setProgress(500, 1000);
+    emit details(QString());
     m_filesNetJob.reset();
-    m_extractFuture = QtConcurrent::run(extractDownloadedModsWorker,
-                                        m_stagingPath, m_outputDir.path(),
-                                        m_modCount);
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress, 500, 1000, 1000);
+    m_extractFuture =
+        QtConcurrent::run(extractDownloadedModsWorker, m_stagingPath,
+                          m_outputDir.path(), m_modCount, std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcher<bool>::finished, this,
             &Technic::SolderPackInstallTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcher<bool>::canceled, this,
@@ -230,7 +251,14 @@ void Technic::SolderPackInstallTask::downloadProgressChanged(qint64 current,
                                                              qint64 total)
 {
     m_abortable = true;
-    setProgress(current / 2, total);
+    if (total <= 0)
+    {
+        setProgress(0, 0);
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress((clamped * 500) / total, 1000);
 }
 
 void Technic::SolderPackInstallTask::downloadAborted()
@@ -242,6 +270,7 @@ void Technic::SolderPackInstallTask::downloadAborted()
 
 void Technic::SolderPackInstallTask::extractFinished()
 {
+    m_progress_reporter.stop();
     if (!m_extractFuture.result())
     {
         emitFailed(tr("Failed to extract modpack"));
@@ -259,6 +288,7 @@ void Technic::SolderPackInstallTask::extractFinished()
 
 void Technic::SolderPackInstallTask::extractAborted()
 {
+    m_progress_reporter.stop();
     emitFailed(tr("Instance import has been aborted."));
 }
 

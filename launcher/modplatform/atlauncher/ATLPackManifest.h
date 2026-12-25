@@ -40,6 +40,8 @@
 #include <QString>
 #include <QVector>
 
+#include <cstdint>
+
 namespace ATLauncher
 {
 
@@ -108,6 +110,7 @@ struct VersionMod
     QString url;
     QString file;
     QString md5;
+    int64_t filesize = 0;
     DownloadType download = DownloadType::Unknown;
     QString download_raw;
     ModType type = ModType::Unknown;

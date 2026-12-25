@@ -460,6 +460,10 @@ void ModrinthCreationTask::startCreation()
         qDebug() << "Will try to download" << file.downloads.front() << "to"
                  << path;
         auto dl = Net::Download::makeFile(file.downloads.dequeue(), path);
+        if (file.fileSize > 0)
+        {
+            dl->setExpectedSize(file.fileSize);
+        }
         dl->addValidator(
             new Net::ChecksumValidator(file.hashAlgorithm, file.hash));
         m_files_job->addNetAction(dl);
@@ -518,8 +522,16 @@ void ModrinthCreationTask::onFilesJobFinished()
         if (m_metadata_task)
         {
             setStatus(tr("Generating metadata for the modpack's mods..."));
+            setProgress(0, 0);
+            emit details(QString());
             connect(m_metadata_task.get(), &Task::finished, this,
                     &ModrinthCreationTask::onMetadataFinished);
+            connect(m_metadata_task.get(), &Task::progress, this,
+                    &ModrinthCreationTask::setProgress);
+            connect(m_metadata_task.get(), &Task::status, this,
+                    &ModrinthCreationTask::setStatus);
+            connect(m_metadata_task.get(), &Task::details, this,
+                    &Task::details);
             m_metadata_task->start();
             return;
         }
@@ -609,6 +621,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                     Json::requireObject(fileValue, "modrinth.index.json");
                 Modrinth::File file;
                 file.path = Json::requireString(modInfo, "path");
+                file.fileSize = Json::ensureInteger64(modInfo, "fileSize", 0);
 
                 if (!FS::isSafeRelativePath(file.path))
                 {
@@ -1033,6 +1046,10 @@ void ModrinthCreationTask::onFileDownloadFailed()
 
     auto ndl = Net::Download::makeFile(fallback.file->downloads.dequeue(),
                                        fallback.path);
+    if (fallback.file->fileSize > 0)
+    {
+        ndl->setExpectedSize(fallback.file->fileSize);
+    }
     ndl->addValidator(new Net::ChecksumValidator(fallback.file->hashAlgorithm,
                                                  fallback.file->hash));
     static_cast<FallbackNetJob*>(m_files_job.get())->addFallbackAction(ndl);

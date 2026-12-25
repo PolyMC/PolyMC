@@ -43,6 +43,7 @@
 #include "QObjectPtr.h"
 #include "modplatform/flame/FileResolvingTask.h"
 #include "net/NetJob.h"
+#include "tasks/TransferProgress.h"
 
 #include <QByteArray>
 #include <QFuture>
@@ -107,6 +108,7 @@ private:
     QMap<QString, QString> m_files_to_copy;
     QFuture<bool> m_copy_future;
     QFutureWatcher<bool> m_copy_future_watcher;
+    TransferProgressReporter m_progress_reporter;
 
     // FIXME: nuke
     QWidget* m_parent;

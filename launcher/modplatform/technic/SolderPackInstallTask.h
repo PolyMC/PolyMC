@@ -38,6 +38,7 @@
 #include <InstanceTask.h>
 #include <QObjectPtr.h>
 #include <net/NetJob.h>
+#include "tasks/TransferProgress.h"
 
 #include <QByteArray>
 #include <QFuture>
@@ -93,5 +94,6 @@ private:
     int m_modCount = 0;
     QFuture<bool> m_extractFuture;
     QFutureWatcher<bool> m_extractFutureWatcher;
+    TransferProgressReporter m_progress_reporter;
 };
 }  // namespace Technic

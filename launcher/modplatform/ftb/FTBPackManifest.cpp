@@ -147,6 +147,7 @@ static void loadVersionFile(FTB::VersionFile& a, QJsonObject& obj)
     a.version = Json::requireString(obj, "version");
     a.url = Json::ensureString(obj, "url");  // optional
     a.sha1 = Json::requireString(obj, "sha1");
+    a.size = Json::ensureInteger64(obj, "size", 0);
     a.clientOnly = Json::requireBoolean(obj, "clientonly");
     a.serverOnly = Json::requireBoolean(obj, "serveronly");
     a.optional = Json::requireBoolean(obj, "optional");

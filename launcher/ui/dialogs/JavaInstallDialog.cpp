@@ -534,6 +534,7 @@ std::optional<JavaRuntime::InstalledRuntime> JavaInstallDialog::pickAndInstall(
 
     auto task = std::make_unique<JavaRuntime::InstallTask>(*release);
     ProgressDialog progress(parent);
+    progress.setSkipButton(true, tr("Abort"));
     progress.execWithTask(task.get());
     if (task->wasSuccessful())
     {

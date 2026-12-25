@@ -45,6 +45,7 @@
 #include "minecraft/PackProfile.h"
 #include "meta/Version.h"
 #include "tasks/Task.h"
+#include "tasks/TransferProgress.h"
 
 #include <QByteArray>
 #include <QFuture>
@@ -161,6 +162,7 @@ private:
     NetJob::Ptr jobPtr;
     QByteArray response;
     QList<Task::Ptr> m_meta_tasks;
+    int m_meta_tasks_total = 0;
     QList<QPair<QString, QString>> m_meta_versions_to_load;
     void (PackInstallTask::*m_on_meta_loaded)() = nullptr;
 
@@ -184,6 +186,7 @@ private:
 
     QFuture<bool> m_modExtractFuture;
     QFutureWatcher<bool> m_modExtractFutureWatcher;
+    TransferProgressReporter m_progress_reporter;
 };
 
 }  // namespace ATLauncher

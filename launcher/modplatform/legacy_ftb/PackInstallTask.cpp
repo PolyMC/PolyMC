@@ -63,9 +63,20 @@
 namespace LegacyFTB
 {
 
+namespace
+{
+std::optional<QStringList> extractLegacyPackWorker(
+    QString archive, QString target, std::shared_ptr<TransferProgress> progress)
+{
+    return MMCZip::extractDir(std::move(archive), std::move(target),
+                              std::move(progress));
+}
+}  // namespace
+
 PackInstallTask::PackInstallTask(
     shared_qobject_ptr<QNetworkAccessManager> network, const Modpack& pack,
     QString version)
+    : m_progress_reporter(this, this)
 {
     m_pack = pack;
     m_version = version;
@@ -74,6 +85,7 @@ PackInstallTask::PackInstallTask(
 
 PackInstallTask::~PackInstallTask()
 {
+    m_progress_reporter.stop();
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     if (m_extractFuture.isRunning())
     {
@@ -116,14 +128,14 @@ void PackInstallTask::downloadPack()
             &PackInstallTask::onDownloadSucceeded);
     connect(netJobContainer.get(), &NetJob::failed, this,
             &PackInstallTask::onDownloadFailed);
-    connect(dl.get(), &Net::Download::progress, this,
+    connect(netJobContainer.get(), &NetJob::progress, this,
             &PackInstallTask::onDownloadProgress);
+    connect(netJobContainer.get(), &NetJob::details, this, &Task::details);
     connect(netJobContainer.get(), &NetJob::aborted, this,
             &PackInstallTask::onDownloadAborted);
     abortable = true;
+    setProgress(0, 0);
     netJobContainer->start();
-
-    setProgress(1, 4);
 }
 
 void PackInstallTask::onDownloadSucceeded()
@@ -143,15 +155,13 @@ void PackInstallTask::onDownloadProgress(qint64 current, qint64 total)
     abortable = true;
     if (total > 0)
     {
-        setProgress(current, total * 4);
-        setStatus(tr("Downloading zip for %1 (%2%)")
-                      .arg(m_pack.name)
-                      .arg((current * 100) / total));
+        const qint64 clamped =
+            current < 0 ? 0 : (current > total ? total : current);
+        setProgress((clamped * 500) / total, 1000);
     }
     else
     {
-        setProgress(1, 4);
-        setStatus(tr("Downloading zip for %1").arg(m_pack.name));
+        setProgress(0, 0);
     }
 }
 
@@ -163,8 +173,9 @@ void PackInstallTask::onDownloadAborted()
 
 void PackInstallTask::unzip()
 {
-    setProgress(2, 4);
+    setProgress(500, 1000);
     setStatus(tr("Extracting modpack"));
+    emit details(QString());
     QDir extractDir(m_stagingPath);
 
     {
@@ -177,10 +188,12 @@ void PackInstallTask::unzip()
         packZip.close();
     }
 
-    m_extractFuture =
-        QtConcurrent::run(QThreadPool::globalInstance(),
-                          QOverload<QString, QString>::of(MMCZip::extractDir),
-                          archivePath, extractDir.absolutePath() + "/unzip");
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress, 500, 900, 1000);
+
+    m_extractFuture = QtConcurrent::run(
+        QThreadPool::globalInstance(), &extractLegacyPackWorker, archivePath,
+        extractDir.absolutePath() + "/unzip", std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onUnzipFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -190,6 +203,7 @@ void PackInstallTask::unzip()
 
 void PackInstallTask::onUnzipFinished()
 {
+    m_progress_reporter.stop();
     // Don't go on installing a pack that didn't extract
     if (!m_extractFuture.result())
     {
@@ -201,13 +215,15 @@ void PackInstallTask::onUnzipFinished()
 
 void PackInstallTask::onUnzipCanceled()
 {
+    m_progress_reporter.stop();
     emitAborted();
 }
 
 void PackInstallTask::install()
 {
-    setProgress(3, 4);
+    setProgress(900, 1000);
     setStatus(tr("Installing modpack"));
+    emit details(QString());
     QDir unzipMcDir(m_stagingPath + "/unzip/minecraft");
     if (unzipMcDir.exists())
     {
@@ -292,7 +308,7 @@ void PackInstallTask::install()
 
     components->saveNow();
 
-    setProgress(4, 4);
+    setProgress(1000, 1000);
 
     instance.setName(name());
     if (m_instIcon == "default")

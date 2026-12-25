@@ -249,8 +249,13 @@ void FlameCreationTask::startUpdate()
             m_old_files_response = std::make_shared<QByteArray>();
             m_current_task =
                 flameInstanceApi.getFiles(fileIds, m_old_files_response);
+            setStatus(tr("Checking old pack files..."));
+            setProgress(0, 0);
             connect(m_current_task.get(), &Task::finished, this,
                     &FlameCreationTask::onOldFilesJobFinished);
+            connect(m_current_task.get(), &Task::progress, this,
+                    &FlameCreationTask::setProgress);
+            connect(m_current_task.get(), &Task::details, this, &Task::details);
             m_current_task->start();
             return;
         }
@@ -616,6 +621,8 @@ void FlameCreationTask::startCreation()
             &FlameCreationTask::setProgress);
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::status, this,
             &FlameCreationTask::setStatus);
+    connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::details, this,
+            &Task::details);
 
     m_mod_id_resolver->start();
 }
@@ -755,6 +762,10 @@ void FlameCreationTask::setupDownloadJob()
                 {
                     qDebug() << "Will download" << result.url << "to" << path;
                     auto dl = Net::Download::makeFile(result.url, path);
+                    if (result.fileLength > 0)
+                    {
+                        dl->setExpectedSize(result.fileLength);
+                    }
                     files_job->addNetAction(dl);
                 }
                 break;
@@ -818,8 +829,15 @@ void FlameCreationTask::onFilesJobFinished()
         if (m_current_task)
         {
             setStatus(tr("Generating metadata for the modpack's mods..."));
+            setProgress(0, 0);
+            emit details(QString());
             connect(m_current_task.get(), &Task::finished, this,
                     &FlameCreationTask::onMetadataFinished);
+            connect(m_current_task.get(), &Task::progress, this,
+                    &FlameCreationTask::setProgress);
+            connect(m_current_task.get(), &Task::status, this,
+                    &FlameCreationTask::setStatus);
+            connect(m_current_task.get(), &Task::details, this, &Task::details);
             m_current_task->start();
             return;
         }

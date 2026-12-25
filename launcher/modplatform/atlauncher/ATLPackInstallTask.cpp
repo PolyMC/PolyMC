@@ -215,12 +215,27 @@ QString resolveDirForModType(ModType type, const QString& raw,
     return {};
 }
 
+std::optional<QStringList> extractConfigsWorker(
+    QString archive, QString target, std::shared_ptr<TransferProgress> progress)
+{
+    return MMCZip::extractDir(std::move(archive), std::move(target),
+                              std::move(progress));
+}
+
 bool extractModsWorker(QString stagingPath, QString minecraftVersion,
                        QMap<QString, VersionMod> toExtract,
                        QMap<QString, VersionMod> toDecomp,
-                       QMap<QString, QString> toCopy)
+                       QMap<QString, QString> toCopy,
+                       std::shared_ptr<TransferProgress> progress)
 {
     qDebug() << "PackInstallTask::extractMods: " << QThread::currentThreadId();
+
+    const int64_t total_steps =
+        toExtract.size() + toDecomp.size() + toCopy.size();
+    if (progress)
+    {
+        progress->bar_total.store(total_steps, std::memory_order_relaxed);
+    }
 
     for (auto iter = toExtract.begin(); iter != toExtract.end(); iter++)
     {
@@ -271,10 +286,15 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
 
         qDebug() << "Extracting " + mod.file + " to " + extractToDir;
-        if (!MMCZip::extractDir(modPath, folderToExtract, *extractToPath))
+        if (!MMCZip::extractDir(modPath, folderToExtract, *extractToPath,
+                                progress))
         {
             // assume error
             return false;
+        }
+        if (progress)
+        {
+            progress->bar_current.fetch_add(1, std::memory_order_relaxed);
         }
     }
 
@@ -311,6 +331,13 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
             qWarning() << "Failed to extract" << mod.decompFile;
             return false;
         }
+        if (progress)
+        {
+            const qint64 bytes = QFileInfo(*extractToPath).size();
+            progress->addProgress(1, bytes > 0 ? bytes : 0);
+            progress->bar_current.fetch_add(1, std::memory_order_relaxed);
+            progress->maybeSetLabel(mod.decompFile);
+        }
     }
 
     for (auto iter = toCopy.begin(); iter != toCopy.end(); iter++)
@@ -327,6 +354,14 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
             qWarning() << "Failed to copy" << from << "to" << to;
             return false;
         }
+        if (progress)
+        {
+            const QFileInfo dst_info(to);
+            const qint64 bytes = dst_info.size();
+            progress->addProgress(1, bytes > 0 ? bytes : 0);
+            progress->bar_current.fetch_add(1, std::memory_order_relaxed);
+            progress->maybeSetLabel(dst_info.fileName());
+        }
     }
     return true;
 }
@@ -341,6 +376,7 @@ bool longerPathFirst(const QString& first, const QString& second)
 PackInstallTask::PackInstallTask(UserInteractionSupport* support,
                                  QString packName, QString version,
                                  InstallMode installMode)
+    : m_progress_reporter(this, this)
 {
     m_support = support;
     m_pack_name = packName;
@@ -353,6 +389,7 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
 
 PackInstallTask::~PackInstallTask()
 {
+    m_progress_reporter.stop();
     disconnectMetaTasks();
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     disconnect(&m_modExtractFutureWatcher, nullptr, this, nullptr);
@@ -395,6 +432,8 @@ bool PackInstallTask::abort()
 void PackInstallTask::executeTask()
 {
     qDebug() << "PackInstallTask::executeTask: " << QThread::currentThreadId();
+    setStatus(tr("Downloading pack manifest..."));
+    setProgress(0, 0);
     auto* netJob =
         new NetJob("ATLauncher::VersionFetch", APPLICATION->network());
     auto searchUrl = (BuildConfig.ATL_DOWNLOAD_SERVER_URL +
@@ -411,6 +450,9 @@ void PackInstallTask::executeTask()
                      &PackInstallTask::onDownloadFailed);
     QObject::connect(netJob, &NetJob::aborted, this,
                      &PackInstallTask::onDownloadAborted);
+    QObject::connect(netJob, &NetJob::progress, this,
+                     &PackInstallTask::setProgress);
+    QObject::connect(netJob, &NetJob::details, this, &Task::details);
 
     abortable = true;
     jobPtr->start();
@@ -552,6 +594,13 @@ void PackInstallTask::waitForMetaTasks(const QList<Task::Ptr>& tasks,
         m_meta_tasks.append(task);
         connect(task.get(), &Task::finished, this,
                 &PackInstallTask::onMetaTaskFinished);
+        connect(task.get(), &Task::details, this, &Task::details);
+    }
+
+    m_meta_tasks_total = m_meta_tasks.size();
+    if (m_meta_tasks_total > 0)
+    {
+        setProgress(0, m_meta_tasks_total);
     }
 
     if (m_meta_tasks.isEmpty())
@@ -573,6 +622,12 @@ void PackInstallTask::onMetaTaskFinished()
             m_meta_tasks.removeAt(i);
             break;
         }
+    }
+
+    if (m_meta_tasks_total > 0)
+    {
+        setProgress(m_meta_tasks_total - m_meta_tasks.size(),
+                    m_meta_tasks_total);
     }
 
     if (m_meta_tasks.isEmpty() && m_on_meta_loaded && isRunning())
@@ -1222,6 +1277,10 @@ void PackInstallTask::installConfigs()
     entry->setStale(true);
 
     auto dl = Net::Download::makeCached(url, entry);
+    if (m_version.configs.filesize > 0)
+    {
+        dl->setExpectedSize(m_version.configs.filesize);
+    }
     if (!m_version.configs.sha1.isEmpty())
     {
         auto rawSha1 = QByteArray::fromHex(m_version.configs.sha1.toLatin1());
@@ -1236,6 +1295,7 @@ void PackInstallTask::installConfigs()
     connect(jobPtr.get(), &NetJob::failed, this, &PackInstallTask::onJobFailed);
     connect(jobPtr.get(), &NetJob::progress, this,
             &PackInstallTask::onJobProgress);
+    connect(jobPtr.get(), &NetJob::details, this, &Task::details);
     connect(jobPtr.get(), &NetJob::aborted, this,
             &PackInstallTask::onJobAborted);
 
@@ -1271,6 +1331,7 @@ void PackInstallTask::onJobAborted()
 
 void PackInstallTask::onConfigsExtracted()
 {
+    m_progress_reporter.stop();
     // Don't go on with a pack that's missing its configs
     if (!m_extractFuture.result())
     {
@@ -1282,6 +1343,7 @@ void PackInstallTask::onConfigsExtracted()
 
 void PackInstallTask::onExtractCanceled()
 {
+    m_progress_reporter.stop();
     emitAborted();
 }
 
@@ -1290,6 +1352,8 @@ void PackInstallTask::extractConfigs()
     qDebug() << "PackInstallTask::extractConfigs: "
              << QThread::currentThreadId();
     setStatus(tr("Extracting configs..."));
+    setProgress(0, 0);
+    emit details(QString());
 
     QDir extractDir(m_stagingPath);
 
@@ -1300,10 +1364,12 @@ void PackInstallTask::extractConfigs()
         return;
     }
 
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress);
+
     m_extractFuture = QtConcurrent::run(
-        QThreadPool::globalInstance(),
-        QOverload<QString, QString>::of(MMCZip::extractDir), archivePath,
-        extractDir.absolutePath() + "/minecraft");
+        QThreadPool::globalInstance(), &extractConfigsWorker, archivePath,
+        extractDir.absolutePath() + "/minecraft", std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onConfigsExtracted);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -1401,6 +1467,10 @@ void PackInstallTask::downloadMods()
             modsToExtract.insert(entry->getFullPath(), mod);
 
             auto dl = Net::Download::makeCached(url, entry);
+            if (mod.filesize > 0)
+            {
+                dl->setExpectedSize(mod.filesize);
+            }
             if (!mod.md5.isEmpty())
             {
                 auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());
@@ -1428,6 +1498,10 @@ void PackInstallTask::downloadMods()
             modsToDecomp.insert(entry->getFullPath(), mod);
 
             auto dl = Net::Download::makeCached(url, entry);
+            if (mod.filesize > 0)
+            {
+                dl->setExpectedSize(mod.filesize);
+            }
             if (!mod.md5.isEmpty())
             {
                 auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());
@@ -1491,6 +1565,10 @@ void PackInstallTask::downloadMods()
             }
 
             auto dl = Net::Download::makeCached(url, entry);
+            if (mod.filesize > 0)
+            {
+                dl->setExpectedSize(mod.filesize);
+            }
             if (!mod.md5.isEmpty())
             {
                 auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());
@@ -1509,6 +1587,7 @@ void PackInstallTask::downloadMods()
     connect(jobPtr.get(), &NetJob::failed, this, &PackInstallTask::onJobFailed);
     connect(jobPtr.get(), &NetJob::progress, this,
             &PackInstallTask::onJobProgress);
+    connect(jobPtr.get(), &NetJob::details, this, &Task::details);
     connect(jobPtr.get(), &NetJob::aborted, this,
             &PackInstallTask::onJobAborted);
 
@@ -1526,9 +1605,14 @@ void PackInstallTask::onModsDownloaded()
     if (!modsToExtract.empty() || !modsToDecomp.empty() || !modsToCopy.empty())
     {
         setStatus(tr("Extracting mods..."));
-        m_modExtractFuture = QtConcurrent::run(
-            QThreadPool::globalInstance(), extractModsWorker, m_stagingPath,
-            m_version.minecraft, modsToExtract, modsToDecomp, modsToCopy);
+        setProgress(0, 0);
+        emit details(QString());
+        auto progress = std::make_shared<TransferProgress>();
+        m_progress_reporter.start(progress);
+        m_modExtractFuture =
+            QtConcurrent::run(QThreadPool::globalInstance(), extractModsWorker,
+                              m_stagingPath, m_version.minecraft, modsToExtract,
+                              modsToDecomp, modsToCopy, std::move(progress));
         connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::finished,
                 this, &PackInstallTask::onModsExtracted);
         connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::canceled,
@@ -1543,6 +1627,7 @@ void PackInstallTask::onModsDownloaded()
 
 void PackInstallTask::onModsExtracted()
 {
+    m_progress_reporter.stop();
     qDebug() << "PackInstallTask::onModsExtracted: "
              << QThread::currentThreadId();
     if (m_modExtractFuture.result())

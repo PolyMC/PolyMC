@@ -679,6 +679,7 @@ void VersionListTask::fetchFromProvider()
             &VersionListTask::jobSucceeded);
     connect(m_job.get(), &Task::failed, this, &VersionListTask::jobFailed);
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_job.get(), &Task::details, this, &Task::details);
     m_job->start();
 }
 
@@ -880,6 +881,7 @@ void ReleaseListTask::fetchFromProvider()
             &ReleaseListTask::jobSucceeded);
     connect(m_job.get(), &Task::failed, this, &ReleaseListTask::jobFailed);
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_job.get(), &Task::details, this, &Task::details);
     m_job->start();
 }
 
@@ -941,7 +943,10 @@ std::optional<Release> ReleaseListTask::recommended() const
 // ---------------------------------------------------------------------------------------------------------------------
 
 InstallTask::InstallTask(Release release)
-    : Task(nullptr), m_provider(release.provider), m_release(std::move(release))
+    : Task(nullptr),
+      m_provider(release.provider),
+      m_release(std::move(release)),
+      m_progress_reporter(this, this)
 {
     setAbortable(true);
     connect(&m_extractWatcher, &QFutureWatcher<QString>::finished, this,
@@ -951,7 +956,10 @@ InstallTask::InstallTask(Release release)
 }
 
 InstallTask::InstallTask(Provider provider, QList<int> majors)
-    : Task(nullptr), m_provider(provider), m_majors(std::move(majors))
+    : Task(nullptr),
+      m_provider(provider),
+      m_majors(std::move(majors)),
+      m_progress_reporter(this, this)
 {
     setAbortable(true);
     connect(&m_extractWatcher, &QFutureWatcher<QString>::finished, this,
@@ -987,6 +995,7 @@ void InstallTask::runJob(NetJob::Ptr job, void (InstallTask::*next)())
     connect(job.get(), &Task::succeeded, this, &InstallTask::jobSucceeded);
     connect(job.get(), &Task::failed, this, &InstallTask::jobFailed);
     connect(job.get(), &Task::progress, this, &Task::setProgress);
+    connect(job.get(), &Task::details, this, &Task::details);
     job->start();
 }
 
@@ -1051,9 +1060,13 @@ void InstallTask::resolveNext()
     setStatus(tr("Looking for Java %1 from %2...")
                   .arg(major)
                   .arg(providerName(m_provider)));
+    setProgress(0, 0);
     m_listTask.reset(new ReleaseListTask(m_provider, major));
     connect(m_listTask.get(), &Task::finished, this,
             &InstallTask::releaseListFinished);
+    connect(m_listTask.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_listTask.get(), &Task::status, this, &Task::setStatus);
+    connect(m_listTask.get(), &Task::details, this, &Task::details);
     m_listTask->start();
 }
 
@@ -1142,10 +1155,11 @@ void InstallTask::downloadArchive()
 }
 
 QString InstallTask::extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
-                                    QString archive, QString files)
+                                    QString archive, QString files,
+                                    std::shared_ptr<TransferProgress> progress)
 {
     Q_UNUSED(tempDir);
-    auto error = ArchiveExtractor::extract(archive, files);
+    auto error = ArchiveExtractor::extract(archive, files, std::move(progress));
     QFile::remove(archive);
     return error;
 }
@@ -1153,15 +1167,21 @@ QString InstallTask::extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
 void InstallTask::extract()
 {
     setStatus(tr("Extracting Java %1...").arg(m_release.version));
+    setProgress(0, 0);
+    emit details(QString());
     setAbortable(false);
     auto archive = m_tempDir->filePath("archive");
     auto files = m_tempDir->filePath("files");
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress);
     m_extractWatcher.setFuture(QtConcurrent::run(&InstallTask::extractArchive,
-                                                 m_tempDir, archive, files));
+                                                 m_tempDir, archive, files,
+                                                 std::move(progress)));
 }
 
 void InstallTask::extractFinished()
 {
+    m_progress_reporter.stop();
     setAbortable(true);
     auto error = m_extractWatcher.result();
     if (!error.isEmpty())
@@ -1222,6 +1242,11 @@ void InstallTask::downloadMojangFiles()
             }
             FS::ensureFilePathExists(path);
             auto dl = Net::Download::makeFile(url, path);
+            const qint64 raw_size = raw.value("size").toInteger(0);
+            if (raw_size > 0)
+            {
+                dl->setExpectedSize(raw_size);
+            }
             dl->addValidator(new Net::ChecksumValidator(
                 QCryptographicHash::Sha1,
                 QByteArray::fromHex(raw.value("sha1").toString().toLatin1())));
@@ -1365,6 +1390,8 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 void InstallTask::install()
 {
     setStatus(tr("Installing Java %1...").arg(m_release.version));
+    setProgress(0, 0);
+    emit details(QString());
     setAbortable(false);
     QStringList executables;
     executables.swap(m_executables);

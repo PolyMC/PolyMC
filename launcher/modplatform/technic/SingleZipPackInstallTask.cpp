@@ -29,8 +29,18 @@
 
 #include "Application.h"
 
+namespace
+{
+std::optional<QStringList> extractSingleZipSubDir(
+    QuaZip* zip, QString target, std::shared_ptr<TransferProgress> progress)
+{
+    return MMCZip::extractSubDir(zip, QString(), target, std::move(progress));
+}
+}  // namespace
+
 Technic::SingleZipPackInstallTask::SingleZipPackInstallTask(
     const QUrl& sourceUrl, const QString& minecraftVersion)
+    : m_progress_reporter(this, this)
 {
     m_sourceUrl = sourceUrl;
     m_minecraftVersion = minecraftVersion;
@@ -38,6 +48,7 @@ Technic::SingleZipPackInstallTask::SingleZipPackInstallTask(
 
 Technic::SingleZipPackInstallTask::~SingleZipPackInstallTask()
 {
+    m_progress_reporter.stop();
     disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
     if (m_extractFuture.isRunning())
     {
@@ -70,6 +81,7 @@ void Technic::SingleZipPackInstallTask::executeTask()
             &Technic::SingleZipPackInstallTask::downloadSucceeded);
     connect(job, &NetJob::progress, this,
             &Technic::SingleZipPackInstallTask::downloadProgressChanged);
+    connect(job, &NetJob::details, this, &Task::details);
     connect(job, &NetJob::failed, this,
             &Technic::SingleZipPackInstallTask::downloadFailed);
     connect(job, &NetJob::aborted, this,
@@ -90,6 +102,8 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     m_abortable = false;
 
     setStatus(tr("Extracting modpack"));
+    setProgress(500, 1000);
+    emit details(QString());
     QDir extractDir(FS::pathCombine(m_stagingPath, ".minecraft"));
     qDebug() << "Attempting to create instance from" << m_archivePath;
 
@@ -100,11 +114,11 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress, 500, 1000, 1000);
     m_extractFuture = QtConcurrent::run(
-        QThreadPool::globalInstance(),
-        QOverload<QuaZip*, const QString&, const QString&>::of(
-            MMCZip::extractSubDir),
-        m_packZip.get(), QString(""), extractDir.absolutePath());
+        QThreadPool::globalInstance(), &extractSingleZipSubDir, m_packZip.get(),
+        extractDir.absolutePath(), std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &Technic::SingleZipPackInstallTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -124,11 +138,19 @@ void Technic::SingleZipPackInstallTask::downloadProgressChanged(qint64 current,
                                                                 qint64 total)
 {
     m_abortable = true;
-    setProgress(current / 2, total);
+    if (total <= 0)
+    {
+        setProgress(0, 0);
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress((clamped * 500) / total, 1000);
 }
 
 void Technic::SingleZipPackInstallTask::extractFinished()
 {
+    m_progress_reporter.stop();
     m_packZip.reset();
     if (!m_extractFuture.result())
     {
@@ -147,6 +169,7 @@ void Technic::SingleZipPackInstallTask::extractFinished()
 
 void Technic::SingleZipPackInstallTask::extractAborted()
 {
+    m_progress_reporter.stop();
     emitFailed(tr("Instance import has been aborted."));
 }
 

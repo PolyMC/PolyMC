@@ -189,6 +189,7 @@ static void loadVersionMod(ATLauncher::VersionMod& p, QJsonObject& obj)
     p.url = Json::requireString(obj, "url");
     p.file = Json::requireString(obj, "file");
     p.md5 = Json::ensureString(obj, "md5", "");
+    p.filesize = Json::ensureInteger64(obj, "filesize", 0);
 
     p.download_raw = Json::requireString(obj, "download");
     p.download = parseDownloadType(p.download_raw);

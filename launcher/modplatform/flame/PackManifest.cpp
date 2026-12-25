@@ -82,6 +82,7 @@ void Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
 bool Flame::File::parseFromObject(const QJsonObject& obj, bool throw_on_blocked)
 {
     fileName = Json::requireString(obj, "fileName");
+    fileLength = Json::ensureInteger64(obj, "fileLength", 0);
     if (fileName.endsWith(".zip"))
     {
         // this is probably a resource pack

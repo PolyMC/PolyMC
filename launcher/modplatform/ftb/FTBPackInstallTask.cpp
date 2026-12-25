@@ -73,8 +73,26 @@ namespace FTB
 namespace
 {
 
-bool copyFilesWorker(QMap<QString, QString> filesToCopy)
+bool copyFilesWorker(QMap<QString, QString> filesToCopy,
+                     std::shared_ptr<TransferProgress> progress)
 {
+    if (progress)
+    {
+        int64_t total_bytes = 0;
+        for (auto iter = filesToCopy.constBegin();
+             iter != filesToCopy.constEnd(); ++iter)
+        {
+            const qint64 size = QFileInfo(iter.value()).size();
+            if (size > 0)
+            {
+                total_bytes += size;
+            }
+        }
+        progress->total_items.store(filesToCopy.size(),
+                                    std::memory_order_relaxed);
+        progress->total_bytes.store(total_bytes, std::memory_order_relaxed);
+    }
+
     for (auto iter = filesToCopy.constBegin(); iter != filesToCopy.constEnd();
          ++iter)
     {
@@ -86,6 +104,13 @@ bool copyFilesWorker(QMap<QString, QString> filesToCopy)
             qWarning() << "Failed to copy" << from << "to" << to;
             return false;
         }
+        if (progress)
+        {
+            const QFileInfo dst_info(to);
+            const qint64 bytes = dst_info.size();
+            progress->addProgress(1, bytes > 0 ? bytes : 0);
+            progress->maybeSetLabel(dst_info.fileName());
+        }
     }
     return true;
 }
@@ -94,12 +119,16 @@ bool copyFilesWorker(QMap<QString, QString> filesToCopy)
 
 PackInstallTask::PackInstallTask(const Modpack& pack, QString version,
                                  QWidget* parent)
-    : m_pack(pack), m_version_name(std::move(version)), m_parent(parent)
+    : m_pack(pack),
+      m_version_name(std::move(version)),
+      m_progress_reporter(this, this),
+      m_parent(parent)
 {
 }
 
 PackInstallTask::~PackInstallTask()
 {
+    m_progress_reporter.stop();
     disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
     if (m_copy_future.isRunning())
     {
@@ -162,6 +191,7 @@ void PackInstallTask::executeTask()
                      &PackInstallTask::onManifestDownloadFailed);
     QObject::connect(netJob, &NetJob::progress, this,
                      &PackInstallTask::setProgress);
+    QObject::connect(netJob, &NetJob::details, this, &Task::details);
 
     m_net_job = netJob;
 
@@ -204,7 +234,8 @@ void PackInstallTask::onManifestDownloadSucceeded()
 void PackInstallTask::resolveMods()
 {
     setStatus(tr("Resolving mods..."));
-    setProgress(0, 100);
+    setProgress(0, 0);
+    emit details(QString());
 
     m_file_id_map.clear();
 
@@ -251,6 +282,10 @@ void PackInstallTask::resolveMods()
             this, &PackInstallTask::onResolveModsFailed);
     connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::progress,
             this, &PackInstallTask::setProgress);
+    connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::status,
+            this, &PackInstallTask::setStatus);
+    connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::details,
+            this, &Task::details);
 
     m_mod_id_resolver_task->start();
 }
@@ -389,6 +424,10 @@ void PackInstallTask::downloadPack()
         m_files_to_copy[path] = entry->getFullPath();
 
         auto dl = Net::Download::makeCached(file.url, entry);
+        if (file.size > 0)
+        {
+            dl->setExpectedSize(file.size);
+        }
         if (!file.sha1.isEmpty())
         {
             auto rawSha1 = QByteArray::fromHex(file.sha1.toLatin1());
@@ -404,6 +443,7 @@ void PackInstallTask::downloadPack()
     connect(jobPtr, &NetJob::failed, this,
             &PackInstallTask::onModDownloadFailed);
     connect(jobPtr, &NetJob::progress, this, &PackInstallTask::setProgress);
+    connect(jobPtr, &NetJob::details, this, &Task::details);
 
     m_net_job = jobPtr;
     jobPtr->start();
@@ -420,7 +460,8 @@ void PackInstallTask::onModDownloadSucceeded()
 void PackInstallTask::install()
 {
     setStatus(tr("Copying modpack files..."));
-    setProgress(0, m_files_to_copy.size());
+    setProgress(0, 0);
+    emit details(QString());
 
     m_abortable = false;
 
@@ -430,8 +471,12 @@ void PackInstallTask::install()
         return;
     }
 
-    m_copy_future = QtConcurrent::run(QThreadPool::globalInstance(),
-                                      copyFilesWorker, m_files_to_copy);
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress);
+
+    m_copy_future =
+        QtConcurrent::run(QThreadPool::globalInstance(), copyFilesWorker,
+                          m_files_to_copy, std::move(progress));
     connect(&m_copy_future_watcher, &QFutureWatcher<bool>::finished, this,
             &PackInstallTask::onFilesCopied);
     m_copy_future_watcher.setFuture(m_copy_future);
@@ -439,6 +484,7 @@ void PackInstallTask::install()
 
 void PackInstallTask::onFilesCopied()
 {
+    m_progress_reporter.stop();
     disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
     if (!m_copy_future.result())
     {
@@ -446,7 +492,6 @@ void PackInstallTask::onFilesCopied()
         return;
     }
 
-    setProgress(m_files_to_copy.size(), m_files_to_copy.size());
     finishInstall();
 }
 

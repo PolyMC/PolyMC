@@ -17,6 +17,7 @@
 
 #include "InstanceTask.h"
 #include "net/NetJob.h"
+#include "tasks/TransferProgress.h"
 
 #include <quazip/quazip.h>
 
@@ -69,6 +70,7 @@ private:
     std::unique_ptr<QuaZip> m_packZip;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
+    TransferProgressReporter m_progress_reporter;
 };
 
 }  // namespace Technic

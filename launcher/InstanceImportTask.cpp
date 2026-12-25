@@ -71,19 +71,24 @@ namespace
 {
 std::optional<QStringList> extractModpackSubDir(
     const std::shared_ptr<QuaZip>& packZip, const QString& root,
-    const QString& targetPath)
+    const QString& targetPath, std::shared_ptr<TransferProgress> progress)
 {
-    return MMCZip::extractSubDir(packZip.get(), root, targetPath);
+    return MMCZip::extractSubDir(packZip.get(), root, targetPath,
+                                 std::move(progress));
 }
 }  // namespace
 
 InstanceImportTask::InstanceImportTask(const QUrl sourceUrl, QWidget* parent)
+    : m_progress_reporter(this, this)
 {
     m_sourceUrl = sourceUrl;
     m_parent = parent;
 }
 
-InstanceImportTask::~InstanceImportTask() = default;
+InstanceImportTask::~InstanceImportTask()
+{
+    m_progress_reporter.stop();
+}
 
 bool InstanceImportTask::abort()
 {
@@ -135,6 +140,7 @@ void InstanceImportTask::executeTask()
                 &InstanceImportTask::downloadSucceeded);
         connect(m_filesNetJob.get(), &NetJob::progress, this,
                 &InstanceImportTask::downloadProgressChanged);
+        connect(m_filesNetJob.get(), &NetJob::details, this, &Task::details);
         connect(m_filesNetJob.get(), &NetJob::failed, this,
                 &InstanceImportTask::downloadFailed);
         connect(m_filesNetJob.get(), &NetJob::aborted, this,
@@ -233,12 +239,17 @@ void InstanceImportTask::processZipPack()
     }
 
     setAbortable(false);
+    setProgress(0, 0);
+    emit details(QString());
+
+    auto progress = std::make_shared<TransferProgress>();
+    m_progress_reporter.start(progress);
 
     // make sure we extract just the pack
     QString targetPath = extractDir.absolutePath();
-    m_extractFuture =
-        QtConcurrent::run(QThreadPool::globalInstance(), &extractModpackSubDir,
-                          std::move(packZip), root, targetPath);
+    m_extractFuture = QtConcurrent::run(
+        QThreadPool::globalInstance(), &extractModpackSubDir,
+        std::move(packZip), root, targetPath, std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -248,6 +259,7 @@ void InstanceImportTask::processZipPack()
 
 void InstanceImportTask::extractFinished()
 {
+    m_progress_reporter.stop();
     setAbortable(true);
     if (m_extractFuture.isCanceled())
     {
@@ -281,6 +293,7 @@ void InstanceImportTask::extractFinished()
 
 void InstanceImportTask::extractAborted()
 {
+    m_progress_reporter.stop();
     emitAborted();
 }
 
@@ -308,6 +321,7 @@ void InstanceImportTask::onCreationTaskAborted()
 void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 {
     m_creation_task.reset(task);
+    emit details(QString());
 
     m_creation_task->setName(*this);
     m_creation_task->setIcon(m_instIcon);

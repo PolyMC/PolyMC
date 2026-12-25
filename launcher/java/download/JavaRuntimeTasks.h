@@ -25,6 +25,7 @@
 #include "JavaRuntime.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
+#include "tasks/TransferProgress.h"
 
 namespace JavaRuntime
 {
@@ -186,7 +187,8 @@ private:
     };
 
     static QString extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
-                                  QString archive, QString files);
+                                  QString archive, QString files,
+                                  std::shared_ptr<TransferProgress> progress);
     static InstallOutcome installRuntimeFiles(
         std::shared_ptr<QTemporaryDir> tempDir, Provider provider,
         Release release, QString targetRoot, QStringList executables,
@@ -218,6 +220,7 @@ private:
     QStringList m_executables;
     QFutureWatcher<QString> m_extractWatcher;
     QFutureWatcher<InstallOutcome> m_installWatcher;
+    TransferProgressReporter m_progress_reporter;
     bool m_aborted = false;
 
     InstalledRuntime m_result;

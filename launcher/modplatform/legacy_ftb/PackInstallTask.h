@@ -1,6 +1,7 @@
 #pragma once
 #include "InstanceTask.h"
 #include "net/NetJob.h"
+#include "tasks/TransferProgress.h"
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
 
@@ -54,6 +55,7 @@ private: /* data */
     bool abortable = false;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
+    TransferProgressReporter m_progress_reporter;
     NetJob::Ptr netJobContainer;
     QString archivePath;
 

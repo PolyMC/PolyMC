@@ -62,6 +62,7 @@ struct File
     QCryptographicHash::Algorithm hashAlgorithm;
     QByteArray hash;
     QQueue<QUrl> downloads;
+    qint64 fileSize = 0;
 };
 
 struct DonationData

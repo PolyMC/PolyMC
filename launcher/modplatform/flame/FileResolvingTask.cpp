@@ -56,8 +56,9 @@ bool Flame::FileResolvingTask::abort()
 
 void Flame::FileResolvingTask::executeTask()
 {
+    m_stage = 0;
     setStatus(tr("Resolving mod IDs..."));
-    setProgress(0, 3);
+    setProgress(0, 0);
     m_dljob = new NetJob("Mod id resolver", m_network);
     result.reset(new QByteArray());
     // build json data to send
@@ -75,7 +76,31 @@ void Flame::FileResolvingTask::executeTask()
     m_dljob->addNetAction(dl);
     connect(m_dljob.get(), &NetJob::finished, this,
             &Flame::FileResolvingTask::netJobFinished);
+    connect(m_dljob.get(), &NetJob::progress, this,
+            &Flame::FileResolvingTask::onStageProgress);
+    connect(m_dljob.get(), &NetJob::details, this, &Task::details);
     m_dljob->start();
+}
+
+void Flame::FileResolvingTask::onStageProgress(qint64 current, qint64 total)
+{
+    const qint64 base = m_stage * 333;
+    const qint64 span = (m_stage == 2) ? 334 : 333;
+    if (total <= 0)
+    {
+        if (m_stage == 0)
+        {
+            setProgress(0, 0);
+        }
+        else
+        {
+            setProgress(base, 1000);
+        }
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress(base + (clamped * span) / total, 1000);
 }
 
 bool Flame::FileResolvingTask::stageAborted()
@@ -100,7 +125,8 @@ void Flame::FileResolvingTask::netJobFinished()
     {
         return;
     }
-    setProgress(1, 3);
+    m_stage = 1;
+    setProgress(333, 1000);
     m_modrinthDownloads.clear();
     blockedProjects.clear();
     QJsonDocument doc;
@@ -170,8 +196,15 @@ void Flame::FileResolvingTask::netJobFinished()
             }
         }
     }
+    if (m_dljob->size() > 0)
+    {
+        setStatus(tr("Checking Modrinth for blocked mods..."));
+    }
     connect(m_dljob.get(), &NetJob::finished, this,
             &Flame::FileResolvingTask::modrinthCheckFinished);
+    connect(m_dljob.get(), &NetJob::progress, this,
+            &Flame::FileResolvingTask::onStageProgress);
+    connect(m_dljob.get(), &NetJob::details, this, &Task::details);
 
     m_dljob->start();
 }
@@ -191,7 +224,8 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
     {
         return;
     }
-    setProgress(2, 3);
+    m_stage = 2;
+    setProgress(666, 1000);
     qDebug() << "Finished with blocked mods : " << blockedProjects.size();
 
     for (auto it = blockedProjects.keyBegin(); it != blockedProjects.keyEnd();
@@ -260,14 +294,19 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
             m_dljob->addNetAction(dl);
             index++;
         }
+        setStatus(tr("Fetching web links for blocked mods..."));
         // Use finished: the links are only used for display, one failed lookup
         // shouldn't stop everything
         connect(m_dljob.get(), &NetJob::finished, this,
                 &Flame::FileResolvingTask::onSlugJobFinished);
+        connect(m_dljob.get(), &NetJob::progress, this,
+                &Flame::FileResolvingTask::onStageProgress);
+        connect(m_dljob.get(), &NetJob::details, this, &Task::details);
         m_dljob->start();
     }
     else
     {
+        setProgress(1000, 1000);
         emitSucceeded();
     }
 }
@@ -301,6 +340,7 @@ void Flame::FileResolvingTask::onSlugJobFinished()
                        << mod->fileName << ":" << e.cause();
         }
     }
+    setProgress(1000, 1000);
     emitSucceeded();
 }
 

@@ -51,8 +51,10 @@ private: /* data */
     void onModrinthDownloadSucceeded();
     void modrinthCheckFinished();
     void onSlugJobFinished();
+    void onStageProgress(qint64 current, qint64 total);
     bool stageAborted();
 
+    int m_stage = 0;
     QHash<QObject*, File*> m_modrinthDownloads;
     QMap<File*, std::shared_ptr<QByteArray>> blockedProjects;
     QList<File*> m_blocked;

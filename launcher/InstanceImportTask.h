@@ -38,6 +38,7 @@
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
 #include "net/NetJob.h"
+#include "tasks/TransferProgress.h"
 #include <QUrl>
 #include <QFuture>
 #include <QFutureWatcher>
@@ -102,6 +103,7 @@ private: /* data */
     bool m_downloadRequired = false;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
+    TransferProgressReporter m_progress_reporter;
     Modrinth::Source m_modrinth_source;
     QString m_modrinth_project;
     enum class ModpackType
