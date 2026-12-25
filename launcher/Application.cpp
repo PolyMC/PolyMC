@@ -145,6 +145,13 @@
 #include <QEvent>
 #endif
 
+#if defined(Q_OS_OPENBSD)
+#include <QEvent>
+#include <QLayout>
+#include <QScreen>
+#include <algorithm>
+#endif
+
 #if defined Q_OS_WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -1030,6 +1037,70 @@ bool Application::event(QEvent* event)
 #endif
     return QApplication::event(event);
 }
+
+#if defined(Q_OS_OPENBSD)
+bool Application::notify(QObject* receiver, QEvent* event)
+{
+    const bool result = QApplication::notify(receiver, event);
+    if (!event)
+    {
+        return result;
+    }
+
+    const QEvent::Type type = event->type();
+    if (type != QEvent::Show && type != QEvent::LayoutRequest)
+    {
+        return result;
+    }
+
+    auto* box = qobject_cast<QMessageBox*>(receiver);
+    if (!box || (box->maximumWidth() > 0 && box->width() > 0))
+    {
+        return result;
+    }
+
+    thread_local bool fixing = false;
+    if (fixing)
+    {
+        return result;
+    }
+    fixing = true;
+
+    // Work around Qt6 QMessageBoxPrivate::updateSize() clamping width to 0
+    // when XCB reports an empty availableGeometry() on OpenBSD WMs, which sets
+    // Qt::WA_OutsideWSRange and leaves QDialog::exec() deadlocked unmapped.
+    const QRect screen_geom =
+        box->screen() ? box->screen()->geometry() : QRect();
+    const int fallback_w = screen_geom.width() > 0
+                               ? std::clamp(screen_geom.width() / 2, 320, 500)
+                               : 500;
+    int fallback_h = box->height();
+    if (QLayout* lay = box->layout())
+    {
+        lay->activate();
+        fallback_h = lay->hasHeightForWidth()
+                         ? lay->totalHeightForWidth(fallback_w)
+                         : lay->totalMinimumSize().height();
+    }
+    if (fallback_h <= 0)
+    {
+        fallback_h = std::max(box->sizeHint().height(), 160);
+    }
+
+    if (type == QEvent::Show && screen_geom.isValid() &&
+        box->pos() == QPoint(0, 0))
+    {
+        const QPoint center = screen_geom.center();
+        box->move(std::max(screen_geom.x(), center.x() - fallback_w / 2),
+                  std::max(screen_geom.y(), center.y() - fallback_h / 2));
+    }
+    box->setFixedSize(fallback_w, fallback_h);
+    QCoreApplication::removePostedEvents(box, QEvent::LayoutRequest);
+
+    fixing = false;
+    return result;
+}
+#endif
 
 void Application::setupWizardFinished(int status)
 {

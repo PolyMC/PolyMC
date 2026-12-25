@@ -115,6 +115,9 @@ public:
     virtual ~Application();
 
     bool event(QEvent* event) override;
+#if defined(Q_OS_OPENBSD)
+    bool notify(QObject* receiver, QEvent* event) override;
+#endif
 
     std::shared_ptr<SettingsObject> settings() const
     {
