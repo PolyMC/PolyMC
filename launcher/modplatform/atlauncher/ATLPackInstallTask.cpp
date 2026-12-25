@@ -1042,15 +1042,12 @@ bool PackInstallTask::createLibrariesComponent(
         return true;
     }
 
-    QFile file(patchFileName);
-    if (!file.open(QFile::WriteOnly))
+    if (!FS::writeFile(patchFileName,
+                       OneSixVersionFormat::versionFileToJson(f).toJson()))
     {
-        qCritical() << "Error opening" << file.fileName()
-                    << "for writing:" << file.errorString();
+        qCritical() << "Error writing patch file" << patchFileName;
         return false;
     }
-    file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
-    file.close();
 
     profile->appendComponent(new Component(profile.get(), target_id, f));
     return true;
@@ -1152,15 +1149,12 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
         return true;
     }
 
-    QFile file(patchFileName);
-    if (!file.open(QFile::WriteOnly))
+    if (!FS::writeFile(patchFileName,
+                       OneSixVersionFormat::versionFileToJson(f).toJson()))
     {
-        qCritical() << "Error opening" << file.fileName()
-                    << "for writing:" << file.errorString();
+        qCritical() << "Error writing patch file" << patchFileName;
         return false;
     }
-    file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
-    file.close();
 
     profile->appendComponent(new Component(profile.get(), target_id, f));
     return true;

@@ -38,6 +38,7 @@
 #include "minecraft/OneSixVersionFormat.h"
 #include "minecraft/Library.h"
 #include "Exception.h"
+#include "FileSystem.h"
 #include "ProblemProvider.h"
 #include "Json.h"
 #include <QDebug>
@@ -47,7 +48,6 @@
 #include <QJsonParseError>
 #include <QList>
 #include <QObject>
-#include <QSaveFile>
 #include <memory>
 #include <utility>
 
@@ -182,21 +182,7 @@ VersionFilePtr parseJsonFile(const QFileInfo& fileInfo, const bool requireOrder)
 
 bool saveJsonFile(const QJsonDocument doc, const QString& filename)
 {
-    auto data = doc.toJson();
-    QSaveFile jsonFile(filename);
-    if (!jsonFile.open(QIODevice::WriteOnly))
-    {
-        jsonFile.cancelWriting();
-        qWarning() << "Couldn't open" << filename << "for writing";
-        return false;
-    }
-    jsonFile.write(data);
-    if (!jsonFile.commit())
-    {
-        qWarning() << "Couldn't save" << filename;
-        return false;
-    }
-    return true;
+    return FS::writeFile(filename, doc.toJson());
 }
 
 static void filterLwjgl(QList<LibraryPtr>& libs)

@@ -21,7 +21,6 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
-#include <QSaveFile>
 #include <QTextStream>
 
 #include <string>
@@ -219,16 +218,9 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         }
     }
 
-    QSaveFile index_file(target_path);
-    if (!index_file.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        qCritical() << QString("Could not open file %1: %2")
-                           .arg(normalized_fname, index_file.errorString());
-        return;
-    }
-
     // Put TOML data into the file
-    QTextStream in_stream(&index_file);
+    QString content;
+    QTextStream in_stream(&content);
 
     {
         addToStream(in_stream, "name", mod.name);
@@ -270,10 +262,9 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
     }
 
     in_stream.flush();
-    if (!index_file.commit())
+    if (!FS::writeFile(target_path, content.toUtf8()))
     {
-        qCritical() << QString("Could not commit file %1: %2")
-                           .arg(normalized_fname, index_file.errorString());
+        qCritical() << QString("Could not save file %1").arg(normalized_fname);
     }
 }
 

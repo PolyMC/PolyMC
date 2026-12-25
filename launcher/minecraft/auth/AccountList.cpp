@@ -52,7 +52,6 @@
 #include <QDebug>
 
 #include <FileSystem.h>
-#include <QSaveFile>
 
 #include <utility>
 
@@ -749,32 +748,18 @@ bool AccountList::saveList()
     // Now that we're done building the JSON object, we can write it to the
     // file.
     qDebug() << "Writing account list to file.";
-    QSaveFile file(m_listFilePath);
-
-    // Try to open the file and fail if we can't.
-    // TODO: We should probably report this error to the user.
-    if (!file.open(QIODevice::WriteOnly))
-    {
-        qCritical() << QString("Failed to write the account list file (%1).")
-                           .arg(m_listFilePath)
-                           .toUtf8();
-        return false;
-    }
-
-    // Write the JSON to the file.
-    file.write(doc.toJson());
-    file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser |
-                        QFile::WriteUser);
-    if (file.commit())
+    const QFileDevice::Permissions permissions =
+        QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser |
+        QFile::WriteUser;
+    if (FS::writeFile(m_listFilePath, doc.toJson(), permissions))
     {
         qDebug() << "Saved account list to" << m_listFilePath;
         return true;
     }
-    else
-    {
-        qDebug() << "Failed to save accounts to" << m_listFilePath;
-        return false;
-    }
+    qCritical() << QString("Failed to write the account list file (%1).")
+                       .arg(m_listFilePath)
+                       .toUtf8();
+    return false;
 }
 
 void AccountList::setListFilePath(QString path, bool autosave)

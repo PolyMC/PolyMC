@@ -40,6 +40,7 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QFileDevice>
 #include <QFileInfo>
 #include <QString>
 #include <QUrl>
@@ -62,6 +63,14 @@ public:
  * write data to a file safely
  */
 void write(const QString& filename, const QByteArray& data);
+
+/**
+ * Atomically write data to a file without throwing. Creates parent directories
+ * if needed and optionally sets file permissions before committing.
+ */
+bool writeFile(
+    const QString& filename, const QByteArray& data,
+    std::optional<QFileDevice::Permissions> permissions = std::nullopt);
 
 /**
  * read data from a file safely\

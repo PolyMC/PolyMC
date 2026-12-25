@@ -14,13 +14,7 @@ void createOverrides(const QString& name, const QString& parent_folder,
                      const QString& override_path)
 {
     QString file_path(FS::PathCombine(parent_folder, name + ".txt"));
-    FS::ensureFilePathExists(file_path);
-
-    QFile file(file_path);
-    if (!file.open(QFile::WriteOnly | QFile::Truncate))
-    {
-        return;
-    }
+    QByteArray content;
 
     QDir override_dir(override_path);
     QDirIterator override_iterator(
@@ -38,12 +32,12 @@ void createOverrides(const QString& name, const QString& parent_folder,
             override_file_path =
                 override_dir.relativeFilePath(override_file_path);
 
-            file.write(override_file_path.toUtf8());
-            file.write("\n");
+            content.append(override_file_path.toUtf8());
+            content.append('\n');
         }
     }
 
-    file.close();
+    FS::writeFile(file_path, content);
 }
 
 QStringList readOverrides(const QString& name, const QString& parent_folder)

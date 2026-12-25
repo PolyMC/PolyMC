@@ -37,7 +37,6 @@
 #include <meta/Index.h>
 #include "Component.h"
 
-#include <QSaveFile>
 #include <QFile>
 #include <QDebug>
 #include <set>
@@ -347,24 +346,14 @@ bool Component::customize()
         return false;
     }
 
-    auto filename = getFilename();
-    if (!FS::ensureFilePathExists(filename))
-    {
-        return false;
-    }
-    QSaveFile jsonFile(filename);
-    if (!jsonFile.open(QIODevice::WriteOnly))
-    {
-        return false;
-    }
     auto vfile = getVersionFile();
     if (!vfile)
     {
         return false;
     }
+    auto filename = getFilename();
     auto document = OneSixVersionFormat::versionFileToJson(vfile);
-    jsonFile.write(document.toJson());
-    if (!jsonFile.commit())
+    if (!FS::writeFile(filename, document.toJson()))
     {
         return false;
     }

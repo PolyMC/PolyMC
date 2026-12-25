@@ -41,7 +41,6 @@
 #include <QJsonParseError>
 #include <QDebug>
 #include <QMap>
-#include <QSaveFile>
 #include <QUuid>
 #include <QTimer>
 #include <utility>
@@ -178,27 +177,8 @@ static bool savePackProfile(const QString& filename,
         orderArray.append(componentToJsonV1(component));
     }
     obj.insert("components", orderArray);
-    QSaveFile outFile(filename);
-    if (!outFile.open(QFile::WriteOnly))
-    {
-        qCritical() << "Couldn't open" << outFile.fileName()
-                    << "for writing:" << outFile.errorString();
-        return false;
-    }
     auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
-    if (outFile.write(data) != data.size())
-    {
-        qCritical() << "Couldn't write all the data into" << outFile.fileName()
-                    << "because:" << outFile.errorString();
-        return false;
-    }
-    if (!outFile.commit())
-    {
-        qCritical() << "Couldn't save" << outFile.fileName()
-                    << "because:" << outFile.errorString();
-        return false;
-    }
-    return true;
+    return FS::writeFile(filename, data);
 }
 
 // Read the given file into component containers
@@ -972,15 +952,12 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
         f->uid = target_id;
         QString patchFileName = FS::PathCombine(patchDir, target_id + ".json");
 
-        QFile file(patchFileName);
-        if (!file.open(QFile::WriteOnly))
+        if (!FS::writeFile(patchFileName,
+                           OneSixVersionFormat::versionFileToJson(f).toJson()))
         {
-            qCritical() << "Error opening" << file.fileName()
-                        << "for reading:" << file.errorString();
+            qCritical() << "Error writing patch file" << patchFileName;
             return false;
         }
-        file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
-        file.close();
 
         appendComponent(new Component(this, f->uid, f));
     }
@@ -1034,15 +1011,12 @@ bool PackProfile::installCustomJar_internal(QString filepath)
     f->uid = target_id;
     QString patchFileName = FS::PathCombine(patchDir, target_id + ".json");
 
-    QFile file(patchFileName);
-    if (!file.open(QFile::WriteOnly))
+    if (!FS::writeFile(patchFileName,
+                       OneSixVersionFormat::versionFileToJson(f).toJson()))
     {
-        qCritical() << "Error opening" << file.fileName()
-                    << "for reading:" << file.errorString();
+        qCritical() << "Error writing patch file" << patchFileName;
         return false;
     }
-    file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
-    file.close();
 
     for (int i = 0; i < d->components.size(); ++i)
     {

@@ -38,7 +38,6 @@
 #include <QFile>
 #include <QString>
 #include <QDebug>
-#include <QSaveFile>
 #include <QDirIterator>
 #include "World.h"
 
@@ -213,22 +212,12 @@ bool putLevelDatDataToFS(const QFileInfo& file, QByteArray& data)
     {
         return false;
     }
-    QSaveFile f(fullFilePath);
-    if (!f.open(QIODevice::WriteOnly))
-    {
-        return false;
-    }
     QByteArray compressed;
     if (!GZip::zip(data, compressed))
     {
         return false;
     }
-    if (f.write(compressed) != compressed.size())
-    {
-        f.cancelWriting();
-        return false;
-    }
-    return f.commit();
+    return FS::writeFile(fullFilePath, compressed);
 }
 
 int64_t calculateWorldSize(const QFileInfo& file)

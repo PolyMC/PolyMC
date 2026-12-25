@@ -124,6 +124,7 @@ void write(const QString& filename, const QByteArray& data)
     }
     if (data.size() != file.write(data))
     {
+        file.cancelWriting();
         throw FileSystemException("Error writing data to " + filename + ": " +
                                   file.errorString());
     }
@@ -132,6 +133,41 @@ void write(const QString& filename, const QByteArray& data)
         throw FileSystemException("Error while committing data to " + filename +
                                   ": " + file.errorString());
     }
+}
+
+bool writeFile(const QString& filename, const QByteArray& data,
+               std::optional<QFileDevice::Permissions> permissions)
+{
+    if (!ensureFilePathExists(filename))
+    {
+        qWarning() << "Couldn't create folder for" << filename;
+        return false;
+    }
+    QSaveFile file(filename);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        qWarning() << "Couldn't open" << filename
+                   << "for writing:" << file.errorString();
+        return false;
+    }
+    if (file.write(data) != data.size())
+    {
+        file.cancelWriting();
+        qWarning() << "Error writing data to" << filename << ":"
+                   << file.errorString();
+        return false;
+    }
+    if (permissions)
+    {
+        file.setPermissions(*permissions);
+    }
+    if (!file.commit())
+    {
+        qWarning() << "Error committing data to" << filename << ":"
+                   << file.errorString();
+        return false;
+    }
+    return true;
 }
 
 QByteArray read(const QString& filename)
