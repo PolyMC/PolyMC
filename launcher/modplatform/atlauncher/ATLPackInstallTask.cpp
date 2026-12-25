@@ -318,19 +318,10 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         auto& from = iter.key();
         auto& to = iter.value();
 
-        // If the file already exists, assume the mod is the correct copy - and
-        // remove the copy from the Configs.zip
-        QFileInfo fileInfo(to);
-        if (fileInfo.exists())
-        {
-            if (!QFile::remove(to))
-            {
-                qWarning() << "Failed to delete" << to;
-                return false;
-            }
-        }
-
+        // If the file already exists, assume the mod is the correct copy and
+        // overwrite the copy from Configs.zip
         FS::copy fileCopyOperation(from, to);
+        fileCopyOperation.overwrite(true);
         if (!fileCopyOperation.run())
         {
             qWarning() << "Failed to copy" << from << "to" << to;

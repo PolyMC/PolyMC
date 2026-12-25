@@ -37,15 +37,14 @@
 
 #include <QDebug>
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QTextStream>
 
-#include <limits>
 #include <system_error>
 #include <vector>
 
@@ -143,15 +142,8 @@ QByteArray read(const QString& filename)
         throw FileSystemException("Unable to open " + filename +
                                   " for reading: " + file.errorString());
     }
-    const qint64 size = file.size();
-    if (size > (std::numeric_limits<int>::max)())
-    {
-        throw FileSystemException("Unable to read " + filename +
-                                  ": the file is too large");
-    }
-    QByteArray data(int(size), 0);
-    const qint64 ret = file.read(data.data(), size);
-    if (ret == -1 || ret != size)
+    QByteArray data = file.readAll();
+    if (file.error() != QFileDevice::NoError)
     {
         throw FileSystemException("Error reading data from " + filename + ": " +
                                   file.errorString());
@@ -194,18 +186,77 @@ bool ensureFolderPathExists(const QString folderPathName)
 
 namespace
 {
+QString canonicalizeExistingPrefix(const QString& path, int depth);
+#if defined Q_OS_WIN32
+bool deleteNativePath(const std::wstring& path, DWORD* error = nullptr);
+#endif
+
+QString canonicalKey(const QString& path)
+{
+    QString key = canonicalizeExistingPrefix(path, 0);
+#ifdef Q_OS_WIN
+    key = key.toLower();
+#endif
+    return key;
+}
+
 void testAndCopy(fs::copy_options options, std::error_code& error,
                  const QString& source, const QString& target)
 {
-    if (ensureFilePathExists(target))
-    {
-        fs::copy(toStdString(source), toStdString(target), options, error);
-    }
-    else
+    if (!ensureFilePathExists(target))
     {
         // mkpath failed which means the destination directory doesn't
         // exist.
         error = std::make_error_code(std::errc::no_such_file_or_directory);
+    }
+    else
+    {
+        const fs::path src_path = toStdString(source);
+        const fs::path dst_path = toStdString(target);
+        if ((options & fs::copy_options::overwrite_existing) !=
+            fs::copy_options::none)
+        {
+            std::error_code status_ec;
+            const auto dst_status = fs::symlink_status(dst_path, status_ec);
+            if (!status_ec && fs::exists(dst_status) &&
+                !fs::is_directory(dst_status))
+            {
+                std::error_code src_status_ec;
+                const auto src_status =
+                    fs::symlink_status(src_path, src_status_ec);
+                if (!src_status_ec && !fs::is_symlink(src_status) &&
+                    !fs::is_symlink(dst_status))
+                {
+                    std::error_code eq_ec;
+                    if (fs::equivalent(src_path, dst_path, eq_ec) && !eq_ec)
+                    {
+                        return;
+                    }
+                }
+#if defined Q_OS_WIN32
+                DWORD win_error = ERROR_SUCCESS;
+                if (!deleteNativePath(dst_path.native(), &win_error))
+                {
+                    if (win_error != ERROR_SUCCESS)
+                    {
+                        error.assign(static_cast<int>(win_error),
+                                     std::system_category());
+                    }
+                    else
+                    {
+                        error =
+                            std::make_error_code(std::errc::permission_denied);
+                    }
+                }
+#else
+                fs::remove(dst_path, error);
+#endif
+            }
+        }
+        if (!error)
+        {
+            fs::copy(src_path, dst_path, options, error);
+        }
     }
 
     if (error)
@@ -215,6 +266,90 @@ void testAndCopy(fs::copy_options options, std::error_code& error,
         qDebug() << "Source file:" << source;
         qDebug() << "Destination file:" << target;
     }
+}
+
+bool copyDirectoryTree(const QString& src, const QString& dst,
+                       const QString& prefix, const QString& dstkey,
+                       const IPathMatcher* blacklist, bool follow,
+                       fs::copy_options options, QSet<QString>& ancestors,
+                       int depth)
+{
+    constexpr int k_max_copy_depth = 128;
+    if (depth > k_max_copy_depth)
+    {
+        qWarning() << "Max directory depth exceeded while copying:" << src;
+        return false;
+    }
+
+    const QString src_key = canonicalKey(src);
+    if (!src_key.isEmpty())
+    {
+        if (ancestors.contains(src_key))
+        {
+            qWarning() << "Skipping symlink cycle while copying:" << src;
+            return true;
+        }
+        if (!dstkey.isEmpty() && src_key == dstkey)
+        {
+            qWarning() << "Skipping destination directory while copying:"
+                       << src;
+            return true;
+        }
+    }
+
+    bool ok = true;
+    if (!ensureFolderPathExists(dst))
+    {
+        qWarning() << "Failed to create directory:" << dst;
+        ok = false;
+    }
+
+    if (!src_key.isEmpty())
+    {
+        ancestors.insert(src_key);
+    }
+
+    const auto entries = QDir(src).entryInfoList(
+        QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    for (const auto& entry : entries)
+    {
+        const QString name = entry.fileName();
+        const QString entry_path = entry.filePath();
+        const QString relative = prefix.isEmpty() ? name : prefix + '/' + name;
+        const QString target = PathCombine(dst, name);
+
+        if (blacklist && blacklist->matches(relative))
+        {
+            qDebug() << "Attempted to copy blacklisted file:";
+            qDebug() << "Source file:" << entry_path;
+            qDebug() << "Destination file:" << target;
+            continue;
+        }
+
+        if (entry.isDir() && (!entry.isSymLink() || follow))
+        {
+            if (!copyDirectoryTree(entry_path, target, relative, dstkey,
+                                   blacklist, follow, options, ancestors,
+                                   depth + 1))
+            {
+                ok = false;
+            }
+            continue;
+        }
+
+        std::error_code err{};
+        testAndCopy(options, err, entry_path, target);
+        if (err)
+        {
+            ok = false;
+        }
+    }
+
+    if (!src_key.isEmpty())
+    {
+        ancestors.remove(src_key);
+    }
+    return ok;
 }
 
 QString toQString(const fs::path& path)
@@ -244,69 +379,26 @@ bool copy::run(const QString& offset)
     {
         opt |= copy_opts::copy_symlinks;
     }
+    if (m_overwrite)
+    {
+        opt |= copy_opts::overwrite_existing;
+    }
 
     // We can't use copy_opts::recursive because we need to take into account
-    // the blacklisted paths, so we iterate over the source directory, and if
-    // there's no blacklist match, we copy the entry.
+    // the blacklisted paths and detect symlink cycles.
     if (QFileInfo root_info(src);
         root_info.isDir() && (!root_info.isSymLink() || m_followSymlinks))
     {
-        QDir src_dir(src);
-        if (!ensureFolderPathExists(dst))
-        {
-            qWarning() << "Failed to create directory:" << dst;
-            ok = false;
-        }
-
-        QDirIterator::IteratorFlags it_flags = QDirIterator::Subdirectories;
-        if (m_followSymlinks)
-        {
-            it_flags |= QDirIterator::FollowSymlinks;
-        }
-
-        QDirIterator source_it(src,
-                               QDir::Filter::Files | QDir::Filter::Dirs |
-                                   QDir::Filter::NoDotAndDotDot |
-                                   QDir::Filter::Hidden,
-                               it_flags);
-
-        while (source_it.hasNext())
-        {
-            auto src_path = source_it.next();
-            auto src_info = source_it.fileInfo();
-            auto relative_path = src_dir.relativeFilePath(src_path);
-
-            auto dst_path = PathCombine(dst, relative_path);
-
-            if (m_blacklist && m_blacklist->matches(relative_path))
-            {
-                qDebug() << "Attempted to copy blacklisted file:";
-                qDebug() << "Source file:" << src_path;
-                qDebug() << "Destination file:" << dst_path;
-                continue;
-            }
-
-            if (src_info.isDir() && (!src_info.isSymLink() || m_followSymlinks))
-            {
-                if (!ensureFolderPathExists(dst_path))
-                {
-                    qWarning() << "Failed to create directory:" << dst_path;
-                    ok = false;
-                }
-                continue;
-            }
-
-            std::error_code err{};
-            testAndCopy(opt, err, src_path, dst_path);
-            if (err)
-            {
-                ok = false;
-            }
-        }
+        QSet<QString> ancestors;
+        const QString dst_key = canonicalKey(dst);
+        ok = copyDirectoryTree(src, dst, QString(), dst_key, m_blacklist,
+                               m_followSymlinks, opt, ancestors, 0);
     }
     else
     {  // src could be a file or a directory symlink (when not following).
-        if (m_blacklist && m_blacklist->matches(src))
+        const QString match_name =
+            offset.isEmpty() ? QFileInfo(src).fileName() : offset;
+        if (m_blacklist && m_blacklist->matches(match_name))
         {
             qDebug() << "Attempted to copy blacklisted file:";
             qDebug() << "Source file:" << src;
@@ -463,7 +555,7 @@ bool deleteNativePathNoFollow(const std::wstring& path, DWORD attrs,
     return ok;
 }
 
-bool deleteNativePath(const std::wstring& path, DWORD* error = nullptr)
+bool deleteNativePath(const std::wstring& path, DWORD* error)
 {
     if (error)
     {
@@ -640,15 +732,15 @@ bool trash(QString path, QString* pathInTrash = nullptr)
 
 QString PathCombine(const QString& path1, const QString& path2)
 {
-    if (!path1.size())
+    if (path1.isEmpty())
     {
         return path2;
     }
-    if (!path2.size())
+    if (path2.isEmpty())
     {
         return path1;
     }
-    return QDir::cleanPath(path1 + QDir::separator() + path2);
+    return QDir::cleanPath(path1 + '/' + path2);
 }
 
 QString PathCombine(const QString& path1, const QString& path2,
@@ -928,11 +1020,6 @@ QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
                              ? RemoveInvalidFilenameChars(fallback)
                              : safe_segments.join('/');
     return safe_host + '/' + tail;
-}
-
-QString AbsolutePath(QString path)
-{
-    return QFileInfo(path).absolutePath();
 }
 
 QString ResolveExecutable(QString path)

@@ -104,6 +104,11 @@ public:
         m_followSymlinks = follow;
         return *this;
     }
+    copy& overwrite(const bool overwrite)
+    {
+        m_overwrite = overwrite;
+        return *this;
+    }
     copy& blacklist(const IPathMatcher* filter)
     {
         m_ownedBlacklist.reset();
@@ -126,6 +131,7 @@ private:
 
 private:
     bool m_followSymlinks = true;
+    bool m_overwrite = false;
     std::shared_ptr<const IPathMatcher> m_ownedBlacklist;
     const IPathMatcher* m_blacklist = nullptr;
     QDir m_src;
@@ -196,8 +202,6 @@ std::optional<QString> resolvePathInside(const QString& base,
  */
 QString urlToSafeCachePath(const QUrl& url,
                            const QString& fallback = QStringLiteral("file"));
-
-QString AbsolutePath(QString path);
 
 /**
  * Resolve an executable
