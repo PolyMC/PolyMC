@@ -46,6 +46,11 @@ QColor BrightTheme::fadeColor()
     return QColor(255, 255, 255);
 }
 
+Qt::ColorScheme BrightTheme::themeColorScheme()
+{
+    return Qt::ColorScheme::Light;
+}
+
 bool BrightTheme::hasStyleSheet()
 {
     return false;

@@ -274,6 +274,14 @@ QColor CustomTheme::fadeColor()
     return m_fadeColor;
 }
 
+Qt::ColorScheme CustomTheme::themeColorScheme()
+{
+    return m_palette.color(QPalette::WindowText).lightness() >
+                   m_palette.color(QPalette::Window).lightness()
+               ? Qt::ColorScheme::Dark
+               : Qt::ColorScheme::Light;
+}
+
 QString CustomTheme::qtTheme()
 {
     return m_widgets;

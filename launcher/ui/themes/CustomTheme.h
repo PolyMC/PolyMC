@@ -18,6 +18,7 @@ public:
     QPalette colorScheme() override;
     double fadeAmount() override;
     QColor fadeColor() override;
+    Qt::ColorScheme themeColorScheme() override;
     QString qtTheme() override;
     QStringList searchPaths() override;
 

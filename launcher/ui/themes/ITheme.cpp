@@ -1,8 +1,10 @@
 #include "ITheme.h"
 #include "rainbow.h"
 #include <QApplication>
-#include <QStyleFactory>
 #include <QDir>
+#include <QGuiApplication>
+#include <QStyleFactory>
+#include <QStyleHints>
 #include "Application.h"
 
 namespace
@@ -18,6 +20,18 @@ void blend(QPalette& palette, qreal bias, QColor color,
 
 void ITheme::apply(bool)
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    QStyleHints* hints = QGuiApplication::styleHints();
+    const Qt::ColorScheme scheme = themeColorScheme();
+    if (scheme == Qt::ColorScheme::Unknown)
+    {
+        hints->unsetColorScheme();
+    }
+    else
+    {
+        hints->setColorScheme(scheme);
+    }
+#endif
     QApplication::setStyle(QStyleFactory::create(qtTheme()));
     if (hasColorScheme())
     {

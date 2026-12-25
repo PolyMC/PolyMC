@@ -62,7 +62,7 @@
 #include "ui/themes/BrightTheme.h"
 #include "ui/themes/CustomTheme.h"
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
 #include "ui/WinDarkmode.h"
 #endif
 
@@ -1305,19 +1305,12 @@ void Application::setApplicationTheme(const QString& name, bool initial)
     {
         auto& theme = (*themeIter).second;
         theme->apply(initial);
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
         if (m_mainWindow)
         {
-            if (QString::compare(theme->id(), "dark") == 0)
-            {
-                WinDarkmode::setWindowDarkModeEnabled(
-                    (HWND)m_mainWindow->winId(), true);
-            }
-            else
-            {
-                WinDarkmode::setWindowDarkModeEnabled(
-                    (HWND)m_mainWindow->winId(), false);
-            }
+            WinDarkmode::setWindowDarkModeEnabled(
+                (HWND)m_mainWindow->winId(),
+                theme->themeColorScheme() == Qt::ColorScheme::Dark);
         }
 #endif
     }
@@ -1578,18 +1571,14 @@ MainWindow* Application::showMainWindow()
             APPLICATION->settings()->get("MainWindowState").toByteArray()));
         m_mainWindow->restoreGeometry(QByteArray::fromBase64(
             APPLICATION->settings()->get("MainWindowGeometry").toByteArray()));
-#ifdef Q_OS_WIN
-        if (QString::compare(settings()->get("ApplicationTheme").toString(),
-                             "dark") == 0)
-        {
-            WinDarkmode::setWindowDarkModeEnabled((HWND)m_mainWindow->winId(),
-                                                  true);
-        }
-        else
-        {
-            WinDarkmode::setWindowDarkModeEnabled((HWND)m_mainWindow->winId(),
-                                                  false);
-        }
+#if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+        auto theme_iter =
+            m_themes.find(settings()->get("ApplicationTheme").toString());
+        const bool dark =
+            theme_iter != m_themes.end() &&
+            theme_iter->second->themeColorScheme() == Qt::ColorScheme::Dark;
+        WinDarkmode::setWindowDarkModeEnabled((HWND)m_mainWindow->winId(),
+                                              dark);
 #endif
         m_mainWindow->show();
 

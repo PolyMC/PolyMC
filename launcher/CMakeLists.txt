@@ -901,11 +901,11 @@ SET(LAUNCHER_SOURCES
     ui/instanceview/VisualGroup.h
 )
 
-if(WIN32)
+if(WIN32 AND Qt6_VERSION VERSION_LESS "6.8.0")
     set(LAUNCHER_SOURCES
         ${LAUNCHER_SOURCES}
 
-        # GUI - dark titlebar for Windows 10/11
+        # GUI - dark titlebar fallback for Windows 10/11 on Qt < 6.8
         ui/WinDarkmode.h
         ui/WinDarkmode.cpp
     )

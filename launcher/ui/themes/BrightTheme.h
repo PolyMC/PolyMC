@@ -17,4 +17,5 @@ public:
     QPalette colorScheme() override;
     double fadeAmount() override;
     QColor fadeColor() override;
+    Qt::ColorScheme themeColorScheme() override;
 };

@@ -47,6 +47,11 @@ QColor DarkTheme::fadeColor()
     return QColor(49, 49, 49);
 }
 
+Qt::ColorScheme DarkTheme::themeColorScheme()
+{
+    return Qt::ColorScheme::Dark;
+}
+
 bool DarkTheme::hasStyleSheet()
 {
     return true;
