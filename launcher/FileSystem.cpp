@@ -518,6 +518,102 @@ bool isNameSurrogateReparsePoint(const std::wstring& path)
            IsReparseTagNameSurrogate(info.ReparseTag);
 }
 
+bool removeNativeEntry(const std::wstring& path, DWORD attrs, bool surrogate,
+                       DWORD* error)
+{
+    const bool is_dir = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    const int max_attempts = (is_dir && !surrogate) ? 8 : 1;
+
+    DWORD last_error = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < max_attempts; ++attempt)
+    {
+        if (attempt > 0)
+        {
+            Sleep(10);
+        }
+
+#ifdef FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE
+        // Prefer POSIX-semantics delete + ignore-readonly (Windows 10 1809+):
+        // unlinks immediately even while AV/indexers hold shared read handles
+        // and never follows reparse points.
+        HANDLE handle = CreateFileW(
+            path.c_str(), DELETE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (handle != INVALID_HANDLE_VALUE)
+        {
+            FILE_DISPOSITION_INFO_EX info_ex{
+                FILE_DISPOSITION_FLAG_DELETE |
+                FILE_DISPOSITION_FLAG_POSIX_SEMANTICS |
+                FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE};
+            const BOOL ok = SetFileInformationByHandle(
+                handle, FileDispositionInfoEx, &info_ex, sizeof(info_ex));
+            last_error = ok ? ERROR_SUCCESS : GetLastError();
+            CloseHandle(handle);
+            if (ok || last_error == ERROR_FILE_NOT_FOUND ||
+                last_error == ERROR_PATH_NOT_FOUND)
+            {
+                return true;
+            }
+            if (last_error != ERROR_INVALID_PARAMETER &&
+                last_error != ERROR_INVALID_FUNCTION &&
+                last_error != ERROR_NOT_SUPPORTED)
+            {
+                if (is_dir && !surrogate &&
+                    (last_error == ERROR_DIR_NOT_EMPTY ||
+                     last_error == ERROR_ACCESS_DENIED))
+                {
+                    continue;
+                }
+                break;
+            }
+        }
+        else
+        {
+            last_error = GetLastError();
+            if (last_error == ERROR_FILE_NOT_FOUND ||
+                last_error == ERROR_PATH_NOT_FOUND)
+            {
+                return true;
+            }
+        }
+#endif
+
+        if ((attrs & FILE_ATTRIBUTE_READONLY) != 0 && !surrogate)
+        {
+            SetFileAttributesW(path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+        }
+
+        const BOOL removed =
+            is_dir ? RemoveDirectoryW(path.c_str()) : DeleteFileW(path.c_str());
+        if (removed)
+        {
+            return true;
+        }
+        last_error = GetLastError();
+        if (last_error == ERROR_FILE_NOT_FOUND ||
+            last_error == ERROR_PATH_NOT_FOUND)
+        {
+            return true;
+        }
+        if (!(is_dir && !surrogate &&
+              (last_error == ERROR_DIR_NOT_EMPTY ||
+               last_error == ERROR_ACCESS_DENIED)))
+        {
+            break;
+        }
+    }
+
+    qWarning() << "Failed to remove" << QString::fromStdWString(path)
+               << "- error" << last_error;
+    if (error && *error == ERROR_SUCCESS)
+    {
+        *error = last_error;
+    }
+    return false;
+}
+
 bool deleteNativePathNoFollow(const std::wstring& path, DWORD attrs,
                               bool surrogate, DWORD* error)
 {
@@ -601,28 +697,9 @@ bool deleteNativePathNoFollow(const std::wstring& path, DWORD attrs,
         }
     }
 
-    if ((attrs & FILE_ATTRIBUTE_READONLY) != 0 && !surrogate)
+    if (!removeNativeEntry(path, attrs, surrogate, error))
     {
-        SetFileAttributesW(path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
-    }
-
-    const BOOL removed = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0
-                             ? RemoveDirectoryW(path.c_str())
-                             : DeleteFileW(path.c_str());
-    if (!removed)
-    {
-        const DWORD remove_error = GetLastError();
-        if (remove_error != ERROR_FILE_NOT_FOUND &&
-            remove_error != ERROR_PATH_NOT_FOUND)
-        {
-            qWarning() << "Failed to remove" << QString::fromStdWString(path)
-                       << "- error" << remove_error;
-            if (error && *error == ERROR_SUCCESS)
-            {
-                *error = remove_error;
-            }
-            ok = false;
-        }
+        ok = false;
     }
     return ok;
 }
@@ -666,14 +743,20 @@ bool deletePathNoFollow(const QString& path)
     return deleteNativePath(toStdString(path));
 }
 
-QString normalizeFinalWinPath(const std::wstring& raw)
+QString normalizeFinalWinPath(const std::wstring& raw, bool ntname)
 {
     QString out = QString::fromStdWString(raw);
-    if (out.startsWith(QStringLiteral("\\\\?\\UNC\\"), Qt::CaseInsensitive))
+    if (ntname)
+    {
+        out.prepend(QStringLiteral("//?/GLOBALROOT"));
+    }
+    else if (out.startsWith(QStringLiteral("\\\\?\\UNC\\"),
+                            Qt::CaseInsensitive))
     {
         out = QStringLiteral("//") + out.mid(8);
     }
-    else if (out.startsWith(QStringLiteral("\\\\?\\")))
+    else if (out.size() >= 6 && out.startsWith(QStringLiteral("\\\\?\\")) &&
+             out[5] == QLatin1Char(':'))
     {
         out = out.mid(4);
     }
@@ -703,24 +786,36 @@ QString resolveExistingWindowsPathNative(const std::wstring& native)
         return {};
     }
 
+    DWORD name_kind = VOLUME_NAME_DOS;
     std::wstring buf(MAX_PATH, L'\0');
-    DWORD len = GetFinalPathNameByHandleW(
-        handle, buf.data(), static_cast<DWORD>(buf.size()),
-        FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
-    if (len >= buf.size())
+    DWORD len = 0;
+    while (true)
     {
+        const DWORD cap = static_cast<DWORD>(buf.size());
+        len = GetFinalPathNameByHandleW(handle, buf.data(), cap,
+                                        FILE_NAME_NORMALIZED | name_kind);
+        if (len == 0)
+        {
+            if (GetLastError() == ERROR_PATH_NOT_FOUND &&
+                name_kind == VOLUME_NAME_DOS)
+            {
+                // Volume has no DOS drive letter (e.g. RAM disk, virtual
+                // mount, or volume-GUID mount); fall back to NT namespace.
+                name_kind = VOLUME_NAME_NT;
+                continue;
+            }
+            CloseHandle(handle);
+            return {};
+        }
+        if (len < cap)
+        {
+            break;
+        }
         buf.resize(len + 1);
-        len = GetFinalPathNameByHandleW(handle, buf.data(),
-                                        static_cast<DWORD>(buf.size()),
-                                        FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
     }
     CloseHandle(handle);
-    if (len == 0 || len >= buf.size())
-    {
-        return {};
-    }
     buf.resize(len);
-    return normalizeFinalWinPath(buf);
+    return normalizeFinalWinPath(buf, name_kind == VOLUME_NAME_NT);
 }
 
 QString resolveExistingWindowsPath(const QString& path)
@@ -1097,10 +1192,11 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
     {
         const std::wstring native = toStdString(cursor);
         const DWORD attrs = GetFileAttributesW(native.c_str());
-        if (attrs != INVALID_FILE_ATTRIBUTES)
+        if (attrs != INVALID_FILE_ATTRIBUTES ||
+            GetLastError() == ERROR_SHARING_VIOLATION)
         {
             QString resolved = resolveExistingWindowsPathNative(native);
-            if (resolved.isEmpty() &&
+            if (resolved.isEmpty() && attrs != INVALID_FILE_ATTRIBUTES &&
                 (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
                 isNameSurrogateReparsePoint(native))
             {
