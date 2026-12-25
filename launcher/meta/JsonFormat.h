@@ -15,7 +15,6 @@
 
 #pragma once
 
-#include <QDebug>
 #include <QHash>
 #include <QJsonObject>
 #include <QString>
@@ -83,10 +82,3 @@ void serializeRequires(QJsonObject& objOut, RequireSet* ptr,
                        const char* keyName = "requires");
 MetadataVersion currentFormatVersion();
 }  // namespace Meta
-
-// HACK: Qt needs the items of container metatypes to be QDebug-able so just
-// implement it to do nothing since we dont actually use it
-inline QDebug operator<<(QDebug debug, const Meta::Require& /* set */)
-{
-    return debug;
-}
