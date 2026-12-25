@@ -48,6 +48,7 @@
 #include <QDir>
 #include <QLockFile>
 #include <QRegularExpression>
+#include <QTimer>
 
 #if defined(Q_OS_WIN)
 #include <qt_windows.h>
@@ -62,6 +63,218 @@
 #include <QCryptographicHash>
 
 static const char* ack = "ack";
+
+namespace
+{
+constexpr int k_receive_timeout_ms = 2000;
+constexpr int k_ack_timeout_ms = 1000;
+constexpr quint32 k_max_message_bytes = 16 * 1024 * 1024;
+
+class LocalPeerConnection : public QObject
+{
+    Q_OBJECT
+
+public:
+    LocalPeerConnection(QLocalSocket* socket, QObject* parent)
+        : QObject(parent), m_socket(socket)
+    {
+        m_socket->setParent(this);
+        m_timeout.setSingleShot(true);
+        connect(&m_timeout, &QTimer::timeout, this,
+                &LocalPeerConnection::onTimeout);
+        connect(m_socket, &QLocalSocket::readyRead, this,
+                &LocalPeerConnection::onReadyRead);
+        connect(m_socket, &QLocalSocket::disconnected, this,
+                &LocalPeerConnection::onDisconnected);
+        connect(m_socket, &QLocalSocket::errorOccurred, this,
+                &LocalPeerConnection::onError);
+    }
+
+    void start()
+    {
+        m_timeout.start(k_receive_timeout_ms);
+        if (m_socket->bytesAvailable() > 0)
+        {
+            onReadyRead();
+        }
+        if (!m_finished && m_socket->state() == QLocalSocket::UnconnectedState)
+        {
+            onDisconnected();
+        }
+    }
+
+signals:
+    void messageReady(const QByteArray& message);
+
+private slots:
+    void onReadyRead()
+    {
+        if (m_finished)
+        {
+            return;
+        }
+
+        if (m_state == State::ReadingHeader)
+        {
+            if (m_socket->bytesAvailable() <
+                static_cast<qint64>(sizeof(quint32)))
+            {
+                return;
+            }
+            QDataStream ds(m_socket);
+            ds >> m_expected_size;
+            if (ds.status() != QDataStream::Ok)
+            {
+                qWarning("QtLocalPeer: Failed to read message header: %s",
+                         qPrintable(m_socket->errorString()));
+                finish();
+                return;
+            }
+            // Messages are small commands, don't let anyone connecting make us
+            // allocate gigabytes.
+            if (m_expected_size > k_max_message_bytes)
+            {
+                qWarning("QtLocalPeer: Refusing message of %u bytes",
+                         m_expected_size);
+                finish();
+                return;
+            }
+            m_buffer.reserve(static_cast<qsizetype>(m_expected_size));
+            m_state = State::ReadingBody;
+        }
+
+        if (m_state == State::ReadingBody)
+        {
+            const qsizetype expected = static_cast<qsizetype>(m_expected_size);
+            while (m_buffer.size() < expected && m_socket->bytesAvailable() > 0)
+            {
+                const qint64 remaining = expected - m_buffer.size();
+                const QByteArray chunk = m_socket->read(remaining);
+                if (chunk.isEmpty())
+                {
+                    break;
+                }
+                m_buffer.append(chunk);
+            }
+
+            if (m_buffer.size() == expected)
+            {
+                m_state = State::SendingAck;
+                m_socket->write(ack, qstrlen(ack));
+                m_socket->flush();
+                emit messageReady(m_buffer);
+                m_buffer.clear();
+                if (m_socket->state() == QLocalSocket::UnconnectedState)
+                {
+                    finish();
+                    return;
+                }
+                m_timeout.start(k_ack_timeout_ms);
+            }
+        }
+    }
+
+    void onDisconnected()
+    {
+        if (m_finished)
+        {
+            return;
+        }
+        if (m_state != State::SendingAck && m_socket->bytesAvailable() > 0)
+        {
+            onReadyRead();
+            if (m_finished)
+            {
+                return;
+            }
+        }
+        if (m_state == State::ReadingHeader)
+        {
+            qWarning(
+                "QtLocalPeer: Connection closed before receiving a message: %s",
+                qPrintable(m_socket->errorString()));
+        }
+        else if (m_state == State::ReadingBody)
+        {
+            qWarning("QtLocalPeer: Message reception failed %s",
+                     qPrintable(m_socket->errorString()));
+        }
+        finish();
+    }
+
+    void onError(QLocalSocket::LocalSocketError error)
+    {
+        if (m_finished)
+        {
+            return;
+        }
+        if (error == QLocalSocket::PeerClosedError)
+        {
+            if (m_socket->state() == QLocalSocket::UnconnectedState)
+            {
+                onDisconnected();
+            }
+            return;
+        }
+        if (m_state != State::SendingAck)
+        {
+            qWarning("QtLocalPeer: Message reception failed %s",
+                     qPrintable(m_socket->errorString()));
+        }
+        finish();
+    }
+
+    void onTimeout()
+    {
+        if (m_finished)
+        {
+            return;
+        }
+        if (m_state == State::ReadingHeader)
+        {
+            qWarning(
+                "QtLocalPeer: Connection closed before receiving a message: "
+                "timed out");
+        }
+        else if (m_state == State::ReadingBody)
+        {
+            qWarning("QtLocalPeer: Message reception failed: timed out");
+        }
+        finish();
+    }
+
+private:
+    enum class State
+    {
+        ReadingHeader,
+        ReadingBody,
+        SendingAck
+    };
+
+    void finish()
+    {
+        if (m_finished)
+        {
+            return;
+        }
+        m_finished = true;
+        m_timeout.stop();
+        disconnect(m_socket, nullptr, this, nullptr);
+        if (m_socket->state() != QLocalSocket::UnconnectedState)
+        {
+            m_socket->disconnectFromServer();
+        }
+        deleteLater();
+    }
+
+    QLocalSocket* m_socket = nullptr;
+    QTimer m_timeout;
+    QByteArray m_buffer;
+    quint32 m_expected_size = 0;
+    State m_state = State::ReadingHeader;
+    bool m_finished = false;
+};
+}  // namespace
 
 ApplicationId ApplicationId::fromTraditionalApp()
 {
@@ -256,69 +469,13 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
 
 void LocalPeer::receiveConnection()
 {
-    std::unique_ptr<QLocalSocket> socket(server->nextPendingConnection());
-    if (!socket)
+    while (QLocalSocket* socket = server->nextPendingConnection())
     {
-        return;
+        auto* connection = new LocalPeerConnection(socket, this);
+        connect(connection, &LocalPeerConnection::messageReady, this,
+                &LocalPeer::messageReceived, Qt::QueuedConnection);
+        connection->start();
     }
-
-    constexpr qint64 receiveTimeoutMs = 2000;
-    QElapsedTimer receiveTimer;
-    receiveTimer.start();
-
-    while (socket->bytesAvailable() < static_cast<qint64>(sizeof(quint32)))
-    {
-        const qint64 remainingMs = receiveTimeoutMs - receiveTimer.elapsed();
-        // This returns false right away once the other side is gone, so don't keep spinning on it
-        if (remainingMs <= 0 || !socket->waitForReadyRead(static_cast<int>(remainingMs)))
-        {
-            qWarning("QtLocalPeer: Connection closed before receiving a message: %s", socket->errorString().toLatin1().constData());
-            return;
-        }
-    }
-    QDataStream ds(socket.get());
-    QByteArray uMsg;
-    quint32 remaining;
-    ds >> remaining;
-    // Messages are small commands, don't let anyone connecting make us allocate gigabytes
-    if (remaining > 16 * 1024 * 1024)
-    {
-        qWarning("QtLocalPeer: Refusing message of %u bytes", remaining);
-        return;
-    }
-    uMsg.resize(remaining);
-    int got = 0;
-    char* uMsgBuf = uMsg.data();
-    while (remaining > 0)
-    {
-        got = ds.readRawData(uMsgBuf, static_cast<int>(remaining));
-        if (got < 0)
-        {
-            break;
-        }
-        remaining -= static_cast<quint32>(got);
-        uMsgBuf += got;
-        if (remaining > 0)
-        {
-            const qint64 remainingMs = receiveTimeoutMs - receiveTimer.elapsed();
-            if (remainingMs <= 0 || !socket->waitForReadyRead(static_cast<int>(remainingMs)))
-            {
-                break;
-            }
-        }
-    }
-    // remaining is left over when the other side stopped sending or went away, don't use a half received message
-    if (got < 0 || remaining)
-    {
-        qWarning("QtLocalPeer: Message reception failed %s", socket->errorString().toLatin1().constData());
-        return;
-    }
-    socket->write(ack, qstrlen(ack));
-    socket->waitForBytesWritten(1000);
-    if (socket->state() != QLocalSocket::UnconnectedState)
-    {
-        socket->waitForDisconnected(1000); // make sure client reads ack
-    }
-    socket.reset();
-    emit messageReceived(uMsg); //### (might take a long time to return)
 }
+
+#include "LocalPeer.moc"
