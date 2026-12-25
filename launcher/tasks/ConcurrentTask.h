@@ -33,9 +33,17 @@ public:
     {
         return m_total_max_size == 1 ? m_step_status : m_status;
     }
+    QString getStepProgressFormat() const override
+    {
+        return m_total_max_size == 1 ? m_step_progress_format
+                                     : m_progress_format;
+    }
 
     qint64 expectedSize() const override;
     bool reportsByteProgress() const override;
+
+    void setStatusSubject(const QString& action, const QString& singular = {},
+                          const QString& plural = {});
 
     void addTask(Task::Ptr task);
 
@@ -51,6 +59,7 @@ protected slots:
     void subTaskFailed(Task::Ptr, const QString& msg);
     void subTaskStatus(const QString& msg);
     void subTaskProgress(qint64 current, qint64 total);
+    void subTaskProgressFormat(const QString& format);
     void subTaskDetails(Task* task, const QString& details);
 
 protected:
@@ -72,6 +81,7 @@ protected:
 
     virtual void updateState();
     void updateProgress();
+    void updateSummaryStatus();
     void emitTransferDetails(bool force);
     void requeueFailedTask(Task::Ptr task);
     void addRunningTask(Task::Ptr task);
@@ -80,8 +90,12 @@ protected:
 protected:
     QString m_name;
     QString m_step_status;
+    QString m_step_progress_format;
     QString m_custom_status;
     QString m_auto_status;
+    QString m_status_action;
+    QString m_status_singular;
+    QString m_status_plural;
 
     QQueue<Task::Ptr> m_queue;
 
@@ -89,7 +103,6 @@ protected:
     QHash<Task*, Task::Ptr> m_done;
     QHash<Task*, Task::Ptr> m_failed;
     QHash<Task*, SubtaskProgress> m_subtask_progress;
-    QHash<Task*, QString> m_subtask_labels;
 
     int m_total_max_size;
     int m_total_size = 0;
@@ -118,7 +131,6 @@ protected:
     qint64 m_smoothed_speed = 0;
 
     Task* m_details_owner = nullptr;
-    QString m_active_label;
 
 private slots:
     void onSubTaskSucceeded();

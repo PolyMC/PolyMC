@@ -52,6 +52,7 @@ public slots:
 
     void changeStatus(const QString& status);
     void changeProgress(qint64 current, qint64 total);
+    void changeProgressFormat(const QString& format);
     void changeDetails(const QString& details);
 
     void reject() override;

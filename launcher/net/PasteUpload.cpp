@@ -160,7 +160,7 @@ void PasteUpload::executeTask()
 
     m_reply.reset(rep);
 
-    setStatus(tr("Uploading to %1").arg(m_uploadUrl));
+    setStatus(tr("Uploading"));
 }
 
 void PasteUpload::downloadError(QNetworkReply::NetworkError error)

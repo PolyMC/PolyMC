@@ -60,6 +60,15 @@ void Task::setProgress(qint64 current, qint64 total)
     emit progress(m_progress, m_progressTotal);
 }
 
+void Task::setProgressFormat(const QString& format)
+{
+    if (m_progress_format != format)
+    {
+        m_progress_format = format;
+        emit progressFormat(m_progress_format);
+    }
+}
+
 void Task::start()
 {
     switch (m_state)

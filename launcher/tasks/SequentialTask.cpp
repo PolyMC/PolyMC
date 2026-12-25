@@ -30,14 +30,18 @@ void SequentialTask::updateState()
         m_progress_timer.isValid() ? m_progress_timer.elapsed() : 0;
     m_last_emit_ms = elapsed;
     updateProgress();
-    if (!m_custom_status.isEmpty())
+    if (!m_status_action.isEmpty())
+    {
+        updateSummaryStatus();
+    }
+    else if (!m_custom_status.isEmpty())
     {
         setStatus(m_custom_status);
     }
     else if (!m_name.isEmpty())
     {
         m_auto_status =
-            tr("%1 (%2 / %3)")
+            tr("%1, %2 of %3")
                 .arg(m_name, QString::number(m_doing.count() + m_done.count()),
                      QString::number(m_total_size));
         setStatus(m_auto_status);
@@ -45,7 +49,7 @@ void SequentialTask::updateState()
     else
     {
         m_auto_status =
-            tr("Executing task %1 out of %2")
+            tr("Executing task %1 of %2")
                 .arg(QString::number(m_doing.count() + m_done.count()),
                      QString::number(m_total_size));
         setStatus(m_auto_status);

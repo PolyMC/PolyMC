@@ -262,7 +262,7 @@ void Upload::downloadReadyRead()
 
 void Upload::executeTask()
 {
-    setStatus(tr("Uploading %1").arg(m_url.toString()));
+    setStatus(tr("Uploading"));
 
     if (!m_redirecting)
     {
@@ -327,7 +327,6 @@ void Upload::executeTask()
     }
     // TODO other types of post requests ?
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    emit details(m_url.toString());
     QNetworkReply* rep = m_network->post(request, m_post_data);
 
     if (m_reply)

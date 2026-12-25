@@ -148,8 +148,6 @@ bool NetJob::abort()
 
     // abort active downloads
     m_details_owner = nullptr;
-    m_subtask_labels.clear();
-    m_active_label.clear();
     auto toKill = m_doing.values();
     m_doing.clear();
     for (auto part : std::as_const(toKill))
@@ -203,7 +201,11 @@ void NetJob::updateState()
         m_progress_timer.isValid() ? m_progress_timer.elapsed() : 0;
     m_last_emit_ms = elapsed;
     updateProgress();
-    if (!m_custom_status.isEmpty())
+    if (!m_status_action.isEmpty())
+    {
+        updateSummaryStatus();
+    }
+    else if (!m_custom_status.isEmpty())
     {
         setStatus(m_custom_status);
     }
@@ -214,10 +216,7 @@ void NetJob::updateState()
     }
     else
     {
-        m_auto_status = tr("Executing %1 task(s) (%2 out of %3 are done)")
-                            .arg(QString::number(m_doing.count()),
-                                 QString::number(m_done.count()),
-                                 QString::number(m_total_size));
+        m_auto_status = tr("Downloading");
         setStatus(m_auto_status);
     }
     emitTransferDetails(true);

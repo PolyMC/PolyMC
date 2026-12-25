@@ -157,7 +157,6 @@ bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files,
         if (progress)
         {
             progress->addProgress(1, e.size() > 0 ? e.size() : 0);
-            progress->maybeSetLabel(filePath);
         }
     }
 
@@ -544,10 +543,6 @@ std::optional<QStringList> MMCZip::extractSubDir(
             const int64_t bytes =
                 isDirEntry ? 0 : static_cast<int64_t>(info.uncompressedSize);
             progress->addProgress(1, bytes);
-            if (!isDirEntry && !original_name.isEmpty())
-            {
-                progress->maybeSetLabel(original_name);
-            }
         }
 
         qDebug() << "Extracted file" << original_name << "to" << absFilePath;

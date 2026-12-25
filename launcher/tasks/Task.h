@@ -117,6 +117,14 @@ public:
     {
         return 100;
     }
+    QString getProgressFormat() const
+    {
+        return m_progress_format;
+    }
+    virtual QString getStepProgressFormat() const
+    {
+        return m_progress_format;
+    }
 
     virtual qint64 expectedSize() const
     {
@@ -156,6 +164,7 @@ signals:
     void status(QString status);
     void stepStatus(QString status);
     void details(QString details);
+    void progressFormat(QString format);
 
     /** Emitted when the canAbort() status has changed.
      */
@@ -197,12 +206,14 @@ protected slots:
 public slots:
     void setStatus(const QString& status);
     void setProgress(qint64 current, qint64 total);
+    void setProgressFormat(const QString& format);
 
 protected:
     State m_state = State::Inactive;
     QStringList m_Warnings;
     QString m_failReason = "";
     QString m_status;
+    QString m_progress_format;
     // 64 bit like setProgress(), so byte counts of large downloads aren't cut
     // off
     qint64 m_progress = 0;

@@ -75,6 +75,15 @@ bool ConcurrentTask::reportsByteProgress() const
     return false;
 }
 
+void ConcurrentTask::setStatusSubject(const QString& action,
+                                      const QString& singular,
+                                      const QString& plural)
+{
+    m_status_action = action;
+    m_status_singular = singular;
+    m_status_plural = plural;
+}
+
 void ConcurrentTask::addTask(Task::Ptr task)
 {
     if (!isRunning())
@@ -130,6 +139,7 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
         }
     }
     m_subtask_progress.insert(task.get(), entry);
+    updateSummaryStatus();
     updateProgress();
 }
 
@@ -167,7 +177,7 @@ void ConcurrentTask::executeTask()
     m_aborted = false;
     ++m_runGeneration;
     m_details_owner = nullptr;
-    m_active_label.clear();
+    m_step_progress_format.clear();
     if (!m_status.isEmpty() && m_status != m_auto_status)
     {
         m_custom_status = m_status;
@@ -180,7 +190,6 @@ void ConcurrentTask::executeTask()
     m_done.clear();
     m_failed.clear();
     m_subtask_progress.clear();
-    m_subtask_labels.clear();
     m_total_size = m_queue.size();
 
     bool all_known = m_total_size > 0;
@@ -258,8 +267,6 @@ bool ConcurrentTask::abort()
     m_aborted = true;
     ++m_runGeneration;
     m_details_owner = nullptr;
-    m_subtask_labels.clear();
-    m_active_label.clear();
 
     if (m_doing.isEmpty())
     {
@@ -353,9 +360,13 @@ void ConcurrentTask::startNext()
 
     connect(next.get(), &Task::progress, this,
             &ConcurrentTask::subTaskProgress);
+    connect(next.get(), &Task::progressFormat, this,
+            &ConcurrentTask::subTaskProgressFormat);
     connect(next.get(), &Task::details, this,
             &ConcurrentTask::onSubTaskDetails);
 
+    m_step_progress_format = next->isMultiStep() ? next->getStepProgressFormat()
+                                                 : next->getProgressFormat();
     setStepStatus(next->isMultiStep() ? next->getStepStatus()
                                       : next->getStatus());
     updateState();
@@ -471,7 +482,6 @@ void ConcurrentTask::subTaskSucceeded(Task::Ptr task)
 
     m_done.insert(task.get(), task);
     m_doing.remove(task.get());
-    m_subtask_labels.remove(task.get());
 
     disconnect(task.get(), nullptr, this, nullptr);
     if (m_details_owner == task.get())
@@ -479,25 +489,8 @@ void ConcurrentTask::subTaskSucceeded(Task::Ptr task)
         m_details_owner = nullptr;
         if (!m_tracks_bytes)
         {
-            if (!m_subtask_labels.isEmpty())
-            {
-                auto next_it = m_subtask_labels.constBegin();
-                m_details_owner = next_it.key();
-                emit details(next_it.value());
-            }
-            else
-            {
-                emit details(QString());
-            }
+            emit details(QString());
         }
-    }
-    if (m_tracks_bytes && !m_subtask_labels.isEmpty())
-    {
-        m_active_label = m_subtask_labels.constBegin().value();
-    }
-    else if (m_subtask_labels.isEmpty())
-    {
-        m_active_label.clear();
     }
 
     updateState();
@@ -512,7 +505,6 @@ void ConcurrentTask::subTaskFailed(Task::Ptr task, const QString& /*msg*/)
     m_done.insert(task.get(), task);
     m_failed.insert(task.get(), task);
     m_doing.remove(task.get());
-    m_subtask_labels.remove(task.get());
 
     disconnect(task.get(), nullptr, this, nullptr);
     if (m_details_owner == task.get())
@@ -520,25 +512,8 @@ void ConcurrentTask::subTaskFailed(Task::Ptr task, const QString& /*msg*/)
         m_details_owner = nullptr;
         if (!m_tracks_bytes)
         {
-            if (!m_subtask_labels.isEmpty())
-            {
-                auto next_it = m_subtask_labels.constBegin();
-                m_details_owner = next_it.key();
-                emit details(next_it.value());
-            }
-            else
-            {
-                emit details(QString());
-            }
+            emit details(QString());
         }
-    }
-    if (m_tracks_bytes && !m_subtask_labels.isEmpty())
-    {
-        m_active_label = m_subtask_labels.constBegin().value();
-    }
-    else if (m_subtask_labels.isEmpty())
-    {
-        m_active_label.clear();
     }
 
     updateState();
@@ -549,6 +524,22 @@ void ConcurrentTask::subTaskFailed(Task::Ptr task, const QString& /*msg*/)
 void ConcurrentTask::subTaskStatus(const QString& msg)
 {
     setStepStatus(msg);
+}
+
+void ConcurrentTask::subTaskProgressFormat(const QString& format)
+{
+    if (m_total_max_size == 1)
+    {
+        m_step_progress_format = format;
+        if (m_total_size == 1)
+        {
+            setProgressFormat(format);
+        }
+        else
+        {
+            emit progressFormat(m_progress_format);
+        }
+    }
 }
 
 void ConcurrentTask::updateTransferSpeed(qint64 elapsed)
@@ -580,10 +571,27 @@ void ConcurrentTask::updateTransferSpeed(qint64 elapsed)
     }
 }
 
+void ConcurrentTask::updateSummaryStatus()
+{
+    if (m_status_action.isEmpty())
+    {
+        return;
+    }
+    const qint64 capacity =
+        (m_tracks_bytes && m_unknown_size_count == 0 && m_known_total_bytes > 0)
+            ? m_known_total_bytes
+            : 0;
+    m_auto_status = Strings::formatTransferStatus(m_status_action, m_total_size,
+                                                  m_status_singular,
+                                                  m_status_plural, capacity);
+    setStatus(m_auto_status);
+}
+
 void ConcurrentTask::updateProgress()
 {
     if (m_total_size <= 0)
     {
+        setProgressFormat(QString());
         setProgress(0, 0);
         return;
     }
@@ -593,25 +601,68 @@ void ConcurrentTask::updateProgress()
         if (!m_doing.isEmpty())
         {
             const Task* active = m_doing.constBegin().key();
-            setProgress(active->getProgress(), active->getTotalProgress());
+            const qint64 cur = active->getProgress();
+            const qint64 tot = active->getTotalProgress();
+            if (m_tracks_bytes && tot > 0)
+            {
+                setProgressFormat(Strings::formatByteProgress(cur, tot));
+            }
+            else
+            {
+                setProgressFormat(active->getProgressFormat());
+            }
+            setProgress(cur, tot);
             return;
         }
         if (!m_done.isEmpty())
         {
             const Task* finished = m_done.constBegin().key();
-            const qint64 total = finished->getTotalProgress();
-            if (total > 0)
+            const qint64 cur = finished->getProgress();
+            const qint64 tot = finished->getTotalProgress();
+            if (tot > 0)
             {
-                setProgress(finished->getProgress(), total);
+                if (m_tracks_bytes)
+                {
+                    setProgressFormat(Strings::formatByteProgress(cur, tot));
+                }
+                else
+                {
+                    setProgressFormat(finished->getProgressFormat());
+                }
+                setProgress(cur, tot);
             }
             else
             {
+                setProgressFormat(QString());
                 setProgress(1, 1);
             }
             return;
         }
+        setProgressFormat(QString());
         setProgress(0, 0);
         return;
+    }
+
+    if (m_tracks_bytes)
+    {
+        if (m_unknown_size_count == 0 && m_known_total_bytes > 0)
+        {
+            const qint64 transferred =
+                std::max<qint64>(0, m_completed_bytes + m_active_bytes);
+            setProgressFormat(
+                Strings::formatByteProgress(transferred, m_known_total_bytes));
+        }
+        else
+        {
+            setProgressFormat(
+                Strings::formatItemProgress(m_done.count(), m_total_size));
+        }
+    }
+    else
+    {
+        setProgressFormat(
+            QStringLiteral("%1 / %2").arg(Strings::formatCount(m_done.count()),
+                                          Strings::formatCount(m_total_size)));
     }
 
     const qint64 current = std::clamp<qint64>(
@@ -639,12 +690,8 @@ void ConcurrentTask::emitTransferDetails(bool force)
         std::max<qint64>(0, m_completed_bytes + m_active_bytes);
     const qint64 capacity = m_unknown_size_count == 0 ? m_known_total_bytes : 0;
     const QString text = Strings::formatTransferDetails(
-        m_done.count(), m_total_size, transferred, capacity, m_smoothed_speed,
-        m_active_label);
-    if (!text.isEmpty())
-    {
-        emit details(text);
-    }
+        m_done.count(), m_total_size, transferred, capacity, m_smoothed_speed);
+    emit details(text);
 }
 
 void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
@@ -657,6 +704,7 @@ void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
 
     m_stepProgress = current;
     m_stepTotalProgress = total;
+    bool total_changed = false;
 
     auto it = m_subtask_progress.find(task);
     if (it != m_subtask_progress.end())
@@ -700,32 +748,36 @@ void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
                     if (m_unknown_size_count > 0)
                     {
                         --m_unknown_size_count;
+                        if (m_unknown_size_count == 0)
+                        {
+                            total_changed = true;
+                        }
                     }
                 }
                 if (total != entry.totalbytes)
                 {
                     m_known_total_bytes += (total - entry.totalbytes);
                     entry.totalbytes = total;
-                }
-            }
-
-            if (delta > 0)
-            {
-                const auto label_it = m_subtask_labels.constFind(task);
-                if (label_it != m_subtask_labels.cend() &&
-                    !label_it.value().isEmpty())
-                {
-                    m_active_label = label_it.value();
+                    if (m_unknown_size_count == 0)
+                    {
+                        total_changed = true;
+                    }
                 }
             }
         }
+    }
+
+    if (total_changed)
+    {
+        updateSummaryStatus();
     }
 
     const qint64 elapsed =
         m_progress_timer.isValid() ? m_progress_timer.elapsed() : 0;
     const bool terminal_tick =
         (m_total_size == 1 && total > 0 && current >= total);
-    if (!terminal_tick && elapsed - m_last_emit_ms < k_emit_interval_ms)
+    if (!terminal_tick && !total_changed &&
+        elapsed - m_last_emit_ms < k_emit_interval_ms)
     {
         return;
     }
@@ -739,31 +791,7 @@ void ConcurrentTask::subTaskDetails(Task* task, const QString& text)
 {
     if (m_tracks_bytes)
     {
-        const QString display = Strings::displayNameFromUrlOrText(text);
-        if (display.isEmpty())
-        {
-            m_subtask_labels.remove(task);
-        }
-        else
-        {
-            m_subtask_labels.insert(task, display);
-            if (m_active_label.isEmpty() || m_details_owner == task)
-            {
-                m_active_label = display;
-                m_details_owner = task;
-            }
-        }
-        emitTransferDetails(false);
         return;
-    }
-
-    if (text.isEmpty())
-    {
-        m_subtask_labels.remove(task);
-    }
-    else
-    {
-        m_subtask_labels.insert(task, text);
     }
 
     if (m_details_owner && m_details_owner != task)
@@ -781,16 +809,25 @@ void ConcurrentTask::updateState()
         m_progress_timer.isValid() ? m_progress_timer.elapsed() : 0;
     m_last_emit_ms = elapsed;
     updateProgress();
-    if (!m_custom_status.isEmpty())
+    if (!m_status_action.isEmpty())
+    {
+        updateSummaryStatus();
+    }
+    else if (!m_custom_status.isEmpty())
     {
         setStatus(m_custom_status);
     }
+    else if (!m_name.isEmpty())
+    {
+        m_auto_status = m_name;
+        setStatus(m_auto_status);
+    }
     else
     {
-        m_auto_status = tr("Executing %1 task(s) (%2 out of %3 are done)")
-                            .arg(QString::number(m_doing.count()),
-                                 QString::number(m_done.count()),
-                                 QString::number(m_total_size));
+        m_auto_status = tr("Executing %1 tasks, %2 of %3 done")
+                            .arg(Strings::formatCount(m_doing.count()),
+                                 Strings::formatCount(m_done.count()),
+                                 Strings::formatCount(m_total_size));
         setStatus(m_auto_status);
     }
     emitTransferDetails(true);

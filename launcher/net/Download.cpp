@@ -48,6 +48,7 @@
 #include <algorithm>
 
 #include "Application.h"
+#include "MMCStrings.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
 namespace Net
@@ -117,7 +118,7 @@ void Download::addValidator(Validator* v)
 
 void Download::executeTask()
 {
-    setStatus(tr("Downloading %1").arg(m_url.toString()));
+    setStatus(tr("Downloading"));
 
     if (!m_redirecting)
     {
@@ -199,7 +200,6 @@ void Download::executeTask()
 
     request.setTransferTimeout(60000);
 
-    emit details(m_url.toString());
     QNetworkReply* rep = m_network->get(request);
 
     if (m_reply)
@@ -244,6 +244,9 @@ void Download::downloadProgress(qint64 received, qint64 total)
     {
         return;
     }
+    setProgressFormat(effective > 0
+                          ? Strings::formatByteProgress(clamped, effective)
+                          : QString());
     setProgress(clamped, effective);
 }
 
@@ -407,6 +410,8 @@ void Download::downloadFinished()
                                    : std::max<qint64>(m_progress, 1));
     if (m_progress != done || m_progressTotal != done)
     {
+        setProgressFormat(done > 0 ? Strings::formatByteProgress(done, done)
+                                   : QString());
         setProgress(done, done);
     }
     qDebug() << "Download succeeded:" << m_url.toString();

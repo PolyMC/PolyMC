@@ -120,6 +120,8 @@ int ProgressDialog::execWithTask(Task* newTask)
     connect(task, &Task::status, this, &ProgressDialog::changeStatus);
     connect(task, &Task::stepStatus, this, &ProgressDialog::changeStatus);
     connect(task, &Task::progress, this, &ProgressDialog::changeProgress);
+    connect(task, &Task::progressFormat, this,
+            &ProgressDialog::changeProgressFormat);
     connect(task, &Task::details, this, &ProgressDialog::changeDetails);
 
     connect(task, &Task::aborted, this, &ProgressDialog::onTaskAborted);
@@ -255,7 +257,8 @@ void ProgressDialog::changeDetails(const QString& details)
 
 // Progress bars only take ints, so scale byte counts of large downloads down
 // instead of letting them overflow
-static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total)
+static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total,
+                           const QString& format)
 {
     if (total <= 0)
     {
@@ -278,6 +281,11 @@ static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total)
     }
     const int maxval = static_cast<int>(total);
     const int curval = static_cast<int>(current);
+    const QString target = format.isEmpty() ? QStringLiteral("%p%") : format;
+    if (bar->format() != target)
+    {
+        bar->setFormat(target);
+    }
     if (!bar->isTextVisible())
     {
         bar->setTextVisible(true);
@@ -294,17 +302,28 @@ static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total)
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
 {
-    setBarProgress(ui->globalProgressBar, current, total);
+    const QString global_format = task ? task->getProgressFormat() : QString();
+    setBarProgress(ui->globalProgressBar, current, total, global_format);
 
     if (!m_is_multi_step)
     {
-        setBarProgress(ui->taskProgressBar, current, total);
+        setBarProgress(ui->taskProgressBar, current, total, global_format);
     }
     else if (task)
     {
         setBarProgress(ui->taskProgressBar, task->getStepProgress(),
-                       task->getStepTotalProgress());
+                       task->getStepTotalProgress(),
+                       task->getStepProgressFormat());
     }
+}
+
+void ProgressDialog::changeProgressFormat(const QString& /*format*/)
+{
+    if (!task)
+    {
+        return;
+    }
+    changeProgress(task->getProgress(), task->getTotalProgress());
 }
 
 void ProgressDialog::resizeEvent(QResizeEvent* e)

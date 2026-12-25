@@ -334,6 +334,7 @@ QString extractTarGz(const QString& archive, const QString& target,
 
     if (progress)
     {
+        progress->bar_is_bytes.store(true, std::memory_order_relaxed);
         progress->bar_total.store(file.size(), std::memory_order_relaxed);
     }
 
@@ -491,7 +492,6 @@ QString extractTarGz(const QString& archive, const QString& target,
                 if (progress)
                 {
                     progress->addProgress(1, size);
-                    progress->maybeSetLabel(name);
                 }
                 break;
             }

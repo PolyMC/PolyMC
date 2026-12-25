@@ -622,7 +622,6 @@ struct FileCopyJob
 {
     QString source;
     QString target;
-    QString label;
     int64_t bytes = 0;
     bool ensured = false;
 };
@@ -657,7 +656,6 @@ void copyFilesWorker(CopyJobsShared* shared)
         if (shared->progress)
         {
             shared->progress->addProgress(1, job.bytes);
-            shared->progress->maybeSetLabel(job.label);
         }
     }
     if (!local_ok)
@@ -701,7 +699,6 @@ bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
             if (progress)
             {
                 progress->addProgress(1, job.bytes);
-                progress->maybeSetLabel(job.label);
             }
         }
         return ok;
@@ -823,8 +820,8 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
             continue;
         }
 
-        jobs.push_back({entry_path, target, relative,
-                        entry.size() > 0 ? entry.size() : 0, dir_ensured});
+        jobs.push_back({entry_path, target, entry.size() > 0 ? entry.size() : 0,
+                        dir_ensured});
     }
 
     if (!src_key.isEmpty())
