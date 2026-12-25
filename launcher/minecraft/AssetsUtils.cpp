@@ -51,7 +51,18 @@
 #include <QPair>
 #include <QByteArray>
 #include <QObject>
+#include <algorithm>
+#include <atomic>
+#include <stdint.h>
+#include <thread>
 #include <utility>
+#include <vector>
+
+#if defined(Q_OS_WIN32)
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 #include "AssetsUtils.h"
 #include "FileSystem.h"
@@ -466,24 +477,140 @@ QString AssetObject::getRelPath() const
     return hash.left(2) + "/" + hash;
 }
 
+namespace
+{
+bool assetNeedsDownload(const AssetObject& asset)
+{
+    const QString local_path = asset.getLocalPath();
+#if defined(Q_OS_WIN32)
+    const std::wstring native =
+        QDir::toNativeSeparators(local_path).toStdWString();
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (GetFileAttributesExW(native.c_str(), GetFileExInfoStandard, &data) == 0)
+    {
+        return true;
+    }
+    if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+    {
+        const QFileInfo info(local_path);
+        return (!info.isFile()) || (info.size() != asset.size);
+    }
+    if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+    {
+        return true;
+    }
+    const uint64_t file_size =
+        (static_cast<uint64_t>(data.nFileSizeHigh) << 32) |
+        static_cast<uint64_t>(data.nFileSizeLow);
+    return static_cast<qint64>(file_size) != asset.size;
+#else
+    const QByteArray encoded = QFile::encodeName(local_path);
+    struct stat st{};
+    if (::stat(encoded.constData(), &st) != 0)
+    {
+        return true;
+    }
+    return !S_ISREG(st.st_mode) ||
+           static_cast<qint64>(st.st_size) != asset.size;
+#endif
+}
+
+struct AssetCheckShared
+{
+    const std::vector<const AssetObject*>* m_items = nullptr;
+    std::vector<uint8_t>* m_missing = nullptr;
+    std::atomic<size_t> m_next{0};
+};
+
+void assetCheckWorker(AssetCheckShared* shared)
+{
+    while (true)
+    {
+        const size_t idx =
+            shared->m_next.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= shared->m_items->size())
+        {
+            return;
+        }
+        if (assetNeedsDownload(*(*shared->m_items)[idx]))
+        {
+            (*shared->m_missing)[idx] = 1;
+        }
+    }
+}
+}  // namespace
+
 NetJob::Ptr AssetsIndex::getDownloadJob()
 {
-    auto job = new NetJob(QObject::tr("Assets for %1").arg(id),
-                          APPLICATION->network(), nullptr, 32);
-    const QUrl baseUrl = assetResourceBaseUrl();
+    std::vector<const AssetObject*> items;
+    items.reserve(static_cast<size_t>(objects.size()));
     for (auto iter = objects.constBegin(); iter != objects.constEnd(); ++iter)
     {
-        auto dl = iter.value().getDownloadAction(baseUrl);
+        items.push_back(&iter.value());
+    }
+    if (items.empty())
+    {
+        return nullptr;
+    }
+
+    std::vector<uint8_t> missing(items.size(), 0);
+    constexpr unsigned int k_max_asset_workers = 8;
+    const unsigned int hw = std::thread::hardware_concurrency();
+    unsigned int workers = 1;
+    if (items.size() >= 64 && hw > 1)
+    {
+        const unsigned int capped =
+            items.size() > k_max_asset_workers
+                ? k_max_asset_workers
+                : static_cast<unsigned int>(items.size());
+        workers = std::min(capped, std::min(hw, k_max_asset_workers));
+    }
+
+    AssetCheckShared shared;
+    shared.m_items = &items;
+    shared.m_missing = &missing;
+    if (workers <= 1)
+    {
+        assetCheckWorker(&shared);
+    }
+    else
+    {
+        std::vector<std::thread> threads;
+        threads.reserve(workers - 1);
+        for (unsigned int i = 1; i < workers; ++i)
+        {
+            threads.emplace_back(&assetCheckWorker, &shared);
+        }
+        assetCheckWorker(&shared);
+        for (std::thread& thread : threads)
+        {
+            thread.join();
+        }
+    }
+
+    NetJob* job = nullptr;
+    const QUrl base_url = assetResourceBaseUrl();
+    for (size_t i = 0; i < items.size(); ++i)
+    {
+        if (missing[i] == 0)
+        {
+            continue;
+        }
+        auto dl = items[i]->getDownloadAction(base_url);
         if (dl)
         {
+            if (job == nullptr)
+            {
+                job = new NetJob(QObject::tr("Assets for %1").arg(id),
+                                 APPLICATION->network(), nullptr, 32);
+            }
             job->addNetAction(dl);
         }
     }
-    if (job->size())
+    if (job != nullptr && job->size() > 0)
     {
         return job;
     }
-    // Nothing to download, nobody takes ownership of the job then
     delete job;
     return nullptr;
 }

@@ -1,17 +1,31 @@
 #include "PackageManifest.h"
-#include <Json.h>
 #include <Exception.h>
+#include <Json.h>
+#include <QByteArrayView>
+#include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QCryptographicHash>
-#include <QDebug>
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
+#include <stdint.h>
 #include <system_error>
+#include <thread>
 #include <utility>
+#include <vector>
+
+#if defined(Q_OS_WIN32)
+#include <windows.h>
+#include <bcrypt.h>
+#else
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace mojang_files
 {
@@ -217,6 +231,249 @@ Package Package::fromManifestFile(const QString& filename)
     }
 }
 
+namespace
+{
+struct PendingInspectedFile
+{
+    QString m_relpath;
+    QString m_abspath;
+    File m_file;
+};
+
+struct InspectHashShared
+{
+    std::vector<PendingInspectedFile>* m_items = nullptr;
+    std::atomic<size_t> m_next{0};
+    std::atomic<bool> m_failed{false};
+};
+
+#if defined(Q_OS_WIN32)
+bool hashFileWithQt(const QString& abspath, std::vector<char>& buffer,
+                    QString& outhex)
+{
+    QFile input(abspath);
+    if (!input.open(QIODevice::ReadOnly))
+    {
+        qCritical() << "Folder inspection: Failed to open file:" << abspath;
+        return false;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    while (true)
+    {
+        const qint64 nread =
+            input.read(buffer.data(), static_cast<qint64>(buffer.size()));
+        if (nread < 0)
+        {
+            qCritical() << "Folder inspection: Failed to read file:" << abspath;
+            return false;
+        }
+        if (nread == 0)
+        {
+            break;
+        }
+        hash.addData(
+            QByteArrayView{buffer.data(), static_cast<qsizetype>(nread)});
+    }
+    outhex = QString::fromLatin1(hash.result().toHex());
+    return true;
+}
+
+std::wstring toWinExtendedPath(const QString& path)
+{
+    const QString native = QDir::toNativeSeparators(path);
+    if (native.startsWith(QStringLiteral("\\\\?\\")) ||
+        native.startsWith(QStringLiteral("\\\\.\\")))
+    {
+        return native.toStdWString();
+    }
+    if (native.startsWith(QStringLiteral("\\\\")))
+    {
+        return (QStringLiteral("\\\\?\\UNC\\") + native.mid(2)).toStdWString();
+    }
+    return (QStringLiteral("\\\\?\\") + native).toStdWString();
+}
+
+struct WinSha1Context
+{
+    BCRYPT_ALG_HANDLE m_alg = nullptr;
+    std::vector<uint8_t> m_hashobj;
+
+    WinSha1Context()
+    {
+        if (BCryptOpenAlgorithmProvider(&m_alg, BCRYPT_SHA1_ALGORITHM, nullptr,
+                                        0) == 0)
+        {
+            DWORD obj_len = 0;
+            DWORD cb = 0;
+            if (BCryptGetProperty(m_alg, BCRYPT_OBJECT_LENGTH,
+                                  reinterpret_cast<PUCHAR>(&obj_len),
+                                  sizeof(obj_len), &cb, 0) == 0 &&
+                obj_len > 0)
+            {
+                m_hashobj.resize(obj_len);
+            }
+            else
+            {
+                BCryptCloseAlgorithmProvider(m_alg, 0);
+                m_alg = nullptr;
+            }
+        }
+    }
+
+    ~WinSha1Context()
+    {
+        if (m_alg != nullptr)
+        {
+            BCryptCloseAlgorithmProvider(m_alg, 0);
+        }
+    }
+};
+
+bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
+                    std::vector<char>& buffer, QString& outhex)
+{
+    if (ctx.m_alg == nullptr)
+    {
+        return hashFileWithQt(abspath, buffer, outhex);
+    }
+
+    const std::wstring native = toWinExtendedPath(abspath);
+    HANDLE handle =
+        CreateFileW(native.c_str(), GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        qCritical() << "Folder inspection: Failed to open file:" << abspath;
+        return false;
+    }
+
+    BCRYPT_HASH_HANDLE hash_handle = nullptr;
+    if (BCryptCreateHash(ctx.m_alg, &hash_handle, ctx.m_hashobj.data(),
+                         static_cast<ULONG>(ctx.m_hashobj.size()), nullptr, 0,
+                         0) != 0)
+    {
+        CloseHandle(handle);
+        return hashFileWithQt(abspath, buffer, outhex);
+    }
+
+    bool ok = true;
+    while (true)
+    {
+        DWORD nread = 0;
+        if (ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()),
+                     &nread, nullptr) == 0)
+        {
+            qCritical() << "Folder inspection: Failed to read file:" << abspath;
+            ok = false;
+            break;
+        }
+        if (nread == 0)
+        {
+            break;
+        }
+        if (BCryptHashData(hash_handle, reinterpret_cast<PUCHAR>(buffer.data()),
+                           nread, 0) != 0)
+        {
+            qCritical() << "Folder inspection: Failed to hash file:" << abspath;
+            ok = false;
+            break;
+        }
+    }
+
+    uint8_t digest[20]{};
+    if (ok && BCryptFinishHash(hash_handle, digest, sizeof(digest), 0) != 0)
+    {
+        qCritical() << "Folder inspection: Failed to finalize hash:" << abspath;
+        ok = false;
+    }
+
+    BCryptDestroyHash(hash_handle);
+    CloseHandle(handle);
+
+    if (!ok)
+    {
+        return false;
+    }
+    outhex = QString::fromLatin1(
+        QByteArray(reinterpret_cast<const char*>(digest), sizeof(digest))
+            .toHex());
+    return true;
+}
+#else
+bool hashFileNative(const QString& abspath, std::vector<char>& buffer,
+                    QString& outhex)
+{
+    const QByteArray encoded = QFile::encodeName(abspath);
+    const int fd = ::open(encoded.constData(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+    {
+        qCritical() << "Folder inspection: Failed to open file:" << abspath;
+        return false;
+    }
+
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    while (true)
+    {
+        const ssize_t nread = ::read(fd, buffer.data(), buffer.size());
+        if (nread < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            ::close(fd);
+            qCritical() << "Folder inspection: Failed to read file:" << abspath;
+            return false;
+        }
+        if (nread == 0)
+        {
+            break;
+        }
+        hash.addData(QByteArrayView{buffer.data(), nread});
+    }
+    ::close(fd);
+    outhex = QString::fromLatin1(hash.result().toHex());
+    return true;
+}
+#endif
+
+void inspectHashWorker(InspectHashShared* shared)
+{
+    constexpr size_t k_read_buf_size = 131072;
+    std::vector<char> buffer(k_read_buf_size);
+#if defined(Q_OS_WIN32)
+    WinSha1Context ctx;
+#endif
+    while (true)
+    {
+        if (shared->m_failed.load(std::memory_order_relaxed))
+        {
+            return;
+        }
+        const size_t idx =
+            shared->m_next.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= shared->m_items->size())
+        {
+            return;
+        }
+        PendingInspectedFile& item = (*shared->m_items)[idx];
+#if defined(Q_OS_WIN32)
+        const bool ok =
+            hashFileNative(item.m_abspath, ctx, buffer, item.m_file.hash);
+#else
+        const bool ok =
+            hashFileNative(item.m_abspath, buffer, item.m_file.hash);
+#endif
+        if (!ok)
+        {
+            shared->m_failed.store(true, std::memory_order_relaxed);
+            return;
+        }
+    }
+}
+}  // namespace
+
 // FIXME: The error handling is just DEFICIENT
 Package Package::fromInspectedFolder(const QString& folderPath)
 {
@@ -224,6 +481,7 @@ Package Package::fromInspectedFolder(const QString& folderPath)
 
     Package out;
     out.valid = true;
+    std::vector<PendingInspectedFile> pending_files;
     QDirIterator iterator(
         folderPath,
         QDir::NoDotAndDotDot | QDir::AllEntries | QDir::System | QDir::Hidden,
@@ -238,8 +496,8 @@ Package Package::fromInspectedFolder(const QString& folderPath)
         if (fileInfo.isSymLink())
         {
             std::error_code ec;
-            const auto target =
-                std::filesystem::read_symlink(fileInfo.filesystemFilePath(), ec);
+            const auto target = std::filesystem::read_symlink(
+                fileInfo.filesystemFilePath(), ec);
             if (ec)
             {
                 qCritical() << "Folder inspection: Unknown filesystem object:"
@@ -257,28 +515,12 @@ Package Package::fromInspectedFolder(const QString& folderPath)
         }
         else if (fileInfo.isFile())
         {
-            File f;
-            f.executable = fileInfo.isExecutable();
-            f.size = fileInfo.size();
-            // FIXME: async / optimize the hashing
-            QFile input(fileInfo.absoluteFilePath());
-            if (!input.open(QIODevice::ReadOnly))
-            {
-                qCritical() << "Folder inspection: Failed to open file:"
-                            << fileInfo.absoluteFilePath();
-                out.valid = false;
-                break;
-            }
-            QCryptographicHash hash(QCryptographicHash::Sha1);
-            if (!hash.addData(&input))
-            {
-                qCritical() << "Folder inspection: Failed to read file:"
-                            << fileInfo.absoluteFilePath();
-                out.valid = false;
-                break;
-            }
-            f.hash = QString::fromLatin1(hash.result().toHex());
-            out.addFile(relPath, f);
+            PendingInspectedFile pending;
+            pending.m_relpath = relPath;
+            pending.m_abspath = fileInfo.absoluteFilePath();
+            pending.m_file.executable = fileInfo.isExecutable();
+            pending.m_file.size = fileInfo.size();
+            pending_files.push_back(std::move(pending));
         }
         else
         {
@@ -287,6 +529,54 @@ Package Package::fromInspectedFolder(const QString& folderPath)
                         << fileInfo.absoluteFilePath();
             out.valid = false;
             break;
+        }
+    }
+
+    if (out.valid && !pending_files.empty())
+    {
+        constexpr unsigned int k_max_hash_workers = 8;
+        const unsigned int hw = std::thread::hardware_concurrency();
+        unsigned int workers = 1;
+        if (pending_files.size() >= 4 && hw > 1)
+        {
+            const unsigned int capped =
+                pending_files.size() > k_max_hash_workers
+                    ? k_max_hash_workers
+                    : static_cast<unsigned int>(pending_files.size());
+            workers = std::min(capped, std::min(hw, k_max_hash_workers));
+        }
+
+        InspectHashShared shared;
+        shared.m_items = &pending_files;
+        if (workers <= 1)
+        {
+            inspectHashWorker(&shared);
+        }
+        else
+        {
+            std::vector<std::thread> threads;
+            threads.reserve(workers - 1);
+            for (unsigned int i = 1; i < workers; ++i)
+            {
+                threads.emplace_back(&inspectHashWorker, &shared);
+            }
+            inspectHashWorker(&shared);
+            for (std::thread& thread : threads)
+            {
+                thread.join();
+            }
+        }
+
+        if (shared.m_failed.load(std::memory_order_relaxed))
+        {
+            out.valid = false;
+        }
+        else
+        {
+            for (const PendingInspectedFile& item : pending_files)
+            {
+                out.addFile(item.m_relpath, item.m_file);
+            }
         }
     }
     out.folders.insert(Path("."));

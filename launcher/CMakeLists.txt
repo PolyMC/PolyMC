@@ -1038,6 +1038,12 @@ if (UNIX AND NOT CYGWIN AND NOT APPLE)
     )
 endif()
 
+if(WIN32)
+    target_link_libraries(Launcher_logic
+        bcrypt
+    )
+endif()
+
 target_link_libraries(Launcher_logic
     Qt6::Core
     Qt6::Xml
