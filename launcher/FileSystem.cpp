@@ -62,7 +62,9 @@
 #include <winnls.h>
 #include <string>
 #else
+#include <errno.h>
 #include <stdio.h>
+#include <sys/stat.h>
 #include <utime.h>
 #endif
 
@@ -683,9 +685,8 @@ QString normalizeFinalWinPath(const std::wstring& raw)
     return out;
 }
 
-QString resolveExistingWindowsPath(const QString& path)
+QString resolveExistingWindowsPathNative(const std::wstring& native)
 {
-    const std::wstring native = toStdString(path);
     if (native.empty())
     {
         return {};
@@ -720,6 +721,11 @@ QString resolveExistingWindowsPath(const QString& path)
     }
     buf.resize(len);
     return normalizeFinalWinPath(buf);
+}
+
+QString resolveExistingWindowsPath(const QString& path)
+{
+    return resolveExistingWindowsPathNative(toStdString(path));
 }
 
 qint64 directorySizeNative(const std::wstring& path,
@@ -1083,12 +1089,6 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
     }
 
 #if defined Q_OS_WIN32
-    const QString direct = resolveExistingWindowsPath(path);
-    if (!direct.isEmpty())
-    {
-        return direct;
-    }
-
     const QFileInfo raw_info(path);
     const QString abs_clean = QDir::cleanPath(raw_info.absoluteFilePath());
     QStringList tail;
@@ -1099,7 +1099,7 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
         const DWORD attrs = GetFileAttributesW(native.c_str());
         if (attrs != INVALID_FILE_ATTRIBUTES)
         {
-            QString resolved = resolveExistingWindowsPath(cursor);
+            QString resolved = resolveExistingWindowsPathNative(native);
             if (resolved.isEmpty() &&
                 (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
                 isNameSurrogateReparsePoint(native))
@@ -1298,7 +1298,13 @@ std::optional<QString> resolvePathInside(const QString& base,
         QDir::cleanPath(QFileInfo(base).absoluteFilePath());
     if (relative.isEmpty())
     {
-        return allow ? std::optional<QString>(base_abs) : std::nullopt;
+        if (!allow)
+        {
+            return std::nullopt;
+        }
+        return isPathInside(base_abs, base_abs, true)
+                   ? std::optional<QString>(base_abs)
+                   : std::nullopt;
     }
     if (!isSafeRelativePath(relative))
     {
@@ -1307,8 +1313,129 @@ std::optional<QString> resolvePathInside(const QString& base,
 
     QString normalized_rel = relative;
     normalized_rel.replace('\\', '/');
-    const QString combined = PathCombine(base_abs, normalized_rel);
-    if (!isPathInside(base_abs, combined, allow))
+    const QStringList raw_parts = normalized_rel.split('/', Qt::SkipEmptyParts);
+    QStringList parts;
+    parts.reserve(raw_parts.size());
+    for (const QString& part : raw_parts)
+    {
+        if (part == QLatin1String("."))
+        {
+            continue;
+        }
+        parts.append(part);
+    }
+    if (parts.isEmpty())
+    {
+        if (!allow)
+        {
+            return std::nullopt;
+        }
+        return isPathInside(base_abs, base_abs, true)
+                   ? std::optional<QString>(base_abs)
+                   : std::nullopt;
+    }
+
+    const QString combined = PathCombine(base_abs, parts.join('/'));
+
+    // Fast path: walk top-down from base_abs across the validated relative
+    // segments without following links. If every existing segment is a plain
+    // non-link entry (stopping at the first missing segment, since non-existent
+    // subtrees cannot contain links), the resolved path cannot escape base_abs.
+    // Fall back to full canonicalization on any link, reparse point, or
+    // unexpected OS error.
+    bool needs_canonical = false;
+    QString canonical_target = combined;
+#if defined Q_OS_WIN32
+    std::wstring cursor = toStdString(base_abs);
+    if (cursor.empty())
+    {
+        return std::nullopt;
+    }
+    QStringList win_parts;
+    win_parts.reserve(parts.size());
+    for (const QString& part : parts)
+    {
+        // Win32 APIs without \\?\ strip trailing spaces and dots, so normalize
+        // them here to catch aliases to existing junctions/symlinks (e.g.
+        // "junc /evil.txt").
+        QString win_part = part;
+        while (win_part.endsWith(' ') || win_part.endsWith('.'))
+        {
+            win_part.chop(1);
+        }
+        if (win_part.isEmpty())
+        {
+            return std::nullopt;
+        }
+        win_parts.append(win_part);
+    }
+    const DWORD base_attrs = GetFileAttributesW(cursor.c_str());
+    if (base_attrs == INVALID_FILE_ATTRIBUTES ||
+        (base_attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+    {
+        needs_canonical = true;
+        canonical_target = PathCombine(base_abs, win_parts.join('/'));
+    }
+    for (qsizetype i = 0; !needs_canonical && i < win_parts.size(); ++i)
+    {
+        if (cursor.back() != L'\\')
+        {
+            cursor.push_back(L'\\');
+        }
+        cursor.append(win_parts.at(i).toStdWString());
+
+        const DWORD attrs = GetFileAttributesW(cursor.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES)
+        {
+            const DWORD err = GetLastError();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND)
+            {
+                break;
+            }
+            needs_canonical = true;
+            canonical_target = PathCombine(base_abs, win_parts.join('/'));
+            break;
+        }
+        if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        {
+            needs_canonical = true;
+            canonical_target = PathCombine(base_abs, win_parts.join('/'));
+            break;
+        }
+    }
+#else
+    QByteArray cursor = QFile::encodeName(base_abs);
+    if (cursor.isEmpty())
+    {
+        return std::nullopt;
+    }
+    for (const QString& part : parts)
+    {
+        if (!cursor.endsWith('/'))
+        {
+            cursor.append('/');
+        }
+        cursor.append(QFile::encodeName(part));
+
+        struct stat st{};
+        if (::lstat(cursor.constData(), &st) != 0)
+        {
+            if (errno == ENOENT || errno == ENOTDIR)
+            {
+                break;
+            }
+            needs_canonical = true;
+            break;
+        }
+        if (S_ISLNK(st.st_mode))
+        {
+            needs_canonical = true;
+            break;
+        }
+    }
+#endif
+
+    if (needs_canonical && !isPathInside(base_abs, canonical_target, allow))
     {
         return std::nullopt;
     }
