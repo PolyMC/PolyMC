@@ -68,8 +68,8 @@
 #include <QRunnable>
 #include <QSize>
 #include <QStyleOptionViewItem>
-#include <QThread>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUrl>
 #include <QVariant>
 #include <QWidget>
@@ -101,13 +101,13 @@ public slots:
     {
         emit resultsReady(path);
     }
-    inline void emitResultsFailed(const QString& path)
+    inline void emitResultsFailed(const QString& path, bool retryable)
     {
-        emit resultsFailed(path);
+        emit resultsFailed(path, retryable);
     }
 signals:
     void resultsReady(const QString& path);
-    void resultsFailed(const QString& path);
+    void resultsFailed(const QString& path, bool retryable);
 };
 
 class ThumbnailRunnable : public QRunnable
@@ -123,54 +123,46 @@ public:
         QFileInfo info(m_path);
         if (info.isDir())
         {
-            m_resultEmitter.emitResultsFailed(m_path);
+            m_resultEmitter.emitResultsFailed(m_path, false);
             return;
         }
         if ((info.suffix().compare("png", Qt::CaseInsensitive) != 0))
         {
-            m_resultEmitter.emitResultsFailed(m_path);
+            m_resultEmitter.emitResultsFailed(m_path, false);
             return;
         }
-        int tries = 5;
-        while (tries)
+        if (!m_cache->stale(m_path))
         {
-            if (!m_cache->stale(m_path))
-            {
-                m_resultEmitter.emitResultsReady(m_path);
-                return;
-            }
-            QImage image(m_path);
-            if (image.isNull())
-            {
-                QThread::msleep(500);
-                tries--;
-                continue;
-            }
-            QImage scaled;
-            if (image.width() > image.height())
-            {
-                scaled = image.scaledToWidth(512).scaledToWidth(
-                    256, Qt::SmoothTransformation);
-            }
-            else
-            {
-                scaled = image.scaledToHeight(512).scaledToHeight(
-                    256, Qt::SmoothTransformation);
-            }
-            QPoint offset((256 - scaled.width()) / 2,
-                          (256 - scaled.height()) / 2);
-            QImage square(QSize(256, 256), QImage::Format_ARGB32);
-            square.fill(Qt::transparent);
-
-            QPainter painter(&square);
-            painter.drawImage(offset, scaled);
-            painter.end();
-
-            m_cache->add(m_path, square);
             m_resultEmitter.emitResultsReady(m_path);
             return;
         }
-        m_resultEmitter.emitResultsFailed(m_path);
+        QImage image(m_path);
+        if (image.isNull())
+        {
+            m_resultEmitter.emitResultsFailed(m_path, true);
+            return;
+        }
+        QImage scaled;
+        if (image.width() > image.height())
+        {
+            scaled = image.scaledToWidth(512).scaledToWidth(
+                256, Qt::SmoothTransformation);
+        }
+        else
+        {
+            scaled = image.scaledToHeight(512).scaledToHeight(
+                256, Qt::SmoothTransformation);
+        }
+        QPoint offset((256 - scaled.width()) / 2, (256 - scaled.height()) / 2);
+        QImage square(QSize(256, 256), QImage::Format_ARGB32);
+        square.fill(Qt::transparent);
+
+        QPainter painter(&square);
+        painter.drawImage(offset, scaled);
+        painter.end();
+
+        m_cache->add(m_path, square);
+        m_resultEmitter.emitResultsReady(m_path);
     }
     QString m_path;
     SharedImageCachePtr m_cache;
@@ -190,10 +182,15 @@ public:
         m_placeholder = APPLICATION->getThemedIcon("screenshot-placeholder");
         connect(&watcher, &QFileSystemWatcher::fileChanged, this,
                 &FilterModel::fileChanged);
+        m_retry_timer.setSingleShot(true);
+        connect(&m_retry_timer, &QTimer::timeout, this,
+                &FilterModel::processRetries);
         // FIXME: the watched file set is not updated when files are removed
     }
     virtual ~FilterModel()
     {
+        m_retry_timer.stop();
+        m_thumbnailingPool.clear();
         m_thumbnailingPool.waitForDone(500);
     }
     virtual QVariant data(const QModelIndex& proxyIndex,
@@ -236,7 +233,8 @@ public:
                 m_iconCache.insert(filePath, icon);
                 return icon;
             }
-            if (!m_failed.contains(filePath) && !m_pending.contains(filePath))
+            if (!m_failed.contains(filePath) && !m_pending.contains(filePath) &&
+                !m_retry_queue.contains(filePath))
             {
                 ((FilterModel*)this)->thumbnailImage(filePath);
             }
@@ -286,6 +284,8 @@ private slots:
     void thumbnailReady(QString path)
     {
         m_pending.remove(path);
+        m_retry_counts.remove(path);
+        m_retry_queue.remove(path);
         QImage image;
         if (m_thumbnailCache->get(path, image))
         {
@@ -308,19 +308,54 @@ private slots:
             thumbnailImage(path);
         }
     }
-    void thumbnailFailed(QString path)
+    void thumbnailFailed(QString path, bool retryable)
     {
+        constexpr int k_max_retries = 5;
+        constexpr int k_retry_delay_ms = 500;
+
         m_pending.remove(path);
         if (m_needsReload.remove(path))
         {
+            m_retry_counts.remove(path);
+            m_retry_queue.remove(path);
             thumbnailImage(path);
             return;
         }
+        if (retryable)
+        {
+            const int attempts = m_retry_counts.value(path, 0) + 1;
+            if (attempts < k_max_retries)
+            {
+                m_retry_counts.insert(path, attempts);
+                m_retry_queue.insert(path);
+                if (!m_retry_timer.isActive())
+                {
+                    m_retry_timer.start(k_retry_delay_ms);
+                }
+                return;
+            }
+        }
+        m_retry_counts.remove(path);
+        m_retry_queue.remove(path);
         m_failed.insert(path);
+    }
+    void processRetries()
+    {
+        QSet<QString> queued;
+        queued.swap(m_retry_queue);
+        for (const QString& path : std::as_const(queued))
+        {
+            if (!m_failed.contains(path))
+            {
+                thumbnailImage(path);
+            }
+        }
     }
     void fileChanged(QString filepath)
     {
         m_failed.remove(filepath);
+        m_retry_counts.remove(filepath);
+        m_retry_queue.remove(filepath);
         m_thumbnailCache->setStale(filepath);
         m_iconCache.remove(filepath);
         if (m_pending.contains(filepath))
@@ -341,6 +376,9 @@ private:
     mutable QHash<QString, QIcon> m_iconCache;
     QIcon m_placeholder;
     QThreadPool m_thumbnailingPool;
+    QTimer m_retry_timer;
+    QHash<QString, int> m_retry_counts;
+    QSet<QString> m_retry_queue;
     QSet<QString> m_pending;
     QSet<QString> m_needsReload;
     QSet<QString> m_failed;
