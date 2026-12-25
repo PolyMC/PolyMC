@@ -105,9 +105,10 @@ void MinecraftUpdate::next()
         disconnect(task.get(), &Task::aborted, this,
                    &MinecraftUpdate::subtaskAborted);
         disconnect(task.get(), &Task::progress, this,
-                   &MinecraftUpdate::progress);
+                   &MinecraftUpdate::setProgress);
         disconnect(task.get(), &Task::status, this,
                    &MinecraftUpdate::setStatus);
+        disconnect(task.get(), &Task::details, this, &Task::details);
     }
     if (m_currentTask == m_tasks.size())
     {
@@ -136,17 +137,26 @@ void MinecraftUpdate::next()
         next();
         return;
     }
+    emit details(QString());
     connect(task.get(), &Task::succeeded, this,
             &MinecraftUpdate::subtaskSucceeded);
     connect(task.get(), &Task::failed, this, &MinecraftUpdate::subtaskFailed);
-    connect(task.get(), &Task::aborted, this,
-            &MinecraftUpdate::subtaskAborted);
-    connect(task.get(), &Task::progress, this, &MinecraftUpdate::progress);
+    connect(task.get(), &Task::aborted, this, &MinecraftUpdate::subtaskAborted);
+    connect(task.get(), &Task::progress, this, &MinecraftUpdate::setProgress);
     connect(task.get(), &Task::status, this, &MinecraftUpdate::setStatus);
+    connect(task.get(), &Task::details, this, &Task::details);
     // if the task is already running, do not start it again
     if (!task->isRunning())
     {
         task->start();
+    }
+    else
+    {
+        if (!task->getStatus().isEmpty())
+        {
+            setStatus(task->getStatus());
+        }
+        setProgress(task->getProgress(), task->getTotalProgress());
     }
 }
 

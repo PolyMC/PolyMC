@@ -84,7 +84,8 @@ void FMLLibrariesTask::executeTask()
             &FMLLibrariesTask::fmllibsFinished);
     connect(dljob, &NetJob::failed, this, &FMLLibrariesTask::fmllibsFailed);
     connect(dljob, &NetJob::aborted, this, &FMLLibrariesTask::downloadAborted);
-    connect(dljob, &NetJob::progress, this, &FMLLibrariesTask::progress);
+    connect(dljob, &NetJob::progress, this, &FMLLibrariesTask::setProgress);
+    connect(dljob, &NetJob::details, this, &Task::details);
     downloadJob.reset(dljob);
     downloadJob->start();
 }
@@ -109,7 +110,8 @@ void FMLLibrariesTask::fmllibsFinished()
         int index = 0;
         for (auto& lib : fmlLibsToProcess)
         {
-            progress(index, fmlLibsToProcess.size());
+            setProgress(index, fmlLibsToProcess.size());
+            emit details(lib.filename);
             auto entry = metacache->resolveEntry("fmllibs", lib.filename);
             auto path = FS::pathCombine(m_inst->libDir(), lib.filename);
             if (!FS::ensureFilePathExists(path))
@@ -127,7 +129,7 @@ void FMLLibrariesTask::fmllibsFinished()
             }
             index++;
         }
-        progress(index, fmlLibsToProcess.size());
+        setProgress(index, fmlLibsToProcess.size());
     }
     emitSucceeded();
 }

@@ -57,6 +57,10 @@ void AssetUpdateTask::executeTask()
     auto rawSha1 = QByteArray::fromHex(assets->sha1.toLatin1());
     entry->setStale(!localFileMatches(entry->getFullPath(), rawSha1));
     auto dl = Net::Download::makeCached(indexUrl, entry);
+    if (assets->size > 0)
+    {
+        dl->setExpectedSize(assets->size);
+    }
     dl->addValidator(
         new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
     job->addNetAction(dl);
@@ -70,7 +74,8 @@ void AssetUpdateTask::executeTask()
     connect(downloadJob.get(), &NetJob::aborted, this,
             &AssetUpdateTask::downloadAborted);
     connect(downloadJob.get(), &NetJob::progress, this,
-            &AssetUpdateTask::progress);
+            &AssetUpdateTask::setProgress);
+    connect(downloadJob.get(), &NetJob::details, this, &Task::details);
 
     qDebug() << m_inst->name() << ": Starting asset index download";
     downloadJob->start();
@@ -119,7 +124,8 @@ void AssetUpdateTask::assetIndexFinished()
         connect(downloadJob.get(), &NetJob::aborted, this,
                 &AssetUpdateTask::downloadAborted);
         connect(downloadJob.get(), &NetJob::progress, this,
-                &AssetUpdateTask::progress);
+                &AssetUpdateTask::setProgress);
+        connect(downloadJob.get(), &NetJob::details, this, &Task::details);
         downloadJob->start();
         return;
     }

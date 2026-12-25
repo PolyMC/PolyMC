@@ -32,12 +32,14 @@ private slots:
     void onRemoteLoadSucceeded();
     void onRemoteLoadFailed(const QString& msg);
     void onRemoteLoadAborted();
+    void onRemoteLoadProgress(qint64 current, qint64 total);
 
 private:
     void loadComponents();
     void resolveDependencies(bool checkOnly);
     void watchRemoteLoad(Task* task, const RemoteLoadStatus& status);
     void clearWatchedRemoteLoads();
+    void updateRemoteProgress();
 
     void remoteLoadSucceeded(size_t index);
     void remoteLoadFailed(size_t index, const QString& msg,

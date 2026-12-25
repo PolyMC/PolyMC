@@ -62,6 +62,8 @@ ComponentUpdateTask::~ComponentUpdateTask()
 void ComponentUpdateTask::executeTask()
 {
     qDebug() << "Loading components";
+    setStatus(tr("Updating component metadata..."));
+    setProgress(0, 0);
     d->resolutionRounds = 0;
     d->indexRefreshed = false;
     d->waitingForIndex = false;
@@ -244,6 +246,8 @@ void ComponentUpdateTask::loadComponents()
             {
                 // The components are checked against the hashes the new
                 // index lists, so they are loaded once it is in
+                setStatus(tr("Updating metadata index..."));
+                setProgress(0, 0);
                 d->waitingForIndex = true;
                 d->remoteTasksInProgress = d->remoteLoadStatusList.size();
                 return;
@@ -306,6 +310,8 @@ void ComponentUpdateTask::loadComponents()
         }
         case LoadResult::RequiresRemote:
         {
+            setStatus(tr("Updating component metadata..."));
+            updateRemoteProgress();
             // we wait for signals.
             break;
         }
@@ -342,6 +348,32 @@ void ComponentUpdateTask::watchRemoteLoad(Task* task,
             &ComponentUpdateTask::onRemoteLoadFailed);
     connect(task, &Task::aborted, this,
             &ComponentUpdateTask::onRemoteLoadAborted);
+    connect(task, &Task::progress, this,
+            &ComponentUpdateTask::onRemoteLoadProgress);
+    connect(task, &Task::details, this, &Task::details);
+}
+
+void ComponentUpdateTask::onRemoteLoadProgress(qint64 current, qint64 total)
+{
+    if (!isRunning())
+    {
+        return;
+    }
+    if (d->remoteLoadStatusList.size() == 1)
+    {
+        setProgress(current, total);
+    }
+}
+
+void ComponentUpdateTask::updateRemoteProgress()
+{
+    const qint64 total = d->remoteLoadStatusList.size();
+    if (total <= 1)
+    {
+        return;
+    }
+    const qint64 done = total - static_cast<qint64>(d->remoteTasksInProgress);
+    setProgress(done, total);
 }
 
 void ComponentUpdateTask::onRemoteLoadSucceeded()
@@ -820,6 +852,7 @@ void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex)
     taskSlot.succeeded = true;
     taskSlot.finished = true;
     d->remoteTasksInProgress--;
+    updateRemoteProgress();
     // update the cached data of the component from the downloaded version file.
     if (taskSlot.type == RemoteLoadStatus::Type::Version)
     {
@@ -882,6 +915,7 @@ void ComponentUpdateTask::remoteLoadFailed(size_t taskIndex, const QString& msg,
     taskSlot.finished = true;
     taskSlot.error = msg;
     d->remoteTasksInProgress--;
+    updateRemoteProgress();
     checkIfAllFinished();
 }
 

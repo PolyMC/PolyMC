@@ -72,7 +72,8 @@ void LibrariesTask::executeTask()
     connect(downloadJob.get(), &NetJob::aborted, this,
             &LibrariesTask::downloadAborted);
     connect(downloadJob.get(), &NetJob::progress, this,
-            &LibrariesTask::progress);
+            &LibrariesTask::setProgress);
+    connect(downloadJob.get(), &NetJob::details, this, &Task::details);
     downloadJob->start();
 }
 

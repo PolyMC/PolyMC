@@ -107,7 +107,8 @@ bool checkLocalFile(const QString& folder, QStringList& failed, QString storage)
 bool Library::addDownload(QList<NetAction::Ptr>& downloads,
                           class HttpMetaCache* cache, QStringList& failed,
                           const QString& folder, bool stale, bool local,
-                          QString storage, QString url, QString sha1) const
+                          QString storage, QString url, QString sha1,
+                          qint64 size) const
 {
     if (local)
     {
@@ -131,22 +132,25 @@ bool Library::addDownload(QList<NetAction::Ptr>& downloads,
     // Don't add a time limit for the libraries cache entry validity
     options |= Net::Download::Option::MakeEternal;
 
+    auto dl = Net::Download::makeCached(url, entry, options);
+    if (size > 0)
+    {
+        dl->setExpectedSize(size);
+    }
     if (sha1.size())
     {
         auto rawSha1 = QByteArray::fromHex(sha1.toLatin1());
-        auto dl = Net::Download::makeCached(url, entry, options);
         dl->addValidator(
             new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
         qDebug() << "Checksummed Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
-        downloads.append(dl);
     }
     else
     {
-        downloads.append(Net::Download::makeCached(url, entry, options));
         qDebug() << "Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
     }
+    downloads.append(dl);
     return true;
 }
 
@@ -202,7 +206,8 @@ QList<NetAction::Ptr> Library::getDownloads(
                         cooked_storage.replace("${arch}", "32");
                         addDownload(out, cache, failedLocalFiles, overridePath,
                                     stale, local, cooked_storage,
-                                    nat32info->url, nat32info->sha1);
+                                    nat32info->url, nat32info->sha1,
+                                    nat32info->size);
                     }
                     auto nat64info =
                         m_mojangDownloads->getDownloadInfo(nat64Classifier);
@@ -212,7 +217,8 @@ QList<NetAction::Ptr> Library::getDownloads(
                         cooked_storage.replace("${arch}", "64");
                         addDownload(out, cache, failedLocalFiles, overridePath,
                                     stale, local, cooked_storage,
-                                    nat64info->url, nat64info->sha1);
+                                    nat64info->url, nat64info->sha1,
+                                    nat64info->size);
                     }
                 }
                 else
@@ -223,7 +229,7 @@ QList<NetAction::Ptr> Library::getDownloads(
                     {
                         addDownload(out, cache, failedLocalFiles, overridePath,
                                     stale, local, raw_storage, info->url,
-                                    info->sha1);
+                                    info->sha1, info->size);
                     }
                 }
             }
@@ -239,7 +245,8 @@ QList<NetAction::Ptr> Library::getDownloads(
             {
                 auto artifact = m_mojangDownloads->artifact;
                 addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                            local, raw_storage, artifact->url, artifact->sha1);
+                            local, raw_storage, artifact->url, artifact->sha1,
+                            artifact->size);
             }
             else
             {

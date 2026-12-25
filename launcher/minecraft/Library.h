@@ -214,7 +214,8 @@ private: /* methods */
     bool addDownload(QList<NetAction::Ptr>& downloads,
                      class HttpMetaCache* cache, QStringList& failed,
                      const QString& folder, bool stale, bool local,
-                     QString storage, QString url, QString sha1) const;
+                     QString storage, QString url, QString sha1,
+                     qint64 size = 0) const;
 
     QString downloadUrl(const QString& storage) const;
 

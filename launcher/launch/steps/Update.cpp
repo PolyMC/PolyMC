@@ -37,6 +37,7 @@ void Update::executeTask()
                 &Update::updateFinished);
         connect(m_updateTask.get(), &Task::progress, this, &Task::setProgress);
         connect(m_updateTask.get(), &Task::status, this, &Task::setStatus);
+        connect(m_updateTask.get(), &Task::details, this, &Task::details);
         emit progressReportingRequest();
         return;
     }
