@@ -347,7 +347,6 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
                                                  const QString& subdir,
                                                  const QString& target)
 {
-    QDir directory(target);
     QStringList extracted;
 
     qDebug() << "Extracting subdir" << subdir << "from" << zip->getZipName()
@@ -387,15 +386,16 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
     {
         const QString rawName = zip->getCurrentFileName();
         const bool isDirEntry = rawName.endsWith('/');
-        const QString cleanName = QDir::cleanPath(rawName);
-        if (QDir::isAbsolutePath(rawName) || QDir::isAbsolutePath(cleanName) ||
-            cleanName == ".." || cleanName.startsWith("../"))
+        if (!FS::isSafeRelativePath(rawName))
         {
             qDebug()
                 << "extractSubDir: Skipping file that tries to place itself in "
                    "an absolute location or in a parent directory.";
             continue;
         }
+        QString normalizedRaw = rawName;
+        normalizedRaw.replace('\\', '/');
+        const QString cleanName = QDir::cleanPath(normalizedRaw);
 
         QString name;
         if (cleanSubdir.isEmpty())
@@ -421,12 +421,11 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
         }
         auto original_name = name;
 
-        // The checks above run on the full entry name, so make sure the path we
-        // actually write to stays inside the target
-        const QString targetRoot = QDir::cleanPath(directory.absolutePath());
-        const QString finalPath =
-            QDir::cleanPath(directory.absoluteFilePath(name));
-        if (finalPath != targetRoot && !finalPath.startsWith(targetRoot + '/'))
+        // Verify the resolved canonical path stays inside target even if
+        // subdirectories already exist as symlinks.
+        const auto resolved =
+            FS::resolvePathInside(target, name, isDirEntry || name.isEmpty());
+        if (!resolved)
         {
             qDebug() << "extractSubDir: Skipping file that tries to place "
                         "itself outside of the target directory:"
@@ -451,24 +450,17 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
             continue;
         }
 
-        // Fix weird "folders with a single file get squashed" thing
-        QString path;
-        if (name.contains('/') && !name.endsWith('/'))
+        QString absFilePath = *resolved;
+        if (isDirEntry || name.isEmpty())
         {
-            path = name.section('/', 0, -2) + "/";
-            FS::ensureFolderPathExists(FS::PathCombine(target, path));
-
-            name = name.split('/').last();
-        }
-
-        QString absFilePath;
-        if (name.isEmpty())
-        {
-            absFilePath = directory.absoluteFilePath(name) + "/";
+            if (!absFilePath.endsWith('/'))
+            {
+                absFilePath.append('/');
+            }
         }
         else
         {
-            absFilePath = directory.absoluteFilePath(path + name);
+            FS::ensureFilePathExists(absFilePath);
         }
 
         if (!JlCompress::extractFile(zip, "", absFilePath))
@@ -485,7 +477,7 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
                                   QFileDevice::Permission::WriteUser |
                                   QFileDevice::Permission::ExeUser);
 
-        qDebug() << "Extracted file" << name << "to" << absFilePath;
+        qDebug() << "Extracted file" << original_name << "to" << absFilePath;
     } while (zip->goToNextFile());
     return extracted;
 }

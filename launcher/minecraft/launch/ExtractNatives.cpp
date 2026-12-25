@@ -54,7 +54,6 @@ static bool unzipNatives(QString source, QString targetFolder,
     {
         return false;
     }
-    QDir directory(targetFolder);
     if (!zip.goToFirstFile())
     {
         return false;
@@ -75,15 +74,20 @@ static bool unzipNatives(QString source, QString targetFolder,
         {
             name = replaceSuffix(name, ".jnilib", ".dylib");
         }
-        QString absFilePath = directory.absoluteFilePath(name);
-        // Don't let entries place themselves outside of the natives folder
-        const QString targetRoot = QDir::cleanPath(directory.absolutePath());
-        if (!QDir::cleanPath(absFilePath).startsWith(targetRoot + '/'))
+        const bool is_dir_entry = name.endsWith('/');
+        const auto resolved =
+            FS::resolvePathInside(targetFolder, name, is_dir_entry);
+        if (!resolved)
         {
             qWarning() << "Skipping native" << name
                        << "as it tries to place itself outside of"
-                       << targetRoot;
+                       << targetFolder;
             continue;
+        }
+        QString absFilePath = *resolved;
+        if (is_dir_entry && !absFilePath.endsWith('/'))
+        {
+            absFilePath.append('/');
         }
         QuaZipFileInfo64 info;
         if (!zip.getCurrentFileInfo(&info))

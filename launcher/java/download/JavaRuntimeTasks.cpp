@@ -64,16 +64,26 @@ QString mojangPlatform()
     auto arch = hostArch();
 #if defined(Q_OS_WIN)
     if (arch == "x64")
+    {
         return "windows-x64";
+    }
     if (arch == "x86")
+    {
         return "windows-x86";
+    }
     if (arch == "aarch64")
+    {
         return "windows-arm64";
+    }
 #elif defined(Q_OS_MACOS)
     if (arch == "aarch64")
+    {
         return "mac-os-arm64";
+    }
     if (arch == "x64")
+    {
         return "mac-os";
+    }
 #elif defined(Q_OS_LINUX)
     if (arch == "x64")
     {
@@ -223,22 +233,6 @@ QJsonDocument parseJson(const QByteArray& data)
 QDateTime parseDate(const QString& text)
 {
     return QDateTime::fromString(text, Qt::ISODate);
-}
-
-// Path of a file inside root, or an empty string if the name would escape it.
-QString pathInside(const QDir& root, const QString& name)
-{
-    if (name.isEmpty() || QDir::isAbsolutePath(name) || name.contains('\\'))
-    {
-        return {};
-    }
-    auto rootPath = QDir::cleanPath(root.absolutePath());
-    auto path = QDir::cleanPath(root.absoluteFilePath(name));
-    if (!path.startsWith(rootPath + '/'))
-    {
-        return {};
-    }
-    return path;
 }
 
 QString findJavaBinary(const QString& directory)
@@ -1186,9 +1180,8 @@ void InstallTask::extract()
     setAbortable(false);
     auto archive = m_tempDir->filePath("archive");
     auto files = m_tempDir->filePath("files");
-    m_extractWatcher.setFuture(
-        QtConcurrent::run(&InstallTask::extractArchive, m_tempDir, archive,
-                          files));
+    m_extractWatcher.setFuture(QtConcurrent::run(&InstallTask::extractArchive,
+                                                 m_tempDir, archive, files));
 }
 
 void InstallTask::extractFinished()
@@ -1222,14 +1215,18 @@ void InstallTask::downloadMojangFiles()
         new NetJob(tr("Java download"), APPLICATION->network(), nullptr, 16));
     for (auto it = files.begin(); it != files.end(); ++it)
     {
-        auto path = pathInside(root, it.key());
-        if (path.isEmpty())
+        const auto resolved =
+            it.key().contains('\\')
+                ? std::nullopt
+                : FS::resolvePathInside(root.absolutePath(), it.key());
+        if (!resolved)
         {
             emitFailed(
                 tr("The Mojang Java manifest contains an invalid path: %1")
                     .arg(it.key()));
             return;
         }
+        const QString path = *resolved;
         auto entry = it.value().toObject();
         auto type = entry.value("type").toString();
         if (type == "directory")
@@ -1261,10 +1258,18 @@ void InstallTask::downloadMojangFiles()
         else if (type == "link")
         {
             auto target = entry.value("target").toString();
-            auto resolved =
-                QFileInfo(path).absoluteDir().absoluteFilePath(target);
-            if (target.isEmpty() || QDir::isAbsolutePath(target) ||
-                pathInside(root, root.relativeFilePath(resolved)).isEmpty())
+            bool valid_link = !target.isEmpty() && !target.contains('\\') &&
+                              !QDir::isAbsolutePath(target);
+#ifdef Q_OS_WIN
+            if (target.contains(':'))
+            {
+                valid_link = false;
+            }
+#endif
+            const QString resolved_target = QDir::cleanPath(
+                QFileInfo(path).absoluteDir().absoluteFilePath(target));
+            if (!valid_link ||
+                !FS::isPathInside(root.absolutePath(), resolved_target))
             {
                 emitFailed(
                     tr("The Mojang Java manifest contains an invalid link: %1")
@@ -1355,8 +1360,8 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 
     if (!writeMetadata(outcome.runtime))
     {
-        outcome.error = tr("Could not write the metadata of Java %1.")
-                            .arg(release.version);
+        outcome.error =
+            tr("Could not write the metadata of Java %1.").arg(release.version);
         return outcome;
     }
     return outcome;

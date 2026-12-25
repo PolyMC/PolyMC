@@ -26,6 +26,7 @@
 #include <limits>
 #include <zlib.h>
 
+#include "FileSystem.h"
 #include "MMCZip.h"
 
 namespace ArchiveExtractor
@@ -230,30 +231,6 @@ void parsePax(const QByteArray& data, QString& path, QString& linkPath)
         }
         pos += length;
     }
-}
-
-// Maps an archive entry name to a path below root, or returns an empty string
-// if it would escape.
-QString safePath(const QDir& root, const QString& name)
-{
-    if (name.isEmpty() || name.startsWith('/') || name.contains('\\') ||
-        QDir::isAbsolutePath(name))
-    {
-        return {};
-    }
-#ifdef Q_OS_WIN
-    // drive-relative paths ("C:foo") and NTFS alternate data streams
-    // ("file:stream")
-    if (name.contains(':'))
-        return {};
-#endif
-    auto path = QDir::cleanPath(root.absoluteFilePath(name));
-    auto rootPath = QDir::cleanPath(root.absolutePath());
-    if (path != rootPath && !path.startsWith(rootPath + '/'))
-    {
-        return {};
-    }
-    return path;
 }
 
 QFileDevice::Permissions toPermissions(qint64 mode)
@@ -475,13 +452,16 @@ QString extractTarGz(const QString& archive, const QString& target)
             continue;
         }
 
-        auto path = safePath(root, name);
-        if (path.isEmpty())
+        const auto resolved = name.contains('\\')
+                                  ? std::nullopt
+                                  : FS::resolvePathInside(target, name);
+        if (!resolved)
         {
             return QObject::tr(
                        "Archive entry %1 points outside of the target folder.")
                 .arg(name);
         }
+        const QString path = *resolved;
 
         switch (type)
         {
@@ -512,22 +492,45 @@ QString extractTarGz(const QString& archive, const QString& target)
             {
                 // symlink targets are relative to the link, hard link targets
                 // to the archive root
-                QString resolved =
-                    type == '2'
-                        ? QFileInfo(path).absoluteDir().absoluteFilePath(
-                              linkName)
-                        : root.absoluteFilePath(linkName);
-                resolved = QDir::cleanPath(resolved);
-                if (linkName.startsWith('/') ||
-                    safePath(root, root.relativeFilePath(resolved)).isEmpty())
+                bool link_valid =
+                    !linkName.isEmpty() && !linkName.startsWith('/') &&
+                    !linkName.contains('\\') && !QDir::isAbsolutePath(linkName);
+#ifdef Q_OS_WIN
+                if (linkName.contains(':'))
+                {
+                    link_valid = false;
+                }
+#endif
+                QString link_target;
+                if (link_valid)
+                {
+                    if (type == '2')
+                    {
+                        const QString resolved_target = QDir::cleanPath(
+                            QFileInfo(path).absoluteDir().absoluteFilePath(
+                                linkName));
+                        link_valid = FS::isPathInside(target, resolved_target);
+                        link_target = linkName;
+                    }
+                    else
+                    {
+                        const auto resolved_hard =
+                            FS::resolvePathInside(target, linkName);
+                        link_valid = resolved_hard.has_value();
+                        if (resolved_hard)
+                        {
+                            link_target = *resolved_hard;
+                        }
+                    }
+                }
+                if (!link_valid)
                 {
                     return QObject::tr(
                                "Archive link %1 points outside of the target "
                                "folder.")
                         .arg(name);
                 }
-                links.append(
-                    {path, type == '2' ? linkName : resolved, type == '1'});
+                links.append({path, link_target, type == '1'});
                 if (!reader.skip(padded))
                 {
                     return QObject::tr("Unexpected end of archive.");

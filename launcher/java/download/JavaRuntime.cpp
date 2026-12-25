@@ -218,18 +218,14 @@ static std::optional<InstalledRuntime> readMetadata(const QString& directory)
     runtime.arch = obj.value("arch").toString();
     runtime.type = obj.value("type").toString();
     runtime.directory = dir.absolutePath();
-    runtime.javaPath =
-        QDir::cleanPath(dir.absoluteFilePath(obj.value("javaPath").toString()));
-
+    const auto java_path = FS::resolvePathInside(
+        runtime.directory, obj.value("javaPath").toString());
     // the metadata must not point outside of its own runtime
-    if (!runtime.javaPath.startsWith(runtime.directory + '/'))
+    if (!java_path || !QFileInfo(*java_path).isFile())
     {
         return std::nullopt;
     }
-    if (!QFileInfo(runtime.javaPath).isFile())
-    {
-        return std::nullopt;
-    }
+    runtime.javaPath = *java_path;
     return runtime;
 }
 
@@ -305,10 +301,12 @@ std::optional<InstalledRuntime> findInstalled(const QList<int>& majors,
 
 bool removeRuntime(const InstalledRuntime& runtime)
 {
-    auto root = QDir::cleanPath(runtimesRoot());
-    auto dir = QDir::cleanPath(runtime.directory);
-    if (!dir.startsWith(root + '/') ||
-        QFileInfo(dir).absoluteDir().absolutePath() != root)
+    const QString root = QDir::cleanPath(runtimesRoot());
+    const QString dir = QDir::cleanPath(runtime.directory);
+    const QString canon_root = QDir(root).canonicalPath();
+    const QString canon_parent = QFileInfo(dir).absoluteDir().canonicalPath();
+    if (!FS::isPathInside(root, dir) || canon_root.isEmpty() ||
+        canon_parent != canon_root)
     {
         qWarning() << "Refusing to delete Java runtime outside of" << root
                    << ":" << dir;
