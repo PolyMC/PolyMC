@@ -348,6 +348,10 @@ void PackInstallTask::downloadPack()
         QFileInfo file_info(file.name);
         auto cacheName = file_info.completeBaseName() + "-" + file.sha1 + "." +
                          file_info.suffix();
+        if (!FS::isSafeFileName(cacheName))
+        {
+            cacheName = FS::RemoveInvalidFilenameChars(cacheName);
+        }
 
         auto entry =
             APPLICATION->metacache()->resolveEntry("FTBPacks", cacheName);

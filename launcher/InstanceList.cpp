@@ -490,10 +490,14 @@ QList<InstanceId> InstanceList::discoverInstances()
         {
             continue;
         }
-        // if it is a symlink, ignore it if it goes into the instances folder
-        if (dirInfo.isSymLink())
+        // if it is a symlink or junction, ignore it if it goes into the
+        // instances folder
+        if (dirInfo.isSymLink() || dirInfo.isJunction())
         {
-            if (FS::isPathInside(m_instDir, dirInfo.symLinkTarget(), true))
+            const QString linkTarget = dirInfo.isJunction()
+                                           ? dirInfo.junctionTarget()
+                                           : dirInfo.symLinkTarget();
+            if (FS::isPathInside(m_instDir, linkTarget, true))
             {
                 qDebug() << "Ignoring symlink" << subDir
                          << "that leads into the instances folder";

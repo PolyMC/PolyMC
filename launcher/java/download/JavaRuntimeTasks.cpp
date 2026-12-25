@@ -1271,13 +1271,31 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 {
     InstallOutcome outcome;
 
+    const QString filesRoot = tempDir->filePath("files");
     for (const auto& path : std::as_const(executables))
     {
         makeExecutable(path);
     }
     for (const auto& link : std::as_const(links))
     {
+        if (!FS::isPathInside(filesRoot, link.path))
+        {
+            outcome.error =
+                tr("The Mojang Java manifest contains an invalid link: %1")
+                    .arg(link.path);
+            return outcome;
+        }
         FS::ensureFilePathExists(link.path);
+        const QString link_parent =
+            QFileInfo(link.path).absoluteDir().canonicalPath();
+        if (link_parent.isEmpty() ||
+            !FS::isPathInside(filesRoot, link_parent + '/' + link.target))
+        {
+            outcome.error =
+                tr("The Mojang Java manifest contains an invalid link: %1")
+                    .arg(link.path);
+            return outcome;
+        }
         if (!QFile::link(link.target, link.path))
         {
             qWarning() << "Could not create link" << link.path << "->"
@@ -1287,10 +1305,11 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 
     // archives usually wrap everything in a single folder, use that as the
     // runtime root
-    QString source = tempDir->filePath("files");
+    QString source = filesRoot;
     auto entries = QDir(source).entryInfoList(
         QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
-    if (entries.size() == 1 && entries[0].isDir() && !entries[0].isSymLink())
+    if (entries.size() == 1 && entries[0].isDir() && !entries[0].isSymLink() &&
+        !entries[0].isJunction())
     {
         source = entries[0].absoluteFilePath();
     }

@@ -679,7 +679,12 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
         auto targetPath = convertToSystemPath(item.target);
         auto path = FS::PathCombine(basePath, targetPath);
 
-        if (candidate == path)
+#ifdef Q_OS_WIN
+        constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+        constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+        if (candidate.compare(path, cs) == 0)
         {
             return true;
         }
@@ -767,7 +772,7 @@ void PackInstallTask::deleteExistingFiles()
         }
 
         const QFileInfo info(fullPath);
-        if (info.isDir() && !info.isSymLink())
+        if (info.isDir() && !info.isSymLink() && !info.isJunction())
         {
             continue;
         }
@@ -810,6 +815,10 @@ void PackInstallTask::deleteExistingFiles()
         while (dirIt.hasNext())
         {
             auto dirPath = dirIt.next();
+            if (dirIt.fileInfo().isJunction())
+            {
+                continue;
+            }
             if (isInsideInstance(dirPath) && !shouldKeep(keeps, dirPath))
             {
                 dirsToPrune.insert(dirPath);

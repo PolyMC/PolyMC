@@ -611,7 +611,7 @@ bool World::destroy()
         return false;
     }
     if (m_containerFile.isDir() || m_containerFile.isFile() ||
-        m_containerFile.isSymLink())
+        m_containerFile.isSymLink() || m_containerFile.isJunction())
     {
         return FS::deletePath(m_containerFile.absoluteFilePath());
     }

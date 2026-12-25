@@ -385,7 +385,6 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
     do
     {
         const QString rawName = zip->getCurrentFileName();
-        const bool isDirEntry = rawName.endsWith('/');
         if (!FS::isSafeRelativePath(rawName))
         {
             qDebug()
@@ -395,6 +394,7 @@ std::optional<QStringList> MMCZip::extractSubDir(QuaZip* zip,
         }
         QString normalizedRaw = rawName;
         normalizedRaw.replace('\\', '/');
+        const bool isDirEntry = normalizedRaw.endsWith('/');
         const QString cleanName = QDir::cleanPath(normalizedRaw);
 
         QString name;

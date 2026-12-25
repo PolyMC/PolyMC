@@ -46,6 +46,7 @@
 #include <QStringList>
 #include <QTextStream>
 
+#include <stdint.h>
 #include <system_error>
 #include <vector>
 
@@ -226,6 +227,7 @@ namespace
 QString canonicalizeExistingPrefix(const QString& path, int depth);
 #if defined Q_OS_WIN32
 bool deleteNativePath(const std::wstring& path, DWORD* error = nullptr);
+QString resolveExistingWindowsPath(const QString& path);
 #endif
 
 QString canonicalKey(const QString& path)
@@ -363,7 +365,24 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
             continue;
         }
 
-        if (entry.isDir() && (!entry.isSymLink() || follow))
+        const bool is_link = entry.isSymLink() || entry.isJunction();
+        if (is_link && follow)
+        {
+#if defined Q_OS_WIN32
+            const bool target_exists =
+                !resolveExistingWindowsPath(entry_path).isEmpty();
+#else
+            const bool target_exists = entry.exists();
+#endif
+            if (!target_exists)
+            {
+                qWarning() << "Skipping dangling link while copying:"
+                           << entry_path;
+                continue;
+            }
+        }
+
+        if (entry.isDir() && (!is_link || follow))
         {
             if (!copyDirectoryTree(entry_path, target, relative, dstkey,
                                    blacklist, follow, options, ancestors,
@@ -423,8 +442,22 @@ bool copy::run(const QString& offset)
 
     // We can't use copy_opts::recursive because we need to take into account
     // the blacklisted paths and detect symlink cycles.
-    if (QFileInfo root_info(src);
-        root_info.isDir() && (!root_info.isSymLink() || m_followSymlinks))
+    const QFileInfo root_info(src);
+    const bool root_is_link = root_info.isSymLink() || root_info.isJunction();
+    if (root_is_link && m_followSymlinks)
+    {
+#if defined Q_OS_WIN32
+        const bool target_exists = !resolveExistingWindowsPath(src).isEmpty();
+#else
+        const bool target_exists = root_info.exists();
+#endif
+        if (!target_exists)
+        {
+            qWarning() << "Source link target does not exist:" << src;
+            return false;
+        }
+    }
+    if (root_info.isDir() && (!root_is_link || m_followSymlinks))
     {
         QSet<QString> ancestors;
         const QString dst_key = canonicalKey(dst);
@@ -630,6 +663,158 @@ bool deletePathNoFollow(const QString& path)
 {
     return deleteNativePath(toStdString(path));
 }
+
+QString normalizeFinalWinPath(const std::wstring& raw)
+{
+    QString out = QString::fromStdWString(raw);
+    if (out.startsWith(QStringLiteral("\\\\?\\UNC\\"), Qt::CaseInsensitive))
+    {
+        out = QStringLiteral("//") + out.mid(8);
+    }
+    else if (out.startsWith(QStringLiteral("\\\\?\\")))
+    {
+        out = out.mid(4);
+    }
+    out = QDir::cleanPath(QDir::fromNativeSeparators(out));
+    if (out.size() >= 2 && out[1] == QLatin1Char(':'))
+    {
+        out[0] = out[0].toUpper();
+    }
+    return out;
+}
+
+QString resolveExistingWindowsPath(const QString& path)
+{
+    const std::wstring native = toStdString(path);
+    if (native.empty())
+    {
+        return {};
+    }
+    // Open without FILE_FLAG_OPEN_REPARSE_POINT and with desiredAccess = 0 so
+    // the kernel resolves symlinks, NTFS junctions, mount points, SUBST drives,
+    // and 8.3 names even when the file is locked exclusively.
+    HANDLE handle = CreateFileW(
+        native.c_str(), 0,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+    {
+        return {};
+    }
+
+    std::wstring buf(MAX_PATH, L'\0');
+    DWORD len = GetFinalPathNameByHandleW(
+        handle, buf.data(), static_cast<DWORD>(buf.size()),
+        FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (len >= buf.size())
+    {
+        buf.resize(len + 1);
+        len = GetFinalPathNameByHandleW(handle, buf.data(),
+                                        static_cast<DWORD>(buf.size()),
+                                        FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    }
+    CloseHandle(handle);
+    if (len == 0 || len >= buf.size())
+    {
+        return {};
+    }
+    buf.resize(len);
+    return normalizeFinalWinPath(buf);
+}
+
+qint64 directorySizeNative(const std::wstring& path,
+                           const std::atomic_bool* cancelled, int depth)
+{
+    constexpr int k_max_size_depth = 128;
+    if (path.empty() || depth > k_max_size_depth)
+    {
+        return 0;
+    }
+    if (cancelled && cancelled->load(std::memory_order_relaxed))
+    {
+        return 0;
+    }
+
+    std::wstring pattern = path;
+    if (pattern.back() != L'\\')
+    {
+        pattern.push_back(L'\\');
+    }
+    pattern.push_back(L'*');
+
+    WIN32_FIND_DATAW data{};
+    HANDLE find = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data,
+                                   FindExSearchNameMatch, nullptr,
+                                   FIND_FIRST_EX_LARGE_FETCH);
+    if (find == INVALID_HANDLE_VALUE)
+    {
+        return 0;
+    }
+
+    qint64 total = 0;
+    do
+    {
+        if (cancelled && cancelled->load(std::memory_order_relaxed))
+        {
+            FindClose(find);
+            return 0;
+        }
+        if (wcscmp(data.cFileName, L".") == 0 ||
+            wcscmp(data.cFileName, L"..") == 0)
+        {
+            continue;
+        }
+
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        {
+            bool surrogate = false;
+            if (data.dwReserved0 != 0)
+            {
+                surrogate = IsReparseTagNameSurrogate(data.dwReserved0);
+            }
+            else
+            {
+                std::wstring child = path;
+                if (child.back() != L'\\')
+                {
+                    child.push_back(L'\\');
+                }
+                child.append(data.cFileName);
+                surrogate = isNameSurrogateReparsePoint(child);
+            }
+            if (surrogate)
+            {
+                continue;
+            }
+        }
+
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+        {
+            std::wstring child = path;
+            if (child.back() != L'\\')
+            {
+                child.push_back(L'\\');
+            }
+            child.append(data.cFileName);
+            total += directorySizeNative(child, cancelled, depth + 1);
+            if (cancelled && cancelled->load(std::memory_order_relaxed))
+            {
+                FindClose(find);
+                return 0;
+            }
+        }
+        else
+        {
+            const uint64_t size =
+                (static_cast<uint64_t>(data.nFileSizeHigh) << 32) |
+                static_cast<uint64_t>(data.nFileSizeLow);
+            total += static_cast<qint64>(size);
+        }
+    } while (FindNextFileW(find, &data));
+
+    FindClose(find);
+    return total;
+}
 }  // namespace
 #endif
 
@@ -745,6 +930,9 @@ bool move(const QString& from, const QString& to)
 
 qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
 {
+#if defined Q_OS_WIN32
+    return directorySizeNative(toStdString(path), cancelled, 0);
+#else
     QDirIterator it(
         path,
         QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks,
@@ -760,6 +948,7 @@ qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
         total += it.fileInfo().size();
     }
     return total;
+#endif
 }
 
 bool deletePath(QString path)
@@ -893,42 +1082,32 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
         return {};
     }
 
-    const QFileInfo raw_info(path);
-    if (raw_info.exists() && !raw_info.isSymLink())
+#if defined Q_OS_WIN32
+    const QString direct = resolveExistingWindowsPath(path);
+    if (!direct.isEmpty())
     {
-        const QString canon = raw_info.canonicalFilePath();
-        if (!canon.isEmpty())
-        {
-            return QDir::cleanPath(canon);
-        }
-    }
-    if (raw_info.isSymLink())
-    {
-        const QString canon = raw_info.canonicalFilePath();
-        if (!canon.isEmpty())
-        {
-            return QDir::cleanPath(canon);
-        }
-        const QString target = raw_info.symLinkTarget();
-        if (target.isEmpty())
-        {
-            return {};
-        }
-        return canonicalizeExistingPrefix(target, depth + 1);
+        return direct;
     }
 
+    const QFileInfo raw_info(path);
     const QString abs_clean = QDir::cleanPath(raw_info.absoluteFilePath());
     QStringList tail;
     QString cursor = abs_clean;
     while (true)
     {
-        const QFileInfo cur_info(cursor);
-        if (cur_info.exists() || cur_info.isSymLink())
+        const std::wstring native = toStdString(cursor);
+        const DWORD attrs = GetFileAttributesW(native.c_str());
+        if (attrs != INVALID_FILE_ATTRIBUTES)
         {
-            QString resolved = cur_info.canonicalFilePath();
-            if (resolved.isEmpty() && cur_info.isSymLink())
+            QString resolved = resolveExistingWindowsPath(cursor);
+            if (resolved.isEmpty() &&
+                (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                isNameSurrogateReparsePoint(native))
             {
-                const QString target = cur_info.symLinkTarget();
+                const QFileInfo link_info(cursor);
+                const QString target = link_info.isJunction()
+                                           ? link_info.junctionTarget()
+                                           : link_info.symLinkTarget();
                 if (target.isEmpty())
                 {
                     return {};
@@ -941,7 +1120,19 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
             }
             if (resolved.isEmpty())
             {
-                resolved = cursor;
+                const QFileInfo cur_info(cursor);
+                const QString parent = QDir::cleanPath(cur_info.path());
+                const QString leaf = cur_info.fileName();
+                if (parent == cursor || leaf.isEmpty())
+                {
+                    resolved = cursor;
+                }
+                else
+                {
+                    tail.append(leaf);
+                    cursor = parent;
+                    continue;
+                }
             }
             for (qsizetype i = tail.size() - 1; i >= 0; --i)
             {
@@ -950,6 +1141,7 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
             return QDir::cleanPath(resolved);
         }
 
+        const QFileInfo cur_info(cursor);
         const QString parent = QDir::cleanPath(cur_info.path());
         const QString leaf = cur_info.fileName();
         if (parent == cursor || leaf.isEmpty())
@@ -960,6 +1152,75 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
         cursor = parent;
     }
     return abs_clean;
+#else
+    std::error_code wc_ec;
+    const fs::path wc_path = fs::weakly_canonical(toStdString(path), wc_ec);
+    if (wc_ec == std::errc::too_many_symbolic_link_levels)
+    {
+        return {};
+    }
+    const QString candidate =
+        (!wc_ec && !wc_path.empty()) ? toQString(wc_path) : path;
+    const QString abs_clean =
+        QDir::cleanPath(QFileInfo(candidate).absoluteFilePath());
+
+    QStringList tail;
+    QString cursor = abs_clean;
+    while (true)
+    {
+        std::error_code sym_ec;
+        const fs::path cur_path = toStdString(cursor);
+        const auto st = fs::symlink_status(cur_path, sym_ec);
+        if (!sym_ec && fs::exists(st))
+        {
+            std::error_code can_ec;
+            const fs::path canon = fs::canonical(cur_path, can_ec);
+            QString resolved;
+            if (!can_ec && !canon.empty())
+            {
+                resolved = QDir::cleanPath(toQString(canon));
+            }
+            else if (can_ec == std::errc::too_many_symbolic_link_levels)
+            {
+                return {};
+            }
+            else if (fs::is_symlink(st))
+            {
+                const QString target = QFileInfo(cursor).symLinkTarget();
+                if (target.isEmpty())
+                {
+                    return {};
+                }
+                resolved = canonicalizeExistingPrefix(target, depth + 1);
+                if (resolved.isEmpty())
+                {
+                    return {};
+                }
+            }
+            else
+            {
+                return {};
+            }
+
+            for (qsizetype i = tail.size() - 1; i >= 0; --i)
+            {
+                resolved = PathCombine(resolved, tail.at(i));
+            }
+            return QDir::cleanPath(resolved);
+        }
+
+        const QFileInfo cur_info(cursor);
+        const QString parent = QDir::cleanPath(cur_info.path());
+        const QString leaf = cur_info.fileName();
+        if (parent == cursor || leaf.isEmpty())
+        {
+            break;
+        }
+        tail.append(leaf);
+        cursor = parent;
+    }
+    return abs_clean;
+#endif
 }
 }  // namespace
 
@@ -1016,9 +1277,9 @@ bool isPathInside(const QString& base, const QString& target, bool allow)
 #else
     constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
 #endif
-    if (allow && canon_target.compare(canon_base, cs) == 0)
+    if (canon_target.compare(canon_base, cs) == 0)
     {
-        return true;
+        return allow;
     }
     const QString prefix =
         canon_base.endsWith('/') ? canon_base : canon_base + '/';
@@ -1239,6 +1500,12 @@ void removeExistingForMerge(const fs::path& target,
 
 bool mergeFolders(QString dstpath, QString srcpath)
 {
+    if (dstpath.isEmpty() || srcpath.isEmpty() ||
+        isPathInside(srcpath, dstpath, true))
+    {
+        return false;
+    }
+
     bool ok = true;
     std::error_code ec;
     fs::path fullSrcPath = toStdString(srcpath);

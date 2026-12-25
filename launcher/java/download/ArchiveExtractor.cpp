@@ -550,7 +550,36 @@ QString extractTarGz(const QString& archive, const QString& target)
     // links go last, so their targets exist
     for (auto& link : links)
     {
+        if (!FS::isPathInside(target, link.path))
+        {
+            return QObject::tr(
+                       "Archive link %1 points outside of the target folder.")
+                .arg(link.path);
+        }
         FS::ensureFilePathExists(link.path);
+        if (link.hard)
+        {
+            if (!FS::isPathInside(target, link.target))
+            {
+                return QObject::tr(
+                           "Archive link %1 points outside of the target "
+                           "folder.")
+                    .arg(link.path);
+            }
+        }
+        else
+        {
+            const QString link_parent =
+                QFileInfo(link.path).absoluteDir().canonicalPath();
+            if (link_parent.isEmpty() ||
+                !FS::isPathInside(target, link_parent + '/' + link.target))
+            {
+                return QObject::tr(
+                           "Archive link %1 points outside of the target "
+                           "folder.")
+                    .arg(link.path);
+            }
+        }
         QFile::remove(link.path);
         bool ok = link.hard ? QFile::copy(link.target, link.path)
                             : QFile::link(link.target, link.path);
