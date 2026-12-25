@@ -12,7 +12,7 @@ class XboxUserStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit XboxUserStep(AccountData* data);
+    explicit XboxUserStep(AccountDataPtr data);
     virtual ~XboxUserStep() noexcept;
 
     void perform() override;

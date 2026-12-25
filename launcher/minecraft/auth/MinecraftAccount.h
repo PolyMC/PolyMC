@@ -99,64 +99,64 @@ public: /* manipulation */
 public: /* queries */
     QString internalId() const
     {
-        return data.internalId;
+        return data->internalId;
     }
 
     QString accountDisplayString() const
     {
-        return data.accountDisplayString();
+        return data->accountDisplayString();
     }
 
     QString mojangUserName() const
     {
-        return data.userName();
+        return data->userName();
     }
 
     QString accessToken() const
     {
-        return data.accessToken();
+        return data->accessToken();
     }
 
     QString profileId() const
     {
-        return data.profileId();
+        return data->profileId();
     }
 
     QString profileName() const
     {
-        return data.profileName();
+        return data->profileName();
     }
 
     bool isActive() const;
 
     bool canMigrate() const
     {
-        return data.canMigrateToMSA;
+        return data->canMigrateToMSA;
     }
 
     bool isMSA() const
     {
-        return data.type == AccountType::MSA;
+        return data->type == AccountType::MSA;
     }
 
     bool isOffline() const
     {
-        return data.type == AccountType::Offline;
+        return data->type == AccountType::Offline;
     }
 
     bool ownsMinecraft() const
     {
-        return data.minecraftEntitlement.ownsMinecraft;
+        return data->minecraftEntitlement.ownsMinecraft;
     }
 
     bool hasProfile() const
     {
-        return data.profileId().size() != 0;
+        return data->profileId().size() != 0;
     }
 
     QString typeString() const
     {
-        switch (data.type)
+        switch (data->type)
         {
             case AccountType::MSA:
             {
@@ -187,7 +187,7 @@ public: /* queries */
 
     AccountData* accountData()
     {
-        return &data;
+        return data.get();
     }
 
     bool shouldRefresh() const;
@@ -196,7 +196,7 @@ public: /* queries */
 
     QString lastError() const
     {
-        return data.lastError();
+        return data->lastError();
     }
 
 signals:
@@ -211,7 +211,7 @@ signals:
     // especially errors
 
 protected: /* variables */
-    AccountData data;
+    AccountDataPtr data;
 
     // current task we are executing here
     shared_qobject_ptr<AccountTask> m_currentTask;

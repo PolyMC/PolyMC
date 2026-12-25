@@ -1,9 +1,10 @@
 #include <QDebug>
+#include <utility>
 
 #include "AuthFlow.h"
 
-AuthFlow::AuthFlow(AccountData* data, QObject* parent)
-    : AccountTask(data, parent)
+AuthFlow::AuthFlow(AccountDataPtr data, QObject* parent)
+    : AccountTask(std::move(data), parent)
 {
     setAbortable(true);
 }

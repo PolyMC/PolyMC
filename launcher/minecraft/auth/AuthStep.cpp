@@ -2,7 +2,10 @@
 
 #include "AuthRequest.h"
 
-AuthStep::AuthStep(AccountData* data) : QObject(nullptr), m_data(data)
+#include <utility>
+
+AuthStep::AuthStep(AccountDataPtr data)
+    : QObject(nullptr), m_data(std::move(data))
 {
 }
 
@@ -10,7 +13,8 @@ AuthStep::~AuthStep() noexcept = default;
 
 void AuthStep::abort()
 {
-    const auto requests = findChildren<AuthRequest*>(Qt::FindDirectChildrenOnly);
+    const auto requests =
+        findChildren<AuthRequest*>(Qt::FindDirectChildrenOnly);
     for (AuthRequest* request : requests)
     {
         request->disconnect(this);

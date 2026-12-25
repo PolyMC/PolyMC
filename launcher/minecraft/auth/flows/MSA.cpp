@@ -7,9 +7,10 @@
 #include "minecraft/auth/steps/EntitlementsStep.h"
 #include "minecraft/auth/steps/MinecraftProfileStep.h"
 #include "minecraft/auth/steps/GetSkinStep.h"
+#include <utility>
 
-MSASilent::MSASilent(AccountData* data, QObject* parent)
-    : AuthFlow(data, parent)
+MSASilent::MSASilent(AccountDataPtr data, QObject* parent)
+    : AuthFlow(std::move(data), parent)
 {
     m_steps.append(new MSAStep(m_data, MSAStep::Action::Refresh));
     m_steps.append(new XboxUserStep(m_data));
@@ -24,8 +25,8 @@ MSASilent::MSASilent(AccountData* data, QObject* parent)
     m_steps.append(new GetSkinStep(m_data));
 }
 
-MSAInteractive::MSAInteractive(AccountData* data, QObject* parent)
-    : AuthFlow(data, parent)
+MSAInteractive::MSAInteractive(AccountDataPtr data, QObject* parent)
+    : AuthFlow(std::move(data), parent)
 {
     m_steps.append(new MSAStep(m_data, MSAStep::Action::Login));
     m_steps.append(new XboxUserStep(m_data));

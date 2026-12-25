@@ -39,7 +39,7 @@ class Yggdrasil : public AccountTask
 {
     Q_OBJECT
 public:
-    explicit Yggdrasil(AccountData* data, QObject* parent = 0);
+    explicit Yggdrasil(AccountDataPtr data, QObject* parent = nullptr);
     virtual ~Yggdrasil();
 
     void refresh();

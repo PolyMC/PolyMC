@@ -12,7 +12,7 @@ class MinecraftProfileStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit MinecraftProfileStep(AccountData* data);
+    explicit MinecraftProfileStep(AccountDataPtr data);
     virtual ~MinecraftProfileStep() noexcept;
 
     void perform() override;

@@ -3,10 +3,11 @@
 
 #include <QNetworkRequest>
 #include <QUrl>
+#include <utility>
 
 #include "minecraft/auth/AuthRequest.h"
 
-GetSkinStep::GetSkinStep(AccountData* data) : AuthStep(data)
+GetSkinStep::GetSkinStep(AccountDataPtr data) : AuthStep(std::move(data))
 {
 }
 

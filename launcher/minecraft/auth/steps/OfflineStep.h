@@ -8,7 +8,7 @@ class OfflineStep : public AuthStep
 {
     Q_OBJECT
 public:
-    explicit OfflineStep(AccountData* data);
+    explicit OfflineStep(AccountDataPtr data);
     virtual ~OfflineStep() noexcept;
 
     void perform() override;

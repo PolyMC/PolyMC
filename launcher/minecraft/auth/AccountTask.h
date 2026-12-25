@@ -68,7 +68,7 @@ class AccountTask : public Task
 {
     Q_OBJECT
 public:
-    explicit AccountTask(AccountData* data, QObject* parent = 0);
+    explicit AccountTask(AccountDataPtr data, QObject* parent = nullptr);
     virtual ~AccountTask() {};
 
     AccountTaskState m_taskState = AccountTaskState::STATE_CREATED;
@@ -97,5 +97,5 @@ protected slots:
     bool changeState(AccountTaskState newState, QString reason = QString());
 
 protected:
-    AccountData* m_data = nullptr;
+    AccountDataPtr m_data;
 };

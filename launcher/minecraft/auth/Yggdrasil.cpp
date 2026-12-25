@@ -28,6 +28,7 @@
 #include <QDateTime>
 
 #include <QDebug>
+#include <utility>
 
 #include "Application.h"
 
@@ -48,8 +49,8 @@ QString Yggdrasil::getBaseUrl()
     return "";
 }
 
-Yggdrasil::Yggdrasil(AccountData* data, QObject* parent)
-    : AccountTask(data, parent)
+Yggdrasil::Yggdrasil(AccountDataPtr data, QObject* parent)
+    : AccountTask(std::move(data), parent)
 {
     changeState(AccountTaskState::STATE_CREATED);
 }

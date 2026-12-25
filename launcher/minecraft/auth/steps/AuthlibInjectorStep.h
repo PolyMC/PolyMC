@@ -12,7 +12,7 @@ class AuthlibInjectorStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit AuthlibInjectorStep(AccountData* data);
+    explicit AuthlibInjectorStep(AccountDataPtr data);
     virtual ~AuthlibInjectorStep() noexcept;
 
     void perform() override;

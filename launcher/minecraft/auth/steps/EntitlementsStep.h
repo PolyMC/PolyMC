@@ -12,7 +12,7 @@ class EntitlementsStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit EntitlementsStep(AccountData* data);
+    explicit EntitlementsStep(AccountDataPtr data);
     virtual ~EntitlementsStep() noexcept;
 
     void perform() override;

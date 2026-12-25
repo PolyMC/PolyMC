@@ -12,7 +12,7 @@ class MinecraftProfileStepMojang : public AuthStep
     Q_OBJECT
 
 public:
-    explicit MinecraftProfileStepMojang(AccountData* data);
+    explicit MinecraftProfileStepMojang(AccountDataPtr data);
     virtual ~MinecraftProfileStepMojang() noexcept;
 
     void perform() override;

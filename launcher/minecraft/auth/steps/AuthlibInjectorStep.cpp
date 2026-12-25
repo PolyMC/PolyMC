@@ -5,6 +5,7 @@
 #include <QHostAddress>
 #include <QNetworkRequest>
 #include <QUrl>
+#include <utility>
 
 namespace
 {
@@ -18,7 +19,8 @@ QString stripTrailingSlashes(QString urlStr)
 }
 }  // namespace
 
-AuthlibInjectorStep::AuthlibInjectorStep(AccountData* data) : AuthStep(data)
+AuthlibInjectorStep::AuthlibInjectorStep(AccountDataPtr data)
+    : AuthStep(std::move(data))
 {
 }
 

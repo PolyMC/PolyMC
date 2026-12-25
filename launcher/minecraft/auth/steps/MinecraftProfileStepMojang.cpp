@@ -3,14 +3,15 @@
 #include <QNetworkRequest>
 #include <QUrl>
 #include <QDebug>
+#include <utility>
 
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AuthRequest.h"
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
-MinecraftProfileStepMojang::MinecraftProfileStepMojang(AccountData* data)
-    : AuthStep(data)
+MinecraftProfileStepMojang::MinecraftProfileStepMojang(AccountDataPtr data)
+    : AuthStep(std::move(data))
 {
 }
 

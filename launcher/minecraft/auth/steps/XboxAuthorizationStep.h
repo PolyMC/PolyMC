@@ -14,7 +14,7 @@ class XboxAuthorizationStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit XboxAuthorizationStep(AccountData* data, Katabasis::Token* token,
+    explicit XboxAuthorizationStep(AccountDataPtr data, Katabasis::Token* token,
                                    QString relyingParty,
                                    QString authorizationKind);
     virtual ~XboxAuthorizationStep() noexcept;

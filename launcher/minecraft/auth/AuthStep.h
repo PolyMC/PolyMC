@@ -15,7 +15,7 @@ public:
     using Ptr = shared_qobject_ptr<AuthStep>;
 
 public:
-    explicit AuthStep(AccountData* data);
+    explicit AuthStep(AccountDataPtr data);
     virtual ~AuthStep() noexcept;
 
     virtual QString describe() = 0;
@@ -31,5 +31,5 @@ signals:
     void hideVerificationUriAndCode();
 
 protected:
-    AccountData* m_data;
+    AccountDataPtr m_data;
 };

@@ -20,23 +20,7 @@
 
 #include <QtWidgets/QPushButton>
 #include <QDialogButtonBox>
-#include <QObject>
 #include <utility>
-
-namespace
-{
-class LoginAccountLifetimeGuard : public QObject
-{
-public:
-    LoginAccountLifetimeGuard(MinecraftAccountPtr account, QObject* parent)
-        : QObject(parent), m_account(std::move(account))
-    {
-    }
-
-private:
-    MinecraftAccountPtr m_account;
-};
-}  // namespace
 
 LoginDialog::LoginDialog(QWidget* parent, AccountType type)
     : QDialog(parent), ui(new Ui::LoginDialog), m_accountType{type}
@@ -60,9 +44,7 @@ LoginDialog::~LoginDialog()
         {
             m_loginTask->abort();
         }
-        // Keep the account alive until the task is destroyed, since
-        // AccountTask holds a raw pointer to MinecraftAccount::data.
-        new LoginAccountLifetimeGuard(m_account, m_loginTask.get());
+        m_loginTask.reset();
     }
     delete ui;
 }
@@ -76,7 +58,10 @@ void LoginDialog::accept()
     if (m_loginTask)
     {
         disconnect(m_loginTask.get(), nullptr, this, nullptr);
-        new LoginAccountLifetimeGuard(m_account, m_loginTask.get());
+        if (m_loginTask->isRunning())
+        {
+            m_loginTask->abort();
+        }
         m_loginTask.reset();
     }
 

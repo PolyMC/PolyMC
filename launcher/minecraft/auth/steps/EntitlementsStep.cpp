@@ -3,11 +3,13 @@
 #include <QNetworkRequest>
 #include <QUuid>
 #include <QDebug>
+#include <utility>
 
 #include "minecraft/auth/AuthRequest.h"
 #include "minecraft/auth/Parsers.h"
 
-EntitlementsStep::EntitlementsStep(AccountData* data) : AuthStep(data)
+EntitlementsStep::EntitlementsStep(AccountDataPtr data)
+    : AuthStep(std::move(data))
 {
 }
 

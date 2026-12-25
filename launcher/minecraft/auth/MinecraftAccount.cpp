@@ -91,15 +91,16 @@ static QUuid createUuidV3(const QByteArray& ns, const QByteArray& baseData)
     return createUuidFromName(ns, baseData, QCryptographicHash::Md5, 3);
 }
 
-MinecraftAccount::MinecraftAccount(QObject* parent) : QObject(parent)
+MinecraftAccount::MinecraftAccount(QObject* parent)
+    : QObject(parent), data(std::make_shared<AccountData>())
 {
-    data.internalId = QUuid::createUuid().toString(QUuid::Id128);
+    data->internalId = QUuid::createUuid().toString(QUuid::Id128);
 }
 
 MinecraftAccountPtr MinecraftAccount::loadFromJsonV3(const QJsonObject& json)
 {
     MinecraftAccountPtr account(new MinecraftAccount());
-    if (account->data.resumeStateFromV3(json))
+    if (account->data->resumeStateFromV3(json))
     {
         return account;
     }
@@ -110,57 +111,58 @@ MinecraftAccountPtr MinecraftAccount::createAuthlibInjectorFromUsername(
     const QString& username, QString baseUrl)
 {
     MinecraftAccountPtr account = new MinecraftAccount();
-    account->data.type = AccountType::AuthlibInjector;
-    account->data.authlibInjectorBaseUrl = baseUrl;
-    account->data.yggdrasilToken.extra["userName"] = username;
-    account->data.yggdrasilToken.extra["clientToken"] =
+    account->data->type = AccountType::AuthlibInjector;
+    account->data->authlibInjectorBaseUrl = baseUrl;
+    account->data->yggdrasilToken.extra["userName"] = username;
+    account->data->yggdrasilToken.extra["clientToken"] =
         QUuid::createUuid().toString(QUuid::Id128);
-    account->data.minecraftEntitlement.ownsMinecraft = true;
-    account->data.minecraftEntitlement.canPlayMinecraft = true;
+    account->data->minecraftEntitlement.ownsMinecraft = true;
+    account->data->minecraftEntitlement.canPlayMinecraft = true;
     return account;
 }
 
 MinecraftAccountPtr MinecraftAccount::createBlankMSA()
 {
     MinecraftAccountPtr account(new MinecraftAccount());
-    account->data.type = AccountType::MSA;
+    account->data->type = AccountType::MSA;
     return account;
 }
 
 MinecraftAccountPtr MinecraftAccount::createOffline(const QString& username)
 {
     MinecraftAccountPtr account = new MinecraftAccount();
-    account->data.type = AccountType::Offline;
-    account->data.yggdrasilToken.token = "offline";
-    account->data.yggdrasilToken.validity = Katabasis::Validity::Certain;
-    account->data.yggdrasilToken.issueInstant = QDateTime::currentDateTimeUtc();
-    account->data.yggdrasilToken.extra["userName"] = username;
-    account->data.yggdrasilToken.extra["clientToken"] =
+    account->data->type = AccountType::Offline;
+    account->data->yggdrasilToken.token = "offline";
+    account->data->yggdrasilToken.validity = Katabasis::Validity::Certain;
+    account->data->yggdrasilToken.issueInstant =
+        QDateTime::currentDateTimeUtc();
+    account->data->yggdrasilToken.extra["userName"] = username;
+    account->data->yggdrasilToken.extra["clientToken"] =
         QUuid::createUuid().toString(QUuid::Id128);
-    account->data.minecraftEntitlement.ownsMinecraft = true;
-    account->data.minecraftEntitlement.canPlayMinecraft = true;
-    account->data.minecraftProfile.id =
+    account->data->minecraftEntitlement.ownsMinecraft = true;
+    account->data->minecraftEntitlement.canPlayMinecraft = true;
+    account->data->minecraftProfile.id =
         createUuidV3("OfflinePlayer:", username.toUtf8())
             .toString(QUuid::Id128);
-    account->data.minecraftProfile.name = username;
-    account->data.minecraftProfile.validity = Katabasis::Validity::Certain;
+    account->data->minecraftProfile.name = username;
+    account->data->minecraftProfile.validity = Katabasis::Validity::Certain;
     return account;
 }
 
 QJsonObject MinecraftAccount::saveToJson() const
 {
-    return data.saveState();
+    return data->saveState();
 }
 
 AccountState MinecraftAccount::accountState() const
 {
-    return data.accountState;
+    return data->accountState;
 }
 
 QPixmap MinecraftAccount::getFace() const
 {
     QPixmap skinTexture;
-    if (!skinTexture.loadFromData(data.minecraftProfile.skin.data, "PNG"))
+    if (!skinTexture.loadFromData(data->minecraftProfile.skin.data, "PNG"))
     {
         return QPixmap();
     }
@@ -178,9 +180,9 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::login(QString password)
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
-    if (data.type == AccountType::AuthlibInjector)
+    if (data->type == AccountType::AuthlibInjector)
     {
-        m_currentTask.reset(new AuthlibInjectorLogin(&data, password));
+        m_currentTask.reset(new AuthlibInjectorLogin(data, password));
     }
     if (!m_currentTask)
     {
@@ -200,7 +202,7 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::loginMSA()
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
-    m_currentTask.reset(new MSAInteractive(&data));
+    m_currentTask.reset(new MSAInteractive(data));
     connect(m_currentTask.get(), &Task::succeeded, this,
             &MinecraftAccount::authSucceeded);
     connect(m_currentTask.get(), &Task::failed, this,
@@ -215,7 +217,7 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::loginOffline()
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
-    m_currentTask.reset(new OfflineLogin(&data));
+    m_currentTask.reset(new OfflineLogin(data));
     connect(m_currentTask.get(), &Task::succeeded, this,
             &MinecraftAccount::authSucceeded);
     connect(m_currentTask.get(), &Task::failed, this,
@@ -233,16 +235,16 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::refresh()
         return m_currentTask;
     }
 
-    switch (data.type)
+    switch (data->type)
     {
         case AccountType::MSA:
-            m_currentTask.reset(new MSASilent(&data));
+            m_currentTask.reset(new MSASilent(data));
             break;
         case AccountType::Offline:
-            m_currentTask.reset(new OfflineRefresh(&data));
+            m_currentTask.reset(new OfflineRefresh(data));
             break;
         case AccountType::AuthlibInjector:
-            m_currentTask.reset(new AuthlibInjectorRefresh(&data));
+            m_currentTask.reset(new AuthlibInjectorRefresh(data));
             break;
     }
 
@@ -270,9 +272,9 @@ void MinecraftAccount::authSucceeded()
 
 void MinecraftAccount::authAborted()
 {
-    if (data.accountState == AccountState::Working)
+    if (data->accountState == AccountState::Working)
     {
-        data.accountState = AccountState::Unchecked;
+        data->accountState = AccountState::Unchecked;
     }
     authFailed(tr("Aborted"));
 }
@@ -295,23 +297,23 @@ void MinecraftAccount::authFailed(QString /*reason*/)
         {
             if (isMSA())
             {
-                data.msaToken.token = QString();
-                data.msaToken.refresh_token = QString();
-                data.msaToken.validity = Katabasis::Validity::None;
-                data.validity_ = Katabasis::Validity::None;
+                data->msaToken.token = QString();
+                data->msaToken.refresh_token = QString();
+                data->msaToken.validity = Katabasis::Validity::None;
+                data->validity_ = Katabasis::Validity::None;
             }
             else
             {
-                data.yggdrasilToken.token = QString();
-                data.yggdrasilToken.validity = Katabasis::Validity::None;
-                data.validity_ = Katabasis::Validity::None;
+                data->yggdrasilToken.token = QString();
+                data->yggdrasilToken.validity = Katabasis::Validity::None;
+                data->validity_ = Katabasis::Validity::None;
             }
             emit changed();
         }
         break;
         case AccountTaskState::STATE_FAILED_GONE:
         {
-            data.validity_ = Katabasis::Validity::None;
+            data->validity_ = Katabasis::Validity::None;
             emit changed();
         }
         break;
@@ -343,7 +345,7 @@ bool MinecraftAccount::shouldRefresh() const
     {
         return false;
     }
-    switch (data.validity_)
+    switch (data->validity_)
     {
         case Katabasis::Validity::Certain:
         {
@@ -359,8 +361,8 @@ bool MinecraftAccount::shouldRefresh() const
         }
     }
     auto now = QDateTime::currentDateTimeUtc();
-    auto issuedTimestamp = data.yggdrasilToken.issueInstant;
-    auto expiresTimestamp = data.yggdrasilToken.notAfter;
+    auto issuedTimestamp = data->yggdrasilToken.issueInstant;
+    auto expiresTimestamp = data->yggdrasilToken.notAfter;
 
     if (!expiresTimestamp.isValid())
     {
@@ -393,22 +395,22 @@ void MinecraftAccount::fillSession(AuthSessionPtr session)
 
     // the user name. you have to have an user name
     // FIXME: not with MSA
-    session->username = data.userName();
+    session->username = data->userName();
     // volatile auth token
-    session->access_token = data.accessToken();
+    session->access_token = data->accessToken();
     // the semi-permanent client token
-    session->client_token = data.clientToken();
+    session->client_token = data->clientToken();
     // profile name
-    session->player_name = data.profileName();
+    session->player_name = data->profileName();
     // profile ID
-    session->uuid = data.profileId();
+    session->uuid = data->profileId();
     // account type
     session->user_type = typeString();
-    session->authlib_injector_base_url = data.authlibInjectorBaseUrl;
+    session->authlib_injector_base_url = data->authlibInjectorBaseUrl;
     if (!session->access_token.isEmpty())
     {
         session->session =
-            "token:" + data.accessToken() + ":" + data.profileId();
+            "token:" + data->accessToken() + ":" + data->profileId();
     }
     else
     {
@@ -423,7 +425,7 @@ void MinecraftAccount::decrementUses()
     {
         emit changed();
         // FIXME: we now need a better way to identify accounts...
-        qWarning() << "Profile" << data.profileId() << "is no longer in use.";
+        qWarning() << "Profile" << data->profileId() << "is no longer in use.";
     }
 }
 
@@ -435,7 +437,7 @@ void MinecraftAccount::incrementUses()
     {
         emit changed();
         // FIXME: we now need a better way to identify accounts...
-        qWarning() << "Profile" << data.profileId() << "is now in use.";
+        qWarning() << "Profile" << data->profileId() << "is now in use.";
     }
 }
 

@@ -1,15 +1,16 @@
 #include "Offline.h"
 
 #include "minecraft/auth/steps/OfflineStep.h"
+#include <utility>
 
-OfflineRefresh::OfflineRefresh(AccountData* data, QObject* parent)
-    : AuthFlow(data, parent)
+OfflineRefresh::OfflineRefresh(AccountDataPtr data, QObject* parent)
+    : AuthFlow(std::move(data), parent)
 {
     m_steps.append(new OfflineStep(m_data));
 }
 
-OfflineLogin::OfflineLogin(AccountData* data, QObject* parent)
-    : AuthFlow(data, parent)
+OfflineLogin::OfflineLogin(AccountDataPtr data, QObject* parent)
+    : AuthFlow(std::move(data), parent)
 {
     m_steps.append(new OfflineStep(m_data));
 }

@@ -9,16 +9,17 @@
 #include <QDebug>
 
 #include <cstdint>
+#include <utility>
 
 #include "minecraft/auth/AuthRequest.h"
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
-XboxAuthorizationStep::XboxAuthorizationStep(AccountData* data,
+XboxAuthorizationStep::XboxAuthorizationStep(AccountDataPtr data,
                                              Katabasis::Token* token,
                                              QString relyingParty,
                                              QString authorizationKind)
-    : AuthStep(data),
+    : AuthStep(std::move(data)),
       m_token(token),
       m_relyingParty(relyingParty),
       m_authorizationKind(authorizationKind)

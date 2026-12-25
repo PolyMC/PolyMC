@@ -5,6 +5,7 @@
 #include <QNetworkRequest>
 #include <QUrl>
 #include <QDebug>
+#include <utility>
 
 #include <katabasis/Bits.h>
 
@@ -12,7 +13,7 @@
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
-XboxUserStep::XboxUserStep(AccountData* data) : AuthStep(data)
+XboxUserStep::XboxUserStep(AccountDataPtr data) : AuthStep(std::move(data))
 {
 }
 

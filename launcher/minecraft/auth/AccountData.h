@@ -39,6 +39,7 @@
 #include <QMap>
 #include <katabasis/Bits.h>
 #include <QJsonObject>
+#include <memory>
 
 struct Skin
 {
@@ -142,3 +143,5 @@ struct AccountData
     QString errorString;
     AccountState accountState = AccountState::Unchecked;
 };
+
+using AccountDataPtr = std::shared_ptr<AccountData>;

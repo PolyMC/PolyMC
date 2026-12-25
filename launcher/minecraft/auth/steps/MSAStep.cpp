@@ -37,6 +37,7 @@
 
 #include <QVariantMap>
 #include <QDebug>
+#include <utility>
 
 #include "minecraft/auth/AccountData.h"
 
@@ -45,8 +46,8 @@
 using OAuth2 = Katabasis::DeviceFlow;
 using Activity = Katabasis::Activity;
 
-MSAStep::MSAStep(AccountData* data, Action action)
-    : AuthStep(data), m_action(action)
+MSAStep::MSAStep(AccountDataPtr data, Action action)
+    : AuthStep(std::move(data)), m_action(action)
 {
     m_clientId = APPLICATION->getMSAClientID();
     OAuth2::Options opts;

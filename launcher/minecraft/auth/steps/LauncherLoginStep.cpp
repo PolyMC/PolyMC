@@ -5,13 +5,15 @@
 #include <QNetworkRequest>
 #include <QUrl>
 #include <QDebug>
+#include <utility>
 
 #include "minecraft/auth/AuthRequest.h"
 #include "minecraft/auth/Parsers.h"
 #include "minecraft/auth/AccountTask.h"
 #include "net/NetUtils.h"
 
-LauncherLoginStep::LauncherLoginStep(AccountData* data) : AuthStep(data)
+LauncherLoginStep::LauncherLoginStep(AccountDataPtr data)
+    : AuthStep(std::move(data))
 {
 }
 

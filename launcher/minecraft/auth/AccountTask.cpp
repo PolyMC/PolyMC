@@ -37,9 +37,10 @@
 
 #include <QObject>
 #include <QString>
+#include <utility>
 
-AccountTask::AccountTask(AccountData* data, QObject* parent)
-    : Task(parent), m_data(data)
+AccountTask::AccountTask(AccountDataPtr data, QObject* parent)
+    : Task(parent), m_data(std::move(data))
 {
     setStatus(AccountTask::getStateMessage());
     Q_ASSERT(m_data != nullptr);

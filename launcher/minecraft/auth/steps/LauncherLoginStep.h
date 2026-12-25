@@ -12,7 +12,7 @@ class LauncherLoginStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit LauncherLoginStep(AccountData* data);
+    explicit LauncherLoginStep(AccountDataPtr data);
     virtual ~LauncherLoginStep() noexcept;
 
     void perform() override;

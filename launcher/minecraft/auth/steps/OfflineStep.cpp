@@ -1,6 +1,8 @@
 #include "OfflineStep.h"
 
-OfflineStep::OfflineStep(AccountData* data) : AuthStep(data)
+#include <utility>
+
+OfflineStep::OfflineStep(AccountDataPtr data) : AuthStep(std::move(data))
 {
 }
 OfflineStep::~OfflineStep() noexcept = default;

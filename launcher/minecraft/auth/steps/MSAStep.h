@@ -52,7 +52,7 @@ public:
     };
 
 public:
-    explicit MSAStep(AccountData* data, Action action);
+    explicit MSAStep(AccountDataPtr data, Action action);
     virtual ~MSAStep() noexcept;
 
     void perform() override;

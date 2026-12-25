@@ -12,7 +12,7 @@ class GetSkinStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit GetSkinStep(AccountData* data);
+    explicit GetSkinStep(AccountDataPtr data);
     virtual ~GetSkinStep() noexcept;
 
     void perform() override;
