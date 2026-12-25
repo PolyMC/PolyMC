@@ -46,20 +46,6 @@ const static QMap<QString, QString> forgemap = {{"1.2.5", "3.4.9.171"},
 
 static const FlameAPI flameInstanceApi;
 
-namespace
-{
-
-bool isPathInsideDir(const QString& targetPath, const QString& baseDir)
-{
-    const auto targetAbsolute =
-        QDir::cleanPath(QFileInfo(targetPath).absoluteFilePath());
-    const auto baseAbsolute =
-        QDir::cleanPath(QFileInfo(baseDir).absoluteFilePath());
-    return targetAbsolute.startsWith(baseAbsolute + '/');
-}
-
-}  // namespace
-
 FlameCreationTask::~FlameCreationTask()
 {
     stopSubtasks();
@@ -233,8 +219,17 @@ void FlameCreationTask::startUpdate()
             {
                 continue;
             }
+            const auto resolved =
+                FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
+            if (!resolved)
+            {
+                qWarning() << "Refusing to schedule unsafe override path for "
+                              "removal:"
+                           << entry;
+                continue;
+            }
             qDebug() << "Scheduling" << entry << "for removal";
-            m_files_to_remove.append(old_minecraft_dir.absoluteFilePath(entry));
+            m_files_to_remove.append(*resolved);
         }
 
         // Remove remaining old files (we need to do an API request to know
@@ -372,16 +367,17 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
 
         QString relative_path(
             FS::PathCombine(file.targetFolder, file.fileName));
-        QString full_path = dir.absoluteFilePath(relative_path);
-        if (!isPathInsideDir(full_path, dir.absolutePath()))
+        const auto resolved =
+            FS::resolvePathInside(dir.absolutePath(), relative_path);
+        if (!resolved)
         {
             qWarning() << "Refusing to schedule path outside instance for "
                           "removal:"
-                       << full_path;
+                       << relative_path;
             continue;
         }
         qDebug() << "Scheduling" << relative_path << "for removal";
-        m_files_to_remove.append(full_path);
+        m_files_to_remove.append(*resolved);
     }
 }
 
@@ -418,14 +414,11 @@ void FlameCreationTask::startCreation()
         QString overridePath = FS::PathCombine(m_stagingPath, m_pack.overrides);
 
         // An override is trying to break the fourth wall, this is bad (usually)
-        // Compare the full paths (canonicalPath() would give us the parent
-        // folders), and cleanPath() always uses '/'
         const auto overrideAbsolute =
             QDir::cleanPath(QFileInfo(overridePath).absoluteFilePath());
         const auto stagingAbsolute =
             QDir::cleanPath(QFileInfo(m_stagingPath).absoluteFilePath());
-        if (overrideAbsolute != stagingAbsolute &&
-            !overrideAbsolute.startsWith(stagingAbsolute + '/'))
+        if (!FS::isPathInside(m_stagingPath, overridePath, true))
         {
             auto warn = CustomMessageBox::selectable(
                 m_parent, tr("Dangerous Path Override!"),
@@ -727,14 +720,17 @@ void FlameCreationTask::setupDownloadJob()
 
         auto relpath =
             FS::PathCombine("minecraft", result.targetFolder, filename);
-        auto path = FS::PathCombine(m_stagingPath, relpath);
-        if (!isPathInsideDir(path, minecraftDir))
+        const auto resolved = FS::resolvePathInside(
+            minecraftDir, FS::PathCombine(result.targetFolder, filename));
+        if (!resolved)
         {
-            qWarning() << "Refusing to download file outside instance:" << path;
-            logWarning(
-                tr("Skipped file outside instance directory: %1").arg(filename));
+            qWarning() << "Refusing to download file outside instance:"
+                       << relpath;
+            logWarning(tr("Skipped file outside instance directory: %1")
+                           .arg(filename));
             continue;
         }
+        const QString path = *resolved;
 
         // Blocked mods too, the user may have added them by hand
         if (result.type == Flame::File::Type::Mod &&

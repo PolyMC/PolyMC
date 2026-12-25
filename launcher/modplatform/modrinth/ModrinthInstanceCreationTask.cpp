@@ -227,9 +227,16 @@ void ModrinthCreationTask::startUpdate()
             {
                 continue;
             }
+            const auto resolved = FS::resolvePathInside(
+                old_minecraft_dir.absolutePath(), old_files[i].path);
+            if (!resolved)
+            {
+                qWarning() << "Refusing to schedule unsafe path for removal:"
+                           << old_files[i].path;
+                continue;
+            }
             qDebug() << "Scheduling" << old_files[i].path << "for removal";
-            m_files_to_remove.append(
-                old_minecraft_dir.absoluteFilePath(old_files[i].path));
+            m_files_to_remove.append(*resolved);
         }
 
         // We will remove all the previous overrides, to prevent duplicate
@@ -245,8 +252,17 @@ void ModrinthCreationTask::startUpdate()
             {
                 continue;
             }
+            const auto resolved =
+                FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
+            if (!resolved)
+            {
+                qWarning() << "Refusing to schedule unsafe override path for "
+                              "removal:"
+                           << entry;
+                continue;
+            }
             qDebug() << "Scheduling" << entry << "for removal";
-            m_files_to_remove.append(old_minecraft_dir.absoluteFilePath(entry));
+            m_files_to_remove.append(*resolved);
         }
 
         auto old_client_overrides =
@@ -257,8 +273,17 @@ void ModrinthCreationTask::startUpdate()
             {
                 continue;
             }
+            const auto resolved =
+                FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
+            if (!resolved)
+            {
+                qWarning() << "Refusing to schedule unsafe client override "
+                              "path for removal:"
+                           << entry;
+                continue;
+            }
             qDebug() << "Scheduling" << entry << "for removal";
-            m_files_to_remove.append(old_minecraft_dir.absoluteFilePath(entry));
+            m_files_to_remove.append(*resolved);
         }
     }
     else
@@ -404,7 +429,8 @@ void ModrinthCreationTask::startCreation()
         instance.saveNow();
     }
 
-    m_files_job = new FallbackNetJob(tr("Mod download"), APPLICATION->network());
+    m_files_job =
+        new FallbackNetJob(tr("Mod download"), APPLICATION->network());
 
     // Where the mods are looked up afterwards, decided before downloading
     // takes their URLs
@@ -427,7 +453,14 @@ void ModrinthCreationTask::startCreation()
     m_fallback_downloads.clear();
     for (auto& file : m_files)
     {
-        auto path = FS::PathCombine(m_stagingPath, ".minecraft", file.path);
+        const auto resolved = FS::resolvePathInside(mcPath, file.path);
+        if (!resolved)
+        {
+            qWarning() << "Refusing to download file outside instance:"
+                       << file.path;
+            continue;
+        }
+        const QString path = *resolved;
         qDebug() << "Will try to download" << file.downloads.front() << "to"
                  << path;
         auto dl = Net::Download::makeFile(file.downloads.dequeue(), path);
@@ -581,8 +614,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                 Modrinth::File file;
                 file.path = Json::requireString(modInfo, "path");
 
-                if (QDir::isAbsolutePath(file.path) ||
-                    QDir::cleanPath(file.path).startsWith(".."))
+                if (!FS::isSafeRelativePath(file.path))
                 {
                     qDebug() << "Skipped file that tries to place itself in an "
                                 "absolute location or in a parent directory.";

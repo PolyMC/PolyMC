@@ -493,12 +493,10 @@ QList<InstanceId> InstanceList::discoverInstances()
         {
             continue;
         }
-        // if it is a symlink, ignore it if it goes to the instance folder
+        // if it is a symlink, ignore it if it goes into the instances folder
         if (dirInfo.isSymLink())
         {
-            QFileInfo targetInfo(dirInfo.symLinkTarget());
-            QFileInfo instDirInfo(m_instDir);
-            if (targetInfo.canonicalPath() == instDirInfo.canonicalFilePath())
+            if (FS::isPathInside(m_instDir, dirInfo.symLinkTarget(), true))
             {
                 qDebug() << "Ignoring symlink" << subDir
                          << "that leads into the instances folder";

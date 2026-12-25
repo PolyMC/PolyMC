@@ -124,19 +124,7 @@ namespace AssetsUtils
 
 bool isValidAssetsId(const QString& assetsId)
 {
-    if (assetsId.isEmpty() || assetsId.contains('/') ||
-        assetsId.contains('\\') || assetsId.contains(':') ||
-        !FS::isSafeRelativePath(assetsId))
-    {
-        return false;
-    }
-
-    auto trimmed = assetsId;
-    while (trimmed.endsWith(' '))
-    {
-        trimmed.chop(1);
-    }
-    return !trimmed.isEmpty() && trimmed != ".";
+    return FS::isSafeFileName(assetsId);
 }
 
 bool isLocalMetadataHost(const QString& host)

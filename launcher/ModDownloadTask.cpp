@@ -59,13 +59,7 @@ ModDownloadTask::ModDownloadTask(
 void ModDownloadTask::executeTask()
 {
     const auto& file_name = getFilename();
-    bool unsafe = file_name.isEmpty() || file_name.contains('/') ||
-                  file_name.contains('\\') ||
-                  !FS::isSafeRelativePath(file_name);
-#ifdef Q_OS_WIN
-    unsafe |= file_name.contains(':');
-#endif
-    if (unsafe)
+    if (!FS::isSafeFileName(file_name))
     {
         emitFailed(tr("Invalid file name: %1").arg(file_name));
         return;

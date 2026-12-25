@@ -58,23 +58,8 @@ void Technic::SingleZipPackInstallTask::executeTask()
 {
     setStatus(tr("Downloading modpack:\n%1").arg(m_sourceUrl.toString()));
 
-    const QStringList rawSegments =
-        m_sourceUrl.adjusted(QUrl::NormalizePathSegments)
-            .path()
-            .split('/', Qt::SkipEmptyParts);
-    QStringList safeSegments;
-    for (const auto& segment : rawSegments)
-    {
-        if (segment == "." || segment == "..")
-        {
-            continue;
-        }
-        safeSegments.append(FS::RemoveInvalidFilenameChars(segment));
-    }
     const QString path =
-        FS::RemoveInvalidFilenameChars(m_sourceUrl.host()) + '/' +
-        (safeSegments.isEmpty() ? QStringLiteral("pack.zip")
-                                : safeSegments.join('/'));
+        FS::urlToSafeCachePath(m_sourceUrl, QStringLiteral("pack.zip"));
     auto entry = APPLICATION->metacache()->resolveEntry("general", path);
     entry->setStale(true);
     m_filesNetJob = new NetJob(tr("Modpack download"), APPLICATION->network());

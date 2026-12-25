@@ -283,10 +283,10 @@ void PackInstallTask::onResolveModsSucceeded()
             {
                 type[0] = type[0].toUpper();
             }
-            text += QString("%1: %2 - <a href=\"%3\">%3</a><br/>")
-                        .arg(type.toHtmlEscaped(),
-                             local_file.name.toHtmlEscaped(),
-                             results_file.websiteUrl.toHtmlEscaped());
+            text +=
+                QString("%1: %2 - <a href=\"%3\">%3</a><br/>")
+                    .arg(type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
+                         results_file.websiteUrl.toHtmlEscaped());
             urls.append(QUrl(results_file.websiteUrl));
             anyBlocked = true;
         }
@@ -356,9 +356,15 @@ void PackInstallTask::downloadPack()
             entry->setStale(true);
         }
 
-        auto relpath = FS::PathCombine("minecraft", file.path, file.name);
-        auto path = FS::PathCombine(m_stagingPath, relpath);
-        if (!path.startsWith(FS::PathCombine(m_stagingPath, "minecraft") + '/'))
+        const QString minecraft_dir =
+            FS::PathCombine(m_stagingPath, "minecraft");
+        const auto resolved =
+            (file.path.isEmpty() || FS::isSafeRelativePath(file.path)) &&
+                    FS::isSafeRelativePath(file.name)
+                ? FS::resolvePathInside(minecraft_dir,
+                                        FS::PathCombine(file.path, file.name))
+                : std::nullopt;
+        if (!resolved)
         {
             delete jobPtr;
             emitFailed(
@@ -366,6 +372,7 @@ void PackInstallTask::downloadPack()
                     .arg(file.name));
             return;
         }
+        const QString path = *resolved;
 
         if (m_files_to_copy.contains(path))
         {

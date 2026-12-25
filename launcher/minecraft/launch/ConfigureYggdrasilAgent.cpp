@@ -25,8 +25,7 @@ const QString yggdrasilLastAgentFile = "last-agent.txt";
 
 bool isSafeAgentFileName(const QString& name)
 {
-    return !name.contains('/') && !name.contains('\\') && !name.contains(':') &&
-           FS::isSafeRelativePath(name);
+    return FS::isSafeFileName(name);
 }
 
 QJsonObject parseAgentJson(const QByteArray& data, QString& error)

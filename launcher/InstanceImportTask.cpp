@@ -119,8 +119,8 @@ void InstanceImportTask::executeTask()
         setStatus(tr("Downloading modpack:\n%1").arg(m_sourceUrl.toString()));
         m_downloadRequired = true;
 
-        const QString path(FS::RemoveInvalidFilenameChars(m_sourceUrl.host()) +
-                           '/' + m_sourceUrl.path());
+        const QString path =
+            FS::urlToSafeCachePath(m_sourceUrl, QStringLiteral("pack.zip"));
 
         auto entry = APPLICATION->metacache()->resolveEntry("general", path);
         entry->setStale(true);
@@ -235,9 +235,9 @@ void InstanceImportTask::processZipPack()
 
     // make sure we extract just the pack
     QString targetPath = extractDir.absolutePath();
-    m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
-                                        &extractModpackSubDir,
-                                        std::move(packZip), root, targetPath);
+    m_extractFuture =
+        QtConcurrent::run(QThreadPool::globalInstance(), &extractModpackSubDir,
+                          std::move(packZip), root, targetPath);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,

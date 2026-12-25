@@ -301,10 +301,18 @@ void HttpMetaCache::Load()
 
         auto& entrymap = m_entries[base];
 
+        const QString rel_path = Json::ensureString(element_obj, "path");
+        if (!FS::isSafeRelativePath(rel_path))
+        {
+            qWarning() << "Ignoring unsafe cached path in metacache index:"
+                       << rel_path;
+            continue;
+        }
+
         auto foo = new MetaEntry();
         foo->baseId = base;
         foo->basePath = entrymap.base_path;
-        foo->relativePath = Json::ensureString(element_obj, "path");
+        foo->relativePath = rel_path;
         foo->md5sum = Json::ensureString(element_obj, "md5sum");
         foo->etag = Json::ensureString(element_obj, "etag");
         foo->local_changed_timestamp =

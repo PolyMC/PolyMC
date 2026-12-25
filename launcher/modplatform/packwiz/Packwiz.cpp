@@ -28,6 +28,7 @@
 #include <string_view>
 
 #include <toml++/toml.h>
+#include "FileSystem.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
@@ -37,6 +38,12 @@ namespace Packwiz
 QString getRealIndexName(QDir& index_dir, QString normalized_fname,
                          bool should_find_match)
 {
+    if (!FS::isSafeFileName(normalized_fname))
+    {
+        qWarning() << "Refusing unsafe Packwiz index filename:"
+                   << normalized_fname;
+        return {};
+    }
     QFile index_file(index_dir.absoluteFilePath(normalized_fname));
 
     QString real_fname = normalized_fname;
@@ -191,6 +198,12 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
     // Ensure the corresponding mod's info exists, and create it if not
 
     auto normalized_fname = indexFileName(mod.slug);
+    if (!FS::isSafeFileName(normalized_fname))
+    {
+        qCritical() << "Refusing to write unsafe Packwiz index filename:"
+                    << normalized_fname;
+        return;
+    }
     auto real_fname = getRealIndexName(index_dir, normalized_fname);
     auto target_path = index_dir.absoluteFilePath(normalized_fname);
 
@@ -235,10 +248,11 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         {
             case (ModPlatform::Provider::FLAME):
                 in_stream << QString("file-id = %1\n")
-                                 .arg(QString::number(mod.file_id.toLongLong()));
-                in_stream
-                    << QString("project-id = %1\n")
-                           .arg(QString::number(mod.project_id.toLongLong()));
+                                 .arg(
+                                     QString::number(mod.file_id.toLongLong()));
+                in_stream << QString("project-id = %1\n")
+                                 .arg(QString::number(
+                                     mod.project_id.toLongLong()));
                 break;
             case (ModPlatform::Provider::MODRINTH):
                 addToStream(in_stream, "mod-id", mod.mod_id().toString());

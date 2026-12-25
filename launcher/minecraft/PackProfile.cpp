@@ -125,17 +125,7 @@ static QJsonObject componentToJsonV1(ComponentPtr component)
 
 static bool isSafeComponentPathPart(const QString& value)
 {
-    if (value.isEmpty() || value.contains('/') || value.contains('\\') ||
-        value.contains(':') || !FS::isSafeRelativePath(value))
-    {
-        return false;
-    }
-    auto trimmed = value;
-    while (trimmed.endsWith(' '))
-    {
-        trimmed.chop(1);
-    }
-    return !trimmed.isEmpty() && trimmed != ".";
+    return FS::isSafeFileName(value);
 }
 
 static ComponentPtr componentFromJsonV1(PackProfile* parent,

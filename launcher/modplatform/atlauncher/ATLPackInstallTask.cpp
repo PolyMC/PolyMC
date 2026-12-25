@@ -249,8 +249,16 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
 
         QDir extractDir(stagingPath);
-        auto extractToPath = FS::PathCombine(extractDir.absolutePath(),
-                                             "minecraft", extractToDir);
+        auto minecraftDir =
+            FS::PathCombine(extractDir.absolutePath(), "minecraft");
+        auto extractToPath =
+            FS::resolvePathInside(minecraftDir, extractToDir, true);
+        if (!extractToPath)
+        {
+            qWarning() << "Not extracting" << mod.file
+                       << "as it tries to place itself outside of the instance";
+            return false;
+        }
 
         QString folderToExtract = "";
         if (mod.type == ModType::Extract)
@@ -263,7 +271,7 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
 
         qDebug() << "Extracting " + mod.file + " to " + extractToDir;
-        if (!MMCZip::extractDir(modPath, folderToExtract, extractToPath))
+        if (!MMCZip::extractDir(modPath, folderToExtract, *extractToPath))
         {
             // assume error
             return false;
@@ -284,11 +292,13 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
 
         QDir extractDir(stagingPath);
-        auto extractToPath =
-            FS::PathCombine(extractDir.absolutePath(), "minecraft",
-                            extractToDir, mod.decompFile);
-        if (!extractToPath.startsWith(
-                FS::PathCombine(extractDir.absolutePath(), "minecraft") + '/'))
+        auto minecraftDir =
+            FS::PathCombine(extractDir.absolutePath(), "minecraft");
+        auto extractBase = extractToDir.isEmpty()
+                               ? minecraftDir
+                               : FS::PathCombine(minecraftDir, extractToDir);
+        auto extractToPath = FS::resolvePathInside(extractBase, mod.decompFile);
+        if (!extractToPath || !FS::isPathInside(minecraftDir, *extractToPath))
         {
             qWarning() << "Not extracting" << mod.decompFile
                        << "as it tries to place itself outside of the instance";
@@ -296,7 +306,7 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
 
         qDebug() << "Extracting " + mod.decompFile + " to " + extractToDir;
-        if (!MMCZip::extractFile(modPath, mod.decompFile, extractToPath))
+        if (!MMCZip::extractFile(modPath, mod.decompFile, *extractToPath))
         {
             qWarning() << "Failed to extract" << mod.decompFile;
             return false;
@@ -531,8 +541,8 @@ void PackInstallTask::preloadMetadata()
     waitForMetaTasks(tasks, &PackInstallTask::onMetaListsLoaded);
 }
 
-void PackInstallTask::waitForMetaTasks(
-    const QList<Task::Ptr>& tasks, void (PackInstallTask::*onComplete)())
+void PackInstallTask::waitForMetaTasks(const QList<Task::Ptr>& tasks,
+                                       void (PackInstallTask::*onComplete)())
 {
     disconnectMetaTasks();
     m_on_meta_loaded = onComplete;
@@ -685,7 +695,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
         auto targetPath = convertToSystemPath(item.target);
         auto path = FS::PathCombine(basePath, targetPath);
 
-        if (candidate == path || candidate.startsWith(path + '/'))
+        if (FS::isPathInside(path, candidate, true))
         {
             return true;
         }
@@ -698,7 +708,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
 // instance's minecraft folder
 bool PackInstallTask::isInsideInstance(const QString& path) const
 {
-    return path.startsWith(FS::PathCombine(m_stagingPath, "minecraft") + '/');
+    return FS::isPathInside(FS::PathCombine(m_stagingPath, "minecraft"), path);
 }
 
 void PackInstallTask::deleteExistingFiles()
@@ -799,8 +809,7 @@ void PackInstallTask::deleteExistingFiles()
 QString PackInstallTask::getDirForModType(ModType type, QString raw)
 {
     bool isUnknown = false;
-    auto dir =
-        resolveDirForModType(type, raw, m_version.minecraft, &isUnknown);
+    auto dir = resolveDirForModType(type, raw, m_version.minecraft, &isUnknown);
     if (isUnknown)
     {
         emitFailed(tr("Unknown mod type: %1").arg(raw));
@@ -1334,6 +1343,10 @@ void PackInstallTask::downloadMods()
         QFileInfo fileName(mod.file);
         auto cacheName = fileName.completeBaseName() + "-" + mod.md5 + "." +
                          fileName.suffix();
+        if (!FS::isSafeFileName(cacheName))
+        {
+            cacheName = FS::RemoveInvalidFilenameChars(cacheName);
+        }
 
         if (mod.type == ModType::Extract ||
             mod.type == ModType::TexturePackExtract ||
@@ -1408,16 +1421,17 @@ void PackInstallTask::downloadMods()
                 continue;
             }
 
-            auto path =
-                FS::PathCombine(m_stagingPath, "minecraft", relpath, mod.file);
-            if (!path.startsWith(FS::PathCombine(m_stagingPath, "minecraft") +
-                                 '/'))
+            auto minecraftDir = FS::PathCombine(m_stagingPath, "minecraft");
+            auto targetDir = FS::PathCombine(minecraftDir, relpath);
+            auto resolvedPath = FS::resolvePathInside(targetDir, mod.file);
+            if (!resolvedPath || !FS::isPathInside(minecraftDir, *resolvedPath))
             {
                 emitFailed(
                     tr("Mod %1 tries to place itself outside of the instance")
                         .arg(mod.file));
                 return;
             }
+            const QString path = *resolvedPath;
 
             if (mod.type == ModType::Forge)
             {
