@@ -1,8 +1,7 @@
 #include "MMCStrings.h"
 
-#include <QCollator>
-#include <QLocale>
 #include <QStringList>
+#include <QStringView>
 
 #include <algorithm>
 
@@ -11,30 +10,112 @@ namespace
 constexpr qint64 k_kib = 1024;
 constexpr qint64 k_mib = 1024 * 1024;
 
-QCollator makeCollator(Qt::CaseSensitivity sensitivity)
+QChar charAt(const QString& text, qsizetype index)
 {
-    QLocale locale = QLocale().collation();
-    if (locale.language() == QLocale::C)
-    {
-        locale = QLocale(QLocale::English, QLocale::UnitedStates);
-    }
-    QCollator collator(locale);
-    collator.setNumericMode(true);
-    collator.setCaseSensitivity(sensitivity);
-    return collator;
+    return index < text.size() ? text.at(index) : QChar();
 }
 }  // namespace
 
 int Strings::naturalCompare(const QString& s1, const QString& s2,
                             Qt::CaseSensitivity cs)
 {
-    if (cs == Qt::CaseSensitive)
+    const qsizetype len1 = s1.size();
+    const qsizetype len2 = s2.size();
+    qsizetype i1 = 0;
+    qsizetype i2 = 0;
+
+    while (i1 < len1 || i2 < len2)
     {
-        thread_local const QCollator collator = makeCollator(Qt::CaseSensitive);
-        return collator.compare(s1, s2);
+        while (i1 < len1 && s1.at(i1).isSpace())
+        {
+            ++i1;
+        }
+        while (i2 < len2 && s2.at(i2).isSpace())
+        {
+            ++i2;
+        }
+
+        QChar c1 = charAt(s1, i1);
+        QChar c2 = charAt(s2, i2);
+
+        if (c1.isDigit() && c2.isDigit())
+        {
+            while (i1 < len1 && s1.at(i1).digitValue() == 0)
+            {
+                ++i1;
+            }
+            while (i2 < len2 && s2.at(i2).digitValue() == 0)
+            {
+                ++i2;
+            }
+
+            qsizetype d1 = i1;
+            qsizetype d2 = i2;
+            int first_diff = 0;
+            while (true)
+            {
+                const QChar a = charAt(s1, d1);
+                const QChar b = charAt(s2, d2);
+                const bool dig1 = a.isDigit();
+                const bool dig2 = b.isDigit();
+                if (!dig1 && !dig2)
+                {
+                    break;
+                }
+                if (!dig1)
+                {
+                    return -1;
+                }
+                if (!dig2)
+                {
+                    return 1;
+                }
+                if (first_diff == 0)
+                {
+                    const int v1 = a.digitValue();
+                    const int v2 = b.digitValue();
+                    if (v1 != v2)
+                    {
+                        first_diff = (v1 < v2) ? -1 : 1;
+                    }
+                }
+                ++d1;
+                ++d2;
+            }
+            if (first_diff != 0)
+            {
+                return first_diff;
+            }
+            i1 = d1;
+            i2 = d2;
+            continue;
+        }
+
+        if (i1 >= len1 || i2 >= len2)
+        {
+            return i1 >= len1 ? (i2 >= len2 ? 0 : -1) : 1;
+        }
+
+        if (cs == Qt::CaseInsensitive)
+        {
+            c1 = c1.toCaseFolded();
+            c2 = c2.toCaseFolded();
+        }
+        if (c1 != c2)
+        {
+            const int cmp = QString::localeAwareCompare(QStringView(&c1, 1),
+                                                        QStringView(&c2, 1));
+            if (cmp != 0)
+            {
+                return cmp < 0 ? -1 : 1;
+            }
+            return c1 < c2 ? -1 : 1;
+        }
+        ++i1;
+        ++i2;
     }
-    thread_local const QCollator collator = makeCollator(Qt::CaseInsensitive);
-    return collator.compare(s1, s2);
+
+    return QString::compare(s1, s2, cs);
 }
 
 QString Strings::formatCount(qint64 value)
