@@ -49,7 +49,6 @@
 #ifdef __APPLE__
 #include <QFont>
 #include <QFontDatabase>
-#include <QString>
 #endif
 
 int main(int argc, char* argv[])
@@ -71,13 +70,7 @@ int main(int argc, char* argv[])
     Application app(argc, argv);
 
 #ifdef __APPLE__
-    QFont f = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
-    // if this is left at the default, Apple's asinine scaling will make the
-    // font extremely small so you have to explicitly tell the stylesheet to
-    // respect the system font size
-    app.setStyleSheet(
-        QStringLiteral("QWidget {font-size: %1pt}").arg(f.pointSizeF()));
-    app.setFont(f);
+    app.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
 #endif
 
     switch (app.status())
