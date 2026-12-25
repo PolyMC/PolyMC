@@ -202,13 +202,6 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
     logging = false;
 }
 
-void moveLogFile(const QString& from, const QString& to)
-{
-    QFile::remove(to);
-    QFile::copy(from, to);
-    QFile::remove(from);
-}
-
 }  // namespace
 
 Application::Application(int& argc, char** argv) : QApplication(argc, argv)
@@ -447,10 +440,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     // init the logger
     {
         static const QString logBase = BuildConfig.LAUNCHER_NAME + "-%0.log";
-        moveLogFile(logBase.arg(3), logBase.arg(4));
-        moveLogFile(logBase.arg(2), logBase.arg(3));
-        moveLogFile(logBase.arg(1), logBase.arg(2));
-        moveLogFile(logBase.arg(0), logBase.arg(1));
+        FS::replaceFile(logBase.arg(3), logBase.arg(4));
+        FS::replaceFile(logBase.arg(2), logBase.arg(3));
+        FS::replaceFile(logBase.arg(1), logBase.arg(2));
+        FS::replaceFile(logBase.arg(0), logBase.arg(1));
 
         logFile = std::unique_ptr<QFile>(new QFile(logBase.arg(0)));
         if (!logFile->open(QIODevice::WriteOnly | QIODevice::Text |

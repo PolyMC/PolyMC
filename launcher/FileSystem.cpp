@@ -61,6 +61,7 @@
 #include <winnls.h>
 #include <string>
 #else
+#include <stdio.h>
 #include <utime.h>
 #endif
 
@@ -502,6 +503,116 @@ bool deletePathNoFollow(const QString& path)
 }
 }  // namespace
 #endif
+
+bool replaceFile(const QString& from, const QString& to)
+{
+    if (from.isEmpty() || to.isEmpty())
+    {
+        return false;
+    }
+#if defined Q_OS_WIN32
+    const std::wstring from_path = toStdString(from);
+    const std::wstring to_path = toStdString(to);
+    if (MoveFileExW(from_path.c_str(), to_path.c_str(),
+                    MOVEFILE_REPLACE_EXISTING) != 0)
+    {
+        return true;
+    }
+    if (GetLastError() == ERROR_ACCESS_DENIED)
+    {
+        const DWORD attrs = GetFileAttributesW(to_path.c_str());
+        if (attrs != INVALID_FILE_ATTRIBUTES &&
+            (attrs & FILE_ATTRIBUTE_READONLY) != 0 &&
+            (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0 &&
+            ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) == 0 ||
+             !isNameSurrogateReparsePoint(to_path)))
+        {
+            SetFileAttributesW(to_path.c_str(),
+                               attrs & ~FILE_ATTRIBUTE_READONLY);
+            if (MoveFileExW(from_path.c_str(), to_path.c_str(),
+                            MOVEFILE_REPLACE_EXISTING) != 0)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+#else
+    return ::rename(QFile::encodeName(from).constData(),
+                    QFile::encodeName(to).constData()) == 0;
+#endif
+}
+
+bool move(const QString& from, const QString& to)
+{
+    if (from.isEmpty() || to.isEmpty() || isPathInside(from, to, true))
+    {
+        return false;
+    }
+
+    const fs::path from_path = toStdString(from);
+    const fs::path to_path = toStdString(to);
+
+    std::error_code status_ec;
+    const auto from_status = fs::symlink_status(from_path, status_ec);
+    if (status_ec || !fs::exists(from_status))
+    {
+        return false;
+    }
+    status_ec.clear();
+    const auto to_status = fs::symlink_status(to_path, status_ec);
+    if (to_status.type() != fs::file_type::not_found)
+    {
+        return false;
+    }
+
+    if (!ensureFilePathExists(to))
+    {
+        return false;
+    }
+
+    std::error_code rename_ec;
+#if defined Q_OS_WIN32
+    // Virus scanners on Windows briefly lock freshly written files, which makes
+    // renaming their folder fail. Retry transient lock errors briefly, then
+    // fall back to copy + delete.
+    const std::wstring from_native = from_path.native();
+    const std::wstring to_native = to_path.native();
+    for (int attempt = 0; attempt < 10; ++attempt)
+    {
+        if (MoveFileW(from_native.c_str(), to_native.c_str()) != 0)
+        {
+            return true;
+        }
+        const DWORD last_error = GetLastError();
+        rename_ec.assign(static_cast<int>(last_error), std::system_category());
+        if (last_error != ERROR_ACCESS_DENIED &&
+            last_error != ERROR_SHARING_VIOLATION &&
+            last_error != ERROR_LOCK_VIOLATION)
+        {
+            break;
+        }
+        Sleep(200);
+    }
+#else
+    fs::rename(from_path, to_path, rename_ec);
+    if (!rename_ec)
+    {
+        return true;
+    }
+#endif
+
+    qWarning() << "Could not rename" << from << "to" << to << "("
+               << QString::fromStdString(rename_ec.message())
+               << "), copying instead";
+    if (!copy(from, to).followSymlinks(false).run())
+    {
+        deletePath(to);
+        return false;
+    }
+    deletePath(from);
+    return true;
+}
 
 bool deletePath(QString path)
 {

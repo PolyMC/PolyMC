@@ -133,6 +133,18 @@ private:
 };
 
 /**
+ * Atomically replace destination file `to` with `from` on the same filesystem.
+ */
+bool replaceFile(const QString& from, const QString& to);
+
+/**
+ * Move a file or directory from `from` to non-existent `to`.
+ * Retries transient locking errors on Windows and falls back to copy + delete
+ * if renaming fails (e.g. across filesystems).
+ */
+bool move(const QString& from, const QString& to);
+
+/**
  * Delete a folder recursively
  */
 bool deletePath(QString path);

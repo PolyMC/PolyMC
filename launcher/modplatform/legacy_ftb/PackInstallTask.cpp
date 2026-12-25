@@ -212,8 +212,8 @@ void PackInstallTask::install()
     if (unzipMcDir.exists())
     {
         // ok, found minecraft dir, move contents to instance dir
-        if (!QDir().rename(m_stagingPath + "/unzip/minecraft",
-                           m_stagingPath + "/.minecraft"))
+        if (!FS::move(m_stagingPath + "/unzip/minecraft",
+                      m_stagingPath + "/.minecraft"))
         {
             emitFailed(tr("Failed to move unzipped Minecraft!"));
             return;

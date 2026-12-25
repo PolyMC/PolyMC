@@ -400,7 +400,7 @@ void FlameCreationTask::startCreation()
         QString new_index_place(
             FS::PathCombine(parent_folder, "manifest.json"));
         FS::ensureFilePathExists(new_index_place);
-        QFile::rename(index_path, new_index_place);
+        FS::replaceFile(index_path, new_index_place);
     }
     catch (const JSONValidationError& e)
     {
@@ -467,7 +467,7 @@ void FlameCreationTask::startCreation()
             Override::createOverrides("overrides", parent_folder, overridePath);
 
             QString mcPath = FS::PathCombine(m_stagingPath, "minecraft");
-            if (!QFile::rename(overridePath, mcPath))
+            if (!FS::move(overridePath, mcPath))
             {
                 setError(tr("Could not rename the overrides folder:\n") +
                          m_pack.overrides);

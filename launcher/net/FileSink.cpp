@@ -38,53 +38,12 @@
 #include "FileSystem.h"
 
 #include <QDebug>
-#include <QDir>
 #include <QFileInfo>
 #include <QRandomGenerator>
 #include <QVariant>
 
-#ifdef Q_OS_WIN
-#include <string>
-#include <windows.h>
-#else
-#include <cstdio>
-#endif
-
 namespace Net
 {
-
-#ifdef Q_OS_WIN
-static std::wstring toWin32LongPath(const QString& path)
-{
-    if (path.startsWith(QStringLiteral("\\\\?\\")) ||
-        path.startsWith(QStringLiteral("\\\\.\\")))
-    {
-        return QDir::toNativeSeparators(path).toStdWString();
-    }
-
-    QString absPath = QDir::toNativeSeparators(
-        QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
-    if (absPath.startsWith(QStringLiteral("\\\\")))
-    {
-        return (QStringLiteral("\\\\?\\UNC\\") + absPath.mid(2))
-            .toStdWString();
-    }
-    return (QStringLiteral("\\\\?\\") + absPath).toStdWString();
-}
-#endif
-
-static bool replaceFile(const QString& from, const QString& to)
-{
-#ifdef Q_OS_WIN
-    const std::wstring fromPath = toWin32LongPath(from);
-    const std::wstring toPath = toWin32LongPath(to);
-    return MoveFileExW(fromPath.c_str(), toPath.c_str(),
-                       MOVEFILE_REPLACE_EXISTING) != 0;
-#else
-    return ::rename(QFile::encodeName(from).constData(),
-                    QFile::encodeName(to).constData()) == 0;
-#endif
-}
 
 FileSink::~FileSink()
 {
@@ -195,7 +154,7 @@ Task::State FileSink::finalize(QNetworkReply& reply)
         bool existed = QFile::exists(m_filename);
         auto permissions =
             existed ? QFile::permissions(m_filename) : QFile::Permissions();
-        if (!written || !replaceFile(m_output_file->fileName(), m_filename))
+        if (!written || !FS::replaceFile(m_output_file->fileName(), m_filename))
         {
             qCritical() << "Failed to commit changes to " << m_filename;
             discardOutput();

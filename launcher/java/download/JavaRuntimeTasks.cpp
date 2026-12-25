@@ -24,7 +24,6 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
-#include <QThread>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
 
@@ -255,29 +254,6 @@ QString findJavaBinary(const QString& directory)
         }
     }
     return best;
-}
-
-// Virus scanners on Windows briefly lock freshly written files, which makes
-// renaming their folder fail. Retry for a moment, then copy instead.
-bool moveDirectory(const QString& source, const QString& target)
-{
-    for (int attempt = 0; attempt < 10; attempt++)
-    {
-        if (QDir().rename(source, target))
-        {
-            return true;
-        }
-        QThread::msleep(200);
-    }
-    qWarning() << "Could not rename" << source << "to" << target
-               << ", copying instead";
-    if (!FS::copy(source, target).run())
-    {
-        FS::deletePath(target);
-        return false;
-    }
-    FS::deletePath(source);
-    return true;
 }
 
 void makeExecutable(const QString& path)
@@ -1336,7 +1312,7 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
             tr("Could not replace %1. Is it still in use?").arg(target);
         return outcome;
     }
-    if (!moveDirectory(source, target))
+    if (!FS::move(source, target))
     {
         outcome.error = tr("Could not move Java into %1").arg(target);
         return outcome;
