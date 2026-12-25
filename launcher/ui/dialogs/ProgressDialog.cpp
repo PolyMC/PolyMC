@@ -16,11 +16,12 @@
 #include "ProgressDialog.h"
 #include "ui_ProgressDialog.h"
 
-#include <QDebug>
 #include <QCloseEvent>
+#include <QDebug>
 #include <QKeyEvent>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSize>
 
 #include <algorithm>
@@ -28,26 +29,34 @@
 
 #include "tasks/Task.h"
 
+namespace
+{
+constexpr int k_dialog_width = 480;
+}
+
 ProgressDialog::ProgressDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::ProgressDialog)
 {
     ui->setupUi(this);
+    ui->globalStatusLabel->clear();
+    ui->statusLabel->clear();
     ui->detailsLabel->setHidden(true);
     ui->detailsLabel->setMinimumHeight(
         ui->detailsLabel->fontMetrics().height());
     setSkipButton(false);
-    changeProgress(0, 100);
+    changeProgress(0, 0);
 }
 
 void ProgressDialog::setSkipButton(bool present, QString label)
 {
+    m_skip_present = present;
     ui->skipButton->setAutoDefault(false);
     ui->skipButton->setDefault(false);
     ui->skipButton->setFocusPolicy(Qt::ClickFocus);
     ui->skipButton->setEnabled(present);
     ui->skipButton->setVisible(present);
     ui->skipButton->setText(label);
-    updateSize();
+    updateSize(true);
 }
 
 void ProgressDialog::on_skipButton_clicked(bool checked)
@@ -59,16 +68,28 @@ void ProgressDialog::on_skipButton_clicked(bool checked)
     }
 }
 
+void ProgressDialog::onAbortStatusChanged(bool abortable)
+{
+    ui->skipButton->setEnabled(m_skip_present && abortable);
+}
+
 ProgressDialog::~ProgressDialog()
 {
     delete ui;
 }
 
-void ProgressDialog::updateSize()
+void ProgressDialog::updateSize(bool shrink)
 {
-    QSize qSize = QSize(480, minimumSizeHint().height());
-    resize(qSize);
-    setFixedSize(qSize);
+    const int needed = minimumSizeHint().height();
+    const int target = shrink ? needed : std::max(m_min_height, needed);
+    m_min_height = target;
+
+    const QSize size(k_dialog_width, target);
+    if (minimumSize() != size || maximumSize() != size || this->size() != size)
+    {
+        resize(size);
+        setFixedSize(size);
+    }
 }
 
 int ProgressDialog::execWithTask(Task* newTask)
@@ -102,17 +123,26 @@ int ProgressDialog::execWithTask(Task* newTask)
     connect(task, &Task::details, this, &ProgressDialog::changeDetails);
 
     connect(task, &Task::aborted, this, &ProgressDialog::onTaskAborted);
-    connect(task, &Task::abortStatusChanged, ui->skipButton,
-            &QPushButton::setEnabled);
+    connect(task, &Task::abortStatusChanged, this,
+            &ProgressDialog::onAbortStatusChanged);
 
     m_is_multi_step = task->isMultiStep();
     ui->globalStatusLabel->setHidden(!m_is_multi_step);
     ui->globalProgressBar->setHidden(!m_is_multi_step);
+    m_details_text.clear();
+    ui->detailsLabel->clear();
+    ui->detailsLabel->setHidden(true);
+    updateSize(true);
 
     // It's a good idea to start the task after we entered the dialog's event
     // loop :^)
     if (!task->isRunning())
     {
+        if (!task->getStatus().isEmpty() || !task->getStepStatus().isEmpty())
+        {
+            changeStatus(task->getStatus());
+        }
+        changeProgress(0, 0);
         QMetaObject::invokeMethod(task, &Task::start, Qt::QueuedConnection);
     }
     else
@@ -187,22 +217,40 @@ void ProgressDialog::onTaskSucceeded()
 
 void ProgressDialog::changeStatus(const QString& /*status*/)
 {
+    if (!task)
+    {
+        return;
+    }
     ui->globalStatusLabel->setText(task->getStatus());
     ui->statusLabel->setText(task->getStepStatus());
 
-    updateSize();
+    updateSize(false);
+}
+
+void ProgressDialog::updateDetailsLabel()
+{
+    if (m_details_text.isEmpty())
+    {
+        ui->detailsLabel->clear();
+        return;
+    }
+    const int avail = ui->taskProgressBar->width() > 100
+                          ? ui->taskProgressBar->width()
+                          : (k_dialog_width - 24);
+    ui->detailsLabel->setText(ui->detailsLabel->fontMetrics().elidedText(
+        m_details_text, Qt::ElideRight, avail));
 }
 
 void ProgressDialog::changeDetails(const QString& details)
 {
+    m_details_text = details;
     if (!details.isEmpty() && ui->detailsLabel->isHidden())
     {
         ui->detailsLabel->setHidden(false);
-        updateSize();
+        updateSize(false);
     }
 
-    ui->detailsLabel->setText(ui->detailsLabel->fontMetrics().elidedText(
-        details, Qt::ElideRight, ui->taskProgressBar->width()));
+    updateDetailsLabel();
 }
 
 // Progress bars only take ints, so scale byte counts of large downloads down
@@ -211,8 +259,14 @@ static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total)
 {
     if (total <= 0)
     {
-        bar->setRange(0, 0);
-        bar->setValue(0);
+        if (bar->isTextVisible())
+        {
+            bar->setTextVisible(false);
+        }
+        if (bar->minimum() != 0 || bar->maximum() != 0)
+        {
+            bar->setRange(0, 0);
+        }
         return;
     }
 
@@ -222,8 +276,20 @@ static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total)
         total /= 2;
         current /= 2;
     }
-    bar->setRange(0, static_cast<int>(total));
-    bar->setValue(static_cast<int>(current));
+    const int maxval = static_cast<int>(total);
+    const int curval = static_cast<int>(current);
+    if (!bar->isTextVisible())
+    {
+        bar->setTextVisible(true);
+    }
+    if (bar->minimum() != 0 || bar->maximum() != maxval)
+    {
+        bar->setRange(0, maxval);
+    }
+    if (bar->value() != curval)
+    {
+        bar->setValue(curval);
+    }
 }
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
@@ -234,11 +300,17 @@ void ProgressDialog::changeProgress(qint64 current, qint64 total)
     {
         setBarProgress(ui->taskProgressBar, current, total);
     }
-    else
+    else if (task)
     {
         setBarProgress(ui->taskProgressBar, task->getStepProgress(),
                        task->getStepTotalProgress());
     }
+}
+
+void ProgressDialog::resizeEvent(QResizeEvent* e)
+{
+    QDialog::resizeEvent(e);
+    updateDetailsLabel();
 }
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)

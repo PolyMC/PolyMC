@@ -4,6 +4,7 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <limits>
 
 #include "tasks/Task.h"
@@ -22,7 +23,7 @@ ProgressWidget::ProgressWidget(QWidget* parent, bool show_label)
 
     m_bar = new QProgressBar(this);
     m_bar->setMinimum(0);
-    m_bar->setMaximum(100);
+    m_bar->setMaximum(0);
     layout->addWidget(m_bar);
 
     setLayout(layout);
@@ -50,6 +51,10 @@ void ProgressWidget::watch(Task* task)
 {
     if (!task)
     {
+        if (m_hide_if_inactive)
+        {
+            hide();
+        }
         return;
     }
 
@@ -60,10 +65,28 @@ void ProgressWidget::watch(Task* task)
 
     m_task = task;
 
+    if (m_task->isFinished())
+    {
+        handleTaskFinish();
+        return;
+    }
+
     connect(m_task, &Task::finished, this, &ProgressWidget::handleTaskFinish);
     connect(m_task, &Task::status, this, &ProgressWidget::handleTaskStatus);
+    connect(m_task, &Task::stepStatus, this, &ProgressWidget::handleTaskStatus);
     connect(m_task, &Task::progress, this, &ProgressWidget::handleTaskProgress);
     connect(m_task, &Task::destroyed, this, &ProgressWidget::taskDestroyed);
+
+    handleTaskStatus(m_task->isMultiStep() ? m_task->getStepStatus()
+                                           : m_task->getStatus());
+    if (m_task->isRunning())
+    {
+        handleTaskProgress(m_task->getProgress(), m_task->getTotalProgress());
+    }
+    else
+    {
+        handleTaskProgress(0, 0);
+    }
 
     show();
 }
@@ -103,14 +126,31 @@ void ProgressWidget::handleTaskStatus(const QString& status)
 }
 void ProgressWidget::handleTaskProgress(qint64 current, qint64 total)
 {
-    while (total > std::numeric_limits<int>::max() ||
-           current > std::numeric_limits<int>::max())
+    if (total <= 0)
+    {
+        if (m_bar->minimum() != 0 || m_bar->maximum() != 0)
+        {
+            m_bar->setRange(0, 0);
+        }
+        return;
+    }
+
+    current = std::clamp<qint64>(current, 0, total);
+    while (total > std::numeric_limits<int>::max())
     {
         total /= 2;
         current /= 2;
     }
-    m_bar->setMaximum(static_cast<int>(total));
-    m_bar->setValue(static_cast<int>(current));
+    const int maxval = static_cast<int>(total);
+    const int curval = static_cast<int>(current);
+    if (m_bar->minimum() != 0 || m_bar->maximum() != maxval)
+    {
+        m_bar->setRange(0, maxval);
+    }
+    if (m_bar->value() != curval)
+    {
+        m_bar->setValue(curval);
+    }
 }
 void ProgressWidget::taskDestroyed()
 {

@@ -35,7 +35,7 @@ public:
     explicit ProgressDialog(QWidget* parent = 0);
     ~ProgressDialog();
 
-    void updateSize();
+    void updateSize(bool shrink = false);
 
     int execWithTask(Task* newTask);
     int execWithTask(std::unique_ptr<Task>&& newTask);
@@ -58,14 +58,17 @@ public slots:
 
 private slots:
     void on_skipButton_clicked(bool checked);
+    void onAbortStatusChanged(bool abortable);
 
 protected:
     void keyPressEvent(QKeyEvent* e) override;
     void closeEvent(QCloseEvent* e) override;
+    void resizeEvent(QResizeEvent* e) override;
 
 private:
     bool handleImmediateResult(QDialog::DialogCode& result);
     void onTaskAborted();
+    void updateDetailsLabel();
 
 private:
     Ui::ProgressDialog* ui;
@@ -73,4 +76,7 @@ private:
     Task* task = nullptr;
 
     bool m_is_multi_step = false;
+    bool m_skip_present = false;
+    int m_min_height = 0;
+    QString m_details_text;
 };
