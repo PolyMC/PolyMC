@@ -242,7 +242,27 @@ QString canonicalizeExistingPrefix(const QString& path, int depth);
 #if defined Q_OS_WIN32
 bool deleteNativePath(const std::wstring& path, DWORD* error = nullptr);
 QString resolveExistingWindowsPath(const QString& path);
+bool isNameSurrogateReparsePoint(const std::wstring& path);
 #endif
+
+constexpr unsigned int k_max_copy_workers = 4;
+
+unsigned int chooseWorkerCount(size_t tasks, size_t threshold,
+                               unsigned int maxworkers)
+{
+    if (tasks < threshold)
+    {
+        return 1;
+    }
+    const unsigned int hw = std::thread::hardware_concurrency();
+    if (hw <= 1)
+    {
+        return 1;
+    }
+    const unsigned int capped_tasks =
+        tasks > maxworkers ? maxworkers : static_cast<unsigned int>(tasks);
+    return std::min(capped_tasks, std::min(hw, maxworkers));
+}
 
 QString canonicalKey(const QString& path)
 {
@@ -253,10 +273,272 @@ QString canonicalKey(const QString& path)
     return key;
 }
 
-void testAndCopy(fs::copy_options options, std::error_code& error,
-                 const QString& source, const QString& target)
+#if defined Q_OS_WIN32
+bool copyRegularFileNative(const QString& source, const QString& target,
+                           bool overwrite, std::error_code& error)
 {
-    if (!ensureFilePathExists(target))
+    const std::wstring src_native = toStdString(source);
+    const std::wstring dst_native = toStdString(target);
+
+    if (overwrite)
+    {
+        const DWORD dst_attrs = GetFileAttributesW(dst_native.c_str());
+        if (dst_attrs != INVALID_FILE_ATTRIBUTES)
+        {
+            const bool dst_surrogate =
+                (dst_attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                isNameSurrogateReparsePoint(dst_native);
+            if ((dst_attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 && !dst_surrogate)
+            {
+                error.assign(ERROR_ACCESS_DENIED, std::system_category());
+                return true;
+            }
+            if (!dst_surrogate)
+            {
+                const DWORD src_attrs = GetFileAttributesW(src_native.c_str());
+                const bool src_surrogate =
+                    src_attrs != INVALID_FILE_ATTRIBUTES &&
+                    (src_attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                    isNameSurrogateReparsePoint(src_native);
+                if (!src_surrogate)
+                {
+                    std::error_code eq_ec;
+                    if (fs::equivalent(fs::path(src_native),
+                                       fs::path(dst_native), eq_ec) &&
+                        !eq_ec)
+                    {
+                        return true;
+                    }
+                }
+            }
+            DWORD win_error = ERROR_SUCCESS;
+            if (!deleteNativePath(dst_native, &win_error))
+            {
+                if (win_error != ERROR_SUCCESS)
+                {
+                    error.assign(static_cast<int>(win_error),
+                                 std::system_category());
+                }
+                else
+                {
+                    error = std::make_error_code(std::errc::permission_denied);
+                }
+                return true;
+            }
+        }
+    }
+
+    COPYFILE2_EXTENDED_PARAMETERS params{};
+    params.dwSize = sizeof(params);
+    params.dwCopyFlags = COPY_FILE_FAIL_IF_EXISTS;
+    const HRESULT hr =
+        CopyFile2(src_native.c_str(), dst_native.c_str(), &params);
+    if (FAILED(hr))
+    {
+        const int code = (HRESULT_FACILITY(hr) == FACILITY_WIN32)
+                             ? HRESULT_CODE(hr)
+                             : static_cast<int>(hr);
+        error.assign(code, std::system_category());
+    }
+    return true;
+}
+#elif defined(Q_OS_LINUX)
+bool copyFdFallbackLoop(int srcfd, int dstfd, int& outerr)
+{
+    constexpr size_t k_buf_size = 131072;
+    std::vector<char> buf(k_buf_size);
+    while (true)
+    {
+        ssize_t nread = ::read(srcfd, buf.data(), buf.size());
+        if (nread < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            outerr = errno;
+            return false;
+        }
+        if (nread == 0)
+        {
+            return true;
+        }
+        size_t written = 0;
+        const size_t to_write = static_cast<size_t>(nread);
+        while (written < to_write)
+        {
+            ssize_t nwritten =
+                ::write(dstfd, buf.data() + written, to_write - written);
+            if (nwritten < 0)
+            {
+                if (errno == EINTR)
+                {
+                    continue;
+                }
+                outerr = errno;
+                return false;
+            }
+            written += static_cast<size_t>(nwritten);
+        }
+    }
+}
+
+bool copyRegularFileNative(const QString& source, const QString& target,
+                           bool overwrite, std::error_code& error)
+{
+    const QByteArray src_enc = QFile::encodeName(source);
+    const QByteArray dst_enc = QFile::encodeName(target);
+    if (src_enc.isEmpty() || dst_enc.isEmpty())
+    {
+        return false;
+    }
+
+    const int src_fd = ::open(src_enc.constData(), O_RDONLY | O_CLOEXEC);
+    if (src_fd < 0)
+    {
+        error.assign(errno, std::generic_category());
+        return true;
+    }
+
+    struct stat src_st{};
+    if (::fstat(src_fd, &src_st) != 0)
+    {
+        const int err = errno;
+        ::close(src_fd);
+        error.assign(err, std::generic_category());
+        return true;
+    }
+    if (!S_ISREG(src_st.st_mode))
+    {
+        ::close(src_fd);
+        return false;
+    }
+
+    if (overwrite)
+    {
+        struct stat dst_st{};
+        if (::lstat(dst_enc.constData(), &dst_st) == 0)
+        {
+            if (S_ISDIR(dst_st.st_mode))
+            {
+                ::close(src_fd);
+                error.assign(EISDIR, std::generic_category());
+                return true;
+            }
+            if (!S_ISLNK(dst_st.st_mode) && dst_st.st_dev == src_st.st_dev &&
+                dst_st.st_ino == src_st.st_ino)
+            {
+                ::close(src_fd);
+                return true;
+            }
+            if (::unlink(dst_enc.constData()) != 0 && errno != ENOENT)
+            {
+                const int err = errno;
+                ::close(src_fd);
+                error.assign(err, std::generic_category());
+                return true;
+            }
+        }
+    }
+
+    const mode_t mode = src_st.st_mode & 07777;
+    const int dst_fd = ::open(dst_enc.constData(),
+                              O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+    if (dst_fd < 0)
+    {
+        const int err = errno;
+        ::close(src_fd);
+        error.assign(err, std::generic_category());
+        return true;
+    }
+
+    bool copy_ok = true;
+    int copy_err = 0;
+    if (src_st.st_size > 0)
+    {
+        static std::atomic<bool> cfr_available{true};
+        bool use_fallback = !cfr_available.load(std::memory_order_relaxed);
+        if (!use_fallback)
+        {
+            constexpr size_t k_max_cfr_chunk = 0x7ffff000U;
+            while (true)
+            {
+                const ssize_t copied = ::copy_file_range(
+                    src_fd, nullptr, dst_fd, nullptr, k_max_cfr_chunk, 0);
+                if (copied > 0)
+                {
+                    continue;
+                }
+                if (copied == 0)
+                {
+                    break;
+                }
+                const int err = errno;
+                if (err == EINTR)
+                {
+                    continue;
+                }
+                if (err == ENOSYS)
+                {
+                    cfr_available.store(false, std::memory_order_relaxed);
+                    use_fallback = true;
+                    break;
+                }
+                if (err == EXDEV || err == EINVAL || err == EOPNOTSUPP)
+                {
+                    use_fallback = true;
+                    break;
+                }
+                copy_ok = false;
+                copy_err = err;
+                break;
+            }
+        }
+        if (use_fallback)
+        {
+            copy_ok = copyFdFallbackLoop(src_fd, dst_fd, copy_err);
+        }
+    }
+
+    if (copy_ok)
+    {
+        ::fchmod(dst_fd, mode);
+    }
+    const int close_ret = ::close(dst_fd);
+    const int close_err = (close_ret != 0) ? errno : 0;
+    ::close(src_fd);
+
+    if (!copy_ok)
+    {
+        ::unlink(dst_enc.constData());
+        error.assign(copy_err, std::generic_category());
+        return true;
+    }
+    if (close_ret != 0)
+    {
+        ::unlink(dst_enc.constData());
+        error.assign(close_err, std::generic_category());
+        return true;
+    }
+    return true;
+}
+#else
+bool copyRegularFileNative(const QString& source, const QString& target,
+                           bool overwrite, std::error_code& error)
+{
+    (void)source;
+    (void)target;
+    (void)overwrite;
+    (void)error;
+    return false;
+}
+#endif
+
+void testAndCopy(fs::copy_options options, std::error_code& error,
+                 const QString& source, const QString& target,
+                 bool ensured = false, bool regular = false)
+{
+    if (!ensured && !ensureFilePathExists(target))
     {
         // mkpath failed which means the destination directory doesn't
         // exist.
@@ -264,10 +546,24 @@ void testAndCopy(fs::copy_options options, std::error_code& error,
     }
     else
     {
+        const bool overwrite =
+            (options & fs::copy_options::overwrite_existing) !=
+            fs::copy_options::none;
+        if (regular && copyRegularFileNative(source, target, overwrite, error))
+        {
+            if (error)
+            {
+                qWarning() << "Failed to copy files:"
+                           << QString::fromStdString(error.message());
+                qDebug() << "Source file:" << source;
+                qDebug() << "Destination file:" << target;
+            }
+            return;
+        }
+
         const fs::path src_path = toStdString(source);
         const fs::path dst_path = toStdString(target);
-        if ((options & fs::copy_options::overwrite_existing) !=
-            fs::copy_options::none)
+        if (overwrite)
         {
             std::error_code status_ec;
             const auto dst_status = fs::symlink_status(dst_path, status_ec);
@@ -321,11 +617,93 @@ void testAndCopy(fs::copy_options options, std::error_code& error,
     }
 }
 
+struct FileCopyJob
+{
+    QString source;
+    QString target;
+    bool ensured = false;
+};
+
+struct CopyJobsShared
+{
+    const std::vector<FileCopyJob>* jobs = nullptr;
+    fs::copy_options options = fs::copy_options::none;
+    std::atomic<size_t> next{0};
+    std::atomic<bool> ok{true};
+};
+
+void copyFilesWorker(CopyJobsShared* shared)
+{
+    bool local_ok = true;
+    while (true)
+    {
+        const size_t idx = shared->next.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= shared->jobs->size())
+        {
+            break;
+        }
+        const FileCopyJob& job = (*shared->jobs)[idx];
+        std::error_code err{};
+        testAndCopy(shared->options, err, job.source, job.target, job.ensured,
+                    true);
+        if (err)
+        {
+            local_ok = false;
+        }
+    }
+    if (!local_ok)
+    {
+        shared->ok.store(false, std::memory_order_relaxed);
+    }
+}
+
+bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
+                     fs::copy_options options)
+{
+    if (jobs.empty())
+    {
+        return true;
+    }
+    const unsigned int workers =
+        chooseWorkerCount(jobs.size(), 16, k_max_copy_workers);
+    if (workers <= 1)
+    {
+        bool ok = true;
+        for (const FileCopyJob& job : jobs)
+        {
+            std::error_code err{};
+            testAndCopy(options, err, job.source, job.target, job.ensured,
+                        true);
+            if (err)
+            {
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    CopyJobsShared shared;
+    shared.jobs = &jobs;
+    shared.options = options;
+    std::vector<std::thread> threads;
+    threads.reserve(workers - 1);
+    for (unsigned int i = 1; i < workers; ++i)
+    {
+        threads.emplace_back(&copyFilesWorker, &shared);
+    }
+    copyFilesWorker(&shared);
+    for (std::thread& thread : threads)
+    {
+        thread.join();
+    }
+    return shared.ok.load(std::memory_order_relaxed);
+}
+
 bool copyDirectoryTree(const QString& src, const QString& dst,
                        const QString& prefix, const QString& dstkey,
                        const IPathMatcher* blacklist, bool follow,
                        fs::copy_options options, QSet<QString>& ancestors,
-                       int depth)
+                       std::vector<FileCopyJob>& jobs, int depth)
 {
     constexpr int k_max_copy_depth = 128;
     if (depth > k_max_copy_depth)
@@ -351,7 +729,8 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
     }
 
     bool ok = true;
-    if (!ensureFolderPathExists(dst))
+    const bool dir_ensured = ensureFolderPathExists(dst);
+    if (!dir_ensured)
     {
         qWarning() << "Failed to create directory:" << dst;
         ok = false;
@@ -399,7 +778,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
         if (entry.isDir() && (!is_link || follow))
         {
             if (!copyDirectoryTree(entry_path, target, relative, dstkey,
-                                   blacklist, follow, options, ancestors,
+                                   blacklist, follow, options, ancestors, jobs,
                                    depth + 1))
             {
                 ok = false;
@@ -407,12 +786,18 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
             continue;
         }
 
-        std::error_code err{};
-        testAndCopy(options, err, entry_path, target);
-        if (err)
+        if (is_link && !follow)
         {
-            ok = false;
+            std::error_code err{};
+            testAndCopy(options, err, entry_path, target, dir_ensured, false);
+            if (err)
+            {
+                ok = false;
+            }
+            continue;
         }
+
+        jobs.push_back({entry_path, target, dir_ensured});
     }
 
     if (!src_key.isEmpty())
@@ -474,9 +859,14 @@ bool copy::run(const QString& offset)
     if (root_info.isDir() && (!root_is_link || m_followSymlinks))
     {
         QSet<QString> ancestors;
+        std::vector<FileCopyJob> jobs;
         const QString dst_key = canonicalKey(dst);
         ok = copyDirectoryTree(src, dst, QString(), dst_key, m_blacklist,
-                               m_followSymlinks, opt, ancestors, 0);
+                               m_followSymlinks, opt, ancestors, jobs, 0);
+        if (!executeCopyJobs(jobs, opt))
+        {
+            ok = false;
+        }
     }
     else
     {  // src could be a file or a directory symlink (when not following).
@@ -491,7 +881,8 @@ bool copy::run(const QString& offset)
         else
         {
             std::error_code err{};
-            testAndCopy(opt, err, src, dst);
+            testAndCopy(opt, err, src, dst, false,
+                        !root_is_link || m_followSymlinks);
             if (err)
             {
                 ok = false;
@@ -937,19 +1328,7 @@ constexpr unsigned int k_max_posix_workers = 4;
 
 unsigned int choosePosixWorkerCount(size_t tasks)
 {
-    if (tasks < 4)
-    {
-        return 1;
-    }
-    const unsigned int hw = std::thread::hardware_concurrency();
-    if (hw <= 1)
-    {
-        return 1;
-    }
-    const unsigned int capped_tasks = tasks > k_max_posix_workers
-                                          ? k_max_posix_workers
-                                          : static_cast<unsigned int>(tasks);
-    return std::min(capped_tasks, std::min(hw, k_max_posix_workers));
+    return chooseWorkerCount(tasks, 4, k_max_posix_workers);
 }
 
 std::string joinPosixChild(const std::string& parent, const char* name)
