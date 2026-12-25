@@ -42,8 +42,10 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QString>
+#include <QUrl>
 
 #include <memory>
+#include <optional>
 
 namespace FS
 {
@@ -153,6 +155,35 @@ QString PathCombine(const QString& path1, const QString& path2,
  * spaces.
  */
 bool isSafeRelativePath(const QString& path);
+
+/**
+ * Check that a string is a single safe file or directory name (no path
+ * separators, drive/ADS colons, control characters, dot-only names, or Windows
+ * reserved device names).
+ */
+bool isSafeFileName(const QString& name);
+
+/**
+ * Check whether target resolves inside base, canonicalizing the deepest
+ * existing ancestor of both paths so symlinks and junctions cannot escape base.
+ */
+bool isPathInside(const QString& base, const QString& target,
+                  bool allow = false);
+
+/**
+ * Validate relative as a safe relative path, join it onto base, and verify
+ * that the canonical resolved path stays inside base. Returns std::nullopt if
+ * validation or containment fails.
+ */
+std::optional<QString> resolvePathInside(const QString& base,
+                                         const QString& relative,
+                                         bool allow = false);
+
+/**
+ * Convert a URL into a safe relative cache path under a metacache base folder.
+ */
+QString urlToSafeCachePath(const QUrl& url,
+                           const QString& fallback = QStringLiteral("file"));
 
 QString AbsolutePath(QString path);
 

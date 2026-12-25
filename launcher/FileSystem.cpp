@@ -262,11 +262,11 @@ bool copy::run(const QString& offset)
             it_flags |= QDirIterator::FollowSymlinks;
         }
 
-        QDirIterator source_it(
-            src,
-            QDir::Filter::Files | QDir::Filter::Dirs |
-                QDir::Filter::NoDotAndDotDot | QDir::Filter::Hidden,
-            it_flags);
+        QDirIterator source_it(src,
+                               QDir::Filter::Files | QDir::Filter::Dirs |
+                                   QDir::Filter::NoDotAndDotDot |
+                                   QDir::Filter::Hidden,
+                               it_flags);
 
         while (source_it.hasNext())
         {
@@ -384,7 +384,8 @@ bool deletePathNoFollow(const QString& path)
 
     if ((attrs & FILE_ATTRIBUTE_READONLY) && !isSurrogate)
     {
-        SetFileAttributesW(nativePath.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+        SetFileAttributesW(nativePath.c_str(),
+                           attrs & ~FILE_ATTRIBUTE_READONLY);
     }
 
     const BOOL removed = (attrs & FILE_ATTRIBUTE_DIRECTORY)
@@ -451,13 +452,15 @@ QString PathCombine(const QString& path1, const QString& path2,
 
 bool isSafeRelativePath(const QString& path)
 {
-    if (path.isEmpty() || QDir::isAbsolutePath(path))
+    if (path.isEmpty() || path.contains(QChar('\0')) ||
+        QDir::isAbsolutePath(path))
     {
         return false;
     }
 
-    const QString normalized = QDir::fromNativeSeparators(path);
-    if (normalized.startsWith('/') || normalized.startsWith('\\'))
+    QString normalized = path;
+    normalized.replace('\\', '/');
+    if (normalized.startsWith('/'))
     {
         return false;
     }
@@ -465,6 +468,12 @@ bool isSafeRelativePath(const QString& path)
     {
         return false;
     }
+#ifdef Q_OS_WIN
+    if (normalized.contains(':'))
+    {
+        return false;
+    }
+#endif
 
     const auto segments = normalized.split('/');
     for (auto segment : segments)
@@ -479,6 +488,233 @@ bool isSafeRelativePath(const QString& path)
         }
     }
     return true;
+}
+
+namespace
+{
+bool isWindowsReservedDeviceName(const QString& name)
+{
+    QString base = name;
+    while (base.endsWith(' ') || base.endsWith('.'))
+    {
+        base.chop(1);
+    }
+    const qsizetype dot = base.indexOf('.');
+    if (dot >= 0)
+    {
+        base = base.left(dot);
+    }
+    if (base.isEmpty() || base.size() > 4)
+    {
+        return false;
+    }
+    const QString upper = base.toUpper();
+    if (upper == QLatin1String("CON") || upper == QLatin1String("PRN") ||
+        upper == QLatin1String("AUX") || upper == QLatin1String("NUL"))
+    {
+        return true;
+    }
+    if (upper.size() == 4 &&
+        (upper.startsWith(QLatin1String("COM")) ||
+         upper.startsWith(QLatin1String("LPT"))) &&
+        upper[3] >= QLatin1Char('1') && upper[3] <= QLatin1Char('9'))
+    {
+        return true;
+    }
+    return false;
+}
+
+QString canonicalizeExistingPrefix(const QString& path, int depth)
+{
+    constexpr int k_max_symlink_depth = 16;
+    if (path.isEmpty() || depth > k_max_symlink_depth)
+    {
+        return {};
+    }
+
+    const QFileInfo raw_info(path);
+    if (raw_info.exists() && !raw_info.isSymLink())
+    {
+        const QString canon = raw_info.canonicalFilePath();
+        if (!canon.isEmpty())
+        {
+            return QDir::cleanPath(canon);
+        }
+    }
+    if (raw_info.isSymLink())
+    {
+        const QString canon = raw_info.canonicalFilePath();
+        if (!canon.isEmpty())
+        {
+            return QDir::cleanPath(canon);
+        }
+        const QString target = raw_info.symLinkTarget();
+        if (target.isEmpty())
+        {
+            return {};
+        }
+        return canonicalizeExistingPrefix(target, depth + 1);
+    }
+
+    const QString abs_clean = QDir::cleanPath(raw_info.absoluteFilePath());
+    QStringList tail;
+    QString cursor = abs_clean;
+    while (true)
+    {
+        const QFileInfo cur_info(cursor);
+        if (cur_info.exists() || cur_info.isSymLink())
+        {
+            QString resolved = cur_info.canonicalFilePath();
+            if (resolved.isEmpty() && cur_info.isSymLink())
+            {
+                const QString target = cur_info.symLinkTarget();
+                if (target.isEmpty())
+                {
+                    return {};
+                }
+                resolved = canonicalizeExistingPrefix(target, depth + 1);
+                if (resolved.isEmpty())
+                {
+                    return {};
+                }
+            }
+            if (resolved.isEmpty())
+            {
+                resolved = cursor;
+            }
+            for (qsizetype i = tail.size() - 1; i >= 0; --i)
+            {
+                resolved = PathCombine(resolved, tail.at(i));
+            }
+            return QDir::cleanPath(resolved);
+        }
+
+        const QString parent = QDir::cleanPath(cur_info.path());
+        const QString leaf = cur_info.fileName();
+        if (parent == cursor || leaf.isEmpty())
+        {
+            break;
+        }
+        tail.append(leaf);
+        cursor = parent;
+    }
+    return abs_clean;
+}
+}  // namespace
+
+bool isSafeFileName(const QString& name)
+{
+    if (name.isEmpty() || name.contains('/') || name.contains('\\') ||
+        name.contains(':') || name.contains(QChar('\0')))
+    {
+        return false;
+    }
+    for (const QChar ch : name)
+    {
+        if (ch.unicode() < 0x20)
+        {
+            return false;
+        }
+    }
+
+    QString trimmed = name;
+    while (trimmed.endsWith(' '))
+    {
+        trimmed.chop(1);
+    }
+    if (trimmed.isEmpty() || trimmed == QLatin1String(".") ||
+        (trimmed.size() >= 2 && trimmed.count('.') == trimmed.size()))
+    {
+        return false;
+    }
+#ifdef Q_OS_WIN
+    if (isWindowsReservedDeviceName(trimmed))
+    {
+        return false;
+    }
+#endif
+    return true;
+}
+
+bool isPathInside(const QString& base, const QString& target, bool allow)
+{
+    if (base.isEmpty() || target.isEmpty())
+    {
+        return false;
+    }
+
+    const QString canon_base = canonicalizeExistingPrefix(base, 0);
+    const QString canon_target = canonicalizeExistingPrefix(target, 0);
+    if (canon_base.isEmpty() || canon_target.isEmpty())
+    {
+        return false;
+    }
+
+#ifdef Q_OS_WIN
+    constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    if (allow && canon_target.compare(canon_base, cs) == 0)
+    {
+        return true;
+    }
+    const QString prefix =
+        canon_base.endsWith('/') ? canon_base : canon_base + '/';
+    return canon_target.startsWith(prefix, cs);
+}
+
+std::optional<QString> resolvePathInside(const QString& base,
+                                         const QString& relative, bool allow)
+{
+    if (base.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    const QString base_abs =
+        QDir::cleanPath(QFileInfo(base).absoluteFilePath());
+    if (relative.isEmpty())
+    {
+        return allow ? std::optional<QString>(base_abs) : std::nullopt;
+    }
+    if (!isSafeRelativePath(relative))
+    {
+        return std::nullopt;
+    }
+
+    QString normalized_rel = relative;
+    normalized_rel.replace('\\', '/');
+    const QString combined = PathCombine(base_abs, normalized_rel);
+    if (!isPathInside(base_abs, combined, allow))
+    {
+        return std::nullopt;
+    }
+    return combined;
+}
+
+QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
+{
+    const QString raw_host = url.host();
+    const QString safe_host = raw_host.isEmpty()
+                                  ? QStringLiteral("local")
+                                  : RemoveInvalidFilenameChars(raw_host);
+    const QStringList raw_segments = url.adjusted(QUrl::NormalizePathSegments)
+                                         .path()
+                                         .split('/', Qt::SkipEmptyParts);
+    QStringList safe_segments;
+    for (const QString& segment : raw_segments)
+    {
+        if (segment == QLatin1String(".") || segment == QLatin1String(".."))
+        {
+            continue;
+        }
+        safe_segments.append(RemoveInvalidFilenameChars(segment));
+    }
+    const QString tail = safe_segments.isEmpty()
+                             ? RemoveInvalidFilenameChars(fallback)
+                             : safe_segments.join('/');
+    return safe_host + '/' + tail;
 }
 
 QString AbsolutePath(QString path)
@@ -524,9 +760,8 @@ QString NormalizePath(QString path)
 #else
     constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
 #endif
-    const QString currentPrefix = currentAbsolute.endsWith('/')
-                                      ? currentAbsolute
-                                      : currentAbsolute + '/';
+    const QString currentPrefix =
+        currentAbsolute.endsWith('/') ? currentAbsolute : currentAbsolute + '/';
 
     if (newAbsolute.compare(currentAbsolute, cs) == 0 ||
         newAbsolute.startsWith(currentPrefix, cs))
@@ -543,12 +778,30 @@ QString badFilenameChars = "\"\\/?<>:;*|!+\r\n";
 
 QString RemoveInvalidFilenameChars(QString string, QChar replaceWith)
 {
+    const QChar safe_pad =
+        (replaceWith == QLatin1Char('.') || replaceWith == QLatin1Char(' ') ||
+         replaceWith.unicode() < 0x20 || badFilenameChars.contains(replaceWith))
+            ? QLatin1Char('_')
+            : replaceWith;
     for (int i = 0; i < string.length(); i++)
     {
-        if (badFilenameChars.contains(string[i]))
+        if (string[i].unicode() < 0x20 || badFilenameChars.contains(string[i]))
         {
             string[i] = replaceWith;
         }
+    }
+    while (string.endsWith(' ') || string.endsWith('.'))
+    {
+        string.chop(1);
+    }
+    if (string.isEmpty() || string == QLatin1String(".") ||
+        string == QLatin1String(".."))
+    {
+        return QString(safe_pad);
+    }
+    if (isWindowsReservedDeviceName(string))
+    {
+        string.prepend(safe_pad);
     }
     return string;
 }
