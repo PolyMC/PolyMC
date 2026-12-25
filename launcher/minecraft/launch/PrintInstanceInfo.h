@@ -15,25 +15,53 @@
 
 #pragma once
 
+#include <QList>
+#include <QProcess>
+#include <QString>
+#include <QStringList>
+
 #include <launch/LaunchStep.h>
 #include "minecraft/launch/MinecraftServerTarget.h"
 
-// FIXME: temporary wrapper for existing task.
+class QByteArray;
+class QTimer;
+
 class PrintInstanceInfo : public LaunchStep
 {
     Q_OBJECT
 public:
     explicit PrintInstanceInfo(LaunchTask* parent,
-                               MinecraftServerTargetPtr serverToJoin)
-        : LaunchStep(parent), m_serverToJoin(serverToJoin) {};
-    virtual ~PrintInstanceInfo() {};
+                               MinecraftServerTargetPtr server);
+    ~PrintInstanceInfo() override;
 
-    virtual void executeTask();
-    virtual bool canAbort() const
+    void executeTask() override;
+    bool canAbort() const override
     {
-        return false;
+        return true;
     }
+    bool abort() override;
+
+private slots:
+    void onProbeFinished(int code, QProcess::ExitStatus status);
+    void onProbeError(QProcess::ProcessError error);
+    void onProbeTimeout();
 
 private:
-    MinecraftServerTargetPtr m_serverToJoin;
+    struct ProbeCommand
+    {
+        QString program;
+        QStringList arguments;
+        void (*parse)(const QByteArray& output, QStringList& log) = nullptr;
+    };
+
+    void runNextProbe();
+    void stopProbeProcess();
+    void finishTask();
+
+    MinecraftServerTargetPtr m_server_to_join;
+    QList<ProbeCommand> m_probes;
+    QStringList m_log;
+    QProcess* m_process = nullptr;
+    QTimer* m_timeout = nullptr;
+    int m_probe_index = 0;
 };

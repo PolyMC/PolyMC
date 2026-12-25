@@ -13,154 +13,305 @@
  * limitations under the License.
  */
 
-#include <fstream>
-#include <string>
-
 #include "PrintInstanceInfo.h"
-#include <QStringList>
+
+#include <QByteArray>
+#include <QFile>
+#include <QIODevice>
+#include <QTimer>
+
+#include <utility>
+
 #include <launch/LaunchTask.h>
 
-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
 namespace
 {
+constexpr int k_probe_timeout_ms = 5000;
+
 #if defined(Q_OS_LINUX)
 void probeProcCpuinfo(QStringList& log)
 {
-    std::ifstream cpuin("/proc/cpuinfo");
-    for (std::string line; std::getline(cpuin, line);)
+    QFile file(QStringLiteral("/proc/cpuinfo"));
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
     {
-        if (strncmp(line.c_str(), "model name", 10) == 0)
+        return;
+    }
+
+    while (!file.atEnd())
+    {
+        QByteArray line = file.readLine();
+        if (line.startsWith("model name"))
         {
-            // substr() throws when starting past the end
+            while (line.endsWith('\n') || line.endsWith('\r'))
+            {
+                line.chop(1);
+            }
             if (line.size() > 13)
-                log << QString::fromStdString(
-                    line.substr(13, std::string::npos));
+            {
+                log << QString::fromUtf8(line.mid(13));
+            }
             break;
         }
     }
 }
 
-void runLspci(QStringList& log)
+void parseLspci(const QByteArray& output, QStringList& log)
 {
-    // FIXME: fixed size buffers...
-    char buff[512];
-    int gpuline = -1;
-    int cline = 0;
-    FILE* lspci = popen("lspci -k", "r");
-
-    if (!lspci)
-        return;
-
-    while (fgets(buff, 512, lspci) != NULL)
+    int gpu_line = -1;
+    int current_line = 0;
+    const QList<QByteArray> lines = output.split('\n');
+    for (QByteArray line : lines)
     {
-        std::string str(buff);
-        if (str.length() < 9)
-            continue;
-        if (str.substr(8, 3) == "VGA")
+        if (line.endsWith('\r'))
         {
-            gpuline = cline;
-            // substr() throws when starting past the end
-            log << QString::fromStdString(
-                str.size() > 35 ? str.substr(35, std::string::npos) : str);
+            line.chop(1);
         }
-        if (gpuline > -1 && gpuline != cline)
+        if (line.size() < 9)
         {
-            if (cline - gpuline < 3)
+            continue;
+        }
+        if (line.mid(8, 3) == "VGA")
+        {
+            gpu_line = current_line;
+            log << QString::fromUtf8(line.size() > 35 ? line.mid(35) : line);
+        }
+        if (gpu_line > -1 && gpu_line != current_line)
+        {
+            if (current_line - gpu_line < 3)
             {
-                log << QString::fromStdString(str.substr(1, std::string::npos));
+                log << QString::fromUtf8(line.mid(1));
             }
         }
-        cline++;
+        current_line++;
     }
-    pclose(lspci);
 }
 #elif defined(Q_OS_FREEBSD)
-void runSysctlHwModel(QStringList& log)
+void parseSysctlHwModel(const QByteArray& output, QStringList& log)
 {
-    char buff[512];
-    FILE* hwmodel = popen("sysctl hw.model", "r");
-    if (!hwmodel)
-        return;
-    while (fgets(buff, 512, hwmodel) != NULL)
+    const QList<QByteArray> lines = output.split('\n');
+    for (QByteArray line : lines)
     {
-        log << QString::fromUtf8(buff);
-        break;
-    }
-    pclose(hwmodel);
-}
-
-void runPciconf(QStringList& log)
-{
-    char buff[512];
-    std::string strcard;
-    FILE* pciconf = popen("pciconf -lv -a vgapci0", "r");
-    if (!pciconf)
-        return;
-    while (fgets(buff, sizeof(buff), pciconf) != NULL)
-    {
-        if (strncmp(buff, "    vendor", 10) == 0 ||
-            strncmp(buff, "    device", 10) == 0)
+        if (line.endsWith('\r'))
         {
-            std::string str(buff);
-            auto start = str.find_first_of('\'');
-            auto end = str.find_last_of('\'');
-            if (start != std::string::npos && end != std::string::npos &&
-                end > start + 1)
-            {
-                if (!strcard.empty())
-                {
-                    strcard.append(" ");
-                }
-                strcard.append(str.substr(start + 1, end - start - 1));
-            }
+            line.chop(1);
         }
-    }
-    if (!strcard.empty())
-    {
-        log << QString::fromStdString(strcard);
-    }
-    pclose(pciconf);
-}
-#endif
-void runGlxinfo(QStringList& log)
-{
-    // FIXME: fixed size buffers...
-    char buff[512];
-    FILE* glxinfo = popen("glxinfo", "r");
-    if (!glxinfo)
-        return;
-
-    while (fgets(buff, 512, glxinfo) != NULL)
-    {
-        if (strncmp(buff, "OpenGL version string:", 22) == 0)
+        if (!line.isEmpty())
         {
-            log << QString::fromUtf8(buff);
+            log << QString::fromUtf8(line);
             break;
         }
     }
-    pclose(glxinfo);
 }
 
-}  // namespace
+void parsePciconf(const QByteArray& output, QStringList& log)
+{
+    QString card;
+    const QList<QByteArray> lines = output.split('\n');
+    for (QByteArray line : lines)
+    {
+        if (line.endsWith('\r'))
+        {
+            line.chop(1);
+        }
+        if (line.startsWith("    vendor") || line.startsWith("    device"))
+        {
+            const qsizetype start = line.indexOf('\'');
+            const qsizetype end = line.lastIndexOf('\'');
+            if (start >= 0 && end > start + 1)
+            {
+                if (!card.isEmpty())
+                {
+                    card.append(QLatin1Char(' '));
+                }
+                card.append(
+                    QString::fromUtf8(line.mid(start + 1, end - start - 1)));
+            }
+        }
+    }
+    if (!card.isEmpty())
+    {
+        log << card;
+    }
+}
 #endif
+
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+void parseGlxinfo(const QByteArray& output, QStringList& log)
+{
+    const QList<QByteArray> lines = output.split('\n');
+    for (QByteArray line : lines)
+    {
+        if (line.endsWith('\r'))
+        {
+            line.chop(1);
+        }
+        if (line.startsWith("OpenGL version string:"))
+        {
+            log << QString::fromUtf8(line);
+            break;
+        }
+    }
+}
+#endif
+}  // namespace
+
+PrintInstanceInfo::PrintInstanceInfo(LaunchTask* parent,
+                                     MinecraftServerTargetPtr server)
+    : LaunchStep(parent), m_server_to_join(std::move(server))
+{
+}
+
+PrintInstanceInfo::~PrintInstanceInfo()
+{
+    stopProbeProcess();
+}
 
 void PrintInstanceInfo::executeTask()
 {
-    auto instance = m_parent->instance();
-    QStringList log;
+    stopProbeProcess();
+    m_log.clear();
+    m_probes.clear();
+    m_probe_index = 0;
 
 #if defined(Q_OS_LINUX)
-    ::probeProcCpuinfo(log);
-    ::runLspci(log);
-    ::runGlxinfo(log);
+    probeProcCpuinfo(m_log);
+    m_probes.append(
+        {QStringLiteral("lspci"), {QStringLiteral("-k")}, &parseLspci});
+    m_probes.append({QStringLiteral("glxinfo"), {}, &parseGlxinfo});
 #elif defined(Q_OS_FREEBSD)
-    ::runSysctlHwModel(log);
-    ::runPciconf(log);
-    ::runGlxinfo(log);
+    m_probes.append({QStringLiteral("sysctl"),
+                     {QStringLiteral("hw.model")},
+                     &parseSysctlHwModel});
+    m_probes.append({QStringLiteral("pciconf"),
+                     {QStringLiteral("-lv"), QStringLiteral("-a"),
+                      QStringLiteral("vgapci0")},
+                     &parsePciconf});
+    m_probes.append({QStringLiteral("glxinfo"), {}, &parseGlxinfo});
 #endif
 
-    logLines(log, MessageLevel::Launcher);
-    logLines(instance->verboseDescription(m_serverToJoin),
+    runNextProbe();
+}
+
+bool PrintInstanceInfo::abort()
+{
+    if (!isRunning())
+    {
+        return false;
+    }
+    stopProbeProcess();
+    m_probes.clear();
+    emitAborted();
+    return true;
+}
+
+void PrintInstanceInfo::runNextProbe()
+{
+    if (m_probe_index >= m_probes.size())
+    {
+        finishTask();
+        return;
+    }
+
+    if (!m_timeout)
+    {
+        m_timeout = new QTimer(this);
+        m_timeout->setSingleShot(true);
+        connect(m_timeout, &QTimer::timeout, this,
+                &PrintInstanceInfo::onProbeTimeout);
+    }
+
+    const ProbeCommand& probe = m_probes.at(m_probe_index);
+    m_process = new QProcess(this);
+    connect(m_process, &QProcess::finished, this,
+            &PrintInstanceInfo::onProbeFinished);
+    connect(m_process, &QProcess::errorOccurred, this,
+            &PrintInstanceInfo::onProbeError);
+
+    m_timeout->start(k_probe_timeout_ms);
+    m_process->start(probe.program, probe.arguments, QIODevice::ReadOnly);
+}
+
+void PrintInstanceInfo::stopProbeProcess()
+{
+    if (m_timeout)
+    {
+        m_timeout->stop();
+    }
+    if (m_process)
+    {
+        disconnect(m_process, nullptr, this, nullptr);
+        if (m_process->state() != QProcess::NotRunning)
+        {
+            m_process->kill();
+            m_process->waitForFinished(1000);
+        }
+        m_process->deleteLater();
+        m_process = nullptr;
+    }
+}
+
+void PrintInstanceInfo::onProbeFinished(int /* code */,
+                                        QProcess::ExitStatus /* status */)
+{
+    if (!m_process)
+    {
+        return;
+    }
+    if (m_timeout)
+    {
+        m_timeout->stop();
+    }
+
+    const QByteArray output = m_process->readAllStandardOutput();
+    disconnect(m_process, nullptr, this, nullptr);
+    m_process->deleteLater();
+    m_process = nullptr;
+
+    const ProbeCommand& probe = m_probes.at(m_probe_index);
+    if (probe.parse)
+    {
+        probe.parse(output, m_log);
+    }
+
+    m_probe_index++;
+    runNextProbe();
+}
+
+void PrintInstanceInfo::onProbeError(QProcess::ProcessError error)
+{
+    if (error != QProcess::FailedToStart || !m_process)
+    {
+        return;
+    }
+    if (m_timeout)
+    {
+        m_timeout->stop();
+    }
+
+    disconnect(m_process, nullptr, this, nullptr);
+    m_process->deleteLater();
+    m_process = nullptr;
+
+    m_probe_index++;
+    runNextProbe();
+}
+
+void PrintInstanceInfo::onProbeTimeout()
+{
+    if (!m_process)
+    {
+        return;
+    }
+    stopProbeProcess();
+    m_probe_index++;
+    runNextProbe();
+}
+
+void PrintInstanceInfo::finishTask()
+{
+    auto instance = m_parent->instance();
+    logLines(m_log, MessageLevel::Launcher);
+    logLines(instance->verboseDescription(m_server_to_join),
              MessageLevel::Launcher);
     emitSucceeded();
 }
