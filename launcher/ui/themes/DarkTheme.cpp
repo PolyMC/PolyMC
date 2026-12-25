@@ -24,7 +24,7 @@ QPalette DarkTheme::colorScheme()
     darkPalette.setColor(QPalette::WindowText, Qt::white);
     darkPalette.setColor(QPalette::Base, QColor(34, 34, 34));
     darkPalette.setColor(QPalette::AlternateBase, QColor(42, 42, 42));
-    darkPalette.setColor(QPalette::ToolTipBase, Qt::white);
+    darkPalette.setColor(QPalette::ToolTipBase, QColor(34, 34, 34));
     darkPalette.setColor(QPalette::ToolTipText, Qt::white);
     darkPalette.setColor(QPalette::Text, Qt::white);
     darkPalette.setColor(QPalette::Button, QColor(48, 48, 48));
@@ -54,11 +54,10 @@ Qt::ColorScheme DarkTheme::themeColorScheme()
 
 bool DarkTheme::hasStyleSheet()
 {
-    return true;
+    return false;
 }
 
 QString DarkTheme::appStyleSheet()
 {
-    return "QToolTip { color: #ffffff; background-color: #2a82da; border: 1px "
-           "solid white; }";
+    return QString();
 }

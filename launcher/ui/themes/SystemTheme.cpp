@@ -9,24 +9,17 @@
 SystemTheme::SystemTheme()
 {
     qDebug() << "Determining System Theme...";
-    const auto& style = QApplication::style();
-    systemPalette = style->standardPalette();
-    QString lowerThemeName = style->objectName();
-    qDebug() << "System theme seems to be:" << lowerThemeName;
-    QStringList styles = QStyleFactory::keys();
-    for (auto& st : styles)
+    const QString style_name = QApplication::style()->name();
+    qDebug() << "System theme seems to be:" << style_name;
+    if (!style_name.isEmpty() &&
+        QStyleFactory::keys().contains(style_name, Qt::CaseInsensitive))
     {
-        qDebug() << "Considering theme from theme factory:" << st.toLower();
-        if (st.toLower() == lowerThemeName)
-        {
-            systemTheme = st;
-            qDebug() << "System theme has been determined to be:"
-                     << systemTheme;
-            return;
-        }
+        m_system_theme = style_name;
+        qDebug() << "System theme has been determined to be:" << m_system_theme;
+        return;
     }
     // fall back to fusion if we can't find the current theme.
-    systemTheme = "Fusion";
+    m_system_theme = QStringLiteral("Fusion");
     qDebug() << "System theme not found, defaulted to Fusion";
 }
 
@@ -53,12 +46,12 @@ QString SystemTheme::name()
 
 QString SystemTheme::qtTheme()
 {
-    return systemTheme;
+    return m_system_theme;
 }
 
 QPalette SystemTheme::colorScheme()
 {
-    return systemPalette;
+    return QPalette();
 }
 
 QString SystemTheme::appStyleSheet()
@@ -83,5 +76,5 @@ bool SystemTheme::hasStyleSheet()
 
 bool SystemTheme::hasColorScheme()
 {
-    return true;
+    return false;
 }

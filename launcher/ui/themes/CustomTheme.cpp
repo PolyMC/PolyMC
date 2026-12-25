@@ -256,7 +256,7 @@ QPalette CustomTheme::colorScheme()
 
 bool CustomTheme::hasStyleSheet()
 {
-    return true;
+    return !m_styleSheet.isEmpty();
 }
 
 QString CustomTheme::appStyleSheet()

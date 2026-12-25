@@ -37,6 +37,10 @@ void ITheme::apply(bool)
     {
         QApplication::setPalette(colorScheme());
     }
+    else
+    {
+        QApplication::setPalette(QPalette());
+    }
     if (hasStyleSheet())
     {
         APPLICATION->setStyleSheet(appStyleSheet());

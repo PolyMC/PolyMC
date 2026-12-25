@@ -22,6 +22,5 @@ public:
     QColor fadeColor() override;
 
 private:
-    QPalette systemPalette;
-    QString systemTheme;
+    QString m_system_theme;
 };
