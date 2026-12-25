@@ -80,6 +80,7 @@ public slots:
 protected:
     void executeTask() override;
     void updateState() override;
+    void addRunningAction(NetAction::Ptr action);
 
 private:
     shared_qobject_ptr<QNetworkAccessManager> m_network;

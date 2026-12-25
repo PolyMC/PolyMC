@@ -49,6 +49,17 @@ bool NetJob::addNetAction(NetAction::Ptr action)
     return true;
 }
 
+void NetJob::addRunningAction(NetAction::Ptr action)
+{
+    if (!action)
+    {
+        return;
+    }
+    action->m_index_within_job = size();
+    action->setNetwork(m_network);
+    addRunningTask(std::move(action));
+}
+
 void NetJob::executeTask()
 {
     m_try = 1;
@@ -73,9 +84,9 @@ void NetJob::startNext()
             while (!m_failed.isEmpty())
             {
                 auto task = m_failed.take(*m_failed.keyBegin());
-                m_done.remove(task.get());
-                m_queue.enqueue(task);
+                requeueFailedTask(task);
             }
+            updateState();
             const int num_starts =
                 std::min(m_total_max_size, static_cast<int>(m_queue.size()));
             for (int i = 0; i < num_starts; ++i)
@@ -137,6 +148,8 @@ bool NetJob::abort()
 
     // abort active downloads
     m_details_owner = nullptr;
+    m_subtask_labels.clear();
+    m_active_label.clear();
     auto toKill = m_doing.values();
     m_doing.clear();
     for (auto part : std::as_const(toKill))
@@ -186,11 +199,28 @@ QList<QString> NetJob::getFailedFiles()
 
 void NetJob::updateState()
 {
-    emit progress(m_done.count(), m_total_size);
-    setStatus(tr("Executing %1 task(s) (%2 out of %3 are done)")
-                  .arg(QString::number(m_doing.count()),
-                       QString::number(m_done.count()),
-                       QString::number(m_total_size)));
+    const qint64 elapsed =
+        m_progress_timer.isValid() ? m_progress_timer.elapsed() : 0;
+    m_last_emit_ms = elapsed;
+    updateProgress();
+    if (!m_custom_status.isEmpty())
+    {
+        setStatus(m_custom_status);
+    }
+    else if (!m_name.isEmpty())
+    {
+        m_auto_status = m_name;
+        setStatus(m_auto_status);
+    }
+    else
+    {
+        m_auto_status = tr("Executing %1 task(s) (%2 out of %3 are done)")
+                            .arg(QString::number(m_doing.count()),
+                                 QString::number(m_done.count()),
+                                 QString::number(m_total_size));
+        setStatus(m_auto_status);
+    }
+    emitTransferDetails(true);
 }
 
 #include "moc_NetJob.cpp"

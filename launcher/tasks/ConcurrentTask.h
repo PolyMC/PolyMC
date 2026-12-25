@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QQueue>
@@ -33,6 +34,9 @@ public:
         return m_total_max_size == 1 ? m_step_status : m_status;
     }
 
+    qint64 expectedSize() const override;
+    bool reportsByteProgress() const override;
+
     void addTask(Task::Ptr task);
 
 public slots:
@@ -50,6 +54,16 @@ protected slots:
     void subTaskDetails(Task* task, const QString& details);
 
 protected:
+    struct SubtaskProgress
+    {
+        qint64 weight = 1000;
+        qint64 contributed = 0;
+        qint64 lastbytes = 0;
+        qint64 totalbytes = 0;
+        bool knownsize = false;
+        bool tracksbytes = false;
+    };
+
     void setStepStatus(QString status)
     {
         m_step_status = status;
@@ -57,16 +71,25 @@ protected:
     };
 
     virtual void updateState();
+    void updateProgress();
+    void emitTransferDetails(bool force);
+    void requeueFailedTask(Task::Ptr task);
+    void addRunningTask(Task::Ptr task);
+    void finalizeSubtaskProgress(Task* task);
 
 protected:
     QString m_name;
     QString m_step_status;
+    QString m_custom_status;
+    QString m_auto_status;
 
     QQueue<Task::Ptr> m_queue;
 
     QHash<Task*, Task::Ptr> m_doing;
     QHash<Task*, Task::Ptr> m_done;
     QHash<Task*, Task::Ptr> m_failed;
+    QHash<Task*, SubtaskProgress> m_subtask_progress;
+    QHash<Task*, QString> m_subtask_labels;
 
     int m_total_max_size;
     int m_total_size = 0;
@@ -75,8 +98,27 @@ protected:
     qint64 m_stepTotalProgress = 100;
 
     bool m_aborted = false;
+    bool m_use_byte_weights = false;
+    bool m_tracks_bytes = false;
+
+    qint64 m_total_weight = 0;
+    qint64 m_completed_weight = 0;
+    qint64 m_active_weight = 0;
+
+    qint64 m_known_total_bytes = 0;
+    qint64 m_completed_bytes = 0;
+    qint64 m_active_bytes = 0;
+    qint64 m_network_bytes = 0;
+    int m_unknown_size_count = 0;
+
+    QElapsedTimer m_progress_timer;
+    qint64 m_last_emit_ms = -1000;
+    qint64 m_last_speed_ms = 0;
+    qint64 m_last_speed_bytes = 0;
+    qint64 m_smoothed_speed = 0;
 
     Task* m_details_owner = nullptr;
+    QString m_active_label;
 
 private slots:
     void onSubTaskSucceeded();
@@ -87,6 +129,7 @@ private slots:
 private:
     void startNextForGeneration(quint64 generation);
     void startQueuedTask(Task::Ptr task, quint64 generation);
+    void updateTransferSpeed(qint64 elapsed);
 
     quint64 m_runGeneration = 0;
 };

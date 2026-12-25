@@ -45,11 +45,7 @@ public:
 
     void addFallbackAction(NetAction::Ptr action)
     {
-        addNetAction(std::move(action));
-        if (isRunning())
-        {
-            ++m_total_size;
-        }
+        addRunningAction(std::move(action));
     }
 };
 

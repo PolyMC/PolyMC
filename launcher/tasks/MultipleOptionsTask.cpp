@@ -33,10 +33,15 @@ void MultipleOptionsTask::startNext()
 
 void MultipleOptionsTask::updateState()
 {
-    setProgress(m_done.count(), m_total_size);
-    setStatus(tr("Attempting task %1 out of %2")
-                  .arg(QString::number(m_doing.count() + m_done.count()),
-                       QString::number(m_total_size)));
+    const qint64 elapsed =
+        m_progress_timer.isValid() ? m_progress_timer.elapsed() : 0;
+    m_last_emit_ms = elapsed;
+    updateProgress();
+    m_auto_status = tr("Attempting task %1 out of %2")
+                        .arg(QString::number(m_doing.count() + m_done.count()),
+                             QString::number(m_total_size));
+    setStatus(m_auto_status);
+    emitTransferDetails(true);
 }
 
 #include "moc_MultipleOptionsTask.cpp"
