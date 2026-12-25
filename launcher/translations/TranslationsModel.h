@@ -37,7 +37,7 @@ public:
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     int columnCount(const QModelIndex& parent) const override;
 
-    bool selectLanguage(QString key);
+    bool selectLanguage(QString key, bool initial = false);
     void updateLanguage(QString key);
     QModelIndex selectedIndex();
     QString selectedLanguage();

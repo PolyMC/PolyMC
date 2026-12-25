@@ -559,7 +559,7 @@ QVector<Language>::iterator TranslationsModel::findLanguage(const QString& key)
     return d->m_languages.end();
 }
 
-bool TranslationsModel::selectLanguage(QString key)
+bool TranslationsModel::selectLanguage(QString key, bool initial)
 {
     QString& langCode = key;
     auto langIterator = findLanguage(key);
@@ -586,14 +586,12 @@ bool TranslationsModel::selectLanguage(QString key)
     QCoreApplication::removeTranslator(d->m_qt_translator.get());
     d->m_qt_translator.reset();
 
-    /*
-     * FIXME: potential source of crashes:
-     * In a multithreaded application, the default locale should be set at
-     * application startup, before any non-GUI threads are created. This
-     * function is not reentrant.
-     */
-    QLocale locale = QLocale(langCode);
-    QLocale::setDefault(locale);
+    // QLocale::setDefault() is not thread-safe in Qt 6; only update the global
+    // default locale during single-threaded startup when a language is set.
+    if (initial && !d->no_language_set)
+    {
+        QLocale::setDefault(QLocale(langCode));
+    }
 
     // if it's the default UI language, finish
     if (langCode == defaultLangCode)

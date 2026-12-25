@@ -766,7 +766,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         m_translations.reset(new TranslationsModel("translations"));
         auto bcp47Name = m_settings->get("Language").toString();
-        m_translations->selectLanguage(bcp47Name);
+        m_translations->selectLanguage(bcp47Name, true);
         qDebug() << "Your language is" << bcp47Name;
         qDebug() << "<> Translations loaded.";
     }
