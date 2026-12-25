@@ -55,13 +55,19 @@ bool iconKeyLess(const MMCIcon& first, const MMCIcon& second)
     return first.m_key.localeAwareCompare(second.m_key) < 0;
 }
 
+bool isSupportedIconSuffix(const QString& suffix)
+{
+    const QString lower = suffix.toLower();
+    return lower == QLatin1String("jpeg") || lower == QLatin1String("png") ||
+           lower == QLatin1String("jpg") || lower == QLatin1String("ico") ||
+           lower == QLatin1String("svg") || lower == QLatin1String("gif");
+}
+
 QString keyFromFileInfo(const QFileInfo& file)
 {
-    const QString suffix = file.suffix();
     // The icon doesn't have a known image suffix, but it can have other dots in
     // the name, so preserve the full filename as the key
-    if (suffix != "jpeg" && suffix != "png" && suffix != "jpg" &&
-        suffix != "ico" && suffix != "svg" && suffix != "gif")
+    if (!isSupportedIconSuffix(file.suffix()))
     {
         return file.fileName();
     }
@@ -365,6 +371,7 @@ int IconList::rowCount(const QModelIndex& parent) const
 
 void IconList::installIcons(const QStringList& iconFiles)
 {
+    FS::ensureFolderPathExists(getDirectory());
     for (const QString& file : iconFiles)
     {
         QFileInfo fileinfo(file);
@@ -372,14 +379,11 @@ void IconList::installIcons(const QStringList& iconFiles)
         {
             continue;
         }
-        QString target = FS::PathCombine(getDirectory(), fileinfo.fileName());
-
-        QString suffix = fileinfo.suffix();
-        if (suffix != "jpeg" && suffix != "png" && suffix != "jpg" &&
-            suffix != "ico" && suffix != "svg" && suffix != "gif")
+        if (!isSupportedIconSuffix(fileinfo.suffix()))
         {
             continue;
         }
+        QString target = FS::PathCombine(getDirectory(), fileinfo.fileName());
 
         if (!QFile::copy(file, target))
         {
@@ -395,7 +399,13 @@ void IconList::installIcon(const QString& file, const QString& name)
     {
         return;
     }
+    if (!FS::isSafeFileName(name))
+    {
+        qWarning() << "Refusing to install icon with unsafe name:" << name;
+        return;
+    }
 
+    FS::ensureFolderPathExists(getDirectory());
     QString target = FS::PathCombine(getDirectory(), name);
 
     QFile::copy(file, target);

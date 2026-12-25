@@ -236,9 +236,9 @@ private:
             return;
         }
 
-        m_download_path =
-            modrinthSourceIconPath(m_source) + "." +
-            QUuid::createUuid().toString(QUuid::Id128) + ".download";
+        m_download_path = modrinthSourceIconPath(m_source) + "." +
+                          QUuid::createUuid().toString(QUuid::Id128) +
+                          ".download";
         m_icon_job = new NetJob("Modrinth source icon", APPLICATION->network());
         m_icon_job->addNetAction(Net::Download::makeFile(url, m_download_path));
         connect(m_icon_job.get(), &NetJob::finished, this,
@@ -271,7 +271,9 @@ private:
                     image = image.scaled(64, 64, Qt::KeepAspectRatio,
                                          Qt::SmoothTransformation);
                 }
-                image.save(modrinthSourceIconPath(m_source), "PNG");
+                const QString icon_path = modrinthSourceIconPath(m_source);
+                FS::ensureFilePathExists(icon_path);
+                image.save(icon_path, "PNG");
                 loadedSourceIcons().remove(m_source.key());
             }
         }

@@ -38,7 +38,6 @@
 #include <QFile>
 #include <QString>
 #include <QDebug>
-#include <QDirIterator>
 #include "World.h"
 
 #include "GZip.h"
@@ -228,17 +227,7 @@ int64_t calculateWorldSize(const QFileInfo& file)
     }
     else if (file.isDir())
     {
-        QDirIterator it(file.absoluteFilePath(), QDir::Files,
-                        QDirIterator::Subdirectories);
-        int64_t total = 0;
-        while (it.hasNext())
-        {
-            // next() moves to the next file, fileInfo() describes the current
-            // one, so move first
-            it.next();
-            total += it.fileInfo().size();
-        }
-        return total;
+        return FS::directorySize(file.absoluteFilePath());
     }
     return -1;
 }

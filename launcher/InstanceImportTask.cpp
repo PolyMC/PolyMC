@@ -202,7 +202,8 @@ void InstanceImportTask::processZipPack()
     {
         // process as Technic pack
         qDebug() << "Technic:" << technicFound;
-        extractDir.mkpath(".minecraft");
+        FS::ensureFolderPathExists(
+            FS::PathCombine(extractDir.path(), ".minecraft"));
         extractDir.cd(".minecraft");
         m_modpackType = ModpackType::Technic;
     }

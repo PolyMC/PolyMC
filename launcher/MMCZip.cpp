@@ -142,7 +142,7 @@ bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
                               QFileInfoList files)
 {
     QuaZip zip(fileCompressed);
-    QDir().mkpath(QFileInfo(fileCompressed).absolutePath());
+    FS::ensureFilePathExists(fileCompressed);
     if (!zip.open(QuaZip::mdCreate))
     {
         QFile::remove(fileCompressed);

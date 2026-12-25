@@ -34,8 +34,8 @@
  */
 
 #include "FoldersTask.h"
+#include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
-#include <QDir>
 
 FoldersTask::FoldersTask(MinecraftInstance* inst) : Task()
 {
@@ -45,8 +45,7 @@ FoldersTask::FoldersTask(MinecraftInstance* inst) : Task()
 void FoldersTask::executeTask()
 {
     // Make directories
-    QDir mcDir(m_inst->gameRoot());
-    if (!mcDir.exists() && !mcDir.mkpath("."))
+    if (!FS::ensureFolderPathExists(m_inst->gameRoot()))
     {
         emitFailed(tr("Failed to create folder for Minecraft binaries."));
         return;

@@ -77,11 +77,8 @@ InstanceList::InstanceList(SettingsObjectPtr settings, const QString& instDir,
     : QAbstractListModel(parent), m_globalSettings(settings)
 {
     resumeWatch();
-    // Create aand normalize path
-    if (!QDir::current().exists(instDir))
-    {
-        QDir::current().mkpath(instDir);
-    }
+    // Create and normalize path
+    FS::ensureFolderPathExists(instDir);
 
     connect(this, &InstanceList::instancesChanged, this,
             &InstanceList::providerUpdated);
@@ -930,10 +927,7 @@ void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
                                         const QVariant& value)
 {
     const QString targetDir = value.toString();
-    if (!QDir::current().exists(targetDir))
-    {
-        QDir::current().mkpath(targetDir);
-    }
+    FS::ensureFolderPathExists(targetDir);
 
     QString newInstDir = QDir(targetDir).canonicalPath();
     if (newInstDir.isEmpty())
@@ -1106,9 +1100,8 @@ QString InstanceList::getStagedInstancePath()
     QString key = QUuid::createUuid().toString();
     QString tempDir = ".LAUNCHER_TEMP/";
     QString relPath = FS::PathCombine(tempDir, key);
-    QDir rootPath(m_instDir);
     auto path = FS::PathCombine(m_instDir, relPath);
-    if (!rootPath.mkpath(relPath))
+    if (!FS::ensureFolderPathExists(path))
     {
         return QString();
     }

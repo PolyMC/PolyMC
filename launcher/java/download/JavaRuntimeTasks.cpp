@@ -1084,7 +1084,7 @@ void InstallTask::releaseListFinished()
 
 void InstallTask::download()
 {
-    if (!QDir().mkpath(runtimesRoot()))
+    if (!FS::ensureFolderPathExists(runtimesRoot()))
     {
         emitFailed(tr("Could not create %1").arg(runtimesRoot()));
         return;
@@ -1182,7 +1182,7 @@ void InstallTask::downloadMojangFiles()
     }
 
     QDir root(m_tempDir->filePath("files"));
-    root.mkpath(".");
+    FS::ensureFolderPathExists(root.absolutePath());
 
     m_links.clear();
     m_executables.clear();
@@ -1207,7 +1207,7 @@ void InstallTask::downloadMojangFiles()
         auto type = entry.value("type").toString();
         if (type == "directory")
         {
-            root.mkpath(path);
+            FS::ensureFolderPathExists(path);
         }
         else if (type == "file")
         {
@@ -1220,7 +1220,7 @@ void InstallTask::downloadMojangFiles()
                                .arg(it.key()));
                 return;
             }
-            QDir().mkpath(QFileInfo(path).absolutePath());
+            FS::ensureFilePathExists(path);
             auto dl = Net::Download::makeFile(url, path);
             dl->addValidator(new Net::ChecksumValidator(
                 QCryptographicHash::Sha1,
@@ -1277,7 +1277,7 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
     }
     for (const auto& link : std::as_const(links))
     {
-        QDir().mkpath(QFileInfo(link.path).absolutePath());
+        FS::ensureFilePathExists(link.path);
         if (!QFile::link(link.target, link.path))
         {
             qWarning() << "Could not create link" << link.path << "->"

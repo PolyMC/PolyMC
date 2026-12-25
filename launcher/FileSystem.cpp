@@ -37,6 +37,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSaveFile>
@@ -740,6 +741,25 @@ bool move(const QString& from, const QString& to)
     }
     deletePath(from);
     return true;
+}
+
+qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
+{
+    QDirIterator it(
+        path,
+        QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+        QDirIterator::Subdirectories);
+    qint64 total = 0;
+    while (it.hasNext())
+    {
+        if (cancelled && cancelled->load(std::memory_order_relaxed))
+        {
+            return 0;
+        }
+        it.next();
+        total += it.fileInfo().size();
+    }
+    return total;
 }
 
 bool deletePath(QString path)

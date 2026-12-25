@@ -280,7 +280,7 @@ QFileDevice::Permissions toPermissions(qint64 mode)
 QString writeFile(GzReader& reader, const QString& path, qint64 size,
                   qint64 padded, qint64 mode, QByteArray& buffer)
 {
-    QDir().mkpath(QFileInfo(path).absolutePath());
+    FS::ensureFilePathExists(path);
     QFile out(path);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
@@ -329,8 +329,7 @@ QString extractTarGz(const QString& archive, const QString& target)
         return QObject::tr("Could not initialize the decompressor.");
     }
 
-    QDir root(target);
-    if (!root.mkpath("."))
+    if (!FS::ensureFolderPathExists(target))
     {
         return QObject::tr("Could not create %1").arg(target);
     }
@@ -478,7 +477,7 @@ QString extractTarGz(const QString& archive, const QString& target)
                 break;
             }
             case '5':
-                if (!QDir().mkpath(path))
+                if (!FS::ensureFolderPathExists(path))
                 {
                     return QObject::tr("Could not create %1").arg(path);
                 }
@@ -551,7 +550,7 @@ QString extractTarGz(const QString& archive, const QString& target)
     // links go last, so their targets exist
     for (auto& link : links)
     {
-        QDir().mkpath(QFileInfo(link.path).absolutePath());
+        FS::ensureFilePathExists(link.path);
         QFile::remove(link.path);
         bool ok = link.hard ? QFile::copy(link.target, link.path)
                             : QFile::link(link.target, link.path);

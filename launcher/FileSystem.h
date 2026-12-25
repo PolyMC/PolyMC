@@ -45,6 +45,7 @@
 #include <QString>
 #include <QUrl>
 
+#include <atomic>
 #include <memory>
 #include <optional>
 
@@ -158,6 +159,13 @@ bool replaceFile(const QString& from, const QString& to);
  * if renaming fails (e.g. across filesystems).
  */
 bool move(const QString& from, const QString& to);
+
+/**
+ * Compute the total size in bytes of regular files inside `path` without
+ * following symlinks. Stops early and returns 0 if `cancelled` becomes true.
+ */
+qint64 directorySize(const QString& path,
+                     const std::atomic_bool* cancelled = nullptr);
 
 /**
  * Delete a folder recursively

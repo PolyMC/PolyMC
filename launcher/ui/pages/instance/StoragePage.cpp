@@ -21,8 +21,6 @@
 #include <QMessageBox>
 #include <QStorageInfo>
 #include <QApplication>
-#include <QDir>
-#include <QDirIterator>
 #include <QEvent>
 #include <QMargins>
 #include <QPainter>
@@ -30,24 +28,6 @@
 #include <QtCharts/QPieSlice>
 #include <QtConcurrentRun>
 #include "ui_StoragePage.h"
-
-static qint64 getDirectorySize(const QString& path,
-                               const std::atomic_bool& cancelled)
-{
-    QDirIterator it(path, QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-                    QDirIterator::Subdirectories);
-    qint64 fileSizeTotal = 0;
-    while (it.hasNext())
-    {
-        if (cancelled.load(std::memory_order_relaxed))
-        {
-            return 0;
-        }
-        it.next();
-        fileSizeTotal += it.fileInfo().size();
-    }
-    return fileSizeTotal;
-}
 
 StoragePage::StoragePage(BaseInstance* inst, QWidget* parent)
     : QWidget(parent), ui(new Ui::StoragePage), m_inst(inst)
@@ -208,12 +188,17 @@ StoragePage::StorageUsage StoragePage::calculateStorageUsage(
 {
     StorageUsage usage;
     usage.resourcePacks =
-        getDirectorySize(gameRoot + "/texturepacks", *cancelled) +
-        getDirectorySize(gameRoot + "/resourcepacks", *cancelled);
-    usage.mods = getDirectorySize(modsRoot, *cancelled);
-    usage.saves = getDirectorySize(gameRoot + "/saves", *cancelled);
-    usage.screenshots = getDirectorySize(gameRoot + "/screenshots", *cancelled);
-    usage.logs = getDirectorySize(gameRoot + "/logs", *cancelled);
+        FS::directorySize(FS::PathCombine(gameRoot, "texturepacks"),
+                          cancelled.get()) +
+        FS::directorySize(FS::PathCombine(gameRoot, "resourcepacks"),
+                          cancelled.get());
+    usage.mods = FS::directorySize(modsRoot, cancelled.get());
+    usage.saves =
+        FS::directorySize(FS::PathCombine(gameRoot, "saves"), cancelled.get());
+    usage.screenshots = FS::directorySize(
+        FS::PathCombine(gameRoot, "screenshots"), cancelled.get());
+    usage.logs =
+        FS::directorySize(FS::PathCombine(gameRoot, "logs"), cancelled.get());
 
     if (!cancelled->load(std::memory_order_relaxed))
     {

@@ -331,6 +331,11 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
     return true;
 }
 
+bool longerPathFirst(const QString& first, const QString& second)
+{
+    return first.size() > second.size();
+}
+
 }  // namespace
 
 PackInstallTask::PackInstallTask(UserInteractionSupport* support,
@@ -739,8 +744,9 @@ void PackInstallTask::deleteExistingFiles()
         keeps.folders.append(item);
     }
 
-    // Keep track of files to delete
+    // Keep track of files to delete and subdirectories that may become empty
     QSet<QString> filesToDelete;
+    QSet<QString> dirsToPrune;
 
     for (const auto& item : std::as_const(deletes.files))
     {
@@ -756,6 +762,12 @@ void PackInstallTask::deleteExistingFiles()
         }
 
         if (shouldKeep(keeps, fullPath))
+        {
+            continue;
+        }
+
+        const QFileInfo info(fullPath);
+        if (info.isDir() && !info.isSymLink())
         {
             continue;
         }
@@ -776,24 +788,47 @@ void PackInstallTask::deleteExistingFiles()
             continue;
         }
 
-        QDirIterator it(fullPath, QDirIterator::Subdirectories);
-        while (it.hasNext())
+        QDirIterator fileIt(fullPath,
+                            QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
+                            QDirIterator::Subdirectories);
+        while (fileIt.hasNext())
         {
-            auto path = it.next();
+            auto path = fileIt.next();
 
-            if (shouldKeep(keeps, path))
+            if (!isInsideInstance(path) || shouldKeep(keeps, path))
             {
                 continue;
             }
 
             filesToDelete.insert(path);
         }
+
+        QDirIterator dirIt(
+            fullPath,
+            QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+            QDirIterator::Subdirectories);
+        while (dirIt.hasNext())
+        {
+            auto dirPath = dirIt.next();
+            if (isInsideInstance(dirPath) && !shouldKeep(keeps, dirPath))
+            {
+                dirsToPrune.insert(dirPath);
+            }
+        }
     }
 
     // Delete the files
     for (const auto& item : filesToDelete)
     {
-        QFile::remove(item);
+        FS::deletePath(item);
+    }
+
+    // Prune now-empty subdirectories bottom-up
+    QStringList sortedDirs(dirsToPrune.begin(), dirsToPrune.end());
+    std::sort(sortedDirs.begin(), sortedDirs.end(), longerPathFirst);
+    for (const auto& dirPath : sortedDirs)
+    {
+        QDir().rmdir(dirPath);
     }
 }
 
