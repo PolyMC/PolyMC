@@ -56,6 +56,7 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <sys/utime.h>
+#include <wchar.h>
 #include <windows.h>
 #include <winnls.h>
 #include <string>
@@ -327,10 +328,10 @@ bool copy::run(const QString& offset)
 #if defined Q_OS_WIN32
 namespace
 {
-bool isNameSurrogateReparsePoint(const std::wstring& nativePath)
+bool isNameSurrogateReparsePoint(const std::wstring& path)
 {
     HANDLE handle = CreateFileW(
-        nativePath.c_str(), FILE_READ_ATTRIBUTES,
+        path.c_str(), FILE_READ_ATTRIBUTES,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
         OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
@@ -352,51 +353,152 @@ bool isNameSurrogateReparsePoint(const std::wstring& nativePath)
            IsReparseTagNameSurrogate(info.ReparseTag);
 }
 
-bool deletePathNoFollow(const QString& path)
+bool deleteNativePathNoFollow(const std::wstring& path, DWORD attrs,
+                              bool surrogate, DWORD* error)
 {
-    const auto nativePath = toStdString(path);
-    const DWORD attrs = GetFileAttributesW(nativePath.c_str());
+    bool ok = true;
+    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 && !surrogate)
+    {
+        std::wstring pattern = path;
+        if (!pattern.empty() && pattern.back() != L'\\')
+        {
+            pattern.push_back(L'\\');
+        }
+        pattern.push_back(L'*');
+
+        WIN32_FIND_DATAW data{};
+        HANDLE find = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data,
+                                       FindExSearchNameMatch, nullptr,
+                                       FIND_FIRST_EX_LARGE_FETCH);
+        if (find == INVALID_HANDLE_VALUE)
+        {
+            const DWORD find_error = GetLastError();
+            if (find_error != ERROR_FILE_NOT_FOUND &&
+                find_error != ERROR_PATH_NOT_FOUND &&
+                find_error != ERROR_NO_MORE_FILES)
+            {
+                qWarning() << "Failed to enumerate"
+                           << QString::fromStdWString(path) << "- error"
+                           << find_error;
+                if (error && *error == ERROR_SUCCESS)
+                {
+                    *error = find_error;
+                }
+                ok = false;
+            }
+        }
+        else
+        {
+            do
+            {
+                if (wcscmp(data.cFileName, L".") == 0 ||
+                    wcscmp(data.cFileName, L"..") == 0)
+                {
+                    continue;
+                }
+
+                std::wstring child = path;
+                if (!child.empty() && child.back() != L'\\')
+                {
+                    child.push_back(L'\\');
+                }
+                child.append(data.cFileName);
+
+                bool child_surrogate = false;
+                if ((data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+                {
+                    child_surrogate =
+                        data.dwReserved0 != 0
+                            ? IsReparseTagNameSurrogate(data.dwReserved0)
+                            : isNameSurrogateReparsePoint(child);
+                }
+
+                if (!deleteNativePathNoFollow(child, data.dwFileAttributes,
+                                              child_surrogate, error))
+                {
+                    ok = false;
+                }
+            } while (FindNextFileW(find, &data));
+
+            const DWORD next_error = GetLastError();
+            FindClose(find);
+            if (next_error != ERROR_NO_MORE_FILES)
+            {
+                qWarning() << "Failed to enumerate"
+                           << QString::fromStdWString(path) << "- error"
+                           << next_error;
+                if (error && *error == ERROR_SUCCESS)
+                {
+                    *error = next_error;
+                }
+                ok = false;
+            }
+        }
+    }
+
+    if ((attrs & FILE_ATTRIBUTE_READONLY) != 0 && !surrogate)
+    {
+        SetFileAttributesW(path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY);
+    }
+
+    const BOOL removed = (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0
+                             ? RemoveDirectoryW(path.c_str())
+                             : DeleteFileW(path.c_str());
+    if (!removed)
+    {
+        const DWORD remove_error = GetLastError();
+        if (remove_error != ERROR_FILE_NOT_FOUND &&
+            remove_error != ERROR_PATH_NOT_FOUND)
+        {
+            qWarning() << "Failed to remove" << QString::fromStdWString(path)
+                       << "- error" << remove_error;
+            if (error && *error == ERROR_SUCCESS)
+            {
+                *error = remove_error;
+            }
+            ok = false;
+        }
+    }
+    return ok;
+}
+
+bool deleteNativePath(const std::wstring& path, DWORD* error = nullptr)
+{
+    if (error)
+    {
+        *error = ERROR_SUCCESS;
+    }
+    if (path.empty())
+    {
+        return true;
+    }
+
+    const DWORD attrs = GetFileAttributesW(path.c_str());
     if (attrs == INVALID_FILE_ATTRIBUTES)
     {
-        const DWORD error = GetLastError();
-        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)
+        const DWORD attr_error = GetLastError();
+        if (attr_error == ERROR_FILE_NOT_FOUND ||
+            attr_error == ERROR_PATH_NOT_FOUND)
         {
             return true;
         }
-        qWarning() << "Failed to remove" << path << "- error" << error;
+        qWarning() << "Failed to remove" << QString::fromStdWString(path)
+                   << "- error" << attr_error;
+        if (error)
+        {
+            *error = attr_error;
+        }
         return false;
     }
 
-    const bool isSurrogate = (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
-                             isNameSurrogateReparsePoint(nativePath);
+    const bool surrogate = (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 &&
+                           isNameSurrogateReparsePoint(path);
+    return deleteNativePathNoFollow(path, attrs, surrogate, error);
+}
 
-    bool ok = true;
-    if ((attrs & FILE_ATTRIBUTE_DIRECTORY) && !isSurrogate)
-    {
-        const auto entries = QDir(path).entryInfoList(
-            QDir::NoDotAndDotDot | QDir::System | QDir::Hidden | QDir::AllDirs |
-            QDir::Files);
-        for (const auto& entry : entries)
-        {
-            ok &= deletePathNoFollow(entry.absoluteFilePath());
-        }
-    }
-
-    if ((attrs & FILE_ATTRIBUTE_READONLY) && !isSurrogate)
-    {
-        SetFileAttributesW(nativePath.c_str(),
-                           attrs & ~FILE_ATTRIBUTE_READONLY);
-    }
-
-    const BOOL removed = (attrs & FILE_ATTRIBUTE_DIRECTORY)
-                             ? RemoveDirectoryW(nativePath.c_str())
-                             : DeleteFileW(nativePath.c_str());
-    if (!removed)
-    {
-        qWarning() << "Failed to remove" << path << "- error" << GetLastError();
-        ok = false;
-    }
-    return ok;
+bool deletePathNoFollow(const QString& path)
+{
+    return deleteNativePath(toStdString(path));
 }
 }  // namespace
 #endif
@@ -845,6 +947,42 @@ QString getDesktopDir()
     return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
 }
 
+namespace
+{
+void removeExistingForMerge(const fs::path& target,
+                            const fs::file_status& status,
+                            std::error_code& error)
+{
+    if (!fs::exists(status))
+    {
+        return;
+    }
+#if defined Q_OS_WIN32
+    DWORD win_error = ERROR_SUCCESS;
+    if (!deleteNativePath(target.native(), &win_error))
+    {
+        if (win_error != ERROR_SUCCESS)
+        {
+            error.assign(static_cast<int>(win_error), std::system_category());
+        }
+        else
+        {
+            error = std::make_error_code(std::errc::permission_denied);
+        }
+    }
+#else
+    if (fs::is_directory(status))
+    {
+        fs::remove_all(target, error);
+    }
+    else
+    {
+        fs::remove(target, error);
+    }
+#endif
+}
+}  // namespace
+
 bool mergeFolders(QString dstpath, QString srcpath)
 {
     bool ok = true;
@@ -887,16 +1025,9 @@ bool mergeFolders(QString dstpath, QString srcpath)
         if (!entry_ec && entry.is_symlink(entry_ec))
         {
             fs::create_directories(childDst.parent_path(), entry_ec);
-            if (!entry_ec && fs::exists(dstStatus))
+            if (!entry_ec)
             {
-                if (fs::is_directory(dstStatus))
-                {
-                    fs::remove_all(childDst, entry_ec);
-                }
-                else
-                {
-                    fs::remove(childDst, entry_ec);
-                }
+                removeExistingForMerge(childDst, dstStatus, entry_ec);
             }
             if (!entry_ec)
             {
@@ -913,7 +1044,7 @@ bool mergeFolders(QString dstpath, QString srcpath)
             if (!entry_ec && fs::exists(dstStatus) &&
                 !fs::is_directory(dstStatus))
             {
-                fs::remove(childDst, entry_ec);
+                removeExistingForMerge(childDst, dstStatus, entry_ec);
             }
             if (!entry_ec && !fs::is_directory(dstStatus))
             {
@@ -923,16 +1054,9 @@ bool mergeFolders(QString dstpath, QString srcpath)
         else if (!entry_ec && entry.is_regular_file(entry_ec))
         {
             fs::create_directories(childDst.parent_path(), entry_ec);
-            if (!entry_ec && fs::exists(dstStatus))
+            if (!entry_ec)
             {
-                if (fs::is_directory(dstStatus))
-                {
-                    fs::remove_all(childDst, entry_ec);
-                }
-                else
-                {
-                    fs::remove(childDst, entry_ec);
-                }
+                removeExistingForMerge(childDst, dstStatus, entry_ec);
             }
             if (!entry_ec)
             {
