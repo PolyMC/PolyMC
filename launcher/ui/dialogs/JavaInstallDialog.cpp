@@ -380,7 +380,7 @@ void JavaInstallDialog::releasesLoaded()
                        tr("Failed to load: %1").arg(task->failReason()));
         return;
     }
-    m_releases.insert(qMakePair(task->provider(), task->major()),
+    m_releases.insert(qMakePair(task->provider(), task->majorVersion()),
                       task->releases());
     showReleases();
 }

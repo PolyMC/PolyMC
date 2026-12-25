@@ -108,7 +108,7 @@ public:
     {
         return m_provider;
     }
-    int major() const
+    int majorVersion() const
     {
         return m_major;
     }
