@@ -124,9 +124,11 @@ Section "@Launcher_CommonName@"
   File "@Launcher_APP_BINARY_NAME@.exe"
   File "qt.conf"
   File *.dll
+  File /nonfatal /r "generic"
   File /r "iconengines"
   File /r "imageformats"
   File /r "jars"
+  File /nonfatal /r "networkinformation"
   File /r "platforms"
   File /r "styles"
   File /nonfatal /r "tls"
@@ -188,9 +190,11 @@ Section "Uninstall"
 
   Delete $INSTDIR\uninstall.exe
 
+  RMDir /r $INSTDIR\generic
   RMDir /r $INSTDIR\iconengines
   RMDir /r $INSTDIR\imageformats
   RMDir /r $INSTDIR\jars
+  RMDir /r $INSTDIR\networkinformation
   RMDir /r $INSTDIR\platforms
   RMDir /r $INSTDIR\styles
   RMDir /r $INSTDIR\tls

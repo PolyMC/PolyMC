@@ -1099,95 +1099,91 @@ install(TARGETS ${Launcher_Name}
 )
 
 if (UNIX AND APPLE)
-    # Add Sparkle updater
-    # It has to be copied here instead of just allowing fixup_bundle to install it, otherwise essential parts of
-    # the framework aren't installed
+    # Add Sparkle updater before running macdeployqt so it is present in Frameworks
     install(DIRECTORY ${MACOSX_SPARKLE_DIR}/Sparkle.framework DESTINATION ${FRAMEWORK_DEST_DIR} USE_SOURCE_PERMISSIONS)
 endif()
 
-#### The bundle mess! ####
-# Bundle utilities are used to complete the portable packages - they add all the libraries that would otherwise be missing on the target system.
-# NOTE: it seems that this absolutely has to be here, and nowhere else.
 if(INSTALL_BUNDLE STREQUAL "full")
-    # Add qt.conf - this makes Qt stop looking for things outside the bundle
-    install(
-        CODE "file(WRITE \"\${CMAKE_INSTALL_PREFIX}/${RESOURCES_DEST_DIR}/qt.conf\" \" \")"
-        COMPONENT Runtime
-    )
-    function(polymc_install_qt_plugins subdir)
-        if(NOT EXISTS "${QT_PLUGINS_DIR}/${subdir}")
-            return()
+    if(WIN32)
+        set(_deploy_tool_options "--no-opengl-sw --no-system-d3d-compiler")
+        if(Qt6_VERSION VERSION_GREATER_EQUAL "6.7.0")
+            string(APPEND _deploy_tool_options " --no-system-dxc-compiler")
         endif()
 
-        set(_base_excludes)
-        foreach(_pattern IN LISTS ARGN)
-            list(APPEND _base_excludes REGEX "${_pattern}" EXCLUDE)
-        endforeach()
-
-        set(_release_excludes
-            ${_base_excludes}
-            REGEX "_debug\\.[^/]+$" EXCLUDE
-            REGEX "\\.dSYM(/|$)" EXCLUDE
-            REGEX "\\.pdb$" EXCLUDE
+        qt6_generate_deploy_script(
+            TARGET ${Launcher_Name}
+            OUTPUT_SCRIPT _polymc_deploy_script
+            CONTENT "
+set(QT_DEPLOY_BIN_DIR .)
+set(QT_DEPLOY_LIB_DIR .)
+set(QT_DEPLOY_PLUGINS_DIR .)
+qt_deploy_runtime_dependencies(
+    EXECUTABLE \"$<TARGET_FILE_NAME:${Launcher_Name}>\"
+    BIN_DIR .
+    LIB_DIR .
+    PLUGINS_DIR .
+    GENERATE_QT_CONF
+    NO_TRANSLATIONS
+    NO_COMPILER_RUNTIME
+    DEPLOY_TOOL_OPTIONS ${_deploy_tool_options}
+)
+"
         )
+        install(SCRIPT "${_polymc_deploy_script}" COMPONENT Runtime)
 
-        if(WIN32)
-            file(GLOB _plugin_dlls LIST_DIRECTORIES false "${QT_PLUGINS_DIR}/${subdir}/*.dll")
-            foreach(_dll IN LISTS _plugin_dlls)
-                get_filename_component(_stem "${_dll}" NAME_WE)
-                if(_stem MATCHES "d$")
-                    string(REGEX REPLACE "d$" "" _release_stem "${_stem}")
-                    if(EXISTS "${QT_PLUGINS_DIR}/${subdir}/${_release_stem}.dll")
-                        string(REGEX REPLACE "([][+.*()^$?|\\\\])" "\\\\\\1" _escaped_stem "${_stem}")
-                        list(APPEND _release_excludes REGEX "/${_escaped_stem}\\.dll$" EXCLUDE)
-                    endif()
+        # Deploy any remaining non-system runtime DLLs (e.g. MSYS2/third-party deps)
+        set(_win_dep_dirs "\"${QT_BINS_DIR}\" \"${QT_LIBS_DIR}\"")
+        if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+            string(APPEND _win_dep_dirs " \"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}\"")
+        endif()
+        if(CMAKE_LIBRARY_OUTPUT_DIRECTORY)
+            string(APPEND _win_dep_dirs " \"${CMAKE_LIBRARY_OUTPUT_DIRECTORY}\"")
+        endif()
+        install(
+            CODE "
+                if(POLICY CMP0207)
+                    cmake_policy(SET CMP0207 NEW)
                 endif()
-            endforeach()
-        endif()
-
-        get_property(_is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
-        if(_is_multi_config)
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                CONFIGURATIONS Debug RelWithDebInfo
-                ${_base_excludes}
-            )
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                CONFIGURATIONS Release MinSizeRel
-                ${_release_excludes}
-            )
-        elseif(CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                ${_base_excludes}
-            )
-        else()
-            install(
-                DIRECTORY "${QT_PLUGINS_DIR}/${subdir}"
-                DESTINATION ${PLUGIN_DEST_DIR}
-                COMPONENT Runtime
-                ${_release_excludes}
-            )
-        endif()
-    endfunction()
-
-    # Bundle plugins
-    polymc_install_qt_plugins(imageformats "/[^/]*(tga|tiff|mng)[^/]*$")
-    polymc_install_qt_plugins(iconengines "/[^/]*fontawesome[^/]*$")
-    polymc_install_qt_plugins(platforms "/[^/]*(minimal|linuxfb|offscreen)[^/]*$")
-    polymc_install_qt_plugins(styles)
-    polymc_install_qt_plugins(tls)
-    configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/install_prereqs.cmake.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/install_prereqs.cmake"
-        @ONLY
-    )
-    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install_prereqs.cmake" COMPONENT Runtime)
+                set(_prefix \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
+                file(GLOB_RECURSE _deployed_dlls \"\${_prefix}/*.dll\")
+                file(GET_RUNTIME_DEPENDENCIES
+                    EXECUTABLES \"\${_prefix}/$<TARGET_FILE_NAME:${Launcher_Name}>\"
+                    MODULES \${_deployed_dlls}
+                    DIRECTORIES ${_win_dep_dirs}
+                    PRE_EXCLUDE_REGEXES
+                        \"^[Aa][Pp][Ii]-[Mm][Ss]-\"
+                        \"^[Ee][Xx][Tt]-[Mm][Ss]-\"
+                        \"^[Hh][Vv][Ss][Ii][Ff][Ii][Ll][Ee][Tt][Rr][Uu][Ss][Tt]\"
+                        \"^[Pp][Dd][Mm][Uu][Tt][Ii][Ll][Ii][Tt][Ii][Ee][Ss]\"
+                    POST_EXCLUDE_REGEXES
+                        \".*/[Ww][Ii][Nn][Dd][Oo][Ww][Ss]/[Ss][Yy][Ss][Tt][Ee][Mm]32/.*\"
+                        \".*/[Ww][Ii][Nn][Dd][Oo][Ww][Ss]/[Ss][Yy][Ss][Ww][Oo][Ww]64/.*\"
+                        \".*/[Ww][Ii][Nn][Dd][Oo][Ww][Ss]/[Ww][Ii][Nn][Ss][Xx][Ss]/.*\"
+                    RESOLVED_DEPENDENCIES_VAR _resolved_deps
+                    UNRESOLVED_DEPENDENCIES_VAR _unresolved_deps
+                    CONFLICTING_DEPENDENCIES_PREFIX _conflicting_deps
+                )
+                foreach(_dep IN LISTS _resolved_deps)
+                    get_filename_component(_dep_name \"\${_dep}\" NAME)
+                    if(NOT EXISTS \"\${_prefix}/\${_dep_name}\")
+                        file(INSTALL DESTINATION \"\${CMAKE_INSTALL_PREFIX}\" TYPE SHARED_LIBRARY FILES \"\${_dep}\")
+                    endif()
+                endforeach()
+            "
+            COMPONENT Runtime
+        )
+    elseif(APPLE)
+        qt6_generate_deploy_script(
+            TARGET ${Launcher_Name}
+            OUTPUT_SCRIPT _polymc_deploy_script
+            CONTENT "
+qt_deploy_runtime_dependencies(
+    EXECUTABLE \"$<TARGET_FILE_NAME:${Launcher_Name}>.app\"
+    NO_TRANSLATIONS
+    NO_APP_STORE_COMPLIANCE
+)
+"
+        )
+        install(SCRIPT "${_polymc_deploy_script}" COMPONENT Runtime)
+    endif()
 endif()
