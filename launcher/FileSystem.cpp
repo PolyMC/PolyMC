@@ -63,9 +63,17 @@
 #include <string>
 #else
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <utime.h>
+#if defined(Q_OS_LINUX)
+#include <sys/syscall.h>
+#if __has_include(<linux/openat2.h>)
+#include <linux/openat2.h>
+#endif
+#endif
 #endif
 
 #include <filesystem>
@@ -1431,7 +1439,8 @@ std::optional<QString> resolvePathInside(const QString& base,
                    : std::nullopt;
     }
 
-    const QString combined = pathCombine(base_abs, parts.join('/'));
+    const QString rel_joined = parts.join('/');
+    const QString combined = pathCombine(base_abs, rel_joined);
 
     // Fast path: walk top-down from base_abs across the validated relative
     // segments without following links. If every existing segment is a plain
@@ -1505,28 +1514,84 @@ std::optional<QString> resolvePathInside(const QString& base,
     {
         return std::nullopt;
     }
-    for (const QString& part : parts)
+    bool probed = false;
+#if defined(Q_OS_LINUX) && defined(SYS_openat2)
+    static std::atomic<bool> openat2_available{true};
+    if (openat2_available.load(std::memory_order_relaxed))
     {
-        if (!cursor.endsWith('/'))
+        const int base_fd =
+            ::open(cursor.constData(), O_PATH | O_DIRECTORY | O_CLOEXEC);
+        if (base_fd >= 0)
         {
-            cursor.append('/');
-        }
-        cursor.append(QFile::encodeName(part));
-
-        struct stat st{};
-        if (::lstat(cursor.constData(), &st) != 0)
-        {
-            if (errno == ENOENT || errno == ENOTDIR)
+            const QByteArray rel_native = QFile::encodeName(rel_joined);
+#ifdef RESOLVE_BENEATH
+            struct open_how how{};
+            how.flags = O_PATH | O_CLOEXEC;
+            how.mode = 0;
+            how.resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS;
+#else
+            struct OpenHowCompat
             {
+                uint64_t flags;
+                uint64_t mode;
+                uint64_t resolve;
+            };
+            OpenHowCompat how{};
+            how.flags = O_PATH | O_CLOEXEC;
+            how.mode = 0;
+            how.resolve = 0x08 | 0x04;
+#endif
+            const long fd =
+                ::syscall(SYS_openat2, base_fd, rel_native.constData(), &how,
+                          sizeof(how));
+            const int open_err = (fd < 0) ? errno : 0;
+            ::close(base_fd);
+            if (fd >= 0)
+            {
+                ::close(static_cast<int>(fd));
+                probed = true;
+            }
+            else if (open_err == ENOSYS)
+            {
+                openat2_available.store(false, std::memory_order_relaxed);
+            }
+            else if (open_err == ENOENT || open_err == ENOTDIR)
+            {
+                probed = true;
+            }
+            else if (open_err != EPERM)
+            {
+                needs_canonical = true;
+                probed = true;
+            }
+        }
+    }
+#endif
+    if (!probed)
+    {
+        for (const QString& part : parts)
+        {
+            if (!cursor.endsWith('/'))
+            {
+                cursor.append('/');
+            }
+            cursor.append(QFile::encodeName(part));
+
+            struct stat st{};
+            if (::lstat(cursor.constData(), &st) != 0)
+            {
+                if (errno == ENOENT || errno == ENOTDIR)
+                {
+                    break;
+                }
+                needs_canonical = true;
                 break;
             }
-            needs_canonical = true;
-            break;
-        }
-        if (S_ISLNK(st.st_mode))
-        {
-            needs_canonical = true;
-            break;
+            if (S_ISLNK(st.st_mode))
+            {
+                needs_canonical = true;
+                break;
+            }
         }
     }
 #endif
