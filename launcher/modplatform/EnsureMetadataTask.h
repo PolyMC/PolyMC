@@ -71,6 +71,8 @@ private:
     void invalidateLeftover();
     void onVersionTaskFinished();
     void onProjectTaskFinished();
+    void onVersionTaskProgress(qint64 current, qint64 total);
+    void onProjectTaskProgress(qint64 current, qint64 total);
     void onModrinthVersionsReceived();
     void onModrinthProjectsReceived();
     void onFlameVersionsReceived();

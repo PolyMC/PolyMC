@@ -37,23 +37,31 @@ ModDownloadTask::ModDownloadTask(
                                                    m_mod, m_mod_version));
         connect(m_update_task.get(), &LocalModUpdateTask::hasOldMod, this,
                 &ModDownloadTask::hasOldMod);
-
-        addTask(m_update_task);
     }
 
     m_filesNetJob.reset(new NetJob(tr("Mod download"), APPLICATION->network()));
-    m_filesNetJob->setStatus(
-        tr("Downloading mod:\n%1").arg(m_mod_version.downloadUrl));
+    m_filesNetJob->setStatus(tr("Downloading %1...").arg(m_mod.name));
 
-    m_filesNetJob->addNetAction(
-        Net::Download::makeFile(m_mod_version.downloadUrl,
-                                mods->dir().absoluteFilePath(getFilename())));
+    m_download = Net::Download::makeFile(
+        m_mod_version.downloadUrl, mods->dir().absoluteFilePath(getFilename()));
+    if (m_mod_version.fileSize > 0)
+    {
+        m_download->setExpectedSize(m_mod_version.fileSize);
+        setExpectedSize(m_mod_version.fileSize);
+    }
+    m_filesNetJob->addNetAction(m_download);
     connect(m_filesNetJob.get(), &NetJob::succeeded, this,
             &ModDownloadTask::downloadSucceeded);
     connect(m_filesNetJob.get(), &NetJob::finished, this,
             &ModDownloadTask::downloadFinished);
 
+    setStatus(tr("Downloading %1...").arg(m_mod.name));
     addTask(m_filesNetJob);
+}
+
+bool ModDownloadTask::wasCacheHit() const
+{
+    return m_download && m_download->wasCacheHit();
 }
 
 void ModDownloadTask::executeTask()
@@ -63,6 +71,15 @@ void ModDownloadTask::executeTask()
     {
         emitFailed(tr("Invalid file name: %1").arg(file_name));
         return;
+    }
+    if (m_update_task)
+    {
+        m_update_task->start();
+        if (!m_update_task->wasSuccessful())
+        {
+            emitFailed(m_update_task->failReason());
+            return;
+        }
     }
     SequentialTask::executeTask();
 }

@@ -152,6 +152,7 @@ ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(QJsonObject& obj)
     file.version = Json::requireString(obj, "displayName");
     file.downloadUrl = Json::ensureString(obj, "downloadUrl");
     file.fileName = Json::requireString(obj, "fileName");
+    file.fileSize = Json::ensureInteger64(obj, "fileLength", 0);
 
     auto dependencies = Json::ensureArray(obj, "dependencies");
     for (const auto& value : std::as_const(dependencies))

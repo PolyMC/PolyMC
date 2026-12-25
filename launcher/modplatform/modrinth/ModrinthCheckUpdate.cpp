@@ -37,6 +37,9 @@ void ModrinthCheckUpdate::clearState()
     m_pending_sources.clear();
     m_response.reset();
     m_errors.clear();
+    m_had_hashing = false;
+    m_total_sources = 0;
+    m_done_sources = 0;
 }
 
 bool ModrinthCheckUpdate::abort()
@@ -78,7 +81,7 @@ void ModrinthCheckUpdate::executeTask()
     clearState();
 
     setStatus(tr("Preparing mods for Modrinth..."));
-    setProgress(0, 3);
+    setProgress(0, 0);
 
     m_hash_format =
         ModrinthUpdateProviderCaps.hashType(ModPlatform::Provider::MODRINTH)
@@ -115,14 +118,32 @@ void ModrinthCheckUpdate::executeTask()
 
     if (!m_hashers.isEmpty())
     {
+        m_had_hashing = true;
+        setStatus(
+            tr("Hashing %n mod(s) for Modrinth...", "", m_hashers.size()));
         m_current_task = hashing_task;
         connect(m_current_task.get(), &Task::finished, this,
                 &ModrinthCheckUpdate::onHashingFinished);
+        connect(m_current_task.get(), &Task::progress, this,
+                &ModrinthCheckUpdate::onHashingProgress);
+        connect(m_current_task.get(), &Task::details, this, &Task::details);
         m_current_task->start();
         return;
     }
 
     startSourceChecks();
+}
+
+void ModrinthCheckUpdate::onHashingProgress(qint64 current, qint64 total)
+{
+    if (total <= 0)
+    {
+        setProgress(0, 0);
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress((clamped * 333) / total, 1000);
 }
 
 void ModrinthCheckUpdate::onHashingFinished()
@@ -184,8 +205,30 @@ void ModrinthCheckUpdate::startSourceChecks()
         m_pending_sources.append({*source, it.value()});
     }
 
-    setProgress(1, 3);
+    m_total_sources = m_pending_sources.size();
+    m_done_sources = 0;
+    setProgress(m_had_hashing ? 333 : 0, 1000);
     checkNextSource();
+}
+
+void ModrinthCheckUpdate::onSourceJobProgress(qint64 current, qint64 total)
+{
+    if (m_total_sources <= 0)
+    {
+        return;
+    }
+    const qint64 base = m_had_hashing ? 333 : 0;
+    const qint64 span = 1000 - base;
+    const qint64 slice = span / m_total_sources;
+    const qint64 start = base + m_done_sources * slice;
+    if (total <= 0)
+    {
+        setProgress(start, 1000);
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress(start + (clamped * slice) / total, 1000);
 }
 
 void ModrinthCheckUpdate::checkNextSource()
@@ -197,6 +240,7 @@ void ModrinthCheckUpdate::checkNextSource()
             emitFailed(m_errors.join('\n'));
             return;
         }
+        setProgress(1000, 1000);
         emitSucceeded();
         return;
     }
@@ -213,6 +257,9 @@ void ModrinthCheckUpdate::checkNextSource()
     m_current_task = job;
     connect(m_current_task.get(), &Task::finished, this,
             &ModrinthCheckUpdate::onSourceJobFinished);
+    connect(m_current_task.get(), &Task::progress, this,
+            &ModrinthCheckUpdate::onSourceJobProgress);
+    connect(m_current_task.get(), &Task::details, this, &Task::details);
     m_current_task->start();
 }
 
@@ -247,6 +294,14 @@ void ModrinthCheckUpdate::onSourceJobFinished()
         m_errors.append(error);
     }
 
+    ++m_done_sources;
+    if (m_total_sources > 0)
+    {
+        const qint64 base = m_had_hashing ? 333 : 0;
+        const qint64 span = 1000 - base;
+        setProgress(base + (m_done_sources * span) / m_total_sources, 1000);
+    }
+
     checkNextSource();
 }
 
@@ -269,7 +324,6 @@ QString ModrinthCheckUpdate::parseLatestVersions(
 
     setStatus(
         tr("Parsing the API response from %1...").arg(source.displayName()));
-    setProgress(2, 3);
 
     try
     {
@@ -299,8 +353,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
             // metadata, it means this specific version is not available
             if (project_obj.isEmpty())
             {
-                qDebug() << "Mod " << mod->name()
-                         << " got an empty response.";
+                qDebug() << "Mod " << mod->name() << " got an empty response.";
                 qDebug() << "Hash: " << hash;
 
                 emit checkFailed(mod,

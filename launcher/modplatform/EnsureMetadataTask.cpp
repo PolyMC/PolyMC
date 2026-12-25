@@ -80,6 +80,7 @@ EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
       m_source(std::move(source))
 {
     m_hashing_task.reset(new HashingTask(nullptr, "MakeHashesTask", 10));
+    m_hashing_task->setStatus(tr("Hashing %n mod(s)...", "", mods.size()));
     for (auto* mod : mods)
     {
         auto hash_task = createNewHash(mod);
@@ -168,6 +169,7 @@ bool EnsureMetadataTask::abort()
 void EnsureMetadataTask::executeTask()
 {
     setStatus(tr("Checking if mods have metadata..."));
+    setProgress(0, 0);
 
     for (auto* mod : std::as_const(m_failed_initial_mods))
     {
@@ -235,6 +237,9 @@ void EnsureMetadataTask::executeTask()
 
     connect(version_task.get(), &Task::finished, this,
             &EnsureMetadataTask::onVersionTaskFinished);
+    connect(version_task.get(), &Task::progress, this,
+            &EnsureMetadataTask::onVersionTaskProgress);
+    connect(version_task.get(), &Task::details, this, &Task::details);
 
     if (m_mods.size() > 1)
     {
@@ -260,11 +265,37 @@ void EnsureMetadataTask::invalidateLeftover()
     }
     m_mods.clear();
 
+    setProgress(1000, 1000);
     emitSucceeded();
+}
+
+void EnsureMetadataTask::onVersionTaskProgress(qint64 current, qint64 total)
+{
+    if (total <= 0)
+    {
+        setProgress(0, 0);
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress((clamped * 500) / total, 1000);
+}
+
+void EnsureMetadataTask::onProjectTaskProgress(qint64 current, qint64 total)
+{
+    if (total <= 0)
+    {
+        setProgress(500, 1000);
+        return;
+    }
+    const qint64 clamped =
+        current < 0 ? 0 : (current > total ? total : current);
+    setProgress(500 + (clamped * 500) / total, 1000);
 }
 
 void EnsureMetadataTask::onVersionTaskFinished()
 {
+    setProgress(500, 1000);
     NetJob::Ptr project_task;
 
     switch (m_provider)
@@ -286,6 +317,9 @@ void EnsureMetadataTask::onVersionTaskFinished()
 
     connect(project_task.get(), &Task::finished, this,
             &EnsureMetadataTask::onProjectTaskFinished);
+    connect(project_task.get(), &Task::progress, this,
+            &EnsureMetadataTask::onProjectTaskProgress);
+    connect(project_task.get(), &Task::details, this, &Task::details);
 
     m_current_task = project_task;
     m_current_task->start();

@@ -134,4 +134,5 @@ private:
     ModPlatform::IndexedVersion m_active_version;
     QByteArray m_response;
     NetJob::Ptr m_current_job;
+    int m_processed_count = 0;
 };

@@ -99,6 +99,7 @@ struct IndexedVersion
     QStringList loaders = {};
     QString hash_type;
     QString hash;
+    qint64 fileSize = 0;
     bool is_preferred = true;
     QString changelog;
     QList<Dependency> dependencies;

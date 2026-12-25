@@ -51,7 +51,9 @@ private:
     void startSourceChecks();
     void checkNextSource();
     void onHashingFinished();
+    void onHashingProgress(qint64 current, qint64 total);
     void onSourceJobFinished();
+    void onSourceJobProgress(qint64 current, qint64 total);
     QString parseLatestVersions(const QByteArray& response,
                                 const QHash<QString, Mod*>& mappings,
                                 const QString& format,
@@ -64,4 +66,7 @@ private:
     QList<SourceBatch> m_pending_sources;
     std::shared_ptr<QByteArray> m_response;
     QStringList m_errors;
+    bool m_had_hashing = false;
+    int m_total_sources = 0;
+    int m_done_sources = 0;
 };

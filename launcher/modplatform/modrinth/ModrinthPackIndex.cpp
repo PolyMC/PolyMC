@@ -273,6 +273,7 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
     {
         file.downloadUrl = Json::requireString(parent, "url");
         file.fileName = Json::requireString(parent, "filename");
+        file.fileSize = Json::ensureInteger64(parent, "size", 0);
         file.is_preferred = matched_preferred ||
                             Json::requireBoolean(parent, "primary") ||
                             (files.count() == 1);

@@ -111,8 +111,10 @@ void ResolveDependenciesTask::executeTask()
     m_resolved.clear();
     m_unresolved.clear();
     m_response.clear();
+    m_processed_count = 0;
 
     setStatus(tr("Resolving dependencies..."));
+    setProgress(0, 0);
 
     auto* instance = dynamic_cast<MinecraftInstance*>(m_instance.data());
     if (!instance)
@@ -260,10 +262,10 @@ void ResolveDependenciesTask::processNext()
 
         // Dependencies naming only a version only tell their project once
         // looked up
-        auto key = projectKey(target->provider, target->source.api_url,
-                              target->project.isEmpty()
-                                  ? "version:" + target->version
-                                  : target->project);
+        auto key =
+            projectKey(target->provider, target->source.api_url,
+                       target->project.isEmpty() ? "version:" + target->version
+                                                 : target->project);
         if (m_known.contains(key))
         {
             continue;
@@ -283,6 +285,11 @@ void ResolveDependenciesTask::processNext()
         m_active_pack = {};
         m_active_version = {};
 
+        setStatus(tr("Resolving dependencies for %1...")
+                      .arg(m_active_pending.required_by));
+        setProgress(m_processed_count,
+                    m_processed_count + m_pending.size() + 1);
+
         if (m_active_target.provider == ModPlatform::Provider::MODRINTH &&
             !m_active_target.version.isEmpty())
         {
@@ -296,6 +303,10 @@ void ResolveDependenciesTask::processNext()
         return;
     }
 
+    if (m_processed_count > 0)
+    {
+        setProgress(m_processed_count, m_processed_count);
+    }
     emitSucceeded();
 }
 
@@ -365,8 +376,8 @@ bool ResolveDependenciesTask::takeSucceededJob(const QString& failureMessage)
 void ResolveDependenciesTask::onVersionFetched()
 {
     const auto platform = activePlatform();
-    if (!takeSucceededJob(tr("Failed to fetch the required version from %1.")
-                              .arg(platform)))
+    if (!takeSucceededJob(
+            tr("Failed to fetch the required version from %1.").arg(platform)))
     {
         return;
     }
@@ -469,16 +480,16 @@ void ResolveDependenciesTask::onVersionsFetched()
         {
             auto versions =
                 Json::requireArray(Json::requireObject(doc), "data");
-            FlameMod::loadIndexedPackVersions(
-                m_active_pack, versions, APPLICATION->network(),
-                m_instance.data());
+            FlameMod::loadIndexedPackVersions(m_active_pack, versions,
+                                              APPLICATION->network(),
+                                              m_instance.data());
         }
         else
         {
             auto versions = Json::requireArray(doc);
-            Modrinth::loadIndexedPackVersions(
-                m_active_pack, versions, APPLICATION->network(),
-                m_instance.data());
+            Modrinth::loadIndexedPackVersions(m_active_pack, versions,
+                                              APPLICATION->network(),
+                                              m_instance.data());
         }
     }
     catch (const Json::JsonException& e)
@@ -511,8 +522,9 @@ void ResolveDependenciesTask::onVersionsFetched()
 
         if (blocked)
         {
-            finishCurrent(tr("The author has disabled downloads from "
-                             "third-party launchers."));
+            finishCurrent(
+                tr("The author has disabled downloads from "
+                   "third-party launchers."));
             return;
         }
     }
@@ -537,6 +549,7 @@ void ResolveDependenciesTask::onVersionsFetched()
 
 void ResolveDependenciesTask::finishCurrent(const QString& error)
 {
+    ++m_processed_count;
     if (!error.isEmpty())
     {
         if (m_active_pending.dependency.name.isEmpty() &&
@@ -565,6 +578,7 @@ void ResolveDependenciesTask::startJob(
     m_response.clear();
     m_current_job = std::move(job);
     connect(m_current_job.get(), &Task::finished, this, onFinished);
+    connect(m_current_job.get(), &Task::details, this, &Task::details);
     m_current_job->start();
 }
 

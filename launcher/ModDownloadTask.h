@@ -53,6 +53,15 @@ public:
     {
         return m_mod_version;
     }
+    bool isMultiStep() const override
+    {
+        return false;
+    }
+    bool reportsByteProgress() const override
+    {
+        return true;
+    }
+    bool wasCacheHit() const override;
 
 protected:
     void executeTask() override;
@@ -63,6 +72,7 @@ private:
     const std::shared_ptr<ResourceFolderModel> mods;
 
     NetJob::Ptr m_filesNetJob;
+    Net::Download::Ptr m_download;
     LocalModUpdateTask::Ptr m_update_task;
 
     void downloadSucceeded();
