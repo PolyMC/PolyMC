@@ -240,7 +240,16 @@ void ListViewDelegate::paint(QPainter* painter,
     // draw the icon
     {
         iconbox.setHeight(iconSize);
-        opt.icon.paint(painter, iconbox, Qt::AlignCenter, mode, state);
+        const qreal dpr = painter->device()->devicePixelRatio();
+        const QPixmap pixmap =
+            opt.icon.pixmap(iconbox.size(), dpr, mode, state);
+        if (!pixmap.isNull())
+        {
+            const QSize pixmap_size = pixmap.deviceIndependentSize().toSize();
+            const QRect target = QStyle::alignedRect(
+                opt.direction, Qt::AlignCenter, pixmap_size, iconbox);
+            painter->drawPixmap(target.topLeft(), pixmap);
+        }
     }
     // set the text colors
     QPalette::ColorGroup cg = opt.state & QStyle::State_Enabled
