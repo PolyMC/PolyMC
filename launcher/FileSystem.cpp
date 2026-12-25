@@ -73,7 +73,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utime.h>
-#if defined(Q_OS_LINUX)
+#if defined(Q_OS_LINUX) && !defined(POLYMC_HAVE_OPENAT2)
 #include <sys/syscall.h>
 #if __has_include(<linux/openat2.h>)
 #include <linux/openat2.h>
@@ -343,7 +343,7 @@ bool copyRegularFileNative(const QString& source, const QString& target,
     }
     return true;
 }
-#elif defined(Q_OS_LINUX)
+#elif defined(POLYMC_HAVE_COPY_FILE_RANGE)
 bool copyFdFallbackLoop(int srcfd, int dstfd, int& outerr)
 {
     constexpr size_t k_buf_size = 131072;
@@ -479,7 +479,7 @@ bool copyRegularFileNative(const QString& source, const QString& target,
                 {
                     continue;
                 }
-                if (err == ENOSYS)
+                if (err == ENOSYS || err == EPERM)
                 {
                     cfr_available.store(false, std::memory_order_relaxed);
                     use_fallback = true;
@@ -1373,7 +1373,7 @@ std::string joinPosixChild(const std::string& parent, const char* name)
 bool queryEntryStatPosix(int dirfd, const char* name, bool needtype,
                          bool* isdir, bool* isreg, qint64* size)
 {
-#if defined(Q_OS_LINUX) && defined(STATX_SIZE)
+#if defined(POLYMC_HAVE_STATX) && defined(STATX_SIZE)
     static std::atomic<bool> statx_available{true};
     if (statx_available.load(std::memory_order_relaxed))
     {
@@ -1397,11 +1397,11 @@ bool queryEntryStatPosix(int dirfd, const char* name, bool needtype,
             }
             return true;
         }
-        if (errno == ENOSYS)
+        if (errno == ENOSYS || errno == EPERM)
         {
             statx_available.store(false, std::memory_order_relaxed);
         }
-        else if (errno != EPERM)
+        else
         {
             return false;
         }
@@ -1455,7 +1455,7 @@ bool scanDirectorySizeSingle(const std::string& path, int depth,
         return true;
     }
 
-#if defined(Q_OS_LINUX) && defined(SYS_getdents64)
+#if defined(POLYMC_HAVE_GETDENTS64)
     constexpr size_t k_dent_buf_size = 32768;
     std::vector<char> buf(k_dent_buf_size);
     while (true)
@@ -1465,8 +1465,7 @@ bool scanDirectorySizeSingle(const std::string& path, int depth,
             ::close(dirfd);
             return false;
         }
-        const long nread =
-            ::syscall(SYS_getdents64, dirfd, buf.data(), buf.size());
+        const ssize_t nread = ::getdents64(dirfd, buf.data(), buf.size());
         if (nread <= 0)
         {
             break;
@@ -1819,13 +1818,12 @@ bool drainDirFilesAndCollectSubdirs(const std::string& path,
     }
 
     bool ok = true;
-#if defined(Q_OS_LINUX) && defined(SYS_getdents64)
+#if defined(POLYMC_HAVE_GETDENTS64)
     constexpr size_t k_dent_buf_size = 32768;
     std::vector<char> buf(k_dent_buf_size);
     while (true)
     {
-        const long nread =
-            ::syscall(SYS_getdents64, dirfd, buf.data(), buf.size());
+        const ssize_t nread = ::getdents64(dirfd, buf.data(), buf.size());
         if (nread < 0)
         {
             const int err = errno;
@@ -2676,7 +2674,8 @@ std::optional<QString> resolvePathInside(const QString& base,
         return std::nullopt;
     }
     bool probed = false;
-#if defined(Q_OS_LINUX) && defined(SYS_openat2)
+#if defined(POLYMC_HAVE_OPENAT2) || \
+    (defined(Q_OS_LINUX) && defined(SYS_openat2))
     static std::atomic<bool> openat2_available{true};
     if (openat2_available.load(std::memory_order_relaxed))
     {
@@ -2685,6 +2684,14 @@ std::optional<QString> resolvePathInside(const QString& base,
         if (base_fd >= 0)
         {
             const QByteArray rel_native = QFile::encodeName(rel_joined);
+#if defined(POLYMC_HAVE_OPENAT2)
+            struct open_how how{};
+            how.flags = O_PATH | O_CLOEXEC;
+            how.mode = 0;
+            how.resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS;
+            const int fd =
+                ::openat2(base_fd, rel_native.constData(), &how, sizeof(how));
+#else
 #ifdef RESOLVE_BENEATH
             struct open_how how{};
             how.flags = O_PATH | O_CLOEXEC;
@@ -2702,17 +2709,18 @@ std::optional<QString> resolvePathInside(const QString& base,
             how.mode = 0;
             how.resolve = 0x08 | 0x04;
 #endif
-            const long fd =
-                ::syscall(SYS_openat2, base_fd, rel_native.constData(), &how,
-                          sizeof(how));
+            const int fd = static_cast<int>(::syscall(SYS_openat2, base_fd,
+                                                      rel_native.constData(),
+                                                      &how, sizeof(how)));
+#endif
             const int open_err = (fd < 0) ? errno : 0;
             ::close(base_fd);
             if (fd >= 0)
             {
-                ::close(static_cast<int>(fd));
+                ::close(fd);
                 probed = true;
             }
-            else if (open_err == ENOSYS)
+            else if (open_err == ENOSYS || open_err == EPERM)
             {
                 openat2_available.store(false, std::memory_order_relaxed);
             }
@@ -2720,7 +2728,7 @@ std::optional<QString> resolvePathInside(const QString& base,
             {
                 probed = true;
             }
-            else if (open_err != EPERM)
+            else
             {
                 needs_canonical = true;
                 probed = true;

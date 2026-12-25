@@ -1044,6 +1044,51 @@ if(WIN32)
     target_link_libraries(Launcher_logic
         bcrypt
     )
+elseif(UNIX AND NOT APPLE)
+    include(CMakePushCheckState)
+    include(CheckCXXSymbolExists)
+    include(CheckCXXSourceCompiles)
+    cmake_push_check_state(RESET)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+        target_compile_definitions(Launcher_logic PRIVATE _GNU_SOURCE)
+    endif()
+    check_cxx_symbol_exists(copy_file_range "unistd.h" POLYMC_HAVE_COPY_FILE_RANGE)
+    check_cxx_symbol_exists(statx "sys/stat.h" POLYMC_HAVE_STATX)
+    check_cxx_symbol_exists(getdents64 "dirent.h" POLYMC_HAVE_GETDENTS64)
+    check_cxx_symbol_exists(openat2 "fcntl.h" POLYMC_HAVE_OPENAT2)
+    # glibc <sys/pidfd.h> omits __BEGIN_DECLS / __END_DECLS for C++
+    check_cxx_source_compiles("
+        #include <fcntl.h>
+        #include <signal.h>
+        #include <sys/ioctl.h>
+        extern \"C\" {
+        #include <sys/pidfd.h>
+        }
+        int main() { return pidfd_open(0, 0); }
+    " POLYMC_HAVE_PIDFD_OPEN)
+    check_cxx_source_compiles("
+        #include <fcntl.h>
+        #include <signal.h>
+        #include <sys/ioctl.h>
+        extern \"C\" {
+        #include <sys/pidfd.h>
+        }
+        int main() { return pidfd_send_signal(0, 0, nullptr, 0); }
+    " POLYMC_HAVE_PIDFD_SEND_SIGNAL)
+    cmake_pop_check_state()
+    foreach(_sym
+        POLYMC_HAVE_COPY_FILE_RANGE
+        POLYMC_HAVE_STATX
+        POLYMC_HAVE_GETDENTS64
+        POLYMC_HAVE_OPENAT2
+        POLYMC_HAVE_PIDFD_OPEN
+        POLYMC_HAVE_PIDFD_SEND_SIGNAL
+    )
+        if(${_sym})
+            target_compile_definitions(Launcher_logic PRIVATE ${_sym})
+        endif()
+    endforeach()
 endif()
 
 target_link_libraries(Launcher_logic

@@ -24,13 +24,17 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
-#include <sys/syscall.h>
 #include <unistd.h>
-#ifndef SYS_pidfd_send_signal
-#define SYS_pidfd_send_signal 424
+#if defined(POLYMC_HAVE_PIDFD_OPEN) || defined(POLYMC_HAVE_PIDFD_SEND_SIGNAL)
+#include <sys/ioctl.h>
+// glibc <sys/pidfd.h> omits __BEGIN_DECLS / __END_DECLS for C++
+extern "C"
+{
+#include <sys/pidfd.h>
+}
 #endif
-#ifndef SYS_pidfd_open
-#define SYS_pidfd_open 434
+#if !defined(POLYMC_HAVE_PIDFD_OPEN) || !defined(POLYMC_HAVE_PIDFD_SEND_SIGNAL)
+#include <sys/syscall.h>
 #endif
 #elif defined(Q_OS_MACOS)
 #include <cerrno>
@@ -101,9 +105,29 @@ static qint64 parentPid(qint64 pid)
     return ppid;
 }
 
+static int openPidfd(pid_t pid)
+{
+#if defined(POLYMC_HAVE_PIDFD_OPEN)
+    return ::pidfd_open(pid, 0);
+#elif defined(SYS_pidfd_open)
+    return static_cast<int>(::syscall(SYS_pidfd_open, pid, 0));
+#else
+    (void)pid;
+    return -1;
+#endif
+}
+
 static bool sendPidfdSignal(int pidfd, int signal)
 {
-    return syscall(SYS_pidfd_send_signal, pidfd, signal, nullptr, 0) == 0;
+#if defined(POLYMC_HAVE_PIDFD_SEND_SIGNAL)
+    return ::pidfd_send_signal(pidfd, signal, nullptr, 0) == 0;
+#elif defined(SYS_pidfd_send_signal)
+    return ::syscall(SYS_pidfd_send_signal, pidfd, signal, nullptr, 0) == 0;
+#else
+    (void)pidfd;
+    (void)signal;
+    return false;
+#endif
 }
 #elif defined(Q_OS_MACOS)
 struct UniqueIdentifierInfo
@@ -236,8 +260,7 @@ ProcessSuspender::Process ProcessSuspender::openProcess(qint64 pid)
             OpenProcess(PROCESS_SUSPEND_RESUME, FALSE, static_cast<DWORD>(pid));
     }
 #elif defined(Q_OS_LINUX)
-    process.handle =
-        static_cast<int>(syscall(SYS_pidfd_open, static_cast<pid_t>(pid), 0));
+    process.handle = openPidfd(static_cast<pid_t>(pid));
 #elif defined(Q_OS_MACOS)
     UniqueIdentifierInfo info;
     if (signalWithAuditToken() && uniqueIdentifierInfo(pid, info))
