@@ -46,8 +46,11 @@
 #include <QStringList>
 #include <QTextStream>
 
+#include <algorithm>
 #include <stdint.h>
+#include <string>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #if defined Q_OS_WIN32
@@ -60,11 +63,12 @@
 #include <wchar.h>
 #include <windows.h>
 #include <winnls.h>
-#include <string>
 #else
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utime.h>
@@ -925,6 +929,784 @@ qint64 directorySizeNative(const std::wstring& path,
     return total;
 }
 }  // namespace
+#else
+namespace
+{
+constexpr int k_max_posix_walk_depth = 128;
+constexpr unsigned int k_max_posix_workers = 4;
+
+unsigned int choosePosixWorkerCount(size_t tasks)
+{
+    if (tasks < 4)
+    {
+        return 1;
+    }
+    const unsigned int hw = std::thread::hardware_concurrency();
+    if (hw <= 1)
+    {
+        return 1;
+    }
+    const unsigned int capped_tasks = tasks > k_max_posix_workers
+                                          ? k_max_posix_workers
+                                          : static_cast<unsigned int>(tasks);
+    return std::min(capped_tasks, std::min(hw, k_max_posix_workers));
+}
+
+std::string joinPosixChild(const std::string& parent, const char* name)
+{
+    std::string out;
+    const size_t name_len = strlen(name);
+    const bool need_slash = !parent.empty() && parent.back() != '/';
+    out.reserve(parent.size() + (need_slash ? 1 : 0) + name_len);
+    out.append(parent);
+    if (need_slash)
+    {
+        out.push_back('/');
+    }
+    out.append(name, name_len);
+    return out;
+}
+
+bool queryEntryStatPosix(int dirfd, const char* name, bool needtype,
+                         bool* isdir, bool* isreg, qint64* size)
+{
+#if defined(Q_OS_LINUX) && defined(STATX_SIZE)
+    static std::atomic<bool> statx_available{true};
+    if (statx_available.load(std::memory_order_relaxed))
+    {
+        struct statx stx{};
+        const unsigned int mask =
+            needtype ? (STATX_TYPE | STATX_SIZE) : STATX_SIZE;
+        if (::statx(dirfd, name, AT_SYMLINK_NOFOLLOW | AT_STATX_DONT_SYNC, mask,
+                    &stx) == 0)
+        {
+            if (isdir)
+            {
+                *isdir = S_ISDIR(stx.stx_mode);
+            }
+            if (isreg)
+            {
+                *isreg = S_ISREG(stx.stx_mode);
+            }
+            if (size)
+            {
+                *size = static_cast<qint64>(stx.stx_size);
+            }
+            return true;
+        }
+        if (errno == ENOSYS)
+        {
+            statx_available.store(false, std::memory_order_relaxed);
+        }
+        else if (errno != EPERM)
+        {
+            return false;
+        }
+    }
+#else
+    (void)needtype;
+#endif
+    struct stat st{};
+    if (::fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) != 0)
+    {
+        return false;
+    }
+    if (isdir)
+    {
+        *isdir = S_ISDIR(st.st_mode);
+    }
+    if (isreg)
+    {
+        *isreg = S_ISREG(st.st_mode);
+    }
+    if (size)
+    {
+        *size = static_cast<qint64>(st.st_size);
+    }
+    return true;
+}
+
+struct PosixDirWork
+{
+    std::string path;
+    int depth = 0;
+};
+
+bool scanDirectorySizeSingle(const std::string& path, int depth,
+                             bool followroot, const std::atomic_bool* cancelled,
+                             std::vector<PosixDirWork>& subdirs, qint64& total)
+{
+    if (cancelled && cancelled->load(std::memory_order_relaxed))
+    {
+        return false;
+    }
+
+    int flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC;
+    if (!followroot)
+    {
+        flags |= O_NOFOLLOW;
+    }
+    const int dirfd = ::open(path.c_str(), flags);
+    if (dirfd < 0)
+    {
+        return true;
+    }
+
+#if defined(Q_OS_LINUX) && defined(SYS_getdents64)
+    constexpr size_t k_dent_buf_size = 32768;
+    std::vector<char> buf(k_dent_buf_size);
+    while (true)
+    {
+        if (cancelled && cancelled->load(std::memory_order_relaxed))
+        {
+            ::close(dirfd);
+            return false;
+        }
+        const long nread =
+            ::syscall(SYS_getdents64, dirfd, buf.data(), buf.size());
+        if (nread <= 0)
+        {
+            break;
+        }
+        size_t pos = 0;
+        const size_t limit = static_cast<size_t>(nread);
+        while (pos + 19 <= limit)
+        {
+            uint16_t reclen = 0;
+            memcpy(&reclen, buf.data() + pos + 16, sizeof(reclen));
+            if (reclen < 20 || pos + reclen > limit)
+            {
+                break;
+            }
+            const uint8_t dtype = static_cast<uint8_t>(buf[pos + 18]);
+            const char* name = buf.data() + pos + 19;
+            pos += reclen;
+
+            if (name[0] == '.' &&
+                (name[1] == '\0' || (name[1] == '.' && name[2] == '\0')))
+            {
+                continue;
+            }
+            if (dtype == DT_LNK)
+            {
+                continue;
+            }
+            if (dtype == DT_DIR)
+            {
+                if (depth < k_max_posix_walk_depth)
+                {
+                    subdirs.push_back({joinPosixChild(path, name), depth + 1});
+                }
+                continue;
+            }
+            if (dtype == DT_REG)
+            {
+                qint64 entry_size = 0;
+                if (queryEntryStatPosix(dirfd, name, false, nullptr, nullptr,
+                                        &entry_size))
+                {
+                    total += entry_size;
+                }
+                continue;
+            }
+            if (dtype == DT_UNKNOWN)
+            {
+                bool is_dir = false;
+                bool is_reg = false;
+                qint64 entry_size = 0;
+                if (queryEntryStatPosix(dirfd, name, true, &is_dir, &is_reg,
+                                        &entry_size))
+                {
+                    if (is_dir)
+                    {
+                        if (depth < k_max_posix_walk_depth)
+                        {
+                            subdirs.push_back(
+                                {joinPosixChild(path, name), depth + 1});
+                        }
+                    }
+                    else if (is_reg)
+                    {
+                        total += entry_size;
+                    }
+                }
+            }
+        }
+    }
+    ::close(dirfd);
+#else
+    DIR* dir = ::fdopendir(dirfd);
+    if (!dir)
+    {
+        ::close(dirfd);
+        return true;
+    }
+    struct dirent* ent = nullptr;
+    while ((ent = ::readdir(dir)) != nullptr)
+    {
+        if (cancelled && cancelled->load(std::memory_order_relaxed))
+        {
+            ::closedir(dir);
+            return false;
+        }
+        const char* name = ent->d_name;
+        if (name[0] == '.' &&
+            (name[1] == '\0' || (name[1] == '.' && name[2] == '\0')))
+        {
+            continue;
+        }
+        if (ent->d_type == DT_LNK)
+        {
+            continue;
+        }
+        if (ent->d_type == DT_DIR)
+        {
+            if (depth < k_max_posix_walk_depth)
+            {
+                subdirs.push_back({joinPosixChild(path, name), depth + 1});
+            }
+            continue;
+        }
+        if (ent->d_type == DT_REG)
+        {
+            qint64 entry_size = 0;
+            if (queryEntryStatPosix(dirfd, name, false, nullptr, nullptr,
+                                    &entry_size))
+            {
+                total += entry_size;
+            }
+            continue;
+        }
+        if (ent->d_type == DT_UNKNOWN)
+        {
+            bool is_dir = false;
+            bool is_reg = false;
+            qint64 entry_size = 0;
+            if (queryEntryStatPosix(dirfd, name, true, &is_dir, &is_reg,
+                                    &entry_size))
+            {
+                if (is_dir)
+                {
+                    if (depth < k_max_posix_walk_depth)
+                    {
+                        subdirs.push_back(
+                            {joinPosixChild(path, name), depth + 1});
+                    }
+                }
+                else if (is_reg)
+                {
+                    total += entry_size;
+                }
+            }
+        }
+    }
+    ::closedir(dir);
+#endif
+    return true;
+}
+
+qint64 directorySizeSubtreePosix(const PosixDirWork& root,
+                                 const std::atomic_bool* cancelled)
+{
+    std::vector<PosixDirWork> stack;
+    stack.push_back(root);
+    qint64 total = 0;
+    while (!stack.empty())
+    {
+        PosixDirWork cur = std::move(stack.back());
+        stack.pop_back();
+        if (!scanDirectorySizeSingle(cur.path, cur.depth, false, cancelled,
+                                     stack, total))
+        {
+            return 0;
+        }
+    }
+    return total;
+}
+
+struct DirectorySizeShared
+{
+    const std::vector<PosixDirWork>* roots = nullptr;
+    const std::atomic_bool* cancelled = nullptr;
+    std::atomic<size_t> next{0};
+    std::atomic<qint64> total{0};
+};
+
+void directorySizeWorker(DirectorySizeShared* shared)
+{
+    qint64 local_total = 0;
+    while (true)
+    {
+        if (shared->cancelled &&
+            shared->cancelled->load(std::memory_order_relaxed))
+        {
+            return;
+        }
+        const size_t idx = shared->next.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= shared->roots->size())
+        {
+            break;
+        }
+        local_total +=
+            directorySizeSubtreePosix((*shared->roots)[idx], shared->cancelled);
+    }
+    shared->total.fetch_add(local_total, std::memory_order_relaxed);
+}
+
+qint64 directorySizePosix(const QString& path,
+                          const std::atomic_bool* cancelled)
+{
+    if (path.isEmpty())
+    {
+        return 0;
+    }
+    if (cancelled && cancelled->load(std::memory_order_relaxed))
+    {
+        return 0;
+    }
+
+    const QByteArray encoded = QFile::encodeName(path);
+    if (encoded.isEmpty())
+    {
+        return 0;
+    }
+
+    qint64 total = 0;
+    std::vector<PosixDirWork> frontier;
+    if (!scanDirectorySizeSingle(
+            std::string(encoded.constData(),
+                        static_cast<size_t>(encoded.size())),
+            0, true, cancelled, frontier, total))
+    {
+        return 0;
+    }
+
+    // Unwrap single-child wrapper directories (e.g. assets/ -> objects/ ->
+    // 00..ff) up to 2 levels so parallel scanning fans out cleanly.
+    for (int unwrap = 0; unwrap < 2 && frontier.size() == 1; ++unwrap)
+    {
+        PosixDirWork only = std::move(frontier.back());
+        frontier.clear();
+        if (!scanDirectorySizeSingle(only.path, only.depth, false, cancelled,
+                                     frontier, total))
+        {
+            return 0;
+        }
+    }
+
+    if (frontier.empty())
+    {
+        return total;
+    }
+
+    const unsigned int workers = choosePosixWorkerCount(frontier.size());
+    if (workers <= 1)
+    {
+        for (const PosixDirWork& item : frontier)
+        {
+            total += directorySizeSubtreePosix(item, cancelled);
+            if (cancelled && cancelled->load(std::memory_order_relaxed))
+            {
+                return 0;
+            }
+        }
+        return total;
+    }
+
+    DirectorySizeShared shared;
+    shared.roots = &frontier;
+    shared.cancelled = cancelled;
+    std::vector<std::thread> threads;
+    threads.reserve(workers - 1);
+    for (unsigned int i = 1; i < workers; ++i)
+    {
+        threads.emplace_back(&directorySizeWorker, &shared);
+    }
+    directorySizeWorker(&shared);
+    for (std::thread& thread : threads)
+    {
+        thread.join();
+    }
+    if (cancelled && cancelled->load(std::memory_order_relaxed))
+    {
+        return 0;
+    }
+    return total + shared.total.load(std::memory_order_relaxed);
+}
+
+bool unlinkEntryPosix(int dirfd, const char* name, int* outerr)
+{
+    if (::unlinkat(dirfd, name, 0) == 0)
+    {
+        return true;
+    }
+    int err = errno;
+    if (err == ENOENT)
+    {
+        return true;
+    }
+    if (err == EACCES || err == EPERM)
+    {
+        if (::fchmod(dirfd, 0700) == 0 && ::unlinkat(dirfd, name, 0) == 0)
+        {
+            return true;
+        }
+        err = errno;
+        if (err == ENOENT)
+        {
+            return true;
+        }
+    }
+    if (outerr && *outerr == 0)
+    {
+        *outerr = err;
+    }
+    return false;
+}
+
+int openDirNoFollowForDelete(const std::string& path, int* outerr)
+{
+    int dirfd =
+        ::open(path.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (dirfd < 0)
+    {
+        int err = errno;
+        if (err == ENOENT)
+        {
+            return -1;
+        }
+        if (err == EACCES)
+        {
+            struct stat st{};
+            if (::lstat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode) &&
+                ::chmod(path.c_str(), 0700) == 0)
+            {
+                dirfd = ::open(path.c_str(),
+                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                if (dirfd >= 0)
+                {
+                    return dirfd;
+                }
+                err = errno;
+            }
+        }
+        if (outerr && *outerr == 0 && err != ENOENT)
+        {
+            *outerr = err;
+        }
+        return -1;
+    }
+
+    struct stat st{};
+    if (::fstat(dirfd, &st) == 0 && (st.st_mode & S_IWUSR) == 0)
+    {
+        ::fchmod(dirfd, (st.st_mode & 0777) | 0700);
+    }
+    return dirfd;
+}
+
+bool drainDirFilesAndCollectSubdirs(const std::string& path,
+                                    std::vector<std::string>& subdirs,
+                                    int* outerr)
+{
+    const int dirfd = openDirNoFollowForDelete(path, outerr);
+    if (dirfd < 0)
+    {
+        return (*outerr == 0);
+    }
+
+    bool ok = true;
+#if defined(Q_OS_LINUX) && defined(SYS_getdents64)
+    constexpr size_t k_dent_buf_size = 32768;
+    std::vector<char> buf(k_dent_buf_size);
+    while (true)
+    {
+        const long nread =
+            ::syscall(SYS_getdents64, dirfd, buf.data(), buf.size());
+        if (nread < 0)
+        {
+            const int err = errno;
+            if (outerr && *outerr == 0)
+            {
+                *outerr = err;
+            }
+            ok = false;
+            break;
+        }
+        if (nread == 0)
+        {
+            break;
+        }
+        size_t pos = 0;
+        const size_t limit = static_cast<size_t>(nread);
+        while (pos + 19 <= limit)
+        {
+            uint16_t reclen = 0;
+            memcpy(&reclen, buf.data() + pos + 16, sizeof(reclen));
+            if (reclen < 20 || pos + reclen > limit)
+            {
+                break;
+            }
+            const uint8_t dtype = static_cast<uint8_t>(buf[pos + 18]);
+            const char* name = buf.data() + pos + 19;
+            pos += reclen;
+
+            if (name[0] == '.' &&
+                (name[1] == '\0' || (name[1] == '.' && name[2] == '\0')))
+            {
+                continue;
+            }
+            bool is_dir = (dtype == DT_DIR);
+            if (dtype == DT_UNKNOWN)
+            {
+                struct stat st{};
+                if (::fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0)
+                {
+                    is_dir = S_ISDIR(st.st_mode);
+                }
+            }
+            if (is_dir)
+            {
+                subdirs.push_back(joinPosixChild(path, name));
+            }
+            else if (!unlinkEntryPosix(dirfd, name, outerr))
+            {
+                ok = false;
+            }
+        }
+    }
+    ::close(dirfd);
+#else
+    DIR* dir = ::fdopendir(dirfd);
+    if (!dir)
+    {
+        const int err = errno;
+        ::close(dirfd);
+        if (outerr && *outerr == 0)
+        {
+            *outerr = err;
+        }
+        return false;
+    }
+    struct dirent* ent = nullptr;
+    while ((ent = ::readdir(dir)) != nullptr)
+    {
+        const char* name = ent->d_name;
+        if (name[0] == '.' &&
+            (name[1] == '\0' || (name[1] == '.' && name[2] == '\0')))
+        {
+            continue;
+        }
+        bool is_dir = (ent->d_type == DT_DIR);
+        if (ent->d_type == DT_UNKNOWN)
+        {
+            struct stat st{};
+            if (::fstatat(dirfd, name, &st, AT_SYMLINK_NOFOLLOW) == 0)
+            {
+                is_dir = S_ISDIR(st.st_mode);
+            }
+        }
+        if (is_dir)
+        {
+            subdirs.push_back(joinPosixChild(path, name));
+        }
+        else if (!unlinkEntryPosix(dirfd, name, outerr))
+        {
+            ok = false;
+        }
+    }
+    ::closedir(dir);
+#endif
+    return ok;
+}
+
+bool deleteSubtreePosix(const std::string& root, int* outerr)
+{
+    struct Frame
+    {
+        std::string path;
+        bool expanded = false;
+    };
+
+    std::vector<Frame> stack;
+    stack.push_back({root, false});
+    bool ok = true;
+
+    while (!stack.empty())
+    {
+        if (!stack.back().expanded)
+        {
+            stack.back().expanded = true;
+            const std::string cur_path = stack.back().path;
+            std::vector<std::string> children;
+            if (!drainDirFilesAndCollectSubdirs(cur_path, children, outerr))
+            {
+                ok = false;
+            }
+            for (std::string& child : children)
+            {
+                stack.push_back({std::move(child), false});
+            }
+        }
+        else
+        {
+            const std::string dir_path = std::move(stack.back().path);
+            stack.pop_back();
+            if (::rmdir(dir_path.c_str()) != 0)
+            {
+                int err = errno;
+                if ((err == EACCES || err == EPERM) && !stack.empty())
+                {
+                    if (::chmod(stack.back().path.c_str(), 0700) == 0 &&
+                        ::rmdir(dir_path.c_str()) == 0)
+                    {
+                        continue;
+                    }
+                    err = errno;
+                }
+                if (err != ENOENT)
+                {
+                    if (outerr && *outerr == 0)
+                    {
+                        *outerr = err;
+                    }
+                    ok = false;
+                }
+            }
+        }
+    }
+    return ok;
+}
+
+struct DeletePathShared
+{
+    const std::vector<std::string>* subdirs = nullptr;
+    std::atomic<size_t> next{0};
+    std::atomic<int> firsterr{0};
+    std::atomic<bool> ok{true};
+};
+
+void deletePathWorker(DeletePathShared* shared)
+{
+    int local_err = 0;
+    bool local_ok = true;
+    while (true)
+    {
+        const size_t idx = shared->next.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= shared->subdirs->size())
+        {
+            break;
+        }
+        if (!deleteSubtreePosix((*shared->subdirs)[idx], &local_err))
+        {
+            local_ok = false;
+        }
+    }
+    if (!local_ok)
+    {
+        shared->ok.store(false, std::memory_order_relaxed);
+        int expected = 0;
+        shared->firsterr.compare_exchange_strong(expected, local_err,
+                                                 std::memory_order_relaxed);
+    }
+}
+
+bool deletePathPosix(const QString& path)
+{
+    if (path.isEmpty())
+    {
+        return true;
+    }
+    const QByteArray encoded = QFile::encodeName(path);
+    if (encoded.isEmpty())
+    {
+        return true;
+    }
+    const std::string root(encoded.constData(),
+                           static_cast<size_t>(encoded.size()));
+
+    // Fast path: regular file or symlink (including symlink to a directory).
+    if (::unlink(root.c_str()) == 0)
+    {
+        return true;
+    }
+    const int unlink_err = errno;
+    if (unlink_err == ENOENT)
+    {
+        return true;
+    }
+    if (unlink_err != EISDIR && unlink_err != EPERM)
+    {
+        qWarning() << "Failed to remove files:"
+                   << QString::fromStdString(
+                          std::error_code(unlink_err, std::generic_category())
+                              .message());
+        return false;
+    }
+
+    int first_err = 0;
+    std::vector<std::string> subdirs;
+    bool ok = drainDirFilesAndCollectSubdirs(root, subdirs, &first_err);
+
+    const unsigned int workers = choosePosixWorkerCount(subdirs.size());
+    if (workers <= 1)
+    {
+        for (const std::string& child : subdirs)
+        {
+            if (!deleteSubtreePosix(child, &first_err))
+            {
+                ok = false;
+            }
+        }
+    }
+    else
+    {
+        DeletePathShared shared;
+        shared.subdirs = &subdirs;
+        std::vector<std::thread> threads;
+        threads.reserve(workers - 1);
+        for (unsigned int i = 1; i < workers; ++i)
+        {
+            threads.emplace_back(&deletePathWorker, &shared);
+        }
+        deletePathWorker(&shared);
+        for (std::thread& thread : threads)
+        {
+            thread.join();
+        }
+        if (!shared.ok.load(std::memory_order_relaxed))
+        {
+            ok = false;
+            if (first_err == 0)
+            {
+                first_err = shared.firsterr.load(std::memory_order_relaxed);
+            }
+        }
+    }
+
+    if (::rmdir(root.c_str()) != 0)
+    {
+        const int rmdir_err = errno;
+        if (rmdir_err != ENOENT)
+        {
+            ok = false;
+            if (first_err == 0)
+            {
+                first_err = rmdir_err;
+            }
+        }
+    }
+
+    if (!ok)
+    {
+        qWarning() << "Failed to remove files:"
+                   << QString::fromStdString(
+                          std::error_code(first_err, std::generic_category())
+                              .message());
+    }
+    return ok;
+}
+}  // namespace
 #endif
 
 bool replaceFile(const QString& from, const QString& to)
@@ -1042,21 +1824,7 @@ qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
 #if defined Q_OS_WIN32
     return directorySizeNative(toStdString(path), cancelled, 0);
 #else
-    QDirIterator it(
-        path,
-        QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-        QDirIterator::Subdirectories);
-    qint64 total = 0;
-    while (it.hasNext())
-    {
-        if (cancelled && cancelled->load(std::memory_order_relaxed))
-        {
-            return 0;
-        }
-        it.next();
-        total += it.fileInfo().size();
-    }
-    return total;
+    return directorySizePosix(path, cancelled);
 #endif
 }
 
@@ -1065,17 +1833,7 @@ bool deletePath(QString path)
 #if defined Q_OS_WIN32
     return deletePathNoFollow(path);
 #else
-    std::error_code err;
-
-    fs::remove_all(toStdString(path), err);
-
-    if (err)
-    {
-        qWarning() << "Failed to remove files:"
-                   << QString::fromStdString(err.message());
-    }
-
-    return err.value() == 0;
+    return deletePathPosix(path);
 #endif
 }
 
