@@ -188,6 +188,33 @@ Expected<ResolutionPlan, PlanError> planDependencyResolution(
     ResolutionPlan plan;
     std::map<QString, ComposedRequire> requirements;
 
+    QString mc_version;
+    for (const auto& comp : snapshot)
+    {
+        if (comp.m_uid == "net.minecraft"_L1)
+        {
+            mc_version = comp.m_version;
+            break;
+        }
+    }
+
+    // Clear stale requirements on outdated dependency-only intermediary
+    // mappings before gathering requirements so they do not conflict with the
+    // new Minecraft version.
+    if (!mc_version.isEmpty())
+    {
+        for (auto& comp : snapshot)
+        {
+            if ((comp.m_uid == "net.fabricmc.intermediary"_L1 ||
+                 comp.m_uid == "org.quiltmc.hashed"_L1) &&
+                comp.m_dependency_only && !comp.m_custom &&
+                comp.m_version != mc_version)
+            {
+                comp.m_requires.clear();
+            }
+        }
+    }
+
     // Repeatedly prune unreferenced volatile dependency-only components until
     // no further removals occur.
     while (true)
@@ -217,6 +244,21 @@ Expected<ResolutionPlan, PlanError> planDependencyResolution(
         if (!removed_any)
         {
             break;
+        }
+    }
+
+    if (!mc_version.isEmpty())
+    {
+        for (auto& comp : snapshot)
+        {
+            if ((comp.m_uid == "net.fabricmc.intermediary"_L1 ||
+                 comp.m_uid == "org.quiltmc.hashed"_L1) &&
+                comp.m_dependency_only && !comp.m_custom &&
+                comp.m_version != mc_version)
+            {
+                plan.m_changes.push_back({comp.m_uid, mc_version});
+                comp.m_version = mc_version;
+            }
         }
     }
 

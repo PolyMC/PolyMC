@@ -1117,6 +1117,7 @@ std::shared_ptr<LaunchProfile> PackProfile::getProfile() const
 bool PackProfile::setComponentVersion(const QString& uid,
                                       const QString& version, bool important)
 {
+    bool updated = false;
     const auto iter = d->componentIndex.constFind(uid);
     if (iter != d->componentIndex.cend())
     {
@@ -1127,9 +1128,8 @@ bool PackProfile::setComponentVersion(const QString& uid,
             component->setVersion(version);
             component->setImportant(important);
             invalidateLaunchProfile();
-            return true;
+            updated = true;
         }
-        return false;
     }
     else
     {
@@ -1139,8 +1139,27 @@ bool PackProfile::setComponentVersion(const QString& uid,
         component->m_important = important;
         appendComponent(std::move(component));
         invalidateLaunchProfile();
-        return true;
+        updated = true;
     }
+
+    if (updated && uid == "net.minecraft"_L1)
+    {
+        for (const QString& mapping_uid :
+             {u"net.fabricmc.intermediary"_s, u"org.quiltmc.hashed"_s})
+        {
+            const auto mapping_it = d->componentIndex.constFind(mapping_uid);
+            if (mapping_it != d->componentIndex.cend())
+            {
+                Component* mapping = mapping_it.value();
+                if (!mapping->isCustom() && mapping->getVersion() != version)
+                {
+                    mapping->setVersion(version);
+                }
+            }
+        }
+    }
+
+    return updated;
 }
 
 QString PackProfile::getComponentVersion(const QString& uid) const
