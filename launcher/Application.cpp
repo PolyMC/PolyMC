@@ -68,6 +68,7 @@
 #include "ui/setupwizard/SetupWizard.h"
 #include "ui/setupwizard/LanguageWizardPage.h"
 #include "ui/setupwizard/JavaWizardPage.h"
+#include "ui/setupwizard/LoginWizardPage.h"
 #include "ui/setupwizard/PasteWizardPage.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
@@ -1128,6 +1129,13 @@ bool Application::createSetupWizard()
         {
             m_d->m_setup_wizard->addPage(
                 new JavaWizardPage(m_d->m_setup_wizard));
+        }
+
+        if (language_setup_required && m_d->m_accounts->count() == 0 &&
+            (m_d->m_capabilities & Application::SupportsMSA))
+        {
+            m_d->m_setup_wizard->addPage(
+                new LoginWizardPage(m_d->m_setup_wizard));
         }
 
         if (pastebin_setup_required)
