@@ -39,10 +39,12 @@
 #include "Result.h"
 
 #include <QByteArray>
+#include <QByteArrayView>
 #include <QDir>
 #include <QFileDevice>
 #include <QFileInfo>
 #include <QString>
+#include <QStringView>
 
 struct TransferProgress;
 #include <QUrl>
@@ -59,13 +61,13 @@ namespace FS
  * write data to a file safely
  */
 [[nodiscard]] Result<> write(const QString& filename,
-                             const QByteArray& data) noexcept;
+                             QByteArrayView data) noexcept;
 
 /**
  * Atomically write data to a file without throwing. Creates parent directories
  * if needed and optionally sets file permissions before committing.
  */
-bool writeFile(const QString& filename, const QByteArray& data,
+bool writeFile(const QString& filename, QByteArrayView data,
                std::optional<QFileDevice::Permissions> permissions =
                    std::nullopt) noexcept;
 
@@ -183,14 +185,14 @@ QString pathCombine(const QString& path1, const QString& path2,
  * dots count as such a reference, since Windows ignores their trailing dots and
  * spaces.
  */
-bool isSafeRelativePath(const QString& path) noexcept;
+bool isSafeRelativePath(QStringView path) noexcept;
 
 /**
  * Check that a string is a single safe file or directory name (no path
  * separators, drive/ADS colons, control characters, dot-only names, or Windows
  * reserved device names).
  */
-bool isSafeFileName(const QString& name) noexcept;
+bool isSafeFileName(QStringView name) noexcept;
 
 /**
  * Check whether target resolves inside base, canonicalizing the deepest
@@ -205,14 +207,14 @@ bool isPathInside(const QString& base, const QString& target,
  * validation or containment fails.
  */
 std::optional<QString> resolvePathInside(const QString& base,
-                                         const QString& relative,
+                                         QStringView relative,
                                          bool allow = false) noexcept;
 
 /**
  * Convert a URL into a safe relative cache path under a metacache base folder.
  */
-QString urlToSafeCachePath(
-    const QUrl& url, const QString& fallback = QStringLiteral("file")) noexcept;
+QString urlToSafeCachePath(const QUrl& url,
+                           QStringView fallback = u"file") noexcept;
 
 /**
  * Resolve an executable
@@ -236,11 +238,11 @@ QString resolveExecutable(QString path) noexcept;
  */
 QString normalizePath(const QString& path) noexcept;
 
-QString removeInvalidFilenameChars(QString string,
+QString removeInvalidFilenameChars(QStringView string,
                                    QChar replacement = u'-') noexcept;
 
 QString dirNameFromString(
-    const QString& string,
+    QStringView string,
     const QString& directory = QStringLiteral(".")) noexcept;
 
 /// Checks if the a given Path contains "!"

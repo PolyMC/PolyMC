@@ -51,6 +51,7 @@
 #include <algorithm>
 #include <stdint.h>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <vector>
@@ -96,20 +97,19 @@ std::wstring toStdString(const QString& path)
         return {};
     }
     const QString native = QDir::toNativeSeparators(path);
-    if (native.startsWith(QStringLiteral("\\\\?\\")) ||
-        native.startsWith(QStringLiteral("\\\\.\\")))
+    if (native.startsWith("\\\\?\\"_L1) || native.startsWith("\\\\.\\"_L1))
     {
         return native.toStdWString();
     }
 
     const QString abs_path = QDir::toNativeSeparators(
         QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
-    if (abs_path.startsWith(QStringLiteral("\\\\")))
+    if (abs_path.startsWith("\\\\"_L1))
     {
-        return QString(QStringLiteral("\\\\?\\UNC\\") + abs_path.mid(2))
+        return QString(u"\\\\?\\UNC\\"_s + QStringView(abs_path).sliced(2))
             .toStdWString();
     }
-    return QString(QStringLiteral("\\\\?\\") + abs_path).toStdWString();
+    return QString(u"\\\\?\\"_s + abs_path).toStdWString();
 }
 
 #else
@@ -124,7 +124,7 @@ std::string toStdString(const QString& path)
 namespace FS
 {
 
-Result<> write(const QString& filename, const QByteArray& data) noexcept
+Result<> write(const QString& filename, QByteArrayView data) noexcept
 {
     const QDir dir = QFileInfo(filename).dir();
     if (!QDir().mkpath(dir.absolutePath()))
@@ -138,7 +138,7 @@ Result<> write(const QString& filename, const QByteArray& data) noexcept
         return Unexpected(u"Couldn't open "_s + filename +
                           u" for writing: "_s + file.errorString());
     }
-    if (data.size() != file.write(data))
+    if (data.size() != file.write(data.data(), data.size()))
     {
         file.cancelWriting();
         return Unexpected(u"Error writing data to "_s + filename + u": "_s +
@@ -152,7 +152,7 @@ Result<> write(const QString& filename, const QByteArray& data) noexcept
     return {};
 }
 
-bool writeFile(const QString& filename, const QByteArray& data,
+bool writeFile(const QString& filename, QByteArrayView data,
                std::optional<QFileDevice::Permissions> permissions) noexcept
 {
     if (!ensureFilePathExists(filename))
@@ -167,7 +167,7 @@ bool writeFile(const QString& filename, const QByteArray& data,
                    << "for writing:" << file.errorString();
         return false;
     }
-    if (file.write(data) != data.size())
+    if (file.write(data.data(), data.size()) != data.size())
     {
         file.cancelWriting();
         qCWarning(lcFS) << "Error writing data to" << filename << ":"
@@ -1164,25 +1164,24 @@ bool deletePathNoFollow(const QString& path)
     return deleteNativePath(toStdString(path));
 }
 
-QString normalizeFinalWinPath(const std::wstring& raw, bool ntname)
+QString normalizeFinalWinPath(std::wstring_view raw, bool ntname)
 {
-    QString out = QString::fromStdWString(raw);
+    QString out = QString::fromWCharArray(raw.data(),
+                                          static_cast<qsizetype>(raw.size()));
     if (ntname)
     {
-        out.prepend(QStringLiteral("//?/GLOBALROOT"));
+        out.prepend("//?/GLOBALROOT"_L1);
     }
-    else if (out.startsWith(QStringLiteral("\\\\?\\UNC\\"),
-                            Qt::CaseInsensitive))
+    else if (out.startsWith("\\\\?\\UNC\\"_L1, Qt::CaseInsensitive))
     {
-        out = QStringLiteral("//") + out.mid(8);
+        out = u"//"_s + QStringView(out).sliced(8);
     }
-    else if (out.size() >= 6 && out.startsWith(QStringLiteral("\\\\?\\")) &&
-             out[5] == QLatin1Char(':'))
+    else if (out.size() >= 6 && out.startsWith("\\\\?\\"_L1) && out[5] == u':')
     {
-        out = out.mid(4);
+        out = out.sliced(4);
     }
     out = QDir::cleanPath(QDir::fromNativeSeparators(out));
-    if (out.size() >= 2 && out[1] == QLatin1Char(':'))
+    if (out.size() >= 2 && out[1] == u':')
     {
         out[0] = out[0].toUpper();
     }
@@ -1349,18 +1348,17 @@ unsigned int choosePosixWorkerCount(size_t tasks)
     return chooseWorkerCount(tasks, 4, k_max_posix_workers);
 }
 
-std::string joinPosixChild(const std::string& parent, const char* name)
+std::string joinPosixChild(std::string_view parent, std::string_view name)
 {
     std::string out;
-    const size_t name_len = strlen(name);
     const bool need_slash = !parent.empty() && parent.back() != '/';
-    out.reserve(parent.size() + (need_slash ? 1 : 0) + name_len);
+    out.reserve(parent.size() + (need_slash ? 1 : 0) + name.size());
     out.append(parent);
     if (need_slash)
     {
         out.push_back('/');
     }
-    out.append(name, name_len);
+    out.append(name);
     return out;
 }
 
@@ -2263,34 +2261,34 @@ QString pathCombine(const QString& path1, const QString& path2,
     return pathCombine(pathCombine(path1, path2, path3), path4);
 }
 
-bool isSafeRelativePath(const QString& path) noexcept
+bool isSafeRelativePath(QStringView path) noexcept
 {
     if (path.isEmpty() || path.contains(QChar(u'\0')) ||
-        QDir::isAbsolutePath(path))
+        path.startsWith(u'/') || path.startsWith(u'\\'))
     {
         return false;
     }
-
-    QString normalized = path;
-    normalized.replace(u'\\', u'/');
-    if (normalized.startsWith(u'/'))
-    {
-        return false;
-    }
-    if (normalized.size() >= 2 && normalized[1] == u':')
+    if (path.size() >= 2 && path[1] == u':')
     {
         return false;
     }
 #ifdef Q_OS_WIN
-    if (normalized.contains(u':'))
+    if (path.contains(u':'))
     {
         return false;
     }
 #endif
 
-    const auto segments = normalized.split(u'/');
-    for (auto segment : segments)
+    qsizetype pos = 0;
+    const qsizetype len = path.size();
+    while (pos <= len)
     {
+        qsizetype end = pos;
+        while (end < len && path[end] != u'/' && path[end] != u'\\')
+        {
+            ++end;
+        }
+        QStringView segment = path.sliced(pos, end - pos);
         while (segment.endsWith(u' '))
         {
             segment.chop(1);
@@ -2299,15 +2297,15 @@ bool isSafeRelativePath(const QString& path) noexcept
         {
             return false;
         }
+        pos = end + 1;
     }
     return true;
 }
 
 namespace
 {
-bool isWindowsReservedDeviceName(const QString& name)
+bool isWindowsReservedDeviceName(QStringView base)
 {
-    QString base = name;
     while (base.endsWith(u' ') || base.endsWith(u'.'))
     {
         base.chop(1);
@@ -2315,26 +2313,48 @@ bool isWindowsReservedDeviceName(const QString& name)
     const qsizetype dot = base.indexOf(u'.');
     if (dot >= 0)
     {
-        base = base.left(dot);
+        base = base.first(dot);
     }
     if (base.isEmpty() || base.size() > 4)
     {
         return false;
     }
-    const QString upper = base.toUpper();
-    if (upper == QLatin1String("CON") || upper == QLatin1String("PRN") ||
-        upper == QLatin1String("AUX") || upper == QLatin1String("NUL"))
+    if (base.compare("CON"_L1, Qt::CaseInsensitive) == 0 ||
+        base.compare("PRN"_L1, Qt::CaseInsensitive) == 0 ||
+        base.compare("AUX"_L1, Qt::CaseInsensitive) == 0 ||
+        base.compare("NUL"_L1, Qt::CaseInsensitive) == 0)
     {
         return true;
     }
-    if (upper.size() == 4 &&
-        (upper.startsWith(QLatin1String("COM")) ||
-         upper.startsWith(QLatin1String("LPT"))) &&
-        upper[3] >= QLatin1Char('1') && upper[3] <= QLatin1Char('9'))
+    if (base.size() == 4 &&
+        (base.startsWith("COM"_L1, Qt::CaseInsensitive) ||
+         base.startsWith("LPT"_L1, Qt::CaseInsensitive)) &&
+        base[3] >= u'1' && base[3] <= u'9')
     {
         return true;
     }
     return false;
+}
+
+QString joinPathSegments(const std::vector<QStringView>& segments)
+{
+    qsizetype total =
+        segments.empty() ? 0 : static_cast<qsizetype>(segments.size()) - 1;
+    for (const QStringView segment : segments)
+    {
+        total += segment.size();
+    }
+    QString out;
+    out.reserve(total);
+    for (size_t i = 0; i < segments.size(); ++i)
+    {
+        if (i > 0)
+        {
+            out.append(u'/');
+        }
+        out.append(segments[i]);
+    }
+    return out;
 }
 
 QString canonicalizeExistingPrefix(const QString& path, int depth)
@@ -2482,7 +2502,7 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
 }
 }  // namespace
 
-bool isSafeFileName(const QString& name) noexcept
+bool isSafeFileName(QStringView name) noexcept
 {
     if (name.isEmpty() || name.contains(u'/') || name.contains(u'\\') ||
         name.contains(u':') || name.contains(QChar(u'\0')))
@@ -2497,12 +2517,12 @@ bool isSafeFileName(const QString& name) noexcept
         }
     }
 
-    QString trimmed = name;
+    QStringView trimmed = name;
     while (trimmed.endsWith(u' '))
     {
         trimmed.chop(1);
     }
-    if (trimmed.isEmpty() || trimmed == QLatin1String(".") ||
+    if (trimmed.isEmpty() || trimmed == "."_L1 ||
         (trimmed.size() >= 2 && trimmed.count(u'.') == trimmed.size()))
     {
         return false;
@@ -2546,7 +2566,7 @@ bool isPathInside(const QString& base, const QString& target,
 }
 
 std::optional<QString> resolvePathInside(const QString& base,
-                                         const QString& relative,
+                                         QStringView relative,
                                          bool allow) noexcept
 {
     if (base.isEmpty())
@@ -2571,20 +2591,24 @@ std::optional<QString> resolvePathInside(const QString& base,
         return std::nullopt;
     }
 
-    QString normalized_rel = relative;
-    normalized_rel.replace(u'\\', u'/');
-    const QStringList raw_parts = normalized_rel.split(u'/', Qt::SkipEmptyParts);
-    QStringList parts;
-    parts.reserve(raw_parts.size());
-    for (const QString& part : raw_parts)
+    std::vector<QStringView> parts;
+    qsizetype pos = 0;
+    const qsizetype len = relative.size();
+    while (pos < len)
     {
-        if (part == QLatin1String("."))
+        qsizetype end = pos;
+        while (end < len && relative[end] != u'/' && relative[end] != u'\\')
         {
-            continue;
+            ++end;
         }
-        parts.append(part);
+        const QStringView part = relative.sliced(pos, end - pos);
+        if (!part.isEmpty() && part != "."_L1)
+        {
+            parts.push_back(part);
+        }
+        pos = end + 1;
     }
-    if (parts.isEmpty())
+    if (parts.empty())
     {
         if (!allow)
         {
@@ -2595,7 +2619,7 @@ std::optional<QString> resolvePathInside(const QString& base,
                    : std::nullopt;
     }
 
-    const QString rel_joined = parts.join(u'/');
+    const QString rel_joined = joinPathSegments(parts);
     const QString combined = pathCombine(base_abs, rel_joined);
 
     // Fast path: walk top-down from base_abs across the validated relative
@@ -2612,14 +2636,13 @@ std::optional<QString> resolvePathInside(const QString& base,
     {
         return std::nullopt;
     }
-    QStringList win_parts;
+    std::vector<QStringView> win_parts;
     win_parts.reserve(parts.size());
-    for (const QString& part : parts)
+    for (QStringView win_part : parts)
     {
         // Win32 APIs without \\?\ strip trailing spaces and dots, so normalize
         // them here to catch aliases to existing junctions/symlinks (e.g.
         // "junc /evil.txt").
-        QString win_part = part;
         while (win_part.endsWith(u' ') || win_part.endsWith(u'.'))
         {
             win_part.chop(1);
@@ -2628,22 +2651,24 @@ std::optional<QString> resolvePathInside(const QString& base,
         {
             return std::nullopt;
         }
-        win_parts.append(win_part);
+        win_parts.push_back(win_part);
     }
     const DWORD base_attrs = GetFileAttributesW(cursor.c_str());
     if (base_attrs == INVALID_FILE_ATTRIBUTES ||
         (base_attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
     {
         needs_canonical = true;
-        canonical_target = pathCombine(base_abs, win_parts.join(u'/'));
+        canonical_target = pathCombine(base_abs, joinPathSegments(win_parts));
     }
-    for (qsizetype i = 0; !needs_canonical && i < win_parts.size(); ++i)
+    for (size_t i = 0; !needs_canonical && i < win_parts.size(); ++i)
     {
         if (cursor.back() != L'\\')
         {
             cursor.push_back(L'\\');
         }
-        cursor.append(win_parts.at(i).toStdWString());
+        const QStringView seg = win_parts[i];
+        cursor.append(reinterpret_cast<const wchar_t*>(seg.utf16()),
+                      static_cast<size_t>(seg.size()));
 
         const DWORD attrs = GetFileAttributesW(cursor.c_str());
         if (attrs == INVALID_FILE_ATTRIBUTES)
@@ -2654,13 +2679,15 @@ std::optional<QString> resolvePathInside(const QString& base,
                 break;
             }
             needs_canonical = true;
-            canonical_target = pathCombine(base_abs, win_parts.join(u'/'));
+            canonical_target =
+                pathCombine(base_abs, joinPathSegments(win_parts));
             break;
         }
         if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
         {
             needs_canonical = true;
-            canonical_target = pathCombine(base_abs, win_parts.join(u'/'));
+            canonical_target =
+                pathCombine(base_abs, joinPathSegments(win_parts));
             break;
         }
     }
@@ -2735,13 +2762,13 @@ std::optional<QString> resolvePathInside(const QString& base,
 #endif
     if (!probed)
     {
-        for (const QString& part : parts)
+        for (const QStringView part : parts)
         {
             if (!cursor.endsWith('/'))
             {
                 cursor.append('/');
             }
-            cursor.append(QFile::encodeName(part));
+            cursor.append(QFile::encodeName(part.toString()));
 
             struct stat st{};
             if (::lstat(cursor.constData(), &st) != 0)
@@ -2769,19 +2796,18 @@ std::optional<QString> resolvePathInside(const QString& base,
     return combined;
 }
 
-QString urlToSafeCachePath(const QUrl& url, const QString& fallback) noexcept
+QString urlToSafeCachePath(const QUrl& url, QStringView fallback) noexcept
 {
     const QString raw_host = url.host();
     const QString safe_host = raw_host.isEmpty()
                                   ? QStringLiteral("local")
                                   : removeInvalidFilenameChars(raw_host);
-    const QStringList raw_segments = url.adjusted(QUrl::NormalizePathSegments)
-                                         .path()
-                                         .split(u'/', Qt::SkipEmptyParts);
+    const QString norm_path = url.adjusted(QUrl::NormalizePathSegments).path();
     QStringList safe_segments;
-    for (const QString& segment : raw_segments)
+    for (const QStringView segment :
+         QStringView(norm_path).tokenize(u'/', Qt::SkipEmptyParts))
     {
-        if (segment == QLatin1String(".") || segment == QLatin1String(".."))
+        if (segment == "."_L1 || segment == ".."_L1)
         {
             continue;
         }
@@ -2845,43 +2871,42 @@ QString normalizePath(const QString& path) noexcept
 
 namespace
 {
-const QString g_bad_filename_chars = u"\"\\/?<>:;*|!+\r\n"_s;
+constexpr QStringView k_bad_filename_chars = u"\"\\/?<>:;*|!+\r\n";
 }  // namespace
 
-QString removeInvalidFilenameChars(QString string, QChar replacement) noexcept
+QString removeInvalidFilenameChars(QStringView string,
+                                   QChar replacement) noexcept
 {
     const QChar safe_pad =
-        (replacement == QLatin1Char('.') || replacement == QLatin1Char(' ') ||
+        (replacement == u'.' || replacement == u' ' ||
          replacement.unicode() < 0x20 ||
-         g_bad_filename_chars.contains(replacement))
-            ? QLatin1Char('_')
+         k_bad_filename_chars.contains(replacement))
+            ? u'_'
             : replacement;
-    for (int i = 0; i < string.length(); i++)
+    QString out;
+    out.reserve(string.size());
+    for (const QChar ch : string)
     {
-        if (string[i].unicode() < 0x20 ||
-            g_bad_filename_chars.contains(string[i]))
-        {
-            string[i] = replacement;
-        }
+        out.append((ch.unicode() < 0x20 || k_bad_filename_chars.contains(ch))
+                       ? replacement
+                       : ch);
     }
-    while (string.endsWith(u' ') || string.endsWith(u'.'))
+    while (out.endsWith(u' ') || out.endsWith(u'.'))
     {
-        string.chop(1);
+        out.chop(1);
     }
-    if (string.isEmpty() || string == QLatin1String(".") ||
-        string == QLatin1String(".."))
+    if (out.isEmpty() || out == "."_L1 || out == ".."_L1)
     {
         return QString(safe_pad);
     }
-    if (isWindowsReservedDeviceName(string))
+    if (isWindowsReservedDeviceName(out))
     {
-        string.prepend(safe_pad);
+        out.prepend(safe_pad);
     }
-    return string;
+    return out;
 }
 
-QString dirNameFromString(const QString& string,
-                          const QString& directory) noexcept
+QString dirNameFromString(QStringView string, const QString& directory) noexcept
 {
     int num = 0;
     const QString base_name = removeInvalidFilenameChars(string, u'-');
@@ -2911,8 +2936,7 @@ QString dirNameFromString(const QString& string,
 // (This is a problem for Java)
 bool checkProblemticPathJava(const QDir& folder) noexcept
 {
-    const QString folder_path = folder.absolutePath();
-    return folder_path.contains(u"!"_s, Qt::CaseInsensitive);
+    return folder.absolutePath().contains(u'!');
 }
 
 QString getDesktopDir() noexcept
