@@ -133,7 +133,7 @@ MinecraftAccountPtr MinecraftAccount::createOffline(const QString& username)
     MinecraftAccountPtr account = new MinecraftAccount();
     account->data->type = AccountType::Offline;
     account->data->yggdrasilToken.token = "offline";
-    account->data->yggdrasilToken.validity = Katabasis::Validity::Certain;
+    account->data->yggdrasilToken.validity = Validity::Certain;
     account->data->yggdrasilToken.issueInstant =
         QDateTime::currentDateTimeUtc();
     account->data->yggdrasilToken.extra["userName"] = username;
@@ -145,7 +145,7 @@ MinecraftAccountPtr MinecraftAccount::createOffline(const QString& username)
         createUuidV3("OfflinePlayer:", username.toUtf8())
             .toString(QUuid::Id128);
     account->data->minecraftProfile.name = username;
-    account->data->minecraftProfile.validity = Katabasis::Validity::Certain;
+    account->data->minecraftProfile.validity = Validity::Certain;
     return account;
 }
 
@@ -299,21 +299,21 @@ void MinecraftAccount::authFailed(QString /*reason*/)
             {
                 data->msaToken.token = QString();
                 data->msaToken.refresh_token = QString();
-                data->msaToken.validity = Katabasis::Validity::None;
-                data->validity_ = Katabasis::Validity::None;
+                data->msaToken.validity = Validity::None;
+                data->validity_ = Validity::None;
             }
             else
             {
                 data->yggdrasilToken.token = QString();
-                data->yggdrasilToken.validity = Katabasis::Validity::None;
-                data->validity_ = Katabasis::Validity::None;
+                data->yggdrasilToken.validity = Validity::None;
+                data->validity_ = Validity::None;
             }
             emit changed();
         }
         break;
         case AccountTaskState::STATE_FAILED_GONE:
         {
-            data->validity_ = Katabasis::Validity::None;
+            data->validity_ = Validity::None;
             emit changed();
         }
         break;
@@ -347,15 +347,15 @@ bool MinecraftAccount::shouldRefresh() const
     }
     switch (data->validity_)
     {
-        case Katabasis::Validity::Certain:
+        case Validity::Certain:
         {
             break;
         }
-        case Katabasis::Validity::None:
+        case Validity::None:
         {
             return false;
         }
-        case Katabasis::Validity::Assumed:
+        case Validity::Assumed:
         {
             return true;
         }

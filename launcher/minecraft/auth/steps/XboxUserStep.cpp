@@ -7,8 +7,6 @@
 #include <QDebug>
 #include <utility>
 
-#include <katabasis/Bits.h>
-
 #include "minecraft/auth/AuthRequest.h"
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
@@ -75,7 +73,7 @@ void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
         return;
     }
 
-    Katabasis::Token temp;
+    Token temp;
     if (!Parsers::parseXTokenResponse(data, temp, "UToken"))
     {
         qWarning() << "Could not parse user authentication response...";

@@ -1031,7 +1031,6 @@ target_link_libraries(Launcher_logic
     ${ZLIB_LIBRARIES}
     tomlplusplus::tomlplusplus
     BuildConfig
-    Katabasis
 )
 
 if (UNIX AND NOT CYGWIN AND NOT APPLE)

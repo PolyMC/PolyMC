@@ -16,7 +16,7 @@
 #include "net/NetUtils.h"
 
 XboxAuthorizationStep::XboxAuthorizationStep(AccountDataPtr data,
-                                             Katabasis::Token* token,
+                                             Token* token,
                                              QString relyingParty,
                                              QString authorizationKind)
     : AuthStep(std::move(data)),
@@ -93,7 +93,7 @@ void XboxAuthorizationStep::onRequestDone(
         return;
     }
 
-    Katabasis::Token temp;
+    Token temp;
     if (!Parsers::parseXTokenResponse(data, temp, m_authorizationKind))
     {
         emit finished(AccountTaskState::STATE_FAILED_SOFT,

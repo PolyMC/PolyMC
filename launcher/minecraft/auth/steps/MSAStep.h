@@ -34,16 +34,21 @@
  */
 
 #pragma once
-#include <QObject>
+
+#include <QByteArray>
+#include <QNetworkReply>
 #include <QString>
+#include <QTimer>
+#include <QUrl>
 
+#include "QObjectPtr.h"
 #include "minecraft/auth/AuthStep.h"
-
-#include <katabasis/DeviceFlow.h>
 
 class MSAStep : public AuthStep
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(MSAStep)
+
 public:
     enum Action
     {
@@ -51,20 +56,39 @@ public:
         Login
     };
 
-public:
     explicit MSAStep(AccountDataPtr data, Action action);
-    virtual ~MSAStep() noexcept;
+    ~MSAStep() noexcept override;
 
     void perform() override;
     void abort() override;
 
     QString describe() override;
 
-private slots:
-    void onOAuthActivityChanged(Katabasis::Activity activity);
+private Q_SLOTS:
+    void onDeviceCodeFinished();
+    void onPollTimeout();
+    void onPollReplyFinished();
+    void onPollExpired();
+    void onRefreshFinished();
 
 private:
-    Katabasis::DeviceFlow* m_oauth2 = nullptr;
+    void startLogin();
+    void startRefresh();
+    void startPolling(int expires, int interval);
+    void stopPolling();
+    void abortReply();
+    void postForm(const QUrl& url, const QByteArray& payload,
+                  void (MSAStep::*slot)());
+    void failHard(const QString& message);
+    void failGone(const QString& message);
+    void failOffline(const QString& message);
+
     Action m_action;
-    QString m_clientId;
+    QString m_clientid;
+    QString m_devicecode;
+    QTimer m_expirationtimer;
+    QTimer m_polltimer;
+    unique_qobject_ptr<QNetworkReply> m_reply;
+    int m_pollinterval = 5;
+    bool m_expired = false;
 };

@@ -29,7 +29,7 @@ bool AuthFlow::abort()
 
 void AuthFlow::succeed()
 {
-    m_data->validity_ = Katabasis::Validity::Certain;
+    m_data->validity_ = Validity::Certain;
     changeState(AccountTaskState::STATE_SUCCEEDED,
                 tr("Finished all authentication steps"));
 }
@@ -97,7 +97,7 @@ void AuthFlow::stepFinished(AccountTaskState resultingState, QString message)
     if (resultingState == AccountTaskState::STATE_SUCCEEDED)
     {
         m_currentStep.reset();
-        m_data->validity_ = Katabasis::Validity::Certain;
+        m_data->validity_ = Validity::Certain;
     }
     if (changeState(resultingState, message))
     {

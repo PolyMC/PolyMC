@@ -1,10 +1,8 @@
 #pragma once
 
-#include <QObject>
 #include <QList>
+#include <QObject>
 #include <QString>
-
-#include <katabasis/Bits.h>
 
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountTask.h"
@@ -17,7 +15,7 @@ class AuthFlow : public AccountTask
 public:
     explicit AuthFlow(AccountDataPtr data, QObject* parent = nullptr);
 
-    Katabasis::Validity validity()
+    Validity validity()
     {
         return m_data->validity_;
     };
@@ -26,9 +24,6 @@ public:
 
     void executeTask() override;
     bool abort() override;
-
-signals:
-    void activityChanged(Katabasis::Activity activity);
 
 private slots:
     void stepFinished(AccountTaskState resultingState, QString message);

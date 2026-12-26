@@ -7,14 +7,12 @@
 
 #include "minecraft/auth/AuthStep.h"
 
-#include <katabasis/Bits.h>
-
 class XboxAuthorizationStep : public AuthStep
 {
     Q_OBJECT
 
 public:
-    explicit XboxAuthorizationStep(AccountDataPtr data, Katabasis::Token* token,
+    explicit XboxAuthorizationStep(AccountDataPtr data, Token* token,
                                    QString relyingParty,
                                    QString authorizationKind);
     virtual ~XboxAuthorizationStep() noexcept;
@@ -32,7 +30,7 @@ private slots:
                        QList<QNetworkReply::RawHeaderPair>);
 
 private:
-    Katabasis::Token* m_token;
+    Token* m_token;
     QString m_relyingParty;
     QString m_authorizationKind;
 };

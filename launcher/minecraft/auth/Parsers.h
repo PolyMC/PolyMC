@@ -5,7 +5,6 @@
 #include <QJsonValue>
 #include <QString>
 #include <cstdint>
-#include <katabasis/Bits.h>
 
 #include "AccountData.h"
 
@@ -17,9 +16,9 @@ bool getNumber(QJsonValue value, double& out);
 bool getNumber(QJsonValue value, int64_t& out);
 bool getBool(QJsonValue value, bool& out);
 
-bool parseXTokenResponse(QByteArray& data, Katabasis::Token& output,
+bool parseXTokenResponse(QByteArray& data, Token& output,
                          QString name);
-bool parseMojangResponse(QByteArray& data, Katabasis::Token& output);
+bool parseMojangResponse(QByteArray& data, Token& output);
 
 bool parseMinecraftProfile(QByteArray& data, MinecraftProfile& output);
 bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output);

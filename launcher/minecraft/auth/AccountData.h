@@ -34,12 +34,32 @@
  */
 
 #pragma once
-#include <QString>
 #include <QByteArray>
-#include <QMap>
-#include <katabasis/Bits.h>
+#include <QDateTime>
 #include <QJsonObject>
+#include <QMap>
+#include <QString>
+#include <QVariantMap>
 #include <memory>
+
+enum class Validity
+{
+    None,
+    Assumed,
+    Certain
+};
+
+struct Token
+{
+    QDateTime issueInstant;
+    QDateTime notAfter;
+    QString token;
+    QString refresh_token;
+    QVariantMap extra;
+
+    Validity validity = Validity::None;
+    bool persistent = true;
+};
 
 struct Skin
 {
@@ -63,7 +83,7 @@ struct MinecraftEntitlement
 {
     bool ownsMinecraft = false;
     bool canPlayMinecraft = false;
-    Katabasis::Validity validity = Katabasis::Validity::None;
+    Validity validity = Validity::None;
 };
 
 struct MinecraftProfile
@@ -73,7 +93,7 @@ struct MinecraftProfile
     Skin skin;
     QString currentCape;
     QMap<QString, Cape> capes;
-    Katabasis::Validity validity = Katabasis::Validity::None;
+    Validity validity = Validity::None;
 };
 
 enum class AccountType
@@ -128,15 +148,15 @@ struct AccountData
     bool canMigrateToMSA = false;
 
     QString msaClientID;
-    Katabasis::Token msaToken;
-    Katabasis::Token userToken;
-    Katabasis::Token xboxApiToken;
-    Katabasis::Token mojangservicesToken;
+    Token msaToken;
+    Token userToken;
+    Token xboxApiToken;
+    Token mojangservicesToken;
 
-    Katabasis::Token yggdrasilToken;
+    Token yggdrasilToken;
     MinecraftProfile minecraftProfile;
     MinecraftEntitlement minecraftEntitlement;
-    Katabasis::Validity validity_ = Katabasis::Validity::None;
+    Validity validity_ = Validity::None;
 
     // runtime only information (not saved with the account)
     QString internalId;
