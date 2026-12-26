@@ -19,8 +19,6 @@ namespace Hashing
 
 namespace
 {
-ModPlatform::ProviderCapabilities g_hash_provider_caps;
-
 QString hashModrinthFile(const QString& path)
 {
     QFile file(path);
@@ -33,10 +31,11 @@ QString hashModrinthFile(const QString& path)
         return {};
     }
 
-    const auto hash_type =
-        g_hash_provider_caps.hashType(ModPlatform::Provider::MODRINTH).first();
-    return g_hash_provider_caps.hash(ModPlatform::Provider::MODRINTH, &file,
-                                     hash_type);
+    const auto hash_type = ModPlatform::ProviderCapabilities::hashType(
+                               ModPlatform::Provider::MODRINTH)
+                               .first();
+    return ModPlatform::ProviderCapabilities::hash(
+        ModPlatform::Provider::MODRINTH, &file, hash_type);
 }
 
 // CF-specific

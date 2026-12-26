@@ -50,8 +50,6 @@ const QMap<QString, QString> g_forge_map = {{u"1.2.5"_s, u"3.4.9.171"_s},
                                             {u"1.4.7"_s, u"6.6.2.534"_s},
                                             {u"1.5.2"_s, u"7.8.1.737"_s}};
 
-const FlameAPI g_flame_api;
-
 Result<> parseOldFilesResponse(const QJsonDocument& document,
                                QMap<int, Flame::File>& files)
 {
@@ -320,7 +318,7 @@ void FlameCreationTask::startUpdate()
             m_instance = instance;
             m_old_files_response = std::make_shared<QByteArray>();
             m_current_task =
-                g_flame_api.getFiles(file_ids, m_old_files_response);
+                FlameAPI{}.getFiles(file_ids, m_old_files_response);
             setStatus(tr("Checking old pack files"));
             setProgressFormat(QString());
             setProgress(0, 0);

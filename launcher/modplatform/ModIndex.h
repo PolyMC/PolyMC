@@ -40,10 +40,10 @@ enum class Provider
 class ProviderCapabilities
 {
 public:
-    const char* name(Provider);
-    QString readableName(Provider);
-    QStringList hashType(Provider);
-    QString hash(Provider, QIODevice*, QString type = QStringLiteral(""));
+    static const char* name(Provider);
+    static QString readableName(Provider);
+    static QStringList hashType(Provider);
+    static QString hash(Provider, QIODevice*, QString type = QStringLiteral(""));
 };
 
 struct ModpackAuthor

@@ -9,15 +9,15 @@
 
 namespace
 {
-constexpr int k_poll_interval_ms = 50;
-constexpr int64_t k_speed_interval_ms = 250;
+constexpr int k_transfer_poll_interval_ms = 50;
+constexpr int64_t k_transfer_speed_interval_ms = 250;
 }  // namespace
 
 TransferProgressReporter::TransferProgressReporter(Task* target,
                                                    QObject* parent)
     : QObject(parent), m_target(target)
 {
-    m_timer.setInterval(k_poll_interval_ms);
+    m_timer.setInterval(k_transfer_poll_interval_ms);
     connect(&m_timer, &QTimer::timeout, this,
             &TransferProgressReporter::onTick);
 }
@@ -140,7 +140,7 @@ void TransferProgressReporter::onTick()
 
     const int64_t now = m_elapsed.elapsed();
     const int64_t delta_ms = now - m_last_speed_ms;
-    if (delta_ms >= k_speed_interval_ms)
+    if (delta_ms >= k_transfer_speed_interval_ms)
     {
         const int64_t delta_bytes = done_bytes - m_last_speed_bytes;
         const int64_t instant =

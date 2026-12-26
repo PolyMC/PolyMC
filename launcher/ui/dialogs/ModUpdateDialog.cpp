@@ -41,8 +41,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-ModPlatform::ProviderCapabilities g_provider_capabilities;
-
 std::list<Version> mcVersions(MinecraftInstance* instance)
 {
     if (!instance)
@@ -553,7 +551,8 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
     provider_item->setText(
         0, tr("Provider: %1")
                .arg(info.source_name.isEmpty()
-                        ? g_provider_capabilities.readableName(info.provider)
+                        ? ModPlatform::ProviderCapabilities::readableName(
+                              info.provider)
                         : info.source_name));
 
     if (!info.required_by.isEmpty())

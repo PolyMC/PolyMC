@@ -13,8 +13,6 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-ModPlatform::ProviderCapabilities g_flame_provider_caps;
-
 bool isNewerFlameVersion(const ModPlatform::IndexedVersion& a,
                          const ModPlatform::IndexedVersion& b)
 {
@@ -295,8 +293,8 @@ Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(
     for (const auto& hash_value : hash_list)
     {
         const auto hash_entry = Json::ensureObject(hash_value);
-        const auto hash_types =
-            g_flame_provider_caps.hashType(ModPlatform::Provider::FLAME);
+        const auto hash_types = ModPlatform::ProviderCapabilities::hashType(
+            ModPlatform::Provider::FLAME);
         const auto hash_algorithm =
             enumToString(Json::ensureInteger(hash_entry, "algo", 1));
         if (hash_types.contains(hash_algorithm))

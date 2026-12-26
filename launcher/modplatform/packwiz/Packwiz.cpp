@@ -80,8 +80,6 @@ QString getRealIndexName(const QDir& dir, const QString& filename, bool match)
 namespace
 {
 
-ModPlatform::ProviderCapabilities g_provider_caps;
-
 QString indexFileName(const QString& slug)
 {
     if (slug.endsWith(".pw.toml"_L1))
@@ -252,7 +250,8 @@ void V1::updateModIndex(const QDir& dir, const Mod& mod)
     insertString(do_updates, "do_updates", mod.do_updates);
 
     toml::table update;
-    update.insert(g_provider_caps.name(mod.provider), std::move(provider));
+    update.insert(ModPlatform::ProviderCapabilities::name(mod.provider),
+                  std::move(provider));
     update.insert("do_updates", std::move(do_updates));
     root.insert("update", std::move(update));
 
@@ -404,14 +403,17 @@ V1::Mod V1::getIndexForMod(const QDir& dir, const QString& slug)
     }
 
     if (const auto* flame_table =
-            (*update_table)[g_provider_caps.name(Provider::FLAME)].as_table())
+            (*update_table)[ModPlatform::ProviderCapabilities::name(
+                                Provider::FLAME)]
+                .as_table())
     {
         mod.provider = Provider::FLAME;
         mod.file_id = intEntry(*flame_table, "file-id");
         mod.project_id = intEntry(*flame_table, "project-id");
     }
     else if (const auto* modrinth_table =
-                 (*update_table)[g_provider_caps.name(Provider::MODRINTH)]
+                 (*update_table)[ModPlatform::ProviderCapabilities::name(
+                                     Provider::MODRINTH)]
                      .as_table())
     {
         mod.provider = Provider::MODRINTH;

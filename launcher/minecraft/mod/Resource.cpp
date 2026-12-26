@@ -13,11 +13,6 @@
 
 using namespace Qt::StringLiterals;
 
-namespace
-{
-ModPlatform::ProviderCapabilities g_resource_provider_capabilities;
-}  // namespace
-
 Resource::Resource(QObject* parent) : QObject(parent)
 {
 }
@@ -60,7 +55,7 @@ QString Resource::provider() const
     }
     if (m_metadata->provider != ModPlatform::Provider::MODRINTH)
     {
-        return g_resource_provider_capabilities.readableName(
+        return ModPlatform::ProviderCapabilities::readableName(
             m_metadata->provider);
     }
 

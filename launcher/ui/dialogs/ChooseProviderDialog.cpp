@@ -4,11 +4,6 @@
 #include <QPushButton>
 #include <QRadioButton>
 
-namespace
-{
-ModPlatform::ProviderCapabilities g_provider_capabilities;
-}  // namespace
-
 ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single,
                                            bool skippable)
     : QDialog(parent), ui(new Ui::ChooseProviderDialog)
@@ -103,7 +98,8 @@ void ChooseProviderDialog::addProviders()
         const auto& choice = m_choices.at(i);
         const QString name =
             choice.source.isOfficial()
-                ? g_provider_capabilities.readableName(choice.provider)
+                ? ModPlatform::ProviderCapabilities::readableName(
+                      choice.provider)
                 : choice.source.displayName();
 
         auto* button = new QRadioButton(name, this);

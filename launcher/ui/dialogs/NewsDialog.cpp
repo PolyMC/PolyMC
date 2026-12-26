@@ -33,7 +33,13 @@ NewsDialog::NewsDialog(const QList<NewsEntry>& entries, QWidget* parent)
     }
     first_item->setSelected(true);
 
-    const auto& article_entry = m_entries.constFind(first_item->text()).value();
+    const auto article_entry_it = m_entries.constFind(first_item->text());
+    if (article_entry_it == m_entries.constEnd())
+    {
+        ui->articleTitleLabel->clear();
+        return;
+    }
+    const auto& article_entry = article_entry_it.value();
     ui->articleTitleLabel->setText(
         u"<a href=\"%1\">%2</a>"_s
             .arg(article_entry.link.toHtmlEscaped(),

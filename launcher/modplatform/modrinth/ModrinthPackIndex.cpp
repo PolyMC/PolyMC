@@ -33,7 +33,6 @@ namespace
 {
 
 ModrinthAPI g_modrinth_index_api;
-ModPlatform::ProviderCapabilities g_modrinth_index_provider_caps;
 
 bool isNewerModrinthVersion(const ModPlatform::IndexedVersion& a,
                             const ModPlatform::IndexedVersion& b)
@@ -408,7 +407,7 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
         }
         else
         {
-            const auto hash_types = g_modrinth_index_provider_caps.hashType(
+            const auto hash_types = ModPlatform::ProviderCapabilities::hashType(
                 ModPlatform::Provider::MODRINTH);
             for (const auto& hash_type : hash_types)
             {

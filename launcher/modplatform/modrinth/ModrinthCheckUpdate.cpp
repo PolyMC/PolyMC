@@ -22,11 +22,6 @@
 
 using namespace Qt::StringLiterals;
 
-namespace
-{
-ModPlatform::ProviderCapabilities g_modrinth_update_provider_caps;
-}  // namespace
-
 ModrinthCheckUpdate::~ModrinthCheckUpdate()
 {
     if (m_current_task)
@@ -90,9 +85,9 @@ void ModrinthCheckUpdate::executeTask()
     setProgressFormat(QString());
     setProgress(0, 0);
 
-    m_hash_format =
-        g_modrinth_update_provider_caps.hashType(ModPlatform::Provider::MODRINTH)
-            .first();
+    m_hash_format = ModPlatform::ProviderCapabilities::hashType(
+                        ModPlatform::Provider::MODRINTH)
+                        .first();
 
     auto hashing_task = makeUniqueQObjectPtr<ConcurrentTask>(
         nullptr, u"MakeModrinthHashesTask"_s, 10);

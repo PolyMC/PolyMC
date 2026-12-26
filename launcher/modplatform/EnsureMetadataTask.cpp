@@ -25,9 +25,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-ModPlatform::ProviderCapabilities g_provider_capabilities;
-FlameAPI g_flame_api;
-
 // Hashing failures are already reported for each mod, so they shouldn't make
 // the whole hashing step fail
 class HashingTask : public ConcurrentTask
@@ -253,8 +250,9 @@ void EnsureMetadataTask::executeTask()
             &EnsureMetadataTask::onVersionTaskProgress);
     connect(version_task.get(), &Task::details, this, &Task::details);
 
-    setStatus(tr("Requesting metadata from %1")
-                  .arg(g_provider_capabilities.readableName(m_provider)));
+    setStatus(
+        tr("Requesting metadata from %1")
+            .arg(ModPlatform::ProviderCapabilities::readableName(m_provider)));
 
     m_current_task = std::move(version_task);
     m_current_task->start();
@@ -368,9 +366,9 @@ void EnsureMetadataTask::emitFail(Resource* resource, const QString& key,
 
 NetJob::Ptr EnsureMetadataTask::modrinthVersionsTask()
 {
-    const auto hash_type =
-        g_provider_capabilities.hashType(ModPlatform::Provider::MODRINTH)
-            .first();
+    const auto hash_type = ModPlatform::ProviderCapabilities::hashType(
+                               ModPlatform::Provider::MODRINTH)
+                               .first();
 
     auto version_task = ModrinthAPI(m_source).currentVersions(
         m_mods.keys(), hash_type, &m_response);
@@ -590,7 +588,7 @@ NetJob::Ptr EnsureMetadataTask::flameVersionsTask()
         fingerprints.push_back(murmur.toUInt());
     }
 
-    auto version_task = g_flame_api.matchFingerprints(fingerprints, &m_response);
+    auto version_task = FlameAPI{}.matchFingerprints(fingerprints, &m_response);
 
     connect(version_task.get(), &Task::succeeded, this,
             &EnsureMetadataTask::onFlameVersionsReceived);
@@ -704,17 +702,18 @@ NetJob::Ptr EnsureMetadataTask::flameProjectsTask()
     const auto unique_ids = m_addon_ids.uniqueKeys();
     NetJob::Ptr project_task;
 
+    const FlameAPI flame_api;
     if (unique_ids.isEmpty())
     {
         qCWarning(lcModPlatform) << "No addonId found!";
     }
     else if (unique_ids.size() == 1)
     {
-        project_task = g_flame_api.getProject(unique_ids.first(), &m_response);
+        project_task = flame_api.getProject(unique_ids.first(), &m_response);
     }
     else
     {
-        project_task = g_flame_api.getProjects(unique_ids, &m_response);
+        project_task = flame_api.getProjects(unique_ids, &m_response);
     }
 
     // Prevents unfortunate timings when aborting the task
