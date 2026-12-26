@@ -28,6 +28,7 @@
 namespace LibraryUtils
 {
 
+QString findMangoHud();
 QString find(const QString& name);
 
 }  // namespace LibraryUtils

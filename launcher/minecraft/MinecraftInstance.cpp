@@ -707,6 +707,8 @@ void MinecraftInstance::loadSpecificSettings()
         m_settings->registerOverride(
             global_settings->getSetting(u"UseDiscreteGpu"_s),
             performance_override);
+        m_settings->registerOverride(global_settings->getSetting(u"UseZink"_s),
+                                     performance_override);
 
         // Miscellaneous
         const auto miscellaneous_override =

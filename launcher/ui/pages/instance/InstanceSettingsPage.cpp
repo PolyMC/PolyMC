@@ -359,12 +359,14 @@ void InstanceSettingsPage::applySettings()
                         ui->enableFeralGamemodeCheck->isChecked());
         m_settings->set(u"EnableMangoHud"_s, ui->enableMangoHud->isChecked());
         m_settings->set(u"UseDiscreteGpu"_s, ui->useDiscreteGpuCheck->isChecked());
+        m_settings->set(u"UseZink"_s, ui->useZink->isChecked());
     }
     else
     {
         m_settings->reset(u"EnableFeralGamemode"_s);
         m_settings->reset(u"EnableMangoHud"_s);
         m_settings->reset(u"UseDiscreteGpu"_s);
+        m_settings->reset(u"UseZink"_s);
     }
 
     // Game time
@@ -546,6 +548,7 @@ void InstanceSettingsPage::loadSettings()
     ui->enableMangoHud->setChecked(m_settings->get(u"EnableMangoHud"_s).toBool());
     ui->useDiscreteGpuCheck->setChecked(
         m_settings->get(u"UseDiscreteGpu"_s).toBool());
+    ui->useZink->setChecked(m_settings->get(u"UseZink"_s).toBool());
 
 #if !defined(Q_OS_LINUX)
     ui->settingsTabs->setTabVisible(

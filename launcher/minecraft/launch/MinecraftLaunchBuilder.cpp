@@ -41,6 +41,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QRegularExpression>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <utility>
@@ -48,6 +49,7 @@
 #include "Application.h"
 #include "Commandline.h"
 #include "FileSystem.h"
+#include "LibraryUtils.h"
 #include "Version.h"
 #include "icons/IconList.h"
 #include "java/JavaUtils.h"
@@ -243,6 +245,18 @@ QMap<QString, QString> createCensorFilterFromSession(AuthSessionPtr session)
     return filter;
 }
 
+#ifdef Q_OS_LINUX
+void appendExistingLibrary(QStringList& preload, const QString& dir,
+                           const QString& filename)
+{
+    const QString full_path = FS::pathCombine(dir, filename);
+    if (QFileInfo::exists(full_path))
+    {
+        preload << full_path;
+    }
+}
+#endif
+
 }  // namespace
 
 namespace MinecraftLaunchBuilder
@@ -387,6 +401,16 @@ QStringList javaArguments(MinecraftInstance& instance,
             "minecraft.exe.heapdump"_s;
 #endif
 
+    // LWJGL2 reads `LWJGL_DISABLE_XRANDR` to disable xrandr and fall back to
+    // xf86videomode. Disable it when xrandr is unavailable (e.g. Wayland).
+#ifdef Q_OS_LINUX
+    if (instance.getPackProfile()->getComponent(u"org.lwjgl"_s) != nullptr &&
+        QStandardPaths::findExecutable(u"xrandr"_s).isEmpty())
+    {
+        args << u"-DLWJGL_DISABLE_XRANDR=true"_s;
+    }
+#endif
+
     const auto inst_settings = instance.settings();
     const int min_memory = inst_settings->get(u"MinMemAlloc"_s).toInt();
     const int max_memory = inst_settings->get(u"MaxMemAlloc"_s).toInt();
@@ -439,6 +463,15 @@ QMap<QString, QString> variables(MinecraftInstance& instance)
     out.insert(u"INST_MC_DIR"_s, QDir(instance.gameRoot()).absolutePath());
     out.insert(u"INST_JAVA"_s, instance.javaPath());
     out.insert(u"INST_JAVA_ARGS"_s, instance.javaArguments().join(u' '));
+#ifdef Q_OS_MACOS
+    // Pass through Steam overlay library on macOS when launched via Steam
+    const QString steam_dyld_insert_libraries =
+        qEnvironmentVariable("STEAM_DYLD_INSERT_LIBRARIES");
+    if (!steam_dyld_insert_libraries.isEmpty())
+    {
+        out.insert(u"DYLD_INSERT_LIBRARIES"_s, steam_dyld_insert_libraries);
+    }
+#endif
     return out;
 }
 
@@ -461,10 +494,31 @@ QProcessEnvironment createLaunchEnvironment(MinecraftInstance& instance)
     if (instance.settings()->get(u"EnableMangoHud"_s).toBool() &&
         APPLICATION->capabilities() & Application::SupportsMangoHud)
     {
-        const QString preload = env.value(u"LD_PRELOAD"_s, QString()) + u':' +
-                                APPLICATION->chosenmango();
+        QStringList preload_list;
+        const QString existing_preload = env.value(u"LD_PRELOAD"_s);
+        if (!existing_preload.isEmpty())
+        {
+            preload_list = existing_preload.split(u':', Qt::SkipEmptyParts);
+        }
 
-        env.insert(u"LD_PRELOAD"_s, preload);
+        const QString mangohud_lib = LibraryUtils::findMangoHud();
+        if (!mangohud_lib.isEmpty())
+        {
+            const QString lib_dir = QFileInfo(mangohud_lib).absolutePath();
+            appendExistingLibrary(preload_list, lib_dir,
+                                  u"libMangoHud_dlsym.so"_s);
+            appendExistingLibrary(preload_list, lib_dir,
+                                  u"libMangoHud_opengl.so"_s);
+            appendExistingLibrary(preload_list, lib_dir,
+                                  u"libMangoHud_shim.so"_s);
+            preload_list << mangohud_lib;
+        }
+        else if (!APPLICATION->chosenmango().isEmpty())
+        {
+            preload_list << APPLICATION->chosenmango();
+        }
+
+        env.insert(u"LD_PRELOAD"_s, preload_list.join(u':'));
         env.insert(u"MANGOHUD"_s, u"1"_s);
     }
 
@@ -476,6 +530,14 @@ QProcessEnvironment createLaunchEnvironment(MinecraftInstance& instance)
         env.insert(u"__NV_PRIME_RENDER_OFFLOAD"_s, u"1"_s);
         env.insert(u"__VK_LAYER_NV_optimus"_s, u"NVIDIA_only"_s);
         env.insert(u"__GLX_VENDOR_LIBRARY_NAME"_s, u"nvidia"_s);
+    }
+
+    if (instance.settings()->get(u"UseZink"_s).toBool())
+    {
+        env.insert(u"__GLX_VENDOR_LIBRARY_NAME"_s, u"mesa"_s);
+        env.insert(u"MESA_LOADER_DRIVER_OVERRIDE"_s, u"zink"_s);
+        env.insert(u"GALLIUM_DRIVER"_s, u"zink"_s);
+        env.insert(u"LIBGL_KOPPER_DRI2"_s, u"1"_s);
     }
 #endif
 

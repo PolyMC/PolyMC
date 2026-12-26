@@ -719,10 +719,11 @@ Application::Application(int& argc, char** argv)
         settings_obj->registerSetting(u"UseNativeSDL"_s, false);
         settings_obj->registerSetting(u"CustomSDLPath"_s, u""_s);
 
-        // Peformance related options
+        // Performance related options
         settings_obj->registerSetting(u"EnableFeralGamemode"_s, false);
         settings_obj->registerSetting(u"EnableMangoHud"_s, false);
         settings_obj->registerSetting(u"UseDiscreteGpu"_s, false);
+        settings_obj->registerSetting(u"UseZink"_s, false);
 
         // Game time
         settings_obj->registerSetting(u"ShowGameTime"_s, true);
@@ -2003,21 +2004,22 @@ void Application::updateCapabilities()
         m_d->m_capabilities |= SupportsGameMode;
     }
 
+    const QString mangohud_lib = LibraryUtils::findMangoHud();
+    if (!mangohud_lib.isEmpty())
     {
-        /*
-         * Yes, we have other DLLS such as `libMangoHud_opengl.so` and
-         * `libMangoHud.so`. However, you're supposed to use the shim.
-         *
-         * As a fallback, we'll also look for `libMangoHud_dlsym.so`.
-         */
-        static const std::vector<QString> k_mangohud_dlls = {
+        m_d->m_capabilities |= SupportsMangoHud;
+        m_d->m_chosen_mango = mangohud_lib;
+    }
+    else
+    {
+        static const QStringList k_mangohud_dlls = {
             u"libMangoHud_shim.so"_s, u"libMangoHud_dlsym.so"_s};
 
-        for (const auto& dll : k_mangohud_dlls)
+        for (const QString& dll : k_mangohud_dlls)
         {
-            void* dummy = dlopen(dll.toStdString().c_str(), RTLD_LAZY);
-
-            if (dummy != NULL)
+            const QByteArray dll_bytes = dll.toLocal8Bit();
+            void* dummy = dlopen(dll_bytes.constData(), RTLD_LAZY);
+            if (dummy != nullptr)
             {
                 dlclose(dummy);
                 m_d->m_capabilities |= SupportsMangoHud;

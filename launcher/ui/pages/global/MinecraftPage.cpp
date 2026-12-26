@@ -100,10 +100,11 @@ void MinecraftPage::applySettings()
     s->set(u"UseNativeSDL"_s, ui->useNativeSDLCheck->isChecked());
     s->set(u"CustomSDLPath"_s, ui->lineEditSDLPath->text().trimmed());
 
-    // Peformance related options
+    // Performance related options
     s->set(u"EnableFeralGamemode"_s, ui->enableFeralGamemodeCheck->isChecked());
     s->set(u"EnableMangoHud"_s, ui->enableMangoHud->isChecked());
     s->set(u"UseDiscreteGpu"_s, ui->useDiscreteGpuCheck->isChecked());
+    s->set(u"UseZink"_s, ui->useZink->isChecked());
 
     // Game time
     s->set(u"ShowGameTime"_s, ui->showGameTime->isChecked());
@@ -162,6 +163,7 @@ void MinecraftPage::loadSettings()
         s->get(u"EnableFeralGamemode"_s).toBool());
     ui->enableMangoHud->setChecked(s->get(u"EnableMangoHud"_s).toBool());
     ui->useDiscreteGpuCheck->setChecked(s->get(u"UseDiscreteGpu"_s).toBool());
+    ui->useZink->setChecked(s->get(u"UseZink"_s).toBool());
 
     if (!(APPLICATION->capabilities() & Application::SupportsGameMode))
     {

@@ -23,9 +23,16 @@
 
 #include "LibraryUtils.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonObject>
+#include <QStringList>
+#include <QSysInfo>
 #include <QtGlobal>
 
 #include "FileSystem.h"
+#include "Json.h"
 #include "Logging.h"
 
 #if defined(__GLIBC__) || defined(__FreeBSD__)
@@ -33,8 +40,118 @@
 #include <limits.h>
 #endif
 
+using namespace Qt::StringLiterals;
+
 namespace LibraryUtils
 {
+
+QString findMangoHud()
+{
+    // Search Vulkan implicit layer manifests in standard Vulkan loader order:
+    // $VK_LAYER_PATH, $XDG_DATA_DIRS, $XDG_DATA_HOME, /etc,
+    // $XDG_CONFIG_DIRS, $XDG_CONFIG_HOME
+    QStringList vk_layer_dirs;
+    const QString home = QDir::homePath();
+
+    const QString vk_layer_path = qEnvironmentVariable("VK_LAYER_PATH");
+    if (!vk_layer_path.isEmpty())
+    {
+        vk_layer_dirs << vk_layer_path.split(u':', Qt::SkipEmptyParts);
+    }
+
+    const QStringList xdg_data_dirs =
+        qEnvironmentVariable("XDG_DATA_DIRS", u"/usr/local/share/:/usr/share/"_s)
+            .split(u':', Qt::SkipEmptyParts);
+    for (const QString& dir : xdg_data_dirs)
+    {
+        vk_layer_dirs << FS::pathCombine(dir, u"vulkan"_s, u"implicit_layer.d"_s);
+    }
+
+    QString xdg_data_home = qEnvironmentVariable("XDG_DATA_HOME");
+    if (xdg_data_home.isEmpty())
+    {
+        xdg_data_home = FS::pathCombine(home, u".local"_s, u"share"_s);
+    }
+    vk_layer_dirs << FS::pathCombine(xdg_data_home, u"vulkan"_s,
+                                     u"implicit_layer.d"_s);
+
+    vk_layer_dirs << u"/etc"_s;
+
+    const QStringList xdg_config_dirs =
+        qEnvironmentVariable("XDG_CONFIG_DIRS", u"/etc/xdg"_s)
+            .split(u':', Qt::SkipEmptyParts);
+    for (const QString& dir : xdg_config_dirs)
+    {
+        vk_layer_dirs << FS::pathCombine(dir, u"vulkan"_s, u"implicit_layer.d"_s);
+    }
+
+    QString xdg_config_home = qEnvironmentVariable("XDG_CONFIG_HOME");
+    if (xdg_config_home.isEmpty())
+    {
+        xdg_config_home = FS::pathCombine(home, u".config"_s);
+    }
+    vk_layer_dirs << FS::pathCombine(xdg_config_home, u"vulkan"_s,
+                                     u"implicit_layer.d"_s);
+
+    QString current_arch = QSysInfo::currentCpuArchitecture();
+    if (current_arch == "arm64"_L1)
+    {
+        current_arch = u"aarch64"_s;
+    }
+    const QStringList manifest_names = {
+        u"MangoHud.%1.json"_s.arg(current_arch), u"MangoHud.json"_s};
+
+    for (const QString& vk_layer : vk_layer_dirs)
+    {
+        QString file_path;
+        for (const QString& manifest_name : manifest_names)
+        {
+            const QString candidate = FS::pathCombine(vk_layer, manifest_name);
+            if (QFile::exists(candidate))
+            {
+                file_path = candidate;
+                break;
+            }
+        }
+        if (file_path.isEmpty())
+        {
+            continue;
+        }
+
+        const auto doc = Json::requireDocument(file_path, vk_layer);
+        if (!doc)
+        {
+            continue;
+        }
+        const auto conf_obj = Json::requireObject(doc.value(), vk_layer);
+        if (!conf_obj)
+        {
+            continue;
+        }
+        const QJsonObject layer = conf_obj.value().value("layer"_L1).toObject();
+        const QString library_name = layer.value("library_path"_L1).toString();
+        if (library_name.isEmpty())
+        {
+            continue;
+        }
+        if (QFileInfo(library_name).isAbsolute())
+        {
+            return library_name;
+        }
+
+#if defined(__GLIBC__) || defined(__FreeBSD__)
+        const QString library_path = find(library_name);
+        if (!library_path.isEmpty())
+        {
+            return library_path;
+        }
+#else
+        return library_name;
+#endif
+    }
+
+    return {};
+}
 
 QString find(const QString& name)
 {
