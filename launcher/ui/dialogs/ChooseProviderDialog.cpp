@@ -4,10 +4,13 @@
 #include <QPushButton>
 #include <QRadioButton>
 
-static ModPlatform::ProviderCapabilities ChooserProviderCaps;
+namespace
+{
+ModPlatform::ProviderCapabilities g_provider_capabilities;
+}  // namespace
 
-ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single_choice,
-                                           bool allow_skipping)
+ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single,
+                                           bool skippable)
     : QDialog(parent), ui(new Ui::ChooseProviderDialog)
 {
     ui->setupUi(this);
@@ -25,7 +28,7 @@ ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single_choice,
     connect(ui->confirmAllButton, &QPushButton::clicked, this,
             &ChooseProviderDialog::confirmAll);
 
-    if (single_choice)
+    if (single)
     {
         ui->skipAllButton->hide();
         ui->skipAllButton->setEnabled(false);
@@ -33,7 +36,7 @@ ChooseProviderDialog::ChooseProviderDialog(QWidget* parent, bool single_choice,
         ui->confirmAllButton->setEnabled(false);
     }
 
-    if (!allow_skipping)
+    if (!skippable)
     {
         ui->skipOneButton->hide();
         ui->skipOneButton->setEnabled(false);
@@ -47,9 +50,9 @@ ChooseProviderDialog::~ChooseProviderDialog()
     delete ui;
 }
 
-void ChooseProviderDialog::setDescription(QString desc)
+void ChooseProviderDialog::setDescription(const QString& description)
 {
-    ui->explanationLabel->setText(desc);
+    ui->explanationLabel->setText(description);
 }
 
 void ChooseProviderDialog::skipOne()
@@ -64,7 +67,7 @@ void ChooseProviderDialog::skipAll()
 
 void ChooseProviderDialog::confirmOne()
 {
-    auto choice = getSelectedChoice();
+    const auto choice = getSelectedChoice();
     m_response.chosen = choice.provider;
     m_response.source = choice.source;
     m_response.try_others = ui->tryOthersCheckbox->isChecked();
@@ -72,7 +75,7 @@ void ChooseProviderDialog::confirmOne()
 }
 void ChooseProviderDialog::confirmAll()
 {
-    auto choice = getSelectedChoice();
+    const auto choice = getSelectedChoice();
     m_response.chosen = choice.provider;
     m_response.source = choice.source;
     m_response.confirm_all = true;
@@ -98,13 +101,14 @@ void ChooseProviderDialog::addProviders()
     for (int i = 0; i < m_choices.size(); i++)
     {
         const auto& choice = m_choices.at(i);
-        auto name = choice.source.isOfficial()
-                        ? ChooserProviderCaps.readableName(choice.provider)
-                        : choice.source.displayName();
+        const QString name =
+            choice.source.isOfficial()
+                ? g_provider_capabilities.readableName(choice.provider)
+                : choice.source.displayName();
 
-        auto* btn = new QRadioButton(name, this);
-        m_providers.addButton(btn, i);
-        ui->providersLayout->addWidget(btn);
+        auto* button = new QRadioButton(name, this);
+        m_providers.addButton(button, i);
+        ui->providersLayout->addWidget(button);
     }
 }
 

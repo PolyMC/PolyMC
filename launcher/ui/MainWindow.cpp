@@ -124,30 +124,29 @@ using namespace Qt::StringLiterals;
 #include <shobjidl.h>
 
 // https://stackoverflow.com/a/63443879
-HRESULT createLink(const LPCWSTR& target, const LPCWSTR& shortcut_path,
+HRESULT createLink(const LPCWSTR& target, const LPCWSTR& shortcut,
                    const LPCWSTR& description, const LPCWSTR& arguments)
 {
-    HRESULT hres;
-    IShellLinkW* psl;
-
-    hres = CoCreateInstance(CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER,
-                            IID_PPV_ARGS(&psl));
-    if (SUCCEEDED(hres))
+    IShellLinkW* shell_link = nullptr;
+    HRESULT result = CoCreateInstance(CLSID_ShellLink, NULL,
+                                      CLSCTX_INPROC_SERVER,
+                                      IID_PPV_ARGS(&shell_link));
+    if (SUCCEEDED(result))
     {
-        IPersistFile* ppf;
-        psl->SetPath(target);
-        psl->SetArguments(arguments);
-        psl->SetDescription(description);
+        IPersistFile* persist_file = nullptr;
+        shell_link->SetPath(target);
+        shell_link->SetArguments(arguments);
+        shell_link->SetDescription(description);
 
-        hres = psl->QueryInterface(IID_PPV_ARGS(&ppf));
-        if (SUCCEEDED(hres))
+        result = shell_link->QueryInterface(IID_PPV_ARGS(&persist_file));
+        if (SUCCEEDED(result))
         {
-            hres = ppf->Save(shortcut_path, TRUE);
-            ppf->Release();
+            result = persist_file->Save(shortcut, TRUE);
+            persist_file->Release();
         }
-        psl->Release();
+        shell_link->Release();
     }
-    return hres;
+    return result;
 }
 
 #endif
@@ -219,8 +218,7 @@ public:
     {
         if (m_text)
         {
-            QString result;
-            result = QApplication::translate("MainWindow", m_text);
+            QString result = QApplication::translate("MainWindow", m_text);
             if (result.contains(u"%1"_s))
             {
                 result = result.arg(BuildConfig.LAUNCHER_NAME);
@@ -229,8 +227,7 @@ public:
         }
         if (m_tooltip)
         {
-            QString result;
-            result = QApplication::translate("MainWindow", m_tooltip);
+            QString result = QApplication::translate("MainWindow", m_tooltip);
             if (result.contains(u"%1"_s))
             {
                 result = result.arg(BuildConfig.LAUNCHER_NAME);
@@ -359,9 +356,9 @@ public:
     TranslatedToolbar newsToolBar;
     QVector<TranslatedToolbar*> all_toolbars;
 
-    void createMainToolbarActions(MainWindow* MainWindow)
+    void createMainToolbarActions(MainWindow* window)
     {
-        actionAddInstance = TranslatedAction(MainWindow);
+        actionAddInstance = TranslatedAction(window);
         actionAddInstance->setObjectName(QStringLiteral("actionAddInstance"));
         actionAddInstance->setIcon(APPLICATION->getThemedIcon(u"new"_s));
         actionAddInstance->setIconVisibleInMenu(false);
@@ -372,7 +369,7 @@ public:
         actionAddInstance->setShortcut(QKeySequence::New);
         all_actions.append(&actionAddInstance);
 
-        actionViewInstanceFolder = TranslatedAction(MainWindow);
+        actionViewInstanceFolder = TranslatedAction(window);
         actionViewInstanceFolder->setObjectName(
             QStringLiteral("actionViewInstanceFolder"));
         actionViewInstanceFolder->setIcon(
@@ -383,7 +380,7 @@ public:
             "MainWindow", "Open the instance folder in a file browser."));
         all_actions.append(&actionViewInstanceFolder);
 
-        actionViewCentralModsFolder = TranslatedAction(MainWindow);
+        actionViewCentralModsFolder = TranslatedAction(window);
         actionViewCentralModsFolder->setObjectName(
             QStringLiteral("actionViewCentralModsFolder"));
         actionViewCentralModsFolder->setIcon(
@@ -394,14 +391,14 @@ public:
             "MainWindow", "Open the central mods folder in a file browser."));
         all_actions.append(&actionViewCentralModsFolder);
 
-        foldersMenu = new QMenu(MainWindow);
+        foldersMenu = new QMenu(window);
         foldersMenu->setTitle(tr("F&olders"));
         foldersMenu->setToolTipsVisible(true);
 
         foldersMenu->addAction(actionViewInstanceFolder);
         foldersMenu->addAction(actionViewCentralModsFolder);
 
-        foldersMenuButton = TranslatedToolButton(MainWindow);
+        foldersMenuButton = TranslatedToolButton(window);
         foldersMenuButton.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "F&olders"));
         foldersMenuButton.setTooltipId(QT_TRANSLATE_NOOP(
@@ -413,7 +410,7 @@ public:
         foldersMenuButton->setFocusPolicy(Qt::NoFocus);
         all_toolbuttons.append(&foldersMenuButton);
 
-        actionSettings = TranslatedAction(MainWindow);
+        actionSettings = TranslatedAction(window);
         actionSettings->setObjectName(QStringLiteral("actionSettings"));
         actionSettings->setIcon(APPLICATION->getThemedIcon(u"settings"_s));
         actionSettings->setMenuRole(QAction::PreferencesRole);
@@ -424,8 +421,8 @@ public:
         actionSettings->setShortcut(QKeySequence::Preferences);
         all_actions.append(&actionSettings);
 
-        actionUndoTrashInstance = TranslatedAction(MainWindow);
-        connect(actionUndoTrashInstance, &QAction::triggered, MainWindow,
+        actionUndoTrashInstance = TranslatedAction(window);
+        connect(actionUndoTrashInstance, &QAction::triggered, window,
                 &MainWindow::undoTrashInstance);
         actionUndoTrashInstance->setObjectName(
             QStringLiteral("actionUndoTrashInstance"));
@@ -438,7 +435,7 @@ public:
 
         if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
         {
-            actionReportBug = TranslatedAction(MainWindow);
+            actionReportBug = TranslatedAction(window);
             actionReportBug->setObjectName(QStringLiteral("actionReportBug"));
             actionReportBug->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
             actionReportBug.setTextId(
@@ -450,7 +447,7 @@ public:
 
         if (!BuildConfig.DISCORD_URL.isEmpty())
         {
-            actionDISCORD = TranslatedAction(MainWindow);
+            actionDISCORD = TranslatedAction(window);
             actionDISCORD->setObjectName(QStringLiteral("actionDISCORD"));
             actionDISCORD->setIcon(APPLICATION->getThemedIcon(u"discord"_s));
             actionDISCORD.setTextId(
@@ -462,7 +459,7 @@ public:
 
         if (!BuildConfig.SUBREDDIT_URL.isEmpty())
         {
-            actionREDDIT = TranslatedAction(MainWindow);
+            actionREDDIT = TranslatedAction(window);
             actionREDDIT->setObjectName(QStringLiteral("actionREDDIT"));
             actionREDDIT->setIcon(APPLICATION->getThemedIcon(u"reddit-alien"_s));
             actionREDDIT.setTextId(
@@ -472,7 +469,7 @@ public:
             all_actions.append(&actionREDDIT);
         }
 
-        actionAbout = TranslatedAction(MainWindow);
+        actionAbout = TranslatedAction(window);
         actionAbout->setObjectName(QStringLiteral("actionAbout"));
         actionAbout->setIcon(APPLICATION->getThemedIcon(u"about"_s));
         actionAbout->setMenuRole(QAction::AboutRole);
@@ -483,7 +480,7 @@ public:
 
         if (BuildConfig.UPDATER_ENABLED)
         {
-            actionCheckUpdate = TranslatedAction(MainWindow);
+            actionCheckUpdate = TranslatedAction(window);
             actionCheckUpdate->setObjectName(
                 QStringLiteral("actionCheckUpdate"));
             actionCheckUpdate->setIcon(
@@ -496,7 +493,7 @@ public:
             all_actions.append(&actionCheckUpdate);
         }
 
-        actionCAT = TranslatedAction(MainWindow);
+        actionCAT = TranslatedAction(window);
         actionCAT->setObjectName(QStringLiteral("actionCAT"));
         actionCAT->setCheckable(true);
         actionCAT->setIcon(APPLICATION->getThemedIcon(u"cat"_s));
@@ -509,7 +506,7 @@ public:
         all_actions.append(&actionCAT);
 
         // profile menu and its actions
-        actionManageAccounts = TranslatedAction(MainWindow);
+        actionManageAccounts = TranslatedAction(window);
         actionManageAccounts->setObjectName(
             QStringLiteral("actionManageAccounts"));
         actionManageAccounts.setTextId(
@@ -520,9 +517,9 @@ public:
         all_actions.append(&actionManageAccounts);
     }
 
-    void createMainToolbar(QMainWindow* MainWindow)
+    void createMainToolbar(QMainWindow* window)
     {
-        mainToolBar = TranslatedToolbar(MainWindow);
+        mainToolBar = TranslatedToolbar(window);
         mainToolBar->setVisible(
             menuBar->isNativeMenuBar() ||
             !APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
@@ -539,45 +536,45 @@ public:
 
         mainToolBar->addSeparator();
 
-        QWidgetAction* foldersButtonAction = new QWidgetAction(MainWindow);
-        foldersButtonAction->setDefaultWidget(foldersMenuButton);
-        mainToolBar->addAction(foldersButtonAction);
+        QWidgetAction* folders_button_action = new QWidgetAction(window);
+        folders_button_action->setDefaultWidget(foldersMenuButton);
+        mainToolBar->addAction(folders_button_action);
 
         mainToolBar->addAction(actionSettings);
 
-        QMenu* toolbarHelpMenu = new QMenu(MainWindow);
-        toolbarHelpMenu->setToolTipsVisible(true);
+        QMenu* toolbar_help_menu = new QMenu(window);
+        toolbar_help_menu->setToolTipsVisible(true);
 
         if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
         {
-            toolbarHelpMenu->addAction(actionReportBug);
+            toolbar_help_menu->addAction(actionReportBug);
         }
 
         if (!BuildConfig.DISCORD_URL.isEmpty())
         {
-            toolbarHelpMenu->addAction(actionDISCORD);
+            toolbar_help_menu->addAction(actionDISCORD);
         }
 
         if (!BuildConfig.SUBREDDIT_URL.isEmpty())
         {
-            toolbarHelpMenu->addAction(actionREDDIT);
+            toolbar_help_menu->addAction(actionREDDIT);
         }
 
-        toolbarHelpMenu->addAction(actionAbout);
+        toolbar_help_menu->addAction(actionAbout);
 
-        helpMenuButton = TranslatedToolButton(MainWindow);
+        helpMenuButton = TranslatedToolButton(window);
         helpMenuButton.setTextId(QT_TRANSLATE_NOOP("MainWindow", "Help"));
         helpMenuButton.setTooltipId(
             QT_TRANSLATE_NOOP("MainWindow", "Get help with %1 or Minecraft."));
-        helpMenuButton->setMenu(toolbarHelpMenu);
+        helpMenuButton->setMenu(toolbar_help_menu);
         helpMenuButton->setPopupMode(QToolButton::InstantPopup);
         helpMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         helpMenuButton->setIcon(APPLICATION->getThemedIcon(u"help"_s));
         helpMenuButton->setFocusPolicy(Qt::NoFocus);
         all_toolbuttons.append(&helpMenuButton);
-        QWidgetAction* helpButtonAction = new QWidgetAction(MainWindow);
-        helpButtonAction->setDefaultWidget(helpMenuButton);
-        mainToolBar->addAction(helpButtonAction);
+        QWidgetAction* help_button_action = new QWidgetAction(window);
+        help_button_action->setDefaultWidget(helpMenuButton);
+        mainToolBar->addAction(help_button_action);
 
         if (BuildConfig.UPDATER_ENABLED)
         {
@@ -589,12 +586,12 @@ public:
         mainToolBar->addAction(actionCAT);
 
         all_toolbars.append(&mainToolBar);
-        MainWindow->addToolBar(Qt::TopToolBarArea, mainToolBar);
+        window->addToolBar(Qt::TopToolBarArea, mainToolBar);
     }
 
-    void createMenuBar(QMainWindow* MainWindow)
+    void createMenuBar(QMainWindow* window)
     {
-        menuBar = new QMenuBar(MainWindow);
+        menuBar = new QMenuBar(window);
         menuBar->setVisible(
             APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 
@@ -660,12 +657,12 @@ public:
             helpMenu->addAction(actionCheckUpdate);
         }
 
-        MainWindow->setMenuBar(menuBar);
+        window->setMenuBar(menuBar);
     }
 
-    void createMenuActions(MainWindow* MainWindow)
+    void createMenuActions(MainWindow* window)
     {
-        actionCloseWindow = TranslatedAction(MainWindow);
+        actionCloseWindow = TranslatedAction(window);
         actionCloseWindow->setObjectName(QStringLiteral("actionCloseWindow"));
         actionCloseWindow.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Close &Window"));
@@ -676,23 +673,23 @@ public:
                 &Application::closeCurrentWindow);
         all_actions.append(&actionCloseWindow);
 
-        actionOpenWiki = TranslatedAction(MainWindow);
+        actionOpenWiki = TranslatedAction(window);
         actionOpenWiki->setObjectName(QStringLiteral("actionOpenWiki"));
         actionOpenWiki.setTextId(QT_TRANSLATE_NOOP("MainWindow", "%1 &Help"));
         actionOpenWiki.setTooltipId(
             QT_TRANSLATE_NOOP("MainWindow", "Open the %1 wiki"));
-        connect(actionOpenWiki, &QAction::triggered, MainWindow,
+        connect(actionOpenWiki, &QAction::triggered, window,
                 &MainWindow::on_actionOpenWiki_triggered);
         all_actions.append(&actionOpenWiki);
 
-        actionNewsMenuBar = TranslatedAction(MainWindow);
+        actionNewsMenuBar = TranslatedAction(window);
         actionNewsMenuBar->setObjectName(QStringLiteral("actionNewsMenuBar"));
         actionNewsMenuBar.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "%1 &News"));
         actionNewsMenuBar.setTooltipId(QT_TRANSLATE_NOOP(
             "MainWindow",
             "Open the development blog to read more news about %1."));
-        connect(actionNewsMenuBar, &QAction::triggered, MainWindow,
+        connect(actionNewsMenuBar, &QAction::triggered, window,
                 &MainWindow::on_actionMoreNews_triggered);
         all_actions.append(&actionNewsMenuBar);
     }
@@ -716,16 +713,16 @@ public:
         actionCopyInstance->setEnabled(enabled);
     }
 
-    void createStatusBar(QMainWindow* MainWindow)
+    void createStatusBar(QMainWindow* window)
     {
-        statusBar = new QStatusBar(MainWindow);
+        statusBar = new QStatusBar(window);
         statusBar->setObjectName(QStringLiteral("statusBar"));
-        MainWindow->setStatusBar(statusBar);
+        window->setStatusBar(statusBar);
     }
 
-    void createNewsToolbar(QMainWindow* MainWindow)
+    void createNewsToolbar(QMainWindow* window)
     {
-        newsToolBar = TranslatedToolbar(MainWindow);
+        newsToolBar = TranslatedToolbar(window);
         newsToolBar->setObjectName(QStringLiteral("newsToolBar"));
         newsToolBar->setMovable(true);
         newsToolBar->setAllowedAreas(Qt::TopToolBarArea |
@@ -736,7 +733,7 @@ public:
         newsToolBar.setWindowTitleId(
             QT_TRANSLATE_NOOP("MainWindow", "News Toolbar"));
 
-        actionMoreNews = TranslatedAction(MainWindow);
+        actionMoreNews = TranslatedAction(window);
         actionMoreNews->setObjectName(QStringLiteral("actionMoreNews"));
         actionMoreNews->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         actionMoreNews.setTextId(
@@ -748,14 +745,14 @@ public:
         newsToolBar->addAction(actionMoreNews);
 
         all_toolbars.append(&newsToolBar);
-        MainWindow->addToolBar(Qt::BottomToolBarArea, newsToolBar);
+        window->addToolBar(Qt::BottomToolBarArea, newsToolBar);
     }
 
-    void createInstanceActions(QMainWindow* MainWindow)
+    void createInstanceActions(QMainWindow* window)
     {
         // NOTE: not added to toolbar, but used for instance context menu (right
         // click)
-        actionChangeInstIcon = TranslatedAction(MainWindow);
+        actionChangeInstIcon = TranslatedAction(window);
         actionChangeInstIcon->setObjectName(
             QStringLiteral("actionChangeInstIcon"));
         actionChangeInstIcon->setIcon(QIcon(u":/icons/instances/grass"_s));
@@ -766,7 +763,7 @@ public:
             "MainWindow", "Change the selected instance's icon."));
         all_actions.append(&actionChangeInstIcon);
 
-        changeIconButton = new LabeledToolButton(MainWindow);
+        changeIconButton = new LabeledToolButton(window);
         changeIconButton->setObjectName(QStringLiteral("changeIconButton"));
         changeIconButton->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
@@ -775,7 +772,7 @@ public:
 
         // NOTE: not added to toolbar, but used for instance context menu (right
         // click)
-        actionRenameInstance = TranslatedAction(MainWindow);
+        actionRenameInstance = TranslatedAction(window);
         actionRenameInstance->setObjectName(
             QStringLiteral("actionRenameInstance"));
         actionRenameInstance.setTextId(
@@ -785,13 +782,13 @@ public:
         all_actions.append(&actionRenameInstance);
 
         // the rename label is inside the rename tool button
-        renameButton = new LabeledToolButton(MainWindow);
+        renameButton = new LabeledToolButton(window);
         renameButton->setObjectName(QStringLiteral("renameButton"));
         renameButton->setToolTip(actionRenameInstance->toolTip());
         renameButton->setSizePolicy(QSizePolicy::Expanding,
                                     QSizePolicy::Preferred);
 
-        actionLaunchInstance = TranslatedAction(MainWindow);
+        actionLaunchInstance = TranslatedAction(window);
         actionLaunchInstance->setObjectName(
             QStringLiteral("actionLaunchInstance"));
         actionLaunchInstance.setTextId(
@@ -800,7 +797,7 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "Launch the selected instance."));
         all_actions.append(&actionLaunchInstance);
 
-        actionLaunchInstanceOffline = TranslatedAction(MainWindow);
+        actionLaunchInstanceOffline = TranslatedAction(window);
         actionLaunchInstanceOffline->setObjectName(
             QStringLiteral("actionLaunchInstanceOffline"));
         actionLaunchInstanceOffline.setTextId(
@@ -809,7 +806,7 @@ public:
             "MainWindow", "Launch the selected instance in offline mode."));
         all_actions.append(&actionLaunchInstanceOffline);
 
-        actionLaunchInstanceDemo = TranslatedAction(MainWindow);
+        actionLaunchInstanceDemo = TranslatedAction(window);
         actionLaunchInstanceDemo->setObjectName(
             QStringLiteral("actionLaunchInstanceDemo"));
         actionLaunchInstanceDemo.setTextId(
@@ -818,7 +815,7 @@ public:
             "MainWindow", "Launch the selected instance in demo mode."));
         all_actions.append(&actionLaunchInstanceDemo);
 
-        actionKillInstance = TranslatedAction(MainWindow);
+        actionKillInstance = TranslatedAction(window);
         actionKillInstance->setObjectName(QStringLiteral("actionKillInstance"));
         actionKillInstance->setDisabled(true);
         actionKillInstance.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&Kill"));
@@ -827,7 +824,7 @@ public:
         actionKillInstance->setShortcut(QKeySequence(tr("Ctrl+K")));
         all_actions.append(&actionKillInstance);
 
-        actionPauseInstance = TranslatedAction(MainWindow);
+        actionPauseInstance = TranslatedAction(window);
         actionPauseInstance->setObjectName(
             QStringLiteral("actionPauseInstance"));
         actionPauseInstance->setDisabled(true);
@@ -837,7 +834,7 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "Pause the running instance"));
         all_actions.append(&actionPauseInstance);
 
-        actionResumeInstance = TranslatedAction(MainWindow);
+        actionResumeInstance = TranslatedAction(window);
         actionResumeInstance->setObjectName(
             QStringLiteral("actionResumeInstance"));
         actionResumeInstance->setDisabled(true);
@@ -848,7 +845,7 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "Resume the paused instance"));
         all_actions.append(&actionResumeInstance);
 
-        actionEditInstance = TranslatedAction(MainWindow);
+        actionEditInstance = TranslatedAction(window);
         actionEditInstance->setObjectName(QStringLiteral("actionEditInstance"));
         actionEditInstance.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Edit Inst&ance..."));
@@ -857,7 +854,7 @@ public:
         actionEditInstance->setShortcut(QKeySequence(tr("Ctrl+I")));
         all_actions.append(&actionEditInstance);
 
-        actionEditInstNotes = TranslatedAction(MainWindow);
+        actionEditInstNotes = TranslatedAction(window);
         actionEditInstNotes->setObjectName(
             QStringLiteral("actionEditInstNotes"));
         actionEditInstNotes.setTextId(
@@ -866,21 +863,21 @@ public:
             "MainWindow", "Edit the notes for the selected instance."));
         all_actions.append(&actionEditInstNotes);
 
-        actionMods = TranslatedAction(MainWindow);
+        actionMods = TranslatedAction(window);
         actionMods->setObjectName(QStringLiteral("actionMods"));
         actionMods.setTextId(QT_TRANSLATE_NOOP("MainWindow", "View &Mods"));
         actionMods.setTooltipId(
             QT_TRANSLATE_NOOP("MainWindow", "View the mods of this instance."));
         all_actions.append(&actionMods);
 
-        actionWorlds = TranslatedAction(MainWindow);
+        actionWorlds = TranslatedAction(window);
         actionWorlds->setObjectName(QStringLiteral("actionWorlds"));
         actionWorlds.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&View Worlds"));
         actionWorlds.setTooltipId(QT_TRANSLATE_NOOP(
             "MainWindow", "View the worlds of this instance."));
         all_actions.append(&actionWorlds);
 
-        actionScreenshots = TranslatedAction(MainWindow);
+        actionScreenshots = TranslatedAction(window);
         actionScreenshots->setObjectName(QStringLiteral("actionScreenshots"));
         actionScreenshots.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Manage &Screenshots"));
@@ -888,7 +885,7 @@ public:
             "MainWindow", "View and upload screenshots for this instance."));
         all_actions.append(&actionScreenshots);
 
-        actionChangeInstGroup = TranslatedAction(MainWindow);
+        actionChangeInstGroup = TranslatedAction(window);
         actionChangeInstGroup->setObjectName(
             QStringLiteral("actionChangeInstGroup"));
         actionChangeInstGroup.setTextId(
@@ -900,7 +897,7 @@ public:
 
         // FIXME: Add a way to create shortcuts on Mac.
 #ifndef __APPLE__
-        actionCreateShortcut = TranslatedAction(MainWindow);
+        actionCreateShortcut = TranslatedAction(window);
         actionCreateShortcut->setObjectName(
             QStringLiteral("actionCreateShortcut"));
         actionCreateShortcut.setTextId(
@@ -910,7 +907,7 @@ public:
         all_actions.append(&actionCreateShortcut);
 #endif
 
-        actionViewSelectedMCFolder = TranslatedAction(MainWindow);
+        actionViewSelectedMCFolder = TranslatedAction(window);
         actionViewSelectedMCFolder->setObjectName(
             QStringLiteral("actionViewSelectedMCFolder"));
         actionViewSelectedMCFolder.setTextId(
@@ -922,7 +919,7 @@ public:
         actionViewSelectedMCFolder->setShortcut(QKeySequence(tr("Ctrl+M")));
         all_actions.append(&actionViewSelectedMCFolder);
 
-        actionConfig_Folder = TranslatedAction(MainWindow);
+        actionConfig_Folder = TranslatedAction(window);
         actionConfig_Folder->setObjectName(
             QStringLiteral("actionConfig_Folder"));
         actionConfig_Folder.setTextId(
@@ -935,7 +932,7 @@ public:
         actionConfig_Folder->setMenuRole(QAction::NoRole);
         all_actions.append(&actionConfig_Folder);
 
-        actionViewSelectedInstFolder = TranslatedAction(MainWindow);
+        actionViewSelectedInstFolder = TranslatedAction(window);
         actionViewSelectedInstFolder->setObjectName(
             QStringLiteral("actionViewSelectedInstFolder"));
         actionViewSelectedInstFolder.setTextId(
@@ -945,7 +942,7 @@ public:
             "Open the selected instance's root folder in a file browser."));
         all_actions.append(&actionViewSelectedInstFolder);
 
-        actionExportInstance = TranslatedAction(MainWindow);
+        actionExportInstance = TranslatedAction(window);
         actionExportInstance->setObjectName(
             QStringLiteral("actionExportInstance"));
         actionExportInstance.setTextId(
@@ -955,7 +952,7 @@ public:
         actionExportInstance->setShortcut(QKeySequence(tr("Ctrl+E")));
         all_actions.append(&actionExportInstance);
 
-        actionDeleteInstance = TranslatedAction(MainWindow);
+        actionDeleteInstance = TranslatedAction(window);
         actionDeleteInstance->setObjectName(
             QStringLiteral("actionDeleteInstance"));
         actionDeleteInstance.setTextId(
@@ -967,7 +964,7 @@ public:
         actionDeleteInstance->setAutoRepeat(false);
         all_actions.append(&actionDeleteInstance);
 
-        actionCopyInstance = TranslatedAction(MainWindow);
+        actionCopyInstance = TranslatedAction(window);
         actionCopyInstance->setObjectName(QStringLiteral("actionCopyInstance"));
         actionCopyInstance->setIcon(APPLICATION->getThemedIcon(u"copy"_s));
         actionCopyInstance.setTextId(
@@ -980,9 +977,9 @@ public:
         setInstanceActionsEnabled(false);
     }
 
-    void createInstanceToolbar(QMainWindow* MainWindow)
+    void createInstanceToolbar(QMainWindow* window)
     {
-        instanceToolBar = TranslatedToolbar(MainWindow);
+        instanceToolBar = TranslatedToolbar(window);
         instanceToolBar->setObjectName(QStringLiteral("instanceToolBar"));
         // disabled until we have an instance selected
         instanceToolBar->setEnabled(false);
@@ -1029,31 +1026,31 @@ public:
         instanceToolBar->addAction(actionCopyInstance);
 
         all_toolbars.append(&instanceToolBar);
-        MainWindow->addToolBar(Qt::RightToolBarArea, instanceToolBar);
+        window->addToolBar(Qt::RightToolBarArea, instanceToolBar);
     }
 
-    void setupUi(MainWindow* MainWindow)
+    void setupUi(MainWindow* window)
     {
-        if (MainWindow->objectName().isEmpty())
+        if (window->objectName().isEmpty())
         {
-            MainWindow->setObjectName(QStringLiteral("MainWindow"));
+            window->setObjectName(QStringLiteral("MainWindow"));
         }
-        MainWindow->resize(800, 600);
-        MainWindow->setWindowIcon(APPLICATION->getThemedIcon(u"logo"_s));
-        MainWindow->setWindowTitle(APPLICATION->applicationDisplayName());
+        window->resize(800, 600);
+        window->setWindowIcon(APPLICATION->getThemedIcon(u"logo"_s));
+        window->setWindowTitle(APPLICATION->applicationDisplayName());
 #ifndef QT_NO_ACCESSIBILITY
-        MainWindow->setAccessibleName(BuildConfig.LAUNCHER_NAME);
+        window->setAccessibleName(BuildConfig.LAUNCHER_NAME);
 #endif
 
-        createMainToolbarActions(MainWindow);
-        createMenuActions(MainWindow);
-        createInstanceActions(MainWindow);
+        createMainToolbarActions(window);
+        createMenuActions(window);
+        createInstanceActions(window);
 
-        createMenuBar(MainWindow);
+        createMenuBar(window);
 
-        createMainToolbar(MainWindow);
+        createMainToolbar(window);
 
-        centralWidget = new QWidget(MainWindow);
+        centralWidget = new QWidget(window);
         centralWidget->setObjectName(QStringLiteral("centralWidget"));
         centralLayout = new QVBoxLayout(centralWidget);
         centralLayout->setSpacing(4);
@@ -1071,20 +1068,20 @@ public:
         instanceSearch->setFocusPolicy(Qt::StrongFocus);
         centralLayout->addWidget(instanceSearch);
 
-        MainWindow->setCentralWidget(centralWidget);
+        window->setCentralWidget(centralWidget);
 
-        createStatusBar(MainWindow);
-        createNewsToolbar(MainWindow);
-        createInstanceToolbar(MainWindow);
+        createStatusBar(window);
+        createNewsToolbar(window);
+        createInstanceToolbar(window);
 
-        MainWindow->updateToolsMenu();
+        window->updateToolsMenu();
 
-        retranslateUi(MainWindow);
+        retranslateUi(window);
 
-        QMetaObject::connectSlotsByName(MainWindow);
+        QMetaObject::connectSlotsByName(window);
     }  // setupUi
 
-    void retranslateUi(MainWindow* MainWindow)
+    void retranslateUi(MainWindow* window)
     {
         // all the actions
         for (auto* item : std::as_const(all_actions))
@@ -1105,9 +1102,9 @@ public:
         instanceSearch->setAccessibleName(tr("Search instances"));
 
         // playtime counter
-        if (MainWindow->m_statusCenter)
+        if (window->m_statusCenter)
         {
-            MainWindow->updateStatusCenter();
+            window->updateStatusCenter();
         }
     }  // retranslateUi
 };
@@ -1129,8 +1126,9 @@ MainWindow::MainWindow(QWidget* parent)
     {
         // FIXME: This is kinda weird. and bad. We need some kind of managed
         // shutdown.
-        auto q = new QShortcut(QKeySequence::Quit, this);
-        connect(q, &QShortcut::activated, qApp, &QCoreApplication::quit);
+        auto* quit_shortcut = new QShortcut(QKeySequence::Quit, this);
+        connect(quit_shortcut, &QShortcut::activated, qApp,
+                &QCoreApplication::quit);
     }
 
     // Konami Code
@@ -1195,21 +1193,22 @@ MainWindow::MainWindow(QWidget* parent)
         connect(ui->instanceSearch, &QLineEdit::returnPressed, this,
                 &MainWindow::selectFirstInstance);
 
-        auto focusSearch = new QShortcut(QKeySequence::Find, this);
-        connect(focusSearch, &QShortcut::activated, this,
+        auto* focus_search = new QShortcut(QKeySequence::Find, this);
+        connect(focus_search, &QShortcut::activated, this,
                 &MainWindow::focusInstanceSearch);
 
-        auto clearSearch = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-        connect(clearSearch, &QShortcut::activated, this,
+        auto* clear_search = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+        connect(clear_search, &QShortcut::activated, this,
                 &MainWindow::clearInstanceSearch);
     }
     // The cat background
     {
-        bool cat_enable = APPLICATION->settings()->get(u"TheCat"_s).toBool();
-        ui->actionCAT->setChecked(cat_enable);
+        const bool cat_enabled =
+            APPLICATION->settings()->get(u"TheCat"_s).toBool();
+        ui->actionCAT->setChecked(cat_enabled);
         connect(ui->actionCAT, &QAction::toggled, this,
                 &MainWindow::onCatToggled);
-        setCatBackground(cat_enable);
+        setCatBackground(cat_enabled);
     }
     // start instance when double-clicked
     connect(view, &InstanceView::activated, this,
@@ -1257,10 +1256,10 @@ MainWindow::MainWindow(QWidget* parent)
     accountMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
 
-    QWidgetAction* accountMenuButtonAction = new QWidgetAction(this);
-    accountMenuButtonAction->setDefaultWidget(accountMenuButton);
+    QWidgetAction* account_menu_button_action = new QWidgetAction(this);
+    account_menu_button_action->setDefaultWidget(accountMenuButton);
 
-    ui->mainToolBar->addAction(accountMenuButtonAction);
+    ui->mainToolBar->addAction(account_menu_button_action);
 
     // Update the menu when the active account changes.
     connect(APPLICATION->accounts(), &AccountList::defaultAccountChanged, this,
@@ -1282,8 +1281,7 @@ MainWindow::MainWindow(QWidget* parent)
 
     if (BuildConfig.UPDATER_ENABLED && APPLICATION->updater())
     {
-        bool updatesAllowed = APPLICATION->updatesAreAllowed();
-        updatesAllowedChanged(updatesAllowed);
+        updatesAllowedChanged(APPLICATION->updatesAreAllowed());
 
         connect(ui->actionCheckUpdate, &QAction::triggered, this,
                 &MainWindow::checkForUpdates);
@@ -1326,13 +1324,13 @@ void MainWindow::keepInstanceToolbarVertical()
 
 void MainWindow::retranslateUi()
 {
-    auto accounts = APPLICATION->accounts();
-    MinecraftAccountPtr defaultAccount = accounts->defaultAccount();
-    if (defaultAccount)
+    auto* accounts = APPLICATION->accounts();
+    const MinecraftAccountPtr default_account = accounts->defaultAccount();
+    if (default_account)
     {
-        auto profileLabel = profileInUseFilter(defaultAccount->profileName(),
-                                               defaultAccount->isInUse());
-        accountMenuButton->setText(profileLabel);
+        const QString profile_label = profileInUseFilter(
+            default_account->profileName(), default_account->isInUse());
+        accountMenuButton->setText(profile_label);
     }
     else
     {
@@ -1357,9 +1355,9 @@ MainWindow::~MainWindow()
 
 QMenu* MainWindow::createPopupMenu()
 {
-    QMenu* filteredMenu = QMainWindow::createPopupMenu();
-    filteredMenu->removeAction(ui->mainToolBar->toggleViewAction());
-    return filteredMenu;
+    QMenu* filtered_menu = QMainWindow::createPopupMenu();
+    filtered_menu->removeAction(ui->mainToolBar->toggleViewAction());
+    return filtered_menu;
 }
 
 void MainWindow::konamiTriggered()
@@ -1371,14 +1369,14 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 {
     // The actions made here belong to the menu, so they are gone with it
     // instead of piling up on every right click
-    QMenu myMenu;
+    QMenu menu;
     QList<QAction*> actions;
 
-    QAction* actionSep = new QAction(u""_s, &myMenu);
-    actionSep->setSeparator(true);
+    QAction* separator_action = new QAction(u""_s, &menu);
+    separator_action->setSeparator(true);
 
-    bool onInstance = view->indexAt(pos).isValid() && m_selectedInstance;
-    if (onInstance)
+    const bool on_instance = view->indexAt(pos).isValid() && m_selectedInstance;
+    if (on_instance)
     {
         actions = ui->instanceToolBar->actions();
 
@@ -1389,60 +1387,60 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
         actions.replace(1, ui->actionRenameInstance);
 
         // add header
-        actions.prepend(actionSep);
-        QAction* actionVoid = new QAction(m_selectedInstance->name(), &myMenu);
-        actionVoid->setEnabled(false);
-        actions.prepend(actionVoid);
+        actions.prepend(separator_action);
+        QAction* header_action = new QAction(m_selectedInstance->name(), &menu);
+        header_action->setEnabled(false);
+        actions.prepend(header_action);
     }
     else
     {
-        auto group = view->groupNameAt(pos);
+        const auto group = view->groupNameAt(pos);
 
-        QAction* actionVoid = new QAction(BuildConfig.LAUNCHER_NAME, &myMenu);
-        actionVoid->setEnabled(false);
+        QAction* header_action = new QAction(BuildConfig.LAUNCHER_NAME, &menu);
+        header_action->setEnabled(false);
 
-        QAction* actionCreateInstance =
-            new QAction(tr("Create instance"), &myMenu);
-        actionCreateInstance->setToolTip(ui->actionAddInstance->toolTip());
+        QAction* create_instance_action =
+            new QAction(tr("Create instance"), &menu);
+        create_instance_action->setToolTip(ui->actionAddInstance->toolTip());
         if (!group.isNull())
         {
-            QVariantMap groupData;
-            groupData[u"group"_s] = group;
-            actionCreateInstance->setData(groupData);
+            QVariantMap group_data;
+            group_data[u"group"_s] = group;
+            create_instance_action->setData(group_data);
         }
 
-        connect(actionCreateInstance, &QAction::triggered, this,
+        connect(create_instance_action, &QAction::triggered, this,
                 &MainWindow::on_actionAddInstance_triggered);
 
-        actions.prepend(actionSep);
-        actions.prepend(actionVoid);
-        actions.append(actionCreateInstance);
+        actions.prepend(separator_action);
+        actions.prepend(header_action);
+        actions.append(create_instance_action);
         if (!group.isNull())
         {
-            QAction* actionDeleteGroup =
-                new QAction(tr("Delete group '%1'").arg(group), &myMenu);
-            QVariantMap groupData;
-            groupData[u"group"_s] = group;
-            actionDeleteGroup->setData(groupData);
-            connect(actionDeleteGroup, &QAction::triggered, this,
+            QAction* delete_group_action =
+                new QAction(tr("Delete group '%1'").arg(group), &menu);
+            QVariantMap group_data;
+            group_data[u"group"_s] = group;
+            delete_group_action->setData(group_data);
+            connect(delete_group_action, &QAction::triggered, this,
                     &MainWindow::deleteGroup);
-            actions.append(actionDeleteGroup);
+            actions.append(delete_group_action);
         }
 
-        QAction* actionUndoTrashInstance =
-            new QAction(tr("Undo last trash instance"), &myMenu);
-        connect(actionUndoTrashInstance, &QAction::triggered, this,
+        QAction* undo_trash_action =
+            new QAction(tr("Undo last trash instance"), &menu);
+        connect(undo_trash_action, &QAction::triggered, this,
                 &MainWindow::undoTrashInstance);
-        actionUndoTrashInstance->setEnabled(
+        undo_trash_action->setEnabled(
             APPLICATION->instances()->trashedSomething());
-        actions.append(actionUndoTrashInstance);
+        actions.append(undo_trash_action);
     }
-    myMenu.addActions(actions);
+    menu.addActions(actions);
     /*
-    if (onInstance)
-        myMenu.setEnabled(m_selectedInstance->canLaunch());
+    if (on_instance)
+        menu.setEnabled(m_selectedInstance->canLaunch());
     */
-    myMenu.exec(view->mapToGlobal(pos));
+    menu.exec(view->mapToGlobal(pos));
 }
 
 void MainWindow::updateMainToolBar()
@@ -1456,7 +1454,7 @@ void MainWindow::updateMainToolBar()
 
 void MainWindow::selectFirstInstance()
 {
-    auto first = proxymodel->index(0, 0);
+    const auto first = proxymodel->index(0, 0);
     if (first.isValid())
     {
         view->selectionModel()->setCurrentIndex(
@@ -1520,31 +1518,33 @@ void MainWindow::launchSelectedInstanceWithProfilerAction(bool online)
 
 void MainWindow::updateToolsMenu()
 {
-    QToolButton* launchButton = qobject_cast<QToolButton*>(
+    QToolButton* launch_button = qobject_cast<QToolButton*>(
         ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance));
 
-    bool canLaunch = m_selectedInstance && m_selectedInstance->canLaunch();
-    auto instance = qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
-    bool canDemo = canLaunch && instance && instance->supportsDemo();
+    const bool can_launch =
+        m_selectedInstance && m_selectedInstance->canLaunch();
+    auto* instance = qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
+    const bool can_demo = can_launch && instance && instance->supportsDemo();
 
-    ui->actionLaunchInstance->setEnabled(canLaunch);
-    ui->actionLaunchInstanceOffline->setEnabled(canLaunch);
-    ui->actionLaunchInstanceDemo->setEnabled(canDemo);
+    ui->actionLaunchInstance->setEnabled(can_launch);
+    ui->actionLaunchInstanceOffline->setEnabled(can_launch);
+    ui->actionLaunchInstanceDemo->setEnabled(can_demo);
 
-    QMenu* launchMenu = ui->actionLaunchInstance->menu();
-    if (launchButton)
+    QMenu* launch_menu = ui->actionLaunchInstance->menu();
+    if (launch_button)
     {
-        launchButton->setPopupMode(QToolButton::MenuButtonPopup);
+        launch_button->setPopupMode(QToolButton::MenuButtonPopup);
     }
-    if (launchMenu)
+    if (launch_menu)
     {
-        // The launch actions are owned by launchMenu. Delete them later instead
-        // of letting clear() delete them right away: this runs when one of them
-        // gets triggered, while that action is still emitting its signals.
-        for (auto* action : launchMenu->actions())
+        // The launch actions are owned by launch_menu. Delete them later
+        // instead of letting clear() delete them right away: this runs when one
+        // of them gets triggered, while that action is still emitting its
+        // signals.
+        for (auto* action : launch_menu->actions())
         {
-            launchMenu->removeAction(action);
-            if (action->parent() == launchMenu)
+            launch_menu->removeAction(action);
+            if (action->parent() == launch_menu)
             {
                 action->deleteLater();
             }
@@ -1552,68 +1552,70 @@ void MainWindow::updateToolsMenu()
     }
     else
     {
-        launchMenu = new QMenu(this);
+        launch_menu = new QMenu(this);
     }
 
-    QAction* normalLaunch = launchMenu->addAction(tr("Launch"));
-    normalLaunch->setShortcut(QKeySequence::Open);
-    QAction* normalLaunchOffline = launchMenu->addAction(tr("Launch Offline"));
-    normalLaunchOffline->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
-    QAction* normalLaunchDemo = launchMenu->addAction(tr("Launch Demo"));
-    normalLaunchDemo->setShortcut(QKeySequence(tr("Ctrl+Alt+O")));
-    normalLaunch->setEnabled(canLaunch);
-    normalLaunchOffline->setEnabled(canLaunch);
-    normalLaunchDemo->setEnabled(canDemo);
+    QAction* normal_launch = launch_menu->addAction(tr("Launch"));
+    normal_launch->setShortcut(QKeySequence::Open);
+    QAction* normal_launch_offline =
+        launch_menu->addAction(tr("Launch Offline"));
+    normal_launch_offline->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
+    QAction* normal_launch_demo = launch_menu->addAction(tr("Launch Demo"));
+    normal_launch_demo->setShortcut(QKeySequence(tr("Ctrl+Alt+O")));
+    normal_launch->setEnabled(can_launch);
+    normal_launch_offline->setEnabled(can_launch);
+    normal_launch_demo->setEnabled(can_demo);
     if (m_selectedInstance)
     {
-        connect(normalLaunch, &QAction::triggered, this,
+        connect(normal_launch, &QAction::triggered, this,
                 &MainWindow::launchSelectedInstance);
-        connect(normalLaunchOffline, &QAction::triggered, this,
+        connect(normal_launch_offline, &QAction::triggered, this,
                 &MainWindow::launchSelectedInstanceOffline);
-        connect(normalLaunchDemo, &QAction::triggered, this,
+        connect(normal_launch_demo, &QAction::triggered, this,
                 &MainWindow::launchSelectedInstanceDemo);
     }
 
-    QString profilersTitle = tr("Profilers");
-    launchMenu->addSeparator()->setText(profilersTitle);
+    const QString profilers_title = tr("Profilers");
+    launch_menu->addSeparator()->setText(profilers_title);
     const auto& profilers = APPLICATION->profilers();
     for (auto it = profilers.cbegin(); it != profilers.cend(); ++it)
     {
-        const QString& profilerId = it->first;
+        const QString& profiler_id = it->first;
         const auto& profiler = it->second;
-        QAction* profilerAction = launchMenu->addAction(profiler->name());
-        QAction* profilerOfflineAction =
-            launchMenu->addAction(tr("%1 Offline").arg(profiler->name()));
+        QAction* profiler_action = launch_menu->addAction(profiler->name());
+        QAction* profiler_offline_action =
+            launch_menu->addAction(tr("%1 Offline").arg(profiler->name()));
         QString error;
         if (!profiler->check(&error))
         {
-            profilerAction->setDisabled(true);
-            profilerOfflineAction->setDisabled(true);
-            QString profilerToolTip =
+            profiler_action->setDisabled(true);
+            profiler_offline_action->setDisabled(true);
+            const QString profiler_tooltip =
                 tr("Profiler not setup correctly. Go into settings, \"External "
                    "Tools\".");
-            profilerAction->setToolTip(profilerToolTip);
-            profilerOfflineAction->setToolTip(profilerToolTip);
+            profiler_action->setToolTip(profiler_tooltip);
+            profiler_offline_action->setToolTip(profiler_tooltip);
         }
         else if (m_selectedInstance)
         {
-            profilerAction->setEnabled(m_selectedInstance->canLaunch());
-            profilerOfflineAction->setEnabled(m_selectedInstance->canLaunch());
-            profilerAction->setData(profilerId);
-            profilerOfflineAction->setData(profilerId);
+            profiler_action->setEnabled(m_selectedInstance->canLaunch());
+            profiler_offline_action->setEnabled(
+                m_selectedInstance->canLaunch());
+            profiler_action->setData(profiler_id);
+            profiler_offline_action->setData(profiler_id);
 
-            connect(profilerAction, &QAction::triggered, this,
+            connect(profiler_action, &QAction::triggered, this,
                     &MainWindow::launchSelectedInstanceWithProfiler);
-            connect(profilerOfflineAction, &QAction::triggered, this,
+            connect(profiler_offline_action, &QAction::triggered, this,
                     &MainWindow::launchSelectedInstanceWithProfilerOffline);
         }
         else
         {
-            profilerAction->setDisabled(true);
-            profilerOfflineAction->setDisabled(true);
+            profiler_action->setDisabled(true);
+            profiler_offline_action->setDisabled(true);
         }
     }
-    ui->actionLaunchInstance->setMenu(launchMenu);
+    ui->actionLaunchInstance->setMenu(launch_menu);
 }
 
 void MainWindow::repopulateAccountsMenu()
@@ -1631,15 +1633,14 @@ void MainWindow::repopulateAccountsMenu()
         }
     }
 
-    auto accounts = APPLICATION->accounts();
-    MinecraftAccountPtr defaultAccount = accounts->defaultAccount();
+    auto* accounts = APPLICATION->accounts();
+    const MinecraftAccountPtr default_account = accounts->defaultAccount();
 
-    QString active_profileId = u""_s;
-    if (defaultAccount)
+    if (default_account)
     {
-        auto profileLabel = profileInUseFilter(defaultAccount->profileName(),
-                                               defaultAccount->isInUse());
-        accountMenuButton->setText(profileLabel);
+        const QString profile_label = profileInUseFilter(
+            default_account->profileName(), default_account->isInUse());
+        accountMenuButton->setText(profile_label);
     }
 
     ui->all_actions.removeAll(&ui->actionNoAccountsAdded);
@@ -1661,20 +1662,20 @@ void MainWindow::repopulateAccountsMenu()
         // TODO: Nicer way to iterate?
         for (int i = 0; i < accounts->count(); i++)
         {
-            MinecraftAccountPtr account = accounts->at(i);
-            auto profileLabel =
+            const MinecraftAccountPtr account = accounts->at(i);
+            const QString profile_label =
                 profileInUseFilter(account->profileName(), account->isInUse());
             // Owned by the menu, so they get deleted when the menu is rebuilt
             // instead of piling up
-            QAction* action = new QAction(profileLabel, accountMenu);
+            QAction* action = new QAction(profile_label, accountMenu);
             action->setData(i);
             action->setCheckable(true);
-            if (defaultAccount == account)
+            if (default_account == account)
             {
                 action->setChecked(true);
             }
 
-            auto face = account->getFace();
+            const auto face = account->getFace();
             if (!face.isNull())
             {
                 action->setIcon(face);
@@ -1684,8 +1685,8 @@ void MainWindow::repopulateAccountsMenu()
                 action->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
             }
 
-            const int highestNumberKey = 9;
-            if (i < highestNumberKey)
+            const int highest_number_key = 9;
+            if (i < highest_number_key)
             {
                 action->setShortcut(QKeySequence(tr("Ctrl+%1").arg(i + 1)));
             }
@@ -1711,7 +1712,7 @@ void MainWindow::repopulateAccountsMenu()
         APPLICATION->getThemedIcon(u"noaccount"_s));
     ui->actionNoDefaultAccount->setData(-1);
     ui->actionNoDefaultAccount->setShortcut(QKeySequence(tr("Ctrl+0")));
-    if (!defaultAccount)
+    if (!default_account)
     {
         ui->actionNoDefaultAccount->setChecked(true);
     }
@@ -1743,52 +1744,53 @@ void MainWindow::updatesAllowedChanged(bool allowed)
  */
 void MainWindow::changeActiveAccount()
 {
-    QAction* sAction = qobject_cast<QAction*>(sender());
-    if (!sAction)
+    QAction* action = qobject_cast<QAction*>(sender());
+    if (!action)
     {
         return;
     }
 
     // Profile's associated Mojang username
-    if (sAction->data().userType() != QMetaType::Int)
+    if (action->data().userType() != QMetaType::Int)
     {
         return;
     }
 
-    QVariant actionData = sAction->data();
+    const QVariant action_data = action->data();
     bool valid = false;
-    int index = actionData.toInt(&valid);
+    int index = action_data.toInt(&valid);
     if (!valid)
     {
         index = -1;
     }
-    auto accounts = APPLICATION->accounts();
-    MinecraftAccountPtr newAccount = nullptr;
+    auto* accounts = APPLICATION->accounts();
+    MinecraftAccountPtr new_account = nullptr;
     if (index >= 0 && index < accounts->count())
     {
-        newAccount = accounts->at(index);
+        new_account = accounts->at(index);
     }
-    if (accounts->defaultAccount() == newAccount)
+    if (accounts->defaultAccount() == new_account)
     {
-        sAction->setChecked(true);
+        action->setChecked(true);
         return;
     }
-    accounts->setDefaultAccount(newAccount);
+    accounts->setDefaultAccount(new_account);
 }
 
 void MainWindow::defaultAccountChanged()
 {
     repopulateAccountsMenu();
 
-    MinecraftAccountPtr account = APPLICATION->accounts()->defaultAccount();
+    const MinecraftAccountPtr account =
+        APPLICATION->accounts()->defaultAccount();
 
     // FIXME: this needs adjustment for MSA
     if (account && account->profileName() != ""_L1)
     {
-        auto profileLabel =
+        const QString profile_label =
             profileInUseFilter(account->profileName(), account->isInUse());
-        accountMenuButton->setText(profileLabel);
-        auto face = account->getFace();
+        accountMenuButton->setText(profile_label);
+        const auto face = account->getFace();
         if (face.isNull())
         {
             accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
@@ -1812,8 +1814,8 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
         if (ev->type() == QEvent::KeyPress)
         {
             secretEventFilter->input(ev);
-            QKeyEvent* keyEvent = static_cast<QKeyEvent*>(ev);
-            switch (keyEvent->key())
+            const auto* key_event = static_cast<const QKeyEvent*>(ev);
+            switch (key_event->key())
             {
                     /*
                 case Qt::Key_Enter:
@@ -1848,7 +1850,7 @@ void MainWindow::updateNewsLabel()
     }
     else
     {
-        QList<NewsEntry> entries = m_newsChecker->getNewsEntries();
+        const QList<NewsEntry> entries = m_newsChecker->getNewsEntries();
         if (entries.length() > 0)
         {
             newsLabel->setText(entries[0].title);
@@ -1874,36 +1876,36 @@ void MainWindow::setCatBackground(bool enabled)
 {
     if (enabled)
     {
-        QDateTime now = QDateTime::currentDateTime();
-        QDateTime birthday(QDate(now.date().year(), 11, 30), QTime(0, 0));
-        QDateTime christmasStart(
+        const QDateTime now = QDateTime::currentDateTime();
+        const QDateTime birthday(QDate(now.date().year(), 11, 30), QTime(0, 0));
+        const QDateTime christmas_start(
             QDate(now.date().year(), 12, 5),
             QTime(0,
                   0));  // should start early December instead of on Christmas
-        QDateTime christmasEnd(QDate(now.date().year(), 1, 7),
-                               QTime(0, 0));  // end at midnight of the 7th
-        QDateTime milkStart(QDate(now.date().year(), 6, 1),
-                            QTime(0, 0));  // National Dairy Month
-        QDateTime milkEnd(QDate(now.date().year(), 7, 1), QTime(0, 0));
+        const QDateTime christmas_end(QDate(now.date().year(), 1, 7),
+                                      QTime(0, 0));  // end at midnight of the 7th
+        const QDateTime milk_start(QDate(now.date().year(), 6, 1),
+                                   QTime(0, 0));  // National Dairy Month
+        const QDateTime milk_end(QDate(now.date().year(), 7, 1), QTime(0, 0));
 
         QString cat = u"default"_s;
-        QString catStyleOpt =
+        const QString cat_style =
             APPLICATION->settings()->get(u"CatStyle"_s).toString();
 
-        if (catStyleOpt == "Manul"_L1)
+        if (cat_style == "Manul"_L1)
         {
             cat = u"manul"_s;
         }
-        else if (catStyleOpt == "Floppa"_L1)
+        else if (cat_style == "Floppa"_L1)
         {
             cat = u"floppa"_s;
         }
-        else if (catStyleOpt == "Jinx"_L1)
+        else if (cat_style == "Jinx"_L1)
         {
             cat = u"jinx"_s;
         }
 
-        if (christmasStart <= now || now < christmasEnd)
+        if (christmas_start <= now || now < christmas_end)
         {
             cat += u"Catmas"_s;
         }
@@ -1911,7 +1913,7 @@ void MainWindow::setCatBackground(bool enabled)
         {
             cat += u"Cattiversary"_s;
         }
-        else if (milkStart <= now && now < milkEnd)
+        else if (milk_start <= now && now < milk_end)
         {
             cat += u"Catmilk"_s;
         }
@@ -1920,11 +1922,11 @@ void MainWindow::setCatBackground(bool enabled)
             cat += u"Cat"_s;
         }
 
-        auto cat_position = APPLICATION->settings()
-                                ->get(u"CatPosition"_s)
-                                .toString()
-                                .toLower()
-                                .trimmed();
+        QString cat_position = APPLICATION->settings()
+                                   ->get(u"CatPosition"_s)
+                                   .toString()
+                                   .toLower()
+                                   .trimmed();
         if (cat_position != "top left"_L1 && cat_position != "bottom left"_L1 &&
             cat_position != "bottom right"_L1 && cat_position != "top right"_L1)
         {
@@ -1951,9 +1953,9 @@ InstanceView
 
 void MainWindow::runModalTask(Task* task)
 {
-    ProgressDialog loadDialog(this);
-    loadDialog.setSkipButton(true, tr("Abort"));
-    loadDialog.execWithTask(task);
+    ProgressDialog load_dialog(this);
+    load_dialog.setSkipButton(true, tr("Abort"));
+    load_dialog.execWithTask(task);
 
     if (task->getState() == Task::State::Failed)
     {
@@ -1963,7 +1965,7 @@ void MainWindow::runModalTask(Task* task)
     }
     else if (task->wasSuccessful())
     {
-        QStringList warnings = task->warnings();
+        const QStringList warnings = task->warnings();
         if (warnings.count())
         {
             CustomMessageBox::selectable(
@@ -1983,11 +1985,11 @@ void MainWindow::runModalTask(Task* task)
     qCDebug(lcLauncher) << "MainWindow::runModalTask: execWithTask exited properly";
 }
 
-void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
+void MainWindow::instanceFromInstanceTask(InstanceTask* task)
 {
-    unique_qobject_ptr<Task> task(
-        APPLICATION->instances()->wrapInstanceTask(rawTask));
-    runModalTask(task.get());
+    unique_qobject_ptr<Task> wrapped_task(
+        APPLICATION->instances()->wrapInstanceTask(task));
+    runModalTask(wrapped_task.get());
 }
 
 void MainWindow::on_actionCopyInstance_triggered()
@@ -1996,52 +1998,53 @@ void MainWindow::on_actionCopyInstance_triggered()
     {
         return;
     }
-    auto inst = m_selectedInstance;
+    auto instance = m_selectedInstance;
 
-    CopyInstanceDialog copyInstDlg(inst, this);
-    if (!copyInstDlg.exec())
+    CopyInstanceDialog copy_instance_dialog(instance, this);
+    if (!copy_instance_dialog.exec())
     {
         return;
     }
 
-    auto copyTask = new InstanceCopyTask(inst, copyInstDlg.shouldCopySaves(),
-                                         copyInstDlg.shouldKeepPlaytime());
-    copyTask->setName(copyInstDlg.instName());
-    copyTask->setGroup(copyInstDlg.instGroup());
-    copyTask->setIcon(copyInstDlg.iconKey());
+    auto* copy_task = new InstanceCopyTask(
+        instance, copy_instance_dialog.shouldCopySaves(),
+        copy_instance_dialog.shouldKeepPlaytime());
+    copy_task->setName(copy_instance_dialog.instName());
+    copy_task->setGroup(copy_instance_dialog.instGroup());
+    copy_task->setIcon(copy_instance_dialog.iconKey());
     unique_qobject_ptr<Task> task(
-        APPLICATION->instances()->wrapInstanceTask(copyTask));
+        APPLICATION->instances()->wrapInstanceTask(copy_task));
     runModalTask(task.get());
 }
 
-void MainWindow::addInstance(QString url)
+void MainWindow::addInstance(const QString& url)
 {
-    QString groupName;
+    QString group_name;
     if (auto* action = qobject_cast<QAction*>(sender()))
     {
-        groupName = action->data().toMap().value(u"group"_s).toString();
+        group_name = action->data().toMap().value(u"group"_s).toString();
     }
 
-    if (groupName.isEmpty())
+    if (group_name.isEmpty())
     {
-        groupName = APPLICATION->settings()
-                        ->get(u"LastUsedGroupForNewInstance"_s)
-                        .toString();
+        group_name = APPLICATION->settings()
+                         ->get(u"LastUsedGroupForNewInstance"_s)
+                         .toString();
     }
 
-    NewInstanceDialog newInstDlg(groupName, url, this);
-    if (!newInstDlg.exec())
+    NewInstanceDialog new_instance_dialog(group_name, url, this);
+    if (!new_instance_dialog.exec())
     {
         return;
     }
 
     APPLICATION->settings()->set(u"LastUsedGroupForNewInstance"_s,
-                                 newInstDlg.instGroup());
+                                 new_instance_dialog.instGroup());
 
-    InstanceTask* creationTask = newInstDlg.extractTask();
-    if (creationTask)
+    InstanceTask* creation_task = new_instance_dialog.extractTask();
+    if (creation_task)
     {
-        instanceFromInstanceTask(creationTask);
+        instanceFromInstanceTask(creation_task);
     }
 }
 
@@ -2052,7 +2055,7 @@ void MainWindow::on_actionAddInstance_triggered()
 
 void MainWindow::droppedURLs(QList<QUrl> urls)
 {
-    for (auto& url : urls)
+    for (const auto& url : urls)
     {
         if (url.isLocalFile())
         {
@@ -2083,16 +2086,16 @@ void MainWindow::on_actionChangeInstIcon_triggered()
     {
         return;
     }
-    auto inst = m_selectedInstance;
+    auto instance = m_selectedInstance;
 
-    IconPickerDialog dlg(this);
-    dlg.execWithSelection(inst->iconKey());
-    if (dlg.result() == QDialog::Accepted)
+    IconPickerDialog dialog(this);
+    dialog.execWithSelection(instance->iconKey());
+    if (dialog.result() == QDialog::Accepted)
     {
-        inst->setIconKey(dlg.selectedIconKey);
-        if (m_selectedInstance == inst)
+        instance->setIconKey(dialog.selectedIconKey);
+        if (m_selectedInstance == instance)
         {
-            updateInstanceToolIcon(dlg.selectedIconKey);
+            updateInstanceToolIcon(dialog.selectedIconKey);
         }
     }
 }
@@ -2101,16 +2104,16 @@ void MainWindow::iconUpdated(QString icon)
 {
     if (icon == m_currentInstIcon)
     {
-        auto instIcon = APPLICATION->icons()->getIcon(m_currentInstIcon);
-        ui->actionChangeInstIcon->setIcon(instIcon);
-        ui->changeIconButton->setIcon(instIcon);
+        const auto instance_icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
+        ui->actionChangeInstIcon->setIcon(instance_icon);
+        ui->changeIconButton->setIcon(instance_icon);
     }
 }
 
-void MainWindow::updateInstanceToolIcon(QString new_icon)
+void MainWindow::updateInstanceToolIcon(const QString& key)
 {
-    m_currentInstIcon = new_icon;
-    auto icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
+    m_currentInstIcon = key;
+    const auto icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
     ui->actionChangeInstIcon->setIcon(icon);
     ui->changeIconButton->setIcon(icon);
 }
@@ -2125,9 +2128,9 @@ void MainWindow::setSelectedInstanceById(const QString& id)
         APPLICATION->instances()->getInstanceIndexById(id);
     if (index.isValid())
     {
-        QModelIndex selectionIndex = proxymodel->mapFromSource(index);
+        const QModelIndex selection_index = proxymodel->mapFromSource(index);
         view->selectionModel()->setCurrentIndex(
-            selectionIndex, QItemSelectionModel::ClearAndSelect);
+            selection_index, QItemSelectionModel::ClearAndSelect);
         updateStatusCenter();
     }
 }
@@ -2140,20 +2143,20 @@ void MainWindow::on_actionChangeInstGroup_triggered()
     }
 
     bool ok = false;
-    InstanceId instId = m_selectedInstance->id();
-    QString name(APPLICATION->instances()->getInstanceGroup(instId));
+    const InstanceId instance_id = m_selectedInstance->id();
+    QString name(APPLICATION->instances()->getInstanceGroup(instance_id));
     auto groups = APPLICATION->instances()->getGroups();
     groups.insert(0, u""_s);
     groups.sort(Qt::CaseInsensitive);
-    int foo = groups.indexOf(name);
+    const int current_index = groups.indexOf(name);
 
     name = QInputDialog::getItem(this, tr("Group name"),
-                                 tr("Enter a new group name."), groups, foo,
-                                 true, &ok);
+                                 tr("Enter a new group name."), groups,
+                                 current_index, true, &ok);
     name = name.simplified();
     if (ok)
     {
-        APPLICATION->instances()->setInstanceGroup(instId, name);
+        APPLICATION->instances()->setInstanceGroup(instance_id, name);
     }
 }
 
@@ -2164,56 +2167,60 @@ void MainWindow::on_actionCreateShortcut_triggered()
         return;
     }
 
-    auto desktop =
+    const QString desktop =
         QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
-    auto executable_path = APPLICATION->applicationFilePath();
-    auto instId = m_selectedInstance->id();
-    auto name = m_selectedInstance->name();
-    QString safeName = FS::removeInvalidFilenameChars(name);
-    safeName.replace(QStringLiteral(".."), QStringLiteral("_"));
-    if (safeName.isEmpty())
+    const QString executable_path = APPLICATION->applicationFilePath();
+    const InstanceId instance_id = m_selectedInstance->id();
+    const QString name = m_selectedInstance->name();
+    QString safe_name = FS::removeInvalidFilenameChars(name);
+    safe_name.replace(QStringLiteral(".."), QStringLiteral("_"));
+    if (safe_name.isEmpty())
     {
-        safeName = QStringLiteral("Instance");
+        safe_name = QStringLiteral("Instance");
     }
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
-    QString escapedInstId = instId;
-    escapedInstId.replace(u'"', QStringLiteral("\\\""));
-    QString shortcutPath = QDir::toNativeSeparators(
-        FS::pathCombine(desktop, QStringLiteral("Launch %1.lnk").arg(safeName)));
+    QString escaped_instance_id = instance_id;
+    escaped_instance_id.replace(u'"', QStringLiteral("\\\""));
+    const QString shortcut_path = QDir::toNativeSeparators(FS::pathCombine(
+        desktop, QStringLiteral("Launch %1.lnk").arg(safe_name)));
     createLink(
         QDir::toNativeSeparators(executable_path).toStdWString().c_str(),
-        shortcutPath.toStdWString().c_str(),
+        shortcut_path.toStdWString().c_str(),
         QStringLiteral("Launch instance %1").arg(name).toStdWString().c_str(),
-        QStringLiteral("-l \"%1\"").arg(escapedInstId).toStdWString().c_str());
+        QStringLiteral("-l \"%1\"")
+            .arg(escaped_instance_id)
+            .toStdWString()
+            .c_str());
 #else
-    QString safeInstId = FS::removeInvalidFilenameChars(instId);
-    safeInstId.replace(QStringLiteral(".."), QStringLiteral("_"));
-    if (safeInstId.isEmpty())
+    QString safe_instance_id = FS::removeInvalidFilenameChars(instance_id);
+    safe_instance_id.replace(QStringLiteral(".."), QStringLiteral("_"));
+    if (safe_instance_id.isEmpty())
     {
-        safeInstId = safeName;
+        safe_instance_id = safe_name;
     }
-    QString execCmd = APPLICATION->isFlatpak()
-                          ? QStringLiteral("flatpak run org.polymc.PolyMC")
-                          : quoteDesktopExecArg(executable_path);
-    QString desktopName = name;
-    desktopName.replace('\r', ' ').replace('\n', ' ');
-    QString iconName = BuildConfig.LAUNCHER_DESKTOPFILENAME;
-    if (iconName.endsWith(QStringLiteral(".desktop")))
+    const QString exec_command =
+        APPLICATION->isFlatpak()
+            ? QStringLiteral("flatpak run org.polymc.PolyMC")
+            : quoteDesktopExecArg(executable_path);
+    QString desktop_name = name;
+    desktop_name.replace('\r', ' ').replace('\n', ' ');
+    QString icon_name = BuildConfig.LAUNCHER_DESKTOPFILENAME;
+    if (icon_name.endsWith(QStringLiteral(".desktop")))
     {
-        iconName.chop(8);
+        icon_name.chop(8);
     }
 
     QFile shortcut_file(FS::pathCombine(
-        desktop, QStringLiteral("Launch %1.desktop").arg(safeInstId)));
+        desktop, QStringLiteral("Launch %1.desktop").arg(safe_instance_id)));
     if (shortcut_file.open(QFile::WriteOnly | QFile::Truncate))
     {
         QTextStream out(&shortcut_file);
         out << "[Desktop Entry]\n"
             << "Type=Application\n"
-            << "Name=" << desktopName << "\n"
-            << "Icon=" << iconName << "\n"
-            << "Exec=" << execCmd << " -l " << quoteDesktopExecArg(instId)
-            << " %U\n"
+            << "Name=" << desktop_name << "\n"
+            << "Icon=" << icon_name << "\n"
+            << "Exec=" << exec_command << " -l "
+            << quoteDesktopExecArg(instance_id) << " %U\n"
             << "Terminal=false\n";
         out.flush();
         shortcut_file.setPermissions(shortcut_file.permissions() |
@@ -2230,21 +2237,21 @@ void MainWindow::deleteGroup()
     {
         return;
     }
-    auto map = action->data().toMap();
+    const auto map = action->data().toMap();
     if (!map.contains(u"group"_s))
     {
         return;
     }
-    QString groupName = map[u"group"_s].toString();
-    if (!groupName.isEmpty())
+    const QString group_name = map[u"group"_s].toString();
+    if (!group_name.isEmpty())
     {
-        auto reply = QMessageBox::question(
+        const auto reply = QMessageBox::question(
             this, tr("Delete group"),
-            tr("Are you sure you want to delete the group %1?").arg(groupName),
+            tr("Are you sure you want to delete the group %1?").arg(group_name),
             QMessageBox::Yes | QMessageBox::No);
         if (reply == QMessageBox::Yes)
         {
-            APPLICATION->instances()->deleteGroup(groupName);
+            APPLICATION->instances()->deleteGroup(group_name);
         }
     }
 }
@@ -2256,8 +2263,9 @@ void MainWindow::undoTrashInstance()
 
 void MainWindow::on_actionViewInstanceFolder_triggered()
 {
-    QString str = APPLICATION->settings()->get(u"InstanceDir"_s).toString();
-    DesktopServices::openPath(str);
+    const QString instance_dir =
+        APPLICATION->settings()->get(u"InstanceDir"_s).toString();
+    DesktopServices::openPath(instance_dir);
 }
 
 void MainWindow::refreshInstances()
@@ -2275,8 +2283,9 @@ void MainWindow::on_actionConfig_Folder_triggered()
 {
     if (m_selectedInstance)
     {
-        QString str = m_selectedInstance->instanceConfigFolder();
-        DesktopServices::openPath(QDir(str).absolutePath());
+        const QString config_folder =
+            m_selectedInstance->instanceConfigFolder();
+        DesktopServices::openPath(QDir(config_folder).absolutePath());
     }
 }
 
@@ -2386,15 +2395,15 @@ void MainWindow::on_actionDeleteInstance_triggered()
         return;
     }
 
-    auto inst = m_selectedInstance;
-    auto id = inst->id();
+    auto instance = m_selectedInstance;
+    const auto id = instance->id();
 
     auto response = CustomMessageBox::selectable(
                         this, tr("CAREFUL!"),
                         tr("About to delete: %1\nThis instance will be "
                            "trashed.\nYou can recover the instance from the "
                            "system trashbin.\n\nAre you sure?")
-                            .arg(inst->name()),
+                            .arg(instance->name()),
                         QMessageBox::Warning,
                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                         ->exec();
@@ -2408,7 +2417,7 @@ void MainWindow::on_actionDeleteInstance_triggered()
                               "trashbin was found.\nThe instance will now be "
                               "deleted. This is PERMANENT, and you CANNOT get "
                               "your data back.\n\nAre you sure?")
-                               .arg(inst->name()),
+                               .arg(instance->name()),
                            QMessageBox::Warning,
                            QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
                            ->exec();
@@ -2424,8 +2433,8 @@ void MainWindow::on_actionExportInstance_triggered()
 {
     if (m_selectedInstance)
     {
-        ExportInstanceDialog dlg(m_selectedInstance, this);
-        dlg.exec();
+        ExportInstanceDialog dialog(m_selectedInstance, this);
+        dialog.exec();
     }
 }
 
@@ -2441,8 +2450,8 @@ void MainWindow::on_actionViewSelectedInstFolder_triggered()
 {
     if (m_selectedInstance)
     {
-        QString str = m_selectedInstance->instanceRoot();
-        DesktopServices::openPath(QDir(str).absolutePath());
+        const QString instance_root = m_selectedInstance->instanceRoot();
+        DesktopServices::openPath(QDir(instance_root).absolutePath());
     }
 }
 
@@ -2450,13 +2459,13 @@ void MainWindow::on_actionViewSelectedMCFolder_triggered()
 {
     if (m_selectedInstance)
     {
-        QString str = m_selectedInstance->gameRoot();
-        if (!FS::ensureFilePathExists(str))
+        const QString game_root = m_selectedInstance->gameRoot();
+        if (!FS::ensureFilePathExists(game_root))
         {
             // TODO: report error
             return;
         }
-        DesktopServices::openPath(QDir(str).absolutePath());
+        DesktopServices::openPath(QDir(game_root).absolutePath());
     }
 }
 
@@ -2485,14 +2494,14 @@ void MainWindow::instanceActivated(QModelIndex index)
     {
         return;
     }
-    QString id = index.data(InstanceList::InstanceIDRole).toString();
-    InstancePtr inst = APPLICATION->instances()->getInstanceById(id);
-    if (!inst)
+    const QString id = index.data(InstanceList::InstanceIDRole).toString();
+    const InstancePtr instance = APPLICATION->instances()->getInstanceById(id);
+    if (!instance)
     {
         return;
     }
 
-    activateInstance(inst);
+    activateInstance(instance);
 }
 
 void MainWindow::on_actionLaunchInstance_triggered()
@@ -2537,10 +2546,10 @@ void MainWindow::on_actionPauseInstance_triggered()
     if (m_selectedInstance && m_selectedInstance->canSuspend() &&
         !m_selectedInstance->isSuspended())
     {
-        auto launchTask = m_selectedInstance->getLaunchTask();
-        if (launchTask)
+        auto launch_task = m_selectedInstance->getLaunchTask();
+        if (launch_task)
         {
-            launchTask->suspend();
+            launch_task->suspend();
         }
     }
 }
@@ -2549,10 +2558,10 @@ void MainWindow::on_actionResumeInstance_triggered()
 {
     if (m_selectedInstance && m_selectedInstance->isSuspended())
     {
-        auto launchTask = m_selectedInstance->getLaunchTask();
-        if (launchTask)
+        auto launch_task = m_selectedInstance->getLaunchTask();
+        if (launch_task)
         {
-            launchTask->resume();
+            launch_task->resume();
         }
     }
 }
@@ -2575,20 +2584,21 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         selectionBad();
         return;
     }
-    QString id = current.data(InstanceList::InstanceIDRole).toString();
+    const QString id = current.data(InstanceList::InstanceIDRole).toString();
     m_selectedInstance = APPLICATION->instances()->getInstanceById(id);
     if (m_selectedInstance)
     {
         ui->instanceToolBar->setEnabled(true);
         ui->setInstanceActionsEnabled(true);
-        bool canLaunch = m_selectedInstance->canLaunch();
-        auto instance =
+        const bool can_launch = m_selectedInstance->canLaunch();
+        auto* instance =
             qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
-        bool canDemo = canLaunch && instance && instance->supportsDemo();
+        const bool can_demo =
+            can_launch && instance && instance->supportsDemo();
 
-        ui->actionLaunchInstance->setEnabled(canLaunch);
-        ui->actionLaunchInstanceOffline->setEnabled(canLaunch);
-        ui->actionLaunchInstanceDemo->setEnabled(canDemo);
+        ui->actionLaunchInstance->setEnabled(can_launch);
+        ui->actionLaunchInstanceOffline->setEnabled(can_launch);
+        ui->actionLaunchInstanceDemo->setEnabled(can_demo);
 
         ui->actionKillInstance->setEnabled(m_selectedInstance->isRunning());
         ui->actionPauseInstance->setEnabled(m_selectedInstance->canSuspend() &&
@@ -2640,12 +2650,12 @@ void MainWindow::instanceSelectRequest(QString id)
     setSelectedInstanceById(id);
 }
 
-void MainWindow::instanceDataChanged(const QModelIndex& topLeft,
-                                     const QModelIndex& bottomRight)
+void MainWindow::instanceDataChanged(const QModelIndex& first,
+                                     const QModelIndex& last)
 {
-    auto current = view->selectionModel()->currentIndex();
-    QItemSelection test(topLeft, bottomRight);
-    if (test.contains(current))
+    const auto current = view->selectionModel()->currentIndex();
+    const QItemSelection selection(first, last);
+    if (selection.contains(current))
     {
         instanceChanged(current, current);
     }
@@ -2684,9 +2694,9 @@ void MainWindow::selectionBad()
 
 void MainWindow::checkInstancePathForProblems()
 {
-    QString instanceFolder =
+    const QString instance_folder =
         APPLICATION->settings()->get(u"InstanceDir"_s).toString();
-    if (FS::checkProblemticPathJava(QDir(instanceFolder)))
+    if (FS::checkProblemticPathJava(QDir(instance_folder)))
     {
         QMessageBox warning(this);
         warning.setText(
@@ -2700,31 +2710,31 @@ void MainWindow::checkInstancePathForProblems()
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }
-    auto tempFolderText =
+    const QString temp_folder_text =
         tr("This is a problem: <br/>"
            " - The launcher will likely be deleted without warning by the "
            "operating system <br/>"
            " - close the launcher now and extract it to a real location, not a "
            "temporary folder");
-    QString pathfoldername = QDir(instanceFolder).absolutePath();
-    if (pathfoldername.contains(u"Rar$"_s, Qt::CaseInsensitive))
+    const QString absolute_path = QDir(instance_folder).absolutePath();
+    if (absolute_path.contains(u"Rar$"_s, Qt::CaseInsensitive))
     {
         QMessageBox warning(this);
         warning.setText(
             tr("Your instance folder contains \'Rar$\' - that means you "
                "haven't extracted the launcher archive!"));
-        warning.setInformativeText(tempFolderText);
+        warning.setInformativeText(temp_folder_text);
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }
-    else if (pathfoldername.startsWith(QDir::tempPath()) ||
-             pathfoldername.contains(u"/TempState/"_s))
+    else if (absolute_path.startsWith(QDir::tempPath()) ||
+             absolute_path.contains(u"/TempState/"_s))
     {
         QMessageBox warning(this);
         warning.setText(
             tr("Your instance folder is in a temporary folder: \'%1\'!")
                 .arg(QDir::tempPath()));
-        warning.setInformativeText(tempFolderText);
+        warning.setInformativeText(temp_folder_text);
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }
@@ -2735,11 +2745,11 @@ void MainWindow::updateStatusCenter()
     m_statusCenter->setVisible(
         APPLICATION->settings()->get(u"ShowGlobalGameTime"_s).toBool());
 
-    int64_t timePlayed = APPLICATION->instances()->getTotalPlayTime();
-    if (timePlayed > 0)
+    const int64_t time_played = APPLICATION->instances()->getTotalPlayTime();
+    if (time_played > 0)
     {
         m_statusCenter->setText(
-            tr("Total playtime: %1").arg(Time::prettifyDuration(timePlayed)));
+            tr("Total playtime: %1").arg(Time::prettifyDuration(time_played)));
     }
     else
     {
@@ -2754,7 +2764,7 @@ void MainWindow::updateCat()
 
 void MainWindow::refreshCurrentInstance(bool /*running*/)
 {
-    auto current = view->selectionModel()->currentIndex();
+    const auto current = view->selectionModel()->currentIndex();
     instanceChanged(current, current);
 }
 

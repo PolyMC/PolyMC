@@ -31,9 +31,8 @@ class ModUpdateDialog final : public ReviewMessageBox
     Q_OBJECT
 public:
     explicit ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
-                             BaseInstance* instance,
-                             ModFolderModel* mod_model,
-                             QList<Mod*>& search_for, bool update_mods = true);
+                             BaseInstance* instance, ModFolderModel* model,
+                             QList<Mod*>& candidates, bool update = true);
     ~ModUpdateDialog() override = default;
 
     void checkCandidates();
@@ -49,17 +48,17 @@ public:
     bool noUpdates() const
     {
         return m_no_updates;
-    };
+    }
     bool aborted() const
     {
         return m_aborted;
-    };
+    }
 
     bool ensureMetadata();
 
 private Q_SLOTS:
-    void onMetadataEnsured(Mod*);
-    void onMetadataFailed(Mod*);
+    void onMetadataEnsured(Mod* mod);
+    void onMetadataFailed(Mod* mod);
     void onFirstMetadataFailed(Mod* mod);
 
 private:

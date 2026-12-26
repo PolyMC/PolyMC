@@ -21,22 +21,22 @@ class AccessibleInstanceView : public QAccessibleTableInterface,
                                public QAccessibleObject
 {
 public:
-    explicit AccessibleInstanceView(QWidget* w);
+    explicit AccessibleInstanceView(QWidget* widget);
     bool isValid() const override;
 
     QAccessible::Role role() const override;
     QAccessible::State state() const override;
-    QString text(QAccessible::Text t) const override;
+    QString text(QAccessible::Text type) const override;
     QRect rect() const override;
 
     QAccessibleInterface* childAt(int x, int y) const override;
     int childCount() const override;
-    int indexOfChild(const QAccessibleInterface*) const override;
+    int indexOfChild(const QAccessibleInterface* iface) const override;
 
     QAccessibleInterface* parent() const override;
     QAccessibleInterface* child(int index) const override;
 
-    void* interface_cast(QAccessible::InterfaceType t) override;
+    void* interface_cast(QAccessible::InterfaceType type) override;
 
     // table interface
     QAccessibleInterface* cellAt(int row, int column) const override;
@@ -81,10 +81,10 @@ class AccessibleInstanceViewItem : public QAccessibleInterface,
                                    public QAccessibleActionInterface
 {
 public:
-    AccessibleInstanceViewItem(QAbstractItemView* view,
-                               const QModelIndex& m_index);
+    AccessibleInstanceViewItem(QAbstractItemView* itemview,
+                               const QModelIndex& index);
 
-    void* interface_cast(QAccessible::InterfaceType t) override;
+    void* interface_cast(QAccessible::InterfaceType type) override;
     QObject* object() const override
     {
         return nullptr;
@@ -107,8 +107,8 @@ public:
         return -1;
     }
 
-    QString text(QAccessible::Text t) const override;
-    void setText(QAccessible::Text t, const QString& text) override;
+    QString text(QAccessible::Text type) const override;
+    void setText(QAccessible::Text type, const QString& text) override;
 
     QAccessibleInterface* parent() const override;
     QAccessibleInterface* child(int) const override;
@@ -125,8 +125,8 @@ public:
 
     // action interface
     QStringList actionNames() const override;
-    void doAction(const QString& actionName) override;
-    QStringList keyBindingsForAction(const QString& actionName) const override;
+    void doAction(const QString& action) override;
+    QStringList keyBindingsForAction(const QString& action) const override;
 
 private:
     QPointer<QAbstractItemView> view;

@@ -9,12 +9,11 @@
 
 #include "tasks/Task.h"
 
-ProgressWidget::ProgressWidget(QWidget* parent, bool show_label)
-    : QWidget(parent)
+ProgressWidget::ProgressWidget(QWidget* parent, bool labeled) : QWidget(parent)
 {
     auto* layout = new QVBoxLayout(this);
 
-    if (show_label)
+    if (labeled)
     {
         m_label = new QLabel(this);
         m_label->setWordWrap(true);
@@ -34,7 +33,7 @@ void ProgressWidget::reset()
     m_bar->reset();
 }
 
-void ProgressWidget::progressFormat(QString format)
+void ProgressWidget::progressFormat(const QString& format)
 {
     if (format.isEmpty())
     {
@@ -117,6 +116,7 @@ void ProgressWidget::handleTaskFinish()
         hide();
     }
 }
+
 void ProgressWidget::handleTaskStatus(const QString& status)
 {
     if (m_label)
@@ -124,6 +124,7 @@ void ProgressWidget::handleTaskStatus(const QString& status)
         m_label->setText(status);
     }
 }
+
 void ProgressWidget::handleTaskProgress(qint64 current, qint64 total)
 {
     if (total <= 0)
@@ -141,17 +142,18 @@ void ProgressWidget::handleTaskProgress(qint64 current, qint64 total)
         total /= 2;
         current /= 2;
     }
-    const int maxval = static_cast<int>(total);
-    const int curval = static_cast<int>(current);
-    if (m_bar->minimum() != 0 || m_bar->maximum() != maxval)
+    const int max_value = static_cast<int>(total);
+    const int current_value = static_cast<int>(current);
+    if (m_bar->minimum() != 0 || m_bar->maximum() != max_value)
     {
-        m_bar->setRange(0, maxval);
+        m_bar->setRange(0, max_value);
     }
-    if (m_bar->value() != curval)
+    if (m_bar->value() != current_value)
     {
-        m_bar->setValue(curval);
+        m_bar->setValue(current_value);
     }
 }
+
 void ProgressWidget::taskDestroyed()
 {
     m_task = nullptr;

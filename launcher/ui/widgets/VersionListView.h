@@ -32,8 +32,8 @@ public:
         ErrorString
     };
 
-    void setEmptyString(QString emptyString);
-    void setEmptyErrorString(QString emptyErrorString);
+    void setEmptyString(const QString& text);
+    void setEmptyErrorString(const QString& text);
     void setEmptyMode(EmptyMode mode);
 
 public Q_SLOTS:

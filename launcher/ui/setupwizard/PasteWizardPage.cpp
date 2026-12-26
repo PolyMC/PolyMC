@@ -25,18 +25,18 @@ void PasteWizardPage::initializePage()
 
 bool PasteWizardPage::validatePage()
 {
-    auto s = APPLICATION->settings();
-    s->reset(u"PastebinURL"_s);
+    const auto settings = APPLICATION->settings();
+    settings->reset(u"PastebinURL"_s);
     if (ui->previousSettingsRadioButton->isChecked())
     {
-        bool usingDefaultBase =
+        const bool using_default_base =
             m_prevPasteURL ==
             PasteUpload::PasteTypes.at(PasteUpload::PasteType::NullPointer)
                 .defaultBase;
-        s->set(u"PastebinType"_s, PasteUpload::PasteType::NullPointer);
-        if (!usingDefaultBase)
+        settings->set(u"PastebinType"_s, PasteUpload::PasteType::NullPointer);
+        if (!using_default_base)
         {
-            s->set(u"PastebinCustomAPIBase"_s, m_prevPasteURL);
+            settings->set(u"PastebinCustomAPIBase"_s, m_prevPasteURL);
         }
     }
 

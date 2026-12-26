@@ -21,22 +21,22 @@ bool DarkTheme::hasColorScheme()
 
 QPalette DarkTheme::colorScheme()
 {
-    QPalette darkPalette;
-    darkPalette.setColor(QPalette::Window, QColor(49, 49, 49));
-    darkPalette.setColor(QPalette::WindowText, Qt::white);
-    darkPalette.setColor(QPalette::Base, QColor(34, 34, 34));
-    darkPalette.setColor(QPalette::AlternateBase, QColor(42, 42, 42));
-    darkPalette.setColor(QPalette::ToolTipBase, QColor(34, 34, 34));
-    darkPalette.setColor(QPalette::ToolTipText, Qt::white);
-    darkPalette.setColor(QPalette::Text, Qt::white);
-    darkPalette.setColor(QPalette::Button, QColor(48, 48, 48));
-    darkPalette.setColor(QPalette::ButtonText, Qt::white);
-    darkPalette.setColor(QPalette::BrightText, Qt::red);
-    darkPalette.setColor(QPalette::Link, QColor(47, 163, 198));
-    darkPalette.setColor(QPalette::Highlight, QColor(145, 205, 92));
-    darkPalette.setColor(QPalette::HighlightedText, Qt::black);
-    darkPalette.setColor(QPalette::PlaceholderText, Qt::darkGray);
-    return fadeInactive(darkPalette, fadeAmount(), fadeColor());
+    QPalette dark_palette;
+    dark_palette.setColor(QPalette::Window, QColor(49, 49, 49));
+    dark_palette.setColor(QPalette::WindowText, Qt::white);
+    dark_palette.setColor(QPalette::Base, QColor(34, 34, 34));
+    dark_palette.setColor(QPalette::AlternateBase, QColor(42, 42, 42));
+    dark_palette.setColor(QPalette::ToolTipBase, QColor(34, 34, 34));
+    dark_palette.setColor(QPalette::ToolTipText, Qt::white);
+    dark_palette.setColor(QPalette::Text, Qt::white);
+    dark_palette.setColor(QPalette::Button, QColor(48, 48, 48));
+    dark_palette.setColor(QPalette::ButtonText, Qt::white);
+    dark_palette.setColor(QPalette::BrightText, Qt::red);
+    dark_palette.setColor(QPalette::Link, QColor(47, 163, 198));
+    dark_palette.setColor(QPalette::Highlight, QColor(145, 205, 92));
+    dark_palette.setColor(QPalette::HighlightedText, Qt::black);
+    dark_palette.setColor(QPalette::PlaceholderText, Qt::darkGray);
+    return fadeInactive(dark_palette, fadeAmount(), fadeColor());
 }
 
 double DarkTheme::fadeAmount()

@@ -36,8 +36,8 @@ class ChooseProviderDialog : public QDialog
     };
 
 public:
-    explicit ChooseProviderDialog(QWidget* parent, bool single_choice = false,
-                                  bool allow_skipping = true);
+    explicit ChooseProviderDialog(QWidget* parent, bool single = false,
+                                  bool skippable = true);
     ~ChooseProviderDialog();
 
     Response getResponse() const
@@ -45,7 +45,7 @@ public:
         return m_response;
     }
 
-    void setDescription(QString desc);
+    void setDescription(const QString& description);
 
 private Q_SLOTS:
     void skipOne();

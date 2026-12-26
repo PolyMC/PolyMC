@@ -20,18 +20,18 @@ namespace CustomMessageBox
 QMessageBox* selectable(QWidget* parent, const QString& title,
                         const QString& text, QMessageBox::Icon icon,
                         QMessageBox::StandardButtons buttons,
-                        QMessageBox::StandardButton defaultButton)
+                        QMessageBox::StandardButton primary)
 {
-    QMessageBox* messageBox = new QMessageBox(parent);
-    messageBox->setWindowTitle(title);
-    messageBox->setText(text);
-    messageBox->setStandardButtons(buttons);
-    messageBox->setDefaultButton(defaultButton);
-    messageBox->setIcon(icon);
-    messageBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    QObject::connect(messageBox, &QDialog::finished, messageBox,
+    QMessageBox* message_box = new QMessageBox(parent);
+    message_box->setWindowTitle(title);
+    message_box->setText(text);
+    message_box->setStandardButtons(buttons);
+    message_box->setDefaultButton(primary);
+    message_box->setIcon(icon);
+    message_box->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    QObject::connect(message_box, &QDialog::finished, message_box,
                      &QObject::deleteLater);
 
-    return messageBox;
+    return message_box;
 }
 }  // namespace CustomMessageBox

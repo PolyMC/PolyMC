@@ -65,10 +65,9 @@ void SkinUploadDialog::on_buttonBox_rejected()
 
 void SkinUploadDialog::on_buttonBox_accepted()
 {
-    QString fileName;
-    QString input = ui->skinPathTextBox->text();
-    ProgressDialog prog(this);
-    SequentialTask skinUpload;
+    const QString input = ui->skinPathTextBox->text();
+    ProgressDialog progress(this);
+    SequentialTask skin_upload;
     QString message;
     QMessageBox::Icon icon = QMessageBox::Warning;
     bool succeeded = false;
@@ -77,34 +76,35 @@ void SkinUploadDialog::on_buttonBox_accepted()
     {
         if (!input.isEmpty())
         {
-            static const QRegularExpression urlPrefixMatcher(
+            static const QRegularExpression url_prefix_matcher(
                 QRegularExpression::anchoredPattern(u"([a-z]+)://.+"_s));
+            QString file_name;
             // it has an URL prefix -> it is an URL
-            if (urlPrefixMatcher.match(input).hasMatch())
+            if (url_prefix_matcher.match(input).hasMatch())
             {
-                QUrl fileURL(input);
-                if (!fileURL.isValid())
+                const QUrl file_url(input);
+                if (!file_url.isValid())
                 {
                     message = tr(
                         "You cannot use an invalid URL for uploading skins.");
                     break;
                 }
                 // local?
-                if (!fileURL.isLocalFile())
+                if (!file_url.isLocalFile())
                 {
                     message =
                         tr("Using remote URLs for setting skins is not "
                            "implemented yet.");
                     break;
                 }
-                fileName = fileURL.toLocalFile();
+                file_name = file_url.toLocalFile();
             }
             else
             {
                 // just assume it's a path then
-                fileName = ui->skinPathTextBox->text();
+                file_name = input;
             }
-            if (!QFile::exists(fileName))
+            if (!QFile::exists(file_name))
             {
                 message = tr("Skin file does not exist!");
                 break;
@@ -120,27 +120,27 @@ void SkinUploadDialog::on_buttonBox_accepted()
             }
             // FS::read() throws when the file can't be read, for example when
             // it's a folder or locked
-            QByteArray skinData;
+            QByteArray skin_data;
             try
             {
-                skinData = FS::read(fileName);
+                skin_data = FS::read(file_name);
             }
             catch (const FS::FileSystemException&)
             {
                 message = tr("Skin file could not be read!");
                 break;
             }
-            skinUpload.addTask(makeUniqueQObjectPtr<SkinUpload>(
-                nullptr, m_acct->accessToken(), skinData, model));
+            skin_upload.addTask(makeUniqueQObjectPtr<SkinUpload>(
+                nullptr, m_acct->accessToken(), skin_data, model));
         }
 
-        auto selectedCape = ui->capeCombo->currentData().toString();
-        if (selectedCape != m_acct->accountData()->minecraftProfile.currentCape)
+        const auto selected_cape = ui->capeCombo->currentData().toString();
+        if (selected_cape != m_acct->accountData()->minecraftProfile.currentCape)
         {
-            skinUpload.addTask(makeUniqueQObjectPtr<CapeChange>(
-                nullptr, m_acct->accessToken(), selectedCape));
+            skin_upload.addTask(makeUniqueQObjectPtr<CapeChange>(
+                nullptr, m_acct->accessToken(), selected_cape));
         }
-        if (prog.execWithTask(&skinUpload) != QDialog::Accepted)
+        if (progress.execWithTask(&skin_upload) != QDialog::Accepted)
         {
             message = tr("Failed to upload skin!");
             break;
@@ -148,7 +148,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
         message = tr("Success");
         icon = QMessageBox::Information;
         succeeded = true;
-    } while (0);
+    } while (false);
 
     CustomMessageBox::selectable(this, tr("Skin Upload"), message, icon)
         ->exec();
@@ -160,43 +160,44 @@ void SkinUploadDialog::on_buttonBox_accepted()
 
 void SkinUploadDialog::on_skinBrowseBtn_clicked()
 {
-    auto filter = QMimeDatabase().mimeTypeForName(u"image/png"_s).filterString();
-    QString raw_path = QFileDialog::getOpenFileName(
+    const auto filter =
+        QMimeDatabase().mimeTypeForName(u"image/png"_s).filterString();
+    const QString raw_path = QFileDialog::getOpenFileName(
         this, tr("Select Skin Texture"), QString(), filter);
     if (raw_path.isEmpty() || !QFileInfo::exists(raw_path))
     {
         return;
     }
-    QString cooked_path = FS::normalizePath(raw_path);
+    const QString cooked_path = FS::normalizePath(raw_path);
     ui->skinPathTextBox->setText(cooked_path);
 }
 
-SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent)
-    : QDialog(parent), m_acct(acct), ui(new Ui::SkinUploadDialog)
+SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr account, QWidget* parent)
+    : QDialog(parent), m_acct(account), ui(new Ui::SkinUploadDialog)
 {
     ui->setupUi(this);
 
     // FIXME: add a model for this, download/refresh the capes on demand
-    auto& accountData = *acct->accountData();
+    const auto& account_data = *account->accountData();
     int index = 0;
     ui->capeCombo->addItem(tr("No Cape"), QVariant());
-    auto currentCape = accountData.minecraftProfile.currentCape;
-    if (currentCape.isEmpty())
+    const auto& current_cape = account_data.minecraftProfile.currentCape;
+    if (current_cape.isEmpty())
     {
         ui->capeCombo->setCurrentIndex(index);
     }
 
-    for (auto& cape : accountData.minecraftProfile.capes)
+    for (const auto& cape : account_data.minecraftProfile.capes)
     {
         index++;
-        if (cape.data.size())
+        if (!cape.data.isEmpty())
         {
-            QPixmap capeImage;
-            if (capeImage.loadFromData(cape.data, "PNG"))
+            QPixmap cape_image;
+            if (cape_image.loadFromData(cape.data, "PNG"))
             {
-                ui->capeCombo->addItem(capeImage.copy(1, 1, 10, 16), cape.alias,
+                ui->capeCombo->addItem(cape_image.copy(1, 1, 10, 16), cape.alias,
                                        cape.id);
-                if (currentCape == cape.id)
+                if (current_cape == cape.id)
                 {
                     ui->capeCombo->setCurrentIndex(index);
                 }
@@ -204,7 +205,7 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent)
             }
         }
         ui->capeCombo->addItem(cape.alias, cape.id);
-        if (currentCape == cape.id)
+        if (current_cape == cape.id)
         {
             ui->capeCombo->setCurrentIndex(index);
         }

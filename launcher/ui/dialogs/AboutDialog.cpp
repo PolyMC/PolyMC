@@ -52,17 +52,17 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-QString getLink(QString link, QString name)
+QString getLink(const QString& link, const QString& name)
 {
     return u"&lt;<a href='%1'>%2</a>&gt;"_s.arg(link).arg(name);
 }
 
-QString getWebsite(QString link)
+QString getWebsite(const QString& link)
 {
     return getLink(link, QObject::tr("Website"));
 }
 
-QString getGitHub(QString username)
+QString getGitHub(const QString& username)
 {
     return getLink(u"https://github.com/"_s + username, u"GitHub"_s);
 }
@@ -153,12 +153,12 @@ QString getCreditsHtml()
 
 QString getLicenseHtml()
 {
-    QFile dataFile(u":/documents/COPYING.md"_s);
-    if (!dataFile.open(QIODevice::ReadOnly))
+    QFile license_file(u":/documents/COPYING.md"_s);
+    if (!license_file.open(QIODevice::ReadOnly))
     {
         return {};
     }
-    return Markdown::toHtml(dataFile.readAll());
+    return Markdown::toHtml(license_file.readAll());
 }
 
 }  // namespace
@@ -168,30 +168,30 @@ AboutDialog::AboutDialog(QWidget* parent)
 {
     ui->setupUi(this);
 
-    QString launcherName = BuildConfig.LAUNCHER_NAME;
+    const QString launcher_name = BuildConfig.LAUNCHER_NAME;
 
-    setWindowTitle(tr("About %1").arg(launcherName));
+    setWindowTitle(tr("About %1").arg(launcher_name));
 
-    QString chtml = getCreditsHtml();
-    ui->creditsText->setHtml(chtml);
+    const QString credits_html = getCreditsHtml();
+    ui->creditsText->setHtml(credits_html);
 
-    QString lhtml = getLicenseHtml();
-    ui->licenseText->setHtml(lhtml);
+    const QString license_html = getLicenseHtml();
+    ui->licenseText->setHtml(license_html);
 
     ui->urlLabel->setOpenExternalLinks(true);
 
     ui->icon->setPixmap(APPLICATION->getThemedIcon(u"logo"_s).pixmap(64));
-    ui->title->setText(launcherName);
+    ui->title->setText(launcher_name);
 
     ui->versionLabel->setText(BuildConfig.printableVersionString());
 
-    const QString legacyText =
+    const QString legacy_text =
         BuildConfig.LEGACY_BUILD ? tr(" (Legacy)") : QString();
-    const QString archText = BuildConfig.BUILD_ARCHITECTURE.join(u',');
+    const QString architecture_text = BuildConfig.BUILD_ARCHITECTURE.join(u',');
 
     ui->platformLabel->setText(
         tr("Built for %1 %2%3")
-            .arg(BuildConfig.BUILD_PLATFORM, archText, legacyText));
+            .arg(BuildConfig.BUILD_PLATFORM, architecture_text, legacy_text));
 
     if (!BuildConfig.GIT_COMMIT.isEmpty())
     {
@@ -222,12 +222,12 @@ AboutDialog::AboutDialog(QWidget* parent)
         ui->channelLabel->setVisible(false);
     }
 
-    QString urlText(
+    const QString url_text(
         u"<html><head/><body><p><a href=\"%1\">%1</a></p></body></html>"_s);
-    ui->urlLabel->setText(urlText.arg(BuildConfig.LAUNCHER_GIT));
+    ui->urlLabel->setText(url_text.arg(BuildConfig.LAUNCHER_GIT));
 
-    QString copyText(u"© 2021-2024 %1"_s);
-    ui->copyLabel->setText(copyText.arg(BuildConfig.LAUNCHER_COPYRIGHT));
+    const QString copyright_text(u"© 2021-2024 %1"_s);
+    ui->copyLabel->setText(copyright_text.arg(BuildConfig.LAUNCHER_COPYRIGHT));
 
     connect(ui->closeButton, &QPushButton::clicked, this, &AboutDialog::close);
 

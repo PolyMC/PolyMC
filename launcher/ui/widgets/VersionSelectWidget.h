@@ -39,7 +39,7 @@ public:
     ~VersionSelectWidget();
 
     //! loads the list if needed.
-    void initialize(BaseVersionList* vlist, bool isJava = false);
+    void initialize(BaseVersionList* list, bool java = false);
 
     //! Starts a task that loads the list.
     void loadList();
@@ -50,11 +50,13 @@ public:
     void selectCurrent();
 
     void setCurrentVersion(const QString& version);
-    void setFuzzyFilter(BaseVersionList::ModelRoles role, QString filter);
-    void setExactFilter(BaseVersionList::ModelRoles role, QString filter);
+    void setFuzzyFilter(BaseVersionList::ModelRoles role,
+                        const QString& filter);
+    void setExactFilter(BaseVersionList::ModelRoles role,
+                        const QString& filter);
     void setFilter(BaseVersionList::ModelRoles role, Filter* filter);
-    void setEmptyString(QString emptyString);
-    void setEmptyErrorString(QString emptyErrorString);
+    void setEmptyString(const QString& text);
+    void setEmptyErrorString(const QString& text);
     void setEmptyMode(VersionListView::EmptyMode mode);
     void setResizeOn(int column);
 
@@ -64,7 +66,7 @@ Q_SIGNALS:
     void selectedVersionChanged(BaseVersionPtr version);
 
 protected:
-    void closeEvent(QCloseEvent*) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private Q_SLOTS:
     void onTaskSucceeded();

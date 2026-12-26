@@ -27,8 +27,9 @@
 #include "BaseVersionList.h"
 #include "java/JavaInstallList.h"
 
-VersionSelectDialog::VersionSelectDialog(BaseVersionList* vlist, QString title,
-                                         QWidget* parent, bool cancelable)
+VersionSelectDialog::VersionSelectDialog(BaseVersionList* vlist,
+                                         const QString& title, QWidget* parent,
+                                         bool cancelable)
     : QDialog(parent), m_cancelable(cancelable)
 {
     setObjectName(QStringLiteral("VersionSelectDialog"));
@@ -106,14 +107,14 @@ void VersionSelectDialog::setCurrentVersion(const QString& version)
     m_versionWidget->setCurrentVersion(version);
 }
 
-void VersionSelectDialog::setEmptyString(QString emptyString)
+void VersionSelectDialog::setEmptyString(const QString& text)
 {
-    m_versionWidget->setEmptyString(emptyString);
+    m_versionWidget->setEmptyString(text);
 }
 
-void VersionSelectDialog::setEmptyErrorString(QString emptyErrorString)
+void VersionSelectDialog::setEmptyErrorString(const QString& text)
 {
-    m_versionWidget->setEmptyErrorString(emptyErrorString);
+    m_versionWidget->setEmptyErrorString(text);
 }
 
 void VersionSelectDialog::setResizeOn(int column)
@@ -123,8 +124,8 @@ void VersionSelectDialog::setResizeOn(int column)
 
 int VersionSelectDialog::exec()
 {
-    bool isJava = qobject_cast<JavaInstallList*>(m_vlist) != nullptr;
-    m_versionWidget->initialize(m_vlist, isJava);
+    const bool is_java = qobject_cast<JavaInstallList*>(m_vlist) != nullptr;
+    m_versionWidget->initialize(m_vlist, is_java);
     if (resizeOnColumn != -1)
     {
         m_versionWidget->setResizeOn(resizeOnColumn);
@@ -143,13 +144,13 @@ void VersionSelectDialog::refreshList()
 }
 
 void VersionSelectDialog::setExactFilter(BaseVersionList::ModelRoles role,
-                                         QString filter)
+                                         const QString& filter)
 {
     m_versionWidget->setExactFilter(role, filter);
 }
 
 void VersionSelectDialog::setFuzzyFilter(BaseVersionList::ModelRoles role,
-                                         QString filter)
+                                         const QString& filter)
 {
     m_versionWidget->setFuzzyFilter(role, filter);
 }

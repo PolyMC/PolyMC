@@ -5,8 +5,8 @@
 #include <QDialogButtonBox>
 #include <QTreeWidgetItem>
 
-ReviewMessageBox::ReviewMessageBox(QWidget* parent, QString const& title,
-                                   QString const& /*icon*/)
+ReviewMessageBox::ReviewMessageBox(QWidget* parent, const QString& title,
+                                   const QString& /*icon*/)
     : QDialog(parent), ui(new Ui::ReviewMessageBox)
 {
     ui->setupUi(this);
@@ -38,21 +38,22 @@ ReviewMessageBox* ReviewMessageBox::create(QWidget* parent, QString&& title,
 
 void ReviewMessageBox::appendMod(ModInformation&& info)
 {
-    auto itemTop = new QTreeWidgetItem(ui->modTreeWidget);
-    itemTop->setCheckState(0, Qt::CheckState::Checked);
-    itemTop->setText(0, info.name);
+    auto* top_item = new QTreeWidgetItem(ui->modTreeWidget);
+    top_item->setCheckState(0, Qt::CheckState::Checked);
+    top_item->setText(0, info.name);
 
-    auto filenameItem = new QTreeWidgetItem(itemTop);
-    filenameItem->setText(0, tr("Filename: %1").arg(info.filename));
+    auto* filename_item = new QTreeWidgetItem(top_item);
+    filename_item->setText(0, tr("Filename: %1").arg(info.filename));
 
     if (!info.required_by.isEmpty())
     {
-        auto requiredByItem = new QTreeWidgetItem(itemTop);
-        requiredByItem->setText(0, tr("Required by: %1").arg(info.required_by));
+        auto* required_by_item = new QTreeWidgetItem(top_item);
+        required_by_item->setText(
+            0, tr("Required by: %1").arg(info.required_by));
     }
 }
 
-QStringList ReviewMessageBox::deselectedMods()
+QStringList ReviewMessageBox::deselectedMods() const
 {
     QStringList list;
 
@@ -71,14 +72,14 @@ QStringList ReviewMessageBox::deselectedMods()
     return list;
 }
 
-void ReviewMessageBox::setDescription(const QString& desc)
+void ReviewMessageBox::setDescription(const QString& description)
 {
-    ui->explainLabel->setText(desc);
+    ui->explainLabel->setText(description);
 }
 
-void ReviewMessageBox::setCheckLabel(const QString& desc)
+void ReviewMessageBox::setCheckLabel(const QString& label)
 {
-    ui->onlyCheckedLabel->setText(desc);
+    ui->onlyCheckedLabel->setText(label);
 }
 
 #include "moc_ReviewMessageBox.cpp"

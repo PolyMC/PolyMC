@@ -37,8 +37,8 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-constexpr int kLowMemoryWarningThresholdMiB = 1024;
-constexpr int kFallbackMaxMemoryMiB = 65536;
+constexpr int g_low_memory_warning_threshold_mib = 1024;
+constexpr int g_fallback_max_memory_mib = 65536;
 }  // namespace
 
 JavaSettingsWidget::JavaSettingsWidget(QWidget* parent) : QWidget(parent)
@@ -104,9 +104,9 @@ void JavaSettingsWidget::setupUi()
     m_gridLayout_2 = new QGridLayout(m_memoryGroupBox);
     m_gridLayout_2->setObjectName(QStringLiteral("gridLayout_2"));
 
-    const int maxSpinMemory =
+    const int max_spin_memory =
         (m_availableMemory == 0)
-            ? kFallbackMaxMemoryMiB
+            ? g_fallback_max_memory_mib
             : static_cast<int>(std::clamp<uint64_t>(
                   m_availableMemory, 64,
                   static_cast<uint64_t>(std::numeric_limits<int>::max())));
@@ -119,7 +119,7 @@ void JavaSettingsWidget::setupUi()
     m_minMemSpinBox->setObjectName(QStringLiteral("minMemSpinBox"));
     m_minMemSpinBox->setSuffix(QStringLiteral(" MiB"));
     m_minMemSpinBox->setMinimum(1);
-    m_minMemSpinBox->setMaximum(maxSpinMemory);
+    m_minMemSpinBox->setMaximum(max_spin_memory);
     m_minMemSpinBox->setSingleStep(128);
     m_labelMinMem->setBuddy(m_minMemSpinBox);
     m_gridLayout_2->addWidget(m_minMemSpinBox, 0, 1, 1, 1);
@@ -132,7 +132,7 @@ void JavaSettingsWidget::setupUi()
     m_maxMemSpinBox->setObjectName(QStringLiteral("maxMemSpinBox"));
     m_maxMemSpinBox->setSuffix(QStringLiteral(" MiB"));
     m_maxMemSpinBox->setMinimum(8);
-    m_maxMemSpinBox->setMaximum(maxSpinMemory);
+    m_maxMemSpinBox->setMaximum(max_spin_memory);
     m_maxMemSpinBox->setSingleStep(128);
     m_labelMaxMem->setBuddy(m_maxMemSpinBox);
     m_gridLayout_2->addWidget(m_maxMemSpinBox, 1, 1, 1, 1);
@@ -162,7 +162,7 @@ void JavaSettingsWidget::setupUi()
     m_permGenSpinBox->setObjectName(QStringLiteral("permGenSpinBox"));
     m_permGenSpinBox->setSuffix(QStringLiteral(" MiB"));
     m_permGenSpinBox->setMinimum(64);
-    m_permGenSpinBox->setMaximum(maxSpinMemory);
+    m_permGenSpinBox->setMaximum(max_spin_memory);
     m_permGenSpinBox->setSingleStep(8);
     m_gridLayout_2->addWidget(m_permGenSpinBox, 3, 1, 1, 1);
     m_permGenSpinBox->setVisible(false);
@@ -176,17 +176,17 @@ void JavaSettingsWidget::initialize()
 {
     m_versionWidget->initialize(APPLICATION->javalist(), true);
     m_versionWidget->setResizeOn(2);
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
     // Memory
-    observedMinMemory = s->get(u"MinMemAlloc"_s).toInt();
-    observedMaxMemory = s->get(u"MaxMemAlloc"_s).toInt();
-    observedPermGenMemory = s->get(u"PermGen"_s).toInt();
+    observedMinMemory = settings->get(u"MinMemAlloc"_s).toInt();
+    observedMaxMemory = settings->get(u"MaxMemAlloc"_s).toInt();
+    observedPermGenMemory = settings->get(u"PermGen"_s).toInt();
     m_minMemSpinBox->setValue(observedMinMemory);
     m_maxMemSpinBox->setValue(observedMaxMemory);
     m_permGenSpinBox->setValue(observedPermGenMemory);
 
     m_lowMemWarnWidget->setVisible(m_maxMemSpinBox->value() <
-                                   kLowMemoryWarningThresholdMiB);
+                                   g_low_memory_warning_threshold_mib);
 }
 
 void JavaSettingsWidget::refresh()
@@ -209,7 +209,7 @@ JavaSettingsWidget::ValidationStatus JavaSettingsWidget::validate()
         case JavaStatus::DoesNotStart:
         case JavaStatus::ReturnedInvalidData:
         {
-            int button =
+            const int button =
                 CustomMessageBox::selectable(
                     this, tr("No Java version selected"),
                     tr("You didn't select a Java version or selected something "
@@ -229,7 +229,6 @@ JavaSettingsWidget::ValidationStatus JavaSettingsWidget::validate()
             }
             return ValidationStatus::JavaBad;
         }
-        break;
         case JavaStatus::Pending:
         {
             return ValidationStatus::Bad;
@@ -268,51 +267,54 @@ int JavaSettingsWidget::permGenSize() const
 
 void JavaSettingsWidget::memoryValueChanged(int)
 {
-    bool actuallyChanged = false;
-    int min = m_minMemSpinBox->value();
-    int max = m_maxMemSpinBox->value();
-    int permgen = m_permGenSpinBox->value();
-    QObject* obj = sender();
-    if (obj == m_minMemSpinBox && min != observedMinMemory)
+    bool actually_changed = false;
+    const int min_memory = m_minMemSpinBox->value();
+    const int max_memory = m_maxMemSpinBox->value();
+    const int perm_gen = m_permGenSpinBox->value();
+    const QObject* sender_object = sender();
+    if (sender_object == m_minMemSpinBox && min_memory != observedMinMemory)
     {
-        actuallyChanged = true;
+        actually_changed = true;
     }
-    else if (obj == m_maxMemSpinBox && max != observedMaxMemory)
+    else if (sender_object == m_maxMemSpinBox &&
+             max_memory != observedMaxMemory)
     {
-        actuallyChanged = true;
+        actually_changed = true;
     }
-    else if (obj == m_permGenSpinBox && permgen != observedPermGenMemory)
+    else if (sender_object == m_permGenSpinBox &&
+             perm_gen != observedPermGenMemory)
     {
-        actuallyChanged = true;
+        actually_changed = true;
     }
 
-    if (actuallyChanged)
+    if (actually_changed)
     {
         checkJavaPathOnEdit(m_javaPathTextBox->text());
     }
 
-    m_lowMemWarnWidget->setVisible(max < kLowMemoryWarningThresholdMiB);
+    m_lowMemWarnWidget->setVisible(max_memory <
+                                   g_low_memory_warning_threshold_mib);
 }
 
 void JavaSettingsWidget::normalizeMemory()
 {
-    int minMem = m_minMemSpinBox->value();
-    int maxMem = m_maxMemSpinBox->value();
+    const int min_memory = m_minMemSpinBox->value();
+    const int max_memory = m_maxMemSpinBox->value();
 
-    if (minMem > maxMem)
+    if (min_memory > max_memory)
     {
-        m_maxMemSpinBox->setValue(minMem);
+        m_maxMemSpinBox->setValue(min_memory);
     }
 }
 
 void JavaSettingsWidget::javaVersionSelected(BaseVersionPtr version)
 {
-    auto java = std::dynamic_pointer_cast<JavaInstall>(version);
+    const auto java = std::dynamic_pointer_cast<JavaInstall>(version);
     if (!java)
     {
         return;
     }
-    auto visible = java->id.requiresPermGen();
+    const bool visible = java->id.requiresPermGen();
     m_labelPermGen->setVisible(visible);
     m_permGenSpinBox->setVisible(visible);
     m_javaPathTextBox->setText(java->path);
@@ -327,13 +329,13 @@ void JavaSettingsWidget::on_javaBrowseBtn_clicked()
 #else
     filter = "Java (java)";
 #endif
-    QString raw_path = QFileDialog::getOpenFileName(
+    const QString raw_path = QFileDialog::getOpenFileName(
         this, tr("Find Java executable"), QString(), filter);
     if (raw_path.isEmpty())
     {
         return;
     }
-    QString cooked_path = FS::normalizePath(raw_path);
+    const QString cooked_path = FS::normalizePath(raw_path);
     m_javaPathTextBox->setText(cooked_path);
     checkJavaPath(cooked_path);
 }
@@ -357,11 +359,11 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
         {
             text += QObject::tr(
                 "The specified Java binary didn't start properly.<br />");
-            auto htmlError = m_result.errorLog.toHtmlEscaped();
-            if (!htmlError.isEmpty())
+            QString html_error = m_result.errorLog.toHtmlEscaped();
+            if (!html_error.isEmpty())
             {
-                htmlError.replace(u'\n', u"<br />"_s);
-                text += u"<font color=\"red\">%1</font>"_s.arg(htmlError);
+                html_error.replace(u'\n', u"<br />"_s);
+                text += u"<font color=\"red\">%1</font>"_s.arg(html_error);
             }
             failed = true;
             break;
@@ -370,11 +372,11 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
         {
             text += QObject::tr(
                 "The specified Java binary returned unexpected results:<br />");
-            auto htmlOut = m_result.outLog.toHtmlEscaped();
-            if (!htmlOut.isEmpty())
+            QString html_output = m_result.outLog.toHtmlEscaped();
+            if (!html_output.isEmpty())
             {
-                htmlOut.replace(u'\n', u"<br />"_s);
-                text += u"<font color=\"red\">%1</font>"_s.arg(htmlOut);
+                html_output.replace(u'\n', u"<br />"_s);
+                text += u"<font color=\"red\">%1</font>"_s.arg(html_output);
             }
             failed = true;
             break;
@@ -424,18 +426,15 @@ void JavaSettingsWidget::javaPathEdited(const QString& path)
 
 void JavaSettingsWidget::checkJavaPathOnEdit(const QString& path)
 {
-    auto realPath = FS::resolveExecutable(path);
-    QFileInfo pathInfo(realPath);
-    if (pathInfo.baseName().toLower().contains(u"java"_s))
+    const QString real_path = FS::resolveExecutable(path);
+    const QFileInfo path_info(real_path);
+    if (path_info.baseName().toLower().contains(u"java"_s))
     {
         checkJavaPath(path);
     }
-    else
+    else if (!m_checker)
     {
-        if (!m_checker)
-        {
-            setJavaStatus(JavaStatus::NotSet);
-        }
+        setJavaStatus(JavaStatus::NotSet);
     }
 }
 
@@ -446,8 +445,8 @@ void JavaSettingsWidget::checkJavaPath(const QString& path)
         queuedCheck = path;
         return;
     }
-    auto realPath = FS::resolveExecutable(path);
-    if (realPath.isNull())
+    const QString real_path = FS::resolveExecutable(path);
+    if (real_path.isNull())
     {
         setJavaStatus(JavaStatus::DoesNotExist);
         return;
@@ -490,8 +489,8 @@ void JavaSettingsWidget::checkFinished(const JavaCheckResult& result)
     m_checker.reset();
     if (!queuedCheck.isNull())
     {
-        QString nextCheck = std::exchange(queuedCheck, QString());
-        checkJavaPath(nextCheck);
+        const QString next_check = std::exchange(queuedCheck, QString());
+        checkJavaPath(next_check);
     }
 }
 

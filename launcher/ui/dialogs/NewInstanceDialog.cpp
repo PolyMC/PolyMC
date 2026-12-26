@@ -63,8 +63,8 @@
 
 using namespace Qt::StringLiterals;
 
-NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
-                                     const QString& url, QWidget* parent)
+NewInstanceDialog::NewInstanceDialog(const QString& group, const QString& url,
+                                     QWidget* parent)
     : QDialog(parent), ui(new Ui::NewInstanceDialog)
 {
     ui->setupUi(this);
@@ -74,23 +74,23 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     InstIconKey = u"default"_s;
     ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
 
-    auto groupList = APPLICATION->instances()->getGroups();
-    auto groups = QSet<QString>(groupList.begin(), groupList.end());
+    auto group_list = APPLICATION->instances()->getGroups();
+    auto groups = QSet<QString>(group_list.begin(), group_list.end());
     groups.remove(u""_s);
-    if (!initialGroup.isEmpty())
+    if (!group.isEmpty())
     {
-        groups.remove(initialGroup);
+        groups.remove(group);
     }
-    groupList = groups.values();
+    group_list = groups.values();
 
-    groupList.sort(Qt::CaseInsensitive);
-    if (!initialGroup.isEmpty())
+    group_list.sort(Qt::CaseInsensitive);
+    if (!group.isEmpty())
     {
-        groupList.push_front(initialGroup);
+        group_list.push_front(group);
     }
-    groupList.push_front(u""_s);
-    ui->groupBox->addItems(groupList);
-    int index = groupList.indexOf(initialGroup);
+    group_list.push_front(u""_s);
+    ui->groupBox->addItems(group_list);
+    int index = group_list.indexOf(group);
     if (index == -1)
     {
         index = 0;
@@ -116,21 +116,21 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     // Bonk Qt over its stupid head and make sure it understands which button is
     // the default one... See:
     // https://stackoverflow.com/questions/24556831/qbuttonbox-set-default-button
-    auto OkButton = m_buttons->button(QDialogButtonBox::Ok);
-    OkButton->setDefault(true);
-    OkButton->setAutoDefault(true);
-    connect(OkButton, &QPushButton::clicked, this, &NewInstanceDialog::accept);
+    auto* ok_button = m_buttons->button(QDialogButtonBox::Ok);
+    ok_button->setDefault(true);
+    ok_button->setAutoDefault(true);
+    connect(ok_button, &QPushButton::clicked, this, &NewInstanceDialog::accept);
 
-    auto CancelButton = m_buttons->button(QDialogButtonBox::Cancel);
-    CancelButton->setDefault(false);
-    CancelButton->setAutoDefault(false);
-    connect(CancelButton, &QPushButton::clicked, this,
+    auto* cancel_button = m_buttons->button(QDialogButtonBox::Cancel);
+    cancel_button->setDefault(false);
+    cancel_button->setAutoDefault(false);
+    connect(cancel_button, &QPushButton::clicked, this,
             &NewInstanceDialog::reject);
 
-    auto HelpButton = m_buttons->button(QDialogButtonBox::Help);
-    HelpButton->setDefault(false);
-    HelpButton->setAutoDefault(false);
-    connect(HelpButton, &QPushButton::clicked, m_container,
+    auto* help_button = m_buttons->button(QDialogButtonBox::Help);
+    help_button->setDefault(false);
+    help_button->setAutoDefault(false);
+    connect(help_button, &QPushButton::clicked, m_container,
             &PageContainer::help);
 
     if (!url.isEmpty())
@@ -218,8 +218,8 @@ void NewInstanceDialog::setSuggestedPack(const QString& name, QString version,
         importIcon = false;
     }
 
-    auto allowOK = task && !instName().isEmpty();
-    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(allowOK);
+    const bool allow_ok = task && !instName().isEmpty();
+    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(allow_ok);
 }
 
 void NewInstanceDialog::setSuggestedIconFromFile(const QString& path,
@@ -236,7 +236,7 @@ void NewInstanceDialog::setSuggestedIconFromFile(const QString& path,
 void NewInstanceDialog::setSuggestedIcon(const QString& key)
 {
     InstIconKey = key;
-    auto icon = APPLICATION->icons()->getIcon(key);
+    const auto icon = APPLICATION->icons()->getIcon(key);
     importIcon = false;
 
     ui->iconButton->setIcon(icon);
@@ -250,10 +250,10 @@ InstanceTask* NewInstanceDialog::extractTask()
         return nullptr;
     }
 
-    InstanceName inst_name(ui->instNameTextBox->placeholderText().trimmed(),
-                           importVersion);
-    inst_name.setName(ui->instNameTextBox->text().trimmed());
-    extracted->setName(inst_name);
+    InstanceName instance_name(ui->instNameTextBox->placeholderText().trimmed(),
+                               importVersion);
+    instance_name.setName(ui->instNameTextBox->text().trimmed());
+    extracted->setName(instance_name);
 
     extracted->setGroup(instGroup());
     extracted->setIcon(iconKey());
@@ -262,11 +262,11 @@ InstanceTask* NewInstanceDialog::extractTask()
 
 void NewInstanceDialog::updateDialogState()
 {
-    auto allowOK = creationTask && !instName().isEmpty();
-    auto OkButton = m_buttons->button(QDialogButtonBox::Ok);
-    if (OkButton->isEnabled() != allowOK)
+    const bool allow_ok = creationTask && !instName().isEmpty();
+    auto* ok_button = m_buttons->button(QDialogButtonBox::Ok);
+    if (ok_button->isEnabled() != allow_ok)
     {
-        OkButton->setEnabled(allowOK);
+        ok_button->setEnabled(allow_ok);
     }
 }
 
@@ -297,18 +297,18 @@ QString NewInstanceDialog::iconKey() const
 void NewInstanceDialog::on_iconButton_clicked()
 {
     importIconNow();  // so the user can switch back
-    IconPickerDialog dlg(this);
-    dlg.execWithSelection(InstIconKey);
+    IconPickerDialog dialog(this);
+    dialog.execWithSelection(InstIconKey);
 
-    if (dlg.result() == QDialog::Accepted)
+    if (dialog.result() == QDialog::Accepted)
     {
-        InstIconKey = dlg.selectedIconKey;
+        InstIconKey = dialog.selectedIconKey;
         ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
         importIcon = false;
     }
 }
 
-void NewInstanceDialog::on_instNameTextBox_textChanged(const QString& /*arg1*/)
+void NewInstanceDialog::on_instNameTextBox_textChanged(const QString& /*text*/)
 {
     updateDialogState();
 }

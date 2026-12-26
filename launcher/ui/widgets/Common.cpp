@@ -6,20 +6,20 @@
 // Origin: Qt
 // More specifically, this is a trimmed down version on the algorithm in:
 // https://code.woboq.org/qt5/qtbase/src/widgets/styles/qcommonstyle.cpp.html#846
-QStringList viewItemTextLayout(QTextLayout& textLayout, QSize bounds,
+QStringList viewItemTextLayout(QTextLayout& layout, QSize bounds,
                                qreal& height)
 {
     QStringList result;
     height = 0;
 
-    QFontMetrics fontMetrics{textLayout.font()};
+    const QFontMetrics font_metrics{layout.font()};
 
-    textLayout.beginLayout();
+    layout.beginLayout();
 
-    QString str = textLayout.text();
+    const QString text = layout.text();
     while (true)
     {
-        QTextLine line = textLayout.createLine();
+        QTextLine line = layout.createLine();
 
         if (!line.isValid())
         {
@@ -35,9 +35,9 @@ QStringList viewItemTextLayout(QTextLayout& textLayout, QSize bounds,
 
         // If the *next* line has enough space to be drawn, then we don't need
         // to elide this line.
-        if (height + fontMetrics.lineSpacing() < bounds.height())
+        if (height + font_metrics.lineSpacing() < bounds.height())
         {
-            result.append(str.mid(line.textStart(), line.textLength()));
+            result.append(text.mid(line.textStart(), line.textLength()));
         }
         else
         {
@@ -45,8 +45,9 @@ QStringList viewItemTextLayout(QTextLayout& textLayout, QSize bounds,
             // elided.
             if (height < bounds.height())
             {
-                result.append(fontMetrics.elidedText(
-                    str.mid(line.textStart()), Qt::ElideRight, bounds.width()));
+                result.append(font_metrics.elidedText(
+                    text.mid(line.textStart()), Qt::ElideRight,
+                    bounds.width()));
             }
             // And end it here, since we know there's not enough space to draw
             // the next line.
@@ -54,7 +55,7 @@ QStringList viewItemTextLayout(QTextLayout& textLayout, QSize bounds,
         }
     }
 
-    textLayout.endLayout();
+    layout.endLayout();
 
     return result;
 }

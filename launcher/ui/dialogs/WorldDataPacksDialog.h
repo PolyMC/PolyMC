@@ -34,8 +34,8 @@ class WorldDataPacksDialog : public QDialog
 {
     Q_OBJECT
 public:
-    WorldDataPacksDialog(MinecraftInstance* inst, const QString& worldName,
-                         const QString& datapacksDir, QWidget* parent);
+    WorldDataPacksDialog(MinecraftInstance* instance, const QString& world,
+                         const QString& directory, QWidget* parent);
 
     ~WorldDataPacksDialog();
 

@@ -27,22 +27,22 @@ protected:
     static constexpr int Marked = QTextFormat::UserProperty + 1;
     static constexpr int AuthorSize = QTextFormat::UserProperty + 2;
 
-    QVariant loadResource(int type, const QUrl& name) override;
+    QVariant loadResource(int type, const QUrl& url) override;
 
 public Q_SLOTS:
     void setHtml(const QString& text);
 
 private:
-    void rerender(QTextDocument* doc, const QUrl& url, const QSize& imageSize);
-    QSize fittedSize(const QSize& imageSize, const QSizeF& authorSize) const;
-    QImage loadScaled(const QString& path);
+    void rerender(QTextDocument* doc, const QUrl& url, const QSize& size);
+    QSize fittedSize(const QSize& image, const QSizeF& author) const;
+    QImage loadScaled(const QString& path) const;
     void onAnchorClicked(const QUrl& url);
-    void applyLoadedImage(QUrl url, const QImage& img);
-    void addLoadedImage(QUrl url, QImage img);
+    void applyLoadedImage(QUrl url, const QImage& image);
+    void addLoadedImage(const QUrl& url, const QImage& image);
     void flushLoadedImages();
     void onImageDownloaded();
     void onImageDownloadFailed(const QString& reason);
-    void onJobDestroyed(QObject* obj);
+    void onJobDestroyed(QObject* object);
 
     struct PendingImage
     {
@@ -65,7 +65,8 @@ private:
 
     static QList<ImageFragment> collectFragments(const QTextDocument* doc);
     static void applyFormat(const QSize& size, const QVariant& mark,
-                            QTextDocument* doc, int pos, QTextImageFormat fmt);
+                            QTextDocument* doc, int position,
+                            QTextImageFormat format);
 
     QSet<QUrl> m_loading;
     QSet<QUrl> m_failed;

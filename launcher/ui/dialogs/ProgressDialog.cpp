@@ -32,7 +32,7 @@
 
 namespace
 {
-constexpr int k_dialog_width = 480;
+constexpr int g_dialog_width = 480;
 }
 
 ProgressDialog::ProgressDialog(QWidget* parent)
@@ -48,7 +48,7 @@ ProgressDialog::ProgressDialog(QWidget* parent)
     changeProgress(0, 0);
 }
 
-void ProgressDialog::setSkipButton(bool present, QString label)
+void ProgressDialog::setSkipButton(bool present, const QString& label)
 {
     m_skip_present = present;
     ui->skipButton->setAutoDefault(false);
@@ -84,7 +84,7 @@ void ProgressDialog::updateSize(bool shrink)
     const int target = shrink ? needed : std::max(m_min_height, needed);
     m_min_height = target;
 
-    const QSize size(k_dialog_width, target);
+    const QSize size(g_dialog_width, target);
     if (minimumSize() != size || maximumSize() != size || this->size() != size)
     {
         resize(size);
@@ -92,14 +92,14 @@ void ProgressDialog::updateSize(bool shrink)
     }
 }
 
-int ProgressDialog::execWithTask(Task* newTask)
+int ProgressDialog::execWithTask(Task* job)
 {
     if (this->task)
     {
         disconnect(this->task, nullptr, this, nullptr);
         disconnect(this->task, nullptr, ui->skipButton, nullptr);
     }
-    this->task = newTask;
+    this->task = job;
 
     if (!task)
     {
@@ -157,23 +157,23 @@ int ProgressDialog::execWithTask(Task* newTask)
 }
 
 // TODO: only provide the unique_ptr overloads
-int ProgressDialog::execWithTask(std::unique_ptr<Task>&& newTask)
+int ProgressDialog::execWithTask(std::unique_ptr<Task>&& job)
 {
-    if (newTask)
+    if (job)
     {
-        connect(this, &ProgressDialog::destroyed, newTask.get(),
+        connect(this, &ProgressDialog::destroyed, job.get(),
                 &Task::deleteLater);
     }
-    return execWithTask(newTask.release());
+    return execWithTask(job.release());
 }
-int ProgressDialog::execWithTask(std::unique_ptr<Task>& newTask)
+int ProgressDialog::execWithTask(std::unique_ptr<Task>& job)
 {
-    if (newTask)
+    if (job)
     {
-        connect(this, &ProgressDialog::destroyed, newTask.get(),
+        connect(this, &ProgressDialog::destroyed, job.get(),
                 &Task::deleteLater);
     }
-    return execWithTask(newTask.release());
+    return execWithTask(job.release());
 }
 
 void ProgressDialog::onTaskAborted()
@@ -181,7 +181,7 @@ void ProgressDialog::onTaskAborted()
     QDialog::reject();
 }
 
-bool ProgressDialog::handleImmediateResult(QDialog::DialogCode& result)
+bool ProgressDialog::handleImmediateResult(QDialog::DialogCode& result) const
 {
     if (task->isFinished())
     {
@@ -198,7 +198,7 @@ bool ProgressDialog::handleImmediateResult(QDialog::DialogCode& result)
     return false;
 }
 
-Task* ProgressDialog::getTask()
+Task* ProgressDialog::getTask() const
 {
     return task;
 }
@@ -236,11 +236,11 @@ void ProgressDialog::updateDetailsLabel()
         ui->detailsLabel->clear();
         return;
     }
-    const int avail = ui->taskProgressBar->width() > 100
-                          ? ui->taskProgressBar->width()
-                          : (k_dialog_width - 24);
+    const int available_width = ui->taskProgressBar->width() > 100
+                                    ? ui->taskProgressBar->width()
+                                    : (g_dialog_width - 24);
     ui->detailsLabel->setText(ui->detailsLabel->fontMetrics().elidedText(
-        m_details_text, Qt::ElideRight, avail));
+        m_details_text, Qt::ElideRight, available_width));
 }
 
 void ProgressDialog::changeDetails(const QString& details)
@@ -279,24 +279,25 @@ static void setBarProgress(QProgressBar* bar, qint64 current, qint64 total,
         total /= 2;
         current /= 2;
     }
-    const int maxval = static_cast<int>(total);
-    const int curval = static_cast<int>(current);
-    const QString target = format.isEmpty() ? QStringLiteral("%p%") : format;
-    if (bar->format() != target)
+    const int max_value = static_cast<int>(total);
+    const int current_value = static_cast<int>(current);
+    const QString target_format =
+        format.isEmpty() ? QStringLiteral("%p%") : format;
+    if (bar->format() != target_format)
     {
-        bar->setFormat(target);
+        bar->setFormat(target_format);
     }
     if (!bar->isTextVisible())
     {
         bar->setTextVisible(true);
     }
-    if (bar->minimum() != 0 || bar->maximum() != maxval)
+    if (bar->minimum() != 0 || bar->maximum() != max_value)
     {
-        bar->setRange(0, maxval);
+        bar->setRange(0, max_value);
     }
-    if (bar->value() != curval)
+    if (bar->value() != current_value)
     {
-        bar->setValue(curval);
+        bar->setValue(current_value);
     }
 }
 
@@ -326,22 +327,22 @@ void ProgressDialog::changeProgressFormat(const QString& /*format*/)
     changeProgress(task->getProgress(), task->getTotalProgress());
 }
 
-void ProgressDialog::resizeEvent(QResizeEvent* e)
+void ProgressDialog::resizeEvent(QResizeEvent* event)
 {
-    QDialog::resizeEvent(e);
+    QDialog::resizeEvent(event);
     updateDetailsLabel();
 }
 
-void ProgressDialog::keyPressEvent(QKeyEvent* e)
+void ProgressDialog::keyPressEvent(QKeyEvent* event)
 {
     if (ui->skipButton->isVisible() && ui->skipButton->isEnabled())
     {
-        if (e->key() == Qt::Key_Escape)
+        if (event->key() == Qt::Key_Escape)
         {
             on_skipButton_clicked(true);
             return;
         }
-        else if (e->key() == Qt::Key_Tab)
+        else if (event->key() == Qt::Key_Tab)
         {
             ui->skipButton->setFocusPolicy(Qt::StrongFocus);
             ui->skipButton->setFocus();
@@ -350,11 +351,11 @@ void ProgressDialog::keyPressEvent(QKeyEvent* e)
             return;
         }
     }
-    else if (ui->skipButton->isVisible() && e->key() == Qt::Key_Escape)
+    else if (ui->skipButton->isVisible() && event->key() == Qt::Key_Escape)
     {
         return;
     }
-    QDialog::keyPressEvent(e);
+    QDialog::keyPressEvent(event);
 }
 
 void ProgressDialog::reject()
@@ -366,15 +367,15 @@ void ProgressDialog::reject()
     QDialog::reject();
 }
 
-void ProgressDialog::closeEvent(QCloseEvent* e)
+void ProgressDialog::closeEvent(QCloseEvent* event)
 {
     if (task && task->isRunning())
     {
-        e->ignore();
+        event->ignore();
     }
     else
     {
-        QDialog::closeEvent(e);
+        QDialog::closeEvent(event);
     }
 }
 

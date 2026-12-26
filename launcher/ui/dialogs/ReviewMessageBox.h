@@ -26,10 +26,10 @@ public:
     };
 
     void appendMod(ModInformation&& info);
-    QStringList deselectedMods();
+    QStringList deselectedMods() const;
 
-    void setDescription(const QString& desc);
-    void setCheckLabel(const QString& desc);
+    void setDescription(const QString& description);
+    void setCheckLabel(const QString& label);
 
     ~ReviewMessageBox();
 

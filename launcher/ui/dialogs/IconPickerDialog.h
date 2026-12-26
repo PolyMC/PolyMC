@@ -32,19 +32,19 @@ class IconPickerDialog : public QDialog
 public:
     explicit IconPickerDialog(QWidget* parent = nullptr);
     ~IconPickerDialog();
-    int execWithSelection(QString selection);
+    int execWithSelection(const QString& selection);
     QString selectedIconKey;
 
 protected:
-    virtual bool eventFilter(QObject*, QEvent*);
+    virtual bool eventFilter(QObject* object, QEvent* event);
 
 private:
     Ui::IconPickerDialog* ui;
     QPersistentModelIndex m_pending_scroll_index;
 
 private Q_SLOTS:
-    void selectionChanged(QItemSelection, QItemSelection);
-    void activated(QModelIndex);
+    void selectionChanged(QItemSelection selected, QItemSelection deselected);
+    void activated(QModelIndex index);
     void delayedScroll();
     void addNewIcon();
     void removeSelectedIcon();

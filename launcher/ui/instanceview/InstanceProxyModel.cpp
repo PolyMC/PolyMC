@@ -53,7 +53,7 @@ void InstanceProxyModel::onSortModeChanged(const Setting& /*setting*/,
 
 void InstanceProxyModel::setSearchTerm(const QString& term)
 {
-    QString trimmed = term.trimmed();
+    const QString trimmed = term.trimmed();
     if (trimmed == searchTerm)
     {
         return;
@@ -81,11 +81,11 @@ QVariant InstanceProxyModel::data(const QModelIndex& index, int role) const
 bool InstanceProxyModel::lessThan(const QModelIndex& left,
                                   const QModelIndex& right) const
 {
-    const QString leftCategory =
+    const QString left_category =
         left.data(InstanceViewRoles::GroupRole).toString();
-    const QString rightCategory =
+    const QString right_category =
         right.data(InstanceViewRoles::GroupRole).toString();
-    if (leftCategory == rightCategory)
+    if (left_category == right_category)
     {
         return subSortLessThan(left, right);
     }
@@ -93,7 +93,7 @@ bool InstanceProxyModel::lessThan(const QModelIndex& left,
     {
         // FIXME: real group sorting happens in
         // InstanceView::updateGeometries(), see LocaleString
-        auto result = leftCategory.localeAwareCompare(rightCategory);
+        const int result = left_category.localeAwareCompare(right_category);
         if (result == 0)
         {
             return subSortLessThan(left, right);
@@ -105,29 +105,30 @@ bool InstanceProxyModel::lessThan(const QModelIndex& left,
 bool InstanceProxyModel::subSortLessThan(const QModelIndex& left,
                                          const QModelIndex& right) const
 {
-    BaseInstance* pdataLeft =
-        static_cast<BaseInstance*>(left.internalPointer());
-    BaseInstance* pdataRight =
-        static_cast<BaseInstance*>(right.internalPointer());
+    const auto* left_instance =
+        static_cast<const BaseInstance*>(left.internalPointer());
+    const auto* right_instance =
+        static_cast<const BaseInstance*>(right.internalPointer());
     if (m_sortByLastLaunch)
     {
-        return pdataLeft->lastLaunch() > pdataRight->lastLaunch();
+        return left_instance->lastLaunch() > right_instance->lastLaunch();
     }
     else
     {
-        return m_naturalSort.compare(pdataLeft->name(), pdataRight->name()) < 0;
+        return m_naturalSort.compare(left_instance->name(),
+                                     right_instance->name()) < 0;
     }
 }
 
-bool InstanceProxyModel::filterAcceptsRow(int sourceRow,
-                                          const QModelIndex& sourceParent) const
+bool InstanceProxyModel::filterAcceptsRow(int row,
+                                          const QModelIndex& parent) const
 {
     if (searchTerm.isEmpty())
     {
         return true;
     }
 
-    QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
+    const QModelIndex index = sourceModel()->index(row, 0, parent);
 
     const auto name = index.data().toString();
     const auto group = index.data(InstanceList::GroupRole).toString();

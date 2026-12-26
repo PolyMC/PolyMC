@@ -89,28 +89,29 @@ ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
     // Bonk Qt over its stupid head and make sure it understands which button is
     // the default one... See:
     // https://stackoverflow.com/questions/24556831/qbuttonbox-set-default-button
-    auto OkButton = m_buttons->button(QDialogButtonBox::Ok);
-    OkButton->setEnabled(false);
-    OkButton->setDefault(true);
-    OkButton->setAutoDefault(true);
-    OkButton->setText(tr("Review and confirm"));
-    OkButton->setShortcut(tr("Ctrl+Return"));
-    OkButton->setToolTip(
+    auto* ok_button = m_buttons->button(QDialogButtonBox::Ok);
+    ok_button->setEnabled(false);
+    ok_button->setDefault(true);
+    ok_button->setAutoDefault(true);
+    ok_button->setText(tr("Review and confirm"));
+    ok_button->setShortcut(tr("Ctrl+Return"));
+    ok_button->setToolTip(
         tr("Opens a new popup to review your selected %1 and confirm your "
            "selection. Shortcut: Ctrl+Return")
             .arg(m_typeString));
-    connect(OkButton, &QPushButton::clicked, this, &ModDownloadDialog::confirm);
+    connect(ok_button, &QPushButton::clicked, this,
+            &ModDownloadDialog::confirm);
 
-    auto CancelButton = m_buttons->button(QDialogButtonBox::Cancel);
-    CancelButton->setDefault(false);
-    CancelButton->setAutoDefault(false);
-    connect(CancelButton, &QPushButton::clicked, this,
+    auto* cancel_button = m_buttons->button(QDialogButtonBox::Cancel);
+    cancel_button->setDefault(false);
+    cancel_button->setAutoDefault(false);
+    connect(cancel_button, &QPushButton::clicked, this,
             &ModDownloadDialog::reject);
 
-    auto HelpButton = m_buttons->button(QDialogButtonBox::Help);
-    HelpButton->setDefault(false);
-    HelpButton->setAutoDefault(false);
-    connect(HelpButton, &QPushButton::clicked, m_container,
+    auto* help_button = m_buttons->button(QDialogButtonBox::Help);
+    help_button->setDefault(false);
+    help_button->setAutoDefault(false);
+    connect(help_button, &QPushButton::clicked, m_container,
             &PageContainer::help);
 
     setWindowModality(Qt::WindowModal);
@@ -159,17 +160,17 @@ void ModDownloadDialog::confirm()
     confirm_dialog->setCheckLabel(
         tr("Only %1 with a check will be downloaded!").arg(m_typeString));
 
-    for (auto& task : keys)
+    for (const auto& name : std::as_const(keys))
     {
-        confirm_dialog->appendMod({task,
-                                   modTask.find(task)->second->getFilename(),
-                                   m_required_by.value(task)});
+        confirm_dialog->appendMod({name,
+                                   modTask.find(name)->second->getFilename(),
+                                   m_required_by.value(name)});
     }
 
     if (confirm_dialog->exec())
     {
-        auto deselected = confirm_dialog->deselectedMods();
-        for (const auto& name : std::as_const(deselected))
+        const auto deselected = confirm_dialog->deselectedMods();
+        for (const auto& name : deselected)
         {
             modTask.erase(name);
         }
@@ -211,7 +212,7 @@ bool ModDownloadDialog::resolveDependencies()
     progress_dialog.setSkipButton(true, tr("Skip"));
     progress_dialog.execWithTask(&task);
 
-    bool is_indexed =
+    const bool is_indexed =
         !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
     for (const auto& dependency : task.resolved())
     {
@@ -266,7 +267,7 @@ QList<BasePage*> ModDownloadDialog::getPages()
     return pages;
 }
 
-void ModDownloadDialog::addSelectedMod(QString name,
+void ModDownloadDialog::addSelectedMod(const QString& name,
                                        unique_qobject_ptr<ModDownloadTask> task)
 {
     Q_ASSERT(task != nullptr);
@@ -278,7 +279,7 @@ void ModDownloadDialog::addSelectedMod(QString name,
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.empty());
 }
 
-void ModDownloadDialog::removeSelectedMod(QString name)
+void ModDownloadDialog::removeSelectedMod(const QString& name)
 {
     modTask.erase(name);
     m_required_by.remove(name);
@@ -286,18 +287,19 @@ void ModDownloadDialog::removeSelectedMod(QString name)
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.empty());
 }
 
-bool ModDownloadDialog::isModSelected(QString name, QString filename) const
+bool ModDownloadDialog::isModSelected(const QString& name,
+                                      const QString& filename) const
 {
     // FIXME: Is there a way to check for versions without checking the filename
     //        as a heuristic, other than adding such info to ModDownloadTask
     //        itself?
-    auto iter = modTask.find(name);
+    const auto iter = modTask.find(name);
     return iter != modTask.end() && (iter->second->getFilename() == filename);
 }
 
-bool ModDownloadDialog::isModSelected(QString name) const
+bool ModDownloadDialog::isModSelected(const QString& name) const
 {
-    auto iter = modTask.find(name);
+    const auto iter = modTask.find(name);
     return iter != modTask.end();
 }
 
@@ -322,8 +324,8 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
         return;
     }
 
-    auto* prev_page = dynamic_cast<ModPage*>(previous);
-    if (!prev_page)
+    auto* previous_page = dynamic_cast<ModPage*>(previous);
+    if (!previous_page)
     {
         qCCritical(lcLauncher) << "Page '" << previous->displayName()
                     << "' in ModDownloadDialog is not a ModPage!";
@@ -339,7 +341,7 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
     }
 
     // Same effect as having a global search bar
-    selected_page->setSearchTerm(prev_page->getSearchTerm());
+    selected_page->setSearchTerm(previous_page->getSearchTerm());
 }
 
 #include "moc_ModDownloadDialog.cpp"

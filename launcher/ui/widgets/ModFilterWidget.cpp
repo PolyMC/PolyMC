@@ -10,9 +10,9 @@
 using namespace Qt::StringLiterals;
 
 unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
-    const Version& default_version, QWidget* parent)
+    const Version& version, QWidget* parent)
 {
-    auto filter_widget = new ModFilterWidget(default_version, parent);
+    auto* filter_widget = new ModFilterWidget(version, parent);
 
     if (!filter_widget->versionList()->isLoaded())
     {
@@ -48,7 +48,7 @@ void ModFilterWidget::onVersionIndexLoaded()
     }
     if (m_version_id == VersionButtonID::Major)
     {
-        auto previous_versions = m_filter->versions;
+        const auto previous_versions = m_filter->versions;
         populateMajorVersions();
         if (m_filter->versions != previous_versions)
         {
@@ -82,10 +82,10 @@ void ModFilterWidget::updateMajorVersionButton()
         return;
     }
 
-    auto mcVersionSplit = mcVersionStr().split(u"."_s);
+    const auto version_parts = mcVersionStr().split(u"."_s);
     ui->majorVersionButton->setText(
         tr("Major version match (= %1.%2.x)")
-            .arg(mcVersionSplit[0], mcVersionSplit[1]));
+            .arg(version_parts[0], version_parts[1]));
 
     if (m_version_list->isLoaded())
     {
@@ -105,27 +105,28 @@ void ModFilterWidget::updateMajorVersionButton()
 void ModFilterWidget::populateMajorVersions()
 {
     m_filter->versions.clear();
-    auto versionSplit = mcVersionStr().split(u"."_s);
-    if (versionSplit.size() < 2)
+    const auto version_parts = mcVersionStr().split(u"."_s);
+    if (version_parts.size() < 2)
     {
         return;
     }
 
     const QString major_version =
-        u"%1.%2"_s.arg(versionSplit[0], versionSplit[1]);
+        u"%1.%2"_s.arg(version_parts[0], version_parts[1]);
     const QString major_prefix = major_version + QLatin1Char('.');
 
     const auto versions = m_version_list->versions();
-    for (const auto& ver : versions)
+    for (const auto& version : versions)
     {
-        if (ver->type() != QLatin1String("release"))
+        if (version->type() != QLatin1String("release"))
         {
             continue;
         }
-        const QString verStr = ver->version();
-        if (verStr == major_version || verStr.startsWith(major_prefix))
+        const QString version_string = version->version();
+        if (version_string == major_version ||
+            version_string.startsWith(major_prefix))
         {
-            m_filter->versions.emplace_back(verStr);
+            m_filter->versions.emplace_back(version_string);
         }
     }
 
@@ -135,7 +136,7 @@ void ModFilterWidget::populateMajorVersions()
     }
 }
 
-ModFilterWidget::ModFilterWidget(const Version& def, QWidget* parent)
+ModFilterWidget::ModFilterWidget(const Version& version, QWidget* parent)
     : QTabWidget(parent), m_filter(new Filter()), ui(new Ui::ModFilterWidget)
 {
     ui->setupUi(this);
@@ -152,7 +153,7 @@ ModFilterWidget::ModFilterWidget(const Version& def, QWidget* parent)
     connect(&m_mcVersion_buttons, &QButtonGroup::idClicked, this,
             &ModFilterWidget::onVersionFilterChanged);
 
-    m_filter->versions.push_front(def);
+    m_filter->versions.push_front(version);
 
     m_version_list = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
     setHidden(true);
@@ -178,32 +179,33 @@ std::shared_ptr<ModFilterWidget::Filter> ModFilterWidget::getFilter()
     return m_filter;
 }
 
-void ModFilterWidget::disableVersionButton(VersionButtonID id, QString reason)
+void ModFilterWidget::disableVersionButton(VersionButtonID id,
+                                           const QString& reason)
 {
-    QAbstractButton* btn = nullptr;
+    QAbstractButton* button = nullptr;
 
     switch (id)
     {
         case (VersionButtonID::Strict):
-            btn = ui->strictVersionButton;
+            button = ui->strictVersionButton;
             break;
         case (VersionButtonID::Major):
-            btn = ui->majorVersionButton;
+            button = ui->majorVersionButton;
             break;
         case (VersionButtonID::All):
-            btn = ui->allVersionsButton;
+            button = ui->allVersionsButton;
             break;
         case (VersionButtonID::Between):
         default:
             break;
     }
 
-    if (btn)
+    if (button)
     {
-        btn->setEnabled(false);
+        button->setEnabled(false);
         if (!reason.isEmpty())
         {
-            btn->setText(btn->text() + u" (%1)"_s.arg(reason));
+            button->setText(button->text() + u" (%1)"_s.arg(reason));
         }
     }
 }
@@ -213,19 +215,16 @@ void ModFilterWidget::onVersionFilterChanged(int id)
     // ui->lowerVersionComboBox->setEnabled(id == VersionButtonID::Between);
     // ui->upperVersionComboBox->setEnabled(id == VersionButtonID::Between);
 
-    auto cast_id = static_cast<VersionButtonID>(id);
-    if (cast_id != m_version_id)
-    {
-        m_version_id = cast_id;
-    }
-    else
+    const auto button_id = static_cast<VersionButtonID>(id);
+    if (button_id == m_version_id)
     {
         return;
     }
+    m_version_id = button_id;
 
     m_filter->versions.clear();
 
-    switch (cast_id)
+    switch (button_id)
     {
         case (VersionButtonID::Strict):
             m_filter->versions.push_front(mcVersion());

@@ -11,9 +11,9 @@ BlockedModsDialog::BlockedModsDialog(QWidget* parent, const QString& title,
 {
     ui->setupUi(this);
 
-    auto openAllButton =
+    auto* open_all_button =
         ui->buttonBox->addButton(tr("Open All"), QDialogButtonBox::ActionRole);
-    connect(openAllButton, &QPushButton::clicked, this,
+    connect(open_all_button, &QPushButton::clicked, this,
             &BlockedModsDialog::openAll);
 
     this->setWindowTitle(title);
@@ -28,7 +28,7 @@ BlockedModsDialog::~BlockedModsDialog()
 
 void BlockedModsDialog::openAll()
 {
-    for (auto& url : urls)
+    for (const auto& url : urls)
     {
         QDesktopServices::openUrl(url);
     }

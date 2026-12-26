@@ -64,11 +64,11 @@ void VersionListView::rowsInserted(const QModelIndex& parent, int start,
 
 void VersionListView::setModel(QAbstractItemModel* model)
 {
-    if (auto* oldModel = this->model())
+    if (auto* old_model = this->model())
     {
-        disconnect(oldModel, &QAbstractItemModel::rowsRemoved, this,
+        disconnect(old_model, &QAbstractItemModel::rowsRemoved, this,
                    &VersionListView::updateEmptyViewPort);
-        disconnect(oldModel, &QAbstractItemModel::layoutChanged, this,
+        disconnect(old_model, &QAbstractItemModel::layoutChanged, this,
                    &VersionListView::updateEmptyViewPort);
     }
     QTreeView::setModel(model);
@@ -88,15 +88,15 @@ void VersionListView::reset()
     updateEmptyViewPort();
 }
 
-void VersionListView::setEmptyString(QString emptyString)
+void VersionListView::setEmptyString(const QString& text)
 {
-    m_emptyString = emptyString;
+    m_emptyString = text;
     updateEmptyViewPort();
 }
 
-void VersionListView::setEmptyErrorString(QString emptyErrorString)
+void VersionListView::setEmptyErrorString(const QString& text)
 {
-    m_emptyErrorString = emptyErrorString;
+    m_emptyErrorString = text;
     updateEmptyViewPort();
 }
 
@@ -150,8 +150,8 @@ QString VersionListView::currentEmptyString() const
 
 void VersionListView::paintInfoLabel(QPaintEvent* event) const
 {
-    QString emptyString = currentEmptyString();
-    if (emptyString.isEmpty())
+    const QString empty_string = currentEmptyString();
+    if (empty_string.isEmpty())
     {
         return;
     }
@@ -164,35 +164,36 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
 
     QRect bounds = viewport()->geometry();
     bounds.moveTop(0);
-    auto innerBounds = bounds;
-    innerBounds.adjust(10, 10, -10, -10);
+    QRect inner_bounds = bounds;
+    inner_bounds.adjust(10, 10, -10, -10);
 
-    QColor background = QApplication::palette().color(QPalette::WindowText);
+    const QColor background =
+        QApplication::palette().color(QPalette::WindowText);
     QColor foreground = QApplication::palette().color(QPalette::Base);
     foreground.setAlpha(190);
     painter.setFont(font);
-    auto fontMetrics = painter.fontMetrics();
-    auto textRect = fontMetrics.boundingRect(
-        innerBounds, Qt::AlignHCenter | Qt::TextWordWrap, emptyString);
-    textRect.moveCenter(bounds.center());
+    const auto font_metrics = painter.fontMetrics();
+    auto text_rect = font_metrics.boundingRect(
+        inner_bounds, Qt::AlignHCenter | Qt::TextWordWrap, empty_string);
+    text_rect.moveCenter(bounds.center());
 
-    auto wrapRect = textRect;
-    wrapRect.adjust(-10, -10, 10, 10);
+    auto wrap_rect = text_rect;
+    wrap_rect.adjust(-10, -10, 10, 10);
 
     // check if we are allowed to draw in our area
-    if (!event->rect().intersects(wrapRect))
+    if (!event->rect().intersects(wrap_rect))
     {
         return;
     }
 
     painter.setBrush(QBrush(background));
     painter.setPen(foreground);
-    painter.drawRoundedRect(wrapRect, 5.0, 5.0);
+    painter.drawRoundedRect(wrap_rect, 5.0, 5.0);
 
     painter.setPen(foreground);
     painter.setFont(font);
-    painter.drawText(textRect, Qt::AlignHCenter | Qt::TextWordWrap,
-                     emptyString);
+    painter.drawText(text_rect, Qt::AlignHCenter | Qt::TextWordWrap,
+                     empty_string);
 }
 
 #include "moc_VersionListView.cpp"

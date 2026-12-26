@@ -32,7 +32,7 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
     ui->setupUi(this);
 
     m_accounts = APPLICATION->accounts();
-    auto view = ui->listView;
+    auto* view = ui->listView;
     // view->setModel(m_accounts.get());
     // view->hideColumn(AccountList::ActiveColumn);
     view->setColumnCount(1);
@@ -41,18 +41,12 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
     view->setHeaderLabel(tr("Name"));
     for (int i = 0; i < m_accounts->count(); i++)
     {
-        MinecraftAccountPtr account = m_accounts->at(i);
-        QString profileLabel;
-        if (account->isInUse())
-        {
-            profileLabel = tr("%1 (in use)").arg(account->profileName());
-        }
-        else
-        {
-            profileLabel = account->profileName();
-        }
-        auto item = new QTreeWidgetItem(view);
-        item->setText(0, profileLabel);
+        const MinecraftAccountPtr account = m_accounts->at(i);
+        const QString profile_label =
+            account->isInUse() ? tr("%1 (in use)").arg(account->profileName())
+                               : account->profileName();
+        auto* item = new QTreeWidgetItem(view);
+        item->setText(0, profile_label);
         item->setIcon(0, account->getFace());
         item->setData(0, AccountList::PointerRole,
                       QVariant::fromValue(account));
@@ -95,11 +89,11 @@ bool ProfileSelectDialog::useAsInstDefault() const
 
 void ProfileSelectDialog::on_buttonBox_accepted()
 {
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
-    if (selection.size() > 0)
+    if (!selection.isEmpty())
     {
-        QModelIndex selected = selection.first();
+        const QModelIndex selected = selection.first();
         m_selected = selected.data(AccountList::PointerRole)
                          .value<MinecraftAccountPtr>();
     }

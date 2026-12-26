@@ -32,7 +32,7 @@
 #include "ui/pages/BasePage.h"
 
 class BasePage;
-const int pageIconSize = 24;
+const int g_page_icon_size = 24;
 
 class PageViewDelegate : public QStyledItemDelegate
 {
@@ -54,7 +54,7 @@ class PageModel : public QAbstractListModel
 public:
     PageModel(QObject* parent = nullptr) : QAbstractListModel(parent)
     {
-        QPixmap empty(pageIconSize, pageIconSize);
+        QPixmap empty(g_page_icon_size, g_page_icon_size);
         empty.fill(Qt::transparent);
         m_emptyIcon = QIcon(empty);
     }
@@ -74,13 +74,13 @@ public:
                 return m_pages.at(index.row())->displayName();
             case Qt::DecorationRole:
             {
-                const QString currentTheme = QIcon::themeName();
-                if (m_cachedIconTheme != currentTheme)
+                const QString current_theme = QIcon::themeName();
+                if (m_cachedIconTheme != current_theme)
                 {
-                    m_cachedIconTheme = currentTheme;
+                    m_cachedIconTheme = current_theme;
                     m_iconCache.fill({0, QIcon()});
                 }
-                QIcon icon = m_pages.at(index.row())->icon();
+                const QIcon icon = m_pages.at(index.row())->icon();
                 if (icon.isNull())
                 {
                     return m_emptyIcon;
@@ -114,9 +114,9 @@ public:
         return m_pages;
     }
 
-    BasePage* findPageEntryById(QString id)
+    BasePage* findPageEntryById(const QString& id) const
     {
-        for (auto page : std::as_const(m_pages))
+        for (auto* page : m_pages)
         {
             if (page->id() == id)
             {
@@ -154,21 +154,21 @@ public:
 
     virtual QSize sizeHint() const
     {
-        int width = sizeHintForColumn(0) + frameWidth() * 2 + 5;
+        int hint_width = sizeHintForColumn(0) + frameWidth() * 2 + 5;
         if (verticalScrollBar()->isVisible())
         {
-            width += verticalScrollBar()->width();
+            hint_width += verticalScrollBar()->width();
         }
-        return QSize(width, 100);
+        return QSize(hint_width, 100);
     }
 
-    virtual bool eventFilter(QObject* obj, QEvent* event)
+    virtual bool eventFilter(QObject* object, QEvent* event)
     {
-        if (obj == verticalScrollBar() &&
+        if (object == verticalScrollBar() &&
             (event->type() == QEvent::Show || event->type() == QEvent::Hide))
         {
             updateGeometry();
         }
-        return QListView::eventFilter(obj, event);
+        return QListView::eventFilter(object, event);
     }
 };

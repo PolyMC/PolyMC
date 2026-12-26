@@ -34,7 +34,7 @@ class ProfileSetupDialog : public QDialog
 {
     Q_OBJECT
 public:
-    explicit ProfileSetupDialog(MinecraftAccountPtr accountToSetup,
+    explicit ProfileSetupDialog(MinecraftAccountPtr account,
                                 QWidget* parent = nullptr);
     ~ProfileSetupDialog();
 
@@ -52,20 +52,20 @@ private Q_SLOTS:
     void on_buttonBox_rejected();
 
     void nameEdited(const QString& name);
-    void checkFinished(QNetworkReply::NetworkError error, QByteArray replyData,
+    void checkFinished(QNetworkReply::NetworkError error, QByteArray data,
                        QList<QNetworkReply::RawHeaderPair> headers);
     void startCheck();
 
     void setupProfileFinished(QNetworkReply::NetworkError error,
-                              QByteArray replyData,
+                              QByteArray data,
                               QList<QNetworkReply::RawHeaderPair> headers);
 
 protected:
     void scheduleCheck(const QString& name);
     void checkName(const QString& name);
-    void setNameStatus(NameStatus status, QString errorString);
+    void setNameStatus(NameStatus status, const QString& error = QString());
 
-    void setupProfile(const QString& profileName);
+    void setupProfile(const QString& name);
 
 private:
     MinecraftAccountPtr m_accountToSetup;

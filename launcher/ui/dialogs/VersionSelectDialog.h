@@ -33,8 +33,9 @@ class VersionSelectDialog : public QDialog
     Q_OBJECT
 
 public:
-    explicit VersionSelectDialog(BaseVersionList* vlist, QString title,
-                                 QWidget* parent = nullptr, bool cancelable = true);
+    explicit VersionSelectDialog(BaseVersionList* vlist, const QString& title,
+                                 QWidget* parent = nullptr,
+                                 bool cancelable = true);
     virtual ~VersionSelectDialog() {};
 
     int exec() override;
@@ -42,10 +43,12 @@ public:
     BaseVersionPtr selectedVersion() const;
 
     void setCurrentVersion(const QString& version);
-    void setFuzzyFilter(BaseVersionList::ModelRoles role, QString filter);
-    void setExactFilter(BaseVersionList::ModelRoles role, QString filter);
-    void setEmptyString(QString emptyString);
-    void setEmptyErrorString(QString emptyErrorString);
+    void setFuzzyFilter(BaseVersionList::ModelRoles role,
+                        const QString& filter);
+    void setExactFilter(BaseVersionList::ModelRoles role,
+                        const QString& filter);
+    void setEmptyString(const QString& text);
+    void setEmptyErrorString(const QString& text);
     void setResizeOn(int column);
 
 public Q_SLOTS:

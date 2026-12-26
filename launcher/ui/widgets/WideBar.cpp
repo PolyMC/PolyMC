@@ -16,7 +16,7 @@ public:
         connect(action, &QAction::changed, this, &ActionButton::actionChanged);
         connect(this, &ActionButton::clicked, action, &QAction::trigger);
         actionChanged();
-    };
+    }
 private Q_SLOTS:
     void actionChanged()
     {
@@ -62,15 +62,15 @@ struct WideBar::BarEntry
 
 WideBar::~WideBar()
 {
-    for (auto* iter : std::as_const(m_entries))
+    for (auto* entry : std::as_const(m_entries))
     {
-        delete iter;
+        delete entry;
     }
 }
 
 void WideBar::addAction(QAction* action)
 {
-    auto entry = new BarEntry();
+    auto* entry = new BarEntry();
     entry->qAction = addWidget(new ActionButton(action, this));
     entry->wideAction = action;
     entry->type = BarEntry::Action;
@@ -79,16 +79,16 @@ void WideBar::addAction(QAction* action)
 
 void WideBar::addSeparator()
 {
-    auto entry = new BarEntry();
+    auto* entry = new BarEntry();
     entry->qAction = QToolBar::addSeparator();
     entry->type = BarEntry::Separator;
     m_entries.push_back(entry);
 }
 
-QList<WideBar::BarEntry*>::iterator WideBar::getMatching(QAction* act)
+QList<WideBar::BarEntry*>::iterator WideBar::getMatching(const QAction* action)
 {
     auto iter = m_entries.begin();
-    while (iter != m_entries.end() && (*iter)->wideAction != act)
+    while (iter != m_entries.end() && (*iter)->wideAction != action)
     {
         ++iter;
     }
@@ -97,13 +97,13 @@ QList<WideBar::BarEntry*>::iterator WideBar::getMatching(QAction* act)
 
 void WideBar::insertActionBefore(QAction* before, QAction* action)
 {
-    auto iter = getMatching(before);
+    const auto iter = getMatching(before);
     if (iter == m_entries.end())
     {
         return;
     }
 
-    auto entry = new BarEntry();
+    auto* entry = new BarEntry();
     entry->qAction =
         insertWidget((*iter)->qAction, new ActionButton(action, this));
     entry->wideAction = action;
@@ -113,34 +113,35 @@ void WideBar::insertActionBefore(QAction* before, QAction* action)
 
 void WideBar::insertActionAfter(QAction* after, QAction* action)
 {
-    auto iter = getMatching(after);
+    const auto iter = getMatching(after);
     if (iter == m_entries.end())
     {
         return;
     }
 
-    auto entry = new BarEntry();
-    auto button = new ActionButton(action, this);
-    entry->qAction = iter + 1 == m_entries.end()
+    const auto next = iter + 1;
+    auto* entry = new BarEntry();
+    auto* button = new ActionButton(action, this);
+    entry->qAction = next == m_entries.end()
                          ? addWidget(button)
-                         : insertWidget((*(iter + 1))->qAction, button);
+                         : insertWidget((*next)->qAction, button);
     entry->wideAction = action;
     entry->type = BarEntry::Action;
-    m_entries.insert(iter + 1, entry);
+    m_entries.insert(next, entry);
 }
 
 void WideBar::insertSpacer(QAction* action)
 {
-    auto iter = getMatching(action);
+    const auto iter = getMatching(action);
     if (iter == m_entries.end())
     {
         return;
     }
 
-    QWidget* spacer = new QWidget();
+    auto* spacer = new QWidget();
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    auto entry = new BarEntry();
+    auto* entry = new BarEntry();
     entry->qAction = insertWidget((*iter)->qAction, spacer);
     entry->type = BarEntry::Spacer;
     m_entries.insert(iter, entry);
@@ -148,38 +149,38 @@ void WideBar::insertSpacer(QAction* action)
 
 void WideBar::insertSeparator(QAction* before)
 {
-    auto iter = getMatching(before);
+    const auto iter = getMatching(before);
     if (iter == m_entries.end())
     {
         return;
     }
 
-    auto entry = new BarEntry();
+    auto* entry = new BarEntry();
     entry->qAction = QToolBar::insertSeparator((*iter)->qAction);
     entry->type = BarEntry::Separator;
     m_entries.insert(iter, entry);
 }
 
-QMenu* WideBar::createContextMenu(QWidget* parent, const QString& title)
+QMenu* WideBar::createContextMenu(QWidget* parent, const QString& title) const
 {
-    QMenu* contextMenu = new QMenu(title, parent);
-    for (auto& item : m_entries)
+    auto* context_menu = new QMenu(title, parent);
+    for (const auto* entry : m_entries)
     {
-        switch (item->type)
+        switch (entry->type)
         {
             default:
             case BarEntry::None:
                 break;
             case BarEntry::Separator:
             case BarEntry::Spacer:
-                contextMenu->addSeparator();
+                context_menu->addSeparator();
                 break;
             case BarEntry::Action:
-                contextMenu->addAction(item->wideAction);
+                context_menu->addAction(entry->wideAction);
                 break;
         }
     }
-    return contextMenu;
+    return context_menu;
 }
 
 #include "WideBar.moc"

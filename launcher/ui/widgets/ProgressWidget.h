@@ -13,7 +13,7 @@ class ProgressWidget : public QWidget
 {
     Q_OBJECT
 public:
-    explicit ProgressWidget(QWidget* parent = nullptr, bool show_label = true);
+    explicit ProgressWidget(QWidget* parent = nullptr, bool labeled = true);
 
     /** Whether to hide the widget automatically if it's watching no running
      * task. */
@@ -28,7 +28,7 @@ public:
     /** The text that shows up in the middle of the progress bar.
      *  By default it's '%p%', with '%p' being the total progress in percentage.
      */
-    void progressFormat(QString);
+    void progressFormat(const QString& format);
 
 public Q_SLOTS:
     /** Watch the progress of a task. */

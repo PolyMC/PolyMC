@@ -6,7 +6,7 @@
 
 using namespace Qt::StringLiterals;
 
-NewsDialog::NewsDialog(QList<NewsEntry> entries, QWidget* parent)
+NewsDialog::NewsDialog(const QList<NewsEntry>& entries, QWidget* parent)
     : QDialog(parent), ui(new Ui::NewsDialog())
 {
     ui->setupUi(this);
@@ -25,7 +25,7 @@ NewsDialog::NewsDialog(QList<NewsEntry> entries, QWidget* parent)
     m_article_list_hidden = ui->articleListWidget->isHidden();
 
     // The news may not have loaded (yet), for example when offline
-    auto first_item = ui->articleListWidget->item(0);
+    auto* first_item = ui->articleListWidget->item(0);
     if (!first_item)
     {
         ui->articleTitleLabel->clear();
@@ -46,19 +46,19 @@ NewsDialog::~NewsDialog()
     delete ui;
 }
 
-void NewsDialog::selectedArticleChanged(const QString& new_title)
+void NewsDialog::selectedArticleChanged(const QString& title)
 {
-    auto const article_entry_it = m_entries.constFind(new_title);
+    const auto article_entry_it = m_entries.constFind(title);
     if (article_entry_it == m_entries.constEnd())
     {
         return;
     }
-    auto const& article_entry = article_entry_it.value();
+    const auto& article_entry = article_entry_it.value();
 
     ui->articleTitleLabel->setText(
         u"<a href=\"%1\">%2</a>"_s
             .arg(article_entry.link.toHtmlEscaped(),
-                 new_title.toHtmlEscaped()));
+                 title.toHtmlEscaped()));
     ui->currentArticleContentBrowser->setText(article_entry.content);
 }
 

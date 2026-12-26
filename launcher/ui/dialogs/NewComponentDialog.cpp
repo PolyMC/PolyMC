@@ -43,16 +43,15 @@
 
 using namespace Qt::StringLiterals;
 
-NewComponentDialog::NewComponentDialog(const QString& initialName,
-                                       const QString& initialUid,
-                                       QWidget* parent)
+NewComponentDialog::NewComponentDialog(const QString& name,
+                                       const QString& uid, QWidget* parent)
     : QDialog(parent), ui(new Ui::NewComponentDialog)
 {
     ui->setupUi(this);
     resize(minimumSizeHint());
 
-    ui->nameTextBox->setText(initialName);
-    ui->uidTextBox->setText(initialUid);
+    ui->nameTextBox->setText(name);
+    ui->uidTextBox->setText(uid);
 
     connect(ui->nameTextBox, &QLineEdit::textChanged, this,
             &NewComponentDialog::updateDialogState);
@@ -72,26 +71,26 @@ NewComponentDialog::~NewComponentDialog()
 
 void NewComponentDialog::updateDialogState()
 {
-    static const QRegularExpression nonAlphaRegex(u"[^a-z]"_s);
-    auto protoUid = ui->nameTextBox->text().toLower();
-    protoUid.remove(nonAlphaRegex);
-    if (protoUid.isEmpty())
+    static const QRegularExpression non_alpha_regex(u"[^a-z]"_s);
+    auto proto_uid = ui->nameTextBox->text().toLower();
+    proto_uid.remove(non_alpha_regex);
+    if (proto_uid.isEmpty())
     {
         ui->uidTextBox->setPlaceholderText(originalPlaceholderText);
     }
     else
     {
-        QString suggestedUid = u"org.multimc.custom."_s + protoUid;
-        ui->uidTextBox->setPlaceholderText(suggestedUid);
+        const QString suggested_uid = u"org.multimc.custom."_s + proto_uid;
+        ui->uidTextBox->setPlaceholderText(suggested_uid);
     }
-    bool allowOK =
+    const bool allow_ok =
         !name().isEmpty() && !uid().isEmpty() && !uidBlacklist.contains(uid());
-    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(allowOK);
+    ui->buttonBox->button(QDialogButtonBox::Ok)->setEnabled(allow_ok);
 }
 
 QString NewComponentDialog::name() const
 {
-    auto result = ui->nameTextBox->text();
+    const auto result = ui->nameTextBox->text();
     if (result.size())
     {
         return result.trimmed();
@@ -114,9 +113,9 @@ QString NewComponentDialog::uid() const
     return QString();
 }
 
-void NewComponentDialog::setBlacklist(QStringList badUids)
+void NewComponentDialog::setBlacklist(const QStringList& blacklist)
 {
-    uidBlacklist = badUids;
+    uidBlacklist = blacklist;
     updateDialogState();
 }
 

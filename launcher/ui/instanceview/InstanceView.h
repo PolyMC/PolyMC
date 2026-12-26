@@ -74,9 +74,9 @@ public:
     void setModel(QAbstractItemModel* model) override;
 
     using visibilityFunction = bool (*)(const QString&);
-    void setSourceOfGroupCollapseStatus(visibilityFunction f)
+    void setSourceOfGroupCollapseStatus(visibilityFunction func)
     {
-        fVisibility = f;
+        fVisibility = func;
     }
 
     /// return geometry rectangle occupied by the specified model item
@@ -96,7 +96,7 @@ public:
     virtual void scrollTo(const QModelIndex& index,
                           ScrollHint hint = EnsureVisible) override;
 
-    virtual QModelIndex moveCursor(CursorAction cursorAction,
+    virtual QModelIndex moveCursor(CursorAction action,
                                    Qt::KeyboardModifiers modifiers) override;
 
     virtual QRegion visualRegionForSelection(
@@ -105,14 +105,14 @@ public:
     int spacing() const
     {
         return m_spacing;
-    };
+    }
 
 public Q_SLOTS:
     virtual void updateGeometries() override;
 
 protected Q_SLOTS:
-    virtual void dataChanged(const QModelIndex& topLeft,
-                             const QModelIndex& bottomRight,
+    virtual void dataChanged(const QModelIndex& topleft,
+                             const QModelIndex& bottomright,
                              const QVector<int>& roles) override;
     virtual void rowsInserted(const QModelIndex& parent, int start,
                               int end) override;
@@ -141,7 +141,7 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
-    void startDrag(Qt::DropActions supportedActions) override;
+    void startDrag(Qt::DropActions actions) override;
 
     void updateScrollbar();
 
@@ -173,14 +173,14 @@ private:
     QPoint m_lastDragPosition;
 
     VisualGroup* category(const QModelIndex& index) const;
-    VisualGroup* category(const QString& cat) const;
+    VisualGroup* category(const QString& name) const;
     VisualGroup* categoryAt(const QPoint& pos,
                             VisualGroup::HitResults& result) const;
 
     int itemsPerRow() const
     {
         return m_currentItemsPerRow;
-    };
+    }
     int contentWidth() const;
 
 private: /* methods */
@@ -188,14 +188,14 @@ private: /* methods */
     int calculateItemsPerRow() const;
     int verticalScrollToValue(const QModelIndex& index, const QRect& rect,
                               QListView::ScrollHint hint) const;
-    QPixmap renderToPixmap(const QModelIndexList& indices, QRect* r) const;
+    QPixmap renderToPixmap(const QModelIndexList& indices, QRect* bounds) const;
     QList<std::pair<QRect, QModelIndex>> draggablePaintPairs(
-        const QModelIndexList& indices, QRect* r) const;
+        const QModelIndexList& indices, QRect* bounds) const;
 
-    bool isDragEventAccepted(QDropEvent* event);
+    bool isDragEventAccepted(const QDropEvent* event) const;
 
     std::pair<VisualGroup*, VisualGroup::HitResults> rowDropPos(
-        const QPoint& pos);
+        const QPoint& pos) const;
 
     QPoint offset() const;
 };

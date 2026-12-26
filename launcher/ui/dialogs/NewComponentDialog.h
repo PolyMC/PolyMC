@@ -30,11 +30,11 @@ class NewComponentDialog : public QDialog
     Q_OBJECT
 
 public:
-    explicit NewComponentDialog(const QString& initialName = QString(),
-                                const QString& initialUid = QString(),
+    explicit NewComponentDialog(const QString& name = QString(),
+                                const QString& uid = QString(),
                                 QWidget* parent = nullptr);
     virtual ~NewComponentDialog();
-    void setBlacklist(QStringList badUids);
+    void setBlacklist(const QStringList& blacklist);
 
     QString name() const;
     QString uid() const;

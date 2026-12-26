@@ -37,13 +37,13 @@ public:
 
     void updateSize(bool shrink = false);
 
-    int execWithTask(Task* newTask);
-    int execWithTask(std::unique_ptr<Task>&& newTask);
-    int execWithTask(std::unique_ptr<Task>& newTask);
+    int execWithTask(Task* job);
+    int execWithTask(std::unique_ptr<Task>&& job);
+    int execWithTask(std::unique_ptr<Task>& job);
 
-    void setSkipButton(bool present, QString label = QString());
+    void setSkipButton(bool present, const QString& label = QString());
 
-    Task* getTask();
+    Task* getTask() const;
 
 public Q_SLOTS:
     void onTaskStarted();
@@ -62,12 +62,12 @@ private Q_SLOTS:
     void onAbortStatusChanged(bool abortable);
 
 protected:
-    void keyPressEvent(QKeyEvent* e) override;
-    void closeEvent(QCloseEvent* e) override;
-    void resizeEvent(QResizeEvent* e) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
-    bool handleImmediateResult(QDialog::DialogCode& result);
+    bool handleImmediateResult(QDialog::DialogCode& result) const;
     void onTaskAborted();
     void updateDetailsLabel();
 

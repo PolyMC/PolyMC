@@ -39,7 +39,7 @@ public:
      * @param type: AuthlibInjector
      */
     static MinecraftAccountPtr newAccount(
-        QWidget* parent, QString message,
+        QWidget* parent, const QString& message,
         AccountType type = AccountType::AuthlibInjector);
 
 private:
@@ -56,8 +56,8 @@ protected Q_SLOTS:
     void onTaskStatus(const QString& status);
     void onTaskProgress(qint64 current, qint64 total);
 
-    void on_userTextBox_textEdited(const QString& newText);
-    void on_passTextBox_textEdited(const QString& newText);
+    void on_userTextBox_textEdited(const QString& text);
+    void on_passTextBox_textEdited(const QString& text);
 
 private:
     Ui::LoginDialog* ui;

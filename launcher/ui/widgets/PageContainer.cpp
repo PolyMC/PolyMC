@@ -71,20 +71,20 @@ public:
     }
 
 protected:
-    bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const
     {
-        const auto model = static_cast<PageModel*>(sourceModel());
-        const auto page = model->pages().at(sourceRow);
+        const auto* model = static_cast<const PageModel*>(sourceModel());
+        const auto* page = model->pages().at(row);
         if (!page->shouldDisplay())
         {
             return false;
         }
         // Regular contents check, then check page-filter.
-        return QSortFilterProxyModel::filterAcceptsRow(sourceRow, sourceParent);
+        return QSortFilterProxyModel::filterAcceptsRow(row, parent);
     }
 };
 
-PageContainer::PageContainer(BasePageProvider* pageProvider, QString defaultId,
+PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
                              QWidget* parent)
     : QWidget(parent)
 {
@@ -92,8 +92,8 @@ PageContainer::PageContainer(BasePageProvider* pageProvider, QString defaultId,
     m_model = new PageModel(this);
     m_proxyModel = new PageEntryFilterModel(this);
     int counter = 0;
-    auto pages = pageProvider->getPages();
-    for (auto page : std::as_const(pages))
+    const auto pages = provider->getPages();
+    for (auto* page : pages)
     {
         page->stackIndex = m_pageStack->addWidget(dynamic_cast<QWidget*>(page));
         page->listIndex = counter;
@@ -105,7 +105,7 @@ PageContainer::PageContainer(BasePageProvider* pageProvider, QString defaultId,
     m_proxyModel->setSourceModel(m_model);
     m_proxyModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
 
-    m_pageList->setIconSize(QSize(pageIconSize, pageIconSize));
+    m_pageList->setIconSize(QSize(g_page_icon_size, g_page_icon_size));
     m_pageList->setSelectionMode(QAbstractItemView::SingleSelection);
     m_pageList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_pageList->setSizeAdjustPolicy(QAbstractScrollArea::AdjustToContents);
@@ -115,13 +115,13 @@ PageContainer::PageContainer(BasePageProvider* pageProvider, QString defaultId,
             &PageContainer::currentChanged);
     m_pageStack->setStackingMode(QStackedLayout::StackOne);
     m_pageList->setFocus();
-    selectPage(defaultId);
+    selectPage(initial);
 }
 
-bool PageContainer::selectPage(QString pageId)
+bool PageContainer::selectPage(QString id)
 {
     // now find what we want to have selected...
-    auto page = m_model->findPageEntryById(pageId);
+    const auto* page = m_model->findPageEntryById(id);
     QModelIndex index;
     if (page)
     {
@@ -145,7 +145,7 @@ void PageContainer::refreshContainer()
     // There may not be a current page yet, pick the first one then too
     if (!m_currentPage || !m_currentPage->shouldDisplay())
     {
-        auto index = m_proxyModel->index(0, 0);
+        const auto index = m_proxyModel->index(0, 0);
         if (index.isValid())
         {
             m_pageList->setCurrentIndex(index);
@@ -165,35 +165,35 @@ void PageContainer::createUI()
     m_header = new QLabel();
     m_iconHeader = new IconLabel(this, QIcon(), QSize(24, 24));
 
-    QFont headerLabelFont = m_header->font();
-    headerLabelFont.setBold(true);
-    const int pointSize = headerLabelFont.pointSize();
-    if (pointSize > 0)
+    QFont header_label_font = m_header->font();
+    header_label_font.setBold(true);
+    const int point_size = header_label_font.pointSize();
+    if (point_size > 0)
     {
-        headerLabelFont.setPointSize(pointSize + 2);
+        header_label_font.setPointSize(point_size + 2);
     }
-    m_header->setFont(headerLabelFont);
+    m_header->setFont(header_label_font);
 
-    QHBoxLayout* headerHLayout = new QHBoxLayout;
-    const int leftMargin =
+    auto* header_layout = new QHBoxLayout;
+    const int left_margin =
         APPLICATION->style()->pixelMetric(QStyle::PM_LayoutLeftMargin);
-    headerHLayout->addSpacerItem(new QSpacerItem(
-        leftMargin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
-    headerHLayout->addWidget(m_header);
-    headerHLayout->addSpacerItem(
+    header_layout->addSpacerItem(new QSpacerItem(
+        left_margin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
+    header_layout->addWidget(m_header);
+    header_layout->addSpacerItem(
         new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Ignored));
-    headerHLayout->addWidget(m_iconHeader);
-    const int rightMargin =
+    header_layout->addWidget(m_iconHeader);
+    const int right_margin =
         APPLICATION->style()->pixelMetric(QStyle::PM_LayoutRightMargin);
-    headerHLayout->addSpacerItem(new QSpacerItem(
-        rightMargin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
-    headerHLayout->setContentsMargins(0, 6, 0, 0);
+    header_layout->addSpacerItem(new QSpacerItem(
+        right_margin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
+    header_layout->setContentsMargins(0, 6, 0, 0);
 
     m_pageStack->setContentsMargins(0, 0, 0, 0);
     m_pageStack->addWidget(new QWidget(this));
 
     m_layout = new QGridLayout;
-    m_layout->addLayout(headerHLayout, 0, 1, 1, 1);
+    m_layout->addLayout(header_layout, 0, 1, 1, 1);
     m_layout->addWidget(m_pageList, 0, 0, 2, 1);
     m_layout->addLayout(m_pageStack, 1, 1, 1, 1);
     m_layout->setColumnStretch(1, 4);
@@ -208,7 +208,7 @@ void PageContainer::retranslate()
         m_header->setText(m_currentPage->displayName());
     }
 
-    for (auto page : m_model->pages())
+    for (auto* page : m_model->pages())
     {
         page->retranslate();
     }
@@ -258,18 +258,18 @@ void PageContainer::help()
 {
     if (m_currentPage)
     {
-        QString pageId = m_currentPage->helpPage();
-        if (pageId.isEmpty())
+        const QString page_id = m_currentPage->helpPage();
+        if (page_id.isEmpty())
         {
             return;
         }
-        DesktopServices::openUrl(QUrl(BuildConfig.HELP_URL.arg(pageId)));
+        DesktopServices::openUrl(QUrl(BuildConfig.HELP_URL.arg(page_id)));
     }
 }
 
 void PageContainer::currentChanged(const QModelIndex& current)
 {
-    int selected_index =
+    const int selected_index =
         current.isValid() ? m_proxyModel->mapToSource(current).row() : -1;
 
     // Nothing is selected when the proxy model got invalidated without a
@@ -301,7 +301,7 @@ bool PageContainer::prepareToClose()
 
 bool PageContainer::saveAll()
 {
-    for (auto page : m_model->pages())
+    for (auto* page : m_model->pages())
     {
         if (!page->apply())
         {

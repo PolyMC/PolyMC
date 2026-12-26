@@ -61,14 +61,14 @@ CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
     ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
     ui->instNameTextBox->setText(original->name());
     ui->instNameTextBox->setFocus();
-    auto groupList = APPLICATION->instances()->getGroups();
-    QSet<QString> groups(groupList.begin(), groupList.end());
-    groupList = groups.values();
-    groupList.sort(Qt::CaseInsensitive);
-    groupList.removeOne(u""_s);
-    groupList.push_front(u""_s);
-    ui->groupBox->addItems(groupList);
-    int index = groupList.indexOf(
+    auto group_list = APPLICATION->instances()->getGroups();
+    const QSet<QString> groups(group_list.begin(), group_list.end());
+    group_list = groups.values();
+    group_list.sort(Qt::CaseInsensitive);
+    group_list.removeOne(u""_s);
+    group_list.push_front(u""_s);
+    ui->groupBox->addItems(group_list);
+    int index = group_list.indexOf(
         APPLICATION->instances()->getInstanceGroup(m_original->id()));
     if (index == -1)
     {
@@ -88,18 +88,18 @@ CopyInstanceDialog::~CopyInstanceDialog()
 
 void CopyInstanceDialog::updateDialogState()
 {
-    auto allowOK = !instName().isEmpty();
-    auto OkButton = ui->buttonBox->button(QDialogButtonBox::Ok);
-    if (OkButton->isEnabled() != allowOK)
+    const bool allow_ok = !instName().isEmpty();
+    auto* ok_button = ui->buttonBox->button(QDialogButtonBox::Ok);
+    if (ok_button->isEnabled() != allow_ok)
     {
-        OkButton->setEnabled(allowOK);
+        ok_button->setEnabled(allow_ok);
     }
 }
 
 QString CopyInstanceDialog::instName() const
 {
     auto result = ui->instNameTextBox->text().trimmed();
-    if (result.size())
+    if (!result.isEmpty())
     {
         return result;
     }
@@ -118,17 +118,17 @@ QString CopyInstanceDialog::instGroup() const
 
 void CopyInstanceDialog::on_iconButton_clicked()
 {
-    IconPickerDialog dlg(this);
-    dlg.execWithSelection(InstIconKey);
+    IconPickerDialog dialog(this);
+    dialog.execWithSelection(InstIconKey);
 
-    if (dlg.result() == QDialog::Accepted)
+    if (dialog.result() == QDialog::Accepted)
     {
-        InstIconKey = dlg.selectedIconKey;
+        InstIconKey = dialog.selectedIconKey;
         ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
     }
 }
 
-void CopyInstanceDialog::on_instNameTextBox_textChanged(const QString& /*arg1*/)
+void CopyInstanceDialog::on_instNameTextBox_textChanged(const QString&)
 {
     updateDialogState();
 }

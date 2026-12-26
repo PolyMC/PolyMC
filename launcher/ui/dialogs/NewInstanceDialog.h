@@ -58,7 +58,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider
     Q_OBJECT
 
 public:
-    explicit NewInstanceDialog(const QString& initialGroup,
+    explicit NewInstanceDialog(const QString& group,
                                const QString& url = QString(),
                                QWidget* parent = nullptr);
     ~NewInstanceDialog();
@@ -87,7 +87,7 @@ public Q_SLOTS:
 
 private Q_SLOTS:
     void on_iconButton_clicked();
-    void on_instNameTextBox_textChanged(const QString& arg1);
+    void on_instNameTextBox_textChanged(const QString& text);
 
 private:
     Ui::NewInstanceDialog* ui = nullptr;

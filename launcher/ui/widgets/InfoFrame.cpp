@@ -134,54 +134,53 @@ void appendHtmlEscapedChar(QString& out, QChar c)
 
 QString collapseDescription(const QString& text)
 {
-    QString intermediatetext = text.trimmed();
-    bool prev = false;
-    QChar rem(u'\n');
-    QString finaltext;
-    finaltext.reserve(intermediatetext.size());
-    for (const QChar& c : intermediatetext)
+    const QString trimmed_text = text.trimmed();
+    bool prev_was_newline = false;
+    const QChar newline(u'\n');
+    QString collapsed_text;
+    collapsed_text.reserve(trimmed_text.size());
+    for (const QChar& c : trimmed_text)
     {
-        if (c == rem && prev)
+        if (c == newline && prev_was_newline)
         {
             continue;
         }
-        prev = (c == rem);
-        finaltext += c;
+        prev_was_newline = (c == newline);
+        collapsed_text += c;
     }
-    return finaltext;
+    return collapsed_text;
 }
 
-QString truncateMinecraftText(const QString& input, int maxVisibleChars,
-                              bool* truncated)
+QString truncateMinecraftText(const QString& input, int limit, bool* truncated)
 {
-    QString out;
-    out.reserve(qMin(input.size(), maxVisibleChars + 32));
-    int visible = 0;
+    QString result;
+    result.reserve(qMin(input.size(), limit + 32));
+    int visible_chars = 0;
     for (int i = 0; i < input.size(); ++i)
     {
         if (input[i] == u'§' && i + 1 < input.size())
         {
-            out += input[i];
-            out += input[i + 1];
+            result += input[i];
+            result += input[i + 1];
             ++i;
             continue;
         }
-        if (visible >= maxVisibleChars)
+        if (visible_chars >= limit)
         {
             if (truncated)
             {
                 *truncated = true;
             }
-            return out;
+            return result;
         }
-        out += input[i];
-        ++visible;
+        result += input[i];
+        ++visible_chars;
     }
     if (truncated)
     {
         *truncated = false;
     }
-    return out;
+    return result;
 }
 }  // namespace
 
@@ -198,50 +197,43 @@ InfoFrame::~InfoFrame()
     delete ui;
 }
 
-void InfoFrame::updateWithMod(Mod const& m)
+void InfoFrame::updateWithMod(const Mod& mod)
 {
-    if (m.type() == ResourceType::FOLDER)
+    if (mod.type() == ResourceType::FOLDER)
     {
         clear();
         return;
     }
 
-    QString text = u""_s;
-    QString name = u""_s;
-    if (m.name().isEmpty())
-    {
-        name = m.internal_id();
-    }
-    else
-    {
-        name = m.name();
-    }
+    const QString name =
+        mod.name().isEmpty() ? mod.internal_id() : mod.name();
 
-    const QString escapedName = name.toHtmlEscaped();
-    if (m.homeurl().isEmpty())
+    QString text;
+    const QString escaped_name = name.toHtmlEscaped();
+    if (mod.homeurl().isEmpty())
     {
-        text = escapedName;
+        text = escaped_name;
     }
     else
     {
-        text = QStringLiteral("<a href=\"") + m.homeurl().toHtmlEscaped() +
-               QStringLiteral("\">") + escapedName + QStringLiteral("</a>");
+        text = QStringLiteral("<a href=\"") + mod.homeurl().toHtmlEscaped() +
+               QStringLiteral("\">") + escaped_name + QStringLiteral("</a>");
     }
-    if (!m.authors().isEmpty())
+    if (!mod.authors().isEmpty())
     {
         text += QStringLiteral(" by ") +
-                m.authors().join(QStringLiteral(", ")).toHtmlEscaped();
+                mod.authors().join(QStringLiteral(", ")).toHtmlEscaped();
     }
 
     setName(text);
 
-    if (m.description().isEmpty())
+    if (mod.description().isEmpty())
     {
         setDescription(QString());
     }
     else
     {
-        setDescription(m.description());
+        setDescription(mod.description());
     }
 
     setImage();
@@ -253,7 +245,7 @@ void InfoFrame::updateWithResource(const Resource& resource)
     setImage();
 }
 
-QString InfoFrame::renderColorCodes(QString input)
+QString InfoFrame::renderColorCodes(const QString& input)
 {
     // We have to manually set the colors for use.
     //
@@ -273,24 +265,24 @@ QString InfoFrame::renderColorCodes(QString input)
         // is current char § and is there a following char
         if (*it == u'§' && (it + 1) != input.constEnd())
         {
-            auto const& code = *(++it);  // incrementing here!
+            const QChar code = *(++it);  // incrementing here!
 
-            const QLatin1String colorHex = colorCodeToHex(code);
-            const QLatin1String tagName = formattingCodeToTag(code);
+            const QLatin1String color_hex = colorCodeToHex(code);
+            const QLatin1String tag_name = formattingCodeToTag(code);
 
-            if (!colorHex.isEmpty())
+            if (!color_hex.isEmpty())
             {  // color code
                 html += QStringLiteral("<span style=\"color: ");
-                html += colorHex;
+                html += color_hex;
                 html += QStringLiteral(";\">");
                 tags << QLatin1String("span");
             }
-            else if (!tagName.isEmpty())
+            else if (!tag_name.isEmpty())
             {  // formatting code
                 html += u'<';
-                html += tagName;
+                html += tag_name;
                 html += u'>';
-                tags << tagName;
+                tags << tag_name;
             }
             else if (code == u'r')
             {  // reset all formatting
@@ -324,18 +316,18 @@ QString InfoFrame::renderColorCodes(QString input)
     return html;
 }
 
-void InfoFrame::updateWithResourcePack(ResourcePack& resource_pack)
+void InfoFrame::updateWithResourcePack(ResourcePack& pack)
 {
-    setName(renderColorCodes(resource_pack.name()));
-    setColorCodedDescription(resource_pack.description());
-    setImage(resource_pack.image({64, 64}));
+    setName(renderColorCodes(pack.name()));
+    setColorCodedDescription(pack.description());
+    setImage(pack.image({64, 64}));
 }
 
-void InfoFrame::updateWithTexturePack(TexturePack& texture_pack)
+void InfoFrame::updateWithTexturePack(TexturePack& pack)
 {
-    setName(renderColorCodes(texture_pack.name()));
-    setColorCodedDescription(texture_pack.description());
-    setImage(texture_pack.image({64, 64}));
+    setName(renderColorCodes(pack.name()));
+    setColorCodedDescription(pack.description());
+    setImage(pack.image({64, 64}));
 }
 
 void InfoFrame::clear()
@@ -347,17 +339,10 @@ void InfoFrame::clear()
 
 void InfoFrame::updateHiddenState()
 {
-    if (ui->descriptionLabel->isHidden() && ui->nameLabel->isHidden())
-    {
-        setHidden(true);
-    }
-    else
-    {
-        setHidden(false);
-    }
+    setHidden(ui->descriptionLabel->isHidden() && ui->nameLabel->isHidden());
 }
 
-void InfoFrame::setName(QString text)
+void InfoFrame::setName(const QString& text)
 {
     if (text.isEmpty())
     {
@@ -371,7 +356,7 @@ void InfoFrame::setName(QString text)
     updateHiddenState();
 }
 
-void InfoFrame::setDescription(QString text)
+void InfoFrame::setDescription(const QString& text)
 {
     if (text.isEmpty())
     {
@@ -379,24 +364,22 @@ void InfoFrame::setDescription(QString text)
         updateHiddenState();
         return;
     }
-    else
-    {
-        ui->descriptionLabel->setHidden(false);
-        updateHiddenState();
-    }
+
+    ui->descriptionLabel->setHidden(false);
+    updateHiddenState();
     ui->descriptionLabel->setToolTip(u""_s);
-    const QString finaltext = collapseDescription(text);
-    QString labeltext;
-    if (finaltext.length() > 290)
+    const QString collapsed_text = collapseDescription(text);
+    QString label_text;
+    if (collapsed_text.length() > 290)
     {
         ui->descriptionLabel->setOpenExternalLinks(false);
         ui->descriptionLabel->setTextFormat(Qt::TextFormat::RichText);
         m_description = text;
         m_descriptionIsHtml = false;
-        QString escapedPrefix = finaltext.left(287).toHtmlEscaped();
-        escapedPrefix.replace(u'\n', QStringLiteral("<br>"));
-        labeltext = QStringLiteral("<html><body>") + escapedPrefix +
-                    QStringLiteral("<a href=\"#mod_desc\">...</a></body></html>");
+        QString escaped_prefix = collapsed_text.left(287).toHtmlEscaped();
+        escaped_prefix.replace(u'\n', QStringLiteral("<br>"));
+        label_text = QStringLiteral("<html><body>") + escaped_prefix +
+                     QStringLiteral("<a href=\"#mod_desc\">...</a></body></html>");
         QObject::connect(ui->descriptionLabel, &QLabel::linkActivated, this,
                          &InfoFrame::descriptionEllipsisHandler,
                          Qt::UniqueConnection);
@@ -408,12 +391,12 @@ void InfoFrame::setDescription(QString text)
                             &InfoFrame::descriptionEllipsisHandler);
         ui->descriptionLabel->setOpenExternalLinks(false);
         ui->descriptionLabel->setTextFormat(Qt::TextFormat::PlainText);
-        labeltext = finaltext;
+        label_text = collapsed_text;
     }
-    ui->descriptionLabel->setText(labeltext);
+    ui->descriptionLabel->setText(label_text);
 }
 
-void InfoFrame::setColorCodedDescription(QString text)
+void InfoFrame::setColorCodedDescription(const QString& text)
 {
     if (text.isEmpty())
     {
@@ -425,17 +408,17 @@ void InfoFrame::setColorCodedDescription(QString text)
     updateHiddenState();
     ui->descriptionLabel->setToolTip(u""_s);
 
-    const QString finaltext = collapseDescription(text);
+    const QString collapsed_text = collapseDescription(text);
     bool truncated = false;
-    QString prefix = truncateMinecraftText(finaltext, 290, &truncated);
+    QString prefix = truncateMinecraftText(collapsed_text, 290, &truncated);
     if (truncated)
     {
-        prefix = truncateMinecraftText(finaltext, 287, nullptr);
-        QString labeltext = renderColorCodes(prefix);
-        if (labeltext.endsWith(QStringLiteral("</html>")))
+        prefix = truncateMinecraftText(collapsed_text, 287, nullptr);
+        QString label_text = renderColorCodes(prefix);
+        if (label_text.endsWith(QStringLiteral("</html>")))
         {
-            labeltext.chop(7);
-            labeltext += QStringLiteral("<a href=\"#mod_desc\">...</a></html>");
+            label_text.chop(7);
+            label_text += QStringLiteral("<a href=\"#mod_desc\">...</a></html>");
         }
         ui->descriptionLabel->setOpenExternalLinks(false);
         ui->descriptionLabel->setTextFormat(Qt::TextFormat::RichText);
@@ -444,7 +427,7 @@ void InfoFrame::setColorCodedDescription(QString text)
         QObject::connect(ui->descriptionLabel, &QLabel::linkActivated, this,
                          &InfoFrame::descriptionEllipsisHandler,
                          Qt::UniqueConnection);
-        ui->descriptionLabel->setText(labeltext);
+        ui->descriptionLabel->setText(label_text);
     }
     else
     {
@@ -452,20 +435,20 @@ void InfoFrame::setColorCodedDescription(QString text)
                             &InfoFrame::descriptionEllipsisHandler);
         ui->descriptionLabel->setOpenExternalLinks(true);
         ui->descriptionLabel->setTextFormat(Qt::TextFormat::RichText);
-        ui->descriptionLabel->setText(renderColorCodes(finaltext));
+        ui->descriptionLabel->setText(renderColorCodes(collapsed_text));
     }
 }
 
-void InfoFrame::setImage(QPixmap img)
+void InfoFrame::setImage(QPixmap image)
 {
-    if (img.isNull())
+    if (image.isNull())
     {
         ui->iconLabel->setHidden(true);
     }
     else
     {
         ui->iconLabel->setHidden(false);
-        ui->iconLabel->setPixmap(img);
+        ui->iconLabel->setPixmap(image);
     }
 }
 

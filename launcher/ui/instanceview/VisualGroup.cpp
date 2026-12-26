@@ -68,51 +68,52 @@ void VisualGroup::update()
     update(items());
 }
 
-void VisualGroup::update(const QList<QModelIndex>& temp_items)
+void VisualGroup::update(const QList<QModelIndex>& indices)
 {
-    auto itemsPerRow = qMax(1, view->itemsPerRow());
+    const int items_per_row = qMax(1, view->itemsPerRow());
 
-    int numRows = qMax(1, qCeil((qreal)temp_items.size() / (qreal)itemsPerRow));
-    rows = QVector<VisualRow>(numRows);
+    const int row_count =
+        qMax(1, qCeil((qreal)indices.size() / (qreal)items_per_row));
+    rows = QVector<VisualRow>(row_count);
 
-    QStyleOptionViewItem viewItemOption;
-    view->initViewItemOption(&viewItemOption);
+    QStyleOptionViewItem view_item_option;
+    view->initViewItemOption(&view_item_option);
 
-    int maxRowHeight = 0;
-    int positionInRow = 0;
-    int currentRow = 0;
-    int offsetFromTop = 0;
-    for (const auto& item : temp_items)
+    int max_row_height = 0;
+    int position_in_row = 0;
+    int current_row = 0;
+    int offset_from_top = 0;
+    for (const auto& item : indices)
     {
-        if (positionInRow == itemsPerRow)
+        if (position_in_row == items_per_row)
         {
-            rows[currentRow].height = maxRowHeight;
-            rows[currentRow].top = offsetFromTop;
-            currentRow++;
-            offsetFromTop += maxRowHeight + 5;
-            positionInRow = 0;
-            maxRowHeight = 0;
+            rows[current_row].height = max_row_height;
+            rows[current_row].top = offset_from_top;
+            current_row++;
+            offset_from_top += max_row_height + 5;
+            position_in_row = 0;
+            max_row_height = 0;
         }
 
-        auto itemHeight =
-            view->itemDelegate()->sizeHint(viewItemOption, item).height();
-        if (itemHeight > maxRowHeight)
+        const int item_height =
+            view->itemDelegate()->sizeHint(view_item_option, item).height();
+        if (item_height > max_row_height)
         {
-            maxRowHeight = itemHeight;
+            max_row_height = item_height;
         }
-        rows[currentRow].items.append(item);
-        positionInRow++;
+        rows[current_row].items.append(item);
+        position_in_row++;
     }
-    rows[currentRow].height = maxRowHeight;
-    rows[currentRow].top = offsetFromTop;
+    rows[current_row].height = max_row_height;
+    rows[current_row].top = offset_from_top;
 }
 
 QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
 {
     int y = 0;
-    for (auto& row : rows)
+    for (const auto& row : rows)
     {
-        for (auto x = 0; x < row.items.size(); x++)
+        for (int x = 0; x < row.items.size(); x++)
         {
             if (row.items[x] == index)
             {
@@ -129,7 +130,7 @@ QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
 
 int VisualGroup::rowTopOf(const QModelIndex& index) const
 {
-    auto position = positionOf(index);
+    const auto position = positionOf(index);
     if (position.second < 0 || position.second >= rows.size())
     {
         return 0;
@@ -139,7 +140,7 @@ int VisualGroup::rowTopOf(const QModelIndex& index) const
 
 int VisualGroup::rowHeightOf(const QModelIndex& index) const
 {
-    auto position = positionOf(index);
+    const auto position = positionOf(index);
     if (position.second < 0 || position.second >= rows.size())
     {
         return 0;
@@ -150,10 +151,11 @@ int VisualGroup::rowHeightOf(const QModelIndex& index) const
 VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
 {
     VisualGroup::HitResults results = VisualGroup::NoHit;
-    int y_start = verticalPosition();
-    int body_start = y_start + headerHeight();
-    int body_end = body_start + contentHeight() + 5;  // FIXME: wtf is this 5?
-    int y = pos.y();
+    const int y_start = verticalPosition();
+    const int body_start = y_start + headerHeight();
+    const int body_end =
+        body_start + contentHeight() + 5;  // FIXME: wtf is this 5?
+    const int y = pos.y();
     // int x = pos.x();
     if (y < y_start)
     {
@@ -162,12 +164,12 @@ VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
     else if (y < body_start)
     {
         results = VisualGroup::HeaderHit;
-        int collapseSize = headerHeight() - 4;
+        const int collapse_size = headerHeight() - 4;
 
         // the icon
-        QRect iconRect = QRect(view->m_leftMargin + 2, 2 + y_start,
-                               collapseSize, collapseSize);
-        if (iconRect.contains(pos))
+        const QRect icon_rect(view->m_leftMargin + 2, 2 + y_start,
+                              collapse_size, collapse_size);
+        if (icon_rect.contains(pos))
         {
             results |= VisualGroup::CheckboxHit;
         }
@@ -180,24 +182,24 @@ VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
 }
 
 void VisualGroup::drawHeader(QPainter* painter,
-                             const QStyleOptionViewItem& option)
+                             const QStyleOptionViewItem& option) const
 {
     painter->setRenderHint(QPainter::Antialiasing);
 
-    const QRect optRect = option.rect;
+    const QRect option_rect = option.rect;
     QFont font(QApplication::font());
     font.setBold(true);
-    const QFontMetrics fontMetrics = QFontMetrics(font);
+    const QFontMetrics font_metrics(font);
 
-    QColor outlineColor = option.palette.text().color();
-    outlineColor.setAlphaF(0.35f);
+    QColor outline_color = option.palette.text().color();
+    outline_color.setAlphaF(0.35f);
 
     // BEGIN: top left corner
     {
         painter->save();
-        painter->setPen(outlineColor);
-        const QPointF topLeft(optRect.topLeft());
-        QRectF arc(topLeft, QSizeF(4, 4));
+        painter->setPen(outline_color);
+        const QPointF top_left(option_rect.topLeft());
+        QRectF arc(top_left, QSizeF(4, 4));
         arc.translate(0.5, 0.5);
         painter->drawArc(arc, 1440, 1440);
         painter->restore();
@@ -206,36 +208,34 @@ void VisualGroup::drawHeader(QPainter* painter,
 
     // BEGIN: left vertical line
     {
-        QPoint start(optRect.topLeft());
+        QPoint start(option_rect.topLeft());
         start.ry() += 3;
-        QPoint verticalGradBottom(optRect.topLeft());
-        verticalGradBottom.ry() += fontMetrics.height() + 5;
-        QLinearGradient gradient(start, verticalGradBottom);
-        gradient.setColorAt(0, outlineColor);
+        QPoint vertical_grad_bottom(option_rect.topLeft());
+        vertical_grad_bottom.ry() += font_metrics.height() + 5;
+        QLinearGradient gradient(start, vertical_grad_bottom);
+        gradient.setColorAt(0, outline_color);
         gradient.setColorAt(1, Qt::transparent);
-        painter->fillRect(QRect(start, QSize(1, fontMetrics.height() + 5)),
+        painter->fillRect(QRect(start, QSize(1, font_metrics.height() + 5)),
                           gradient);
     }
     // END: left vertical line
 
     // BEGIN: horizontal line
     {
-        QPoint start(optRect.topLeft());
+        QPoint start(option_rect.topLeft());
         start.rx() += 3;
-        QPoint horizontalGradTop(optRect.topLeft());
-        horizontalGradTop.rx() += optRect.width() - 6;
-        painter->fillRect(QRect(start, QSize(optRect.width() - 6, 1)),
-                          outlineColor);
+        painter->fillRect(QRect(start, QSize(option_rect.width() - 6, 1)),
+                          outline_color);
     }
     // END: horizontal line
 
     // BEGIN: top right corner
     {
         painter->save();
-        painter->setPen(outlineColor);
-        QPointF topRight(optRect.topRight());
-        topRight.rx() -= 4;
-        QRectF arc(topRight, QSizeF(4, 4));
+        painter->setPen(outline_color);
+        QPointF top_right(option_rect.topRight());
+        top_right.rx() -= 4;
+        QRectF arc(top_right, QSizeF(4, 4));
         arc.translate(0.5, 0.5);
         painter->drawArc(arc, 0, 1440);
         painter->restore();
@@ -244,14 +244,14 @@ void VisualGroup::drawHeader(QPainter* painter,
 
     // BEGIN: right vertical line
     {
-        QPoint start(optRect.topRight());
+        QPoint start(option_rect.topRight());
         start.ry() += 3;
-        QPoint verticalGradBottom(optRect.topRight());
-        verticalGradBottom.ry() += fontMetrics.height() + 5;
-        QLinearGradient gradient(start, verticalGradBottom);
-        gradient.setColorAt(0, outlineColor);
+        QPoint vertical_grad_bottom(option_rect.topRight());
+        vertical_grad_bottom.ry() += font_metrics.height() + 5;
+        QLinearGradient gradient(start, vertical_grad_bottom);
+        gradient.setColorAt(0, outline_color);
         gradient.setColorAt(1, Qt::transparent);
-        painter->fillRect(QRect(start, QSize(1, fontMetrics.height() + 5)),
+        painter->fillRect(QRect(start, QSize(1, font_metrics.height() + 5)),
                           gradient);
     }
     // END: right vertical line
@@ -261,35 +261,35 @@ void VisualGroup::drawHeader(QPainter* painter,
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing, false);
         painter->setFont(font);
-        QColor penColor(option.palette.text().color());
-        penColor.setAlphaF(0.6f);
-        painter->setPen(penColor);
-        QRect iconSubRect(option.rect);
-        iconSubRect.setTop(iconSubRect.top() + 7);
-        iconSubRect.setLeft(iconSubRect.left() + 7);
+        QColor pen_color(option.palette.text().color());
+        pen_color.setAlphaF(0.6f);
+        painter->setPen(pen_color);
+        QRect icon_sub_rect(option.rect);
+        icon_sub_rect.setTop(icon_sub_rect.top() + 7);
+        icon_sub_rect.setLeft(icon_sub_rect.left() + 7);
 
-        int sizing = fontMetrics.height();
-        int even = ((sizing - 1) % 2);
+        const int sizing = font_metrics.height();
+        const int even = ((sizing - 1) % 2);
 
-        iconSubRect.setHeight(sizing - even);
-        iconSubRect.setWidth(sizing - even);
-        painter->drawRect(iconSubRect);
+        icon_sub_rect.setHeight(sizing - even);
+        icon_sub_rect.setWidth(sizing - even);
+        painter->drawRect(icon_sub_rect);
 
         /*
         if(collapsed)
-            painter->drawText(iconSubRect, Qt::AlignHCenter | Qt::AlignVCenter,
-        "+"); else painter->drawText(iconSubRect, Qt::AlignHCenter |
+            painter->drawText(icon_sub_rect, Qt::AlignHCenter | Qt::AlignVCenter,
+        "+"); else painter->drawText(icon_sub_rect, Qt::AlignHCenter |
         Qt::AlignVCenter, "-");
         */
         painter->setBrush(option.palette.text());
-        painter->fillRect(iconSubRect.x(),
-                          iconSubRect.y() + iconSubRect.height() / 2,
-                          iconSubRect.width(), 2, penColor);
+        painter->fillRect(icon_sub_rect.x(),
+                          icon_sub_rect.y() + icon_sub_rect.height() / 2,
+                          icon_sub_rect.width(), 2, pen_color);
         if (collapsed)
         {
-            painter->fillRect(iconSubRect.x() + iconSubRect.width() / 2,
-                              iconSubRect.y(), 2, iconSubRect.height(),
-                              penColor);
+            painter->fillRect(icon_sub_rect.x() + icon_sub_rect.width() / 2,
+                              icon_sub_rect.y(), 2, icon_sub_rect.height(),
+                              pen_color);
         }
 
         painter->restore();
@@ -298,18 +298,18 @@ void VisualGroup::drawHeader(QPainter* painter,
 
     // BEGIN: text
     {
-        QRect textRect(option.rect);
-        textRect.setTop(textRect.top() + 7);
-        textRect.setLeft(textRect.left() + 7 + fontMetrics.height() + 7);
-        textRect.setHeight(fontMetrics.height());
-        textRect.setRight(textRect.right() - 7);
+        QRect text_rect(option.rect);
+        text_rect.setTop(text_rect.top() + 7);
+        text_rect.setLeft(text_rect.left() + 7 + font_metrics.height() + 7);
+        text_rect.setHeight(font_metrics.height());
+        text_rect.setRight(text_rect.right() - 7);
 
         painter->save();
         painter->setFont(font);
-        QColor penColor(option.palette.text().color());
-        penColor.setAlphaF(0.6f);
-        painter->setPen(penColor);
-        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, text);
+        QColor pen_color(option.palette.text().color());
+        pen_color.setAlphaF(0.6f);
+        painter->setPen(pen_color);
+        painter->drawText(text_rect, Qt::AlignLeft | Qt::AlignVCenter, text);
         painter->restore();
     }
     // END: text
@@ -324,9 +324,9 @@ int VisualGroup::headerHeight() const
 {
     QFont font(QApplication::font());
     font.setBold(true);
-    QFontMetrics fontMetrics(font);
+    const QFontMetrics font_metrics(font);
 
-    const int height = fontMetrics.height() + 1 /* 1 pixel-width gradient */
+    const int height = font_metrics.height() + 1 /* 1 pixel-width gradient */
                        + 11 /* top and bottom separation */;
     return height;
     /*

@@ -60,28 +60,28 @@
 
 using namespace Qt::StringLiterals;
 
-QString GuiUtil::fetchFlameKey(QWidget* parentWidget)
+QString GuiUtil::fetchFlameKey(QWidget* parent)
 {
     if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
     {
         return u""_s;
     }
 
-    QPointer<QWidget> parentGuard(parentWidget);
-    QPointer<ProgressDialog> prog = new ProgressDialog(parentWidget);
-    auto flameKeyTask = std::make_unique<FetchFlameAPIKey>();
-    prog->execWithTask(flameKeyTask.get());
-    delete prog;
-    if (parentWidget && !parentGuard)
+    QPointer<QWidget> parent_guard(parent);
+    QPointer<ProgressDialog> dialog = new ProgressDialog(parent);
+    const auto flame_key_task = std::make_unique<FetchFlameAPIKey>();
+    dialog->execWithTask(flame_key_task.get());
+    delete dialog;
+    if (parent && !parent_guard)
     {
         return QString();
     }
 
-    if (!flameKeyTask->wasSuccessful())
+    if (!flame_key_task->wasSuccessful())
     {
-        auto message =
+        QString message =
             QObject::tr("Fetching the Curseforge API key failed. Reason: %1")
-                .arg(flameKeyTask->failReason());
+                .arg(flame_key_task->failReason());
         if (!(APPLICATION->capabilities() & Application::SupportsFlame))
         {
             message += u"\n\n"_s + QObject::tr(
@@ -91,51 +91,49 @@ QString GuiUtil::fetchFlameKey(QWidget* parentWidget)
         }
 
         CustomMessageBox::selectable(
-            parentWidget, QObject::tr("Failed to fetch Curseforge API key."),
+            parent, QObject::tr("Failed to fetch Curseforge API key."),
             message, QMessageBox::Critical)
             ->exec();
     }
 
-    return flameKeyTask->m_result;
+    return flame_key_task->m_result;
 }
 
-QString GuiUtil::uploadPaste(const QString& text, QWidget* parentWidget)
+QString GuiUtil::uploadPaste(const QString& text, QWidget* parent)
 {
-    QPointer<QWidget> parentGuard(parentWidget);
-    QPointer<ProgressDialog> dialog = new ProgressDialog(parentWidget);
-    auto pasteTypeSetting = static_cast<PasteUpload::PasteType>(
+    QPointer<QWidget> parent_guard(parent);
+    QPointer<ProgressDialog> dialog = new ProgressDialog(parent);
+    const auto paste_type = static_cast<PasteUpload::PasteType>(
         APPLICATION->settings()->get(u"PastebinType"_s).toInt());
-    auto pasteCustomAPIBaseSetting =
+    const QString paste_custom_api_base =
         APPLICATION->settings()->get(u"PastebinCustomAPIBase"_s).toString();
-    auto paste = std::make_unique<PasteUpload>(text, pasteCustomAPIBaseSetting,
-                                               pasteTypeSetting);
+    const auto paste =
+        std::make_unique<PasteUpload>(text, paste_custom_api_base, paste_type);
 
     dialog->execWithTask(paste.get());
     delete dialog;
-    if (parentWidget && !parentGuard)
+    if (parent && !parent_guard)
     {
         return QString();
     }
     if (!paste->wasSuccessful())
     {
-        CustomMessageBox::selectable(parentWidget, QObject::tr("Upload failed"),
+        CustomMessageBox::selectable(parent, QObject::tr("Upload failed"),
                                      paste->failReason(), QMessageBox::Critical)
             ->exec();
         return QString();
     }
-    else
-    {
-        const QString link = paste->pasteLink();
-        setClipboardText(link);
-        CustomMessageBox::selectable(
-            parentWidget, QObject::tr("Upload finished"),
-            QObject::tr("The <a href=\"%1\">link to the uploaded log</a> has "
-                        "been placed in your clipboard.")
-                .arg(link),
-            QMessageBox::Information)
-            ->exec();
-        return link;
-    }
+
+    const QString link = paste->pasteLink();
+    setClipboardText(link);
+    CustomMessageBox::selectable(
+        parent, QObject::tr("Upload finished"),
+        QObject::tr("The <a href=\"%1\">link to the uploaded log</a> has "
+                    "been placed in your clipboard.")
+            .arg(link),
+        QMessageBox::Information)
+        ->exec();
+    return link;
 }
 
 void GuiUtil::setClipboardText(const QString& text)
@@ -148,9 +146,9 @@ namespace
 void addExistingLocation(QSet<QString>& locations,
                          QStandardPaths::StandardLocation kind)
 {
-    QString location = QStandardPaths::writableLocation(kind);
-    QFileInfo finfo(location);
-    if (!finfo.exists())
+    const QString location = QStandardPaths::writableLocation(kind);
+    const QFileInfo file_info(location);
+    if (!file_info.exists())
     {
         return;
     }
@@ -158,13 +156,15 @@ void addExistingLocation(QSet<QString>& locations,
 }
 }  // namespace
 
-static QStringList BrowseForFileInternal(QString context, QString caption,
-                                         QString filter, QString defaultPath,
-                                         QWidget* parentWidget, bool single)
+static QStringList BrowseForFileInternal(const QString& context,
+                                         const QString& caption,
+                                         const QString& filter,
+                                         const QString& path, QWidget* parent,
+                                         bool single)
 {
-    static QMap<QString, QString> savedPaths;
+    static QMap<QString, QString> saved_paths;
 
-    QFileDialog w(parentWidget, caption);
+    QFileDialog dialog(parent, caption);
     QSet<QString> locations;
     addExistingLocation(locations, QStandardPaths::DesktopLocation);
     addExistingLocation(locations, QStandardPaths::DocumentsLocation);
@@ -175,58 +175,51 @@ static QStringList BrowseForFileInternal(QString context, QString caption,
     {
         urls.append(QUrl::fromLocalFile(location));
     }
-    urls.append(QUrl::fromLocalFile(defaultPath));
+    urls.append(QUrl::fromLocalFile(path));
 
-    w.setFileMode(single ? QFileDialog::ExistingFile
-                         : QFileDialog::ExistingFiles);
-    w.setAcceptMode(QFileDialog::AcceptOpen);
-    w.setNameFilter(filter);
+    dialog.setFileMode(single ? QFileDialog::ExistingFile
+                              : QFileDialog::ExistingFiles);
+    dialog.setAcceptMode(QFileDialog::AcceptOpen);
+    dialog.setNameFilter(filter);
 
-    QString pathToOpen;
-    if (savedPaths.contains(context))
+    const QString path_to_open = saved_paths.value(context, path);
+    if (!path_to_open.isEmpty())
     {
-        pathToOpen = savedPaths[context];
-    }
-    else
-    {
-        pathToOpen = defaultPath;
-    }
-    if (!pathToOpen.isEmpty())
-    {
-        QFileInfo finfo(pathToOpen);
-        if (finfo.exists() && finfo.isDir())
+        const QFileInfo file_info(path_to_open);
+        if (file_info.exists() && file_info.isDir())
         {
-            w.setDirectory(finfo.absoluteFilePath());
+            dialog.setDirectory(file_info.absoluteFilePath());
         }
     }
 
-    w.setSidebarUrls(urls);
+    dialog.setSidebarUrls(urls);
 
-    if (w.exec())
+    if (dialog.exec())
     {
-        savedPaths[context] = w.directory().absolutePath();
-        return w.selectedFiles();
+        saved_paths[context] = dialog.directory().absolutePath();
+        return dialog.selectedFiles();
     }
-    savedPaths[context] = w.directory().absolutePath();
+    saved_paths[context] = dialog.directory().absolutePath();
     return {};
 }
 
-QString GuiUtil::BrowseForFile(QString context, QString caption, QString filter,
-                               QString defaultPath, QWidget* parentWidget)
+QString GuiUtil::BrowseForFile(const QString& context, const QString& caption,
+                               const QString& filter, const QString& path,
+                               QWidget* parent)
 {
-    auto resultList = BrowseForFileInternal(context, caption, filter,
-                                            defaultPath, parentWidget, true);
-    if (resultList.size())
+    const QStringList result_list =
+        BrowseForFileInternal(context, caption, filter, path, parent, true);
+    if (!result_list.isEmpty())
     {
-        return resultList[0];
+        return result_list[0];
     }
     return QString();
 }
 
-QStringList GuiUtil::BrowseForFiles(QString context, QString caption,
-                                    QString filter, QString defaultPath,
-                                    QWidget* parentWidget)
+QStringList GuiUtil::BrowseForFiles(const QString& context,
+                                    const QString& caption,
+                                    const QString& filter, const QString& path,
+                                    QWidget* parent)
 {
-    return BrowseForFileInternal(context, caption, filter, defaultPath,
-                                 parentWidget, false);
+    return BrowseForFileInternal(context, caption, filter, path, parent, false);
 }

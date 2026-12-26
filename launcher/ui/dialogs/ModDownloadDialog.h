@@ -50,11 +50,11 @@ public:
     QString dialogTitle() override;
     QList<BasePage*> getPages() override;
 
-    void addSelectedMod(QString name,
+    void addSelectedMod(const QString& name,
                         unique_qobject_ptr<ModDownloadTask> task);
-    void removeSelectedMod(QString name = QString());
-    bool isModSelected(QString name, QString filename) const;
-    bool isModSelected(QString name) const;
+    void removeSelectedMod(const QString& name = QString());
+    bool isModSelected(const QString& name, const QString& filename) const;
+    bool isModSelected(const QString& name) const;
 
     std::vector<unique_qobject_ptr<ModDownloadTask>> getTasks();
     ResourceFolderModel* mods;

@@ -59,10 +59,11 @@ struct VisualGroup
     /* logic */
     /// update the internal list of items and flow them into the rows.
     void update();
-    void update(const QList<QModelIndex>& groupItems);
+    void update(const QList<QModelIndex>& indices);
 
     /// draw the header at y-position.
-    void drawHeader(QPainter* painter, const QStyleOptionViewItem& option);
+    void drawHeader(QPainter* painter,
+                    const QStyleOptionViewItem& option) const;
 
     /// height of the group, in total. includes a small bit of padding.
     int totalHeight() const;

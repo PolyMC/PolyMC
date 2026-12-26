@@ -97,25 +97,25 @@ void LoginDialog::setUserInputsEnabled(bool enable)
 }
 
 // Enable the OK button only when both textboxes contain something.
-void LoginDialog::on_userTextBox_textEdited(const QString& newText)
+void LoginDialog::on_userTextBox_textEdited(const QString& text)
 {
     ui->buttonBox->button(QDialogButtonBox::Ok)
-        ->setEnabled(!newText.isEmpty() && !ui->passTextBox->text().isEmpty());
+        ->setEnabled(!text.isEmpty() && !ui->passTextBox->text().isEmpty());
 }
-void LoginDialog::on_passTextBox_textEdited(const QString& newText)
+void LoginDialog::on_passTextBox_textEdited(const QString& text)
 {
     ui->buttonBox->button(QDialogButtonBox::Ok)
-        ->setEnabled(!newText.isEmpty() && !ui->userTextBox->text().isEmpty());
+        ->setEnabled(!text.isEmpty() && !ui->userTextBox->text().isEmpty());
 }
 
 void LoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
-    auto lines = reason.split(u'\n');
+    const auto lines = reason.split(u'\n');
     QString processed;
-    for (const auto& line : std::as_const(lines))
+    for (const auto& line : lines)
     {
-        if (line.size())
+        if (!line.isEmpty())
         {
             processed +=
                 u"<font color='red'>"_s + line.toHtmlEscaped() + u"</font><br />"_s;
@@ -148,14 +148,15 @@ void LoginDialog::onTaskProgress(qint64 current, qint64 total)
     ui->progressBar->setValue(current);
 }
 
-MinecraftAccountPtr LoginDialog::newAccount(QWidget* parent, QString msg,
+MinecraftAccountPtr LoginDialog::newAccount(QWidget* parent,
+                                            const QString& message,
                                             AccountType type)
 {
-    LoginDialog dlg(parent, type);
-    dlg.ui->label->setText(msg);
-    if (dlg.exec() == QDialog::Accepted)
+    LoginDialog dialog(parent, type);
+    dialog.ui->label->setText(message);
+    if (dialog.exec() == QDialog::Accepted)
     {
-        return dlg.m_account;
+        return dialog.m_account;
     }
     return nullptr;
 }

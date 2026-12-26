@@ -42,12 +42,12 @@ using JavaRuntime::Release;
 namespace
 {
 
-constexpr int ROLE_MAJOR = Qt::UserRole;
-constexpr int ROLE_INDEX = Qt::UserRole + 1;
+constexpr int g_role_major = Qt::UserRole;
+constexpr int g_role_index = Qt::UserRole + 1;
 
 QTreeWidget* makeTree(QWidget* parent, const QStringList& headers)
 {
-    auto tree = new QTreeWidget(parent);
+    auto* tree = new QTreeWidget(parent);
     tree->setHeaderLabels(headers);
     tree->setRootIsDecorated(false);
     tree->setUniformRowHeights(true);
@@ -139,7 +139,7 @@ void JavaInstallDialog::createWidgets()
 // buttons at the bottom.
 void JavaInstallDialog::createLayout()
 {
-    auto lists = new QGridLayout();
+    auto* lists = new QGridLayout();
     lists->addWidget(m_majorTree, 0, 0);
     lists->addWidget(m_releaseTree, 0, 1);
     lists->addWidget(m_majorSearch, 1, 0);
@@ -147,21 +147,21 @@ void JavaInstallDialog::createLayout()
     lists->setColumnStretch(1, 1);
     lists->setRowStretch(0, 1);
 
-    auto buttons = new QHBoxLayout();
+    auto* buttons = new QHBoxLayout();
     buttons->addWidget(m_refreshButton);
     buttons->addWidget(m_recommended);
     buttons->addStretch(1);
     buttons->addWidget(m_downloadButton);
     buttons->addWidget(m_cancelButton);
 
-    auto providerLabel = new QLabel(tr("&Provider:"), this);
-    providerLabel->setBuddy(m_providerBox);
-    auto providerRow = new QHBoxLayout();
-    providerRow->addWidget(providerLabel);
-    providerRow->addWidget(m_providerBox, 1);
+    auto* provider_label = new QLabel(tr("&Provider:"), this);
+    provider_label->setBuddy(m_providerBox);
+    auto* provider_row = new QHBoxLayout();
+    provider_row->addWidget(provider_label);
+    provider_row->addWidget(m_providerBox, 1);
 
-    auto layout = new QVBoxLayout(this);
-    layout->addLayout(providerRow);
+    auto* layout = new QVBoxLayout(this);
+    layout->addLayout(provider_row);
     layout->addLayout(lists, 1);
     layout->addLayout(buttons);
 }
@@ -194,9 +194,9 @@ void JavaInstallDialog::connectSignals()
 // that is the one the user most likely wants.
 void JavaInstallDialog::selectPreferredProvider()
 {
-    auto preferred =
+    const QString preferred =
         APPLICATION->settings()->get(u"AutomaticJavaProvider"_s).toString();
-    int index = m_providerBox->findData(preferred);
+    const int index = m_providerBox->findData(preferred);
     if (index > 0)
     {
         m_providerBox->setCurrentIndex(index);
@@ -216,22 +216,22 @@ Provider JavaInstallDialog::currentProvider() const
 
 std::optional<int> JavaInstallDialog::currentMajor() const
 {
-    auto item = m_majorTree->currentItem();
-    if (!item || item->isHidden() || !item->data(0, ROLE_MAJOR).isValid())
+    const auto* item = m_majorTree->currentItem();
+    if (!item || item->isHidden() || !item->data(0, g_role_major).isValid())
     {
         return std::nullopt;
     }
-    return item->data(0, ROLE_MAJOR).toInt();
+    return item->data(0, g_role_major).toInt();
 }
 
 std::optional<Release> JavaInstallDialog::selectedRelease() const
 {
-    auto item = m_releaseTree->currentItem();
-    if (!item || item->isHidden() || !item->data(0, ROLE_INDEX).isValid())
+    const auto* item = m_releaseTree->currentItem();
+    if (!item || item->isHidden() || !item->data(0, g_role_index).isValid())
     {
         return std::nullopt;
     }
-    int index = item->data(0, ROLE_INDEX).toInt();
+    const int index = item->data(0, g_role_index).toInt();
     if (index < 0 || index >= m_shownReleases.size())
     {
         return std::nullopt;
@@ -242,7 +242,7 @@ std::optional<Release> JavaInstallDialog::selectedRelease() const
 void JavaInstallDialog::setPlaceholder(QTreeWidget* tree, const QString& text)
 {
     tree->clear();
-    auto item = new QTreeWidgetItem(tree, {text});
+    auto* item = new QTreeWidgetItem(tree, {text});
     item->setFlags(Qt::NoItemFlags);
     item->setFirstColumnSpanned(true);
 }
@@ -322,7 +322,7 @@ void JavaInstallDialog::majorsLoaded()
 
 void JavaInstallDialog::showMajors()
 {
-    auto majors = m_majors.value(currentProvider());
+    const auto majors = m_majors.value(currentProvider());
     m_majorTree->clear();
     if (majors.isEmpty())
     {
@@ -331,9 +331,9 @@ void JavaInstallDialog::showMajors()
     }
     for (int major : majors)
     {
-        auto item =
+        auto* item =
             new QTreeWidgetItem(m_majorTree, {tr("Java %1").arg(major)});
-        item->setData(0, ROLE_MAJOR, major);
+        item->setData(0, g_role_major, major);
     }
     applyMajorFilters();
 }
@@ -410,18 +410,18 @@ void JavaInstallDialog::showReleases()
         return;
     }
 
-    QLocale locale;
+    const QLocale locale;
     for (int i = 0; i < m_shownReleases.size(); i++)
     {
-        auto& release = m_shownReleases[i];
-        auto released =
+        const auto& release = m_shownReleases[i];
+        const QString released =
             release.released.isValid()
                 ? locale.toString(release.released.date(), QLocale::ShortFormat)
                 : QString();
-        auto item = new QTreeWidgetItem(
+        auto* item = new QTreeWidgetItem(
             m_releaseTree,
             {release.version, release.name, released, release.type});
-        item->setData(0, ROLE_INDEX, i);
+        item->setData(0, g_role_index, i);
         item->setToolTip(0, release.version);
         item->setToolTip(1, release.url);
     }
@@ -430,9 +430,9 @@ void JavaInstallDialog::showReleases()
 
 void JavaInstallDialog::applyFilters()
 {
-    auto* previousMajor = m_majorTree->currentItem();
+    const auto* previous_major = m_majorTree->currentItem();
     applyMajorFilters();
-    if (m_majorTree->currentItem() == previousMajor)
+    if (m_majorTree->currentItem() == previous_major)
     {
         applyReleaseFilters();
     }
@@ -440,36 +440,36 @@ void JavaInstallDialog::applyFilters()
 
 void JavaInstallDialog::applyMajorFilters()
 {
-    bool recommended = m_recommended->isChecked();
+    const bool recommended = m_recommended->isChecked();
 
-    auto majorFilter = m_majorSearch->text().trimmed();
-    QTreeWidgetItem* firstVisibleMajor = nullptr;
+    const QString major_filter = m_majorSearch->text().trimmed();
+    QTreeWidgetItem* first_visible_major = nullptr;
     for (int i = 0; i < m_majorTree->topLevelItemCount(); i++)
     {
-        auto item = m_majorTree->topLevelItem(i);
-        if (!item->data(0, ROLE_MAJOR).isValid())
+        auto* item = m_majorTree->topLevelItem(i);
+        if (!item->data(0, g_role_major).isValid())
         {
             continue;
         }
-        int major = item->data(0, ROLE_MAJOR).toInt();
-        bool visible =
+        const int major = item->data(0, g_role_major).toInt();
+        const bool visible =
             (!recommended || JavaRuntime::isLts(major)) &&
-            (majorFilter.isEmpty() ||
-             item->text(0).contains(majorFilter, Qt::CaseInsensitive));
+            (major_filter.isEmpty() ||
+             item->text(0).contains(major_filter, Qt::CaseInsensitive));
         item->setHidden(!visible);
-        if (visible && !firstVisibleMajor)
+        if (visible && !first_visible_major)
         {
-            firstVisibleMajor = item;
+            first_visible_major = item;
         }
     }
-    auto currentMajorItem = m_majorTree->currentItem();
-    if (!currentMajorItem || currentMajorItem->isHidden())
+    const auto* current_major_item = m_majorTree->currentItem();
+    if (!current_major_item || current_major_item->isHidden())
     {
-        if (currentMajorItem != firstVisibleMajor)
+        if (current_major_item != first_visible_major)
         {
-            m_majorTree->setCurrentItem(firstVisibleMajor);
+            m_majorTree->setCurrentItem(first_visible_major);
         }
-        else if (!firstVisibleMajor)
+        else if (!first_visible_major)
         {
             updateButtons();
         }
@@ -478,35 +478,37 @@ void JavaInstallDialog::applyMajorFilters()
 
 void JavaInstallDialog::applyReleaseFilters()
 {
-    bool recommended = m_recommended->isChecked();
+    const bool recommended = m_recommended->isChecked();
 
-    auto releaseFilter = m_releaseSearch->text().trimmed();
-    QTreeWidgetItem* firstVisibleRelease = nullptr;
+    const QString release_filter = m_releaseSearch->text().trimmed();
+    QTreeWidgetItem* first_visible_release = nullptr;
     for (int i = 0; i < m_releaseTree->topLevelItemCount(); i++)
     {
-        auto item = m_releaseTree->topLevelItem(i);
-        if (!item->data(0, ROLE_INDEX).isValid())
+        auto* item = m_releaseTree->topLevelItem(i);
+        if (!item->data(0, g_role_index).isValid())
         {
             continue;
         }
-        auto& release = m_shownReleases[item->data(0, ROLE_INDEX).toInt()];
-        bool matches =
-            releaseFilter.isEmpty() ||
-            release.version.contains(releaseFilter, Qt::CaseInsensitive) ||
-            release.name.contains(releaseFilter, Qt::CaseInsensitive);
-        bool visible = (!recommended || release.type == "jre"_L1) && matches;
+        const auto& release =
+            m_shownReleases[item->data(0, g_role_index).toInt()];
+        const bool matches =
+            release_filter.isEmpty() ||
+            release.version.contains(release_filter, Qt::CaseInsensitive) ||
+            release.name.contains(release_filter, Qt::CaseInsensitive);
+        const bool visible =
+            (!recommended || release.type == "jre"_L1) && matches;
         item->setHidden(!visible);
-        if (visible && !firstVisibleRelease)
+        if (visible && !first_visible_release)
         {
-            firstVisibleRelease = item;
+            first_visible_release = item;
         }
     }
-    auto currentReleaseItem = m_releaseTree->currentItem();
-    if (!currentReleaseItem || currentReleaseItem->isHidden())
+    const auto* current_release_item = m_releaseTree->currentItem();
+    if (!current_release_item || current_release_item->isHidden())
     {
-        if (currentReleaseItem != firstVisibleRelease)
+        if (current_release_item != first_visible_release)
         {
-            m_releaseTree->setCurrentItem(firstVisibleRelease);
+            m_releaseTree->setCurrentItem(first_visible_release);
         }
     }
 

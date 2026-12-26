@@ -27,15 +27,15 @@ namespace
 // replaces the broken image icon before load
 QImage makePlaceholderImage()
 {
-    QImage i(1, 1, QImage::Format_ARGB32);
-    i.fill(Qt::transparent);
-    return i;
+    QImage image(1, 1, QImage::Format_ARGB32);
+    image.fill(Qt::transparent);
+    return image;
 }
 
 QImage placeholderImage()
 {
-    static QImage img = makePlaceholderImage();
-    return img;
+    static const QImage placeholder = makePlaceholderImage();
+    return placeholder;
 }
 
 }  // namespace
@@ -64,9 +64,9 @@ void RemoteTextBrowser::onAnchorClicked(const QUrl& url)
     }
 }
 
-void RemoteTextBrowser::applyLoadedImage(QUrl url, const QImage& img)
+void RemoteTextBrowser::applyLoadedImage(QUrl url, const QImage& image)
 {
-    if (img.isNull())
+    if (image.isNull())
     {
         m_loading.remove(url);
         m_failed.insert(url);
@@ -82,9 +82,9 @@ void RemoteTextBrowser::applyLoadedImage(QUrl url, const QImage& img)
     // setHtml() or duplicate <img> tags) do not re-decode the same image.
     m_loading.insert(url);
 
-    const bool wasEmpty = m_pendingImages.isEmpty();
-    m_pendingImages.append({std::move(url), img});
-    if (wasEmpty)
+    const bool was_empty = m_pendingImages.isEmpty();
+    m_pendingImages.append({std::move(url), image});
+    if (was_empty)
     {
         QTimer::singleShot(0, this, &RemoteTextBrowser::flushLoadedImages);
     }
@@ -102,11 +102,11 @@ void RemoteTextBrowser::flushLoadedImages()
     }
 }
 
-void RemoteTextBrowser::addLoadedImage(QUrl url, QImage img)
+void RemoteTextBrowser::addLoadedImage(const QUrl& url, const QImage& image)
 {
-    document()->addResource(QTextDocument::ImageResource, url, img);
+    document()->addResource(QTextDocument::ImageResource, url, image);
     m_loading.remove(url);
-    rerender(document(), url, img.size());
+    rerender(document(), url, image.size());
 }
 
 void RemoteTextBrowser::onImageDownloaded()
@@ -136,12 +136,12 @@ void RemoteTextBrowser::onImageDownloadFailed(const QString& reason)
     applyLoadedImage(job.url, QImage{});
 }
 
-void RemoteTextBrowser::onJobDestroyed(QObject* obj)
+void RemoteTextBrowser::onJobDestroyed(QObject* object)
 {
-    m_pendingJobs.remove(obj);
+    m_pendingJobs.remove(object);
     for (qsizetype i = m_jobs.size() - 1; i >= 0; --i)
     {
-        if (!m_jobs[i] || m_jobs[i] == obj)
+        if (!m_jobs[i] || m_jobs[i] == object)
         {
             m_jobs.removeAt(i);
         }
@@ -171,15 +171,15 @@ QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
     // disk cache
     if (!entry->isStale() && QFile::exists(entry->getFullPath()))
     {
-        QImage img = loadScaled(entry->getFullPath());
-        if (!img.isNull())
+        const QImage image = loadScaled(entry->getFullPath());
+        if (!image.isNull())
         {
-            applyLoadedImage(url, img);
+            applyLoadedImage(url, image);
             return placeholderImage();
         }
     }
 
-    auto job =
+    auto* job =
         new NetJob(QStringLiteral("Download Image %1").arg(url.fileName()),
                    APPLICATION->network(), this);
 
@@ -212,7 +212,7 @@ void RemoteTextBrowser::setHtml(const QString& text)
     m_jobs.clear();
     m_pendingJobs.clear();
 
-    for (auto job : jobs)
+    for (const auto& job : jobs)
     {
         if (job)
         {
@@ -229,13 +229,14 @@ void RemoteTextBrowser::setHtml(const QString& text)
     m_pendingImages.clear();
     QTextBrowser::setHtml(text);
 
-    auto doc = document();
+    auto* doc = document();
 
     // collect image urls
-    const auto frags = collectFragments(doc);
-    for (const auto& frag : frags)
+    const auto fragments = collectFragments(doc);
+    for (const auto& fragment : fragments)
     {
-        if (frag.url.scheme() != "http"_L1 && frag.url.scheme() != "https"_L1)
+        if (fragment.url.scheme() != "http"_L1 &&
+            fragment.url.scheme() != "https"_L1)
         {
             continue;
         }
@@ -243,96 +244,95 @@ void RemoteTextBrowser::setHtml(const QString& text)
         // prevent the images from rendering for now
         // this prevents e.g. gigantic images from taking up a bunch of blank
         // space
-        auto fmt = frag.fmt;
-        fmt.setProperty(AuthorSize, QSizeF(qMax(qreal(0), fmt.width()),
-                                           qMax(qreal(0), fmt.height())));
-        applyFormat({0, 0}, true, doc, frag.pos, fmt);
+        auto format = fragment.fmt;
+        format.setProperty(AuthorSize, QSizeF(qMax(qreal(0), format.width()),
+                                              qMax(qreal(0), format.height())));
+        applyFormat({0, 0}, true, doc, fragment.pos, format);
 
-        loadResource(QTextDocument::ImageResource, frag.url);
+        loadResource(QTextDocument::ImageResource, fragment.url);
     }
 }
 
 void RemoteTextBrowser::rerender(QTextDocument* doc, const QUrl& url,
-                                 const QSize& imageSize)
+                                 const QSize& size)
 {
     // custom sized images in html need special handling
-    const auto frags = collectFragments(doc);
-    for (const auto& frag : frags)
+    const auto fragments = collectFragments(doc);
+    for (const auto& fragment : fragments)
     {
-        if (frag.url != url)
+        if (fragment.url != url)
         {
             continue;
         }
 
-        QTextImageFormat fmt = frag.fmt;
+        const QTextImageFormat& format = fragment.fmt;
 
         // forcefully downsize giant images
-        if (fmt.isValid() &&
-            (fmt.width() > imageSize.width() || fmt.property(Marked).isValid()))
+        if (format.isValid() && (format.width() > size.width() ||
+                                 format.property(Marked).isValid()))
         {
-            applyFormat(
-                fittedSize(imageSize, fmt.property(AuthorSize).toSizeF()), {},
-                doc, frag.pos, fmt);
+            applyFormat(fittedSize(size, format.property(AuthorSize).toSizeF()),
+                        {}, doc, fragment.pos, format);
         }
         else
         {
-            doc->markContentsDirty(frag.pos, 1);
+            doc->markContentsDirty(fragment.pos, 1);
         }
     }
 }
 
-QSize RemoteTextBrowser::fittedSize(const QSize& imageSize,
-                                    const QSizeF& authorSize) const
+QSize RemoteTextBrowser::fittedSize(const QSize& image,
+                                    const QSizeF& author) const
 {
-    if (imageSize.isEmpty())
+    if (image.isEmpty())
     {
         return {0, 0};
     }
 
-    QSizeF size = imageSize;
-    if (authorSize.width() > 0 && authorSize.height() > 0)
+    QSizeF size = image;
+    if (author.width() > 0 && author.height() > 0)
     {
-        size = authorSize;
+        size = author;
     }
-    else if (authorSize.width() > 0)
+    else if (author.width() > 0)
     {
-        size = {authorSize.width(),
-                authorSize.width() * imageSize.height() / imageSize.width()};
+        size = {author.width(),
+                author.width() * image.height() / image.width()};
     }
-    else if (authorSize.height() > 0)
+    else if (author.height() > 0)
     {
-        size = {authorSize.height() * imageSize.width() / imageSize.height(),
-                authorSize.height()};
+        size = {author.height() * image.width() / image.height(),
+                author.height()};
     }
 
-    const int viewportWidth = viewport()->width();
-    const int maxWidth = viewportWidth - 16;
-    if (maxWidth >= 64 && size.width() > maxWidth)
+    const int viewport_width = viewport()->width();
+    const int max_width = viewport_width - 16;
+    if (max_width >= 64 && size.width() > max_width)
     {
-        size *= maxWidth / size.width();
+        size *= max_width / size.width();
     }
 
     return size.toSize().expandedTo({1, 1});
 }
 
 void RemoteTextBrowser::applyFormat(const QSize& size, const QVariant& mark,
-                                    QTextDocument* doc, int pos,
-                                    QTextImageFormat fmt)
+                                    QTextDocument* doc, int position,
+                                    QTextImageFormat format)
 {
-    fmt.setWidth(size.width());
-    fmt.setHeight(size.height());
-    fmt.setProperty(Marked, mark);
+    format.setWidth(size.width());
+    format.setHeight(size.height());
+    format.setProperty(Marked, mark);
 
     QTextCursor cursor(doc);
-    cursor.setPosition(pos);
-    cursor.setPosition(pos + 1, QTextCursor::KeepAnchor);
-    cursor.mergeCharFormat(fmt);
+    cursor.setPosition(position);
+    cursor.setPosition(position + 1, QTextCursor::KeepAnchor);
+    cursor.mergeCharFormat(format);
 
-    doc->markContentsDirty(pos, 1);
+    doc->markContentsDirty(position, 1);
 }
 
 // faster decode directly from disk
-QImage RemoteTextBrowser::loadScaled(const QString& path)
+QImage RemoteTextBrowser::loadScaled(const QString& path) const
 {
     QImageReader reader(path);
     reader.setAutoTransform(true);
@@ -342,18 +342,19 @@ QImage RemoteTextBrowser::loadScaled(const QString& path)
         return {};
     }
 
-    const int viewportWidth = viewport()->width();
-    const auto w = viewportWidth - 16;
+    const int viewport_width = viewport()->width();
+    const int max_width = viewport_width - 16;
 
-    if (w >= 64)
+    if (max_width >= 64)
     {
         // even scale
-        const QSize s = reader.size();
+        const QSize image_size = reader.size();
 
-        if (s.isValid() && s.width() > w)
+        if (image_size.isValid() && image_size.width() > max_width)
         {
-            const auto h = qMax(1, s.height() * w / s.width());
-            reader.setScaledSize({w, h});
+            const int scaled_height =
+                qMax(1, image_size.height() * max_width / image_size.width());
+            reader.setScaledSize({max_width, scaled_height});
         }
     }
 
@@ -370,14 +371,15 @@ QList<RemoteTextBrowser::ImageFragment> RemoteTextBrowser::collectFragments(
         for (auto it = block.begin(); !it.atEnd(); ++it)
         {
             // check if its an image
-            const auto frag = it.fragment();
-            if (!frag.isValid() || !frag.charFormat().isImageFormat())
+            const auto fragment = it.fragment();
+            if (!fragment.isValid() || !fragment.charFormat().isImageFormat())
             {
                 continue;
             }
 
-            const auto fmt = frag.charFormat().toImageFormat();
-            fragments.append({frag.position(), QUrl(fmt.name()), fmt});
+            const auto format = fragment.charFormat().toImageFormat();
+            fragments.append(
+                {fragment.position(), QUrl(format.name()), format});
         }
     }
 

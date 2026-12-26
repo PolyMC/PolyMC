@@ -37,18 +37,18 @@ public:
     InfoFrame(QWidget* parent = nullptr);
     ~InfoFrame() override;
 
-    void setName(QString text = {});
-    void setDescription(QString text = {});
-    void setImage(QPixmap img = {});
+    void setName(const QString& text = {});
+    void setDescription(const QString& text = {});
+    void setImage(QPixmap image = {});
 
     void clear();
 
-    void updateWithMod(Mod const& m);
-    void updateWithResource(Resource const& resource);
-    void updateWithResourcePack(ResourcePack& rp);
-    void updateWithTexturePack(TexturePack& tp);
+    void updateWithMod(const Mod& mod);
+    void updateWithResource(const Resource& resource);
+    void updateWithResourcePack(ResourcePack& pack);
+    void updateWithTexturePack(TexturePack& pack);
 
-    static QString renderColorCodes(QString input);
+    static QString renderColorCodes(const QString& input);
 
 public Q_SLOTS:
     void descriptionEllipsisHandler(QString link);
@@ -56,7 +56,7 @@ public Q_SLOTS:
 
 private:
     void updateHiddenState();
-    void setColorCodedDescription(QString text);
+    void setColorCodedDescription(const QString& text);
 
 private:
     Ui::InfoFrame* ui;

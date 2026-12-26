@@ -24,14 +24,14 @@
 
 using namespace Qt::StringLiterals;
 
-WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* inst,
-                                           const QString& worldName,
-                                           const QString& datapacksDir,
+WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
+                                           const QString& world,
+                                           const QString& directory,
                                            QWidget* parent)
     : QDialog(parent),
-      m_model(std::make_unique<DataPackFolderModel>(datapacksDir)),
+      m_model(std::make_unique<DataPackFolderModel>(directory)),
       m_verticalLayout(new QVBoxLayout(this)),
-      m_page(new DataPackPage(inst, m_model.get(), this))
+      m_page(new DataPackPage(instance, m_model.get(), this))
 {
     setObjectName(QStringLiteral("WorldDataPacksDialog"));
     m_verticalLayout->setObjectName(QStringLiteral("verticalLayout"));
@@ -50,7 +50,7 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* inst,
         resize(800, 600);
     }
 
-    setWindowTitle(tr("Datapacks - %1").arg(worldName));
+    setWindowTitle(tr("Datapacks - %1").arg(world));
     setWindowModality(Qt::WindowModal);
 
     m_page->setFilter(u"%1 (*.zip)"_s);

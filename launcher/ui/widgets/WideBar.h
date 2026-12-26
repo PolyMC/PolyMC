@@ -25,12 +25,12 @@ public:
     void insertActionAfter(QAction* after, QAction* action);
 
     QMenu* createContextMenu(QWidget* parent = nullptr,
-                             const QString& title = QString());
+                             const QString& title = QString()) const;
 
 private:
     struct BarEntry;
 
-    QList<BarEntry*>::iterator getMatching(QAction* act);
+    QList<BarEntry*>::iterator getMatching(const QAction* action);
 
 private:
     QList<BarEntry*> m_entries;

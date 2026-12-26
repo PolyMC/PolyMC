@@ -41,8 +41,7 @@ protected:
                   const QModelIndex& right) const override;
     bool subSortLessThan(const QModelIndex& left,
                          const QModelIndex& right) const;
-    bool filterAcceptsRow(int sourceRow,
-                          const QModelIndex& sourceParent) const override;
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
 
 private:
     QCollator m_naturalSort;

@@ -44,7 +44,7 @@ public:
 
 private Q_SLOTS:
     void on_iconButton_clicked();
-    void on_instNameTextBox_textChanged(const QString& arg1);
+    void on_instNameTextBox_textChanged(const QString&);
 
 private:
     Ui::CopyInstanceDialog* ui;

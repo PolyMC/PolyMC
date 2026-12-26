@@ -10,7 +10,6 @@
 #include <QString>
 
 #include <climits>
-#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -77,21 +76,21 @@ void OfflineLoginDialog::onIgnoreUsernameGuidelinesToggled(bool checked)
 }
 
 // Enable the OK button only when the textbox contains something.
-void OfflineLoginDialog::on_userTextBox_textEdited(const QString& newText)
+void OfflineLoginDialog::on_userTextBox_textEdited(const QString& text)
 {
-    bool expr = ui->ignoreUsernameGuidelines->isChecked() ||
-                regex.match(newText).hasMatch();
+    const bool valid_username = ui->ignoreUsernameGuidelines->isChecked() ||
+                                regex.match(text).hasMatch();
 
     ui->buttonBox->button(QDialogButtonBox::Ok)
-        ->setEnabled(!newText.isEmpty() && expr);
+        ->setEnabled(!text.isEmpty() && valid_username);
 }
 
 void OfflineLoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
-    auto lines = reason.split(u'\n');
+    const auto lines = reason.split(u'\n');
     QString processed;
-    for (const auto& line : std::as_const(lines))
+    for (const auto& line : lines)
     {
         if (line.size())
         {
@@ -127,13 +126,14 @@ void OfflineLoginDialog::onTaskProgress(qint64 current, qint64 total)
 }
 
 // Public interface
-MinecraftAccountPtr OfflineLoginDialog::newAccount(QWidget* parent, QString msg)
+MinecraftAccountPtr OfflineLoginDialog::newAccount(QWidget* parent,
+                                                   const QString& message)
 {
-    OfflineLoginDialog dlg(parent);
-    dlg.ui->label->setText(msg);
-    if (dlg.exec() == QDialog::Accepted)
+    OfflineLoginDialog dialog(parent);
+    dialog.ui->label->setText(message);
+    if (dialog.exec() == QDialog::Accepted)
     {
-        return dlg.m_account;
+        return dialog.m_account;
     }
     return nullptr;
 }

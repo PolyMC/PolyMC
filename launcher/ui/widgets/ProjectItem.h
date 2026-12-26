@@ -22,8 +22,8 @@ class ProjectItemDelegate final : public QStyledItemDelegate
 public:
     ProjectItemDelegate(QWidget* parent);
 
-    void paint(QPainter*, const QStyleOptionViewItem&,
-               const QModelIndex&) const override;
-    QSize sizeHint(const QStyleOptionViewItem&,
-                   const QModelIndex&) const override;
+    void paint(QPainter* painter, const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override;
+    QSize sizeHint(const QStyleOptionViewItem& option,
+                   const QModelIndex& index) const override;
 };

@@ -63,15 +63,15 @@
 using namespace Qt::StringLiterals;
 
 // Origin: Qt
-static void viewItemTextLayout(QTextLayout& textLayout, int lineWidth,
-                               qreal& height, qreal& widthUsed)
+static void viewItemTextLayout(QTextLayout& layout, int linewidth,
+                               qreal& height, qreal& width)
 {
     height = 0;
-    widthUsed = 0;
-    textLayout.beginLayout();
+    width = 0;
+    layout.beginLayout();
     while (true)
     {
-        QTextLine line = textLayout.createLine();
+        QTextLine line = layout.createLine();
         if (!line.isValid())
         {
             break;
@@ -80,12 +80,12 @@ static void viewItemTextLayout(QTextLayout& textLayout, int lineWidth,
         {
             break;
         }
-        line.setLineWidth(lineWidth);
+        line.setLineWidth(linewidth);
         line.setPosition(QPointF(0, height));
         height += line.height();
-        widthUsed = qMax(widthUsed, line.naturalTextWidth());
+        width = qMax(width, line.naturalTextWidth());
     }
-    textLayout.endLayout();
+    layout.endLayout();
 }
 
 ListViewDelegate::ListViewDelegate(QObject* parent)
@@ -96,15 +96,15 @@ ListViewDelegate::ListViewDelegate(QObject* parent)
 void drawSelectionRect(QPainter* painter, const QStyleOptionViewItem& option,
                        const QRect& rect)
 {
-    if ((option.state & QStyle::State_Selected))
+    if (option.state & QStyle::State_Selected)
     {
         painter->fillRect(rect, option.palette.brush(QPalette::Highlight));
     }
     else
     {
-        QColor backgroundColor = option.palette.color(QPalette::Window);
-        backgroundColor.setAlpha(160);
-        painter->fillRect(rect, QBrush(backgroundColor));
+        QColor background_color = option.palette.color(QPalette::Window);
+        background_color.setAlpha(160);
+        painter->fillRect(rect, QBrush(background_color));
     }
 }
 
@@ -119,7 +119,7 @@ void drawProgressOverlay(QPainter* painter, const QStyleOptionViewItem& option,
 
     painter->save();
 
-    qreal percent = (qreal)value / (qreal)maximum;
+    const qreal percent = (qreal)value / (qreal)maximum;
     QColor color = option.palette.color(QPalette::Dark);
     color.setAlphaF(0.70f);
     painter->setBrush(color);
@@ -151,25 +151,26 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
         return;
     }
 
-    static const int itemSide = 24;
-    static const int spacing = 1;
-    const int itemsPerRow =
+    constexpr int item_side = 24;
+    constexpr int spacing = 1;
+    const int items_per_row =
         qMax(1, qFloor(double(option.rect.width() + spacing) /
-                       double(itemSide + spacing)));
-    const int rows = qCeil((double)pixmaps.size() / (double)itemsPerRow);
-    int idx = 0;
+                       double(item_side + spacing)));
+    const int rows = qCeil((double)pixmaps.size() / (double)items_per_row);
+    int icon_index = 0;
     painter->save();
     painter->translate(option.rect.topLeft());
-    for (int y = 0; y < rows && idx < pixmaps.size(); ++y)
+    for (int y = 0; y < rows && icon_index < pixmaps.size(); ++y)
     {
-        for (int x = 0; x < itemsPerRow && idx < pixmaps.size(); ++x)
+        for (int x = 0; x < items_per_row && icon_index < pixmaps.size(); ++x)
         {
             // FIXME: inject this.
-            auto icon = QIcon::fromTheme(pixmaps.at(idx++));
-            QRect badgeRect(option.rect.width() - (x + 1) * itemSide -
-                                x * spacing,
-                            y * (itemSide + spacing), itemSide, itemSide);
-            icon.paint(painter, badgeRect, Qt::AlignCenter, mode, state);
+            const auto icon = QIcon::fromTheme(pixmaps.at(icon_index++));
+            const QRect badge_rect(option.rect.width() - (x + 1) * item_side -
+                                       x * spacing,
+                                   y * (item_side + spacing), item_side,
+                                   item_side);
+            icon.paint(painter, badge_rect, Qt::AlignCenter, mode, state);
         }
     }
     painter->restore();
@@ -177,22 +178,23 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
 
 static QSize viewItemTextSize(const QStyleOptionViewItem* option)
 {
-    QStyle* style =
+    const QStyle* style =
         option->widget ? option->widget->style() : QApplication::style();
-    QTextOption textOption;
-    textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    QTextLayout textLayout;
-    textLayout.setTextOption(textOption);
-    textLayout.setFont(option->font);
-    textLayout.setText(option->text);
-    const int textMargin = style->pixelMetric(QStyle::PM_FocusFrameHMargin,
-                                              option, option->widget) +
-                           1;
-    QRect bounds(0, 0, 100 - 2 * textMargin, 600);
-    qreal height = 0, widthUsed = 0;
-    viewItemTextLayout(textLayout, bounds.width(), height, widthUsed);
-    const QSize size(qCeil(widthUsed), qCeil(height));
-    return QSize(size.width() + 2 * textMargin, size.height());
+    QTextOption text_option;
+    text_option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    QTextLayout text_layout;
+    text_layout.setTextOption(text_option);
+    text_layout.setFont(option->font);
+    text_layout.setText(option->text);
+    const int text_margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin,
+                                               option, option->widget) +
+                            1;
+    const QRect bounds(0, 0, 100 - 2 * text_margin, 600);
+    qreal height = 0;
+    qreal width_used = 0;
+    viewItemTextLayout(text_layout, bounds.width(), height, width_used);
+    const QSize size(qCeil(width_used), qCeil(height));
+    return QSize(size.width() + 2 * text_margin, size.height());
 }
 
 void ListViewDelegate::paint(QPainter* painter,
@@ -209,22 +211,23 @@ void ListViewDelegate::paint(QPainter* painter,
     opt.textElideMode = Qt::ElideRight;
     opt.displayAlignment = Qt::AlignTop | Qt::AlignHCenter;
 
-    QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
+    const QStyle* style =
+        opt.widget ? opt.widget->style() : QApplication::style();
 
-    // const int iconSize =  style->pixelMetric(QStyle::PM_IconViewIconSize);
-    const int iconSize = 48;
-    QRect iconbox = opt.rect;
-    const int textMargin =
-        style->pixelMetric(QStyle::PM_FocusFrameHMargin, 0, opt.widget) + 1;
-    QRect textRect = opt.rect;
-    QRect textHighlightRect = textRect;
+    // const int icon_size = style->pixelMetric(QStyle::PM_IconViewIconSize);
+    const int icon_size = 48;
+    const int text_margin =
+        style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, opt.widget) +
+        1;
+    QRect text_rect = opt.rect;
+    QRect text_highlight_rect = text_rect;
     // clip the decoration on top, remove width padding
-    textRect.adjust(textMargin, iconSize + textMargin + 5, -textMargin, 0);
+    text_rect.adjust(text_margin, icon_size + text_margin + 5, -text_margin, 0);
 
-    textHighlightRect.adjust(0, iconSize + 5, 0, 0);
+    text_highlight_rect.adjust(0, icon_size + 5, 0, 0);
 
     // draw background
-    drawSelectionRect(painter, opt, textHighlightRect);
+    drawSelectionRect(painter, opt, text_highlight_rect);
 
     // icon mode and state, also used for badges
     QIcon::Mode mode = QIcon::Normal;
@@ -236,69 +239,72 @@ void ListViewDelegate::paint(QPainter* painter,
     {
         mode = QIcon::Selected;
     }
-    QIcon::State state =
+    const QIcon::State state =
         opt.state & QStyle::State_Open ? QIcon::On : QIcon::Off;
 
     // draw the icon
     {
-        iconbox.setHeight(iconSize);
+        QRect icon_box = opt.rect;
+        icon_box.setHeight(icon_size);
         const qreal dpr = painter->device()->devicePixelRatio();
         const QPixmap pixmap =
-            opt.icon.pixmap(iconbox.size(), dpr, mode, state);
+            opt.icon.pixmap(icon_box.size(), dpr, mode, state);
         if (!pixmap.isNull())
         {
             const QSize pixmap_size = pixmap.deviceIndependentSize().toSize();
             const QRect target = QStyle::alignedRect(
-                opt.direction, Qt::AlignCenter, pixmap_size, iconbox);
+                opt.direction, Qt::AlignCenter, pixmap_size, icon_box);
             painter->drawPixmap(target.topLeft(), pixmap);
         }
     }
     // set the text colors
-    QPalette::ColorGroup cg = opt.state & QStyle::State_Enabled
-                                  ? QPalette::Normal
-                                  : QPalette::Disabled;
-    if (cg == QPalette::Normal && !(opt.state & QStyle::State_Active))
+    QPalette::ColorGroup color_group = opt.state & QStyle::State_Enabled
+                                           ? QPalette::Normal
+                                           : QPalette::Disabled;
+    if (color_group == QPalette::Normal && !(opt.state & QStyle::State_Active))
     {
-        cg = QPalette::Inactive;
+        color_group = QPalette::Inactive;
     }
     if (opt.state & QStyle::State_Selected)
     {
-        painter->setPen(opt.palette.color(cg, QPalette::HighlightedText));
+        painter->setPen(
+            opt.palette.color(color_group, QPalette::HighlightedText));
     }
     else
     {
-        painter->setPen(opt.palette.color(cg, QPalette::Text));
+        painter->setPen(opt.palette.color(color_group, QPalette::Text));
     }
 
     // draw the text
-    QTextOption textOption;
-    textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    textOption.setTextDirection(opt.direction);
-    textOption.setAlignment(
+    QTextOption text_option;
+    text_option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    text_option.setTextDirection(opt.direction);
+    text_option.setAlignment(
         QStyle::visualAlignment(opt.direction, opt.displayAlignment));
-    QTextLayout textLayout;
-    textLayout.setTextOption(textOption);
-    textLayout.setFont(opt.font);
-    textLayout.setText(opt.text);
+    QTextLayout text_layout;
+    text_layout.setTextOption(text_option);
+    text_layout.setFont(opt.font);
+    text_layout.setText(opt.text);
 
-    qreal width, height;
-    viewItemTextLayout(textLayout, textRect.width(), height, width);
+    qreal width = 0;
+    qreal height = 0;
+    viewItemTextLayout(text_layout, text_rect.width(), height, width);
 
-    const int lineCount = textLayout.lineCount();
+    const int line_count = text_layout.lineCount();
 
-    const QRect layoutRect =
+    const QRect layout_rect =
         QStyle::alignedRect(opt.direction, opt.displayAlignment,
-                            QSize(textRect.width(), int(height)), textRect);
-    const QPointF position = layoutRect.topLeft();
-    for (int i = 0; i < lineCount; ++i)
+                            QSize(text_rect.width(), int(height)), text_rect);
+    const QPointF position = layout_rect.topLeft();
+    for (int i = 0; i < line_count; ++i)
     {
-        const QTextLine line = textLayout.lineAt(i);
+        const QTextLine line = text_layout.lineAt(i);
         line.draw(painter, position);
     }
 
     // FIXME: this really has no business of being here. Make generic.
-    auto instance = (BaseInstance*)index.data(InstanceList::InstancePointerRole)
-                        .value<void*>();
+    auto* instance = static_cast<BaseInstance*>(
+        index.data(InstanceList::InstancePointerRole).value<void*>());
     if (instance)
     {
         drawBadges(painter, opt, instance, mode, state);
@@ -321,17 +327,17 @@ QSize ListViewDelegate::sizeHint(const QStyleOptionViewItem& option,
     opt.textElideMode = Qt::ElideRight;
     opt.displayAlignment = Qt::AlignTop | Qt::AlignHCenter;
 
-    QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
-    const int textMargin =
+    const QStyle* style =
+        opt.widget ? opt.widget->style() : QApplication::style();
+    const int text_margin =
         style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option, opt.widget) +
         1;
     int height =
-        48 + textMargin * 2 + 5;  // TODO: turn constants into variables
-    QSize szz = viewItemTextSize(&opt);
-    height += szz.height();
+        48 + text_margin * 2 + 5;  // TODO: turn constants into variables
+    const QSize text_size = viewItemTextSize(&opt);
+    height += text_size.height();
     // FIXME: maybe the icon items could scale and keep proportions?
-    QSize sz(100, height);
-    return sz;
+    return QSize(100, height);
 }
 
 class NoReturnTextEdit : public QTextEdit
@@ -346,13 +352,13 @@ public:
     }
     bool event(QEvent* event) override
     {
-        auto eventType = event->type();
-        if (eventType == QEvent::KeyPress || eventType == QEvent::KeyRelease)
+        const auto event_type = event->type();
+        if (event_type == QEvent::KeyPress || event_type == QEvent::KeyRelease)
         {
-            QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-            auto key = keyEvent->key();
+            const auto* key_event = static_cast<QKeyEvent*>(event);
+            const auto key = key_event->key();
             if ((key == Qt::Key_Return || key == Qt::Key_Enter) &&
-                eventType == QEvent::KeyPress)
+                event_type == QEvent::KeyPress)
             {
                 Q_EMIT editingDone();
                 return true;
@@ -372,30 +378,30 @@ void ListViewDelegate::updateEditorGeometry(QWidget* editor,
                                             const QStyleOptionViewItem& option,
                                             const QModelIndex& /*index*/) const
 {
-    const int iconSize = 48;
-    QRect textRect = option.rect;
+    const int icon_size = 48;
+    QRect text_rect = option.rect;
     // QStyle *style = option.widget ? option.widget->style() :
     // QApplication::style();
-    textRect.adjust(0, iconSize + 5, 0, 0);
-    editor->setGeometry(textRect);
+    text_rect.adjust(0, icon_size + 5, 0, 0);
+    editor->setGeometry(text_rect);
 }
 
 void ListViewDelegate::setEditorData(QWidget* editor,
                                      const QModelIndex& index) const
 {
-    auto text = index.data(Qt::EditRole).toString();
-    QTextEdit* realeditor = qobject_cast<NoReturnTextEdit*>(editor);
-    realeditor->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
-    realeditor->append(text);
-    realeditor->selectAll();
-    realeditor->document()->clearUndoRedoStacks();
+    const QString text = index.data(Qt::EditRole).toString();
+    QTextEdit* text_edit = qobject_cast<NoReturnTextEdit*>(editor);
+    text_edit->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    text_edit->append(text);
+    text_edit->selectAll();
+    text_edit->document()->clearUndoRedoStacks();
 }
 
 void ListViewDelegate::setModelData(QWidget* editor, QAbstractItemModel* model,
                                     const QModelIndex& index) const
 {
-    QTextEdit* realeditor = qobject_cast<NoReturnTextEdit*>(editor);
-    QString text = realeditor->toPlainText();
+    const QTextEdit* text_edit = qobject_cast<NoReturnTextEdit*>(editor);
+    QString text = text_edit->toPlainText();
     text.replace(QChar(u'\n'), QChar(u' '));
     text = text.trimmed();
     // Prevent instance names longer than 128 chars
@@ -410,7 +416,7 @@ QWidget* ListViewDelegate::createEditor(QWidget* parent,
                                         const QStyleOptionViewItem& /*option*/,
                                         const QModelIndex& /*index*/) const
 {
-    auto editor = new NoReturnTextEdit(parent);
+    auto* editor = new NoReturnTextEdit(parent);
     connect(editor, &NoReturnTextEdit::editingDone, this,
             &ListViewDelegate::editingDone);
     return editor;

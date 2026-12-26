@@ -21,21 +21,21 @@ bool BrightTheme::hasColorScheme()
 
 QPalette BrightTheme::colorScheme()
 {
-    QPalette brightPalette;
-    brightPalette.setColor(QPalette::Window, QColor(255, 255, 255));
-    brightPalette.setColor(QPalette::WindowText, QColor(17, 17, 17));
-    brightPalette.setColor(QPalette::Base, QColor(250, 250, 250));
-    brightPalette.setColor(QPalette::AlternateBase, QColor(240, 240, 240));
-    brightPalette.setColor(QPalette::ToolTipBase, QColor(17, 17, 17));
-    brightPalette.setColor(QPalette::ToolTipText, QColor(255, 255, 255));
-    brightPalette.setColor(QPalette::Text, Qt::black);
-    brightPalette.setColor(QPalette::Button, QColor(249, 249, 249));
-    brightPalette.setColor(QPalette::ButtonText, Qt::black);
-    brightPalette.setColor(QPalette::BrightText, Qt::red);
-    brightPalette.setColor(QPalette::Link, QColor(37, 137, 164));
-    brightPalette.setColor(QPalette::Highlight, QColor(137, 207, 84));
-    brightPalette.setColor(QPalette::HighlightedText, Qt::black);
-    return fadeInactive(brightPalette, fadeAmount(), fadeColor());
+    QPalette bright_palette;
+    bright_palette.setColor(QPalette::Window, QColor(255, 255, 255));
+    bright_palette.setColor(QPalette::WindowText, QColor(17, 17, 17));
+    bright_palette.setColor(QPalette::Base, QColor(250, 250, 250));
+    bright_palette.setColor(QPalette::AlternateBase, QColor(240, 240, 240));
+    bright_palette.setColor(QPalette::ToolTipBase, QColor(17, 17, 17));
+    bright_palette.setColor(QPalette::ToolTipText, QColor(255, 255, 255));
+    bright_palette.setColor(QPalette::Text, Qt::black);
+    bright_palette.setColor(QPalette::Button, QColor(249, 249, 249));
+    bright_palette.setColor(QPalette::ButtonText, Qt::black);
+    bright_palette.setColor(QPalette::BrightText, Qt::red);
+    bright_palette.setColor(QPalette::Link, QColor(37, 137, 164));
+    bright_palette.setColor(QPalette::Highlight, QColor(137, 207, 84));
+    bright_palette.setColor(QPalette::HighlightedText, Qt::black);
+    return fadeInactive(bright_palette, fadeAmount(), fadeColor());
 }
 
 double BrightTheme::fadeAmount()

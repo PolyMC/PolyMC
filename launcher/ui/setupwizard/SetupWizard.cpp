@@ -30,24 +30,24 @@ void SetupWizard::retranslate()
     setWindowTitle(tr("%1 Quick Setup").arg(BuildConfig.LAUNCHER_NAME));
 }
 
-BaseWizardPage* SetupWizard::getBasePage(int id)
+BaseWizardPage* SetupWizard::getBasePage(int id) const
 {
     return qobject_cast<BaseWizardPage*>(page(id));
 }
 
-BaseWizardPage* SetupWizard::getCurrentBasePage()
+BaseWizardPage* SetupWizard::getCurrentBasePage() const
 {
     return getBasePage(currentId());
 }
 
 void SetupWizard::pageChanged(int id)
 {
-    auto basePagePtr = getBasePage(id);
-    if (!basePagePtr)
+    auto* base_page = getBasePage(id);
+    if (!base_page)
     {
         return;
     }
-    if (basePagePtr->wantsRefreshButton())
+    if (base_page->wantsRefreshButton())
     {
         setButtonLayout({QWizard::CustomButton1, QWizard::Stretch,
                          QWizard::BackButton, QWizard::NextButton,
@@ -70,10 +70,9 @@ void SetupWizard::onCustomButtonClicked(int which)
 
 void SetupWizard::refreshCurrentPage()
 {
-    auto basePagePtr = getCurrentBasePage();
-    if (basePagePtr)
+    if (auto* base_page = getCurrentBasePage())
     {
-        basePagePtr->refresh();
+        base_page->refresh();
     }
 }
 

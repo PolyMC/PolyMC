@@ -53,13 +53,13 @@ public:
 
 public:
     static unique_qobject_ptr<ModFilterWidget> create(
-        const Version& default_version, QWidget* parent = nullptr);
+        const Version& version, QWidget* parent = nullptr);
     ~ModFilterWidget();
 
     void setInstance(MinecraftInstance* instance);
 
     /// By default all buttons are enabled
-    void disableVersionButton(VersionButtonID, QString reason = {});
+    void disableVersionButton(VersionButtonID id, const QString& reason = {});
 
     std::shared_ptr<Filter> getFilter();
     bool changed() const
@@ -67,13 +67,13 @@ public:
         return m_last_version_id != m_version_id;
     }
 
-    Meta::VersionListPtr versionList()
+    Meta::VersionListPtr versionList() const
     {
         return m_version_list;
     }
 
 private:
-    ModFilterWidget(const Version& def, QWidget* parent = nullptr);
+    ModFilterWidget(const Version& version, QWidget* parent = nullptr);
 
     inline QString mcVersionStr() const
     {

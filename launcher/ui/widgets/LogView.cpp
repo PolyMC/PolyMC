@@ -109,8 +109,7 @@ void LogView::modelDestroyed(QObject* model)
 
 void LogView::repopulate()
 {
-    auto doc = document();
-    doc->clear();
+    document()->clear();
     if (!m_model)
     {
         return;
@@ -121,16 +120,16 @@ void LogView::repopulate()
 void LogView::rowsAboutToBeInserted(const QModelIndex& /*parent*/,
                                     int /*first*/, int /*last*/)
 {
-    QScrollBar* bar = verticalScrollBar();
-    int max_bar = bar->maximum();
-    int val_bar = bar->value();
+    const QScrollBar* scroll_bar = verticalScrollBar();
+    const int max_value = scroll_bar->maximum();
+    const int current_value = scroll_bar->value();
     if (m_scroll)
     {
-        m_scroll = (max_bar - val_bar) <= 1;
+        m_scroll = (max_value - current_value) <= 1;
     }
     else
     {
-        m_scroll = val_bar == max_bar;
+        m_scroll = current_value == max_value;
     }
 }
 
@@ -141,43 +140,43 @@ void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
         return;
     }
 
-    QTextCursor workCursor(document());
-    workCursor.movePosition(QTextCursor::End);
-    workCursor.beginEditBlock();
-    for (int i = first; i <= last; i++)
+    QTextCursor work_cursor(document());
+    work_cursor.movePosition(QTextCursor::End);
+    work_cursor.beginEditBlock();
+    for (int row = first; row <= last; row++)
     {
-        auto idx = m_model->index(i, 0, parent);
-        auto text = m_model->data(idx, Qt::DisplayRole).toString();
+        const auto index = m_model->index(row, 0, parent);
+        auto text = m_model->data(index, Qt::DisplayRole).toString();
         // Keep every row in a single block: inserting a '\n' starts a new
         // block, which would make rowsRemoved() remove only part of a row. A
         // line separator still shows as a line break.
         text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
-        for (QChar c :
+        for (const QChar character :
              {QChar(u'\n'), QChar(u'\r'), QChar(QChar::ParagraphSeparator),
               QChar(0xFDD0), QChar(0xFDD1)})
         {
-            text.replace(c, QChar::LineSeparator);
+            text.replace(character, QChar::LineSeparator);
         }
         QTextCharFormat format(m_defaultFormat);
-        auto font = m_model->data(idx, Qt::FontRole);
+        const auto font = m_model->data(index, Qt::FontRole);
         if (font.isValid())
         {
             format.setFont(font.value<QFont>());
         }
-        auto fg = m_model->data(idx, Qt::ForegroundRole);
-        if (fg.isValid())
+        const auto foreground = m_model->data(index, Qt::ForegroundRole);
+        if (foreground.isValid())
         {
-            format.setForeground(fg.value<QColor>());
+            format.setForeground(foreground.value<QColor>());
         }
-        auto bg = m_model->data(idx, Qt::BackgroundRole);
-        if (bg.isValid())
+        const auto background = m_model->data(index, Qt::BackgroundRole);
+        if (background.isValid())
         {
-            format.setBackground(bg.value<QColor>());
+            format.setBackground(background.value<QColor>());
         }
-        workCursor.insertText(text, format);
-        workCursor.insertBlock();
+        work_cursor.insertText(text, format);
+        work_cursor.insertBlock();
     }
-    workCursor.endEditBlock();
+    work_cursor.endEditBlock();
     if (m_scroll && !m_scrolling)
     {
         m_scrolling = true;
@@ -191,18 +190,20 @@ void LogView::rowsRemoved(const QModelIndex& /*parent*/, int first, int last)
     // The log model drops its oldest lines once it is full. Every row is one
     // block of the document (see rowsInserted()), so drop the same blocks,
     // otherwise the document keeps growing forever.
-    auto doc = document();
-    auto firstBlock = doc->findBlockByNumber(first);
-    auto lastBlock = doc->findBlockByNumber(last);
-    if (!firstBlock.isValid() || !lastBlock.isValid())
+    const auto* text_document = document();
+    const auto first_block = text_document->findBlockByNumber(first);
+    const auto last_block = text_document->findBlockByNumber(last);
+    if (!first_block.isValid() || !last_block.isValid())
     {
         return;
     }
-    QTextCursor cursor(firstBlock);
-    auto end = lastBlock.next().isValid()
-                   ? lastBlock.next().position()
-                   : lastBlock.position() + lastBlock.length() - 1;
-    cursor.setPosition(end, QTextCursor::KeepAnchor);
+    QTextCursor cursor(first_block);
+    const auto next_block = last_block.next();
+    const int end_position =
+        next_block.isValid()
+            ? next_block.position()
+            : last_block.position() + last_block.length() - 1;
+    cursor.setPosition(end_position, QTextCursor::KeepAnchor);
     cursor.removeSelectedText();
 }
 
@@ -220,11 +221,8 @@ void LogView::findNext(const QString& what, bool reverse)
         flags |= QTextDocument::FindBackward;
     }
 
-    // initial search
-    bool found = find(what, flags);
-
-    // wrap and search again if not found
-    if (!found)
+    // initial search; wrap and search again if not found
+    if (!find(what, flags))
     {
         auto cursor = textCursor();
         cursor.movePosition(reverse ? QTextCursor::End : QTextCursor::Start);

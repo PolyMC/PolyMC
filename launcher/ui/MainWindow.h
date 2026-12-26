@@ -89,7 +89,7 @@ protected:
     QMenu* createPopupMenu() override;
 
 private Q_SLOTS:
-    void onCatToggled(bool);
+    void onCatToggled(bool state);
 
     void keepInstanceToolbarVertical();
 
@@ -178,23 +178,23 @@ private Q_SLOTS:
     /**
      * called when an icon is changed in the icon model.
      */
-    void iconUpdated(QString);
+    void iconUpdated(QString icon);
 
-    void showInstanceContextMenu(const QPoint&);
+    void showInstanceContextMenu(const QPoint& pos);
 
     void updateMainToolBar();
 
     void updateToolsMenu();
 
-    void instanceActivated(QModelIndex);
+    void instanceActivated(QModelIndex index);
 
     void instanceChanged(const QModelIndex& current,
                          const QModelIndex& previous);
 
     void instanceSelectRequest(QString id);
 
-    void instanceDataChanged(const QModelIndex& topLeft,
-                             const QModelIndex& bottomRight);
+    void instanceDataChanged(const QModelIndex& first,
+                             const QModelIndex& last);
 
     void selectionBad();
 
@@ -221,10 +221,10 @@ private Q_SLOTS:
 private:
     void retranslateUi();
 
-    void addInstance(QString url = QString());
+    void addInstance(const QString& url = QString());
     void activateInstance(InstancePtr instance);
     void setCatBackground(bool enabled);
-    void updateInstanceToolIcon(QString new_icon);
+    void updateInstanceToolIcon(const QString& key);
     void setSelectedInstanceById(const QString& id);
     void updateStatusCenter();
 

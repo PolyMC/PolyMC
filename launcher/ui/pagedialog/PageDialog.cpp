@@ -32,18 +32,18 @@
 
 using namespace Qt::StringLiterals;
 
-PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId,
+PageDialog::PageDialog(BasePageProvider* provider, const QString& id,
                        QWidget* parent)
     : QDialog(parent)
 {
-    setWindowTitle(pageProvider->dialogTitle());
-    m_container = new PageContainer(pageProvider, defaultId, this);
+    setWindowTitle(provider->dialogTitle());
+    m_container = new PageContainer(provider, id, this);
 
-    QVBoxLayout* mainLayout = new QVBoxLayout;
-    mainLayout->addWidget(m_container);
-    mainLayout->setSpacing(0);
-    mainLayout->setContentsMargins(0, 0, 0, 0);
-    setLayout(mainLayout);
+    QVBoxLayout* main_layout = new QVBoxLayout;
+    main_layout->addWidget(m_container);
+    main_layout->setSpacing(0);
+    main_layout->setContentsMargins(0, 0, 0, 0);
+    setLayout(main_layout);
 
     QDialogButtonBox* buttons =
         new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Close);

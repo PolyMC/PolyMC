@@ -20,7 +20,8 @@ class OfflineLoginDialog : public QDialog
 public:
     ~OfflineLoginDialog();
 
-    static MinecraftAccountPtr newAccount(QWidget* parent, QString message);
+    static MinecraftAccountPtr newAccount(QWidget* parent,
+                                          const QString& message);
 
 private:
     explicit OfflineLoginDialog(QWidget* parent = nullptr);
@@ -35,7 +36,7 @@ protected Q_SLOTS:
     void onTaskStatus(const QString& status);
     void onTaskProgress(qint64 current, qint64 total);
 
-    void on_userTextBox_textEdited(const QString& newText);
+    void on_userTextBox_textEdited(const QString& text);
     void onIgnoreUsernameGuidelinesToggled(bool checked);
 
 private:

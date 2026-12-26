@@ -53,10 +53,10 @@
 
 using namespace Qt::StringLiterals;
 
-ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr accountToSetup,
+ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr account,
                                        QWidget* parent)
     : QDialog(parent),
-      m_accountToSetup(accountToSetup),
+      m_accountToSetup(account),
       ui(new Ui::ProfileSetupDialog)
 {
     ui->setupUi(this);
@@ -66,14 +66,14 @@ ProfileSetupDialog::ProfileSetupDialog(MinecraftAccountPtr accountToSetup,
     yellowIcon = APPLICATION->getThemedIcon(u"status-yellow"_s);
     badIcon = APPLICATION->getThemedIcon(u"status-bad"_s);
 
-    QRegularExpression permittedNames(u"[a-zA-Z0-9_]{3,16}"_s);
-    auto nameEdit = ui->nameEdit;
-    nameEdit->setValidator(
-        new QRegularExpressionValidator(permittedNames, nameEdit));
-    nameEdit->setClearButtonEnabled(true);
+    const QRegularExpression permitted_names(u"[a-zA-Z0-9_]{3,16}"_s);
+    auto* name_edit = ui->nameEdit;
+    name_edit->setValidator(
+        new QRegularExpressionValidator(permitted_names, name_edit));
+    name_edit->setClearButtonEnabled(true);
     validityAction =
-        nameEdit->addAction(yellowIcon, QLineEdit::LeadingPosition);
-    connect(nameEdit, &QLineEdit::textEdited, this,
+        name_edit->addAction(yellowIcon, QLineEdit::LeadingPosition);
+    connect(name_edit, &QLineEdit::textEdited, this,
             &ProfileSetupDialog::nameEdited);
 
     checkStartTimer.setSingleShot(true);
@@ -99,32 +99,30 @@ void ProfileSetupDialog::on_buttonBox_rejected()
 }
 
 void ProfileSetupDialog::setNameStatus(ProfileSetupDialog::NameStatus status,
-                                       QString errorString = QString())
+                                       const QString& error)
 {
     nameStatus = status;
-    auto okButton = ui->buttonBox->button(QDialogButtonBox::Ok);
+    auto* ok_button = ui->buttonBox->button(QDialogButtonBox::Ok);
     switch (nameStatus)
     {
         case NameStatus::Available:
-        {
             validityAction->setIcon(goodIcon);
-            okButton->setEnabled(true);
-        }
-        break;
+            ok_button->setEnabled(true);
+            break;
         case NameStatus::NotSet:
         case NameStatus::Pending:
             validityAction->setIcon(yellowIcon);
-            okButton->setEnabled(false);
+            ok_button->setEnabled(false);
             break;
         case NameStatus::Exists:
         case NameStatus::Error:
             validityAction->setIcon(badIcon);
-            okButton->setEnabled(false);
+            ok_button->setEnabled(false);
             break;
     }
-    if (!errorString.isEmpty())
+    if (!error.isEmpty())
     {
-        ui->errorLabel->setText(errorString);
+        ui->errorLabel->setText(error);
         ui->errorLabel->setVisible(true);
     }
     else
@@ -179,12 +177,13 @@ void ProfileSetupDialog::checkName(const QString& name)
     queuedCheck.clear();
     isChecking = true;
 
-    auto token = m_accountToSetup->accessToken();
+    const auto token = m_accountToSetup->accessToken();
 
-    auto url = u"https://api.minecraftservices.com/minecraft/profile/name/"
-                   "%1/available"_s
-                   .arg(currentCheck);
-    QNetworkRequest request = QNetworkRequest(QUrl(url));
+    const QString url =
+        u"https://api.minecraftservices.com/minecraft/profile/name/"
+        "%1/available"_s
+            .arg(currentCheck);
+    QNetworkRequest request{QUrl(url)};
     request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Authorization",
@@ -197,7 +196,7 @@ void ProfileSetupDialog::checkName(const QString& name)
 }
 
 void ProfileSetupDialog::checkFinished(
-    QNetworkReply::NetworkError error, QByteArray replyData,
+    QNetworkReply::NetworkError error, QByteArray data,
     QList<QNetworkReply::RawHeaderPair> /*headers*/
 )
 {
@@ -231,20 +230,20 @@ void ProfileSetupDialog::checkFinished(
 
     if (error == QNetworkReply::NoError)
     {
-        auto doc = QJsonDocument::fromJson(replyData);
-        auto root = doc.object();
-        auto statusValue = root.value(u"status"_s).toString(u"INVALID"_s);
-        if (statusValue == "AVAILABLE"_L1)
+        const auto doc = QJsonDocument::fromJson(data);
+        const auto root = doc.object();
+        const auto status_value = root.value(u"status"_s).toString(u"INVALID"_s);
+        if (status_value == "AVAILABLE"_L1)
         {
             setNameStatus(NameStatus::Available);
         }
-        else if (statusValue == "DUPLICATE"_L1)
+        else if (status_value == "DUPLICATE"_L1)
         {
             setNameStatus(NameStatus::Exists,
                           tr("Minecraft profile with name %1 already exists.")
                               .arg(currentCheck));
         }
-        else if (statusValue == "NOT_ALLOWED"_L1)
+        else if (status_value == "NOT_ALLOWED"_L1)
         {
             setNameStatus(NameStatus::Exists,
                           tr("The name %1 is not allowed.").arg(currentCheck));
@@ -253,7 +252,7 @@ void ProfileSetupDialog::checkFinished(
         {
             setNameStatus(
                 NameStatus::Error,
-                tr("Unhandled profile name status: %1").arg(statusValue));
+                tr("Unhandled profile name status: %1").arg(status_value));
         }
     }
     else
@@ -264,7 +263,7 @@ void ProfileSetupDialog::checkFinished(
     isChecking = false;
 }
 
-void ProfileSetupDialog::setupProfile(const QString& profileName)
+void ProfileSetupDialog::setupProfile(const QString& name)
 {
     if (isWorking)
     {
@@ -274,17 +273,18 @@ void ProfileSetupDialog::setupProfile(const QString& profileName)
     checkStartTimer.stop();
     queuedCheck.clear();
 
-    auto token = m_accountToSetup->accessToken();
+    const auto token = m_accountToSetup->accessToken();
 
-    auto url = u"https://api.minecraftservices.com/minecraft/profile"_s;
-    QNetworkRequest request = QNetworkRequest(QUrl(url));
+    const QString url = u"https://api.minecraftservices.com/minecraft/profile"_s;
+    QNetworkRequest request{QUrl(url)};
     request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Authorization",
                          u"Bearer %1"_s.arg(token).toUtf8());
 
-    QJsonObject payloadObject{{u"profileName"_s, profileName}};
-    auto payload = QJsonDocument(payloadObject).toJson(QJsonDocument::Compact);
+    const QJsonObject payload_object{{u"profileName"_s, name}};
+    const auto payload =
+        QJsonDocument(payload_object).toJson(QJsonDocument::Compact);
 
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
@@ -302,12 +302,12 @@ namespace
 
 struct MojangError
 {
-    static MojangError fromJSON(QByteArray data)
+    static MojangError fromJSON(const QByteArray& data)
     {
         MojangError out;
         out.rawError = QString::fromUtf8(data);
-        auto doc = QJsonDocument::fromJson(data);
-        auto object = doc.object();
+        const auto doc = QJsonDocument::fromJson(data);
+        const auto object = doc.object();
 
         out.fullyParsed = true;
         out.fullyParsed &= Parsers::getString(object.value(u"path"_s), out.path);
@@ -329,7 +329,7 @@ struct MojangError
 }  // namespace
 
 void ProfileSetupDialog::setupProfileFinished(
-    QNetworkReply::NetworkError error, QByteArray replyData,
+    QNetworkReply::NetworkError error, QByteArray data,
     QList<QNetworkReply::RawHeaderPair> /*headers*/
 )
 {
@@ -343,7 +343,7 @@ void ProfileSetupDialog::setupProfileFinished(
     if (error == QNetworkReply::NoError)
     {
         /*
-         * replyData contains the profile in the response
+         * data contains the profile in the response
          * ... we could parse it and update the account, but let's just return
          * back to the normal login flow instead...
          */
@@ -351,29 +351,29 @@ void ProfileSetupDialog::setupProfileFinished(
     }
     else
     {
-        auto parsedError = MojangError::fromJSON(replyData);
-        QString errorDetail;
-        if (!parsedError.errorMessage.isEmpty())
+        const auto parsed_error = MojangError::fromJSON(data);
+        QString error_detail;
+        if (!parsed_error.errorMessage.isEmpty())
         {
-            errorDetail = parsedError.errorMessage;
+            error_detail = parsed_error.errorMessage;
         }
-        else if (!parsedError.rawError.trimmed().isEmpty())
+        else if (!parsed_error.rawError.trimmed().isEmpty())
         {
-            errorDetail = parsedError.rawError.trimmed();
+            error_detail = parsed_error.rawError.trimmed();
         }
         else if (requestor && !requestor->errorString_.isEmpty())
         {
-            errorDetail = requestor->errorString_;
+            error_detail = requestor->errorString_;
         }
         else
         {
-            errorDetail =
+            error_detail =
                 tr("Unknown error (%1)").arg(static_cast<int>(error));
         }
         ui->errorLabel->setVisible(true);
         ui->errorLabel->setText(tr("The server returned the following error:") +
-                                u"\n\n"_s + errorDetail);
-        qCDebug(lcLauncher) << parsedError.rawError;
+                                u"\n\n"_s + error_detail);
+        qCDebug(lcLauncher) << parsed_error.rawError;
         ui->nameEdit->setEnabled(true);
         ui->buttonBox->button(QDialogButtonBox::Cancel)->setEnabled(true);
         ui->buttonBox->button(QDialogButtonBox::Ok)

@@ -17,14 +17,14 @@ class NewsDialog : public QDialog
     Q_OBJECT
 
 public:
-    NewsDialog(QList<NewsEntry> entries, QWidget* parent = nullptr);
+    NewsDialog(const QList<NewsEntry>& entries, QWidget* parent = nullptr);
     ~NewsDialog();
 
 public Q_SLOTS:
     void toggleArticleList();
 
 private Q_SLOTS:
-    void selectedArticleChanged(const QString& new_title);
+    void selectedArticleChanged(const QString& title);
 
 private:
     Ui::NewsDialog* ui;

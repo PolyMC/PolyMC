@@ -57,8 +57,9 @@ class PageContainer : public QWidget, public BasePageContainer
 {
     Q_OBJECT
 public:
-    explicit PageContainer(BasePageProvider* pageProvider,
-                           QString defaultId = QString(), QWidget* parent = nullptr);
+    explicit PageContainer(BasePageProvider* provider,
+                           const QString& initial = QString(),
+                           QWidget* parent = nullptr);
     virtual ~PageContainer()
     {
     }
@@ -83,15 +84,15 @@ public:
         return false;
     }
 
-    virtual bool selectPage(QString pageId) override;
+    virtual bool selectPage(QString id) override;
 
     void refreshContainer() override;
     virtual void setParentContainer(BasePageContainer* container)
     {
         m_container = container;
-    };
+    }
 
-    void changeEvent(QEvent*) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     void createUI();

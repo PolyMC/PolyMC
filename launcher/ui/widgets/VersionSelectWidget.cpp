@@ -58,10 +58,10 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
 
     // make checkbox the same height as the progress bar to prevent moving the
     // listview around
-    const int reserved = qMax(sneakyProgressBar->sizeHint().height(),
-                              ignoreDuplicates->sizeHint().height());
-    sneakyProgressBar->setMinimumHeight(reserved);
-    ignoreDuplicates->setMinimumHeight(reserved);
+    const int reserved_height = qMax(sneakyProgressBar->sizeHint().height(),
+                                     ignoreDuplicates->sizeHint().height());
+    sneakyProgressBar->setMinimumHeight(reserved_height);
+    ignoreDuplicates->setMinimumHeight(reserved_height);
 }
 
 void VersionSelectWidget::setCurrentVersion(const QString& version)
@@ -70,14 +70,14 @@ void VersionSelectWidget::setCurrentVersion(const QString& version)
     m_proxyModel->setCurrentVersion(version);
 }
 
-void VersionSelectWidget::setEmptyString(QString emptyString)
+void VersionSelectWidget::setEmptyString(const QString& text)
 {
-    listView->setEmptyString(emptyString);
+    listView->setEmptyString(text);
 }
 
-void VersionSelectWidget::setEmptyErrorString(QString emptyErrorString)
+void VersionSelectWidget::setEmptyErrorString(const QString& text)
 {
-    listView->setEmptyErrorString(emptyErrorString);
+    listView->setEmptyErrorString(text);
 }
 
 void VersionSelectWidget::setEmptyMode(VersionListView::EmptyMode mode)
@@ -103,16 +103,16 @@ void VersionSelectWidget::retranslate()
     ignoreDuplicates->setText(tr("Don't list duplicate runtimes"));
 }
 
-void VersionSelectWidget::initialize(BaseVersionList* vlist, bool isJava)
+void VersionSelectWidget::initialize(BaseVersionList* list, bool java)
 {
-    m_vlist = vlist;
-    m_isJava = isJava;
-    m_proxyModel->setSourceModel(vlist);
+    m_vlist = list;
+    m_isJava = java;
+    m_proxyModel->setSourceModel(list);
     listView->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     listView->header()->setSectionResizeMode(resizeOnColumn,
                                              QHeaderView::Stretch);
 
-    ignoreDuplicates->setHidden(!isJava);
+    ignoreDuplicates->setHidden(!java);
 
     if (!m_vlist->isLoaded())
     {
@@ -140,18 +140,18 @@ void VersionSelectWidget::loadList()
         return;
     }
 
-    auto* newTask = m_vlist->getLoadTask();
-    if (!newTask)
+    auto* new_task = m_vlist->getLoadTask();
+    if (!new_task)
     {
         return;
     }
 
-    if (loadTask && loadTask != newTask)
+    if (loadTask && loadTask != new_task)
     {
         disconnect(loadTask, nullptr, this, nullptr);
     }
 
-    loadTask = newTask;
+    loadTask = new_task;
     connect(loadTask, &Task::succeeded, this,
             &VersionSelectWidget::onTaskSucceeded, Qt::UniqueConnection);
     connect(loadTask, &Task::failed, this, &VersionSelectWidget::onTaskFailed,
@@ -211,7 +211,7 @@ void VersionSelectWidget::changeProgress(qint64 current, qint64 total)
 void VersionSelectWidget::currentRowChanged(const QModelIndex& current,
                                             const QModelIndex&)
 {
-    auto variant =
+    const auto variant =
         m_proxyModel->data(current, BaseVersionList::VersionPointerRole);
     Q_EMIT selectedVersionChanged(variant.value<BaseVersionPtr>());
 }
@@ -243,27 +243,27 @@ void VersionSelectWidget::selectCurrent()
     {
         return;
     }
-    auto idx = m_proxyModel->getVersion(m_currentVersion);
-    if (idx.isValid())
+    const auto index = m_proxyModel->getVersion(m_currentVersion);
+    if (index.isValid())
     {
         preselectedAlready = true;
         listView->selectionModel()->setCurrentIndex(
-            idx,
+            index,
             QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-        listView->scrollTo(idx, QAbstractItemView::PositionAtCenter);
+        listView->scrollTo(index, QAbstractItemView::PositionAtCenter);
     }
 }
 
 void VersionSelectWidget::selectRecommended()
 {
-    auto idx = m_proxyModel->getRecommended();
-    if (idx.isValid())
+    const auto index = m_proxyModel->getRecommended();
+    if (index.isValid())
     {
         preselectedAlready = true;
         listView->selectionModel()->setCurrentIndex(
-            idx,
+            index,
             QItemSelectionModel::SelectCurrent | QItemSelectionModel::Rows);
-        listView->scrollTo(idx, QAbstractItemView::PositionAtCenter);
+        listView->scrollTo(index, QAbstractItemView::PositionAtCenter);
     }
 }
 
@@ -274,20 +274,20 @@ bool VersionSelectWidget::hasVersions() const
 
 BaseVersionPtr VersionSelectWidget::selectedVersion() const
 {
-    auto currentIndex = listView->selectionModel()->currentIndex();
-    auto variant =
-        m_proxyModel->data(currentIndex, BaseVersionList::VersionPointerRole);
+    const auto current_index = listView->selectionModel()->currentIndex();
+    const auto variant =
+        m_proxyModel->data(current_index, BaseVersionList::VersionPointerRole);
     return variant.value<BaseVersionPtr>();
 }
 
 void VersionSelectWidget::setExactFilter(BaseVersionList::ModelRoles role,
-                                         QString filter)
+                                         const QString& filter)
 {
     m_proxyModel->setFilter(role, new ExactFilter(filter));
 }
 
 void VersionSelectWidget::setFuzzyFilter(BaseVersionList::ModelRoles role,
-                                         QString filter)
+                                         const QString& filter)
 {
     m_proxyModel->setFilter(role, new ContainsFilter(filter));
 }

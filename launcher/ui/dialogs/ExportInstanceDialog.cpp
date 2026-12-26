@@ -76,54 +76,53 @@ class PackIgnoreProxy : public QSortFilterProxyModel
 
 public:
     PackIgnoreProxy(InstancePtr instance, QObject* parent)
-        : QSortFilterProxyModel(parent)
+        : QSortFilterProxyModel(parent), m_instance(std::move(instance))
     {
-        m_instance = instance;
     }
     // NOTE: Sadly, we have to do sorting ourselves.
     bool lessThan(const QModelIndex& left,
                   const QModelIndex& right) const override
     {
-        QFileSystemModel* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
+        const auto* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
         if (!fsm)
         {
             return QSortFilterProxyModel::lessThan(left, right);
         }
-        bool asc = sortOrder() == Qt::AscendingOrder ? true : false;
+        const bool ascending = sortOrder() == Qt::AscendingOrder;
 
-        QFileInfo leftFileInfo = fsm->fileInfo(left);
-        QFileInfo rightFileInfo = fsm->fileInfo(right);
+        const QFileInfo left_file_info = fsm->fileInfo(left);
+        const QFileInfo right_file_info = fsm->fileInfo(right);
 
-        if (!leftFileInfo.isDir() && rightFileInfo.isDir())
+        if (!left_file_info.isDir() && right_file_info.isDir())
         {
-            return !asc;
+            return !ascending;
         }
-        if (leftFileInfo.isDir() && !rightFileInfo.isDir())
+        if (left_file_info.isDir() && !right_file_info.isDir())
         {
-            return asc;
+            return ascending;
         }
 
         // sort and proxy model breaks the original model...
         if (sortColumn() == 0)
         {
-            return Strings::naturalCompare(leftFileInfo.fileName(),
-                                           rightFileInfo.fileName(),
+            return Strings::naturalCompare(left_file_info.fileName(),
+                                           right_file_info.fileName(),
                                            Qt::CaseInsensitive) < 0;
         }
         if (sortColumn() == 1)
         {
-            auto leftSize = leftFileInfo.size();
-            auto rightSize = rightFileInfo.size();
-            if ((leftSize == rightSize) ||
-                (leftFileInfo.isDir() && rightFileInfo.isDir()))
+            const auto left_size = left_file_info.size();
+            const auto right_size = right_file_info.size();
+            if ((left_size == right_size) ||
+                (left_file_info.isDir() && right_file_info.isDir()))
             {
-                return Strings::naturalCompare(leftFileInfo.fileName(),
-                                               rightFileInfo.fileName(),
+                return Strings::naturalCompare(left_file_info.fileName(),
+                                               right_file_info.fileName(),
                                                Qt::CaseInsensitive) < 0
-                           ? asc
-                           : !asc;
+                           ? ascending
+                           : !ascending;
             }
-            return leftSize < rightSize;
+            return left_size < right_size;
         }
         return QSortFilterProxyModel::lessThan(left, right);
     }
@@ -135,40 +134,39 @@ public:
             return Qt::NoItemFlags;
         }
 
-        auto sourceIndex = mapToSource(index);
-        Qt::ItemFlags flags = sourceIndex.flags();
+        const QModelIndex source_index = mapToSource(index);
+        Qt::ItemFlags item_flags = source_index.flags();
         if (index.column() == 0)
         {
-            flags |= Qt::ItemIsUserCheckable;
-            if (sourceIndex.model()->hasChildren(sourceIndex))
+            item_flags |= Qt::ItemIsUserCheckable;
+            if (source_index.model()->hasChildren(source_index))
             {
-                flags |= Qt::ItemIsAutoTristate;
+                item_flags |= Qt::ItemIsAutoTristate;
             }
         }
 
-        return flags;
+        return item_flags;
     }
 
     QVariant data(const QModelIndex& index,
                   int role = Qt::DisplayRole) const override
     {
-        QModelIndex sourceIndex = mapToSource(index);
+        const QModelIndex source_index = mapToSource(index);
 
         if (index.column() == 0 && role == Qt::CheckStateRole)
         {
-            QFileSystemModel* fsm =
-                qobject_cast<QFileSystemModel*>(sourceModel());
+            const auto* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
             if (!fsm)
             {
                 return {};
             }
-            auto blockedPath = relPath(fsm->filePath(sourceIndex));
-            auto cover = blocked.cover(blockedPath);
+            const QString blocked_path = relPath(fsm->filePath(source_index));
+            const QString cover = blocked.cover(blocked_path);
             if (!cover.isNull())
             {
                 return QVariant(Qt::Unchecked);
             }
-            else if (blocked.exists(blockedPath))
+            else if (blocked.exists(blocked_path))
             {
                 return QVariant(Qt::PartiallyChecked);
             }
@@ -178,7 +176,7 @@ public:
             }
         }
 
-        return sourceIndex.data(role);
+        return source_index.data(role);
     }
 
     bool setData(const QModelIndex& index, const QVariant& value,
@@ -186,7 +184,7 @@ public:
     {
         if (index.column() == 0 && role == Qt::CheckStateRole)
         {
-            Qt::CheckState state = static_cast<Qt::CheckState>(value.toInt());
+            const auto state = static_cast<Qt::CheckState>(value.toInt());
             return setFilterState(index, state);
         }
 
@@ -194,9 +192,9 @@ public:
         {
             return false;
         }
-        QModelIndex sourceIndex = mapToSource(index);
-        return QSortFilterProxyModel::sourceModel()->setData(sourceIndex, value,
-                                                             role);
+        const QModelIndex source_index = mapToSource(index);
+        return QSortFilterProxyModel::sourceModel()->setData(source_index,
+                                                             value, role);
     }
 
     QString relPath(const QString& path) const
@@ -210,48 +208,48 @@ public:
         return path.mid(prefix.size());
     }
 
-    bool setFilterState(QModelIndex index, Qt::CheckState state)
+    bool setFilterState(const QModelIndex& index, Qt::CheckState state)
     {
-        QFileSystemModel* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
+        const auto* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
 
         if (!fsm)
         {
             return false;
         }
 
-        QModelIndex sourceIndex = mapToSource(index);
-        auto blockedPath = relPath(fsm->filePath(sourceIndex));
+        const QModelIndex source_index = mapToSource(index);
+        const QString blocked_path = relPath(fsm->filePath(source_index));
         bool changed = false;
         if (state == Qt::Unchecked)
         {
             // blocking a path
-            auto& node = blocked.insert(blockedPath);
+            auto& node = blocked.insert(blocked_path);
             // get rid of all blocked nodes below
             node.clear();
             changed = true;
         }
         else if (state == Qt::Checked || state == Qt::PartiallyChecked)
         {
-            if (!blocked.remove(blockedPath))
+            if (!blocked.remove(blocked_path))
             {
-                auto cover = blocked.cover(blockedPath);
+                const QString cover = blocked.cover(blocked_path);
                 if (!cover.isNull())
                 {
                     qCDebug(lcLauncher) << "Blocked by cover" << cover;
                     // uncover
                     blocked.remove(cover);
                     // block all contents, except for any cover
-                    QModelIndex rootIndex = fsm->index(
+                    const QModelIndex root_index = fsm->index(
                         FS::pathCombine(m_instance->instanceRoot(), cover));
-                    QModelIndex doing = rootIndex;
+                    QModelIndex doing = root_index;
                     int row = 0;
                     QStack<QModelIndex> todo;
-                    while (1)
+                    while (true)
                     {
-                        auto node = fsm->index(row, 0, doing);
+                        const QModelIndex node = fsm->index(row, 0, doing);
                         if (!node.isValid())
                         {
-                            if (!todo.size())
+                            if (todo.isEmpty())
                             {
                                 break;
                             }
@@ -262,15 +260,17 @@ public:
                                 continue;
                             }
                         }
-                        auto relpath = relPath(fsm->filePath(node));
-                        if (!relpath.isEmpty())
+                        const QString relative_path =
+                            relPath(fsm->filePath(node));
+                        if (!relative_path.isEmpty())
                         {
-                            if (relpath == blockedPath)
+                            if (relative_path == blocked_path)
                             {
                                 // reached the target path; leave it and its
                                 // descendants unblocked
                             }
-                            else if (blockedPath.startsWith(relpath + u'/'))
+                            else if (blocked_path.startsWith(relative_path +
+                                                             u'/'))
                             {
                                 // continue processing cover later
                                 todo.push(node);
@@ -278,7 +278,7 @@ public:
                             else
                             {
                                 // or just block this one.
-                                blocked.insert(relpath);
+                                blocked.insert(relative_path);
                             }
                         }
                         row++;
@@ -293,12 +293,8 @@ public:
             Q_EMIT dataChanged(index, index, {Qt::CheckStateRole});
             // update everything above index
             QModelIndex up = index.parent();
-            while (1)
+            while (up.isValid())
             {
-                if (!up.isValid())
-                {
-                    break;
-                }
                 Q_EMIT dataChanged(up, up, {Qt::CheckStateRole});
                 up = up.parent();
             }
@@ -306,12 +302,12 @@ public:
             QModelIndex doing = index;
             int row = 0;
             QStack<QModelIndex> todo;
-            while (1)
+            while (true)
             {
-                auto node = this->index(row, 0, doing);
+                const QModelIndex node = this->index(row, 0, doing);
                 if (!node.isValid())
                 {
-                    if (!todo.size())
+                    if (todo.isEmpty())
                     {
                         break;
                     }
@@ -331,16 +327,16 @@ public:
         return true;
     }
 
-    bool shouldExpand(QModelIndex index)
+    bool shouldExpand(const QModelIndex& index) const
     {
-        QModelIndex sourceIndex = mapToSource(index);
-        QFileSystemModel* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
+        const QModelIndex source_index = mapToSource(index);
+        const auto* fsm = qobject_cast<QFileSystemModel*>(sourceModel());
         if (!fsm)
         {
             return false;
         }
-        auto blockedPath = relPath(fsm->filePath(sourceIndex));
-        auto found = blocked.find(blockedPath);
+        const QString blocked_path = relPath(fsm->filePath(source_index));
+        const auto* found = blocked.find(blocked_path);
         if (found)
         {
             return !found->leaf();
@@ -348,7 +344,7 @@ public:
         return false;
     }
 
-    void setBlockedPaths(QStringList paths)
+    void setBlockedPaths(const QStringList& paths)
     {
         beginResetModel();
         blocked.clear();
@@ -362,12 +358,12 @@ public:
     }
 
 protected:
-    bool filterAcceptsColumn(int source_column,
-                             const QModelIndex& /*source_parent*/) const override
+    bool filterAcceptsColumn(int column,
+                             const QModelIndex& /*parent*/) const override
     {
         // adjust the columns you want to filter out here
         // return false for those that will be hidden
-        if (source_column == 2 || source_column == 3)
+        if (column == 2 || column == 3)
         {
             return false;
         }
@@ -385,11 +381,11 @@ ExportInstanceDialog::ExportInstanceDialog(InstancePtr instance,
     : QDialog(parent), ui(new Ui::ExportInstanceDialog), m_instance(instance)
 {
     ui->setupUi(this);
-    auto model = new QFileSystemModel(this);
+    auto* model = new QFileSystemModel(this);
     proxyModel = new PackIgnoreProxy(m_instance, this);
     loadPackIgnore();
     proxyModel->setSourceModel(model);
-    auto root = instance->instanceRoot();
+    const QString root = instance->instanceRoot();
     ui->treeView->setModel(proxyModel);
     ui->treeView->setRootIndex(proxyModel->mapFromSource(model->index(root)));
     ui->treeView->sortByColumn(0, Qt::AscendingOrder);
@@ -400,9 +396,9 @@ ExportInstanceDialog::ExportInstanceDialog(InstancePtr instance,
     model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs |
                      QDir::Hidden);
     model->setRootPath(root);
-    auto headerView = ui->treeView->header();
-    headerView->setSectionResizeMode(QHeaderView::ResizeToContents);
-    headerView->setSectionResizeMode(0, QHeaderView::Stretch);
+    auto* header_view = ui->treeView->header();
+    header_view->setSectionResizeMode(QHeaderView::ResizeToContents);
+    header_view->setSectionResizeMode(0, QHeaderView::Stretch);
 }
 
 ExportInstanceDialog::~ExportInstanceDialog()
@@ -419,22 +415,23 @@ int areaOf(QSize size)
 }
 
 bool exportInstanceFiles(const QString& root, const QString& output,
-                         const QStringList& blockedPaths,
+                         const QStringList& blocked,
                          std::shared_ptr<TransferProgress> progress)
 {
-    QFileInfoList allFiles;
-    if (!MMCZip::collectFileListRecursively(root, QString(), &allFiles))
+    QFileInfoList all_files;
+    if (!MMCZip::collectFileListRecursively(root, QString(), &all_files))
     {
         return false;
     }
 
-    SeparatorPrefixTree<'/'> blocked(blockedPaths);
-    QDir rootDir(root);
+    const SeparatorPrefixTree<'/'> blocked_tree(blocked);
+    const QDir root_dir(root);
     QFileInfoList files;
-    files.reserve(allFiles.size());
-    for (const auto& file : std::as_const(allFiles))
+    files.reserve(all_files.size());
+    for (const auto& file : std::as_const(all_files))
     {
-        if (!blocked.covers(rootDir.relativeFilePath(file.absoluteFilePath())))
+        if (!blocked_tree.covers(
+                root_dir.relativeFilePath(file.absoluteFilePath())))
         {
             files.append(file);
         }
@@ -449,14 +446,13 @@ class ExportInstanceTask : public Task
     Q_OBJECT
 
 public:
-    ExportInstanceTask(QString instanceName, QString instanceRoot,
-                       QString outputPath, QStringList blockedPaths,
-                       QObject* parent = nullptr)
+    ExportInstanceTask(QString name, QString root, QString output,
+                       QStringList blocked, QObject* parent = nullptr)
         : Task(parent),
-          m_instanceName(std::move(instanceName)),
-          m_instanceRoot(std::move(instanceRoot)),
-          m_outputPath(std::move(outputPath)),
-          m_blockedPaths(std::move(blockedPaths)),
+          m_instanceName(std::move(name)),
+          m_instanceRoot(std::move(root)),
+          m_outputPath(std::move(output)),
+          m_blockedPaths(std::move(blocked)),
           m_progress_reporter(this, this)
     {
         connect(&m_watcher, &QFutureWatcher<bool>::finished, this,
@@ -509,47 +505,48 @@ private:
     TransferProgressReporter m_progress_reporter;
 };
 
-void SaveIcon(InstancePtr m_instance)
+void SaveIcon(InstancePtr instance)
 {
-    auto iconKey = m_instance->iconKey();
-    auto iconList = APPLICATION->icons();
-    auto mmcIcon = iconList->icon(iconKey);
-    if (!mmcIcon || mmcIcon->isBuiltIn())
+    const QString icon_key = instance->iconKey();
+    auto* icon_list = APPLICATION->icons();
+    auto* mmc_icon = icon_list->icon(icon_key);
+    if (!mmc_icon || mmc_icon->isBuiltIn())
     {
         return;
     }
-    auto path = mmcIcon->getFilePath();
+    const QString path = mmc_icon->getFilePath();
     if (!path.isNull())
     {
-        QFileInfo inInfo(path);
-        FS::copy(path,
-                 FS::pathCombine(m_instance->instanceRoot(), inInfo.fileName()))
+        const QFileInfo input_info(path);
+        FS::copy(
+            path,
+            FS::pathCombine(instance->instanceRoot(), input_info.fileName()))
             .run();
         return;
     }
-    auto& image = mmcIcon->m_images[mmcIcon->type()];
-    auto& icon = image.icon;
-    auto sizes = icon.availableSizes();
-    if (sizes.size() == 0)
+    auto& image = mmc_icon->m_images[mmc_icon->type()];
+    const auto& icon = image.icon;
+    const auto sizes = icon.availableSizes();
+    if (sizes.isEmpty())
     {
         return;
     }
     QSize largest = sizes[0];
     // find variant with largest area
-    for (auto size : std::as_const(sizes))
+    for (const auto& size : sizes)
     {
         if (areaOf(largest) < areaOf(size))
         {
             largest = size;
         }
     }
-    auto pixmap = icon.pixmap(largest);
-    pixmap.save(FS::pathCombine(m_instance->instanceRoot(), iconKey + u".png"_s));
+    const auto pixmap = icon.pixmap(largest);
+    pixmap.save(FS::pathCombine(instance->instanceRoot(), icon_key + u".png"_s));
 }
 
 bool ExportInstanceDialog::doExport()
 {
-    auto name = FS::removeInvalidFilenameChars(m_instance->name());
+    const QString name = FS::removeInvalidFilenameChars(m_instance->name());
 
     const QString output = QFileDialog::getSaveFileName(
         this, tr("Export %1").arg(m_instance->name()),
@@ -561,16 +558,16 @@ bool ExportInstanceDialog::doExport()
 
     SaveIcon(m_instance);
 
-    ExportInstanceTask exportTask(m_instance->name(),
-                                  m_instance->instanceRoot(), output,
-                                  proxyModel->blockedPaths().toStringList());
+    ExportInstanceTask export_task(m_instance->name(),
+                                   m_instance->instanceRoot(), output,
+                                   proxyModel->blockedPaths().toStringList());
     ProgressDialog progress(this);
     progress.setWindowTitle(tr("Exporting %1").arg(m_instance->name()));
-    if (progress.execWithTask(&exportTask) != QDialog::Accepted)
+    if (progress.execWithTask(&export_task) != QDialog::Accepted)
     {
-        const QString reason = exportTask.failReason().isEmpty()
+        const QString reason = export_task.failReason().isEmpty()
                                    ? tr("Unable to export instance")
-                                   : exportTask.failReason();
+                                   : export_task.failReason();
         QMessageBox::warning(this, tr("Error"), reason);
         return false;
     }
@@ -585,12 +582,8 @@ void ExportInstanceDialog::done(int result)
         if (doExport())
         {
             QDialog::done(QDialog::Accepted);
-            return;
         }
-        else
-        {
-            return;
-        }
+        return;
     }
     QDialog::done(result);
 }
@@ -600,11 +593,11 @@ void ExportInstanceDialog::rowsInserted(QModelIndex parent, int top, int bottom)
     // bottom is inclusive
     for (int i = top; i <= bottom; i++)
     {
-        auto node = proxyModel->index(i, 0, parent);
+        const QModelIndex node = proxyModel->index(i, 0, parent);
         if (proxyModel->shouldExpand(node))
         {
-            auto expNode = node.parent();
-            if (!expNode.isValid())
+            const QModelIndex parent_node = node.parent();
+            if (!parent_node.isValid())
             {
                 continue;
             }
@@ -613,36 +606,36 @@ void ExportInstanceDialog::rowsInserted(QModelIndex parent, int top, int bottom)
     }
 }
 
-QString ExportInstanceDialog::ignoreFileName()
+QString ExportInstanceDialog::ignoreFileName() const
 {
     return FS::pathCombine(m_instance->instanceRoot(), u".packignore"_s);
 }
 
 void ExportInstanceDialog::loadPackIgnore()
 {
-    auto filename = ignoreFileName();
-    QFile ignoreFile(filename);
-    if (!ignoreFile.open(QIODevice::ReadOnly))
+    const QString filename = ignoreFileName();
+    QFile ignore_file(filename);
+    if (!ignore_file.open(QIODevice::ReadOnly))
     {
         return;
     }
-    auto ignoreData = ignoreFile.readAll();
-    auto string = QString::fromUtf8(ignoreData);
+    const QByteArray ignore_data = ignore_file.readAll();
+    QString content = QString::fromUtf8(ignore_data);
     // The file may have been edited on Windows, don't leave a '\r' at the end
     // of every path
-    string.remove(u'\r');
+    content.remove(u'\r');
 
-    proxyModel->setBlockedPaths(string.split(u'\n', Qt::SkipEmptyParts));
+    proxyModel->setBlockedPaths(content.split(u'\n', Qt::SkipEmptyParts));
 }
 
 void ExportInstanceDialog::savePackIgnore()
 {
-    auto ignoreData =
+    const QByteArray ignore_data =
         proxyModel->blockedPaths().toStringList().join(u'\n').toUtf8();
-    auto filename = ignoreFileName();
+    const QString filename = ignoreFileName();
     try
     {
-        FS::write(filename, ignoreData);
+        FS::write(filename, ignore_data);
     }
     catch (const Exception& e)
     {

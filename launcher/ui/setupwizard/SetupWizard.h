@@ -33,8 +33,8 @@ public: /* con/destructors */
     virtual ~SetupWizard();
 
     void changeEvent(QEvent* event) override;
-    BaseWizardPage* getBasePage(int id);
-    BaseWizardPage* getCurrentBasePage();
+    BaseWizardPage* getBasePage(int id) const;
+    BaseWizardPage* getCurrentBasePage() const;
 
 private Q_SLOTS:
     void pageChanged(int id);

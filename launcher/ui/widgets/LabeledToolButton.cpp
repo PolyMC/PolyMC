@@ -87,22 +87,23 @@ QSize LabeledToolButton::sizeHint() const
     */
     ensurePolished();
 
-    int w = 0, h = 0;
-    QStyleOptionToolButton opt;
-    initStyleOption(&opt);
-    QSize sz = m_label->sizeHint();
-    w = sz.width();
-    h = sz.height();
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    const QSize label_size = m_label->sizeHint();
+    int button_width = label_size.width();
+    const int button_height = label_size.height();
 
-    opt.rect.setSize(
-        QSize(w, h));  // PM_MenuButtonIndicator depends on the height
+    option.rect.setSize(QSize(
+        button_width,
+        button_height));  // PM_MenuButtonIndicator depends on the height
     if (popupMode() == MenuButtonPopup)
     {
-        w += style()->pixelMetric(QStyle::PM_MenuButtonIndicator, &opt, this);
+        button_width += style()->pixelMetric(QStyle::PM_MenuButtonIndicator,
+                                             &option, this);
     }
 
-    return style()->sizeFromContents(QStyle::CT_ToolButton, &opt, QSize(w, h),
-                                     this);
+    return style()->sizeFromContents(QStyle::CT_ToolButton, &option,
+                                     QSize(button_width, button_height), this);
 }
 
 void LabeledToolButton::resizeEvent(QResizeEvent* event)
@@ -117,23 +118,23 @@ void LabeledToolButton::resizeEvent(QResizeEvent* event)
 
 void LabeledToolButton::resetIcon()
 {
-    auto iconSz = m_icon.actualSize(QSize(160, 80));
-    if (iconSz.isEmpty())
+    const auto icon_size = m_icon.actualSize(QSize(160, 80));
+    if (icon_size.isEmpty())
     {
         m_label->setPixmap(QPixmap());
         return;
     }
-    float w = static_cast<float>(iconSz.width());
-    float h = static_cast<float>(iconSz.height());
-    float ar = w / h;
+    const float icon_width = static_cast<float>(icon_size.width());
+    const float icon_height = static_cast<float>(icon_size.height());
+    const float aspect_ratio = icon_width / icon_height;
     // FIXME: hardcoded max size of 160x80
-    int newW = static_cast<int>(80.0f * ar);
-    if (newW > 160)
+    int scaled_width = static_cast<int>(80.0f * aspect_ratio);
+    if (scaled_width > 160)
     {
-        newW = 160;
+        scaled_width = 160;
     }
-    QSize newSz(newW, 80);
-    auto pixmap = m_icon.pixmap(newSz);
+    const QSize scaled_size(scaled_width, 80);
+    const auto pixmap = m_icon.pixmap(scaled_size);
     m_label->setPixmap(pixmap);
     m_label->setMinimumHeight(80);
     m_label->setSizePolicy(QSizePolicy::MinimumExpanding,

@@ -5,7 +5,7 @@
 class CustomTheme : public ITheme
 {
 public:
-    CustomTheme(ITheme* baseTheme, QString folder);
+    CustomTheme(ITheme* base, const QString& folder);
     virtual ~CustomTheme()
     {
     }

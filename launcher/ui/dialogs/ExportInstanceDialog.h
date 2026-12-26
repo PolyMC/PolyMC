@@ -43,7 +43,7 @@ private:
     bool doExport();
     void loadPackIgnore();
     void savePackIgnore();
-    QString ignoreFileName();
+    QString ignoreFileName() const;
 
 private:
     Ui::ExportInstanceDialog* ui;
