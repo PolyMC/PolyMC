@@ -87,8 +87,6 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
                 }
                 case DateColumn:
                     return mod.dateTimeChanged();
-                case ModUpdateColumn:
-                    return updateCheckDisplay(row);
                 default:
                     return QVariant();
             }
@@ -102,6 +100,10 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             {
                 return sourceToolTip(row);
             }
+            if (column == ModUpdateColumn)
+            {
+                return updateCheckToolTip(row);
+            }
             return mod.internal_id();
 
         // Like Prism Launcher, show a lock next to the version of mods that
@@ -114,6 +116,10 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             if (column == SourceColumn)
             {
                 return sourceIcon(row);
+            }
+            if (column == ModUpdateColumn)
+            {
+                return updateCheckIcon(row);
             }
             return QVariant();
 

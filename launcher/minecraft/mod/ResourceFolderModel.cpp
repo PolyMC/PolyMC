@@ -504,19 +504,34 @@ QString ResourceFolderModel::sourceToolTip(int row) const
     return resource.provider();
 }
 
-QVariant ResourceFolderModel::updateCheckDisplay(int row) const
+QVariant ResourceFolderModel::updateCheckIcon(int row) const
 {
     const auto metadata = at(row).metadata();
     if (metadata && metadata->hasDoUpdates() &&
         metadata->do_updates == "true"_L1)
     {
-        return QChar(11123);
+        return APPLICATION->getThemedIcon(u"checkupdate"_s);
     }
     if (!metadata)
     {
-        return QChar(11198);
+        return APPLICATION->getThemedIcon(u"status-bad"_s);
     }
-    return QString();
+    return {};
+}
+
+QString ResourceFolderModel::updateCheckToolTip(int row) const
+{
+    const auto metadata = at(row).metadata();
+    if (metadata && metadata->hasDoUpdates() &&
+        metadata->do_updates == "true"_L1)
+    {
+        return tr("Update checks are enabled");
+    }
+    if (!metadata)
+    {
+        return tr("No update metadata");
+    }
+    return tr("Update checks are disabled");
 }
 
 bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,

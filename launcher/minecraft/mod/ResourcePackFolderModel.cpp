@@ -84,8 +84,6 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
                     return pack.toString();
                 case DateColumn:
                     return pack.dateTimeChanged();
-                case UpdateColumn:
-                    return updateCheckDisplay(row);
                 default:
                     return {};
             }
@@ -103,6 +101,10 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
             {
                 return sourceToolTip(row);
             }
+            if (column == UpdateColumn)
+            {
+                return updateCheckToolTip(row);
+            }
             return pack.internal_id();
 
         case Qt::DecorationRole:
@@ -113,6 +115,10 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
             if (column == SourceColumn)
             {
                 return sourceIcon(row);
+            }
+            if (column == UpdateColumn)
+            {
+                return updateCheckIcon(row);
             }
             return {};
 
