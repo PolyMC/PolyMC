@@ -117,11 +117,11 @@ ModDetails ReadMCModInfo(const QByteArray& contents)
 }
 
 // https://github.com/MinecraftForge/Documentation/blob/5ab4ba6cf9abc0ac4c0abd96ad187461aefd72af/docs/gettingstarted/structuring.md
-ModDetails ReadMCModTOML(const QByteArray& contents)
+ModDetails ReadMCModTOML(QByteArrayView contents)
 {
     ModDetails details;
 
-    const std::string_view toml_view(contents.constData(),
+    const std::string_view toml_view(contents.data(),
                                      static_cast<size_t>(contents.size()));
     toml::parse_result parse_result = toml::parse(toml_view);
     if (!parse_result)
@@ -204,9 +204,9 @@ ModDetails ReadMCModTOML(const QByteArray& contents)
         home_url = QString::fromStdString(mod_home_url_value->get());
     }
     // fix up url.
-    if (!home_url.isEmpty() && !home_url.startsWith(u"http://"_s) &&
-        !home_url.startsWith(u"https://"_s) &&
-        !home_url.startsWith(u"ftp://"_s))
+    if (!home_url.isEmpty() && !home_url.startsWith("http://"_L1) &&
+        !home_url.startsWith("https://"_L1) &&
+        !home_url.startsWith("ftp://"_L1))
     {
         home_url.prepend(u"http://"_s);
     }
@@ -454,16 +454,21 @@ void LocalModParseTask::processAsZip()
             if (const auto manifest = takeFile(files, "META-INF/MANIFEST.MF"))
             {
                 // quick and dirty line-by-line parser
-                static constexpr char prefix[] = "Implementation-Version: ";
-                const auto manifest_lines = manifest->split('\n');
+                constexpr QByteArrayView prefix("Implementation-Version: ");
+                QByteArrayView remaining(*manifest);
                 QString manifest_version;
-                for (const auto& line : manifest_lines)
+                while (!remaining.isEmpty())
                 {
+                    const qsizetype newline = remaining.indexOf('\n');
+                    const QByteArrayView line =
+                        newline < 0 ? remaining : remaining.first(newline);
+                    remaining =
+                        newline < 0 ? QByteArrayView()
+                                    : remaining.sliced(newline + 1);
                     if (line.startsWith(prefix))
                     {
-                        manifest_version =
-                            QString::fromUtf8(line.mid(sizeof(prefix) - 1))
-                                .trimmed();
+                        manifest_version = QString::fromUtf8(
+                            line.sliced(prefix.size()).trimmed());
                         break;
                     }
                 }
@@ -473,8 +478,8 @@ void LocalModParseTask::processAsZip()
                 // forge's behavior of setting the version to "NONE" if none is
                 // found
                 if (manifest_version.contains(
-                        u"task ':jar' property 'archiveVersion'"_s) ||
-                    manifest_version == ""_L1)
+                        "task ':jar' property 'archiveVersion'"_L1) ||
+                    manifest_version.isEmpty())
                 {
                     manifest_version = u"NONE"_s;
                 }

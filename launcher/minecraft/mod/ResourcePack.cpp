@@ -407,22 +407,22 @@ std::pair<int, bool> ResourcePack::compare(const Resource& other,
 
 bool ResourcePack::applyFilter(QRegularExpression filter) const
 {
-    if (filter.match(description()).hasMatch())
+    if (filter.matchView(description()).hasMatch())
     {
         return true;
     }
 
-    if (filter.match(QString::number(packFormat())).hasMatch())
+    if (filter.matchView(QString::number(packFormat())).hasMatch())
     {
         return true;
     }
 
     const auto compatible = compatibleVersions();
-    if (filter.match(compatible.first.toString()).hasMatch())
+    if (filter.matchView(compatible.first.toString()).hasMatch())
     {
         return true;
     }
-    if (filter.match(compatible.second.toString()).hasMatch())
+    if (filter.matchView(compatible.second.toString()).hasMatch())
     {
         return true;
     }

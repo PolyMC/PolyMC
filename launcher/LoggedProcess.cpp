@@ -70,7 +70,7 @@ QStringList reprocess(const QByteArray& data, QStringDecoder& decoder,
     const auto last_line_feed = text.lastIndexOf(QChar::LineFeed);
     if (text.size() - (last_line_feed + 1) < 65536)
     {
-        leftover = text.mid(last_line_feed + 1);
+        leftover = text.sliced(last_line_feed + 1);
         text.truncate(last_line_feed + 1);
     }
     else
@@ -113,15 +113,15 @@ void LoggedProcess::on_exit(int code, QProcess::ExitStatus status)
         Q_EMIT suspendStateChanged();
     }
 
-    if (!m_out_leftover.trimmed().isEmpty())
+    if (!QStringView(m_out_leftover).trimmed().isEmpty())
     {
         Q_EMIT log({m_out_leftover.remove(QChar::CarriageReturn)},
-                 MessageLevel::StdOut);
+                   MessageLevel::StdOut);
     }
-    if (!m_err_leftover.trimmed().isEmpty())
+    if (!QStringView(m_err_leftover).trimmed().isEmpty())
     {
         Q_EMIT log({m_err_leftover.remove(QChar::CarriageReturn)},
-                 MessageLevel::StdErr);
+                   MessageLevel::StdErr);
     }
     m_out_leftover.clear();
     m_err_leftover.clear();

@@ -43,6 +43,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -115,13 +116,13 @@ std::optional<QStringList> extractDir(
 /**
  * Extract a single file from an archive to a target path.
  */
-bool extractFile(const QString& archive, const QString& file,
+bool extractFile(const QString& archive, QStringView file,
                  const QString& target);
 
 /**
  * Read a single named file from a ZIP archive into memory.
  */
-std::optional<QByteArray> readFile(const QString& archive, const QString& file);
+std::optional<QByteArray> readFile(const QString& archive, QStringView file);
 
 /**
  * Read multiple named files from a ZIP archive in a single pass.

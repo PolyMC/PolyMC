@@ -24,15 +24,15 @@ using namespace Qt::StringLiterals;
 namespace MinecraftLogParser
 {
 
-MessageLevel::Enum guessLevel(const QString& line, MessageLevel::Enum level)
+MessageLevel::Enum guessLevel(QStringView line, MessageLevel::Enum level)
 {
     static const QRegularExpression re(
         u"\\[(?<timestamp>[0-9:]+)\\] \\[[^/]+/(?<level>[^\\]]+)\\]"_s);
-    const auto match = re.match(line);
+    const auto match = re.matchView(line);
     if (match.hasMatch())
     {
         // New style logs from log4j
-        const QString level_name = match.captured(u"level"_s);
+        const QStringView level_name = match.capturedView("level"_L1);
         if (level_name == "INFO"_L1)
         {
             level = MessageLevel::Message;
@@ -57,26 +57,26 @@ MessageLevel::Enum guessLevel(const QString& line, MessageLevel::Enum level)
     else
     {
         // Old style forge logs
-        if (line.contains(u"[INFO]"_s) || line.contains(u"[CONFIG]"_s) ||
-            line.contains(u"[FINE]"_s) || line.contains(u"[FINER]"_s) ||
-            line.contains(u"[FINEST]"_s))
+        if (line.contains("[INFO]"_L1) || line.contains("[CONFIG]"_L1) ||
+            line.contains("[FINE]"_L1) || line.contains("[FINER]"_L1) ||
+            line.contains("[FINEST]"_L1))
         {
             level = MessageLevel::Message;
         }
-        if (line.contains(u"[SEVERE]"_s) || line.contains(u"[STDERR]"_s))
+        if (line.contains("[SEVERE]"_L1) || line.contains("[STDERR]"_L1))
         {
             level = MessageLevel::Error;
         }
-        if (line.contains(u"[WARNING]"_s))
+        if (line.contains("[WARNING]"_L1))
         {
             level = MessageLevel::Warning;
         }
-        if (line.contains(u"[DEBUG]"_s))
+        if (line.contains("[DEBUG]"_L1))
         {
             level = MessageLevel::Debug;
         }
     }
-    if (line.contains(u"overwriting existing"_s))
+    if (line.contains("overwriting existing"_L1))
     {
         return MessageLevel::Fatal;
     }
@@ -93,9 +93,11 @@ MessageLevel::Enum guessLevel(const QString& line, MessageLevel::Enum level)
         u"([a-zA-Z_$][a-zA-Z\\d_$]*\\.)+[a-zA-Z_$]?[a-zA-Z\\d_$]*"
         "(Exception|Error|Throwable)"_s);
     static const QRegularExpression more_re(u"\\.\\.\\. \\d+ more$"_s);
-    if (line.contains(u"Exception in thread"_s) ||
-        line.contains(at_java_symbol_re) || line.contains(caused_by_re) ||
-        line.contains(exception_re) || line.contains(more_re))
+    if (line.contains("Exception in thread"_L1) ||
+        at_java_symbol_re.matchView(line).hasMatch() ||
+        caused_by_re.matchView(line).hasMatch() ||
+        exception_re.matchView(line).hasMatch() ||
+        more_re.matchView(line).hasMatch())
     {
         return MessageLevel::Error;
     }

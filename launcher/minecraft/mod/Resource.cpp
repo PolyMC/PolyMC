@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QRegularExpression>
+#include <QStringView>
 
 #include "FileSystem.h"
 
@@ -38,18 +39,18 @@ void Resource::parseFile()
     }
     else if (m_file_info.isFile())
     {
-        if (file_name.endsWith(u".disabled"_s))
+        if (file_name.endsWith(".disabled"_L1))
         {
             file_name.chop(9);
             m_enabled = false;
         }
 
-        if (file_name.endsWith(u".zip"_s) || file_name.endsWith(u".jar"_s))
+        if (file_name.endsWith(".zip"_L1) || file_name.endsWith(".jar"_L1))
         {
             m_type = ResourceType::ZIPFILE;
             file_name.chop(4);
         }
-        else if (file_name.endsWith(u".litemod"_s))
+        else if (file_name.endsWith(".litemod"_L1))
         {
             m_type = ResourceType::LITEMOD;
             file_name.chop(8);
@@ -65,14 +66,23 @@ void Resource::parseFile()
     m_changed_date_time = m_file_info.lastModified();
 }
 
-static void removeThePrefix(QString& string)
+namespace
 {
-    static const QRegularExpression regex(
-        QStringLiteral("^(?:the|teh) +"),
-        QRegularExpression::CaseInsensitiveOption);
-    string.remove(regex);
-    string = string.trimmed();
+QStringView stripThePrefix(QStringView text) noexcept
+{
+    if (text.size() >= 4 &&
+        (text.startsWith("the "_L1, Qt::CaseInsensitive) ||
+         text.startsWith("teh "_L1, Qt::CaseInsensitive)))
+    {
+        text = text.sliced(4);
+        while (text.startsWith(u' '))
+        {
+            text = text.sliced(1);
+        }
+    }
+    return text.trimmed();
 }
+}  // namespace
 
 std::pair<int, bool> Resource::compare(const Resource& other,
                                        SortType type) const
@@ -92,14 +102,12 @@ std::pair<int, bool> Resource::compare(const Resource& other,
             [[fallthrough]];
         case SortType::NAME:
         {
-            QString this_name{name()};
-            QString other_name{other.name()};
-
-            removeThePrefix(this_name);
-            removeThePrefix(other_name);
+            const QString this_name = name();
+            const QString other_name = other.name();
 
             const int compare_result =
-                QString::compare(this_name, other_name, Qt::CaseInsensitive);
+                stripThePrefix(this_name).compare(stripThePrefix(other_name),
+                                                  Qt::CaseInsensitive);
             if (compare_result != 0)
             {
                 return {compare_result, type == SortType::NAME};
@@ -122,7 +130,7 @@ std::pair<int, bool> Resource::compare(const Resource& other,
 
 bool Resource::applyFilter(QRegularExpression filter) const
 {
-    return filter.match(name()).hasMatch();
+    return filter.matchView(name()).hasMatch();
 }
 
 bool Resource::enable(EnableAction action)
@@ -159,7 +167,7 @@ bool Resource::enable(EnableAction action)
     {
         // m_enabled is false, but there's no '.disabled' suffix.
         // TODO: Report error?
-        if (!path.endsWith(u".disabled"_s))
+        if (!path.endsWith(".disabled"_L1))
         {
             return false;
         }
@@ -172,7 +180,7 @@ bool Resource::enable(EnableAction action)
     }
     else
     {
-        path += u".disabled"_s;
+        path += ".disabled"_L1;
 
         if (!file.rename(path))
         {

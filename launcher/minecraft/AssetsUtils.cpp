@@ -275,7 +275,7 @@ bool loadAssetsIndexJson(const QString& id, const QString& path,
 
         // The hash and the name are both used to build file paths, so skip
         // anything that could point outside of the assets folders
-        if (!hash_regex.match(object.hash).hasMatch() ||
+        if (!hash_regex.matchView(object.hash).hasMatch() ||
             !FS::isSafeRelativePath(iter.key()))
         {
             qCWarning(lcMinecraft) << "Skipping invalid asset" << iter.key() << "with hash"
@@ -478,7 +478,8 @@ QUrl AssetObject::getUrl(const QUrl& base) const
 
 QString AssetObject::getRelPath() const
 {
-    return hash.left(2) + u"/"_s + hash;
+    return QStringView(hash).first(qMin<qsizetype>(2, hash.size())) + u'/' +
+           hash;
 }
 
 namespace

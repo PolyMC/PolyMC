@@ -306,11 +306,21 @@ std::pair<QString, QString> findFolderOfFileInEntries(
 
     for (const QString& raw_entry : entries)
     {
-        QString entry = raw_entry;
-        entry.replace(u'\\', u'/');
+        QString normalized;
+        QStringView entry;
+        if (raw_entry.contains(u'\\'))
+        {
+            normalized = raw_entry;
+            normalized.replace(u'\\', u'/');
+            entry = normalized;
+        }
+        else
+        {
+            entry = raw_entry;
+        }
         while (entry.startsWith(u'/'))
         {
-            entry.remove(0, 1);
+            entry = entry.sliced(1);
         }
         if (entry.isEmpty() || entry.endsWith(u'/'))
         {
@@ -318,18 +328,20 @@ std::pair<QString, QString> findFolderOfFileInEntries(
         }
 
         const qsizetype slash = entry.lastIndexOf(u'/');
-        const QString file_name = slash < 0 ? entry : entry.mid(slash + 1);
+        const QStringView file_view =
+            slash < 0 ? entry : entry.sliced(slash + 1);
+        const QString file_name = file_view.toString();
         if (!targets.contains(file_name))
         {
             continue;
         }
 
-        const QString folder = slash < 0 ? QString() : entry.left(slash + 1);
+        const QStringView folder = slash < 0 ? QStringView() : entry.first(slash + 1);
         const int depth = static_cast<int>(folder.count(u'/'));
         if (depth < best_depth)
         {
             best_depth = depth;
-            best_folder = folder;
+            best_folder = folder.toString();
             best_name = file_name;
             if (best_depth == 0)
             {
@@ -586,9 +598,11 @@ std::optional<QStringList> extractDir(
         {
             name.clear();
         }
-        else if (clean_name.startsWith(clean_subdir + u'/'))
+        else if (clean_name.size() > clean_subdir.size() &&
+                 clean_name.startsWith(clean_subdir) &&
+                 clean_name[clean_subdir.size()] == u'/')
         {
-            name = clean_name.mid(clean_subdir.size() + 1);
+            name = clean_name.sliced(clean_subdir.size() + 1);
         }
         else
         {
@@ -697,7 +711,7 @@ std::optional<QStringList> extractDir(
     return extracted;
 }
 
-bool extractFile(const QString& archive, const QString& file,
+bool extractFile(const QString& archive, QStringView file,
                  const QString& target)
 {
     Archive::Reader reader;
@@ -709,11 +723,21 @@ bool extractFile(const QString& archive, const QString& file,
         return false;
     }
 
-    QString wanted = file;
-    wanted.replace(u'\\', u'/');
+    QString wanted_storage;
+    QStringView wanted;
+    if (file.contains(u'\\'))
+    {
+        wanted_storage = file.toString();
+        wanted_storage.replace(u'\\', u'/');
+        wanted = wanted_storage;
+    }
+    else
+    {
+        wanted = file;
+    }
     while (wanted.startsWith(u'/'))
     {
-        wanted.remove(0, 1);
+        wanted = wanted.sliced(1);
     }
 
     Archive::EntryInfo info;
@@ -725,11 +749,21 @@ bool extractFile(const QString& archive, const QString& file,
         {
             return false;
         }
-        QString candidate = info.m_name;
-        candidate.replace(u'\\', u'/');
+        QString candidate_storage;
+        QStringView candidate;
+        if (info.m_name.contains(u'\\'))
+        {
+            candidate_storage = info.m_name;
+            candidate_storage.replace(u'\\', u'/');
+            candidate = candidate_storage;
+        }
+        else
+        {
+            candidate = info.m_name;
+        }
         while (candidate.startsWith(u'/'))
         {
-            candidate.remove(0, 1);
+            candidate = candidate.sliced(1);
         }
         if (candidate == wanted)
         {
@@ -746,7 +780,7 @@ bool extractFile(const QString& archive, const QString& file,
     }
 }
 
-std::optional<QByteArray> readFile(const QString& archive, const QString& file)
+std::optional<QByteArray> readFile(const QString& archive, QStringView file)
 {
     const QByteArray wanted = file.toUtf8();
     auto files = readFiles(archive, {QByteArrayView(wanted)});

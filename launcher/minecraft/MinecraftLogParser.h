@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <QString>
+#include <QStringView>
 
 #include "MessageLevel.h"
 #include "PathMatcher.h"
@@ -25,7 +25,7 @@
 namespace MinecraftLogParser
 {
 
-MessageLevel::Enum guessLevel(const QString& line, MessageLevel::Enum level);
+MessageLevel::Enum guessLevel(QStringView line, MessageLevel::Enum level);
 PathMatcher logFileMatcher();
 
 }  // namespace MinecraftLogParser

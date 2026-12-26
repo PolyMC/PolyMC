@@ -18,13 +18,14 @@
 #include <memory>
 
 #include <QString>
+#include <QStringView>
 
 struct MinecraftServerTarget
 {
     QString address;
     quint16 port;
 
-    static MinecraftServerTarget parse(const QString& input);
+    static MinecraftServerTarget parse(QStringView input);
 };
 
 typedef std::shared_ptr<MinecraftServerTarget> MinecraftServerTargetPtr;

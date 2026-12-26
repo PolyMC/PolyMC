@@ -88,18 +88,19 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-QString replaceTokensIn(const QString& text, const QMap<QString, QString>& with)
+QString replaceTokensIn(QStringView text, const QMap<QString, QString>& with)
 {
     QString result;
     static const QRegularExpression token_regexp(
         u"\\$\\{(.+)\\}"_s, QRegularExpression::InvertedGreedinessOption);
-    QRegularExpressionMatchIterator match_it = token_regexp.globalMatch(text);
-    int last_captured_end = 0;
+    QRegularExpressionMatchIterator match_it =
+        token_regexp.globalMatchView(text);
+    qsizetype last_captured_end = 0;
     while (match_it.hasNext())
     {
         const QRegularExpressionMatch match = match_it.next();
-        result.append(text.mid(last_captured_end,
-                               match.capturedStart() - last_captured_end));
+        result.append(text.sliced(last_captured_end,
+                                  match.capturedStart() - last_captured_end));
         const QString key = match.captured(1);
         const auto it = with.constFind(key);
         if (it != with.cend())
@@ -108,7 +109,7 @@ QString replaceTokensIn(const QString& text, const QMap<QString, QString>& with)
         }
         last_captured_end = match.capturedEnd();
     }
-    result.append(text.mid(last_captured_end));
+    result.append(text.sliced(last_captured_end));
     return result;
 }
 
@@ -167,7 +168,7 @@ void printModList(QStringList& out, const QString& label, ModFolderModel& model)
 void addToFilter(QMap<QString, QString>& filter, const QString& key,
                  const QString& value)
 {
-    if (key.trimmed().size())
+    if (!QStringView(key).trimmed().isEmpty())
     {
         filter[key] = value;
     }
@@ -433,10 +434,11 @@ QStringList processMinecraftArgs(const MinecraftInstance& instance,
     token_mapping[u"assets_root"_s] = absolute_assets_dir;
     token_mapping[u"assets_index_name"_s] = assets->id;
 
-    QStringList parts = args_pattern.split(u' ', Qt::SkipEmptyParts);
-    for (auto& part : parts)
+    QStringList parts;
+    for (const QStringView part :
+         QStringView(args_pattern).tokenize(u' ', Qt::SkipEmptyParts))
     {
-        part = replaceTokensIn(part, token_mapping);
+        parts.append(replaceTokensIn(part, token_mapping));
     }
     return parts;
 }

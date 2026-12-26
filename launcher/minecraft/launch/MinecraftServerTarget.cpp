@@ -15,55 +15,52 @@
 
 #include "MinecraftServerTarget.h"
 
-#include <QStringList>
-
-using namespace Qt::StringLiterals;
-
 // FIXME: the way this is written, it can't ever do any sort of validation and
 // can accept total junk
-MinecraftServerTarget MinecraftServerTarget::parse(const QString& input)
+MinecraftServerTarget MinecraftServerTarget::parse(QStringView input)
 {
-    const QString full_address = input.trimmed();
-    QStringList split = full_address.split(u":"_s);
+    const QStringView full_address = input.trimmed();
+    QStringView address = full_address;
+    QStringView port_view;
 
     // The logic below replicates the exact logic minecraft uses for parsing
     // server addresses. While the conversion is not lossless and eats errors,
     // it ensures the same behavior within Minecraft and PolyMC when entering
     // server addresses.
-    if (full_address.startsWith(u"["_s))
+    bool parsed_bracket = false;
+    if (full_address.startsWith(u'['))
     {
-        const int bracket = full_address.indexOf(u"]"_s);
+        const qsizetype bracket = full_address.indexOf(u']');
         if (bracket > 0)
         {
-            const QString ipv6 = full_address.mid(1, bracket - 1);
-            QString port = full_address.mid(bracket + 1).trimmed();
-
-            if (port.startsWith(u":"_s) && !ipv6.isEmpty())
+            parsed_bracket = true;
+            const QStringView ipv6 = full_address.sliced(1, bracket - 1);
+            const QStringView rest = full_address.sliced(bracket + 1).trimmed();
+            address = ipv6;
+            if (rest.startsWith(u':') && !ipv6.isEmpty())
             {
-                port = port.mid(1);
-                split = QStringList({ipv6, port});
-            }
-            else
-            {
-                split = QStringList({ipv6});
+                port_view = rest.sliced(1);
             }
         }
     }
 
-    if (split.size() > 2)
+    if (!parsed_bracket)
     {
-        split = QStringList({full_address});
+        const qsizetype first_colon = full_address.indexOf(u':');
+        if (first_colon >= 0 && full_address.indexOf(u':', first_colon + 1) < 0)
+        {
+            address = full_address.first(first_colon);
+            port_view = full_address.sliced(first_colon + 1);
+        }
     }
 
-    const QString real_address = split[0];
-
     quint16 real_port = 25565;
-    if (split.size() > 1)
+    if (!port_view.isEmpty())
     {
         bool ok = false;
         // toUShort() fails for anything that isn't a valid port, toUInt() would
         // silently wrap it around
-        real_port = split[1].toUShort(&ok);
+        real_port = port_view.toUShort(&ok);
 
         if (!ok || real_port == 0)
         {
@@ -71,5 +68,5 @@ MinecraftServerTarget MinecraftServerTarget::parse(const QString& input)
         }
     }
 
-    return MinecraftServerTarget{real_address, real_port};
+    return MinecraftServerTarget{address.toString(), real_port};
 }

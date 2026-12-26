@@ -16,6 +16,7 @@
 #include "PrintInstanceInfo.h"
 
 #include <QByteArray>
+#include <QByteArrayView>
 #include <QFile>
 #include <QIODevice>
 #include <QTimer>
@@ -28,6 +29,32 @@ namespace
 {
 constexpr int k_probe_timeout_ms = 5000;
 
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+bool nextLineView(QByteArrayView& remaining, QByteArrayView& line) noexcept
+{
+    if (remaining.isEmpty())
+    {
+        return false;
+    }
+    const qsizetype newline = remaining.indexOf('\n');
+    if (newline < 0)
+    {
+        line = remaining;
+        remaining = {};
+    }
+    else
+    {
+        line = remaining.first(newline);
+        remaining = remaining.sliced(newline + 1);
+    }
+    if (line.endsWith('\r'))
+    {
+        line.chop(1);
+    }
+    return true;
+}
+#endif
+
 #if defined(Q_OS_LINUX)
 void probeProcCpuinfo(QStringList& log)
 {
@@ -39,7 +66,8 @@ void probeProcCpuinfo(QStringList& log)
 
     while (!file.atEnd())
     {
-        QByteArray line = file.readLine();
+        const QByteArray raw_line = file.readLine();
+        QByteArrayView line(raw_line);
         if (line.startsWith("model name"))
         {
             while (line.endsWith('\n') || line.endsWith('\r'))
@@ -48,7 +76,7 @@ void probeProcCpuinfo(QStringList& log)
             }
             if (line.size() > 13)
             {
-                log << QString::fromUtf8(line.mid(13));
+                log << QString::fromUtf8(line.sliced(13));
             }
             break;
         }
@@ -59,27 +87,24 @@ void parseLspci(const QByteArray& output, QStringList& log)
 {
     int gpu_line = -1;
     int current_line = 0;
-    const QList<QByteArray> lines = output.split('\n');
-    for (QByteArray line : lines)
+    QByteArrayView remaining(output);
+    QByteArrayView line;
+    while (nextLineView(remaining, line))
     {
-        if (line.endsWith('\r'))
-        {
-            line.chop(1);
-        }
         if (line.size() < 9)
         {
             continue;
         }
-        if (line.mid(8, 3) == "VGA")
+        if (line.size() >= 11 && line.sliced(8, 3) == "VGA")
         {
             gpu_line = current_line;
-            log << QString::fromUtf8(line.size() > 35 ? line.mid(35) : line);
+            log << QString::fromUtf8(line.size() > 35 ? line.sliced(35) : line);
         }
         if (gpu_line > -1 && gpu_line != current_line)
         {
             if (current_line - gpu_line < 3)
             {
-                log << QString::fromUtf8(line.mid(1));
+                log << QString::fromUtf8(line.sliced(1));
             }
         }
         current_line++;
@@ -88,13 +113,10 @@ void parseLspci(const QByteArray& output, QStringList& log)
 #elif defined(Q_OS_FREEBSD)
 void parseSysctlHwModel(const QByteArray& output, QStringList& log)
 {
-    const QList<QByteArray> lines = output.split('\n');
-    for (QByteArray line : lines)
+    QByteArrayView remaining(output);
+    QByteArrayView line;
+    while (nextLineView(remaining, line))
     {
-        if (line.endsWith('\r'))
-        {
-            line.chop(1);
-        }
         if (!line.isEmpty())
         {
             log << QString::fromUtf8(line);
@@ -106,13 +128,10 @@ void parseSysctlHwModel(const QByteArray& output, QStringList& log)
 void parsePciconf(const QByteArray& output, QStringList& log)
 {
     QString card;
-    const QList<QByteArray> lines = output.split('\n');
-    for (QByteArray line : lines)
+    QByteArrayView remaining(output);
+    QByteArrayView line;
+    while (nextLineView(remaining, line))
     {
-        if (line.endsWith('\r'))
-        {
-            line.chop(1);
-        }
         if (line.startsWith("    vendor") || line.startsWith("    device"))
         {
             const qsizetype start = line.indexOf('\'');
@@ -123,8 +142,8 @@ void parsePciconf(const QByteArray& output, QStringList& log)
                 {
                     card.append(QLatin1Char(' '));
                 }
-                card.append(
-                    QString::fromUtf8(line.mid(start + 1, end - start - 1)));
+                card.append(QString::fromUtf8(
+                    line.sliced(start + 1, end - start - 1)));
             }
         }
     }
@@ -138,13 +157,10 @@ void parsePciconf(const QByteArray& output, QStringList& log)
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
 void parseGlxinfo(const QByteArray& output, QStringList& log)
 {
-    const QList<QByteArray> lines = output.split('\n');
-    for (QByteArray line : lines)
+    QByteArrayView remaining(output);
+    QByteArrayView line;
+    while (nextLineView(remaining, line))
     {
-        if (line.endsWith('\r'))
-        {
-            line.chop(1);
-        }
         if (line.startsWith("OpenGL version string:"))
         {
             log << QString::fromUtf8(line);

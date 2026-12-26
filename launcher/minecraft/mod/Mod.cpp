@@ -134,7 +134,7 @@ std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
 
 bool Mod::applyFilter(QRegularExpression filter) const
 {
-    if (filter.match(description()).hasMatch())
+    if (filter.matchView(description()).hasMatch())
     {
         return true;
     }
@@ -142,7 +142,7 @@ bool Mod::applyFilter(QRegularExpression filter) const
     const auto author_list = authors();
     for (const auto& author : author_list)
     {
-        if (filter.match(author).hasMatch())
+        if (filter.matchView(author).hasMatch())
         {
             return true;
         }
