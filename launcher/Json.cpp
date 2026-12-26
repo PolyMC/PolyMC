@@ -46,7 +46,10 @@ namespace Json
 {
 void write(const QJsonDocument& doc, const QString& filename)
 {
-    FS::write(filename, doc.toJson());
+    if (const auto res = FS::write(filename, doc.toJson()); !res)
+    {
+        throw JsonException(res.error());
+    }
 }
 void write(const QJsonObject& object, const QString& filename)
 {
@@ -79,16 +82,12 @@ QJsonDocument requireDocument(const QByteArray& data, const QString& what)
 }
 QJsonDocument requireDocument(const QString& filename, const QString& what)
 {
-    QByteArray data;
-    try
+    const auto data = FS::read(filename);
+    if (!data)
     {
-        data = FS::read(filename);
+        throw JsonException(data.error());
     }
-    catch (const FS::FileSystemException& e)
-    {
-        throw JsonException(e.cause());
-    }
-    return requireDocument(data, what);
+    return requireDocument(*data, what);
 }
 QJsonObject requireObject(const QJsonDocument& doc, const QString& what)
 {

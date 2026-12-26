@@ -59,11 +59,11 @@ public:
     }
 };
 
-/// @throw FileSystemException
+/// @throw JsonException
 void write(const QJsonDocument& doc, const QString& filename);
-/// @throw FileSystemException
+/// @throw JsonException
 void write(const QJsonObject& object, const QString& filename);
-/// @throw FileSystemException
+/// @throw JsonException
 void write(const QJsonArray& array, const QString& filename);
 
 QByteArray toText(const QJsonObject& obj);

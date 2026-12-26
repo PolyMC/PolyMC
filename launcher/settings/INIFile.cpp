@@ -36,7 +36,6 @@
 #include "settings/INIFile.h"
 #include "Logging.h"
 #include <FileSystem.h>
-#include "Exception.h"
 
 #include <QFile>
 #include <QTextStream>
@@ -130,13 +129,9 @@ bool INIFile::saveFile(const QString& path)
         output.append('\n');
     }
 
-    try
+    if (const auto res = FS::write(path, output); !res)
     {
-        FS::write(path, output);
-    }
-    catch (const Exception& e)
-    {
-        qCCritical(lcLauncher) << e.what();
+        qCCritical(lcLauncher) << res.error();
         return false;
     }
 

@@ -210,10 +210,15 @@ namespace
 {
 std::unique_ptr<nbt::tag_compound> parseServersDat(const QString& filename)
 {
+    const auto input = FS::read(filename);
+    if (!input)
+    {
+        return nullptr;
+    }
     try
     {
-        const QByteArray input = FS::read(filename);
-        std::istringstream stream(std::string(input.constData(), input.size()));
+        std::istringstream stream(
+            std::string(input->constData(), static_cast<size_t>(input->size())));
         auto pair = nbt::io::read_compound(stream);
 
         if (pair.first != "")
@@ -237,23 +242,28 @@ std::unique_ptr<nbt::tag_compound> parseServersDat(const QString& filename)
 bool serializeServerDat(const QString& filename,
                         const nbt::tag_compound* compound)
 {
+    if (!FS::ensureFilePathExists(filename))
+    {
+        return false;
+    }
+    QByteArray bytes;
     try
     {
-        if (!FS::ensureFilePathExists(filename))
-        {
-            return false;
-        }
         std::ostringstream stream;
         nbt::io::write_tag("", *compound, stream);
         const std::string data = stream.str();
-        const QByteArray bytes(data.data(), static_cast<qsizetype>(data.size()));
-        FS::write(filename, bytes);
-        return true;
+        bytes = QByteArray(data.data(), static_cast<qsizetype>(data.size()));
     }
     catch (...)
     {
         return false;
     }
+    if (const auto res = FS::write(filename, bytes); !res)
+    {
+        qCWarning(lcLauncher) << "Failed to write servers.dat:" << res.error();
+        return false;
+    }
+    return true;
 }
 
 QString stripMinecraftFormatting(const QString& text)

@@ -124,35 +124,35 @@ std::string toStdString(const QString& path)
 namespace FS
 {
 
-void ensureExists(const QDir& dir)
+Result<> write(const QString& filename, const QByteArray& data)
 {
+    const QDir dir = QFileInfo(filename).dir();
     if (!QDir().mkpath(dir.absolutePath()))
     {
-        throw FileSystemException(u"Unable to create folder "_s + dir.dirName() +
-                                  u" ("_s + dir.absolutePath() + u")"_s);
+        return std::unexpected<QString>(u"Unable to create folder "_s +
+                                        dir.dirName() + u" ("_s +
+                                        dir.absolutePath() + u")"_s);
     }
-}
-
-void write(const QString& filename, const QByteArray& data)
-{
-    ensureExists(QFileInfo(filename).dir());
     QSaveFile file(filename);
     if (!file.open(QSaveFile::WriteOnly))
     {
-        throw FileSystemException(u"Couldn't open "_s + filename +
-                                  u" for writing: "_s + file.errorString());
+        return std::unexpected<QString>(u"Couldn't open "_s + filename +
+                                        u" for writing: "_s +
+                                        file.errorString());
     }
     if (data.size() != file.write(data))
     {
         file.cancelWriting();
-        throw FileSystemException(u"Error writing data to "_s + filename + u": "_s +
-                                  file.errorString());
+        return std::unexpected<QString>(u"Error writing data to "_s + filename +
+                                        u": "_s + file.errorString());
     }
     if (!file.commit())
     {
-        throw FileSystemException(u"Error while committing data to "_s + filename +
-                                  u": "_s + file.errorString());
+        return std::unexpected<QString>(u"Error while committing data to "_s +
+                                        filename + u": "_s +
+                                        file.errorString());
     }
+    return {};
 }
 
 bool writeFile(const QString& filename, const QByteArray& data,
@@ -190,19 +190,21 @@ bool writeFile(const QString& filename, const QByteArray& data,
     return true;
 }
 
-QByteArray read(const QString& filename)
+Result<QByteArray> read(const QString& filename)
 {
     QFile file(filename);
     if (!file.open(QFile::ReadOnly))
     {
-        throw FileSystemException(u"Unable to open "_s + filename +
-                                  u" for reading: "_s + file.errorString());
+        return std::unexpected<QString>(u"Unable to open "_s + filename +
+                                        u" for reading: "_s +
+                                        file.errorString());
     }
     QByteArray data = file.readAll();
     if (file.error() != QFileDevice::NoError)
     {
-        throw FileSystemException(u"Error reading data from "_s + filename + u": "_s +
-                                  file.errorString());
+        return std::unexpected<QString>(u"Error reading data from "_s +
+                                        filename + u": "_s +
+                                        file.errorString());
     }
     return data;
 }

@@ -177,14 +177,12 @@ bool writeMetadata(const InstalledRuntime& runtime)
     obj.insert(u"arch"_s, runtime.arch);
     obj.insert(u"type"_s, runtime.type);
     obj.insert(u"javaPath"_s, dir.relativeFilePath(runtime.javaPath));
-    try
+    if (const auto res = FS::write(dir.absoluteFilePath(g_metadata_file),
+                                   QJsonDocument(obj).toJson());
+        !res)
     {
-        FS::write(dir.absoluteFilePath(g_metadata_file),
-                  QJsonDocument(obj).toJson());
-    }
-    catch (const Exception& e)
-    {
-        qCWarning(lcJava) << "Could not write Java runtime metadata:" << e.cause();
+        qCWarning(lcJava) << "Could not write Java runtime metadata:"
+                          << res.error();
         return false;
     }
     return true;

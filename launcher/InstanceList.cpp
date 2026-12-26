@@ -789,14 +789,14 @@ void InstanceList::saveGroupList()
     }
     toplevel.insert(u"groups"_s, groups_object);
     const QJsonDocument doc(toplevel);
-    try
+    if (const auto res = FS::write(group_file_name, doc.toJson()); !res)
     {
-        FS::write(group_file_name, doc.toJson());
-        qCDebug(lcLauncher) << "Group list saved.";
+        qCCritical(lcLauncher)
+            << "Failed to write instance group file :" << res.error();
     }
-    catch (const FS::FileSystemException& e)
+    else
     {
-        qCCritical(lcLauncher) << "Failed to write instance group file :" << e.cause();
+        qCDebug(lcLauncher) << "Group list saved.";
     }
 }
 
@@ -812,19 +812,16 @@ void InstanceList::loadGroupList()
         return;
     }
 
-    QByteArray json_data;
-    try
+    const auto json_data = FS::read(group_file_name);
+    if (!json_data)
     {
-        json_data = FS::read(group_file_name);
-    }
-    catch (const FS::FileSystemException& e)
-    {
-        qCCritical(lcLauncher) << "Failed to read instance group file :" << e.cause();
+        qCCritical(lcLauncher)
+            << "Failed to read instance group file :" << json_data.error();
         return;
     }
 
     QJsonParseError error;
-    const QJsonDocument json_doc = QJsonDocument::fromJson(json_data, &error);
+    const QJsonDocument json_doc = QJsonDocument::fromJson(*json_data, &error);
 
     // if the json was bad, fail
     if (error.error != QJsonParseError::NoError)

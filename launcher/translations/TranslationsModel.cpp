@@ -263,20 +263,18 @@ namespace
 {
 void readIndex(const QString& path, QMap<QString, Language>& languages)
 {
-    QByteArray data;
-    try
+    const auto data = FS::read(path);
+    if (!data)
     {
-        data = FS::read(path);
-    }
-    catch (const Exception&)
-    {
-        qCCritical(lcLauncher) << "Translations Download Failed: index file not readable";
+        qCCritical(lcLauncher)
+            << "Translations Download Failed: index file not readable:"
+            << data.error();
         return;
     }
 
     try
     {
-        const auto toplevel_doc = Json::requireDocument(data);
+        const auto toplevel_doc = Json::requireDocument(*data);
         const auto doc = Json::requireObject(toplevel_doc);
         const auto file_type = Json::requireString(doc, "file_type");
         if (file_type != "MMC-TRANSLATION-INDEX"_L1)

@@ -46,28 +46,28 @@ namespace LegacyFTB
 
 void PrivatePackManager::load()
 {
-    try
+    currentPacks.clear();
+    const auto data = FS::read(m_filename);
+    if (!data)
     {
-        currentPacks.clear();
-        const auto lines = QString::fromUtf8(FS::read(m_filename))
-                               .split(u'\n', Qt::SkipEmptyParts);
-        for (const auto& line : lines)
-        {
-            auto trimmed = line.trimmed();
-            if (!trimmed.isEmpty())
-            {
-                currentPacks.insert(trimmed);
-            }
-        }
+        qCWarning(lcModPlatform)
+            << "Failed to read third party FTB pack codes from" << m_filename
+            << ":" << data.error();
+        return;
+    }
 
-        dirty = false;
-    }
-    catch (...)
+    const auto lines =
+        QString::fromUtf8(*data).split(u'\n', Qt::SkipEmptyParts);
+    for (const auto& line : lines)
     {
-        currentPacks = {};
-        qCWarning(lcModPlatform) << "Failed to read third party FTB pack codes from"
-                   << m_filename;
+        const auto trimmed = line.trimmed();
+        if (!trimmed.isEmpty())
+        {
+            currentPacks.insert(trimmed);
+        }
     }
+
+    dirty = false;
 }
 
 void PrivatePackManager::save() const
@@ -76,17 +76,15 @@ void PrivatePackManager::save() const
     {
         return;
     }
-    try
+    const QStringList list = currentPacks.values();
+    if (const auto res = FS::write(m_filename, list.join(u'\n').toUtf8()); !res)
     {
-        QStringList list = currentPacks.values();
-        FS::write(m_filename, list.join(u'\n').toUtf8());
-        dirty = false;
+        qCWarning(lcModPlatform)
+            << "Failed to write third party FTB pack codes to" << m_filename
+            << ":" << res.error();
+        return;
     }
-    catch (...)
-    {
-        qCWarning(lcModPlatform) << "Failed to write third party FTB pack codes to"
-                   << m_filename;
-    }
+    dirty = false;
 }
 
 }  // namespace LegacyFTB

@@ -14,7 +14,6 @@
 #include <utility>
 
 #include "Application.h"
-#include "Exception.h"
 #include "FileSystem.h"
 #include "net/ChecksumValidator.h"
 
@@ -271,17 +270,14 @@ void ConfigureYggdrasilAgent::downloadJar(
 void ConfigureYggdrasilAgent::jarDownloaded()
 {
     const auto path = m_entry->getFullPath();
-    try
-    {
-        FS::write(
+    if (const auto res = FS::write(
             FS::pathCombine(APPLICATION->metacache()->getBasePath(cacheBase()),
                             g_yggdrasil_last_agent_file),
             QFileInfo(path).fileName().toUtf8());
-    }
-    catch (const Exception& e)
+        !res)
     {
         qCWarning(lcLaunch) << "Couldn't remember the" << agentName()
-                   << "jar:" << e.cause();
+                            << "jar:" << res.error();
     }
     configure(path);
 }

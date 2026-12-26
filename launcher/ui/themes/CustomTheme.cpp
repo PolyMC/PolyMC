@@ -208,15 +208,16 @@ CustomTheme::CustomTheme(ITheme* base, const QString& folder)
     const QFileInfo info(css_file_path);
     if (info.isFile())
     {
-        try
+        if (const auto css = FS::read(css_file_path))
         {
             // TODO: validate css?
-            m_styleSheet = QString::fromUtf8(FS::read(css_file_path));
+            m_styleSheet = QString::fromUtf8(*css);
         }
-        catch (const Exception& e)
+        else
         {
             qCWarning(lcLauncher)
-                << "Couldn't load css:" << e.cause() << "from" << css_file_path;
+                << "Couldn't load css:" << css.error() << "from"
+                << css_file_path;
             m_styleSheet = base->appStyleSheet();
         }
     }
@@ -224,14 +225,12 @@ CustomTheme::CustomTheme(ITheme* base, const QString& folder)
     {
         qCDebug(lcLauncher) << "No theme css present.";
         m_styleSheet = base->appStyleSheet();
-        try
-        {
-            FS::write(css_file_path, m_styleSheet.toUtf8());
-        }
-        catch (const Exception& e)
+        if (const auto res = FS::write(css_file_path, m_styleSheet.toUtf8());
+            !res)
         {
             qCWarning(lcLauncher)
-                << "Couldn't write css:" << e.cause() << "to" << css_file_path;
+                << "Couldn't write css:" << res.error() << "to"
+                << css_file_path;
         }
     }
 }

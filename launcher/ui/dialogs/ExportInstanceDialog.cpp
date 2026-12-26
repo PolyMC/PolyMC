@@ -58,7 +58,6 @@
 #include <QVariant>
 #include <QtConcurrentRun>
 #include <utility>
-#include "Exception.h"
 #include "MMCStrings.h"
 #include "ProgressDialog.h"
 #include "SeparatorPrefixTree.h"
@@ -633,13 +632,9 @@ void ExportInstanceDialog::savePackIgnore()
     const QByteArray ignore_data =
         proxyModel->blockedPaths().toStringList().join(u'\n').toUtf8();
     const QString filename = ignoreFileName();
-    try
+    if (const auto res = FS::write(filename, ignore_data); !res)
     {
-        FS::write(filename, ignore_data);
-    }
-    catch (const Exception& e)
-    {
-        qCWarning(lcLauncher) << e.cause();
+        qCWarning(lcLauncher) << res.error();
     }
 }
 

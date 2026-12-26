@@ -118,20 +118,14 @@ void SkinUploadDialog::on_buttonBox_accepted()
             {
                 model = SkinUpload::ALEX;
             }
-            // FS::read() throws when the file can't be read, for example when
-            // it's a folder or locked
-            QByteArray skin_data;
-            try
-            {
-                skin_data = FS::read(file_name);
-            }
-            catch (const FS::FileSystemException&)
+            const auto skin_data = FS::read(file_name);
+            if (!skin_data)
             {
                 message = tr("Skin file could not be read!");
                 break;
             }
             skin_upload.addTask(makeUniqueQObjectPtr<SkinUpload>(
-                nullptr, m_acct->accessToken(), skin_data, model));
+                nullptr, m_acct->accessToken(), *skin_data, model));
         }
 
         const auto selected_cape = ui->capeCombo->currentData().toString();

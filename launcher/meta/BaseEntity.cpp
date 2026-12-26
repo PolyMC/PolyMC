@@ -176,13 +176,21 @@ bool Meta::BaseEntity::loadLocalFile()
     {
         return false;
     }
+    const auto data = FS::read(filename);
+    if (!data)
+    {
+        qCDebug(lcMeta)
+            << u"Unable to parse file %1: %2"_s.arg(filename, data.error());
+        // just make sure it's gone and we never consider it again.
+        QFile::remove(filename);
+        return false;
+    }
     try
     {
-        const QByteArray data = FS::read(filename);
-        const auto document = Json::requireDocument(data, filename);
+        const auto document = Json::requireDocument(*data, filename);
         const auto object = Json::requireObject(document, filename);
         parse(object);
-        m_fileSha256 = metaFileSha256(data);
+        m_fileSha256 = metaFileSha256(*data);
         return true;
     }
     catch (const Exception& e)

@@ -35,7 +35,7 @@
 
 #pragma once
 
-#include "Exception.h"
+#include "Result.h"
 #include "pathmatcher/IPathMatcher.h"
 
 #include <QByteArray>
@@ -54,18 +54,10 @@ struct TransferProgress;
 namespace FS
 {
 
-class FileSystemException : public ::Exception
-{
-public:
-    FileSystemException(const QString& message) : Exception(message)
-    {
-    }
-};
-
 /**
  * write data to a file safely
  */
-void write(const QString& filename, const QByteArray& data);
+[[nodiscard]] Result<> write(const QString& filename, const QByteArray& data);
 
 /**
  * Atomically write data to a file without throwing. Creates parent directories
@@ -76,9 +68,9 @@ bool writeFile(
     std::optional<QFileDevice::Permissions> permissions = std::nullopt);
 
 /**
- * read data from a file safely\
+ * read data from a file safely
  */
-QByteArray read(const QString& filename);
+[[nodiscard]] Result<QByteArray> read(const QString& filename);
 
 /**
  * Update the last changed timestamp of an existing file
