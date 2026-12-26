@@ -1051,6 +1051,12 @@ bool Application::event(QEvent* event)
 }
 
 #if defined(Q_OS_OPENBSD)
+// OpenBSD in principle has no reason why it cannot work,
+// however Qt bugs like these are why I do not want to
+// maintain it. You are better off modifying and compiling
+// your own Qt version and removing hacks like this. 
+// This is not the only hack necessary, there are a few left
+// required to have a good experience. December 26th, 2026
 bool Application::notify(QObject* receiver, QEvent* event)
 {
     const bool result = QApplication::notify(receiver, event);
