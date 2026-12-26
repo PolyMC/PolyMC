@@ -73,9 +73,8 @@ std::optional<QStringList> extractLegacyPackWorker(
 }
 }  // namespace
 
-PackInstallTask::PackInstallTask(
-    shared_qobject_ptr<QNetworkAccessManager> network, const Modpack& pack,
-    QString version)
+PackInstallTask::PackInstallTask(QNetworkAccessManager* network,
+                                 const Modpack& pack, QString version)
     : m_progress_reporter(this, this)
 {
     m_pack = pack;

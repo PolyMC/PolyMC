@@ -39,7 +39,7 @@ void LibrariesTask::executeTask()
         libArtifactPool.append(agent->library());
     }
     libArtifactPool.append(profile->getMainJar());
-    if (!processArtifactPool(m_inst, metacache.get(), libArtifactPool,
+    if (!processArtifactPool(m_inst, metacache, libArtifactPool,
                              failedLocalLibraries,
                              m_inst->getLocalLibraryPath()))
     {
@@ -47,7 +47,7 @@ void LibrariesTask::executeTask()
     }
 
     QStringList failedLocalJarMods;
-    if (!processArtifactPool(m_inst, metacache.get(), profile->getJarMods(),
+    if (!processArtifactPool(m_inst, metacache, profile->getJarMods(),
                              failedLocalJarMods, m_inst->jarModsDir()))
     {
         return;

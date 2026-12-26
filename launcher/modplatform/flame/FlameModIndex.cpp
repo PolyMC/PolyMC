@@ -97,10 +97,9 @@ static QString enumToString(int hash_algorithm)
     }
 }
 
-void FlameMod::loadIndexedPackVersions(
-    ModPlatform::IndexedPack& pack, QJsonArray& arr,
-    const shared_qobject_ptr<QNetworkAccessManager>& /*network*/,
-    BaseInstance* /*inst*/)
+void FlameMod::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
+                                       QJsonArray& arr,
+                                       BaseInstance* /*inst*/)
 {
     QVector<ModPlatform::IndexedVersion> unsortedVersions;
 

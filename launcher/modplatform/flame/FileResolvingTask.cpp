@@ -27,9 +27,8 @@ bool isUnresolved(Flame::File* file)
 
 }  // namespace
 
-Flame::FileResolvingTask::FileResolvingTask(
-    const shared_qobject_ptr<QNetworkAccessManager>& network,
-    Flame::Manifest& toProcess)
+Flame::FileResolvingTask::FileResolvingTask(QNetworkAccessManager* network,
+                                            Flame::Manifest& toProcess)
     : m_network(network), m_toProcess(toProcess)
 {
 }

@@ -43,8 +43,7 @@
 
 #include "net/Download.h"
 
-NewsChecker::NewsChecker(shared_qobject_ptr<QNetworkAccessManager> network,
-                         const QString& feedUrl)
+NewsChecker::NewsChecker(QNetworkAccessManager* network, const QString& feedUrl)
 {
     m_network = network;
     m_feedUrl = feedUrl;

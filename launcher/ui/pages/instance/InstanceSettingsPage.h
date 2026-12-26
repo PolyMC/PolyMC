@@ -109,7 +109,7 @@ private:
     Ui::InstanceSettingsPage* ui;
     BaseInstance* m_instance;
     SettingsObjectPtr m_settings;
-    shared_qobject_ptr<AccountList> m_accounts;
+    AccountList* m_accounts = nullptr;
     unique_qobject_ptr<JavaCommon::TestCheck> checker;
     unique_qobject_ptr<JavaChecker> m_secWarnChecker;
     QString m_secWarnJavaPath;

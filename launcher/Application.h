@@ -144,18 +144,18 @@ public:
         return m_updater.get();
     }
 
-    std::shared_ptr<TranslationsModel> translations();
+    TranslationsModel* translations();
 
-    std::shared_ptr<JavaInstallList> javalist();
+    JavaInstallList* javalist();
 
-    std::shared_ptr<InstanceList> instances() const
+    InstanceList* instances() const
     {
-        return m_instances;
+        return m_instances.get();
     }
 
-    std::shared_ptr<IconList> icons() const
+    IconList* icons() const
     {
-        return m_icons;
+        return m_icons.get();
     }
 
     MCEditTool* mcedit() const
@@ -163,9 +163,9 @@ public:
         return m_mcedit.get();
     }
 
-    shared_qobject_ptr<AccountList> accounts() const
+    AccountList* accounts() const
     {
-        return m_accounts;
+        return m_accounts.get();
     }
 
     Status status() const
@@ -173,19 +173,22 @@ public:
         return m_status;
     }
 
-    const QMap<QString, std::shared_ptr<BaseProfilerFactory>>& profilers() const
+    const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
+        const
     {
         return m_profilers;
     }
 
+    BaseProfilerFactory* profiler(const QString& id) const;
+
     void updateProxySettings(QString proxyTypeStr, QString addr, int port,
                              QString user, QString password);
 
-    shared_qobject_ptr<QNetworkAccessManager> network();
+    QNetworkAccessManager* network();
 
-    shared_qobject_ptr<HttpMetaCache> metacache();
+    HttpMetaCache* metacache();
 
-    shared_qobject_ptr<Meta::Index> metadataIndex();
+    Meta::Index* metadataIndex();
 
     void updateCapabilities();
 
@@ -272,25 +275,25 @@ private:
 private:
     QElapsedTimer startTime;
 
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    std::unique_ptr<QNetworkAccessManager> m_network;
 
     std::unique_ptr<ExternalUpdater> m_updater;
-    shared_qobject_ptr<AccountList> m_accounts;
+    std::unique_ptr<AccountList> m_accounts;
 
-    shared_qobject_ptr<HttpMetaCache> m_metacache;
-    shared_qobject_ptr<Meta::Index> m_metadataIndex;
+    std::unique_ptr<HttpMetaCache> m_metacache;
+    std::unique_ptr<Meta::Index> m_metadataIndex;
 
     std::shared_ptr<SettingsObject> m_settings;
-    std::shared_ptr<InstanceList> m_instances;
-    std::shared_ptr<IconList> m_icons;
-    std::shared_ptr<JavaInstallList> m_javalist;
-    std::shared_ptr<TranslationsModel> m_translations;
-    std::shared_ptr<GenericPageProvider> m_globalSettingsProvider;
+    std::unique_ptr<InstanceList> m_instances;
+    std::unique_ptr<IconList> m_icons;
+    std::unique_ptr<JavaInstallList> m_javalist;
+    std::unique_ptr<TranslationsModel> m_translations;
+    std::unique_ptr<GenericPageProvider> m_globalSettingsProvider;
     std::map<QString, std::unique_ptr<ITheme>> m_themes;
     std::unique_ptr<MCEditTool> m_mcedit;
     QSet<QString> m_features;
 
-    QMap<QString, std::shared_ptr<BaseProfilerFactory>> m_profilers;
+    std::map<QString, std::unique_ptr<BaseProfilerFactory>> m_profilers;
 
     QString m_rootPath;
     QString m_chosenmango;

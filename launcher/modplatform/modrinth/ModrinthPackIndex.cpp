@@ -131,10 +131,9 @@ void Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
     pack.extraDataLoaded = true;
 }
 
-void Modrinth::loadIndexedPackVersions(
-    ModPlatform::IndexedPack& pack, QJsonArray& arr,
-    const shared_qobject_ptr<QNetworkAccessManager>& /*network*/,
-    BaseInstance* /*inst*/)
+void Modrinth::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
+                                       QJsonArray& arr,
+                                       BaseInstance* /*inst*/)
 {
     QVector<ModPlatform::IndexedVersion> unsortedVersions;
 

@@ -731,7 +731,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Init page provider
         {
             m_globalSettingsProvider =
-                std::make_shared<GenericPageProvider>(tr("Settings"));
+                std::make_unique<GenericPageProvider>(tr("Settings"));
             m_globalSettingsProvider->addPage<LauncherPage>();
             m_globalSettingsProvider->addPage<MinecraftPage>();
             m_globalSettingsProvider->addPage<JavaPage>();
@@ -751,7 +751,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // initialize network access and proxy setup
     {
-        m_network = new QNetworkAccessManager();
+        m_network = std::make_unique<QNetworkAccessManager>();
 
         QString proxyTypeStr = settings()->get("ProxyType").toString();
         QString addr = settings()->get("ProxyAddr").toString();
@@ -826,7 +826,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             qWarning() << "Your instance path contains \'!\' and this is known "
                           "to cause java problems!";
         }
-        m_instances.reset(new InstanceList(m_settings, instDir, this));
+        m_instances =
+            std::make_unique<InstanceList>(m_settings, instDir, nullptr);
         connect(InstDirSetting.get(), &Setting::SettingChanged,
                 m_instances.get(), &InstanceList::on_InstFolderChanged);
         qDebug() << "Loading Instances...";
@@ -836,7 +837,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // and accounts
     {
-        m_accounts.reset(new AccountList(this));
+        m_accounts = std::make_unique<AccountList>(nullptr);
         qDebug() << "Loading accounts...";
         m_accounts->setListFilePath("accounts.json", true);
         m_accounts->loadList();
@@ -888,13 +889,11 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     m_translations->downloadIndex();
 
     // FIXME: what to do with these?
-    m_profilers.insert("jprofiler", std::shared_ptr<BaseProfilerFactory>(
-                                        new JProfilerFactory()));
-    m_profilers.insert("jvisualvm", std::shared_ptr<BaseProfilerFactory>(
-                                        new JVisualVMFactory()));
-    for (const auto& profiler : m_profilers.values())
+    m_profilers.emplace("jprofiler", std::make_unique<JProfilerFactory>());
+    m_profilers.emplace("jvisualvm", std::make_unique<JVisualVMFactory>());
+    for (const auto& entry : m_profilers)
     {
-        profiler->registerSettings(m_settings);
+        entry.second->registerSettings(m_settings);
     }
 
     // Create the MCEdit thing... why is this here?
@@ -1213,6 +1212,22 @@ Application::~Application()
 {
     delete m_mainWindow;
     m_mainWindow = nullptr;
+    m_instanceExtras.clear();
+
+    m_instances.reset();
+    m_accounts.reset();
+    m_metadataIndex.reset();
+    m_javalist.reset();
+    m_translations.reset();
+    m_icons.reset();
+    m_metacache.reset();
+    m_globalSettingsProvider.reset();
+    m_profilers.clear();
+    m_themes.clear();
+    m_updater.reset();
+    m_mcedit.reset();
+    m_network.reset();
+    m_settings.reset();
 
     // Shut down logger by setting the logger function to nothing
     qInstallMessageHandler(nullptr);
@@ -1327,18 +1342,24 @@ void Application::messageReceived(const QByteArray& message)
     }
 }
 
-std::shared_ptr<TranslationsModel> Application::translations()
+TranslationsModel* Application::translations()
 {
-    return m_translations;
+    return m_translations.get();
 }
 
-std::shared_ptr<JavaInstallList> Application::javalist()
+JavaInstallList* Application::javalist()
 {
     if (!m_javalist)
     {
-        m_javalist.reset(new JavaInstallList());
+        m_javalist = std::make_unique<JavaInstallList>();
     }
-    return m_javalist;
+    return m_javalist.get();
+}
+
+BaseProfilerFactory* Application::profiler(const QString& id) const
+{
+    auto it = m_profilers.find(id);
+    return it != m_profilers.end() ? it->second.get() : nullptr;
 }
 
 std::vector<ITheme*> Application::getValidApplicationThemes()
@@ -1786,23 +1807,23 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
     qDebug() << proxyDesc;
 }
 
-shared_qobject_ptr<HttpMetaCache> Application::metacache()
+HttpMetaCache* Application::metacache()
 {
-    return m_metacache;
+    return m_metacache.get();
 }
 
-shared_qobject_ptr<QNetworkAccessManager> Application::network()
+QNetworkAccessManager* Application::network()
 {
-    return m_network;
+    return m_network.get();
 }
 
-shared_qobject_ptr<Meta::Index> Application::metadataIndex()
+Meta::Index* Application::metadataIndex()
 {
     if (!m_metadataIndex)
     {
-        m_metadataIndex.reset(new Meta::Index());
+        m_metadataIndex = std::make_unique<Meta::Index>();
     }
-    return m_metadataIndex;
+    return m_metadataIndex.get();
 }
 
 void Application::updateCapabilities()

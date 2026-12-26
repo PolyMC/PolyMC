@@ -55,8 +55,7 @@ class NetJob : public ConcurrentTask
 public:
     using Ptr = shared_qobject_ptr<NetJob>;
 
-    explicit NetJob(QString job_name,
-                    shared_qobject_ptr<QNetworkAccessManager> network,
+    explicit NetJob(QString job_name, QNetworkAccessManager* network,
                     QObject* parent = nullptr, int max_concurrent = 6)
         : ConcurrentTask(parent, job_name, max_concurrent), m_network(network)
     {
@@ -83,7 +82,7 @@ protected:
     void addRunningAction(NetAction::Ptr action);
 
 private:
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
 
     int m_try = 1;
 };

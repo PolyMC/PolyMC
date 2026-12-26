@@ -108,7 +108,7 @@ private slots:
 private:
     void changeEvent(QEvent* event) override;
     QMenu* createPopupMenu() override;
-    shared_qobject_ptr<AccountList> m_accounts;
+    AccountList* m_accounts = nullptr;
     QPointer<MSALoginDialog> m_msa_login_dialog;
     Ui::AccountListPage* ui;
 };

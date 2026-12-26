@@ -582,7 +582,7 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
 
     JavaInstallPtr java;
 
-    VersionSelectDialog vselect(APPLICATION->javalist().get(),
+    VersionSelectDialog vselect(APPLICATION->javalist(),
                                 tr("Select a Java version"), this, true);
     vselect.setResizeOn(2);
     vselect.exec();

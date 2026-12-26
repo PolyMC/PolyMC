@@ -112,7 +112,7 @@ void ExternalToolsPage::on_jprofilerPathBtn_clicked()
             break;
         }
         QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->profilers()["jprofiler"]->check(cooked_dir, &error))
+        if (!APPLICATION->profiler("jprofiler")->check(cooked_dir, &error))
         {
             QMessageBox::critical(
                 this, tr("Error"),
@@ -129,7 +129,7 @@ void ExternalToolsPage::on_jprofilerPathBtn_clicked()
 void ExternalToolsPage::on_jprofilerCheckBtn_clicked()
 {
     QString error;
-    if (!APPLICATION->profilers()["jprofiler"]->check(
+    if (!APPLICATION->profiler("jprofiler")->check(
             ui->jprofilerPathEdit->text(), &error))
     {
         QMessageBox::critical(
@@ -156,7 +156,7 @@ void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
             break;
         }
         QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->profilers()["jvisualvm"]->check(cooked_dir, &error))
+        if (!APPLICATION->profiler("jvisualvm")->check(cooked_dir, &error))
         {
             QMessageBox::critical(
                 this, tr("Error"),
@@ -173,7 +173,7 @@ void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
 void ExternalToolsPage::on_jvisualvmCheckBtn_clicked()
 {
     QString error;
-    if (!APPLICATION->profilers()["jvisualvm"]->check(
+    if (!APPLICATION->profiler("jvisualvm")->check(
             ui->jvisualvmPathEdit->text(), &error))
     {
         QMessageBox::critical(

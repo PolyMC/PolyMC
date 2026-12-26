@@ -63,7 +63,7 @@ IconPickerDialog::IconPickerDialog(QWidget* parent)
 
     contentsWidget->installEventFilter(this);
 
-    contentsWidget->setModel(APPLICATION->icons().get());
+    contentsWidget->setModel(APPLICATION->icons());
 
     // NOTE: ResetRole forces the button to be on the left, while the OK/Cancel
     // ones are on the right. We win.

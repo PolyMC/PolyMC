@@ -18,10 +18,8 @@ namespace FlameMod
 void loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj);
 void loadURLs(ModPlatform::IndexedPack& m, QJsonObject& obj);
 void loadBody(ModPlatform::IndexedPack& m, QJsonObject& obj);
-void loadIndexedPackVersions(
-    ModPlatform::IndexedPack& pack, QJsonArray& arr,
-    const shared_qobject_ptr<QNetworkAccessManager>& network,
-    BaseInstance* inst);
+void loadIndexedPackVersions(ModPlatform::IndexedPack& pack, QJsonArray& arr,
+                             BaseInstance* inst);
 ModPlatform::IndexedVersion loadIndexedPackVersion(QJsonObject& obj);
 
 }  // namespace FlameMod

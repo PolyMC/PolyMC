@@ -1174,7 +1174,7 @@ MainWindow::MainWindow(QWidget* parent)
                 &MainWindow::droppedURLs, Qt::QueuedConnection);
 
         proxymodel = new InstanceProxyModel(this);
-        proxymodel->setSourceModel(APPLICATION->instances().get());
+        proxymodel->setSourceModel(APPLICATION->instances());
         proxymodel->sort(0);
         connect(proxymodel, &InstanceProxyModel::dataChanged, this,
                 &MainWindow::instanceDataChanged);
@@ -1182,8 +1182,7 @@ MainWindow::MainWindow(QWidget* parent)
         view->setModel(proxymodel);
         view->setSourceOfGroupCollapseStatus(&isGroupCollapsed);
         connect(view, &InstanceView::groupStateChanged,
-                APPLICATION->instances().get(),
-                &InstanceList::on_GroupStateChanged);
+                APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
         ui->centralLayout->addWidget(view, 1);
     }
     // Instance search
@@ -1218,17 +1217,16 @@ MainWindow::MainWindow(QWidget* parent)
             &MainWindow::instanceChanged);
 
     // track icon changes and update the toolbar!
-    connect(APPLICATION->icons().get(), &IconList::iconUpdated, this,
+    connect(APPLICATION->icons(), &IconList::iconUpdated, this,
             &MainWindow::iconUpdated);
 
     // model reset -> selection is invalid. All the instance pointers are wrong.
-    connect(APPLICATION->instances().get(), &InstanceList::dataIsInvalid, this,
+    connect(APPLICATION->instances(), &InstanceList::dataIsInvalid, this,
             &MainWindow::selectionBad);
 
     // handle newly added instances
-    connect(APPLICATION->instances().get(),
-            &InstanceList::instanceSelectRequest, this,
-            &MainWindow::instanceSelectRequest);
+    connect(APPLICATION->instances(), &InstanceList::instanceSelectRequest,
+            this, &MainWindow::instanceSelectRequest);
 
     // When the global settings page closes, we want to know about it and update
     // our state
@@ -1262,9 +1260,9 @@ MainWindow::MainWindow(QWidget* parent)
     ui->mainToolBar->addAction(accountMenuButtonAction);
 
     // Update the menu when the active account changes.
-    connect(APPLICATION->accounts().get(), &AccountList::defaultAccountChanged,
-            this, &MainWindow::defaultAccountChanged);
-    connect(APPLICATION->accounts().get(), &AccountList::listChanged, this,
+    connect(APPLICATION->accounts(), &AccountList::defaultAccountChanged, this,
+            &MainWindow::defaultAccountChanged);
+    connect(APPLICATION->accounts(), &AccountList::listChanged, this,
             &MainWindow::repopulateAccountsMenu);
 
     // Show initial account
@@ -1509,12 +1507,12 @@ void MainWindow::launchSelectedInstanceWithProfilerAction(bool online)
     {
         return;
     }
-    auto profiler = APPLICATION->profilers().value(action->data().toString());
+    auto* profiler = APPLICATION->profiler(action->data().toString());
     if (!profiler)
     {
         return;
     }
-    APPLICATION->launch(m_selectedInstance, online, false, profiler.get());
+    APPLICATION->launch(m_selectedInstance, online, false, profiler);
 }
 
 void MainWindow::updateToolsMenu()
@@ -1578,8 +1576,8 @@ void MainWindow::updateToolsMenu()
     const auto& profilers = APPLICATION->profilers();
     for (auto it = profilers.cbegin(); it != profilers.cend(); ++it)
     {
-        const QString& profilerId = it.key();
-        const auto& profiler = it.value();
+        const QString& profilerId = it->first;
+        const auto& profiler = it->second;
         QAction* profilerAction = launchMenu->addAction(profiler->name());
         QAction* profilerOfflineAction =
             launchMenu->addAction(tr("%1 Offline").arg(profiler->name()));

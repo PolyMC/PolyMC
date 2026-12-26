@@ -70,7 +70,7 @@ AccountListPage::AccountListPage(QWidget* parent)
 
     m_accounts = APPLICATION->accounts();
 
-    ui->listView->setModel(m_accounts.get());
+    ui->listView->setModel(m_accounts);
     ui->listView->header()->setSectionResizeMode(
         AccountList::VListColumns::ProfileNameColumn, QHeaderView::Stretch);
     ui->listView->header()->setSectionResizeMode(
@@ -93,11 +93,11 @@ AccountListPage::AccountListPage(QWidget* parent)
     connect(ui->listView, &VersionListView::customContextMenuRequested, this,
             &AccountListPage::ShowContextMenu);
 
-    connect(m_accounts.get(), &AccountList::listChanged, this,
+    connect(m_accounts, &AccountList::listChanged, this,
             &AccountListPage::listChanged);
-    connect(m_accounts.get(), &AccountList::listActivityChanged, this,
+    connect(m_accounts, &AccountList::listActivityChanged, this,
             &AccountListPage::listChanged);
-    connect(m_accounts.get(), &AccountList::defaultAccountChanged, this,
+    connect(m_accounts, &AccountList::defaultAccountChanged, this,
             &AccountListPage::listChanged);
 
     updateButtonStates();

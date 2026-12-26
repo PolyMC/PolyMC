@@ -62,7 +62,7 @@ public:
         return m_index_within_job;
     }
 
-    void setNetwork(shared_qobject_ptr<QNetworkAccessManager> network)
+    void setNetwork(QNetworkAccessManager* network)
     {
         m_network = network;
     }
@@ -74,7 +74,7 @@ protected slots:
     virtual void downloadReadyRead() = 0;
 
 public slots:
-    void startAction(shared_qobject_ptr<QNetworkAccessManager> network)
+    void startAction(QNetworkAccessManager* network)
     {
         m_network = network;
         executeTask();
@@ -84,7 +84,7 @@ protected:
     void executeTask() override {};
 
 public:
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
 
     /// index within the parent job, FIXME: nuke
     int m_index_within_job = 0;

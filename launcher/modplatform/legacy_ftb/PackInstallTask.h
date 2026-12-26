@@ -22,7 +22,7 @@ class PackInstallTask : public InstanceTask
     Q_OBJECT
 
 public:
-    explicit PackInstallTask(shared_qobject_ptr<QNetworkAccessManager> network,
+    explicit PackInstallTask(QNetworkAccessManager* network,
                              const Modpack& pack, QString version);
     ~PackInstallTask() override;
 
@@ -51,7 +51,7 @@ private slots:
     void onUnzipCanceled();
 
 private: /* data */
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
     bool abortable = false;
     QFuture<std::optional<QStringList>> m_extractFuture;
     QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;

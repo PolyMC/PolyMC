@@ -54,10 +54,10 @@ class SolderPackInstallTask : public InstanceTask
 {
     Q_OBJECT
 public:
-    explicit SolderPackInstallTask(
-        shared_qobject_ptr<QNetworkAccessManager> network,
-        const QUrl& solderUrl, const QString& pack, const QString& version,
-        const QString& minecraftVersion);
+    explicit SolderPackInstallTask(QNetworkAccessManager* network,
+                                   const QUrl& solderUrl, const QString& pack,
+                                   const QString& version,
+                                   const QString& minecraftVersion);
     ~SolderPackInstallTask() override;
 
     bool canAbort() const override
@@ -82,7 +82,7 @@ private slots:
 private:
     bool m_abortable = false;
 
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
 
     NetJob::Ptr m_filesNetJob;
     QUrl m_solderUrl;

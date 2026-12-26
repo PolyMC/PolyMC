@@ -482,14 +482,12 @@ void ResolveDependenciesTask::onVersionsFetched()
             auto versions =
                 Json::requireArray(Json::requireObject(doc), "data");
             FlameMod::loadIndexedPackVersions(m_active_pack, versions,
-                                              APPLICATION->network(),
                                               m_instance.data());
         }
         else
         {
             auto versions = Json::requireArray(doc);
             Modrinth::loadIndexedPackVersions(m_active_pack, versions,
-                                              APPLICATION->network(),
                                               m_instance.data());
         }
     }

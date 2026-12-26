@@ -20,7 +20,7 @@ class PackFetchTask : public QObject
     Q_OBJECT
 
 public:
-    PackFetchTask(shared_qobject_ptr<QNetworkAccessManager> network)
+    PackFetchTask(QNetworkAccessManager* network)
         : QObject(nullptr), m_network(network) {};
     virtual ~PackFetchTask();
 
@@ -35,7 +35,7 @@ private:
         QString code;
     };
 
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
     NetJob::Ptr jobPtr;
     QHash<QObject*, PrivatePackJob> m_private_jobs;
 

@@ -20,9 +20,8 @@ class FileResolvingTask : public Task
 {
     Q_OBJECT
 public:
-    explicit FileResolvingTask(
-        const shared_qobject_ptr<QNetworkAccessManager>& network,
-        Flame::Manifest& toProcess);
+    explicit FileResolvingTask(QNetworkAccessManager* network,
+                               Flame::Manifest& toProcess);
     virtual ~FileResolvingTask();
 
     bool canAbort() const override
@@ -43,7 +42,7 @@ protected slots:
     void netJobFinished();
 
 private: /* data */
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
     Flame::Manifest m_toProcess;
     std::shared_ptr<QByteArray> result;
     NetJob::Ptr m_dljob;

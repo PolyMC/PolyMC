@@ -35,8 +35,7 @@ public:
     /*!
      * Constructs a news reader to read from the given RSS feed URL.
      */
-    NewsChecker(shared_qobject_ptr<QNetworkAccessManager> network,
-                const QString& feedUrl);
+    NewsChecker(QNetworkAccessManager* network, const QString& feedUrl);
     ~NewsChecker() override;
 
     /*!
@@ -93,7 +92,7 @@ protected: /* data */
      */
     QString m_lastLoadError;
 
-    shared_qobject_ptr<QNetworkAccessManager> m_network;
+    QNetworkAccessManager* m_network = nullptr;
 
 protected slots:
     /// Emits newsLoaded() and sets m_lastLoadError to empty string.
