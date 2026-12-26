@@ -54,6 +54,39 @@ private Q_SLOTS:
             fib(prev, cur);
         } while (cur < size);
     }
+
+    void testUnzipLimit()
+    {
+        static constexpr qsizetype payload_size = 256 * 1024;
+        const QByteArray payload(payload_size, 'A');
+        QByteArray compressed;
+        QVERIFY(GZip::zip(payload, compressed));
+        QVERIFY(compressed.size() < 4096);
+
+        QByteArray decompressed;
+        bool exceeded = false;
+        QVERIFY(!GZip::unzip(compressed, decompressed, 16 * 1024, &exceeded));
+        QVERIFY(exceeded);
+        QVERIFY(decompressed.isEmpty());
+        QCOMPARE(decompressed.capacity(), 0);
+
+        exceeded = false;
+        QVERIFY(!GZip::unzip(compressed, decompressed, payload_size - 1,
+                             &exceeded));
+        QVERIFY(exceeded);
+        QVERIFY(decompressed.isEmpty());
+
+        exceeded = true;
+        QVERIFY(GZip::unzip(compressed, decompressed, payload_size, &exceeded));
+        QVERIFY(!exceeded);
+        QCOMPARE(decompressed, payload);
+
+        const QByteArray invalid("not valid gzip data");
+        exceeded = true;
+        QVERIFY(!GZip::unzip(invalid, decompressed, 1024, &exceeded));
+        QVERIFY(!exceeded);
+        QVERIFY(decompressed.isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(GZipTest)

@@ -102,4 +102,5 @@ private:
     QString m_path;
     QString m_currentFile;
     RecursiveFileSystemWatcher* m_watcher;
+    bool m_needs_reload = false;
 };

@@ -38,51 +38,92 @@
 #define ZLIB_CONST
 #include <zlib.h>
 #include <QByteArray>
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
+#include <limits>
 
-bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed) noexcept
+bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
+                 qsizetype limit, bool* exceeded) noexcept
 {
-    if (compressed.isEmpty())
+    if (exceeded != nullptr)
     {
-        uncompressed = compressed.toByteArray();
-        return true;
+        *exceeded = false;
     }
 
-    unsigned uncompressed_length = static_cast<unsigned>(compressed.size());
     uncompressed.clear();
-    uncompressed.resize(uncompressed_length);
+    if (compressed.isEmpty())
+    {
+        return true;
+    }
+    if (limit < 0)
+    {
+        return false;
+    }
+
+    constexpr size_t default_max_bytes = size_t{512} * 1024 * 1024;
+    const size_t max_bytes =
+        limit > 0 ? static_cast<size_t>(limit) : default_max_bytes;
+    const size_t max_qsizetype =
+        static_cast<size_t>(std::numeric_limits<qsizetype>::max());
+    if (max_bytes >= max_qsizetype)
+    {
+        return false;
+    }
+    const size_t buffer_cap = max_bytes + 1;
 
     z_stream stream;
     memset(&stream, 0, sizeof(stream));
-    stream.next_in = bitCast<const Bytef*>(compressed.data());
-    stream.avail_in = static_cast<uInt>(compressed.size());
-
-    bool done = false;
 
     if (inflateInit2(&stream, (16 + MAX_WBITS)) != Z_OK)
     {
         return false;
     }
 
+    const size_t compressed_size = static_cast<size_t>(compressed.size());
+    size_t in_offset = 0;
+    size_t total_out = 0;
+
+    const size_t doubled_in =
+        compressed_size > buffer_cap / 2 ? buffer_cap : compressed_size * 2;
+    size_t capacity = std::min(buffer_cap, std::max<size_t>(doubled_in, 4096));
+    uncompressed.resize(static_cast<qsizetype>(capacity));
+
+    bool done = false;
+    bool hit_limit = false;
+
     while (!done)
     {
-        // If our output buffer is too small
-        if (stream.total_out >= uncompressed_length)
+        if (stream.avail_in == 0 && in_offset < compressed_size)
         {
-            if (uncompressed_length > (1u << 29))
-            {
-                inflateEnd(&stream);
-                return false;
-            }
-            uncompressed.resize(uncompressed_length * 2);
-            uncompressed_length *= 2;
+            const uInt chunk_in = static_cast<uInt>(std::min<size_t>(
+                compressed_size - in_offset, std::numeric_limits<uInt>::max()));
+            stream.next_in =
+                bitCast<const Bytef*>(compressed.data() + in_offset);
+            stream.avail_in = chunk_in;
+            in_offset += chunk_in;
         }
 
-        stream.next_out = bitCast<Bytef*>(uncompressed.data() + stream.total_out);
-        stream.avail_out = uncompressed_length - stream.total_out;
+        if (total_out >= capacity)
+        {
+            capacity = capacity > buffer_cap / 2 ? buffer_cap : capacity * 2;
+            uncompressed.resize(static_cast<qsizetype>(capacity));
+        }
 
-        // Inflate another chunk.
-        const int status = inflate(&stream, Z_SYNC_FLUSH);
+        const uInt chunk_out = static_cast<uInt>(std::min<size_t>(
+            capacity - total_out, std::numeric_limits<uInt>::max()));
+        stream.next_out = bitCast<Bytef*>(uncompressed.data() + total_out);
+        stream.avail_out = chunk_out;
+
+        const int status = inflate(&stream, Z_NO_FLUSH);
+        total_out += static_cast<size_t>(chunk_out - stream.avail_out);
+
+        if (total_out > max_bytes)
+        {
+            hit_limit = true;
+            break;
+        }
+
         if (status == Z_STREAM_END)
         {
             done = true;
@@ -93,12 +134,26 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed) noexcept
         }
     }
 
-    if (inflateEnd(&stream) != Z_OK || !done)
+    const int end_status = inflateEnd(&stream);
+    if (hit_limit)
     {
+        if (exceeded != nullptr)
+        {
+            *exceeded = true;
+        }
+        uncompressed.clear();
+        uncompressed.squeeze();
         return false;
     }
 
-    uncompressed.resize(stream.total_out);
+    if (end_status != Z_OK || !done)
+    {
+        uncompressed.clear();
+        uncompressed.squeeze();
+        return false;
+    }
+
+    uncompressed.resize(static_cast<qsizetype>(total_out));
     return true;
 }
 

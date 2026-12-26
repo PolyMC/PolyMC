@@ -74,13 +74,13 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
 {
     ui->setupUi(this);
     ui->tabWidget->tabBar()->hide();
+    ui->text->setUndoRedoEnabled(false);
+    setControlsEnabled(false);
 
     m_watcher->setMatcher(std::move(filter));
-    m_watcher->setRootDir(QDir::current().absoluteFilePath(m_path));
 
     connect(m_watcher, &RecursiveFileSystemWatcher::filesChanged, this,
             &OtherLogsPage::populateSelectLogBox);
-    populateSelectLogBox();
 
     auto* find_shortcut = new QShortcut(QKeySequence(QKeySequence::Find), this);
     connect(find_shortcut, &QShortcut::activated, this,
@@ -117,11 +117,18 @@ void OtherLogsPage::retranslate()
 
 void OtherLogsPage::openedImpl()
 {
+    m_watcher->setRootDir(QDir::current().absoluteFilePath(m_path));
+    if (m_needs_reload && !m_currentFile.isEmpty())
+    {
+        on_btnReload_clicked();
+    }
     m_watcher->enable();
 }
 void OtherLogsPage::closedImpl()
 {
     m_watcher->disable();
+    ui->text->clear();
+    m_needs_reload = !m_currentFile.isEmpty();
 }
 
 void OtherLogsPage::populateSelectLogBox()
@@ -154,6 +161,7 @@ void OtherLogsPage::populateSelectLogBox()
         {
             // The selected file is gone
             m_currentFile = QString();
+            m_needs_reload = false;
             ui->text->clear();
             ui->selectLogBox->setCurrentIndex(-1);
             setControlsEnabled(false);
@@ -189,6 +197,7 @@ void OtherLogsPage::on_selectLogBox_currentIndexChanged(const int index)
 
 void OtherLogsPage::on_btnReload_clicked()
 {
+    m_needs_reload = false;
     if (m_currentFile.isEmpty())
     {
         setControlsEnabled(false);
@@ -208,8 +217,10 @@ void OtherLogsPage::on_btnReload_clicked()
     }
     else
     {
+        ui->text->clear();
+
         constexpr qint64 max_file_size = 1024ll * 1024ll * 12ll;
-        constexpr qsizetype max_content_size = 50000000;
+        constexpr qsizetype max_content_bytes = 16 * 1024 * 1024;
         QString content;
         bool too_big = false;
         do
@@ -219,29 +230,40 @@ void OtherLogsPage::on_btnReload_clicked()
                 too_big = true;
                 break;
             }
+            QByteArray raw = file.read(max_file_size + 1);
+            if (raw.size() > max_file_size)
+            {
+                QByteArray().swap(raw);
+                too_big = true;
+                break;
+            }
             if (file.fileName().endsWith(".gz"_L1))
             {
                 QByteArray uncompressed;
-                if (!GZip::unzip(file.readAll(), uncompressed))
+                bool exceeded = false;
+                const bool ok =
+                    GZip::unzip(raw, uncompressed, max_content_bytes, &exceeded);
+                QByteArray().swap(raw);
+                if (!ok)
                 {
-                    content = tr("The file (%1) is not readable.")
-                                  .arg(file.fileName());
-                    break;
-                }
-                if (uncompressed.size() >= max_content_size)
-                {
-                    too_big = true;
+                    if (exceeded)
+                    {
+                        too_big = true;
+                    }
+                    else
+                    {
+                        content = tr("The file (%1) is not readable.")
+                                      .arg(file.fileName());
+                    }
                     break;
                 }
                 content = QString::fromUtf8(uncompressed);
+                QByteArray().swap(uncompressed);
             }
             else
             {
-                content = QString::fromUtf8(file.readAll());
-            }
-            if (content.size() >= max_content_size)
-            {
-                too_big = true;
+                content = QString::fromUtf8(raw);
+                QByteArray().swap(raw);
             }
         } while (0);
 
