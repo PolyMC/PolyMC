@@ -85,6 +85,12 @@ enum class LoadResult
     Failed
 };
 
+struct LoadOutcome
+{
+    LoadResult result = LoadResult::Failed;
+    Task* task = nullptr;
+};
+
 LoadResult composeLoadResult(LoadResult a, LoadResult b)
 {
     if (a < b)
@@ -94,15 +100,14 @@ LoadResult composeLoadResult(LoadResult a, LoadResult b)
     return a;
 }
 
-LoadResult loadComponent(Component* component, Task*& task, Net::Mode netmode)
+LoadOutcome loadComponent(Component* component, Net::Mode netmode)
 {
     if (component->m_loaded)
     {
         qCDebug(lcMinecraft) << component->getName() << "is already loaded";
-        return LoadResult::LoadedLocal;
+        return {LoadResult::LoadedLocal, nullptr};
     }
 
-    LoadResult result = LoadResult::Failed;
     const QString custom_patch_filename = component->getFilename();
     if (QFile::exists(custom_patch_filename))
     {
@@ -122,54 +127,45 @@ LoadResult loadComponent(Component* component, Task*& task, Net::Mode netmode)
 
         component->m_file = file;
         component->m_loaded = true;
-        result = LoadResult::LoadedLocal;
+        return {LoadResult::LoadedLocal, nullptr};
     }
-    else
+
+    // The index lists the hash of each package index, and the package
+    // index the hash of each version file. Comparing them with the cached
+    // files shows which ones a newer metadata release has replaced.
+    auto meta_list = APPLICATION->metadataIndex()->get(component->m_uid);
+    meta_list->load(Net::Mode::Offline);
+    const bool list_outdated =
+        netmode == Net::Mode::Online && !meta_list->isUpToDate();
+    if (list_outdated)
     {
-        // The index lists the hash of each package index, and the package
-        // index the hash of each version file. Comparing them with the cached
-        // files shows which ones a newer metadata release has replaced.
-        auto meta_list = APPLICATION->metadataIndex()->get(component->m_uid);
-        meta_list->load(Net::Mode::Offline);
-        const bool list_outdated =
-            netmode == Net::Mode::Online && !meta_list->isUpToDate();
-        if (list_outdated)
-        {
-            // Refresh it in the background, so later launches compare against
-            // its current hashes
-            meta_list->load(Net::Mode::Online);
-        }
-        auto meta_version = APPLICATION->metadataIndex()->get(
-            component->m_uid, component->m_version);
-        component->m_metaVersion = meta_version;
-        // With an outdated package index, the hash listed for the version is
-        // old too, so the version file is downloaded again either way
-        const bool outdated = list_outdated || (netmode == Net::Mode::Online &&
-                                                !meta_version->isUpToDate());
-        if (meta_version->isLoaded() && !outdated)
-        {
-            component->m_loaded = true;
-            result = LoadResult::LoadedLocal;
-        }
-        else
-        {
-            meta_version->load(netmode);
-            task = meta_version->getCurrentTask();
-            if (task)
-            {
-                result = LoadResult::RequiresRemote;
-            }
-            else if (meta_version->isLoaded())
-            {
-                result = LoadResult::LoadedLocal;
-            }
-            else
-            {
-                result = LoadResult::Failed;
-            }
-        }
+        // Refresh it in the background, so later launches compare against
+        // its current hashes
+        meta_list->load(Net::Mode::Online);
     }
-    return result;
+    auto meta_version = APPLICATION->metadataIndex()->get(component->m_uid,
+                                                          component->m_version);
+    component->m_metaVersion = meta_version;
+    // With an outdated package index, the hash listed for the version is
+    // old too, so the version file is downloaded again either way
+    const bool outdated = list_outdated || (netmode == Net::Mode::Online &&
+                                            !meta_version->isUpToDate());
+    if (meta_version->isLoaded() && !outdated)
+    {
+        component->m_loaded = true;
+        return {LoadResult::LoadedLocal, nullptr};
+    }
+
+    meta_version->load(netmode);
+    if (Task* task = meta_version->getCurrentTask())
+    {
+        return {LoadResult::RequiresRemote, task};
+    }
+    if (meta_version->isLoaded())
+    {
+        return {LoadResult::LoadedLocal, nullptr};
+    }
+    return {LoadResult::Failed, nullptr};
 }
 
 // FIXME: dead code. determine if this can still be useful?
@@ -200,7 +196,7 @@ Net::Mode netmode)
 }
 */
 
-LoadResult loadIndex(Task*& task, Net::Mode netmode, bool refresh)
+LoadOutcome loadIndex(Net::Mode netmode, bool refresh)
 {
     // An index loaded from the cache, for example when the instance was shown
     // offline, would hold old hashes
@@ -208,16 +204,15 @@ LoadResult loadIndex(Task*& task, Net::Mode netmode, bool refresh)
         !(refresh && netmode == Net::Mode::Online))
     {
         qCDebug(lcMinecraft) << "Index is already loaded";
-        return LoadResult::LoadedLocal;
+        return {LoadResult::LoadedLocal, nullptr};
     }
     APPLICATION->metadataIndex()->load(netmode);
-    task = APPLICATION->metadataIndex()->getCurrentTask();
-    if (task)
+    if (Task* task = APPLICATION->metadataIndex()->getCurrentTask())
     {
-        return LoadResult::RequiresRemote;
+        return {LoadResult::RequiresRemote, task};
     }
     // FIXME: this is assuming the load succeeded... did it really?
-    return LoadResult::LoadedLocal;
+    return {LoadResult::LoadedLocal, nullptr};
 }
 }  // namespace
 
@@ -228,18 +223,17 @@ void ComponentUpdateTask::loadComponents()
     // load the main index (it is needed to determine if components can revert)
     {
         // FIXME: tear out as a method? or lambda?
-        Task* index_load_task = nullptr;
-        const LoadResult index_result =
-            loadIndex(index_load_task, d->netmode, !d->indexRefreshed);
+        const LoadOutcome index_load =
+            loadIndex(d->netmode, !d->indexRefreshed);
         d->indexRefreshed = true;
-        result = composeLoadResult(result, index_result);
-        if (index_load_task)
+        result = composeLoadResult(result, index_load.result);
+        if (index_load.task)
         {
             qCDebug(lcMinecraft)
                 << "Remote loading is being run for metadata index";
             RemoteLoadStatus status;
             status.type = RemoteLoadStatus::Type::Index;
-            watchRemoteLoad(index_load_task, status);
+            watchRemoteLoad(index_load.task, status);
             if (d->netmode == Net::Mode::Online)
             {
                 // The components are checked against the hashes the new
@@ -257,8 +251,7 @@ void ComponentUpdateTask::loadComponents()
     for (const auto& component_ptr : std::as_const(d->m_list->d->components))
     {
         Component* component = component_ptr.get();
-        Task* load_task = nullptr;
-        LoadResult single_result;
+        LoadOutcome single_load;
         RemoteLoadStatus::Type load_type;
         // FIXME: to do this right, we need to load the lists and decide on
         // which versions to use during dependency resolution. For now, ignore
@@ -268,34 +261,34 @@ void ComponentUpdateTask::loadComponents()
         {
             case Mode::Launch:
             {
-                single_result = loadComponent(component, load_task, d->netmode);
+                single_load = loadComponent(component, d->netmode);
                 load_type = RemoteLoadStatus::Type::Version;
                 break;
             }
             case Mode::Resolution:
             {
-                single_result = loadPackProfile(component, load_task, d->netmode);
+                single_load = loadPackProfile(component, d->netmode);
                 load_type = RemoteLoadStatus::Type::List;
                 break;
             }
         }
 #else
-        single_result = loadComponent(component, load_task, d->netmode);
+        single_load = loadComponent(component, d->netmode);
         load_type = RemoteLoadStatus::Type::Version;
 #endif
-        if (single_result == LoadResult::LoadedLocal)
+        if (single_load.result == LoadResult::LoadedLocal)
         {
             component->updateCachedData();
         }
-        result = composeLoadResult(result, single_result);
-        if (load_task)
+        result = composeLoadResult(result, single_load.result);
+        if (single_load.task)
         {
             qCDebug(lcMinecraft) << "Remote loading is being run for"
                                  << component->getName();
             RemoteLoadStatus status;
             status.type = load_type;
             status.uid = component->getID();
-            watchRemoteLoad(load_task, status);
+            watchRemoteLoad(single_load.task, status);
         }
     }
     d->remoteTasksInProgress = d->remoteLoadStatusList.size();
