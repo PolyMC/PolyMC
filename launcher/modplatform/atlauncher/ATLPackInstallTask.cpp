@@ -677,7 +677,7 @@ void PackInstallTask::onMetaVersionsLoaded()
     if (!version)
     {
         emitFailed(tr("Failed to get local metadata index for '%1' v%2")
-                       .arg("net.minecraft", m_version.minecraft));
+                       .arg(u"net.minecraft"_s, m_version.minecraft));
         return;
     }
     minecraftVersion = version;

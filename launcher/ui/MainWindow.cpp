@@ -172,14 +172,14 @@ QString profileInUseFilter(const QString& profile, bool used)
     !defined(__NT__)
 QString quoteDesktopExecArg(QString arg)
 {
-    arg.replace('\r', ' ');
-    arg.replace('\n', ' ');
-    arg.replace('\\', QStringLiteral("\\\\\\\\"));
-    arg.replace('"', QStringLiteral("\\\\\""));
-    arg.replace('`', QStringLiteral("\\\\`"));
-    arg.replace('$', QStringLiteral("\\\\$"));
-    arg.replace('%', QStringLiteral("%%"));
-    return QStringLiteral("\"") + arg + QStringLiteral("\"");
+    arg.replace(u'\r', u' ');
+    arg.replace(u'\n', u' ');
+    arg.replace(u'\\', u"\\\\\\\\"_s);
+    arg.replace(u'"', u"\\\\\""_s);
+    arg.replace(u'`', u"\\\\`"_s);
+    arg.replace(u'$', u"\\\\$"_s);
+    arg.replace(u'%', u"%%"_s);
+    return u"\""_s + arg + u"\""_s;
 }
 #endif
 }  // namespace
@@ -2202,7 +2202,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
             ? QStringLiteral("flatpak run org.polymc.PolyMC")
             : quoteDesktopExecArg(executable_path);
     QString desktop_name = name;
-    desktop_name.replace('\r', ' ').replace('\n', ' ');
+    desktop_name.replace(u'\r', u' ').replace(u'\n', u' ');
     QString icon_name = BuildConfig.LAUNCHER_DESKTOPFILENAME;
     if (icon_name.endsWith(".desktop"_L1))
     {
@@ -2363,7 +2363,7 @@ void MainWindow::on_actionReportBug_triggered()
 
 void MainWindow::on_actionOpenWiki_triggered()
 {
-    DesktopServices::openUrl(QUrl(BuildConfig.HELP_URL.arg("")));
+    DesktopServices::openUrl(QUrl(BuildConfig.HELP_URL.arg(u""_s)));
 }
 
 void MainWindow::on_actionMoreNews_triggered()

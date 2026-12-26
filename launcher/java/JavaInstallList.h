@@ -35,6 +35,8 @@ class JavaListLoadTask;
 class JavaInstallList : public BaseVersionList
 {
     Q_OBJECT
+
+public:
     enum class Status
     {
         NotDone,
@@ -43,7 +45,6 @@ class JavaInstallList : public BaseVersionList
     };
     Q_ENUM(Status)
 
-public:
     explicit JavaInstallList(QObject* parent = nullptr);
 
     Task* getLoadTask() override;

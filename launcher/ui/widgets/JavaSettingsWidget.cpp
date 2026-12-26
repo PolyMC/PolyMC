@@ -328,7 +328,7 @@ void JavaSettingsWidget::on_javaBrowseBtn_clicked()
 #if defined Q_OS_WIN32
     filter = u"Java (javaw.exe)"_s;
 #else
-    filter = "Java (java)";
+    filter = u"Java (java)"_s;
 #endif
     const QString raw_path = QFileDialog::getOpenFileName(
         this, tr("Find Java executable"), QString(), filter);

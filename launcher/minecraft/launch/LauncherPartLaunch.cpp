@@ -183,7 +183,7 @@ void LauncherPartLaunch::executeTask()
     }
     args << processed.join(u';');
 #else
-    args << class_path.join(':');
+    args << class_path.join(u':');
 #endif
     args << u"org.polymc.EntryPoint"_s;
 

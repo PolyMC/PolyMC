@@ -112,7 +112,7 @@ QString getCreditsHtml()
     //: %1 is the name of the launcher, determined at build time, e.g. "PolyMC
     //: Developers"
     stream << "<h3>"
-           << QObject::tr("%1 Developers", "About Credits").arg("MultiMC")
+           << QObject::tr("%1 Developers", "About Credits").arg(u"MultiMC"_s)
            << "</h3>\n";
     stream << "<p>Andrew Okin &lt;<a "
               "href='mailto:forkk@forkk.net'>forkk@forkk.net</a>&gt;</p>\n";
