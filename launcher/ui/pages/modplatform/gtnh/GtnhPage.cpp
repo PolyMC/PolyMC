@@ -34,6 +34,7 @@
 
 #include <algorithm>
 
+#include "Application.h"
 #include "InstanceImportTask.h"
 #include "meta/Index.h"
 #include "meta/VersionList.h"
@@ -41,6 +42,11 @@
 #include "ui/dialogs/NewInstanceDialog.h"
 
 using namespace Qt::StringLiterals;
+
+QIcon GtnhPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"gtnh"_s);
+}
 
 namespace
 {

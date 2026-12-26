@@ -57,6 +57,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon APIPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"worlds"_s);
+}
+
 namespace
 {
 // A metadata or assets server URL as entered: with the trailing slash URLs

@@ -59,6 +59,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon FlamePage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"flame"_s);
+}
+
 namespace
 {
 QString authorToStr(const Flame::ModpackAuthor& author)

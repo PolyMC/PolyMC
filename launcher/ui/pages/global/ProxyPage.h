@@ -40,7 +40,6 @@
 #include <QWidget>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -59,10 +58,7 @@ public:
     {
         return tr("Proxy");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("proxy"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("proxy-settings");

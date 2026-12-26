@@ -41,7 +41,6 @@
 
 #include "PathMatcher.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 class QFile;
 
@@ -69,10 +68,7 @@ public:
     {
         return tr("Other logs");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("log"));
-    }
+    QIcon icon() const override;
     QString helpPage() const override
     {
         return QStringLiteral("Minecraft-Logs");

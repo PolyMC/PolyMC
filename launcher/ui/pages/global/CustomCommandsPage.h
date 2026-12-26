@@ -38,7 +38,6 @@
 #include <QWidget>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include "ui/widgets/CustomCommands.h"
 
 class CustomCommandsPage : public QWidget, public BasePage
@@ -53,10 +52,7 @@ public:
     {
         return tr("Custom Commands");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("custom-commands"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("custom-commands");

@@ -46,10 +46,16 @@
 
 #include "ui/dialogs/NewInstanceDialog.h"
 
+#include "Application.h"
 #include "InstanceImportTask.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
 using namespace Qt::StringLiterals;
+
+QIcon ImportPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"viewfolder"_s);
+}
 
 class UrlValidator : public QValidator
 {

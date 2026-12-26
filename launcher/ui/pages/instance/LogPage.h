@@ -45,7 +45,6 @@
 #include "launch/LaunchTask.h"
 #include "launch/LogModel.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -64,10 +63,7 @@ public:
     {
         return tr("Minecraft Log");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("log"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("console");

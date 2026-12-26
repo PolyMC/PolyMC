@@ -49,7 +49,6 @@
 
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -85,10 +84,7 @@ public:
     {
         return tr("APIs");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("worlds"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("apis");

@@ -61,6 +61,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon TechnicPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"technic"_s);
+}
+
 TechnicPage::TechnicPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::TechnicPage), dialog(dialog)
 {

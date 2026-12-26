@@ -76,6 +76,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon WorldListPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"worlds"_s);
+}
+
 class WorldListProxyModel : public QSortFilterProxyModel
 {
     Q_OBJECT

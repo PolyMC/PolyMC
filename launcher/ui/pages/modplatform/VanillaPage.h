@@ -41,7 +41,6 @@
 
 #include "BaseVersion.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -62,10 +61,7 @@ public:
     {
         return tr("Vanilla");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("minecraft"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("vanilla");

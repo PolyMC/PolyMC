@@ -18,6 +18,7 @@
  */
 
 #include "TexturePackPage.h"
+#include "Application.h"
 #include "modplatform/ModAPI.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 
@@ -34,6 +35,11 @@ TexturePackPage::TexturePackPage(MinecraftInstance* instance,
                         tr("Download texture packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &TexturePackPage::installTexturePacks);
+}
+
+QIcon TexturePackPage::icon() const
+{
+    return APPLICATION->getThemedIcon(QStringLiteral("resourcepacks"));
 }
 
 void TexturePackPage::installTexturePacks()

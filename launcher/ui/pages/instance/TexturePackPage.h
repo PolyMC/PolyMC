@@ -41,7 +41,6 @@
 
 #include <memory>
 
-#include "Application.h"
 #include "ui/pages/instance/DownloadableResourcesPage.h"
 #include "ui_ExternalResourcesPage.h"
 
@@ -64,10 +63,7 @@ public:
     {
         return tr("Texture packs");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("resourcepacks"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("texturepacks");

@@ -41,7 +41,6 @@
 
 #include "BaseInstance.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -59,17 +58,7 @@ public:
     {
         return tr("Notes");
     }
-    virtual QIcon icon() const override
-    {
-        auto icon = APPLICATION->getThemedIcon(QStringLiteral("notes"));
-        if (icon.isNull())
-        {
-            {
-                icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
-            }
-        }
-        return icon;
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("notes");

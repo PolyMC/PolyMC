@@ -41,7 +41,6 @@
 #include <QUrl>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -61,10 +60,7 @@ public:
     {
         return tr("Import from zip");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("viewfolder"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("import");

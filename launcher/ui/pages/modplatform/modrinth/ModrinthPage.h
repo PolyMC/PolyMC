@@ -36,7 +36,6 @@
 
 #pragma once
 
-#include "Application.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/pages/BasePage.h"
 

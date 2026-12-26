@@ -61,9 +61,15 @@
 #include "minecraft/auth/AccountList.h"
 #include "minecraft/auth/MinecraftAccount.h"
 
+#include "Application.h"
 #include "SystemInformation.h"
 
 using namespace Qt::StringLiterals;
+
+QIcon InstanceSettingsPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"instance-settings"_s);
+}
 
 InstanceSettingsPage::InstanceSettingsPage(BaseInstance* instance,
                                            QWidget* parent)

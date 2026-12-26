@@ -44,7 +44,6 @@
 #include <QString>
 #include <modplatform/atlauncher/ATLPackIndex.h>
 
-#include "Application.h"
 #include "ui/pages/BasePage.h"
 
 namespace Ui
@@ -66,10 +65,7 @@ public:
     {
         return QStringLiteral("ATLauncher");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("atlauncher"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("atl");

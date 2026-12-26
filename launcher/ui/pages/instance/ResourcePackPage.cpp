@@ -18,6 +18,7 @@
  */
 
 #include "ResourcePackPage.h"
+#include "Application.h"
 #include "modplatform/ModAPI.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 
@@ -35,6 +36,11 @@ ResourcePackPage::ResourcePackPage(
         tr("Download resource packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &ResourcePackPage::installResourcePacks);
+}
+
+QIcon ResourcePackPage::icon() const
+{
+    return APPLICATION->getThemedIcon(QStringLiteral("resourcepacks"));
 }
 
 void ResourcePackPage::installResourcePacks()

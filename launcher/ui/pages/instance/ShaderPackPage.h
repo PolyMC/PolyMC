@@ -41,7 +41,6 @@
 
 #include <memory>
 
-#include "Application.h"
 #include "DownloadableResourcesPage.h"
 
 #include "minecraft/MinecraftInstance.h"
@@ -64,10 +63,7 @@ public:
         return tr("Shader packs");
     }
 
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("shaderpacks"));
-    }
+    QIcon icon() const override;
 
     QString id() const override
     {

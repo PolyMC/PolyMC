@@ -60,6 +60,11 @@ using namespace Qt::StringLiterals;
 namespace LegacyFTB
 {
 
+QIcon Page::icon() const
+{
+    return APPLICATION->getThemedIcon(u"ftb_logo"_s);
+}
+
 Page::Page(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), dialog(dialog), ui(new Ui::Page)
 {

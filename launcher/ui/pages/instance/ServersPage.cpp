@@ -38,6 +38,7 @@
 #include "Logging.h"
 #include "ui_ServersPage.h"
 
+#include "Application.h"
 #include <FileSystem.h>
 #include <NBT.h>
 #include <minecraft/MinecraftInstance.h>
@@ -78,6 +79,11 @@
 #include <utility>
 
 using namespace Qt::StringLiterals;
+
+QIcon ServersPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"unknown_server"_s);
+}
 
 namespace
 {

@@ -46,7 +46,6 @@
 #include "BaseInstance.h"
 #include "QObjectPtr.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include <LoggedProcess.h>
 
 class WorldList;
@@ -69,10 +68,7 @@ public:
     {
         return tr("Worlds");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("worlds"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("worlds");

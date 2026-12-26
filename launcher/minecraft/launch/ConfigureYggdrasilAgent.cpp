@@ -16,6 +16,7 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "net/ChecksumValidator.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 

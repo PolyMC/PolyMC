@@ -66,6 +66,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon JavaPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"java"_s);
+}
+
 JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
 {
     ui->setupUi(this);

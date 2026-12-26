@@ -39,6 +39,7 @@
 #include <QTabWidget>
 #include <QTabBar>
 
+#include "Application.h"
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
@@ -60,6 +61,11 @@ CustomCommandsPage::CustomCommandsPage(QWidget* parent) : QWidget(parent)
 }
 
 CustomCommandsPage::~CustomCommandsPage() = default;
+
+QIcon CustomCommandsPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"custom-commands"_s);
+}
 
 bool CustomCommandsPage::apply()
 {

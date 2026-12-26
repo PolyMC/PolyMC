@@ -43,7 +43,6 @@
 #include <QString>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include "net/NetJob.h"
 #include <modplatform/flame/FlamePackIndex.h>
 
@@ -70,10 +69,7 @@ public:
     {
         return QStringLiteral("CurseForge");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("flame"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("flame");

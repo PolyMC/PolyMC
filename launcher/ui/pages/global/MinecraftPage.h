@@ -38,7 +38,6 @@
 #include <QWidget>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 class SettingsObject;
 
@@ -59,10 +58,7 @@ public:
     {
         return tr("Minecraft");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("minecraft"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("minecraft-settings");

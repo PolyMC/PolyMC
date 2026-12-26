@@ -36,6 +36,7 @@
 
 #include "LanguagePage.h"
 
+#include "Application.h"
 #include "ui/widgets/LanguageSelectionWidget.h"
 #include "settings/SettingsObject.h"
 #include <QVBoxLayout>
@@ -54,6 +55,11 @@ LanguagePage::LanguagePage(QWidget* parent) : QWidget(parent)
 
 LanguagePage::~LanguagePage()
 {
+}
+
+QIcon LanguagePage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"language"_s);
 }
 
 bool LanguagePage::apply()

@@ -48,6 +48,7 @@
 #include "java/JavaCheckerJob.h"
 #include "java/JavaUtils.h"
 #include "FileSystem.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 

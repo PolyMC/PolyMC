@@ -41,7 +41,6 @@
 #include <QWidget>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include "ui/ColorCache.h"
 
 class SettingsObject;
@@ -63,10 +62,7 @@ public:
     {
         return tr("Launcher");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("launcher"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("launcher-settings");

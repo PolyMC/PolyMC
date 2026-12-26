@@ -63,6 +63,11 @@ ProxyPage::~ProxyPage()
     delete ui;
 }
 
+QIcon ProxyPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"proxy"_s);
+}
+
 bool ProxyPage::apply()
 {
     applySettings();

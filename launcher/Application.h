@@ -36,50 +36,44 @@
 #pragma once
 
 #include <QApplication>
-#include <memory>
-#include <map>
-#include <vector>
 #include <QFlag>
 #include <QIcon>
-#include <QDateTime>
-#include <QElapsedTimer>
-#include <QUrl>
-#include <QMap>
-#include <QSet>
 #include <QString>
-#include <QVariant>
 
-#include <BaseInstance.h>
-#include <tools/BaseProfiler.h>
+#include <map>
+#include <memory>
+#include <vector>
 
-#include "QObjectPtr.h"
-#include "minecraft/auth/MinecraftAccount.h"
-#include "minecraft/launch/MinecraftServerTarget.h"
-
-class LaunchController;
-class LocalPeer;
-class InstanceWindow;
-class MainWindow;
-class SetupWizard;
-class GenericPageProvider;
-class QFile;
-class HttpMetaCache;
-class SettingsObject;
-class InstanceList;
 class AccountList;
-class IconList;
-class QNetworkAccessManager;
-class JavaInstallList;
+struct ApplicationPrivate;
+class BaseInstance;
+class BaseProfilerFactory;
 class ExternalUpdater;
-class TranslationsModel;
+class HttpMetaCache;
+class IconList;
+class InstanceList;
+class InstanceWindow;
 class ITheme;
+class JavaInstallList;
+class MainWindow;
 class MCEditTool;
+class MinecraftAccount;
+struct MinecraftServerTarget;
+class QNetworkAccessManager;
+class QVariant;
+class QWidget;
 class Setting;
+class SettingsObject;
+class TranslationsModel;
 
 namespace Meta
 {
 class Index;
 }
+
+using InstancePtr = std::shared_ptr<BaseInstance>;
+using MinecraftAccountPtr = std::shared_ptr<MinecraftAccount>;
+using MinecraftServerTargetPtr = std::shared_ptr<MinecraftServerTarget>;
 
 #if defined(APPLICATION)
 #undef APPLICATION
@@ -88,7 +82,6 @@ class Index;
 
 class Application : public QApplication
 {
-    // friends for the purpose of limiting access to deprecated stuff
     Q_OBJECT
 public:
     enum Status
@@ -115,19 +108,10 @@ public:
     virtual ~Application();
 
     bool event(QEvent* event) override;
-#if defined(Q_OS_OPENBSD)
-    bool notify(QObject* receiver, QEvent* event) override;
-#endif
 
-    std::shared_ptr<SettingsObject> settings() const
-    {
-        return m_settings;
-    }
+    std::shared_ptr<SettingsObject> settings() const;
 
-    qint64 timeSinceStart() const
-    {
-        return startTime.isValid() ? startTime.elapsed() : 0;
-    }
+    qint64 timeSinceStart() const;
 
     QIcon getThemedIcon(const QString& name);
 
@@ -139,45 +123,24 @@ public:
 
     void setApplicationTheme(const QString& name, bool initial);
 
-    ExternalUpdater* updater() const
-    {
-        return m_updater.get();
-    }
+    ExternalUpdater* updater() const;
 
     TranslationsModel* translations();
 
     JavaInstallList* javalist();
 
-    InstanceList* instances() const
-    {
-        return m_instances.get();
-    }
+    InstanceList* instances() const;
 
-    IconList* icons() const
-    {
-        return m_icons.get();
-    }
+    IconList* icons() const;
 
-    MCEditTool* mcedit() const
-    {
-        return m_mcedit.get();
-    }
+    MCEditTool* mcedit() const;
 
-    AccountList* accounts() const
-    {
-        return m_accounts.get();
-    }
+    AccountList* accounts() const;
 
-    Status status() const
-    {
-        return m_status;
-    }
+    Status status() const;
 
     const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
-        const
-    {
-        return m_profilers;
-    }
+        const;
 
     BaseProfilerFactory* profiler(const QString& id) const;
 
@@ -205,15 +168,9 @@ public:
     QString getUserAgent();
     QString getUserAgentUncached();
 
-    const Capabilities capabilities()
-    {
-        return m_capabilities;
-    }
+    Capabilities capabilities() const;
 
-    const QString& chosenmango()
-    {
-        return m_chosenmango;
-    }
+    const QString& chosenmango() const;
 
     /*!
      * Opens a json file using either a system default editor, or, if not empty,
@@ -227,7 +184,7 @@ public:
 
     bool updatesAreAllowed();
 
-    void ShowGlobalSettings(class QWidget* parent,
+    void ShowGlobalSettings(QWidget* parent,
                             const QString& page = QString());
 
 Q_SIGNALS:
@@ -267,78 +224,10 @@ private:
     // sets the fatal error message and m_status to Failed.
     void showFatalErrorMessage(const QString& title, const QString& content);
 
-private:
     void addRunningInstance();
     void subRunningInstance();
     bool shouldExitNow() const;
 
 private:
-    QElapsedTimer startTime;
-
-    std::unique_ptr<QNetworkAccessManager> m_network;
-
-    std::unique_ptr<ExternalUpdater> m_updater;
-    std::unique_ptr<AccountList> m_accounts;
-
-    std::unique_ptr<HttpMetaCache> m_metacache;
-    std::unique_ptr<Meta::Index> m_metadataIndex;
-
-    std::shared_ptr<SettingsObject> m_settings;
-    std::unique_ptr<InstanceList> m_instances;
-    std::unique_ptr<IconList> m_icons;
-    std::unique_ptr<JavaInstallList> m_javalist;
-    std::unique_ptr<TranslationsModel> m_translations;
-    std::unique_ptr<GenericPageProvider> m_globalSettingsProvider;
-    std::map<QString, std::unique_ptr<ITheme>> m_themes;
-    std::unique_ptr<MCEditTool> m_mcedit;
-    QSet<QString> m_features;
-
-    std::map<QString, std::unique_ptr<BaseProfilerFactory>> m_profilers;
-
-    QString m_rootPath;
-    QString m_chosenmango;
-    Status m_status = Application::StartingUp;
-    Capabilities m_capabilities;
-
-#ifdef Q_OS_MACOS
-    Qt::ApplicationState m_prevAppState = Qt::ApplicationInactive;
-#endif
-
-#if defined Q_OS_WIN32
-    // used on Windows to attach the standard IO streams
-    bool consoleAttached = false;
-#endif
-
-    // FIXME: attach to instances instead.
-    struct InstanceXtras
-    {
-        InstanceXtras();
-        ~InstanceXtras();
-        InstanceXtras(InstanceXtras&&) noexcept;
-        InstanceXtras& operator=(InstanceXtras&&) noexcept;
-
-        InstanceWindow* window = nullptr;
-        unique_qobject_ptr<LaunchController> controller;
-    };
-    std::map<QString, InstanceXtras> m_instanceExtras;
-
-    // main state variables
-    size_t m_openWindows = 0;
-    size_t m_runningInstances = 0;
-
-    // main window, if any
-    MainWindow* m_mainWindow = nullptr;
-
-    // peer launcher instance connector - used to implement single instance
-    // launcher and signalling
-    LocalPeer* m_peerInstance = nullptr;
-
-    SetupWizard* m_setupWizard = nullptr;
-
-public:
-    QString m_instanceIdToLaunch;
-    QString m_serverToJoin;
-    QString m_profileToUse;
-    QUrl m_zipToImport;
-    std::unique_ptr<QFile> logFile;
+    std::unique_ptr<ApplicationPrivate> m_d;
 };

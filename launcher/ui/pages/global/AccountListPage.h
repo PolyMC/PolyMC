@@ -43,7 +43,6 @@
 #include "QObjectPtr.h"
 
 #include "minecraft/auth/AccountList.h"
-#include "Application.h"
 
 namespace Ui
 {
@@ -64,15 +63,7 @@ public:
     {
         return tr("Accounts");
     }
-    QIcon icon() const override
-    {
-        auto icon = APPLICATION->getThemedIcon(QStringLiteral("accounts"));
-        if (icon.isNull())
-        {
-            icon = APPLICATION->getThemedIcon(QStringLiteral("noaccount"));
-        }
-        return icon;
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("accounts");

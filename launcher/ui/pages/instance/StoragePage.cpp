@@ -17,6 +17,7 @@
  */
 
 #include "StoragePage.h"
+#include "Application.h"
 #include "FileSystem.h"
 #include <QColor>
 #include <QFontMetrics>
@@ -35,6 +36,16 @@
 #include <cmath>
 
 using namespace Qt::StringLiterals;
+
+QIcon StoragePage::icon() const
+{
+    auto icon = APPLICATION->getThemedIcon(u"storage"_s);
+    if (icon.isNull())
+    {
+        icon = APPLICATION->getThemedIcon(u"news"_s);
+    }
+    return icon;
+}
 
 class StoragePieChart : public QWidget
 {

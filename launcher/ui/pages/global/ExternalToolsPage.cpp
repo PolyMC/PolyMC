@@ -69,6 +69,16 @@ ExternalToolsPage::~ExternalToolsPage()
     delete ui;
 }
 
+QIcon ExternalToolsPage::icon() const
+{
+    auto icon = APPLICATION->getThemedIcon(u"externaltools"_s);
+    if (icon.isNull())
+    {
+        icon = APPLICATION->getThemedIcon(u"loadermods"_s);
+    }
+    return icon;
+}
+
 void ExternalToolsPage::loadSettings()
 {
     const auto settings = APPLICATION->settings();

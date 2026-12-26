@@ -57,6 +57,16 @@
 
 #include "Application.h"
 
+QIcon AccountListPage::icon() const
+{
+    auto icon = APPLICATION->getThemedIcon(QStringLiteral("accounts"));
+    if (icon.isNull())
+    {
+        icon = APPLICATION->getThemedIcon(QStringLiteral("noaccount"));
+    }
+    return icon;
+}
+
 AccountListPage::AccountListPage(QWidget* parent)
     : QMainWindow(parent), ui(new Ui::AccountListPage)
 {

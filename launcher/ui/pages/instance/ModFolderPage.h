@@ -42,7 +42,6 @@
 
 #include <memory>
 
-#include "Application.h"
 #include "BaseInstance.h"
 #include "DownloadableResourcesPage.h"
 #include "minecraft/mod/ModFolderModel.h"
@@ -61,10 +60,7 @@ public:
     {
         return tr("Mods");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("loadermods"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("mods");
@@ -113,10 +109,7 @@ public:
     {
         return tr("Core mods");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("coremods"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("coremods");

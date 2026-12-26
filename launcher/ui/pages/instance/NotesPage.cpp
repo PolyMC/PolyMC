@@ -34,6 +34,7 @@
  */
 
 #include "NotesPage.h"
+#include "Application.h"
 #include "ui_NotesPage.h"
 
 NotesPage::NotesPage(BaseInstance* inst, QWidget* parent)
@@ -46,6 +47,16 @@ NotesPage::NotesPage(BaseInstance* inst, QWidget* parent)
 NotesPage::~NotesPage()
 {
     delete ui;
+}
+
+QIcon NotesPage::icon() const
+{
+    auto icon = APPLICATION->getThemedIcon(QStringLiteral("notes"));
+    if (icon.isNull())
+    {
+        icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
+    }
+    return icon;
 }
 
 bool NotesPage::apply()

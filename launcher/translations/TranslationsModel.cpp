@@ -53,6 +53,7 @@
 #include <utility>
 
 #include "FileSystem.h"
+#include "settings/SettingsObject.h"
 #include "net/NetJob.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"

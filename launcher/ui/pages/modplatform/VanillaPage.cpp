@@ -56,6 +56,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon VanillaPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"minecraft"_s);
+}
+
 VanillaPage::VanillaPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), dialog(dialog), ui(new Ui::VanillaPage)
 {

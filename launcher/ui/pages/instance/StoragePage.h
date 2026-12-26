@@ -31,7 +31,6 @@
 
 #include "BaseInstance.h"
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include <QMessageBox>
 
 namespace Ui
@@ -52,15 +51,7 @@ public:
     {
         return tr("Storage");
     }
-    virtual QIcon icon() const override
-    {
-        auto icon = APPLICATION->getThemedIcon(QStringLiteral("storage"));
-        if (icon.isNull())
-        {
-            icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
-        }
-        return icon;
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("storage");

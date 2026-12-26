@@ -46,6 +46,7 @@
 
 #include <utility>
 
+#include "Application.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 #include "ui/dialogs/ModUpdateDialog.h"
@@ -60,6 +61,16 @@
 #include "modplatform/ModAPI.h"
 
 using namespace Qt::StringLiterals;
+
+QIcon ModFolderPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"loadermods"_s);
+}
+
+QIcon CoreModFolderPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"coremods"_s);
+}
 
 ModFolderPage::ModFolderPage(BaseInstance* instance,
                              ModFolderModel* mods,

@@ -18,6 +18,7 @@
  */
 
 #include "DataPackPage.h"
+#include "Application.h"
 #include "modplatform/ModAPI.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 
@@ -34,6 +35,11 @@ DataPackPage::DataPackPage(MinecraftInstance* instance,
                         tr("Download data packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &DataPackPage::installDataPacks);
+}
+
+QIcon DataPackPage::icon() const
+{
+    return APPLICATION->getThemedIcon(QStringLiteral("datapacks"));
 }
 
 void DataPackPage::installDataPacks()

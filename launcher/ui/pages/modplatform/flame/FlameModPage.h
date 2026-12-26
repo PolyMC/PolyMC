@@ -38,7 +38,6 @@
 #include <QIcon>
 #include <QString>
 
-#include "Application.h"
 #include "BaseInstance.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
@@ -64,10 +63,7 @@ public:
     {
         return QStringLiteral("CurseForge");
     }
-    inline QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("flame"));
-    }
+    QIcon icon() const override;
     inline QString id() const override
     {
         return QStringLiteral("curseforge");

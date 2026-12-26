@@ -35,6 +35,7 @@
 
 #include "BuildConfig.h"
 #include "Application.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 

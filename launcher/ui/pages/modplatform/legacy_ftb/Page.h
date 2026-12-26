@@ -45,7 +45,6 @@
 #include <memory>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include "modplatform/legacy_ftb/PackHelpers.h"
 #include "modplatform/legacy_ftb/PackFetchTask.h"
 #include "QObjectPtr.h"
@@ -77,10 +76,7 @@ public:
     {
         return QStringLiteral("FTB Legacy");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("ftb_logo"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("legacy_ftb");

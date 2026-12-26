@@ -18,6 +18,7 @@
  */
 
 #include "ShaderPackPage.h"
+#include "Application.h"
 #include "modplatform/ModAPI.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 
@@ -34,6 +35,11 @@ ShaderPackPage::ShaderPackPage(MinecraftInstance* instance,
                         tr("Download shader packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &ShaderPackPage::installShaderPacks);
+}
+
+QIcon ShaderPackPage::icon() const
+{
+    return APPLICATION->getThemedIcon(QStringLiteral("shaderpacks"));
 }
 
 void ShaderPackPage::installShaderPacks()

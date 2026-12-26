@@ -44,7 +44,6 @@
 #include <memory>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 class QFileSystemModel;
 class QIdentityProxyModel;
@@ -77,10 +76,7 @@ public:
     {
         return tr("Screenshots");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("screenshots"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("screenshots");

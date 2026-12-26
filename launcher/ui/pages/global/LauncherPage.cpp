@@ -63,6 +63,11 @@
 
 using namespace Qt::StringLiterals;
 
+QIcon LauncherPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"launcher"_s);
+}
+
 // FIXME: possibly move elsewhere
 enum InstSortMode
 {

@@ -37,6 +37,7 @@
 #include "AtlPage.h"
 #include "ui_AtlPage.h"
 
+#include "Application.h"
 #include "BuildConfig.h"
 
 #include "AtlUserInteractionSupportImpl.h"
@@ -49,6 +50,11 @@
 #include <utility>
 
 using namespace Qt::StringLiterals;
+
+QIcon AtlPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"atlauncher"_s);
+}
 
 AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::AtlPage), dialog(dialog)

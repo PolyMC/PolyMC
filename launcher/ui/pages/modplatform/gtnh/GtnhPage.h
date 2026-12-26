@@ -23,7 +23,6 @@
 #include <QVector>
 #include <QWidget>
 
-#include "Application.h"
 #include "meta/Version.h"
 #include "tasks/Task.h"
 #include "ui/pages/BasePage.h"
@@ -48,10 +47,7 @@ public:
     {
         return QStringLiteral("GT New Horizons");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("gtnh"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("gtnh");

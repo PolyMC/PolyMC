@@ -43,12 +43,18 @@
 
 #include <utility>
 
+#include "Application.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "modplatform/ftb/FTBPackInstallTask.h"
 
 #include "Markdown.h"
 
 using namespace Qt::StringLiterals;
+
+QIcon FtbPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"ftb_logo"_s);
+}
 
 FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::FtbPage), dialog(dialog)

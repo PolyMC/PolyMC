@@ -40,7 +40,6 @@
 
 #include <utility>
 
-#include "Application.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"

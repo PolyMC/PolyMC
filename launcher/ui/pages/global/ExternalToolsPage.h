@@ -38,7 +38,6 @@
 #include <QWidget>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 
 namespace Ui
 {
@@ -57,15 +56,7 @@ public:
     {
         return tr("External Tools");
     }
-    QIcon icon() const override
-    {
-        auto icon = APPLICATION->getThemedIcon(QStringLiteral("externaltools"));
-        if (icon.isNull())
-        {
-            icon = APPLICATION->getThemedIcon(QStringLiteral("loadermods"));
-        }
-        return icon;
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("external-tools");

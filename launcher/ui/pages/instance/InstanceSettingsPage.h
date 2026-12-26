@@ -48,8 +48,8 @@
 #include <QObjectPtr.h>
 #include "ui/pages/BasePage.h"
 #include "JavaCommon.h"
-#include "Application.h"
 
+class AccountList;
 class JavaChecker;
 namespace Ui
 {
@@ -68,10 +68,7 @@ public:
     {
         return tr("Settings");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("instance-settings"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("settings");

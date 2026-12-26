@@ -54,6 +54,11 @@ MinecraftPage::~MinecraftPage()
     delete ui;
 }
 
+QIcon MinecraftPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"minecraft"_s);
+}
+
 bool MinecraftPage::apply()
 {
     applySettings();

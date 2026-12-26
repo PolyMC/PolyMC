@@ -30,6 +30,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "settings/SettingsObject.h"
 
 #include "SystemInformation.h"
 

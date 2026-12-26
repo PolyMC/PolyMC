@@ -77,6 +77,7 @@
 #include <memory>
 #include <utility>
 
+#include "Application.h"
 #include "ui/dialogs/ProgressDialog.h"
 #include "ui/dialogs/CustomMessageBox.h"
 
@@ -91,6 +92,11 @@
 #include <DesktopServices.h>
 
 using namespace Qt::StringLiterals;
+
+QIcon ScreenshotsPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"screenshots"_s);
+}
 
 typedef RWStorage<QString, QImage> SharedImageCache;
 typedef std::shared_ptr<SharedImageCache> SharedImageCachePtr;

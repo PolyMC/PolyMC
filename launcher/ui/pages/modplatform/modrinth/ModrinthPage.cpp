@@ -40,6 +40,7 @@
 
 #include "ModrinthModel.h"
 
+#include "Application.h"
 #include "InstanceImportTask.h"
 #include "Json.h"
 #include "modplatform/modrinth/ModrinthAPI.h"

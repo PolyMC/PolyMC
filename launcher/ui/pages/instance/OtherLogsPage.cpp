@@ -54,6 +54,8 @@
 
 #include <utility>
 
+#include "Application.h"
+#include "settings/SettingsObject.h"
 #include "ui/GuiUtil.h"
 
 #include "RecursiveFileSystemWatcher.h"
@@ -101,6 +103,11 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
 OtherLogsPage::~OtherLogsPage()
 {
     delete ui;
+}
+
+QIcon OtherLogsPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"log"_s);
 }
 
 void OtherLogsPage::retranslate()

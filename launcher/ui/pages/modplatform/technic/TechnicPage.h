@@ -42,7 +42,6 @@
 #include <QWidget>
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include "net/NetJob.h"
 #include "TechnicData.h"
 
@@ -69,10 +68,7 @@ public:
     {
         return QStringLiteral("Technic");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("technic"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("technic");

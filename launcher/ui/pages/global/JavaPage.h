@@ -38,7 +38,6 @@
 #include <QWidget>
 #include "ui/pages/BasePage.h"
 #include "JavaCommon.h"
-#include <Application.h>
 #include <QObjectPtr.h>
 #include "java/download/JavaRuntime.h"
 
@@ -61,10 +60,7 @@ public:
     {
         return tr("Java");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("java"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("java-settings");

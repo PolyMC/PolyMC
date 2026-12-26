@@ -9,6 +9,7 @@
 #include "BuildConfig.h"
 #include "translations/TranslationsModel.h"
 #include "settings/Setting.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 

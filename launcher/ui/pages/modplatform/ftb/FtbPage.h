@@ -43,7 +43,6 @@
 #include <QString>
 #include <QWidget>
 
-#include "Application.h"
 #include "modplatform/ftb/FTBPackManifest.h"
 #include "ui/pages/BasePage.h"
 
@@ -65,10 +64,7 @@ public:
     {
         return QStringLiteral("FTB");
     }
-    virtual QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("ftb_logo"));
-    }
+    virtual QIcon icon() const override;
     virtual QString id() const override
     {
         return QStringLiteral("ftb");

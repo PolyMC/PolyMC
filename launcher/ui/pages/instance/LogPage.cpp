@@ -52,6 +52,7 @@
 
 #include <memory>
 
+#include "Application.h"
 #include "MessageLevel.h"
 #include "settings/SettingsObject.h"
 
@@ -61,6 +62,11 @@
 #include <BuildConfig.h>
 
 using namespace Qt::StringLiterals;
+
+QIcon LogPage::icon() const
+{
+    return APPLICATION->getThemedIcon(u"log"_s);
+}
 
 namespace
 {

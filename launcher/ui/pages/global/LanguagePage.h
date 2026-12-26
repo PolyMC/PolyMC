@@ -37,7 +37,6 @@
 #pragma once
 
 #include "ui/pages/BasePage.h"
-#include <Application.h>
 #include <QWidget>
 
 class LanguageSelectionWidget;
@@ -54,10 +53,7 @@ public:
     {
         return tr("Language");
     }
-    QIcon icon() const override
-    {
-        return APPLICATION->getThemedIcon(QStringLiteral("language"));
-    }
+    QIcon icon() const override;
     QString id() const override
     {
         return QStringLiteral("language-settings");

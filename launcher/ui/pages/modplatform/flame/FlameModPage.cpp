@@ -41,6 +41,7 @@
 #include <QItemSelectionModel>
 #include <QPushButton>
 
+#include "Application.h"
 #include "FlameModModel.h"
 #include "ui/dialogs/ModDownloadDialog.h"
 
@@ -57,6 +58,11 @@ FlameModPage::FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
     ui->sortByBox->addItem(tr("Sort by Downloads"));
 
     initializeListModel(new FlameMod::ListModel(this));
+}
+
+QIcon FlameModPage::icon() const
+{
+    return APPLICATION->getThemedIcon(QStringLiteral("flame"));
 }
 
 bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& version,
