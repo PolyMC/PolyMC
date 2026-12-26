@@ -6,7 +6,7 @@
 namespace WinDarkmode
 {
 
-void setWindowDarkModeEnabled(HWND hWnd, bool Enabled);
+void setWindowDarkModeEnabled(HWND hwnd, bool enabled);
 
 enum PreferredAppMode
 {
@@ -56,9 +56,8 @@ struct WINDOWCOMPOSITIONATTRIBDATA
     SIZE_T cbData;
 };
 
-using fnAllowDarkModeForWindow = BOOL(WINAPI*)(HWND hWnd, BOOL allow);
-using fnSetPreferredAppMode =
-    PreferredAppMode(WINAPI*)(PreferredAppMode appMode);
+using fnAllowDarkModeForWindow = BOOL(WINAPI*)(HWND hwnd, BOOL allow);
+using fnSetPreferredAppMode = PreferredAppMode(WINAPI*)(PreferredAppMode mode);
 using fnSetWindowCompositionAttribute =
     BOOL(WINAPI*)(HWND hwnd, WINDOWCOMPOSITIONATTRIBDATA*);
 

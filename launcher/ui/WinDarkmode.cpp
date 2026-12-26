@@ -7,97 +7,97 @@ namespace WinDarkmode
 
 namespace
 {
-using fnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND hwnd, DWORD dwAttribute,
-                                                 LPCVOID pvAttribute,
-                                                 DWORD cbAttribute);
+using fnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND hwnd, DWORD attribute,
+                                                 LPCVOID value, DWORD size);
 
-constexpr DWORD kDwmwaUseImmersiveDarkMode = 20;
-constexpr DWORD kDwmwaUseImmersiveDarkModeBefore20H1 = 19;
+constexpr DWORD g_dwmwa_use_immersive_dark_mode = 20;
+constexpr DWORD g_dwmwa_use_immersive_dark_mode_before_20h1 = 19;
 
 BOOL IsWindows11()
 {
-    HMODULE hKern32 = GetModuleHandleW(L"kernel32.dll");
-    return hKern32 != NULL &&
-           GetProcAddress(hKern32, "Wow64SetThreadDefaultGuestMachine") !=
+    const HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
+    return kernel32 != NULL &&
+           GetProcAddress(kernel32, "Wow64SetThreadDefaultGuestMachine") !=
                NULL;  // Win11 21h2+
 }
 
 BOOL IsWindows10_Only()
 {
-    HMODULE hKern32 = GetModuleHandleW(L"kernel32.dll");
-    HMODULE hNtuser = GetModuleHandleW(L"ntdll.dll");
-    return hKern32 != NULL && hNtuser != NULL &&
-           GetProcAddress(hKern32, "SetThreadSelectedCpuSets") != NULL &&
-           GetProcAddress(hNtuser, "ZwSetInformationCpuPartition") == NULL;
+    const HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    return kernel32 != NULL && ntdll != NULL &&
+           GetProcAddress(kernel32, "SetThreadSelectedCpuSets") != NULL &&
+           GetProcAddress(ntdll, "ZwSetInformationCpuPartition") == NULL;
 }
 }  // namespace
 
-void setWindowDarkModeEnabled(HWND hWnd, bool Enabled)
+void setWindowDarkModeEnabled(HWND hwnd, bool enabled)
 {
-    if (!hWnd || (!IsWindows10_Only() && !IsWindows11()))
+    if (!hwnd || (!IsWindows10_Only() && !IsWindows11()))
     {
         return;
     }
 
-    BOOL DarkEnabled = Enabled ? TRUE : FALSE;
+    BOOL dark_enabled = enabled ? TRUE : FALSE;
 
     // Try the documented DwmSetWindowAttribute API first (Win10 20H1+ / Win11,
     // with attribute 19 fallback for Win10 1903-1909).
-    bool dwmApplied = false;
+    bool dwm_applied = false;
     if (HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll"))
     {
-        auto dwmSetWindowAttribute =
+        auto dwm_set_window_attribute =
             reinterpret_cast<fnDwmSetWindowAttribute>(reinterpret_cast<void*>(
                 GetProcAddress(dwmapi, "DwmSetWindowAttribute")));
-        if (dwmSetWindowAttribute)
+        if (dwm_set_window_attribute)
         {
-            if (SUCCEEDED(dwmSetWindowAttribute(
-                    hWnd, kDwmwaUseImmersiveDarkMode, &DarkEnabled,
-                    sizeof(DarkEnabled))) ||
-                SUCCEEDED(dwmSetWindowAttribute(
-                    hWnd, kDwmwaUseImmersiveDarkModeBefore20H1, &DarkEnabled,
-                    sizeof(DarkEnabled))))
+            if (SUCCEEDED(dwm_set_window_attribute(
+                    hwnd, g_dwmwa_use_immersive_dark_mode, &dark_enabled,
+                    sizeof(dark_enabled))) ||
+                SUCCEEDED(dwm_set_window_attribute(
+                    hwnd, g_dwmwa_use_immersive_dark_mode_before_20h1,
+                    &dark_enabled, sizeof(dark_enabled))))
             {
-                dwmApplied = true;
+                dwm_applied = true;
             }
         }
         FreeLibrary(dwmapi);
     }
 
-    if (!dwmApplied)
+    if (!dwm_applied)
     {
-        WINDOWCOMPOSITIONATTRIBDATA data = {WCA_USEDARKMODECOLORS, &DarkEnabled,
-                                            sizeof(DarkEnabled)};
-        HMODULE user32 = GetModuleHandleW(L"user32.dll");
-        auto setCompositionAttribute =
+        WINDOWCOMPOSITIONATTRIBDATA data = {
+            WCA_USEDARKMODECOLORS, &dark_enabled, sizeof(dark_enabled)};
+        const HMODULE user32 = GetModuleHandleW(L"user32.dll");
+        auto set_composition_attribute =
             user32 ? reinterpret_cast<fnSetWindowCompositionAttribute>(
                          reinterpret_cast<void*>(GetProcAddress(
                              user32, "SetWindowCompositionAttribute")))
                    : nullptr;
-        if (setCompositionAttribute)
+        if (set_composition_attribute)
         {
-            setCompositionAttribute(hWnd, &data);
+            set_composition_attribute(hwnd, &data);
         }
     }
 
     // Verified these ordinals are stable through Win11 22H2+
-    HMODULE uxtheme = GetModuleHandleW(L"uxtheme.dll");
+    const HMODULE uxtheme = GetModuleHandleW(L"uxtheme.dll");
     if (uxtheme)
     {
-        auto allowDarkModeForWindow =
+        auto allow_dark_mode =
             reinterpret_cast<fnAllowDarkModeForWindow>(reinterpret_cast<void*>(
                 GetProcAddress(uxtheme, MAKEINTRESOURCEA(133))));
-        if (allowDarkModeForWindow)
+        if (allow_dark_mode)
         {
-            allowDarkModeForWindow(hWnd, DarkEnabled);
+            allow_dark_mode(hwnd, dark_enabled);
         }
 
-        auto setPreferredAppMode =
+        auto set_preferred_app_mode =
             reinterpret_cast<fnSetPreferredAppMode>(reinterpret_cast<void*>(
                 GetProcAddress(uxtheme, MAKEINTRESOURCEA(135))));
-        if (setPreferredAppMode)
+        if (set_preferred_app_mode)
         {
-            setPreferredAppMode(Enabled ? AppMode_AllowDark : AppMode_Default);
+            set_preferred_app_mode(enabled ? AppMode_AllowDark
+                                           : AppMode_Default);
         }
     }
 }

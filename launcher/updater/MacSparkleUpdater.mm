@@ -136,8 +136,8 @@ MacSparkleUpdater::MacSparkleUpdater()
             [[UpdaterObserver alloc] initWithUpdater:priv->updaterController.updater];
         // Use KVO to run a callback that emits a Qt signal when `canCheckForUpdates` changes, so the UI
         // can respond accordingly.
-        priv->updaterObserver.callback = ^(bool canCheck) {
-            Q_EMIT canCheckForUpdatesChanged(canCheck);
+        priv->updaterObserver.callback = ^(bool allowed) {
+            Q_EMIT canCheckForUpdatesChanged(allowed);
         };
     }
 }
@@ -211,8 +211,8 @@ void MacSparkleUpdater::setAllowedChannel(const QString &channel)
         return;
     }
 
-    NSSet<NSString *> *nsChannels = [NSSet setWithObject:channel.toNSString()];
-    priv->updaterDelegate.allowedChannels = nsChannels;
+    NSSet<NSString *> *ns_channels = [NSSet setWithObject:channel.toNSString()];
+    priv->updaterDelegate.allowedChannels = ns_channels;
     APPLICATION->settings()->set(u"UpdateChannel"_s, channel);
 }
 
@@ -224,17 +224,18 @@ void MacSparkleUpdater::setAllowedChannels(const QSet<QString> &channels)
         return;
     }
 
-    QString channelsConfig;
+    QString channels_config;
     // Convert QSet<QString> -> NSSet<NSString>
-    NSMutableSet<NSString *> *nsChannels = [NSMutableSet setWithCapacity:channels.count()];
+    NSMutableSet<NSString *> *ns_channels =
+        [NSMutableSet setWithCapacity:channels.count()];
     for (const QString& channel : channels)
     {
-        [nsChannels addObject:channel.toNSString()];
-        channelsConfig += channel + u' ';
+        [ns_channels addObject:channel.toNSString()];
+        channels_config += channel + u' ';
     }
 
-    priv->updaterDelegate.allowedChannels = nsChannels;
-    APPLICATION->settings()->set(u"UpdateChannel"_s, channelsConfig.trimmed());
+    priv->updaterDelegate.allowedChannels = ns_channels;
+    APPLICATION->settings()->set(u"UpdateChannel"_s, channels_config.trimmed());
 }
 
 void MacSparkleUpdater::setBetaAllowed(bool allowed)
@@ -251,9 +252,9 @@ void MacSparkleUpdater::setBetaAllowed(bool allowed)
 
 void MacSparkleUpdater::loadChannelsFromSettings()
 {
-    QStringList channelList =
+    const QStringList channel_list =
         APPLICATION->settings()->get(u"UpdateChannel"_s).toString().split(
             u' ', Qt::SkipEmptyParts);
-    QSet<QString> channels(channelList.begin(), channelList.end());
+    const QSet<QString> channels(channel_list.begin(), channel_list.end());
     setAllowedChannels(channels);
 }
