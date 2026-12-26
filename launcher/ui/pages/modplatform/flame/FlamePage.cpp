@@ -223,15 +223,14 @@ void FlamePage::onVersionsLoaded()
         return;
     }
     auto versions_array = Json::ensureArray(doc.object(), "data");
-    try
-    {
+    const auto versions_res =
         Flame::loadIndexedPackVersions(current, versions_array);
-    }
-    catch (const JSONValidationError& error)
+    if (!versions_res)
     {
         qCDebug(lcModPlatform) << m_versions_response;
-        qCWarning(lcModPlatform) << "Error while reading flame modpack version: "
-                   << error.cause();
+        qCWarning(lcModPlatform)
+            << "Error while reading flame modpack version: "
+            << versions_res.error();
     }
 
     for (const auto& version : std::as_const(current.versions))

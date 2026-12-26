@@ -27,6 +27,8 @@
 #include <BuildConfig.h>
 #include <Json.h>
 
+#include <utility>
+
 using namespace Qt::StringLiterals;
 
 FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent) : NetAction(parent)
@@ -49,22 +51,33 @@ bool FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
                                       const QByteArray& body)
 {
     const QJsonDocument doc = QJsonDocument::fromJson(body);
-    try
-    {
-        const auto obj = Json::requireObject(doc);
-        const bool success = Json::requireBoolean(obj, u"ok"_s);
-        if (success)
-        {
-            m_result = Json::requireString(obj, u"token"_s);
-            return true;
-        }
-        emitFailed(tr("The API returned an output indicating failure."));
-    }
-    catch (const Json::JsonException&)
+    const auto obj = Json::requireObject(doc);
+    if (!obj)
     {
         qCCritical(lcNet) << "Output:" << body;
         emitFailed(tr("The API returned an unexpected JSON output."));
+        return false;
     }
+    const auto success = Json::requireBoolean(*obj, u"ok"_s);
+    if (!success)
+    {
+        qCCritical(lcNet) << "Output:" << body;
+        emitFailed(tr("The API returned an unexpected JSON output."));
+        return false;
+    }
+    if (*success)
+    {
+        auto token = Json::requireString(*obj, u"token"_s);
+        if (!token)
+        {
+            qCCritical(lcNet) << "Output:" << body;
+            emitFailed(tr("The API returned an unexpected JSON output."));
+            return false;
+        }
+        m_result = *std::move(token);
+        return true;
+    }
+    emitFailed(tr("The API returned an output indicating failure."));
     return false;
 }
 

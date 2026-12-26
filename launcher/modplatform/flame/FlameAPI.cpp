@@ -4,6 +4,7 @@
 
 #include "Application.h"
 #include "Json.h"
+#include "Result.h"
 
 #include "net/Download.h"
 #include "net/Upload.h"
@@ -41,6 +42,65 @@ public:
 private:
     QByteArray m_body;
 };
+
+Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
+    const QJsonDocument& doc, const QSet<QString>& versions)
+{
+    auto obj_res = Json::requireObject(doc);
+    if (!obj_res)
+    {
+        return std::unexpected(std::move(obj_res).error());
+    }
+    auto data_array_res = Json::requireArray(*obj_res, "data");
+    if (!data_array_res)
+    {
+        return std::unexpected(std::move(data_array_res).error());
+    }
+
+    ModPlatform::IndexedVersion candidate_version;
+    const auto data_array = *std::move(data_array_res);
+    for (const auto file : data_array)
+    {
+        auto file_object_res = Json::requireObject(file);
+        if (!file_object_res)
+        {
+            return std::unexpected(std::move(file_object_res).error());
+        }
+        auto file_version_res =
+            FlameMod::loadIndexedPackVersion(*file_object_res);
+        if (!file_version_res)
+        {
+            return std::unexpected(std::move(file_version_res).error());
+        }
+        const auto file_version = *std::move(file_version_res);
+        if (!file_version.addonId.isValid())
+        {
+            continue;
+        }
+        if (!versions.isEmpty())
+        {
+            bool matches = false;
+            for (const auto& file_game_version : file_version.mcVersion)
+            {
+                if (versions.contains(file_game_version))
+                {
+                    matches = true;
+                    break;
+                }
+            }
+            if (!matches)
+            {
+                continue;
+            }
+        }
+        if (file_version.date > candidate_version.date)
+        {
+            candidate_version = file_version;
+        }
+    }
+
+    return candidate_version;
+}
 
 }  // namespace
 
@@ -130,54 +190,17 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
         allowed_versions.insert(game_version.toString());
     }
 
-    try
+    auto version_res = parseLatestVersionDoc(doc, allowed_versions);
+    if (!version_res)
     {
-        const auto obj = Json::requireObject(doc);
-        const auto data_array = Json::requireArray(obj, "data");
-
-        ModPlatform::IndexedVersion candidate_version;
-
-        for (const auto file : data_array)
-        {
-            auto file_object = Json::requireObject(file);
-            const auto file_version =
-                FlameMod::loadIndexedPackVersion(file_object);
-            if (!file_version.addonId.isValid())
-            {
-                continue;
-            }
-            if (!allowed_versions.isEmpty())
-            {
-                bool matches = false;
-                for (const auto& file_game_version : file_version.mcVersion)
-                {
-                    if (allowed_versions.contains(file_game_version))
-                    {
-                        matches = true;
-                        break;
-                    }
-                }
-                if (!matches)
-                {
-                    continue;
-                }
-            }
-            if (file_version.date > candidate_version.date)
-            {
-                candidate_version = file_version;
-            }
-        }
-
-        latest_version = candidate_version;
-    }
-    catch (const Json::JsonException& e)
-    {
-        qCCritical(lcModPlatform) << "Failed to parse response from a version request.";
-        qCCritical(lcModPlatform) << e.what();
+        qCCritical(lcModPlatform)
+            << "Failed to parse response from a version request.";
+        qCCritical(lcModPlatform) << version_res.error();
         qCDebug(lcModPlatform) << doc;
+        return latest_version;
     }
 
-    return latest_version;
+    return *std::move(version_res);
 }
 
 NetJob::Ptr FlameAPI::getProjects(QStringList addons,

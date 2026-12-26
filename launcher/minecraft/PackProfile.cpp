@@ -46,7 +46,6 @@
 #include <QTimer>
 #include <utility>
 
-#include "Exception.h"
 #include "minecraft/OneSixVersionFormat.h"
 #include "FileSystem.h"
 #include "meta/JsonFormat.h"
@@ -135,42 +134,58 @@ bool isSafeComponentPathPart(const QString& value)
     return FS::isSafeFileName(value);
 }
 
-ComponentPtr componentFromJsonV1(PackProfile* parent,
-                                 const QString& /*pattern*/,
-                                 const QJsonObject& obj)
+[[nodiscard]] Result<ComponentPtr> componentFromJsonV1(
+    PackProfile* parent, const QString& /*pattern*/, const QJsonObject& obj)
 {
     // critical
-    const auto uid = Json::requireString(obj.value(u"uid"_s));
+    auto uid_res = Json::requireString(obj.value(u"uid"_s));
+    if (!uid_res)
+    {
+        return std::unexpected(std::move(uid_res).error());
+    }
+    const QString uid = *std::move(uid_res);
     // The uid is used as a file name in the patches and meta folders, so it
     // must not be able to point anywhere else
     if (!isSafeComponentPathPart(uid))
     {
-        throw JSONValidationError(
+        return std::unexpected(
             QObject::tr("Invalid component uid: %1").arg(uid));
     }
     const auto version = Json::ensureString(obj.value(u"version"_s));
     if (!version.isEmpty() && !isSafeComponentPathPart(version))
     {
-        throw JSONValidationError(
+        return std::unexpected(
             QObject::tr("Invalid component version: %1").arg(version));
     }
-    auto* component = new Component(parent, uid);
+    ComponentPtr component(new Component(parent, uid));
     component->m_version = version;
     component->m_dependencyOnly =
         Json::ensureBoolean(obj.value(u"dependencyOnly"_s), false);
-    component->m_important = Json::ensureBoolean(obj.value(u"important"_s), false);
+    component->m_important =
+        Json::ensureBoolean(obj.value(u"important"_s), false);
 
     // cached
     // TODO @RESILIENCE: ignore invalid values/structure here?
-    component->m_cachedVersion = Json::ensureString(obj.value(u"cachedVersion"_s));
+    component->m_cachedVersion =
+        Json::ensureString(obj.value(u"cachedVersion"_s));
     component->m_cachedName = Json::ensureString(obj.value(u"cachedName"_s));
-    Meta::parseRequires(obj, &component->m_cachedRequires, u"cachedRequires"_s);
-    Meta::parseRequires(obj, &component->m_cachedConflicts, u"cachedConflicts"_s);
+    if (auto res = Meta::parseRequires(obj, &component->m_cachedRequires,
+                                       u"cachedRequires"_s);
+        !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
+    if (auto res = Meta::parseRequires(obj, &component->m_cachedConflicts,
+                                       u"cachedConflicts"_s);
+        !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     component->m_cachedVolatile =
         Json::ensureBoolean(obj.value(u"cachedVolatile"_s), false);
     const bool disabled = Json::ensureBoolean(obj.value(u"disabled"_s), false);
     component->setEnabled(!disabled);
-    return ComponentPtr(component);
+    return component;
 }
 
 // Save the given component container data to a file
@@ -187,6 +202,52 @@ bool savePackProfile(const QString& filename,
     obj.insert(u"components"_s, components_array);
     const auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     return FS::writeFile(filename, data);
+}
+
+[[nodiscard]] Result<> parsePackProfile(PackProfile* parent,
+                                        const QJsonDocument& doc,
+                                        const QString& pattern,
+                                        ComponentContainer& container)
+{
+    auto obj = Json::requireObject(doc);
+    if (!obj)
+    {
+        return std::unexpected(std::move(obj).error());
+    }
+    // check order file version.
+    auto version = Json::requireInteger(obj->value(u"formatVersion"_s));
+    if (!version)
+    {
+        return std::unexpected(std::move(version).error());
+    }
+    if (*version != g_current_components_file_version)
+    {
+        return std::unexpected(
+            QObject::tr("Invalid component file version, expected %1")
+                .arg(g_current_components_file_version));
+    }
+    auto components_res = Json::requireArray(obj->value(u"components"_s));
+    if (!components_res)
+    {
+        return std::unexpected(std::move(components_res).error());
+    }
+    const QJsonArray components_array = *std::move(components_res);
+    for (const auto item : components_array)
+    {
+        auto component_obj =
+            Json::requireObject(item, u"Component must be an object."_s);
+        if (!component_obj)
+        {
+            return std::unexpected(std::move(component_obj).error());
+        }
+        auto component = componentFromJsonV1(parent, pattern, *component_obj);
+        if (!component)
+        {
+            return std::unexpected(std::move(component).error());
+        }
+        container.push_back(*std::move(component));
+    }
+    return {};
 }
 
 // Read the given file into component containers
@@ -221,27 +282,8 @@ bool loadPackProfile(PackProfile* parent, const QString& filename,
     }
 
     // and then read it and process it if all above is true.
-    try
-    {
-        const auto obj = Json::requireObject(doc);
-        // check order file version.
-        const auto version = Json::requireInteger(obj.value(u"formatVersion"_s));
-        if (version != g_current_components_file_version)
-        {
-            throw JSONValidationError(
-                QObject::tr("Invalid component file version, expected %1")
-                    .arg(g_current_components_file_version));
-        }
-        const auto components_array = Json::requireArray(obj.value(u"components"_s));
-        for (const auto item : components_array)
-        {
-            const auto component_obj =
-                Json::requireObject(item, u"Component must be an object."_s);
-            container.push_back(
-                componentFromJsonV1(parent, pattern, component_obj));
-        }
-    }
-    catch (const JSONValidationError&)
+    const auto res = parsePackProfile(parent, doc, pattern, container);
+    if (!res)
     {
         qCCritical(lcMinecraft) << "Couldn't parse" << components_file.fileName()
                     << ": bad file format";

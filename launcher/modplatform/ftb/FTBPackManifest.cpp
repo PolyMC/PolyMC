@@ -38,160 +38,577 @@
 
 #include "Json.h"
 
-static void loadSpecs(FTB::Specs& specs, const QJsonObject& object)
+static Result<> loadSpecs(FTB::Specs& specs, const QJsonObject& object)
 {
-    specs.id = Json::requireInteger64(object, "id");
-    specs.minimum = Json::requireInteger(object, "minimum");
-    specs.recommended = Json::requireInteger(object, "recommended");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    specs.id = *id_res;
+
+    auto minimum_res = Json::requireInteger(object, "minimum");
+    if (!minimum_res)
+    {
+        return std::unexpected(std::move(minimum_res).error());
+    }
+    specs.minimum = *minimum_res;
+
+    auto recommended_res = Json::requireInteger(object, "recommended");
+    if (!recommended_res)
+    {
+        return std::unexpected(std::move(recommended_res).error());
+    }
+    specs.recommended = *recommended_res;
+    return {};
 }
 
-static void loadTag(FTB::Tag& tag, const QJsonObject& object)
+static Result<> loadTag(FTB::Tag& tag, const QJsonObject& object)
 {
-    tag.id = Json::requireInteger64(object, "id");
-    tag.name = Json::requireString(object, "name");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    tag.id = *id_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    tag.name = *std::move(name_res);
+    return {};
 }
 
-static void loadArt(FTB::Art& art, const QJsonObject& object)
+static Result<> loadArt(FTB::Art& art, const QJsonObject& object)
 {
-    art.id = Json::requireInteger64(object, "id");
-    art.url = Json::requireString(object, "url");
-    art.type = Json::requireString(object, "type");
-    art.width = Json::requireInteger(object, "width");
-    art.height = Json::requireInteger(object, "height");
-    art.compressed = Json::requireBoolean(object, "compressed");
-    art.sha1 = Json::requireString(object, "sha1");
-    art.updated = Json::requireInteger64(object, "updated");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    art.id = *id_res;
+
+    auto url_res = Json::requireString(object, "url");
+    if (!url_res)
+    {
+        return std::unexpected(std::move(url_res).error());
+    }
+    art.url = *std::move(url_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    art.type = *std::move(type_res);
+
+    auto width_res = Json::requireInteger(object, "width");
+    if (!width_res)
+    {
+        return std::unexpected(std::move(width_res).error());
+    }
+    art.width = *width_res;
+
+    auto height_res = Json::requireInteger(object, "height");
+    if (!height_res)
+    {
+        return std::unexpected(std::move(height_res).error());
+    }
+    art.height = *height_res;
+
+    auto compressed_res = Json::requireBoolean(object, "compressed");
+    if (!compressed_res)
+    {
+        return std::unexpected(std::move(compressed_res).error());
+    }
+    art.compressed = *compressed_res;
+
+    auto sha1_res = Json::requireString(object, "sha1");
+    if (!sha1_res)
+    {
+        return std::unexpected(std::move(sha1_res).error());
+    }
+    art.sha1 = *std::move(sha1_res);
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    art.updated = *updated_res;
+    return {};
 }
 
-static void loadAuthor(FTB::Author& author, const QJsonObject& object)
+static Result<> loadAuthor(FTB::Author& author, const QJsonObject& object)
 {
-    author.id = Json::requireInteger64(object, "id");
-    author.name = Json::requireString(object, "name");
-    author.type = Json::requireString(object, "type");
-    author.website = Json::requireString(object, "website");
-    author.updated = Json::requireInteger64(object, "updated");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    author.id = *id_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    author.name = *std::move(name_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    author.type = *std::move(type_res);
+
+    auto website_res = Json::requireString(object, "website");
+    if (!website_res)
+    {
+        return std::unexpected(std::move(website_res).error());
+    }
+    author.website = *std::move(website_res);
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    author.updated = *updated_res;
+    return {};
 }
 
-static void loadVersionInfo(FTB::VersionInfo& version,
-                            const QJsonObject& object)
+static Result<> loadVersionInfo(FTB::VersionInfo& version,
+                                const QJsonObject& object)
 {
-    version.id = Json::requireInteger64(object, "id");
-    version.name = Json::requireString(object, "name");
-    version.type = Json::requireString(object, "type");
-    version.updated = Json::requireInteger64(object, "updated");
-    const auto specs = Json::requireObject(object, "specs");
-    loadSpecs(version.specs, specs);
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    version.id = *id_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    version.name = *std::move(name_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    version.type = *std::move(type_res);
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    version.updated = *updated_res;
+
+    auto specs_res = Json::requireObject(object, "specs");
+    if (!specs_res)
+    {
+        return std::unexpected(std::move(specs_res).error());
+    }
+    auto load_res = loadSpecs(version.specs, *specs_res);
+    if (!load_res)
+    {
+        return std::unexpected(std::move(load_res).error());
+    }
+    return {};
 }
 
-void FTB::loadModpack(FTB::Modpack& modpack, const QJsonObject& object)
+Result<> FTB::loadModpack(FTB::Modpack& modpack, const QJsonObject& object)
 {
-    modpack.id = Json::requireInteger64(object, "id");
-    modpack.name = Json::requireString(object, "name");
-    modpack.synopsis = Json::requireString(object, "synopsis");
-    modpack.description = Json::requireString(object, "description");
-    modpack.type = Json::requireString(object, "type");
-    modpack.featured = Json::requireBoolean(object, "featured");
-    modpack.installs = Json::requireInteger64(object, "installs");
-    modpack.plays = Json::requireInteger64(object, "plays");
-    modpack.updated = Json::requireInteger64(object, "updated");
-    const auto art_array = Json::requireArray(object, "art");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    modpack.id = *id_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    modpack.name = *std::move(name_res);
+
+    auto synopsis_res = Json::requireString(object, "synopsis");
+    if (!synopsis_res)
+    {
+        return std::unexpected(std::move(synopsis_res).error());
+    }
+    modpack.synopsis = *std::move(synopsis_res);
+
+    auto description_res = Json::requireString(object, "description");
+    if (!description_res)
+    {
+        return std::unexpected(std::move(description_res).error());
+    }
+    modpack.description = *std::move(description_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    modpack.type = *std::move(type_res);
+
+    auto featured_res = Json::requireBoolean(object, "featured");
+    if (!featured_res)
+    {
+        return std::unexpected(std::move(featured_res).error());
+    }
+    modpack.featured = *featured_res;
+
+    auto installs_res = Json::requireInteger64(object, "installs");
+    if (!installs_res)
+    {
+        return std::unexpected(std::move(installs_res).error());
+    }
+    modpack.installs = *installs_res;
+
+    auto plays_res = Json::requireInteger64(object, "plays");
+    if (!plays_res)
+    {
+        return std::unexpected(std::move(plays_res).error());
+    }
+    modpack.plays = *plays_res;
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    modpack.updated = *updated_res;
+
+    auto art_array_res = Json::requireArray(object, "art");
+    if (!art_array_res)
+    {
+        return std::unexpected(std::move(art_array_res).error());
+    }
+    const auto art_array = *std::move(art_array_res);
     for (const auto& art_raw : art_array)
     {
-        const auto art_object = Json::requireObject(art_raw);
+        auto art_object_res = Json::requireObject(art_raw);
+        if (!art_object_res)
+        {
+            return std::unexpected(std::move(art_object_res).error());
+        }
         FTB::Art art;
-        loadArt(art, art_object);
+        auto load_res = loadArt(art, *art_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         modpack.art.append(art);
     }
-    const auto author_array = Json::requireArray(object, "authors");
+
+    auto author_array_res = Json::requireArray(object, "authors");
+    if (!author_array_res)
+    {
+        return std::unexpected(std::move(author_array_res).error());
+    }
+    const auto author_array = *std::move(author_array_res);
     for (const auto& author_raw : author_array)
     {
-        const auto author_object = Json::requireObject(author_raw);
+        auto author_object_res = Json::requireObject(author_raw);
+        if (!author_object_res)
+        {
+            return std::unexpected(std::move(author_object_res).error());
+        }
         FTB::Author author;
-        loadAuthor(author, author_object);
+        auto load_res = loadAuthor(author, *author_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         modpack.authors.append(author);
     }
-    const auto version_array = Json::requireArray(object, "versions");
+
+    auto version_array_res = Json::requireArray(object, "versions");
+    if (!version_array_res)
+    {
+        return std::unexpected(std::move(version_array_res).error());
+    }
+    const auto version_array = *std::move(version_array_res);
     for (const auto& version_raw : version_array)
     {
-        const auto version_object = Json::requireObject(version_raw);
+        auto version_object_res = Json::requireObject(version_raw);
+        if (!version_object_res)
+        {
+            return std::unexpected(std::move(version_object_res).error());
+        }
         FTB::VersionInfo version;
-        loadVersionInfo(version, version_object);
+        auto load_res = loadVersionInfo(version, *version_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         modpack.versions.append(version);
     }
-    const auto tag_array = Json::requireArray(object, "tags");
+
+    auto tag_array_res = Json::requireArray(object, "tags");
+    if (!tag_array_res)
+    {
+        return std::unexpected(std::move(tag_array_res).error());
+    }
+    const auto tag_array = *std::move(tag_array_res);
     for (const auto& tag_raw : tag_array)
     {
-        const auto tag_object = Json::requireObject(tag_raw);
+        auto tag_object_res = Json::requireObject(tag_raw);
+        if (!tag_object_res)
+        {
+            return std::unexpected(std::move(tag_object_res).error());
+        }
         FTB::Tag tag;
-        loadTag(tag, tag_object);
+        auto load_res = loadTag(tag, *tag_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         modpack.tags.append(tag);
     }
+    return {};
 }
 
-static void loadVersionTarget(FTB::VersionTarget& target,
-                              const QJsonObject& object)
+static Result<> loadVersionTarget(FTB::VersionTarget& target,
+                                  const QJsonObject& object)
 {
-    target.id = Json::requireInteger64(object, "id");
-    target.name = Json::requireString(object, "name");
-    target.type = Json::requireString(object, "type");
-    target.version = Json::requireString(object, "version");
-    target.updated = Json::requireInteger64(object, "updated");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    target.id = *id_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    target.name = *std::move(name_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    target.type = *std::move(type_res);
+
+    auto version_res = Json::requireString(object, "version");
+    if (!version_res)
+    {
+        return std::unexpected(std::move(version_res).error());
+    }
+    target.version = *std::move(version_res);
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    target.updated = *updated_res;
+    return {};
 }
 
-static void loadVersionFile(FTB::VersionFile& file, const QJsonObject& object)
+static Result<> loadVersionFile(FTB::VersionFile& file,
+                                const QJsonObject& object)
 {
-    file.id = Json::requireInteger64(object, "id");
-    file.type = Json::requireString(object, "type");
-    file.path = Json::requireString(object, "path");
-    file.name = Json::requireString(object, "name");
-    file.version = Json::requireString(object, "version");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    file.id = *id_res;
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    file.type = *std::move(type_res);
+
+    auto path_res = Json::requireString(object, "path");
+    if (!path_res)
+    {
+        return std::unexpected(std::move(path_res).error());
+    }
+    file.path = *std::move(path_res);
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    file.name = *std::move(name_res);
+
+    auto version_res = Json::requireString(object, "version");
+    if (!version_res)
+    {
+        return std::unexpected(std::move(version_res).error());
+    }
+    file.version = *std::move(version_res);
+
     file.url = Json::ensureString(object, "url");  // optional
-    file.sha1 = Json::requireString(object, "sha1");
+
+    auto sha1_res = Json::requireString(object, "sha1");
+    if (!sha1_res)
+    {
+        return std::unexpected(std::move(sha1_res).error());
+    }
+    file.sha1 = *std::move(sha1_res);
+
     file.size = Json::ensureInteger64(object, "size", 0);
-    file.clientOnly = Json::requireBoolean(object, "clientonly");
-    file.serverOnly = Json::requireBoolean(object, "serveronly");
-    file.optional = Json::requireBoolean(object, "optional");
-    file.updated = Json::requireInteger64(object, "updated");
+
+    auto client_only_res = Json::requireBoolean(object, "clientonly");
+    if (!client_only_res)
+    {
+        return std::unexpected(std::move(client_only_res).error());
+    }
+    file.clientOnly = *client_only_res;
+
+    auto server_only_res = Json::requireBoolean(object, "serveronly");
+    if (!server_only_res)
+    {
+        return std::unexpected(std::move(server_only_res).error());
+    }
+    file.serverOnly = *server_only_res;
+
+    auto optional_res = Json::requireBoolean(object, "optional");
+    if (!optional_res)
+    {
+        return std::unexpected(std::move(optional_res).error());
+    }
+    file.optional = *optional_res;
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    file.updated = *updated_res;
+
     const auto curseforge_object =
         Json::ensureObject(object, "curseforge");  // optional
     file.curseforge.project_id =
         Json::ensureString(curseforge_object, "project").toInt();
     file.curseforge.file_id =
         Json::ensureString(curseforge_object, "file").toInt();
+    return {};
 }
 
-void FTB::loadVersion(FTB::Version& version, const QJsonObject& object)
+Result<> FTB::loadVersion(FTB::Version& version, const QJsonObject& object)
 {
-    version.id = Json::requireInteger64(object, "id");
-    version.parent = Json::requireInteger64(object, "parent");
-    version.name = Json::requireString(object, "name");
-    version.type = Json::requireString(object, "type");
-    version.installs = Json::requireInteger64(object, "installs");
-    version.plays = Json::requireInteger64(object, "plays");
-    version.updated = Json::requireInteger64(object, "updated");
-    const auto specs = Json::requireObject(object, "specs");
-    loadSpecs(version.specs, specs);
-    const auto target_array = Json::requireArray(object, "targets");
+    auto id_res = Json::requireInteger64(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    version.id = *id_res;
+
+    auto parent_res = Json::requireInteger64(object, "parent");
+    if (!parent_res)
+    {
+        return std::unexpected(std::move(parent_res).error());
+    }
+    version.parent = *parent_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    version.name = *std::move(name_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    version.type = *std::move(type_res);
+
+    auto installs_res = Json::requireInteger64(object, "installs");
+    if (!installs_res)
+    {
+        return std::unexpected(std::move(installs_res).error());
+    }
+    version.installs = *installs_res;
+
+    auto plays_res = Json::requireInteger64(object, "plays");
+    if (!plays_res)
+    {
+        return std::unexpected(std::move(plays_res).error());
+    }
+    version.plays = *plays_res;
+
+    auto updated_res = Json::requireInteger64(object, "updated");
+    if (!updated_res)
+    {
+        return std::unexpected(std::move(updated_res).error());
+    }
+    version.updated = *updated_res;
+
+    auto specs_res = Json::requireObject(object, "specs");
+    if (!specs_res)
+    {
+        return std::unexpected(std::move(specs_res).error());
+    }
+    auto specs_load_res = loadSpecs(version.specs, *specs_res);
+    if (!specs_load_res)
+    {
+        return std::unexpected(std::move(specs_load_res).error());
+    }
+
+    auto target_array_res = Json::requireArray(object, "targets");
+    if (!target_array_res)
+    {
+        return std::unexpected(std::move(target_array_res).error());
+    }
+    const auto target_array = *std::move(target_array_res);
     for (const auto& target_raw : target_array)
     {
-        const auto target_object = Json::requireObject(target_raw);
+        auto target_object_res = Json::requireObject(target_raw);
+        if (!target_object_res)
+        {
+            return std::unexpected(std::move(target_object_res).error());
+        }
         FTB::VersionTarget target;
-        loadVersionTarget(target, target_object);
+        auto load_res = loadVersionTarget(target, *target_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         version.targets.append(target);
     }
-    const auto file_array = Json::requireArray(object, "files");
+
+    auto file_array_res = Json::requireArray(object, "files");
+    if (!file_array_res)
+    {
+        return std::unexpected(std::move(file_array_res).error());
+    }
+    const auto file_array = *std::move(file_array_res);
     for (const auto& file_raw : file_array)
     {
-        const auto file_object = Json::requireObject(file_raw);
+        auto file_object_res = Json::requireObject(file_raw);
+        if (!file_object_res)
+        {
+            return std::unexpected(std::move(file_object_res).error());
+        }
         FTB::VersionFile file;
-        loadVersionFile(file, file_object);
+        auto load_res = loadVersionFile(file, *file_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         version.files.append(file);
     }
+    return {};
 }
-
-// static void loadVersionChangelog(FTB::VersionChangelog & m, QJsonObject &
-// obj)
-//{
-//     m.content = Json::requireString(obj, "content");
-//     m.updated = Json::requireInteger(obj, "updated");
-// }

@@ -35,7 +35,6 @@
 
 #include "HttpMetaCache.h"
 #include "Logging.h"
-#include "Exception.h"
 #include "FileSystem.h"
 #include "Json.h"
 
@@ -405,13 +404,9 @@ void HttpMetaCache::SaveNow()
     }
     toplevel.insert(u"entries"_s, entries_array);
 
-    try
+    if (const auto res = Json::write(toplevel, m_index_file); !res)
     {
-        Json::write(toplevel, m_index_file);
-    }
-    catch (const Exception& e)
-    {
-        qCWarning(lcNet) << e.what();
+        qCWarning(lcNet) << res.error();
     }
 }
 

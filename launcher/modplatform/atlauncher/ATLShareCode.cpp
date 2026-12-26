@@ -25,43 +25,110 @@ using namespace Qt::StringLiterals;
 namespace ATLauncher
 {
 
-static void loadShareCodeMod(ShareCodeMod& mod, const QJsonObject& object)
+static Result<> loadShareCodeMod(ShareCodeMod& mod, const QJsonObject& object)
 {
-    mod.selected = Json::requireBoolean(object, "selected");
-    mod.name = Json::requireString(object, "name");
+    auto selected_res = Json::requireBoolean(object, "selected");
+    if (!selected_res)
+    {
+        return std::unexpected(std::move(selected_res).error());
+    }
+    mod.selected = *selected_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    mod.name = *std::move(name_res);
+    return {};
 }
 
-static void loadShareCode(ShareCode& code, const QJsonObject& object)
+static Result<> loadShareCode(ShareCode& code, const QJsonObject& object)
 {
-    code.pack = Json::requireString(object, "pack");
-    code.version = Json::requireString(object, "version");
+    auto pack_res = Json::requireString(object, "pack");
+    if (!pack_res)
+    {
+        return std::unexpected(std::move(pack_res).error());
+    }
+    code.pack = *std::move(pack_res);
 
-    const auto mods = Json::requireObject(object, "mods");
-    const auto optional = Json::requireArray(mods, "optional");
+    auto version_res = Json::requireString(object, "version");
+    if (!version_res)
+    {
+        return std::unexpected(std::move(version_res).error());
+    }
+    code.version = *std::move(version_res);
+
+    auto mods_res = Json::requireObject(object, "mods");
+    if (!mods_res)
+    {
+        return std::unexpected(std::move(mods_res).error());
+    }
+    auto optional_res = Json::requireArray(*mods_res, "optional");
+    if (!optional_res)
+    {
+        return std::unexpected(std::move(optional_res).error());
+    }
+    const auto optional = *std::move(optional_res);
     for (const auto mod_raw : optional)
     {
-        const auto mod_object = Json::requireObject(mod_raw);
+        auto mod_object_res = Json::requireObject(mod_raw);
+        if (!mod_object_res)
+        {
+            return std::unexpected(std::move(mod_object_res).error());
+        }
         ShareCodeMod mod;
-        loadShareCodeMod(mod, mod_object);
+        auto load_res = loadShareCodeMod(mod, *mod_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         code.mods.append(mod);
     }
+    return {};
 }
 
-void loadShareCodeResponse(ShareCodeResponse& response, QJsonObject& object)
+Result<> loadShareCodeResponse(ShareCodeResponse& response,
+                               const QJsonObject& object)
 {
-    response.error = Json::requireBoolean(object, "error");
-    response.code = Json::requireInteger(object, "code");
+    auto error_res = Json::requireBoolean(object, "error");
+    if (!error_res)
+    {
+        return std::unexpected(std::move(error_res).error());
+    }
+    response.error = *error_res;
+
+    auto code_res = Json::requireInteger(object, "code");
+    if (!code_res)
+    {
+        return std::unexpected(std::move(code_res).error());
+    }
+    response.code = *code_res;
 
     if (object.contains(u"message"_s) && !object.value(u"message"_s).isNull())
     {
-        response.message = Json::requireString(object, "message");
+        auto message_res = Json::requireString(object, "message");
+        if (!message_res)
+        {
+            return std::unexpected(std::move(message_res).error());
+        }
+        response.message = *std::move(message_res);
     }
 
     if (!response.error)
     {
-        const auto data_object = Json::requireObject(object, "data");
-        loadShareCode(response.data, data_object);
+        auto data_object_res = Json::requireObject(object, "data");
+        if (!data_object_res)
+        {
+            return std::unexpected(std::move(data_object_res).error());
+        }
+        auto load_res = loadShareCode(response.data, *data_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
     }
+    return {};
 }
 
 }  // namespace ATLauncher

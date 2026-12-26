@@ -218,15 +218,20 @@ void PackInstallTask::onManifestDownloadSucceeded()
         return;
     }
 
-    FTB::Version version;
-    try
+    auto object_res = Json::requireObject(document);
+    if (!object_res)
     {
-        auto object = Json::requireObject(document);
-        FTB::loadVersion(version, object);
+        emitFailed(tr("Could not understand pack manifest:\n") +
+                   object_res.error());
+        return;
     }
-    catch (const JSONValidationError& e)
+
+    FTB::Version version;
+    auto version_res = FTB::loadVersion(version, *object_res);
+    if (!version_res)
     {
-        emitFailed(tr("Could not understand pack manifest:\n") + e.cause());
+        emitFailed(tr("Could not understand pack manifest:\n") +
+                   version_res.error());
         return;
     }
 

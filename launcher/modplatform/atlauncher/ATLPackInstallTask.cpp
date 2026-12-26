@@ -485,16 +485,14 @@ void PackInstallTask::onDownloadSucceeded()
         emitFailed(parse_error.errorString());
         return;
     }
-    auto obj = doc.object();
+    const auto obj = doc.object();
 
     ATLauncher::PackVersion version;
-    try
+    auto version_res = ATLauncher::loadVersion(version, obj);
+    if (!version_res)
     {
-        ATLauncher::loadVersion(version, obj);
-    }
-    catch (const JSONValidationError& e)
-    {
-        emitFailed(tr("Could not understand pack manifest:\n") + e.cause());
+        emitFailed(tr("Could not understand pack manifest:\n") +
+                   version_res.error());
         return;
     }
     m_version = version;

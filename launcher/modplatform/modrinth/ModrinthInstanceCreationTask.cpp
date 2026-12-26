@@ -5,6 +5,7 @@
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "Json.h"
+#include "Result.h"
 
 #include "minecraft/AssetsUtils.h"
 #include "minecraft/MinecraftInstance.h"
@@ -27,13 +28,16 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QJsonValue>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QUrl>
 
 #include <memory>
+#include <optional>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -51,6 +55,283 @@ public:
         addRunningAction(std::move(action));
     }
 };
+
+bool isSourceHostUrl(const QUrl& url, const QStringList& hosts)
+{
+    const auto host = url.host().toLower();
+    if (!url.isValid() || !hosts.contains(host))
+    {
+        return false;
+    }
+
+    // Like the source itself, HTTP is only fine on this machine or network
+    const auto scheme = url.scheme().toLower();
+    return scheme == "https"_L1 ||
+           (scheme == "http"_L1 && AssetsUtils::isLocalMetadataHost(host));
+}
+
+bool isAllowedPackDownloadUrl(const QUrl& url, const QStringList& hosts)
+{
+    return Modrinth::validateDownloadUrl(url) || isSourceHostUrl(url, hosts);
+}
+
+Result<QJsonObject> loadModrinthIndexRoot(const QString& path)
+{
+    auto doc_res = Json::requireDocument(path);
+    if (!doc_res)
+    {
+        return std::unexpected(std::move(doc_res).error());
+    }
+    auto obj_res = Json::requireObject(*doc_res, u"modrinth.index.json"_s);
+    if (!obj_res)
+    {
+        return std::unexpected(std::move(obj_res).error());
+    }
+    auto format_version_res = Json::requireInteger(*obj_res, "formatVersion",
+                                                   u"modrinth.index.json"_s);
+    if (!format_version_res)
+    {
+        return std::unexpected(std::move(format_version_res).error());
+    }
+    if (*format_version_res != 1)
+    {
+        return std::unexpected(
+            u"Unknown format version: %1"_s.arg(*format_version_res));
+    }
+
+    auto game_res =
+        Json::requireString(*obj_res, "game", u"modrinth.index.json"_s);
+    if (!game_res)
+    {
+        return std::unexpected(std::move(game_res).error());
+    }
+    if (*game_res != "minecraft"_L1)
+    {
+        return std::unexpected<QString>(u"Unknown game: "_s + *game_res);
+    }
+
+    return *std::move(obj_res);
+}
+
+Result<std::optional<Modrinth::File>> parseManifestFileEntry(
+    const QJsonValue& value, const QStringList& hosts, QWidget* parent,
+    bool prompt, bool& hadoptional)
+{
+    auto mod_info_res = Json::requireObject(value, u"modrinth.index.json"_s);
+    if (!mod_info_res)
+    {
+        return std::unexpected(std::move(mod_info_res).error());
+    }
+    const auto mod_info = *std::move(mod_info_res);
+
+    Modrinth::File file;
+    auto path_res = Json::requireString(mod_info, "path");
+    if (!path_res)
+    {
+        return std::unexpected(std::move(path_res).error());
+    }
+    file.path = *std::move(path_res);
+    file.fileSize = Json::ensureInteger64(mod_info, "fileSize", 0);
+
+    if (!FS::isSafeRelativePath(file.path))
+    {
+        qCDebug(lcModPlatform)
+            << "Skipped file that tries to place itself in an "
+               "absolute location or in a parent directory.";
+        return std::optional<Modrinth::File>{};
+    }
+
+    const auto env = Json::ensureObject(mod_info, "env");
+    // 'env' field is optional
+    if (!env.isEmpty())
+    {
+        const QString support =
+            Json::ensureString(env, "client", u"unsupported"_s);
+        if (support == "unsupported"_L1)
+        {
+            return std::optional<Modrinth::File>{};
+        }
+        else if (support == "optional"_L1)
+        {
+            // TODO: Make a review dialog for choosing which ones
+            // the user wants!
+            if (!hadoptional && prompt)
+            {
+                hadoptional = true;
+                auto* info = CustomMessageBox::selectable(
+                    parent, ModrinthCreationTask::tr("Optional mod detected!"),
+                    ModrinthCreationTask::tr(
+                        "One or more mods from this modpack are "
+                        "optional. They will be downloaded, but "
+                        "disabled by default!"),
+                    QMessageBox::Information);
+                info->exec();
+            }
+
+            if (file.path.endsWith(u".jar"_s))
+            {
+                file.path += u".disabled"_s;
+            }
+        }
+    }
+
+    auto hashes_res = Json::requireObject(mod_info, "hashes");
+    if (!hashes_res)
+    {
+        return std::unexpected(std::move(hashes_res).error());
+    }
+    const QJsonObject hashes = *std::move(hashes_res);
+    QString hash = Json::ensureString(hashes, "sha1");
+    QCryptographicHash::Algorithm hash_algorithm = QCryptographicHash::Sha1;
+    if (hash.isEmpty())
+    {
+        hash = Json::ensureString(hashes, "sha512");
+        hash_algorithm = QCryptographicHash::Sha512;
+        if (hash.isEmpty())
+        {
+            hash = Json::ensureString(hashes, "sha256");
+            hash_algorithm = QCryptographicHash::Sha256;
+            if (hash.isEmpty())
+            {
+                return std::unexpected<QString>(u"No hash found for: "_s +
+                                                file.path);
+            }
+        }
+    }
+    file.hash = QByteArray::fromHex(hash.toLatin1());
+    file.hashAlgorithm = hash_algorithm;
+
+    // Do not use requireUrl, which uses StrictMode, instead use
+    // QUrl's default TolerantMode (as Modrinth seems to incorrectly
+    // handle spaces)
+
+    const auto downloads = Json::ensureArray(mod_info, "downloads");
+    bool had_rejected_url = false;
+    for (const QJsonValue& download : downloads)
+    {
+        const QUrl download_url(download.toString());
+
+        if (!download_url.isValid())
+        {
+            qCWarning(lcModPlatform) << u"Download URL (%1) for %2 is not a "
+                                        "correctly formatted URL"_s.arg(
+                                            download.toString(), file.path);
+            had_rejected_url = true;
+        }
+        else if (!isAllowedPackDownloadUrl(download_url, hosts))
+        {
+            qCWarning(lcModPlatform)
+                << u"Download URL (%1) for %2 is not from a "
+                   "domain allowed by the .mrpack format"_s.arg(
+                       download_url.toString(), file.path);
+            had_rejected_url = true;
+        }
+        else
+        {
+            file.downloads.push_back(download_url);
+        }
+    }
+
+    // Downloading takes the first URL without checking, there has
+    // to be one
+    if (file.downloads.isEmpty())
+    {
+        if (had_rejected_url && hosts.isEmpty())
+        {
+            return std::unexpected(
+                ModrinthCreationTask::tr(
+                    "No allowed download URL found for %1. Only "
+                    "HTTPS URLs from cdn.modrinth.com, github.com, "
+                    "raw.githubusercontent.com and gitlab.com are "
+                    "allowed.")
+                    .arg(file.path));
+        }
+        if (had_rejected_url)
+        {
+            return std::unexpected(
+                ModrinthCreationTask::tr(
+                    "No allowed download URL found for %1. Only "
+                    "HTTPS URLs from cdn.modrinth.com, github.com, "
+                    "raw.githubusercontent.com, gitlab.com and %2 "
+                    "are allowed.")
+                    .arg(file.path, hosts.join(u", "_s)));
+        }
+        return std::unexpected(
+            ModrinthCreationTask::tr("No downloads found for %1")
+                .arg(file.path));
+    }
+
+    return file;
+}
+
+Result<> parseManifestDependencies(const QJsonObject& obj, QString& minecraft,
+                                   QString& fabric, QString& quilt,
+                                   QString& forge, QString& neoforge)
+{
+    auto deps_res =
+        Json::requireObject(obj, "dependencies", u"modrinth.index.json"_s);
+    if (!deps_res)
+    {
+        return std::unexpected(std::move(deps_res).error());
+    }
+    const auto dependencies = *std::move(deps_res);
+    for (auto it = dependencies.begin(), end = dependencies.end(); it != end;
+         ++it)
+    {
+        const QString name = it.key();
+        if (name == "minecraft"_L1)
+        {
+            auto ver_res = Json::requireString(*it, u"Minecraft version"_s);
+            if (!ver_res)
+            {
+                return std::unexpected(std::move(ver_res).error());
+            }
+            minecraft = *std::move(ver_res);
+        }
+        else if (name == "fabric-loader"_L1)
+        {
+            auto ver_res = Json::requireString(*it, u"Fabric Loader version"_s);
+            if (!ver_res)
+            {
+                return std::unexpected(std::move(ver_res).error());
+            }
+            fabric = *std::move(ver_res);
+        }
+        else if (name == "quilt-loader"_L1)
+        {
+            auto ver_res = Json::requireString(*it, u"Quilt Loader version"_s);
+            if (!ver_res)
+            {
+                return std::unexpected(std::move(ver_res).error());
+            }
+            quilt = *std::move(ver_res);
+        }
+        else if (name == "forge"_L1)
+        {
+            auto ver_res = Json::requireString(*it, u"Forge version"_s);
+            if (!ver_res)
+            {
+                return std::unexpected(std::move(ver_res).error());
+            }
+            forge = *std::move(ver_res);
+        }
+        else if (name == "neoforge"_L1)
+        {
+            auto ver_res = Json::requireString(*it, u"NeoForge version"_s);
+            if (!ver_res)
+            {
+                return std::unexpected(std::move(ver_res).error());
+            }
+            neoforge = *std::move(ver_res);
+        }
+        else
+        {
+            return std::unexpected<QString>(u"Unknown dependency type: "_s +
+                                            name);
+        }
+    }
+    return {};
+}
 
 }  // namespace
 
@@ -610,219 +891,63 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
                                          std::vector<Modrinth::File>& files,
                                          bool managed, bool prompt)
 {
-    try
+    auto obj_res = loadModrinthIndexRoot(path);
+    if (!obj_res)
     {
-        const auto doc = Json::requireDocument(path);
-        const auto obj = Json::requireObject(doc, u"modrinth.index.json"_s);
-        const int format_version =
-            Json::requireInteger(obj, "formatVersion", u"modrinth.index.json"_s);
-        if (format_version == 1)
-        {
-            const auto game =
-                Json::requireString(obj, "game", u"modrinth.index.json"_s);
-            if (game != "minecraft"_L1)
-            {
-                throw JSONValidationError(u"Unknown game: "_s + game);
-            }
-
-            if (managed)
-            {
-                m_managed_version_id = Json::ensureString(obj, "versionId");
-                m_managed_name = Json::ensureString(obj, "name");
-            }
-
-            const auto json_files =
-                Json::requireArray(obj, "files", u"modrinth.index.json"_s);
-            const auto source_hosts = sourceHosts();
-            bool had_optional = false;
-            for (const QJsonValue& file_value : json_files)
-            {
-                const auto mod_info =
-                    Json::requireObject(file_value, u"modrinth.index.json"_s);
-                Modrinth::File file;
-                file.path = Json::requireString(mod_info, "path");
-                file.fileSize = Json::ensureInteger64(mod_info, "fileSize", 0);
-
-                if (!FS::isSafeRelativePath(file.path))
-                {
-                    qCDebug(lcModPlatform) << "Skipped file that tries to place itself in an "
-                                "absolute location or in a parent directory.";
-                    continue;
-                }
-
-                const auto env = Json::ensureObject(mod_info, "env");
-                // 'env' field is optional
-                if (!env.isEmpty())
-                {
-                    const QString support =
-                        Json::ensureString(env, "client", u"unsupported"_s);
-                    if (support == "unsupported"_L1)
-                    {
-                        continue;
-                    }
-                    else if (support == "optional"_L1)
-                    {
-                        // TODO: Make a review dialog for choosing which ones
-                        // the user wants!
-                        if (!had_optional && prompt)
-                        {
-                            had_optional = true;
-                            auto* info = CustomMessageBox::selectable(
-                                m_parent, tr("Optional mod detected!"),
-                                tr("One or more mods from this modpack are "
-                                   "optional. They will be downloaded, but "
-                                   "disabled by default!"),
-                                QMessageBox::Information);
-                            info->exec();
-                        }
-
-                        if (file.path.endsWith(u".jar"_s))
-                        {
-                            file.path += u".disabled"_s;
-                        }
-                    }
-                }
-
-                const QJsonObject hashes = Json::requireObject(mod_info, "hashes");
-                QString hash = Json::ensureString(hashes, "sha1");
-                QCryptographicHash::Algorithm hash_algorithm =
-                    QCryptographicHash::Sha1;
-                if (hash.isEmpty())
-                {
-                    hash = Json::ensureString(hashes, "sha512");
-                    hash_algorithm = QCryptographicHash::Sha512;
-                    if (hash.isEmpty())
-                    {
-                        hash = Json::ensureString(hashes, "sha256");
-                        hash_algorithm = QCryptographicHash::Sha256;
-                        if (hash.isEmpty())
-                        {
-                            throw JSONValidationError(u"No hash found for: "_s +
-                                                      file.path);
-                        }
-                    }
-                }
-                file.hash = QByteArray::fromHex(hash.toLatin1());
-                file.hashAlgorithm = hash_algorithm;
-
-                // Do not use requireUrl, which uses StrictMode, instead use
-                // QUrl's default TolerantMode (as Modrinth seems to incorrectly
-                // handle spaces)
-
-                const auto downloads = Json::ensureArray(mod_info, "downloads");
-                bool had_rejected_url = false;
-                for (const QJsonValue& download : downloads)
-                {
-                    const QUrl download_url(download.toString());
-
-                    if (!download_url.isValid())
-                    {
-                        qCWarning(lcModPlatform) << u"Download URL (%1) for %2 is not a "
-                                          "correctly formatted URL"_s
-                                          .arg(download.toString(), file.path);
-                        had_rejected_url = true;
-                    }
-                    else if (!isAllowedDownloadUrl(download_url, source_hosts))
-                    {
-                        qCWarning(lcModPlatform)
-                            << u"Download URL (%1) for %2 is not from a "
-                                   "domain allowed by the .mrpack format"_s
-                                   .arg(download_url.toString(), file.path);
-                        had_rejected_url = true;
-                    }
-                    else
-                    {
-                        file.downloads.push_back(download_url);
-                    }
-                }
-
-                // Downloading takes the first URL without checking, there has
-                // to be one
-                if (file.downloads.isEmpty())
-                {
-                    if (had_rejected_url && source_hosts.isEmpty())
-                    {
-                        throw JSONValidationError(
-                            tr("No allowed download URL found for %1. Only "
-                               "HTTPS URLs from cdn.modrinth.com, github.com, "
-                               "raw.githubusercontent.com and gitlab.com are "
-                               "allowed.")
-                                .arg(file.path));
-                    }
-                    if (had_rejected_url)
-                    {
-                        throw JSONValidationError(
-                            tr("No allowed download URL found for %1. Only "
-                               "HTTPS URLs from cdn.modrinth.com, github.com, "
-                               "raw.githubusercontent.com, gitlab.com and %2 "
-                               "are allowed.")
-                                .arg(file.path, source_hosts.join(u", "_s)));
-                    }
-                    throw JSONValidationError(
-                        tr("No downloads found for %1").arg(file.path));
-                }
-
-                files.push_back(file);
-            }
-
-            // Only take the versions from the pack we're installing. When
-            // updating, the old pack's index is read too, and its (outdated)
-            // versions would otherwise replace the new ones.
-            const auto dependencies = managed
-                                          ? Json::requireObject(
-                                                obj, "dependencies",
-                                                u"modrinth.index.json"_s)
-                                          : QJsonObject();
-            for (auto it = dependencies.begin(), end = dependencies.end();
-                 it != end; ++it)
-            {
-                const QString name = it.key();
-                if (name == "minecraft"_L1)
-                {
-                    minecraftVersion =
-                        Json::requireString(*it, u"Minecraft version"_s);
-                }
-                else if (name == "fabric-loader"_L1)
-                {
-                    fabricVersion =
-                        Json::requireString(*it, u"Fabric Loader version"_s);
-                }
-                else if (name == "quilt-loader"_L1)
-                {
-                    quiltVersion =
-                        Json::requireString(*it, u"Quilt Loader version"_s);
-                }
-                else if (name == "forge"_L1)
-                {
-                    forgeVersion = Json::requireString(*it, u"Forge version"_s);
-                }
-                else if (name == "neoforge"_L1)
-                {
-                    neoforgeVersion =
-                        Json::requireString(*it, u"NeoForge version"_s);
-                }
-                else
-                {
-                    throw JSONValidationError(u"Unknown dependency type: "_s +
-                                              name);
-                }
-            }
-        }
-        else
-        {
-            throw JSONValidationError(
-                QStringLiteral("Unknown format version: %1")
-                    .arg(format_version));
-        }
-    }
-    catch (const JSONValidationError& error)
-    {
-        setError(tr("Could not understand pack index:\n") + error.cause());
+        setError(tr("Could not understand pack index:\n") + obj_res.error());
         return false;
     }
+    const auto obj = *std::move(obj_res);
 
     if (managed)
     {
+        m_managed_version_id = Json::ensureString(obj, "versionId");
+        m_managed_name = Json::ensureString(obj, "name");
+    }
+
+    auto json_files_res =
+        Json::requireArray(obj, "files", u"modrinth.index.json"_s);
+    if (!json_files_res)
+    {
+        setError(tr("Could not understand pack index:\n") +
+                 json_files_res.error());
+        return false;
+    }
+
+    const auto json_files = *std::move(json_files_res);
+    const auto source_hosts = sourceHosts();
+    bool had_optional = false;
+    for (const QJsonValue& file_value : json_files)
+    {
+        auto file_res = parseManifestFileEntry(file_value, source_hosts,
+                                               m_parent, prompt, had_optional);
+        if (!file_res)
+        {
+            setError(tr("Could not understand pack index:\n") +
+                     file_res.error());
+            return false;
+        }
+        auto file_opt = *std::move(file_res);
+        if (file_opt)
+        {
+            files.push_back(*std::move(file_opt));
+        }
+    }
+
+    // Only take the versions from the pack we're installing. When updating,
+    // the old pack's index is read too, and its (outdated) versions would
+    // otherwise replace the new ones.
+    if (managed)
+    {
+        if (const auto deps_res = parseManifestDependencies(
+                obj, minecraftVersion, fabricVersion, quiltVersion,
+                forgeVersion, neoforgeVersion);
+            !deps_res)
+        {
+            setError(tr("Could not understand pack index:\n") +
+                     deps_res.error());
+            return false;
+        }
         m_manifest_parsed = true;
     }
 
@@ -979,16 +1104,7 @@ bool ModrinthCreationTask::isSourceDownloadUrl(const QUrl& url) const
 bool ModrinthCreationTask::isSourceDownloadUrl(const QUrl& url,
                                                const QStringList& hosts) const
 {
-    const auto host = url.host().toLower();
-    if (!url.isValid() || !hosts.contains(host))
-    {
-        return false;
-    }
-
-    // Like the source itself, HTTP is only fine on this machine or network
-    const auto scheme = url.scheme().toLower();
-    return scheme == "https"_L1 ||
-           (scheme == "http"_L1 && AssetsUtils::isLocalMetadataHost(host));
+    return isSourceHostUrl(url, hosts);
 }
 
 bool ModrinthCreationTask::isAllowedDownloadUrl(const QUrl& url) const

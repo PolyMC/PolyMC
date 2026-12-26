@@ -254,15 +254,14 @@ void AtlOptionalModListModel::shareCodeSuccess()
     auto object = document.object();
 
     ATLauncher::ShareCodeResponse response;
-    try
-    {
+    const auto response_res =
         ATLauncher::loadShareCodeResponse(response, object);
-    }
-    catch (const JSONValidationError& e)
+    if (!response_res)
     {
         qCDebug(lcModPlatform) << QString::fromUtf8(m_response);
-        qCWarning(lcModPlatform) << "Error while reading response from ATLauncher: "
-                   << e.cause();
+        qCWarning(lcModPlatform)
+            << "Error while reading response from ATLauncher: "
+            << response_res.error();
         return;
     }
 

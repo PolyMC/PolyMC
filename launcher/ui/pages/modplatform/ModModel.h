@@ -12,6 +12,7 @@
 
 #include <list>
 
+#include "Result.h"
 #include "modplatform/ModIndex.h"
 #include "net/NetJob.h"
 
@@ -66,12 +67,15 @@ public:
                             QModelIndex index);
     void cancelCurrentRequests();
 
-    virtual void loadIndexedPack(ModPlatform::IndexedPack& pack,
-                                 QJsonObject& obj) = 0;
-    virtual void loadExtraPackInfo(ModPlatform::IndexedPack& /*pack*/,
-                                   QJsonObject& /*obj*/) {}
-    virtual void loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                         QJsonArray& arr) = 0;
+    [[nodiscard]] virtual Result<> loadIndexedPack(
+        ModPlatform::IndexedPack& pack, QJsonObject& obj) = 0;
+    [[nodiscard]] virtual Result<> loadExtraPackInfo(
+        ModPlatform::IndexedPack& /*pack*/, QJsonObject& /*obj*/)
+    {
+        return {};
+    }
+    [[nodiscard]] virtual Result<> loadIndexedPackVersions(
+        ModPlatform::IndexedPack& pack, QJsonArray& arr) = 0;
 
     inline bool canFetchMore(const QModelIndex& /*parent*/) const override
     {

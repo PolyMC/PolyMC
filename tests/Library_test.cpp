@@ -43,6 +43,7 @@
 #include <QUrl>
 
 #include <memory>
+#include <utility>
 
 #include <minecraft/MojangVersionFormat.h>
 #include <minecraft/Library.h>
@@ -68,8 +69,13 @@ private:
         auto data = jsonFile.readAll();
         jsonFile.close();
         ProblemContainer problems;
-        return MojangVersionFormat::libraryFromJson(
+        auto res = MojangVersionFormat::libraryFromJson(
             problems, QJsonDocument::fromJson(data).object(), path);
+        if (!res)
+        {
+            qFatal("%s", qPrintable(res.error()));
+        }
+        return *std::move(res);
     }
     // get absolute path to expected storage, assuming default cache prefix
     QStringList getStorage(QString relative)

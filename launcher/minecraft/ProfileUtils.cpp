@@ -38,10 +38,10 @@
 #include "minecraft/VersionFilterData.h"
 #include "minecraft/OneSixVersionFormat.h"
 #include "minecraft/Library.h"
-#include "Exception.h"
 #include "FileSystem.h"
 #include "ProblemProvider.h"
 #include "Json.h"
+#include "Result.h"
 #include <QDebug>
 
 #include <QFile>
@@ -75,14 +75,51 @@ VersionFilePtr createErrorVersionFile(const QString& id,
 VersionFilePtr guardedParseJson(const QJsonDocument& doc, const QString& id,
                                 const QString& filepath, bool ordered)
 {
-    try
+    auto res =
+        OneSixVersionFormat::versionFileFromJson(doc, filepath, ordered);
+    if (!res)
     {
-        return OneSixVersionFormat::versionFileFromJson(doc, filepath, ordered);
+        return createErrorVersionFile(id, filepath, res.error());
     }
-    catch (const Exception& e)
+    return *std::move(res);
+}
+
+[[nodiscard]] Result<> parseOverrideOrders(const QJsonDocument& doc,
+                                           PatchOrder& order)
+{
+    auto obj = Json::requireObject(doc);
+    if (!obj)
     {
-        return createErrorVersionFile(id, filepath, e.cause());
+        return std::unexpected(std::move(obj).error());
     }
+    // check order file version.
+    auto version = Json::requireInteger(obj->value(u"version"_s));
+    if (!version)
+    {
+        return std::unexpected(std::move(version).error());
+    }
+    if (*version != g_current_order_file_version)
+    {
+        return std::unexpected(
+            QObject::tr("Invalid order file version, expected %1")
+                .arg(g_current_order_file_version));
+    }
+    auto order_res = Json::requireArray(obj->value(u"order"_s));
+    if (!order_res)
+    {
+        return std::unexpected(std::move(order_res).error());
+    }
+    const QJsonArray order_array = *std::move(order_res);
+    for (const auto item : order_array)
+    {
+        auto item_str = Json::requireString(item);
+        if (!item_str)
+        {
+            return std::unexpected(std::move(item_str).error());
+        }
+        order.append(*std::move(item_str));
+    }
+    return {};
 }
 
 void filterLwjgl(QList<LibraryPtr>& libs)
@@ -128,24 +165,8 @@ bool readOverrideOrders(const QString& path, PatchOrder& order)
     }
 
     // and then read it and process it if all above is true.
-    try
-    {
-        const auto obj = Json::requireObject(doc);
-        // check order file version.
-        const auto version = Json::requireInteger(obj.value(u"version"_s));
-        if (version != g_current_order_file_version)
-        {
-            throw JSONValidationError(
-                QObject::tr("Invalid order file version, expected %1")
-                    .arg(g_current_order_file_version));
-        }
-        const auto order_array = Json::requireArray(obj.value(u"order"_s));
-        for (const auto item : order_array)
-        {
-            order.append(Json::requireString(item));
-        }
-    }
-    catch (const JSONValidationError&)
+    const auto res = parseOverrideOrders(doc, order);
+    if (!res)
     {
         qCCritical(lcMinecraft) << "Couldn't parse" << order_file.fileName()
                     << ": bad file format";

@@ -58,7 +58,6 @@ set(CORE_SOURCES
     Logging.h
     Logging.cpp
 
-    Exception.h
     Result.h
 
     # RW lock protected map

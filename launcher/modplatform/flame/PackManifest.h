@@ -41,12 +41,14 @@
 #include <QUrl>
 #include <QVector>
 
+#include "Result.h"
+
 namespace Flame
 {
 struct File
 {
-    // NOTE: throws JSONValidationError
-    bool parseFromObject(const QJsonObject& object, bool strict = true);
+    [[nodiscard]] Result<> parseFromObject(const QJsonObject& object,
+                                           bool strict = true);
 
     int projectId = 0;
     int fileId = 0;
@@ -102,5 +104,6 @@ struct Manifest
     bool is_loaded = false;
 };
 
-void loadManifest(Flame::Manifest& manifest, const QString& path);
+[[nodiscard]] Result<> loadManifest(Flame::Manifest& manifest,
+                                    const QString& path);
 }  // namespace Flame

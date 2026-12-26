@@ -40,19 +40,28 @@
 
 using namespace Qt::StringLiterals;
 
-void ApplicationMessage::parse(const QByteArray& input)
+Result<> ApplicationMessage::parse(const QByteArray& input)
 {
-    const auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
-    const auto root = Json::requireObject(doc, u"ApplicationMessage"_s);
+    auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
+    if (!doc)
+    {
+        return std::unexpected(std::move(doc).error());
+    }
+    auto root = Json::requireObject(*doc, u"ApplicationMessage"_s);
+    if (!root)
+    {
+        return std::unexpected(std::move(root).error());
+    }
 
-    command = root.value(u"command"_s).toString();
+    command = root->value(u"command"_s).toString();
     args.clear();
 
-    const auto parsed_args = root.value(u"args"_s).toObject();
+    const auto parsed_args = root->value(u"args"_s).toObject();
     for (auto iter = parsed_args.begin(); iter != parsed_args.end(); ++iter)
     {
         args[iter.key()] = iter.value().toString();
     }
+    return {};
 }
 
 QByteArray ApplicationMessage::serialize() const

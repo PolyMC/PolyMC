@@ -19,7 +19,7 @@
 #include <QJsonObject>
 #include <QString>
 
-#include "Exception.h"
+#include "Result.h"
 #include <set>
 
 namespace Meta
@@ -34,11 +34,6 @@ enum class MetadataVersion
     InitialRelease = 1
 };
 
-class ParseException : public Exception
-{
-public:
-    using Exception::Exception;
-};
 struct Require
 {
     bool operator==(const Require& rhs) const
@@ -67,17 +62,19 @@ inline Q_DECL_PURE_FUNCTION size_t qHash(const Require& key,
 
 using RequireSet = std::set<Require>;
 
-void parseIndex(const QJsonObject& obj, Index* ptr);
-void parseVersion(const QJsonObject& obj, Version* ptr);
-void parseVersionList(const QJsonObject& obj, VersionList* ptr);
+[[nodiscard]] Result<> parseIndex(const QJsonObject& obj, Index* ptr);
+[[nodiscard]] Result<> parseVersion(const QJsonObject& obj, Version* ptr);
+[[nodiscard]] Result<> parseVersionList(const QJsonObject& obj,
+                                        VersionList* ptr);
 
 MetadataVersion parseFormatVersion(const QJsonObject& obj,
                                    bool required = true);
 void serializeFormatVersion(QJsonObject& obj, MetadataVersion version);
 
 // FIXME: this has a different shape than the others...FIX IT!?
-void parseRequires(const QJsonObject& obj, RequireSet* ptr,
-                   const QString& key = QStringLiteral("requires"));
+[[nodiscard]] Result<> parseRequires(
+    const QJsonObject& obj, RequireSet* ptr,
+    const QString& key = QStringLiteral("requires"));
 void serializeRequires(QJsonObject& obj, const RequireSet* ptr,
                        const QString& key = QStringLiteral("requires"));
 MetadataVersion currentFormatVersion();

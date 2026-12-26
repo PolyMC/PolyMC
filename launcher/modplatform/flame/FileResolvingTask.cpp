@@ -3,6 +3,7 @@
 
 #include "BuildConfig.h"
 #include "Json.h"
+#include "Result.h"
 #include "net/Download.h"
 #include "net/Upload.h"
 
@@ -13,6 +14,7 @@
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
+#include <QVector>
 
 #include <algorithm>
 #include <iterator>
@@ -26,6 +28,93 @@ namespace
 bool isUnresolved(const Flame::File* file)
 {
     return !file->resolved;
+}
+
+Result<QVector<std::pair<int, QJsonObject>>> parseFileEntries(
+    const QByteArray& data)
+{
+    auto doc_res = Json::requireDocument(data);
+    if (!doc_res)
+    {
+        return std::unexpected(std::move(doc_res).error());
+    }
+
+    auto array_res = Json::requireArray(doc_res->object()[u"data"_s]);
+    if (!array_res)
+    {
+        return std::unexpected(std::move(array_res).error());
+    }
+
+    const auto array = *std::move(array_res);
+    QVector<std::pair<int, QJsonObject>> entries;
+    entries.reserve(array.size());
+    for (const auto& file : array)
+    {
+        auto file_obj_res = Json::requireObject(file);
+        if (!file_obj_res)
+        {
+            return std::unexpected(std::move(file_obj_res).error());
+        }
+        auto id_res = Json::requireInteger(file_obj_res->value(u"id"_s));
+        if (!id_res)
+        {
+            return std::unexpected(std::move(id_res).error());
+        }
+        entries.emplace_back(*id_res, *std::move(file_obj_res));
+    }
+    return entries;
+}
+
+Result<QUrl> parseModrinthPrimaryUrl(const QByteArray& bytes)
+{
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes);
+    const auto obj = doc.object();
+    auto array_res = Json::requireArray(obj, "files");
+    if (!array_res)
+    {
+        return std::unexpected(std::move(array_res).error());
+    }
+
+    const auto array = *std::move(array_res);
+    for (const auto file : array)
+    {
+        auto file_object_res = Json::requireObject(file);
+        if (!file_object_res)
+        {
+            return std::unexpected(std::move(file_object_res).error());
+        }
+        auto primary_res = Json::requireBoolean(*file_object_res, "primary");
+        if (!primary_res)
+        {
+            return std::unexpected(std::move(primary_res).error());
+        }
+        if (*primary_res)
+        {
+            return Json::requireUrl(*file_object_res, "url");
+        }
+    }
+    return QUrl();
+}
+
+Result<QString> parseWebsiteUrl(const QByteArray& data)
+{
+    const auto json = QJsonDocument::fromJson(data);
+    auto root_res = Json::requireObject(json);
+    if (!root_res)
+    {
+        return std::unexpected(std::move(root_res).error());
+    }
+    auto data_res = Json::requireObject(*root_res, "data");
+    if (!data_res)
+    {
+        return std::unexpected(std::move(data_res).error());
+    }
+    auto links_res = Json::requireObject(*data_res, "links");
+    if (!links_res)
+    {
+        return std::unexpected(std::move(links_res).error());
+    }
+    return Json::requireString(*links_res, "websiteUrl");
 }
 
 }  // namespace
@@ -132,51 +221,24 @@ void Flame::FileResolvingTask::netJobFinished()
     setProgress(333, 1000);
     m_modrinthDownloads.clear();
     blockedProjects.clear();
-    QJsonDocument doc;
 
-    try
+    auto entries_res = parseFileEntries(*result);
+    if (!entries_res)
     {
-        doc = Json::requireDocument(*result);
-    }
-    catch (const JSONValidationError& e)
-    {
-        qCDebug(lcModPlatform) << "Flame::FileResolvingTask: Json Validation error: "
-                 << e.what();
-        emitFailed(QString::fromUtf8(e.what()));
-        return;
-    }
-
-    // This is a slot, an exception escaping from here would take the whole
-    // launcher down
-    QJsonArray array;
-    try
-    {
-        array = Json::requireArray(doc.object()[u"data"_s]);
-        for (const auto& file : std::as_const(array))
-        {
-            Json::requireInteger(Json::requireObject(file)[u"id"_s]);
-        }
-    }
-    catch (const JSONValidationError& e)
-    {
-        qCDebug(lcModPlatform) << "Flame::FileResolvingTask: Json Validation error: "
-                 << e.what();
-        emitFailed(QString::fromUtf8(e.what()));
+        qCDebug(lcModPlatform)
+            << "Flame::FileResolvingTask: Json Validation error: "
+            << entries_res.error();
+        emitFailed(entries_res.error());
         return;
     }
 
     // job to check modrinth for blocked projects
     m_dljob.reset(new NetJob(u"Modrinth check"_s, m_network));
-    for (const auto& file : std::as_const(array))
+    const auto entries = *std::move(entries_res);
+    for (const auto& [file_id, file_obj] : entries)
     {
-        const auto file_id =
-            Json::requireInteger(Json::requireObject(file)[u"id"_s]);
         auto& out = m_toProcess.files[file_id];
-        try
-        {
-            out.parseFromObject(Json::requireObject(file));
-        }
-        catch (const JSONValidationError&)
+        if (const auto parse_res = out.parseFromObject(file_obj); !parse_res)
         {
             qCDebug(lcModPlatform) << "Blocked mod on curseforge" << out.fileName;
             const auto& hash = out.hash;
@@ -241,35 +303,24 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         {
             continue;
         }
-        const QJsonDocument doc = QJsonDocument::fromJson(*bytes);
-        const auto obj = doc.object();
-        try
-        {
-            bool found_primary = false;
-            const auto array = Json::requireArray(obj, "files");
-            for (const auto file : array)
-            {
-                const auto file_object = Json::requireObject(file);
-                if (Json::requireBoolean(file_object, "primary"))
-                {
-                    out->url = Json::requireUrl(file_object, "url");
-                    found_primary = !out->url.isEmpty();
-                    qCDebug(lcModPlatform)
-                        << "Found alternative on modrinth " << out->fileName;
-                    break;
-                }
-            }
-            if (!found_primary)
-            {
-                out->resolved = false;
-            }
-        }
-        catch (const JSONValidationError& e)
+        auto url_res = parseModrinthPrimaryUrl(*bytes);
+        if (!url_res)
         {
             // Treat it like it wasn't found on Modrinth, so the user gets asked
             // to download it
-            qCWarning(lcModPlatform) << "Couldn't read the Modrinth alternative of"
-                       << out->fileName << ":" << e.cause();
+            qCWarning(lcModPlatform)
+                << "Couldn't read the Modrinth alternative of" << out->fileName
+                << ":" << url_res.error();
+            out->resolved = false;
+        }
+        else if (!url_res->isEmpty())
+        {
+            out->url = *std::move(url_res);
+            qCDebug(lcModPlatform)
+                << "Found alternative on modrinth " << out->fileName;
+        }
+        else
+        {
             out->resolved = false;
         }
     }
@@ -326,22 +377,18 @@ void Flame::FileResolvingTask::onSlugJobFinished()
     {
         auto* mod = m_blocked.at(index);
         index++;
-        try
+        auto base_res = parseWebsiteUrl(slug_result);
+        if (base_res)
         {
-            const auto json = QJsonDocument::fromJson(slug_result);
-            const auto base = Json::requireString(
-                Json::requireObject(
-                    Json::requireObject(Json::requireObject(json), "data"),
-                    "links"),
-                "websiteUrl");
-            const QString link =
-                u"%1/download/%2"_s.arg(base, QString::number(mod->fileId));
+            const QString link = u"%1/download/%2"_s.arg(
+                *base_res, QString::number(mod->fileId));
             mod->websiteUrl = link;
         }
-        catch (const JSONValidationError& e)
+        else
         {
             qCWarning(lcModPlatform) << "Couldn't get the website of blocked mod"
-                       << mod->fileName << ":" << e.cause();
+                                     << mod->fileName << ":"
+                                     << base_res.error();
         }
     }
     setProgress(1000, 1000);

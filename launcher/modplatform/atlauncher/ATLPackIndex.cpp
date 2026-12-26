@@ -25,29 +25,77 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-void loadIndexedVersion(ATLauncher::IndexedVersion& version,
-                        const QJsonObject& object)
+Result<> loadIndexedVersion(ATLauncher::IndexedVersion& version,
+                            const QJsonObject& object)
 {
-    version.version = Json::requireString(object, "version");
-    version.minecraft = Json::requireString(object, "minecraft");
+    auto version_res = Json::requireString(object, "version");
+    if (!version_res)
+    {
+        return std::unexpected(std::move(version_res).error());
+    }
+    version.version = *std::move(version_res);
+
+    auto minecraft_res = Json::requireString(object, "minecraft");
+    if (!minecraft_res)
+    {
+        return std::unexpected(std::move(minecraft_res).error());
+    }
+    version.minecraft = *std::move(minecraft_res);
+    return {};
 }
 }  // namespace
 
-void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& pack,
-                                 const QJsonObject& object)
+Result<> ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& pack,
+                                     const QJsonObject& object)
 {
-    pack.id = Json::requireInteger(object, "id");
-    pack.position = Json::requireInteger(object, "position");
-    pack.name = Json::requireString(object, "name");
-    pack.type = Json::requireString(object, "type") == "private"_L1
-                    ? ATLauncher::PackType::Private
-                    : ATLauncher::PackType::Public;
-    const auto versions = Json::requireArray(object, "versions");
+    auto id_res = Json::requireInteger(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    pack.id = *id_res;
+
+    auto position_res = Json::requireInteger(object, "position");
+    if (!position_res)
+    {
+        return std::unexpected(std::move(position_res).error());
+    }
+    pack.position = *position_res;
+
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    pack.name = *std::move(name_res);
+
+    auto type_res = Json::requireString(object, "type");
+    if (!type_res)
+    {
+        return std::unexpected(std::move(type_res).error());
+    }
+    pack.type = *type_res == "private"_L1 ? ATLauncher::PackType::Private
+                                          : ATLauncher::PackType::Public;
+
+    auto versions_res = Json::requireArray(object, "versions");
+    if (!versions_res)
+    {
+        return std::unexpected(std::move(versions_res).error());
+    }
+    const auto versions = *std::move(versions_res);
     for (const auto version_value : versions)
     {
-        const auto version_object = Json::requireObject(version_value);
+        auto version_object_res = Json::requireObject(version_value);
+        if (!version_object_res)
+        {
+            return std::unexpected(std::move(version_object_res).error());
+        }
         ATLauncher::IndexedVersion version;
-        loadIndexedVersion(version, version_object);
+        auto load_res = loadIndexedVersion(version, *version_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         pack.versions.append(version);
     }
     pack.system = Json::ensureBoolean(object, "system", false);
@@ -56,4 +104,5 @@ void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& pack,
     static const QRegularExpression non_alphanumeric(u"[^A-Za-z0-9]"_s);
     pack.safeName = pack.name;
     pack.safeName.remove(non_alphanumeric);
+    return {};
 }

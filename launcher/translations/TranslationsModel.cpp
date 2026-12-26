@@ -53,7 +53,6 @@
 #include <utility>
 
 #include "FileSystem.h"
-#include "Exception.h"
 #include "net/NetJob.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
@@ -261,6 +260,91 @@ void TranslationsModel::indexReceived()
 
 namespace
 {
+Result<> parseIndexJson(const QByteArray& data,
+                        QMap<QString, Language>& languages)
+{
+    auto toplevel_doc = Json::requireDocument(data);
+    if (!toplevel_doc)
+    {
+        return std::unexpected(std::move(toplevel_doc).error());
+    }
+    auto doc_res = Json::requireObject(*toplevel_doc);
+    if (!doc_res)
+    {
+        return std::unexpected(std::move(doc_res).error());
+    }
+    const QJsonObject doc = *std::move(doc_res);
+    auto file_type = Json::requireString(doc, "file_type");
+    if (!file_type)
+    {
+        return std::unexpected(std::move(file_type).error());
+    }
+    if (*file_type != "MMC-TRANSLATION-INDEX"_L1)
+    {
+        qCCritical(lcLauncher)
+            << "Translations Download Failed: index file is of "
+               "unknown file type"
+            << *file_type;
+        return {};
+    }
+    auto version = Json::requireInteger(doc, "version");
+    if (!version)
+    {
+        return std::unexpected(std::move(version).error());
+    }
+    if (*version > 2)
+    {
+        qCCritical(lcLauncher)
+            << "Translations Download Failed: index file is of "
+               "unknown format version"
+            << *version;
+        return {};
+    }
+    auto language_objects_res = Json::requireObject(doc, "languages");
+    if (!language_objects_res)
+    {
+        return std::unexpected(std::move(language_objects_res).error());
+    }
+    const QJsonObject language_objects = *std::move(language_objects_res);
+    for (auto iter = language_objects.begin(); iter != language_objects.end();
+         iter++)
+    {
+        Language language(iter.key());
+
+        auto language_object_res = Json::requireObject(iter.value());
+        if (!language_object_res)
+        {
+            return std::unexpected(std::move(language_object_res).error());
+        }
+        const QJsonObject language_object = *std::move(language_object_res);
+        language.setTranslationStats(
+            Json::ensureInteger(language_object, "translated", 0),
+            Json::ensureInteger(language_object, "untranslated", 0),
+            Json::ensureInteger(language_object, "fuzzy", 0));
+        auto file_name = Json::requireString(language_object, "file");
+        if (!file_name)
+        {
+            return std::unexpected(std::move(file_name).error());
+        }
+        auto file_sha1 = Json::requireString(language_object, "sha1");
+        if (!file_sha1)
+        {
+            return std::unexpected(std::move(file_sha1).error());
+        }
+        auto file_size = Json::requireInteger(language_object, "size");
+        if (!file_size)
+        {
+            return std::unexpected(std::move(file_size).error());
+        }
+        language.file_name = *std::move(file_name);
+        language.file_sha1 = *std::move(file_sha1);
+        language.file_size = *file_size;
+
+        languages.insert(language.key, language);
+    }
+    return {};
+}
+
 void readIndex(const QString& path, QMap<QString, Language>& languages)
 {
     const auto data = FS::read(path);
@@ -272,48 +356,12 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
         return;
     }
 
-    try
+    if (const auto res = parseIndexJson(*data, languages); !res)
     {
-        const auto toplevel_doc = Json::requireDocument(*data);
-        const auto doc = Json::requireObject(toplevel_doc);
-        const auto file_type = Json::requireString(doc, "file_type");
-        if (file_type != "MMC-TRANSLATION-INDEX"_L1)
-        {
-            qCCritical(lcLauncher) << "Translations Download Failed: index file is of "
-                           "unknown file type"
-                        << file_type;
-            return;
-        }
-        const auto version = Json::requireInteger(doc, "version");
-        if (version > 2)
-        {
-            qCCritical(lcLauncher) << "Translations Download Failed: index file is of "
-                           "unknown format version"
-                        << version;
-            return;
-        }
-        const auto language_objects = Json::requireObject(doc, "languages");
-        for (auto iter = language_objects.begin();
-             iter != language_objects.end(); iter++)
-        {
-            Language language(iter.key());
-
-            const auto language_object = Json::requireObject(iter.value());
-            language.setTranslationStats(
-                Json::ensureInteger(language_object, "translated", 0),
-                Json::ensureInteger(language_object, "untranslated", 0),
-                Json::ensureInteger(language_object, "fuzzy", 0));
-            language.file_name = Json::requireString(language_object, "file");
-            language.file_sha1 = Json::requireString(language_object, "sha1");
-            language.file_size = Json::requireInteger(language_object, "size");
-
-            languages.insert(language.key, language);
-        }
-    }
-    catch (const Json::JsonException&)
-    {
-        qCCritical(lcLauncher) << "Translations Download Failed: index file could not be "
-                       "parsed as json";
+        qCCritical(lcLauncher)
+            << "Translations Download Failed: index file could not be "
+               "parsed as json:"
+            << res.error();
     }
 }
 }  // namespace

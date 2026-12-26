@@ -82,7 +82,7 @@ public: /* con/des */
 
     void merge(const VersionPtr& other);
     void mergeFromList(const VersionPtr& other);
-    void parse(const QJsonObject& obj) override;
+    [[nodiscard]] Result<> parse(const QJsonObject& obj) override;
 
     QString localFilename() const override;
 

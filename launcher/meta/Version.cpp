@@ -79,9 +79,9 @@ QDateTime Meta::Version::time() const
 #endif
 }
 
-void Meta::Version::parse(const QJsonObject& obj)
+Result<> Meta::Version::parse(const QJsonObject& obj)
 {
-    parseVersion(obj, this);
+    return parseVersion(obj, this);
 }
 
 void Meta::Version::mergeFromList(const Meta::VersionPtr& other)

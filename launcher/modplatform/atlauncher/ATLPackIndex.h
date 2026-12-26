@@ -17,6 +17,7 @@
 #pragma once
 
 #include "ATLPackManifest.h"
+#include "Result.h"
 
 #include <QJsonObject>
 #include <QString>
@@ -44,5 +45,6 @@ struct IndexedPack
     QString safeName;
 };
 
-void loadIndexedPack(IndexedPack& pack, const QJsonObject& object);
+[[nodiscard]] Result<> loadIndexedPack(IndexedPack& pack,
+                                       const QJsonObject& object);
 }  // namespace ATLauncher

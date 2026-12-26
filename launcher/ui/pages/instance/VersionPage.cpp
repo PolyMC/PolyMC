@@ -64,7 +64,6 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/auth/AccountList.h"
 #include "icons/IconList.h"
-#include "Exception.h"
 #include "Version.h"
 #include "DesktopServices.h"
 #include "BaseVersionList.h"
@@ -302,22 +301,8 @@ void VersionPage::updateButtons(int row)
 
 bool VersionPage::reloadPackProfile()
 {
-    try
-    {
-        m_profile->reload(Net::Mode::Online);
-        return true;
-    }
-    catch (const Exception& e)
-    {
-        QMessageBox::critical(this, tr("Error"), e.cause());
-        return false;
-    }
-    catch (...)
-    {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("Couldn't load the instance profile."));
-        return false;
-    }
+    m_profile->reload(Net::Mode::Online);
+    return true;
 }
 
 void VersionPage::on_actionReload_triggered()
@@ -385,27 +370,13 @@ void VersionPage::on_actionReplace_Minecraft_jar_triggered()
 
 void VersionPage::on_actionMove_up_triggered()
 {
-    try
-    {
-        m_profile->move(currentRow(), PackProfile::MoveUp);
-    }
-    catch (const Exception& e)
-    {
-        QMessageBox::critical(this, tr("Error"), e.cause());
-    }
+    m_profile->move(currentRow(), PackProfile::MoveUp);
     updateButtons();
 }
 
 void VersionPage::on_actionMove_down_triggered()
 {
-    try
-    {
-        m_profile->move(currentRow(), PackProfile::MoveDown);
-    }
-    catch (const Exception& e)
-    {
-        QMessageBox::critical(this, tr("Error"), e.cause());
-    }
+    m_profile->move(currentRow(), PackProfile::MoveDown);
     updateButtons();
 }
 

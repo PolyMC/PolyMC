@@ -5,10 +5,10 @@
 #include "modplatform/flame/PackManifest.h"
 
 #include "Application.h"
-#include "Exception.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "Json.h"
+#include "Result.h"
 
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -51,6 +51,48 @@ const QMap<QString, QString> g_forge_map = {{u"1.2.5"_s, u"3.4.9.171"_s},
                                             {u"1.5.2"_s, u"7.8.1.737"_s}};
 
 const FlameAPI g_flame_api;
+
+Result<> parseOldFilesResponse(const QJsonDocument& document,
+                               QMap<int, Flame::File>& files)
+{
+    auto root_res = Json::requireObject(document);
+    if (!root_res)
+    {
+        return std::unexpected(std::move(root_res).error());
+    }
+    auto entries_res = Json::requireArray(*root_res, "data");
+    if (!entries_res)
+    {
+        return std::unexpected(std::move(entries_res).error());
+    }
+
+    const auto entries = *std::move(entries_res);
+    for (const auto& entry : entries)
+    {
+        auto entry_object_res = Json::requireObject(entry);
+        if (!entry_object_res)
+        {
+            return std::unexpected(std::move(entry_object_res).error());
+        }
+
+        Flame::File file;
+        // We don't care about blocked mods, we just need local
+        // data to delete the file
+        if (auto parse_res = file.parseFromObject(*entry_object_res, false);
+            !parse_res)
+        {
+            return std::unexpected(std::move(parse_res).error());
+        }
+
+        auto id_res = Json::requireInteger(*entry_object_res, "id");
+        if (!id_res)
+        {
+            return std::unexpected(std::move(id_res).error());
+        }
+        files.insert(*id_res, file);
+    }
+    return {};
+}
 
 }  // namespace
 
@@ -117,13 +159,9 @@ void FlameCreationTask::startUpdate()
 
     const QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
 
-    try
+    if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
     {
-        Flame::loadManifest(m_pack, index_path);
-    }
-    catch (const JSONValidationError& e)
-    {
-        setError(tr("Could not understand pack manifest:\n") + e.cause());
+        setError(tr("Could not understand pack manifest:\n") + res.error());
         finishUpdate(false);
         return;
     }
@@ -176,17 +214,16 @@ void FlameCreationTask::startUpdate()
     bool has_old_pack = false;
     if (old_index_file.exists())
     {
-        // Treat an unreadable old manifest like a missing one, instead of
-        // letting the exception take down the launcher
-        try
+        // Treat an unreadable old manifest like a missing one
+        if (const auto res = Flame::loadManifest(old_pack, old_index_path); res)
         {
-            Flame::loadManifest(old_pack, old_index_path);
             has_old_pack = true;
         }
-        catch (const Exception& e)
+        else
         {
-            qCWarning(lcModPlatform) << "Couldn't read the manifest of the existing instance:"
-                       << e.cause();
+            qCWarning(lcModPlatform)
+                << "Couldn't read the manifest of the existing instance:"
+                << res.error();
         }
     }
 
@@ -348,27 +385,9 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
         return;
     }
 
-    try
+    if (const auto res = parseOldFilesResponse(document, files); !res)
     {
-        const auto entries =
-            Json::requireArray(Json::requireObject(document), "data");
-
-        for (const auto& entry : entries)
-        {
-            const auto entry_object = Json::requireObject(entry);
-
-            Flame::File file;
-            // We don't care about blocked mods, we just need local
-            // data to delete the file
-            file.parseFromObject(entry_object, false);
-
-            const auto id = Json::requireInteger(entry_object, "id");
-            files.insert(id, file);
-        }
-    }
-    catch (const Json::JsonException& e)
-    {
-        qCCritical(lcModPlatform) << e.cause() << e.what();
+        qCCritical(lcModPlatform) << res.error();
     }
 
     // Delete the files
@@ -408,28 +427,24 @@ void FlameCreationTask::startCreation()
 
     const QString parent_folder(FS::pathCombine(m_stagingPath, u"flame"_s));
 
-    try
+    const QString index_path(
+        FS::pathCombine(m_stagingPath, u"manifest.json"_s));
+    if (!m_pack.is_loaded)
     {
-        const QString index_path(
-            FS::pathCombine(m_stagingPath, u"manifest.json"_s));
-        if (!m_pack.is_loaded)
+        if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
         {
-            Flame::loadManifest(m_pack, index_path);
+            setError(tr("Could not understand pack manifest:\n") + res.error());
+            finishCreation(false);
+            return;
         }
+    }
 
-        // Keep index file in case we need it some other time (like when
-        // changing versions)
-        const QString new_index_path(
-            FS::pathCombine(parent_folder, u"manifest.json"_s));
-        FS::ensureFilePathExists(new_index_path);
-        FS::replaceFile(index_path, new_index_path);
-    }
-    catch (const JSONValidationError& e)
-    {
-        setError(tr("Could not understand pack manifest:\n") + e.cause());
-        finishCreation(false);
-        return;
-    }
+    // Keep index file in case we need it some other time (like when
+    // changing versions)
+    const QString new_index_path(
+        FS::pathCombine(parent_folder, u"manifest.json"_s));
+    FS::ensureFilePathExists(new_index_path);
+    FS::replaceFile(index_path, new_index_path);
 
     if (!m_pack.overrides.isEmpty())
     {

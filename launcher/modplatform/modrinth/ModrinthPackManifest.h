@@ -48,6 +48,8 @@
 
 #include <tuple>
 
+#include "Result.h"
+
 class MinecraftInstance;
 
 class ModrinthAPI;
@@ -119,10 +121,11 @@ struct Modpack
 // The API is the source the pack came from, official Modrinth if null
 void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
                      const ModrinthAPI* api = nullptr);
-void loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
-                     const ModrinthAPI* api = nullptr);
-void loadIndexedVersions(Modpack& pack, const QJsonDocument& doc);
-ModpackVersion loadIndexedVersion(const QJsonObject& obj);
+[[nodiscard]] Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
+                                       const ModrinthAPI* api = nullptr);
+[[nodiscard]] Result<> loadIndexedVersions(Modpack& pack,
+                                           const QJsonDocument& doc);
+[[nodiscard]] Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj);
 
 // Whether the URL is HTTPS and on one of the domains Modrinth allows in .mrpack
 // downloads:

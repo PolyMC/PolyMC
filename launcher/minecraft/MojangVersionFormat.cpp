@@ -58,51 +58,103 @@ constexpr int g_current_minimum_launcher_version = 18;
 
 namespace Bits
 {
-void readString(const QJsonObject& root, const QString& key, QString& variable)
+[[nodiscard]] Result<> readString(const QJsonObject& root, const QString& key,
+                                  QString& variable)
 {
     if (root.contains(key))
     {
-        variable = requireString(root.value(key));
+        auto res = requireString(root.value(key));
+        if (!res)
+        {
+            return std::unexpected(std::move(res).error());
+        }
+        variable = *std::move(res);
     }
+    return {};
 }
 
-void readDownloadInfo(const MojangDownloadInfo::Ptr& out,
-                      const QJsonObject& object)
+[[nodiscard]] Result<> readDownloadInfo(const MojangDownloadInfo::Ptr& out,
+                                        const QJsonObject& object)
 {
     // optional, not used
-    readString(object, u"path"_s, out->path);
+    if (auto res = readString(object, u"path"_s, out->path); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     // required!
-    out->sha1 = requireString(object, "sha1");
-    out->url = requireString(object, "url");
-    out->size = requireInteger(object, "size");
+    auto sha1 = requireString(object, "sha1");
+    if (!sha1)
+    {
+        return std::unexpected(std::move(sha1).error());
+    }
+    out->sha1 = *std::move(sha1);
+
+    auto url = requireString(object, "url");
+    if (!url)
+    {
+        return std::unexpected(std::move(url).error());
+    }
+    out->url = *std::move(url);
+
+    auto size = requireInteger(object, "size");
+    if (!size)
+    {
+        return std::unexpected(std::move(size).error());
+    }
+    out->size = *size;
+    return {};
 }
 
-void readAssetIndex(const MojangAssetIndexInfo::Ptr& out,
-                    const QJsonObject& object)
+[[nodiscard]] Result<> readAssetIndex(const MojangAssetIndexInfo::Ptr& out,
+                                      const QJsonObject& object)
 {
-    out->totalSize = requireInteger(object, "totalSize");
-    out->id = requireString(object, "id");
+    auto total_size = requireInteger(object, "totalSize");
+    if (!total_size)
+    {
+        return std::unexpected(std::move(total_size).error());
+    }
+    out->totalSize = *total_size;
+
+    auto id = requireString(object, "id");
+    if (!id)
+    {
+        return std::unexpected(std::move(id).error());
+    }
+    out->id = *std::move(id);
+
     if (!AssetsUtils::isValidAssetsId(out->id))
     {
-        throw JSONValidationError(
+        return std::unexpected(
             u"Asset index id '%1' is invalid."_s.arg(out->id));
     }
     // out->known = true;
+    return {};
 }
 }  // namespace Bits
 
-MojangDownloadInfo::Ptr downloadInfoFromJson(const QJsonObject& object)
+[[nodiscard]] Result<MojangDownloadInfo::Ptr> downloadInfoFromJson(
+    const QJsonObject& object)
 {
     auto out = std::make_shared<MojangDownloadInfo>();
-    Bits::readDownloadInfo(out, object);
+    if (auto res = Bits::readDownloadInfo(out, object); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     return out;
 }
 
-MojangAssetIndexInfo::Ptr assetIndexFromJson(const QJsonObject& object)
+[[nodiscard]] Result<MojangAssetIndexInfo::Ptr> assetIndexFromJson(
+    const QJsonObject& object)
 {
     auto out = std::make_shared<MojangAssetIndexInfo>();
-    Bits::readDownloadInfo(out, object);
-    Bits::readAssetIndex(out, object);
+    if (auto res = Bits::readDownloadInfo(out, object); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
+    if (auto res = Bits::readAssetIndex(out, object); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     return out;
 }
 
@@ -119,28 +171,53 @@ QJsonObject downloadInfoToJson(const MojangDownloadInfo::Ptr& info)
     return out;
 }
 
-MojangLibraryDownloadInfo::Ptr libDownloadInfoFromJson(
+[[nodiscard]] Result<MojangLibraryDownloadInfo::Ptr> libDownloadInfoFromJson(
     const QJsonObject& object)
 {
     auto out = std::make_shared<MojangLibraryDownloadInfo>();
-    const QJsonObject downloads_object =
-        requireObject(object.value(u"downloads"_s));
+    auto downloads_res = requireObject(object.value(u"downloads"_s));
+    if (!downloads_res)
+    {
+        return std::unexpected(std::move(downloads_res).error());
+    }
+    const QJsonObject downloads_object = *std::move(downloads_res);
     if (downloads_object.contains(u"artifact"_s))
     {
-        out->artifact =
-            downloadInfoFromJson(requireObject(downloads_object, "artifact"));
+        auto artifact_obj = requireObject(downloads_object, "artifact");
+        if (!artifact_obj)
+        {
+            return std::unexpected(std::move(artifact_obj).error());
+        }
+        auto artifact = downloadInfoFromJson(*artifact_obj);
+        if (!artifact)
+        {
+            return std::unexpected(std::move(artifact).error());
+        }
+        out->artifact = *std::move(artifact);
     }
     if (downloads_object.contains(u"classifiers"_s))
     {
-        const QJsonObject classifiers_object =
-            requireObject(downloads_object, "classifiers");
+        auto classifiers_res = requireObject(downloads_object, "classifiers");
+        if (!classifiers_res)
+        {
+            return std::unexpected(std::move(classifiers_res).error());
+        }
+        const QJsonObject classifiers_object = *std::move(classifiers_res);
         for (auto it = classifiers_object.begin();
              it != classifiers_object.end(); ++it)
         {
             const QString classifier = it.key();
-            const QJsonObject classifier_object = requireObject(it.value());
-            out->classifiers[classifier] =
-                downloadInfoFromJson(classifier_object);
+            auto classifier_obj = requireObject(it.value());
+            if (!classifier_obj)
+            {
+                return std::unexpected(std::move(classifier_obj).error());
+            }
+            auto info = downloadInfoFromJson(*classifier_obj);
+            if (!info)
+            {
+                return std::unexpected(std::move(info).error());
+            }
+            out->classifiers[classifier] = *std::move(info);
         }
     }
     return out;
@@ -182,16 +259,32 @@ QJsonObject assetIndexToJson(const MojangAssetIndexInfo::Ptr& info)
 }
 }  // namespace
 
-void MojangVersionFormat::readVersionProperties(const QJsonObject& in,
-                                                VersionFile* out)
+Result<> MojangVersionFormat::readVersionProperties(const QJsonObject& in,
+                                                    VersionFile* out)
 {
-    Bits::readString(in, u"id"_s, out->minecraftVersion);
-    Bits::readString(in, u"mainClass"_s, out->mainClass);
-    Bits::readString(in, u"minecraftArguments"_s, out->minecraftArguments);
+    if (auto res = Bits::readString(in, u"id"_s, out->minecraftVersion); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
+    if (auto res = Bits::readString(in, u"mainClass"_s, out->mainClass); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
+    if (auto res =
+            Bits::readString(in, u"minecraftArguments"_s, out->minecraftArguments);
+        !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     if (out->minecraftArguments.isEmpty())
     {
         QString process_arguments;
-        Bits::readString(in, u"processArguments"_s, process_arguments);
+        if (auto res = Bits::readString(in, u"processArguments"_s,
+                                        process_arguments);
+            !res)
+        {
+            return std::unexpected(std::move(res).error());
+        }
         const QString lower_arguments = process_arguments.toLower();
         if (lower_arguments == "legacy"_L1)
         {
@@ -216,19 +309,34 @@ void MojangVersionFormat::readVersionProperties(const QJsonObject& in,
                     .arg(process_arguments));
         }
     }
-    Bits::readString(in, u"type"_s, out->type);
+    if (auto res = Bits::readString(in, u"type"_s, out->type); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
 
-    Bits::readString(in, u"assets"_s, out->assets);
+    if (auto res = Bits::readString(in, u"assets"_s, out->assets); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     if (in.contains(u"assetIndex"_s))
     {
-        out->mojangAssetIndex =
-            assetIndexFromJson(requireObject(in, "assetIndex"));
+        auto asset_index_obj = requireObject(in, "assetIndex");
+        if (!asset_index_obj)
+        {
+            return std::unexpected(std::move(asset_index_obj).error());
+        }
+        auto asset_index = assetIndexFromJson(*asset_index_obj);
+        if (!asset_index)
+        {
+            return std::unexpected(std::move(asset_index).error());
+        }
+        out->mojangAssetIndex = *std::move(asset_index);
     }
     else if (!out->assets.isNull())
     {
         if (!AssetsUtils::isValidAssetsId(out->assets))
         {
-            throw JSONValidationError(
+            return std::unexpected(
                 u"Asset index id '%1' is invalid."_s.arg(out->assets));
         }
         out->mojangAssetIndex =
@@ -240,8 +348,13 @@ void MojangVersionFormat::readVersionProperties(const QJsonObject& in,
 
     if (in.contains(u"minimumLauncherVersion"_s))
     {
-        out->minimumLauncherVersion =
+        auto min_version =
             requireInteger(in.value(u"minimumLauncherVersion"_s));
+        if (!min_version)
+        {
+            return std::unexpected(std::move(min_version).error());
+        }
+        out->minimumLauncherVersion = *min_version;
         if (out->minimumLauncherVersion > g_current_minimum_launcher_version)
         {
             out->addProblem(
@@ -257,43 +370,70 @@ void MojangVersionFormat::readVersionProperties(const QJsonObject& in,
 
     if (in.contains(u"compatibleJavaMajors"_s))
     {
-        for (const auto compatible :
-             requireArray(in.value(u"compatibleJavaMajors"_s)))
+        auto majors_res = requireArray(in.value(u"compatibleJavaMajors"_s));
+        if (!majors_res)
         {
-            out->compatibleJavaMajors.append(requireInteger(compatible));
+            return std::unexpected(std::move(majors_res).error());
+        }
+        const QJsonArray majors = *std::move(majors_res);
+        for (const auto compatible : majors)
+        {
+            auto major = requireInteger(compatible);
+            if (!major)
+            {
+                return std::unexpected(std::move(major).error());
+            }
+            out->compatibleJavaMajors.append(*major);
         }
     }
 
     if (in.contains(u"downloads"_s))
     {
-        const QJsonObject downloads_object = requireObject(in, "downloads");
+        auto downloads_res = requireObject(in, "downloads");
+        if (!downloads_res)
+        {
+            return std::unexpected(std::move(downloads_res).error());
+        }
+        const QJsonObject downloads_object = *std::move(downloads_res);
         for (auto it = downloads_object.begin(); it != downloads_object.end();
              ++it)
         {
             const QString classifier = it.key();
-            const QJsonObject classifier_object = requireObject(it.value());
-            out->mojangDownloads[classifier] =
-                downloadInfoFromJson(classifier_object);
+            auto classifier_obj = requireObject(it.value());
+            if (!classifier_obj)
+            {
+                return std::unexpected(std::move(classifier_obj).error());
+            }
+            auto download_info = downloadInfoFromJson(*classifier_obj);
+            if (!download_info)
+            {
+                return std::unexpected(std::move(download_info).error());
+            }
+            out->mojangDownloads[classifier] = *std::move(download_info);
         }
     }
+    return {};
 }
 
-VersionFilePtr MojangVersionFormat::versionFileFromJson(
+Result<VersionFilePtr> MojangVersionFormat::versionFileFromJson(
     const QJsonDocument& doc, const QString& filename)
 {
     VersionFilePtr out(new VersionFile());
     if (doc.isNull())
     {
-        throw JSONValidationError(filename + u" is empty or null"_s);
+        return std::unexpected<QString>(filename + u" is empty or null"_s);
     }
     if (!doc.isObject())
     {
-        throw JSONValidationError(filename + u" is not an object"_s);
+        return std::unexpected<QString>(filename + u" is not an object"_s);
     }
 
     const QJsonObject root = doc.object();
 
-    readVersionProperties(root, out.get());
+    if (auto res = readVersionProperties(root, out.get()); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
 
     out->name = u"Minecraft"_s;
     out->uid = u"net.minecraft"_s;
@@ -302,14 +442,27 @@ VersionFilePtr MojangVersionFormat::versionFileFromJson(
 
     if (root.contains(u"libraries"_s))
     {
-        for (const auto library_value :
-             requireArray(root.value(u"libraries"_s)))
+        auto libraries_res = requireArray(root.value(u"libraries"_s));
+        if (!libraries_res)
         {
-            const QJsonObject library_object = requireObject(library_value);
+            return std::unexpected(std::move(libraries_res).error());
+        }
+        const QJsonArray libraries = *std::move(libraries_res);
+        for (const auto library_value : libraries)
+        {
+            auto library_obj = requireObject(library_value);
+            if (!library_obj)
+            {
+                return std::unexpected(std::move(library_obj).error());
+            }
 
             auto library = MojangVersionFormat::libraryFromJson(
-                *out, library_object, filename);
-            out->libraries.append(library);
+                *out, *library_obj, filename);
+            if (!library)
+            {
+                return std::unexpected(std::move(library).error());
+            }
+            out->libraries.append(*std::move(library));
         }
     }
     return out;
@@ -382,14 +535,14 @@ QJsonDocument MojangVersionFormat::versionFileToJson(
     return out;
 }
 
-LibraryPtr MojangVersionFormat::libraryFromJson(ProblemContainer& problems,
-                                                const QJsonObject& object,
-                                                const QString& filename)
+Result<LibraryPtr> MojangVersionFormat::libraryFromJson(
+    ProblemContainer& problems, const QJsonObject& object,
+    const QString& filename)
 {
     LibraryPtr out(new Library());
     if (!object.contains(u"name"_s))
     {
-        throw JSONValidationError(
+        return std::unexpected<QString>(
             filename + u"contains a library that doesn't have a 'name' field"_s);
     }
     const QString raw_name = object.value(u"name"_s).toString();
@@ -402,22 +555,44 @@ LibraryPtr MojangVersionFormat::libraryFromJson(ProblemContainer& problems,
                 .arg(raw_name));
     }
 
-    Bits::readString(object, u"url"_s, out->m_repositoryURL);
+    if (auto res = Bits::readString(object, u"url"_s, out->m_repositoryURL);
+        !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     if (object.contains(u"extract"_s))
     {
         out->m_hasExcludes = true;
-        const QJsonObject extract_object =
-            requireObject(object.value(u"extract"_s));
-        for (const auto exclude_value :
-             requireArray(extract_object.value(u"exclude"_s)))
+        auto extract_res = requireObject(object.value(u"extract"_s));
+        if (!extract_res)
         {
-            out->m_extractExcludes.append(requireString(exclude_value));
+            return std::unexpected(std::move(extract_res).error());
+        }
+        const QJsonObject extract_object = *std::move(extract_res);
+        auto exclude_res = requireArray(extract_object.value(u"exclude"_s));
+        if (!exclude_res)
+        {
+            return std::unexpected(std::move(exclude_res).error());
+        }
+        const QJsonArray exclude_array = *std::move(exclude_res);
+        for (const auto exclude_value : exclude_array)
+        {
+            auto exclude = requireString(exclude_value);
+            if (!exclude)
+            {
+                return std::unexpected(std::move(exclude).error());
+            }
+            out->m_extractExcludes.append(*std::move(exclude));
         }
     }
     if (object.contains(u"natives"_s))
     {
-        const QJsonObject natives_object =
-            requireObject(object.value(u"natives"_s));
+        auto natives_res = requireObject(object.value(u"natives"_s));
+        if (!natives_res)
+        {
+            return std::unexpected(std::move(natives_res).error());
+        }
+        const QJsonObject natives_object = *std::move(natives_res);
         for (auto it = natives_object.begin(); it != natives_object.end(); ++it)
         {
             if (!it.value().isString())
@@ -437,7 +612,12 @@ LibraryPtr MojangVersionFormat::libraryFromJson(ProblemContainer& problems,
     }
     if (object.contains(u"downloads"_s))
     {
-        out->m_mojangDownloads = libDownloadInfoFromJson(object);
+        auto downloads = libDownloadInfoFromJson(object);
+        if (!downloads)
+        {
+            return std::unexpected(std::move(downloads).error());
+        }
+        out->m_mojangDownloads = *std::move(downloads);
     }
     return out;
 }

@@ -244,18 +244,25 @@ void ModrinthPage::onInfoLoaded()
         return;
     }
 
-    try
-    {
-        // Inside the try block, this throws when the response isn't
-        // an object
-        const auto object = Json::requireObject(doc);
-        Modrinth::loadIndexedInfo(current, object, &m_api);
-    }
-    catch (const JSONValidationError& e)
+    const auto object_res = Json::requireObject(doc);
+    if (!object_res)
     {
         qCDebug(lcModPlatform) << m_info_response;
-        qCWarning(lcModPlatform) << "Error while reading modrinth modpack version: "
-                   << e.cause();
+        qCWarning(lcModPlatform)
+            << "Error while reading modrinth modpack version: "
+            << object_res.error();
+    }
+    else
+    {
+        const auto info_res =
+            Modrinth::loadIndexedInfo(current, *object_res, &m_api);
+        if (!info_res)
+        {
+            qCDebug(lcModPlatform) << m_info_response;
+            qCWarning(lcModPlatform)
+                << "Error while reading modrinth modpack version: "
+                << info_res.error();
+        }
     }
 
     updateUI();
@@ -293,15 +300,13 @@ void ModrinthPage::onVersionsLoaded()
         return;
     }
 
-    try
-    {
-        Modrinth::loadIndexedVersions(current, doc);
-    }
-    catch (const JSONValidationError& e)
+    const auto versions_res = Modrinth::loadIndexedVersions(current, doc);
+    if (!versions_res)
     {
         qCDebug(lcModPlatform) << m_versions_response;
-        qCWarning(lcModPlatform) << "Error while reading modrinth modpack version: "
-                   << e.cause();
+        qCWarning(lcModPlatform)
+            << "Error while reading modrinth modpack version: "
+            << versions_res.error();
     }
 
     for (const auto& version : std::as_const(current.versions))

@@ -8,6 +8,7 @@
 
 #include "BaseInstance.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -15,11 +16,14 @@
 namespace FlameMod
 {
 
-void loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& object);
+[[nodiscard]] Result<> loadIndexedPack(ModPlatform::IndexedPack& pack,
+                                       QJsonObject& object);
 void loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object);
 void loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object);
-void loadIndexedPackVersions(ModPlatform::IndexedPack& pack, QJsonArray& array,
-                             BaseInstance* instance);
-ModPlatform::IndexedVersion loadIndexedPackVersion(QJsonObject& object);
+[[nodiscard]] Result<> loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
+                                               QJsonArray& array,
+                                               BaseInstance* instance);
+[[nodiscard]] Result<ModPlatform::IndexedVersion> loadIndexedPackVersion(
+    QJsonObject& object);
 
 }  // namespace FlameMod

@@ -8,22 +8,44 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-void loadFileV1(Flame::File& file, const QJsonObject& object)
+Result<> loadFileV1(Flame::File& file, const QJsonObject& object)
 {
-    file.projectId = Json::requireInteger(object, "projectID");
-    file.fileId = Json::requireInteger(object, "fileID");
+    auto project_id_res = Json::requireInteger(object, "projectID");
+    if (!project_id_res)
+    {
+        return std::unexpected(std::move(project_id_res).error());
+    }
+    auto file_id_res = Json::requireInteger(object, "fileID");
+    if (!file_id_res)
+    {
+        return std::unexpected(std::move(file_id_res).error());
+    }
+    file.projectId = *project_id_res;
+    file.fileId = *file_id_res;
     file.required = Json::ensureBoolean(object, "required", true);
+    return {};
 }
 
-void loadModloaderV1(Flame::Modloader& loader, const QJsonObject& object)
+Result<> loadModloaderV1(Flame::Modloader& loader, const QJsonObject& object)
 {
-    loader.id = Json::requireString(object, "id");
+    auto id_res = Json::requireString(object, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    loader.id = *std::move(id_res);
     loader.primary = Json::ensureBoolean(object, "primary", false);
+    return {};
 }
 
-void loadMinecraftV1(Flame::Minecraft& minecraft, const QJsonObject& object)
+Result<> loadMinecraftV1(Flame::Minecraft& minecraft, const QJsonObject& object)
 {
-    minecraft.version = Json::requireString(object, "version");
+    auto version_res = Json::requireString(object, "version");
+    if (!version_res)
+    {
+        return std::unexpected(std::move(version_res).error());
+    }
+    minecraft.version = *std::move(version_res);
     // extra libraries... apparently only used for a custom Minecraft launcher
     // in the 1.2.5 FTB retro pack intended use is likely hardcoded in the
     // 'Flame' client, the manifest says nothing
@@ -31,18 +53,33 @@ void loadMinecraftV1(Flame::Minecraft& minecraft, const QJsonObject& object)
     const auto loaders = Json::ensureArray(object, "modLoaders", QJsonArray());
     for (const auto& item : loaders)
     {
-        const auto loader_object = Json::requireObject(item);
+        auto loader_object_res = Json::requireObject(item);
+        if (!loader_object_res)
+        {
+            return std::unexpected(std::move(loader_object_res).error());
+        }
         Flame::Modloader loader;
-        loadModloaderV1(loader, loader_object);
+        if (auto res = loadModloaderV1(loader, *loader_object_res); !res)
+        {
+            return std::unexpected(std::move(res).error());
+        }
         minecraft.modLoaders.append(loader);
     }
+    return {};
 }
 
-void loadManifestV1(Flame::Manifest& pack, const QJsonObject& object)
+Result<> loadManifestV1(Flame::Manifest& pack, const QJsonObject& object)
 {
-    const auto minecraft_object = Json::requireObject(object, "minecraft");
+    auto minecraft_object_res = Json::requireObject(object, "minecraft");
+    if (!minecraft_object_res)
+    {
+        return std::unexpected(std::move(minecraft_object_res).error());
+    }
 
-    loadMinecraftV1(pack.minecraft, minecraft_object);
+    if (auto res = loadMinecraftV1(pack.minecraft, *minecraft_object_res); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
 
     pack.name = Json::ensureString(object, "name", u"Unnamed"_s);
     pack.version = Json::ensureString(object, "version", QString());
@@ -51,10 +88,17 @@ void loadManifestV1(Flame::Manifest& pack, const QJsonObject& object)
     const auto files = Json::ensureArray(object, "files", QJsonArray());
     for (const auto& item : files)
     {
-        const auto file_object = Json::requireObject(item);
+        auto file_object_res = Json::requireObject(item);
+        if (!file_object_res)
+        {
+            return std::unexpected(std::move(file_object_res).error());
+        }
 
         Flame::File file;
-        loadFileV1(file, file_object);
+        if (auto res = loadFileV1(file, *file_object_res); !res)
+        {
+            return std::unexpected(std::move(res).error());
+        }
 
         pack.files.insert(file.fileId, file);
     }
@@ -62,31 +106,56 @@ void loadManifestV1(Flame::Manifest& pack, const QJsonObject& object)
     pack.overrides = Json::ensureString(object, "overrides", u"overrides"_s);
 
     pack.is_loaded = true;
+    return {};
 }
 
 }  // namespace
 
-void Flame::loadManifest(Flame::Manifest& manifest, const QString& path)
+Result<> Flame::loadManifest(Flame::Manifest& manifest, const QString& path)
 {
-    const auto document = Json::requireDocument(path);
-    const auto object = Json::requireObject(document);
-    manifest.manifestType = Json::requireString(object, "manifestType");
+    auto document_res = Json::requireDocument(path);
+    if (!document_res)
+    {
+        return std::unexpected(std::move(document_res).error());
+    }
+    auto object_res = Json::requireObject(*document_res);
+    if (!object_res)
+    {
+        return std::unexpected(std::move(object_res).error());
+    }
+    auto manifest_type_res = Json::requireString(*object_res, "manifestType");
+    if (!manifest_type_res)
+    {
+        return std::unexpected(std::move(manifest_type_res).error());
+    }
+    manifest.manifestType = *std::move(manifest_type_res);
     if (manifest.manifestType != "minecraftModpack"_L1)
     {
-        throw JSONValidationError(u"Not a modpack manifest!"_s);
+        return std::unexpected(u"Not a modpack manifest!"_s);
     }
-    manifest.manifestVersion = Json::requireInteger(object, "manifestVersion");
+    auto manifest_version_res =
+        Json::requireInteger(*object_res, "manifestVersion");
+    if (!manifest_version_res)
+    {
+        return std::unexpected(std::move(manifest_version_res).error());
+    }
+    manifest.manifestVersion = *manifest_version_res;
     if (manifest.manifestVersion != 1)
     {
-        throw JSONValidationError(
+        return std::unexpected(
             u"Unknown manifest version (%1)"_s.arg(manifest.manifestVersion));
     }
-    loadManifestV1(manifest, object);
+    return loadManifestV1(manifest, *object_res);
 }
 
-bool Flame::File::parseFromObject(const QJsonObject& object, bool strict)
+Result<> Flame::File::parseFromObject(const QJsonObject& object, bool strict)
 {
-    fileName = Json::requireString(object, "fileName");
+    auto file_name_res = Json::requireString(object, "fileName");
+    if (!file_name_res)
+    {
+        return std::unexpected(std::move(file_name_res).error());
+    }
+    fileName = *std::move(file_name_res);
     fileLength = Json::ensureInteger64(object, "fileLength", 0);
     if (fileName.endsWith(u".zip"_s))
     {
@@ -105,23 +174,35 @@ bool Flame::File::parseFromObject(const QJsonObject& object, bool strict)
     const auto hashes = Json::ensureArray(object, "hashes");
     for (const auto& item : hashes)
     {
-        const auto hash_object = Json::requireObject(item);
-        const auto algorithm = Json::requireInteger(hash_object, "algo");
-        const auto value = Json::requireString(hash_object, "value");
-        if (algorithm == 1)
+        auto hash_object_res = Json::requireObject(item);
+        if (!hash_object_res)
         {
-            hash = value;
+            return std::unexpected(std::move(hash_object_res).error());
+        }
+        auto algorithm_res = Json::requireInteger(*hash_object_res, "algo");
+        if (!algorithm_res)
+        {
+            return std::unexpected(std::move(algorithm_res).error());
+        }
+        auto value_res = Json::requireString(*hash_object_res, "value");
+        if (!value_res)
+        {
+            return std::unexpected(std::move(value_res).error());
+        }
+        if (*algorithm_res == 1)
+        {
+            hash = *std::move(value_res);
         }
     }
 
-    // may throw, if the project is blocked
+    // may fail, if the project is blocked
     const QString raw_url = Json::ensureString(object, "downloadUrl");
     url = QUrl(raw_url, QUrl::TolerantMode);
     if (!url.isValid() && strict)
     {
-        throw JSONValidationError(u"Invalid URL: %1"_s.arg(raw_url));
+        return std::unexpected(u"Invalid URL: %1"_s.arg(raw_url));
     }
 
     resolved = true;
-    return true;
+    return {};
 }

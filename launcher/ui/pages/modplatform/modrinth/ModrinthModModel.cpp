@@ -69,14 +69,11 @@ void ListModel::onExtraProjects(QList<QJsonObject> projects)
     for (auto& project : projects)
     {
         ModPlatform::IndexedPack pack;
-        try
-        {
-            loadIndexedPack(pack, project);
-        }
-        catch (const JSONValidationError& e)
+        const auto pack_res = loadIndexedPack(pack, project);
+        if (!pack_res)
         {
             qCWarning(lcModPlatform) << "Error while loading a project from"
-                       << m_parent->debugName() << ":" << e.cause();
+                       << m_parent->debugName() << ":" << pack_res.error();
             continue;
         }
 
@@ -91,22 +88,24 @@ void ListModel::onExtraProjects(QList<QJsonObject> projects)
     addExtraPacks(packs);
 }
 
-void ListModel::loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj)
+Result<> ListModel::loadIndexedPack(ModPlatform::IndexedPack& m,
+                                    QJsonObject& obj)
 {
     // Modrinth list models only live on Modrinth pages
     auto* api = static_cast<const ModrinthAPI*>(m_parent->apiProvider());
-    Modrinth::loadIndexedPack(m, obj, m_parent->resourceType(), api);
+    return Modrinth::loadIndexedPack(m, obj, m_parent->resourceType(), api);
 }
 
-void ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m, QJsonObject& obj)
+Result<> ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m,
+                                      QJsonObject& obj)
 {
-    Modrinth::loadExtraPackData(m, obj);
+    return Modrinth::loadExtraPackData(m, obj);
 }
 
-void ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
-                                        QJsonArray& arr)
+Result<> ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
+                                            QJsonArray& arr)
 {
-    Modrinth::loadIndexedPackVersions(m, arr, m_parent->m_instance);
+    return Modrinth::loadIndexedPackVersions(m, arr, m_parent->m_instance);
 }
 
 QJsonArray ListModel::documentToArray(QJsonDocument& obj) const

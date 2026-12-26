@@ -266,65 +266,91 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
     return details;
 }
 
+[[nodiscard]] Result<ModDetails> parseQuiltModInfo(const QByteArray& contents)
+{
+    QJsonParseError json_error;
+    const QJsonDocument json_document =
+        QJsonDocument::fromJson(contents, &json_error);
+    auto object_res = Json::requireObject(json_document, u"quilt.mod.json"_s);
+    if (!object_res)
+    {
+        return std::unexpected(std::move(object_res).error());
+    }
+    const QJsonObject object = *std::move(object_res);
+    const int schema_version =
+        Json::ensureInteger(object.value(u"schema_version"_s), 0);
+
+    ModDetails details;
+
+    // https://github.com/QuiltMC/rfcs/blob/be6ba280d785395fefa90a43db48e5bfc1d15eb4/specification/0002-quilt.mod.json.md
+    if (schema_version == 1)
+    {
+        auto mod_info_res = Json::requireObject(
+            object.value(u"quilt_loader"_s), u"Quilt mod info"_s);
+        if (!mod_info_res)
+        {
+            return std::unexpected(std::move(mod_info_res).error());
+        }
+        const QJsonObject mod_info = *std::move(mod_info_res);
+
+        auto mod_id =
+            Json::requireString(mod_info.value(u"id"_s), u"Mod ID"_s);
+        if (!mod_id)
+        {
+            return std::unexpected(std::move(mod_id).error());
+        }
+        details.mod_id = *std::move(mod_id);
+
+        auto version = Json::requireString(mod_info.value(u"version"_s),
+                                           u"Mod version"_s);
+        if (!version)
+        {
+            return std::unexpected(std::move(version).error());
+        }
+        details.version = *std::move(version);
+
+        const QJsonObject mod_metadata =
+            Json::ensureObject(mod_info.value(u"metadata"_s));
+
+        details.name = Json::ensureString(mod_metadata.value(u"name"_s),
+                                          details.mod_id);
+        details.description =
+            Json::ensureString(mod_metadata.value(u"description"_s));
+
+        const QJsonObject mod_contributors =
+            Json::ensureObject(mod_metadata.value(u"contributors"_s));
+
+        // We don't really care about the role of a contributor here
+        details.authors += mod_contributors.keys();
+
+        const QJsonObject mod_contact =
+            Json::ensureObject(mod_metadata.value(u"contact"_s));
+
+        if (mod_contact.contains(u"homepage"_s))
+        {
+            auto homepage =
+                Json::requireString(mod_contact.value(u"homepage"_s));
+            if (!homepage)
+            {
+                return std::unexpected(std::move(homepage).error());
+            }
+            details.homeurl = *std::move(homepage);
+        }
+    }
+    return details;
+}
+
 // https://github.com/QuiltMC/rfcs/blob/master/specification/0002-quilt.mod.json.md
 ModDetails ReadQuiltModInfo(const QByteArray& contents)
 {
-    // This runs on a thread pool thread, an exception escaping from here would
-    // terminate the launcher
-    try
-    {
-        QJsonParseError json_error;
-        const QJsonDocument json_document =
-            QJsonDocument::fromJson(contents, &json_error);
-        const QJsonObject object =
-            Json::requireObject(json_document, u"quilt.mod.json"_s);
-        const int schema_version =
-            Json::ensureInteger(object.value(u"schema_version"_s), 0);
-
-        ModDetails details;
-
-        // https://github.com/QuiltMC/rfcs/blob/be6ba280d785395fefa90a43db48e5bfc1d15eb4/specification/0002-quilt.mod.json.md
-        if (schema_version == 1)
-        {
-            const QJsonObject mod_info = Json::requireObject(
-                object.value(u"quilt_loader"_s), u"Quilt mod info"_s);
-
-            details.mod_id =
-                Json::requireString(mod_info.value(u"id"_s), u"Mod ID"_s);
-            details.version = Json::requireString(mod_info.value(u"version"_s),
-                                                  u"Mod version"_s);
-
-            const QJsonObject mod_metadata =
-                Json::ensureObject(mod_info.value(u"metadata"_s));
-
-            details.name = Json::ensureString(mod_metadata.value(u"name"_s),
-                                              details.mod_id);
-            details.description =
-                Json::ensureString(mod_metadata.value(u"description"_s));
-
-            const QJsonObject mod_contributors =
-                Json::ensureObject(mod_metadata.value(u"contributors"_s));
-
-            // We don't really care about the role of a contributor here
-            details.authors += mod_contributors.keys();
-
-            const QJsonObject mod_contact =
-                Json::ensureObject(mod_metadata.value(u"contact"_s));
-
-            if (mod_contact.contains(u"homepage"_s))
-            {
-                details.homeurl =
-                    Json::requireString(mod_contact.value(u"homepage"_s));
-            }
-        }
-        return details;
-    }
-    catch (const Json::JsonException& error)
+    auto details = parseQuiltModInfo(contents);
+    if (!details)
     {
         qCWarning(lcModParse)
-            << "Failed to read quilt.mod.json:" << error.cause();
+            << "Failed to read quilt.mod.json:" << details.error();
         return {};
     }
+    return *std::move(details);
 }
 
 ModDetails ReadForgeInfo(const QByteArray& contents)

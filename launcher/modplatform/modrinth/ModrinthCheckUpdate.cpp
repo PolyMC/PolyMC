@@ -5,12 +5,12 @@
 
 #include <QDebug>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QMap>
 
 #include <memory>
 #include <utility>
 
-#include "Json.h"
 #include "QObjectPtr.h"
 #include "modplatform/ModIndex.h"
 
@@ -330,109 +330,108 @@ QString ModrinthCheckUpdate::parseLatestVersions(
 
     setStatus(tr("Parsing API response from %1").arg(source.displayName()));
 
-    try
+    // Sometimes a version may have multiple files, one with
+    // "forge" and one with "fabric", so we may want to filter
+    // it
+    QString loader_filter;
+    static constexpr ModAPI::ModLoaderType flags[] = {
+        ModAPI::ModLoaderType::Forge, ModAPI::ModLoaderType::NeoForge,
+        ModAPI::ModLoaderType::Fabric, ModAPI::ModLoaderType::Quilt};
+    for (auto flag : flags)
     {
-        // Sometimes a version may have multiple files, one with
-        // "forge" and one with "fabric", so we may want to filter
-        // it
-        QString loader_filter;
-        static constexpr ModAPI::ModLoaderType flags[] = {
-            ModAPI::ModLoaderType::Forge, ModAPI::ModLoaderType::NeoForge,
-            ModAPI::ModLoaderType::Fabric, ModAPI::ModLoaderType::Quilt};
-        for (auto flag : flags)
+        if (m_loaders.testFlag(flag))
         {
-            if (m_loaders.testFlag(flag))
-            {
-                loader_filter = ModAPI::getModLoaderString(flag);
-                break;
-            }
-        }
-
-        for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
-        {
-            const auto& hash = it.key();
-            auto* mod = it.value();
-            const auto project_obj = doc[hash].toObject();
-
-            // If the returned project is empty, but we have Modrinth
-            // metadata, it means this specific version is not available
-            if (project_obj.isEmpty())
-            {
-                qCDebug(lcModPlatform) << "Mod " << mod->name() << " got an empty response.";
-                qCDebug(lcModPlatform) << "Hash: " << hash;
-
-                Q_EMIT checkFailed(mod,
-                                 tr("No valid version found for this mod. It's "
-                                    "probably unavailable for the current game "
-                                    "version / mod loader."));
-
-                continue;
-            }
-
-            // Currently, we rely on a couple heuristics to determine
-            // whether an update is actually available or not:
-            // - The file needs to be preferred: It is either the
-            // primary file, or the one found via (explicit) usage of
-            // the loader_filter
-            // - The version reported by the JAR is different from the
-            // version reported by the indexed version (it's usually the
-            // case) Such is the pain of having arbitrary files for a
-            // given version .-.
-
-            const auto project_ver = Modrinth::loadIndexedPackVersion(
-                project_obj, format, loader_filter);
-            if (project_ver.downloadUrl.isEmpty())
-            {
-                qCCritical(lcModPlatform) << "Modrinth mod without download url!";
-                qCCritical(lcModPlatform) << project_ver.fileName;
-
-                Q_EMIT checkFailed(mod, tr("Mod has an empty download URL"));
-
-                continue;
-            }
-
-            const auto& latest_hash = project_ver.hash;
-            if ((latest_hash != hash && project_ver.is_preferred) ||
-                (mod->status() == ModStatus::NotInstalled))
-            {
-                if (mod->version() == project_ver.version_number)
-                {
-                    continue;
-                }
-
-                // Fake pack with the necessary info to pass to the
-                // download task :)
-                ModPlatform::IndexedPack pack;
-                pack.name = mod->name();
-                pack.slug = mod->metadata()->slug;
-                pack.addonId = mod->metadata()->project_id;
-                pack.websiteUrl = mod->homeurl();
-                const auto authors = mod->authors();
-                for (const auto& author : authors)
-                {
-                    pack.authors.append({author, u""_s});
-                }
-                pack.description = mod->description();
-                pack.provider = ModPlatform::Provider::MODRINTH;
-                pack.apiUrl = source.api_url;
-
-                auto download_task = makeUniqueQObjectPtr<ModDownloadTask>(
-                    pack, project_ver, m_mods_folder);
-
-                m_updatable.emplace_back(
-                    pack.name, hash, mod->version(), project_ver.version_number,
-                    project_ver.changelog, ModPlatform::Provider::MODRINTH,
-                    std::move(download_task));
-                if (!source.isOfficial())
-                {
-                    m_updatable.back().source_name = source.displayName();
-                }
-            }
+            loader_filter = ModAPI::getModLoaderString(flag);
+            break;
         }
     }
-    catch (const Json::JsonException& error)
+
+    for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
     {
-        return error.cause() + u" : "_s + QString::fromUtf8(error.what());
+        const auto& hash = it.key();
+        auto* mod = it.value();
+        const auto project_obj = doc[hash].toObject();
+
+        // If the returned project is empty, but we have Modrinth
+        // metadata, it means this specific version is not available
+        if (project_obj.isEmpty())
+        {
+            qCDebug(lcModPlatform)
+                << "Mod " << mod->name() << " got an empty response.";
+            qCDebug(lcModPlatform) << "Hash: " << hash;
+
+            Q_EMIT checkFailed(mod,
+                               tr("No valid version found for this mod. It's "
+                                  "probably unavailable for the current game "
+                                  "version / mod loader."));
+
+            continue;
+        }
+
+        // Currently, we rely on a couple heuristics to determine
+        // whether an update is actually available or not:
+        // - The file needs to be preferred: It is either the
+        // primary file, or the one found via (explicit) usage of
+        // the loader_filter
+        // - The version reported by the JAR is different from the
+        // version reported by the indexed version (it's usually the
+        // case) Such is the pain of having arbitrary files for a
+        // given version .-.
+
+        auto project_ver_res = Modrinth::loadIndexedPackVersion(
+            project_obj, format, loader_filter);
+        if (!project_ver_res)
+        {
+            return project_ver_res.error();
+        }
+        const auto project_ver = *std::move(project_ver_res);
+        if (project_ver.downloadUrl.isEmpty())
+        {
+            qCCritical(lcModPlatform) << "Modrinth mod without download url!";
+            qCCritical(lcModPlatform) << project_ver.fileName;
+
+            Q_EMIT checkFailed(mod, tr("Mod has an empty download URL"));
+
+            continue;
+        }
+
+        const auto& latest_hash = project_ver.hash;
+        if ((latest_hash != hash && project_ver.is_preferred) ||
+            (mod->status() == ModStatus::NotInstalled))
+        {
+            if (mod->version() == project_ver.version_number)
+            {
+                continue;
+            }
+
+            // Fake pack with the necessary info to pass to the
+            // download task :)
+            ModPlatform::IndexedPack pack;
+            pack.name = mod->name();
+            pack.slug = mod->metadata()->slug;
+            pack.addonId = mod->metadata()->project_id;
+            pack.websiteUrl = mod->homeurl();
+            const auto authors = mod->authors();
+            for (const auto& author : authors)
+            {
+                pack.authors.append({author, u""_s});
+            }
+            pack.description = mod->description();
+            pack.provider = ModPlatform::Provider::MODRINTH;
+            pack.apiUrl = source.api_url;
+
+            auto download_task = makeUniqueQObjectPtr<ModDownloadTask>(
+                pack, project_ver, m_mods_folder);
+
+            m_updatable.emplace_back(
+                pack.name, hash, mod->version(), project_ver.version_number,
+                project_ver.changelog, ModPlatform::Provider::MODRINTH,
+                std::move(download_task));
+            if (!source.isOfficial())
+            {
+                m_updatable.back().source_name = source.displayName();
+            }
+        }
     }
 
     return {};

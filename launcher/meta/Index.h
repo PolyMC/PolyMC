@@ -72,7 +72,7 @@ public:
 
 public:  // for usage by parsers only
     void merge(const std::shared_ptr<Index>& other);
-    void parse(const QJsonObject& obj) override;
+    [[nodiscard]] Result<> parse(const QJsonObject& obj) override;
 
 private Q_SLOTS:
     void versionListNameChanged();

@@ -54,17 +54,21 @@ QJsonObject parseDataObject(const QByteArray& response)
         return {};
     }
 
-    try
+    auto doc_object_res = Json::requireObject(doc);
+    if (!doc_object_res)
     {
-        const auto doc_object = Json::requireObject(doc);
-        return Json::requireObject(doc_object, "data");
-    }
-    catch (const Json::JsonException& e)
-    {
-        qCWarning(lcModPlatform) << e.cause();
+        qCWarning(lcModPlatform) << doc_object_res.error();
         qCDebug(lcModPlatform) << doc;
         return {};
     }
+    auto data_res = Json::requireObject(*doc_object_res, "data");
+    if (!data_res)
+    {
+        qCWarning(lcModPlatform) << data_res.error();
+        qCDebug(lcModPlatform) << doc;
+        return {};
+    }
+    return *std::move(data_res);
 }
 
 QString getFileInfoURL(int addon, int file)
@@ -294,13 +298,10 @@ void FlameCheckUpdate::finishUpdates()
             parseDataObject(succeededData(blocked.download, blocked.response));
         if (!data_object.isEmpty())
         {
-            try
+            if (const auto res = FlameMod::loadIndexedPack(pack, data_object);
+                !res)
             {
-                FlameMod::loadIndexedPack(pack, data_object);
-            }
-            catch (const Json::JsonException& e)
-            {
-                qCWarning(lcModPlatform) << e.cause();
+                qCWarning(lcModPlatform) << res.error();
             }
         }
         const QString recover_url =
@@ -334,14 +335,15 @@ void FlameCheckUpdate::finishUpdates()
             succeededData(update.file_info_download, update.file_info));
         if (!data_object.isEmpty())
         {
-            try
+            if (auto version_res =
+                    FlameMod::loadIndexedPackVersion(data_object);
+                version_res)
             {
-                update.old_version =
-                    FlameMod::loadIndexedPackVersion(data_object).version;
+                update.old_version = std::move(version_res->version);
             }
-            catch (const Json::JsonException& e)
+            else
             {
-                qCWarning(lcModPlatform) << e.cause();
+                qCWarning(lcModPlatform) << version_res.error();
             }
         }
 

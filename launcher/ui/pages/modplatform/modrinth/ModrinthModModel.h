@@ -44,12 +44,12 @@ private:
     void searchExtra() override;
     void onExtraProjects(QList<QJsonObject> projects);
 
-    void loadIndexedPack(ModPlatform::IndexedPack& m,
-                         QJsonObject& obj) override;
-    void loadExtraPackInfo(ModPlatform::IndexedPack& m,
-                           QJsonObject& obj) override;
-    void loadIndexedPackVersions(ModPlatform::IndexedPack& m,
-                                 QJsonArray& arr) override;
+    [[nodiscard]] Result<> loadIndexedPack(ModPlatform::IndexedPack& m,
+                                           QJsonObject& obj) override;
+    [[nodiscard]] Result<> loadExtraPackInfo(ModPlatform::IndexedPack& m,
+                                             QJsonObject& obj) override;
+    [[nodiscard]] Result<> loadIndexedPackVersions(ModPlatform::IndexedPack& m,
+                                                   QJsonArray& arr) override;
 
     QJsonArray documentToArray(QJsonDocument& obj) const override;
 

@@ -42,6 +42,8 @@
 
 #include <cstdint>
 
+#include "Result.h"
+
 namespace ATLauncher
 {
 
@@ -210,6 +212,7 @@ struct PackVersion
     VersionDeletes deletes;
 };
 
-void loadVersion(PackVersion& version, QJsonObject& object);
+[[nodiscard]] Result<> loadVersion(PackVersion& version,
+                                   const QJsonObject& object);
 
 }  // namespace ATLauncher

@@ -243,17 +243,15 @@ void ListModel::searchRequestFinished()
         auto pack_object = pack_raw.toObject();
 
         Flame::IndexedPack pack;
-        try
+        const auto pack_res = Flame::loadIndexedPack(pack, pack_object);
+        if (!pack_res)
         {
-            Flame::loadIndexedPack(pack, pack_object);
-            new_packs.append(pack);
-        }
-        catch (const JSONValidationError& error)
-        {
-            qCWarning(lcModPlatform) << "Error while loading pack from CurseForge: "
-                       << error.cause();
+            qCWarning(lcModPlatform)
+                << "Error while loading pack from CurseForge: "
+                << pack_res.error();
             continue;
         }
+        new_packs.append(pack);
     }
     if (packs.size() < 25)
     {

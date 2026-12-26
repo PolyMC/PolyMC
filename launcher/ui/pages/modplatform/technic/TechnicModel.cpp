@@ -38,6 +38,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
+#include "Result.h"
 #include "net/Download.h"
 
 #include <QDebug>
@@ -51,6 +52,128 @@
 #include "ui/pages/modplatform/LogoCache.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+Result<QList<Technic::Modpack>> parseTechnicSearchResults(
+    const QJsonDocument& doc, bool single)
+{
+    auto root_res = Json::requireObject(doc);
+    if (!root_res)
+    {
+        return std::unexpected(std::move(root_res).error());
+    }
+    const auto root = *std::move(root_res);
+
+    QList<Technic::Modpack> new_packs;
+    if (!single)
+    {
+        auto entries_res = Json::requireArray(root, "modpacks");
+        if (!entries_res)
+        {
+            return std::unexpected(std::move(entries_res).error());
+        }
+        const auto pack_entries = *std::move(entries_res);
+        for (const auto technic_pack : pack_entries)
+        {
+            Technic::Modpack pack;
+            auto pack_obj_res = Json::requireObject(technic_pack);
+            if (!pack_obj_res)
+            {
+                return std::unexpected(std::move(pack_obj_res).error());
+            }
+            const auto pack_object = *std::move(pack_obj_res);
+
+            auto name_res = Json::requireString(pack_object, "name");
+            if (!name_res)
+            {
+                return std::unexpected(std::move(name_res).error());
+            }
+            pack.name = *std::move(name_res);
+
+            auto slug_res = Json::requireString(pack_object, "slug");
+            if (!slug_res)
+            {
+                return std::unexpected(std::move(slug_res).error());
+            }
+            pack.slug = *std::move(slug_res);
+
+            if (pack.slug == "vanilla"_L1)
+            {
+                continue;
+            }
+
+            const auto raw_url =
+                Json::ensureString(pack_object, "iconUrl", u"null"_s);
+            if (raw_url == "null"_L1)
+            {
+                pack.logoUrl = u"null"_s;
+                pack.logoName = u"null"_s;
+            }
+            else
+            {
+                pack.logoUrl = raw_url;
+                pack.logoName = raw_url.section(QLatin1Char('/'), -1)
+                                    .section(QLatin1Char('.'), 0, 0);
+            }
+            pack.broken = false;
+            new_packs.append(pack);
+        }
+        return new_packs;
+    }
+
+    if (root.contains(u"error"_s))
+    {
+        // Invalid API url
+        return new_packs;
+    }
+
+    Technic::Modpack pack;
+    auto name_res = Json::requireString(root, "displayName");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    pack.name = *std::move(name_res);
+
+    auto slug_res = Json::requireString(root, "name");
+    if (!slug_res)
+    {
+        return std::unexpected(std::move(slug_res).error());
+    }
+    pack.slug = *std::move(slug_res);
+
+    if (root.contains(u"icon"_s))
+    {
+        auto icon_obj_res = Json::requireObject(root, "icon");
+        if (!icon_obj_res)
+        {
+            return std::unexpected(std::move(icon_obj_res).error());
+        }
+        const auto icon_object = *std::move(icon_obj_res);
+
+        auto icon_url_res = Json::requireString(icon_object, "url");
+        if (!icon_url_res)
+        {
+            return std::unexpected(std::move(icon_url_res).error());
+        }
+        const auto icon_url = *std::move(icon_url_res);
+
+        pack.logoUrl = icon_url;
+        pack.logoName = icon_url.section(QLatin1Char('/'), -1)
+                            .section(QLatin1Char('.'), 0, 0);
+    }
+    else
+    {
+        pack.logoUrl = u"null"_s;
+        pack.logoName = u"null"_s;
+    }
+
+    pack.broken = false;
+    new_packs.append(pack);
+    return new_packs;
+}
+}  // namespace
 
 Technic::ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),
@@ -193,84 +316,14 @@ void Technic::ListModel::searchRequestFinished()
         return;
     }
 
-    QList<Modpack> new_packs;
-    try
+    auto packs_res = parseTechnicSearchResults(doc, searchMode == Single);
+    if (!packs_res)
     {
-        const auto root = Json::requireObject(doc);
-
-        switch (searchMode)
-        {
-            case List:
-            {
-                const auto pack_entries = Json::requireArray(root, "modpacks");
-                for (const auto technic_pack : pack_entries)
-                {
-                    Modpack pack;
-                    const auto pack_object = Json::requireObject(technic_pack);
-                    pack.name = Json::requireString(pack_object, "name");
-                    pack.slug = Json::requireString(pack_object, "slug");
-                    if (pack.slug == "vanilla"_L1)
-                    {
-                        continue;
-                    }
-
-                    const auto raw_url = Json::ensureString(
-                        pack_object, "iconUrl", u"null"_s);
-                    if (raw_url == "null"_L1)
-                    {
-                        pack.logoUrl = u"null"_s;
-                        pack.logoName = u"null"_s;
-                    }
-                    else
-                    {
-                        pack.logoUrl = raw_url;
-                        pack.logoName = raw_url.section(QLatin1Char('/'), -1)
-                                            .section(QLatin1Char('.'), 0, 0);
-                    }
-                    pack.broken = false;
-                    new_packs.append(pack);
-                }
-                break;
-            }
-            case Single:
-            {
-                if (root.contains(u"error"_s))
-                {
-                    // Invalid API url
-                    break;
-                }
-
-                Modpack pack;
-                pack.name = Json::requireString(root, "displayName");
-                pack.slug = Json::requireString(root, "name");
-
-                if (root.contains(u"icon"_s))
-                {
-                    const auto icon_object = Json::requireObject(root, "icon");
-                    const auto icon_url =
-                        Json::requireString(icon_object, "url");
-
-                    pack.logoUrl = icon_url;
-                    pack.logoName = icon_url.section(QLatin1Char('/'), -1)
-                                        .section(QLatin1Char('.'), 0, 0);
-                }
-                else
-                {
-                    pack.logoUrl = u"null"_s;
-                    pack.logoName = u"null"_s;
-                }
-
-                pack.broken = false;
-                new_packs.append(pack);
-                break;
-            }
-        }
-    }
-    catch (const JSONValidationError& err)
-    {
-        qCCritical(lcModPlatform) << "Couldn't parse technic search results:" << err.cause();
+        qCCritical(lcModPlatform)
+            << "Couldn't parse technic search results:" << packs_res.error();
         return;
     }
+    const auto new_packs = *std::move(packs_res);
     searchState = Finished;
 
     // When you have a Qt build with assertions turned on, proceeding here will

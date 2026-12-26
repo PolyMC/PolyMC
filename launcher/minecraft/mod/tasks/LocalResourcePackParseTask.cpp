@@ -204,44 +204,41 @@ static QString parsePackDescription(const QJsonValue& value)
 // https://minecraft.wiki/w/Tutorials/Creating_a_resource_pack#Formatting_pack.mcmeta
 void processMCMeta(Result& out, QByteArray&& data)
 {
-    try
-    {
-        const auto json_document = QJsonDocument::fromJson(data);
-        const auto pack_object =
-            Json::requireObject(json_document.object(), "pack", {});
-
-        out.description =
-            parsePackDescription(pack_object.value(u"description"_s));
-        out.has_description = true;
-
-        int pack_format = 0;
-        std::pair<int, int> min_format;
-        std::pair<int, int> max_format;
-        if (pack_object.contains(u"pack_format"_s))
-        {
-            pack_format = Json::ensureInteger(pack_object, "pack_format", 0);
-        }
-        if (pack_object.contains(u"min_format"_s))
-        {
-            min_format =
-                parsePackFormatVersion(pack_object.value(u"min_format"_s));
-        }
-        if (pack_object.contains(u"max_format"_s))
-        {
-            max_format =
-                parsePackFormatVersion(pack_object.value(u"max_format"_s));
-        }
-
-        out.pack_format = pack_format;
-        out.min_format = min_format;
-        out.max_format = max_format;
-        out.has_pack_format = true;
-    }
-    catch (const Json::JsonException& error)
+    const auto json_document = QJsonDocument::fromJson(data);
+    auto pack_res = Json::requireObject(json_document.object(), "pack", {});
+    if (!pack_res)
     {
         qCWarning(lcModParse)
-            << "JsonException: " << error.what() << error.cause();
+            << "Failed to parse pack.mcmeta:" << pack_res.error();
+        return;
     }
+    const QJsonObject pack_object = *std::move(pack_res);
+
+    out.description = parsePackDescription(pack_object.value(u"description"_s));
+    out.has_description = true;
+
+    int pack_format = 0;
+    std::pair<int, int> min_format;
+    std::pair<int, int> max_format;
+    if (pack_object.contains(u"pack_format"_s))
+    {
+        pack_format = Json::ensureInteger(pack_object, "pack_format", 0);
+    }
+    if (pack_object.contains(u"min_format"_s))
+    {
+        min_format =
+            parsePackFormatVersion(pack_object.value(u"min_format"_s));
+    }
+    if (pack_object.contains(u"max_format"_s))
+    {
+        max_format =
+            parsePackFormatVersion(pack_object.value(u"max_format"_s));
+    }
+
+    out.pack_format = pack_format;
+    out.min_format = min_format;
+    out.max_format = max_format;
+    out.has_pack_format = true;
 }
 
 void processMCMeta(ResourcePack& pack, QByteArray&& data)

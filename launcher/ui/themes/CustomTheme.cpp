@@ -5,7 +5,7 @@
 #include <QJsonObject>
 #include <Json.h>
 #include <FileSystem.h>
-#include <Exception.h>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -51,63 +51,82 @@ void insertColor(QJsonObject& colors, const QPalette& palette,
     colors.insert(key, palette.color(role).name());
 }
 
+Result<> parseThemeJson(const QString& path, QPalette& palette, double& amount,
+                        QColor& color, QString& name, QString& widgets)
+{
+    auto doc = Json::requireDocument(path, u"Theme JSON file"_s);
+    if (!doc)
+    {
+        return std::unexpected(std::move(doc).error());
+    }
+    const QJsonObject root = doc->object();
+    auto name_res = Json::requireString(root, "name", u"Theme name"_s);
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    auto widgets_res =
+        Json::requireString(root, "widgets", u"Qt widget theme"_s);
+    if (!widgets_res)
+    {
+        return std::unexpected(std::move(widgets_res).error());
+    }
+    auto colors_root_res =
+        Json::requireObject(root, "colors", u"colors object"_s);
+    if (!colors_root_res)
+    {
+        return std::unexpected(std::move(colors_root_res).error());
+    }
+    name = *std::move(name_res);
+    widgets = *std::move(widgets_res);
+    const QJsonObject colors_root = *std::move(colors_root_res);
+
+    // palette
+    readAndSetColor(colors_root, palette, QPalette::Window, u"Window"_s);
+    readAndSetColor(colors_root, palette, QPalette::WindowText,
+                    u"WindowText"_s);
+    readAndSetColor(colors_root, palette, QPalette::Base, u"Base"_s);
+    readAndSetColor(colors_root, palette, QPalette::AlternateBase,
+                    u"AlternateBase"_s);
+    readAndSetColor(colors_root, palette, QPalette::ToolTipBase,
+                    u"ToolTipBase"_s);
+    readAndSetColor(colors_root, palette, QPalette::ToolTipText,
+                    u"ToolTipText"_s);
+    readAndSetColor(colors_root, palette, QPalette::Text, u"Text"_s);
+    readAndSetColor(colors_root, palette, QPalette::Button, u"Button"_s);
+    readAndSetColor(colors_root, palette, QPalette::ButtonText,
+                    u"ButtonText"_s);
+    readAndSetColor(colors_root, palette, QPalette::BrightText,
+                    u"BrightText"_s);
+    readAndSetColor(colors_root, palette, QPalette::Link, u"Link"_s);
+    readAndSetColor(colors_root, palette, QPalette::Highlight, u"Highlight"_s);
+    readAndSetColor(colors_root, palette, QPalette::HighlightedText,
+                    u"HighlightedText"_s);
+
+    // fade
+    const QColor parsed_fade_color = readColor(colors_root, u"fadeColor"_s);
+    if (parsed_fade_color.isValid())
+    {
+        color = parsed_fade_color;
+    }
+    amount = Json::ensureDouble(colors_root, "fadeAmount", amount);
+    return {};
+}
+
 bool readThemeJson(const QString& path, QPalette& palette, double& amount,
                    QColor& color, QString& name, QString& widgets)
 {
     const QFileInfo path_info(path);
-    if (path_info.exists() && path_info.isFile())
-    {
-        try
-        {
-            const auto doc = Json::requireDocument(path, u"Theme JSON file"_s);
-            const QJsonObject root = doc.object();
-            name = Json::requireString(root, "name", u"Theme name"_s);
-            widgets = Json::requireString(root, "widgets", u"Qt widget theme"_s);
-            const QJsonObject colors_root =
-                Json::requireObject(root, "colors", u"colors object"_s);
-            // palette
-            readAndSetColor(colors_root, palette, QPalette::Window,
-                            u"Window"_s);
-            readAndSetColor(colors_root, palette, QPalette::WindowText,
-                            u"WindowText"_s);
-            readAndSetColor(colors_root, palette, QPalette::Base, u"Base"_s);
-            readAndSetColor(colors_root, palette, QPalette::AlternateBase,
-                            u"AlternateBase"_s);
-            readAndSetColor(colors_root, palette, QPalette::ToolTipBase,
-                            u"ToolTipBase"_s);
-            readAndSetColor(colors_root, palette, QPalette::ToolTipText,
-                            u"ToolTipText"_s);
-            readAndSetColor(colors_root, palette, QPalette::Text, u"Text"_s);
-            readAndSetColor(colors_root, palette, QPalette::Button,
-                            u"Button"_s);
-            readAndSetColor(colors_root, palette, QPalette::ButtonText,
-                            u"ButtonText"_s);
-            readAndSetColor(colors_root, palette, QPalette::BrightText,
-                            u"BrightText"_s);
-            readAndSetColor(colors_root, palette, QPalette::Link, u"Link"_s);
-            readAndSetColor(colors_root, palette, QPalette::Highlight,
-                            u"Highlight"_s);
-            readAndSetColor(colors_root, palette, QPalette::HighlightedText,
-                            u"HighlightedText"_s);
-
-            // fade
-            const QColor parsed_fade_color =
-                readColor(colors_root, u"fadeColor"_s);
-            if (parsed_fade_color.isValid())
-            {
-                color = parsed_fade_color;
-            }
-            amount = Json::ensureDouble(colors_root, "fadeAmount", amount);
-        }
-        catch (const Exception& e)
-        {
-            qCWarning(lcLauncher) << "Couldn't load theme json: " << e.cause();
-            return false;
-        }
-    }
-    else
+    if (!path_info.exists() || !path_info.isFile())
     {
         qCDebug(lcLauncher) << "No theme json present.";
+        return false;
+    }
+    if (const auto res =
+            parseThemeJson(path, palette, amount, color, name, widgets);
+        !res)
+    {
+        qCWarning(lcLauncher) << "Couldn't load theme json: " << res.error();
         return false;
     }
     return true;
@@ -145,16 +164,13 @@ bool writeThemeJson(const QString& path, const QPalette& palette, double amount,
     colors_object.insert(u"fadeAmount"_s, amount);
 
     root_object.insert(u"colors"_s, colors_object);
-    try
+    if (const auto res = Json::write(root_object, path); !res)
     {
-        Json::write(root_object, path);
-        return true;
-    }
-    catch (const Exception&)
-    {
-        qCWarning(lcLauncher) << "Failed to write theme json to" << path;
+        qCWarning(lcLauncher)
+            << "Failed to write theme json to" << path << ":" << res.error();
         return false;
     }
+    return true;
 }
 }  // namespace
 

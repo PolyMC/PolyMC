@@ -139,15 +139,13 @@ void ListModel::requestFinished()
 
         ATLauncher::IndexedPack pack;
 
-        try
-        {
-            ATLauncher::loadIndexedPack(pack, pack_object);
-        }
-        catch (const JSONValidationError& e)
+        const auto pack_res = ATLauncher::loadIndexedPack(pack, pack_object);
+        if (!pack_res)
         {
             qCDebug(lcModPlatform) << QString::fromUtf8(response);
-            qCWarning(lcModPlatform) << "Error while reading pack manifest from ATLauncher: "
-                       << e.cause();
+            qCWarning(lcModPlatform)
+                << "Error while reading pack manifest from ATLauncher: "
+                << pack_res.error();
             return;
         }
 

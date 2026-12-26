@@ -239,16 +239,7 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
     for (const auto& project : std::as_const(projects))
     {
         Modrinth::Modpack pack;
-        try
-        {
-            Modrinth::loadIndexedPack(pack, project, &m_parent->api());
-        }
-        catch (const JSONValidationError& e)
-        {
-            qCWarning(lcModPlatform) << "Error while loading a modpack from"
-                       << m_parent->debugName() << ":" << e.cause();
-            continue;
-        }
+        Modrinth::loadIndexedPack(pack, project, &m_parent->api());
         if (isListed(pack.id))
         {
             continue;
@@ -392,21 +383,12 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc)
         const auto pack_object = pack_raw.toObject();
 
         Modrinth::Modpack pack;
-        try
+        Modrinth::loadIndexedPack(pack, pack_object, &m_parent->api());
+        // Packs found besides the search may be in it too
+        if (!isListed(pack.id))
         {
-            Modrinth::loadIndexedPack(pack, pack_object, &m_parent->api());
-            // Packs found besides the search may be in it too
-            if (!isListed(pack.id))
-            {
-                m_listedIds.insert(pack.id);
-                new_packs.append(pack);
-            }
-        }
-        catch (const JSONValidationError& e)
-        {
-            qCWarning(lcModPlatform) << "Error while loading mod from "
-                       << m_parent->debugName() << ": " << e.cause();
-            continue;
+            m_listedIds.insert(pack.id);
+            new_packs.append(pack);
         }
     }
 

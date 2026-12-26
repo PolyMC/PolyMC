@@ -1,8 +1,10 @@
 #pragma once
 
-#include <QString>
-#include <QMap>
 #include <QByteArray>
+#include <QMap>
+#include <QString>
+
+#include "Result.h"
 
 struct ApplicationMessage
 {
@@ -10,5 +12,5 @@ struct ApplicationMessage
     QMap<QString, QString> args;
 
     QByteArray serialize() const;
-    void parse(const QByteArray& input);
+    [[nodiscard]] Result<> parse(const QByteArray& input);
 };

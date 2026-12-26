@@ -85,8 +85,8 @@ void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
     pack.iconUrl = QUrl(Json::ensureString(obj, "icon_url"));
 }
 
-void loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
-                     const ModrinthAPI* api)
+Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
+                         const ModrinthAPI* api)
 {
     const auto& source_api = api ? *api : g_modrinth_manifest_api;
 
@@ -122,7 +122,12 @@ void loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
     const auto donate_entries = Json::ensureArray(obj, "donation_urls");
     for (const auto& entry : donate_entries)
     {
-        const auto donate_obj = Json::requireObject(entry);
+        auto donate_obj_res = Json::requireObject(entry);
+        if (!donate_obj_res)
+        {
+            return std::unexpected(std::move(donate_obj_res).error());
+        }
+        const auto donate_obj = *std::move(donate_obj_res);
 
         DonationData donate;
 
@@ -134,18 +139,33 @@ void loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
     }
 
     pack.extraInfoLoaded = true;
+    return {};
 }
 
-void loadIndexedVersions(Modpack& pack, const QJsonDocument& doc)
+Result<> loadIndexedVersions(Modpack& pack, const QJsonDocument& doc)
 {
     QVector<ModpackVersion> unsorted_versions;
 
-    const auto arr = Json::requireArray(doc);
+    auto arr_res = Json::requireArray(doc);
+    if (!arr_res)
+    {
+        return std::unexpected(std::move(arr_res).error());
+    }
+    const auto arr = *std::move(arr_res);
 
     for (const auto& version_value : arr)
     {
-        const auto obj = Json::requireObject(version_value);
-        const auto file = loadIndexedVersion(obj);
+        auto obj_res = Json::requireObject(version_value);
+        if (!obj_res)
+        {
+            return std::unexpected(std::move(obj_res).error());
+        }
+        auto file_res = loadIndexedVersion(*obj_res);
+        if (!file_res)
+        {
+            return std::unexpected(std::move(file_res).error());
+        }
+        const auto file = *std::move(file_res);
 
         if (!file.id.isEmpty())
         {  // Heuristic to check if the returned value is
@@ -159,6 +179,7 @@ void loadIndexedVersions(Modpack& pack, const QJsonDocument& doc)
     pack.versions.swap(unsorted_versions);
 
     pack.versionsLoaded = true;
+    return {};
 }
 
 bool validateDownloadUrl(const QUrl& url)
@@ -184,23 +205,60 @@ bool isModrinthCdnUrl(const QUrl& url)
            url.host().toLower() == "cdn.modrinth.com"_L1;
 }
 
-ModpackVersion loadIndexedVersion(const QJsonObject& obj)
+Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj)
 {
     ModpackVersion file;
 
-    file.name = Json::requireString(obj, "name");
-    file.version = Json::requireString(obj, "version_number");
+    auto name_res = Json::requireString(obj, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    file.name = *std::move(name_res);
 
-    file.id = Json::requireString(obj, "id");
-    file.project_id = Json::requireString(obj, "project_id");
+    auto version_res = Json::requireString(obj, "version_number");
+    if (!version_res)
+    {
+        return std::unexpected(std::move(version_res).error());
+    }
+    file.version = *std::move(version_res);
 
-    file.date = Json::requireString(obj, "date_published");
+    auto id_res = Json::requireString(obj, "id");
+    if (!id_res)
+    {
+        return std::unexpected(std::move(id_res).error());
+    }
+    file.id = *std::move(id_res);
 
-    const auto files = Json::requireArray(obj, "files");
+    auto project_id_res = Json::requireString(obj, "project_id");
+    if (!project_id_res)
+    {
+        return std::unexpected(std::move(project_id_res).error());
+    }
+    file.project_id = *std::move(project_id_res);
+
+    auto date_res = Json::requireString(obj, "date_published");
+    if (!date_res)
+    {
+        return std::unexpected(std::move(date_res).error());
+    }
+    file.date = *std::move(date_res);
+
+    auto files_res = Json::requireArray(obj, "files");
+    if (!files_res)
+    {
+        return std::unexpected(std::move(files_res).error());
+    }
+    const auto files = *std::move(files_res);
 
     for (const auto& file_value : files)
     {
-        const auto parent = Json::requireObject(file_value);
+        auto parent_res = Json::requireObject(file_value);
+        if (!parent_res)
+        {
+            return std::unexpected(std::move(parent_res).error());
+        }
+        const auto parent = *std::move(parent_res);
         const auto is_primary = Json::ensureBoolean(parent, "primary", false);
         if (!is_primary)
         {
@@ -213,7 +271,12 @@ ModpackVersion loadIndexedVersion(const QJsonObject& obj)
             }
         }
 
-        file.download_url = Json::requireString(parent, "url");
+        auto url_res = Json::requireString(parent, "url");
+        if (!url_res)
+        {
+            return std::unexpected(std::move(url_res).error());
+        }
+        file.download_url = *std::move(url_res);
         if (is_primary)
         {
             break;
@@ -222,7 +285,7 @@ ModpackVersion loadIndexedVersion(const QJsonObject& obj)
 
     if (file.download_url.isEmpty())
     {
-        return {};
+        return ModpackVersion{};
     }
 
     return file;

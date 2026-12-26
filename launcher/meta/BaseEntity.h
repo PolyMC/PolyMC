@@ -20,6 +20,7 @@
 #include <QUrl>
 #include <memory>
 
+#include "Result.h"
 #include "net/Mode.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
@@ -45,8 +46,9 @@ public:
     BaseEntity& operator=(BaseEntity&&) = delete;
     virtual ~BaseEntity();
 
-    virtual void parse(const QJsonObject& obj) = 0;
-    void parseRemote(const QJsonObject& obj, const QByteArray& data);
+    [[nodiscard]] virtual Result<> parse(const QJsonObject& obj) = 0;
+    [[nodiscard]] Result<> parseRemote(const QJsonObject& obj,
+                                       const QByteArray& data);
 
     virtual QString localFilename() const = 0;
     virtual QUrl url() const;

@@ -296,15 +296,13 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
     const auto object = doc.object();
 
     FTB::Modpack pack;
-    try
-    {
-        FTB::loadModpack(pack, object);
-    }
-    catch (const JSONValidationError& error)
+    const auto pack_res = FTB::loadModpack(pack, object);
+    if (!pack_res)
     {
         qCDebug(lcModPlatform) << QString::fromUtf8(data);
-        qCWarning(lcModPlatform) << "Error while reading pack manifest from FTB: "
-                   << error.cause();
+        qCWarning(lcModPlatform)
+            << "Error while reading pack manifest from FTB: "
+            << pack_res.error();
         return;
     }
 

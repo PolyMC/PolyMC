@@ -28,40 +28,100 @@ namespace TechnicSolder
 namespace
 {
 
-void loadPackBuildMod(PackBuildMod& mod, const QJsonObject& object)
+Result<> loadPackBuildMod(PackBuildMod& mod, const QJsonObject& object)
 {
-    mod.name = Json::requireString(object, "name");
+    auto name_res = Json::requireString(object, "name");
+    if (!name_res)
+    {
+        return std::unexpected(std::move(name_res).error());
+    }
+    mod.name = *std::move(name_res);
+
     mod.version = Json::ensureString(object, "version", u""_s);
-    mod.md5 = Json::requireString(object, "md5");
-    mod.url = Json::requireString(object, "url");
+
+    auto md5_res = Json::requireString(object, "md5");
+    if (!md5_res)
+    {
+        return std::unexpected(std::move(md5_res).error());
+    }
+    mod.md5 = *std::move(md5_res);
+
+    auto url_res = Json::requireString(object, "url");
+    if (!url_res)
+    {
+        return std::unexpected(std::move(url_res).error());
+    }
+    mod.url = *std::move(url_res);
+    return {};
 }
 
 }  // namespace
 
-void loadPack(Pack& pack, const QJsonObject& object)
+Result<> loadPack(Pack& pack, const QJsonObject& object)
 {
-    pack.recommended = Json::requireString(object, "recommended");
-    pack.latest = Json::requireString(object, "latest");
+    auto recommended_res = Json::requireString(object, "recommended");
+    if (!recommended_res)
+    {
+        return std::unexpected(std::move(recommended_res).error());
+    }
+    pack.recommended = *std::move(recommended_res);
 
-    const auto builds = Json::requireArray(object, "builds");
+    auto latest_res = Json::requireString(object, "latest");
+    if (!latest_res)
+    {
+        return std::unexpected(std::move(latest_res).error());
+    }
+    pack.latest = *std::move(latest_res);
+
+    auto builds_res = Json::requireArray(object, "builds");
+    if (!builds_res)
+    {
+        return std::unexpected(std::move(builds_res).error());
+    }
+    const auto builds = *std::move(builds_res);
     for (const auto build_raw : builds)
     {
-        pack.builds.append(Json::requireString(build_raw));
+        auto build_res = Json::requireString(build_raw);
+        if (!build_res)
+        {
+            return std::unexpected(std::move(build_res).error());
+        }
+        pack.builds.append(*std::move(build_res));
     }
+    return {};
 }
 
-void loadPackBuild(PackBuild& build, const QJsonObject& object)
+Result<> loadPackBuild(PackBuild& build, const QJsonObject& object)
 {
-    build.minecraft = Json::requireString(object, "minecraft");
+    auto minecraft_res = Json::requireString(object, "minecraft");
+    if (!minecraft_res)
+    {
+        return std::unexpected(std::move(minecraft_res).error());
+    }
+    build.minecraft = *std::move(minecraft_res);
 
-    const auto mods = Json::requireArray(object, "mods");
+    auto mods_res = Json::requireArray(object, "mods");
+    if (!mods_res)
+    {
+        return std::unexpected(std::move(mods_res).error());
+    }
+    const auto mods = *std::move(mods_res);
     for (const auto mod_raw : mods)
     {
-        const auto mod_object = Json::requireObject(mod_raw);
+        auto mod_object_res = Json::requireObject(mod_raw);
+        if (!mod_object_res)
+        {
+            return std::unexpected(std::move(mod_object_res).error());
+        }
         PackBuildMod mod;
-        loadPackBuildMod(mod, mod_object);
+        auto load_res = loadPackBuildMod(mod, *mod_object_res);
+        if (!load_res)
+        {
+            return std::unexpected(std::move(load_res).error());
+        }
         build.mods.append(mod);
     }
+    return {};
 }
 
 }  // namespace TechnicSolder

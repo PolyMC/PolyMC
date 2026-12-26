@@ -393,13 +393,11 @@ void TechnicPage::onSolderLoaded()
     const QJsonObject obj = doc.object();
 
     TechnicSolder::Pack pack;
-    try
+    const auto pack_res = TechnicSolder::loadPack(pack, obj);
+    if (!pack_res)
     {
-        TechnicSolder::loadPack(pack, obj);
-    }
-    catch (const JSONValidationError& err)
-    {
-        qCCritical(lcModPlatform) << "Couldn't parse Solder pack metadata:" << err.cause();
+        qCCritical(lcModPlatform)
+            << "Couldn't parse Solder pack metadata:" << pack_res.error();
         useFallbackVersions();
         return;
     }

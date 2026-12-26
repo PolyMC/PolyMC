@@ -6,6 +6,8 @@
 #include <QString>
 #include <QVector>
 
+#include "Result.h"
+
 namespace Flame
 {
 
@@ -48,7 +50,8 @@ struct IndexedPack
     ModpackExtra extra;
 };
 
-void loadIndexedPack(IndexedPack& pack, QJsonObject& object);
+[[nodiscard]] Result<> loadIndexedPack(IndexedPack& pack, QJsonObject& object);
 void loadIndexedInfo(IndexedPack& pack, QJsonObject& object);
-void loadIndexedPackVersions(IndexedPack& pack, QJsonArray& array);
+[[nodiscard]] Result<> loadIndexedPackVersions(IndexedPack& pack,
+                                               QJsonArray& array);
 }  // namespace Flame

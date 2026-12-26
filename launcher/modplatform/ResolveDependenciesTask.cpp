@@ -386,19 +386,26 @@ void ResolveDependenciesTask::onVersionFetched()
         return;
     }
 
-    try
+    auto version_object_res =
+        Json::requireObject(QJsonDocument::fromJson(m_response));
+    if (!version_object_res)
     {
-        auto version_object =
-            Json::requireObject(QJsonDocument::fromJson(m_response));
-        m_active_version = Modrinth::loadIndexedPackVersion(version_object);
-    }
-    catch (const Json::JsonException& e)
-    {
-        qCWarning(lcModPlatform) << "Couldn't read a dependency from" << platform << ":"
-                   << e.cause();
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from"
+                                 << platform << ":"
+                                 << version_object_res.error();
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
     }
+
+    auto version_res = Modrinth::loadIndexedPackVersion(*version_object_res);
+    if (!version_res)
+    {
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from"
+                                 << platform << ":" << version_res.error();
+        finishCurrent(tr("%1 returned an invalid response.").arg(platform));
+        return;
+    }
+    m_active_version = *std::move(version_res);
 
     if (m_active_version.downloadUrl.isEmpty())
     {
@@ -433,27 +440,49 @@ void ResolveDependenciesTask::onProjectFetched()
 
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
-    try
+    const auto doc = QJsonDocument::fromJson(m_response);
+    Result<> load_res;
+    if (is_flame)
     {
-        const auto doc = QJsonDocument::fromJson(m_response);
-        if (is_flame)
+        auto doc_object_res = Json::requireObject(doc);
+        if (!doc_object_res)
         {
-            auto project_object =
-                Json::requireObject(Json::requireObject(doc), "data");
-            FlameMod::loadIndexedPack(m_active_pack, project_object);
+            load_res = std::unexpected(std::move(doc_object_res).error());
+        }
+        else
+        {
+            auto project_object_res =
+                Json::requireObject(*doc_object_res, "data");
+            if (!project_object_res)
+            {
+                load_res =
+                    std::unexpected(std::move(project_object_res).error());
+            }
+            else
+            {
+                load_res = FlameMod::loadIndexedPack(m_active_pack,
+                                                     *project_object_res);
+            }
+        }
+    }
+    else
+    {
+        auto project_object_res = Json::requireObject(doc);
+        if (!project_object_res)
+        {
+            load_res = std::unexpected(std::move(project_object_res).error());
         }
         else
         {
             const ModrinthAPI api(m_active_target.source);
-            auto project_object = Json::requireObject(doc);
-            Modrinth::loadIndexedPack(m_active_pack, project_object,
-                                      ModAPI::Mod, &api);
+            load_res = Modrinth::loadIndexedPack(
+                m_active_pack, *project_object_res, ModAPI::Mod, &api);
         }
     }
-    catch (const Json::JsonException& e)
+    if (!load_res)
     {
-        qCWarning(lcModPlatform) << "Couldn't read a dependency from" << platform << ":"
-                   << e.cause();
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from"
+                                 << platform << ":" << load_res.error();
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
     }
@@ -478,27 +507,46 @@ void ResolveDependenciesTask::onVersionsFetched()
 
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
-    try
+    const auto doc = QJsonDocument::fromJson(m_response);
+    Result<> load_res;
+    if (is_flame)
     {
-        const auto doc = QJsonDocument::fromJson(m_response);
-        if (is_flame)
+        auto doc_object_res = Json::requireObject(doc);
+        if (!doc_object_res)
         {
-            auto versions =
-                Json::requireArray(Json::requireObject(doc), "data");
-            FlameMod::loadIndexedPackVersions(m_active_pack, versions,
-                                              m_instance.data());
+            load_res = std::unexpected(std::move(doc_object_res).error());
         }
         else
         {
-            auto versions = Json::requireArray(doc);
-            Modrinth::loadIndexedPackVersions(m_active_pack, versions,
-                                              m_instance.data());
+            auto versions_res = Json::requireArray(*doc_object_res, "data");
+            if (!versions_res)
+            {
+                load_res = std::unexpected(std::move(versions_res).error());
+            }
+            else
+            {
+                load_res = FlameMod::loadIndexedPackVersions(
+                    m_active_pack, *versions_res, m_instance.data());
+            }
         }
     }
-    catch (const Json::JsonException& e)
+    else
     {
-        qCWarning(lcModPlatform) << "Couldn't read a dependency from" << platform << ":"
-                   << e.cause();
+        auto versions_res = Json::requireArray(doc);
+        if (!versions_res)
+        {
+            load_res = std::unexpected(std::move(versions_res).error());
+        }
+        else
+        {
+            load_res = Modrinth::loadIndexedPackVersions(
+                m_active_pack, *versions_res, m_instance.data());
+        }
+    }
+    if (!load_res)
+    {
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from"
+                                 << platform << ":" << load_res.error();
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
     }

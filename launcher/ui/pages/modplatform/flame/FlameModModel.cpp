@@ -11,9 +11,10 @@ namespace FlameMod
 const char* ListModel::sorts[6]{"Featured", "Popularity", "LastUpdated",
                                 "Name",     "Author",     "TotalDownloads"};
 
-void ListModel::loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj)
+Result<> ListModel::loadIndexedPack(ModPlatform::IndexedPack& m,
+                                    QJsonObject& obj)
 {
-    FlameMod::loadIndexedPack(m, obj);
+    return FlameMod::loadIndexedPack(m, obj);
 }
 
 NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
@@ -25,15 +26,17 @@ NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
 
 // We already deal with the URLs when initializing the pack, due to the API
 // response's structure
-void ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m, QJsonObject& obj)
+Result<> ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m,
+                                      QJsonObject& obj)
 {
     FlameMod::loadBody(m, obj);
+    return {};
 }
 
-void ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
-                                        QJsonArray& arr)
+Result<> ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
+                                            QJsonArray& arr)
 {
-    FlameMod::loadIndexedPackVersions(m, arr, m_parent->m_instance);
+    return FlameMod::loadIndexedPackVersions(m, arr, m_parent->m_instance);
 }
 
 QJsonArray ListModel::documentToArray(QJsonDocument& obj) const

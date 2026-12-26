@@ -184,90 +184,91 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
             break;
         }
 
-        try
+        auto doc_res = Json::requireDocument(data);
+        if (!doc_res)
         {
-            const QJsonDocument doc = Json::requireDocument(data);
-            const QJsonObject root =
-                Json::requireObject(doc, u"version.json"_s);
-            QString json_minecraft_version =
-                Json::ensureString(root, "inheritsFrom");
-            if (json_minecraft_version.isEmpty())
+            error_message = tr("Could not understand \"version.json\":\n") +
+                            doc_res.error();
+            break;
+        }
+        auto root_res = Json::requireObject(*doc_res, u"version.json"_s);
+        if (!root_res)
+        {
+            error_message = tr("Could not understand \"version.json\":\n") +
+                            root_res.error();
+            break;
+        }
+        const QJsonObject root = *std::move(root_res);
+        QString json_minecraft_version =
+            Json::ensureString(root, "inheritsFrom");
+        if (json_minecraft_version.isEmpty())
+        {
+            if (fml_minecraft_version.isEmpty())
             {
-                if (fml_minecraft_version.isEmpty())
-                {
-                    error_message = tr(
-                        "Could not understand \"version.json\":\ninheritsFrom "
-                        "is missing");
-                    break;
-                }
-                json_minecraft_version = fml_minecraft_version;
+                error_message = tr(
+                    "Could not understand \"version.json\":\ninheritsFrom "
+                    "is missing");
+                break;
             }
-            components->setComponentVersion(u"net.minecraft"_s,
-                                            json_minecraft_version, true);
-            const auto libraries = Json::ensureArray(root, "libraries", {});
-            for (const auto library : libraries)
+            json_minecraft_version = fml_minecraft_version;
+        }
+        components->setComponentVersion(u"net.minecraft"_s,
+                                        json_minecraft_version, true);
+        const auto libraries = Json::ensureArray(root, "libraries", {});
+        for (const auto library : libraries)
+        {
+            if (!library.isObject())
             {
-                if (!library.isObject())
-                {
-                    continue;
-                }
+                continue;
+            }
 
-                const QJsonObject library_object = Json::ensureObject(library);
-                const QString library_name =
-                    Json::ensureString(library_object, "name");
+            const QJsonObject library_object = Json::ensureObject(library);
+            const QString library_name =
+                Json::ensureString(library_object, "name");
 
-                if (library_name.startsWith(u"net.minecraftforge:forge:"_s) &&
-                    library_name.contains(u'-'))
+            if (library_name.startsWith(u"net.minecraftforge:forge:"_s) &&
+                library_name.contains(u'-'))
+            {
+                const QString library_version = library_name.section(u':', 2);
+                if (!library_version.startsWith(u"1.7.10-"_s))
                 {
-                    const QString library_version =
-                        library_name.section(u':', 2);
-                    if (!library_version.startsWith(u"1.7.10-"_s))
-                    {
-                        components->setComponentVersion(
-                            u"net.minecraftforge"_s,
-                            library_name.section(u'-', 1));
-                    }
-                    else
-                    {
-                        // 1.7.10 versions sometimes look
-                        // like 1.7.10-10.13.4.1614-1.7.10, this filters out
-                        // the 10.13.4.1614 part
-                        components->setComponentVersion(
-                            u"net.minecraftforge"_s,
-                            library_name.section(u'-', 1, 1));
-                    }
+                    components->setComponentVersion(
+                        u"net.minecraftforge"_s,
+                        library_name.section(u'-', 1));
                 }
                 else
                 {
-                    // <Technic library name prefix> -> <our component name>
-                    static const std::array<
-                        std::pair<QLatin1String, QLatin1String>, 3>
-                        loader_map{{
-                            {QLatin1String(
-                                 "net.minecraftforge:minecraftforge:"),
-                             QLatin1String("net.minecraftforge")},
-                            {QLatin1String("net.fabricmc:fabric-loader:"),
-                             QLatin1String("net.fabricmc.fabric-loader")},
-                            {QLatin1String("org.quiltmc:quilt-loader:"),
-                             QLatin1String("org.quiltmc.quilt-loader")},
-                        }};
-                    for (const auto& [prefix, component] : loader_map)
+                    // 1.7.10 versions sometimes look
+                    // like 1.7.10-10.13.4.1614-1.7.10, this filters out
+                    // the 10.13.4.1614 part
+                    components->setComponentVersion(
+                        u"net.minecraftforge"_s,
+                        library_name.section(u'-', 1, 1));
+                }
+            }
+            else
+            {
+                // <Technic library name prefix> -> <our component name>
+                static const std::array<
+                    std::pair<QLatin1String, QLatin1String>, 3>
+                    loader_map{{
+                        {QLatin1String("net.minecraftforge:minecraftforge:"),
+                         QLatin1String("net.minecraftforge")},
+                        {QLatin1String("net.fabricmc:fabric-loader:"),
+                         QLatin1String("net.fabricmc.fabric-loader")},
+                        {QLatin1String("org.quiltmc:quilt-loader:"),
+                         QLatin1String("org.quiltmc.quilt-loader")},
+                    }};
+                for (const auto& [prefix, component] : loader_map)
+                {
+                    if (library_name.startsWith(prefix))
                     {
-                        if (library_name.startsWith(prefix))
-                        {
-                            components->setComponentVersion(
-                                component, library_name.section(u':', 2));
-                            break;
-                        }
+                        components->setComponentVersion(
+                            component, library_name.section(u':', 2));
+                        break;
                     }
                 }
             }
-        }
-        catch (const JSONValidationError& e)
-        {
-            error_message =
-                tr("Could not understand \"version.json\":\n") + e.cause();
-            break;
         }
 
         processed = true;

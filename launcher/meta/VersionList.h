@@ -86,7 +86,7 @@ public:  // for usage only by parsers
     void setVersions(const QVector<VersionPtr>& versions);
     void merge(const VersionListPtr& other);
     void mergeFromIndex(const VersionListPtr& other);
-    void parse(const QJsonObject& obj) override;
+    [[nodiscard]] Result<> parse(const QJsonObject& obj) override;
 
 Q_SIGNALS:
     void nameChanged(const QString& name);

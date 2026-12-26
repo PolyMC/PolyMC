@@ -22,6 +22,8 @@
 #include <QVector>
 #include <QJsonObject>
 
+#include "Result.h"
+
 namespace TechnicSolder
 {
 
@@ -32,7 +34,7 @@ struct Pack
     QVector<QString> builds;
 };
 
-void loadPack(Pack& pack, const QJsonObject& object);
+[[nodiscard]] Result<> loadPack(Pack& pack, const QJsonObject& object);
 
 struct PackBuildMod
 {
@@ -48,6 +50,7 @@ struct PackBuild
     QVector<PackBuildMod> mods;
 };
 
-void loadPackBuild(PackBuild& build, const QJsonObject& object);
+[[nodiscard]] Result<> loadPackBuild(PackBuild& build,
+                                     const QJsonObject& object);
 
 }  // namespace TechnicSolder

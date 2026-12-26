@@ -37,7 +37,6 @@
 #include "Application.h"
 #include "Logging.h"
 #include "BuildConfig.h"
-#include "Exception.h"
 #include "MMCZip.h"
 
 #include "net/PasteUpload.h"
@@ -1210,13 +1209,9 @@ void Application::messageReceived(const QByteArray& message)
     }
 
     ApplicationMessage received;
-    try
+    if (const auto res = received.parse(message); !res)
     {
-        received.parse(message);
-    }
-    catch (const Exception& e)
-    {
-        qCWarning(lcLauncher) << "Received an invalid message:" << e.cause();
+        qCWarning(lcLauncher) << "Received an invalid message:" << res.error();
         return;
     }
 

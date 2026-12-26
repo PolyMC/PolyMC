@@ -30,7 +30,6 @@
 #include "net/HttpMetaCache.h"
 #include "net/NetJob.h"
 #include "net/Validator.h"
-#include "Exception.h"
 #include "FileSystem.h"
 #include "Json.h"
 
@@ -74,18 +73,25 @@ public: /* methods */
         }
         auto* entity = *m_entity;
         const QString filename = entity->localFilename();
-        try
+        const auto document = Json::requireDocument(payload, filename);
+        if (!document)
         {
-            const auto document = Json::requireDocument(payload, filename);
-            const auto object = Json::requireObject(document, filename);
-            entity->parseRemote(object, payload);
-            return true;
-        }
-        catch (const Exception& e)
-        {
-            qCWarning(lcMeta) << "Unable to parse response:" << e.cause();
+            qCWarning(lcMeta)
+                << "Unable to parse response:" << document.error();
             return false;
         }
+        const auto object = Json::requireObject(*document, filename);
+        if (!object)
+        {
+            qCWarning(lcMeta) << "Unable to parse response:" << object.error();
+            return false;
+        }
+        if (const auto res = entity->parseRemote(*object, payload); !res)
+        {
+            qCWarning(lcMeta) << "Unable to parse response:" << res.error();
+            return false;
+        }
+        return true;
     }
 
 private: /* data */
@@ -185,22 +191,34 @@ bool Meta::BaseEntity::loadLocalFile()
         QFile::remove(filename);
         return false;
     }
-    try
-    {
-        const auto document = Json::requireDocument(*data, filename);
-        const auto object = Json::requireObject(document, filename);
-        parse(object);
-        m_fileSha256 = metaFileSha256(*data);
-        return true;
-    }
-    catch (const Exception& e)
+    const auto document = Json::requireDocument(*data, filename);
+    if (!document)
     {
         qCDebug(lcMeta)
-            << u"Unable to parse file %1: %2"_s.arg(filename, e.cause());
+            << u"Unable to parse file %1: %2"_s.arg(filename, document.error());
         // just make sure it's gone and we never consider it again.
         QFile::remove(filename);
         return false;
     }
+    const auto object = Json::requireObject(*document, filename);
+    if (!object)
+    {
+        qCDebug(lcMeta)
+            << u"Unable to parse file %1: %2"_s.arg(filename, object.error());
+        // just make sure it's gone and we never consider it again.
+        QFile::remove(filename);
+        return false;
+    }
+    if (const auto res = parse(*object); !res)
+    {
+        qCDebug(lcMeta)
+            << u"Unable to parse file %1: %2"_s.arg(filename, res.error());
+        // just make sure it's gone and we never consider it again.
+        QFile::remove(filename);
+        return false;
+    }
+    m_fileSha256 = metaFileSha256(*data);
+    return true;
 }
 
 void Meta::BaseEntity::load(Net::Mode mode)
@@ -259,12 +277,16 @@ void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)
     m_updateTask.reset();
 }
 
-void Meta::BaseEntity::parseRemote(const QJsonObject& obj,
-                                   const QByteArray& data)
+Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
+                                       const QByteArray& data)
 {
-    parse(obj);
+    if (auto res = parse(obj); !res)
+    {
+        return std::unexpected(std::move(res).error());
+    }
     m_fileSha256 = metaFileSha256(data);
     m_loadStatus = LoadStatus::Remote;
+    return {};
 }
 
 bool Meta::BaseEntity::isLoaded() const

@@ -163,13 +163,11 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     const QJsonObject object = document.object();
 
     TechnicSolder::PackBuild build;
-    try
+    auto build_res = TechnicSolder::loadPackBuild(build, object);
+    if (!build_res)
     {
-        TechnicSolder::loadPackBuild(build, object);
-    }
-    catch (const JSONValidationError& error)
-    {
-        emitFailed(tr("Could not understand pack manifest:\n") + error.cause());
+        emitFailed(tr("Could not understand pack manifest:\n") +
+                   build_res.error());
         m_filesNetJob.reset();
         return;
     }

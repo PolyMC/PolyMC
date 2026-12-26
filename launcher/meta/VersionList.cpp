@@ -208,9 +208,9 @@ void VersionList::setVersions(const QVector<VersionPtr>& versions)
     endResetModel();
 }
 
-void VersionList::parse(const QJsonObject& obj)
+Result<> VersionList::parse(const QJsonObject& obj)
 {
-    parseVersionList(obj, this);
+    return parseVersionList(obj, this);
 }
 
 // FIXME: this is dumb, we have 'recommended' as part of the metadata already...

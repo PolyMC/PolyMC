@@ -44,20 +44,17 @@ using namespace Qt::StringLiterals;
 
 namespace Json
 {
-void write(const QJsonDocument& doc, const QString& filename)
+Result<> write(const QJsonDocument& doc, const QString& filename)
 {
-    if (const auto res = FS::write(filename, doc.toJson()); !res)
-    {
-        throw JsonException(res.error());
-    }
+    return FS::write(filename, doc.toJson());
 }
-void write(const QJsonObject& object, const QString& filename)
+Result<> write(const QJsonObject& object, const QString& filename)
 {
-    write(QJsonDocument(object), filename);
+    return write(QJsonDocument(object), filename);
 }
-void write(const QJsonArray& array, const QString& filename)
+Result<> write(const QJsonArray& array, const QString& filename)
 {
-    write(QJsonDocument(array), filename);
+    return write(QJsonDocument(array), filename);
 }
 
 QByteArray toText(const QJsonObject& obj)
@@ -69,39 +66,41 @@ QByteArray toText(const QJsonArray& array)
     return QJsonDocument(array).toJson(QJsonDocument::Compact);
 }
 
-QJsonDocument requireDocument(const QByteArray& data, const QString& what)
+Result<QJsonDocument> requireDocument(const QByteArray& data,
+                                      const QString& what)
 {
     QJsonParseError error;
     QJsonDocument doc = QJsonDocument::fromJson(data, &error);
     if (error.error != QJsonParseError::NoError)
     {
-        throw JsonException(what +
-                            u": Error parsing JSON: "_s + error.errorString());
+        return std::unexpected<QString>(what + u": Error parsing JSON: "_s +
+                                        error.errorString());
     }
     return doc;
 }
-QJsonDocument requireDocument(const QString& filename, const QString& what)
+Result<QJsonDocument> requireDocument(const QString& filename,
+                                      const QString& what)
 {
     const auto data = FS::read(filename);
     if (!data)
     {
-        throw JsonException(data.error());
+        return std::unexpected(data.error());
     }
     return requireDocument(*data, what);
 }
-QJsonObject requireObject(const QJsonDocument& doc, const QString& what)
+Result<QJsonObject> requireObject(const QJsonDocument& doc, const QString& what)
 {
     if (!doc.isObject())
     {
-        throw JsonException(what + u" is not an object"_s);
+        return std::unexpected<QString>(what + u" is not an object"_s);
     }
     return doc.object();
 }
-QJsonArray requireArray(const QJsonDocument& doc, const QString& what)
+Result<QJsonArray> requireArray(const QJsonDocument& doc, const QString& what)
 {
     if (!doc.isArray())
     {
-        throw JsonException(what + u" is not an array"_s);
+        return std::unexpected<QString>(what + u" is not an array"_s);
     }
     return doc.array();
 }
@@ -245,30 +244,33 @@ QString named(const QString& what, const QString& key)
 }
 
 template <typename T>
-T require(const QJsonValue& value, const QString& what)
+Result<T> require(const QJsonValue& value, const QString& what)
 {
     T out{};
     const char* complaint = convert(value, out);
     if (complaint)
     {
-        throw JsonException(what + QString::fromLatin1(complaint));
+        return std::unexpected<QString>(what + QString::fromLatin1(complaint));
     }
     return out;
 }
 
 template <typename T>
-T require(const QJsonValue& value, const QString& key, const QString& what)
+Result<T> require(const QJsonValue& value, const QString& key,
+                  const QString& what)
 {
     if (value.isUndefined())
     {
         const QString label = named(what, key);
-        throw JsonException(label + u"s parent does not contain "_s + label);
+        return std::unexpected<QString>(label + u"s parent does not contain "_s +
+                                        label);
     }
     T out{};
     const char* complaint = convert(value, out);
     if (complaint)
     {
-        throw JsonException(named(what, key) + QString::fromLatin1(complaint));
+        return std::unexpected<QString>(named(what, key) +
+                                        QString::fromLatin1(complaint));
     }
     return out;
 }
@@ -286,18 +288,18 @@ T ensure(const QJsonValue& value, const T& fallback)
 }  // namespace
 
 #define JSON_HELPERFUNCTIONS(NAME, TYPE)                                       \
-    TYPE require##NAME(const QJsonValue& value, const QString& what)           \
+    Result<TYPE> require##NAME(const QJsonValue& value, const QString& what)   \
     {                                                                          \
         return require<TYPE>(value,                                            \
                              what.isEmpty() ? QStringLiteral("Value") : what); \
     }                                                                          \
-    TYPE require##NAME(const QJsonObject& parent, const QString& key,          \
-                       const QString& what)                                    \
+    Result<TYPE> require##NAME(const QJsonObject& parent, const QString& key,  \
+                               const QString& what)                            \
     {                                                                          \
         return require<TYPE>(parent.value(key), key, what);                    \
     }                                                                          \
-    TYPE require##NAME(const QJsonObject& parent, const char* key,             \
-                       const QString& what)                                    \
+    Result<TYPE> require##NAME(const QJsonObject& parent, const char* key,     \
+                               const QString& what)                            \
     {                                                                          \
         const QJsonValue value = parent.value(QLatin1StringView(key));         \
         TYPE out{};                                                            \

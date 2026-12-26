@@ -331,23 +331,20 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
         auto pack_obj = pack_raw.toObject();
 
         ModPlatform::IndexedPack pack;
-        try
-        {
-            loadIndexedPack(pack, pack_obj);
-
-            // Projects found besides the search may be in it too
-            const QString id = pack.addonId.toString();
-            if (!m_listedIds.contains(id))
-            {
-                m_listedIds.insert(id);
-                new_packs.append(pack);
-            }
-        }
-        catch (const JSONValidationError& e)
+        const auto pack_res = loadIndexedPack(pack, pack_obj);
+        if (!pack_res)
         {
             qCWarning(lcModPlatform) << "Error while loading mod from "
-                       << m_parent->debugName() << ": " << e.cause();
+                       << m_parent->debugName() << ": " << pack_res.error();
             continue;
+        }
+
+        // Projects found besides the search may be in it too
+        const QString id = pack.addonId.toString();
+        if (!m_listedIds.contains(id))
+        {
+            m_listedIds.insert(id);
+            new_packs.append(pack);
         }
     }
 
@@ -482,16 +479,22 @@ void ListModel::infoRequestSucceeded()
 
     qCDebug(lcModPlatform) << "Loading mod info";
 
-    try
-    {
-        auto object = Json::requireObject(doc);
-        loadExtraPackInfo(pack, object);
-    }
-    catch (const JSONValidationError& e)
+    auto object_res = Json::requireObject(doc);
+    if (!object_res)
     {
         qCDebug(lcModPlatform) << doc;
         qCWarning(lcModPlatform) << "Error while reading " << debugName()
-                   << " mod info: " << e.cause();
+                   << " mod info: " << object_res.error();
+    }
+    else
+    {
+        const auto info_res = loadExtraPackInfo(pack, *object_res);
+        if (!info_res)
+        {
+            qCDebug(lcModPlatform) << doc;
+            qCWarning(lcModPlatform) << "Error while reading " << debugName()
+                       << " mod info: " << info_res.error();
+        }
     }
 
     // Check if the index is still valid for this mod or not
@@ -541,15 +544,12 @@ void ListModel::versionRequestSucceeded()
     auto versions_array =
         doc.isObject() ? Json::ensureArray(doc.object(), "data") : doc.array();
 
-    try
-    {
-        loadIndexedPackVersions(current, versions_array);
-    }
-    catch (const JSONValidationError& e)
+    const auto versions_res = loadIndexedPackVersions(current, versions_array);
+    if (!versions_res)
     {
         qCDebug(lcModPlatform) << doc;
         qCWarning(lcModPlatform) << "Error while reading " << debugName()
-                   << " mod version: " << e.cause();
+                   << " mod version: " << versions_res.error();
     }
 
     // Cache info :^)

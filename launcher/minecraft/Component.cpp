@@ -43,7 +43,6 @@
 
 #include "meta/Version.h"
 #include "net/Mode.h"
-#include "Exception.h"
 #include "VersionFile.h"
 #include "LaunchProfile.h"
 #include "minecraft/PackProfile.h"

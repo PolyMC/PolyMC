@@ -22,6 +22,8 @@
 #include <QVector>
 #include <QJsonObject>
 
+#include "Result.h"
+
 namespace ATLauncher
 {
 
@@ -46,6 +48,7 @@ struct ShareCodeResponse
     ShareCode data;
 };
 
-void loadShareCodeResponse(ShareCodeResponse& response, QJsonObject& object);
+[[nodiscard]] Result<> loadShareCodeResponse(ShareCodeResponse& response,
+                                             const QJsonObject& object);
 
 }  // namespace ATLauncher
