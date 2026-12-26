@@ -10,7 +10,7 @@ class ConfigureAuthlibInjector : public ConfigureYggdrasilAgent
     Q_OBJECT
 public:
     explicit ConfigureAuthlibInjector(LaunchTask* parent, QString server,
-                                      std::shared_ptr<QString> argument);
+                                      QString* argument);
 
 protected:
     QString agentName() const override

@@ -3,9 +3,10 @@
 #include <QUrl>
 #include <utility>
 
-ConfigureAuthlibInjector::ConfigureAuthlibInjector(
-    LaunchTask* parent, QString server, std::shared_ptr<QString> argument)
-    : ConfigureYggdrasilAgent(parent, std::move(server), std::move(argument))
+ConfigureAuthlibInjector::ConfigureAuthlibInjector(LaunchTask* parent,
+                                                   QString server,
+                                                   QString* argument)
+    : ConfigureYggdrasilAgent(parent, std::move(server), argument)
 {
 }
 

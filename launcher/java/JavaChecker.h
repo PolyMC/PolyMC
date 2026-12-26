@@ -29,7 +29,6 @@ struct JavaCheckResult
     } validity = Validity::Errored;
 };
 
-typedef shared_qobject_ptr<QProcess> QProcessPtr;
 typedef shared_qobject_ptr<JavaChecker> JavaCheckerPtr;
 class JavaChecker : public QObject
 {
@@ -52,7 +51,7 @@ private slots:
     void reportMissingChecker();
 
 private:
-    QProcessPtr process;
+    unique_qobject_ptr<QProcess> process;
     QTimer killTimer;
     QString m_stdout;
     QString m_stderr;

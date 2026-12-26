@@ -470,9 +470,9 @@ QStringList MinecraftInstance::javaArguments()
 {
     QStringList args;
 
-    if (!m_yggdrasil_javaagent->isNull())
+    if (!m_yggdrasil_javaagent.isNull())
     {
-        args.append(QString("-javaagent:%1").arg(*m_yggdrasil_javaagent));
+        args.append(QString("-javaagent:%1").arg(m_yggdrasil_javaagent));
     }
 
     // custom args go first. we want to override them if we have our own here.
@@ -1183,7 +1183,7 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
         process->appendStep(step);
     }
 
-    *m_yggdrasil_javaagent = QString();
+    m_yggdrasil_javaagent = QString();
     Version instance_ver{
         getPackProfile()->getComponentVersion("net.minecraft")};
     if (!session->authlib_injector_base_url.isNull())
@@ -1192,13 +1192,13 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
         {
             process->appendStep(
                 new ConfigureLoki(pptr, session->authlib_injector_base_url,
-                                  m_yggdrasil_javaagent));
+                                  &m_yggdrasil_javaagent));
         }
         else
         {
             process->appendStep(new ConfigureAuthlibInjector(
                 pptr, session->authlib_injector_base_url,
-                m_yggdrasil_javaagent));
+                &m_yggdrasil_javaagent));
         }
     }
 

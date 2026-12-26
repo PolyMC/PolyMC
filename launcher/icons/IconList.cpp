@@ -97,11 +97,11 @@ IconList::IconList(const QStringList& builtinPaths, QString path,
         addThemeIcon(builtinName);
     }
 
-    m_watcher.reset(new QFileSystemWatcher());
+    m_watcher = new QFileSystemWatcher(this);
     is_watching = false;
-    connect(m_watcher.get(), &QFileSystemWatcher::directoryChanged, this,
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
             &IconList::directoryChanged);
-    connect(m_watcher.get(), &QFileSystemWatcher::fileChanged, this,
+    connect(m_watcher, &QFileSystemWatcher::fileChanged, this,
             &IconList::fileChanged);
 
     directoryChanged(path);

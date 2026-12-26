@@ -674,7 +674,7 @@ void VersionListTask::fetchFromProvider()
     setStatus(
         tr("Fetching Java versions from %1").arg(providerName(m_provider)));
     m_job.reset(new NetJob(tr("Java version list"), APPLICATION->network()));
-    m_job->addNetAction(Net::Download::makeByteArray(url, m_data.get()));
+    m_job->addNetAction(Net::Download::makeByteArray(url, &m_data));
     connect(m_job.get(), &Task::succeeded, this,
             &VersionListTask::jobSucceeded);
     connect(m_job.get(), &Task::failed, this, &VersionListTask::jobFailed);
@@ -698,7 +698,7 @@ void VersionListTask::jobFailed(QString reason)
 
 void VersionListTask::parse()
 {
-    auto doc = parseJson(*m_data);
+    auto doc = parseJson(m_data);
     std::set<int> majors;
 
     switch (m_provider)
@@ -875,7 +875,7 @@ void ReleaseListTask::fetchFromProvider()
                   .arg(providerName(m_provider)));
     m_job.reset(new NetJob(tr("Java release list"), APPLICATION->network()));
     m_job->addNetAction(Net::Download::makeByteArray(
-        releaseListUrl(m_provider, m_major), m_data.get()));
+        releaseListUrl(m_provider, m_major), &m_data));
     connect(m_job.get(), &Task::succeeded, this,
             &ReleaseListTask::jobSucceeded);
     connect(m_job.get(), &Task::failed, this, &ReleaseListTask::jobFailed);
@@ -899,7 +899,7 @@ void ReleaseListTask::jobFailed(QString reason)
 
 void ReleaseListTask::parse()
 {
-    auto doc = parseJson(*m_data);
+    auto doc = parseJson(m_data);
     switch (m_provider)
     {
         case Provider::Mojang:
@@ -1120,9 +1120,9 @@ void InstallTask::download()
     if (m_release.manifest)
     {
         setStatus(tr("Fetching file list for Java %1").arg(m_release.version));
-        m_data->clear();
+        m_data.clear();
         auto dl =
-            Net::Download::makeByteArray(QUrl(m_release.url), m_data.get());
+            Net::Download::makeByteArray(QUrl(m_release.url), &m_data);
         if (!m_release.sha1.isEmpty())
         {
             dl->addValidator(new Net::ChecksumValidator(
@@ -1203,7 +1203,7 @@ void InstallTask::extractFinished()
 
 void InstallTask::downloadMojangFiles()
 {
-    auto files = parseJson(*m_data).object().value("files").toObject();
+    auto files = parseJson(m_data).object().value("files").toObject();
     if (files.isEmpty())
     {
         emitFailed(tr("The Mojang Java manifest is empty."));

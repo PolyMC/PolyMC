@@ -74,9 +74,10 @@ void NewsChecker::reloadNews()
 
     qDebug() << "Reloading news.";
 
-    newsData = std::make_shared<QByteArray>();
+    newsData.clear();
     NetJob* job = new NetJob("News RSS Feed", m_network);
-    job->addNetAction(Net::Download::makeByteArray(QUrl(m_feedUrl), newsData));
+    job->addNetAction(
+        Net::Download::makeByteArray(QUrl(m_feedUrl), &newsData));
     QObject::connect(job, &NetJob::succeeded, this,
                      &NewsChecker::rssDownloadFinished);
     QObject::connect(job, &NetJob::failed, this,
@@ -100,14 +101,14 @@ void NewsChecker::rssDownloadFinished()
 
         // Parse the XML.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-        auto result = doc.setContent(*newsData);
+        auto result = doc.setContent(newsData);
         if (!result)
         {
             errorMsg = result.errorMessage;
             errorLine = static_cast<int>(result.errorLine);
             errorCol = static_cast<int>(result.errorColumn);
 #else
-        if (!doc.setContent(*newsData, false, &errorMsg, &errorLine, &errorCol))
+        if (!doc.setContent(newsData, false, &errorMsg, &errorLine, &errorCol))
         {
 #endif
             QString fullErrorMsg =
@@ -116,10 +117,10 @@ void NewsChecker::rssDownloadFinished()
                     .arg(errorLine)
                     .arg(errorCol);
             fail(fullErrorMsg);
-            newsData->clear();
+            newsData.clear();
             return;
         }
-        newsData->clear();
+        newsData.clear();
     }
 
     // If the parsing succeeded, read it.

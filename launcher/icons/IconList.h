@@ -90,7 +90,7 @@ protected slots:
     void SettingChanged(const Setting& setting, const QVariant& value);
 
 private:
-    shared_qobject_ptr<QFileSystemWatcher> m_watcher;
+    QFileSystemWatcher* m_watcher = nullptr;
     bool is_watching;
     QMap<QString, int> name_index;
     QVector<MMCIcon> icons;

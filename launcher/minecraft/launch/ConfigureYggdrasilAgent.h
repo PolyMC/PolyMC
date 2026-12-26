@@ -25,7 +25,7 @@ class ConfigureYggdrasilAgent : public LaunchStep
 public:
     // server is the auth server's URL, argument receives the -javaagent value
     ConfigureYggdrasilAgent(LaunchTask* parent, QString server,
-                            std::shared_ptr<QString> argument);
+                            QString* argument);
 
     void executeTask() override;
     void finalize() override;
@@ -77,6 +77,6 @@ private:
     void (ConfigureYggdrasilAgent::*m_next)() = nullptr;
     MetaEntryPtr m_entry;
     QString m_version;
-    std::shared_ptr<QString> m_javaagent_arg;
+    QString* m_javaagent_arg = nullptr;
     QString m_yggdrasil_base_url;
 };

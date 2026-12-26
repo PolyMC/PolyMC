@@ -10,7 +10,7 @@ class ConfigureLoki : public ConfigureYggdrasilAgent
     Q_OBJECT
 public:
     explicit ConfigureLoki(LaunchTask* parent, QString server,
-                           std::shared_ptr<QString> argument);
+                           QString* argument);
 
 protected:
     QString agentName() const override

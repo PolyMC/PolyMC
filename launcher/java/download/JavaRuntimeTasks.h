@@ -92,7 +92,7 @@ private:
     Provider m_provider;
     NetJob::Ptr m_job;
     Task::Ptr m_metaTask;
-    std::shared_ptr<QByteArray> m_data = std::make_shared<QByteArray>();
+    QByteArray m_data;
     QList<int> m_majors;
 };
 
@@ -143,7 +143,7 @@ private:
     int m_major;
     NetJob::Ptr m_job;
     Task::Ptr m_metaTask;
-    std::shared_ptr<QByteArray> m_data = std::make_shared<QByteArray>();
+    QByteArray m_data;
     QList<Release> m_releases;
 };
 
@@ -214,7 +214,7 @@ private:
     Release m_release;
     NetJob::Ptr m_job;
     void (InstallTask::*m_afterJob)() = nullptr;
-    std::shared_ptr<QByteArray> m_data = std::make_shared<QByteArray>();
+    QByteArray m_data;
     std::shared_ptr<QTemporaryDir> m_tempDir;
     QList<Link> m_links;
     QStringList m_executables;

@@ -187,8 +187,7 @@ protected:  // data
     mutable std::shared_ptr<ShaderPackFolderModel> m_shader_pack_list;
     mutable std::shared_ptr<TexturePackFolderModel> m_texture_pack_list;
     mutable std::shared_ptr<WorldList> m_world_list;
-    mutable std::shared_ptr<QString> m_yggdrasil_javaagent =
-        std::make_shared<QString>();
+    mutable QString m_yggdrasil_javaagent;
 };
 
 typedef std::shared_ptr<MinecraftInstance> MinecraftInstancePtr;

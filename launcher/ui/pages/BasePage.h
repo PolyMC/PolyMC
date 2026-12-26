@@ -94,5 +94,3 @@ protected:
     BasePageContainer* m_container = nullptr;
     bool isOpened = false;
 };
-
-typedef std::shared_ptr<BasePage> BasePagePtr;

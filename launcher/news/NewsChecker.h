@@ -84,7 +84,7 @@ protected: /* data */
     //! The network job to use to load the news.
     NetJob::Ptr m_newsNetJob;
 
-    std::shared_ptr<QByteArray> newsData = std::make_shared<QByteArray>();
+    QByteArray newsData;
 
     /*!
      * Gets the error message that was given last time the news was loaded.

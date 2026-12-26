@@ -415,9 +415,9 @@ public:
 ScreenshotsPage::ScreenshotsPage(QString path, QWidget* parent)
     : QMainWindow(parent), ui(new Ui::ScreenshotsPage)
 {
-    m_model.reset(new QFileSystemModel());
-    m_filterModel.reset(new FilterModel());
-    m_filterModel->setSourceModel(m_model.get());
+    m_model = new QFileSystemModel(this);
+    m_filterModel = new FilterModel(this);
+    m_filterModel->setSourceModel(m_model);
     m_model->setFilter(QDir::Files);
     m_model->setReadOnly(false);
     m_model->setNameFilters({"*.png"});
@@ -737,7 +737,7 @@ void ScreenshotsPage::openedImpl()
         auto idx = m_model->setRootPath(path);
         if (idx.isValid())
         {
-            ui->listView->setModel(m_filterModel.get());
+            ui->listView->setModel(m_filterModel);
             connect(ui->listView->selectionModel(),
                     &QItemSelectionModel::selectionChanged, this,
                     &ScreenshotsPage::onCurrentSelectionChanged,

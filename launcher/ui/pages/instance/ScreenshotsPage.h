@@ -111,8 +111,8 @@ private slots:
 
 private:
     Ui::ScreenshotsPage* ui;
-    std::shared_ptr<QFileSystemModel> m_model;
-    std::shared_ptr<QIdentityProxyModel> m_filterModel;
+    QFileSystemModel* m_model = nullptr;
+    QIdentityProxyModel* m_filterModel = nullptr;
     QString m_folder;
     bool m_valid = false;
     bool m_uploadActive = false;

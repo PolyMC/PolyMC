@@ -41,10 +41,11 @@ QJsonObject parseAgentJson(const QByteArray& data, QString& error)
 }
 }  // namespace
 
-ConfigureYggdrasilAgent::ConfigureYggdrasilAgent(
-    LaunchTask* parent, QString server, std::shared_ptr<QString> argument)
+ConfigureYggdrasilAgent::ConfigureYggdrasilAgent(LaunchTask* parent,
+                                                 QString server,
+                                                 QString* argument)
     : LaunchStep(parent),
-      m_javaagent_arg(std::move(argument)),
+      m_javaagent_arg(argument),
       m_yggdrasil_base_url(std::move(server))
 {
 }

@@ -4,8 +4,8 @@
 #include <utility>
 
 ConfigureLoki::ConfigureLoki(LaunchTask* parent, QString server,
-                             std::shared_ptr<QString> argument)
-    : ConfigureYggdrasilAgent(parent, std::move(server), std::move(argument))
+                             QString* argument)
+    : ConfigureYggdrasilAgent(parent, std::move(server), argument)
 {
 }
 

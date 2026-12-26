@@ -133,8 +133,7 @@ void JavaChecker::stderrReady()
 void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 {
     killTimer.stop();
-    QProcessPtr _process = process;
-    process.reset();
+    unique_qobject_ptr<QProcess> proc = std::move(process);
 
     JavaCheckResult result;
     {
