@@ -35,6 +35,11 @@ ShaderPackPage::ShaderPackPage(MinecraftInstance* instance,
                         tr("Download shader packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &ShaderPackPage::installShaderPacks);
+
+    setupUpdateActions(
+        ModAPI::ShaderPack,
+        tr("Try to check or update all selected shader packs (all shader packs "
+           "if none are selected)"));
 }
 
 QIcon ShaderPackPage::icon() const
@@ -56,7 +61,5 @@ void ShaderPackPage::installShaderPacks()
         runTasks(download_dialog.getTasks());
     }
 }
-
-// TODO: update
 
 #include "moc_ShaderPackPage.cpp"

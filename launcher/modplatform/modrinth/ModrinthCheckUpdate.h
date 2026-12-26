@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Version.h"
-#include "minecraft/mod/Mod.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/Resource.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModTypes.h"
 #include "modplatform/helpers/HashUtils.h"
@@ -24,11 +24,12 @@ class ModrinthCheckUpdate : public CheckUpdateTask
     Q_OBJECT
 
 public:
-    ModrinthCheckUpdate(const QList<Mod*>& mods,
+    ModrinthCheckUpdate(const QList<Resource*>& resources,
                         const std::list<Version>& versions,
                         ModPlatform::ModLoaderTypes loaders,
-                        ModFolderModel* folder)
-        : CheckUpdateTask(mods, versions, loaders, folder)
+                        ResourceFolderModel* folder,
+                        ModPlatform::ResourceType type = ModPlatform::Mod)
+        : CheckUpdateTask(resources, versions, loaders, folder, type)
     {
     }
 
@@ -44,7 +45,7 @@ private:
     struct SourceBatch
     {
         Modrinth::Source source;
-        QHash<QString, Mod*> mappings;
+        QHash<QString, Resource*> mappings;
     };
 
     void clearState();
@@ -55,13 +56,13 @@ private:
     void onSourceJobFinished();
     void onSourceJobProgress(qint64 current, qint64 total);
     QString parseLatestVersions(const QByteArray& response,
-                                const QHash<QString, Mod*>& mappings,
+                                const QHash<QString, Resource*>& mappings,
                                 const QString& format,
                                 const Modrinth::Source& source);
 
     Task::Ptr m_current_task;
-    QList<QPair<Mod*, Hashing::Hasher*>> m_hashers;
-    QHash<QString, Mod*> m_mappings;
+    QList<QPair<Resource*, Hashing::Hasher*>> m_hashers;
+    QHash<QString, Resource*> m_mappings;
     QString m_hash_format;
     QList<SourceBatch> m_pending_sources;
     std::shared_ptr<QByteArray> m_response;

@@ -1,14 +1,19 @@
 #pragma once
 
 #include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QObject>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QString>
+#include <QStringList>
 
+#include <memory>
 #include <utility>
 
+#include "MetadataHandler.h"
+#include "ModDetails.h"
 #include "QObjectPtr.h"
 
 enum class ResourceType
@@ -55,6 +60,7 @@ public:
 
     Resource(QObject* parent = nullptr);
     Resource(const QFileInfo& file);
+    Resource(const QDir& dir, const Metadata::ModStruct& metadata);
     Resource(const QString& path) : Resource(QFileInfo(path))
     {
     }
@@ -85,14 +91,54 @@ public:
         return m_enabled;
     }
 
-    [[nodiscard]] virtual QString name() const
+    [[nodiscard]] virtual QString name() const;
+    [[nodiscard]] virtual QString version() const
     {
-        return m_name;
+        return {};
+    }
+    [[nodiscard]] virtual QString homeurl() const
+    {
+        return {};
+    }
+    [[nodiscard]] virtual QString description() const
+    {
+        return {};
+    }
+    [[nodiscard]] virtual QStringList authors() const
+    {
+        return {};
     }
     [[nodiscard]] virtual bool valid() const
     {
         return m_type != ResourceType::UNKNOWN;
     }
+
+    [[nodiscard]] ModStatus status() const noexcept
+    {
+        return m_status;
+    }
+    void setStatus(ModStatus status) noexcept
+    {
+        m_status = status;
+    }
+
+    [[nodiscard]] std::shared_ptr<Metadata::ModStruct> metadata()
+    {
+        return m_metadata;
+    }
+    [[nodiscard]] const std::shared_ptr<Metadata::ModStruct> metadata() const
+    {
+        return m_metadata;
+    }
+    void setMetadata(std::shared_ptr<Metadata::ModStruct>&& metadata);
+    void setMetadata(const Metadata::ModStruct& metadata)
+    {
+        setMetadata(std::make_shared<Metadata::ModStruct>(metadata));
+    }
+
+    // Where the resource was downloaded from, like CurseForge or the name of a
+    // Modrinth source. Empty without metadata.
+    [[nodiscard]] QString provider() const;
 
     /** Compares two Resources, for sorting purposes, considering a ascending
      * order, returning: > 0: 'this' comes after 'other' = 0: 'this' is equal to
@@ -146,6 +192,8 @@ public:
 
     // Delete all files of this resource.
     bool destroy();
+    // Delete all files of this resource, and optionally its metadata entry.
+    bool destroy(QDir& dir, bool preserve = false);
 
 protected:
     /* The file corresponding to this resource. */
@@ -165,6 +213,10 @@ protected:
 
     /* Whether the resource is enabled (e.g. shows up in the game) or not. */
     bool m_enabled = true;
+
+    /* Installation status and provider metadata, if indexed. */
+    ModStatus m_status = ModStatus::Unknown;
+    std::shared_ptr<Metadata::ModStruct> m_metadata;
 
     /* Used to keep trach of pending / concluded actions on the resource. */
     bool m_is_resolving = false;

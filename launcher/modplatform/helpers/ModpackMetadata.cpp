@@ -46,9 +46,9 @@ public:
         m_mods.push_back(std::move(mod));
     }
 
-    void disableUpdates(Mod* mod)
+    void disableUpdates(Resource* resource)
     {
-        auto metadata = mod->metadata();
+        auto metadata = resource->metadata();
         if (!metadata)
         {
             return;
@@ -90,7 +90,7 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
     auto sequence = makeUniqueQObjectPtr<ModpackMetadataTask>(index_dir);
     for (const auto& batch : std::as_const(batches))
     {
-        QList<Mod*> batch_mods;
+        QList<Resource*> batch_mods;
         for (const auto& entry : batch)
         {
             auto mod = makeUniqueQObjectPtr<Mod>(

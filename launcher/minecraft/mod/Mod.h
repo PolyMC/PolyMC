@@ -65,31 +65,14 @@ public:
 
     const ModDetails& details() const;
     QString name() const override;
-    QString version() const;
-    QString homeurl() const;
-    QString description() const;
-    QStringList authors() const;
-    ModStatus status() const;
-    // Where the mod was downloaded from, like CurseForge or the name of a
-    // Modrinth source. Empty without metadata.
-    QString provider() const;
-
-    std::shared_ptr<Metadata::ModStruct> metadata();
-    const std::shared_ptr<Metadata::ModStruct> metadata() const;
-
-    void setStatus(ModStatus status);
-    void setMetadata(std::shared_ptr<Metadata::ModStruct>&& metadata);
-    void setMetadata(const Metadata::ModStruct& metadata)
-    {
-        setMetadata(std::make_shared<Metadata::ModStruct>(metadata));
-    }
+    QString version() const override;
+    QString homeurl() const override;
+    QString description() const override;
+    QStringList authors() const override;
 
     [[nodiscard]] std::pair<int, bool> compare(const Resource& other,
                                                SortType type) const override;
     [[nodiscard]] bool applyFilter(QRegularExpression filter) const override;
-
-    // Delete all the files of this mod
-    bool destroy(QDir& dir, bool preserve = false);
 
     void finishResolvingWithDetails(ModDetails&& details);
 

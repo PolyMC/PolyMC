@@ -71,7 +71,6 @@ public:
     }
 
     virtual bool shouldDisplay() const override;
-    void runningStateChanged(bool running) override;
 
 public Q_SLOTS:
     bool onSelectionChanged(const QModelIndex& current,
@@ -81,15 +80,6 @@ private Q_SLOTS:
     void removeItem() override;
 
     void installMods();
-    void updateMods();
-    void disableUpdates();
-    void onDisableUpdatesChange();
-
-private:
-    void updateDisableUpdatesAction();
-    bool checkAllowUpdate() const;
-    void updateUpdateAction();
-    void onModsUpdateFinished();
 
 protected:
     ModFolderModel* m_modModel;

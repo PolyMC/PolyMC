@@ -30,26 +30,34 @@ class ResourceFolderModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    ResourceFolderModel(QDir dir, QObject* parent = nullptr);
+    ResourceFolderModel(QDir dir, bool indexed = false,
+                        QObject* parent = nullptr);
     ~ResourceFolderModel() override;
 
     bool startWatching(const QStringList& paths);
     bool stopWatching(const QStringList& paths);
 
-    virtual bool startWatching()
+    virtual bool startWatching();
+    virtual bool stopWatching();
+
+    [[nodiscard]] bool isIndexed() const noexcept
     {
-        return startWatching({m_dir.absolutePath()});
+        return m_is_indexed;
     }
-    virtual bool stopWatching()
+    [[nodiscard]] QDir indexDir() const
     {
-        return stopWatching({m_dir.absolutePath()});
+        return {QStringLiteral("%1/.index").arg(m_dir.absolutePath())};
     }
 
     virtual bool installResource(QString path);
-    virtual bool uninstallResource(QString filename);
+    virtual bool uninstallResource(QString filename, bool preserve = false);
     virtual bool deleteResources(const QModelIndexList& indexes);
     virtual bool setResourceEnabled(const QModelIndexList& indexes,
                                     EnableAction action);
+
+    [[nodiscard]] QList<Resource*> selectedResources(
+        const QModelIndexList& indexes);
+    [[nodiscard]] QList<Resource*> allResources();
 
     /** Creates a new update task and starts it. Returns false if an update is
      *  already underway (scheduling a follow-up update). */
@@ -142,11 +150,12 @@ protected:
     virtual void applyParseResult(Resource& /*resource*/, Task& /*task*/)
     {
     }
-    virtual bool updateUnchangedResource(Resource* /*current*/,
-                                         Resource* /*updated*/)
-    {
-        return false;
-    }
+    virtual bool updateUnchangedResource(Resource* current, Resource* updated);
+
+    [[nodiscard]] bool isUpdateLocked(int row) const;
+    [[nodiscard]] QVariant sourceIcon(int row) const;
+    [[nodiscard]] QString sourceToolTip(int row) const;
+    [[nodiscard]] QVariant updateCheckDisplay(int row) const;
 
     template <typename T>
     [[nodiscard]] T& resourceAt(int index)
@@ -181,6 +190,8 @@ protected:
                                           SortType::DATE};
 
     bool m_can_interact = true;
+    bool m_is_indexed = false;
+    bool m_first_folder_load = true;
     QDir m_dir;
     std::vector<Resource::Ptr> m_resources;
 

@@ -83,35 +83,22 @@ public:
     {
         return ResourceFolderModel::installResource(path);
     }
-    bool uninstallMod(const QString& filename, bool preserve = false);
+    bool uninstallMod(const QString& filename, bool preserve = false)
+    {
+        return ResourceFolderModel::uninstallResource(filename, preserve);
+    }
 
     /// Deletes all the selected mods
-    bool deleteMods(const QModelIndexList& indexes);
+    bool deleteMods(const QModelIndexList& indexes)
+    {
+        return ResourceFolderModel::deleteResources(indexes);
+    }
 
     bool isValid() const;
-
-    bool startWatching() override;
-    bool stopWatching() override;
-
-    QDir indexDir() const
-    {
-        return {QStringLiteral("%1/.index").arg(dir().absolutePath())};
-    }
 
     QList<Mod*> selectedMods(const QModelIndexList& indexes);
     QList<Mod*> allMods();
 
-private:
-    // Whether the mod has metadata with update checks disabled
-    bool isUpdateLocked(int row) const;
-    // The icon and name of where the mod was downloaded from
-    QVariant sourceIcon(int row) const;
-    QString sourceToolTip(int row) const;
-
 protected:
     void applyParseResult(Resource& resource, Task& task) override;
-    bool updateUnchangedResource(Resource* current, Resource* updated) override;
-
-    bool m_is_indexed;
-    bool m_first_folder_load = true;
 };

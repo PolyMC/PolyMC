@@ -1,12 +1,22 @@
 #include "Resource.h"
+#include "Logging.h"
 
+#include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QRegularExpression>
 #include <QStringView>
 
 #include "FileSystem.h"
+#include "modplatform/ModIndex.h"
+#include "modplatform/modrinth/ModrinthSource.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+ModPlatform::ProviderCapabilities g_resource_provider_capabilities;
+}  // namespace
 
 Resource::Resource(QObject* parent) : QObject(parent)
 {
@@ -15,6 +25,53 @@ Resource::Resource(QObject* parent) : QObject(parent)
 Resource::Resource(const QFileInfo& file) : QObject()
 {
     setFile(file);
+}
+
+Resource::Resource(const QDir& dir, const Metadata::ModStruct& metadata)
+    : Resource(QFileInfo(dir.absoluteFilePath(metadata.filename)))
+{
+    m_name = metadata.name;
+    m_metadata = std::make_shared<Metadata::ModStruct>(metadata);
+}
+
+QString Resource::name() const
+{
+    if (m_metadata && !m_metadata->name.isEmpty())
+    {
+        return m_metadata->name;
+    }
+    return m_name;
+}
+
+void Resource::setMetadata(std::shared_ptr<Metadata::ModStruct>&& metadata)
+{
+    if (m_status == ModStatus::NoMetadata)
+    {
+        m_status = ModStatus::Installed;
+    }
+    m_metadata = std::move(metadata);
+}
+
+QString Resource::provider() const
+{
+    if (!m_metadata)
+    {
+        return {};
+    }
+    if (m_metadata->provider != ModPlatform::Provider::MODRINTH)
+    {
+        return g_resource_provider_capabilities.readableName(
+            m_metadata->provider);
+    }
+
+    auto source = Modrinth::findSource(m_metadata->api_url);
+    if (!source)
+    {
+        // A source that was removed is still named by its host
+        source = Modrinth::Source();
+        source->api_url = m_metadata->api_url;
+    }
+    return source->displayName();
 }
 
 void Resource::setFile(const QFileInfo& file)
@@ -89,6 +146,16 @@ std::pair<int, bool> Resource::compare(const Resource& other,
 {
     switch (type)
     {
+        case SortType::PROVIDER:
+        {
+            const int compare_result = QString::compare(
+                provider(), other.provider(), Qt::CaseInsensitive);
+            if (compare_result != 0)
+            {
+                return {compare_result, true};
+            }
+            return {compare(other, SortType::NAME).first, false};
+        }
         default:
         case SortType::ENABLED:
             if (enabled() && !other.enabled())
@@ -198,6 +265,26 @@ bool Resource::destroy()
 {
     m_type = ResourceType::UNKNOWN;
     return FS::deletePath(m_file_info.filePath());
+}
+
+bool Resource::destroy(QDir& dir, bool preserve)
+{
+    if (!preserve)
+    {
+        qCDebug(lcMinecraft)
+            << u"Destroying metadata for '%1' on purpose"_s.arg(name());
+
+        if (m_metadata)
+        {
+            Metadata::remove(dir, m_metadata->slug);
+        }
+        else
+        {
+            Metadata::remove(dir, name());
+        }
+    }
+
+    return destroy();
 }
 
 #include "moc_Resource.cpp"

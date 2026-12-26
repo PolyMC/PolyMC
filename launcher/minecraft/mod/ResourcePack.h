@@ -60,6 +60,10 @@ public:
     ResourcePack(const QFileInfo& file) : Resource(file)
     {
     }
+    ResourcePack(const QDir& dir, const Metadata::ModStruct& metadata)
+        : Resource(dir, metadata)
+    {
+    }
 
     /** Gets the numerical ID of the pack format. */
     [[nodiscard]] int packFormat() const
@@ -76,7 +80,7 @@ public:
     [[nodiscard]] std::pair<Version, Version> compatibleVersions() const;
 
     /** Gets the description of the resource pack. */
-    [[nodiscard]] QString description() const
+    [[nodiscard]] QString description() const override
     {
         QMutexLocker locker(&m_data_lock);
         return m_description;

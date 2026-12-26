@@ -124,7 +124,10 @@ void ModrinthCheckUpdate::executeTask()
     if (!m_hashers.isEmpty())
     {
         m_had_hashing = true;
-        hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
+        hashing_task->setStatusSubject(
+            tr("Hashing"),
+            m_resource_type == ModPlatform::Mod ? tr("mod") : tr("pack"),
+            m_resource_type == ModPlatform::Mod ? tr("mods") : tr("packs"));
         m_current_task = std::move(hashing_task);
         connect(m_current_task.get(), &Task::finished, this,
                 &ModrinthCheckUpdate::onHashingFinished);
@@ -184,8 +187,8 @@ void ModrinthCheckUpdate::onHashingFinished()
 void ModrinthCheckUpdate::startSourceChecks()
 {
     // A project ID only means something on the source it came from, so ask
-    // every source about its own mods
-    QMap<QString, QHash<QString, Mod*>> mappings_by_source;
+    // every source about its own resources
+    QMap<QString, QHash<QString, Resource*>> mappings_by_source;
     for (auto it = m_mappings.cbegin(); it != m_mappings.cend(); ++it)
     {
         mappings_by_source[it.value()->metadata()->api_url].insert(it.key(),
@@ -312,7 +315,7 @@ void ModrinthCheckUpdate::onSourceJobFinished()
 }
 
 QString ModrinthCheckUpdate::parseLatestVersions(
-    const QByteArray& response, const QHash<QString, Mod*>& mappings,
+    const QByteArray& response, const QHash<QString, Resource*>& mappings,
     const QString& format, const Modrinth::Source& source)
 {
     QJsonParseError parse_error{};

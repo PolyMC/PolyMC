@@ -36,6 +36,11 @@ ResourcePackPage::ResourcePackPage(
         tr("Download resource packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &ResourcePackPage::installResourcePacks);
+
+    setupUpdateActions(
+        ModAPI::ResourcePack,
+        tr("Try to check or update all selected resource packs (all resource "
+           "packs if none are selected)"));
 }
 
 QIcon ResourcePackPage::icon() const

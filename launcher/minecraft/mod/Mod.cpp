@@ -44,15 +44,8 @@
 
 #include "MetadataHandler.h"
 #include "Version.h"
-#include "modplatform/ModIndex.h"
-#include "modplatform/modrinth/ModrinthSource.h"
 
 using namespace Qt::StringLiterals;
-
-namespace
-{
-ModPlatform::ProviderCapabilities g_mod_provider_capabilities;
-}  // namespace
 
 Mod::Mod(const QFileInfo& file) : Resource(file), m_local_details()
 {
@@ -60,24 +53,9 @@ Mod::Mod(const QFileInfo& file) : Resource(file), m_local_details()
 }
 
 Mod::Mod(const QDir& dir, const Metadata::ModStruct& metadata)
-    : Mod(dir.absoluteFilePath(metadata.filename))
+    : Resource(dir, metadata), m_local_details()
 {
-    m_name = metadata.name;
-    m_local_details.metadata = std::make_shared<Metadata::ModStruct>(metadata);
-}
-
-void Mod::setStatus(ModStatus status)
-{
-    m_local_details.status = status;
-}
-void Mod::setMetadata(std::shared_ptr<Metadata::ModStruct>&& metadata)
-{
-    if (status() == ModStatus::NoMetadata)
-    {
-        setStatus(ModStatus::Installed);
-    }
-
-    m_local_details.metadata = std::move(metadata);
+    m_enabled = (m_file_info.suffix() != "disabled"_L1);
 }
 
 std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
@@ -91,16 +69,7 @@ std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
     switch (type)
     {
         case SortType::PROVIDER:
-        {
-            const int compare_result = QString::compare(
-                provider(), other_mod->provider(), Qt::CaseInsensitive);
-            if (compare_result != 0)
-            {
-                return {compare_result, true};
-            }
-            // Mods from the same place are in name order
-            return {Resource::compare(other, SortType::NAME).first, false};
-        }
+            return Resource::compare(other, type);
         default:
         case SortType::ENABLED:
         case SortType::NAME:
@@ -151,26 +120,6 @@ bool Mod::applyFilter(QRegularExpression filter) const
     return Resource::applyFilter(filter);
 }
 
-bool Mod::destroy(QDir& dir, bool preserve)
-{
-    if (!preserve)
-    {
-        qCDebug(lcMinecraft)
-            << u"Destroying metadata for '%1' on purpose"_s.arg(name());
-
-        if (metadata())
-        {
-            Metadata::remove(dir, metadata()->slug);
-        }
-        else
-        {
-            Metadata::remove(dir, name());
-        }
-    }
-
-    return Resource::destroy();
-}
-
 const ModDetails& Mod::details() const
 {
     return m_local_details;
@@ -184,12 +133,7 @@ QString Mod::name() const
         return details_name;
     }
 
-    if (metadata())
-    {
-        return metadata()->name;
-    }
-
-    return m_name;
+    return Resource::name();
 }
 
 QString Mod::version() const
@@ -212,52 +156,15 @@ QStringList Mod::authors() const
     return details().authors;
 }
 
-ModStatus Mod::status() const
-{
-    return details().status;
-}
-
-QString Mod::provider() const
-{
-    const auto mod_metadata = metadata();
-    if (!mod_metadata)
-    {
-        return {};
-    }
-    if (mod_metadata->provider != ModPlatform::Provider::MODRINTH)
-    {
-        return g_mod_provider_capabilities.readableName(mod_metadata->provider);
-    }
-
-    auto source = Modrinth::findSource(mod_metadata->api_url);
-    if (!source)
-    {
-        // A source that was removed is still named by its host
-        source = Modrinth::Source();
-        source->api_url = mod_metadata->api_url;
-    }
-    return source->displayName();
-}
-
-std::shared_ptr<Metadata::ModStruct> Mod::metadata()
-{
-    return m_local_details.metadata;
-}
-
-const std::shared_ptr<Metadata::ModStruct> Mod::metadata() const
-{
-    return m_local_details.metadata;
-}
-
 void Mod::finishResolvingWithDetails(ModDetails&& details)
 {
     m_is_resolving = false;
     m_is_resolved = true;
 
     std::shared_ptr<Metadata::ModStruct> resolved_metadata = details.metadata;
-    if (details.status == ModStatus::Unknown)
+    if (details.status != ModStatus::Unknown)
     {
-        details.status = m_local_details.status;
+        setStatus(details.status);
     }
 
     m_local_details = std::move(details);

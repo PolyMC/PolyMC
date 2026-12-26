@@ -15,14 +15,14 @@
 #include "QObjectPtr.h"
 #include "ReviewMessageBox.h"
 
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
 
 class MinecraftInstance;
-class Mod;
+class Resource;
 class ConcurrentTask;
 class QTreeWidgetItem;
 
@@ -31,8 +31,9 @@ class ModUpdateDialog final : public ReviewMessageBox
     Q_OBJECT
 public:
     explicit ModUpdateDialog(QWidget* parent, ModPlatform::ResourceType type,
-                             MinecraftInstance* instance, ModFolderModel* model,
-                             QList<Mod*>& candidates, bool update = true);
+                             MinecraftInstance* instance,
+                             ResourceFolderModel* model,
+                             QList<Resource*>& candidates, bool update = true);
     ~ModUpdateDialog() override = default;
 
     void checkCandidates();
@@ -57,28 +58,28 @@ public:
     bool ensureMetadata();
 
 private Q_SLOTS:
-    void onMetadataEnsured(Mod* mod);
-    void onMetadataFailed(Mod* mod);
-    void onFirstMetadataFailed(Mod* mod);
+    void onMetadataEnsured(Resource* resource);
+    void onMetadataFailed(Resource* resource);
+    void onFirstMetadataFailed(Resource* resource);
 
 private:
-    void onCheckFailed(Mod* mod, QString reason, QUrl recovery);
+    void onCheckFailed(Resource* resource, QString reason, QUrl recovery);
     void onCheckTaskFailed(QString reason);
     // Adds the new dependencies of the updates, returns false to abort
     bool resolveUpdateDependencies();
 
     QWidget* m_parent;
 
-    ModFolderModel* m_mod_model;
+    ResourceFolderModel* m_mod_model;
 
-    QList<Mod*>& m_candidates;
-    QList<Mod*> m_modrinth_to_update;
-    QList<Mod*> m_flame_to_update;
+    QList<Resource*>& m_candidates;
+    QList<Resource*> m_modrinth_to_update;
+    QList<Resource*> m_flame_to_update;
     QHash<QString, ModPlatform::Provider> m_fallback_provider;
 
     QPointer<ConcurrentTask> m_second_try_metadata;
-    QList<std::tuple<Mod*, QString>> m_failed_metadata;
-    QList<std::tuple<Mod*, QString, QUrl>> m_failed_check_update;
+    QList<std::tuple<Resource*, QString>> m_failed_metadata;
+    QList<std::tuple<Resource*, QString, QUrl>> m_failed_check_update;
 
     std::unordered_map<QTreeWidgetItem*, unique_qobject_ptr<ModDownloadTask>>
         m_tasks;

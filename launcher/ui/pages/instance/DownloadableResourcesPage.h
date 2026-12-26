@@ -18,12 +18,15 @@
  */
 #pragma once
 
+#include <QString>
+
 #include <memory>
 #include <vector>
 
 #include "ExternalResourcesPage.h"
 #include "ModDownloadTask.h"
 #include "QObjectPtr.h"
+#include "modplatform/ModTypes.h"
 
 class DownloadableResourcesPage : public ExternalResourcesPage
 {
@@ -33,7 +36,27 @@ public:
                               ResourceFolderModel* model,
                               QWidget* parent = nullptr);
 
+    void runningStateChanged(bool running) override;
+
 protected:
+    // Wire Check for Updates and Disable/Enable Update Check actions
+    void setupUpdateActions(ModPlatform::ResourceType type,
+                            const QString& tooltip);
+
     // run the given download tasks
     void runTasks(std::vector<unique_qobject_ptr<ModDownloadTask>> tasks);
+
+protected Q_SLOTS:
+    void updateResources();
+    void disableUpdates();
+    void onDisableUpdatesChange();
+
+private:
+    void updateDisableUpdatesAction();
+    [[nodiscard]] bool checkAllowUpdate() const;
+    void updateUpdateAction();
+    void onResourcesUpdateFinished();
+
+    ModPlatform::ResourceType m_resource_type = ModPlatform::Mod;
+    bool m_has_update_actions = false;
 };

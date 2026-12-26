@@ -11,6 +11,9 @@ set(TEST_SOURCES
     ResourceFolderModel_test.cpp
     ResourcePackParse_test.cpp
     TexturePackParse_test.cpp
+    DataPackParse_test.cpp
+    ShaderPackParse_test.cpp
+    MetaComponentParse_test.cpp
     ParseUtils_test.cpp
     Task_test.cpp
     INIFile_test.cpp

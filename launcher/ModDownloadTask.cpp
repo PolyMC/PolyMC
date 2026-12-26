@@ -30,11 +30,10 @@ ModDownloadTask::ModDownloadTask(
     bool indexed)
     : m_mod(mod), m_mod_version(version), mods(mods)
 {
-    auto* mod_folder_model = qobject_cast<ModFolderModel*>(mods);
-    if (indexed && mod_folder_model)
+    if (indexed && mods->isIndexed())
     {
-        m_update_task.reset(new LocalModUpdateTask(mod_folder_model->indexDir(),
-                                                   m_mod, m_mod_version));
+        m_update_task.reset(
+            new LocalModUpdateTask(mods->indexDir(), m_mod, m_mod_version));
         connect(m_update_task.get(), &LocalModUpdateTask::hasOldMod, this,
                 &ModDownloadTask::hasOldMod);
     }
@@ -90,7 +89,7 @@ void ModDownloadTask::downloadSucceeded()
     const auto& [name, filename] = to_delete;
     if (!name.isEmpty() && filename != m_mod_version.fileName)
     {
-        static_cast<ModFolderModel*>(mods)->uninstallMod(filename, true);
+        mods->uninstallResource(filename, true);
     }
 }
 

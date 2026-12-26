@@ -39,14 +39,18 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include "Application.h"
 #include "minecraft/mod/tasks/BasicFolderLoadTask.h"
 #include "minecraft/mod/tasks/LocalResourcePackParseTask.h"
 
+using namespace Qt::StringLiterals;
+
 ResourcePackFolderModel::ResourcePackFolderModel(const QString& dir)
-    : ResourceFolderModel(QDir(dir))
+    : ResourceFolderModel(QDir(dir), true)
 {
-    m_column_sort_keys = {SortType::ENABLED, SortType::NAME,
-                          SortType::PACK_FORMAT, SortType::DATE};
+    m_column_sort_keys = {SortType::ENABLED,     SortType::NAME,
+                          SortType::PACK_FORMAT, SortType::DATE,
+                          SortType::PROVIDER,    SortType::DO_UPDATES};
 }
 
 QString ResourcePackFolderModel::packFormatToolTip() const
@@ -80,6 +84,8 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
                     return pack.toString();
                 case DateColumn:
                     return pack.dateTimeChanged();
+                case UpdateColumn:
+                    return updateCheckDisplay(row);
                 default:
                     return {};
             }
@@ -87,9 +93,28 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
         case Qt::ToolTipRole:
             if (column == PackFormatColumn)
             {
+                if (isUpdateLocked(row))
+                {
+                    return tr("Update checks are disabled for this pack");
+                }
                 return packFormatToolTip();
             }
+            if (column == SourceColumn && pack.metadata())
+            {
+                return sourceToolTip(row);
+            }
             return pack.internal_id();
+
+        case Qt::DecorationRole:
+            if (column == PackFormatColumn && isUpdateLocked(row))
+            {
+                return APPLICATION->getThemedIcon(u"status-locked"_s);
+            }
+            if (column == SourceColumn)
+            {
+                return sourceIcon(row);
+            }
+            return {};
 
         case Qt::CheckStateRole:
             if (column == ActiveColumn)
@@ -119,6 +144,9 @@ QVariant ResourcePackFolderModel::headerData(int section,
                     return tr("Pack Format");
                 case DateColumn:
                     return tr("Last changed");
+                case SourceColumn:
+                case UpdateColumn:
+                    return QString();
                 default:
                     return {};
             }
@@ -137,6 +165,10 @@ QVariant ResourcePackFolderModel::headerData(int section,
                     return tr(
                         "The date and time this resource pack was last changed "
                         "(or added).");
+                case SourceColumn:
+                    return tr("The source of the resource pack.");
+                case UpdateColumn:
+                    return tr("Are update checks enabled?");
                 default:
                     return {};
             }
@@ -156,11 +188,20 @@ Resource* createResourcePack(const QFileInfo& entry)
 {
     return new ResourcePack(entry);
 }
+Resource* createResourcePackFromMetadata(const QDir& dir,
+                                         const Metadata::ModStruct& metadata)
+{
+    return new ResourcePack(dir, metadata);
+}
 }  // namespace
 
 Task* ResourcePackFolderModel::createUpdateTask()
 {
-    return new BasicFolderLoadTask(m_dir, createResourcePack);
+    auto* task = new BasicFolderLoadTask(
+        m_dir, indexDir(), m_is_indexed, m_first_folder_load,
+        createResourcePack, createResourcePackFromMetadata);
+    m_first_folder_load = false;
+    return task;
 }
 
 Task* ResourcePackFolderModel::createParseTask(Resource& resource, int ticket)

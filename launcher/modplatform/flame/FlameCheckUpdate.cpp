@@ -162,7 +162,8 @@ void FlameCheckUpdate::executeTask()
 
         VersionCheck check{mod, std::make_shared<QByteArray>(), nullptr};
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
-                                       m_game_versions, m_loaders};
+                                       m_game_versions, m_loaders,
+                                       m_resource_type};
         auto download = Net::Download::makeByteArray(
             QUrl(g_flame_update_api.getLatestVersionURL(args)), check.response);
         check.download = download.get();

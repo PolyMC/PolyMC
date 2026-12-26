@@ -43,13 +43,11 @@
 #include "Application.h"
 #include "minecraft/mod/tasks/LocalModParseTask.h"
 #include "minecraft/mod/tasks/ModFolderLoadTask.h"
-#include "modplatform/ModIndex.h"
-#include "modplatform/modrinth/ModrinthSource.h"
 
 using namespace Qt::StringLiterals;
 
 ModFolderModel::ModFolderModel(const QString& dir, bool indexed)
-    : ResourceFolderModel(QDir(dir)), m_is_indexed(indexed)
+    : ResourceFolderModel(QDir(dir), indexed)
 {
     m_column_sort_keys = {SortType::ENABLED,  SortType::NAME,
                           SortType::VERSION,  SortType::DATE,
@@ -90,16 +88,7 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
                 case DateColumn:
                     return mod.dateTimeChanged();
                 case ModUpdateColumn:
-                    if (mod.metadata() && mod.metadata()->hasDoUpdates() &&
-                        mod.metadata()->do_updates == "true"_L1)
-                    {
-                        return QChar(11123);
-                    }
-                    else if (!mod.metadata())
-                    {
-                        return QChar(11198);
-                    }
-                    return QString();
+                    return updateCheckDisplay(row);
                 default:
                     return QVariant();
             }
@@ -139,45 +128,6 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
         default:
             return QVariant();
     }
-}
-
-bool ModFolderModel::isUpdateLocked(int row) const
-{
-    const auto metadata = resourceAt<Mod>(row).metadata();
-    return metadata && metadata->do_updates == "false"_L1;
-}
-
-QVariant ModFolderModel::sourceIcon(int row) const
-{
-    const auto metadata = resourceAt<Mod>(row).metadata();
-    if (!metadata)
-    {
-        return {};
-    }
-    if (metadata->provider == ModPlatform::Provider::FLAME)
-    {
-        return APPLICATION->getThemedIcon(u"flame"_s);
-    }
-
-    auto source = Modrinth::findSource(metadata->api_url);
-    if (!source)
-    {
-        source = Modrinth::Source();
-        source->api_url = metadata->api_url;
-    }
-    return Modrinth::sourceIcon(*source);
-}
-
-QString ModFolderModel::sourceToolTip(int row) const
-{
-    const auto& mod = resourceAt<Mod>(row);
-    const auto metadata = mod.metadata();
-    if (metadata->provider == ModPlatform::Provider::MODRINTH &&
-        !Modrinth::findSource(metadata->api_url))
-    {
-        return tr("%1 (not in your Modrinth sources)").arg(mod.provider());
-    }
-    return mod.provider();
 }
 
 QVariant ModFolderModel::headerData(int section,
@@ -253,69 +203,9 @@ Task* ModFolderModel::createParseTask(Resource& resource, int ticket)
     return new LocalModParseTask(ticket, resource.type(), resource.fileinfo());
 }
 
-bool ModFolderModel::uninstallMod(const QString& filename, bool preserve)
-{
-    for (auto* mod : allMods())
-    {
-        if (mod->fileinfo().fileName() == filename)
-        {
-            auto index_dir = indexDir();
-            mod->destroy(index_dir, preserve);
-
-            update();
-
-            return true;
-        }
-    }
-
-    return false;
-}
-
-bool ModFolderModel::deleteMods(const QModelIndexList& indexes)
-{
-    if (!m_can_interact)
-    {
-        return false;
-    }
-
-    if (indexes.isEmpty())
-    {
-        return true;
-    }
-
-    for (const auto& model_index : indexes)
-    {
-        if (!validateIndex(model_index) || model_index.column() != 0)
-        {
-            continue;
-        }
-        auto& mod = resourceAt<Mod>(model_index.row());
-        auto index_dir = indexDir();
-        mod.destroy(index_dir);
-    }
-
-    update();
-
-    return true;
-}
-
 bool ModFolderModel::isValid() const
 {
     return m_dir.exists() && m_dir.isReadable();
-}
-
-bool ModFolderModel::startWatching()
-{
-    // Remove orphaned metadata next time
-    m_first_folder_load = true;
-    return ResourceFolderModel::startWatching(
-        {m_dir.absolutePath(), indexDir().absolutePath()});
-}
-
-bool ModFolderModel::stopWatching()
-{
-    return ResourceFolderModel::stopWatching(
-        {m_dir.absolutePath(), indexDir().absolutePath()});
 }
 
 QList<Mod*> ModFolderModel::selectedMods(const QModelIndexList& indexes)
@@ -343,46 +233,6 @@ QList<Mod*> ModFolderModel::allMods()
     }
 
     return mods;
-}
-
-static bool metadataEqual(const Metadata::ModStruct* a,
-                          const Metadata::ModStruct* b)
-{
-    if (a == b)
-    {
-        return true;
-    }
-    if (!a || !b)
-    {
-        return false;
-    }
-    return a->slug == b->slug && a->name == b->name &&
-           a->filename == b->filename && a->side == b->side &&
-           a->mode == b->mode && a->url == b->url &&
-           a->hash_format == b->hash_format && a->hash == b->hash &&
-           a->provider == b->provider && a->file_id == b->file_id &&
-           a->project_id == b->project_id && a->api_url == b->api_url &&
-           a->do_updates == b->do_updates;
-}
-
-bool ModFolderModel::updateUnchangedResource(Resource* current,
-                                             Resource* updated)
-{
-    auto* current_mod = static_cast<Mod*>(current);
-    const auto* updated_mod = static_cast<const Mod*>(updated);
-
-    const bool metadata_changed = !metadataEqual(current_mod->metadata().get(),
-                                                 updated_mod->metadata().get());
-    const bool status_changed = current_mod->status() != updated_mod->status();
-    if (!metadata_changed && !status_changed)
-    {
-        return false;
-    }
-
-    auto new_metadata = updated_mod->metadata();
-    current_mod->setMetadata(std::move(new_metadata));
-    current_mod->setStatus(updated_mod->status());
-    return true;
 }
 
 void ModFolderModel::applyParseResult(Resource& resource, Task& task)

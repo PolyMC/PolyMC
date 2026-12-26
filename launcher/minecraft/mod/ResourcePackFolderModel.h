@@ -16,6 +16,8 @@ public:
         NameColumn,
         PackFormatColumn,
         DateColumn,
+        SourceColumn,
+        UpdateColumn,
         NUM_COLUMNS
     };
 

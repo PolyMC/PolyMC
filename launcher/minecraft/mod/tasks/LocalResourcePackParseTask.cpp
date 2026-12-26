@@ -17,6 +17,7 @@
  */
 
 #include "LocalResourcePackParseTask.h"
+#include "LocalDataPackParseTask.h"
 #include "Logging.h"
 
 #include "FileSystem.h"
@@ -182,21 +183,6 @@ static std::pair<int, int> parsePackFormatVersion(const QJsonValue& value)
     return version;
 }
 
-static QString parsePackDescription(const QJsonValue& value)
-{
-    if (value.isString())
-    {
-        return value.toString();
-    }
-
-    if (value.isObject())
-    {
-        return Json::ensureString(value.toObject().value("fallback"_L1));
-    }
-
-    return u""_s;
-}
-
 // https://minecraft.wiki/w/Tutorials/Creating_a_resource_pack#Formatting_pack.mcmeta
 void processMCMeta(Result& out, QByteArray&& data)
 {
@@ -210,7 +196,8 @@ void processMCMeta(Result& out, QByteArray&& data)
     }
     const QJsonObject pack_object = std::move(pack_res).value();
 
-    out.description = parsePackDescription(pack_object.value("description"_L1));
+    out.description =
+        DataPackUtils::processComponent(pack_object.value("description"_L1));
     out.has_description = true;
 
     int pack_format = 0;

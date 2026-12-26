@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "Version.h"
-#include "minecraft/mod/Mod.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/Resource.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/CheckUpdateTask.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
@@ -22,11 +22,12 @@ class FlameCheckUpdate : public CheckUpdateTask
     Q_OBJECT
 
 public:
-    FlameCheckUpdate(const QList<Mod*>& mods,
+    FlameCheckUpdate(const QList<Resource*>& resources,
                      const std::list<Version>& versions,
                      ModPlatform::ModLoaderTypes loaders,
-                     ModFolderModel* folder)
-        : CheckUpdateTask(mods, versions, loaders, folder)
+                     ResourceFolderModel* folder,
+                     ModPlatform::ResourceType type = ModPlatform::Mod)
+        : CheckUpdateTask(resources, versions, loaders, folder, type)
     {
     }
 
@@ -41,14 +42,14 @@ protected Q_SLOTS:
 private:
     struct VersionCheck
     {
-        Mod* mod;
+        Resource* mod;
         std::shared_ptr<QByteArray> response;
         Net::Download* download;
     };
 
     struct BlockedMod
     {
-        Mod* mod;
+        Resource* mod;
         ModPlatform::IndexedVersion version;
         std::shared_ptr<QByteArray> response;
         Net::Download* download;
@@ -56,7 +57,7 @@ private:
 
     struct Update
     {
-        Mod* mod;
+        Resource* mod;
         ModPlatform::IndexedVersion version;
         QString old_version;
         std::shared_ptr<QByteArray> changelog;

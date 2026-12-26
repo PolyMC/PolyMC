@@ -35,6 +35,11 @@ DataPackPage::DataPackPage(MinecraftInstance* instance,
                         tr("Download data packs from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &DataPackPage::installDataPacks);
+
+    setupUpdateActions(
+        ModAPI::DataPack,
+        tr("Try to check or update all selected data packs (all data packs if "
+           "none are selected)"));
 }
 
 QIcon DataPackPage::icon() const

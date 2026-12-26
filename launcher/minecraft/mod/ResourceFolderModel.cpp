@@ -1,6 +1,7 @@
 #include "ResourceFolderModel.h"
 #include "Logging.h"
 
+#include <QChar>
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -13,8 +14,11 @@
 
 #include <utility>
 
+#include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/tasks/BasicFolderLoadTask.h"
+#include "modplatform/ModIndex.h"
+#include "modplatform/modrinth/ModrinthSource.h"
 #include "tasks/Task.h"
 
 using namespace Qt::StringLiterals;
@@ -87,10 +91,34 @@ protected:
     }
 };
 
+bool metadataEqual(const Metadata::ModStruct* first,
+                   const Metadata::ModStruct* second)
+{
+    if (first == second)
+    {
+        return true;
+    }
+    if (!first || !second)
+    {
+        return false;
+    }
+    return first->slug == second->slug && first->name == second->name &&
+           first->filename == second->filename && first->side == second->side &&
+           first->mode == second->mode && first->url == second->url &&
+           first->hash_format == second->hash_format &&
+           first->hash == second->hash && first->provider == second->provider &&
+           first->file_id == second->file_id &&
+           first->project_id == second->project_id &&
+           first->api_url == second->api_url &&
+           first->do_updates == second->do_updates;
+}
+
 }  // namespace
 
-ResourceFolderModel::ResourceFolderModel(QDir dir, QObject* parent)
+ResourceFolderModel::ResourceFolderModel(QDir dir, bool indexed,
+                                         QObject* parent)
     : QAbstractListModel(parent),
+      m_is_indexed(indexed),
       m_dir(std::move(dir)),
       m_watcher(new QFileSystemWatcher(this)),
       m_watcher_update_timer(new QTimer(this)),
@@ -123,6 +151,25 @@ ResourceFolderModel::~ResourceFolderModel()
         entry.m_task->abort();
     }
     m_thread_pool->waitForDone();
+}
+
+bool ResourceFolderModel::startWatching()
+{
+    if (m_is_indexed)
+    {
+        m_first_folder_load = true;
+        return startWatching({m_dir.absolutePath(), indexDir().absolutePath()});
+    }
+    return startWatching({m_dir.absolutePath()});
+}
+
+bool ResourceFolderModel::stopWatching()
+{
+    if (m_is_indexed)
+    {
+        return stopWatching({m_dir.absolutePath(), indexDir().absolutePath()});
+    }
+    return stopWatching({m_dir.absolutePath()});
 }
 
 bool ResourceFolderModel::startWatching(const QStringList& paths)
@@ -308,13 +355,22 @@ bool ResourceFolderModel::installResource(QString path)
     return false;
 }
 
-bool ResourceFolderModel::uninstallResource(QString filename)
+bool ResourceFolderModel::uninstallResource(QString filename, bool preserve)
 {
     for (auto& resource : m_resources)
     {
         if (resource->fileinfo().fileName() == filename)
         {
-            const bool destroyed = resource->destroy();
+            bool destroyed = false;
+            if (m_is_indexed)
+            {
+                QDir index_dir = indexDir();
+                destroyed = resource->destroy(index_dir, preserve);
+            }
+            else
+            {
+                destroyed = resource->destroy();
+            }
             update();
             return destroyed;
         }
@@ -342,11 +398,125 @@ bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
         }
 
         auto& resource = m_resources.at(static_cast<size_t>(model_index.row()));
-        resource->destroy();
+        if (m_is_indexed)
+        {
+            QDir index_dir = indexDir();
+            resource->destroy(index_dir);
+        }
+        else
+        {
+            resource->destroy();
+        }
     }
 
     update();
     return true;
+}
+
+QList<Resource*> ResourceFolderModel::selectedResources(
+    const QModelIndexList& indexes)
+{
+    QList<Resource*> selected;
+    for (const auto& model_index : indexes)
+    {
+        if (!validateIndex(model_index) || model_index.column() != 0)
+        {
+            continue;
+        }
+        selected.push_back(
+            m_resources.at(static_cast<size_t>(model_index.row())).get());
+    }
+    return selected;
+}
+
+QList<Resource*> ResourceFolderModel::allResources()
+{
+    QList<Resource*> resources;
+    resources.reserve(static_cast<qsizetype>(m_resources.size()));
+    for (const auto& resource : std::as_const(m_resources))
+    {
+        resources.append(resource.get());
+    }
+    return resources;
+}
+
+bool ResourceFolderModel::updateUnchangedResource(Resource* current,
+                                                  Resource* updated)
+{
+    if (!m_is_indexed)
+    {
+        return false;
+    }
+    const bool metadata_changed =
+        !metadataEqual(current->metadata().get(), updated->metadata().get());
+    const bool status_changed = current->status() != updated->status();
+    if (!metadata_changed && !status_changed)
+    {
+        return false;
+    }
+
+    auto new_metadata = updated->metadata();
+    current->setMetadata(std::move(new_metadata));
+    current->setStatus(updated->status());
+    return true;
+}
+
+bool ResourceFolderModel::isUpdateLocked(int row) const
+{
+    const auto metadata = at(row).metadata();
+    return metadata && metadata->do_updates == "false"_L1;
+}
+
+QVariant ResourceFolderModel::sourceIcon(int row) const
+{
+    const auto metadata = at(row).metadata();
+    if (!metadata)
+    {
+        return {};
+    }
+    if (metadata->provider == ModPlatform::Provider::FLAME)
+    {
+        return APPLICATION->getThemedIcon(u"flame"_s);
+    }
+
+    auto source = Modrinth::findSource(metadata->api_url);
+    if (!source)
+    {
+        source = Modrinth::Source();
+        source->api_url = metadata->api_url;
+    }
+    return Modrinth::sourceIcon(*source);
+}
+
+QString ResourceFolderModel::sourceToolTip(int row) const
+{
+    const auto& resource = at(row);
+    const auto metadata = resource.metadata();
+    if (!metadata)
+    {
+        return {};
+    }
+    if (metadata->provider == ModPlatform::Provider::MODRINTH &&
+        !Modrinth::findSource(metadata->api_url))
+    {
+        return tr("%1 (not in your Modrinth sources)").arg(resource.provider());
+    }
+    return resource.provider();
+}
+
+QVariant ResourceFolderModel::updateCheckDisplay(int row) const
+{
+    const auto metadata = at(row).metadata();
+    if (metadata && metadata->hasDoUpdates() &&
+        metadata->do_updates == "true"_L1)
+    {
+        return QChar(11123);
+    }
+    if (!metadata)
+    {
+        return QChar(11198);
+    }
+    return QString();
 }
 
 bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,

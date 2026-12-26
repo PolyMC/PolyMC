@@ -15,6 +15,8 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ModDetails.h"
+#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/Resource.h"
 
 #include "modplatform/EnsureMetadataTask.h"
 #include "modplatform/ResolveDependenciesTask.h"
@@ -74,16 +76,16 @@ ModPlatform::ModLoaderTypes mcLoaders(MinecraftInstance* instance)
     return profile->getModLoaders();
 }
 
-// Mods to generate metadata for from one Modrinth source
+// Resources to generate metadata for from one Modrinth source
 struct ModrinthMetadataBatch
 {
     Modrinth::Source source;
-    QList<Mod*> mods;
+    QList<Resource*> mods;
 };
 
 void addToTmp(QMap<QString, ModrinthMetadataBatch>& modrinth,
-              QList<Mod*>& flame, Mod* mod, ModPlatform::Provider provider,
-              const Modrinth::Source& source)
+              QList<Resource*>& flame, Resource* resource,
+              ModPlatform::Provider provider, const Modrinth::Source& source)
 {
     switch (provider)
     {
@@ -91,13 +93,29 @@ void addToTmp(QMap<QString, ModrinthMetadataBatch>& modrinth,
         {
             auto& batch = modrinth[source.api_url];
             batch.source = source;
-            batch.mods.push_back(mod);
+            batch.mods.push_back(resource);
             break;
         }
         case ModPlatform::Provider::FLAME:
-            flame.push_back(mod);
+            flame.push_back(resource);
             break;
     }
+}
+
+QString resourceTypeLabel(ModPlatform::ResourceType type)
+{
+    switch (type)
+    {
+        case ModPlatform::Mod:
+            return ModUpdateDialog::tr("mod");
+        case ModPlatform::ResourcePack:
+            return ModUpdateDialog::tr("resource pack");
+        case ModPlatform::ShaderPack:
+            return ModUpdateDialog::tr("shader pack");
+        case ModPlatform::DataPack:
+            return ModUpdateDialog::tr("data pack");
+    }
+    return ModUpdateDialog::tr("pack");
 }
 
 ModPlatform::Provider next(ModPlatform::Provider provider)
@@ -117,14 +135,14 @@ ModPlatform::Provider next(ModPlatform::Provider provider)
 ModUpdateDialog::ModUpdateDialog(QWidget* parent,
                                  ModPlatform::ResourceType type,
                                  MinecraftInstance* instance,
-                                 ModFolderModel* model,
-                                 QList<Mod*>& candidates, bool update)
+                                 ResourceFolderModel* model,
+                                 QList<Resource*>& candidates, bool update)
     : ReviewMessageBox(parent, u""_s, u""_s),
       m_parent(parent),
       m_mod_model(model),
       m_candidates(candidates),
       m_type(type),
-      m_typeString(m_type == ModPlatform::Mod ? tr("mod") : tr("pack")),
+      m_typeString(resourceTypeLabel(type)),
       m_instance(instance),
       m_update_mods(update)
 {
@@ -178,7 +196,9 @@ void ModUpdateDialog::checkCandidates()
         }
 
         const auto versions = mcVersions(m_instance);
-        const auto loaders = mcLoaders(m_instance);
+        const auto loaders = m_type == ModPlatform::Mod
+                                 ? mcLoaders(m_instance)
+                                 : ModPlatform::ModLoaderTypes();
 
         SequentialTask check_task(m_parent, tr("Checking for updates"));
         ModrinthCheckUpdate* modrinth_check_task = nullptr;
@@ -187,7 +207,7 @@ void ModUpdateDialog::checkCandidates()
         if (!m_modrinth_to_update.empty())
         {
             auto task = makeUniqueQObjectPtr<ModrinthCheckUpdate>(
-                m_modrinth_to_update, versions, loaders, m_mod_model);
+                m_modrinth_to_update, versions, loaders, m_mod_model, m_type);
             modrinth_check_task = task.get();
             connect(modrinth_check_task, &CheckUpdateTask::checkFailed, this,
                     &ModUpdateDialog::onCheckFailed);
@@ -197,7 +217,7 @@ void ModUpdateDialog::checkCandidates()
         if (!m_flame_to_update.empty())
         {
             auto task = makeUniqueQObjectPtr<FlameCheckUpdate>(
-                m_flame_to_update, versions, loaders, m_mod_model);
+                m_flame_to_update, versions, loaders, m_mod_model, m_type);
             flame_check_task = task.get();
             connect(flame_check_task, &CheckUpdateTask::checkFailed, this,
                     &ModUpdateDialog::onCheckFailed);
@@ -342,9 +362,10 @@ void ModUpdateDialog::checkCandidates()
     }
 }
 
-void ModUpdateDialog::onCheckFailed(Mod* mod, QString reason, QUrl recovery)
+void ModUpdateDialog::onCheckFailed(Resource* resource, QString reason,
+                                    QUrl recovery)
 {
-    m_failed_check_update.append({mod, reason, recovery});
+    m_failed_check_update.append({resource, reason, recovery});
 }
 
 void ModUpdateDialog::onCheckTaskFailed(QString reason)
@@ -363,7 +384,7 @@ bool ModUpdateDialog::ensureMetadata()
 
     m_fallback_provider.clear();
     QMap<QString, ModrinthMetadataBatch> modrinth_batches;
-    QList<Mod*> flame_mods;
+    QList<Resource*> flame_mods;
 
     bool confirm_rest = false;
     bool try_others_rest = false;
@@ -435,7 +456,7 @@ bool ModUpdateDialog::ensureMetadata()
     {
         auto modrinth_task = makeUniqueQObjectPtr<EnsureMetadataTask>(
             batch.mods, index_dir, ModPlatform::Provider::MODRINTH,
-            batch.source);
+            batch.source, m_type);
         connect(modrinth_task.get(), &EnsureMetadataTask::metadataReady, this,
                 &ModUpdateDialog::onMetadataEnsured);
         connect(modrinth_task.get(), &EnsureMetadataTask::metadataFailed, this,
@@ -448,7 +469,8 @@ bool ModUpdateDialog::ensureMetadata()
     if (!flame_mods.empty())
     {
         auto flame_task = makeUniqueQObjectPtr<EnsureMetadataTask>(
-            flame_mods, index_dir, ModPlatform::Provider::FLAME);
+            flame_mods, index_dir, ModPlatform::Provider::FLAME,
+            Modrinth::Source{}, m_type);
         connect(flame_task.get(), &EnsureMetadataTask::metadataReady, this,
                 &ModUpdateDialog::onMetadataEnsured);
         connect(flame_task.get(), &EnsureMetadataTask::metadataFailed, this,
@@ -472,35 +494,36 @@ bool ModUpdateDialog::ensureMetadata()
     return (metadata_result != QDialog::DialogCode::Rejected);
 }
 
-void ModUpdateDialog::onMetadataEnsured(Mod* mod)
+void ModUpdateDialog::onMetadataEnsured(Resource* resource)
 {
-    // When the mod is a folder, for instance
-    if (!mod->metadata() || !m_update_mods)
+    // When the resource is a folder, for instance
+    if (!resource->metadata() || !m_update_mods)
     {
         return;
     }
 
-    switch (mod->metadata()->provider)
+    switch (resource->metadata()->provider)
     {
         case ModPlatform::Provider::MODRINTH:
-            m_modrinth_to_update.push_back(mod);
+            m_modrinth_to_update.push_back(resource);
             break;
         case ModPlatform::Provider::FLAME:
-            m_flame_to_update.push_back(mod);
+            m_flame_to_update.push_back(resource);
             break;
     }
 }
 
-void ModUpdateDialog::onFirstMetadataFailed(Mod* mod)
+void ModUpdateDialog::onFirstMetadataFailed(Resource* resource)
 {
-    const auto it = m_fallback_provider.constFind(mod->internal_id());
+    const auto it = m_fallback_provider.constFind(resource->internal_id());
     if (it == m_fallback_provider.cend() || !m_second_try_metadata)
     {
-        onMetadataFailed(mod);
+        onMetadataFailed(resource);
         return;
     }
 
-    auto task = makeUniqueQObjectPtr<EnsureMetadataTask>(mod, indexDir(), *it);
+    auto task = makeUniqueQObjectPtr<EnsureMetadataTask>(
+        resource, indexDir(), *it, Modrinth::Source{}, m_type);
     connect(task.get(), &EnsureMetadataTask::metadataReady, this,
             &ModUpdateDialog::onMetadataEnsured);
     connect(task.get(), &EnsureMetadataTask::metadataFailed, this,
@@ -509,13 +532,13 @@ void ModUpdateDialog::onFirstMetadataFailed(Mod* mod)
     m_second_try_metadata->addTask(std::move(task));
 }
 
-void ModUpdateDialog::onMetadataFailed(Mod* mod)
+void ModUpdateDialog::onMetadataFailed(Resource* resource)
 {
     const QString reason{
         tr("Couldn't find a valid version on the selected %1 provider(s)")
             .arg(m_typeString)};
 
-    m_failed_metadata.append({mod, reason});
+    m_failed_metadata.append({resource, reason});
 }
 
 QTreeWidgetItem* ModUpdateDialog::appendMod(
@@ -586,6 +609,16 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
 
 bool ModUpdateDialog::resolveUpdateDependencies()
 {
+    if (m_type != ModPlatform::Mod)
+    {
+        return true;
+    }
+    auto* mod_folder = qobject_cast<ModFolderModel*>(m_mod_model);
+    if (!mod_folder)
+    {
+        return true;
+    }
+
     QList<ResolveDependenciesTask::Selected> selected;
     for (const auto& [item, task] : m_tasks)
     {
@@ -596,7 +629,7 @@ bool ModUpdateDialog::resolveUpdateDependencies()
         return true;
     }
 
-    ResolveDependenciesTask task(selected, m_instance, m_mod_model->allMods());
+    ResolveDependenciesTask task(selected, m_instance, mod_folder->allMods());
     ProgressDialog progress_dialog(m_parent);
     progress_dialog.setSkipButton(true, tr("Skip"));
     progress_dialog.execWithTask(&task);

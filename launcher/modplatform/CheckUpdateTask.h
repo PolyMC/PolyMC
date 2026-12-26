@@ -10,28 +10,28 @@
 
 #include "ModDownloadTask.h"
 #include "Version.h"
-#include "minecraft/mod/Mod.h"
+#include "minecraft/mod/Resource.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
 #include "tasks/Task.h"
-
-class ModFolderModel;
 
 class CheckUpdateTask : public Task
 {
     Q_OBJECT
 
 public:
-    CheckUpdateTask(const QList<Mod*>& mods,
+    CheckUpdateTask(const QList<Resource*>& resources,
                     const std::list<Version>& versions,
                     ModPlatform::ModLoaderTypes loaders,
-                    ResourceFolderModel* folder)
+                    ResourceFolderModel* folder,
+                    ModPlatform::ResourceType type = ModPlatform::Mod)
         : Task(nullptr),
-          m_mods(mods),
+          m_mods(resources),
           m_game_versions(versions),
           m_loaders(loaders),
-          m_mods_folder(folder)
+          m_mods_folder(folder),
+          m_resource_type(type)
     {
     }
 
@@ -79,13 +79,14 @@ protected Q_SLOTS:
     void executeTask() override = 0;
 
 Q_SIGNALS:
-    void checkFailed(Mod* failed, QString reason, QUrl url = {});
+    void checkFailed(Resource* failed, QString reason, QUrl url = {});
 
 protected:
-    QList<Mod*> m_mods;
+    QList<Resource*> m_mods;
     std::list<Version> m_game_versions;
     ModPlatform::ModLoaderTypes m_loaders;
     ResourceFolderModel* m_mods_folder = nullptr;
+    ModPlatform::ResourceType m_resource_type = ModPlatform::Mod;
 
     std::vector<UpdatableMod> m_updatable;
 };

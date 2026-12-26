@@ -31,6 +31,10 @@ public:
     DataPack(const QFileInfo& file) : ResourcePack(file)
     {
     }
+    DataPack(const QDir& dir, const Metadata::ModStruct& metadata)
+        : ResourcePack(dir, metadata)
+    {
+    }
 
 protected:
     PackFormatTable versionTable() const override;

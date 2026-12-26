@@ -47,15 +47,12 @@
 #include <utility>
 
 #include "Application.h"
-#include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ModDownloadDialog.h"
-#include "ui/dialogs/ModUpdateDialog.h"
 
 #include "minecraft/Component.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/VersionFilterData.h"
-#include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Mod.h"
 
 #include "modplatform/ModAPI.h"
@@ -77,72 +74,17 @@ ModFolderPage::ModFolderPage(MinecraftInstance* instance,
                              QWidget* parent)
     : DownloadableResourcesPage(instance, mods, parent), m_modModel(mods)
 {
-    // This is structured like that so that these changes
-    // do not affect the Resource pack and Shader pack tabs
     setupDownloadAction(tr("Download mods"),
                         tr("Download mods from online mod platforms"));
     connect(ui->actionDownloadItem, &QAction::triggered, this,
             &ModFolderPage::installMods);
 
-    ui->actionUpdateItem->setToolTip(
+    setupUpdateActions(
+        ModAPI::Mod,
         tr("Try to check or update all selected mods (all mods if none are "
            "selected)"));
-    ui->actionsToolbar->insertActionAfter(ui->actionAddItem,
-                                          ui->actionUpdateItem);
-    connect(ui->actionUpdateItem, &QAction::triggered, this,
-            &ModFolderPage::updateMods);
 
-    connect(ui->actionDisableUpdates, &QAction::triggered, this,
-            &ModFolderPage::disableUpdates);
-    connect(ui->treeView->selectionModel(),
-            &QItemSelectionModel::selectionChanged, this,
-            &ModFolderPage::updateDisableUpdatesAction);
-
-    connect(ui->treeView->selectionModel(),
-            &QItemSelectionModel::selectionChanged, this,
-            &ModFolderPage::updateUpdateAction);
-
-    connect(mods, &ModFolderModel::rowsInserted, this,
-            &ModFolderPage::updateUpdateAction);
-
-    connect(mods, &ModFolderModel::rowsRemoved, this,
-            &ModFolderPage::updateUpdateAction);
-
-    connect(mods, &ModFolderModel::updateFinished, this,
-            &ModFolderPage::onModsUpdateFinished);
-
-    ModFolderPage::runningStateChanged(m_instance->isRunning());
-}
-
-void ModFolderPage::updateDisableUpdatesAction()
-{
-    ui->actionDisableUpdates->setEnabled(
-        m_controlsEnabled && ui->treeView->selectionModel()->hasSelection());
-    onDisableUpdatesChange();
-}
-
-bool ModFolderPage::checkAllowUpdate() const
-{
-    return m_controlsEnabled &&
-           (ui->treeView->selectionModel()->hasSelection() ||
-            !m_modModel->empty());
-}
-
-void ModFolderPage::updateUpdateAction()
-{
-    ui->actionUpdateItem->setEnabled(checkAllowUpdate());
-}
-
-void ModFolderPage::onModsUpdateFinished()
-{
-    ui->actionUpdateItem->setEnabled(checkAllowUpdate());
-}
-
-void ModFolderPage::runningStateChanged(bool running)
-{
-    ExternalResourcesPage::runningStateChanged(running);
-    updateUpdateAction();
-    updateDisableUpdatesAction();
+    DownloadableResourcesPage::runningStateChanged(m_instance->isRunning());
 }
 
 bool ModFolderPage::shouldDisplay() const
@@ -201,184 +143,6 @@ void ModFolderPage::installMods()
     if (download_dialog.exec())
     {
         runTasks(download_dialog.getTasks());
-    }
-}
-
-void ModFolderPage::updateMods()
-{
-    if (!m_controlsEnabled)
-    {
-        return;
-    }
-
-    const bool was_watching = m_modModel->stopWatching();
-
-    const auto selection =
-        m_filterModel
-            ->mapSelectionToSource(ui->treeView->selectionModel()->selection())
-            .indexes();
-    auto mods_list = m_modModel->selectedMods(selection);
-
-    const bool use_all = mods_list.empty();
-    if (use_all)
-    {
-        mods_list = m_modModel->allMods();
-    }
-
-    const auto candidate_mods = mods_list;
-    for (auto* mod : candidate_mods)
-    {
-        if (mod->metadata() && mod->metadata()->hasDoUpdates() &&
-            mod->metadata()->do_updates == "false"_L1)
-        {
-            mods_list.removeAll(mod);
-        }
-    }
-
-    ModUpdateDialog update_dialog(this, ModAPI::Mod, m_instance, m_modModel,
-                                  mods_list);
-    update_dialog.checkCandidates();
-
-    if (update_dialog.aborted())
-    {
-        CustomMessageBox::selectable(this, tr("Aborted"),
-                                     tr("The mod updater was aborted!"),
-                                     QMessageBox::Warning)
-            ->show();
-    }
-    else if (update_dialog.noUpdates())
-    {
-        // The list can be empty here, when updates are disabled for all the
-        // mods
-        QString message;
-        if (mods_list.size() == 1)
-        {
-            message =
-                tr("'%1' is up-to-date! :)").arg(mods_list.front()->name());
-        }
-        else if (use_all)
-        {
-            message = tr("All mods are up-to-date! :)");
-        }
-        else
-        {
-            message = tr("All selected mods are up-to-date! :)");
-        }
-        CustomMessageBox::selectable(this, tr("Update checker"), message)
-            ->exec();
-    }
-    else if (update_dialog.exec())
-    {
-        runTasks(update_dialog.getTasks());
-    }
-
-    if (was_watching)
-    {
-        m_modModel->startWatching();
-    }
-}
-
-void ModFolderPage::disableUpdates()
-{
-    if (!m_controlsEnabled)
-    {
-        return;
-    }
-
-    const bool was_watching = m_modModel->stopWatching();
-
-    const auto selection =
-        m_filterModel
-            ->mapSelectionToSource(ui->treeView->selectionModel()->selection())
-            .indexes();
-    const auto mods_list = m_modModel->selectedMods(selection);
-
-    QList<Mod*> missing_metadata;
-    for (auto* mod : std::as_const(mods_list))
-    {
-        if (!mod->metadata())
-        {
-            missing_metadata.append(mod);
-        }
-    }
-
-    const bool generated_single =
-        mods_list.length() == 1 && missing_metadata.length() == 1;
-
-    if (!missing_metadata.isEmpty())
-    {
-        QPointer<ModFolderPage> self(this);
-        auto* model = m_modModel;
-        ModUpdateDialog metadata_dialog(this, ModAPI::Mod, m_instance,
-                                        m_modModel, missing_metadata, false);
-        metadata_dialog.ensureMetadata();
-        if (!self)
-        {
-            if (was_watching)
-            {
-                model->startWatching();
-            }
-            return;
-        }
-    }
-
-    if (!generated_single)
-    {
-        QDir dir = m_modModel->indexDir();
-        for (const auto& mod : std::as_const(mods_list))
-        {
-            if (mod->metadata())
-            {
-                mod->metadata()->do_updates =
-                    (mod->metadata()->hasDoUpdates() &&
-                     mod->metadata()->do_updates == "true"_L1)
-                        ? u"false"_s
-                        : u"true"_s;
-                Metadata::update(dir, *(mod->metadata()));
-            }
-        }
-    }
-
-    onDisableUpdatesChange();
-
-    if (was_watching)
-    {
-        m_modModel->startWatching();
-    }
-}
-
-void ModFolderPage::onDisableUpdatesChange()
-{
-    const auto selection =
-        m_filterModel
-            ->mapSelectionToSource(ui->treeView->selectionModel()->selection())
-            .indexes();
-    const auto mods_list = m_modModel->selectedMods(selection);
-
-    if (ui->treeView->selectionModel()->hasSelection() && !mods_list.isEmpty())
-    {
-        if (mods_list.length() > 1)
-        {
-            ui->actionDisableUpdates->setText(tr("Invert Update Check"));
-        }
-        else if (mods_list.first()->metadata() &&
-                 mods_list.first()->metadata()->hasDoUpdates() &&
-                 mods_list.first()->metadata()->do_updates == "true"_L1)
-        {
-            ui->actionDisableUpdates->setText(tr("Disable Update Check"));
-        }
-        else if (!mods_list.first()->metadata())
-        {
-            ui->actionDisableUpdates->setText(tr("Generate Metadata"));
-        }
-        else
-        {
-            ui->actionDisableUpdates->setText(tr("Enable Update Check"));
-        }
-    }
-    else
-    {
-        ui->actionDisableUpdates->setText(tr("Disable Update Check"));
     }
 }
 

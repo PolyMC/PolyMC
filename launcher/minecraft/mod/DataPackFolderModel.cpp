@@ -71,6 +71,10 @@ QVariant DataPackFolderModel::headerData(int section,
                 return tr(
                     "The date and time this data pack was last changed (or "
                     "added).");
+            case SourceColumn:
+                return tr("The source of the data pack.");
+            case UpdateColumn:
+                return tr("Are update checks enabled?");
             default:
                 return {};
         }
@@ -84,11 +88,20 @@ Resource* createDataPack(const QFileInfo& entry)
 {
     return new DataPack(entry);
 }
+Resource* createDataPackFromMetadata(const QDir& dir,
+                                     const Metadata::ModStruct& metadata)
+{
+    return new DataPack(dir, metadata);
+}
 }  // namespace
 
 Task* DataPackFolderModel::createUpdateTask()
 {
-    return new BasicFolderLoadTask(m_dir, createDataPack);
+    auto* task = new BasicFolderLoadTask(
+        m_dir, indexDir(), m_is_indexed, m_first_folder_load, createDataPack,
+        createDataPackFromMetadata);
+    m_first_folder_load = false;
+    return task;
 }
 
 #include "moc_DataPackFolderModel.cpp"

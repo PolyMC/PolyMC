@@ -11,7 +11,7 @@
 #include "Json.h"
 
 #include "minecraft/mod/MetadataHandler.h"
-#include "minecraft/mod/Mod.h"
+#include "minecraft/mod/Resource.h"
 #include "minecraft/mod/tasks/LocalModUpdateTask.h"
 
 #include "modplatform/flame/FlameAPI.h"
@@ -48,16 +48,18 @@ protected:
 };
 }  // namespace
 
-EnsureMetadataTask::EnsureMetadataTask(Mod* mod, QDir dir,
+EnsureMetadataTask::EnsureMetadataTask(Resource* resource, QDir dir,
                                        ModPlatform::Provider provider,
-                                       Modrinth::Source source)
+                                       Modrinth::Source source,
+                                       ModPlatform::ResourceType type)
     : Task(nullptr),
       m_index_dir(std::move(dir)),
       m_provider(provider),
       m_source(std::move(source)),
+      m_resource_type(type),
       m_hashing_task(nullptr)
 {
-    const auto hash_task = createNewHash(mod);
+    const auto hash_task = createNewHash(resource);
     if (!hash_task)
     {
         return;
@@ -65,32 +67,37 @@ EnsureMetadataTask::EnsureMetadataTask(Mod* mod, QDir dir,
     const QString hash = hash_task->computeHash();
     if (hash.isEmpty())
     {
-        m_failed_initial_mods.append(mod);
+        m_failed_initial_mods.append(resource);
     }
     else
     {
-        m_mods.insert(hash, mod);
+        m_mods.insert(hash, resource);
     }
 }
 
-EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
+EnsureMetadataTask::EnsureMetadataTask(QList<Resource*>& resources, QDir dir,
                                        ModPlatform::Provider provider,
-                                       Modrinth::Source source)
+                                       Modrinth::Source source,
+                                       ModPlatform::ResourceType type)
     : Task(nullptr),
       m_index_dir(std::move(dir)),
       m_provider(provider),
-      m_source(std::move(source))
+      m_source(std::move(source)),
+      m_resource_type(type)
 {
     m_hashing_task.reset(new HashingTask(nullptr, u"MakeHashesTask"_s, 10));
-    m_hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
-    for (auto* mod : std::as_const(mods))
+    m_hashing_task->setStatusSubject(
+        tr("Hashing"),
+        m_resource_type == ModPlatform::Mod ? tr("mod") : tr("pack"),
+        m_resource_type == ModPlatform::Mod ? tr("mods") : tr("packs"));
+    for (auto* resource : std::as_const(resources))
     {
-        auto hash_task = createNewHash(mod);
+        auto hash_task = createNewHash(resource);
         if (!hash_task)
         {
             continue;
         }
-        m_hash_mods.insert(hash_task.get(), mod);
+        m_hash_mods.insert(hash_task.get(), resource);
         connect(hash_task.get(), &Task::succeeded, this,
                 &EnsureMetadataTask::onHashSucceeded);
         connect(hash_task.get(), &Task::failed, this,
@@ -134,14 +141,16 @@ void EnsureMetadataTask::onHashFailed()
     emitFail(mod, u""_s, RemoveFromList::No);
 }
 
-Hashing::Hasher::Ptr EnsureMetadataTask::createNewHash(Mod* mod) const
+Hashing::Hasher::Ptr EnsureMetadataTask::createNewHash(
+    Resource* resource) const
 {
-    if (!mod || !mod->valid() || mod->type() == ResourceType::FOLDER)
+    if (!resource || resource->type() == ResourceType::UNKNOWN ||
+        resource->type() == ResourceType::FOLDER)
     {
         return nullptr;
     }
 
-    return Hashing::createHasher(mod->fileinfo().absoluteFilePath(),
+    return Hashing::createHasher(resource->fileinfo().absoluteFilePath(),
                                  m_provider);
 }
 
@@ -184,9 +193,10 @@ void EnsureMetadataTask::executeTask()
     for (auto it = m_mods.begin(); it != m_mods.end();)
     {
         auto* mod = it.value();
-        if (!mod->valid())
+        if (mod->type() == ResourceType::UNKNOWN)
         {
-            qCDebug(lcModPlatform) << "Mod" << mod->name() << "is invalid!";
+            qCDebug(lcModPlatform)
+                << "Resource" << mod->name() << "is invalid!";
             emitFail(mod, it.key(), RemoveFromList::No);
             it = m_mods.erase(it);
             continue;
@@ -324,13 +334,14 @@ void EnsureMetadataTask::onProjectTaskFinished()
     invalidateLeftover();
 }
 
-void EnsureMetadataTask::emitReady(Mod* mod, const QString& key,
+void EnsureMetadataTask::emitReady(Resource* resource, const QString& key,
                                    RemoveFromList remove)
 {
-    Q_ASSERT(mod != nullptr);
+    Q_ASSERT(resource != nullptr);
 
-    qCDebug(lcModPlatform) << u"Generated metadata for %1"_s.arg(mod->name());
-    Q_EMIT metadataReady(mod);
+    qCDebug(lcModPlatform)
+        << u"Generated metadata for %1"_s.arg(resource->name());
+    Q_EMIT metadataReady(resource);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
@@ -338,14 +349,14 @@ void EnsureMetadataTask::emitReady(Mod* mod, const QString& key,
     }
 }
 
-void EnsureMetadataTask::emitFail(Mod* mod, const QString& key,
+void EnsureMetadataTask::emitFail(Resource* resource, const QString& key,
                                   RemoveFromList remove)
 {
-    Q_ASSERT(mod != nullptr);
+    Q_ASSERT(resource != nullptr);
 
     qCDebug(lcModPlatform)
-        << u"Failed to generate metadata for %1"_s.arg(mod->name());
-    Q_EMIT metadataFailed(mod);
+        << u"Failed to generate metadata for %1"_s.arg(resource->name());
+    Q_EMIT metadataFailed(resource);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
@@ -519,7 +530,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
         ModPlatform::IndexedPack pack;
         const ModrinthAPI api(m_source);
         auto pack_res = Modrinth::loadIndexedPack(
-            pack, entry_object_res.value(), ModAPI::Mod, &api);
+            pack, entry_object_res.value(), m_resource_type, &api);
         if (!pack_res)
         {
             qCDebug(lcModPlatform) << pack_res.error();
@@ -842,10 +853,10 @@ void EnsureMetadataTask::onFlameProjectsReceived()
 
 void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
                                         ModPlatform::IndexedVersion& version,
-                                        Mod* mod, const QString& hash)
+                                        Resource* resource, const QString& hash)
 {
     // Prevent file name mismatch
-    version.fileName = mod->fileinfo().fileName();
+    version.fileName = resource->fileinfo().fileName();
     if (version.fileName.endsWith(".disabled"_L1))
     {
         version.fileName.chop(9);
@@ -858,13 +869,13 @@ void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
     if (!metadata.isValid())
     {
         qCCritical(lcModPlatform) << "Failed to generate metadata at last step!";
-        emitFail(mod, hash);
+        emitFail(resource, hash);
         return;
     }
 
-    mod->setMetadata(metadata);
+    resource->setMetadata(metadata);
 
-    emitReady(mod, hash);
+    emitReady(resource, hash);
 }
 
 #include "moc_EnsureMetadataTask.cpp"
