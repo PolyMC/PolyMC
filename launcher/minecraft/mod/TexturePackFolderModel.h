@@ -47,8 +47,9 @@ class TexturePackFolderModel : public ResourceFolderModel
 public:
     explicit TexturePackFolderModel(const QString& dir);
     [[nodiscard]] Task* createUpdateTask() override;
-    [[nodiscard]] Task* createParseTask(Resource& resource) override;
+    [[nodiscard]] Task* createParseTask(Resource& resource,
+                                        int ticket) override;
 
-private Q_SLOTS:
-    void onParseSucceeded(int ticket, QString id) override;
+protected:
+    void applyParseResult(Resource& resource, Task& task) override;
 };

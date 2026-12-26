@@ -66,12 +66,6 @@ public:
         ModUpdateColumn,
         NUM_COLUMNS
     };
-    enum ModStatusAction
-    {
-        Disable,
-        Enable,
-        Toggle
-    };
     ModFolderModel(const QString& dir, bool indexed = false);
 
     QVariant data(const QModelIndex& index,
@@ -82,7 +76,10 @@ public:
     int columnCount(const QModelIndex& parent) const override;
 
     [[nodiscard]] Task* createUpdateTask() override;
-    [[nodiscard]] Task* createParseTask(Resource& resource) override;
+    [[nodiscard]] std::map<QString, Resource::Ptr>& updateTaskResults(
+        Task& task) override;
+    [[nodiscard]] Task* createParseTask(Resource& resource,
+                                        int ticket) override;
 
     bool installMod(const QString& path)
     {
@@ -106,8 +103,6 @@ public:
     QList<Mod*> selectedMods(const QModelIndexList& indexes);
     QList<Mod*> allMods();
 
-    RESOURCE_HELPERS(Mod)
-
 private:
     // Whether the mod has metadata with update checks disabled
     bool isUpdateLocked(int row) const;
@@ -115,11 +110,8 @@ private:
     QVariant sourceIcon(int row) const;
     QString sourceToolTip(int row) const;
 
-private Q_SLOTS:
-    void onUpdateSucceeded() override;
-    void onParseSucceeded(int ticket, QString id) override;
-
 protected:
+    void applyParseResult(Resource& resource, Task& task) override;
     bool updateUnchangedResource(Resource* current, Resource* updated) override;
 
     bool m_is_indexed;

@@ -4,15 +4,17 @@
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QMimeData>
-#include <QMutex>
+#include <QSortFilterProxyModel>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUrl>
 
+#include <utility>
+
 #include "FileSystem.h"
-
 #include "minecraft/mod/tasks/BasicFolderLoadTask.h"
-
 #include "tasks/Task.h"
 
 using namespace Qt::StringLiterals;
@@ -36,10 +38,63 @@ private:
     Task* m_task;
 };
 
+class ResourceProxyModel : public QSortFilterProxyModel
+{
+public:
+    explicit ResourceProxyModel(QObject* parent = nullptr)
+        : QSortFilterProxyModel(parent)
+    {
+    }
+
+protected:
+    [[nodiscard]] bool filterAcceptsRow(
+        int row, const QModelIndex& /*parent*/) const override
+    {
+        const auto* model = qobject_cast<ResourceFolderModel*>(sourceModel());
+        if (!model)
+        {
+            return true;
+        }
+        return model->at(row).applyFilter(filterRegularExpression());
+    }
+
+    [[nodiscard]] bool lessThan(const QModelIndex& left,
+                                const QModelIndex& right) const override
+    {
+        const auto* model = qobject_cast<ResourceFolderModel*>(sourceModel());
+        if (!model || !left.isValid() || !right.isValid() ||
+            left.column() != right.column())
+        {
+            return QSortFilterProxyModel::lessThan(left, right);
+        }
+
+        const auto column_sort_key = model->columnToSortKey(left.column());
+        const auto& resource_left = model->at(left.row());
+        const auto& resource_right = model->at(right.row());
+
+        const auto compare_result =
+            resource_left.compare(resource_right, column_sort_key);
+        if (compare_result.first == 0)
+        {
+            return QSortFilterProxyModel::lessThan(left, right);
+        }
+
+        if (compare_result.second || sortOrder() != Qt::DescendingOrder)
+        {
+            return compare_result.first < 0;
+        }
+        return compare_result.first > 0;
+    }
+};
+
 }  // namespace
 
 ResourceFolderModel::ResourceFolderModel(QDir dir, QObject* parent)
-    : QAbstractListModel(parent), m_dir(dir), m_watcher(this)
+    : QAbstractListModel(parent),
+      m_dir(std::move(dir)),
+      m_watcher(new QFileSystemWatcher(this)),
+      m_watcher_update_timer(new QTimer(this)),
+      m_thread_pool(new QThreadPool(this))
 {
     FS::ensureFolderPathExists(m_dir.absolutePath());
 
@@ -47,27 +102,27 @@ ResourceFolderModel::ResourceFolderModel(QDir dir, QObject* parent)
                     QDir::Dirs);
     m_dir.setSorting(QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
 
-    m_watcher_update_timer.setSingleShot(true);
-    m_watcher_update_timer.setInterval(250);
-    connect(&m_watcher_update_timer, &QTimer::timeout, this,
+    m_watcher_update_timer->setSingleShot(true);
+    m_watcher_update_timer->setInterval(250);
+    connect(m_watcher_update_timer, &QTimer::timeout, this,
             &ResourceFolderModel::update);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this,
+    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
             &ResourceFolderModel::directoryChanged);
 }
 
 ResourceFolderModel::~ResourceFolderModel()
 {
-    m_watcher_update_timer.stop();
-    m_thread_pool.clear();
+    m_watcher_update_timer->stop();
+    m_thread_pool->clear();
     if (m_current_update_task)
     {
         m_current_update_task->abort();
     }
-    for (const auto& [ticket, task] : m_active_parse_tasks)
+    for (const auto& [ticket, entry] : m_active_parse_tasks)
     {
-        task->abort();
+        entry.m_task->abort();
     }
-    m_thread_pool.waitForDone();
+    m_thread_pool->waitForDone();
 }
 
 bool ResourceFolderModel::startWatching(const QStringList& paths)
@@ -77,7 +132,7 @@ bool ResourceFolderModel::startWatching(const QStringList& paths)
         return false;
     }
 
-    const auto failed_paths = m_watcher.addPaths(paths);
+    const auto failed_paths = m_watcher->addPaths(paths);
     for (const auto& path : paths)
     {
         if (failed_paths.contains(path))
@@ -93,7 +148,7 @@ bool ResourceFolderModel::startWatching(const QStringList& paths)
     update();
 
     m_is_watching =
-        !m_watcher.directories().isEmpty() || !m_watcher.files().isEmpty();
+        !m_watcher->directories().isEmpty() || !m_watcher->files().isEmpty();
     return m_is_watching;
 }
 
@@ -104,9 +159,9 @@ bool ResourceFolderModel::stopWatching(const QStringList& paths)
         return false;
     }
 
-    m_watcher_update_timer.stop();
-    const auto watched_dirs = m_watcher.directories();
-    const auto watched_files = m_watcher.files();
+    m_watcher_update_timer->stop();
+    const auto watched_dirs = m_watcher->directories();
+    const auto watched_files = m_watcher->files();
     QStringList watched_paths;
     for (const auto& path : paths)
     {
@@ -119,7 +174,7 @@ bool ResourceFolderModel::stopWatching(const QStringList& paths)
     QStringList failed_paths;
     if (!watched_paths.isEmpty())
     {
-        failed_paths = m_watcher.removePaths(watched_paths);
+        failed_paths = m_watcher->removePaths(watched_paths);
     }
     for (const auto& path : watched_paths)
     {
@@ -134,7 +189,7 @@ bool ResourceFolderModel::stopWatching(const QStringList& paths)
     }
 
     m_is_watching =
-        !m_watcher.directories().isEmpty() || !m_watcher.files().isEmpty();
+        !m_watcher->directories().isEmpty() || !m_watcher->files().isEmpty();
     return failed_paths.isEmpty();
 }
 
@@ -153,8 +208,8 @@ bool ResourceFolderModel::installResource(QString path)
     if (!file_info.exists() || !file_info.isReadable())
     {
         qCWarning(lcMinecraft) << "Caught attempt to install non-existing file or "
-                      "file-like object:"
-                   << source_path;
+                                  "file-like object:"
+                               << source_path;
         return false;
     }
     qCDebug(lcMinecraft) << "Installing: " << file_info.absoluteFilePath();
@@ -162,7 +217,8 @@ bool ResourceFolderModel::installResource(QString path)
     Resource resource(file_info);
     if (!resource.valid())
     {
-        qCWarning(lcMinecraft) << source_path << "is not a valid resource. Ignoring it.";
+        qCWarning(lcMinecraft) << source_path
+                               << "is not a valid resource. Ignoring it.";
         return false;
     }
 
@@ -171,7 +227,7 @@ bool ResourceFolderModel::installResource(QString path)
     if (source_path == new_path)
     {
         qCWarning(lcMinecraft) << "Overwriting the mod (" << source_path
-                   << ") with itself makes no sense...";
+                               << ") with itself makes no sense...";
         return false;
     }
 
@@ -192,8 +248,9 @@ bool ResourceFolderModel::installResource(QString path)
                 }
                 if (!QFile::remove(old_path))
                 {
-                    qCCritical(lcMinecraft) << "Cleaning up new location (" << old_path
-                                << ") was unsuccessful!";
+                    qCCritical(lcMinecraft)
+                        << "Cleaning up new location (" << old_path
+                        << ") was unsuccessful!";
                     return false;
                 }
                 qCDebug(lcMinecraft) << old_path << "has been deleted.";
@@ -201,8 +258,8 @@ bool ResourceFolderModel::installResource(QString path)
 
             if (!QFile::copy(source_path, new_path))
             {
-                qCCritical(lcMinecraft) << "Copy from" << source_path << "to" << new_path
-                            << "has failed.";
+                qCCritical(lcMinecraft) << "Copy from" << source_path << "to"
+                                        << new_path << "has failed.";
                 return false;
             }
 
@@ -223,14 +280,15 @@ bool ResourceFolderModel::installResource(QString path)
             if (QFile::exists(new_path))
             {
                 qCDebug(lcMinecraft) << "Ignoring folder '" << source_path
-                         << "', it would merge with" << new_path;
+                                     << "', it would merge with" << new_path;
                 return false;
             }
 
             if (!FS::copy(source_path, new_path).run())
             {
-                qCWarning(lcMinecraft) << "Copy of folder from" << source_path << "to"
-                           << new_path << "has (potentially partially) failed.";
+                qCWarning(lcMinecraft)
+                    << "Copy of folder from" << source_path << "to" << new_path
+                    << "has (potentially partially) failed.";
                 return false;
             }
 
@@ -257,9 +315,7 @@ bool ResourceFolderModel::uninstallResource(QString filename)
         if (resource->fileinfo().fileName() == filename)
         {
             const bool destroyed = resource->destroy();
-
             update();
-
             return destroyed;
         }
     }
@@ -285,13 +341,11 @@ bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
             continue;
         }
 
-        auto& resource = m_resources.at(model_index.row());
-
+        auto& resource = m_resources.at(static_cast<size_t>(model_index.row()));
         resource->destroy();
     }
 
     update();
-
     return true;
 }
 
@@ -317,8 +371,7 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
         }
 
         const int row = model_index.row();
-
-        auto& resource = m_resources[row];
+        auto& resource = m_resources[static_cast<size_t>(row)];
 
         // Preserve the row, but change its ID
         const QString old_id = resource->internal_id();
@@ -346,11 +399,6 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
 
 bool ResourceFolderModel::update()
 {
-    // We hold a lock here to prevent race conditions on the
-    // m_current_update_task reset.
-    QMutexLocker lock(&m_update_task_mutex);
-
-    // Already updating, so we schedule a future update and return.
     if (m_current_update_task)
     {
         m_scheduled_update = true;
@@ -366,32 +414,20 @@ bool ResourceFolderModel::update()
     connect(m_current_update_task.get(), &Task::succeeded, this,
             &ResourceFolderModel::onUpdateSucceeded,
             Qt::ConnectionType::QueuedConnection);
-    connect(m_current_update_task.get(), &Task::failed, this,
-            &ResourceFolderModel::onUpdateFailed,
-            Qt::ConnectionType::QueuedConnection);
     connect(m_current_update_task.get(), &Task::finished, this,
             &ResourceFolderModel::updateTaskFinished,
             Qt::ConnectionType::QueuedConnection);
 
-    m_thread_pool.start(new TaskRunner(m_current_update_task.get()));
-
+    m_thread_pool->start(new TaskRunner(m_current_update_task.get()));
     return true;
 }
 
 void ResourceFolderModel::updateTaskFinished()
 {
-    bool should_update = false;
+    m_current_update_task.reset();
+    if (m_scheduled_update)
     {
-        QMutexLocker lock(&m_update_task_mutex);
-        m_current_update_task.reset();
-        if (m_scheduled_update)
-        {
-            m_scheduled_update = false;
-            should_update = true;
-        }
-    }
-    if (should_update)
-    {
+        m_scheduled_update = false;
         update();
     }
     else
@@ -407,23 +443,23 @@ void ResourceFolderModel::resolveResource(Resource* resource)
         return;
     }
 
-    auto* task = createParseTask(*resource);
+    const int ticket = m_next_resolution_ticket++;
+    auto* task = createParseTask(*resource, ticket);
     if (!task)
     {
         return;
     }
 
-    const int ticket = m_next_resolution_ticket.fetch_add(1);
-
     resource->setResolving(true, ticket);
-    m_active_parse_tasks.emplace(ticket, Task::Ptr(task));
-    m_parse_task_info.insert(task, {ticket, resource, resource->internal_id()});
+    m_active_parse_tasks.emplace(ticket,
+                                 ActiveParseTask{Task::Ptr(task), resource});
+    m_parse_task_tickets.insert(task, ticket);
 
     connect(task, &Task::finished, this,
             &ResourceFolderModel::parseTaskFinished,
             Qt::ConnectionType::QueuedConnection);
 
-    m_thread_pool.start(new TaskRunner(task));
+    m_thread_pool->start(new TaskRunner(task));
 }
 
 void ResourceFolderModel::parseTaskFinished()
@@ -434,77 +470,143 @@ void ResourceFolderModel::parseTaskFinished()
         return;
     }
 
-    const auto info_it = m_parse_task_info.find(task_raw);
-    if (info_it == m_parse_task_info.end())
+    const auto ticket_it = m_parse_task_tickets.find(task_raw);
+    if (ticket_it == m_parse_task_tickets.end())
     {
         return;
     }
 
-    const int ticket = info_it->ticket;
-    QPointer<Resource> resource = info_it->resource;
-    const QString resource_id = info_it->resource_id;
-    m_parse_task_info.erase(info_it);
+    const int ticket = ticket_it.value();
+    m_parse_task_tickets.erase(ticket_it);
 
     const auto task_it = m_active_parse_tasks.find(ticket);
     Q_ASSERT(task_it != m_active_parse_tasks.end());
-    Task* task = task_it->second.get();
-    bool succeeded = false;
-    if (resource)
+
+    ActiveParseTask entry = std::move(task_it->second);
+    m_active_parse_tasks.erase(task_it);
+
+    if (!entry.m_resource)
     {
-        if (task->wasSuccessful())
+        return;
+    }
+
+    const bool succeeded = entry.m_task->wasSuccessful();
+    if (succeeded)
+    {
+        applyParseResult(*entry.m_resource, *entry.m_task);
+        const QString id = entry.m_resource->internal_id();
+        if (const auto row_it = m_resources_index.constFind(id);
+            row_it != m_resources_index.constEnd())
         {
-            succeeded = true;
-            onParseSucceeded(ticket, resource_id);
-        }
-        else if (task->getState() == Task::State::Failed)
-        {
-            onParseFailed(ticket, resource_id);
-        }
-        if (resource->resolutionTicket() == ticket)
-        {
-            resource->finishResolving(succeeded || resource->isResolved());
+            const int row = row_it.value();
+            Q_EMIT dataChanged(index(row),
+                               index(row, columnCount(QModelIndex()) - 1));
         }
     }
-    m_active_parse_tasks.erase(task_it);
+
+    if (entry.m_resource->resolutionTicket() == ticket)
+    {
+        entry.m_resource->finishResolving(succeeded ||
+                                          entry.m_resource->isResolved());
+    }
+}
+
+void ResourceFolderModel::abortParseTaskFor(const Resource& resource)
+{
+    if (!resource.isResolving())
+    {
+        return;
+    }
+    const auto task_it = m_active_parse_tasks.find(resource.resolutionTicket());
+    if (task_it != m_active_parse_tasks.end())
+    {
+        task_it->second.m_task->abort();
+    }
+}
+
+void ResourceFolderModel::applyUpdates(
+    std::map<QString, Resource::Ptr>& resources)
+{
+    // Pass 1: inspect existing items (keep/update or mark for removal)
+    QList<int> removed_rows;
+    for (int row = 0; row < static_cast<int>(m_resources.size()); ++row)
+    {
+        const auto& current_resource = m_resources[static_cast<size_t>(row)];
+        const auto it = resources.find(current_resource->internal_id());
+        if (it == resources.end())
+        {
+            removed_rows.append(row);
+            continue;
+        }
+
+        auto new_resource = std::move(it->second);
+        resources.erase(it);
+
+        if (new_resource->dateTimeChanged() ==
+            current_resource->dateTimeChanged())
+        {
+            if (updateUnchangedResource(current_resource.get(),
+                                        new_resource.get()))
+            {
+                Q_EMIT dataChanged(
+                    index(row, 0),
+                    index(row, columnCount(QModelIndex()) - 1));
+            }
+            continue;
+        }
+
+        abortParseTaskFor(*current_resource);
+        m_resources[static_cast<size_t>(row)] = std::move(new_resource);
+        resolveResource(m_resources[static_cast<size_t>(row)].get());
+        Q_EMIT dataChanged(index(row, 0),
+                           index(row, columnCount(QModelIndex()) - 1));
+    }
+
+    // Pass 2: remove rows no longer present (reverse order preserves indices)
+    for (auto it = removed_rows.rbegin(); it != removed_rows.rend(); ++it)
+    {
+        const int removed_index = *it;
+        const auto removed_it = m_resources.begin() + removed_index;
+        abortParseTaskFor(**removed_it);
+
+        beginRemoveRows(QModelIndex(), removed_index, removed_index);
+        m_resources.erase(removed_it);
+        endRemoveRows();
+    }
+
+    // Pass 3: append newly discovered resources remaining in the map
+    if (!resources.empty())
+    {
+        const int first_row = static_cast<int>(m_resources.size());
+        beginInsertRows(QModelIndex(), first_row,
+                        first_row + static_cast<int>(resources.size()) - 1);
+
+        for (auto& [id, resource] : resources)
+        {
+            m_resources.push_back(std::move(resource));
+            resolveResource(m_resources.back().get());
+        }
+
+        endInsertRows();
+    }
+
+    // Pass 4: rebuild ID -> row index
+    m_resources_index.clear();
+    m_resources_index.reserve(static_cast<qsizetype>(m_resources.size()));
+    for (int row = 0; row < static_cast<int>(m_resources.size()); ++row)
+    {
+        m_resources_index.insert(
+            m_resources[static_cast<size_t>(row)]->internal_id(), row);
+    }
 }
 
 void ResourceFolderModel::onUpdateSucceeded()
 {
-    auto& new_resources =
-        static_cast<BasicFolderLoadTask*>(m_current_update_task.get())
-            ->result()
-            .resources;
-
-    const auto current_list = m_resources_index.keys();
-    const QSet<QString> current_set(current_list.begin(), current_list.end());
-
-    QSet<QString> new_set;
-    for (const auto& entry : new_resources)
-    {
-        new_set.insert(entry.first);
-    }
-
-    applyUpdates(current_set, new_set, new_resources);
-}
-
-void ResourceFolderModel::onParseSucceeded(int ticket, QString id)
-{
-    const auto task_it = m_active_parse_tasks.find(ticket);
-    if (task_it == m_active_parse_tasks.end())
+    if (!m_current_update_task)
     {
         return;
     }
-
-    // Don't use operator[], it would add an entry pointing at row 0 for a
-    // resource that was removed meanwhile
-    const auto row_it = m_resources_index.constFind(id);
-    if (row_it == m_resources_index.constEnd())
-    {
-        return;
-    }
-
-    const int row = row_it.value();
-    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    applyUpdates(updateTaskResults(*m_current_update_task));
 }
 
 Task* ResourceFolderModel::createUpdateTask()
@@ -512,14 +614,15 @@ Task* ResourceFolderModel::createUpdateTask()
     return new BasicFolderLoadTask(m_dir);
 }
 
-bool ResourceFolderModel::hasPendingParseTasks() const
+std::map<QString, Resource::Ptr>& ResourceFolderModel::updateTaskResults(
+    Task& task)
 {
-    return !m_active_parse_tasks.empty();
+    return static_cast<BasicFolderLoadTask&>(task).result().resources;
 }
 
-void ResourceFolderModel::directoryChanged(QString /*path*/)
+void ResourceFolderModel::directoryChanged(const QString& /*path*/)
 {
-    m_watcher_update_timer.start();
+    m_watcher_update_timer->start();
 }
 
 Qt::DropActions ResourceFolderModel::supportedDropActions() const
@@ -562,25 +665,20 @@ bool ResourceFolderModel::dropMimeData(const QMimeData* data,
         return true;
     }
 
-    // check if the action is supported
     if (!data || !(action & supportedDropActions()))
     {
         return false;
     }
 
-    // files dropped from outside?
     if (data->hasUrls())
     {
         const auto urls = data->urls();
         for (const auto& url : std::as_const(urls))
         {
-            // only local files may be dropped...
             if (!url.isLocalFile())
             {
                 continue;
             }
-            // TODO: implement not only copy, but also move
-            // FIXME: handle errors here
             installResource(url.toLocalFile());
         }
         return true;
@@ -596,12 +694,7 @@ bool ResourceFolderModel::validateIndex(const QModelIndex& index) const
     }
 
     const int row = index.row();
-    if (row < 0 || static_cast<size_t>(row) >= m_resources.size())
-    {
-        return false;
-    }
-
-    return true;
+    return row >= 0 && static_cast<size_t>(row) < m_resources.size();
 }
 
 QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
@@ -620,20 +713,22 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
             switch (column)
             {
                 case NAME_COLUMN:
-                    return m_resources[row]->name();
+                    return m_resources[static_cast<size_t>(row)]->name();
                 case DATE_COLUMN:
-                    return m_resources[row]->dateTimeChanged();
+                    return m_resources[static_cast<size_t>(row)]
+                        ->dateTimeChanged();
                 default:
                     return {};
             }
         case Qt::ToolTipRole:
-            return m_resources[row]->internal_id();
+            return m_resources[static_cast<size_t>(row)]->internal_id();
         case Qt::CheckStateRole:
             switch (column)
             {
                 case ACTIVE_COLUMN:
-                    return m_resources[row]->enabled() ? Qt::Checked
-                                                       : Qt::Unchecked;
+                    return m_resources[static_cast<size_t>(row)]->enabled()
+                               ? Qt::Checked
+                               : Qt::Unchecked;
                 default:
                     return {};
             }
@@ -707,13 +802,13 @@ QVariant ResourceFolderModel::headerData(int section,
 QSortFilterProxyModel* ResourceFolderModel::createFilterProxyModel(
     QObject* parent)
 {
-    return new ProxyModel(parent);
+    return new ResourceProxyModel(parent);
 }
 
 SortType ResourceFolderModel::columnToSortKey(size_t column) const
 {
     Q_ASSERT(m_column_sort_keys.size() == columnCount());
-    return m_column_sort_keys.at(column);
+    return m_column_sort_keys.at(static_cast<qsizetype>(column));
 }
 
 void ResourceFolderModel::enableInteraction(bool enabled)
@@ -724,58 +819,12 @@ void ResourceFolderModel::enableInteraction(bool enabled)
     }
 
     m_can_interact = enabled;
-    if (size())
+    if (!m_resources.empty())
     {
         Q_EMIT dataChanged(index(0, 0),
-                         index(static_cast<int>(size()) - 1,
-                               columnCount(QModelIndex()) - 1));
+                           index(static_cast<int>(m_resources.size()) - 1,
+                                 columnCount(QModelIndex()) - 1));
     }
-}
-
-/* Standard Proxy Model for createFilterProxyModel */
-[[nodiscard]] bool ResourceFolderModel::ProxyModel::filterAcceptsRow(
-    int row, const QModelIndex& /*parent*/) const
-{
-    const auto* model = qobject_cast<ResourceFolderModel*>(sourceModel());
-    if (!model)
-    {
-        return true;
-    }
-
-    const auto& resource = model->at(row);
-
-    return resource.applyFilter(filterRegularExpression());
-}
-
-[[nodiscard]] bool ResourceFolderModel::ProxyModel::lessThan(
-    const QModelIndex& left, const QModelIndex& right) const
-{
-    const auto* model = qobject_cast<ResourceFolderModel*>(sourceModel());
-    if (!model || !left.isValid() || !right.isValid() ||
-        left.column() != right.column())
-    {
-        return QSortFilterProxyModel::lessThan(left, right);
-    }
-
-    // we are now guaranteed to have two valid indexes in the same column... we
-    // love the provided invariants unconditionally and proceed.
-
-    const auto column_sort_key = model->columnToSortKey(left.column());
-    const auto& resource_left = model->at(left.row());
-    const auto& resource_right = model->at(right.row());
-
-    const auto compare_result =
-        resource_left.compare(resource_right, column_sort_key);
-    if (compare_result.first == 0)
-    {
-        return QSortFilterProxyModel::lessThan(left, right);
-    }
-
-    if (compare_result.second || sortOrder() != Qt::DescendingOrder)
-    {
-        return (compare_result.first < 0);
-    }
-    return (compare_result.first > 0);
 }
 
 #include "moc_ResourceFolderModel.cpp"

@@ -37,7 +37,6 @@
 #pragma once
 
 #include <QDir>
-#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QThread>
@@ -45,6 +44,7 @@
 #include <map>
 #include <memory>
 #include "minecraft/mod/Mod.h"
+#include "minecraft/mod/Resource.h"
 #include "tasks/Task.h"
 
 class ModFolderLoadTask : public Task
@@ -53,7 +53,7 @@ class ModFolderLoadTask : public Task
 public:
     struct Result
     {
-        std::map<QString, Mod::Ptr> mods;
+        std::map<QString, Resource::Ptr> m_resources;
     };
     [[nodiscard]] Result& result() noexcept
     {

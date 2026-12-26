@@ -37,7 +37,6 @@
 #include "ModFolderModel.h"
 
 #include <QChar>
-#include <QSet>
 #include <QString>
 #include <utility>
 
@@ -66,6 +65,7 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
 
     const int row = index.row();
     const int column = index.column();
+    const Mod& mod = resourceAt<Mod>(row);
 
     switch (role)
     {
@@ -73,10 +73,10 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             switch (column)
             {
                 case NameColumn:
-                    return m_resources[row]->name();
+                    return mod.name();
                 case VersionColumn:
                 {
-                    switch (m_resources[row]->type())
+                    switch (mod.type())
                     {
                         case ResourceType::FOLDER:
                             return tr("Folder");
@@ -85,18 +85,17 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
                         default:
                             break;
                     }
-                    return at(row)->version();
+                    return mod.version();
                 }
                 case DateColumn:
-                    return m_resources[row]->dateTimeChanged();
+                    return mod.dateTimeChanged();
                 case ModUpdateColumn:
-                    if (at(row)->metadata() &&
-                        at(row)->metadata()->hasDoUpdates() &&
-                        at(row)->metadata()->do_updates == "true"_L1)
+                    if (mod.metadata() && mod.metadata()->hasDoUpdates() &&
+                        mod.metadata()->do_updates == "true"_L1)
                     {
                         return QChar(11123);
                     }
-                    else if (!at(row)->metadata())
+                    else if (!mod.metadata())
                     {
                         return QChar(11198);
                     }
@@ -110,11 +109,11 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             {
                 return tr("Update checks are disabled for this mod");
             }
-            if (column == SourceColumn && at(row)->metadata())
+            if (column == SourceColumn && mod.metadata())
             {
                 return sourceToolTip(row);
             }
-            return m_resources[row]->internal_id();
+            return mod.internal_id();
 
         // Like Prism Launcher, show a lock next to the version of mods that
         // don't update, such as the mods of a modpack
@@ -133,7 +132,7 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             switch (column)
             {
                 case ActiveColumn:
-                    return at(row)->enabled() ? Qt::Checked : Qt::Unchecked;
+                    return mod.enabled() ? Qt::Checked : Qt::Unchecked;
                 default:
                     return QVariant();
             }
@@ -144,13 +143,13 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
 
 bool ModFolderModel::isUpdateLocked(int row) const
 {
-    const auto metadata = at(row)->metadata();
+    const auto metadata = resourceAt<Mod>(row).metadata();
     return metadata && metadata->do_updates == "false"_L1;
 }
 
 QVariant ModFolderModel::sourceIcon(int row) const
 {
-    const auto metadata = at(row)->metadata();
+    const auto metadata = resourceAt<Mod>(row).metadata();
     if (!metadata)
     {
         return {};
@@ -171,13 +170,14 @@ QVariant ModFolderModel::sourceIcon(int row) const
 
 QString ModFolderModel::sourceToolTip(int row) const
 {
-    const auto metadata = at(row)->metadata();
+    const auto& mod = resourceAt<Mod>(row);
+    const auto metadata = mod.metadata();
     if (metadata->provider == ModPlatform::Provider::MODRINTH &&
         !Modrinth::findSource(metadata->api_url))
     {
-        return tr("%1 (not in your Modrinth sources)").arg(at(row)->provider());
+        return tr("%1 (not in your Modrinth sources)").arg(mod.provider());
     }
-    return at(row)->provider();
+    return mod.provider();
 }
 
 QVariant ModFolderModel::headerData(int section,
@@ -243,10 +243,14 @@ Task* ModFolderModel::createUpdateTask()
     return task;
 }
 
-Task* ModFolderModel::createParseTask(Resource& resource)
+std::map<QString, Resource::Ptr>& ModFolderModel::updateTaskResults(Task& task)
 {
-    return new LocalModParseTask(m_next_resolution_ticket, resource.type(),
-                                 resource.fileinfo());
+    return static_cast<ModFolderLoadTask&>(task).result().m_resources;
+}
+
+Task* ModFolderModel::createParseTask(Resource& resource, int ticket)
+{
+    return new LocalModParseTask(ticket, resource.type(), resource.fileinfo());
 }
 
 bool ModFolderModel::uninstallMod(const QString& filename, bool preserve)
@@ -285,9 +289,9 @@ bool ModFolderModel::deleteMods(const QModelIndexList& indexes)
         {
             continue;
         }
-        auto* mod = at(model_index.row());
+        auto& mod = resourceAt<Mod>(model_index.row());
         auto index_dir = indexDir();
-        mod->destroy(index_dir);
+        mod.destroy(index_dir);
     }
 
     update();
@@ -324,7 +328,7 @@ QList<Mod*> ModFolderModel::selectedMods(const QModelIndexList& indexes)
             continue;
         }
 
-        selected_mods.push_back(at(model_index.row()));
+        selected_mods.push_back(&resourceAt<Mod>(model_index.row()));
     }
     return selected_mods;
 }
@@ -381,50 +385,11 @@ bool ModFolderModel::updateUnchangedResource(Resource* current,
     return true;
 }
 
-void ModFolderModel::onUpdateSucceeded()
+void ModFolderModel::applyParseResult(Resource& resource, Task& task)
 {
-    auto& new_mods =
-        static_cast<ModFolderLoadTask*>(m_current_update_task.get())
-            ->result()
-            .mods;
-
-    const auto current_list = m_resources_index.keys();
-    const QSet<QString> current_set(current_list.begin(), current_list.end());
-
-    QSet<QString> new_set;
-    for (const auto& entry : new_mods)
-    {
-        new_set.insert(entry.first);
-    }
-
-    applyUpdates(current_set, new_set, new_mods);
-}
-
-void ModFolderModel::onParseSucceeded(int ticket, QString id)
-{
-    const auto task_it = m_active_parse_tasks.find(ticket);
-    if (task_it == m_active_parse_tasks.end())
-    {
-        return;
-    }
-
-    // Don't use operator[], it would add an entry pointing at row 0 for a mod
-    // that was removed meanwhile
-    const auto row_it = m_resources_index.constFind(id);
-    if (row_it == m_resources_index.constEnd())
-    {
-        return;
-    }
-    const int row = row_it.value();
-
-    auto* parse_task = static_cast<LocalModParseTask*>(task_it->second.get());
-
-    Q_ASSERT(parse_task->token() == ticket);
-
-    at(row)->finishResolvingWithDetails(
-        std::move(parse_task->result().details));
-
-    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    auto& parse_task = static_cast<LocalModParseTask&>(task);
+    static_cast<Mod&>(resource).finishResolvingWithDetails(
+        std::move(parse_task.result().details));
 }
 
 #include "moc_ModFolderModel.cpp"

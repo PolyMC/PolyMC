@@ -61,34 +61,17 @@ Task* TexturePackFolderModel::createUpdateTask()
     return new BasicFolderLoadTask(m_dir, createTexturePack);
 }
 
-Task* TexturePackFolderModel::createParseTask(Resource& resource)
+Task* TexturePackFolderModel::createParseTask(Resource& resource, int ticket)
 {
-    return new LocalTexturePackParseTask(m_next_resolution_ticket,
-                                         resource.type(), resource.fileinfo());
+    return new LocalTexturePackParseTask(ticket, resource.type(),
+                                         resource.fileinfo());
 }
 
-void TexturePackFolderModel::onParseSucceeded(int ticket, QString id)
+void TexturePackFolderModel::applyParseResult(Resource& resource, Task& task)
 {
-    const auto task_it = m_active_parse_tasks.find(ticket);
-    if (task_it == m_active_parse_tasks.end())
-    {
-        return;
-    }
-
-    const auto row_it = m_resources_index.constFind(id);
-    if (row_it == m_resources_index.constEnd())
-    {
-        return;
-    }
-    const int row = row_it.value();
-
-    auto* parse_task =
-        static_cast<LocalTexturePackParseTask*>(task_it->second.get());
-    Q_ASSERT(parse_task->token() == ticket);
-
-    auto* pack = static_cast<TexturePack*>(m_resources[row].get());
-    TexturePackUtils::applyResult(*pack, parse_task->takeResult());
-    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    auto& parse_task = static_cast<LocalTexturePackParseTask&>(task);
+    TexturePackUtils::applyResult(static_cast<TexturePack&>(resource),
+                                  parse_task.takeResult());
 }
 
 #include "moc_TexturePackFolderModel.cpp"

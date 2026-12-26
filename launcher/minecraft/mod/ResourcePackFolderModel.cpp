@@ -49,6 +49,15 @@ ResourcePackFolderModel::ResourcePackFolderModel(const QString& dir)
                           SortType::PACK_FORMAT, SortType::DATE};
 }
 
+QString ResourcePackFolderModel::packFormatToolTip() const
+{
+    //: The string being explained by this is in the format: ID
+    //: (Lower version - Upper version)
+    return tr(
+        "The resource pack format ID, as well as the Minecraft "
+        "versions it was designed for.");
+}
+
 QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
 {
     if (!validateIndex(index))
@@ -58,6 +67,7 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
 
     const int row = index.row();
     const int column = index.column();
+    const ResourcePack& pack = resourceAt<ResourcePack>(row);
 
     switch (role)
     {
@@ -65,31 +75,26 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
             switch (column)
             {
                 case NameColumn:
-                    return m_resources[row]->name();
+                    return pack.name();
                 case PackFormatColumn:
-                    return at(row)->toString();
+                    return pack.toString();
                 case DateColumn:
-                    return m_resources[row]->dateTimeChanged();
+                    return pack.dateTimeChanged();
                 default:
                     return {};
             }
 
         case Qt::ToolTipRole:
-        {
             if (column == PackFormatColumn)
             {
-                //: The string being explained by this is in the format: ID
-                //: (Lower version - Upper version)
-                return tr(
-                    "The resource pack format ID, as well as the Minecraft "
-                    "versions it was designed for.");
+                return packFormatToolTip();
             }
-            return m_resources[row]->internal_id();
-        }
+            return pack.internal_id();
+
         case Qt::CheckStateRole:
             if (column == ActiveColumn)
             {
-                return at(row)->enabled() ? Qt::Checked : Qt::Unchecked;
+                return pack.enabled() ? Qt::Checked : Qt::Unchecked;
             }
             return {};
         default:
@@ -127,11 +132,7 @@ QVariant ResourcePackFolderModel::headerData(int section,
                 case NameColumn:
                     return tr("The name of the resource pack.");
                 case PackFormatColumn:
-                    //: The string being explained by this is in the format: ID
-                    //: (Lower version - Upper version)
-                    return tr(
-                        "The resource pack format ID, as well as the Minecraft "
-                        "versions it was designed for.");
+                    return packFormatToolTip();
                 case DateColumn:
                     return tr(
                         "The date and time this resource pack was last changed "
@@ -151,7 +152,7 @@ int ResourcePackFolderModel::columnCount(const QModelIndex& /*parent*/) const
 
 namespace
 {
-Resource* createResourcePack(QFileInfo const& entry)
+Resource* createResourcePack(const QFileInfo& entry)
 {
     return new ResourcePack(entry);
 }
@@ -162,33 +163,17 @@ Task* ResourcePackFolderModel::createUpdateTask()
     return new BasicFolderLoadTask(m_dir, createResourcePack);
 }
 
-Task* ResourcePackFolderModel::createParseTask(Resource& resource)
+Task* ResourcePackFolderModel::createParseTask(Resource& resource, int ticket)
 {
-    return new LocalResourcePackParseTask(m_next_resolution_ticket,
-                                          resource.type(), resource.fileinfo());
+    return new LocalResourcePackParseTask(ticket, resource.type(),
+                                          resource.fileinfo());
 }
 
-void ResourcePackFolderModel::onParseSucceeded(int ticket, QString id)
+void ResourcePackFolderModel::applyParseResult(Resource& resource, Task& task)
 {
-    const auto task_it = m_active_parse_tasks.find(ticket);
-    if (task_it == m_active_parse_tasks.end())
-    {
-        return;
-    }
-
-    const auto row_it = m_resources_index.constFind(id);
-    if (row_it == m_resources_index.constEnd())
-    {
-        return;
-    }
-    const int row = row_it.value();
-
-    auto* parse_task =
-        static_cast<LocalResourcePackParseTask*>(task_it->second.get());
-    Q_ASSERT(parse_task->token() == ticket);
-
-    ResourcePackUtils::applyResult(*at(row), parse_task->takeResult());
-    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    auto& parse_task = static_cast<LocalResourcePackParseTask&>(task);
+    ResourcePackUtils::applyResult(static_cast<ResourcePack&>(resource),
+                                   parse_task.takeResult());
 }
 
 #include "moc_ResourcePackFolderModel.cpp"

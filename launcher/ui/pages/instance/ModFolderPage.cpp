@@ -159,7 +159,7 @@ bool ModFolderPage::onSelectionChanged(const QModelIndex& current,
         return true;
     }
     const int row = source_current.row();
-    ui->frame->updateWithMod(*m_modModel->at(row));
+    ui->frame->updateWithMod(static_cast<Mod&>(m_modModel->at(row)));
 
     return true;
 }

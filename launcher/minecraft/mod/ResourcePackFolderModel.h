@@ -4,7 +4,6 @@
 #include <QVariant>
 
 #include "ResourceFolderModel.h"
-
 #include "ResourcePack.h"
 
 class ResourcePackFolderModel : public ResourceFolderModel
@@ -31,10 +30,10 @@ public:
     [[nodiscard]] int columnCount(const QModelIndex& parent) const override;
 
     [[nodiscard]] Task* createUpdateTask() override;
-    [[nodiscard]] Task* createParseTask(Resource& resource) override;
+    [[nodiscard]] Task* createParseTask(Resource& resource,
+                                        int ticket) override;
 
-    RESOURCE_HELPERS(ResourcePack)
-
-private Q_SLOTS:
-    void onParseSucceeded(int ticket, QString id) override;
+protected:
+    void applyParseResult(Resource& resource, Task& task) override;
+    [[nodiscard]] virtual QString packFormatToolTip() const;
 };

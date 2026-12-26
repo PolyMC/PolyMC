@@ -35,117 +35,47 @@
 
 #include "DataPackFolderModel.h"
 
-#include <QDir>
 #include <QFileInfo>
 
 #include "minecraft/mod/tasks/BasicFolderLoadTask.h"
-#include "minecraft/mod/tasks/LocalResourcePackParseTask.h"
 
 DataPackFolderModel::DataPackFolderModel(const QString& dir)
-    : ResourceFolderModel(QDir(dir))
+    : ResourcePackFolderModel(dir)
 {
-    m_column_sort_keys = {SortType::ENABLED, SortType::NAME,
-                          SortType::PACK_FORMAT, SortType::DATE};
 }
 
-QVariant DataPackFolderModel::data(const QModelIndex& index, int role) const
+QString DataPackFolderModel::packFormatToolTip() const
 {
-    if (!validateIndex(index))
-    {
-        return {};
-    }
-
-    const int row = index.row();
-    const int column = index.column();
-
-    switch (role)
-    {
-        case Qt::DisplayRole:
-            switch (column)
-            {
-                case NameColumn:
-                    return m_resources[row]->name();
-                case PackFormatColumn:
-                    return at(row)->toString();
-                case DateColumn:
-                    return m_resources[row]->dateTimeChanged();
-                default:
-                    return {};
-            }
-
-        case Qt::ToolTipRole:
-        {
-            if (column == PackFormatColumn)
-            {
-                //: The string being explained by this is in the format: ID
-                //: (Lower version - Upper version)
-                return tr(
-                    "The data pack format ID, as well as the Minecraft "
-                    "versions it was designed for.");
-            }
-            return m_resources[row]->internal_id();
-        }
-        case Qt::CheckStateRole:
-            if (column == ActiveColumn)
-            {
-                return at(row)->enabled() ? Qt::Checked : Qt::Unchecked;
-            }
-            return {};
-        default:
-            return {};
-    }
+    //: The string being explained by this is in the format: ID
+    //: (Lower version - Upper version)
+    return tr(
+        "The data pack format ID, as well as the Minecraft "
+        "versions it was designed for.");
 }
 
 QVariant DataPackFolderModel::headerData(int section,
-                                         Qt::Orientation /*orientation*/,
+                                         Qt::Orientation orientation,
                                          int role) const
 {
-    switch (role)
+    if (role == Qt::ToolTipRole)
     {
-        case Qt::DisplayRole:
-            switch (section)
-            {
-                case ActiveColumn:
-                    return QString();
-                case NameColumn:
-                    return tr("Name");
-                case PackFormatColumn:
-                    return tr("Pack Format");
-                case DateColumn:
-                    return tr("Last changed");
-                default:
-                    return {};
-            }
-
-        case Qt::ToolTipRole:
-            switch (section)
-            {
-                case ActiveColumn:
-                    return tr(
-                        "Is the data pack enabled? (Only valid for ZIPs)");
-                case NameColumn:
-                    return tr("The name of the data pack.");
-                case PackFormatColumn:
-                    //: The string being explained by this is in the format: ID
-                    //: (Lower version - Upper version)
-                    return tr(
-                        "The data pack format ID, as well as the Minecraft "
-                        "versions it was designed for.");
-                case DateColumn:
-                    return tr(
-                        "The date and time this data pack was last changed (or "
-                        "added).");
-                default:
-                    return {};
-            }
-        default:
-            return {};
+        switch (section)
+        {
+            case ActiveColumn:
+                return tr("Is the data pack enabled? (Only valid for ZIPs)");
+            case NameColumn:
+                return tr("The name of the data pack.");
+            case PackFormatColumn:
+                return packFormatToolTip();
+            case DateColumn:
+                return tr(
+                    "The date and time this data pack was last changed (or "
+                    "added).");
+            default:
+                return {};
+        }
     }
-}
-
-int DataPackFolderModel::columnCount(const QModelIndex& /*parent*/) const
-{
-    return NUM_COLUMNS;
+    return ResourcePackFolderModel::headerData(section, orientation, role);
 }
 
 namespace
@@ -159,35 +89,6 @@ Resource* createDataPack(const QFileInfo& entry)
 Task* DataPackFolderModel::createUpdateTask()
 {
     return new BasicFolderLoadTask(m_dir, createDataPack);
-}
-
-Task* DataPackFolderModel::createParseTask(Resource& resource)
-{
-    return new LocalResourcePackParseTask(m_next_resolution_ticket,
-                                          resource.type(), resource.fileinfo());
-}
-
-void DataPackFolderModel::onParseSucceeded(int ticket, QString id)
-{
-    const auto task_it = m_active_parse_tasks.find(ticket);
-    if (task_it == m_active_parse_tasks.end())
-    {
-        return;
-    }
-
-    const auto row_it = m_resources_index.constFind(id);
-    if (row_it == m_resources_index.constEnd())
-    {
-        return;
-    }
-    const int row = row_it.value();
-
-    auto* parse_task =
-        static_cast<LocalResourcePackParseTask*>(task_it->second.get());
-    Q_ASSERT(parse_task->token() == ticket);
-
-    ResourcePackUtils::applyResult(*at(row), parse_task->takeResult());
-    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 #include "moc_DataPackFolderModel.cpp"
