@@ -17,7 +17,7 @@ class NewsDialog : public QDialog
     Q_OBJECT
 
 public:
-    NewsDialog(QList<NewsEntryPtr> entries, QWidget* parent = nullptr);
+    NewsDialog(QList<NewsEntry> entries, QWidget* parent = nullptr);
     ~NewsDialog();
 
 public slots:
@@ -29,6 +29,6 @@ private slots:
 private:
     Ui::NewsDialog* ui;
 
-    QHash<QString, NewsEntryPtr> m_entries;
+    QHash<QString, NewsEntry> m_entries;
     bool m_article_list_hidden = false;
 };

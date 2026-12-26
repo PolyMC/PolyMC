@@ -4,15 +4,15 @@
 #include <QListWidget>
 #include <QPushButton>
 
-NewsDialog::NewsDialog(QList<NewsEntryPtr> entries, QWidget* parent)
+NewsDialog::NewsDialog(QList<NewsEntry> entries, QWidget* parent)
     : QDialog(parent), ui(new Ui::NewsDialog())
 {
     ui->setupUi(this);
 
     for (const auto& entry : entries)
     {
-        ui->articleListWidget->addItem(entry->title);
-        m_entries.insert(entry->title, entry);
+        ui->articleListWidget->addItem(entry.title);
+        m_entries.insert(entry.title, entry);
     }
 
     connect(ui->articleListWidget, &QListWidget::currentTextChanged, this,
@@ -31,12 +31,12 @@ NewsDialog::NewsDialog(QList<NewsEntryPtr> entries, QWidget* parent)
     }
     first_item->setSelected(true);
 
-    auto article_entry = m_entries.constFind(first_item->text()).value();
+    const auto& article_entry = m_entries.constFind(first_item->text()).value();
     ui->articleTitleLabel->setText(
         QString("<a href=\"%1\">%2</a>")
-            .arg(article_entry->link.toHtmlEscaped(),
+            .arg(article_entry.link.toHtmlEscaped(),
                  first_item->text().toHtmlEscaped()));
-    ui->currentArticleContentBrowser->setText(article_entry->content);
+    ui->currentArticleContentBrowser->setText(article_entry.content);
 }
 
 NewsDialog::~NewsDialog()
@@ -46,18 +46,18 @@ NewsDialog::~NewsDialog()
 
 void NewsDialog::selectedArticleChanged(const QString& new_title)
 {
-    auto const& article_entry_ptr = m_entries.constFind(new_title);
-    if (article_entry_ptr == m_entries.constEnd())
+    auto const article_entry_it = m_entries.constFind(new_title);
+    if (article_entry_it == m_entries.constEnd())
     {
         return;
     }
-    auto const& article_entry = article_entry_ptr.value();
+    auto const& article_entry = article_entry_it.value();
 
     ui->articleTitleLabel->setText(
         QString("<a href=\"%1\">%2</a>")
-            .arg(article_entry->link.toHtmlEscaped(),
+            .arg(article_entry.link.toHtmlEscaped(),
                  new_title.toHtmlEscaped()));
-    ui->currentArticleContentBrowser->setText(article_entry->content);
+    ui->currentArticleContentBrowser->setText(article_entry.content);
 }
 
 void NewsDialog::toggleArticleList()

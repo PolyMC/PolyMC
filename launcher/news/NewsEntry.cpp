@@ -17,7 +17,7 @@
 
 #include <QDomNodeList>
 
-NewsEntry::NewsEntry(QObject* parent) : QObject(parent)
+NewsEntry::NewsEntry()
 {
     this->title = tr("Untitled");
     this->content = tr("No content.");
@@ -25,8 +25,7 @@ NewsEntry::NewsEntry(QObject* parent) : QObject(parent)
 }
 
 NewsEntry::NewsEntry(const QString& title, const QString& content,
-                     const QString& link, QObject* parent)
-    : QObject(parent)
+                     const QString& link)
 {
     this->title = title;
     this->content = content;
@@ -63,5 +62,3 @@ bool NewsEntry::fromXmlElement(const QDomElement& element, NewsEntry* entry,
     entry->link = link;
     return true;
 }
-
-#include "moc_NewsEntry.cpp"

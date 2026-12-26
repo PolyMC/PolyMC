@@ -1845,10 +1845,10 @@ void MainWindow::updateNewsLabel()
     }
     else
     {
-        QList<NewsEntryPtr> entries = m_newsChecker->getNewsEntries();
+        QList<NewsEntry> entries = m_newsChecker->getNewsEntries();
         if (entries.length() > 0)
         {
-            newsLabel->setText(entries[0]->title);
+            newsLabel->setText(entries[0].title);
             newsLabel->setEnabled(true);
             ui->actionMoreNews->setVisible(true);
         }

@@ -51,7 +51,7 @@ public:
     /*!
      * Returns a list of news entries.
      */
-    QList<NewsEntryPtr> getNewsEntries() const;
+    QList<NewsEntry> getNewsEntries() const;
 
     /*!
      * Reloads the news from the website's RSS feed.
@@ -79,7 +79,7 @@ protected: /* data */
     QString m_feedUrl;
 
     //! List of news entries.
-    QList<NewsEntryPtr> m_newsEntries;
+    QList<NewsEntry> m_newsEntries;
 
     //! The network job to use to load the news.
     NetJob::Ptr m_newsNetJob;

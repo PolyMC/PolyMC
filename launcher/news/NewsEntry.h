@@ -15,27 +15,26 @@
 
 #pragma once
 
-#include <QObject>
-#include <QString>
+#include <QCoreApplication>
 #include <QDomElement>
-#include <memory>
+#include <QString>
 
-class NewsEntry : public QObject
+class NewsEntry
 {
-    Q_OBJECT
+    Q_DECLARE_TR_FUNCTIONS(NewsEntry)
 
 public:
     /*!
      * Constructs an empty news entry.
      */
-    explicit NewsEntry(QObject* parent = 0);
+    NewsEntry();
 
     /*!
      * Constructs a new news entry.
      * Note that content may contain HTML.
      */
-    NewsEntry(const QString& title, const QString& content, const QString& link,
-              QObject* parent = 0);
+    NewsEntry(const QString& title, const QString& content,
+              const QString& link);
 
     /*!
      * Attempts to load information from the given XML element into the given
@@ -43,7 +42,7 @@ public:
      * store an error message in the errorMsg pointer.
      */
     static bool fromXmlElement(const QDomElement& element, NewsEntry* entry,
-                               QString* errorMsg = 0);
+                               QString* errorMsg = nullptr);
 
     //! The post title.
     QString title;
@@ -54,5 +53,3 @@ public:
     //! URL to the post.
     QString link;
 };
-
-typedef std::shared_ptr<NewsEntry> NewsEntryPtr;

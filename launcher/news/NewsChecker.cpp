@@ -129,13 +129,12 @@ void NewsChecker::rssDownloadFinished()
     for (int i = 0; i < items.length(); i++)
     {
         QDomElement element = items.at(i).toElement();
-        NewsEntryPtr entry;
-        entry.reset(new NewsEntry());
+        NewsEntry entry;
         QString errorMsg = "An unknown error occurred.";
-        if (NewsEntry::fromXmlElement(element, entry.get(), &errorMsg))
+        if (NewsEntry::fromXmlElement(element, &entry, &errorMsg))
         {
-            qDebug() << "Loaded news entry" << entry->title;
-            m_newsEntries.append(entry);
+            qDebug() << "Loaded news entry" << entry.title;
+            m_newsEntries.append(std::move(entry));
         }
         else
         {
@@ -153,7 +152,7 @@ void NewsChecker::rssDownloadFailed(QString reason)
     fail(tr("Failed to load news RSS feed:\n%1").arg(reason));
 }
 
-QList<NewsEntryPtr> NewsChecker::getNewsEntries() const
+QList<NewsEntry> NewsChecker::getNewsEntries() const
 {
     return m_newsEntries;
 }
