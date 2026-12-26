@@ -13,8 +13,8 @@ class XboxAuthorizationStep : public AuthStep
 
 public:
     explicit XboxAuthorizationStep(AccountDataPtr data, Token* token,
-                                   QString relyingParty,
-                                   QString authorizationKind);
+                                   const QString& party,
+                                   const QString& kind);
     virtual ~XboxAuthorizationStep() noexcept;
 
     void perform() override;
@@ -22,12 +22,13 @@ public:
     QString describe() override;
 
 private:
-    bool processSTSError(QNetworkReply::NetworkError error, QByteArray data,
-                         QList<QNetworkReply::RawHeaderPair> headers);
+    bool processSTSError(QNetworkReply::NetworkError error,
+                         const QByteArray& data,
+                         const QList<QNetworkReply::RawHeaderPair>& headers);
 
 private Q_SLOTS:
-    void onRequestDone(QNetworkReply::NetworkError, QByteArray,
-                       QList<QNetworkReply::RawHeaderPair>);
+    void onRequestDone(QNetworkReply::NetworkError error, QByteArray data,
+                       QList<QNetworkReply::RawHeaderPair> headers);
 
 private:
     Token* m_token;

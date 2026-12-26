@@ -40,7 +40,7 @@ public:
     TexturePack(QObject* parent = nullptr) : Resource(parent)
     {
     }
-    TexturePack(QFileInfo file_info) : Resource(file_info)
+    TexturePack(QFileInfo file) : Resource(file)
     {
     }
 
@@ -56,10 +56,10 @@ public:
     [[nodiscard]] QPixmap image(QSize size);
 
     /** Thread-safe. */
-    void setDescription(QString new_description);
+    void setDescription(const QString& description);
 
     /** Thread-safe. */
-    void setImage(QImage new_image);
+    void setImage(QImage image);
 
 protected:
     mutable QMutex m_data_lock;

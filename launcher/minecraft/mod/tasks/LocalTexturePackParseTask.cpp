@@ -54,15 +54,15 @@ void applyResult(TexturePack& pack, Result&& result)
     }
 }
 
-bool process(ResourceType type, const QFileInfo& file_info, Result& out)
+bool process(ResourceType type, const QFileInfo& info, Result& out)
 {
     switch (type)
     {
         case ResourceType::FOLDER:
-            TexturePackUtils::processFolder(file_info, out);
+            TexturePackUtils::processFolder(info, out);
             return true;
         case ResourceType::ZIPFILE:
-            TexturePackUtils::processZIP(file_info, out);
+            TexturePackUtils::processZIP(info, out);
             return true;
         default:
             qCWarning(lcModParse) << "Invalid type for resource pack parse task!";
@@ -81,29 +81,30 @@ bool process(TexturePack& pack)
     return true;
 }
 
-void processFolder(const QFileInfo& file_info, Result& out)
+void processFolder(const QFileInfo& info, Result& out)
 {
     // some old texture packs might use other schemas, so fallback to those
     static const QStringList candidates = {
         u"pack.txt"_s, u"pack.json"_s, u"manifest.json"_s, u"manifest.json.txt"_s};
 
-    for (const QString& c : candidates)
+    for (const QString& candidate : candidates)
     {
-        QFileInfo mcmeta_file_info(FS::pathCombine(file_info.filePath(), c));
-        if (!mcmeta_file_info.isFile())
+        const QFileInfo metadata_file_info(
+            FS::pathCombine(info.filePath(), candidate));
+        if (!metadata_file_info.isFile())
         {
             continue;
         }
 
-        QFile mcmeta_file(mcmeta_file_info.filePath());
+        QFile metadata_file(metadata_file_info.filePath());
 
-        if (!mcmeta_file.open(QIODevice::ReadOnly))
+        if (!metadata_file.open(QIODevice::ReadOnly))
         {
             return;
         }
 
-        auto data = mcmeta_file.readAll();
-        mcmeta_file.close();
+        auto data = metadata_file.readAll();
+        metadata_file.close();
         if (data.isEmpty())
         {
             continue;
@@ -113,8 +114,8 @@ void processFolder(const QFileInfo& file_info, Result& out)
         break;
     }
 
-    QFileInfo image_file_info(
-        FS::pathCombine(file_info.filePath(), u"pack.png"_s));
+    const QFileInfo image_file_info(
+        FS::pathCombine(info.filePath(), u"pack.png"_s));
     if (image_file_info.isFile())
     {
         QFile image_file(image_file_info.filePath());
@@ -140,9 +141,9 @@ void processFolder(TexturePack& pack)
     applyResult(pack, std::move(result));
 }
 
-void processZIP(const QFileInfo& file_info, Result& out)
+void processZIP(const QFileInfo& info, Result& out)
 {
-    QuaZip zip(file_info.filePath());
+    QuaZip zip(info.filePath());
     if (!zip.open(QuaZip::mdUnzip))
     {
         return;
@@ -156,9 +157,9 @@ void processZIP(const QFileInfo& file_info, Result& out)
         &zip, {"pack.txt", "pack.json", "manifest.json", "manifest.json.txt",
                "pack.png"});
 
-    for (const QByteArray& c : candidates)
+    for (const QByteArray& candidate : candidates)
     {
-        auto it = files.find(c);
+        auto it = files.find(candidate);
         if (it == files.end() || it.value().isEmpty())
         {
             continue;
@@ -185,20 +186,23 @@ void processZIP(TexturePack& pack)
     applyResult(pack, std::move(result));
 }
 
-void processPackTXT(Result& out, QByteArray&& raw_data)
+void processPackTXT(Result& out, QByteArray&& data)
 {
     // some packs may have a JSON pack.txt, or none at all
     // in this case fall back to manifest.json parsing
-    QJsonParseError err;
-    auto doc = QJsonDocument::fromJson(raw_data, &err);
-    if (err.error == QJsonParseError::NoError && doc.isObject())
+    QJsonParseError parse_error;
+    const auto json_document = QJsonDocument::fromJson(data, &parse_error);
+    if (parse_error.error == QJsonParseError::NoError &&
+        json_document.isObject())
     {
-        auto obj = doc.object().value(u"description"_s).isObject()
-                       ? doc.object().value(u"description"_s).toObject()
-                       : doc.object();
-        QStringList parts = {obj.value(u"name"_s).toString(),
-                             obj.value(u"line1"_s).toString(),
-                             obj.value(u"line2"_s).toString()};
+        const auto root_object = json_document.object();
+        const auto description_value = root_object.value(u"description"_s);
+        const auto description_object = description_value.isObject()
+                                            ? description_value.toObject()
+                                            : root_object;
+        QStringList parts = {description_object.value(u"name"_s).toString(),
+                             description_object.value(u"line1"_s).toString(),
+                             description_object.value(u"line2"_s).toString()};
         parts.removeAll({});
         if (!parts.isEmpty())
         {
@@ -208,29 +212,30 @@ void processPackTXT(Result& out, QByteArray&& raw_data)
         }
     }
 
-    out.description = QString::fromUtf8(raw_data).trimmed();
+    out.description = QString::fromUtf8(data).trimmed();
     out.has_description = true;
 }
 
-void processPackTXT(TexturePack& pack, QByteArray&& raw_data)
+void processPackTXT(TexturePack& pack, QByteArray&& data)
 {
     Result result;
-    processPackTXT(result, std::move(raw_data));
+    processPackTXT(result, std::move(data));
     applyResult(pack, std::move(result));
 }
 
-void processPackPNG(Result& out, QByteArray&& raw_data)
+void processPackPNG(Result& out, QByteArray&& data)
 {
-    auto img = QImage::fromData(raw_data);
-    if (!img.isNull())
+    auto image = QImage::fromData(data);
+    if (!image.isNull())
     {
         constexpr QSize max_size(128, 128);
-        if (img.width() > max_size.width() || img.height() > max_size.height())
+        if (image.width() > max_size.width() ||
+            image.height() > max_size.height())
         {
-            img = img.scaled(max_size, Qt::KeepAspectRatio,
-                             Qt::SmoothTransformation);
+            image = image.scaled(max_size, Qt::KeepAspectRatio,
+                                 Qt::SmoothTransformation);
         }
-        out.image = std::move(img);
+        out.image = std::move(image);
     }
     else
     {
@@ -238,20 +243,20 @@ void processPackPNG(Result& out, QByteArray&& raw_data)
     }
 }
 
-void processPackPNG(TexturePack& pack, QByteArray&& raw_data)
+void processPackPNG(TexturePack& pack, QByteArray&& data)
 {
     Result result;
-    processPackPNG(result, std::move(raw_data));
+    processPackPNG(result, std::move(data));
     applyResult(pack, std::move(result));
 }
 }  // namespace TexturePackUtils
 
 LocalTexturePackParseTask::LocalTexturePackParseTask(
-    int token, ResourceType type, const QFileInfo& file_info)
+    int token, ResourceType type, const QFileInfo& info)
     : Task(nullptr),
       m_token(token),
       m_type(type),
-      m_file_info(file_info)
+      m_file_info(info)
 {
 }
 

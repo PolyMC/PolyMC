@@ -39,7 +39,7 @@ class ResourceFolderModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    ResourceFolderModel(QDir, QObject* parent = nullptr);
+    ResourceFolderModel(QDir dir, QObject* parent = nullptr);
     ~ResourceFolderModel() override;
 
     /** Starts watching the paths for changes.
@@ -47,24 +47,24 @@ public:
      *  Returns whether starting to watch all the paths was successful.
      *  If one or more fails, it returns false.
      */
-    bool startWatching(const QStringList paths);
+    bool startWatching(const QStringList& paths);
 
     /** Stops watching the paths for changes.
      *
      *  Returns whether stopping to watch all the paths was successful.
      *  If one or more fails, it returns false.
      */
-    bool stopWatching(const QStringList paths);
+    bool stopWatching(const QStringList& paths);
 
     /* Helper methods for subclasses, using a predetermined list of paths. */
     virtual bool startWatching()
     {
         return startWatching({m_dir.absolutePath()});
-    };
+    }
     virtual bool stopWatching()
     {
         return stopWatching({m_dir.absolutePath()});
-    };
+    }
 
     /** Given a path in the system, install that resource, moving it to its
      * place in the instance file hierarchy.
@@ -78,8 +78,8 @@ public:
      *
      *  Returns whether the removal was successful.
      */
-    virtual bool uninstallResource(QString file_name);
-    virtual bool deleteResources(const QModelIndexList&);
+    virtual bool uninstallResource(QString filename);
+    virtual bool deleteResources(const QModelIndexList& indexes);
 
     /** Applies the given 'action' to the resources in 'indexes'.
      *
@@ -92,13 +92,13 @@ public:
      * done, like when an update is already underway. */
     virtual bool update();
 
-    /** Creates a new parse task, if needed, for 'res' and start it.*/
-    virtual void resolveResource(Resource* res);
+    /** Creates a new parse task, if needed, for 'resource' and start it.*/
+    virtual void resolveResource(Resource* resource);
 
     [[nodiscard]] size_t size() const
     {
         return m_resources.size();
-    };
+    }
     [[nodiscard]] bool empty() const
     {
         return size() == 0;
@@ -147,7 +147,7 @@ public:
     [[nodiscard]] int columnCount(const QModelIndex& = {}) const override
     {
         return NUM_COLUMNS;
-    };
+    }
 
     [[nodiscard]] Qt::DropActions supportedDropActions() const override;
 
@@ -187,10 +187,10 @@ public:
 
     protected:
         [[nodiscard]] bool filterAcceptsRow(
-            int source_row, const QModelIndex& source_parent) const override;
+            int row, const QModelIndex& parent) const override;
         [[nodiscard]] bool lessThan(
-            const QModelIndex& source_left,
-            const QModelIndex& source_right) const override;
+            const QModelIndex& left,
+            const QModelIndex& right) const override;
     };
 
 public Q_SLOTS:
@@ -224,7 +224,7 @@ protected:
     [[nodiscard]] virtual Task* createParseTask(Resource&)
     {
         return nullptr;
-    };
+    }
 
     /** Standard implementation of the model update logic.
      *
@@ -234,8 +234,9 @@ protected:
      *  The implementation is at the end of this header.
      */
     template <typename T>
-    void applyUpdates(QSet<QString>& current_set, QSet<QString>& new_set,
-                      std::map<QString, T>& new_resources);
+    void applyUpdates(const QSet<QString>& current,
+                      const QSet<QString>& updated,
+                      std::map<QString, T>& resources);
 
 protected Q_SLOTS:
     void directoryChanged(QString);
@@ -258,8 +259,8 @@ protected Q_SLOTS:
      * override it with your own logic in a subclass if the resource is complex
      * and has more stuff to parse.
      */
-    virtual void onParseSucceeded(int ticket, QString resource_id);
-    virtual void onParseFailed(int /* ticket */, QString /* resource_id */)
+    virtual void onParseSucceeded(int ticket, QString id);
+    virtual void onParseFailed(int /*ticket*/, QString /*id*/)
     {
     }
 
@@ -336,7 +337,7 @@ protected:
     {                                                                    \
         return static_cast<T*>(m_resources.back().get());                \
     }                                                                    \
-    [[nodiscard]] T* find(QString id)                                    \
+    [[nodiscard]] T* find(const QString& id)                             \
     {                                                                    \
         for (const Resource::Ptr& resource : std::as_const(m_resources)) \
         {                                                                \
@@ -350,23 +351,24 @@ protected:
 
 /* Template definition to avoid some code duplication */
 template <typename T>
-void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
-                                       QSet<QString>& new_set,
-                                       std::map<QString, T>& new_resources)
+void ResourceFolderModel::applyUpdates(const QSet<QString>& current,
+                                       const QSet<QString>& updated,
+                                       std::map<QString, T>& resources)
 {
     // see if the kept resources changed in some way
     {
-        QSet<QString> kept_set = current_set;
-        kept_set.intersect(new_set);
+        QSet<QString> kept_set = current;
+        kept_set.intersect(updated);
 
-        for (auto const& kept : kept_set)
+        for (const auto& kept : kept_set)
         {
-            auto row_it = m_resources_index.constFind(kept);
+            const auto row_it = m_resources_index.constFind(kept);
             Q_ASSERT(row_it != m_resources_index.constEnd());
-            auto row = row_it.value();
+            const int row = row_it.value();
 
-            auto& new_resource = new_resources[kept];
-            auto const& current_resource = m_resources.at(static_cast<size_t>(row));
+            auto& new_resource = resources[kept];
+            const auto& current_resource =
+                m_resources.at(static_cast<size_t>(row));
 
             if (new_resource->dateTimeChanged() ==
                 current_resource->dateTimeChanged())
@@ -386,48 +388,48 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
             // don't want to continue the resolving.
             if (current_resource->isResolving())
             {
-                auto ticket = current_resource->resolutionTicket();
-                if (auto it = m_active_parse_tasks.find(ticket);
-                    it != m_active_parse_tasks.end())
+                const int ticket = current_resource->resolutionTicket();
+                if (const auto task_it = m_active_parse_tasks.find(ticket);
+                    task_it != m_active_parse_tasks.end())
                 {
-                    it->second->abort();
+                    task_it->second->abort();
                 }
             }
 
             m_resources[static_cast<size_t>(row)] = std::move(new_resource);
             resolveResource(m_resources.at(static_cast<size_t>(row)).get());
             Q_EMIT dataChanged(index(row, 0),
-                             index(row, columnCount(QModelIndex()) - 1));
+                               index(row, columnCount(QModelIndex()) - 1));
         }
     }
 
     // remove resources no longer present
     {
-        QSet<QString> removed_set = current_set;
-        removed_set.subtract(new_set);
+        QSet<QString> removed_set = current;
+        removed_set.subtract(updated);
 
         QList<int> removed_rows;
-        for (auto& removed : removed_set)
+        for (const auto& removed : removed_set)
         {
             removed_rows.append(m_resources_index[removed]);
         }
 
         std::sort(removed_rows.rbegin(), removed_rows.rend());
 
-        for (auto& removed_index : removed_rows)
+        for (const int removed_index : removed_rows)
         {
-            auto removed_it = m_resources.begin() + removed_index;
+            const auto removed_it = m_resources.begin() + removed_index;
 
             Q_ASSERT(removed_it != m_resources.end());
-            Q_ASSERT(removed_set.contains(removed_it->get()->internal_id()));
+            Q_ASSERT(removed_set.contains((*removed_it)->internal_id()));
 
             if ((*removed_it)->isResolving())
             {
-                auto ticket = (*removed_it)->resolutionTicket();
-                if (auto it = m_active_parse_tasks.find(ticket);
-                    it != m_active_parse_tasks.end())
+                const int ticket = (*removed_it)->resolutionTicket();
+                if (const auto task_it = m_active_parse_tasks.find(ticket);
+                    task_it != m_active_parse_tasks.end())
                 {
-                    it->second->abort();
+                    task_it->second->abort();
                 }
             }
 
@@ -439,8 +441,8 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
 
     // add new resources to the end
     {
-        QSet<QString> added_set = new_set;
-        added_set.subtract(current_set);
+        QSet<QString> added_set = updated;
+        added_set.subtract(current);
 
         // When you have a Qt build with assertions turned on, proceeding here
         // will abort the application
@@ -450,9 +452,9 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
             beginInsertRows(QModelIndex(), first_row,
                             first_row + static_cast<int>(added_set.size()) - 1);
 
-            for (auto& added : added_set)
+            for (const auto& added : added_set)
             {
-                m_resources.push_back(std::move(new_resources[added]));
+                m_resources.push_back(std::move(resources[added]));
                 resolveResource(m_resources.back().get());
             }
 
@@ -463,11 +465,11 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
     // update index
     {
         m_resources_index.clear();
-        int idx = 0;
-        for (auto const& mod : std::as_const(m_resources))
+        int row = 0;
+        for (const auto& resource : std::as_const(m_resources))
         {
-            m_resources_index[mod->internal_id()] = idx;
-            idx++;
+            m_resources_index[resource->internal_id()] = row;
+            row++;
         }
     }
 }

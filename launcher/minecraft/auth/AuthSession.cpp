@@ -4,28 +4,28 @@
 
 using namespace Qt::StringLiterals;
 
-QString AuthSession::serializeUserProperties()
+QString AuthSession::serializeUserProperties() const
 {
-    QJsonObject userAttrs;
+    const QJsonObject user_attributes;
     /*
     for (auto key : u.properties.keys())
     {
         auto array = QJsonArray::fromStringList(u.properties.values(key));
-        userAttrs.insert(key, array);
+        user_attributes.insert(key, array);
     }
     */
-    QJsonDocument value(userAttrs);
+    const QJsonDocument value(user_attributes);
     return QString::fromUtf8(value.toJson(QJsonDocument::Compact));
 }
 
-bool AuthSession::MakeOffline(QString offline_playername)
+bool AuthSession::MakeOffline(const QString& name)
 {
     if (status != PlayableOffline && status != PlayableOnline)
     {
         return false;
     }
     session = u"-"_s;
-    player_name = offline_playername;
+    player_name = name;
     status = PlayableOffline;
     return true;
 }

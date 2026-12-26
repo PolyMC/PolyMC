@@ -11,14 +11,14 @@ Resource::Resource(QObject* parent) : QObject(parent)
 {
 }
 
-Resource::Resource(QFileInfo file_info) : QObject()
+Resource::Resource(const QFileInfo& file) : QObject()
 {
-    setFile(file_info);
+    setFile(file);
 }
 
-void Resource::setFile(QFileInfo file_info)
+void Resource::setFile(const QFileInfo& file)
 {
-    m_file_info = file_info;
+    m_file_info = file;
     parseFile();
 }
 
@@ -98,7 +98,7 @@ std::pair<int, bool> Resource::compare(const Resource& other,
             removeThePrefix(this_name);
             removeThePrefix(other_name);
 
-            auto compare_result =
+            const int compare_result =
                 QString::compare(this_name, other_name, Qt::CaseInsensitive);
             if (compare_result != 0)
             {
@@ -135,27 +135,27 @@ bool Resource::enable(EnableAction action)
     QString path = m_file_info.absoluteFilePath();
     QFile file(path);
 
-    bool enable = true;
+    bool should_enable = true;
     switch (action)
     {
         case EnableAction::ENABLE:
-            enable = true;
+            should_enable = true;
             break;
         case EnableAction::DISABLE:
-            enable = false;
+            should_enable = false;
             break;
         case EnableAction::TOGGLE:
         default:
-            enable = !enabled();
+            should_enable = !enabled();
             break;
     }
 
-    if (m_enabled == enable)
+    if (m_enabled == should_enable)
     {
         return false;
     }
 
-    if (enable)
+    if (should_enable)
     {
         // m_enabled is false, but there's no '.disabled' suffix.
         // TODO: Report error?
@@ -182,7 +182,7 @@ bool Resource::enable(EnableAction action)
 
     setFile(QFileInfo(path));
 
-    m_enabled = enable;
+    m_enabled = should_enable;
     return true;
 }
 

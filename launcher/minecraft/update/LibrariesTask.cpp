@@ -11,9 +11,8 @@
 
 using namespace Qt::StringLiterals;
 
-LibrariesTask::LibrariesTask(MinecraftInstance* inst)
+LibrariesTask::LibrariesTask(MinecraftInstance* instance) : m_inst(instance)
 {
-    m_inst = inst;
 }
 
 void LibrariesTask::executeTask()
@@ -22,8 +21,8 @@ void LibrariesTask::executeTask()
     qCDebug(lcMinecraft) << m_inst->name() << ": downloading libraries";
 
     // Build a list of URLs that will need to be downloaded.
-    auto components = m_inst->getPackProfile();
-    auto profile = components->getProfile();
+    const auto* components = m_inst->getPackProfile();
+    const auto profile = components->getProfile();
 
     auto job = new NetJob(tr("Libraries for instance %1").arg(m_inst->name()),
                           APPLICATION->network());
@@ -32,35 +31,35 @@ void LibrariesTask::executeTask()
 
     auto metacache = APPLICATION->metacache();
 
-    QStringList failedLocalLibraries;
-    QList<LibraryPtr> libArtifactPool;
-    libArtifactPool.append(profile->getLibraries());
-    libArtifactPool.append(profile->getNativeLibraries());
-    libArtifactPool.append(profile->getMavenFiles());
-    for (auto agent : profile->getAgents())
+    QStringList failed_local_libraries;
+    QList<LibraryPtr> library_artifact_pool;
+    library_artifact_pool.append(profile->getLibraries());
+    library_artifact_pool.append(profile->getNativeLibraries());
+    library_artifact_pool.append(profile->getMavenFiles());
+    for (const auto& agent : profile->getAgents())
     {
-        libArtifactPool.append(agent->library());
+        library_artifact_pool.append(agent->library());
     }
-    libArtifactPool.append(profile->getMainJar());
-    if (!processArtifactPool(m_inst, metacache, libArtifactPool,
-                             failedLocalLibraries,
+    library_artifact_pool.append(profile->getMainJar());
+    if (!processArtifactPool(m_inst, metacache, library_artifact_pool,
+                             failed_local_libraries,
                              m_inst->getLocalLibraryPath()))
     {
         return;
     }
 
-    QStringList failedLocalJarMods;
+    QStringList failed_local_jar_mods;
     if (!processArtifactPool(m_inst, metacache, profile->getJarMods(),
-                             failedLocalJarMods, m_inst->jarModsDir()))
+                             failed_local_jar_mods, m_inst->jarModsDir()))
     {
         return;
     }
 
-    if (!failedLocalJarMods.empty() || !failedLocalLibraries.empty())
+    if (!failed_local_jar_mods.empty() || !failed_local_libraries.empty())
     {
         downloadJob.reset();
-        QString failed_all =
-            (failedLocalLibraries + failedLocalJarMods).join(u"\n"_s);
+        const QString failed_all =
+            (failed_local_libraries + failed_local_jar_mods).join(u"\n"_s);
         emitFailed(tr("Some artifacts marked as 'local' are missing their "
                       "files:\n%1\n\nYou need to either add the files, or "
                       "removed the packages that require them.\nYou'll have to "
@@ -85,24 +84,24 @@ void LibrariesTask::executeTask()
     downloadJob->start();
 }
 
-bool LibrariesTask::processArtifactPool(MinecraftInstance* inst,
+bool LibrariesTask::processArtifactPool(const MinecraftInstance* instance,
                                         HttpMetaCache* cache,
                                         const QList<LibraryPtr>& pool,
                                         QStringList& errors,
                                         const QString& path)
 {
-    for (const auto& lib : pool)
+    for (const auto& library : pool)
     {
-        if (!lib)
+        if (!library)
         {
             emitFailed(tr("Null jar is specified in the metadata, aborting."));
             return false;
         }
-        auto dls =
-            lib->getDownloads(inst->runtimeContext(), cache, errors, path);
-        for (auto& dl : dls)
+        auto downloads = library->getDownloads(instance->runtimeContext(),
+                                               cache, errors, path);
+        for (auto& download : downloads)
         {
-            downloadJob->addNetAction(std::move(dl));
+            downloadJob->addNetAction(std::move(download));
         }
     }
     return true;
@@ -131,13 +130,11 @@ bool LibrariesTask::abort()
     {
         return downloadJob->abort();
     }
-    else
+
+    qCWarning(lcMinecraft) << "Prematurely aborted LibrariesTask";
+    if (isRunning())
     {
-        qCWarning(lcMinecraft) << "Prematurely aborted LibrariesTask";
-        if (isRunning())
-        {
-            emitAborted();
-        }
+        emitAborted();
     }
     return true;
 }

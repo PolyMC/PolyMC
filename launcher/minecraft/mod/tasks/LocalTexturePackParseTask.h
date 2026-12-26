@@ -44,19 +44,19 @@ struct Result
 
 void applyResult(TexturePack& pack, Result&& result);
 
-bool process(ResourceType type, const QFileInfo& file_info, Result& out);
-void processZIP(const QFileInfo& file_info, Result& out);
-void processFolder(const QFileInfo& file_info, Result& out);
-void processPackTXT(Result& out, QByteArray&& raw_data);
-void processPackPNG(Result& out, QByteArray&& raw_data);
+bool process(ResourceType type, const QFileInfo& info, Result& out);
+void processZIP(const QFileInfo& info, Result& out);
+void processFolder(const QFileInfo& info, Result& out);
+void processPackTXT(Result& out, QByteArray&& data);
+void processPackPNG(Result& out, QByteArray&& data);
 
 bool process(TexturePack& pack);
 
 void processZIP(TexturePack& pack);
 void processFolder(TexturePack& pack);
 
-void processPackTXT(TexturePack& pack, QByteArray&& raw_data);
-void processPackPNG(TexturePack& pack, QByteArray&& raw_data);
+void processPackTXT(TexturePack& pack, QByteArray&& data);
+void processPackPNG(TexturePack& pack, QByteArray&& data);
 }  // namespace TexturePackUtils
 
 class LocalTexturePackParseTask : public Task
@@ -64,7 +64,7 @@ class LocalTexturePackParseTask : public Task
     Q_OBJECT
 public:
     LocalTexturePackParseTask(int token, ResourceType type,
-                              const QFileInfo& file_info);
+                              const QFileInfo& info);
 
     [[nodiscard]] bool canAbort() const override
     {

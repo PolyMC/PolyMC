@@ -119,7 +119,7 @@ enum class AccountState
 struct AccountData
 {
     QJsonObject saveState() const;
-    bool resumeStateFromV3(QJsonObject data);
+    bool resumeStateFromV3(const QJsonObject& data);
 
     //! userName for Authlib accounts, gamertag for MSA
     QString accountDisplayString() const;
@@ -129,7 +129,7 @@ struct AccountData
 
     //! Only valid for Authlib accounts.
     QString clientToken() const;
-    void setClientToken(QString clientToken);
+    void setClientToken(const QString& token);
     void invalidateClientToken();
     void generateClientTokenIfMissing();
 

@@ -49,8 +49,8 @@
 
 using namespace Qt::StringLiterals;
 
-ModFolderModel::ModFolderModel(const QString& dir, bool is_indexed)
-    : ResourceFolderModel(QDir(dir)), m_is_indexed(is_indexed)
+ModFolderModel::ModFolderModel(const QString& dir, bool indexed)
+    : ResourceFolderModel(QDir(dir)), m_is_indexed(indexed)
 {
     m_column_sort_keys = {SortType::ENABLED,  SortType::NAME,
                           SortType::VERSION,  SortType::DATE,
@@ -64,8 +64,8 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    int row = index.row();
-    int column = index.column();
+    const int row = index.row();
+    const int column = index.column();
 
     switch (role)
     {
@@ -144,13 +144,13 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
 
 bool ModFolderModel::isUpdateLocked(int row) const
 {
-    auto metadata = at(row)->metadata();
+    const auto metadata = at(row)->metadata();
     return metadata && metadata->do_updates == "false"_L1;
 }
 
 QVariant ModFolderModel::sourceIcon(int row) const
 {
-    auto metadata = at(row)->metadata();
+    const auto metadata = at(row)->metadata();
     if (!metadata)
     {
         return {};
@@ -171,7 +171,7 @@ QVariant ModFolderModel::sourceIcon(int row) const
 
 QString ModFolderModel::sourceToolTip(int row) const
 {
-    auto metadata = at(row)->metadata();
+    const auto metadata = at(row)->metadata();
     if (metadata->provider == ModPlatform::Provider::MODRINTH &&
         !Modrinth::findSource(metadata->api_url))
     {
@@ -237,8 +237,8 @@ int ModFolderModel::columnCount(const QModelIndex& /*parent*/) const
 Task* ModFolderModel::createUpdateTask()
 {
     auto index_dir = indexDir();
-    auto task = new ModFolderLoadTask(dir(), index_dir, m_is_indexed,
-                                      m_first_folder_load);
+    auto* task = new ModFolderLoadTask(dir(), index_dir, m_is_indexed,
+                                       m_first_folder_load);
     m_first_folder_load = false;
     return task;
 }
@@ -249,15 +249,14 @@ Task* ModFolderModel::createParseTask(Resource& resource)
                                  resource.fileinfo());
 }
 
-bool ModFolderModel::uninstallMod(const QString& filename,
-                                  bool preserve_metadata)
+bool ModFolderModel::uninstallMod(const QString& filename, bool preserve)
 {
-    for (auto mod : allMods())
+    for (auto* mod : allMods())
     {
         if (mod->fileinfo().fileName() == filename)
         {
             auto index_dir = indexDir();
-            mod->destroy(index_dir, preserve_metadata);
+            mod->destroy(index_dir, preserve);
 
             update();
 
@@ -280,15 +279,15 @@ bool ModFolderModel::deleteMods(const QModelIndexList& indexes)
         return true;
     }
 
-    for (auto i : indexes)
+    for (const auto& model_index : indexes)
     {
-        if (!validateIndex(i) || i.column() != 0)
+        if (!validateIndex(model_index) || model_index.column() != 0)
         {
             continue;
         }
-        auto m = at(i.row());
+        auto* mod = at(model_index.row());
         auto index_dir = indexDir();
-        m->destroy(index_dir);
+        mod->destroy(index_dir);
     }
 
     update();
@@ -296,7 +295,7 @@ bool ModFolderModel::deleteMods(const QModelIndexList& indexes)
     return true;
 }
 
-bool ModFolderModel::isValid()
+bool ModFolderModel::isValid() const
 {
     return m_dir.exists() && m_dir.isReadable();
 }
@@ -315,28 +314,28 @@ bool ModFolderModel::stopWatching()
         {m_dir.absolutePath(), indexDir().absolutePath()});
 }
 
-QList<Mod*> ModFolderModel::selectedMods(QModelIndexList& indexes)
+QList<Mod*> ModFolderModel::selectedMods(const QModelIndexList& indexes)
 {
-    QList<Mod*> selected_resources;
-    for (auto i : indexes)
+    QList<Mod*> selected_mods;
+    for (const auto& model_index : indexes)
     {
-        if (!validateIndex(i) || i.column() != 0)
+        if (!validateIndex(model_index) || model_index.column() != 0)
         {
             continue;
         }
 
-        selected_resources.push_back(at(i.row()));
+        selected_mods.push_back(at(model_index.row()));
     }
-    return selected_resources;
+    return selected_mods;
 }
 
 QList<Mod*> ModFolderModel::allMods()
 {
     QList<Mod*> mods;
 
-    for (auto& res : std::as_const(m_resources))
+    for (const auto& resource : std::as_const(m_resources))
     {
-        mods.append(static_cast<Mod*>(res.get()));
+        mods.append(static_cast<Mod*>(resource.get()));
     }
 
     return mods;
@@ -366,12 +365,12 @@ bool ModFolderModel::updateUnchangedResource(Resource* current,
                                              Resource* updated)
 {
     auto* current_mod = static_cast<Mod*>(current);
-    auto* updated_mod = static_cast<Mod*>(updated);
+    const auto* updated_mod = static_cast<const Mod*>(updated);
 
-    const bool meta_changed = !metadataEqual(current_mod->metadata().get(),
-                                             updated_mod->metadata().get());
+    const bool metadata_changed = !metadataEqual(current_mod->metadata().get(),
+                                                 updated_mod->metadata().get());
     const bool status_changed = current_mod->status() != updated_mod->status();
-    if (!meta_changed && !status_changed)
+    if (!metadata_changed && !status_changed)
     {
         return false;
     }
@@ -384,13 +383,13 @@ bool ModFolderModel::updateUnchangedResource(Resource* current,
 
 void ModFolderModel::onUpdateSucceeded()
 {
-    auto update_results =
+    const auto update_results =
         static_cast<ModFolderLoadTask*>(m_current_update_task.get())->result();
 
     auto& new_mods = update_results->mods;
 
-    auto current_list = m_resources_index.keys();
-    QSet<QString> current_set(current_list.begin(), current_list.end());
+    const auto current_list = m_resources_index.keys();
+    const QSet<QString> current_set(current_list.begin(), current_list.end());
 
     QSet<QString> new_set;
     for (const auto& entry : new_mods)
@@ -401,28 +400,28 @@ void ModFolderModel::onUpdateSucceeded()
     applyUpdates(current_set, new_set, new_mods);
 }
 
-void ModFolderModel::onParseSucceeded(int ticket, QString mod_id)
+void ModFolderModel::onParseSucceeded(int ticket, QString id)
 {
-    auto iter = m_active_parse_tasks.find(ticket);
-    if (iter == m_active_parse_tasks.end())
+    const auto task_it = m_active_parse_tasks.find(ticket);
+    if (task_it == m_active_parse_tasks.end())
     {
         return;
     }
 
     // Don't use operator[], it would add an entry pointing at row 0 for a mod
     // that was removed meanwhile
-    auto row_iter = m_resources_index.constFind(mod_id);
-    if (row_iter == m_resources_index.constEnd())
+    const auto row_it = m_resources_index.constFind(id);
+    if (row_it == m_resources_index.constEnd())
     {
         return;
     }
-    int row = row_iter.value();
+    const int row = row_it.value();
 
-    auto* cast_task = static_cast<LocalModParseTask*>(iter->second.get());
+    auto* parse_task = static_cast<LocalModParseTask*>(task_it->second.get());
 
-    Q_ASSERT(cast_task->token() == ticket);
+    Q_ASSERT(parse_task->token() == ticket);
 
-    at(row)->finishResolvingWithDetails(std::move(cast_task->result()->details));
+    at(row)->finishResolvingWithDetails(std::move(parse_task->result()->details));
 
     Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }

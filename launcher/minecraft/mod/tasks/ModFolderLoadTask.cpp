@@ -42,13 +42,13 @@
 #include <QThread>
 #include <utility>
 
-ModFolderLoadTask::ModFolderLoadTask(QDir mods_dir, QDir index_dir,
-                                     bool is_indexed, bool clean_orphan)
+ModFolderLoadTask::ModFolderLoadTask(QDir mods, QDir index, bool indexed,
+                                     bool clean)
     : Task(nullptr),
-      m_mods_dir(mods_dir),
-      m_index_dir(index_dir),
-      m_is_indexed(is_indexed),
-      m_clean_orphan(clean_orphan),
+      m_mods_dir(std::move(mods)),
+      m_index_dir(std::move(index)),
+      m_is_indexed(indexed),
+      m_clean_orphan(clean),
       m_result(new Result()),
       m_thread_to_spawn_into(thread())
 {
@@ -91,11 +91,11 @@ void ModFolderLoadTask::executeTask()
         }
         else
         {
-            QString chopped_id = id.chopped(9);
+            const QString chopped_id = id.chopped(9);
             auto it = mods.find(chopped_id);
             if (it != mods.end())
             {
-                auto metadata = it->second->metadata();
+                const auto metadata = it->second->metadata();
                 if (metadata)
                 {
                     mod->setMetadata(*metadata);
@@ -120,19 +120,19 @@ void ModFolderLoadTask::executeTask()
     // See https://github.com/PolyMC/PolyMC/issues/996
     if (m_clean_orphan)
     {
-        for (auto iter = mods.begin(); iter != mods.end();)
+        for (auto it = mods.begin(); it != mods.end();)
         {
-            if (iter->second->status() == ModStatus::NotInstalled)
+            if (it->second->status() == ModStatus::NotInstalled)
             {
                 // Only remove the metadata: the file it points to doesn't
                 // exist, and the filename comes from the metadata itself, so it
                 // can't be trusted for deletion
-                Metadata::remove(m_index_dir, iter->second->metadata()->slug);
-                iter = mods.erase(iter);
+                Metadata::remove(m_index_dir, it->second->metadata()->slug);
+                it = mods.erase(it);
             }
             else
             {
-                ++iter;
+                ++it;
             }
         }
     }
@@ -163,7 +163,7 @@ void ModFolderLoadTask::getFromMetadata(
         {
             return;
         }
-        auto metadata = Metadata::get(m_index_dir, entry);
+        const auto metadata = Metadata::get(m_index_dir, entry);
 
         if (!metadata.isValid())
         {

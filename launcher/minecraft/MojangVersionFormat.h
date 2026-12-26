@@ -25,7 +25,7 @@ public:
 
     // libraries
     static LibraryPtr libraryFromJson(ProblemContainer& problems,
-                                      const QJsonObject& libObj,
+                                      const QJsonObject& object,
                                       const QString& filename);
     static QJsonObject libraryToJson(Library* library);
 };

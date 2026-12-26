@@ -28,7 +28,7 @@ public:
     DataPack(QObject* parent = nullptr) : ResourcePack(parent)
     {
     }
-    DataPack(QFileInfo file_info) : ResourcePack(file_info)
+    DataPack(const QFileInfo& file) : ResourcePack(file)
     {
     }
 

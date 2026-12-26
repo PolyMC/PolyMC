@@ -50,7 +50,7 @@ TexturePackFolderModel::TexturePackFolderModel(const QString& dir)
 
 namespace
 {
-Resource* createTexturePack(QFileInfo const& entry)
+Resource* createTexturePack(const QFileInfo& entry)
 {
     return new TexturePack(entry);
 }
@@ -67,23 +67,23 @@ Task* TexturePackFolderModel::createParseTask(Resource& resource)
                                          resource.type(), resource.fileinfo());
 }
 
-void TexturePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
+void TexturePackFolderModel::onParseSucceeded(int ticket, QString id)
 {
-    auto iter = m_active_parse_tasks.find(ticket);
-    if (iter == m_active_parse_tasks.end())
+    const auto task_it = m_active_parse_tasks.find(ticket);
+    if (task_it == m_active_parse_tasks.end())
     {
         return;
     }
 
-    auto row_iter = m_resources_index.constFind(resource_id);
-    if (row_iter == m_resources_index.constEnd())
+    const auto row_it = m_resources_index.constFind(id);
+    if (row_it == m_resources_index.constEnd())
     {
         return;
     }
-    int row = row_iter.value();
+    const int row = row_it.value();
 
     auto* parse_task =
-        static_cast<LocalTexturePackParseTask*>(iter->second.get());
+        static_cast<LocalTexturePackParseTask*>(task_it->second.get());
     Q_ASSERT(parse_task->token() == ticket);
 
     auto* pack = static_cast<TexturePack*>(m_resources[row].get());

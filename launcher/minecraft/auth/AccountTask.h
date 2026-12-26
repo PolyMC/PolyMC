@@ -73,14 +73,14 @@ public:
 
     AccountTaskState m_taskState = AccountTaskState::STATE_CREATED;
 
-    AccountTaskState taskState()
+    AccountTaskState taskState() const
     {
         return m_taskState;
     }
 
 Q_SIGNALS:
     void showVerificationUriAndCode(const QUrl& uri, const QString& code,
-                                    int expiresIn);
+                                    int expires);
     void hideVerificationUriAndCode();
 
 protected:
@@ -94,7 +94,7 @@ protected:
 
 protected Q_SLOTS:
     // NOTE: true -> non-terminal state, false -> terminal state
-    bool changeState(AccountTaskState newState, QString reason = QString());
+    bool changeState(AccountTaskState state, QString reason = QString());
 
 protected:
     AccountDataPtr m_data;

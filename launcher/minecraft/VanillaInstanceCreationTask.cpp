@@ -11,12 +11,12 @@
 using namespace Qt::StringLiterals;
 
 VanillaCreationTask::VanillaCreationTask(BaseVersionPtr version, QString loader,
-                                         BaseVersionPtr loader_version)
+                                         BaseVersionPtr loaderversion)
     : InstanceCreationTask(),
       m_version(std::move(version)),
       m_using_loader(true),
       m_loader(std::move(loader)),
-      m_loader_version(std::move(loader_version))
+      m_loader_version(std::move(loaderversion))
 {
 }
 
@@ -24,13 +24,13 @@ void VanillaCreationTask::startCreation()
 {
     setStatus(tr("Creating instance from version %1").arg(m_version->name()));
 
-    auto instance_settings = std::make_shared<INISettingsObject>(
+    const auto instance_settings = std::make_shared<INISettingsObject>(
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     instance_settings->suspendSave();
     {
-        MinecraftInstance inst(m_globalSettings, instance_settings,
-                               m_stagingPath);
-        auto components = inst.getPackProfile();
+        MinecraftInstance instance(m_globalSettings, instance_settings,
+                                   m_stagingPath);
+        const auto components = instance.getPackProfile();
         components->buildingFromScratch();
         components->setComponentVersion(u"net.minecraft"_s,
                                         m_version->descriptor(), true);
@@ -40,8 +40,8 @@ void VanillaCreationTask::startCreation()
                                             m_loader_version->descriptor());
         }
 
-        inst.setName(name());
-        inst.setIconKey(m_instIcon);
+        instance.setName(name());
+        instance.setIconKey(m_instIcon);
     }
     instance_settings->resumeSave();
 

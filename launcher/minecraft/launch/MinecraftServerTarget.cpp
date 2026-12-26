@@ -23,20 +23,20 @@ using namespace Qt::StringLiterals;
 // can accept total junk
 MinecraftServerTarget MinecraftServerTarget::parse(const QString& input)
 {
-    const QString fullAddress = input.trimmed();
-    QStringList split = fullAddress.split(u":"_s);
+    const QString full_address = input.trimmed();
+    QStringList split = full_address.split(u":"_s);
 
     // The logic below replicates the exact logic minecraft uses for parsing
     // server addresses. While the conversion is not lossless and eats errors,
     // it ensures the same behavior within Minecraft and PolyMC when entering
     // server addresses.
-    if (fullAddress.startsWith(u"["_s))
+    if (full_address.startsWith(u"["_s))
     {
-        int bracket = fullAddress.indexOf(u"]"_s);
+        const int bracket = full_address.indexOf(u"]"_s);
         if (bracket > 0)
         {
-            QString ipv6 = fullAddress.mid(1, bracket - 1);
-            QString port = fullAddress.mid(bracket + 1).trimmed();
+            const QString ipv6 = full_address.mid(1, bracket - 1);
+            QString port = full_address.mid(bracket + 1).trimmed();
 
             if (port.startsWith(u":"_s) && !ipv6.isEmpty())
             {
@@ -52,24 +52,24 @@ MinecraftServerTarget MinecraftServerTarget::parse(const QString& input)
 
     if (split.size() > 2)
     {
-        split = QStringList({fullAddress});
+        split = QStringList({full_address});
     }
 
-    QString realAddress = split[0];
+    const QString real_address = split[0];
 
-    quint16 realPort = 25565;
+    quint16 real_port = 25565;
     if (split.size() > 1)
     {
-        bool ok;
+        bool ok = false;
         // toUShort() fails for anything that isn't a valid port, toUInt() would
         // silently wrap it around
-        realPort = split[1].toUShort(&ok);
+        real_port = split[1].toUShort(&ok);
 
-        if (!ok || realPort == 0)
+        if (!ok || real_port == 0)
         {
-            realPort = 25565;
+            real_port = 25565;
         }
     }
 
-    return MinecraftServerTarget{realAddress, realPort};
+    return MinecraftServerTarget{real_address, real_port};
 }

@@ -48,19 +48,19 @@ struct Result
 
 void applyResult(ResourcePack& pack, Result&& result);
 
-bool process(ResourceType type, const QFileInfo& file_info, Result& out);
-void processZIP(const QFileInfo& file_info, Result& out);
-void processFolder(const QFileInfo& file_info, Result& out);
-void processMCMeta(Result& out, QByteArray&& raw_data);
-void processPackPNG(Result& out, QByteArray&& raw_data);
+bool process(ResourceType type, const QFileInfo& info, Result& out);
+void processZIP(const QFileInfo& info, Result& out);
+void processFolder(const QFileInfo& info, Result& out);
+void processMCMeta(Result& out, QByteArray&& data);
+void processPackPNG(Result& out, QByteArray&& data);
 
 bool process(ResourcePack& pack);
 
 void processZIP(ResourcePack& pack);
 void processFolder(ResourcePack& pack);
 
-void processMCMeta(ResourcePack& pack, QByteArray&& raw_data);
-void processPackPNG(ResourcePack& pack, QByteArray&& raw_data);
+void processMCMeta(ResourcePack& pack, QByteArray&& data);
+void processPackPNG(ResourcePack& pack, QByteArray&& data);
 }  // namespace ResourcePackUtils
 
 class LocalResourcePackParseTask : public Task
@@ -68,7 +68,7 @@ class LocalResourcePackParseTask : public Task
     Q_OBJECT
 public:
     LocalResourcePackParseTask(int token, ResourceType type,
-                               const QFileInfo& file_info);
+                               const QFileInfo& info);
 
     [[nodiscard]] bool canAbort() const override
     {

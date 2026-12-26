@@ -29,23 +29,25 @@ QString LauncherLoginStep::describe()
 
 void LauncherLoginStep::perform()
 {
-    auto requestURL = u"https://api.minecraftservices.com/launcher/login"_s;
-    auto uhs = m_data->mojangservicesToken.extra[u"uhs"_s].toString();
-    auto xToken = m_data->mojangservicesToken.token;
+    const QString request_url =
+        u"https://api.minecraftservices.com/launcher/login"_s;
+    const QString uhs = m_data->mojangservicesToken.extra[u"uhs"_s].toString();
+    const QString x_token = m_data->mojangservicesToken.token;
 
-    QJsonObject payload{
-        {u"xtoken"_s, QStringLiteral("XBL3.0 x=%1;%2").arg(uhs, xToken)},
+    const QJsonObject payload{
+        {u"xtoken"_s, QStringLiteral("XBL3.0 x=%1;%2").arg(uhs, x_token)},
         {u"platform"_s, QStringLiteral("PC_LAUNCHER")},
     };
-    auto requestBody = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    const QByteArray request_body =
+        QJsonDocument(payload).toJson(QJsonDocument::Compact);
 
-    QNetworkRequest request = QNetworkRequest(QUrl(requestURL));
+    QNetworkRequest request{QUrl(request_url)};
     request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
-    AuthRequest* requestor = new AuthRequest(this);
+    auto* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
             &LauncherLoginStep::onRequestDone);
-    requestor->post(request, requestBody);
+    requestor->post(request, request_body);
     qCDebug(lcAuth) << "Getting Minecraft access token...";
 }
 
@@ -54,7 +56,7 @@ void LauncherLoginStep::onRequestDone(
     QList<QNetworkReply::RawHeaderPair> /*headers*/
 )
 {
-    auto requestor = qobject_cast<AuthRequest*>(QObject::sender());
+    auto* requestor = qobject_cast<AuthRequest*>(QObject::sender());
     requestor->deleteLater();
 
 #ifndef NDEBUG

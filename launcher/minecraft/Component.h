@@ -32,29 +32,29 @@ public:
     virtual ~Component() {};
     void applyTo(LaunchProfile* profile);
 
-    bool isEnabled();
+    bool isEnabled() const;
     bool setEnabled(bool state);
-    bool canBeDisabled();
+    bool canBeDisabled() const;
 
-    bool isMoveable();
-    bool isCustomizable();
-    bool isRevertible();
-    bool isRemovable();
-    bool isCustom();
-    bool isVersionChangeable();
+    bool isMoveable() const;
+    bool isCustomizable() const;
+    bool isRevertible() const;
+    bool isRemovable() const;
+    bool isCustom() const;
+    bool isVersionChangeable() const;
 
     // DEPRECATED: explicit numeric order values, used for loading old
     // non-component config. TODO: refactor and move to migration code
     void setOrder(int order);
-    int getOrder();
+    int getOrder() const;
 
-    QString getID();
-    QString getName();
-    QString getVersion();
-    std::shared_ptr<Meta::Version> getMeta();
-    QDateTime getReleaseDateTime();
+    QString getID() const;
+    QString getName() const;
+    QString getVersion() const;
+    std::shared_ptr<Meta::Version> getMeta() const;
+    QDateTime getReleaseDateTime() const;
 
-    QString getFilename();
+    QString getFilename() const;
 
     std::shared_ptr<class VersionFile> getVersionFile() const;
     std::shared_ptr<class Meta::VersionList> getVersionList() const;

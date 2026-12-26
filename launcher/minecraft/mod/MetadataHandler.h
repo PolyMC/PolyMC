@@ -33,39 +33,39 @@ namespace Metadata
 {
 using ModStruct = Packwiz::V1::Mod;
 
-inline ModStruct create(QDir& index_dir, ModPlatform::IndexedPack& mod_pack,
-                        ModPlatform::IndexedVersion& mod_version)
+inline ModStruct create(QDir& dir, ModPlatform::IndexedPack& pack,
+                        ModPlatform::IndexedVersion& version)
 {
-    return Packwiz::V1::createModFormat(index_dir, mod_pack, mod_version);
+    return Packwiz::V1::createModFormat(dir, pack, version);
 }
 
-inline ModStruct create(QDir& index_dir, Mod& internal_mod, QString mod_slug)
+inline ModStruct create(QDir& dir, Mod& mod, const QString& slug)
 {
-    return Packwiz::V1::createModFormat(index_dir, internal_mod, mod_slug);
+    return Packwiz::V1::createModFormat(dir, mod, slug);
 }
 
-inline void update(QDir& index_dir, ModStruct& mod)
+inline void update(QDir& dir, ModStruct& mod)
 {
-    Packwiz::V1::updateModIndex(index_dir, mod);
+    Packwiz::V1::updateModIndex(dir, mod);
 }
 
-inline void remove(QDir& index_dir, QString mod_slug)
+inline void remove(QDir& dir, QString slug)
 {
-    Packwiz::V1::deleteModIndex(index_dir, mod_slug);
+    Packwiz::V1::deleteModIndex(dir, slug);
 }
 
-inline void remove(QDir& index_dir, QVariant& mod_id)
+inline void remove(QDir& dir, QVariant& id)
 {
-    Packwiz::V1::deleteModIndex(index_dir, mod_id);
+    Packwiz::V1::deleteModIndex(dir, id);
 }
 
-inline ModStruct get(QDir& index_dir, QString mod_slug)
+inline ModStruct get(QDir& dir, const QString& slug)
 {
-    return Packwiz::V1::getIndexForMod(index_dir, mod_slug);
+    return Packwiz::V1::getIndexForMod(dir, slug);
 }
 
-inline ModStruct get(QDir& index_dir, QVariant& mod_id)
+inline ModStruct get(QDir& dir, QVariant& id)
 {
-    return Packwiz::V1::getIndexForMod(index_dir, mod_id);
+    return Packwiz::V1::getIndexForMod(dir, id);
 }
 }  // namespace Metadata

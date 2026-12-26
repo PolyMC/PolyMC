@@ -57,30 +57,71 @@ using namespace Qt::StringLiterals;
 namespace ProfileUtils
 {
 
-static const int currentOrderFileVersion = 1;
-
-bool readOverrideOrders(QString path, PatchOrder& order)
+namespace
 {
-    QFile orderFile(path);
-    if (!orderFile.exists())
+constexpr int g_current_order_file_version = 1;
+
+VersionFilePtr createErrorVersionFile(const QString& id,
+                                      const QString& /*filepath*/,
+                                      const QString& error)
+{
+    auto error_file = std::make_shared<VersionFile>();
+    error_file->uid = error_file->name = id;
+    // error_file->filename = filepath;
+    error_file->addProblem(ProblemSeverity::Error, error);
+    return error_file;
+}
+
+VersionFilePtr guardedParseJson(const QJsonDocument& doc, const QString& id,
+                                const QString& filepath, bool ordered)
+{
+    try
+    {
+        return OneSixVersionFormat::versionFileFromJson(doc, filepath, ordered);
+    }
+    catch (const Exception& e)
+    {
+        return createErrorVersionFile(id, filepath, e.cause());
+    }
+}
+
+void filterLwjgl(QList<LibraryPtr>& libs)
+{
+    QList<LibraryPtr> filtered_libs;
+    for (const auto& lib : std::as_const(libs))
+    {
+        if (!g_version_filter_data.lwjglWhitelist.contains(lib->artifactPrefix()))
+        {
+            filtered_libs.append(lib);
+        }
+    }
+    libs = filtered_libs;
+}
+}  // namespace
+
+bool readOverrideOrders(const QString& path, PatchOrder& order)
+{
+    QFile order_file(path);
+    if (!order_file.exists())
     {
         qCWarning(lcMinecraft) << "Order file doesn't exist. Ignoring.";
         return false;
     }
-    if (!orderFile.open(QFile::ReadOnly))
+    if (!order_file.open(QFile::ReadOnly))
     {
-        qCCritical(lcMinecraft) << "Couldn't open" << orderFile.fileName()
-                    << " for reading:" << orderFile.errorString();
+        qCCritical(lcMinecraft) << "Couldn't open" << order_file.fileName()
+                    << " for reading:" << order_file.errorString();
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
     }
 
     // and it's valid JSON
     QJsonParseError error;
-    QJsonDocument doc = QJsonDocument::fromJson(orderFile.readAll(), &error);
+    const QJsonDocument doc =
+        QJsonDocument::fromJson(order_file.readAll(), &error);
     if (error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcMinecraft) << "Couldn't parse" << orderFile.fileName() << ":"
+        qCCritical(lcMinecraft) << "Couldn't parse" << order_file.fileName() << ":"
                     << error.errorString();
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
@@ -89,24 +130,24 @@ bool readOverrideOrders(QString path, PatchOrder& order)
     // and then read it and process it if all above is true.
     try
     {
-        auto obj = Json::requireObject(doc);
+        const auto obj = Json::requireObject(doc);
         // check order file version.
-        auto version = Json::requireInteger(obj.value(u"version"_s));
-        if (version != currentOrderFileVersion)
+        const auto version = Json::requireInteger(obj.value(u"version"_s));
+        if (version != g_current_order_file_version)
         {
             throw JSONValidationError(
                 QObject::tr("Invalid order file version, expected %1")
-                    .arg(currentOrderFileVersion));
+                    .arg(g_current_order_file_version));
         }
-        auto orderArray = Json::requireArray(obj.value(u"order"_s));
-        for (auto item : std::as_const(orderArray))
+        const auto order_array = Json::requireArray(obj.value(u"order"_s));
+        for (const auto item : order_array)
         {
             order.append(Json::requireString(item));
         }
     }
     catch (const JSONValidationError&)
     {
-        qCCritical(lcMinecraft) << "Couldn't parse" << orderFile.fileName()
+        qCCritical(lcMinecraft) << "Couldn't parse" << order_file.fileName()
                     << ": bad file format";
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         order.clear();
@@ -115,46 +156,20 @@ bool readOverrideOrders(QString path, PatchOrder& order)
     return true;
 }
 
-static VersionFilePtr createErrorVersionFile(QString fileId,
-                                             QString /*filepath*/,
-                                             QString error)
+VersionFilePtr parseJsonFile(const QFileInfo& info, bool ordered)
 {
-    auto outError = std::make_shared<VersionFile>();
-    outError->uid = outError->name = fileId;
-    // outError->filename = filepath;
-    outError->addProblem(ProblemSeverity::Error, error);
-    return outError;
-}
-
-static VersionFilePtr guardedParseJson(const QJsonDocument& doc,
-                                       const QString& fileId,
-                                       const QString& filepath,
-                                       const bool& requireOrder)
-{
-    try
-    {
-        return OneSixVersionFormat::versionFileFromJson(doc, filepath,
-                                                        requireOrder);
-    }
-    catch (const Exception& e)
-    {
-        return createErrorVersionFile(fileId, filepath, e.cause());
-    }
-}
-
-VersionFilePtr parseJsonFile(const QFileInfo& fileInfo, const bool requireOrder)
-{
-    QFile file(fileInfo.absoluteFilePath());
+    QFile file(info.absoluteFilePath());
     if (!file.open(QFile::ReadOnly))
     {
-        auto errorStr = QObject::tr("Unable to open the version file %1: %2.")
-                            .arg(fileInfo.fileName(), file.errorString());
-        return createErrorVersionFile(fileInfo.completeBaseName(),
-                                      fileInfo.absoluteFilePath(), errorStr);
+        const QString error_message =
+            QObject::tr("Unable to open the version file %1: %2.")
+                .arg(info.fileName(), file.errorString());
+        return createErrorVersionFile(info.completeBaseName(),
+                                      info.absoluteFilePath(), error_message);
     }
     QJsonParseError error;
-    auto data = file.readAll();
-    QJsonDocument doc = QJsonDocument::fromJson(data, &error);
+    const auto data = file.readAll();
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &error);
     file.close();
     if (error.error != QJsonParseError::NoError)
     {
@@ -170,35 +185,23 @@ VersionFilePtr parseJsonFile(const QFileInfo& fileInfo, const bool requireOrder)
             }
             column++;
         }
-        auto errorStr = QObject::tr(
-                            "Unable to process the version file %1: %2 at line "
-                            "%3 column %4.")
-                            .arg(fileInfo.fileName(), error.errorString())
-                            .arg(line)
-                            .arg(column);
-        return createErrorVersionFile(fileInfo.completeBaseName(),
-                                      fileInfo.absoluteFilePath(), errorStr);
+        const QString error_message =
+            QObject::tr(
+                "Unable to process the version file %1: %2 at line %3 column "
+                "%4.")
+                .arg(info.fileName(), error.errorString())
+                .arg(line)
+                .arg(column);
+        return createErrorVersionFile(info.completeBaseName(),
+                                      info.absoluteFilePath(), error_message);
     }
-    return guardedParseJson(doc, fileInfo.completeBaseName(),
-                            fileInfo.absoluteFilePath(), requireOrder);
+    return guardedParseJson(doc, info.completeBaseName(),
+                            info.absoluteFilePath(), ordered);
 }
 
-bool saveJsonFile(const QJsonDocument doc, const QString& filename)
+bool saveJsonFile(const QJsonDocument& doc, const QString& filename)
 {
     return FS::writeFile(filename, doc.toJson());
-}
-
-static void filterLwjgl(QList<LibraryPtr>& libs)
-{
-    QList<LibraryPtr> filteredLibs;
-    for (const auto& lib : libs)
-    {
-        if (!g_VersionFilterData.lwjglWhitelist.contains(lib->artifactPrefix()))
-        {
-            filteredLibs.append(lib);
-        }
-    }
-    libs = filteredLibs;
 }
 
 void removeLwjglFromPatch(VersionFilePtr patch)

@@ -396,7 +396,7 @@ bool CoreModFolderPage::shouldDisplay() const
         return false;
     }
     return version->getComponent(u"net.minecraft"_s)->getReleaseDateTime() <
-           g_VersionFilterData.legacyCutoffDate;
+           g_version_filter_data.legacyCutoffDate;
 }
 
 #include "moc_ModFolderPage.cpp"

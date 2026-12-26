@@ -105,21 +105,19 @@ class OrSetting : public Setting
 {
     Q_OBJECT
 public:
-    OrSetting(QString id, std::shared_ptr<Setting> a,
+    OrSetting(const QString& id, std::shared_ptr<Setting> a,
               std::shared_ptr<Setting> b)
-        : Setting({id}, false), m_a(a), m_b(b)
+        : Setting({id}, false), m_a(std::move(a)), m_b(std::move(b))
     {
     }
-    virtual QVariant get() const
+    QVariant get() const override
     {
-        bool a = m_a->get().toBool();
-        bool b = m_b->get().toBool();
-        return a || b;
+        return m_a->get().toBool() || m_b->get().toBool();
     }
-    virtual void reset()
+    void reset() override
     {
     }
-    virtual void set(const QVariant& /*value*/)
+    void set(const QVariant& /*value*/) override
     {
     }
 
@@ -128,10 +126,10 @@ private:
     std::shared_ptr<Setting> m_b;
 };
 
-MinecraftInstance::MinecraftInstance(SettingsObjectPtr globalSettings,
+MinecraftInstance::MinecraftInstance(SettingsObjectPtr global,
                                      SettingsObjectPtr settings,
-                                     const QString& rootDir)
-    : BaseInstance(globalSettings, settings, rootDir)
+                                     const QString& root)
+    : BaseInstance(global, settings, root)
 {
     m_components.reset(new PackProfile(this));
 }
@@ -151,105 +149,113 @@ void MinecraftInstance::loadSpecificSettings()
     }
 
     // Java Settings
-    auto javaOverride = m_settings->registerSetting(u"OverrideJava"_s, false);
-    auto locationOverride =
+    const auto java_override =
+        m_settings->registerSetting(u"OverrideJava"_s, false);
+    const auto location_override =
         m_settings->registerSetting(u"OverrideJavaLocation"_s, false);
-    auto argsOverride = m_settings->registerSetting(u"OverrideJavaArgs"_s, false);
+    const auto args_override =
+        m_settings->registerSetting(u"OverrideJavaArgs"_s, false);
 
     // combinations
-    auto javaOrLocation = std::make_shared<OrSetting>(
-        u"JavaOrLocationOverride"_s, javaOverride, locationOverride);
-    auto javaOrArgs = std::make_shared<OrSetting>(u"JavaOrArgsOverride"_s,
-                                                  javaOverride, argsOverride);
+    const auto java_or_location = std::make_shared<OrSetting>(
+        u"JavaOrLocationOverride"_s, java_override, location_override);
+    const auto java_or_args = std::make_shared<OrSetting>(
+        u"JavaOrArgsOverride"_s, java_override, args_override);
 
-    if (auto global_settings = globalSettings())
+    if (const auto global_settings = globalSettings())
     {
         m_settings->registerOverride(global_settings->getSetting(u"JavaPath"_s),
-                                     javaOrLocation);
+                                     java_or_location);
         m_settings->registerOverride(global_settings->getSetting(u"JvmArgs"_s),
-                                     javaOrArgs);
+                                     java_or_args);
         m_settings->registerOverride(
             global_settings->getSetting(u"IgnoreJavaCompatibility"_s),
-            javaOrLocation);
+            java_or_location);
         m_settings->registerOverride(
-            global_settings->getSetting(u"IgnoreJavaSecWarn"_s), javaOrLocation);
+            global_settings->getSetting(u"IgnoreJavaSecWarn"_s),
+            java_or_location);
 
         // special!
         m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaTimestamp"_s), javaOrLocation);
+            global_settings->getSetting(u"JavaTimestamp"_s), java_or_location);
         m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaVersion"_s), javaOrLocation);
+            global_settings->getSetting(u"JavaVersion"_s), java_or_location);
         m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaArchitecture"_s), javaOrLocation);
+            global_settings->getSetting(u"JavaArchitecture"_s),
+            java_or_location);
         m_settings->registerPassthrough(
             global_settings->getSetting(u"JavaRealArchitecture"_s),
-            javaOrLocation);
+            java_or_location);
         m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaVendor"_s), javaOrLocation);
+            global_settings->getSetting(u"JavaVendor"_s), java_or_location);
 
         // Window Size
-        auto windowSetting =
+        const auto window_setting =
             m_settings->registerSetting(u"OverrideWindow"_s, false);
         m_settings->registerOverride(
-            global_settings->getSetting(u"LaunchMaximized"_s), windowSetting);
+            global_settings->getSetting(u"LaunchMaximized"_s), window_setting);
         m_settings->registerOverride(
-            global_settings->getSetting(u"MinecraftWinWidth"_s), windowSetting);
+            global_settings->getSetting(u"MinecraftWinWidth"_s),
+            window_setting);
         m_settings->registerOverride(
-            global_settings->getSetting(u"MinecraftWinHeight"_s), windowSetting);
+            global_settings->getSetting(u"MinecraftWinHeight"_s),
+            window_setting);
 
         // Memory
-        auto memorySetting =
+        const auto memory_setting =
             m_settings->registerSetting(u"OverrideMemory"_s, false);
-        m_settings->registerOverride(global_settings->getSetting(u"MinMemAlloc"_s),
-                                     memorySetting);
-        m_settings->registerOverride(global_settings->getSetting(u"MaxMemAlloc"_s),
-                                     memorySetting);
+        m_settings->registerOverride(
+            global_settings->getSetting(u"MinMemAlloc"_s), memory_setting);
+        m_settings->registerOverride(
+            global_settings->getSetting(u"MaxMemAlloc"_s), memory_setting);
         m_settings->registerOverride(global_settings->getSetting(u"PermGen"_s),
-                                     memorySetting);
+                                     memory_setting);
 
         // Minecraft launch method
-        auto launchMethodOverride =
+        const auto launch_method_override =
             m_settings->registerSetting(u"OverrideMCLaunchMethod"_s, false);
         m_settings->registerOverride(
             global_settings->getSetting(u"MCLaunchMethod"_s),
-            launchMethodOverride);
+            launch_method_override);
 
         // Native library workarounds
-        auto nativeLibraryWorkaroundsOverride =
+        const auto native_library_workarounds_override =
             m_settings->registerSetting(u"OverrideNativeWorkarounds"_s, false);
         m_settings->registerOverride(
             global_settings->getSetting(u"UseNativeOpenAL"_s),
-            nativeLibraryWorkaroundsOverride);
+            native_library_workarounds_override);
         m_settings->registerOverride(
             global_settings->getSetting(u"UseNativeGLFW"_s),
-            nativeLibraryWorkaroundsOverride);
+            native_library_workarounds_override);
 
         // Peformance related options
-        auto performanceOverride =
+        const auto performance_override =
             m_settings->registerSetting(u"OverridePerformance"_s, false);
         m_settings->registerOverride(
             global_settings->getSetting(u"EnableFeralGamemode"_s),
-            performanceOverride);
+            performance_override);
         m_settings->registerOverride(
-            global_settings->getSetting(u"EnableMangoHud"_s), performanceOverride);
+            global_settings->getSetting(u"EnableMangoHud"_s),
+            performance_override);
         m_settings->registerOverride(
-            global_settings->getSetting(u"UseDiscreteGpu"_s), performanceOverride);
+            global_settings->getSetting(u"UseDiscreteGpu"_s),
+            performance_override);
 
         // Miscellaneous
-        auto miscellaneousOverride =
+        const auto miscellaneous_override =
             m_settings->registerSetting(u"OverrideMiscellaneous"_s, false);
         m_settings->registerOverride(
             global_settings->getSetting(u"CloseAfterLaunch"_s),
-            miscellaneousOverride);
+            miscellaneous_override);
         m_settings->registerOverride(
             global_settings->getSetting(u"QuitAfterGameStop"_s),
-            miscellaneousOverride);
+            miscellaneous_override);
 
         // Alternative Yggdrasil agent
-        auto agentOverride =
+        const auto agent_override =
             m_settings->registerSetting(u"OverrideAgent"_s, false);
         m_settings->registerOverride(global_settings->getSetting(u"UseLoki"_s),
-                                     agentOverride);
+                                     agent_override);
 
         m_settings->set(u"InstanceType"_s, u"OneSix"_s);
     }
@@ -293,17 +299,16 @@ QSet<QString> MinecraftInstance::traits() const
 
 QString MinecraftInstance::gameRoot() const
 {
-    QFileInfo mcDir(FS::pathCombine(instanceRoot(), u"minecraft"_s));
-    QFileInfo dotMCDir(FS::pathCombine(instanceRoot(), u".minecraft"_s));
+    const QFileInfo minecraft_dir(
+        FS::pathCombine(instanceRoot(), u"minecraft"_s));
+    const QFileInfo dot_minecraft_dir(
+        FS::pathCombine(instanceRoot(), u".minecraft"_s));
 
-    if (mcDir.exists() && !dotMCDir.exists())
+    if (minecraft_dir.exists() && !dot_minecraft_dir.exists())
     {
-        return mcDir.filePath();
+        return minecraft_dir.filePath();
     }
-    else
-    {
-        return dotMCDir.filePath();
-    }
+    return dot_minecraft_dir.filePath();
 }
 
 QString MinecraftInstance::binRoot() const
@@ -313,39 +318,39 @@ QString MinecraftInstance::binRoot() const
 
 QString MinecraftInstance::getNativePath() const
 {
-    QDir natives_dir(FS::pathCombine(instanceRoot(), u"natives/"_s));
+    const QDir natives_dir(FS::pathCombine(instanceRoot(), u"natives/"_s));
     return natives_dir.absolutePath();
 }
 
 QString MinecraftInstance::getLocalLibraryPath() const
 {
-    QDir libraries_dir(FS::pathCombine(instanceRoot(), u"libraries/"_s));
+    const QDir libraries_dir(FS::pathCombine(instanceRoot(), u"libraries/"_s));
     return libraries_dir.absolutePath();
 }
 
 bool MinecraftInstance::supportsDemo() const
 {
-    Version instance_ver{
+    const Version instance_version{
         getPackProfile()->getComponentVersion(u"net.minecraft"_s)};
     // Demo mode was introduced in 1.3.1:
     // https://minecraft.wiki/w/Demo_mode#History
     // FIXME: Due to Version constraints atm, this can't handle well non-release
     // versions
-    return instance_ver >= Version(u"1.3.1"_s);
+    return instance_version >= Version(u"1.3.1"_s);
 }
 
 bool MinecraftInstance::supportsQuickPlay() const
 {
-    static const QDateTime quickPlayIntroduced(QDate(2023, 4, 5), QTime(0, 0),
-                                               QTimeZone::UTC);
+    static const QDateTime quick_play_introduced(QDate(2023, 4, 5), QTime(0, 0),
+                                                 QTimeZone::UTC);
     auto component = getPackProfile()->getComponent(u"net.minecraft"_s);
     return component &&
-           component->getReleaseDateTime() >= quickPlayIntroduced;
+           component->getReleaseDateTime() >= quick_play_introduced;
 }
 
 QString MinecraftInstance::jarModsDir() const
 {
-    QDir jarmods_dir(FS::pathCombine(instanceRoot(), u"jarmods/"_s));
+    const QDir jarmods_dir(FS::pathCombine(instanceRoot(), u"jarmods/"_s));
     return jarmods_dir.absolutePath();
 }
 
@@ -416,9 +421,10 @@ QDir MinecraftInstance::versionsPath() const
 
 QStringList MinecraftInstance::getClassPath()
 {
-    QStringList jars, nativeJars;
+    QStringList jars;
+    QStringList native_jars;
     auto profile = m_components->getProfile();
-    profile->getLibraryFiles(runtimeContext(), jars, nativeJars,
+    profile->getLibraryFiles(runtimeContext(), jars, native_jars,
                              getLocalLibraryPath(), binRoot());
     return jars;
 }
@@ -431,11 +437,12 @@ QString MinecraftInstance::getMainClass() const
 
 QStringList MinecraftInstance::getNativeJars()
 {
-    QStringList jars, nativeJars;
+    QStringList jars;
+    QStringList native_jars;
     auto profile = m_components->getProfile();
-    profile->getLibraryFiles(runtimeContext(), jars, nativeJars,
+    profile->getLibraryFiles(runtimeContext(), jars, native_jars,
                              getLocalLibraryPath(), binRoot());
-    return nativeJars;
+    return native_jars;
 }
 
 QStringList MinecraftInstance::extraArguments()
@@ -446,15 +453,19 @@ QStringList MinecraftInstance::extraArguments()
         list.append({u"-Dfml.ignoreInvalidMinecraftCertificates=true"_s,
                      u"-Dfml.ignorePatchDiscrepancies=true"_s});
     }
-    auto addn = m_components->getProfile()->getAddnJvmArguments();
-    if (!addn.isEmpty())
+    const auto& additional_args =
+        m_components->getProfile()->getAddnJvmArguments();
+    if (!additional_args.isEmpty())
     {
-        list.append(addn);
+        list.append(additional_args);
     }
-    auto agents = m_components->getProfile()->getAgents();
-    for (auto agent : std::as_const(agents))
+    const auto& agents = m_components->getProfile()->getAgents();
+    for (const auto& agent : agents)
     {
-        QStringList jar, temp1, temp2, temp3;
+        QStringList jar;
+        QStringList temp1;
+        QStringList temp2;
+        QStringList temp3;
         agent->library()->getApplicableFiles(
             runtimeContext(), jar, temp1, temp2, temp3, getLocalLibraryPath());
         // Native libraries only end up in the native lists, leaving this one
@@ -505,24 +516,24 @@ QStringList MinecraftInstance::javaArguments()
         "minecraft.exe.heapdump"_s;
 #endif
 
-    int min = settings()->get(u"MinMemAlloc"_s).toInt();
-    int max = settings()->get(u"MaxMemAlloc"_s).toInt();
-    if (min < max)
+    const int min_memory = settings()->get(u"MinMemAlloc"_s).toInt();
+    const int max_memory = settings()->get(u"MaxMemAlloc"_s).toInt();
+    if (min_memory < max_memory)
     {
-        args << u"-Xms%1m"_s.arg(min);
-        args << u"-Xmx%1m"_s.arg(max);
+        args << u"-Xms%1m"_s.arg(min_memory);
+        args << u"-Xmx%1m"_s.arg(max_memory);
     }
     else
     {
-        args << u"-Xms%1m"_s.arg(max);
-        args << u"-Xmx%1m"_s.arg(min);
+        args << u"-Xms%1m"_s.arg(max_memory);
+        args << u"-Xmx%1m"_s.arg(min_memory);
     }
 
     // No PermGen in newer java.
-    JavaVersion javaVersion = getJavaVersion();
-    if (javaVersion.requiresPermGen())
+    const JavaVersion java_version = getJavaVersion();
+    if (java_version.requiresPermGen())
     {
-        auto permgen = settings()->get(u"PermGen"_s).toInt();
+        const auto permgen = settings()->get(u"PermGen"_s).toInt();
         if (permgen != 64)
         {
             args << u"-XX:PermSize=%1m"_s.arg(permgen);
@@ -534,12 +545,13 @@ QStringList MinecraftInstance::javaArguments()
     // Modern Java 8 runtimes don't support SHA1, which breaks some old modpacks
     // forge also requires ignoreInvalidMinecraftCertificates on older versions,
     // especially e.g. for liteloader
-    if (javaVersion.requiresSecBypass() &&
+    if (java_version.requiresSecBypass() &&
         m_settings->get(u"IgnoreJavaSecWarn"_s).toBool())
     {
-        const auto propPath =
+        const QString properties_path =
             APPLICATION->getPropertiesPath(u"legacy-jar-security.properties"_s);
-        args << QStringLiteral("-Djava.security.properties=%1").arg(propPath);
+        args << QStringLiteral("-Djava.security.properties=%1")
+                    .arg(properties_path);
         args << u"-Dfml.ignoreInvalidMinecraftCertificates=true"_s;
     }
 
@@ -564,8 +576,8 @@ QProcessEnvironment MinecraftInstance::createEnvironment()
     QProcessEnvironment env = CleanEnviroment();
 
     // export some infos
-    auto variables = getVariables();
-    for (auto it = variables.begin(); it != variables.end(); ++it)
+    const auto variables = getVariables();
+    for (auto it = variables.cbegin(); it != variables.cend(); ++it)
     {
         env.insert(it.key(), it.value());
     }
@@ -602,34 +614,35 @@ QProcessEnvironment MinecraftInstance::createLaunchEnvironment()
     return env;
 }
 
-static QString replaceTokensIn(QString text, QMap<QString, QString> with)
+static QString replaceTokensIn(const QString& text,
+                               const QMap<QString, QString>& with)
 {
     // TODO: does this still work??
     QString result;
     static const QRegularExpression token_regexp(
         u"\\$\\{(.+)\\}"_s, QRegularExpression::InvertedGreedinessOption);
-    QRegularExpressionMatchIterator i = token_regexp.globalMatch(text);
-    int lastCapturedEnd = 0;
-    while (i.hasNext())
+    QRegularExpressionMatchIterator match_it = token_regexp.globalMatch(text);
+    int last_captured_end = 0;
+    while (match_it.hasNext())
     {
-        QRegularExpressionMatch match = i.next();
+        const QRegularExpressionMatch match = match_it.next();
         // mid() takes a length, not an end position
-        result.append(
-            text.mid(lastCapturedEnd, match.capturedStart() - lastCapturedEnd));
-        QString key = match.captured(1);
-        auto iter = with.find(key);
-        if (iter != with.end())
+        result.append(text.mid(last_captured_end,
+                               match.capturedStart() - last_captured_end));
+        const QString key = match.captured(1);
+        const auto it = with.constFind(key);
+        if (it != with.cend())
         {
-            result.append(*iter);
+            result.append(*it);
         }
-        lastCapturedEnd = match.capturedEnd();
+        last_captured_end = match.capturedEnd();
     }
-    result.append(text.mid(lastCapturedEnd));
+    result.append(text.mid(last_captured_end));
     return result;
 }
 
 QStringList MinecraftInstance::processMinecraftArgs(
-    AuthSessionPtr session, MinecraftServerTargetPtr serverToJoin) const
+    AuthSessionPtr session, MinecraftServerTargetPtr target) const
 {
     auto profile = m_components->getProfile();
     QString args_pattern = profile->getMinecraftArguments();
@@ -638,22 +651,22 @@ QStringList MinecraftInstance::processMinecraftArgs(
         args_pattern += u" --tweakClass "_s + tweaker;
     }
 
-    if (serverToJoin && !serverToJoin->address.isEmpty())
+    if (target && !target->address.isEmpty())
     {
         if (supportsQuickPlay())
         {
-            QString host = serverToJoin->address;
+            QString host = target->address;
             if (host.contains(u':'))
             {
                 host = u'[' + host + u']';
             }
             args_pattern += u" --quickPlayMultiplayer "_s + host + u':' +
-                            QString::number(serverToJoin->port);
+                            QString::number(target->port);
         }
         else
         {
-            args_pattern += u" --server "_s + serverToJoin->address;
-            args_pattern += u" --port "_s + QString::number(serverToJoin->port);
+            args_pattern += u" --server "_s + target->address;
+            args_pattern += u" --port "_s + QString::number(target->port);
         }
     }
 
@@ -678,115 +691,116 @@ QStringList MinecraftInstance::processMinecraftArgs(
     token_mapping[u"version_name"_s] = profile->getMinecraftVersion();
     token_mapping[u"version_type"_s] = profile->getMinecraftVersionType();
 
-    QString absRootDir = QDir(gameRoot()).absolutePath();
-    token_mapping[u"game_directory"_s] = absRootDir;
-    QString absAssetsDir = QDir(u"assets/"_s).absolutePath();
+    const QString absolute_root_dir = QDir(gameRoot()).absolutePath();
+    token_mapping[u"game_directory"_s] = absolute_root_dir;
+    const QString absolute_assets_dir = QDir(u"assets/"_s).absolutePath();
     auto assets = profile->getMinecraftAssets();
     token_mapping[u"game_assets"_s] =
         AssetsUtils::getAssetsDir(assets->id, resourcesDir()).absolutePath();
 
     // 1.7.3+ assets tokens
-    token_mapping[u"assets_root"_s] = absAssetsDir;
+    token_mapping[u"assets_root"_s] = absolute_assets_dir;
     token_mapping[u"assets_index_name"_s] = assets->id;
 
     QStringList parts = args_pattern.split(u' ', Qt::SkipEmptyParts);
-    for (int i = 0; i < parts.length(); i++)
+    for (auto& part : parts)
     {
-        parts[i] = replaceTokensIn(parts[i], token_mapping);
+        part = replaceTokensIn(part, token_mapping);
     }
     return parts;
 }
 
 QString MinecraftInstance::createLaunchScript(
-    AuthSessionPtr session, MinecraftServerTargetPtr serverToJoin)
+    AuthSessionPtr session, MinecraftServerTargetPtr target)
 {
-    QString launchScript;
+    QString launch_script;
 
     auto profile = m_components->getProfile();
 
-    auto mainClass = getMainClass();
-    if (!mainClass.isEmpty())
+    const QString main_class = getMainClass();
+    if (!main_class.isEmpty())
     {
-        launchScript += u"mainClass "_s + mainClass + u"\n"_s;
+        launch_script += u"mainClass "_s + main_class + u"\n"_s;
     }
-    auto appletClass = profile->getAppletClass();
-    if (!appletClass.isEmpty())
+    const QString applet_class = profile->getAppletClass();
+    if (!applet_class.isEmpty())
     {
-        launchScript += u"appletClass "_s + appletClass + u"\n"_s;
+        launch_script += u"appletClass "_s + applet_class + u"\n"_s;
     }
 
-    const bool quickPlay = supportsQuickPlay();
-    if (!quickPlay && serverToJoin && !serverToJoin->address.isEmpty())
+    const bool quick_play = supportsQuickPlay();
+    if (!quick_play && target && !target->address.isEmpty())
     {
-        launchScript += u"serverAddress "_s + serverToJoin->address + u"\n"_s;
-        launchScript +=
-            u"serverPort "_s + QString::number(serverToJoin->port) + u"\n"_s;
+        launch_script += u"serverAddress "_s + target->address + u"\n"_s;
+        launch_script +=
+            u"serverPort "_s + QString::number(target->port) + u"\n"_s;
     }
 
     // generic minecraft params
     for (const auto& param : processMinecraftArgs(
-             session, quickPlay ? serverToJoin : nullptr /* Otherwise the server
+             session, quick_play ? target : nullptr /* Otherwise the server
                                  parameters are handled by the launch script */
              ))
     {
-        launchScript += u"param "_s + param + u"\n"_s;
+        launch_script += u"param "_s + param + u"\n"_s;
     }
 
     // window size, title and state, legacy
     {
-        QString windowParams;
+        QString window_params;
         if (settings()->get(u"LaunchMaximized"_s).toBool())
         {
-            windowParams = u"max"_s;
+            window_params = u"max"_s;
         }
         else
         {
-            windowParams =
+            window_params =
                 u"%1x%2"_s
                     .arg(settings()->get(u"MinecraftWinWidth"_s).toInt())
                     .arg(settings()->get(u"MinecraftWinHeight"_s).toInt());
         }
-        launchScript += u"windowTitle "_s + windowTitle() + u"\n"_s;
-        launchScript += u"windowParams "_s + windowParams + u"\n"_s;
+        launch_script += u"windowTitle "_s + windowTitle() + u"\n"_s;
+        launch_script += u"windowParams "_s + window_params + u"\n"_s;
     }
 
     // legacy auth
     if (session)
     {
-        launchScript += u"userName "_s + session->player_name + u"\n"_s;
-        launchScript += u"sessionId "_s + session->session + u"\n"_s;
+        launch_script += u"userName "_s + session->player_name + u"\n"_s;
+        launch_script += u"sessionId "_s + session->session + u"\n"_s;
     }
 
     // libraries and class path.
     {
-        QStringList jars, nativeJars;
-        profile->getLibraryFiles(runtimeContext(), jars, nativeJars,
+        QStringList jars;
+        QStringList native_jars;
+        profile->getLibraryFiles(runtimeContext(), jars, native_jars,
                                  getLocalLibraryPath(), binRoot());
         for (const auto& file : std::as_const(jars))
         {
-            launchScript += u"cp "_s + file + u"\n"_s;
+            launch_script += u"cp "_s + file + u"\n"_s;
         }
-        for (const auto& file : std::as_const(nativeJars))
+        for (const auto& file : std::as_const(native_jars))
         {
-            launchScript += u"ext "_s + file + u"\n"_s;
+            launch_script += u"ext "_s + file + u"\n"_s;
         }
-        launchScript += u"natives "_s + getNativePath() + u"\n"_s;
+        launch_script += u"natives "_s + getNativePath() + u"\n"_s;
     }
 
     for (const auto& trait : profile->getTraits())
     {
-        launchScript += u"traits "_s + trait + u"\n"_s;
+        launch_script += u"traits "_s + trait + u"\n"_s;
     }
-    launchScript += u"launcher onesix\n"_s;
-    // qDebug() << "Generated launch script:" << launchScript;
-    return launchScript;
+    launch_script += u"launcher onesix\n"_s;
+    // qDebug() << "Generated launch script:" << launch_script;
+    return launch_script;
 }
 
 namespace
 {
 void printLibFile(QStringList& out, const QString& path)
 {
-    QFileInfo info(path);
+    const QFileInfo info(path);
     if (info.exists())
     {
         out << u"  "_s + path;
@@ -800,9 +814,9 @@ void printLibFile(QStringList& out, const QString& path)
 template <typename T>
 bool modFileNameLess(T first, T second)
 {
-    auto aName = first->fileinfo().completeBaseName();
-    auto bName = second->fileinfo().completeBaseName();
-    return aName.localeAwareCompare(bName) < 0;
+    const QString first_name = first->fileinfo().completeBaseName();
+    const QString second_name = second->fileinfo().completeBaseName();
+    return first_name.localeAwareCompare(second_name) < 0;
 }
 
 void printModList(QStringList& out, const QString& label, ModFolderModel& model)
@@ -810,9 +824,9 @@ void printModList(QStringList& out, const QString& label, ModFolderModel& model)
     if (model.size())
     {
         out << u"%1:"_s.arg(label);
-        auto modList = model.allMods();
-        std::sort(modList.begin(), modList.end(), modFileNameLess<Mod*>);
-        for (auto mod : std::as_const(modList))
+        auto mod_list = model.allMods();
+        std::sort(mod_list.begin(), mod_list.end(), modFileNameLess<Mod*>);
+        for (const auto* mod : std::as_const(mod_list))
         {
             if (mod->type() == ResourceType::FOLDER)
             {
@@ -836,7 +850,8 @@ void printModList(QStringList& out, const QString& label, ModFolderModel& model)
     }
 }
 
-void addToFilter(QMap<QString, QString>& filter, QString key, QString value)
+void addToFilter(QMap<QString, QString>& filter, const QString& key,
+                 const QString& value)
 {
     if (key.trimmed().size())
     {
@@ -846,7 +861,7 @@ void addToFilter(QMap<QString, QString>& filter, QString key, QString value)
 }  // namespace
 
 QStringList MinecraftInstance::verboseDescription(
-    MinecraftServerTargetPtr serverToJoin)
+    MinecraftServerTargetPtr target)
 {
     QStringList out;
     out << u"Main Class:"_s << u"  "_s + getMainClass() << u""_s;
@@ -854,27 +869,27 @@ QStringList MinecraftInstance::verboseDescription(
 
     auto profile = m_components->getProfile();
 
-    auto alltraits = traits();
-    if (alltraits.size())
+    const auto all_traits = traits();
+    if (all_traits.size())
     {
         out << u"Traits:"_s;
-        for (const auto& trait : std::as_const(alltraits))
+        for (const auto& trait : all_traits)
         {
             out << u"traits "_s + trait;
         }
         out << u""_s;
     }
 
-    auto settings = this->settings();
-    bool nativeOpenAL = settings->get(u"UseNativeOpenAL"_s).toBool();
-    bool nativeGLFW = settings->get(u"UseNativeGLFW"_s).toBool();
-    if (nativeOpenAL || nativeGLFW)
+    const auto settings = this->settings();
+    const bool native_openal = settings->get(u"UseNativeOpenAL"_s).toBool();
+    const bool native_glfw = settings->get(u"UseNativeGLFW"_s).toBool();
+    if (native_openal || native_glfw)
     {
-        if (nativeOpenAL)
+        if (native_openal)
         {
             out << u"Using system OpenAL."_s;
         }
-        if (nativeGLFW)
+        if (native_glfw)
         {
             out << u"Using system GLFW."_s;
         }
@@ -884,8 +899,9 @@ QStringList MinecraftInstance::verboseDescription(
     // libraries and class path.
     {
         out << u"Libraries:"_s;
-        QStringList jars, nativeJars;
-        profile->getLibraryFiles(runtimeContext(), jars, nativeJars,
+        QStringList jars;
+        QStringList native_jars;
+        profile->getLibraryFiles(runtimeContext(), jars, native_jars,
                                  getLocalLibraryPath(), binRoot());
         for (const auto& file : std::as_const(jars))
         {
@@ -893,7 +909,7 @@ QStringList MinecraftInstance::verboseDescription(
         }
         out << u""_s;
         out << u"Native libraries:"_s;
-        for (const auto& file : std::as_const(nativeJars))
+        for (const auto& file : std::as_const(native_jars))
         {
             printLibFile(out, file);
         }
@@ -903,40 +919,39 @@ QStringList MinecraftInstance::verboseDescription(
     printModList(out, u"Mods"_s, *loaderModList());
     printModList(out, u"Core Mods"_s, *coreModList());
 
-    auto& jarMods = profile->getJarMods();
-    if (jarMods.size())
+    const auto& jar_mods = profile->getJarMods();
+    if (jar_mods.size())
     {
         out << u"Jar Mods:"_s;
-        for (auto& jarmod : jarMods)
+        for (const auto& jar_mod : jar_mods)
         {
-            auto displayname = jarmod->displayName(runtimeContext());
-            auto realname = jarmod->filename(runtimeContext());
-            if (displayname != realname)
+            const QString display_name = jar_mod->displayName(runtimeContext());
+            const QString real_name = jar_mod->filename(runtimeContext());
+            if (display_name != real_name)
             {
-                out << u"  "_s + displayname + u" ("_s + realname + u")"_s;
+                out << u"  "_s + display_name + u" ("_s + real_name + u")"_s;
             }
             else
             {
-                out << u"  "_s + realname;
+                out << u"  "_s + real_name;
             }
         }
         out << u""_s;
     }
 
-    auto params = processMinecraftArgs(nullptr, serverToJoin);
+    const auto params = processMinecraftArgs(nullptr, target);
     out << u"Params:"_s;
     out << u"  "_s + params.join(u' ');
     out << u""_s;
 
-    QString windowParams;
     if (settings->get(u"LaunchMaximized"_s).toBool())
     {
         out << u"Window size: max (if available)"_s;
     }
     else
     {
-        auto width = settings->get(u"MinecraftWinWidth"_s).toInt();
-        auto height = settings->get(u"MinecraftWinHeight"_s).toInt();
+        const auto width = settings->get(u"MinecraftWinWidth"_s).toInt();
+        const auto height = settings->get(u"MinecraftWinHeight"_s).toInt();
         out << u"Window size: "_s + QString::number(width) + u" x "_s +
                    QString::number(height);
     }
@@ -945,27 +960,27 @@ QStringList MinecraftInstance::verboseDescription(
 }
 
 QMap<QString, QString> MinecraftInstance::createCensorFilterFromSession(
-    AuthSessionPtr session)
+    AuthSessionPtr session) const
 {
     if (!session)
     {
         return QMap<QString, QString>();
     }
-    auto& sessionRef = *session.get();
+    const auto& session_ref = *session;
     QMap<QString, QString> filter;
-    if (sessionRef.session != "-"_L1)
+    if (session_ref.session != "-"_L1)
     {
-        addToFilter(filter, sessionRef.session, tr("<SESSION ID>"));
+        addToFilter(filter, session_ref.session, tr("<SESSION ID>"));
     }
-    if (sessionRef.access_token != "offline"_L1)
+    if (session_ref.access_token != "offline"_L1)
     {
-        addToFilter(filter, sessionRef.access_token, tr("<ACCESS TOKEN>"));
+        addToFilter(filter, session_ref.access_token, tr("<ACCESS TOKEN>"));
     }
-    if (sessionRef.client_token.size())
+    if (session_ref.client_token.size())
     {
-        addToFilter(filter, sessionRef.client_token, tr("<CLIENT TOKEN>"));
+        addToFilter(filter, session_ref.client_token, tr("<CLIENT TOKEN>"));
     }
-    addToFilter(filter, sessionRef.uuid, tr("<PROFILE ID>"));
+    addToFilter(filter, session_ref.uuid, tr("<PROFILE ID>"));
 
     return filter;
 }
@@ -975,29 +990,28 @@ MessageLevel::Enum MinecraftInstance::guessLevel(const QString& line,
 {
     static const QRegularExpression re(
         u"\\[(?<timestamp>[0-9:]+)\\] \\[[^/]+/(?<level>[^\\]]+)\\]"_s);
-    auto match = re.match(line);
+    const auto match = re.match(line);
     if (match.hasMatch())
     {
         // New style logs from log4j
-        QString timestamp = match.captured("timestamp");
-        QString levelStr = match.captured("level");
-        if (levelStr == "INFO"_L1)
+        const QString level_name = match.captured("level");
+        if (level_name == "INFO"_L1)
         {
             level = MessageLevel::Message;
         }
-        if (levelStr == "WARN"_L1)
+        if (level_name == "WARN"_L1)
         {
             level = MessageLevel::Warning;
         }
-        if (levelStr == "ERROR"_L1)
+        if (level_name == "ERROR"_L1)
         {
             level = MessageLevel::Error;
         }
-        if (levelStr == "FATAL"_L1)
+        if (level_name == "FATAL"_L1)
         {
             level = MessageLevel::Fatal;
         }
-        if (levelStr == "TRACE"_L1 || levelStr == "DEBUG"_L1)
+        if (level_name == "TRACE"_L1 || level_name == "DEBUG"_L1)
         {
             level = MessageLevel::Debug;
         }
@@ -1030,17 +1044,19 @@ MessageLevel::Enum MinecraftInstance::guessLevel(const QString& line,
     }
     // NOTE: this diverges from the real regexp. no unicode, the first section
     // is + instead of *
-    static const QString javaSymbol =
+    static const QString java_symbol =
         u"([a-zA-Z_$][a-zA-Z\\d_$]*\\.)+[a-zA-Z_$][a-zA-Z\\d_$]*"_s;
-    static const QRegularExpression atJavaSymbolRe(u"\\s+at "_s + javaSymbol);
-    static const QRegularExpression causedByRe(u"Caused by: "_s + javaSymbol);
-    static const QRegularExpression exceptionRe(
+    static const QRegularExpression at_java_symbol_re(u"\\s+at "_s +
+                                                      java_symbol);
+    static const QRegularExpression caused_by_re(u"Caused by: "_s +
+                                                 java_symbol);
+    static const QRegularExpression exception_re(
         u"([a-zA-Z_$][a-zA-Z\\d_$]*\\.)+[a-zA-Z_$]?[a-zA-Z\\d_$]*"
         "(Exception|Error|Throwable)"_s);
-    static const QRegularExpression moreRe(u"\\.\\.\\. \\d+ more$"_s);
-    if (line.contains(u"Exception in thread"_s) || line.contains(atJavaSymbolRe) ||
-        line.contains(causedByRe) || line.contains(exceptionRe) ||
-        line.contains(moreRe))
+    static const QRegularExpression more_re(u"\\.\\.\\. \\d+ more$"_s);
+    if (line.contains(u"Exception in thread"_s) ||
+        line.contains(at_java_symbol_re) || line.contains(caused_by_re) ||
+        line.contains(exception_re) || line.contains(more_re))
     {
         return MessageLevel::Error;
     }
@@ -1072,16 +1088,18 @@ QString MinecraftInstance::getStatusbarDescription()
         traits.append(tr("broken"));
     }
 
-    QString mcVersion = m_components->getComponentVersion(u"net.minecraft"_s);
-    if (mcVersion.isEmpty())
+    QString minecraft_version =
+        m_components->getComponentVersion(u"net.minecraft"_s);
+    if (minecraft_version.isEmpty())
     {
         // Load component info if needed
         m_components->reload(Net::Mode::Offline);
-        mcVersion = m_components->getComponentVersion(u"net.minecraft"_s);
+        minecraft_version =
+            m_components->getComponentVersion(u"net.minecraft"_s);
     }
 
     QString description;
-    description.append(tr("Minecraft %1").arg(mcVersion));
+    description.append(tr("Minecraft %1").arg(minecraft_version));
     if (m_settings->get(u"ShowGameTime"_s).toBool())
     {
         if (lastTimePlayed() > 0)
@@ -1123,7 +1141,7 @@ Task::Ptr MinecraftInstance::createUpdateTask(Net::Mode mode)
 }
 
 LaunchTask* MinecraftInstance::createLaunchTask(
-    AuthSessionPtr session, MinecraftServerTargetPtr serverToJoin)
+    AuthSessionPtr session, MinecraftServerTargetPtr target)
 {
     updateRuntimeContext();
     // a runtime picked for a previous launch may not fit anymore, AutoJava
@@ -1132,25 +1150,24 @@ LaunchTask* MinecraftInstance::createLaunchTask(
     // FIXME: get rid of shared_from_this ...
     auto process = LaunchTask::create(
         std::dynamic_pointer_cast<MinecraftInstance>(shared_from_this()));
-    auto pptr = process.get();
+    auto* process_ptr = process.get();
 
     APPLICATION->icons()->saveIcon(
         iconKey(), FS::pathCombine(gameRoot(), u"icon.png"_s), "PNG");
 
     // print a header
-    {
-        process->appendStep(makeUniqueQObjectPtr<TextPrint>(
-            pptr, QString(u"Minecraft folder is:\n"_s + gameRoot() + u"\n\n"_s),
-            MessageLevel::Launcher));
-    }
+    process->appendStep(makeUniqueQObjectPtr<TextPrint>(
+        process_ptr,
+        QString(u"Minecraft folder is:\n"_s + gameRoot() + u"\n\n"_s),
+        MessageLevel::Launcher));
 
     // check launch method
-    QStringList validMethods = {u"LauncherPart"_s, u"DirectJava"_s};
+    const QStringList valid_methods = {u"LauncherPart"_s, u"DirectJava"_s};
     QString method = launchMethod();
-    if (!validMethods.contains(method))
+    if (!valid_methods.contains(method))
     {
         process->appendStep(makeUniqueQObjectPtr<TextPrint>(
-            pptr,
+            process_ptr,
             QString(u"Selected launch method \""_s + method +
                     u"\" is not valid.\n"_s),
             MessageLevel::Fatal));
@@ -1161,154 +1178,136 @@ LaunchTask* MinecraftInstance::createLaunchTask(
 
     // create the .minecraft folder and server-resource-packs (workaround for
     // Minecraft bug MCL-3732)
-    {
-        process->appendStep(makeUniqueQObjectPtr<CreateGameFolders>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<CreateGameFolders>(process_ptr));
 
-    if (!serverToJoin && settings()->get(u"JoinServerOnLaunch"_s).toBool())
+    if (!target && settings()->get(u"JoinServerOnLaunch"_s).toBool())
     {
-        QString fullAddress =
+        const QString full_address =
             settings()->get(u"JoinServerOnLaunchAddress"_s).toString();
-        serverToJoin.reset(new MinecraftServerTarget(
-            MinecraftServerTarget::parse(fullAddress)));
+        target.reset(new MinecraftServerTarget(
+            MinecraftServerTarget::parse(full_address)));
     }
 
-    if (serverToJoin && !serverToJoin->address.isEmpty() &&
-        serverToJoin->port == 25565 && !supportsQuickPlay() &&
-        !QHostAddress().setAddress(serverToJoin->address))
+    if (target && !target->address.isEmpty() && target->port == 25565 &&
+        !supportsQuickPlay() && !QHostAddress().setAddress(target->address))
     {
         // Resolve server address to join on launch
-        auto step = makeUniqueQObjectPtr<LookupServerAddress>(pptr);
-        step->setLookupAddress(serverToJoin->address);
-        step->setOutputAddressPtr(serverToJoin);
+        auto step = makeUniqueQObjectPtr<LookupServerAddress>(process_ptr);
+        step->setLookupAddress(target->address);
+        step->setOutputAddressPtr(target);
         process->appendStep(std::move(step));
     }
 
     // run pre-launch command if that's needed
     if (getPreLaunchCommand().size())
     {
-        auto step = makeUniqueQObjectPtr<PreLaunchCommand>(pptr);
+        auto step = makeUniqueQObjectPtr<PreLaunchCommand>(process_ptr);
         step->setWorkingDirectory(gameRoot());
         process->appendStep(std::move(step));
     }
 
     m_yggdrasil_javaagent = QString();
-    Version instance_ver{
-        getPackProfile()->getComponentVersion(u"net.minecraft"_s)};
     if (!session->authlib_injector_base_url.isNull())
     {
-        if (m_settings->get(u"UseLoki"_s).toBool() || instance_ver.isPreAuthlib())
+        const Version instance_version{
+            getPackProfile()->getComponentVersion(u"net.minecraft"_s)};
+        if (m_settings->get(u"UseLoki"_s).toBool() ||
+            instance_version.isPreAuthlib())
         {
             process->appendStep(makeUniqueQObjectPtr<ConfigureLoki>(
-                pptr, session->authlib_injector_base_url,
+                process_ptr, session->authlib_injector_base_url,
                 &m_yggdrasil_javaagent));
         }
         else
         {
             process->appendStep(makeUniqueQObjectPtr<ConfigureAuthlibInjector>(
-                pptr, session->authlib_injector_base_url,
+                process_ptr, session->authlib_injector_base_url,
                 &m_yggdrasil_javaagent));
         }
     }
 
     // if we aren't in offline mode,.
-    bool online = session->status != AuthSession::PlayableOffline;
+    const bool online = session->status != AuthSession::PlayableOffline;
     if (online)
     {
         if (!session->demo)
         {
             process->appendStep(
-                makeUniqueQObjectPtr<ClaimAccount>(pptr, session));
+                makeUniqueQObjectPtr<ClaimAccount>(process_ptr, session));
         }
         process->appendStep(makeUniqueQObjectPtr<Update>(
-            pptr, Task::Ptr(new MinecraftUpdate(
-                      this, MinecraftUpdate::Part::Components))));
+            process_ptr, Task::Ptr(new MinecraftUpdate(
+                             this, MinecraftUpdate::Part::Components))));
     }
     else
     {
         process->appendStep(
-            makeUniqueQObjectPtr<Update>(pptr, Net::Mode::Offline));
+            makeUniqueQObjectPtr<Update>(process_ptr, Net::Mode::Offline));
     }
 
     // pick or download a fitting Java, then check it. Both need the resolved
     // components from the update.
-    {
-        process->appendStep(makeUniqueQObjectPtr<AutoJava>(pptr));
-        process->appendStep(makeUniqueQObjectPtr<CheckJava>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<AutoJava>(process_ptr));
+    process->appendStep(makeUniqueQObjectPtr<CheckJava>(process_ptr));
 
     // download libraries and assets only now: which natives they need depends
     // on the architecture of the Java that was picked
     if (online)
     {
         process->appendStep(makeUniqueQObjectPtr<Update>(
-            pptr,
+            process_ptr,
             Task::Ptr(new MinecraftUpdate(this, MinecraftUpdate::Part::Files))));
     }
 
     // if there are any jar mods
-    {
-        process->appendStep(makeUniqueQObjectPtr<ModMinecraftJar>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<ModMinecraftJar>(process_ptr));
 
     // Scan mods folders for mods
-    {
-        process->appendStep(makeUniqueQObjectPtr<ScanModFolders>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<ScanModFolders>(process_ptr));
 
     // print some instance info here...
-    {
-        process->appendStep(
-            makeUniqueQObjectPtr<PrintInstanceInfo>(pptr, serverToJoin));
-    }
+    process->appendStep(
+        makeUniqueQObjectPtr<PrintInstanceInfo>(process_ptr, target));
 
     // extract native jars if needed
-    {
-        process->appendStep(makeUniqueQObjectPtr<ExtractNatives>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<ExtractNatives>(process_ptr));
 
     // reconstruct assets if needed
-    {
-        process->appendStep(makeUniqueQObjectPtr<ReconstructAssets>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<ReconstructAssets>(process_ptr));
 
     // verify that minimum Java requirements are met
-    {
-        process->appendStep(makeUniqueQObjectPtr<VerifyJavaInstall>(pptr));
-    }
+    process->appendStep(makeUniqueQObjectPtr<VerifyJavaInstall>(process_ptr));
 
+    // actually launch the game
+    method = launchMethod();
+    if (method == "LauncherPart"_L1)
     {
-        // actually launch the game
-        method = launchMethod();
-        if (method == "LauncherPart"_L1)
-        {
-            auto step = makeUniqueQObjectPtr<LauncherPartLaunch>(pptr);
-            step->setWorkingDirectory(gameRoot());
-            step->setAuthSession(session);
-            step->setServerToJoin(serverToJoin);
-            process->appendStep(std::move(step));
-        }
-        else if (method == "DirectJava"_L1)
-        {
-            auto step = makeUniqueQObjectPtr<DirectJavaLaunch>(pptr);
-            step->setWorkingDirectory(gameRoot());
-            step->setAuthSession(session);
-            step->setServerToJoin(serverToJoin);
-            process->appendStep(std::move(step));
-        }
+        auto step = makeUniqueQObjectPtr<LauncherPartLaunch>(process_ptr);
+        step->setWorkingDirectory(gameRoot());
+        step->setAuthSession(session);
+        step->setServerToJoin(target);
+        process->appendStep(std::move(step));
+    }
+    else if (method == "DirectJava"_L1)
+    {
+        auto step = makeUniqueQObjectPtr<DirectJavaLaunch>(process_ptr);
+        step->setWorkingDirectory(gameRoot());
+        step->setAuthSession(session);
+        step->setServerToJoin(target);
+        process->appendStep(std::move(step));
     }
 
     // run post-exit command if that's needed
     if (getPostExitCommand().size())
     {
-        auto step = makeUniqueQObjectPtr<PostLaunchCommand>(pptr);
+        auto step = makeUniqueQObjectPtr<PostLaunchCommand>(process_ptr);
         step->setWorkingDirectory(gameRoot());
         process->appendStep(std::move(step));
     }
     process->setCensorFilter(createCensorFilterFromSession(session));
     if (m_settings->get(u"QuitAfterGameStop"_s).toBool())
     {
-        auto step = makeUniqueQObjectPtr<QuitAfterGameStop>(pptr);
+        auto step = makeUniqueQObjectPtr<QuitAfterGameStop>(process_ptr);
         process->appendStep(std::move(step));
     }
     m_launchProcess = std::move(process);
@@ -1330,7 +1329,7 @@ ModFolderModel* MinecraftInstance::loaderModList() const
 {
     if (!m_loader_mod_list)
     {
-        bool is_indexed =
+        const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
         m_loader_mod_list =
             std::make_unique<ModFolderModel>(modsRoot(), is_indexed);
@@ -1345,7 +1344,7 @@ ModFolderModel* MinecraftInstance::coreModList() const
 {
     if (!m_core_mod_list)
     {
-        bool is_indexed =
+        const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
         m_core_mod_list =
             std::make_unique<ModFolderModel>(coreModsDir(), is_indexed);
@@ -1410,11 +1409,14 @@ WorldList* MinecraftInstance::worldList() const
 bool MinecraftInstance::hasJarMods() const
 {
     auto profile = m_components->getProfile();
-    for (const auto& jarmod : profile->getJarMods())
+    for (const auto& jar_mod : profile->getJarMods())
     {
-        QStringList jar, temp1, temp2, temp3;
-        jarmod->getApplicableFiles(runtimeContext(), jar, temp1, temp2, temp3,
-                                   jarmodsPath().absolutePath());
+        QStringList jar;
+        QStringList temp1;
+        QStringList temp2;
+        QStringList temp3;
+        jar_mod->getApplicableFiles(runtimeContext(), jar, temp1, temp2, temp3,
+                                    jarmodsPath().absolutePath());
         if (!jar.isEmpty())
         {
             return true;
@@ -1427,13 +1429,16 @@ std::vector<Mod::Ptr> MinecraftInstance::getJarMods() const
 {
     auto profile = m_components->getProfile();
     std::vector<Mod::Ptr> mods;
-    for (const auto& jarmod : profile->getJarMods())
+    for (const auto& jar_mod : profile->getJarMods())
     {
-        QStringList jar, temp1, temp2, temp3;
-        jarmod->getApplicableFiles(runtimeContext(), jar, temp1, temp2, temp3,
-                                   jarmodsPath().absolutePath());
+        QStringList jar;
+        QStringList temp1;
+        QStringList temp2;
+        QStringList temp3;
+        jar_mod->getApplicableFiles(runtimeContext(), jar, temp1, temp2, temp3,
+                                    jarmodsPath().absolutePath());
         // QString filePath =
-        // jarmodsPath().absoluteFilePath(jarmod->filename(currentSystem));
+        // jarmodsPath().absoluteFilePath(jar_mod->filename(currentSystem));
         // Native libraries only end up in the native lists, leaving this one
         // empty
         if (jar.isEmpty())

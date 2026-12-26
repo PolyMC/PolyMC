@@ -15,10 +15,10 @@ class AuthFlow : public AccountTask
 public:
     explicit AuthFlow(AccountDataPtr data, QObject* parent = nullptr);
 
-    Validity validity()
+    Validity validity() const
     {
         return m_data->validity_;
-    };
+    }
 
     QString getStateMessage() const override;
 
@@ -26,7 +26,7 @@ public:
     bool abort() override;
 
 private Q_SLOTS:
-    void stepFinished(AccountTaskState resultingState, QString message);
+    void stepFinished(AccountTaskState state, QString message);
 
 protected:
     void succeed();

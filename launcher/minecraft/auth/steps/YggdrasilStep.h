@@ -11,7 +11,7 @@ class YggdrasilStep : public AuthStep
     Q_OBJECT
 
 public:
-    explicit YggdrasilStep(AccountDataPtr data, QString password);
+    explicit YggdrasilStep(AccountDataPtr data, const QString& password);
     virtual ~YggdrasilStep() noexcept;
 
     void perform() override;

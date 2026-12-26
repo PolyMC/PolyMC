@@ -17,20 +17,20 @@
 
 using namespace Qt::StringLiterals;
 
-static bool localFileMatches(const QString& path, const QByteArray& rawSha1)
+static bool localFileMatches(const QString& path, const QByteArray& sha1)
 {
     QFile file(path);
-    if (rawSha1.isEmpty() || !file.open(QIODevice::ReadOnly))
+    if (sha1.isEmpty() || !file.open(QIODevice::ReadOnly))
     {
         return false;
     }
     QCryptographicHash hash(QCryptographicHash::Sha1);
-    return hash.addData(&file) && hash.result() == rawSha1;
+    return hash.addData(&file) && hash.result() == sha1;
 }
 
-AssetUpdateTask::AssetUpdateTask(MinecraftInstance* inst)
+AssetUpdateTask::AssetUpdateTask(MinecraftInstance* instance)
+    : m_inst(instance)
 {
-    m_inst = inst;
 }
 
 AssetUpdateTask::~AssetUpdateTask()
@@ -40,34 +40,34 @@ AssetUpdateTask::~AssetUpdateTask()
 void AssetUpdateTask::executeTask()
 {
     setStatus(tr("Updating assets index"));
-    auto components = m_inst->getPackProfile();
-    auto profile = components->getProfile();
-    auto assets = profile->getMinecraftAssets();
+    const auto components = m_inst->getPackProfile();
+    const auto profile = components->getProfile();
+    const auto assets = profile->getMinecraftAssets();
     if (!AssetsUtils::isValidAssetsId(assets->id))
     {
         emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
         return;
     }
-    QUrl indexUrl(assets->url);
-    QString localPath = assets->id + u".json"_s;
+    const QUrl index_url(assets->url);
+    const QString local_path = assets->id + u".json"_s;
     auto job = new NetJob(tr("Asset index for %1").arg(m_inst->name()),
                           APPLICATION->network());
     job->setStatusSubject(tr("Updating assets index"));
 
     auto metacache = APPLICATION->metacache();
-    auto entry = metacache->resolveEntry(u"asset_indexes"_s, localPath);
-    auto hexSha1 = assets->sha1.toLatin1();
-    qCDebug(lcMinecraft) << "Asset index SHA1:" << hexSha1;
-    auto rawSha1 = QByteArray::fromHex(assets->sha1.toLatin1());
-    entry->setStale(!localFileMatches(entry->getFullPath(), rawSha1));
-    auto dl = Net::Download::makeCached(indexUrl, entry);
+    auto entry = metacache->resolveEntry(u"asset_indexes"_s, local_path);
+    const auto hex_sha1 = assets->sha1.toLatin1();
+    qCDebug(lcMinecraft) << "Asset index SHA1:" << hex_sha1;
+    const auto raw_sha1 = QByteArray::fromHex(hex_sha1);
+    entry->setStale(!localFileMatches(entry->getFullPath(), raw_sha1));
+    auto download = Net::Download::makeCached(index_url, entry);
     if (assets->size > 0)
     {
-        dl->setExpectedSize(assets->size);
+        download->setExpectedSize(assets->size);
     }
-    dl->addValidator(
-        new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
-    job->addNetAction(std::move(dl));
+    download->addValidator(
+        new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
+    job->addNetAction(std::move(download));
 
     downloadJob.reset(job);
 
@@ -99,9 +99,9 @@ void AssetUpdateTask::assetIndexFinished()
     AssetsIndex index;
     qCDebug(lcMinecraft) << m_inst->name() << ": Finished asset index download";
 
-    auto components = m_inst->getPackProfile();
-    auto profile = components->getProfile();
-    auto assets = profile->getMinecraftAssets();
+    const auto components = m_inst->getPackProfile();
+    const auto profile = components->getProfile();
+    const auto assets = profile->getMinecraftAssets();
     if (!AssetsUtils::isValidAssetsId(assets->id))
     {
         emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
@@ -109,7 +109,8 @@ void AssetUpdateTask::assetIndexFinished()
     }
 
     auto metacache = APPLICATION->metacache();
-    auto entry = metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
+    const auto entry =
+        metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
     // FIXME: this looks like a job for a generic validator based on json
     // schema?
     if (!AssetsUtils::loadAssetsIndexJson(assets->id, entry->getFullPath(),

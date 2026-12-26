@@ -58,8 +58,8 @@ public:
 
     Mod() = default;
     Mod(const QFileInfo& file);
-    Mod(const QDir& mods_dir, const Metadata::ModStruct& metadata);
-    Mod(QString file_path) : Mod(QFileInfo(file_path))
+    Mod(const QDir& dir, const Metadata::ModStruct& metadata);
+    Mod(const QString& path) : Mod(QFileInfo(path))
     {
     }
 
@@ -84,12 +84,12 @@ public:
         setMetadata(std::make_shared<Metadata::ModStruct>(metadata));
     }
 
-    [[nodiscard]] std::pair<int, bool> compare(Resource const& other,
+    [[nodiscard]] std::pair<int, bool> compare(const Resource& other,
                                                SortType type) const override;
     [[nodiscard]] bool applyFilter(QRegularExpression filter) const override;
 
     // Delete all the files of this mod
-    bool destroy(QDir& index_dir, bool preserve_metadata = false);
+    bool destroy(QDir& dir, bool preserve = false);
 
     void finishResolvingWithDetails(ModDetails&& details);
 

@@ -45,11 +45,12 @@
 #include <QFileSystemWatcher>
 #include <QDebug>
 #include <QtConcurrentRun>
-#include <utility>
 
 using namespace Qt::StringLiterals;
 
-static QList<World> loadWorlds(const QString& path)
+namespace
+{
+QList<World> loadWorlds(const QString& path)
 {
     QDir dir(path);
     dir.setFilter(QDir::Readable | QDir::NoDotAndDotDot | QDir::Files |
@@ -57,36 +58,37 @@ static QList<World> loadWorlds(const QString& path)
     dir.setSorting(QDir::Name | QDir::IgnoreCase | QDir::LocaleAware);
 
     QList<World> worlds;
-    auto folderContents = dir.entryInfoList();
-    for (const QFileInfo& entry : std::as_const(folderContents))
+    const auto folder_contents = dir.entryInfoList();
+    for (const QFileInfo& entry : folder_contents)
     {
         if (!entry.isDir())
         {
             continue;
         }
 
-        World w(entry);
-        if (w.isValid())
+        World world(entry);
+        if (world.isValid())
         {
-            worlds.append(w);
+            worlds.append(world);
         }
     }
     return worlds;
 }
 
-static void installWorlds(const QList<QFileInfo>& files, const QString& destDir)
+void installWorlds(const QList<QFileInfo>& files, const QString& destination)
 {
-    for (const QFileInfo& filename : files)
+    for (const QFileInfo& file : files)
     {
-        qCDebug(lcMinecraft) << "installing: " << filename.absoluteFilePath();
-        World w(filename);
-        if (!w.isValid())
+        qCDebug(lcMinecraft) << "installing: " << file.absoluteFilePath();
+        World world(file);
+        if (!world.isValid())
         {
             continue;
         }
-        w.install(destDir);
+        world.install(destination);
     }
 }
+}  // namespace
 
 WorldList::WorldList(const QString& dir) : QAbstractListModel(), m_dir(dir)
 {
@@ -184,8 +186,8 @@ bool WorldList::deleteWorld(int index)
     {
         return false;
     }
-    World& m = worlds[index];
-    if (m.destroy())
+    World& world = worlds[index];
+    if (world.destroy())
     {
         beginRemoveRows(QModelIndex(), index, index);
         worlds.removeAt(index);
@@ -202,27 +204,27 @@ bool WorldList::deleteWorlds(int first, int last)
     {
         return false;
     }
-    bool allSucceeded = true;
-    bool anyRemoved = false;
-    for (int i = last; i >= first; --i)
+    bool all_succeeded = true;
+    bool any_removed = false;
+    for (int row = last; row >= first; --row)
     {
-        if (worlds[i].destroy())
+        if (worlds[row].destroy())
         {
-            beginRemoveRows(QModelIndex(), i, i);
-            worlds.removeAt(i);
+            beginRemoveRows(QModelIndex(), row, row);
+            worlds.removeAt(row);
             endRemoveRows();
-            anyRemoved = true;
+            any_removed = true;
         }
         else
         {
-            allSucceeded = false;
+            all_succeeded = false;
         }
     }
-    if (anyRemoved)
+    if (any_removed)
     {
         Q_EMIT changed();
     }
-    return allSucceeded;
+    return all_succeeded;
 }
 
 bool WorldList::resetIcon(int row)
@@ -231,8 +233,8 @@ bool WorldList::resetIcon(int row)
     {
         return false;
     }
-    World& m = worlds[row];
-    if (m.resetIcon())
+    World& world = worlds[row];
+    if (world.resetIcon())
     {
         Q_EMIT dataChanged(index(row), index(row), {WorldList::IconFileRole});
         return true;
@@ -252,15 +254,15 @@ QVariant WorldList::data(const QModelIndex& index, int role) const
         return QVariant();
     }
 
-    int row = index.row();
-    int column = index.column();
+    const int row = index.row();
+    const int column = index.column();
 
     if (row < 0 || row >= worlds.size())
     {
         return QVariant();
     }
 
-    auto& world = worlds[row];
+    const auto& world = worlds[row];
     switch (role)
     {
         case Qt::DisplayRole:
@@ -394,13 +396,13 @@ QMimeData* WorldList::mimeData(const QModelIndexList& indexes) const
     }
 
     QList<QUrl> urls;
-    for (const auto& idx : indexes)
+    for (const auto& model_index : indexes)
     {
-        if (idx.column() != 0)
+        if (model_index.column() != 0)
         {
             continue;
         }
-        int row = idx.row();
+        const int row = model_index.row();
         if (row < 0 || row >= this->worlds.size())
         {
             continue;
@@ -421,15 +423,15 @@ QMimeData* WorldList::mimeData(const QModelIndexList& indexes) const
 
 Qt::ItemFlags WorldList::flags(const QModelIndex& index) const
 {
-    Qt::ItemFlags defaultFlags = QAbstractListModel::flags(index);
+    const Qt::ItemFlags default_flags = QAbstractListModel::flags(index);
     if (index.isValid())
     {
         return Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled |
-               Qt::ItemIsDropEnabled | defaultFlags;
+               Qt::ItemIsDropEnabled | default_flags;
     }
     else
     {
-        return Qt::ItemIsDropEnabled | defaultFlags;
+        return Qt::ItemIsDropEnabled | default_flags;
     }
 }
 
@@ -445,15 +447,15 @@ Qt::DropActions WorldList::supportedDropActions() const
     return Qt::CopyAction | Qt::MoveAction;
 }
 
-void WorldList::installWorld(QFileInfo filename)
+void WorldList::installWorld(const QFileInfo& filename)
 {
     qCDebug(lcMinecraft) << "installing: " << filename.absoluteFilePath();
-    World w(filename);
-    if (!w.isValid())
+    World world(filename);
+    if (!world.isValid())
     {
         return;
     }
-    w.install(m_dir.absolutePath());
+    world.install(m_dir.absolutePath());
 }
 
 void WorldList::startPendingInstalls()
@@ -500,7 +502,7 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
     {
         const auto existing = m_dir.entryInfoList();
         const auto urls = data->urls();
-        QList<QFileInfo> toInstall;
+        QList<QFileInfo> to_install;
         for (const auto& url : urls)
         {
             // only local files may be dropped...
@@ -508,20 +510,20 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
             {
                 continue;
             }
-            QFileInfo worldInfo(url.toLocalFile());
-            if (!existing.contains(worldInfo))
+            const QFileInfo world_info(url.toLocalFile());
+            if (!existing.contains(world_info))
             {
-                toInstall.append(worldInfo);
+                to_install.append(world_info);
             }
         }
-        if (!toInstall.isEmpty())
+        if (!to_install.isEmpty())
         {
             if (is_watching)
             {
                 m_resume_watching_after_install = true;
                 stopWatching();
             }
-            m_pending_installs.append(toInstall);
+            m_pending_installs.append(to_install);
             if (!m_install_watcher.isRunning())
             {
                 startPendingInstalls();

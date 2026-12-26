@@ -6,7 +6,6 @@
 #include <QJsonParseError>
 #include <QMap>
 #include <QDebug>
-#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -89,24 +88,24 @@ bool getBool(QJsonValue value, bool& out)
 // 2148916238 = child account not linked to a family
 */
 
-bool parseXTokenResponse(QByteArray& data, Token& output,
-                         QString name)
+bool parseXTokenResponse(const QByteArray& data, Token& output,
+                         const QString& name)
 {
     qCDebug(lcAuth) << "Parsing" << name << ":";
 #ifndef NDEBUG
     qCDebug(lcAuth) << data;
 #endif
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error)
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth)
             << "Failed to parse response from user.auth.xboxlive.com as JSON: "
-            << jsonError.errorString();
+            << json_error.errorString();
         return false;
     }
 
-    auto obj = doc.object();
+    const auto obj = doc.object();
     if (!getDateTime(obj.value(u"IssueInstant"_s), output.issueInstant))
     {
         qCWarning(lcAuth) << "User IssueInstant is not a timestamp";
@@ -122,36 +121,36 @@ bool parseXTokenResponse(QByteArray& data, Token& output,
         qCWarning(lcAuth) << "User Token is not a string";
         return false;
     }
-    auto arrayVal = obj.value(u"DisplayClaims"_s).toObject().value(u"xui"_s);
-    if (!arrayVal.isArray())
+    const auto array_value =
+        obj.value(u"DisplayClaims"_s).toObject().value(u"xui"_s);
+    if (!array_value.isArray())
     {
         qCWarning(lcAuth) << "Missing xui claims array";
         return false;
     }
-    bool foundUHS = false;
-    for (auto item : arrayVal.toArray())
+    bool found_uhs = false;
+    const auto xui_array = array_value.toArray();
+    for (const auto item : xui_array)
     {
         if (!item.isObject())
         {
             continue;
         }
-        obj = item.toObject();
-        if (obj.contains(u"uhs"_s))
-        {
-            foundUHS = true;
-        }
-        else
+        const auto claim_object = item.toObject();
+        if (!claim_object.contains(u"uhs"_s))
         {
             continue;
         }
+        found_uhs = true;
         // consume all 'display claims' ... whatever that means
-        for (auto iter = obj.begin(); iter != obj.end(); iter++)
+        for (auto iter = claim_object.constBegin();
+             iter != claim_object.constEnd(); ++iter)
         {
             QString claim;
-            if (!getString(obj.value(iter.key()), claim))
+            if (!getString(iter.value(), claim))
             {
                 qCWarning(lcAuth) << "display claim " << iter.key()
-                           << " is not a string...";
+                                  << " is not a string...";
                 return false;
             }
             output.extra[iter.key()] = claim;
@@ -159,7 +158,7 @@ bool parseXTokenResponse(QByteArray& data, Token& output,
 
         break;
     }
-    if (!foundUHS)
+    if (!found_uhs)
     {
         qCWarning(lcAuth) << "Missing uhs";
         return false;
@@ -169,24 +168,24 @@ bool parseXTokenResponse(QByteArray& data, Token& output,
     return true;
 }
 
-bool parseMinecraftProfile(QByteArray& data, MinecraftProfile& output)
+bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output)
 {
     qCDebug(lcAuth) << "Parsing Minecraft profile...";
 #ifndef NDEBUG
     qCDebug(lcAuth) << data;
 #endif
 
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error)
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth)
             << "Failed to parse response from user.auth.xboxlive.com as JSON: "
-            << jsonError.errorString();
+            << json_error.errorString();
         return false;
     }
 
-    auto obj = doc.object();
+    const auto obj = doc.object();
     if (!getString(obj.value(u"id"_s), output.id))
     {
         qCWarning(lcAuth) << "Minecraft profile id is not a string";
@@ -199,17 +198,17 @@ bool parseMinecraftProfile(QByteArray& data, MinecraftProfile& output)
         return false;
     }
 
-    auto skinsArray = obj.value(u"skins"_s).toArray();
-    for (auto skin : std::as_const(skinsArray))
+    const auto skins_array = obj.value(u"skins"_s).toArray();
+    for (const auto skin : skins_array)
     {
-        auto skinObj = skin.toObject();
-        Skin skinOut;
-        if (!getString(skinObj.value(u"id"_s), skinOut.id))
+        const auto skin_object = skin.toObject();
+        Skin parsed_skin;
+        if (!getString(skin_object.value(u"id"_s), parsed_skin.id))
         {
             continue;
         }
         QString state;
-        if (!getString(skinObj.value(u"state"_s), state))
+        if (!getString(skin_object.value(u"state"_s), state))
         {
             continue;
         }
@@ -217,50 +216,50 @@ bool parseMinecraftProfile(QByteArray& data, MinecraftProfile& output)
         {
             continue;
         }
-        if (!getString(skinObj.value(u"url"_s), skinOut.url))
+        if (!getString(skin_object.value(u"url"_s), parsed_skin.url))
         {
             continue;
         }
-        if (!getString(skinObj.value(u"variant"_s), skinOut.variant))
+        if (!getString(skin_object.value(u"variant"_s), parsed_skin.variant))
         {
             continue;
         }
         // we deal with only the active skin
-        output.skin = skinOut;
+        output.skin = parsed_skin;
         break;
     }
-    auto capesArray = obj.value(u"capes"_s).toArray();
+    const auto capes_array = obj.value(u"capes"_s).toArray();
 
-    QString currentCape;
-    for (auto cape : std::as_const(capesArray))
+    QString current_cape;
+    for (const auto cape : capes_array)
     {
-        auto capeObj = cape.toObject();
-        Cape capeOut;
-        if (!getString(capeObj.value(u"id"_s), capeOut.id))
+        const auto cape_object = cape.toObject();
+        Cape parsed_cape;
+        if (!getString(cape_object.value(u"id"_s), parsed_cape.id))
         {
             continue;
         }
         QString state;
-        if (!getString(capeObj.value(u"state"_s), state))
+        if (!getString(cape_object.value(u"state"_s), state))
         {
             continue;
         }
         if (state == "ACTIVE"_L1)
         {
-            currentCape = capeOut.id;
+            current_cape = parsed_cape.id;
         }
-        if (!getString(capeObj.value(u"url"_s), capeOut.url))
+        if (!getString(cape_object.value(u"url"_s), parsed_cape.url))
         {
             continue;
         }
-        if (!getString(capeObj.value(u"alias"_s), capeOut.alias))
+        if (!getString(cape_object.value(u"alias"_s), parsed_cape.alias))
         {
             continue;
         }
 
-        output.capes[capeOut.id] = capeOut;
+        output.capes[parsed_cape.id] = parsed_cape;
     }
-    output.currentCape = currentCape;
+    output.currentCape = current_cape;
     output.validity = Validity::Certain;
     return true;
 }
@@ -270,10 +269,10 @@ namespace
 // these skin URLs are for the MHF_Steve and MHF_Alex accounts (made by a Mojang
 // employee) they are needed because the session server doesn't return skin urls
 // for default skins
-static const QString SKIN_URL_STEVE =
+const QString g_skin_url_steve =
     u"http://textures.minecraft.net/texture/"
     "1a4af718455d4aab528e7a61f86fa25e6a369d1768dcb13f7df319a713eb810b"_s;
-static const QString SKIN_URL_ALEX =
+const QString g_skin_url_alex =
     u"http://textures.minecraft.net/texture/"
     "83cee5ca6afcdb171285aa00e8049c297b2dbeba0efb8ff970a5677a1b644032"_s;
 
@@ -292,9 +291,9 @@ bool isDefaultModelSteve(QString uuid)
 
     // qulonglong is guaranteed to be 64 bits
     // we need to use unsigned numbers to guarantee truncation below
-    qulonglong most = uuid.left(16).toULongLong(nullptr, 16);
-    qulonglong least = uuid.right(16).toULongLong(nullptr, 16);
-    qulonglong xored = most ^ least;
+    const qulonglong most = uuid.left(16).toULongLong(nullptr, 16);
+    const qulonglong least = uuid.right(16).toULongLong(nullptr, 16);
+    const qulonglong xored = most ^ least;
     return ((static_cast<quint32>(xored >> 32)) ^ static_cast<quint32>(xored)) %
                2 ==
            0;
@@ -335,19 +334,20 @@ decoded base64 "value":
 }
 */
 
-bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
+bool parseMinecraftProfileMojang(const QByteArray& data,
+                                 MinecraftProfile& output)
 {
     qCDebug(lcAuth) << "Parsing Minecraft profile...";
 #ifndef NDEBUG
     qCDebug(lcAuth) << data;
 #endif
 
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error)
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth) << "Failed to parse response as JSON: "
-                   << jsonError.errorString();
+                          << json_error.errorString();
         return false;
     }
 
@@ -358,7 +358,7 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
         qCWarning(lcAuth) << "Minecraft profile is not an object";
         return false;
     }
-    auto obj = doc.object();
+    const auto obj = doc.object();
     if (!getString(obj.value(u"id"_s), output.id))
     {
         qCWarning(lcAuth) << "Minecraft profile id is not a string";
@@ -371,92 +371,94 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
         return false;
     }
 
-    auto propsArray = obj.value(u"properties"_s).toArray();
-    QByteArray texturePayload;
-    for (auto p : std::as_const(propsArray))
+    const auto properties_array = obj.value(u"properties"_s).toArray();
+    QByteArray texture_payload;
+    for (const auto property : properties_array)
     {
-        auto pObj = p.toObject();
-        auto name = pObj.value(u"name"_s);
+        const auto property_object = property.toObject();
+        const auto name = property_object.value(u"name"_s);
         if (!name.isString() || name.toString() != "textures"_L1)
         {
             continue;
         }
 
-        auto value = pObj.value(u"value"_s);
+        const auto value = property_object.value(u"value"_s);
         if (value.isString())
         {
-            texturePayload =
+            texture_payload =
                 QByteArray::fromBase64(value.toString().toUtf8(),
                                        QByteArray::AbortOnBase64DecodingErrors);
         }
 
-        if (!texturePayload.isEmpty())
+        if (!texture_payload.isEmpty())
         {
             break;
         }
     }
 
-    if (texturePayload.isNull())
+    if (texture_payload.isNull())
     {
         qCWarning(lcAuth) << "No texture payload data";
         return false;
     }
 
-    doc = QJsonDocument::fromJson(texturePayload, &jsonError);
-    if (jsonError.error)
+    const QJsonDocument payload_doc =
+        QJsonDocument::fromJson(texture_payload, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth) << "Failed to parse response as JSON: "
-                   << jsonError.errorString();
+                          << json_error.errorString();
         return false;
     }
 
-    if (!doc.isObject())
+    if (!payload_doc.isObject())
     {
         qCWarning(lcAuth) << "Session texture payload is not an object";
         return false;
     }
-    obj = doc.object();
-    auto textures = obj.value(u"textures"_s);
+    const auto payload_object = payload_doc.object();
+    const auto textures = payload_object.value(u"textures"_s);
     if (!textures.isObject())
     {
         qCWarning(lcAuth) << "No textures array in response";
         return false;
     }
 
-    Skin skinOut;
+    Skin parsed_skin;
     // fill in default skin info ourselves, as this endpoint doesn't provide it
-    bool steve = isDefaultModelSteve(output.id);
-    skinOut.variant = steve ? u"classic"_s : u"slim"_s;
-    skinOut.url = steve ? SKIN_URL_STEVE : SKIN_URL_ALEX;
+    const bool is_steve = isDefaultModelSteve(output.id);
+    parsed_skin.variant = is_steve ? u"classic"_s : u"slim"_s;
+    parsed_skin.url = is_steve ? g_skin_url_steve : g_skin_url_alex;
     // sadly we can't figure this out, but I don't think it really matters...
-    skinOut.id = u"00000000-0000-0000-0000-000000000000"_s;
-    Cape capeOut;
-    auto tObj = textures.toObject();
-    for (auto idx = tObj.constBegin(); idx != tObj.constEnd(); ++idx)
+    parsed_skin.id = u"00000000-0000-0000-0000-000000000000"_s;
+    Cape parsed_cape;
+    const auto textures_object = textures.toObject();
+    for (auto it = textures_object.constBegin();
+         it != textures_object.constEnd(); ++it)
     {
-        if (idx->isObject())
+        if (it->isObject())
         {
-            if (idx.key() == "SKIN"_L1)
+            if (it.key() == "SKIN"_L1)
             {
-                auto skin = idx->toObject();
-                if (!getString(skin.value(u"url"_s), skinOut.url))
+                const auto skin = it->toObject();
+                if (!getString(skin.value(u"url"_s), parsed_skin.url))
                 {
                     qCWarning(lcAuth) << "Skin url is not a string";
                     return false;
                 }
 
-                auto maybeMeta = skin.find(u"metadata"_s);
-                if (maybeMeta != skin.end() && maybeMeta->isObject())
+                const auto metadata_it = skin.constFind(u"metadata"_s);
+                if (metadata_it != skin.constEnd() && metadata_it->isObject())
                 {
-                    auto meta = maybeMeta->toObject();
+                    const auto metadata = metadata_it->toObject();
                     // might not be present
-                    getString(meta.value(u"model"_s), skinOut.variant);
+                    getString(metadata.value(u"model"_s), parsed_skin.variant);
                 }
             }
-            else if (idx.key() == "CAPE"_L1)
+            else if (it.key() == "CAPE"_L1)
             {
-                auto cape = idx->toObject();
-                if (!getString(cape.value(u"url"_s), capeOut.url))
+                const auto cape = it->toObject();
+                if (!getString(cape.value(u"url"_s), parsed_cape.url))
                 {
                     qCWarning(lcAuth) << "Cape url is not a string";
                     return false;
@@ -465,50 +467,51 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
                 // we don't know the cape ID as it is not returned from the
                 // session server so just fake it - changing capes is probably
                 // locked anyway :(
-                capeOut.id = u"cape"_s;
-                capeOut.alias = u"cape"_s;
+                parsed_cape.id = u"cape"_s;
+                parsed_cape.alias = u"cape"_s;
             }
         }
     }
 
-    output.skin = skinOut;
-    if (capeOut.alias == "cape"_L1)
+    output.skin = parsed_skin;
+    if (parsed_cape.alias == "cape"_L1)
     {
-        output.capes = QMap<QString, Cape>({{capeOut.alias, capeOut}});
-        output.currentCape = capeOut.alias;
+        output.capes = QMap<QString, Cape>({{parsed_cape.alias, parsed_cape}});
+        output.currentCape = parsed_cape.alias;
     }
 
     output.validity = Validity::Certain;
     return true;
 }
 
-bool parseMinecraftEntitlements(QByteArray& data, MinecraftEntitlement& output)
+bool parseMinecraftEntitlements(const QByteArray& data,
+                                MinecraftEntitlement& output)
 {
     qCDebug(lcAuth) << "Parsing Minecraft entitlements...";
 #ifndef NDEBUG
     qCDebug(lcAuth) << data;
 #endif
 
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error)
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth)
             << "Failed to parse response from user.auth.xboxlive.com as JSON: "
-            << jsonError.errorString();
+            << json_error.errorString();
         return false;
     }
 
-    auto obj = doc.object();
+    const auto obj = doc.object();
     output.canPlayMinecraft = false;
     output.ownsMinecraft = false;
 
-    auto itemsArray = obj.value(u"items"_s).toArray();
-    for (auto item : std::as_const(itemsArray))
+    const auto items_array = obj.value(u"items"_s).toArray();
+    for (const auto item : items_array)
     {
-        auto itemObj = item.toObject();
+        const auto item_object = item.toObject();
         QString name;
-        if (!getString(itemObj.value(u"name"_s), name))
+        if (!getString(item_object.value(u"name"_s), name))
         {
             continue;
         }
@@ -525,25 +528,25 @@ bool parseMinecraftEntitlements(QByteArray& data, MinecraftEntitlement& output)
     return true;
 }
 
-bool parseRolloutResponse(QByteArray& data, bool& result)
+bool parseRolloutResponse(const QByteArray& data, bool& result)
 {
     qCDebug(lcAuth) << "Parsing Rollout response...";
 #ifndef NDEBUG
     qCDebug(lcAuth) << data;
 #endif
 
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error)
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth) << "Failed to parse response from "
-                      "https://api.minecraftservices.com/rollout/v1/"
-                      "msamigration as JSON: "
-                   << jsonError.errorString();
+                             "https://api.minecraftservices.com/rollout/v1/"
+                             "msamigration as JSON: "
+                          << json_error.errorString();
         return false;
     }
 
-    auto obj = doc.object();
+    const auto obj = doc.object();
     QString feature;
     if (!getString(obj.value(u"feature"_s), feature))
     {
@@ -552,9 +555,10 @@ bool parseRolloutResponse(QByteArray& data, bool& result)
     }
     if (feature != "msamigration"_L1)
     {
-        qCWarning(lcAuth) << "Rollout feature is not what we expected (msamigration), "
-                      "but is instead \""
-                   << feature << "\"";
+        qCWarning(lcAuth)
+            << "Rollout feature is not what we expected (msamigration), "
+               "but is instead \""
+            << feature << "\"";
         return false;
     }
     if (!getBool(obj.value(u"rollout"_s), result))
@@ -565,32 +569,32 @@ bool parseRolloutResponse(QByteArray& data, bool& result)
     return true;
 }
 
-bool parseMojangResponse(QByteArray& data, Token& output)
+bool parseMojangResponse(const QByteArray& data, Token& output)
 {
-    QJsonParseError jsonError;
+    QJsonParseError json_error;
     qCDebug(lcAuth) << "Parsing Mojang response...";
 #ifndef NDEBUG
     qCDebug(lcAuth) << data;
 #endif
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error)
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
     {
         qCWarning(lcAuth) << "Failed to parse response from "
-                      "api.minecraftservices.com/launcher/login as JSON: "
-                   << jsonError.errorString();
+                             "api.minecraftservices.com/launcher/login as JSON: "
+                          << json_error.errorString();
         return false;
     }
 
-    auto obj = doc.object();
+    const auto obj = doc.object();
     double expires_in = 0;
     if (!getNumber(obj.value(u"expires_in"_s), expires_in))
     {
         qCWarning(lcAuth) << "expires_in is not a valid number";
         return false;
     }
-    auto currentTime = QDateTime::currentDateTimeUtc();
-    output.issueInstant = currentTime;
-    output.notAfter = currentTime.addSecs(expires_in);
+    const auto current_time = QDateTime::currentDateTimeUtc();
+    output.issueInstant = current_time;
+    output.notAfter = current_time.addSecs(expires_in);
 
     QString username;
     if (!getString(obj.value(u"username"_s), username))

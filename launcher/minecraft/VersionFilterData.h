@@ -29,4 +29,4 @@ struct VersionFilterData
     // release data of first version to require Java 17 (1.18 Pre Release 2)
     QDateTime java17BeginsDate;
 };
-extern VersionFilterData g_VersionFilterData;
+extern VersionFilterData g_version_filter_data;

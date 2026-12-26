@@ -11,8 +11,8 @@ class FMLLibrariesTask : public Task
 {
     Q_OBJECT
 public:
-    FMLLibrariesTask(MinecraftInstance* inst);
-    virtual ~FMLLibrariesTask() {};
+    FMLLibrariesTask(MinecraftInstance* instance);
+    virtual ~FMLLibrariesTask() {}
 
     void executeTask() override;
 

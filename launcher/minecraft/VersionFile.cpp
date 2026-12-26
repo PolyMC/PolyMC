@@ -47,8 +47,7 @@ static bool isMinecraftVersion(const QString& uid)
     return uid == "net.minecraft"_L1;
 }
 
-void VersionFile::applyTo(LaunchProfile* profile,
-                          const RuntimeContext& runtimeContext)
+void VersionFile::applyTo(LaunchProfile* profile, const RuntimeContext& context)
 {
     // Only real Minecraft can set those. Don't let anything override them.
     if (isMinecraftVersion(uid))
@@ -74,15 +73,15 @@ void VersionFile::applyTo(LaunchProfile* profile,
 
     for (const auto& library : std::as_const(libraries))
     {
-        profile->applyLibrary(library, runtimeContext);
+        profile->applyLibrary(library, context);
     }
-    for (const auto& mavenFile : std::as_const(mavenFiles))
+    for (const auto& maven_file : std::as_const(mavenFiles))
     {
-        profile->applyMavenFile(mavenFile, runtimeContext);
+        profile->applyMavenFile(maven_file, context);
     }
     for (const auto& agent : std::as_const(agents))
     {
-        profile->applyAgent(agent, runtimeContext);
+        profile->applyAgent(agent, context);
     }
     profile->applyProblemSeverity(getProblemSeverity());
 }

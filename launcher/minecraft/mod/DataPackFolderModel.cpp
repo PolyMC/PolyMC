@@ -55,8 +55,8 @@ QVariant DataPackFolderModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    int row = index.row();
-    int column = index.column();
+    const int row = index.row();
+    const int column = index.column();
 
     switch (role)
     {
@@ -150,7 +150,7 @@ int DataPackFolderModel::columnCount(const QModelIndex& /*parent*/) const
 
 namespace
 {
-Resource* createDataPack(QFileInfo const& entry)
+Resource* createDataPack(const QFileInfo& entry)
 {
     return new DataPack(entry);
 }
@@ -167,23 +167,23 @@ Task* DataPackFolderModel::createParseTask(Resource& resource)
                                           resource.type(), resource.fileinfo());
 }
 
-void DataPackFolderModel::onParseSucceeded(int ticket, QString resource_id)
+void DataPackFolderModel::onParseSucceeded(int ticket, QString id)
 {
-    auto iter = m_active_parse_tasks.find(ticket);
-    if (iter == m_active_parse_tasks.end())
+    const auto task_it = m_active_parse_tasks.find(ticket);
+    if (task_it == m_active_parse_tasks.end())
     {
         return;
     }
 
-    auto row_iter = m_resources_index.constFind(resource_id);
-    if (row_iter == m_resources_index.constEnd())
+    const auto row_it = m_resources_index.constFind(id);
+    if (row_it == m_resources_index.constEnd())
     {
         return;
     }
-    int row = row_iter.value();
+    const int row = row_it.value();
 
     auto* parse_task =
-        static_cast<LocalResourcePackParseTask*>(iter->second.get());
+        static_cast<LocalResourcePackParseTask*>(task_it->second.get());
     Q_ASSERT(parse_task->token() == ticket);
 
     ResourcePackUtils::applyResult(*at(row), parse_task->takeResult());

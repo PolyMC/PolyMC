@@ -59,7 +59,7 @@ public:
     virtual int rowCount(const QModelIndex& /*parent*/ = QModelIndex()) const
     {
         return static_cast<int>(size());
-    };
+    }
     virtual QVariant headerData(int section, Qt::Orientation orientation,
                                 int role = Qt::DisplayRole) const;
     virtual int columnCount(const QModelIndex& parent) const;
@@ -67,7 +67,7 @@ public:
     size_t size() const
     {
         return worlds.size();
-    };
+    }
     bool empty() const
     {
         return size() == 0;
@@ -81,13 +81,13 @@ public:
     virtual bool update();
 
     /// Install a world from location
-    void installWorld(QFileInfo filename);
+    void installWorld(const QFileInfo& filename);
 
     /// Deletes the mod at the given index.
     virtual bool deleteWorld(int index);
 
     /// Removes the world icon, if any
-    virtual bool resetIcon(int index);
+    virtual bool resetIcon(int row);
 
     /// Deletes all the selected mods
     virtual bool deleteWorlds(int first, int last);

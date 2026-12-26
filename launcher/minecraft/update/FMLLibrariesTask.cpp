@@ -18,15 +18,16 @@
 
 using namespace Qt::StringLiterals;
 
-FMLLibrariesTask::FMLLibrariesTask(MinecraftInstance* inst)
+FMLLibrariesTask::FMLLibrariesTask(MinecraftInstance* instance)
+    : m_inst(instance)
 {
-    m_inst = inst;
 }
+
 void FMLLibrariesTask::executeTask()
 {
     // Get the mod list
-    auto components = m_inst->getPackProfile();
-    auto profile = components->getProfile();
+    const auto components = m_inst->getPackProfile();
+    const auto profile = components->getProfile();
 
     if (!profile->hasTrait(u"legacyFML"_s))
     {
@@ -34,15 +35,16 @@ void FMLLibrariesTask::executeTask()
         return;
     }
 
-    QString version = components->getComponentVersion(u"net.minecraft"_s);
-    auto& fmlLibsMapping = g_VersionFilterData.fmlLibsMapping;
-    if (!fmlLibsMapping.contains(version))
+    const QString version = components->getComponentVersion(u"net.minecraft"_s);
+    const auto& fml_libs_mapping = g_version_filter_data.fmlLibsMapping;
+    const auto libs_it = fml_libs_mapping.constFind(version);
+    if (libs_it == fml_libs_mapping.cend())
     {
         emitSucceeded();
         return;
     }
 
-    auto& libList = fmlLibsMapping[version];
+    const auto& library_list = libs_it.value();
 
     // determine if we need some libs for FML or forge
     setStatus(tr("Checking for FML libraries"));
@@ -53,14 +55,15 @@ void FMLLibrariesTask::executeTask()
     }
 
     // now check the lib folder inside the instance for files.
-    for (auto& lib : libList)
+    for (const auto& library : library_list)
     {
-        QFileInfo libInfo(FS::pathCombine(m_inst->libDir(), lib.filename));
-        if (libInfo.exists())
+        const QFileInfo library_info(
+            FS::pathCombine(m_inst->libDir(), library.filename));
+        if (library_info.exists())
         {
             continue;
         }
-        fmlLibsToProcess.append(lib);
+        fmlLibsToProcess.append(library);
     }
 
     // if everything is in place, there's nothing to do here...
@@ -71,29 +74,34 @@ void FMLLibrariesTask::executeTask()
     }
 
     // download missing libs to our place
-    auto dljob = new NetJob(u"FML libraries"_s, APPLICATION->network());
-    dljob->setStatusSubject(tr("Downloading"), tr("FML library"),
-                            tr("FML libraries"));
+    auto download_job = new NetJob(u"FML libraries"_s, APPLICATION->network());
+    download_job->setStatusSubject(tr("Downloading"), tr("FML library"),
+                                   tr("FML libraries"));
     auto metacache = APPLICATION->metacache();
-    Net::Download::Options options = Net::Download::Option::MakeEternal;
-    for (auto& lib : fmlLibsToProcess)
+    const Net::Download::Options options = Net::Download::Option::MakeEternal;
+    for (const auto& library : fmlLibsToProcess)
     {
-        auto entry = metacache->resolveEntry(u"fmllibs"_s, lib.filename);
-        QString urlString = BuildConfig.FMLLIBS_BASE_URL + lib.filename;
-        dljob->addNetAction(
-            Net::Download::makeCached(QUrl(urlString), entry, options));
+        const auto entry =
+            metacache->resolveEntry(u"fmllibs"_s, library.filename);
+        const QString url_string =
+            BuildConfig.FMLLIBS_BASE_URL + library.filename;
+        download_job->addNetAction(
+            Net::Download::makeCached(QUrl(url_string), entry, options));
     }
 
-    connect(dljob, &NetJob::succeeded, this,
+    connect(download_job, &NetJob::succeeded, this,
             &FMLLibrariesTask::fmllibsFinished);
-    connect(dljob, &NetJob::failed, this, &FMLLibrariesTask::fmllibsFailed);
-    connect(dljob, &NetJob::aborted, this, &FMLLibrariesTask::downloadAborted);
-    connect(dljob, &NetJob::status, this, &FMLLibrariesTask::setStatus);
-    connect(dljob, &NetJob::progress, this, &FMLLibrariesTask::setProgress);
-    connect(dljob, &NetJob::progressFormat, this,
+    connect(download_job, &NetJob::failed, this,
+            &FMLLibrariesTask::fmllibsFailed);
+    connect(download_job, &NetJob::aborted, this,
+            &FMLLibrariesTask::downloadAborted);
+    connect(download_job, &NetJob::status, this, &FMLLibrariesTask::setStatus);
+    connect(download_job, &NetJob::progress, this,
+            &FMLLibrariesTask::setProgress);
+    connect(download_job, &NetJob::progressFormat, this,
             &FMLLibrariesTask::setProgressFormat);
-    connect(dljob, &NetJob::details, this, &Task::details);
-    downloadJob.reset(dljob);
+    connect(download_job, &NetJob::details, this, &Task::details);
+    downloadJob.reset(download_job);
     downloadJob->start();
 }
 
@@ -118,22 +126,23 @@ void FMLLibrariesTask::fmllibsFinished()
         Q_EMIT details(QString());
         auto metacache = APPLICATION->metacache();
         int index = 0;
-        for (auto& lib : fmlLibsToProcess)
+        for (const auto& library : fmlLibsToProcess)
         {
             setProgress(index, fmlLibsToProcess.size());
-            auto entry = metacache->resolveEntry(u"fmllibs"_s, lib.filename);
-            auto path = FS::pathCombine(m_inst->libDir(), lib.filename);
+            const auto entry =
+                metacache->resolveEntry(u"fmllibs"_s, library.filename);
+            const QString path =
+                FS::pathCombine(m_inst->libDir(), library.filename);
             if (!FS::ensureFilePathExists(path))
             {
                 emitFailed(tr(
                     "Failed creating FML library folder inside the instance."));
                 return;
             }
-            if (!QFile::copy(entry->getFullPath(),
-                             FS::pathCombine(m_inst->libDir(), lib.filename)))
+            if (!QFile::copy(entry->getFullPath(), path))
             {
                 emitFailed(tr("Failed copying Forge/FML library: %1.")
-                               .arg(lib.filename));
+                               .arg(library.filename));
                 return;
             }
             index++;
@@ -142,10 +151,11 @@ void FMLLibrariesTask::fmllibsFinished()
     }
     emitSucceeded();
 }
+
 void FMLLibrariesTask::fmllibsFailed(QString reason)
 {
-    QStringList failed = downloadJob->getFailedFiles();
-    QString failed_all = failed.join(u"\n"_s);
+    const QStringList failed = downloadJob->getFailedFiles();
+    const QString failed_all = failed.join(u"\n"_s);
     emitFailed(tr("Failed to download the following "
                   "files:\n%1\n\nReason:%2\nPlease try again.")
                    .arg(failed_all, reason));

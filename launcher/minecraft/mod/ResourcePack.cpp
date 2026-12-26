@@ -11,12 +11,12 @@ namespace
 {
 QString fmtToStr(std::pair<int, int> pair)
 {
-    auto str = QString::number(pair.first);
+    QString text = QString::number(pair.first);
     if (pair.second != 0)
     {
-        str += QStringLiteral(".%1").arg(QString::number(pair.second));
+        text += QStringLiteral(".%1").arg(QString::number(pair.second));
     }
-    return str;
+    return text;
 }
 
 const PackFormatVersions* findPackFormat(const PackFormatTable& table,
@@ -45,10 +45,8 @@ const PackFormatVersions* findPackFormat(const PackFormatTable& table,
     }
     return found;
 }
-}  // namespace
-
 // https://minecraft.wiki/w/Pack_format#List_of_pack_formats
-static constexpr PackFormatVersions s_resource_pack_format_versions[] = {
+constexpr PackFormatVersions g_resource_pack_format_versions[] = {
     {1, 0, "1.6.1", "1.8.9"},
     {2, 0, "1.9", "1.10.2"},
     {3, 0, "1.11", "1.12.2"},
@@ -156,41 +154,41 @@ static constexpr PackFormatVersions s_resource_pack_format_versions[] = {
     {100, 0, "26.4-snap3", "26.4-snap3"},
 };
 
-static_assert(packFormatsAscend(s_resource_pack_format_versions,
-                                std::size(s_resource_pack_format_versions)));
+static_assert(packFormatsAscend(g_resource_pack_format_versions,
+                                std::size(g_resource_pack_format_versions)));
+}  // namespace
 
-void ResourcePack::setPackFormat(int new_format_id, std::pair<int, int> min,
+void ResourcePack::setPackFormat(int format, std::pair<int, int> min,
                                  std::pair<int, int> max)
 {
     QMutexLocker locker(&m_data_lock);
 
-    m_pack_format = new_format_id;
+    m_pack_format = format;
     m_minFormat = min;
     m_maxFormat = max;
 }
 
-void ResourcePack::setDescription(QString new_description)
+void ResourcePack::setDescription(const QString& description)
 {
     QMutexLocker locker(&m_data_lock);
 
-    m_description = new_description;
+    m_description = description;
 }
 
-void ResourcePack::setImage(QImage new_image)
+void ResourcePack::setImage(QImage image)
 {
-    Q_ASSERT(!new_image.isNull());
+    Q_ASSERT(!image.isNull());
 
     constexpr QSize max_size(128, 128);
-    if (new_image.width() > max_size.width() ||
-        new_image.height() > max_size.height())
+    if (image.width() > max_size.width() || image.height() > max_size.height())
     {
-        new_image = new_image.scaled(max_size, Qt::KeepAspectRatio,
-                                     Qt::SmoothTransformation);
+        image = image.scaled(max_size, Qt::KeepAspectRatio,
+                             Qt::SmoothTransformation);
     }
 
     QMutexLocker locker(&m_data_lock);
 
-    m_pack_image = std::move(new_image);
+    m_pack_image = std::move(image);
     m_pack_image_cache_key = QPixmapCache::Key();
 }
 
@@ -226,29 +224,30 @@ struct PackFormatSnapshot
 };
 
 std::pair<Version, Version> compatibleVersionsFor(
-    const PackFormatTable& table, const PackFormatSnapshot& fmt)
+    const PackFormatTable& table, const PackFormatSnapshot& snapshot)
 {
-    std::pair<Version, Version> res = {{}, {}};
-    if (fmt.max_format.first != 0 && fmt.min_format > fmt.max_format)
+    std::pair<Version, Version> result = {{}, {}};
+    if (snapshot.max_format.first != 0 &&
+        snapshot.min_format > snapshot.max_format)
     {
-        return res;
+        return result;
     }
 
     const PackFormatVersions* lower = nullptr;
     const PackFormatVersions* upper = nullptr;
 
     // if a valid min is defined use it as the lower bound
-    if (fmt.min_format.first != 0)
+    if (snapshot.min_format.first != 0)
     {
-        lower = findPackFormat(table, fmt.min_format);
+        lower = findPackFormat(table, snapshot.min_format);
     }
 
     if (lower != nullptr)
     {
         // if a valid max is defined, use it as the upper bound
-        if (fmt.max_format.first != 0)
+        if (snapshot.max_format.first != 0)
         {
-            upper = findPackFormat(table, fmt.max_format);
+            upper = findPackFormat(table, snapshot.max_format);
         }
         // otherwise assume it supports the newest value in the table
         if (upper == nullptr)
@@ -257,90 +256,92 @@ std::pair<Version, Version> compatibleVersionsFor(
         }
     }
     // otherwise, use pack format
-    else if (fmt.pack_format != 0)
+    else if (snapshot.pack_format != 0)
     {
-        lower = findPackFormat(table, {fmt.pack_format, 0});
+        lower = findPackFormat(table, {snapshot.pack_format, 0});
         upper = lower;
     }
 
     if (lower != nullptr)
     {
-        res.first = Version(QString::fromLatin1(lower->m_first));
-        res.second = Version(QString::fromLatin1(upper->m_last));
+        result.first = Version(QString::fromLatin1(lower->m_first));
+        result.second = Version(QString::fromLatin1(upper->m_last));
     }
 
     // if no valid version was found it will be unrecognized
-    return res;
+    return result;
 }
 
 std::pair<std::pair<int, int>, std::pair<int, int>> formatKey(
-    const PackFormatSnapshot& snap)
+    const PackFormatSnapshot& snapshot)
 {
-    if (snap.min_format.first != 0)
+    if (snapshot.min_format.first != 0)
     {
-        constexpr int maxInt = std::numeric_limits<int>::max();
-        auto maxFmt = snap.max_format.first != 0
-                          ? snap.max_format
-                          : std::pair<int, int>{maxInt, maxInt};
-        return {snap.min_format, maxFmt};
+        constexpr int max_int = std::numeric_limits<int>::max();
+        const auto max_format = snapshot.max_format.first != 0
+                                    ? snapshot.max_format
+                                    : std::pair<int, int>{max_int, max_int};
+        return {snapshot.min_format, max_format};
     }
-    return {{snap.pack_format, 0}, {snap.pack_format, 0}};
+    return {{snapshot.pack_format, 0}, {snapshot.pack_format, 0}};
 }
 }  // namespace
 
 QString ResourcePack::toString() const
 {
-    PackFormatSnapshot snap;
+    PackFormatSnapshot snapshot;
     {
         QMutexLocker locker(&m_data_lock);
-        snap = {m_pack_format, m_minFormat, m_maxFormat};
+        snapshot = {m_pack_format, m_minFormat, m_maxFormat};
     }
 
     const PackFormatTable table = versionTable();
-    auto compat = compatibleVersionsFor(table, snap);
-    const bool hasValidMinFormat =
-        snap.min_format.first != 0 &&
-        (snap.max_format.first == 0 || snap.min_format <= snap.max_format) &&
-        findPackFormat(table, snap.min_format) != nullptr;
+    const auto compatible = compatibleVersionsFor(table, snapshot);
+    const bool has_valid_min_format =
+        snapshot.min_format.first != 0 &&
+        (snapshot.max_format.first == 0 ||
+         snapshot.min_format <= snapshot.max_format) &&
+        findPackFormat(table, snapshot.min_format) != nullptr;
 
-    if (hasValidMinFormat)
+    if (has_valid_min_format)
     {
-        if (compat.first.toString().isEmpty())
+        if (compatible.first.toString().isEmpty())
         {
             return tr("Unrecognized");
         }
 
-        const auto minStr = fmtToStr(snap.min_format);
-        QString fmt = minStr;
-        if (snap.max_format.first == 0)
+        QString format_text = fmtToStr(snapshot.min_format);
+        if (snapshot.max_format.first == 0)
         {
-            fmt += QStringLiteral("+");
+            format_text += QStringLiteral("+");
         }
-        else if (snap.min_format != snap.max_format)
+        else if (snapshot.min_format != snapshot.max_format)
         {
-            fmt += QStringLiteral(" - %1").arg(fmtToStr(snap.max_format));
-        }
-
-        auto ver = compat.first.toString();
-        if (compat.first != compat.second)
-        {
-            ver += QStringLiteral(" - %1").arg(compat.second.toString());
+            format_text +=
+                QStringLiteral(" - %1").arg(fmtToStr(snapshot.max_format));
         }
 
-        return QStringLiteral("%1 (%2)").arg(fmt, ver);
+        QString version_text = compatible.first.toString();
+        if (compatible.first != compatible.second)
+        {
+            version_text +=
+                QStringLiteral(" - %1").arg(compatible.second.toString());
+        }
+
+        return QStringLiteral("%1 (%2)").arg(format_text, version_text);
     }
 
-    if (snap.pack_format != 0)
+    if (snapshot.pack_format != 0)
     {
         // this does not have a min/max range
-        if (compat.first.toString().isEmpty())
+        if (compatible.first.toString().isEmpty())
         {
-            return QString::number(snap.pack_format);
+            return QString::number(snapshot.pack_format);
         }
 
         return QStringLiteral("%1 (%2 - %3)")
-            .arg(QString::number(snap.pack_format), compat.first.toString(),
-                 compat.second.toString());
+            .arg(QString::number(snapshot.pack_format),
+                 compatible.first.toString(), compatible.second.toString());
     }
 
     return tr("Unrecognized");
@@ -348,53 +349,54 @@ QString ResourcePack::toString() const
 
 std::pair<Version, Version> ResourcePack::compatibleVersions() const
 {
-    PackFormatSnapshot snap;
+    PackFormatSnapshot snapshot;
     {
         QMutexLocker locker(&m_data_lock);
-        snap = {m_pack_format, m_minFormat, m_maxFormat};
+        snapshot = {m_pack_format, m_minFormat, m_maxFormat};
     }
 
-    return compatibleVersionsFor(versionTable(), snap);
+    return compatibleVersionsFor(versionTable(), snapshot);
 }
 
 std::pair<int, bool> ResourcePack::compare(const Resource& other,
                                            SortType type) const
 {
-    auto const& cast_other = static_cast<ResourcePack const&>(other);
+    const auto& other_pack = static_cast<const ResourcePack&>(other);
 
     switch (type)
     {
         default:
         {
-            auto res = Resource::compare(other, type);
-            if (res.first != 0)
+            const auto base_result = Resource::compare(other, type);
+            if (base_result.first != 0)
             {
-                return res;
+                return base_result;
             }
             [[fallthrough]];
         }
         case SortType::PACK_FORMAT:
         {
-            PackFormatSnapshot this_snap;
+            PackFormatSnapshot this_snapshot;
             {
                 QMutexLocker locker(&m_data_lock);
-                this_snap = {m_pack_format, m_minFormat, m_maxFormat};
+                this_snapshot = {m_pack_format, m_minFormat, m_maxFormat};
             }
-            PackFormatSnapshot other_snap;
+            PackFormatSnapshot other_snapshot;
             {
-                QMutexLocker locker(&cast_other.m_data_lock);
-                other_snap = {cast_other.m_pack_format, cast_other.m_minFormat,
-                              cast_other.m_maxFormat};
+                QMutexLocker locker(&other_pack.m_data_lock);
+                other_snapshot = {other_pack.m_pack_format,
+                                  other_pack.m_minFormat,
+                                  other_pack.m_maxFormat};
             }
 
-            auto this_ver = formatKey(this_snap);
-            auto other_ver = formatKey(other_snap);
+            const auto this_key = formatKey(this_snapshot);
+            const auto other_key = formatKey(other_snapshot);
 
-            if (this_ver > other_ver)
+            if (this_key > other_key)
             {
                 return {1, type == SortType::PACK_FORMAT};
             }
-            if (this_ver < other_ver)
+            if (this_key < other_key)
             {
                 return {-1, type == SortType::PACK_FORMAT};
             }
@@ -415,12 +417,12 @@ bool ResourcePack::applyFilter(QRegularExpression filter) const
         return true;
     }
 
-    const auto compat = compatibleVersions();
-    if (filter.match(compat.first.toString()).hasMatch())
+    const auto compatible = compatibleVersions();
+    if (filter.match(compatible.first.toString()).hasMatch())
     {
         return true;
     }
-    if (filter.match(compat.second.toString()).hasMatch())
+    if (filter.match(compatible.second.toString()).hasMatch())
     {
         return true;
     }
@@ -430,8 +432,8 @@ bool ResourcePack::applyFilter(QRegularExpression filter) const
 
 PackFormatTable ResourcePack::versionTable() const
 {
-    return {s_resource_pack_format_versions,
-            std::size(s_resource_pack_format_versions)};
+    return {g_resource_pack_format_versions,
+            std::size(g_resource_pack_format_versions)};
 }
 
 #include "moc_ResourcePack.cpp"

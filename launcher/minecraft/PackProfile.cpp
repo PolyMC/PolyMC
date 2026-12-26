@@ -64,11 +64,14 @@
 
 using namespace Qt::StringLiterals;
 
-static const QMap<QString, ModAPI::ModLoaderType> modloaderMapping{
+namespace
+{
+const QMap<QString, ModAPI::ModLoaderType> g_modloader_mapping{
     {u"net.minecraftforge"_s, ModAPI::Forge},
     {u"net.neoforged.neoforge"_s, ModAPI::NeoForge},
     {u"net.fabricmc.fabric-loader"_s, ModAPI::Fabric},
     {u"org.quiltmc.quilt-loader"_s, ModAPI::Quilt}};
+}  // namespace
 
 PackProfile::PackProfile(MinecraftInstance* instance) : QAbstractListModel()
 {
@@ -90,9 +93,11 @@ PackProfile::~PackProfile()
 
 // BEGIN: component file format
 
-static const int currentComponentsFileVersion = 1;
+namespace
+{
+constexpr int g_current_components_file_version = 1;
 
-static QJsonObject componentToJsonV1(const Component* component)
+QJsonObject componentToJsonV1(const Component* component)
 {
     QJsonObject obj;
     // critical
@@ -125,17 +130,17 @@ static QJsonObject componentToJsonV1(const Component* component)
     return obj;
 }
 
-static bool isSafeComponentPathPart(const QString& value)
+bool isSafeComponentPathPart(const QString& value)
 {
     return FS::isSafeFileName(value);
 }
 
-static ComponentPtr componentFromJsonV1(PackProfile* parent,
-                                        const QString& /*componentJsonPattern*/,
-                                        const QJsonObject& obj)
+ComponentPtr componentFromJsonV1(PackProfile* parent,
+                                 const QString& /*pattern*/,
+                                 const QJsonObject& obj)
 {
     // critical
-    auto uid = Json::requireString(obj.value(u"uid"_s));
+    const auto uid = Json::requireString(obj.value(u"uid"_s));
     // The uid is used as a file name in the patches and meta folders, so it
     // must not be able to point anywhere else
     if (!isSafeComponentPathPart(uid))
@@ -143,13 +148,13 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent,
         throw JSONValidationError(
             QObject::tr("Invalid component uid: %1").arg(uid));
     }
-    auto version = Json::ensureString(obj.value(u"version"_s));
+    const auto version = Json::ensureString(obj.value(u"version"_s));
     if (!version.isEmpty() && !isSafeComponentPathPart(version))
     {
         throw JSONValidationError(
             QObject::tr("Invalid component version: %1").arg(version));
     }
-    auto component = new Component(parent, uid);
+    auto* component = new Component(parent, uid);
     component->m_version = version;
     component->m_dependencyOnly =
         Json::ensureBoolean(obj.value(u"dependencyOnly"_s), false);
@@ -163,54 +168,53 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent,
     Meta::parseRequires(obj, &component->m_cachedConflicts, u"cachedConflicts"_s);
     component->m_cachedVolatile =
         Json::ensureBoolean(obj.value(u"cachedVolatile"_s), false);
-    bool disabled = Json::ensureBoolean(obj.value(u"disabled"_s), false);
+    const bool disabled = Json::ensureBoolean(obj.value(u"disabled"_s), false);
     component->setEnabled(!disabled);
     return ComponentPtr(component);
 }
 
 // Save the given component container data to a file
-static bool savePackProfile(const QString& filename,
-                            const ComponentContainer& container)
+bool savePackProfile(const QString& filename,
+                     const ComponentContainer& container)
 {
     QJsonObject obj;
-    obj.insert(u"formatVersion"_s, currentComponentsFileVersion);
-    QJsonArray orderArray;
+    obj.insert(u"formatVersion"_s, g_current_components_file_version);
+    QJsonArray components_array;
     for (const auto& component : container)
     {
-        orderArray.append(componentToJsonV1(component.get()));
+        components_array.append(componentToJsonV1(component.get()));
     }
-    obj.insert(u"components"_s, orderArray);
-    auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+    obj.insert(u"components"_s, components_array);
+    const auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     return FS::writeFile(filename, data);
 }
 
 // Read the given file into component containers
-static bool loadPackProfile(PackProfile* parent, const QString& filename,
-                            const QString& componentJsonPattern,
-                            ComponentContainer& container)
+bool loadPackProfile(PackProfile* parent, const QString& filename,
+                     const QString& pattern, ComponentContainer& container)
 {
-    QFile componentsFile(filename);
-    if (!componentsFile.exists())
+    QFile components_file(filename);
+    if (!components_file.exists())
     {
         qCWarning(lcMinecraft)
             << "Components file doesn't exist. This should never happen.";
         return false;
     }
-    if (!componentsFile.open(QFile::ReadOnly))
+    if (!components_file.open(QFile::ReadOnly))
     {
-        qCCritical(lcMinecraft) << "Couldn't open" << componentsFile.fileName()
-                    << " for reading:" << componentsFile.errorString();
+        qCCritical(lcMinecraft) << "Couldn't open" << components_file.fileName()
+                    << " for reading:" << components_file.errorString();
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
     }
 
     // and it's valid JSON
     QJsonParseError error;
-    QJsonDocument doc =
-        QJsonDocument::fromJson(componentsFile.readAll(), &error);
+    const QJsonDocument doc =
+        QJsonDocument::fromJson(components_file.readAll(), &error);
     if (error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcMinecraft) << "Couldn't parse" << componentsFile.fileName() << ":"
+        qCCritical(lcMinecraft) << "Couldn't parse" << components_file.fileName() << ":"
                     << error.errorString();
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
@@ -219,34 +223,34 @@ static bool loadPackProfile(PackProfile* parent, const QString& filename,
     // and then read it and process it if all above is true.
     try
     {
-        auto obj = Json::requireObject(doc);
+        const auto obj = Json::requireObject(doc);
         // check order file version.
-        auto version = Json::requireInteger(obj.value(u"formatVersion"_s));
-        if (version != currentComponentsFileVersion)
+        const auto version = Json::requireInteger(obj.value(u"formatVersion"_s));
+        if (version != g_current_components_file_version)
         {
             throw JSONValidationError(
                 QObject::tr("Invalid component file version, expected %1")
-                    .arg(currentComponentsFileVersion));
+                    .arg(g_current_components_file_version));
         }
-        auto orderArray = Json::requireArray(obj.value(u"components"_s));
-        for (auto item : std::as_const(orderArray))
+        const auto components_array = Json::requireArray(obj.value(u"components"_s));
+        for (const auto item : components_array)
         {
-            auto componentObj =
+            const auto component_obj =
                 Json::requireObject(item, u"Component must be an object."_s);
-            container.push_back(componentFromJsonV1(parent,
-                                                    componentJsonPattern,
-                                                    componentObj));
+            container.push_back(
+                componentFromJsonV1(parent, pattern, component_obj));
         }
     }
     catch (const JSONValidationError&)
     {
-        qCCritical(lcMinecraft) << "Couldn't parse" << componentsFile.fileName()
+        qCCritical(lcMinecraft) << "Couldn't parse" << components_file.fileName()
                     << ": bad file format";
         container.clear();
         return false;
     }
     return true;
 }
+}  // namespace
 
 // END: component file format
 
@@ -290,7 +294,7 @@ void PackProfile::scheduleSave()
     d->m_saveTimer.start();
 }
 
-RuntimeContext PackProfile::runtimeContext()
+RuntimeContext PackProfile::runtimeContext() const
 {
     return d->m_instance->runtimeContext();
 }
@@ -317,18 +321,18 @@ void PackProfile::save_internal()
 {
     qCDebug(lcMinecraft) << "Component list save performed now for"
              << d->m_instance->name();
-    auto filename = componentsFilePath();
+    const auto filename = componentsFilePath();
     savePackProfile(filename, d->components);
     d->dirty = false;
 }
 
 bool PackProfile::load()
 {
-    auto filename = componentsFilePath();
+    const auto filename = componentsFilePath();
 
     // load the new component list and swap it with the current one...
-    ComponentContainer newComponents;
-    if (!loadPackProfile(this, filename, patchesPattern(), newComponents))
+    ComponentContainer new_components;
+    if (!loadPackProfile(this, filename, patchesPattern(), new_components))
     {
         qCCritical(lcMinecraft) << "Failed to load the component config for instance"
                     << d->m_instance->name();
@@ -346,7 +350,7 @@ bool PackProfile::load()
         }
         d->components.clear();
         d->componentIndex.clear();
-        for (auto& component : newComponents)
+        for (auto& component : new_components)
         {
             if (d->componentIndex.contains(component->m_uid))
             {
@@ -387,7 +391,7 @@ void PackProfile::reload(Net::Mode netmode)
     }
 }
 
-Task* PackProfile::getCurrentTask()
+Task* PackProfile::getCurrentTask() const
 {
     return d->m_updateTask.get();
 }
@@ -401,14 +405,14 @@ void PackProfile::resolve(Net::Mode netmode)
     {
         disconnect(d->m_updateTask.get(), nullptr, this, nullptr);
     }
-    auto updateTask = new ComponentUpdateTask(
+    auto* update_task = new ComponentUpdateTask(
         ComponentUpdateTask::Mode::Resolution, netmode, this);
-    d->m_updateTask.reset(updateTask);
-    connect(updateTask, &ComponentUpdateTask::succeeded, this,
+    d->m_updateTask.reset(update_task);
+    connect(update_task, &ComponentUpdateTask::succeeded, this,
             &PackProfile::updateSucceeded);
-    connect(updateTask, &ComponentUpdateTask::failed, this,
+    connect(update_task, &ComponentUpdateTask::failed, this,
             &PackProfile::updateFailed);
-    connect(updateTask, &ComponentUpdateTask::aborted, this,
+    connect(update_task, &ComponentUpdateTask::aborted, this,
             &PackProfile::updateAborted);
     d->m_updateTask->start();
 }
@@ -443,7 +447,7 @@ void PackProfile::appendComponent(ComponentPtr component)
 
 void PackProfile::insertComponent(size_t index, ComponentPtr component)
 {
-    auto id = component->getID();
+    const auto id = component->getID();
     if (id.isEmpty())
     {
         qCWarning(lcMinecraft) << "Attempt to add a component with empty ID!";
@@ -473,14 +477,14 @@ void PackProfile::insertComponent(size_t index, ComponentPtr component)
 
 void PackProfile::componentDataChanged()
 {
-    auto objPtr = qobject_cast<Component*>(sender());
-    if (!objPtr)
+    auto* sender_component = qobject_cast<Component*>(sender());
+    if (!sender_component)
     {
         qCWarning(lcMinecraft)
             << "PackProfile got dataChenged signal from a non-Component!";
         return;
     }
-    if (objPtr->getID() == "net.minecraft"_L1)
+    if (sender_component->getID() == "net.minecraft"_L1)
     {
         Q_EMIT minecraftChanged();
     }
@@ -488,7 +492,7 @@ void PackProfile::componentDataChanged()
     int index = 0;
     for (const auto& component : std::as_const(d->components))
     {
-        if (component.get() == objPtr)
+        if (component.get() == sender_component)
         {
             Q_EMIT dataChanged(
                 createIndex(index, 0),
@@ -532,23 +536,23 @@ bool PackProfile::remove(const int index)
     return true;
 }
 
-bool PackProfile::remove(const QString id)
+bool PackProfile::remove(const QString& id)
 {
-    int i = 0;
+    int index = 0;
     for (const auto& patch : std::as_const(d->components))
     {
         if (patch->getID() == id)
         {
-            return remove(i);
+            return remove(index);
         }
-        i++;
+        index++;
     }
     return false;
 }
 
 bool PackProfile::customize(int index)
 {
-    auto patch = getComponent(index);
+    auto* patch = getComponent(index);
     if (!patch)
     {
         return false;
@@ -570,7 +574,7 @@ bool PackProfile::customize(int index)
 
 bool PackProfile::revertToBase(int index)
 {
-    auto patch = getComponent(index);
+    auto* patch = getComponent(index);
     if (!patch)
     {
         return false;
@@ -590,17 +594,17 @@ bool PackProfile::revertToBase(int index)
     return true;
 }
 
-Component* PackProfile::getComponent(const QString& id)
+Component* PackProfile::getComponent(const QString& id) const
 {
-    auto iter = d->componentIndex.find(id);
-    if (iter == d->componentIndex.end())
+    const auto iter = d->componentIndex.constFind(id);
+    if (iter == d->componentIndex.cend())
     {
         return nullptr;
     }
-    return *iter;
+    return iter.value();
 }
 
-Component* PackProfile::getComponent(int index)
+Component* PackProfile::getComponent(int index) const
 {
     if (index < 0 || static_cast<size_t>(index) >= d->components.size())
     {
@@ -616,8 +620,8 @@ QVariant PackProfile::data(const QModelIndex& index, int role) const
         return QVariant();
     }
 
-    int row = index.row();
-    int column = index.column();
+    const int row = index.row();
+    const int column = index.column();
 
     if (row < 0 || static_cast<size_t>(row) >= d->components.size())
     {
@@ -667,7 +671,7 @@ QVariant PackProfile::data(const QModelIndex& index, int role) const
             {
                 case NameColumn:
                 {
-                    auto severity = patch->getProblemSeverity();
+                    const auto severity = patch->getProblemSeverity();
                     switch (severity)
                     {
                         case ProblemSeverity::Warning:
@@ -700,10 +704,7 @@ bool PackProfile::setData(const QModelIndex& index, const QVariant& /*value*/,
     {
         Component* component =
             d->components[static_cast<size_t>(index.row())].get();
-        if (component->setEnabled(!component->isEnabled()))
-        {
-            return true;
-        }
+        return component->setEnabled(!component->isEnabled());
     }
     return false;
 }
@@ -737,9 +738,9 @@ Qt::ItemFlags PackProfile::flags(const QModelIndex& index) const
         return Qt::NoItemFlags;
     }
 
-    Qt::ItemFlags outFlags = Qt::ItemIsSelectable | Qt::ItemIsEnabled;
+    Qt::ItemFlags out_flags = Qt::ItemIsSelectable | Qt::ItemIsEnabled;
 
-    int row = index.row();
+    const int row = index.row();
 
     if (row < 0 || static_cast<size_t>(row) >= d->components.size())
     {
@@ -750,9 +751,9 @@ Qt::ItemFlags PackProfile::flags(const QModelIndex& index) const
     // TODO: this will need fine-tuning later...
     if (patch->canBeDisabled() && !d->interactionDisabled)
     {
-        outFlags |= Qt::ItemIsUserCheckable;
+        out_flags |= Qt::ItemIsUserCheckable;
     }
-    return outFlags;
+    return out_flags;
 }
 
 int PackProfile::rowCount(const QModelIndex& /*parent*/) const
@@ -767,47 +768,40 @@ int PackProfile::columnCount(const QModelIndex& /*parent*/) const
 
 void PackProfile::move(const int index, const MoveDirection direction)
 {
-    int theirIndex;
-    if (direction == MoveUp)
-    {
-        theirIndex = index - 1;
-    }
-    else
-    {
-        theirIndex = index + 1;
-    }
+    int target_index = direction == MoveUp ? index - 1 : index + 1;
 
     if (index < 0 || static_cast<size_t>(index) >= d->components.size())
     {
         return;
     }
-    if (theirIndex >= rowCount())
+    if (target_index >= rowCount())
     {
-        theirIndex = rowCount() - 1;
+        target_index = rowCount() - 1;
     }
-    if (theirIndex < 0)
+    if (target_index < 0)
     {
-        theirIndex = 0;
+        target_index = 0;
     }
-    if (index == theirIndex)
+    if (index == target_index)
     {
         return;
     }
-    int togap = theirIndex > index ? theirIndex + 1 : theirIndex;
+    const int target_gap =
+        target_index > index ? target_index + 1 : target_index;
 
-    auto from = getComponent(index);
-    auto to = getComponent(theirIndex);
+    auto* from = getComponent(index);
+    auto* to = getComponent(target_index);
 
     if (!to->isMoveable() || !from->isMoveable())
     {
         return;
     }
-    if (!beginMoveRows(QModelIndex(), index, index, QModelIndex(), togap))
+    if (!beginMoveRows(QModelIndex(), index, index, QModelIndex(), target_gap))
     {
         return;
     }
     std::swap(d->components[static_cast<size_t>(index)],
-              d->components[static_cast<size_t>(theirIndex)]);
+              d->components[static_cast<size_t>(target_index)]);
     endMoveRows();
     invalidateLaunchProfile();
     scheduleSave();
@@ -818,40 +812,42 @@ void PackProfile::invalidateLaunchProfile()
     d->m_profile.reset();
 }
 
-void PackProfile::installJarMods(QStringList selectedFiles)
+void PackProfile::installJarMods(const QStringList& files)
 {
-    installJarMods_internal(selectedFiles);
+    installJarMods_internal(files);
 }
 
-void PackProfile::installCustomJar(QString selectedFile)
+void PackProfile::installCustomJar(const QString& filepath)
 {
-    installCustomJar_internal(selectedFile);
+    installCustomJar_internal(filepath);
 }
 
 bool PackProfile::installEmpty(const QString& uid, const QString& name)
 {
-    QString patchDir =
+    const QString patch_dir =
         FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s);
-    if (!FS::ensureFolderPathExists(patchDir))
+    if (!FS::ensureFolderPathExists(patch_dir))
     {
         return false;
     }
-    auto f = std::make_shared<VersionFile>();
-    f->name = name;
-    f->uid = uid;
-    f->version = u"1"_s;
-    QString patchFileName = FS::pathCombine(patchDir, uid + u".json"_s);
-    QFile file(patchFileName);
+    auto version_file = std::make_shared<VersionFile>();
+    version_file->name = name;
+    version_file->uid = uid;
+    version_file->version = u"1"_s;
+    const QString patch_filename =
+        FS::pathCombine(patch_dir, uid + u".json"_s);
+    QFile file(patch_filename);
     if (!file.open(QFile::WriteOnly))
     {
         qCCritical(lcMinecraft) << "Error opening" << file.fileName()
                     << "for reading:" << file.errorString();
         return false;
     }
-    file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
+    file.write(OneSixVersionFormat::versionFileToJson(version_file).toJson());
     file.close();
 
-    appendComponent(ComponentPtr(new Component(this, f->uid, f)));
+    appendComponent(
+        ComponentPtr(new Component(this, version_file->uid, version_file)));
     scheduleSave();
     invalidateLaunchProfile();
     return true;
@@ -861,25 +857,25 @@ bool PackProfile::removeComponent_internal(Component* patch)
 {
     bool ok = true;
     // first, remove the patch file. this ensures it's not used anymore
-    auto fileName = patch->getFilename();
-    if (fileName.size())
+    const auto filename = patch->getFilename();
+    if (filename.size())
     {
-        QFile patchFile(fileName);
-        if (patchFile.exists() && !patchFile.remove())
+        QFile patch_file(filename);
+        if (patch_file.exists() && !patch_file.remove())
         {
-            qCCritical(lcMinecraft) << "File" << fileName << "could not be removed because:"
-                        << patchFile.errorString();
+            qCCritical(lcMinecraft) << "File" << filename << "could not be removed because:"
+                        << patch_file.errorString();
             return false;
         }
     }
 
     // FIXME: we need a generic way of removing local resources, not just jar
     // mods...
-    auto vFile = patch->getVersionFile();
-    if (vFile)
+    const auto version_file = patch->getVersionFile();
+    if (version_file)
     {
-        auto& jarMods = vFile->jarMods;
-        for (auto& jarmod : jarMods)
+        const auto& jar_mods = version_file->jarMods;
+        for (const auto& jarmod : jar_mods)
         {
             ok &= preRemoveJarMod(jarmod);
         }
@@ -903,14 +899,14 @@ bool PackProfile::preRemoveJarMod(LibraryPtr jarmod)
     {
         return true;
     }
-    QFileInfo finfo(jar[0]);
-    if (finfo.exists())
+    const QFileInfo file_info(jar[0]);
+    if (file_info.exists())
     {
-        QFile jarModFile(jar[0]);
-        if (!jarModFile.remove())
+        QFile jar_mod_file(jar[0]);
+        if (!jar_mod_file.remove())
         {
             qCCritical(lcMinecraft) << "File" << jar[0] << "could not be removed because:"
-                        << jarModFile.errorString();
+                        << jar_mod_file.errorString();
             return false;
         }
         return true;
@@ -918,11 +914,11 @@ bool PackProfile::preRemoveJarMod(LibraryPtr jarmod)
     return true;
 }
 
-bool PackProfile::installJarMods_internal(QStringList filepaths)
+bool PackProfile::installJarMods_internal(const QStringList& filepaths)
 {
-    QString patchDir =
+    const QString patch_dir =
         FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s);
-    if (!FS::ensureFolderPathExists(patchDir))
+    if (!FS::ensureFolderPathExists(patch_dir))
     {
         return false;
     }
@@ -934,116 +930,122 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
 
     for (const auto& filepath : filepaths)
     {
-        QFileInfo sourceInfo(filepath);
-        QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QString target_filename = id + u".jar"_s;
-        QString target_id = u"org.multimc.jarmod."_s + id;
-        QString target_name = sourceInfo.completeBaseName() + u" (jar mod)"_s;
-        QString finalPath =
+        const QFileInfo source_info(filepath);
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QString target_filename = id + u".jar"_s;
+        const QString target_id = u"org.multimc.jarmod."_s + id;
+        const QString target_name =
+            source_info.completeBaseName() + u" (jar mod)"_s;
+        const QString final_path =
             FS::pathCombine(d->m_instance->jarModsDir(), target_filename);
 
-        QFileInfo targetInfo(finalPath);
-        if (targetInfo.exists())
+        const QFileInfo target_info(final_path);
+        if (target_info.exists())
         {
             return false;
         }
 
-        if (!QFile::copy(sourceInfo.absoluteFilePath(),
-                         QFileInfo(finalPath).absoluteFilePath()))
+        if (!QFile::copy(source_info.absoluteFilePath(),
+                         target_info.absoluteFilePath()))
         {
             return false;
         }
 
-        auto f = std::make_shared<VersionFile>();
-        auto jarMod = std::make_shared<Library>();
-        jarMod->setRawName(GradleSpecifier(u"org.multimc.jarmods:"_s + id + u":1"_s));
-        jarMod->setFilename(target_filename);
-        jarMod->setDisplayName(sourceInfo.completeBaseName());
-        jarMod->setHint(u"local"_s);
-        f->jarMods.append(jarMod);
-        f->name = target_name;
-        f->uid = target_id;
-        QString patchFileName = FS::pathCombine(patchDir, target_id + u".json"_s);
+        auto version_file = std::make_shared<VersionFile>();
+        auto jar_mod = std::make_shared<Library>();
+        jar_mod->setRawName(
+            GradleSpecifier(u"org.multimc.jarmods:"_s + id + u":1"_s));
+        jar_mod->setFilename(target_filename);
+        jar_mod->setDisplayName(source_info.completeBaseName());
+        jar_mod->setHint(u"local"_s);
+        version_file->jarMods.append(jar_mod);
+        version_file->name = target_name;
+        version_file->uid = target_id;
+        const QString patch_filename =
+            FS::pathCombine(patch_dir, target_id + u".json"_s);
 
-        if (!FS::writeFile(patchFileName,
-                           OneSixVersionFormat::versionFileToJson(f).toJson()))
+        if (!FS::writeFile(
+                patch_filename,
+                OneSixVersionFormat::versionFileToJson(version_file).toJson()))
         {
-            qCCritical(lcMinecraft) << "Error writing patch file" << patchFileName;
+            qCCritical(lcMinecraft) << "Error writing patch file" << patch_filename;
             return false;
         }
 
-        appendComponent(ComponentPtr(new Component(this, f->uid, f)));
+        appendComponent(
+            ComponentPtr(new Component(this, version_file->uid, version_file)));
     }
     scheduleSave();
     invalidateLaunchProfile();
     return true;
 }
 
-bool PackProfile::installCustomJar_internal(QString filepath)
+bool PackProfile::installCustomJar_internal(const QString& filepath)
 {
-    QString patchDir =
+    const QString patch_dir =
         FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s);
-    if (!FS::ensureFolderPathExists(patchDir))
+    if (!FS::ensureFolderPathExists(patch_dir))
     {
         return false;
     }
 
-    QString libDir = d->m_instance->getLocalLibraryPath();
-    if (!FS::ensureFolderPathExists(libDir))
+    const QString lib_dir = d->m_instance->getLocalLibraryPath();
+    if (!FS::ensureFolderPathExists(lib_dir))
     {
         return false;
     }
 
-    auto specifier = GradleSpecifier(u"org.multimc:customjar:1"_s);
-    QFileInfo sourceInfo(filepath);
-    QString target_filename = specifier.getFileName();
-    QString target_id = specifier.artifactId();
-    QString target_name = sourceInfo.completeBaseName() + u" (custom jar)"_s;
-    QString finalPath = FS::pathCombine(libDir, target_filename);
+    const auto specifier = GradleSpecifier(u"org.multimc:customjar:1"_s);
+    const QFileInfo source_info(filepath);
+    const QString target_filename = specifier.getFileName();
+    const QString target_id = specifier.artifactId();
+    const QString target_name =
+        source_info.completeBaseName() + u" (custom jar)"_s;
+    const QString final_path = FS::pathCombine(lib_dir, target_filename);
 
-    QFileInfo jarInfo(finalPath);
-    if (jarInfo.exists())
+    const QFileInfo jar_info(final_path);
+    if (jar_info.exists() && !QFile::remove(final_path))
     {
-        if (!QFile::remove(finalPath))
-        {
-            return false;
-        }
+        return false;
     }
-    if (!QFile::copy(filepath, finalPath))
+    if (!QFile::copy(filepath, final_path))
     {
         return false;
     }
 
-    auto f = std::make_shared<VersionFile>();
-    auto jarMod = std::make_shared<Library>();
-    jarMod->setRawName(specifier);
-    jarMod->setDisplayName(sourceInfo.completeBaseName());
-    jarMod->setHint(u"local"_s);
-    f->mainJar = jarMod;
-    f->name = target_name;
-    f->uid = target_id;
-    QString patchFileName = FS::pathCombine(patchDir, target_id + u".json"_s);
+    auto version_file = std::make_shared<VersionFile>();
+    auto custom_jar = std::make_shared<Library>();
+    custom_jar->setRawName(specifier);
+    custom_jar->setDisplayName(source_info.completeBaseName());
+    custom_jar->setHint(u"local"_s);
+    version_file->mainJar = custom_jar;
+    version_file->name = target_name;
+    version_file->uid = target_id;
+    const QString patch_filename =
+        FS::pathCombine(patch_dir, target_id + u".json"_s);
 
-    if (!FS::writeFile(patchFileName,
-                       OneSixVersionFormat::versionFileToJson(f).toJson()))
+    if (!FS::writeFile(
+            patch_filename,
+            OneSixVersionFormat::versionFileToJson(version_file).toJson()))
     {
-        qCCritical(lcMinecraft) << "Error writing patch file" << patchFileName;
+        qCCritical(lcMinecraft) << "Error writing patch file" << patch_filename;
         return false;
     }
 
     for (size_t i = 0; i < d->components.size(); ++i)
     {
-        if (d->components[i]->getID() == f->uid)
+        if (d->components[i]->getID() == version_file->uid)
         {
             const int row = static_cast<int>(i);
             beginRemoveRows(QModelIndex(), row, row);
-            d->componentIndex.remove(f->uid);
+            d->componentIndex.remove(version_file->uid);
             d->components.erase(d->components.begin() + static_cast<ptrdiff_t>(i));
             endRemoveRows();
             break;
         }
     }
-    appendComponent(ComponentPtr(new Component(this, f->uid, f)));
+    appendComponent(
+        ComponentPtr(new Component(this, version_file->uid, version_file)));
 
     scheduleSave();
     invalidateLaunchProfile();
@@ -1055,13 +1057,13 @@ std::shared_ptr<LaunchProfile> PackProfile::getProfile() const
     if (!d->m_profile)
     {
         auto profile = std::make_shared<LaunchProfile>();
-        for (const auto& file : std::as_const(d->components))
+        for (const auto& component : std::as_const(d->components))
         {
-            qCDebug(lcMinecraft) << "Applying" << file->getID()
-                     << (file->getProblemSeverity() == ProblemSeverity::Error
+            qCDebug(lcMinecraft) << "Applying" << component->getID()
+                     << (component->getProblemSeverity() == ProblemSeverity::Error
                              ? "ERROR"
                              : "GOOD");
-            file->applyTo(profile.get());
+            component->applyTo(profile.get());
         }
         d->m_profile = profile;
     }
@@ -1071,10 +1073,10 @@ std::shared_ptr<LaunchProfile> PackProfile::getProfile() const
 bool PackProfile::setComponentVersion(const QString& uid,
                                       const QString& version, bool important)
 {
-    auto iter = d->componentIndex.find(uid);
-    if (iter != d->componentIndex.end())
+    const auto iter = d->componentIndex.constFind(uid);
+    if (iter != d->componentIndex.cend())
     {
-        Component* component = *iter;
+        Component* component = iter.value();
         // set existing
         if (component->revert())
         {
@@ -1099,10 +1101,10 @@ bool PackProfile::setComponentVersion(const QString& uid,
 
 QString PackProfile::getComponentVersion(const QString& uid) const
 {
-    const auto iter = d->componentIndex.find(uid);
-    if (iter != d->componentIndex.end())
+    const auto iter = d->componentIndex.constFind(uid);
+    if (iter != d->componentIndex.cend())
     {
-        return (*iter)->getVersion();
+        return iter.value()->getVersion();
     }
     return QString();
 }
@@ -1112,7 +1114,7 @@ void PackProfile::disableInteraction(bool disable)
     if (d->interactionDisabled != disable)
     {
         d->interactionDisabled = disable;
-        auto size = d->components.size();
+        const auto size = d->components.size();
         if (size)
         {
             Q_EMIT dataChanged(index(0), index(size - 1));
@@ -1120,15 +1122,15 @@ void PackProfile::disableInteraction(bool disable)
     }
 }
 
-ModAPI::ModLoaderTypes PackProfile::getModLoaders()
+ModAPI::ModLoaderTypes PackProfile::getModLoaders() const
 {
     ModAPI::ModLoaderTypes result = ModAPI::Unspecified;
 
-    for (auto it = modloaderMapping.cbegin(); it != modloaderMapping.cend();
-         ++it)
+    for (auto it = g_modloader_mapping.cbegin();
+         it != g_modloader_mapping.cend(); ++it)
     {
-        Component* c = getComponent(it.key());
-        if (c != nullptr && c->isEnabled())
+        Component* component = getComponent(it.key());
+        if (component != nullptr && component->isEnabled())
         {
             result |= it.value();
         }

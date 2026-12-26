@@ -15,7 +15,7 @@ public:
     {
     }
     VanillaCreationTask(BaseVersionPtr version, QString loader,
-                        BaseVersionPtr loader_version);
+                        BaseVersionPtr loaderversion);
 
     void startCreation() override;
 

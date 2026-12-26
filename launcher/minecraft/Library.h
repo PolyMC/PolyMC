@@ -69,18 +69,18 @@ public:
     /// limited copy without some data. TODO: why?
     static LibraryPtr limitedCopy(LibraryPtr base)
     {
-        auto newlib = std::make_shared<Library>();
-        newlib->m_name = base->m_name;
-        newlib->m_repositoryURL = base->m_repositoryURL;
-        newlib->m_hint = base->m_hint;
-        newlib->m_absoluteURL = base->m_absoluteURL;
-        newlib->m_extractExcludes = base->m_extractExcludes;
-        newlib->m_nativeClassifiers = base->m_nativeClassifiers;
-        newlib->m_rules = base->m_rules;
-        newlib->m_storagePrefix = base->m_storagePrefix;
-        newlib->m_mojangDownloads = base->m_mojangDownloads;
-        newlib->m_filename = base->m_filename;
-        return newlib;
+        auto new_library = std::make_shared<Library>();
+        new_library->m_name = base->m_name;
+        new_library->m_repositoryURL = base->m_repositoryURL;
+        new_library->m_hint = base->m_hint;
+        new_library->m_absoluteURL = base->m_absoluteURL;
+        new_library->m_extractExcludes = base->m_extractExcludes;
+        new_library->m_nativeClassifiers = base->m_nativeClassifiers;
+        new_library->m_rules = base->m_rules;
+        new_library->m_storagePrefix = base->m_storagePrefix;
+        new_library->m_mojangDownloads = base->m_mojangDownloads;
+        new_library->m_filename = base->m_filename;
+        return new_library;
     }
 
 public: /* methods */
@@ -124,22 +124,22 @@ public: /* methods */
         return m_nativeClassifiers.size() != 0;
     }
 
-    void setStoragePrefix(QString prefix = QString());
+    void setStoragePrefix(const QString& prefix = QString());
 
     /// Set the url base for downloads
-    void setRepositoryURL(const QString& base_url)
+    void setRepositoryURL(const QString& url)
     {
-        m_repositoryURL = base_url;
+        m_repositoryURL = url;
     }
 
-    void getApplicableFiles(const RuntimeContext& runtimeContext,
-                            QStringList& jar, QStringList& native,
-                            QStringList& native32, QStringList& native64,
-                            const QString& overridePath) const;
+    void getApplicableFiles(const RuntimeContext& context, QStringList& jar,
+                            QStringList& native, QStringList& native32,
+                            QStringList& native64,
+                            const QString& folder) const;
 
-    void setAbsoluteUrl(const QString& absolute_url)
+    void setAbsoluteUrl(const QString& url)
     {
-        m_absoluteURL = absolute_url;
+        m_absoluteURL = url;
     }
 
     void setFilename(const QString& filename)
@@ -148,16 +148,16 @@ public: /* methods */
     }
 
     /// Get the file name of the library
-    QString filename(const RuntimeContext& runtimeContext) const;
+    QString filename(const RuntimeContext& context) const;
 
     // DEPRECATED: set a display name, used by jar mods only
-    void setDisplayName(const QString& displayName)
+    void setDisplayName(const QString& name)
     {
-        m_displayname = displayName;
+        m_displayname = name;
     }
 
     /// Get the file name of the library
-    QString displayName(const RuntimeContext& runtimeContext) const;
+    QString displayName(const RuntimeContext& context) const;
 
     void setMojangDownloadInfo(MojangLibraryDownloadInfo::Ptr info)
     {
@@ -177,7 +177,7 @@ public: /* methods */
 
     /// Returns true if the library should be loaded (or extracted, in case of
     /// natives)
-    bool isActive(const RuntimeContext& runtimeContext) const;
+    bool isActive(const RuntimeContext& context) const;
 
     /// Returns true if the library is contained in an instance and false if it
     /// is shared
@@ -187,11 +187,12 @@ public: /* methods */
     bool isAlwaysStale() const;
 
     // Get a list of downloads for this library
-    std::vector<NetAction::Ptr> getDownloads(
-        const RuntimeContext& runtimeContext, class HttpMetaCache* cache,
-        QStringList& failedLocalFiles, const QString& overridePath) const;
+    std::vector<NetAction::Ptr> getDownloads(const RuntimeContext& context,
+                                             class HttpMetaCache* cache,
+                                             QStringList& failed,
+                                             const QString& folder) const;
 
-    QString getCompatibleNative(const RuntimeContext& runtimeContext) const;
+    QString getCompatibleNative(const RuntimeContext& context) const;
 
 private: /* methods */
     /// the default storage prefix used by PolyMC
@@ -201,7 +202,7 @@ private: /* methods */
     QString storagePrefix() const;
 
     /// Get the relative file path where the library should be saved
-    QString storageSuffix(const RuntimeContext& runtimeContext) const;
+    QString storageSuffix(const RuntimeContext& context) const;
 
     QString hint() const
     {
@@ -209,13 +210,13 @@ private: /* methods */
     }
 
     QString actualPath(bool local, const QString& folder,
-                       QString relative) const;
+                       const QString& relative) const;
 
     bool addDownload(std::vector<NetAction::Ptr>& downloads,
                      class HttpMetaCache* cache, QStringList& failed,
                      const QString& folder, bool stale, bool local,
-                     QString storage, QString url, QString sha1,
-                     qint64 size = 0) const;
+                     const QString& storage, const QString& url,
+                     const QString& sha1, qint64 size = 0) const;
 
     QString downloadUrl(const QString& storage) const;
 

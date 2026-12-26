@@ -36,6 +36,7 @@
 #include "LaunchProfile.h"
 #include <QDir>
 #include <memory>
+#include <utility>
 #include "GradleSpecifier.h"
 #include <Version.h>
 
@@ -77,24 +78,24 @@ void LaunchProfile::applyMinecraftVersion(const QString& id)
     applyString(id, this->m_minecraftVersion);
 }
 
-void LaunchProfile::applyAppletClass(const QString& appletClass)
+void LaunchProfile::applyAppletClass(const QString& name)
 {
-    applyString(appletClass, this->m_appletClass);
+    applyString(name, this->m_appletClass);
 }
 
-void LaunchProfile::applyMainClass(const QString& mainClass)
+void LaunchProfile::applyMainClass(const QString& name)
 {
-    applyString(mainClass, this->m_mainClass);
+    applyString(name, this->m_mainClass);
 }
 
-void LaunchProfile::applyMinecraftArguments(const QString& minecraftArguments)
+void LaunchProfile::applyMinecraftArguments(const QString& arguments)
 {
-    applyString(minecraftArguments, this->m_minecraftArguments);
+    applyString(arguments, this->m_minecraftArguments);
 }
 
-void LaunchProfile::applyAddnJvmArguments(const QStringList& addnJvmArguments)
+void LaunchProfile::applyAddnJvmArguments(const QStringList& arguments)
 {
-    this->m_addnJvmArguments.append(addnJvmArguments);
+    this->m_addnJvmArguments.append(arguments);
 }
 
 void LaunchProfile::applyMinecraftVersionType(const QString& type)
@@ -119,79 +120,79 @@ void LaunchProfile::applyTweakers(const QStringList& tweakers)
 {
     // if the applied tweakers override an existing one, skip it. this
     // effectively moves it later in the sequence
-    QStringList newTweakers;
-    for (auto& tweaker : m_tweakers)
+    QStringList new_tweakers;
+    for (const auto& tweaker : std::as_const(m_tweakers))
     {
         if (tweakers.contains(tweaker))
         {
             continue;
         }
-        newTweakers.append(tweaker);
+        new_tweakers.append(tweaker);
     }
     // then just append the new tweakers (or moved original ones)
-    newTweakers += tweakers;
-    m_tweakers = newTweakers;
+    new_tweakers += tweakers;
+    m_tweakers = new_tweakers;
 }
 
-void LaunchProfile::applyJarMods(const QList<LibraryPtr>& jarMods)
+void LaunchProfile::applyJarMods(const QList<LibraryPtr>& mods)
 {
-    this->m_jarMods.append(jarMods);
+    this->m_jarMods.append(mods);
 }
 
-static int findLibraryByName(QList<LibraryPtr>* haystack,
+static int findLibraryByName(const QList<LibraryPtr>* haystack,
                              const GradleSpecifier& needle)
 {
-    int retval = -1;
+    int found_index = -1;
     for (int i = 0; i < haystack->size(); ++i)
     {
         if (haystack->at(i)->rawName().matchName(needle))
         {
             // only one is allowed.
-            if (retval != -1)
+            if (found_index != -1)
             {
                 return -1;
             }
-            retval = i;
+            found_index = i;
         }
     }
-    return retval;
+    return found_index;
 }
 
 void LaunchProfile::applyMods(const QList<LibraryPtr>& mods)
 {
     QList<LibraryPtr>* list = &m_mods;
-    for (auto& mod : mods)
+    for (const auto& mod : mods)
     {
-        auto modCopy = Library::limitedCopy(mod);
+        const auto mod_copy = Library::limitedCopy(mod);
 
         // find the mod by name.
         const int index = findLibraryByName(list, mod->rawName());
         // mod not found? just add it.
         if (index < 0)
         {
-            list->append(modCopy);
+            list->append(mod_copy);
             // continue, not return: this loops over all the mods
             continue;
         }
 
-        auto existingLibrary = list->at(index);
+        const auto existing_library = list->at(index);
         // if we are higher it means we should update
-        if (Version(mod->version()) > Version(existingLibrary->version()))
+        if (Version(mod->version()) > Version(existing_library->version()))
         {
-            list->replace(index, modCopy);
+            list->replace(index, mod_copy);
         }
     }
 }
 
-void LaunchProfile::applyCompatibleJavaMajors(QList<int>& javaMajor)
+void LaunchProfile::applyCompatibleJavaMajors(const QList<int>& majors)
 {
-    m_compatibleJavaMajors.append(javaMajor);
+    m_compatibleJavaMajors.append(majors);
 }
 
 void LaunchProfile::applyLibrary(LibraryPtr library,
-                                 const RuntimeContext& runtimeContext)
+                                 const RuntimeContext& context)
 {
-    if (!library->isActive(runtimeContext))
+    if (!library->isActive(context))
     {
         return;
     }
@@ -202,52 +203,51 @@ void LaunchProfile::applyLibrary(LibraryPtr library,
         list = &m_nativeLibraries;
     }
 
-    auto libraryCopy = Library::limitedCopy(library);
+    const auto library_copy = Library::limitedCopy(library);
 
     // find the library by name.
     const int index = findLibraryByName(list, library->rawName());
     // library not found? just add it.
     if (index < 0)
     {
-        list->append(libraryCopy);
+        list->append(library_copy);
         return;
     }
 
-    auto existingLibrary = list->at(index);
+    const auto existing_library = list->at(index);
     // if we are higher it means we should update
-    if (Version(library->version()) > Version(existingLibrary->version()))
+    if (Version(library->version()) > Version(existing_library->version()))
     {
-        list->replace(index, libraryCopy);
+        list->replace(index, library_copy);
     }
 }
 
-void LaunchProfile::applyMavenFile(LibraryPtr mavenFile,
-                                   const RuntimeContext& runtimeContext)
+void LaunchProfile::applyMavenFile(LibraryPtr file,
+                                   const RuntimeContext& context)
 {
-    if (!mavenFile->isActive(runtimeContext))
+    if (!file->isActive(context))
     {
         return;
     }
 
-    if (mavenFile->isNative())
+    if (file->isNative())
     {
         return;
     }
 
     // unlike libraries, we do not keep only one version or try to dedupe them
-    m_mavenFiles.append(Library::limitedCopy(mavenFile));
+    m_mavenFiles.append(Library::limitedCopy(file));
 }
 
-void LaunchProfile::applyAgent(AgentPtr agent,
-                               const RuntimeContext& runtimeContext)
+void LaunchProfile::applyAgent(AgentPtr agent, const RuntimeContext& context)
 {
-    auto lib = agent->library();
-    if (!lib->isActive(runtimeContext))
+    const auto library = agent->library();
+    if (!library->isActive(context))
     {
         return;
     }
 
-    if (lib->isNative())
+    if (library->isNative())
     {
         return;
     }
@@ -371,45 +371,46 @@ const QList<int>& LaunchProfile::getCompatibleJavaMajors() const
     return m_compatibleJavaMajors;
 }
 
-void LaunchProfile::getLibraryFiles(const RuntimeContext& runtimeContext,
-                                    QStringList& jars, QStringList& nativeJars,
-                                    const QString& overridePath,
-                                    const QString& tempPath) const
+void LaunchProfile::getLibraryFiles(const RuntimeContext& context,
+                                    QStringList& jars, QStringList& natives,
+                                    const QString& overrides,
+                                    const QString& temp) const
 {
-    QStringList native32, native64;
+    QStringList native32;
+    QStringList native64;
     jars.clear();
-    nativeJars.clear();
-    for (const auto& lib : getLibraries())
+    natives.clear();
+    for (const auto& library : getLibraries())
     {
-        lib->getApplicableFiles(runtimeContext, jars, nativeJars, native32,
-                                native64, overridePath);
+        library->getApplicableFiles(context, jars, natives, native32, native64,
+                                    overrides);
     }
     // NOTE: order is important here, add main jar last to the lists
     if (m_mainJar)
     {
         // FIXME: HACK!! jar modding is weird and unsystematic!
-        if (m_jarMods.size())
+        if (!m_jarMods.isEmpty())
         {
-            QDir tempDir(tempPath);
-            jars.append(tempDir.absoluteFilePath(u"minecraft.jar"_s));
+            const QDir temp_dir(temp);
+            jars.append(temp_dir.absoluteFilePath(u"minecraft.jar"_s));
         }
         else
         {
-            m_mainJar->getApplicableFiles(runtimeContext, jars, nativeJars,
-                                          native32, native64, overridePath);
+            m_mainJar->getApplicableFiles(context, jars, natives, native32,
+                                          native64, overrides);
         }
     }
-    for (const auto& lib : getNativeLibraries())
+    for (const auto& library : getNativeLibraries())
     {
-        lib->getApplicableFiles(runtimeContext, jars, nativeJars, native32,
-                                native64, overridePath);
+        library->getApplicableFiles(context, jars, natives, native32, native64,
+                                    overrides);
     }
-    if (runtimeContext.javaArchitecture == "32"_L1)
+    if (context.javaArchitecture == "32"_L1)
     {
-        nativeJars.append(native32);
+        natives.append(native32);
     }
-    else if (runtimeContext.javaArchitecture == "64"_L1)
+    else if (context.javaArchitecture == "64"_L1)
     {
-        nativeJars.append(native64);
+        natives.append(native64);
     }
 }

@@ -20,6 +20,6 @@ public:
     QString describe() override;
 
 private Q_SLOTS:
-    void onRequestDone(QNetworkReply::NetworkError, QByteArray,
-                       QList<QNetworkReply::RawHeaderPair>);
+    void onRequestDone(QNetworkReply::NetworkError error, QByteArray data,
+                       QList<QNetworkReply::RawHeaderPair> headers);
 };

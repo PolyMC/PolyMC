@@ -42,8 +42,8 @@ public:
         Files
     };
 
-    explicit MinecraftUpdate(MinecraftInstance* inst, Part part = Part::All,
-                             QObject* parent = nullptr);
+    explicit MinecraftUpdate(MinecraftInstance* instance,
+                             Part part = Part::All, QObject* parent = nullptr);
     virtual ~MinecraftUpdate() {};
 
     void executeTask() override;

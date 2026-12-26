@@ -49,58 +49,59 @@
 
 using namespace Qt::StringLiterals;
 
-void Library::getApplicableFiles(const RuntimeContext& runtimeContext,
+void Library::getApplicableFiles(const RuntimeContext& context,
                                  QStringList& jar, QStringList& native,
                                  QStringList& native32, QStringList& native64,
-                                 const QString& overridePath) const
+                                 const QString& folder) const
 {
-    bool local = isLocal();
-    QString raw_storage = storageSuffix(runtimeContext);
+    const bool local = isLocal();
+    const QString raw_storage = storageSuffix(context);
     if (isNative())
     {
         if (raw_storage.contains(u"${arch}"_s))
         {
-            auto nat32Storage = raw_storage;
-            nat32Storage.replace(u"${arch}"_s, u"32"_s);
-            auto nat64Storage = raw_storage;
-            nat64Storage.replace(u"${arch}"_s, u"64"_s);
-            native32 += actualPath(local, overridePath, nat32Storage);
-            native64 += actualPath(local, overridePath, nat64Storage);
+            QString native32_storage = raw_storage;
+            native32_storage.replace(u"${arch}"_s, u"32"_s);
+            QString native64_storage = raw_storage;
+            native64_storage.replace(u"${arch}"_s, u"64"_s);
+            native32 += actualPath(local, folder, native32_storage);
+            native64 += actualPath(local, folder, native64_storage);
         }
         else
         {
-            native += actualPath(local, overridePath, raw_storage);
+            native += actualPath(local, folder, raw_storage);
         }
     }
     else
     {
-        jar += actualPath(local, overridePath, raw_storage);
+        jar += actualPath(local, folder, raw_storage);
     }
 }
 
 QString Library::actualPath(bool local, const QString& folder,
-                            QString relative) const
+                            const QString& relative) const
 {
-    QFileInfo out(FS::pathCombine(storagePrefix(), relative));
+    const QFileInfo file_info(FS::pathCombine(storagePrefix(), relative));
     if (local && !folder.isEmpty())
     {
-        QString fileName = out.fileName();
-        return QFileInfo(FS::pathCombine(folder, fileName)).absoluteFilePath();
+        const QString file_name = file_info.fileName();
+        return QFileInfo(FS::pathCombine(folder, file_name)).absoluteFilePath();
     }
-    return out.absoluteFilePath();
+    return file_info.absoluteFilePath();
 }
 
 namespace
 {
-bool checkLocalFile(const QString& folder, QStringList& failed, QString storage)
+bool checkLocalFile(const QString& folder, QStringList& failed,
+                    const QString& storage)
 {
-    QFileInfo fileinfo(storage);
-    QString fileName = fileinfo.fileName();
-    auto fullPath = FS::pathCombine(folder, fileName);
-    QFileInfo localFileInfo(fullPath);
-    if (!localFileInfo.exists())
+    const QFileInfo file_info(storage);
+    const QString file_name = file_info.fileName();
+    const QString full_path = FS::pathCombine(folder, file_name);
+    const QFileInfo local_file_info(full_path);
+    if (!local_file_info.exists())
     {
-        failed.append(localFileInfo.filePath());
+        failed.append(local_file_info.filePath());
         return false;
     }
     return true;
@@ -110,14 +111,14 @@ bool checkLocalFile(const QString& folder, QStringList& failed, QString storage)
 bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
                           class HttpMetaCache* cache, QStringList& failed,
                           const QString& folder, bool stale, bool local,
-                          QString storage, QString url, QString sha1,
-                          qint64 size) const
+                          const QString& storage, const QString& url,
+                          const QString& sha1, qint64 size) const
 {
     if (local)
     {
         return checkLocalFile(folder, failed, storage);
     }
-    auto entry = cache->resolveEntry(u"libraries"_s, storage);
+    const auto entry = cache->resolveEntry(u"libraries"_s, storage);
     if (stale)
     {
         entry->setStale(true);
@@ -135,16 +136,16 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
     // Don't add a time limit for the libraries cache entry validity
     options |= Net::Download::Option::MakeEternal;
 
-    auto dl = Net::Download::makeCached(QUrl(url), entry, options);
+    auto download = Net::Download::makeCached(QUrl(url), entry, options);
     if (size > 0)
     {
-        dl->setExpectedSize(size);
+        download->setExpectedSize(size);
     }
     if (sha1.size())
     {
-        auto rawSha1 = QByteArray::fromHex(sha1.toLatin1());
-        dl->addValidator(
-            new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
+        const QByteArray raw_sha1 = QByteArray::fromHex(sha1.toLatin1());
+        download->addValidator(
+            new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
         qCDebug(lcMinecraft) << "Checksummed Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
     }
@@ -153,7 +154,7 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
         qCDebug(lcMinecraft) << "Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
     }
-    downloads.push_back(std::move(dl));
+    downloads.push_back(std::move(download));
     return true;
 }
 
@@ -180,59 +181,57 @@ QString Library::downloadUrl(const QString& storage) const
 }
 
 std::vector<NetAction::Ptr> Library::getDownloads(
-    const RuntimeContext& runtimeContext, class HttpMetaCache* cache,
-    QStringList& failedLocalFiles, const QString& overridePath) const
+    const RuntimeContext& context, class HttpMetaCache* cache,
+    QStringList& failed, const QString& folder) const
 {
     std::vector<NetAction::Ptr> out;
-    bool stale = isAlwaysStale();
-    bool local = isLocal();
+    const bool stale = isAlwaysStale();
+    const bool local = isLocal();
 
-    QString raw_storage = storageSuffix(runtimeContext);
+    const QString raw_storage = storageSuffix(context);
     if (m_mojangDownloads)
     {
         if (isNative())
         {
-            auto nativeClassifier = getCompatibleNative(runtimeContext);
-            if (!nativeClassifier.isNull())
+            const QString native_classifier = getCompatibleNative(context);
+            if (!native_classifier.isNull())
             {
-                if (nativeClassifier.contains(u"${arch}"_s))
+                if (native_classifier.contains(u"${arch}"_s))
                 {
-                    auto nat32Classifier = nativeClassifier;
-                    nat32Classifier.replace(u"${arch}"_s, u"32"_s);
-                    auto nat64Classifier = nativeClassifier;
-                    nat64Classifier.replace(u"${arch}"_s, u"64"_s);
-                    auto nat32info =
-                        m_mojangDownloads->getDownloadInfo(nat32Classifier);
-                    if (nat32info)
+                    QString native32_classifier = native_classifier;
+                    native32_classifier.replace(u"${arch}"_s, u"32"_s);
+                    QString native64_classifier = native_classifier;
+                    native64_classifier.replace(u"${arch}"_s, u"64"_s);
+                    const auto* native32_info =
+                        m_mojangDownloads->getDownloadInfo(native32_classifier);
+                    if (native32_info)
                     {
-                        auto cooked_storage = raw_storage;
+                        QString cooked_storage = raw_storage;
                         cooked_storage.replace(u"${arch}"_s, u"32"_s);
-                        addDownload(out, cache, failedLocalFiles, overridePath,
-                                    stale, local, cooked_storage,
-                                    nat32info->url, nat32info->sha1,
-                                    nat32info->size);
+                        addDownload(out, cache, failed, folder, stale, local,
+                                    cooked_storage, native32_info->url,
+                                    native32_info->sha1, native32_info->size);
                     }
-                    auto nat64info =
-                        m_mojangDownloads->getDownloadInfo(nat64Classifier);
-                    if (nat64info)
+                    const auto* native64_info =
+                        m_mojangDownloads->getDownloadInfo(native64_classifier);
+                    if (native64_info)
                     {
-                        auto cooked_storage = raw_storage;
+                        QString cooked_storage = raw_storage;
                         cooked_storage.replace(u"${arch}"_s, u"64"_s);
-                        addDownload(out, cache, failedLocalFiles, overridePath,
-                                    stale, local, cooked_storage,
-                                    nat64info->url, nat64info->sha1,
-                                    nat64info->size);
+                        addDownload(out, cache, failed, folder, stale, local,
+                                    cooked_storage, native64_info->url,
+                                    native64_info->sha1, native64_info->size);
                     }
                 }
                 else
                 {
-                    auto info =
-                        m_mojangDownloads->getDownloadInfo(nativeClassifier);
+                    const auto* info =
+                        m_mojangDownloads->getDownloadInfo(native_classifier);
                     if (info)
                     {
-                        addDownload(out, cache, failedLocalFiles, overridePath,
-                                    stale, local, raw_storage, info->url,
-                                    info->sha1, info->size);
+                        addDownload(out, cache, failed, folder, stale, local,
+                                    raw_storage, info->url, info->sha1,
+                                    info->size);
                     }
                 }
             }
@@ -246,9 +245,9 @@ std::vector<NetAction::Ptr> Library::getDownloads(
         {
             if (m_mojangDownloads->artifact)
             {
-                auto artifact = m_mojangDownloads->artifact;
-                addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                            local, raw_storage, artifact->url, artifact->sha1,
+                const auto& artifact = m_mojangDownloads->artifact;
+                addDownload(out, cache, failed, folder, stale, local,
+                            raw_storage, artifact->url, artifact->sha1,
                             artifact->size);
             }
             else
@@ -260,52 +259,48 @@ std::vector<NetAction::Ptr> Library::getDownloads(
     }
     else
     {
-        auto raw_dl = downloadUrl(raw_storage);
+        const QString raw_url = downloadUrl(raw_storage);
         if (raw_storage.contains(u"${arch}"_s))
         {
             QString cooked_storage = raw_storage;
-            QString cooked_dl = raw_dl;
-            addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                        local, cooked_storage.replace(u"${arch}"_s, u"32"_s),
-                        cooked_dl.replace(u"${arch}"_s, u"32"_s), QString());
+            QString cooked_url = raw_url;
+            addDownload(out, cache, failed, folder, stale, local,
+                        cooked_storage.replace(u"${arch}"_s, u"32"_s),
+                        cooked_url.replace(u"${arch}"_s, u"32"_s), QString());
             cooked_storage = raw_storage;
-            cooked_dl = raw_dl;
-            addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                        local, cooked_storage.replace(u"${arch}"_s, u"64"_s),
-                        cooked_dl.replace(u"${arch}"_s, u"64"_s), QString());
+            cooked_url = raw_url;
+            addDownload(out, cache, failed, folder, stale, local,
+                        cooked_storage.replace(u"${arch}"_s, u"64"_s),
+                        cooked_url.replace(u"${arch}"_s, u"64"_s), QString());
         }
         else
         {
-            addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                        local, raw_storage, raw_dl, QString());
+            addDownload(out, cache, failed, folder, stale, local, raw_storage,
+                        raw_url, QString());
         }
     }
     return out;
 }
 
-bool Library::isActive(const RuntimeContext& runtimeContext) const
+bool Library::isActive(const RuntimeContext& context) const
 {
     bool result = true;
-    if (m_rules.empty())
+    if (!m_rules.empty())
     {
-        result = true;
-    }
-    else
-    {
-        RuleAction ruleResult = Disallow;
-        for (auto rule : m_rules)
+        RuleAction rule_result = Disallow;
+        for (const auto& rule : m_rules)
         {
-            RuleAction temp = rule->apply(this, runtimeContext);
-            if (temp != Defer)
+            const RuleAction action = rule->apply(this, context);
+            if (action != Defer)
             {
-                ruleResult = temp;
+                rule_result = action;
             }
         }
-        result = result && (ruleResult == Allow);
+        result = (rule_result == Allow);
     }
     if (isNative())
     {
-        result = result && !getCompatibleNative(runtimeContext).isNull();
+        result = result && !getCompatibleNative(context).isNull();
     }
     return result;
 }
@@ -320,15 +315,14 @@ bool Library::isAlwaysStale() const
     return m_hint == "always-stale"_L1;
 }
 
-QString Library::getCompatibleNative(const RuntimeContext& runtimeContext) const
+QString Library::getCompatibleNative(const RuntimeContext& context) const
 {
     // try to match precise classifier "[os]-[arch]"
-    auto entry = m_nativeClassifiers.constFind(runtimeContext.getClassifier());
+    auto entry = m_nativeClassifiers.constFind(context.getClassifier());
     // try to match imprecise classifier on legacy architectures "[os]"
-    if (entry == m_nativeClassifiers.constEnd() &&
-        runtimeContext.isLegacyArch())
+    if (entry == m_nativeClassifiers.constEnd() && context.isLegacyArch())
     {
-        entry = m_nativeClassifiers.constFind(runtimeContext.system);
+        entry = m_nativeClassifiers.constFind(context.system);
     }
 
     if (entry == m_nativeClassifiers.constEnd())
@@ -339,7 +333,7 @@ QString Library::getCompatibleNative(const RuntimeContext& runtimeContext) const
     return entry.value();
 }
 
-void Library::setStoragePrefix(QString prefix)
+void Library::setStoragePrefix(const QString& prefix)
 {
     m_storagePrefix = prefix;
 }
@@ -358,7 +352,7 @@ QString Library::storagePrefix() const
     return m_storagePrefix;
 }
 
-QString Library::filename(const RuntimeContext& runtimeContext) const
+QString Library::filename(const RuntimeContext& context) const
 {
     if (!m_filename.isEmpty())
     {
@@ -371,29 +365,29 @@ QString Library::filename(const RuntimeContext& runtimeContext) const
     }
 
     // otherwise native, override classifiers. Mojang HACK!
-    GradleSpecifier nativeSpec = m_name;
-    QString nativeClassifier = getCompatibleNative(runtimeContext);
-    if (!nativeClassifier.isNull())
+    GradleSpecifier native_spec = m_name;
+    const QString native_classifier = getCompatibleNative(context);
+    if (!native_classifier.isNull())
     {
-        nativeSpec.setClassifier(nativeClassifier);
+        native_spec.setClassifier(native_classifier);
     }
     else
     {
-        nativeSpec.setClassifier(u"INVALID"_s);
+        native_spec.setClassifier(u"INVALID"_s);
     }
-    return nativeSpec.getFileName();
+    return native_spec.getFileName();
 }
 
-QString Library::displayName(const RuntimeContext& runtimeContext) const
+QString Library::displayName(const RuntimeContext& context) const
 {
     if (!m_displayname.isEmpty())
     {
         return m_displayname;
     }
-    return filename(runtimeContext);
+    return filename(context);
 }
 
-QString Library::storageSuffix(const RuntimeContext& runtimeContext) const
+QString Library::storageSuffix(const RuntimeContext& context) const
 {
     // non-native? use only the gradle specifier
     if (!isNative())
@@ -402,15 +396,15 @@ QString Library::storageSuffix(const RuntimeContext& runtimeContext) const
     }
 
     // otherwise native, override classifiers. Mojang HACK!
-    GradleSpecifier nativeSpec = m_name;
-    QString nativeClassifier = getCompatibleNative(runtimeContext);
-    if (!nativeClassifier.isNull())
+    GradleSpecifier native_spec = m_name;
+    const QString native_classifier = getCompatibleNative(context);
+    if (!native_classifier.isNull())
     {
-        nativeSpec.setClassifier(nativeClassifier);
+        native_spec.setClassifier(native_classifier);
     }
     else
     {
-        nativeSpec.setClassifier(u"INVALID"_s);
+        native_spec.setClassifier(u"INVALID"_s);
     }
-    return nativeSpec.toPath(m_filename);
+    return native_spec.toPath(m_filename);
 }

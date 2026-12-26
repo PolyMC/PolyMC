@@ -43,7 +43,7 @@ public:
     virtual ~Yggdrasil();
 
     void refresh();
-    void login(QString password);
+    void login(const QString& password);
 
     struct Error
     {
@@ -64,7 +64,7 @@ protected:
      * response from the server was blank, and the HTTP code was 200, this
      * function is called with an empty QJsonObject.
      */
-    void processResponse(QJsonObject responseData);
+    void processResponse(const QJsonObject& response);
 
     /**
      * Processes an error response received from the server.
@@ -72,18 +72,18 @@ protected:
      * response format and set it as this task's Error.
      * \returns a QString error message that will be passed to emitFailed.
      */
-    virtual void processError(QJsonObject responseData);
+    virtual void processError(QJsonObject response);
 
 protected Q_SLOTS:
     void processReply();
-    void sslErrors(QList<QSslError>);
+    void sslErrors(QList<QSslError> errors);
 
 public Q_SLOTS:
     virtual bool abort() override;
 
 private:
-    void sendRequest(QUrl endpoint, QByteArray content);
-    QString getBaseUrl();
+    void sendRequest(const QUrl& endpoint, const QByteArray& content);
+    QString getBaseUrl() const;
 
 protected:
     QPointer<QNetworkReply> m_netReply;

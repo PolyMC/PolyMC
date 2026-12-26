@@ -72,7 +72,7 @@ public:
         Enable,
         Toggle
     };
-    ModFolderModel(const QString& dir, bool is_indexed = false);
+    ModFolderModel(const QString& dir, bool indexed = false);
 
     QVariant data(const QModelIndex& index,
                   int role = Qt::DisplayRole) const override;
@@ -82,28 +82,28 @@ public:
     int columnCount(const QModelIndex& parent) const override;
 
     [[nodiscard]] Task* createUpdateTask() override;
-    [[nodiscard]] Task* createParseTask(Resource&) override;
+    [[nodiscard]] Task* createParseTask(Resource& resource) override;
 
-    bool installMod(QString file_path)
+    bool installMod(const QString& path)
     {
-        return ResourceFolderModel::installResource(file_path);
+        return ResourceFolderModel::installResource(path);
     }
-    bool uninstallMod(const QString& filename, bool preserve_metadata = false);
+    bool uninstallMod(const QString& filename, bool preserve = false);
 
     /// Deletes all the selected mods
     bool deleteMods(const QModelIndexList& indexes);
 
-    bool isValid();
+    bool isValid() const;
 
     bool startWatching() override;
     bool stopWatching() override;
 
-    QDir indexDir()
+    QDir indexDir() const
     {
         return {QStringLiteral("%1/.index").arg(dir().absolutePath())};
     }
 
-    QList<Mod*> selectedMods(QModelIndexList& indexes);
+    QList<Mod*> selectedMods(const QModelIndexList& indexes);
     QList<Mod*> allMods();
 
     RESOURCE_HELPERS(Mod)
@@ -117,7 +117,7 @@ private:
 
 private Q_SLOTS:
     void onUpdateSucceeded() override;
-    void onParseSucceeded(int ticket, QString resource_id) override;
+    void onParseSucceeded(int ticket, QString id) override;
 
 protected:
     bool updateUnchangedResource(Resource* current, Resource* updated) override;

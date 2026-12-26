@@ -25,9 +25,9 @@ public Q_SLOTS:
     virtual void abort();
 
 Q_SIGNALS:
-    void finished(AccountTaskState resultingState, QString message);
+    void finished(AccountTaskState state, QString message);
     void showVerificationUriAndCode(const QUrl& uri, const QString& code,
-                                    int expiresIn);
+                                    int expires);
     void hideVerificationUriAndCode();
 
 protected:

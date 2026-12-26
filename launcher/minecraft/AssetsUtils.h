@@ -26,10 +26,10 @@ struct AssetObject
 {
     QString getRelPath() const;
     QUrl getUrl() const;
-    QUrl getUrl(const QUrl& baseUrl) const;
+    QUrl getUrl(const QUrl& base) const;
     QString getLocalPath() const;
     NetAction::Ptr getDownloadAction() const;
-    NetAction::Ptr getDownloadAction(const QUrl& baseUrl) const;
+    NetAction::Ptr getDownloadAction(const QUrl& base) const;
 
     QString hash;
     qint64 size = 0;
@@ -37,7 +37,7 @@ struct AssetObject
 
 struct AssetsIndex
 {
-    NetJob::Ptr getDownloadJob();
+    NetJob::Ptr getDownloadJob() const;
 
     QString id;
     QMap<QString, AssetObject> objects;
@@ -50,18 +50,18 @@ namespace AssetsUtils
 {
 /// Returns whether an assets index ID is safe to use as a single path
 /// component.
-bool isValidAssetsId(const QString& assetsId);
+bool isValidAssetsId(const QString& id);
 
 /// Returns whether a host name or address belongs to the local machine or a
 /// local network.
 bool isLocalMetadataHost(const QString& host);
 
-bool loadAssetsIndexJson(const QString& id, const QString& file,
+bool loadAssetsIndexJson(const QString& id, const QString& path,
                          AssetsIndex& index);
 
-QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder);
+QDir getAssetsDir(const QString& id, const QString& resources);
 
 /// Reconstruct a virtual assets folder for the given assets ID and return the
 /// folder
-bool reconstructAssets(QString assetsId, QString resourcesFolder);
+bool reconstructAssets(const QString& id, const QString& resources);
 }  // namespace AssetsUtils

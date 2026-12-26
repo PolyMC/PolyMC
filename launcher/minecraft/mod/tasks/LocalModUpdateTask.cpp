@@ -34,18 +34,17 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-bool matchesProject(const Metadata::ModStruct& meta,
+bool matchesProject(const Metadata::ModStruct& metadata,
                     const ModPlatform::IndexedPack& mod)
 {
-    return meta.isValid() && meta.project_id == mod.addonId &&
-           meta.provider == mod.provider && meta.api_url == mod.apiUrl;
+    return metadata.isValid() && metadata.project_id == mod.addonId &&
+           metadata.provider == mod.provider && metadata.api_url == mod.apiUrl;
 }
 }  // namespace
 
-LocalModUpdateTask::LocalModUpdateTask(QDir index_dir,
-                                       ModPlatform::IndexedPack& mod,
-                                       ModPlatform::IndexedVersion& mod_version)
-    : m_index_dir(index_dir), m_mod(mod), m_mod_version(mod_version)
+LocalModUpdateTask::LocalModUpdateTask(QDir dir, ModPlatform::IndexedPack& mod,
+                                       ModPlatform::IndexedVersion& version)
+    : m_index_dir(dir), m_mod(mod), m_mod_version(version)
 {
 }
 
@@ -93,10 +92,10 @@ void LocalModUpdateTask::executeTask()
         }
     }
 
-    auto pw_mod = Metadata::create(m_index_dir, m_mod, m_mod_version);
-    if (pw_mod.isValid())
+    auto packwiz_mod = Metadata::create(m_index_dir, m_mod, m_mod_version);
+    if (packwiz_mod.isValid())
     {
-        Metadata::update(m_index_dir, pw_mod);
+        Metadata::update(m_index_dir, packwiz_mod);
         emitSucceeded();
     }
     else

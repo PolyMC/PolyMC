@@ -48,43 +48,48 @@ using namespace Qt::StringLiterals;
 
 void ModMinecraftJar::executeTask()
 {
-    auto m_inst =
+    const auto minecraft_instance =
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
 
-    auto jarMods = m_inst->getJarMods();
-    if (jarMods.empty())
+    const auto jar_mods = minecraft_instance->getJarMods();
+    if (jar_mods.empty())
     {
         emitSucceeded();
         return;
     }
     // nuke obsolete stripped jar(s) if needed
-    if (!FS::ensureFolderPathExists(m_inst->binRoot()))
+    if (!FS::ensureFolderPathExists(minecraft_instance->binRoot()))
     {
         emitFailed(tr("Couldn't create the bin folder for Minecraft.jar"));
         return;
     }
 
-    auto finalJarPath =
-        QDir(m_inst->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
+    const QString final_jar_path =
+        QDir(minecraft_instance->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
     if (!removeJar())
     {
-        emitFailed(tr("Couldn't remove stale jar file: %1").arg(finalJarPath));
+        emitFailed(
+            tr("Couldn't remove stale jar file: %1").arg(final_jar_path));
         return;
     }
 
     // create temporary modded jar, if needed
-    auto components = m_inst->getPackProfile();
-    auto profile = components->getProfile();
-    auto mainJar = profile->getMainJar();
-    if (!mainJar)
+    const auto components = minecraft_instance->getPackProfile();
+    const auto profile = components->getProfile();
+    const auto main_jar = profile->getMainJar();
+    if (!main_jar)
     {
         emitFailed(
             tr("Couldn't find the Minecraft jar file to add the jar mods to."));
         return;
     }
-    QStringList jars, temp1, temp2, temp3, temp4;
-    mainJar->getApplicableFiles(m_inst->runtimeContext(), jars, temp1, temp2,
-                                temp3, m_inst->getLocalLibraryPath());
+    QStringList jars;
+    QStringList native_jars;
+    QStringList native32_jars;
+    QStringList native64_jars;
+    main_jar->getApplicableFiles(minecraft_instance->runtimeContext(), jars,
+                                 native_jars, native32_jars, native64_jars,
+                                 minecraft_instance->getLocalLibraryPath());
     // Native libraries only end up in the native lists, leaving this one
     // empty
     if (jars.isEmpty())
@@ -94,8 +99,8 @@ void ModMinecraftJar::executeTask()
                "to."));
         return;
     }
-    auto sourceJarPath = jars[0];
-    if (!MMCZip::createModdedJar(sourceJarPath, finalJarPath, jarMods))
+    const QString source_jar_path = jars[0];
+    if (!MMCZip::createModdedJar(source_jar_path, final_jar_path, jar_mods))
     {
         emitFailed(tr("Failed to create the custom Minecraft jar file."));
         return;
@@ -110,17 +115,14 @@ void ModMinecraftJar::finalize()
 
 bool ModMinecraftJar::removeJar()
 {
-    auto m_inst =
+    const auto minecraft_instance =
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
-    auto finalJarPath =
-        QDir(m_inst->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
-    QFile finalJar(finalJarPath);
-    if (finalJar.exists())
+    const QString final_jar_path =
+        QDir(minecraft_instance->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
+    QFile final_jar(final_jar_path);
+    if (final_jar.exists() && !final_jar.remove())
     {
-        if (!finalJar.remove())
-        {
-            return false;
-        }
+        return false;
     }
     return true;
 }

@@ -60,8 +60,8 @@ class MinecraftInstance : public BaseInstance
 {
     Q_OBJECT
 public:
-    MinecraftInstance(SettingsObjectPtr globalSettings,
-                      SettingsObjectPtr settings, const QString& rootDir);
+    MinecraftInstance(SettingsObjectPtr global, SettingsObjectPtr settings,
+                      const QString& root);
     ~MinecraftInstance() override;
     virtual void saveNow() override;
 
@@ -132,14 +132,13 @@ public:
     //////  Launch stuff //////
     Task::Ptr createUpdateTask(Net::Mode mode) override;
     LaunchTask* createLaunchTask(
-        AuthSessionPtr account, MinecraftServerTargetPtr serverToJoin) override;
+        AuthSessionPtr session, MinecraftServerTargetPtr target) override;
     QStringList extraArguments() override;
-    QStringList verboseDescription(
-        MinecraftServerTargetPtr serverToJoin) override;
+    QStringList verboseDescription(MinecraftServerTargetPtr target) override;
     bool hasJarMods() const;
     std::vector<Mod::Ptr> getJarMods() const;
     QString createLaunchScript(AuthSessionPtr session,
-                               MinecraftServerTargetPtr serverToJoin);
+                               MinecraftServerTargetPtr target);
     /// get arguments passed to java
     QStringList javaArguments();
 
@@ -169,13 +168,13 @@ public:
 
     // FIXME: remove
     virtual QStringList processMinecraftArgs(
-        AuthSessionPtr account, MinecraftServerTargetPtr serverToJoin) const;
+        AuthSessionPtr session, MinecraftServerTargetPtr target) const;
 
     virtual JavaVersion getJavaVersion();
 
 protected:
     QMap<QString, QString> createCensorFilterFromSession(
-        AuthSessionPtr session);
+        AuthSessionPtr session) const;
     QStringList validLaunchMethods();
     QString launchMethod();
 

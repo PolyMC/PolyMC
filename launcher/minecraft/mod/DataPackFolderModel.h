@@ -31,10 +31,10 @@ public:
     [[nodiscard]] int columnCount(const QModelIndex& parent) const override;
 
     [[nodiscard]] Task* createUpdateTask() override;
-    [[nodiscard]] Task* createParseTask(Resource&) override;
+    [[nodiscard]] Task* createParseTask(Resource& resource) override;
 
     RESOURCE_HELPERS(DataPack)
 
 private Q_SLOTS:
-    void onParseSucceeded(int ticket, QString resource_id) override;
+    void onParseSucceeded(int ticket, QString id) override;
 };

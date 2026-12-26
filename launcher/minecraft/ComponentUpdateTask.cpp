@@ -94,8 +94,7 @@ LoadResult composeLoadResult(LoadResult a, LoadResult b)
     return a;
 }
 
-static LoadResult loadComponent(Component* component, Task*& loadTask,
-                                Net::Mode netmode)
+LoadResult loadComponent(Component* component, Task*& task, Net::Mode netmode)
 {
     if (component->m_loaded)
     {
@@ -104,26 +103,21 @@ static LoadResult loadComponent(Component* component, Task*& loadTask,
     }
 
     LoadResult result = LoadResult::Failed;
-    auto customPatchFilename = component->getFilename();
-    if (QFile::exists(customPatchFilename))
+    const QString custom_patch_filename = component->getFilename();
+    if (QFile::exists(custom_patch_filename))
     {
         // if local file exists...
 
         // check for uid problems inside...
-        bool fileChanged = false;
-        auto file =
-            ProfileUtils::parseJsonFile(QFileInfo(customPatchFilename), false);
+        auto file = ProfileUtils::parseJsonFile(
+            QFileInfo(custom_patch_filename), false);
         if (file->uid != component->m_uid)
         {
             file->uid = component->m_uid;
-            fileChanged = true;
-        }
-        if (fileChanged)
-        {
             // FIXME: @QUALITY do not ignore return value
             ProfileUtils::saveJsonFile(
                 OneSixVersionFormat::versionFileToJson(file),
-                customPatchFilename);
+                custom_patch_filename);
         }
 
         component->m_file = file;
@@ -135,37 +129,37 @@ static LoadResult loadComponent(Component* component, Task*& loadTask,
         // The index lists the hash of each package index, and the package
         // index the hash of each version file. Comparing them with the cached
         // files shows which ones a newer metadata release has replaced.
-        auto metaList = APPLICATION->metadataIndex()->get(component->m_uid);
-        metaList->load(Net::Mode::Offline);
-        const bool listOutdated =
-            netmode == Net::Mode::Online && !metaList->isUpToDate();
-        if (listOutdated)
+        auto meta_list = APPLICATION->metadataIndex()->get(component->m_uid);
+        meta_list->load(Net::Mode::Offline);
+        const bool list_outdated =
+            netmode == Net::Mode::Online && !meta_list->isUpToDate();
+        if (list_outdated)
         {
             // Refresh it in the background, so later launches compare against
             // its current hashes
-            metaList->load(Net::Mode::Online);
+            meta_list->load(Net::Mode::Online);
         }
-        auto metaVersion = APPLICATION->metadataIndex()->get(
+        auto meta_version = APPLICATION->metadataIndex()->get(
             component->m_uid, component->m_version);
-        component->m_metaVersion = metaVersion;
+        component->m_metaVersion = meta_version;
         // With an outdated package index, the hash listed for the version is
         // old too, so the version file is downloaded again either way
-        const bool outdated = listOutdated || (netmode == Net::Mode::Online &&
-                                               !metaVersion->isUpToDate());
-        if (metaVersion->isLoaded() && !outdated)
+        const bool outdated = list_outdated || (netmode == Net::Mode::Online &&
+                                                !meta_version->isUpToDate());
+        if (meta_version->isLoaded() && !outdated)
         {
             component->m_loaded = true;
             result = LoadResult::LoadedLocal;
         }
         else
         {
-            metaVersion->load(netmode);
-            loadTask = metaVersion->getCurrentTask();
-            if (loadTask)
+            meta_version->load(netmode);
+            task = meta_version->getCurrentTask();
+            if (task)
             {
                 result = LoadResult::RequiresRemote;
             }
-            else if (metaVersion->isLoaded())
+            else if (meta_version->isLoaded())
             {
                 result = LoadResult::LoadedLocal;
             }
@@ -206,7 +200,7 @@ Net::Mode netmode)
 }
 */
 
-static LoadResult loadIndex(Task*& loadTask, Net::Mode netmode, bool refresh)
+LoadResult loadIndex(Task*& task, Net::Mode netmode, bool refresh)
 {
     // An index loaded from the cache, for example when the instance was shown
     // offline, would hold old hashes
@@ -217,8 +211,8 @@ static LoadResult loadIndex(Task*& loadTask, Net::Mode netmode, bool refresh)
         return LoadResult::LoadedLocal;
     }
     APPLICATION->metadataIndex()->load(netmode);
-    loadTask = APPLICATION->metadataIndex()->getCurrentTask();
-    if (loadTask)
+    task = APPLICATION->metadataIndex()->getCurrentTask();
+    if (task)
     {
         return LoadResult::RequiresRemote;
     }
@@ -234,17 +228,18 @@ void ComponentUpdateTask::loadComponents()
     // load the main index (it is needed to determine if components can revert)
     {
         // FIXME: tear out as a method? or lambda?
-        Task* indexLoadTask = nullptr;
-        auto singleResult =
-            loadIndex(indexLoadTask, d->netmode, !d->indexRefreshed);
+        Task* index_load_task = nullptr;
+        const LoadResult index_result =
+            loadIndex(index_load_task, d->netmode, !d->indexRefreshed);
         d->indexRefreshed = true;
-        result = composeLoadResult(result, singleResult);
-        if (indexLoadTask)
+        result = composeLoadResult(result, index_result);
+        if (index_load_task)
         {
-            qCDebug(lcMinecraft) << "Remote loading is being run for metadata index";
+            qCDebug(lcMinecraft)
+                << "Remote loading is being run for metadata index";
             RemoteLoadStatus status;
             status.type = RemoteLoadStatus::Type::Index;
-            watchRemoteLoad(indexLoadTask, status);
+            watchRemoteLoad(index_load_task, status);
             if (d->netmode == Net::Mode::Online)
             {
                 // The components are checked against the hashes the new
@@ -262,9 +257,9 @@ void ComponentUpdateTask::loadComponents()
     for (const auto& component_ptr : std::as_const(d->m_list->d->components))
     {
         Component* component = component_ptr.get();
-        Task* loadTask = nullptr;
-        LoadResult singleResult;
-        RemoteLoadStatus::Type loadType;
+        Task* load_task = nullptr;
+        LoadResult single_result;
+        RemoteLoadStatus::Type load_type;
         // FIXME: to do this right, we need to load the lists and decide on
         // which versions to use during dependency resolution. For now, ignore
         // all that...
@@ -273,34 +268,34 @@ void ComponentUpdateTask::loadComponents()
         {
             case Mode::Launch:
             {
-                singleResult = loadComponent(component, loadTask, d->netmode);
-                loadType = RemoteLoadStatus::Type::Version;
+                single_result = loadComponent(component, load_task, d->netmode);
+                load_type = RemoteLoadStatus::Type::Version;
                 break;
             }
             case Mode::Resolution:
             {
-                singleResult = loadPackProfile(component, loadTask, d->netmode);
-                loadType = RemoteLoadStatus::Type::List;
+                single_result = loadPackProfile(component, load_task, d->netmode);
+                load_type = RemoteLoadStatus::Type::List;
                 break;
             }
         }
 #else
-        singleResult = loadComponent(component, loadTask, d->netmode);
-        loadType = RemoteLoadStatus::Type::Version;
+        single_result = loadComponent(component, load_task, d->netmode);
+        load_type = RemoteLoadStatus::Type::Version;
 #endif
-        if (singleResult == LoadResult::LoadedLocal)
+        if (single_result == LoadResult::LoadedLocal)
         {
             component->updateCachedData();
         }
-        result = composeLoadResult(result, singleResult);
-        if (loadTask)
+        result = composeLoadResult(result, single_result);
+        if (load_task)
         {
             qCDebug(lcMinecraft) << "Remote loading is being run for"
-                     << component->getName();
+                                 << component->getName();
             RemoteLoadStatus status;
-            status.type = loadType;
+            status.type = load_type;
             status.uid = component->getID();
-            watchRemoteLoad(loadTask, status);
+            watchRemoteLoad(load_task, status);
         }
     }
     d->remoteTasksInProgress = d->remoteLoadStatusList.size();
@@ -344,7 +339,7 @@ void ComponentUpdateTask::clearWatchedRemoteLoads()
 void ComponentUpdateTask::watchRemoteLoad(Task* task,
                                           const RemoteLoadStatus& status)
 {
-    size_t index = d->remoteLoadStatusList.size();
+    const size_t index = d->remoteLoadStatusList.size();
     d->remoteLoadStatusList.append(status);
     d->remoteLoadTaskIndices.insert(task, index);
     connect(task, &Task::succeeded, this,
@@ -473,9 +468,9 @@ static RequireCompositionResult composeRequirement(const RequireEx& a,
     }
     else
     {
-        Version aVer(a.suggests);
-        Version bVer(b.suggests);
-        out.suggests = (aVer < bVer ? b.suggests : a.suggests);
+        const Version a_version(a.suggests);
+        const Version b_version(b.suggests);
+        out.suggests = (a_version < b_version ? b.suggests : a.suggests);
     }
     return {true, out};
 }
@@ -485,23 +480,24 @@ static bool gatherRequirementsFromComponents(const ComponentContainer& input,
                                              RequireExSet& output)
 {
     bool succeeded = true;
-    size_t componentNum = 0;
+    size_t component_index = 0;
     for (const auto& component : input)
     {
-        auto& componentRequires = component->m_cachedRequires;
-        for (const auto& componentRequire : componentRequires)
+        const auto& component_requires = component->m_cachedRequires;
+        for (const auto& component_require : component_requires)
         {
-            RequireEx componenRequireEx;
-            componenRequireEx.uid = componentRequire.uid;
-            componenRequireEx.suggests = componentRequire.suggests;
-            componenRequireEx.equalsVersion = componentRequire.equalsVersion;
-            componenRequireEx.indexOfFirstDependee = componentNum;
+            RequireEx extended_require;
+            extended_require.uid = component_require.uid;
+            extended_require.suggests = component_require.suggests;
+            extended_require.equalsVersion = component_require.equalsVersion;
+            extended_require.indexOfFirstDependee = component_index;
 
-            auto found = output.find(componenRequireEx);
+            const auto found = output.find(extended_require);
             if (found != output.end())
             {
                 // found... process it further
-                auto result = composeRequirement(componenRequireEx, *found);
+                const auto result =
+                    composeRequirement(extended_require, *found);
                 if (result.ok)
                 {
                     output.erase(found);
@@ -510,19 +506,19 @@ static bool gatherRequirementsFromComponents(const ComponentContainer& input,
                 else
                 {
                     qCCritical(lcMinecraft)
-                        << "Conflicting requirements:" << componentRequire.uid
-                        << "versions:" << componentRequire.equalsVersion << ";"
-                        << (*found).equalsVersion;
+                        << "Conflicting requirements:" << component_require.uid
+                        << "versions:" << component_require.equalsVersion << ";"
+                        << found->equalsVersion;
                 }
                 succeeded &= result.ok;
             }
             else
             {
                 // not found, accumulate
-                output.insert(componenRequireEx);
+                output.insert(extended_require);
             }
         }
-        componentNum++;
+        component_index++;
     }
     return succeeded;
 }
@@ -530,7 +526,7 @@ static bool gatherRequirementsFromComponents(const ComponentContainer& input,
 /// Get list of uids that can be trivially removed because nothing is depending
 /// on them anymore (and they are installed as deps)
 static void getTrivialRemovals(const ComponentContainer& components,
-                               const RequireExSet& reqs, QStringList& toRemove)
+                               const RequireExSet& reqs, QStringList& removals)
 {
     for (const auto& component : components)
     {
@@ -542,12 +538,12 @@ static void getTrivialRemovals(const ComponentContainer& components,
         {
             continue;
         }
-        RequireEx reqNeedle;
-        reqNeedle.uid = component->m_uid;
-        const auto iter = reqs.find(reqNeedle);
+        RequireEx require_needle;
+        require_needle.uid = component->m_uid;
+        const auto iter = reqs.find(require_needle);
         if (iter == reqs.cend())
         {
-            toRemove.append(component->m_uid);
+            removals.append(component->m_uid);
         }
     }
 }
@@ -559,14 +555,14 @@ static void getTrivialRemovals(const ComponentContainer& components,
  * - trivial version conflict of dependencies == explicit version required and
  * installed is different
  *
- * toAdd - set of requirements than mean adding a new component
- * toChange - set of requirements that mean changing version of an existing
+ * additions - set of requirements that mean adding a new component
+ * changes - set of requirements that mean changing version of an existing
  * component
  */
 static bool getTrivialComponentChanges(const ComponentIndex& index,
                                        const RequireExSet& input,
-                                       RequireExSet& toAdd,
-                                       RequireExSet& toChange)
+                                       RequireExSet& additions,
+                                       RequireExSet& changes)
 {
     enum class Decision
     {
@@ -575,18 +571,19 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
         Missing,
         VersionNotSame,
         LockedVersionNotSame
-    } decision = Decision::Undetermined;
+    };
 
-    QString reqStr;
     bool succeeded = true;
     // list the composed requirements and say if they are met or unmet
-    for (auto& req : input)
+    for (const auto& req : input)
     {
+        Decision decision = Decision::Undetermined;
+        QString requirement_label;
         do
         {
             if (req.equalsVersion.isEmpty())
             {
-                reqStr = u"Req: %1"_s.arg(req.uid);
+                requirement_label = u"Req: %1"_s.arg(req.uid);
                 if (index.contains(req.uid))
                 {
                     decision = Decision::Met;
@@ -599,24 +596,24 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
             }
             else
             {
-                reqStr =
+                requirement_label =
                     u"Req: %1 == %2"_s.arg(req.uid, req.equalsVersion);
-                const auto& compIter = index.find(req.uid);
-                if (compIter == index.cend())
+                const auto component_it = index.find(req.uid);
+                if (component_it == index.cend())
                 {
                     decision = Decision::Missing;
                     break;
                 }
-                auto& comp = (*compIter);
-                if (comp->getVersion() != req.equalsVersion)
+                Component* const component = *component_it;
+                if (component->getVersion() != req.equalsVersion)
                 {
-                    if (comp->isCustom())
+                    if (component->isCustom())
                     {
                         decision = Decision::LockedVersionNotSame;
                     }
                     else
                     {
-                        if (comp->m_dependencyOnly)
+                        if (component->m_dependencyOnly)
                         {
                             decision = Decision::VersionNotSame;
                         }
@@ -633,26 +630,29 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
         switch (decision)
         {
             case Decision::Undetermined:
-                qCCritical(lcMinecraft) << "No decision for" << reqStr;
+                qCCritical(lcMinecraft)
+                    << "No decision for" << requirement_label;
                 succeeded = false;
                 break;
             case Decision::Met:
-                qCDebug(lcMinecraft) << reqStr << "Is met.";
+                qCDebug(lcMinecraft) << requirement_label << "Is met.";
                 break;
             case Decision::Missing:
-                qCDebug(lcMinecraft) << reqStr << "Is missing and should be added at"
-                         << req.indexOfFirstDependee;
-                toAdd.insert(req);
+                qCDebug(lcMinecraft)
+                    << requirement_label
+                    << "Is missing and should be added at"
+                    << req.indexOfFirstDependee;
+                additions.insert(req);
                 break;
             case Decision::VersionNotSame:
                 qCDebug(lcMinecraft)
-                    << reqStr
+                    << requirement_label
                     << "already has different version that can be changed.";
-                toChange.insert(req);
+                changes.insert(req);
                 break;
             case Decision::LockedVersionNotSame:
                 qCDebug(lcMinecraft)
-                    << reqStr
+                    << requirement_label
                     << "already has different version that cannot be changed.";
                 succeeded = false;
                 break;
@@ -661,16 +661,16 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
     return succeeded;
 }
 
-static bool isMinecraftComponent(const ComponentPtr& cmp)
+static bool isMinecraftComponent(const ComponentPtr& component)
 {
-    return cmp->getID() == "net.minecraft"_L1;
+    return component->getID() == "net.minecraft"_L1;
 }
 
 // FIXME, TODO: decouple dependency resolution from loading
 // FIXME: This works directly with the PackProfile internals. It shouldn't! It
 // needs richer data types than PackProfile uses.
 // FIXME: throw all this away and use a graph
-void ComponentUpdateTask::resolveDependencies(bool checkOnly)
+void ComponentUpdateTask::resolveDependencies(bool check)
 {
     qCDebug(lcMinecraft) << "Resolving dependencies";
     /*
@@ -689,26 +689,26 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
      * something 'serious'
      */
     auto& components = d->m_list->d->components;
-    auto& componentIndex = d->m_list->d->componentIndex;
+    auto& component_index = d->m_list->d->componentIndex;
 
-    RequireExSet allRequires;
-    QStringList toRemove;
+    RequireExSet all_requires;
+    QStringList to_remove;
     do
     {
-        allRequires.clear();
-        toRemove.clear();
-        if (!gatherRequirementsFromComponents(components, allRequires))
+        all_requires.clear();
+        to_remove.clear();
+        if (!gatherRequirementsFromComponents(components, all_requires))
         {
             emitFailed(
                 tr("Conflicting requirements detected during dependency "
                    "checking!"));
             return;
         }
-        getTrivialRemovals(components, allRequires, toRemove);
-        if (!toRemove.isEmpty())
+        getTrivialRemovals(components, all_requires, to_remove);
+        if (!to_remove.isEmpty())
         {
             qCDebug(lcMinecraft) << "Removing obsolete components...";
-            for (auto& remove : toRemove)
+            for (const auto& remove : std::as_const(to_remove))
             {
                 qCDebug(lcMinecraft) << "Removing" << remove;
                 // If this fails, the component would be found again on every
@@ -721,19 +721,18 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
                 }
             }
         }
-    } while (!toRemove.isEmpty());
-    RequireExSet toAdd;
-    RequireExSet toChange;
-    bool succeeded = getTrivialComponentChanges(componentIndex, allRequires,
-                                                toAdd, toChange);
-    if (!succeeded)
+    } while (!to_remove.isEmpty());
+    RequireExSet to_add;
+    RequireExSet to_change;
+    if (!getTrivialComponentChanges(component_index, all_requires, to_add,
+                                    to_change))
     {
         emitFailed(tr("Instance has conflicting dependencies."));
         return;
     }
-    if (checkOnly)
+    if (check)
     {
-        if (toAdd.size() || toChange.size())
+        if (to_add.size() || to_change.size())
         {
             emitFailed(
                 tr("Instance has unresolved dependencies while "
@@ -746,11 +745,11 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
         return;
     }
 
-    bool recursionNeeded = false;
-    if (toAdd.size())
+    bool recursion_needed = false;
+    if (to_add.size())
     {
         // add stuff...
-        for (auto& add : toAdd)
+        for (const auto& add : to_add)
         {
             ComponentPtr component(new Component(d->m_list, add.uid));
             if (!add.equalsVersion.isEmpty())
@@ -786,7 +785,7 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
                     else if (add.uid == "net.fabricmc.intermediary"_L1 ||
                              add.uid == "org.quiltmc.hashed"_L1)
                     {
-                        auto minecraft =
+                        const auto minecraft =
                             std::find_if(components.begin(), components.end(),
                                          isMinecraftComponent);
                         if (minecraft != components.end())
@@ -804,23 +803,23 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
             d->m_list->insertComponent(add.indexOfFirstDependee,
                                        std::move(component));
         }
-        recursionNeeded = true;
+        recursion_needed = true;
     }
-    if (toChange.size())
+    if (to_change.size())
     {
         // change a version of something that exists
-        for (auto& change : toChange)
+        for (const auto& change : to_change)
         {
             // FIXME: this should not work directly with the component list
             qCDebug(lcMinecraft) << "Setting version of " << change.uid << "to"
                      << change.equalsVersion;
-            auto component = componentIndex[change.uid];
+            auto* const component = component_index[change.uid];
             component->setVersion(change.equalsVersion);
         }
-        recursionNeeded = true;
+        recursion_needed = true;
     }
 
-    if (recursionNeeded)
+    if (recursion_needed)
     {
         // Each round should settle at least one dependency, so this only keeps
         // going with broken metadata. When everything is loaded locally this is
@@ -840,28 +839,29 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
     }
 }
 
-void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex)
+void ComponentUpdateTask::remoteLoadSucceeded(size_t index)
 {
     if (!isRunning() ||
-        taskIndex >= static_cast<size_t>(d->remoteLoadStatusList.size()))
+        index >= static_cast<size_t>(d->remoteLoadStatusList.size()))
     {
         return;
     }
-    auto& taskSlot = d->remoteLoadStatusList[taskIndex];
-    if (taskSlot.finished)
+    auto& task_slot = d->remoteLoadStatusList[index];
+    if (task_slot.finished)
     {
-        qCWarning(lcMinecraft) << "Got multiple results from remote load task" << taskIndex;
+        qCWarning(lcMinecraft)
+            << "Got multiple results from remote load task" << index;
         return;
     }
-    qCDebug(lcMinecraft) << "Remote task" << taskIndex << "succeeded";
-    taskSlot.succeeded = true;
-    taskSlot.finished = true;
+    qCDebug(lcMinecraft) << "Remote task" << index << "succeeded";
+    task_slot.succeeded = true;
+    task_slot.finished = true;
     d->remoteTasksInProgress--;
     updateRemoteProgress();
     // update the cached data of the component from the downloaded version file.
-    if (taskSlot.type == RemoteLoadStatus::Type::Version)
+    if (task_slot.type == RemoteLoadStatus::Type::Version)
     {
-        auto component = d->m_list->getComponent(taskSlot.uid);
+        auto* component = d->m_list->getComponent(task_slot.uid);
         if (component)
         {
             component->m_loaded = true;
@@ -876,49 +876,50 @@ void ComponentUpdateTask::remoteLoadAborted(size_t index)
     remoteLoadFailed(index, tr("Aborted"));
 }
 
-void ComponentUpdateTask::remoteLoadFailed(size_t taskIndex, const QString& msg,
-                                           bool canUseLocal)
+void ComponentUpdateTask::remoteLoadFailed(size_t index, const QString& msg,
+                                           bool fallback)
 {
     if (!isRunning() ||
-        taskIndex >= static_cast<size_t>(d->remoteLoadStatusList.size()))
+        index >= static_cast<size_t>(d->remoteLoadStatusList.size()))
     {
         return;
     }
-    auto& taskSlot = d->remoteLoadStatusList[taskIndex];
-    if (taskSlot.finished)
+    auto& task_slot = d->remoteLoadStatusList[index];
+    if (task_slot.finished)
     {
-        qCWarning(lcMinecraft) << "Got multiple results from remote load task" << taskIndex;
+        qCWarning(lcMinecraft)
+            << "Got multiple results from remote load task" << index;
         return;
     }
-    if (canUseLocal)
+    if (fallback)
     {
         // The remote update failed, but if we already loaded a copy from the
         // local cache we can keep going with that
-        bool hasLocalData = false;
-        if (taskSlot.type == RemoteLoadStatus::Type::Index)
+        bool has_local_data = false;
+        if (task_slot.type == RemoteLoadStatus::Type::Index)
         {
-            hasLocalData = APPLICATION->metadataIndex()->isLoaded();
+            has_local_data = APPLICATION->metadataIndex()->isLoaded();
         }
-        else if (taskSlot.type == RemoteLoadStatus::Type::Version)
+        else if (task_slot.type == RemoteLoadStatus::Type::Version)
         {
-            auto component = d->m_list->getComponent(taskSlot.uid);
-            hasLocalData = component && component->m_metaVersion &&
-                           component->m_metaVersion->isLoaded();
+            const auto* component = d->m_list->getComponent(task_slot.uid);
+            has_local_data = component && component->m_metaVersion &&
+                             component->m_metaVersion->isLoaded();
         }
-        if (hasLocalData)
+        if (has_local_data)
         {
-            qCWarning(lcMinecraft) << "Remote task" << taskIndex
-                       << "failed, using the locally cached data instead:"
-                       << msg;
-            remoteLoadSucceeded(taskIndex);
+            qCWarning(lcMinecraft)
+                << "Remote task" << index
+                << "failed, using the locally cached data instead:" << msg;
+            remoteLoadSucceeded(index);
             return;
         }
     }
-    qCDebug(lcMinecraft) << "Remote task" << taskIndex << "failed: " << msg;
+    qCDebug(lcMinecraft) << "Remote task" << index << "failed: " << msg;
     d->remoteLoadSuccessful = false;
-    taskSlot.succeeded = false;
-    taskSlot.finished = true;
-    taskSlot.error = msg;
+    task_slot.succeeded = false;
+    task_slot.finished = true;
+    task_slot.error = msg;
     d->remoteTasksInProgress--;
     updateRemoteProgress();
     checkIfAllFinished();
@@ -948,18 +949,18 @@ void ComponentUpdateTask::checkIfAllFinished()
     else
     {
         // remote load failed... report error and bail
-        QStringList allErrorsList;
-        for (auto& item : d->remoteLoadStatusList)
+        QStringList error_list;
+        for (const auto& item : std::as_const(d->remoteLoadStatusList))
         {
             if (!item.succeeded)
             {
-                allErrorsList.append(item.error);
+                error_list.append(item.error);
             }
         }
-        auto allErrors = allErrorsList.join(u"\n"_s);
+        const QString all_errors = error_list.join(u"\n"_s);
         emitFailed(tr("Component metadata update task failed while downloading "
                       "from remote server:\n%1")
-                       .arg(allErrors));
+                       .arg(all_errors));
         d->remoteLoadStatusList.clear();
         d->remoteLoadTaskIndices.clear();
     }

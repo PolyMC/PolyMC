@@ -8,10 +8,10 @@ class QNetworkAccessManager;
 
 struct AuthSession
 {
-    bool MakeOffline(QString offline_playername);
+    bool MakeOffline(const QString& name);
     void MakeDemo();
 
-    QString serializeUserProperties();
+    QString serializeUserProperties() const;
 
     enum Status
     {

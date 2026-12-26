@@ -54,15 +54,15 @@ public:
     {
         return m_process.resume();
     }
-    void setWorkingDirectory(const QString& wd);
+    void setWorkingDirectory(const QString& directory);
     void setAuthSession(AuthSessionPtr session)
     {
-        m_session = session;
+        m_session = std::move(session);
     }
 
-    void setServerToJoin(MinecraftServerTargetPtr serverToJoin)
+    void setServerToJoin(MinecraftServerTargetPtr target)
     {
-        m_serverToJoin = std::move(serverToJoin);
+        m_serverToJoin = std::move(target);
     }
 
 private Q_SLOTS:

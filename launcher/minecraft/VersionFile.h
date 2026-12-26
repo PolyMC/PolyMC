@@ -64,7 +64,7 @@ class VersionFile : public ProblemContainer
     friend class OneSixVersionFormat;
 
 public: /* methods */
-    void applyTo(LaunchProfile* profile, const RuntimeContext& runtimeContext);
+    void applyTo(LaunchProfile* profile, const RuntimeContext& context);
 
 public: /* data */
     /// PolyMC: order hint for this version file if no explicit order is set

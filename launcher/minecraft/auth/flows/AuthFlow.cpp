@@ -89,18 +89,18 @@ QString AuthFlow::getStateMessage() const
     }
 }
 
-void AuthFlow::stepFinished(AccountTaskState resultingState, QString message)
+void AuthFlow::stepFinished(AccountTaskState state, QString message)
 {
     if (m_currentStep)
     {
         disconnect(m_currentStep.get(), nullptr, this, nullptr);
     }
-    if (resultingState == AccountTaskState::STATE_SUCCEEDED)
+    if (state == AccountTaskState::STATE_SUCCEEDED)
     {
         m_currentStep.reset();
         m_data->validity_ = Validity::Certain;
     }
-    if (changeState(resultingState, message))
+    if (changeState(state, message))
     {
         nextStep();
     }

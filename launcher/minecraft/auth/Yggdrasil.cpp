@@ -35,7 +35,7 @@
 
 using namespace Qt::StringLiterals;
 
-QString Yggdrasil::getBaseUrl()
+QString Yggdrasil::getBaseUrl() const
 {
     switch (m_data->type)
     {
@@ -69,15 +69,15 @@ Yggdrasil::~Yggdrasil()
     }
 }
 
-void Yggdrasil::sendRequest(QUrl endpoint, QByteArray content)
+void Yggdrasil::sendRequest(const QUrl& endpoint, const QByteArray& content)
 {
     changeState(AccountTaskState::STATE_WORKING);
 
-    QNetworkRequest netRequest(endpoint);
-    netRequest.setTransferTimeout(timeout_max);
-    netRequest.setHeader(QNetworkRequest::ContentTypeHeader,
-                         u"application/json"_s);
-    m_netReply = APPLICATION->network()->post(netRequest, content);
+    QNetworkRequest network_request(endpoint);
+    network_request.setTransferTimeout(timeout_max);
+    network_request.setHeader(QNetworkRequest::ContentTypeHeader,
+                              u"application/json"_s);
+    m_netReply = APPLICATION->network()->post(network_request, content);
     connect(m_netReply.data(), &QNetworkReply::finished, this,
             &Yggdrasil::processReply);
     connect(m_netReply.data(), &QNetworkReply::sslErrors, this,
@@ -103,28 +103,28 @@ void Yggdrasil::refresh()
      *  "requestUser": true/false               // request the user structure
      * }
      */
-    QJsonObject req;
-    req.insert(u"clientToken"_s, m_data->clientToken());
-    req.insert(u"accessToken"_s, m_data->accessToken());
+    QJsonObject request;
+    request.insert(u"clientToken"_s, m_data->clientToken());
+    request.insert(u"accessToken"_s, m_data->accessToken());
     /*
     {
         auto currentProfile = m_account->currentProfile();
         QJsonObject profile;
         profile.insert("id", currentProfile->id());
         profile.insert("name", currentProfile->name());
-        req.insert("selectedProfile", profile);
+        request.insert("selectedProfile", profile);
     }
     */
-    req.insert(u"requestUser"_s, false);
-    QJsonDocument doc(req);
+    request.insert(u"requestUser"_s, false);
+    const QJsonDocument doc(request);
 
-    QUrl reqUrl(getBaseUrl() + u"/refresh"_s);
-    QByteArray requestData = doc.toJson();
+    const QUrl request_url(getBaseUrl() + u"/refresh"_s);
+    const QByteArray request_data = doc.toJson();
 
-    sendRequest(reqUrl, requestData);
+    sendRequest(request_url, request_data);
 }
 
-void Yggdrasil::login(QString password)
+void Yggdrasil::login(const QString& password)
 {
     start();
     /*
@@ -144,32 +144,33 @@ void Yggdrasil::login(QString password)
      *   "requestUser": true/false               // request the user structure
      * }
      */
-    QJsonObject req;
+    QJsonObject request;
 
     {
         QJsonObject agent;
         agent.insert(u"name"_s, QLatin1String("Minecraft"));
         agent.insert(u"version"_s, 1);
-        req.insert(u"agent"_s, agent);
+        request.insert(u"agent"_s, agent);
     }
 
-    req.insert(u"username"_s, m_data->userName());
-    req.insert(u"password"_s, password);
-    req.insert(u"requestUser"_s, false);
+    request.insert(u"username"_s, m_data->userName());
+    request.insert(u"password"_s, password);
+    request.insert(u"requestUser"_s, false);
 
     // If we already have a client token, give it to the server.
     // Otherwise, let the server give us one.
 
     m_data->generateClientTokenIfMissing();
-    req.insert(u"clientToken"_s, m_data->clientToken());
+    request.insert(u"clientToken"_s, m_data->clientToken());
 
-    QJsonDocument doc(req);
+    const QJsonDocument doc(request);
 
-    QUrl reqUrl(getBaseUrl() + u"/authenticate"_s);
-    qCDebug(lcAuth) << "baseurl = " << getBaseUrl() << "requrl = " << reqUrl;
-    QByteArray requestData = doc.toJson();
+    const QUrl request_url(getBaseUrl() + u"/authenticate"_s);
+    qCDebug(lcAuth) << "baseurl = " << getBaseUrl()
+                    << "requrl = " << request_url;
+    const QByteArray request_data = doc.toJson();
 
-    sendRequest(reqUrl, requestData);
+    sendRequest(request_url, request_data);
 }
 
 bool Yggdrasil::abort()
@@ -183,27 +184,29 @@ bool Yggdrasil::abort()
 
 void Yggdrasil::sslErrors(QList<QSslError> errors)
 {
-    int i = 1;
+    int index = 1;
     for (const auto& error : errors)
     {
-        qCCritical(lcAuth) << "LOGIN SSL Error #" << i << " : " << error.errorString();
-        auto cert = error.certificate();
-        qCCritical(lcAuth) << "Certificate in question:\n" << cert.toText();
-        i++;
+        qCCritical(lcAuth) << "LOGIN SSL Error #" << index << " : "
+                           << error.errorString();
+        const auto certificate = error.certificate();
+        qCCritical(lcAuth) << "Certificate in question:\n"
+                           << certificate.toText();
+        index++;
     }
 }
 
-void Yggdrasil::processResponse(QJsonObject responseData)
+void Yggdrasil::processResponse(const QJsonObject& response)
 {
     // Read the response data. We need to get the client token, access token,
     // and the selected profile.
     qCDebug(lcAuth) << "Processing authentication response.";
 
-    // qDebug() << responseData;
+    // qDebug() << response;
     // If we already have a client token, make sure the one the server gave us
     // matches our existing one.
-    QString clientToken = responseData.value(u"clientToken"_s).toString(u""_s);
-    if (clientToken.isEmpty())
+    const QString client_token = response.value(u"clientToken"_s).toString(u""_s);
+    if (client_token.isEmpty())
     {
         // Fail if the server gave us an empty client token
         changeState(AccountTaskState::STATE_FAILED_HARD,
@@ -212,9 +215,9 @@ void Yggdrasil::processResponse(QJsonObject responseData)
     }
     if (m_data->clientToken().isEmpty())
     {
-        m_data->setClientToken(clientToken);
+        m_data->setClientToken(client_token);
     }
-    else if (clientToken != m_data->clientToken())
+    else if (client_token != m_data->clientToken())
     {
         changeState(AccountTaskState::STATE_FAILED_HARD,
                     tr("Authentication server attempted to change the client "
@@ -224,8 +227,8 @@ void Yggdrasil::processResponse(QJsonObject responseData)
 
     // Now, we set the access token.
     qCDebug(lcAuth) << "Getting access token.";
-    QString accessToken = responseData.value(u"accessToken"_s).toString(u""_s);
-    if (accessToken.isEmpty())
+    const QString access_token = response.value(u"accessToken"_s).toString(u""_s);
+    if (access_token.isEmpty())
     {
         // Fail if the server didn't give us an access token.
         changeState(AccountTaskState::STATE_FAILED_HARD,
@@ -233,12 +236,12 @@ void Yggdrasil::processResponse(QJsonObject responseData)
         return;
     }
     // Set the access token.
-    m_data->yggdrasilToken.token = accessToken;
+    m_data->yggdrasilToken.token = access_token;
     m_data->yggdrasilToken.validity = Validity::Certain;
     m_data->yggdrasilToken.issueInstant = QDateTime::currentDateTimeUtc();
 
     // Get UUID here since we need it for later
-    auto profile = responseData.value(u"selectedProfile"_s);
+    const auto profile = response.value(u"selectedProfile"_s);
     if (!profile.isObject())
     {
         changeState(
@@ -247,16 +250,17 @@ void Yggdrasil::processResponse(QJsonObject responseData)
         return;
     }
 
-    auto profileObj = profile.toObject();
-    for (auto i = profileObj.constBegin(); i != profileObj.constEnd(); ++i)
+    const auto profile_object = profile.toObject();
+    for (auto it = profile_object.constBegin();
+         it != profile_object.constEnd(); ++it)
     {
-        if (i.key() == "name"_L1 && i.value().isString())
+        if (it.key() == "name"_L1 && it.value().isString())
         {
-            m_data->minecraftProfile.name = i->toString();
+            m_data->minecraftProfile.name = it->toString();
         }
-        else if (i.key() == "id"_L1 && i.value().isString())
+        else if (it.key() == "id"_L1 && it.value().isString())
         {
-            m_data->minecraftProfile.id = i->toString();
+            m_data->minecraftProfile.id = it->toString();
         }
     }
 
@@ -284,9 +288,9 @@ void Yggdrasil::processReply()
     }
 
     const auto error = reply->error();
-    const QString errorString = reply->errorString();
-    const QByteArray replyData = reply->readAll();
-    const int responseCode =
+    const QString error_string = reply->errorString();
+    const QByteArray reply_data = reply->readAll();
+    const int response_code =
         reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     reply->disconnect(this);
     reply->deleteLater();
@@ -337,24 +341,24 @@ void Yggdrasil::processReply()
             changeState(AccountTaskState::STATE_FAILED_SOFT,
                         tr("Authentication operation failed due to a network "
                            "error: %1 (%2)")
-                            .arg(errorString)
+                            .arg(error_string)
                             .arg(error));
             return;
     }
 
     // Try to parse the response regardless of the response code.
     // Sometimes the auth server will give more information and an error code.
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(replyData, &jsonError);
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(reply_data, &json_error);
 
-    if (responseCode == 200)
+    if (response_code == 200)
     {
         // If the response code was 200, then there shouldn't be an error. Make
         // sure anyways. Also, sometimes an empty reply indicates success. If
         // there was no data received, pass an empty json object to the
         // processResponse function.
-        if (jsonError.error == QJsonParseError::NoError ||
-            replyData.size() == 0)
+        if (json_error.error == QJsonParseError::NoError ||
+            reply_data.isEmpty())
         {
             processResponse(doc.object());
             return;
@@ -364,9 +368,9 @@ void Yggdrasil::processReply()
             changeState(AccountTaskState::STATE_FAILED_SOFT,
                         tr("Failed to parse authentication server response "
                            "JSON response: %1 at offset %2.")
-                            .arg(jsonError.errorString())
-                            .arg(jsonError.offset));
-            qCCritical(lcAuth) << replyData;
+                            .arg(json_error.errorString())
+                            .arg(json_error.offset));
+            qCCritical(lcAuth) << reply_data;
         }
         return;
     }
@@ -374,39 +378,40 @@ void Yggdrasil::processReply()
     // If the response code was not 200, then Yggdrasil may have given us
     // information about the error. If we can parse the response, then get
     // information from it. Otherwise just say there was an unknown error.
-    if (jsonError.error == QJsonParseError::NoError)
+    if (json_error.error == QJsonParseError::NoError)
     {
         // We were able to parse the server's response. Woo!
         // Call processError. If a subclass has overridden it then they'll
         // handle their stuff there.
         qCDebug(lcAuth) << "The request failed, but the server gave us an error "
-                    "message. Processing error.";
+                           "message. Processing error.";
         processError(doc.object());
     }
     else
     {
         // The server didn't say anything regarding the error. Give the user an
         // unknown error.
-        qCDebug(lcAuth) << "The request failed and the server gave no error message. "
-                    "Unknown error.";
+        qCDebug(lcAuth) << "The request failed and the server gave no error "
+                           "message. Unknown error.";
         changeState(AccountTaskState::STATE_FAILED_SOFT,
                     tr("An unknown error occurred when trying to communicate "
                        "with the authentication server: %1")
-                        .arg(errorString));
+                        .arg(error_string));
     }
 }
 
-void Yggdrasil::processError(QJsonObject responseData)
+void Yggdrasil::processError(QJsonObject response)
 {
-    QJsonValue errorVal = responseData.value(u"error"_s);
-    QJsonValue errorMessageValue = responseData.value(u"errorMessage"_s);
-    QJsonValue causeVal = responseData.value(u"cause"_s);
+    const QJsonValue error_value = response.value(u"error"_s);
+    const QJsonValue error_message_value = response.value(u"errorMessage"_s);
+    const QJsonValue cause_value = response.value(u"cause"_s);
 
-    if (errorVal.isString() && errorMessageValue.isString())
+    if (error_value.isString() && error_message_value.isString())
     {
         m_error = std::shared_ptr<Error>(
-            new Error{errorVal.toString(u""_s), errorMessageValue.toString(u""_s),
-                      causeVal.toString(u""_s)});
+            new Error{error_value.toString(u""_s),
+                      error_message_value.toString(u""_s),
+                      cause_value.toString(u""_s)});
         changeState(AccountTaskState::STATE_FAILED_HARD,
                     m_error->m_errorMessageVerbose);
     }

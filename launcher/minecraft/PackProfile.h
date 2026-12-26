@@ -85,10 +85,10 @@ public:
     void buildingFromScratch();
 
     /// install more jar mods
-    void installJarMods(QStringList selectedFiles);
+    void installJarMods(const QStringList& files);
 
     /// install a jar/zip as a replacement for the main jar
-    void installCustomJar(QString selectedFile);
+    void installCustomJar(const QString& filepath);
 
     enum MoveDirection
     {
@@ -102,7 +102,7 @@ public:
     bool remove(const int index);
 
     /// remove component file by id - including files/records
-    bool remove(const QString id);
+    bool remove(const QString& id);
 
     bool customize(int index);
 
@@ -115,7 +115,7 @@ public:
     void resolve(Net::Mode netmode);
 
     /// get current running task...
-    Task* getCurrentTask();
+    Task* getCurrentTask() const;
 
     std::shared_ptr<LaunchProfile> getProfile() const;
 
@@ -136,23 +136,23 @@ public:
     void saveNow();
 
     /// helper method, returns RuntimeContext of instance
-    RuntimeContext runtimeContext();
+    RuntimeContext runtimeContext() const;
 
 Q_SIGNALS:
     void minecraftChanged();
 
 public:
     /// get the profile component by id
-    Component* getComponent(const QString& id);
+    Component* getComponent(const QString& id) const;
 
     /// get the profile component by index
-    Component* getComponent(int index);
+    Component* getComponent(int index) const;
 
     /// Add the component to the internal list of patches
     // todo(merged): is this the best approach
     void appendComponent(ComponentPtr component);
 
-    ModAPI::ModLoaderTypes getModLoaders();
+    ModAPI::ModLoaderTypes getModLoaders() const;
 
     /// drop the cached launch profile, so getProfile() applies the components
     /// again, e.g. for another runtime context
@@ -178,8 +178,8 @@ private Q_SLOTS:
 
 private:
     bool load();
-    bool installJarMods_internal(QStringList filepaths);
-    bool installCustomJar_internal(QString filepath);
+    bool installJarMods_internal(const QStringList& filepaths);
+    bool installCustomJar_internal(const QString& filepath);
     bool removeComponent_internal(Component* patch);
     bool preRemoveJarMod(LibraryPtr jarmod);
     void updateAborted();

@@ -31,7 +31,7 @@ public:
     }
     bool abort() override;
 
-    LocalModParseTask(int token, ResourceType type, const QFileInfo& modFile);
+    LocalModParseTask(int token, ResourceType type, const QFileInfo& file);
     void executeTask() override;
 
     const QLoggingCategory& logCategory() const override

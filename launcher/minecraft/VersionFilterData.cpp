@@ -3,34 +3,34 @@
 
 using namespace Qt::StringLiterals;
 
-VersionFilterData g_VersionFilterData = VersionFilterData();
+VersionFilterData g_version_filter_data = VersionFilterData();
 
 VersionFilterData::VersionFilterData()
 {
     // 1.3.*
-    auto libs13 = QList<FMLlib>{
+    const auto fml_libs_1_3 = QList<FMLlib>{
         {u"argo-2.25.jar"_s, u"bb672829fde76cb163004752b86b0484bd0a7f4b"_s},
         {u"guava-12.0.1.jar"_s, u"b8e78b9af7bf45900e14c6f958486b6ca682195f"_s},
         {u"asm-all-4.0.jar"_s, u"98308890597acb64047f7e896638e0d98753ae82"_s}};
 
-    fmlLibsMapping[u"1.3.2"_s] = libs13;
+    fmlLibsMapping[u"1.3.2"_s] = fml_libs_1_3;
 
     // 1.4.*
-    auto libs14 = QList<FMLlib>{
+    const auto fml_libs_1_4 = QList<FMLlib>{
         {u"argo-2.25.jar"_s, u"bb672829fde76cb163004752b86b0484bd0a7f4b"_s},
         {u"guava-12.0.1.jar"_s, u"b8e78b9af7bf45900e14c6f958486b6ca682195f"_s},
         {u"asm-all-4.0.jar"_s, u"98308890597acb64047f7e896638e0d98753ae82"_s},
         {u"bcprov-jdk15on-147.jar"_s,
          u"b6f5d9926b0afbde9f4dbe3db88c5247be7794bb"_s}};
 
-    fmlLibsMapping[u"1.4"_s] = libs14;
-    fmlLibsMapping[u"1.4.1"_s] = libs14;
-    fmlLibsMapping[u"1.4.2"_s] = libs14;
-    fmlLibsMapping[u"1.4.3"_s] = libs14;
-    fmlLibsMapping[u"1.4.4"_s] = libs14;
-    fmlLibsMapping[u"1.4.5"_s] = libs14;
-    fmlLibsMapping[u"1.4.6"_s] = libs14;
-    fmlLibsMapping[u"1.4.7"_s] = libs14;
+    fmlLibsMapping[u"1.4"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.1"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.2"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.3"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.4"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.5"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.6"_s] = fml_libs_1_4;
+    fmlLibsMapping[u"1.4.7"_s] = fml_libs_1_4;
 
     // 1.5
     fmlLibsMapping[u"1.5"_s] = QList<FMLlib>{

@@ -21,9 +21,11 @@
 
 #include <iterator>
 
+namespace
+{
 // Values taken from:
 // https://minecraft.wiki/w/Pack_format#List_of_pack_formats
-static constexpr PackFormatVersions s_data_pack_format_versions[] = {
+constexpr PackFormatVersions g_data_pack_format_versions[] = {
     {4, 0, "1.13", "1.14.4"},
     {5, 0, "1.15", "1.16.1"},
     {6, 0, "1.16.2", "1.16.5"},
@@ -159,13 +161,14 @@ static constexpr PackFormatVersions s_data_pack_format_versions[] = {
     {123, 0, "26.4-snap3", "26.4-snap3"},
 };
 
-static_assert(packFormatsAscend(s_data_pack_format_versions,
-                                std::size(s_data_pack_format_versions)));
+static_assert(packFormatsAscend(g_data_pack_format_versions,
+                                std::size(g_data_pack_format_versions)));
+}  // namespace
 
 PackFormatTable DataPack::versionTable() const
 {
-    return {s_data_pack_format_versions,
-            std::size(s_data_pack_format_versions)};
+    return {g_data_pack_format_versions,
+            std::size(g_data_pack_format_versions)};
 }
 
 #include "moc_DataPack.cpp"

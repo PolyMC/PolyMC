@@ -92,17 +92,16 @@ public:
 
     void addAccount(const MinecraftAccountPtr account);
     void removeAccount(QModelIndex index);
-    int findAccountByProfileId(const QString& profileId) const;
-    MinecraftAccountPtr getAccountByProfileName(
-        const QString& profileName) const;
-    MinecraftAccountPtr getAccountByProfileId(const QString& profileId) const;
+    int findAccountByProfileId(const QString& id) const;
+    MinecraftAccountPtr getAccountByProfileName(const QString& name) const;
+    MinecraftAccountPtr getAccountByProfileId(const QString& id) const;
     QStringList profileNames() const;
 
     // requesting a refresh pushes it to the front of the queue
-    void requestRefresh(QString accountId);
+    void requestRefresh(const QString& id);
     // queuing a refresh will let it go to the back of the queue (unless it's
     // somewhere inside the queue already)
-    void queueRefresh(QString accountId);
+    void queueRefresh(const QString& id);
 
     /*!
      * Sets the path to load/save the list file from/to.
@@ -112,16 +111,16 @@ public:
      * function to ensure an autosaved change doesn't overwrite the list you
      * intended to load.
      */
-    void setListFilePath(QString path, bool autosave = false);
+    void setListFilePath(const QString& path, bool autosave = false);
 
     bool loadList();
-    bool loadV3(QJsonObject& root);
+    bool loadV3(const QJsonObject& root);
     bool saveList();
 
     MinecraftAccountPtr defaultAccount() const;
-    void setDefaultAccount(MinecraftAccountPtr profileId);
-    bool anyAccountIsValid();
-    bool drmCheck()
+    void setDefaultAccount(MinecraftAccountPtr account);
+    bool anyAccountIsValid() const;
+    bool drmCheck() const
     {
 #ifdef LAUNCHER_STRICT_DRM
         return anyAccountIsValid();

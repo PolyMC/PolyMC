@@ -24,7 +24,7 @@ namespace
 {
 // Names the jar of the last launch that got one, for when no source can be
 // reached
-const QString yggdrasilLastAgentFile = u"last-agent.txt"_s;
+const QString g_yggdrasil_last_agent_file = u"last-agent.txt"_s;
 
 bool isSafeAgentFileName(const QString& name)
 {
@@ -34,7 +34,7 @@ bool isSafeAgentFileName(const QString& name)
 QJsonObject parseAgentJson(const QByteArray& data, QString& error)
 {
     QJsonParseError parse_error;
-    auto doc = QJsonDocument::fromJson(data, &parse_error);
+    const auto doc = QJsonDocument::fromJson(data, &parse_error);
     if (parse_error.error != QJsonParseError::NoError || !doc.isObject())
     {
         error = parse_error.errorString();
@@ -132,7 +132,7 @@ void ConfigureYggdrasilAgent::jobSucceeded()
 
 void ConfigureYggdrasilAgent::sourceFailed(QString reason)
 {
-    auto url = m_sources.at(m_source_index).url.toString();
+    const auto url = m_sources.at(m_source_index).url.toString();
     qCWarning(lcLaunch) << "Couldn't get" << agentName() << "from" << url << ":"
                << reason;
     m_errors.append(u"%1: %2"_s.arg(url, reason));
@@ -140,7 +140,7 @@ void ConfigureYggdrasilAgent::sourceFailed(QString reason)
     trySource();
 }
 
-QByteArray ConfigureYggdrasilAgent::readEntry()
+QByteArray ConfigureYggdrasilAgent::readEntry() const
 {
     QFile file(m_entry->getFullPath());
     if (!file.open(QIODevice::ReadOnly))
@@ -153,7 +153,7 @@ QByteArray ConfigureYggdrasilAgent::readEntry()
 void ConfigureYggdrasilAgent::indexDownloaded()
 {
     QString error;
-    auto versions =
+    const auto versions =
         parseAgentJson(readEntry(), error).value(u"versions"_s).toArray();
     if (versions.isEmpty())
     {
@@ -164,7 +164,7 @@ void ConfigureYggdrasilAgent::indexDownloaded()
 
     for (const auto& value : versions)
     {
-        auto version = value.toObject();
+        const auto version = value.toObject();
         if (version.value(u"recommended"_s).toBool())
         {
             m_version = version.value(u"version"_s).toString();
@@ -194,7 +194,8 @@ void ConfigureYggdrasilAgent::indexDownloaded()
 void ConfigureYggdrasilAgent::versionDownloaded()
 {
     QString error;
-    auto agents = parseAgentJson(readEntry(), error).value(u"+agents"_s).toArray();
+    const auto agents =
+        parseAgentJson(readEntry(), error).value(u"+agents"_s).toArray();
     if (agents.isEmpty())
     {
         sourceFailed(error.isEmpty() ? u"The version lists no agent"_s
@@ -203,8 +204,8 @@ void ConfigureYggdrasilAgent::versionDownloaded()
     }
 
     // Mirrors may give the jar as a library download with a checksum
-    auto agent = agents.first().toObject();
-    auto artifact =
+    const auto agent = agents.first().toObject();
+    const auto artifact =
         agent.value(u"downloads"_s).toObject().value(u"artifact"_s).toObject();
     auto url = artifact.value(u"url"_s).toString();
     if (url.isEmpty())
@@ -228,9 +229,9 @@ void ConfigureYggdrasilAgent::versionDownloaded()
 void ConfigureYggdrasilAgent::latestDownloaded()
 {
     QString error;
-    auto latest = parseAgentJson(readEntry(), error);
-    auto url = latest.value(u"download_url"_s).toString();
-    auto sha256 =
+    const auto latest = parseAgentJson(readEntry(), error);
+    const auto url = latest.value(u"download_url"_s).toString();
+    const auto sha256 =
         latest.value(u"checksums"_s).toObject().value(u"sha256"_s).toString();
     if (url.isEmpty() || sha256.isEmpty())
     {
@@ -269,12 +270,12 @@ void ConfigureYggdrasilAgent::downloadJar(
 
 void ConfigureYggdrasilAgent::jarDownloaded()
 {
-    auto path = m_entry->getFullPath();
+    const auto path = m_entry->getFullPath();
     try
     {
         FS::write(
             FS::pathCombine(APPLICATION->metacache()->getBasePath(cacheBase()),
-                            yggdrasilLastAgentFile),
+                            g_yggdrasil_last_agent_file),
             QFileInfo(path).fileName().toUtf8());
     }
     catch (const Exception& e)
@@ -287,16 +288,16 @@ void ConfigureYggdrasilAgent::jarDownloaded()
 
 void ConfigureYggdrasilAgent::useLastJar()
 {
-    auto base = APPLICATION->metacache()->getBasePath(cacheBase());
+    const auto base = APPLICATION->metacache()->getBasePath(cacheBase());
     QString filename;
-    QFile last(FS::pathCombine(base, yggdrasilLastAgentFile));
+    QFile last(FS::pathCombine(base, g_yggdrasil_last_agent_file));
     if (last.open(QIODevice::ReadOnly))
     {
         filename =
             QFileInfo(QString::fromUtf8(last.readAll()).trimmed()).fileName();
     }
 
-    auto path = FS::pathCombine(base, filename);
+    const auto path = FS::pathCombine(base, filename);
     if (isSafeAgentFileName(filename) && QFileInfo(path).size() > 0)
     {
         qCWarning(lcLaunch) << "No source of" << agentName()
@@ -309,7 +310,7 @@ void ConfigureYggdrasilAgent::useLastJar()
         configure(path);
         return;
     }
-    auto reason =
+    const auto reason =
         tr("Failed to download %1:\n%2").arg(agentName(), m_errors.join(u"\n"_s));
     Q_EMIT logLine(reason, MessageLevel::Error);
     emitFailed(reason);

@@ -51,15 +51,14 @@ enum RuleAction
     Defer
 };
 
-QList<std::shared_ptr<Rule>> rulesFromJsonV4(
-    const QJsonObject& objectWithRules);
+QList<std::shared_ptr<Rule>> rulesFromJsonV4(const QJsonObject& object);
 
 class Rule
 {
 protected:
     RuleAction m_result;
     virtual bool applies(const Library* parent,
-                         const RuntimeContext& runtimeContext) = 0;
+                         const RuntimeContext& context) = 0;
 
 public:
     Rule(RuleAction result) : m_result(result)
@@ -67,20 +66,15 @@ public:
     }
     virtual ~Rule() {};
     virtual QJsonObject toJson() = 0;
-    RuleAction apply(const Library* parent,
-                     const RuntimeContext& runtimeContext)
+    RuleAction apply(const Library* parent, const RuntimeContext& context)
     {
-        if (applies(parent, runtimeContext))
+        if (applies(parent, context))
         {
-            {
-                return m_result;
-            }
+            return m_result;
         }
         else
         {
-            {
-                return Defer;
-            }
+            return Defer;
         }
     }
 };
@@ -94,30 +88,29 @@ private:
     QString m_version_regexp;
 
 protected:
-    virtual bool applies(const Library*, const RuntimeContext& runtimeContext)
+    virtual bool applies(const Library*, const RuntimeContext& context)
     {
-        return runtimeContext.classifierMatches(m_system);
+        return context.classifierMatches(m_system);
     }
-    OsRule(RuleAction result, QString system, QString version_regexp)
-        : Rule(result), m_system(system), m_version_regexp(version_regexp)
+    OsRule(RuleAction result, const QString& system, const QString& regexp)
+        : Rule(result), m_system(system), m_version_regexp(regexp)
     {
     }
 
 public:
     virtual QJsonObject toJson();
-    static std::shared_ptr<OsRule> create(RuleAction result, QString system,
-                                          QString version_regexp)
+    static std::shared_ptr<OsRule> create(RuleAction result,
+                                          const QString& system,
+                                          const QString& regexp)
     {
-        return std::shared_ptr<OsRule>(
-            new OsRule(result, system, version_regexp));
+        return std::shared_ptr<OsRule>(new OsRule(result, system, regexp));
     }
 };
 
 class ImplicitRule : public Rule
 {
 protected:
-    virtual bool applies(const Library*,
-                         const RuntimeContext& /* runtimeContext */)
+    virtual bool applies(const Library*, const RuntimeContext& /* context */)
     {
         return true;
     }

@@ -68,7 +68,7 @@ private:
     void configure(const QString& path);
     void startDownload(const QString& name, Net::Download::Ptr download,
                        void (ConfigureYggdrasilAgent::*next)());
-    QByteArray readEntry();
+    QByteArray readEntry() const;
 
     QList<Source> m_sources;
     int m_source_index = 0;

@@ -20,12 +20,12 @@ using namespace Qt::StringLiterals;
 
 XboxAuthorizationStep::XboxAuthorizationStep(AccountDataPtr data,
                                              Token* token,
-                                             QString relyingParty,
-                                             QString authorizationKind)
+                                             const QString& party,
+                                             const QString& kind)
     : AuthStep(std::move(data)),
       m_token(token),
-      m_relyingParty(relyingParty),
-      m_authorizationKind(authorizationKind)
+      m_relyingParty(party),
+      m_authorizationKind(kind)
 {
 }
 
@@ -39,22 +39,23 @@ QString XboxAuthorizationStep::describe()
 
 void XboxAuthorizationStep::perform()
 {
-    QJsonObject properties{
+    const QJsonObject properties{
         {u"SandboxId"_s, QStringLiteral("RETAIL")},
         {u"UserTokens"_s, QJsonArray{m_data->userToken.token}},
     };
-    QJsonObject payload{
+    const QJsonObject payload{
         {u"Properties"_s, properties},
         {u"RelyingParty"_s, m_relyingParty},
         {u"TokenType"_s, QStringLiteral("JWT")},
     };
-    auto xbox_auth_data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    const auto xbox_auth_data =
+        QJsonDocument(payload).toJson(QJsonDocument::Compact);
     // http://xboxlive.com
-    QNetworkRequest request =
-        QNetworkRequest(QUrl(u"https://xsts.auth.xboxlive.com/xsts/authorize"_s));
+    QNetworkRequest request(
+        QUrl(u"https://xsts.auth.xboxlive.com/xsts/authorize"_s));
     request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
-    AuthRequest* requestor = new AuthRequest(this);
+    auto* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
             &XboxAuthorizationStep::onRequestDone);
     requestor->post(request, xbox_auth_data);
@@ -65,7 +66,7 @@ void XboxAuthorizationStep::onRequestDone(
     QNetworkReply::NetworkError error, QByteArray data,
     QList<QNetworkReply::RawHeaderPair> headers)
 {
-    auto requestor = qobject_cast<AuthRequest*>(QObject::sender());
+    auto* requestor = qobject_cast<AuthRequest*>(QObject::sender());
     requestor->deleteLater();
 
 #ifndef NDEBUG
@@ -96,8 +97,8 @@ void XboxAuthorizationStep::onRequestDone(
         return;
     }
 
-    Token temp;
-    if (!Parsers::parseXTokenResponse(data, temp, m_authorizationKind))
+    Token token;
+    if (!Parsers::parseXTokenResponse(data, token, m_authorizationKind))
     {
         Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                       tr("Could not parse authorization response for access to "
@@ -106,7 +107,7 @@ void XboxAuthorizationStep::onRequestDone(
         return;
     }
 
-    if (temp.extra[u"uhs"_s] != m_data->userToken.extra[u"uhs"_s])
+    if (token.extra[u"uhs"_s] != m_data->userToken.extra[u"uhs"_s])
     {
         Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                       tr("Server has changed %1 authorization user hash in the "
@@ -114,36 +115,35 @@ void XboxAuthorizationStep::onRequestDone(
                           .arg(m_authorizationKind));
         return;
     }
-    auto& token = *m_token;
-    token = temp;
+    *m_token = token;
 
     Q_EMIT finished(AccountTaskState::STATE_WORKING,
                   tr("Got authorization to access %1").arg(m_relyingParty));
 }
 
 bool XboxAuthorizationStep::processSTSError(
-    QNetworkReply::NetworkError error, QByteArray data,
-    QList<QNetworkReply::RawHeaderPair> /*headers*/
+    QNetworkReply::NetworkError error, const QByteArray& data,
+    const QList<QNetworkReply::RawHeaderPair>& /*headers*/
 )
 {
     if (error == QNetworkReply::AuthenticationRequiredError)
     {
-        QJsonParseError jsonError;
-        QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-        if (jsonError.error)
+        QJsonParseError json_error;
+        const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+        if (json_error.error)
         {
             qCWarning(lcAuth) << "Cannot parse error XSTS response as JSON: "
-                       << jsonError.errorString();
+                       << json_error.errorString();
             Q_EMIT finished(
                 AccountTaskState::STATE_FAILED_SOFT,
                 tr("Cannot parse %1 authorization error response as JSON: %2")
-                    .arg(m_authorizationKind, jsonError.errorString()));
+                    .arg(m_authorizationKind, json_error.errorString()));
             return true;
         }
 
-        int64_t errorCode = -1;
-        auto obj = doc.object();
-        if (!Parsers::getNumber(obj.value(u"XErr"_s), errorCode))
+        int64_t error_code = -1;
+        const auto obj = doc.object();
+        if (!Parsers::getNumber(obj.value(u"XErr"_s), error_code))
         {
             Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("XErr element is missing from %1 authorization "
@@ -151,7 +151,7 @@ bool XboxAuthorizationStep::processSTSError(
                               .arg(m_authorizationKind));
             return true;
         }
-        switch (errorCode)
+        switch (error_code)
         {
             case 2148916233:
             {
@@ -190,7 +190,7 @@ bool XboxAuthorizationStep::processSTSError(
                 Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                               tr("XSTS authentication ended with unrecognized "
                                  "error(s):\n\n%1")
-                                  .arg(errorCode));
+                                  .arg(error_code));
                 return true;
             }
         }

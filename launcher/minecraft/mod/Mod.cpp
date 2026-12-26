@@ -49,15 +49,18 @@
 
 using namespace Qt::StringLiterals;
 
-static ModPlatform::ProviderCapabilities ModProviderCaps;
+namespace
+{
+ModPlatform::ProviderCapabilities g_mod_provider_capabilities;
+}  // namespace
 
 Mod::Mod(const QFileInfo& file) : Resource(file), m_local_details()
 {
     m_enabled = (file.suffix() != "disabled"_L1);
 }
 
-Mod::Mod(const QDir& mods_dir, const Metadata::ModStruct& metadata)
-    : Mod(mods_dir.absoluteFilePath(metadata.filename))
+Mod::Mod(const QDir& dir, const Metadata::ModStruct& metadata)
+    : Mod(dir.absoluteFilePath(metadata.filename))
 {
     m_name = metadata.name;
     m_local_details.metadata = std::make_shared<Metadata::ModStruct>(metadata);
@@ -74,13 +77,13 @@ void Mod::setMetadata(std::shared_ptr<Metadata::ModStruct>&& metadata)
         setStatus(ModStatus::Installed);
     }
 
-    m_local_details.metadata = metadata;
+    m_local_details.metadata = std::move(metadata);
 }
 
 std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
 {
-    auto cast_other = qobject_cast<Mod const*>(&other);
-    if (!cast_other)
+    const auto* other_mod = qobject_cast<const Mod*>(&other);
+    if (!other_mod)
     {
         return Resource::compare(other, type);
     }
@@ -89,8 +92,8 @@ std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
     {
         case SortType::PROVIDER:
         {
-            auto compare_result = QString::compare(
-                provider(), cast_other->provider(), Qt::CaseInsensitive);
+            const int compare_result = QString::compare(
+                provider(), other_mod->provider(), Qt::CaseInsensitive);
             if (compare_result != 0)
             {
                 return {compare_result, true};
@@ -104,23 +107,23 @@ std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
         case SortType::DO_UPDATES:
         case SortType::DATE:
         {
-            auto res = Resource::compare(other, type);
-            if (res.first != 0)
+            const auto result = Resource::compare(other, type);
+            if (result.first != 0)
             {
-                return res;
+                return result;
             }
             // FIXME: Determine if this is a legitimate fallthrough
             [[fallthrough]];
         }
         case SortType::VERSION:
         {
-            auto this_ver = Version(version());
-            auto other_ver = Version(cast_other->version());
-            if (this_ver > other_ver)
+            const auto this_version = Version(version());
+            const auto other_version = Version(other_mod->version());
+            if (this_version > other_version)
             {
                 return {1, type == SortType::VERSION};
             }
-            if (this_ver < other_ver)
+            if (this_version < other_version)
             {
                 return {-1, type == SortType::VERSION};
             }
@@ -136,8 +139,8 @@ bool Mod::applyFilter(QRegularExpression filter) const
         return true;
     }
 
-    const auto authorList = authors();
-    for (const auto& author : authorList)
+    const auto author_list = authors();
+    for (const auto& author : author_list)
     {
         if (filter.match(author).hasMatch())
         {
@@ -148,21 +151,20 @@ bool Mod::applyFilter(QRegularExpression filter) const
     return Resource::applyFilter(filter);
 }
 
-bool Mod::destroy(QDir& index_dir, bool preserve_metadata)
+bool Mod::destroy(QDir& dir, bool preserve)
 {
-    if (!preserve_metadata)
+    if (!preserve)
     {
         qCDebug(lcMinecraft)
             << u"Destroying metadata for '%1' on purpose"_s.arg(name());
 
         if (metadata())
         {
-            Metadata::remove(index_dir, metadata()->slug);
+            Metadata::remove(dir, metadata()->slug);
         }
         else
         {
-            auto n = name();
-            Metadata::remove(index_dir, n);
+            Metadata::remove(dir, name());
         }
     }
 
@@ -176,10 +178,10 @@ const ModDetails& Mod::details() const
 
 QString Mod::name() const
 {
-    auto d_name = details().name;
-    if (!d_name.isEmpty())
+    const QString& details_name = details().name;
+    if (!details_name.isEmpty())
     {
-        return d_name;
+        return details_name;
     }
 
     if (metadata())
@@ -217,22 +219,22 @@ ModStatus Mod::status() const
 
 QString Mod::provider() const
 {
-    auto meta = metadata();
-    if (!meta)
+    const auto mod_metadata = metadata();
+    if (!mod_metadata)
     {
         return {};
     }
-    if (meta->provider != ModPlatform::Provider::MODRINTH)
+    if (mod_metadata->provider != ModPlatform::Provider::MODRINTH)
     {
-        return ModProviderCaps.readableName(meta->provider);
+        return g_mod_provider_capabilities.readableName(mod_metadata->provider);
     }
 
-    auto source = Modrinth::findSource(meta->api_url);
+    auto source = Modrinth::findSource(mod_metadata->api_url);
     if (!source)
     {
         // A source that was removed is still named by its host
         source = Modrinth::Source();
-        source->api_url = meta->api_url;
+        source->api_url = mod_metadata->api_url;
     }
     return source->displayName();
 }
@@ -252,16 +254,16 @@ void Mod::finishResolvingWithDetails(ModDetails&& details)
     m_is_resolving = false;
     m_is_resolved = true;
 
-    std::shared_ptr<Metadata::ModStruct> metadata = details.metadata;
+    std::shared_ptr<Metadata::ModStruct> resolved_metadata = details.metadata;
     if (details.status == ModStatus::Unknown)
     {
         details.status = m_local_details.status;
     }
 
     m_local_details = std::move(details);
-    if (metadata)
+    if (resolved_metadata)
     {
-        setMetadata(std::move(metadata));
+        setMetadata(std::move(resolved_metadata));
     }
 }
 

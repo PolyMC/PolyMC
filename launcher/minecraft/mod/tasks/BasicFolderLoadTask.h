@@ -38,11 +38,11 @@ public:
     BasicFolderLoadTask(QDir dir) : BasicFolderLoadTask(dir, createResource)
     {
     }
-    BasicFolderLoadTask(QDir dir, CreateFunc create_function)
+    BasicFolderLoadTask(QDir dir, CreateFunc creator)
         : Task(nullptr),
           m_dir(dir),
           m_result(new Result),
-          m_create_func(create_function ? create_function : createResource),
+          m_create_func(creator ? creator : createResource),
           m_thread_to_spawn_into(thread())
     {
     }
@@ -89,7 +89,7 @@ public:
     }
 
 private:
-    static Resource* createResource(QFileInfo const& entry)
+    static Resource* createResource(const QFileInfo& entry)
     {
         return new Resource(entry);
     }

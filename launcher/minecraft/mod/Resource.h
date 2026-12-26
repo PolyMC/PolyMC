@@ -54,14 +54,14 @@ public:
     using WeakPtr = QPointer<Resource>;
 
     Resource(QObject* parent = nullptr);
-    Resource(QFileInfo file_info);
-    Resource(QString file_path) : Resource(QFileInfo(file_path))
+    Resource(const QFileInfo& file);
+    Resource(const QString& path) : Resource(QFileInfo(path))
     {
     }
 
     ~Resource() override = default;
 
-    void setFile(QFileInfo file_info);
+    void setFile(const QFileInfo& file);
     void parseFile();
 
     [[nodiscard]] QFileInfo fileinfo() const
@@ -132,10 +132,10 @@ public:
         return m_resolution_ticket;
     }
 
-    void setResolving(bool resolving, int resolutionTicket)
+    void setResolving(bool resolving, int ticket)
     {
         m_is_resolving = resolving;
-        m_resolution_ticket = resolutionTicket;
+        m_resolution_ticket = ticket;
     }
 
     void finishResolving(bool resolved)

@@ -5,7 +5,7 @@
 #include "tasks/Task.h"
 #include <utility>
 
-YggdrasilStep::YggdrasilStep(AccountDataPtr data, QString password)
+YggdrasilStep::YggdrasilStep(AccountDataPtr data, const QString& password)
     : AuthStep(std::move(data)), m_password(password)
 {
     m_yggdrasil = new Yggdrasil(m_data, this);
@@ -52,10 +52,10 @@ void YggdrasilStep::onAuthFailed()
 {
     auto state = m_yggdrasil->taskState();
     const QString reason = m_yggdrasil->failReason();
-    QString errorMessage = reason.isEmpty()
-                               ? tr("%1 user authentication failed")
-                                     .arg(m_data->authlibInjectorBaseUrl)
-                               : reason;
+    QString error_message = reason.isEmpty()
+                                ? tr("%1 user authentication failed")
+                                      .arg(m_data->authlibInjectorBaseUrl)
+                                : reason;
 
     // NOTE: soft error in the first step means 'offline'
     if (state == AccountTaskState::STATE_FAILED_SOFT)
@@ -65,19 +65,19 @@ void YggdrasilStep::onAuthFailed()
         {
             if (m_data->authlibInjectorBaseUrl.isEmpty())
             {
-                errorMessage =
+                error_message =
                     tr("User authentication ended with a network error, "
                        "did specify a url?");
             }
             else if (reason.isEmpty())
             {
-                errorMessage =
+                error_message =
                     tr("%1 user authentication ended with a network error")
                         .arg(m_data->authlibInjectorBaseUrl);
             }
         }
     }
-    Q_EMIT finished(state, errorMessage);
+    Q_EMIT finished(state, error_message);
 }
 
 #include "moc_YggdrasilStep.cpp"

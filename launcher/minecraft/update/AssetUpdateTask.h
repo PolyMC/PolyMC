@@ -8,7 +8,7 @@ class AssetUpdateTask : public Task
 {
     Q_OBJECT
 public:
-    AssetUpdateTask(MinecraftInstance* inst);
+    AssetUpdateTask(MinecraftInstance* instance);
     virtual ~AssetUpdateTask();
 
     void executeTask() override;

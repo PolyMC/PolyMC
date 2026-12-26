@@ -62,8 +62,7 @@ public:
     }
 
 public:
-    ModFolderLoadTask(QDir mods_dir, QDir index_dir, bool is_indexed,
-                      bool clean_orphan = false);
+    ModFolderLoadTask(QDir mods, QDir index, bool indexed, bool clean = false);
 
     [[nodiscard]] bool canAbort() const override
     {

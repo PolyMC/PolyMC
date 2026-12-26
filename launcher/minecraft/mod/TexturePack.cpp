@@ -19,28 +19,28 @@
 
 #include "TexturePack.h"
 
-void TexturePack::setDescription(QString new_description)
+void TexturePack::setDescription(const QString& description)
 {
     QMutexLocker locker(&m_data_lock);
 
-    m_description = new_description;
+    m_description = description;
 }
 
-void TexturePack::setImage(QImage new_image)
+void TexturePack::setImage(QImage image)
 {
-    Q_ASSERT(!new_image.isNull());
+    Q_ASSERT(!image.isNull());
 
     constexpr QSize max_size(128, 128);
-    if (new_image.width() > max_size.width() ||
-        new_image.height() > max_size.height())
+    if (image.width() > max_size.width() ||
+        image.height() > max_size.height())
     {
-        new_image = new_image.scaled(max_size, Qt::KeepAspectRatio,
-                                     Qt::SmoothTransformation);
+        image = image.scaled(max_size, Qt::KeepAspectRatio,
+                             Qt::SmoothTransformation);
     }
 
     QMutexLocker locker(&m_data_lock);
 
-    m_pack_image = std::move(new_image);
+    m_pack_image = std::move(image);
     m_pack_image_cache_key = QPixmapCache::Key();
 }
 

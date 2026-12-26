@@ -78,22 +78,22 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-QSet<QString> collectPathsFromDir(QString dirPath)
+QSet<QString> collectPathsFromDir(const QString& dir)
 {
-    QFileInfo dirInfo(dirPath);
+    const QFileInfo dir_info(dir);
 
-    if (!dirInfo.exists())
+    if (!dir_info.exists())
     {
         return {};
     }
 
     QSet<QString> out;
 
-    QDirIterator iter(dirPath, QDirIterator::Subdirectories);
+    QDirIterator iter(dir, QDirIterator::Subdirectories);
     while (iter.hasNext())
     {
-        QString value = iter.next();
-        QFileInfo info(value);
+        const QString value = iter.next();
+        const QFileInfo info(value);
         if (info.isFile())
         {
             out.insert(value);
@@ -106,68 +106,68 @@ QSet<QString> collectPathsFromDir(QString dirPath)
 QUrl assetResourceBaseUrl()
 {
     // An assets server the user set comes first
-    QUrl resourceOverride(
+    QUrl resource_override(
         APPLICATION->settings()->get(u"ResourceURLOverride"_s).toString());
-    if (!resourceOverride.isEmpty())
+    if (!resource_override.isEmpty())
     {
         // Asset paths are resolved against it
-        if (!resourceOverride.path().endsWith(u'/'))
+        if (!resource_override.path().endsWith(u'/'))
         {
-            resourceOverride.setPath(resourceOverride.path() + u'/');
+            resource_override.setPath(resource_override.path() + u'/');
         }
-        return resourceOverride;
+        return resource_override;
     }
 
-    QUrl baseUrl(BuildConfig.RESOURCE_BASE);
-    const QUrl metaOverride(
+    QUrl base_url(BuildConfig.RESOURCE_BASE);
+    const QUrl meta_override(
         APPLICATION->settings()->get(u"MetaURLOverride"_s).toString());
-    if (!metaOverride.isEmpty() &&
-        AssetsUtils::isLocalMetadataHost(metaOverride.host()))
+    if (!meta_override.isEmpty() &&
+        AssetsUtils::isLocalMetadataHost(meta_override.host()))
     {
-        baseUrl = metaOverride;
-        baseUrl.setPath(u"/resources/"_s);
-        baseUrl.setQuery(QString());
-        baseUrl.setFragment(QString());
+        base_url = meta_override;
+        base_url.setPath(u"/resources/"_s);
+        base_url.setQuery(QString());
+        base_url.setFragment(QString());
     }
-    return baseUrl;
+    return base_url;
 }
 }  // namespace
 
 namespace AssetsUtils
 {
 
-bool isValidAssetsId(const QString& assetsId)
+bool isValidAssetsId(const QString& id)
 {
-    return FS::isSafeFileName(assetsId);
+    return FS::isSafeFileName(id);
 }
 
 bool isLocalMetadataHost(const QString& host)
 {
-    auto normalizedHost = host.trimmed().toLower();
-    if (normalizedHost.endsWith(u'.'))
+    QString normalized_host = host.trimmed().toLower();
+    if (normalized_host.endsWith(u'.'))
     {
-        normalizedHost.chop(1);
+        normalized_host.chop(1);
     }
 
-    if (normalizedHost == "localhost"_L1 ||
-        normalizedHost.endsWith(u".localhost"_s) ||
-        normalizedHost == "localhost.localdomain"_L1 ||
-        normalizedHost.endsWith(u".local"_s))
+    if (normalized_host == "localhost"_L1 ||
+        normalized_host.endsWith(u".localhost"_s) ||
+        normalized_host == "localhost.localdomain"_L1 ||
+        normalized_host.endsWith(u".local"_s))
     {
         return true;
     }
 
     QHostAddress address;
-    if (!address.setAddress(normalizedHost))
+    if (!address.setAddress(normalized_host))
     {
         return false;
     }
 
-    bool hasIPv4Form = false;
-    const quint32 ipv4Form = address.toIPv4Address(&hasIPv4Form);
-    if (hasIPv4Form)
+    bool has_ipv4_form = false;
+    const quint32 ipv4_form = address.toIPv4Address(&has_ipv4_form);
+    if (has_ipv4_form)
     {
-        address.setAddress(ipv4Form);
+        address.setAddress(ipv4_form);
     }
 
     if (address.isLoopback() || address == QHostAddress::AnyIPv4 ||
@@ -176,13 +176,13 @@ bool isLocalMetadataHost(const QString& host)
         return true;
     }
 
-    const QPair<QHostAddress, int> localSubnets[] = {
+    const QPair<QHostAddress, int> local_subnets[] = {
         {QHostAddress(u"10.0.0.0"_s), 8},    {QHostAddress(u"169.254.0.0"_s), 16},
         {QHostAddress(u"172.16.0.0"_s), 12}, {QHostAddress(u"192.168.0.0"_s), 16},
         {QHostAddress(u"fc00::"_s), 7},      {QHostAddress(u"fe80::"_s), 10},
     };
 
-    for (const auto& subnet : localSubnets)
+    for (const auto& subnet : local_subnets)
     {
         if (address.isInSubnet(subnet.first, subnet.second))
         {
@@ -197,7 +197,7 @@ bool isLocalMetadataHost(const QString& host)
  * Returns true on success, with index populated
  * index is undefined otherwise
  */
-bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
+bool loadAssetsIndexJson(const QString& id, const QString& path,
                          AssetsIndex& index)
 {
     /*
@@ -222,47 +222,48 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
         qCCritical(lcMinecraft) << "Failed to read assets index file" << path;
         return false;
     }
-    index.id = assetsId;
+    index.id = id;
 
     // Read the file and close it.
-    QByteArray jsonData = file.readAll();
+    const QByteArray json_data = file.readAll();
     file.close();
 
-    QJsonParseError parseError;
-    QJsonDocument jsonDoc = QJsonDocument::fromJson(jsonData, &parseError);
+    QJsonParseError parse_error;
+    const QJsonDocument json_doc =
+        QJsonDocument::fromJson(json_data, &parse_error);
 
     // Fail if the JSON is invalid.
-    if (parseError.error != QJsonParseError::NoError)
+    if (parse_error.error != QJsonParseError::NoError)
     {
         qCCritical(lcMinecraft) << "Failed to parse assets index file:"
-                    << parseError.errorString() << "at offset "
-                    << QString::number(parseError.offset);
+                    << parse_error.errorString() << "at offset "
+                    << QString::number(parse_error.offset);
         return false;
     }
 
     // Make sure the root is an object.
-    if (!jsonDoc.isObject())
+    if (!json_doc.isObject())
     {
         qCCritical(lcMinecraft) << "Invalid assets index JSON: Root should be an array.";
         return false;
     }
 
-    QJsonObject root = jsonDoc.object();
+    const QJsonObject root = json_doc.object();
 
-    QJsonValue isVirtual = root.value(u"virtual"_s);
-    if (!isVirtual.isUndefined())
+    const QJsonValue is_virtual = root.value(u"virtual"_s);
+    if (!is_virtual.isUndefined())
     {
-        index.isVirtual = isVirtual.toBool(false);
+        index.isVirtual = is_virtual.toBool(false);
     }
 
-    QJsonValue mapToResources = root.value(u"map_to_resources"_s);
-    if (!mapToResources.isUndefined())
+    const QJsonValue map_to_resources = root.value(u"map_to_resources"_s);
+    if (!map_to_resources.isUndefined())
     {
-        index.mapToResources = mapToResources.toBool(false);
+        index.mapToResources = map_to_resources.toBool(false);
     }
 
-    QJsonObject objects = root.value(u"objects"_s).toObject();
-    static const QRegularExpression hashRegex(
+    const QJsonObject objects = root.value(u"objects"_s).toObject();
+    static const QRegularExpression hash_regex(
         QRegularExpression::anchoredPattern(u"[0-9a-fA-F]{40}"_s));
 
     for (auto iter = objects.constBegin(); iter != objects.constEnd(); ++iter)
@@ -274,7 +275,7 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
 
         // The hash and the name are both used to build file paths, so skip
         // anything that could point outside of the assets folders
-        if (!hashRegex.match(object.hash).hasMatch() ||
+        if (!hash_regex.match(object.hash).hasMatch() ||
             !FS::isSafeRelativePath(iter.key()))
         {
             qCWarning(lcMinecraft) << "Skipping invalid asset" << iter.key() << "with hash"
@@ -289,143 +290,143 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
 }
 
 // FIXME: ugly code duplication
-QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
+QDir getAssetsDir(const QString& id, const QString& resources)
 {
-    QDir assetsDir = QDir(u"assets/"_s);
-    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), u"indexes"_s));
-    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), u"objects"_s));
-    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), u"virtual"_s));
+    const QDir assets_dir(u"assets/"_s);
+    const QDir index_dir(FS::pathCombine(assets_dir.path(), u"indexes"_s));
+    QDir virtual_dir(FS::pathCombine(assets_dir.path(), u"virtual"_s));
 
-    if (!isValidAssetsId(assetsId))
+    if (!isValidAssetsId(id))
     {
-        qCCritical(lcMinecraft) << "Invalid assets index ID" << assetsId
+        qCCritical(lcMinecraft) << "Invalid assets index ID" << id
                     << "; can't determine assets path!";
-        return virtualDir;
+        return virtual_dir;
     }
 
-    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + u".json"_s);
-    QFile indexFile(indexPath);
-    QDir virtualRoot(FS::pathCombine(virtualDir.path(), assetsId));
+    const QString index_path =
+        FS::pathCombine(index_dir.path(), id + u".json"_s);
+    const QFile index_file(index_path);
+    QDir virtual_root(FS::pathCombine(virtual_dir.path(), id));
 
-    if (!indexFile.exists())
+    if (!index_file.exists())
     {
-        qCCritical(lcMinecraft) << "No assets index file" << indexPath
+        qCCritical(lcMinecraft) << "No assets index file" << index_path
                     << "; can't determine assets path!";
-        return virtualRoot;
+        return virtual_root;
     }
 
     AssetsIndex index;
-    if (!AssetsUtils::loadAssetsIndexJson(assetsId, indexPath, index))
+    if (!AssetsUtils::loadAssetsIndexJson(id, index_path, index))
     {
-        qCCritical(lcMinecraft) << "Failed to load asset index file" << indexPath
+        qCCritical(lcMinecraft) << "Failed to load asset index file" << index_path
                     << "; can't determine assets path!";
-        return virtualRoot;
+        return virtual_root;
     }
 
-    QString targetPath;
     if (index.isVirtual)
     {
-        return virtualRoot;
+        return virtual_root;
     }
     else if (index.mapToResources)
     {
-        return QDir(resourcesFolder);
+        return QDir(resources);
     }
-    return virtualRoot;
+    return virtual_root;
 }
 
 // FIXME: ugly code duplication
-bool reconstructAssets(QString assetsId, QString resourcesFolder)
+bool reconstructAssets(const QString& id, const QString& resources)
 {
-    QDir assetsDir = QDir(u"assets/"_s);
-    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), u"indexes"_s));
-    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), u"objects"_s));
-    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), u"virtual"_s));
+    const QDir assets_dir(u"assets/"_s);
+    const QDir index_dir(FS::pathCombine(assets_dir.path(), u"indexes"_s));
+    const QDir object_dir(FS::pathCombine(assets_dir.path(), u"objects"_s));
+    const QDir virtual_dir(FS::pathCombine(assets_dir.path(), u"virtual"_s));
 
-    if (!isValidAssetsId(assetsId))
+    if (!isValidAssetsId(id))
     {
-        qCCritical(lcMinecraft) << "Invalid assets index ID" << assetsId
+        qCCritical(lcMinecraft) << "Invalid assets index ID" << id
                     << "; can't reconstruct assets!";
         return false;
     }
 
-    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + u".json"_s);
-    QFile indexFile(indexPath);
-    QDir virtualRoot(FS::pathCombine(virtualDir.path(), assetsId));
+    const QString index_path =
+        FS::pathCombine(index_dir.path(), id + u".json"_s);
+    const QFile index_file(index_path);
+    const QDir virtual_root(FS::pathCombine(virtual_dir.path(), id));
 
-    if (!indexFile.exists())
+    if (!index_file.exists())
     {
-        qCCritical(lcMinecraft) << "No assets index file" << indexPath
+        qCCritical(lcMinecraft) << "No assets index file" << index_path
                     << "; can't reconstruct assets!";
         return false;
     }
 
-    qCDebug(lcMinecraft) << "reconstructAssets" << assetsDir.path() << indexDir.path()
-             << objectDir.path() << virtualDir.path() << virtualRoot.path();
+    qCDebug(lcMinecraft) << "reconstructAssets" << assets_dir.path() << index_dir.path()
+             << object_dir.path() << virtual_dir.path() << virtual_root.path();
 
     AssetsIndex index;
-    if (!AssetsUtils::loadAssetsIndexJson(assetsId, indexPath, index))
+    if (!AssetsUtils::loadAssetsIndexJson(id, index_path, index))
     {
-        qCCritical(lcMinecraft) << "Failed to load asset index file" << indexPath
+        qCCritical(lcMinecraft) << "Failed to load asset index file" << index_path
                     << "; can't reconstruct assets!";
         return false;
     }
 
-    QString targetPath;
-    bool removeLeftovers = false;
+    QString target_root;
+    bool remove_leftovers = false;
     if (index.isVirtual)
     {
-        targetPath = virtualRoot.path();
-        removeLeftovers = true;
-        qCDebug(lcMinecraft) << "Reconstructing virtual assets folder at" << targetPath;
+        target_root = virtual_root.path();
+        remove_leftovers = true;
+        qCDebug(lcMinecraft) << "Reconstructing virtual assets folder at" << target_root;
     }
     else if (index.mapToResources)
     {
-        targetPath = resourcesFolder;
-        qCDebug(lcMinecraft) << "Reconstructing resources folder at" << targetPath;
+        target_root = resources;
+        qCDebug(lcMinecraft) << "Reconstructing resources folder at" << target_root;
     }
 
-    if (!targetPath.isNull())
+    if (!target_root.isNull())
     {
-        auto presentFiles = collectPathsFromDir(targetPath);
+        auto present_files = collectPathsFromDir(target_root);
         for (auto iter = index.objects.constBegin();
              iter != index.objects.constEnd(); ++iter)
         {
             const QString& map = iter.key();
             const AssetObject& asset_object = iter.value();
-            QString target_path = FS::pathCombine(targetPath, map);
-            QFile target(target_path);
+            const QString target_path = FS::pathCombine(target_root, map);
+            const QFile target(target_path);
 
-            QString tlk = asset_object.hash.left(2);
+            const QString hash_prefix = asset_object.hash.left(2);
 
-            QString original_path =
-                FS::pathCombine(objectDir.path(), tlk, asset_object.hash);
+            const QString original_path = FS::pathCombine(
+                object_dir.path(), hash_prefix, asset_object.hash);
             QFile original(original_path);
             if (!original.exists())
             {
                 continue;
             }
 
-            presentFiles.remove(target_path);
+            present_files.remove(target_path);
 
             if (!target.exists())
             {
-                QFileInfo info(target_path);
-                QDir target_dir = info.dir();
+                const QFileInfo info(target_path);
+                const QDir target_dir = info.dir();
 
                 qCDebug(lcMinecraft) << target_dir.path();
                 FS::ensureFolderPathExists(target_dir.path());
 
-                bool couldCopy = original.copy(target_path);
+                const bool could_copy = original.copy(target_path);
                 qCDebug(lcMinecraft) << " Copying" << original_path << "to" << target_path
-                         << QString::number(couldCopy);
+                         << QString::number(could_copy);
             }
         }
 
-        // TODO: Write last used time to virtualRoot/.lastused
-        if (removeLeftovers)
+        // TODO: Write last used time to virtual_root/.lastused
+        if (remove_leftovers)
         {
-            for (auto& file : std::as_const(presentFiles))
+            for (const auto& file : std::as_const(present_files))
             {
                 qCDebug(lcMinecraft) << "Would remove" << file;
             }
@@ -441,21 +442,21 @@ NetAction::Ptr AssetObject::getDownloadAction() const
     return getDownloadAction(assetResourceBaseUrl());
 }
 
-NetAction::Ptr AssetObject::getDownloadAction(const QUrl& baseUrl) const
+NetAction::Ptr AssetObject::getDownloadAction(const QUrl& base) const
 {
-    QFileInfo objectFile(getLocalPath());
-    if ((!objectFile.isFile()) || (objectFile.size() != size))
+    const QFileInfo object_file(getLocalPath());
+    if ((!object_file.isFile()) || (object_file.size() != size))
     {
-        auto objectDL =
-            Net::Download::makeFile(getUrl(baseUrl), objectFile.filePath());
+        auto object_download =
+            Net::Download::makeFile(getUrl(base), object_file.filePath());
         if (hash.size())
         {
-            auto rawHash = QByteArray::fromHex(hash.toLatin1());
-            objectDL->addValidator(
-                new Net::ChecksumValidator(QCryptographicHash::Sha1, rawHash));
+            const QByteArray raw_hash = QByteArray::fromHex(hash.toLatin1());
+            object_download->addValidator(
+                new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_hash));
         }
-        objectDL->setExpectedSize(size);
-        return objectDL;
+        object_download->setExpectedSize(size);
+        return object_download;
     }
     return nullptr;
 }
@@ -470,9 +471,9 @@ QUrl AssetObject::getUrl() const
     return getUrl(assetResourceBaseUrl());
 }
 
-QUrl AssetObject::getUrl(const QUrl& baseUrl) const
+QUrl AssetObject::getUrl(const QUrl& base) const
 {
-    return baseUrl.resolved(QUrl(getRelPath()));
+    return base.resolved(QUrl(getRelPath()));
 }
 
 QString AssetObject::getRelPath() const
@@ -529,21 +530,21 @@ void assetCheckWorker(AssetCheckShared* shared)
 {
     while (true)
     {
-        const size_t idx =
+        const size_t index =
             shared->m_next.fetch_add(1, std::memory_order_relaxed);
-        if (idx >= shared->m_items->size())
+        if (index >= shared->m_items->size())
         {
             return;
         }
-        if (assetNeedsDownload(*(*shared->m_items)[idx]))
+        if (assetNeedsDownload(*(*shared->m_items)[index]))
         {
-            (*shared->m_missing)[idx] = 1;
+            (*shared->m_missing)[index] = 1;
         }
     }
 }
 }  // namespace
 
-NetJob::Ptr AssetsIndex::getDownloadJob()
+NetJob::Ptr AssetsIndex::getDownloadJob() const
 {
     std::vector<const AssetObject*> items;
     items.reserve(static_cast<size_t>(objects.size()));
@@ -558,15 +559,16 @@ NetJob::Ptr AssetsIndex::getDownloadJob()
 
     std::vector<uint8_t> missing(items.size(), 0);
     constexpr unsigned int k_max_asset_workers = 8;
-    const unsigned int hw = std::thread::hardware_concurrency();
+    const unsigned int hardware_threads = std::thread::hardware_concurrency();
     unsigned int workers = 1;
-    if (items.size() >= 64 && hw > 1)
+    if (items.size() >= 64 && hardware_threads > 1)
     {
         const unsigned int capped =
             items.size() > k_max_asset_workers
                 ? k_max_asset_workers
                 : static_cast<unsigned int>(items.size());
-        workers = std::min(capped, std::min(hw, k_max_asset_workers));
+        workers =
+            std::min(capped, std::min(hardware_threads, k_max_asset_workers));
     }
 
     AssetCheckShared shared;
@@ -599,15 +601,15 @@ NetJob::Ptr AssetsIndex::getDownloadJob()
         {
             continue;
         }
-        auto dl = items[i]->getDownloadAction(base_url);
-        if (dl)
+        auto download = items[i]->getDownloadAction(base_url);
+        if (download)
         {
             if (job == nullptr)
             {
                 job = new NetJob(QObject::tr("Assets for %1").arg(id),
                                  APPLICATION->network(), nullptr, 32);
             }
-            job->addNetAction(std::move(dl));
+            job->addNetAction(std::move(download));
         }
     }
     if (job != nullptr && job->size() > 0)

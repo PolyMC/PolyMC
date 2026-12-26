@@ -27,17 +27,17 @@
 #include "update/FMLLibrariesTask.h"
 #include "update/AssetUpdateTask.h"
 
-MinecraftUpdate::MinecraftUpdate(MinecraftInstance* inst, Part part,
+MinecraftUpdate::MinecraftUpdate(MinecraftInstance* instance, Part part,
                                  QObject* parent)
-    : Task(parent), m_inst(inst), m_part(part)
+    : Task(parent), m_inst(instance), m_part(part)
 {
 }
 
 void MinecraftUpdate::executeTask()
 {
     m_tasks.clear();
-    bool with_components = m_part != Part::Files;
-    bool with_files = m_part != Part::Components;
+    const bool with_components = m_part != Part::Files;
+    const bool with_files = m_part != Part::Components;
 
     // create folders
     if (with_files)
@@ -183,9 +183,9 @@ void MinecraftUpdate::subtaskSucceeded()
                     << "succeeded, but work was already done!";
         return;
     }
-    auto senderTask = QObject::sender();
-    Task* currentTask = m_tasks[m_currentTask].task;
-    if (senderTask != currentTask)
+    const auto* sender_task = QObject::sender();
+    const Task* current_task = m_tasks[m_currentTask].task;
+    if (sender_task != current_task)
     {
         qCDebug(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                  << "succeeded out of order.";
@@ -202,9 +202,9 @@ void MinecraftUpdate::subtaskFailed(QString error)
                     << "failed, but work was already done!";
         return;
     }
-    auto senderTask = QObject::sender();
-    Task* currentTask = m_tasks[m_currentTask].task;
-    if (senderTask != currentTask)
+    const auto* sender_task = QObject::sender();
+    const Task* current_task = m_tasks[m_currentTask].task;
+    if (sender_task != current_task)
     {
         qCDebug(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                  << "failed out of order.";

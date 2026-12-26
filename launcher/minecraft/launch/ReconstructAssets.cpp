@@ -24,18 +24,18 @@ using namespace Qt::StringLiterals;
 
 void ReconstructAssets::executeTask()
 {
-    auto instance = m_parent->instance();
-    std::shared_ptr<MinecraftInstance> minecraftInstance =
+    const auto instance = m_parent->instance();
+    const std::shared_ptr<MinecraftInstance> minecraft_instance =
         std::dynamic_pointer_cast<MinecraftInstance>(instance);
-    auto components = minecraftInstance->getPackProfile();
-    auto profile = components->getProfile();
-    auto assets = profile->getMinecraftAssets();
+    const auto components = minecraft_instance->getPackProfile();
+    const auto profile = components->getProfile();
+    const auto assets = profile->getMinecraftAssets();
 
     if (!AssetsUtils::reconstructAssets(assets->id,
-                                        minecraftInstance->resourcesDir()))
+                                        minecraft_instance->resourcesDir()))
     {
         Q_EMIT logLine(u"Failed to reconstruct Minecraft assets."_s,
-                     MessageLevel::Error);
+                       MessageLevel::Error);
     }
 
     emitSucceeded();

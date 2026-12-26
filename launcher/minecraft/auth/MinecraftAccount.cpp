@@ -63,23 +63,22 @@ using namespace Qt::StringLiterals;
 // but unfortunately they don't allow us to specify a byte array for the
 // namespace, we only get to specify a fixed length Uuid so I have to copy it
 // and modify it ever so slightly.
-static QUuid createUuidFromName(const QByteArray& ns,
-                                const QByteArray& baseData,
+static QUuid createUuidFromName(const QByteArray& ns, const QByteArray& name,
                                 QCryptographicHash::Algorithm algorithm,
                                 int version)
 {
-    QByteArray hashResult;
+    QByteArray hash_result;
 
     // create a scope so later resize won't reallocate
     {
         QCryptographicHash hash(algorithm);
         hash.addData(ns);
-        hash.addData(baseData);
-        hashResult = hash.result();
+        hash.addData(name);
+        hash_result = hash.result();
     }
-    hashResult.resize(16);  // Sha1 will be too long
+    hash_result.resize(16);  // Sha1 will be too long
 
-    QUuid result = QUuid::fromRfc4122(hashResult);
+    QUuid result = QUuid::fromRfc4122(hash_result);
 
     result.data3 &= 0x0FFF;
     result.data3 |= (version << 12);
@@ -89,9 +88,9 @@ static QUuid createUuidFromName(const QByteArray& ns,
     return result;
 }
 
-static QUuid createUuidV3(const QByteArray& ns, const QByteArray& baseData)
+static QUuid createUuidV3(const QByteArray& ns, const QByteArray& name)
 {
-    return createUuidFromName(ns, baseData, QCryptographicHash::Md5, 3);
+    return createUuidFromName(ns, name, QCryptographicHash::Md5, 3);
 }
 
 MinecraftAccount::MinecraftAccount(QObject* parent)
@@ -113,11 +112,11 @@ MinecraftAccountPtr MinecraftAccount::loadFromJsonV3(const QJsonObject& json)
 }
 
 MinecraftAccountPtr MinecraftAccount::createAuthlibInjectorFromUsername(
-    const QString& username, QString baseUrl)
+    const QString& username, const QString& url)
 {
     auto account = makeSharedQObject<MinecraftAccount>();
     account->data->type = AccountType::AuthlibInjector;
-    account->data->authlibInjectorBaseUrl = baseUrl;
+    account->data->authlibInjectorBaseUrl = url;
     account->data->yggdrasilToken.extra[u"userName"_s] = username;
     account->data->yggdrasilToken.extra[u"clientToken"_s] =
         QUuid::createUuid().toString(QUuid::Id128);
@@ -166,8 +165,8 @@ AccountState MinecraftAccount::accountState() const
 
 QPixmap MinecraftAccount::getFace() const
 {
-    QPixmap skinTexture;
-    if (!skinTexture.loadFromData(data->minecraftProfile.skin.data, "PNG"))
+    QPixmap skin_texture;
+    if (!skin_texture.loadFromData(data->minecraftProfile.skin.data, "PNG"))
     {
         return QPixmap();
     }
@@ -175,13 +174,13 @@ QPixmap MinecraftAccount::getFace() const
     skin.fill(Qt::transparent);
     {
         QPainter painter(&skin);
-        painter.drawPixmap(0, 0, skinTexture, 8, 8, 8, 8);
-        painter.drawPixmap(0, 0, skinTexture, 40, 8, 8, 8);
+        painter.drawPixmap(0, 0, skin_texture, 8, 8, 8, 8);
+        painter.drawPixmap(0, 0, skin_texture, 40, 8, 8, 8);
     }
     return skin.scaled(64, 64, Qt::KeepAspectRatio);
 }
 
-AccountTask* MinecraftAccount::login(QString password)
+AccountTask* MinecraftAccount::login(const QString& password)
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
@@ -263,7 +262,7 @@ AccountTask* MinecraftAccount::refresh()
     return m_currentTask.get();
 }
 
-AccountTask* MinecraftAccount::currentTask()
+AccountTask* MinecraftAccount::currentTask() const
 {
     return m_currentTask.get();
 }
@@ -365,15 +364,15 @@ bool MinecraftAccount::shouldRefresh() const
             return true;
         }
     }
-    auto now = QDateTime::currentDateTimeUtc();
-    auto issuedTimestamp = data->yggdrasilToken.issueInstant;
-    auto expiresTimestamp = data->yggdrasilToken.notAfter;
+    const auto now = QDateTime::currentDateTimeUtc();
+    const auto issued_timestamp = data->yggdrasilToken.issueInstant;
+    auto expires_timestamp = data->yggdrasilToken.notAfter;
 
-    if (!expiresTimestamp.isValid())
+    if (!expires_timestamp.isValid())
     {
-        expiresTimestamp = issuedTimestamp.addSecs(24 * 3600);
+        expires_timestamp = issued_timestamp.addSecs(24 * 3600);
     }
-    if (now.secsTo(expiresTimestamp) < (12 * 3600))
+    if (now.secsTo(expires_timestamp) < (12 * 3600))
     {
         return true;
     }
@@ -436,9 +435,9 @@ void MinecraftAccount::decrementUses()
 
 void MinecraftAccount::incrementUses()
 {
-    bool wasInUse = isInUse();
+    const bool was_in_use = isInUse();
     Usable::incrementUses();
-    if (!wasInUse)
+    if (!was_in_use)
     {
         Q_EMIT changed();
         // FIXME: we now need a better way to identify accounts...

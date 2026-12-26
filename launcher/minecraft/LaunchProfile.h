@@ -51,21 +51,20 @@ public:
 
 public: /* application of profile variables from patches */
     void applyMinecraftVersion(const QString& id);
-    void applyMainClass(const QString& mainClass);
-    void applyAppletClass(const QString& appletClass);
-    void applyMinecraftArguments(const QString& minecraftArguments);
-    void applyAddnJvmArguments(const QStringList& minecraftArguments);
+    void applyMainClass(const QString& name);
+    void applyAppletClass(const QString& name);
+    void applyMinecraftArguments(const QString& arguments);
+    void applyAddnJvmArguments(const QStringList& arguments);
     void applyMinecraftVersionType(const QString& type);
     void applyMinecraftAssets(MojangAssetIndexInfo::Ptr assets);
     void applyTraits(const QSet<QString>& traits);
     void applyTweakers(const QStringList& tweakers);
-    void applyJarMods(const QList<LibraryPtr>& jarMods);
-    void applyMods(const QList<LibraryPtr>& jarMods);
-    void applyLibrary(LibraryPtr library, const RuntimeContext& runtimeContext);
-    void applyMavenFile(LibraryPtr library,
-                        const RuntimeContext& runtimeContext);
-    void applyAgent(AgentPtr agent, const RuntimeContext& runtimeContext);
-    void applyCompatibleJavaMajors(QList<int>& javaMajor);
+    void applyJarMods(const QList<LibraryPtr>& mods);
+    void applyMods(const QList<LibraryPtr>& mods);
+    void applyLibrary(LibraryPtr library, const RuntimeContext& context);
+    void applyMavenFile(LibraryPtr file, const RuntimeContext& context);
+    void applyAgent(AgentPtr agent, const RuntimeContext& context);
+    void applyCompatibleJavaMajors(const QList<int>& majors);
     void applyMainJar(LibraryPtr jar);
     void applyProblemSeverity(ProblemSeverity severity);
     /// clear the profile
@@ -88,10 +87,9 @@ public: /* getters for profile variables */
     const QList<AgentPtr>& getAgents() const;
     const QList<int>& getCompatibleJavaMajors() const;
     const LibraryPtr getMainJar() const;
-    void getLibraryFiles(const RuntimeContext& runtimeContext,
-                         QStringList& jars, QStringList& nativeJars,
-                         const QString& overridePath,
-                         const QString& tempPath) const;
+    void getLibraryFiles(const RuntimeContext& context, QStringList& jars,
+                         QStringList& natives, const QString& overrides,
+                         const QString& temp) const;
     bool hasTrait(const QString& trait) const;
     ProblemSeverity getProblemSeverity() const override;
     const QList<PatchProblem> getProblems() const override;

@@ -58,15 +58,15 @@ void applyResult(ResourcePack& pack, Result&& result)
     }
 }
 
-bool process(ResourceType type, const QFileInfo& file_info, Result& out)
+bool process(ResourceType type, const QFileInfo& info, Result& out)
 {
     switch (type)
     {
         case ResourceType::FOLDER:
-            ResourcePackUtils::processFolder(file_info, out);
+            ResourcePackUtils::processFolder(info, out);
             return true;
         case ResourceType::ZIPFILE:
-            ResourcePackUtils::processZIP(file_info, out);
+            ResourcePackUtils::processZIP(info, out);
             return true;
         default:
             qCWarning(lcModParse) << "Invalid type for resource pack parse task!";
@@ -85,10 +85,10 @@ bool process(ResourcePack& pack)
     return true;
 }
 
-void processFolder(const QFileInfo& file_info, Result& out)
+void processFolder(const QFileInfo& info, Result& out)
 {
-    QFileInfo mcmeta_file_info(
-        FS::pathCombine(file_info.filePath(), u"pack.mcmeta"_s));
+    const QFileInfo mcmeta_file_info(
+        FS::pathCombine(info.filePath(), u"pack.mcmeta"_s));
     if (mcmeta_file_info.isFile())
     {
         QFile mcmeta_file(mcmeta_file_info.filePath());
@@ -104,8 +104,8 @@ void processFolder(const QFileInfo& file_info, Result& out)
         mcmeta_file.close();
     }
 
-    QFileInfo image_file_info(
-        FS::pathCombine(file_info.filePath(), u"pack.png"_s));
+    const QFileInfo image_file_info(
+        FS::pathCombine(info.filePath(), u"pack.png"_s));
     if (image_file_info.isFile())
     {
         QFile image_file(image_file_info.filePath());
@@ -131,9 +131,9 @@ void processFolder(ResourcePack& pack)
     applyResult(pack, std::move(result));
 }
 
-void processZIP(const QFileInfo& file_info, Result& out)
+void processZIP(const QFileInfo& info, Result& out)
 {
-    QuaZip zip(file_info.filePath());
+    QuaZip zip(info.filePath());
     if (!zip.open(QuaZip::mdUnzip))
     {
         return;
@@ -202,62 +202,68 @@ static QString parsePackDescription(const QJsonValue& value)
 }
 
 // https://minecraft.wiki/w/Tutorials/Creating_a_resource_pack#Formatting_pack.mcmeta
-void processMCMeta(Result& out, QByteArray&& raw_data)
+void processMCMeta(Result& out, QByteArray&& data)
 {
     try
     {
-        auto json_doc = QJsonDocument::fromJson(raw_data);
-        auto pack_obj = Json::requireObject(json_doc.object(), "pack", {});
+        const auto json_document = QJsonDocument::fromJson(data);
+        const auto pack_object =
+            Json::requireObject(json_document.object(), "pack", {});
 
-        out.description = parsePackDescription(pack_obj.value(u"description"_s));
+        out.description =
+            parsePackDescription(pack_object.value(u"description"_s));
         out.has_description = true;
 
-        int packFormat = 0;
-        std::pair<int, int> minFormat;
-        std::pair<int, int> maxFormat;
-        if (pack_obj.contains(u"pack_format"_s))
+        int pack_format = 0;
+        std::pair<int, int> min_format;
+        std::pair<int, int> max_format;
+        if (pack_object.contains(u"pack_format"_s))
         {
-            packFormat = Json::ensureInteger(pack_obj, "pack_format", 0);
+            pack_format = Json::ensureInteger(pack_object, "pack_format", 0);
         }
-        if (pack_obj.contains(u"min_format"_s))
+        if (pack_object.contains(u"min_format"_s))
         {
-            minFormat = parsePackFormatVersion(pack_obj.value(u"min_format"_s));
+            min_format =
+                parsePackFormatVersion(pack_object.value(u"min_format"_s));
         }
-        if (pack_obj.contains(u"max_format"_s))
+        if (pack_object.contains(u"max_format"_s))
         {
-            maxFormat = parsePackFormatVersion(pack_obj.value(u"max_format"_s));
+            max_format =
+                parsePackFormatVersion(pack_object.value(u"max_format"_s));
         }
 
-        out.pack_format = packFormat;
-        out.min_format = minFormat;
-        out.max_format = maxFormat;
+        out.pack_format = pack_format;
+        out.min_format = min_format;
+        out.max_format = max_format;
         out.has_pack_format = true;
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& error)
     {
-        qCWarning(lcModParse) << "JsonException: " << e.what() << e.cause();
+        qCWarning(lcModParse)
+            << "JsonException: " << error.what() << error.cause();
     }
 }
 
-void processMCMeta(ResourcePack& pack, QByteArray&& raw_data)
+void processMCMeta(ResourcePack& pack, QByteArray&& data)
 {
     Result result;
-    processMCMeta(result, std::move(raw_data));
+    processMCMeta(result, std::move(data));
     applyResult(pack, std::move(result));
 }
 
-void processPackPNG(Result& out, QByteArray&& raw_data)
+void processPackPNG(Result& out, QByteArray&& data)
 {
-    auto img = QImage::fromData(raw_data);
-    if (!img.isNull())
+    auto image = QImage::fromData(data);
+    if (!image.isNull())
     {
         constexpr QSize max_size(128, 128);
-        if (img.width() > max_size.width() || img.height() > max_size.height())
+        if (image.width() > max_size.width() ||
+            image.height() > max_size.height())
         {
-            img = img.scaled(max_size, Qt::KeepAspectRatio,
-                             Qt::SmoothTransformation);
+            image = image.scaled(max_size, Qt::KeepAspectRatio,
+                                 Qt::SmoothTransformation);
         }
-        out.image = std::move(img);
+        out.image = std::move(image);
     }
     else
     {
@@ -265,20 +271,20 @@ void processPackPNG(Result& out, QByteArray&& raw_data)
     }
 }
 
-void processPackPNG(ResourcePack& pack, QByteArray&& raw_data)
+void processPackPNG(ResourcePack& pack, QByteArray&& data)
 {
     Result result;
-    processPackPNG(result, std::move(raw_data));
+    processPackPNG(result, std::move(data));
     applyResult(pack, std::move(result));
 }
 }  // namespace ResourcePackUtils
 
 LocalResourcePackParseTask::LocalResourcePackParseTask(
-    int token, ResourceType type, const QFileInfo& file_info)
+    int token, ResourceType type, const QFileInfo& info)
     : Task(nullptr),
       m_token(token),
       m_type(type),
-      m_file_info(file_info)
+      m_file_info(info)
 {
 }
 

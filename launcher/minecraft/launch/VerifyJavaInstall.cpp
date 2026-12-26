@@ -51,27 +51,27 @@ using namespace Qt::StringLiterals;
 
 void VerifyJavaInstall::executeTask()
 {
-    auto instance =
+    const auto instance =
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
-    auto packProfile = instance->getPackProfile();
-    auto settings = instance->settings();
-    auto storedVersion = settings->get(u"JavaVersion"_s).toString();
-    auto ignoreCompatibility =
+    const auto pack_profile = instance->getPackProfile();
+    const auto settings = instance->settings();
+    const auto stored_version = settings->get(u"JavaVersion"_s).toString();
+    const auto ignore_compatibility =
         settings->get(u"IgnoreJavaCompatibility"_s).toBool();
 
-    auto compatibleMajors =
-        packProfile->getProfile()->getCompatibleJavaMajors();
+    const auto compatible_majors =
+        pack_profile->getProfile()->getCompatibleJavaMajors();
 
-    JavaVersion javaVersion(storedVersion);
+    const JavaVersion java_version(stored_version);
 
-    if (compatibleMajors.isEmpty() ||
-        compatibleMajors.contains(javaVersion.major()))
+    if (compatible_majors.isEmpty() ||
+        compatible_majors.contains(java_version.major()))
     {
         emitSucceeded();
         return;
     }
 
-    if (ignoreCompatibility)
+    if (ignore_compatibility)
     {
         Q_EMIT logLine(
             tr("Java major version is incompatible. Things might break."),
@@ -83,9 +83,9 @@ void VerifyJavaInstall::executeTask()
     Q_EMIT logLine(tr("This instance is not compatible with Java version %1.\n"
                     "Please switch to one of the following Java versions for "
                     "this instance:")
-                     .arg(javaVersion.major()),
+                     .arg(java_version.major()),
                  MessageLevel::Error);
-    for (auto major : std::as_const(compatibleMajors))
+    for (const auto major : std::as_const(compatible_majors))
     {
         Q_EMIT logLine(tr("Java version %1").arg(major), MessageLevel::Error);
     }

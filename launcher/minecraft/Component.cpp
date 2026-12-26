@@ -87,7 +87,7 @@ Component::Component(PackProfile* parent, const QString& uid,
     m_loaded = true;
 }
 
-std::shared_ptr<Meta::Version> Component::getMeta()
+std::shared_ptr<Meta::Version> Component::getMeta() const
 {
     return m_metaVersion;
 }
@@ -99,10 +99,10 @@ void Component::applyTo(LaunchProfile* profile)
     {
         return;
     }
-    auto vfile = getVersionFile();
-    if (vfile)
+    const auto version_file = getVersionFile();
+    if (version_file)
     {
-        vfile->applyTo(profile, m_parent->runtimeContext());
+        version_file->applyTo(profile, m_parent->runtimeContext());
     }
     else
     {
@@ -136,17 +136,17 @@ std::shared_ptr<class Meta::VersionList> Component::getVersionList() const
     return nullptr;
 }
 
-int Component::getOrder()
+int Component::getOrder() const
 {
     if (m_orderOverride)
     {
         return m_order;
     }
 
-    auto vfile = getVersionFile();
-    if (vfile)
+    const auto version_file = getVersionFile();
+    if (version_file)
     {
-        return vfile->order;
+        return version_file->order;
     }
     return 0;
 }
@@ -155,11 +155,11 @@ void Component::setOrder(int order)
     m_orderOverride = true;
     m_order = order;
 }
-QString Component::getID()
+QString Component::getID() const
 {
     return m_uid;
 }
-QString Component::getName()
+QString Component::getName() const
 {
     if (!m_cachedName.isEmpty())
     {
@@ -167,95 +167,77 @@ QString Component::getName()
     }
     return m_uid;
 }
-QString Component::getVersion()
+QString Component::getVersion() const
 {
     return m_cachedVersion;
 }
-QString Component::getFilename()
+QString Component::getFilename() const
 {
     return m_parent->patchFilePathForUid(m_uid);
 }
-QDateTime Component::getReleaseDateTime()
+QDateTime Component::getReleaseDateTime() const
 {
     if (m_metaVersion)
     {
         return m_metaVersion->time();
     }
-    auto vfile = getVersionFile();
-    if (vfile)
+    const auto version_file = getVersionFile();
+    if (version_file)
     {
-        return vfile->releaseTime;
+        return version_file->releaseTime;
     }
     // FIXME: fake
     return QDateTime::currentDateTime();
 }
 
-bool Component::isEnabled()
+bool Component::isEnabled() const
 {
     return !canBeDisabled() || !m_disabled;
 }
 
-bool Component::canBeDisabled()
+bool Component::canBeDisabled() const
 {
     return isRemovable() && !m_dependencyOnly;
 }
 
 bool Component::setEnabled(bool state)
 {
-    bool intendedDisabled = !state;
-    if (!canBeDisabled())
+    const bool intended_disabled = canBeDisabled() && !state;
+    if (intended_disabled != m_disabled)
     {
-        intendedDisabled = false;
-    }
-    if (intendedDisabled != m_disabled)
-    {
-        m_disabled = intendedDisabled;
+        m_disabled = intended_disabled;
         Q_EMIT dataChanged();
         return true;
     }
     return false;
 }
 
-bool Component::isCustom()
+bool Component::isCustom() const
 {
     return m_file != nullptr;
 }
 
-bool Component::isCustomizable()
+bool Component::isCustomizable() const
 {
-    if (m_metaVersion)
-    {
-        if (getVersionFile())
-        {
-            return true;
-        }
-    }
-    return false;
+    return m_metaVersion && getVersionFile();
 }
-bool Component::isRemovable()
+bool Component::isRemovable() const
 {
     return !m_important;
 }
-bool Component::isRevertible()
+bool Component::isRevertible() const
 {
-    if (isCustom())
-    {
-        if (APPLICATION->metadataIndex()->hasUid(m_uid))
-        {
-            return true;
-        }
-    }
-    return false;
+    return isCustom() && APPLICATION->metadataIndex()->hasUid(m_uid);
 }
-bool Component::isMoveable()
+bool Component::isMoveable() const
 {
     // HACK, FIXME: this was too dumb and wouldn't follow dependency constraints
     // anyway. For now hardcoded to 'true'.
     return true;
 }
-bool Component::isVersionChangeable()
+bool Component::isVersionChangeable() const
 {
-    auto list = getVersionList();
+    const auto list = getVersionList();
     if (list)
     {
         if (!list->isLoaded())
@@ -278,7 +260,7 @@ void Component::setImportant(bool state)
 
 ProblemSeverity Component::getProblemSeverity() const
 {
-    auto file = getVersionFile();
+    const auto file = getVersionFile();
     if (file)
     {
         return file->getProblemSeverity();
@@ -288,7 +270,7 @@ ProblemSeverity Component::getProblemSeverity() const
 
 const QList<PatchProblem> Component::getProblems() const
 {
-    auto file = getVersionFile();
+    const auto file = getVersionFile();
     if (file)
     {
         return file->getProblems();
@@ -316,12 +298,12 @@ void Component::setVersion(const QString& version)
             // we don't have a file, therefore we are loaded with metadata
             m_cachedVersion = version;
             // see if the meta version is loaded
-            auto metaVersion =
+            const auto meta_version =
                 APPLICATION->metadataIndex()->get(m_uid, version);
-            if (metaVersion->isLoaded())
+            if (meta_version->isLoaded())
             {
                 // if yes, we can continue with that.
-                m_metaVersion = metaVersion;
+                m_metaVersion = meta_version;
             }
             else
             {
@@ -346,18 +328,18 @@ bool Component::customize()
         return false;
     }
 
-    auto vfile = getVersionFile();
-    if (!vfile)
+    const auto version_file = getVersionFile();
+    if (!version_file)
     {
         return false;
     }
-    auto filename = getFilename();
-    auto document = OneSixVersionFormat::versionFileToJson(vfile);
+    const QString filename = getFilename();
+    const auto document = OneSixVersionFormat::versionFileToJson(version_file);
     if (!FS::writeFile(filename, document.toJson()))
     {
         return false;
     }
-    m_file = vfile;
+    m_file = version_file;
     m_metaVersion.reset();
     Q_EMIT dataChanged();
     return true;
@@ -370,7 +352,7 @@ bool Component::revert()
         // already not custom
         return true;
     }
-    auto filename = getFilename();
+    const QString filename = getFilename();
     bool result = true;
     // just kill the file and reload
     if (QFile::exists(filename))
@@ -383,7 +365,8 @@ bool Component::revert()
         m_file.reset();
 
         // check local cache for metadata...
-        auto version = APPLICATION->metadataIndex()->get(m_uid, m_version);
+        const auto version =
+            APPLICATION->metadataIndex()->get(m_uid, m_version);
         if (version->isLoaded())
         {
             m_metaVersion = version;
@@ -398,38 +381,41 @@ bool Component::revert()
     return result;
 }
 
+namespace
+{
 /**
  * deep inspecting compare for requirement sets
  * By default, only uids are compared for set operations.
  * This compares all fields of the Require structs in the sets.
  */
-static bool deepCompare(const std::set<Meta::Require>& a,
-                        const std::set<Meta::Require>& b)
+bool deepCompare(const std::set<Meta::Require>& a,
+                 const std::set<Meta::Require>& b)
 {
     // NOTE: this needs to be rewritten if the type of Meta::RequireSet changes
     if (a.size() != b.size())
     {
         return false;
     }
-    for (const auto& reqA : a)
+    for (const auto& require_a : a)
     {
-        const auto& iter2 = b.find(reqA);
-        if (iter2 == b.cend())
+        const auto iter = b.find(require_a);
+        if (iter == b.cend())
         {
             return false;
         }
-        const auto& reqB = *iter2;
-        if (!reqA.deepEquals(reqB))
+        const auto& require_b = *iter;
+        if (!require_a.deepEquals(require_b))
         {
             return false;
         }
     }
     return true;
 }
+}  // namespace
 
 void Component::updateCachedData()
 {
-    auto file = getVersionFile();
+    const auto file = getVersionFile();
     if (file)
     {
         bool changed = false;

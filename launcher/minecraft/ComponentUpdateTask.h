@@ -36,14 +36,14 @@ private Q_SLOTS:
 
 private:
     void loadComponents();
-    void resolveDependencies(bool checkOnly);
+    void resolveDependencies(bool check);
     void watchRemoteLoad(Task* task, const RemoteLoadStatus& status);
     void clearWatchedRemoteLoads();
     void updateRemoteProgress();
 
     void remoteLoadSucceeded(size_t index);
     void remoteLoadFailed(size_t index, const QString& msg,
-                          bool canUseLocal = false);
+                          bool fallback = false);
     void remoteLoadAborted(size_t index);
     void checkIfAllFinished();
 

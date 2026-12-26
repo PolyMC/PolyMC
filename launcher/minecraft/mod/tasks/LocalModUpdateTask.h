@@ -31,8 +31,8 @@ class LocalModUpdateTask : public Task
 public:
     using Ptr = unique_qobject_ptr<LocalModUpdateTask>;
 
-    explicit LocalModUpdateTask(QDir index_dir, ModPlatform::IndexedPack& mod,
-                                ModPlatform::IndexedVersion& mod_version);
+    explicit LocalModUpdateTask(QDir dir, ModPlatform::IndexedPack& mod,
+                                ModPlatform::IndexedVersion& version);
 
     bool canAbort() const override
     {

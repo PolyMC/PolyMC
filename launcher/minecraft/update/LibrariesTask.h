@@ -12,7 +12,7 @@ class LibrariesTask : public Task
 {
     Q_OBJECT
 public:
-    LibrariesTask(MinecraftInstance* inst);
+    LibrariesTask(MinecraftInstance* instance);
     virtual ~LibrariesTask() {};
 
     void executeTask() override;
@@ -26,7 +26,8 @@ public Q_SLOTS:
     bool abort() override;
 
 private:
-    bool processArtifactPool(MinecraftInstance* inst, HttpMetaCache* cache,
+    bool processArtifactPool(const MinecraftInstance* instance,
+                             HttpMetaCache* cache,
                              const QList<LibraryPtr>& pool, QStringList& errors,
                              const QString& path);
     void downloadAborted();

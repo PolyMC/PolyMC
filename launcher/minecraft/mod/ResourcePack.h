@@ -57,7 +57,7 @@ public:
     ResourcePack(QObject* parent = nullptr) : Resource(parent)
     {
     }
-    ResourcePack(QFileInfo file_info) : Resource(file_info)
+    ResourcePack(const QFileInfo& file) : Resource(file)
     {
     }
 
@@ -88,14 +88,14 @@ public:
     [[nodiscard]] QPixmap image(QSize size);
 
     /** Thread-safe. */
-    void setPackFormat(int new_format_id, std::pair<int, int> min,
+    void setPackFormat(int format, std::pair<int, int> min,
                        std::pair<int, int> max);
 
     /** Thread-safe. */
-    void setDescription(QString new_description);
+    void setDescription(const QString& description);
 
     /** Thread-safe. */
-    void setImage(QImage new_image);
+    void setImage(QImage image);
 
     [[nodiscard]] std::pair<int, bool> compare(Resource const& other,
                                                SortType type) const override;

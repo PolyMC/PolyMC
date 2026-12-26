@@ -69,7 +69,7 @@ public: /* construction */
     ~MinecraftAccount() override;
 
     static MinecraftAccountPtr createAuthlibInjectorFromUsername(
-        const QString& username, QString baseUrl);
+        const QString& username, const QString& url);
 
     static MinecraftAccountPtr createBlankMSA();
 
@@ -86,7 +86,7 @@ public: /* manipulation */
      * If the attempt fails because we already are performing some task, it
      * returns false.
      */
-    AccountTask* login(QString password);
+    AccountTask* login(const QString& password);
 
     AccountTask* loginMSA();
 
@@ -94,7 +94,7 @@ public: /* manipulation */
 
     AccountTask* refresh();
 
-    AccountTask* currentTask();
+    AccountTask* currentTask() const;
 
 public: /* queries */
     QString internalId() const
@@ -185,7 +185,7 @@ public: /* queries */
     //! Returns the current state of the account
     AccountState accountState() const;
 
-    AccountData* accountData()
+    AccountData* accountData() const
     {
         return data.get();
     }

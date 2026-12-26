@@ -43,24 +43,24 @@ DirectJavaLaunch::DirectJavaLaunch(LaunchTask* parent) : LaunchStep(parent)
 
 void DirectJavaLaunch::executeTask()
 {
-    auto instance = m_parent->instance();
-    std::shared_ptr<MinecraftInstance> minecraftInstance =
+    const auto instance = m_parent->instance();
+    const std::shared_ptr<MinecraftInstance> minecraft_instance =
         std::dynamic_pointer_cast<MinecraftInstance>(instance);
-    QStringList args = minecraftInstance->javaArguments();
+    QStringList args = minecraft_instance->javaArguments();
 
-    args.append(u"-Djava.library.path="_s + minecraftInstance->getNativePath());
+    args.append(u"-Djava.library.path="_s + minecraft_instance->getNativePath());
 
-    auto classPathEntries = minecraftInstance->getClassPath();
+    const auto class_path_entries = minecraft_instance->getClassPath();
     args.append(u"-cp"_s);
-    args.append(classPathEntries.join(QDir::listSeparator()));
-    args.append(minecraftInstance->getMainClass());
+    args.append(class_path_entries.join(QDir::listSeparator()));
+    args.append(minecraft_instance->getMainClass());
 
-    QString allArgs = args.join(u", "_s);
+    const QString all_args = args.join(u", "_s);
     Q_EMIT logLine(
-        u"Java Arguments:\n["_s + m_parent->censorPrivateInfo(allArgs) + u"]\n\n"_s,
+        u"Java Arguments:\n["_s + m_parent->censorPrivateInfo(all_args) + u"]\n\n"_s,
         MessageLevel::Launcher);
 
-    auto javaPath = FS::resolveExecutable(instance->javaPath());
+    const auto java_path = FS::resolveExecutable(instance->javaPath());
 
     m_process.setProcessEnvironment(instance->createLaunchEnvironment());
 
@@ -68,44 +68,44 @@ void DirectJavaLaunch::executeTask()
     // is destroyed
     m_process.setDetachable(true);
 
-    auto mcArgs =
-        minecraftInstance->processMinecraftArgs(m_session, m_serverToJoin);
-    args.append(mcArgs);
+    const auto minecraft_args =
+        minecraft_instance->processMinecraftArgs(m_session, m_serverToJoin);
+    args.append(minecraft_args);
 
-    QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
-    if (!wrapperCommandStr.isEmpty())
+    const QString wrapper_command_line = instance->getWrapperCommand().trimmed();
+    if (!wrapper_command_line.isEmpty())
     {
-        auto wrapperArgs = Commandline::splitArgs(wrapperCommandStr);
+        auto wrapper_args = Commandline::splitArgs(wrapper_command_line);
         // Something like "" splits into nothing, which then fails to be found
         // below
-        auto wrapperCommand =
-            wrapperArgs.isEmpty() ? QString() : wrapperArgs.takeFirst();
-        auto realWrapperCommand =
-            QStandardPaths::findExecutable(wrapperCommand);
-        if (realWrapperCommand.isEmpty())
+        const auto wrapper_command =
+            wrapper_args.isEmpty() ? QString() : wrapper_args.takeFirst();
+        const auto real_wrapper_command =
+            QStandardPaths::findExecutable(wrapper_command);
+        if (real_wrapper_command.isEmpty())
         {
             const char* reason =
                 QT_TR_NOOP("The wrapper command \"%1\" couldn't be found.");
-            Q_EMIT logLine(QString::fromUtf8(reason).arg(wrapperCommand),
+            Q_EMIT logLine(QString::fromUtf8(reason).arg(wrapper_command),
                          MessageLevel::Fatal);
-            emitFailed(tr(reason).arg(wrapperCommand));
+            emitFailed(tr(reason).arg(wrapper_command));
             return;
         }
-        Q_EMIT logLine(u"Wrapper command is:\n"_s + wrapperCommandStr + u"\n\n"_s,
+        Q_EMIT logLine(u"Wrapper command is:\n"_s + wrapper_command_line + u"\n\n"_s,
                      MessageLevel::Launcher);
-        args.prepend(javaPath);
-        m_process.start(wrapperCommand, wrapperArgs + args);
+        args.prepend(java_path);
+        m_process.start(wrapper_command, wrapper_args + args);
     }
     else
     {
-        m_process.start(javaPath, args);
+        m_process.start(java_path, args);
     }
 
 #ifdef Q_OS_LINUX
     if (instance->settings()->get(u"EnableFeralGamemode"_s).toBool() &&
         APPLICATION->capabilities() & Application::SupportsGameMode)
     {
-        auto pid = m_process.processId();
+        const auto pid = m_process.processId();
         if (pid)
         {
             gamemode_request_start_for(pid);
@@ -137,15 +137,15 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
         {
             m_parent->setPid(-1);
             // if the exit code wasn't 0, report this as a crash
-            auto exitCode = m_process.exitCode();
-            if (exitCode != 0)
+            const auto exit_code = m_process.exitCode();
+            if (exit_code != 0)
             {
                 emitFailed(tr("Game crashed."));
                 return;
             }
             // FIXME: make this work again
             //  m_postlaunchprocess.processEnvironment().insert("INST_EXITCODE",
-            //  QString(exitCode)); run post-exit
+            //  QString(exit_code)); run post-exit
             emitSucceeded();
             break;
         }
@@ -161,9 +161,9 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
     }
 }
 
-void DirectJavaLaunch::setWorkingDirectory(const QString& wd)
+void DirectJavaLaunch::setWorkingDirectory(const QString& directory)
 {
-    m_process.setWorkingDirectory(wd);
+    m_process.setWorkingDirectory(directory);
 }
 
 void DirectJavaLaunch::proceed()
@@ -173,7 +173,7 @@ void DirectJavaLaunch::proceed()
 
 bool DirectJavaLaunch::abort()
 {
-    auto state = m_process.state();
+    const auto state = m_process.state();
     if (state == LoggedProcess::Running || state == LoggedProcess::Starting)
     {
         m_process.kill();

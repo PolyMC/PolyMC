@@ -73,11 +73,11 @@ QString AccountTask::getStateMessage() const
     }
 }
 
-bool AccountTask::changeState(AccountTaskState newState, QString reason)
+bool AccountTask::changeState(AccountTaskState state, QString reason)
 {
-    m_taskState = newState;
+    m_taskState = state;
     setStatus(getStateMessage());
-    switch (newState)
+    switch (state)
     {
         case AccountTaskState::STATE_CREATED:
         {
@@ -132,8 +132,8 @@ bool AccountTask::changeState(AccountTaskState newState, QString reason)
         }
         default:
         {
-            QString error =
-                tr("Unknown account task state: %1").arg(int(newState));
+            const QString error =
+                tr("Unknown account task state: %1").arg(int(state));
             m_data->accountState = AccountState::Errored;
             emitFailed(error);
             return false;
