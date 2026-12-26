@@ -37,8 +37,7 @@
 #include "Logging.h"
 
 #include <QByteArray>
-#include <QDomDocument>
-#include <QDomNodeList>
+#include <QXmlStreamReader>
 
 #include <QDebug>
 
@@ -95,58 +94,37 @@ void NewsChecker::rssDownloadFinished()
     qCDebug(lcLauncher) << "Finished loading RSS feed.";
 
     m_newsNetJob.reset();
-    QDomDocument doc;
-    {
-        // Stuff to store error info in.
-        QString error_message = u"Unknown error."_s;
-        int error_line = -1;
-        int error_column = -1;
 
-        // Parse the XML.
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-        const auto result = doc.setContent(newsData);
-        if (!result)
+    QXmlStreamReader xml(newsData);
+    QList<NewsEntry> entries;
+    while (!xml.atEnd())
+    {
+        if (xml.readNext() == QXmlStreamReader::StartElement &&
+            xml.name() == "entry"_L1)
         {
-            error_message = result.errorMessage;
-            error_line = static_cast<int>(result.errorLine);
-            error_column = static_cast<int>(result.errorColumn);
-#else
-        if (!doc.setContent(newsData, false, &error_message, &error_line,
-                            &error_column))
-        {
-#endif
-            const QString full_error_message =
-                u"Error parsing RSS feed XML. %1 at %2:%3."_s
-                    .arg(error_message)
-                    .arg(error_line)
-                    .arg(error_column);
-            fail(full_error_message);
-            newsData.clear();
-            return;
+            NewsEntry entry;
+            if (NewsEntry::fromXmlStream(xml, entry))
+            {
+                qCDebug(lcLauncher) << "Loaded news entry" << entry.title;
+                entries.append(std::move(entry));
+            }
         }
+    }
+
+    if (xml.hasError())
+    {
+        const QString full_error_message =
+            u"Error parsing RSS feed XML. %1 at %2:%3."_s
+                .arg(xml.errorString())
+                .arg(xml.lineNumber())
+                .arg(xml.columnNumber());
+        fail(full_error_message);
         newsData.clear();
+        return;
     }
 
-    // If the parsing succeeded, read it.
-    const QDomNodeList items = doc.elementsByTagName(u"entry"_s);
-    m_newsEntries.clear();
-    for (int i = 0; i < items.length(); i++)
-    {
-        const QDomElement element = items.at(i).toElement();
-        NewsEntry entry;
-        QString error_message = u"An unknown error occurred."_s;
-        if (NewsEntry::fromXmlElement(element, &entry, &error_message))
-        {
-            qCDebug(lcLauncher) << "Loaded news entry" << entry.title;
-            m_newsEntries.append(std::move(entry));
-        }
-        else
-        {
-            qCWarning(lcLauncher) << "Failed to load news entry at index" << i << ":"
-                       << error_message;
-        }
-    }
-
+    newsData.clear();
+    m_newsEntries = std::move(entries);
     succeed();
 }
 

@@ -1117,7 +1117,6 @@ endif()
 
 target_link_libraries(Launcher_logic
     Qt6::Core
-    Qt6::Xml
     Qt6::Network
     Qt6::Concurrent
     Qt6::Gui

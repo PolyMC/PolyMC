@@ -16,8 +16,9 @@
 #pragma once
 
 #include <QCoreApplication>
-#include <QDomElement>
 #include <QString>
+
+class QXmlStreamReader;
 
 class NewsEntry
 {
@@ -37,12 +38,10 @@ public:
               const QString& link);
 
     /*!
-     * Attempts to load information from the given XML element into the given
-     * news entry pointer. If this fails, the function will return false and
-     * store an error message in the error pointer.
+     * Reads a news entry starting from an open <entry> element in the given XML
+     * stream reader, consuming through its matching closing tag.
      */
-    static bool fromXmlElement(const QDomElement& element, NewsEntry* entry,
-                               QString* error = nullptr);
+    static bool fromXmlStream(QXmlStreamReader& reader, NewsEntry& entry);
 
     //! The post title.
     QString title;

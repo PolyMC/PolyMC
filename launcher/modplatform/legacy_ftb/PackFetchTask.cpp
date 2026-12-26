@@ -36,7 +36,7 @@
 #include "PackFetchTask.h"
 #include "Logging.h"
 
-#include <QDomDocument>
+#include <QXmlStreamReader>
 #include <QUrl>
 #include <QDebug>
 #include "BuildConfig.h"
@@ -185,46 +185,28 @@ void PackFetchTask::fileDownloadFinished()
 bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
                                      ModpackList& list) const
 {
-    QDomDocument doc;
+    QXmlStreamReader xml(data);
+    ModpackList parsed;
 
-    QString error_message = u"Unknown error."_s;
-    int error_line = -1;
-    int error_column = -1;
+    while (!xml.atEnd())
+    {
+        if (xml.readNext() != QXmlStreamReader::StartElement ||
+            xml.name() != "modpack"_L1)
+        {
+            continue;
+        }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    const auto result = doc.setContent(data);
-    if (!result)
-    {
-        error_message = result.errorMessage;
-        error_line = static_cast<int>(result.errorLine);
-        error_column = static_cast<int>(result.errorColumn);
-#else
-    if (!doc.setContent(data, false, &error_message, &error_line,
-                        &error_column))
-    {
-#endif
-        const QString full_error_message =
-            u"Failed to fetch modpack data: %1 %2:%3!"_s.arg(error_message)
-                .arg(error_line)
-                .arg(error_column);
-        qCWarning(lcModPlatform) << full_error_message;
-        data.clear();
-        return false;
-    }
-
-    const QDomNodeList nodes = doc.elementsByTagName(u"modpack"_s);
-    for (int i = 0; i < nodes.length(); i++)
-    {
-        const QDomElement element = nodes.at(i).toElement();
+        const QXmlStreamAttributes attrs = xml.attributes();
 
         Modpack modpack;
-        modpack.name = element.attribute(u"name"_s);
-        modpack.currentVersion = element.attribute(u"version"_s);
-        modpack.mcVersion = element.attribute(u"mcVersion"_s);
-        modpack.description = element.attribute(u"description"_s);
-        modpack.mods = element.attribute(u"mods"_s);
-        modpack.logo = element.attribute(u"logo"_s);
-        modpack.oldVersions = element.attribute(u"oldVersions"_s).split(u";"_s);
+        modpack.name = attrs.value(u"name"_s).toString();
+        modpack.currentVersion = attrs.value(u"version"_s).toString();
+        modpack.mcVersion = attrs.value(u"mcVersion"_s).toString();
+        modpack.description = attrs.value(u"description"_s).toString();
+        modpack.mods = attrs.value(u"mods"_s).toString();
+        modpack.logo = attrs.value(u"logo"_s).toString();
+        modpack.oldVersions =
+            attrs.value(u"oldVersions"_s).toString().split(u";"_s);
         modpack.broken = false;
         modpack.bugged = false;
 
@@ -233,7 +215,8 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
         if (modpack.oldVersions.removeAll(QString()) > 0)
         {
             modpack.bugged = true;
-            qCWarning(lcModPlatform) << "Removed some empty versions from" << modpack.name;
+            qCWarning(lcModPlatform)
+                << "Removed some empty versions from" << modpack.name;
         }
 
         if (modpack.oldVersions.size() < 1)
@@ -241,28 +224,42 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
             if (!modpack.currentVersion.isEmpty())
             {
                 modpack.oldVersions.append(modpack.currentVersion);
-                qCWarning(lcModPlatform) << u"Added current version to oldVersions because "
-                              "oldVersions was empty! ("_s +
-                                  modpack.name + u")"_s;
+                qCWarning(lcModPlatform)
+                    << u"Added current version to oldVersions because "
+                       "oldVersions was empty! ("_s +
+                           modpack.name + u")"_s;
             }
             else
             {
                 modpack.broken = true;
                 qCWarning(lcModPlatform) << "Broken pack:" << modpack.name
-                           << " => No valid version!";
+                                         << " => No valid version!";
             }
         }
 
-        modpack.author = element.attribute(u"author"_s);
+        modpack.author = attrs.value(u"author"_s).toString();
 
-        modpack.dir = element.attribute(u"dir"_s);
-        modpack.file = element.attribute(u"url"_s);
+        modpack.dir = attrs.value(u"dir"_s).toString();
+        modpack.file = attrs.value(u"url"_s).toString();
 
         modpack.type = type;
 
-        list.append(modpack);
+        parsed.append(std::move(modpack));
     }
 
+    if (xml.hasError())
+    {
+        const QString full_error_message =
+            u"Failed to fetch modpack data: %1 %2:%3!"_s
+                .arg(xml.errorString())
+                .arg(xml.lineNumber())
+                .arg(xml.columnNumber());
+        qCWarning(lcModPlatform) << full_error_message;
+        data.clear();
+        return false;
+    }
+
+    list.append(std::move(parsed));
     return true;
 }
 

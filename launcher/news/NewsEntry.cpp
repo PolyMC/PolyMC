@@ -15,7 +15,7 @@
 
 #include "NewsEntry.h"
 
-#include <QDomNodeList>
+#include <QXmlStreamReader>
 
 using namespace Qt::StringLiterals;
 
@@ -34,29 +34,47 @@ NewsEntry::NewsEntry(const QString& title, const QString& content,
     this->link = link;
 }
 
-namespace
+bool NewsEntry::fromXmlStream(QXmlStreamReader& reader, NewsEntry& entry)
 {
-/*!
- * Gets the text content of the given child element as a QString.
- */
-QString childValue(const QDomElement& element, const QString& name,
-                   const QString& fallback = u""_s)
-{
-    const QDomNodeList nodes = element.elementsByTagName(name);
-    if (nodes.count() > 0)
-    {
-        const QDomElement text_element = nodes.at(0).toElement();
-        return text_element.text();
-    }
-    return fallback;
-}
-}  // namespace
+    bool has_title = false;
+    bool has_content = false;
+    bool has_id = false;
+    int depth = 1;
 
-bool NewsEntry::fromXmlElement(const QDomElement& element, NewsEntry* entry,
-                               QString* /*error*/)
-{
-    entry->title = childValue(element, u"title"_s, tr("Untitled"));
-    entry->content = childValue(element, u"content"_s, tr("No content."));
-    entry->link = childValue(element, u"id"_s);
-    return true;
+    while (depth > 0 && !reader.atEnd())
+    {
+        const auto token = reader.readNext();
+        if (token == QXmlStreamReader::StartElement)
+        {
+            if (depth == 1 && !has_title && reader.name() == "title"_L1)
+            {
+                entry.title = reader.readElementText(
+                    QXmlStreamReader::IncludeChildElements);
+                has_title = true;
+            }
+            else if (depth == 1 && !has_content &&
+                     reader.name() == "content"_L1)
+            {
+                entry.content = reader.readElementText(
+                    QXmlStreamReader::IncludeChildElements);
+                has_content = true;
+            }
+            else if (depth == 1 && !has_id && reader.name() == "id"_L1)
+            {
+                entry.link = reader.readElementText(
+                    QXmlStreamReader::IncludeChildElements);
+                has_id = true;
+            }
+            else
+            {
+                ++depth;
+            }
+        }
+        else if (token == QXmlStreamReader::EndElement)
+        {
+            --depth;
+        }
+    }
+
+    return !reader.hasError();
 }

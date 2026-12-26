@@ -166,9 +166,8 @@ if (NOT Launcher_QT_VERSION_MAJOR IN_LIST valid_qt_versions)
     message(FATAL_ERROR "Qt version ${Launcher_QT_VERSION_MAJOR} is not supported")
 endif()
 
-# TODO: Migrate to QXmlStream
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets
-    Concurrent Network Test Xml)
+    Concurrent Network Test)
 
 set(QT_LIBS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS})
 set(QT_BINS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS})
