@@ -24,7 +24,7 @@
 #include <QAction>
 
 ResourcePackPage::ResourcePackPage(
-    MinecraftInstance* instance, std::shared_ptr<ResourcePackFolderModel> model,
+    MinecraftInstance* instance, ResourcePackFolderModel* model,
     QWidget* parent)
     : DownloadableResourcesPage(instance, model, parent)
 {

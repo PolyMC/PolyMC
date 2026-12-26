@@ -24,7 +24,7 @@
 #include <QAction>
 
 DataPackPage::DataPackPage(MinecraftInstance* instance,
-                           std::shared_ptr<DataPackFolderModel> model,
+                           DataPackFolderModel* model,
                            QWidget* parent)
     : DownloadableResourcesPage(instance, model, parent)
 {

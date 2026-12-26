@@ -54,7 +54,7 @@ class ResourcePackPage : public DownloadableResourcesPage
     Q_OBJECT
 public:
     explicit ResourcePackPage(MinecraftInstance* instance,
-                              std::shared_ptr<ResourcePackFolderModel> model,
+                              ResourcePackFolderModel* model,
                               QWidget* parent = 0);
     virtual ~ResourcePackPage()
     {

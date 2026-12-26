@@ -27,7 +27,7 @@ class ExternalResourcesPage : public QMainWindow, public BasePage
 
 public:
     explicit ExternalResourcesPage(BaseInstance* instance,
-                                   std::shared_ptr<ResourceFolderModel> model,
+                                   ResourceFolderModel* model,
                                    QWidget* parent = nullptr);
     virtual ~ExternalResourcesPage();
 
@@ -81,7 +81,7 @@ protected:
     BaseInstance* m_instance = nullptr;
 
     Ui::ExternalResourcesPage* ui = nullptr;
-    std::shared_ptr<ResourceFolderModel> m_model;
+    ResourceFolderModel* m_model;
     QSortFilterProxyModel* m_filterModel = nullptr;
 
     QString m_fileSelectionFilter;

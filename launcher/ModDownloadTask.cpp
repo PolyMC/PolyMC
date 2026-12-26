@@ -26,11 +26,11 @@
 
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
-    const ModPlatform::IndexedVersion& version,
-    const std::shared_ptr<ResourceFolderModel> mods, bool is_indexed)
+    const ModPlatform::IndexedVersion& version, ResourceFolderModel* mods,
+    bool is_indexed)
     : m_mod(mod), m_mod_version(version), mods(mods)
 {
-    auto modFolderModel = std::dynamic_pointer_cast<ModFolderModel>(mods);
+    auto* modFolderModel = qobject_cast<ModFolderModel*>(mods);
     if (is_indexed && modFolderModel)
     {
         m_update_task.reset(new LocalModUpdateTask(modFolderModel->indexDir(),
@@ -91,7 +91,7 @@ void ModDownloadTask::downloadSucceeded()
     auto filename = std::get<1>(to_delete);
     if (!name.isEmpty() && filename != m_mod_version.fileName)
     {
-        static_cast<ModFolderModel*>(mods.get())->uninstallMod(filename, true);
+        static_cast<ModFolderModel*>(mods)->uninstallMod(filename, true);
     }
 }
 

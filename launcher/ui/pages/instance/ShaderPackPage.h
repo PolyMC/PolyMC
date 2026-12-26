@@ -53,7 +53,7 @@ class ShaderPackPage : public DownloadableResourcesPage
     Q_OBJECT
 public:
     explicit ShaderPackPage(MinecraftInstance* instance,
-                            std::shared_ptr<ShaderPackFolderModel> model,
+                            ShaderPackFolderModel* model,
                             QWidget* parent = 0);
     virtual ~ShaderPackPage()
     {

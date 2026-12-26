@@ -61,7 +61,7 @@ class WorldListPage : public QMainWindow, public BasePage
 
 public:
     explicit WorldListPage(BaseInstance* inst,
-                           std::shared_ptr<WorldList> worlds,
+                           WorldList* worlds,
                            QWidget* parent = 0);
     virtual ~WorldListPage();
 
@@ -103,7 +103,7 @@ private:
 
 private:
     Ui::WorldListPage* ui;
-    std::shared_ptr<WorldList> m_worlds;
+    WorldList* m_worlds;
     unique_qobject_ptr<LoggedProcess> m_mceditProcess;
     bool m_mceditStarting = false;
 

@@ -53,7 +53,7 @@ class ModFolderPage : public DownloadableResourcesPage
 
 public:
     explicit ModFolderPage(BaseInstance* inst,
-                           std::shared_ptr<ModFolderModel> mods,
+                           ModFolderModel* mods,
                            QWidget* parent = nullptr);
     virtual ~ModFolderPage() = default;
 
@@ -96,7 +96,7 @@ private:
     void onModsUpdateFinished();
 
 protected:
-    std::shared_ptr<ModFolderModel> m_modModel;
+    ModFolderModel* m_modModel;
 };
 
 class CoreModFolderPage : public ModFolderPage
@@ -105,7 +105,7 @@ class CoreModFolderPage : public ModFolderPage
 
 public:
     explicit CoreModFolderPage(BaseInstance* inst,
-                               std::shared_ptr<ModFolderModel> mods,
+                               ModFolderModel* mods,
                                QWidget* parent = 0);
     virtual ~CoreModFolderPage() = default;
 

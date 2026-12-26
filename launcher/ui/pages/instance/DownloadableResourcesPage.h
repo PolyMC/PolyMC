@@ -31,7 +31,7 @@ class DownloadableResourcesPage : public ExternalResourcesPage
     Q_OBJECT
 public:
     DownloadableResourcesPage(BaseInstance* instance,
-                              std::shared_ptr<ResourceFolderModel> model,
+                              ResourceFolderModel* model,
                               QWidget* parent = nullptr);
 
 protected:

@@ -25,12 +25,12 @@ class CheckUpdateTask : public Task
 public:
     CheckUpdateTask(const QList<Mod*>& mods, const std::list<Version>& mcVersions,
                     ModAPI::ModLoaderTypes loaders,
-                    std::shared_ptr<ResourceFolderModel> mods_folder)
+                    ResourceFolderModel* mods_folder)
         : Task(nullptr),
           m_mods(mods),
           m_game_versions(mcVersions),
           m_loaders(loaders),
-          m_mods_folder(std::move(mods_folder)) {};
+          m_mods_folder(mods_folder) {};
 
     ~CheckUpdateTask() override
     {
@@ -87,7 +87,7 @@ protected:
     QList<Mod*> m_mods;
     std::list<Version> m_game_versions;
     ModAPI::ModLoaderTypes m_loaders;
-    std::shared_ptr<ResourceFolderModel> m_mods_folder;
+    ResourceFolderModel* m_mods_folder = nullptr;
 
     std::vector<UpdatableMod> m_updatable;
 };

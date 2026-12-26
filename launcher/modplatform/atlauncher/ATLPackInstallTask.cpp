@@ -1031,8 +1031,8 @@ QString PackInstallTask::detectLibrary(const VersionLibrary& library)
     return "org.multimc.atlauncher:" + library.md5 + ":1";
 }
 
-bool PackInstallTask::createLibrariesComponent(
-    QString instanceRoot, std::shared_ptr<PackProfile> profile)
+bool PackInstallTask::createLibrariesComponent(QString instanceRoot,
+                                               PackProfile* profile)
 {
     if (m_version.libraries.isEmpty())
     {
@@ -1151,12 +1151,12 @@ bool PackInstallTask::createLibrariesComponent(
         return false;
     }
 
-    profile->appendComponent(new Component(profile.get(), target_id, f));
+    profile->appendComponent(new Component(profile, target_id, f));
     return true;
 }
 
 bool PackInstallTask::createPackComponent(QString instanceRoot,
-                                          std::shared_ptr<PackProfile> profile)
+                                          PackProfile* profile)
 {
     if (m_version.mainClass.mainClass.isEmpty() &&
         m_version.extraArguments.arguments.isEmpty())
@@ -1258,7 +1258,7 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
         return false;
     }
 
-    profile->appendComponent(new Component(profile.get(), target_id, f));
+    profile->appendComponent(new Component(profile, target_id, f));
     return true;
 }
 

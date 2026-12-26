@@ -59,7 +59,7 @@
 #include "modplatform/ModAPI.h"
 
 ModFolderPage::ModFolderPage(BaseInstance* inst,
-                             std::shared_ptr<ModFolderModel> mods,
+                             ModFolderModel* mods,
                              QWidget* parent)
     : DownloadableResourcesPage(inst, mods, parent), m_modModel(mods)
 {
@@ -89,13 +89,13 @@ ModFolderPage::ModFolderPage(BaseInstance* inst,
                 &QItemSelectionModel::selectionChanged, this,
                 &ModFolderPage::updateUpdateAction);
 
-        connect(mods.get(), &ModFolderModel::rowsInserted, this,
+        connect(mods, &ModFolderModel::rowsInserted, this,
                 &ModFolderPage::updateUpdateAction);
 
-        connect(mods.get(), &ModFolderModel::rowsRemoved, this,
+        connect(mods, &ModFolderModel::rowsRemoved, this,
                 &ModFolderPage::updateUpdateAction);
 
-        connect(mods.get(), &ModFolderModel::updateFinished, this,
+        connect(mods, &ModFolderModel::updateFinished, this,
                 &ModFolderPage::onModsUpdateFinished);
 
         ModFolderPage::runningStateChanged(m_instance->isRunning());
@@ -370,7 +370,7 @@ void ModFolderPage::onDisableUpdatesChange()
 }
 
 CoreModFolderPage::CoreModFolderPage(BaseInstance* inst,
-                                     std::shared_ptr<ModFolderModel> mods,
+                                     ModFolderModel* mods,
                                      QWidget* parent)
     : ModFolderPage(inst, mods, parent)
 {

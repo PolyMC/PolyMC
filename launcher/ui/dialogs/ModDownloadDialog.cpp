@@ -41,8 +41,8 @@
 #include "ui/pages/modplatform/modrinth/ModrinthModPage.h"
 #include "ui/widgets/PageContainer.h"
 
-ModDownloadDialog::ModDownloadDialog(
-    const std::shared_ptr<ResourceFolderModel>& mods, QWidget* parent,
+ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
+                                     QWidget* parent,
     ModAPI::ResourceType type, BaseInstance* instance)
     : QDialog(parent),
       mods(mods),
@@ -193,7 +193,7 @@ bool ModDownloadDialog::resolveDependencies()
     }
 
     QList<Mod*> installed;
-    if (auto model = std::dynamic_pointer_cast<ModFolderModel>(mods))
+    if (auto* model = qobject_cast<ModFolderModel*>(mods))
     {
         installed = model->allMods();
     }

@@ -117,7 +117,7 @@ protected:
 private:
     Ui::VersionPage* ui;
     QSortFilterProxyModel* m_filterModel;
-    std::shared_ptr<PackProfile> m_profile;
+    PackProfile* m_profile = nullptr;
     MinecraftInstance* m_inst;
     int currentIdx = 0;
     bool controlsEnabled = false;

@@ -20,7 +20,7 @@
 #include <utility>
 
 ExternalResourcesPage::ExternalResourcesPage(
-    BaseInstance* instance, std::shared_ptr<ResourceFolderModel> model,
+    BaseInstance* instance, ResourceFolderModel* model,
     QWidget* parent)
     : QMainWindow(parent),
       m_instance(instance),
@@ -37,7 +37,7 @@ ExternalResourcesPage::ExternalResourcesPage(
     m_filterModel->setDynamicSortFilter(true);
     m_filterModel->setFilterCaseSensitivity(Qt::CaseInsensitive);
     m_filterModel->setSortCaseSensitivity(Qt::CaseInsensitive);
-    m_filterModel->setSourceModel(m_model.get());
+    m_filterModel->setSourceModel(m_model);
     m_filterModel->setFilterKeyColumn(-1);
     ui->treeView->setModel(m_filterModel);
 

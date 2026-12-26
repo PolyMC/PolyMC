@@ -106,7 +106,7 @@ public:
 };
 
 WorldListPage::WorldListPage(BaseInstance* inst,
-                             std::shared_ptr<WorldList> worlds, QWidget* parent)
+                             WorldList* worlds, QWidget* parent)
     : QMainWindow(parent),
       m_inst(inst),
       ui(new Ui::WorldListPage),
@@ -118,7 +118,7 @@ WorldListPage::WorldListPage(BaseInstance* inst,
 
     WorldListProxyModel* proxy = new WorldListProxyModel(this);
     proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
-    proxy->setSourceModel(m_worlds.get());
+    proxy->setSourceModel(m_worlds);
     proxy->setSortRole(Qt::UserRole);
     ui->worldTreeView->setSortingEnabled(true);
     ui->worldTreeView->setModel(proxy);

@@ -29,7 +29,7 @@
 #include <QPointer>
 
 DownloadableResourcesPage::DownloadableResourcesPage(
-    BaseInstance* instance, std::shared_ptr<ResourceFolderModel> model,
+    BaseInstance* instance, ResourceFolderModel* model,
     QWidget* parent)
     : ExternalResourcesPage(instance, model, parent)
 {
@@ -39,7 +39,7 @@ void DownloadableResourcesPage::runTasks(const QList<ModDownloadTask*>& toRun)
 {
     ConcurrentTask tasks(nullptr, tr("Downloading"));
     const bool is_mod =
-        std::dynamic_pointer_cast<ModFolderModel>(m_model) != nullptr;
+        qobject_cast<ModFolderModel*>(m_model) != nullptr;
     tasks.setStatusSubject(tr("Downloading"), is_mod ? tr("mod") : tr("pack"),
                            is_mod ? tr("mods") : tr("packs"));
     for (auto* task : toRun)

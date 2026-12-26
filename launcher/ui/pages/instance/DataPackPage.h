@@ -54,7 +54,7 @@ class DataPackPage : public DownloadableResourcesPage
     Q_OBJECT
 public:
     explicit DataPackPage(MinecraftInstance* instance,
-                          std::shared_ptr<DataPackFolderModel> model,
+                          DataPackFolderModel* model,
                           QWidget* parent = 0);
     virtual ~DataPackPage()
     {

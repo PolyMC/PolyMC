@@ -133,6 +133,8 @@ MinecraftInstance::MinecraftInstance(SettingsObjectPtr globalSettings,
     m_components.reset(new PackProfile(this));
 }
 
+MinecraftInstance::~MinecraftInstance() = default;
+
 void MinecraftInstance::saveNow()
 {
     m_components->saveNow();
@@ -276,9 +278,9 @@ QString MinecraftInstance::typeName() const
     return "Minecraft";
 }
 
-std::shared_ptr<PackProfile> MinecraftInstance::getPackProfile() const
+PackProfile* MinecraftInstance::getPackProfile() const
 {
-    return m_components;
+    return m_components.get();
 }
 
 QSet<QString> MinecraftInstance::traits() const
@@ -896,8 +898,8 @@ QStringList MinecraftInstance::verboseDescription(
         out << "";
     }
 
-    printModList(out, "Mods", *(loaderModList().get()));
-    printModList(out, "Core Mods", *(coreModList().get()));
+    printModList(out, "Mods", *loaderModList());
+    printModList(out, "Core Mods", *coreModList());
 
     auto& jarMods = profile->getJarMods();
     if (jarMods.size())
@@ -1314,84 +1316,85 @@ JavaVersion MinecraftInstance::getJavaVersion()
     return JavaVersion(settings()->get("JavaVersion").toString());
 }
 
-std::shared_ptr<ModFolderModel> MinecraftInstance::loaderModList() const
+ModFolderModel* MinecraftInstance::loaderModList() const
 {
     if (!m_loader_mod_list)
     {
         bool is_indexed =
             !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
-        m_loader_mod_list.reset(new ModFolderModel(modsRoot(), is_indexed));
+        m_loader_mod_list =
+            std::make_unique<ModFolderModel>(modsRoot(), is_indexed);
         m_loader_mod_list->disableInteraction(isRunning());
         connect(this, &BaseInstance::runningStatusChanged,
                 m_loader_mod_list.get(), &ModFolderModel::disableInteraction);
     }
-    return m_loader_mod_list;
+    return m_loader_mod_list.get();
 }
 
-std::shared_ptr<ModFolderModel> MinecraftInstance::coreModList() const
+ModFolderModel* MinecraftInstance::coreModList() const
 {
     if (!m_core_mod_list)
     {
         bool is_indexed =
             !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
-        m_core_mod_list.reset(new ModFolderModel(coreModsDir(), is_indexed));
+        m_core_mod_list =
+            std::make_unique<ModFolderModel>(coreModsDir(), is_indexed);
         m_core_mod_list->disableInteraction(isRunning());
         connect(this, &BaseInstance::runningStatusChanged,
                 m_core_mod_list.get(), &ModFolderModel::disableInteraction);
     }
-    return m_core_mod_list;
+    return m_core_mod_list.get();
 }
 
-std::shared_ptr<ResourcePackFolderModel> MinecraftInstance::resourcePackList()
-    const
+ResourcePackFolderModel* MinecraftInstance::resourcePackList() const
 {
     if (!m_resource_pack_list)
     {
-        m_resource_pack_list.reset(
-            new ResourcePackFolderModel(resourcePacksDir()));
+        m_resource_pack_list =
+            std::make_unique<ResourcePackFolderModel>(resourcePacksDir());
         m_resource_pack_list->enableInteraction(!isRunning());
         connect(this, &BaseInstance::runningStatusChanged,
                 m_resource_pack_list.get(),
                 &ResourcePackFolderModel::disableInteraction);
     }
-    return m_resource_pack_list;
+    return m_resource_pack_list.get();
 }
 
-std::shared_ptr<TexturePackFolderModel> MinecraftInstance::texturePackList()
-    const
+TexturePackFolderModel* MinecraftInstance::texturePackList() const
 {
     if (!m_texture_pack_list)
     {
-        m_texture_pack_list.reset(
-            new TexturePackFolderModel(texturePacksDir()));
+        m_texture_pack_list =
+            std::make_unique<TexturePackFolderModel>(texturePacksDir());
         m_texture_pack_list->disableInteraction(isRunning());
         connect(this, &BaseInstance::runningStatusChanged,
                 m_texture_pack_list.get(),
                 &TexturePackFolderModel::disableInteraction);
     }
-    return m_texture_pack_list;
+    return m_texture_pack_list.get();
 }
 
-std::shared_ptr<ShaderPackFolderModel> MinecraftInstance::shaderPackList() const
+ShaderPackFolderModel* MinecraftInstance::shaderPackList() const
 {
     if (!m_shader_pack_list)
     {
-        m_shader_pack_list.reset(new ShaderPackFolderModel(shaderPacksDir()));
+        m_shader_pack_list =
+            std::make_unique<ShaderPackFolderModel>(shaderPacksDir());
         m_shader_pack_list->disableInteraction(isRunning());
         connect(this, &BaseInstance::runningStatusChanged,
                 m_shader_pack_list.get(),
                 &ShaderPackFolderModel::disableInteraction);
     }
-    return m_shader_pack_list;
+    return m_shader_pack_list.get();
 }
 
-std::shared_ptr<WorldList> MinecraftInstance::worldList() const
+WorldList* MinecraftInstance::worldList() const
 {
     if (!m_world_list)
     {
-        m_world_list.reset(new WorldList(worldDir()));
+        m_world_list = std::make_unique<WorldList>(worldDir());
     }
-    return m_world_list;
+    return m_world_list.get();
 }
 
 bool MinecraftInstance::hasJarMods() const

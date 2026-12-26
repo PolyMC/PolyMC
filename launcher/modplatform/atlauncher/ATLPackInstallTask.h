@@ -125,10 +125,8 @@ private:
     QString getVersionForLoader(QString uid);
     QString detectLibrary(const VersionLibrary& library);
 
-    bool createLibrariesComponent(QString instanceRoot,
-                                  std::shared_ptr<PackProfile> profile);
-    bool createPackComponent(QString instanceRoot,
-                             std::shared_ptr<PackProfile> profile);
+    bool createLibrariesComponent(QString instanceRoot, PackProfile* profile);
+    bool createPackComponent(QString instanceRoot, PackProfile* profile);
 
     QString getPathForBase(const QString& base) const;
     bool shouldKeep(const VersionKeeps& keeps, const QString& candidate) const;

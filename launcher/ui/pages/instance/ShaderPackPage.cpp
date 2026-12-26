@@ -24,7 +24,7 @@
 #include <QAction>
 
 ShaderPackPage::ShaderPackPage(MinecraftInstance* instance,
-                               std::shared_ptr<ShaderPackFolderModel> model,
+                               ShaderPackFolderModel* model,
                                QWidget* parent)
     : DownloadableResourcesPage(instance, model, parent)
 {

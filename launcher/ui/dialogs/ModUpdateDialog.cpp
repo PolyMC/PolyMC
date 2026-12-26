@@ -114,7 +114,7 @@ ModPlatform::Provider next(ModPlatform::Provider p)
 
 ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
                                  BaseInstance* instance,
-                                 const std::shared_ptr<ModFolderModel> mods,
+                                 ModFolderModel* mods,
                                  QList<Mod*>& search_for, bool update_mods)
     : ReviewMessageBox(parent, "", ""),
       m_parent(parent),

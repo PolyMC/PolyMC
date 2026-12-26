@@ -39,7 +39,7 @@ class ModDownloadTask : public SequentialTask
 public:
     explicit ModDownloadTask(const ModPlatform::IndexedPack& mod,
                              const ModPlatform::IndexedVersion& version,
-                             const std::shared_ptr<ResourceFolderModel> mods,
+                             ResourceFolderModel* mods,
                              bool is_indexed = true);
     const QString& getFilename() const
     {
@@ -69,7 +69,7 @@ protected:
 private:
     ModPlatform::IndexedPack m_mod;
     ModPlatform::IndexedVersion m_mod_version;
-    const std::shared_ptr<ResourceFolderModel> mods;
+    ResourceFolderModel* mods;
 
     NetJob::Ptr m_filesNetJob;
     Net::Download::Ptr m_download;

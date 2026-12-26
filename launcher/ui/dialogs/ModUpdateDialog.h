@@ -29,7 +29,7 @@ class ModUpdateDialog final : public ReviewMessageBox
 public:
     explicit ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
                              BaseInstance* instance,
-                             const std::shared_ptr<ModFolderModel> mod_model,
+                             ModFolderModel* mod_model,
                              QList<Mod*>& search_for, bool update_mods = true);
     ~ModUpdateDialog() override;
 
@@ -67,7 +67,7 @@ private:
 
     QWidget* m_parent;
 
-    const std::shared_ptr<ModFolderModel> m_mod_model;
+    ModFolderModel* m_mod_model;
 
     QList<Mod*>& m_candidates;
     QList<Mod*> m_modrinth_to_update;

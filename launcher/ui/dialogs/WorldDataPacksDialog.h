@@ -40,7 +40,7 @@ public:
     ~WorldDataPacksDialog();
 
 private:
-    const std::shared_ptr<DataPackFolderModel> m_model;
+    std::unique_ptr<DataPackFolderModel> m_model;
     QVBoxLayout* m_verticalLayout;
     DataPackPage* m_page;
 };

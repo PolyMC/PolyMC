@@ -24,7 +24,7 @@
 #include <QAction>
 
 TexturePackPage::TexturePackPage(MinecraftInstance* instance,
-                                 std::shared_ptr<TexturePackFolderModel> model,
+                                 TexturePackFolderModel* model,
                                  QWidget* parent)
     : DownloadableResourcesPage(instance, model, parent)
 {

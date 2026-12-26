@@ -27,9 +27,9 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* inst,
                                            const QString& datapacksDir,
                                            QWidget* parent)
     : QDialog(parent),
-      m_model(std::make_shared<DataPackFolderModel>(datapacksDir)),
+      m_model(std::make_unique<DataPackFolderModel>(datapacksDir)),
       m_verticalLayout(new QVBoxLayout(this)),
-      m_page(new DataPackPage(inst, m_model, this))
+      m_page(new DataPackPage(inst, m_model.get(), this))
 {
     setObjectName(QStringLiteral("WorldDataPacksDialog"));
     m_verticalLayout->setObjectName(QStringLiteral("verticalLayout"));

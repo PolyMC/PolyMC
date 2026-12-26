@@ -62,7 +62,7 @@ class MinecraftInstance : public BaseInstance
 public:
     MinecraftInstance(SettingsObjectPtr globalSettings,
                       SettingsObjectPtr settings, const QString& rootDir);
-    virtual ~MinecraftInstance() {};
+    ~MinecraftInstance() override;
     virtual void saveNow() override;
 
     void loadSpecificSettings() override;
@@ -119,15 +119,15 @@ public:
     void updateRuntimeContext() override;
 
     //////  Profile management //////
-    std::shared_ptr<PackProfile> getPackProfile() const;
+    PackProfile* getPackProfile() const;
 
     //////  Mod Lists  //////
-    std::shared_ptr<ModFolderModel> loaderModList() const;
-    std::shared_ptr<ModFolderModel> coreModList() const;
-    std::shared_ptr<ResourcePackFolderModel> resourcePackList() const;
-    std::shared_ptr<TexturePackFolderModel> texturePackList() const;
-    std::shared_ptr<ShaderPackFolderModel> shaderPackList() const;
-    std::shared_ptr<WorldList> worldList() const;
+    ModFolderModel* loaderModList() const;
+    ModFolderModel* coreModList() const;
+    ResourcePackFolderModel* resourcePackList() const;
+    TexturePackFolderModel* texturePackList() const;
+    ShaderPackFolderModel* shaderPackList() const;
+    WorldList* worldList() const;
 
     //////  Launch stuff //////
     Task::Ptr createUpdateTask(Net::Mode mode) override;
@@ -180,13 +180,13 @@ protected:
     QString launchMethod();
 
 protected:  // data
-    std::shared_ptr<PackProfile> m_components;
-    mutable std::shared_ptr<ModFolderModel> m_loader_mod_list;
-    mutable std::shared_ptr<ModFolderModel> m_core_mod_list;
-    mutable std::shared_ptr<ResourcePackFolderModel> m_resource_pack_list;
-    mutable std::shared_ptr<ShaderPackFolderModel> m_shader_pack_list;
-    mutable std::shared_ptr<TexturePackFolderModel> m_texture_pack_list;
-    mutable std::shared_ptr<WorldList> m_world_list;
+    std::unique_ptr<PackProfile> m_components;
+    mutable std::unique_ptr<ModFolderModel> m_loader_mod_list;
+    mutable std::unique_ptr<ModFolderModel> m_core_mod_list;
+    mutable std::unique_ptr<ResourcePackFolderModel> m_resource_pack_list;
+    mutable std::unique_ptr<ShaderPackFolderModel> m_shader_pack_list;
+    mutable std::unique_ptr<TexturePackFolderModel> m_texture_pack_list;
+    mutable std::unique_ptr<WorldList> m_world_list;
     mutable QString m_yggdrasil_javaagent;
 };
 
