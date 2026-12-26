@@ -40,3 +40,5 @@ struct Modpack
 typedef QList<Modpack> ModpackList;
 
 }  // namespace LegacyFTB
+
+Q_DECLARE_TYPEINFO(LegacyFTB::Modpack, Q_RELOCATABLE_TYPE);

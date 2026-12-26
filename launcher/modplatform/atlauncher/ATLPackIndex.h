@@ -48,3 +48,6 @@ struct IndexedPack
 [[nodiscard]] Result<> loadIndexedPack(IndexedPack& pack,
                                        const QJsonObject& object) noexcept;
 }  // namespace ATLauncher
+
+Q_DECLARE_TYPEINFO(ATLauncher::IndexedVersion, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::IndexedPack, Q_RELOCATABLE_TYPE);

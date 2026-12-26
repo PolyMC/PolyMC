@@ -119,3 +119,6 @@ protected:
     GameType m_gameType;
     bool is_valid = false;
 };
+
+Q_DECLARE_TYPEINFO(GameType, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(World, Q_RELOCATABLE_TYPE);

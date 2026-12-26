@@ -190,6 +190,8 @@ struct Server
     quint64 m_pingGeneration = 0;
 };
 
+Q_DECLARE_TYPEINFO(Server, Q_RELOCATABLE_TYPE);
+
 namespace
 {
 std::optional<NBT::Compound> parseServersDat(const QString& filename) noexcept

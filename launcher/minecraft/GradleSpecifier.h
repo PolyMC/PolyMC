@@ -213,3 +213,5 @@ private:
     DefaultVariable<QString> m_extension = DefaultVariable<QString>(QStringLiteral("jar"));
     bool m_valid = false;
 };
+
+Q_DECLARE_TYPEINFO(GradleSpecifier, Q_RELOCATABLE_TYPE);

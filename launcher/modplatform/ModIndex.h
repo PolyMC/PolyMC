@@ -140,3 +140,10 @@ struct IndexedPack
 };
 
 }  // namespace ModPlatform
+
+Q_DECLARE_TYPEINFO(ModPlatform::ModpackAuthor, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ModPlatform::DonationData, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ModPlatform::Dependency, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ModPlatform::IndexedVersion, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ModPlatform::ExtraPackData, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ModPlatform::IndexedPack, Q_RELOCATABLE_TYPE);

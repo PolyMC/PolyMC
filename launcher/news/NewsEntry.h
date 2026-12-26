@@ -52,3 +52,5 @@ public:
     //! URL to the post.
     QString link;
 };
+
+Q_DECLARE_TYPEINFO(NewsEntry, Q_RELOCATABLE_TYPE);

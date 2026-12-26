@@ -137,3 +137,8 @@ bool validateDownloadUrl(const QUrl& url) noexcept;
 bool isModrinthCdnUrl(const QUrl& url) noexcept;
 
 }  // namespace Modrinth
+
+Q_DECLARE_TYPEINFO(Modrinth::DonationData, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Modrinth::ModpackExtra, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Modrinth::ModpackVersion, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Modrinth::Modpack, Q_RELOCATABLE_TYPE);

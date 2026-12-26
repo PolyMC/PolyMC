@@ -76,3 +76,5 @@ QIcon sourceIcon(const Source& source);
 void fetchSourceIcon(const Source& source, bool refresh = false);
 
 }  // namespace Modrinth
+
+Q_DECLARE_TYPEINFO(Modrinth::Source, Q_RELOCATABLE_TYPE);

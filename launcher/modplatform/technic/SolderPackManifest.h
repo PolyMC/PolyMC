@@ -54,3 +54,7 @@ struct PackBuild
                                      const QJsonObject& object) noexcept;
 
 }  // namespace TechnicSolder
+
+Q_DECLARE_TYPEINFO(TechnicSolder::Pack, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(TechnicSolder::PackBuildMod, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(TechnicSolder::PackBuild, Q_RELOCATABLE_TYPE);

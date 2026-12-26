@@ -53,6 +53,13 @@ struct Release
     bool manifest = false;
 };
 
+}  // namespace JavaRuntime
+
+Q_DECLARE_TYPEINFO(JavaRuntime::Release, Q_RELOCATABLE_TYPE);
+
+namespace JavaRuntime
+{
+
 /** Long-term support releases, the ones Minecraft targets. */
 bool isLts(int major);
 

@@ -56,3 +56,8 @@ void loadIndexedInfo(IndexedPack& pack, QJsonObject& object) noexcept;
 [[nodiscard]] Result<> loadIndexedPackVersions(IndexedPack& pack,
                                                QJsonArray& array) noexcept;
 }  // namespace Flame
+
+Q_DECLARE_TYPEINFO(Flame::ModpackAuthor, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Flame::IndexedVersion, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Flame::ModpackExtra, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Flame::IndexedPack, Q_RELOCATABLE_TYPE);

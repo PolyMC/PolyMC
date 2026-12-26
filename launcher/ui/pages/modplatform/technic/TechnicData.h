@@ -65,3 +65,5 @@ struct Modpack
     QVector<QString> versions;
 };
 }  // namespace Technic
+
+Q_DECLARE_TYPEINFO(Technic::Modpack, Q_RELOCATABLE_TYPE);

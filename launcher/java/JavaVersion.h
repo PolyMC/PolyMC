@@ -54,3 +54,5 @@ private:
     bool m_parseable = false;
     QString m_prerelease;
 };
+
+Q_DECLARE_TYPEINFO(JavaVersion, Q_RELOCATABLE_TYPE);

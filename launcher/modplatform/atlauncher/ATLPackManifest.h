@@ -216,3 +216,16 @@ struct PackVersion
                                    const QJsonObject& object) noexcept;
 
 }  // namespace ATLauncher
+
+Q_DECLARE_TYPEINFO(ATLauncher::VersionLoader, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionLibrary, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionMod, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionConfigs, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionMessages, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionKeep, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionKeeps, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionDelete, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::VersionDeletes, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::PackVersionMainClass, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::PackVersionExtraArguments, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::PackVersion, Q_RELOCATABLE_TYPE);

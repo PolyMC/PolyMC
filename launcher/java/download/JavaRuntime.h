@@ -100,3 +100,5 @@ std::optional<InstalledRuntime> findInstalled(const QList<int>& majors,
 bool removeRuntime(const InstalledRuntime& runtime);
 
 }  // namespace JavaRuntime
+
+Q_DECLARE_TYPEINFO(JavaRuntime::InstalledRuntime, Q_RELOCATABLE_TYPE);

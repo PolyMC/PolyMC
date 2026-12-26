@@ -29,6 +29,8 @@ struct JavaCheckResult
     } validity = Validity::Errored;
 };
 
+Q_DECLARE_TYPEINFO(JavaCheckResult, Q_RELOCATABLE_TYPE);
+
 using JavaCheckerPtr = unique_qobject_ptr<JavaChecker>;
 class JavaChecker : public QObject
 {

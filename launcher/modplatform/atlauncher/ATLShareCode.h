@@ -52,3 +52,7 @@ struct ShareCodeResponse
     ShareCodeResponse& response, const QJsonObject& object) noexcept;
 
 }  // namespace ATLauncher
+
+Q_DECLARE_TYPEINFO(ATLauncher::ShareCodeMod, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::ShareCode, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ATLauncher::ShareCodeResponse, Q_RELOCATABLE_TYPE);

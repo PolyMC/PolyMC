@@ -11,6 +11,8 @@ struct FMLlib
     QString checksum;
 };
 
+Q_DECLARE_TYPEINFO(FMLlib, Q_RELOCATABLE_TYPE);
+
 struct VersionFilterData
 {
     VersionFilterData();

@@ -107,3 +107,7 @@ struct Manifest
 [[nodiscard]] Result<> loadManifest(Flame::Manifest& manifest,
                                     const QString& path) noexcept;
 }  // namespace Flame
+
+Q_DECLARE_TYPEINFO(Flame::File, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Flame::Modloader, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(Flame::Minecraft, Q_RELOCATABLE_TYPE);

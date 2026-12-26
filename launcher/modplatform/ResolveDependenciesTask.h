@@ -136,3 +136,7 @@ private:
     NetJob::Ptr m_current_job;
     int m_processed_count = 0;
 };
+
+Q_DECLARE_TYPEINFO(ResolveDependenciesTask::Selected, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ResolveDependenciesTask::Resolved, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(ResolveDependenciesTask::Unresolved, Q_RELOCATABLE_TYPE);

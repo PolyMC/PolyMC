@@ -35,3 +35,5 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries);
 void remove(const QDir& mods, const QStringList& files);
 
 }  // namespace ModpackMetadata
+
+Q_DECLARE_TYPEINFO(ModpackMetadata::Entry, Q_RELOCATABLE_TYPE);

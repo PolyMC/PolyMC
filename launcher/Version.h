@@ -157,3 +157,5 @@ private:
 
     void parse();
 };
+
+Q_DECLARE_TYPEINFO(Version, Q_RELOCATABLE_TYPE);

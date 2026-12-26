@@ -55,3 +55,6 @@ struct MMCIcon
     bool isBuiltIn() const;
     QString getFilePath() const;
 };
+
+Q_DECLARE_TYPEINFO(MMCImage, Q_RELOCATABLE_TYPE);
+Q_DECLARE_TYPEINFO(MMCIcon, Q_RELOCATABLE_TYPE);

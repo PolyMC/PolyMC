@@ -16,6 +16,8 @@ struct PatchProblem
     QString m_description;
 };
 
+Q_DECLARE_TYPEINFO(PatchProblem, Q_RELOCATABLE_TYPE);
+
 class ProblemProvider
 {
 public:
