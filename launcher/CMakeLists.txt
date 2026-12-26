@@ -1122,7 +1122,6 @@ target_link_libraries(Launcher_logic
     Qt6::Concurrent
     Qt6::Gui
     Qt6::Widgets
-    Qt6::Charts
 )
 target_link_libraries(Launcher_logic
     QuaZip::QuaZip

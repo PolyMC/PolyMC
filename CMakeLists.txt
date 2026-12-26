@@ -168,7 +168,7 @@ endif()
 
 # TODO: Migrate to QXmlStream
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets
-    Concurrent Network Test Xml Charts)
+    Concurrent Network Test Xml)
 
 set(QT_LIBS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS})
 set(QT_BINS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS})

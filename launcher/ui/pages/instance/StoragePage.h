@@ -25,9 +25,6 @@
 #include <QIcon>
 #include <QString>
 #include <QWidget>
-#include <QtCharts/QChart>
-#include <QtCharts/QChartView>
-#include <QtCharts/QPieSeries>
 
 #include <atomic>
 #include <memory>
@@ -41,6 +38,8 @@ namespace Ui
 {
 class StoragePage;
 }
+
+class StoragePieChart;
 
 class StoragePage : public QWidget, public BasePage
 {
@@ -80,9 +79,6 @@ public:
 
     void updateCalculations();
 
-protected:
-    bool eventFilter(QObject* object, QEvent* event) override;
-
 private:
     struct StorageUsage
     {
@@ -115,9 +111,7 @@ private:
     Ui::StoragePage* ui;
     BaseInstance* m_inst;
 
-    QPieSeries* m_series = nullptr;
-    QChart* m_chart = nullptr;
-    QChartView* m_chart_view = nullptr;
+    StoragePieChart* m_chart = nullptr;
 
     QMessageBox* m_confirmation_box;
 
