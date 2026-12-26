@@ -47,7 +47,7 @@ namespace Net
 class FileSink : public Sink
 {
 public:
-    FileSink(QString filename) : m_filename(filename) {};
+    FileSink(const QString& filename) : m_filename(filename) {}
     virtual ~FileSink();
 
 public:

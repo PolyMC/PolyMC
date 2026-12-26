@@ -155,7 +155,7 @@ protected:
     virtual const QLoggingCategory& logCategory() const;
 
 private:
-    QString describe();
+    QString describe() const;
 
 Q_SIGNALS:
     void started();
@@ -171,7 +171,7 @@ Q_SIGNALS:
 
     /** Emitted when the canAbort() status has changed.
      */
-    void abortStatusChanged(bool can_abort);
+    void abortStatusChanged(bool abortable);
 
 public Q_SLOTS:
     // QRunnable's interface
@@ -185,17 +185,15 @@ public Q_SLOTS:
     {
         if (canAbort())
         {
-            {
-                emitAborted();
-            }
+            emitAborted();
         }
         return canAbort();
-    };
+    }
 
-    void setAbortable(bool can_abort)
+    void setAbortable(bool abortable)
     {
-        m_can_abort = can_abort;
-        Q_EMIT abortStatusChanged(can_abort);
+        m_can_abort = abortable;
+        Q_EMIT abortStatusChanged(abortable);
     }
 
 protected:

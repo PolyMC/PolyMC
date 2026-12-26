@@ -11,7 +11,7 @@ class MultipleOptionsTask : public SequentialTask
     Q_OBJECT
 public:
     explicit MultipleOptionsTask(QObject* parent = nullptr,
-                                 const QString& task_name = QStringLiteral(""));
+                                 const QString& name = QStringLiteral(""));
     ~MultipleOptionsTask() override = default;
 
 private Q_SLOTS:

@@ -102,7 +102,7 @@ public:
      * \return A valid Setting shared pointer if successful.
      */
     std::shared_ptr<Setting> registerSetting(
-        QStringList synonyms, const QVariant& defVal = QVariant());
+        QStringList synonyms, const QVariant& fallback = QVariant());
 
     /*!
      * Registers the given setting with this SettingsObject and connects the
@@ -113,9 +113,9 @@ public:
      * \return A valid Setting shared pointer if successful.
      */
     std::shared_ptr<Setting> registerSetting(
-        QString id, const QVariant& defVal = QVariant())
+        const QString& id, const QVariant& fallback = QVariant())
     {
-        return registerSetting(QStringList(id), defVal);
+        return registerSetting(QStringList(id), fallback);
     }
 
     /*!
@@ -156,7 +156,7 @@ public:
      * \param id The ID to check for.
      * \return True if the SettingsObject has a setting with the given ID.
      */
-    bool contains(const QString& id);
+    bool contains(const QString& id) const;
 
     /*!
      * \brief Reloads the settings and emit signals for changed settings

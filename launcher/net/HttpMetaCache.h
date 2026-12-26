@@ -51,54 +51,54 @@ protected:
     MetaEntry() = default;
 
 public:
-    bool isStale()
+    bool isStale() const
     {
         return stale;
     }
-    void setStale(bool new_stale)
+    void setStale(bool value)
     {
-        this->stale = new_stale;
+        stale = value;
     }
 
-    QString getFullPath();
+    QString getFullPath() const;
 
-    QString getRemoteChangedTimestamp()
+    QString getRemoteChangedTimestamp() const
     {
         return remote_changed_timestamp;
     }
-    void setRemoteChangedTimestamp(QString new_remote_timestamp)
+    void setRemoteChangedTimestamp(const QString& timestamp)
     {
-        this->remote_changed_timestamp = new_remote_timestamp;
+        remote_changed_timestamp = timestamp;
     }
-    void setLocalChangedTimestamp(qint64 new_local_timestamp)
+    void setLocalChangedTimestamp(qint64 timestamp)
     {
-        local_changed_timestamp = new_local_timestamp;
+        local_changed_timestamp = timestamp;
     }
     qint64 getLocalValidatedTimestamp() const
     {
         return local_validated_timestamp;
     }
-    void setLocalValidatedTimestamp(qint64 new_validated_timestamp)
+    void setLocalValidatedTimestamp(qint64 timestamp)
     {
-        local_validated_timestamp = new_validated_timestamp;
+        local_validated_timestamp = timestamp;
     }
 
-    QString getETag()
+    QString getETag() const
     {
         return etag;
     }
-    void setETag(QString new_etag)
+    void setETag(const QString& tag)
     {
-        this->etag = new_etag;
+        etag = tag;
     }
 
-    QString getMD5Sum()
+    QString getMD5Sum() const
     {
         return md5sum;
     }
-    void setMD5Sum(QString new_md5sum)
+    void setMD5Sum(const QString& md5)
     {
-        this->md5sum = new_md5sum;
+        md5sum = md5;
     }
 
     /* Whether the entry expires after some time (false) or not (true). */
@@ -111,7 +111,7 @@ public:
         return is_eternal;
     }
 
-    qint64 getCurrentAge()
+    qint64 getCurrentAge() const
     {
         return current_age;
     }
@@ -120,7 +120,7 @@ public:
         current_age = age;
     }
 
-    qint64 getMaximumAge()
+    qint64 getMaximumAge() const
     {
         return max_age;
     }
@@ -129,10 +129,10 @@ public:
         max_age = age;
     }
 
-    bool isExpired(qint64 offset)
+    bool isExpired(qint64 offset) const
     {
         return !is_eternal && (current_age >= max_age - offset);
-    };
+    }
 
 protected:
     QString baseId;
@@ -158,38 +158,38 @@ class HttpMetaCache : public QObject
     Q_OBJECT
 public:
     // supply path to the cache index file
-    HttpMetaCache(QString path = QString());
+    HttpMetaCache(const QString& path = QString());
     ~HttpMetaCache() override;
 
     // get the entry solely from the cache
     // you probably don't want this, unless you have some specific caching
     // needs.
-    MetaEntryPtr getEntry(QString base, QString resource_path);
+    MetaEntryPtr getEntry(const QString& base, const QString& path) const;
 
     // get the entry from cache and verify that it isn't stale (within reason)
-    MetaEntryPtr resolveEntry(QString base, QString resource_path,
-                              QString expected_etag = QString());
+    MetaEntryPtr resolveEntry(const QString& base, QString path,
+                              const QString& etag = QString());
 
     // add a previously resolved stale entry
-    bool updateEntry(MetaEntryPtr stale_entry);
+    bool updateEntry(MetaEntryPtr entry);
 
     // evict selected entry from cache
     bool evictEntry(MetaEntryPtr entry);
 
-    void addBase(QString base, QString base_root);
+    void addBase(const QString& base, const QString& root);
 
     // (re)start a timer that calls SaveNow later.
     void SaveEventually();
     void Load();
 
-    QString getBasePath(QString base);
+    QString getBasePath(const QString& base) const;
 
 public Q_SLOTS:
     void SaveNow();
 
 private:
     // create a new stale entry, given the parameters
-    MetaEntryPtr staleEntry(QString base, QString resource_path);
+    MetaEntryPtr staleEntry(const QString& base, const QString& path) const;
 
     struct EntryMap
     {

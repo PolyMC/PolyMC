@@ -40,9 +40,9 @@ bool isNewerVersion(const VersionPtr& first, const VersionPtr& second)
     return first->rawTime() > second->rawTime();
 }
 
-bool isReleaseVersion(const VersionPtr& ptr)
+bool isReleaseVersion(const VersionPtr& version)
 {
-    return ptr->type() == "release"_L1;
+    return version->type() == "release"_L1;
 }
 }  // namespace
 
@@ -80,7 +80,7 @@ QVariant VersionList::data(const QModelIndex& index, int role) const
         return QVariant();
     }
 
-    VersionPtr version = m_versions.at(index.row());
+    const VersionPtr& version = m_versions.at(index.row());
 
     switch (role)
     {
@@ -94,12 +94,12 @@ QVariant VersionList::data(const QModelIndex& index, int role) const
         {
             // FIXME: HACK: this should be generic and be replaced by something
             // else. Anything that is a hard 'equals' dep is a 'parent uid'.
-            auto& reqs = version->required();
-            auto iter =
-                std::find_if(reqs.begin(), reqs.end(), isMinecraftRequire);
-            if (iter != reqs.end())
+            const auto& requirements = version->required();
+            const auto requirement_it = std::find_if(
+                requirements.begin(), requirements.end(), isMinecraftRequire);
+            if (requirement_it != requirements.end())
             {
-                return (*iter).equalsVersion;
+                return requirement_it->equalsVersion;
             }
             return QVariant();
         }
@@ -164,7 +164,7 @@ VersionPtr VersionList::getVersion(const QString& version)
     return out;
 }
 
-bool VersionList::hasVersion(QString version) const
+bool VersionList::hasVersion(const QString& version) const
 {
     for (const VersionPtr& entry : m_versions)
     {
@@ -201,10 +201,10 @@ void VersionList::setVersions(const QVector<VersionPtr>& versions)
 
     // FIXME: this is dumb, we have 'recommended' as part of the metadata
     // already...
-    auto recommendedIt = std::find_if(m_versions.constBegin(),
-                                      m_versions.constEnd(), isReleaseVersion);
+    const auto recommended_it = std::find_if(
+        m_versions.constBegin(), m_versions.constEnd(), isReleaseVersion);
     m_recommended =
-        recommendedIt == m_versions.constEnd() ? nullptr : *recommendedIt;
+        recommended_it == m_versions.constEnd() ? nullptr : *recommended_it;
     endResetModel();
 }
 
@@ -214,28 +214,28 @@ void VersionList::parse(const QJsonObject& obj)
 }
 
 // FIXME: this is dumb, we have 'recommended' as part of the metadata already...
-static const Meta::VersionPtr& getBetterVersion(const Meta::VersionPtr& a,
-                                                const Meta::VersionPtr& b)
+static const Meta::VersionPtr& getBetterVersion(const Meta::VersionPtr& first,
+                                                const Meta::VersionPtr& second)
 {
-    if (!a)
+    if (!first)
     {
-        return b;
+        return second;
     }
-    if (a->type() == b->type())
+    if (first->type() == second->type())
     {
         // newer of same type wins
-        return (a->rawTime() > b->rawTime() ? a : b);
+        return (first->rawTime() > second->rawTime() ? first : second);
     }
     // 'release' type wins over non-release types
-    if (a->type() == "release"_L1)
+    if (first->type() == "release"_L1)
     {
-        return a;
+        return first;
     }
-    if (b->type() == "release"_L1)
+    if (second->type() == "release"_L1)
     {
-        return b;
+        return second;
     }
-    return (a->rawTime() > b->rawTime() ? a : b);
+    return (first->rawTime() > second->rawTime() ? first : second);
 }
 
 void VersionList::mergeFromIndex(const VersionListPtr& other)
@@ -277,7 +277,7 @@ void VersionList::merge(const VersionListPtr& other)
         // object everyone already has
         if (m_lookup.contains(version->version()))
         {
-            auto existing = m_lookup.value(version->version());
+            const auto existing = m_lookup.value(version->version());
             existing->disconnect(this);
             existing->mergeFromList(version);
             version = existing;

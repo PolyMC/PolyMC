@@ -50,11 +50,11 @@ void LaunchTask::init()
     m_instance->setRunning(true);
 }
 
-unique_qobject_ptr<LaunchTask> LaunchTask::create(InstancePtr inst)
+unique_qobject_ptr<LaunchTask> LaunchTask::create(InstancePtr instance)
 {
-    unique_qobject_ptr<LaunchTask> proc(new LaunchTask(inst));
-    proc->init();
-    return proc;
+    unique_qobject_ptr<LaunchTask> task(new LaunchTask(instance));
+    task->init();
+    return task;
 }
 
 LaunchTask::LaunchTask(InstancePtr instance) : m_instance(instance)
@@ -145,7 +145,7 @@ void LaunchTask::onProgressReportingRequested()
 
 void LaunchTask::setCensorFilter(QMap<QString, QString> filter)
 {
-    m_censorFilter = filter;
+    m_censorFilter = std::move(filter);
 }
 
 QString LaunchTask::censorPrivateInfo(QString in) const
@@ -182,7 +182,7 @@ bool LaunchTask::canAbort() const
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
-            auto* step = m_steps[currentStep].get();
+            const auto* step = m_steps[currentStep].get();
             return step->canAbort();
         }
     }
@@ -269,22 +269,21 @@ LogModel* LaunchTask::getLogModel()
     return m_logModel.get();
 }
 
-void LaunchTask::onLogLines(const QStringList& lines,
-                            MessageLevel::Enum defaultLevel)
+void LaunchTask::onLogLines(const QStringList& lines, MessageLevel::Enum level)
 {
-    for (auto& line : lines)
+    for (const auto& line : lines)
     {
-        onLogLine(line, defaultLevel);
+        onLogLine(line, level);
     }
 }
 
 void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
 {
     // if the launcher part set a log level, use it
-    auto innerLevel = MessageLevel::fromLine(line);
-    if (innerLevel != MessageLevel::Unknown)
+    const auto inner_level = MessageLevel::fromLine(line);
+    if (inner_level != MessageLevel::Unknown)
     {
-        level = innerLevel;
+        level = inner_level;
     }
 
     // If the level is still undetermined, guess level
@@ -336,7 +335,7 @@ QStringList sortedEnvironmentKeys(const QProcessEnvironment& env)
 }
 
 void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
-                                 const QStringList& sortedKeys)
+                                 const QStringList& keys)
 {
     if (!str.contains(u'$'))
     {
@@ -356,11 +355,11 @@ void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
         }
         out.append(QStringView(str).sliced(pos, dollar - pos));
 
-        const QStringView afterDollar = QStringView(str).sliced(dollar + 1);
+        const QStringView after_dollar = QStringView(str).sliced(dollar + 1);
         bool matched = false;
-        for (const QString& key : sortedKeys)
+        for (const QString& key : keys)
         {
-            if (!key.isEmpty() && afterDollar.startsWith(key))
+            if (!key.isEmpty() && after_dollar.startsWith(key))
             {
                 out.append(env.value(key));
                 pos = dollar + 1 + key.size();
@@ -380,7 +379,7 @@ void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
 
 void LaunchTask::substituteVariables(QStringList& args) const
 {
-    auto env = m_instance->createEnvironment();
+    const auto env = m_instance->createEnvironment();
     const QStringList keys = sortedEnvironmentKeys(env);
     for (QString& arg : args)
     {
@@ -390,7 +389,7 @@ void LaunchTask::substituteVariables(QStringList& args) const
 
 void LaunchTask::substituteVariables(QString& cmd) const
 {
-    auto env = m_instance->createEnvironment();
+    const auto env = m_instance->createEnvironment();
     const QStringList keys = sortedEnvironmentKeys(env);
     substituteVariablesInString(cmd, env, keys);
 }

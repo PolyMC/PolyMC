@@ -57,8 +57,8 @@ private:
     QString m_stderr;
 public Q_SLOTS:
     void timeout();
-    void finished(int exitcode, QProcess::ExitStatus);
-    void error(QProcess::ProcessError);
+    void finished(int exitcode, QProcess::ExitStatus status);
+    void error(QProcess::ProcessError err);
     void stdoutReady();
     void stderrReady();
 };

@@ -25,9 +25,9 @@ INISettingsObject::INISettingsObject(const QString& path, QObject* parent)
     m_ini.loadFile(path);
 }
 
-void INISettingsObject::setFilePath(const QString& filePath)
+void INISettingsObject::setFilePath(const QString& path)
 {
-    m_filePath = filePath;
+    m_filePath = path;
 }
 
 bool INISettingsObject::reload()
@@ -58,22 +58,23 @@ void INISettingsObject::changeSetting(const Setting& setting,
 {
     if (contains(setting.id()))
     {
-        // valid value -> set the main config, remove all the sysnonyms
+        // valid value -> set the main config, remove all the synonyms
         if (value.isValid())
         {
-            auto list = setting.configKeys();
-            m_ini.set(list.takeFirst(), value);
-            for (const auto& iter : std::as_const(list))
+            QStringList keys = setting.configKeys();
+            m_ini.set(keys.takeFirst(), value);
+            for (const auto& key : std::as_const(keys))
             {
-                m_ini.remove(iter);
+                m_ini.remove(key);
             }
         }
         // invalid -> remove all (just like resetSetting)
         else
         {
-            for (const auto& iter : setting.configKeys())
+            const QStringList keys = setting.configKeys();
+            for (const auto& key : keys)
             {
-                m_ini.remove(iter);
+                m_ini.remove(key);
             }
         }
         doSave();
@@ -97,9 +98,10 @@ void INISettingsObject::resetSetting(const Setting& setting)
     // if we have the setting, remove all the synonyms. ALL OF THEM
     if (contains(setting.id()))
     {
-        for (const auto& iter : setting.configKeys())
+        const QStringList keys = setting.configKeys();
+        for (const auto& key : keys)
         {
-            m_ini.remove(iter);
+            m_ini.remove(key);
         }
         doSave();
     }
@@ -110,11 +112,12 @@ QVariant INISettingsObject::retrieveValue(const Setting& setting)
     // if we have the setting, return value of the first matching synonym
     if (contains(setting.id()))
     {
-        for (const auto& iter : setting.configKeys())
+        const QStringList keys = setting.configKeys();
+        for (const auto& key : keys)
         {
-            if (m_ini.contains(iter))
+            if (m_ini.contains(key))
             {
-                return m_ini[iter];
+                return m_ini[key];
             }
         }
     }

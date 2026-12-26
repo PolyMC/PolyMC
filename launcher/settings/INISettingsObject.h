@@ -41,9 +41,9 @@ public:
 
     /*!
      * \brief Sets the path to the INI file without reloading it.
-     * \param filePath The INI file's new path.
+     * \param path The INI file's new path.
      */
-    virtual void setFilePath(const QString& filePath);
+    virtual void setFilePath(const QString& path);
 
     bool reload() override;
 

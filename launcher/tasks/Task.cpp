@@ -51,12 +51,12 @@ const QLoggingCategory& Task::logCategory() const
     return lcTask();
 }
 
-void Task::setStatus(const QString& new_status)
+void Task::setStatus(const QString& status)
 {
-    if (m_status != new_status)
+    if (m_status != status)
     {
-        m_status = new_status;
-        Q_EMIT status(m_status);
+        m_status = status;
+        Q_EMIT this->status(m_status);
     }
 }
 
@@ -168,12 +168,12 @@ void Task::emitSucceeded()
     Q_EMIT finished();
 }
 
-QString Task::describe()
+QString Task::describe() const
 {
-    QString outStr;
-    QTextStream out(&outStr);
+    QString description;
+    QTextStream out(&description);
     out << metaObject()->className() << QChar(u'(');
-    auto name = objectName();
+    const QString name = objectName();
     if (name.isEmpty())
     {
         out << u"0x%1"_s.arg((quintptr)this, 0, 16);
@@ -184,7 +184,7 @@ QString Task::describe()
     }
     out << QChar(u')');
     out.flush();
-    return outStr;
+    return description;
 }
 
 bool Task::isRunning() const

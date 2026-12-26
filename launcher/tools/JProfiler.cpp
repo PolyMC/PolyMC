@@ -61,30 +61,33 @@ void JProfiler::profilerError(QProcess::ProcessError error)
     {
         return;
     }
-    const QString errorString = m_profilerProcess->errorString();
+    const QString error_string = m_profilerProcess->errorString();
     m_profilerProcess->disconnect(this);
     m_profilerProcess->deleteLater();
     m_profilerProcess = nullptr;
-    Q_EMIT abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
+    Q_EMIT abortLaunch(tr("Profiler failed to start: %1").arg(error_string));
 }
 
 void JProfiler::beginProfilingImpl(LaunchTask* process)
 {
     listeningPort = globalSettings->get(u"JProfilerPort"_s).toInt();
     QProcess* profiler = new QProcess(this);
-    QStringList profilerArgs = {u"-d"_s, QString::number(process->pid()), u"--gui"_s,
-                                u"-p"_s, QString::number(listeningPort)};
-    auto basePath = globalSettings->get(u"JProfilerPath"_s).toString();
+    const QStringList profiler_args = {u"-d"_s, QString::number(process->pid()),
+                                       u"--gui"_s, u"-p"_s,
+                                       QString::number(listeningPort)};
+    const QString base_path =
+        globalSettings->get(u"JProfilerPath"_s).toString();
 
 #ifdef Q_OS_WIN
-    QString profilerProgram =
-        QDir(basePath).absoluteFilePath(u"bin/jpenable.exe"_s);
+    const QString profiler_program =
+        QDir(base_path).absoluteFilePath(u"bin/jpenable.exe"_s);
 #else
-    QString profilerProgram = QDir(basePath).absoluteFilePath(u"bin/jpenable"_s);
+    const QString profiler_program =
+        QDir(base_path).absoluteFilePath(u"bin/jpenable"_s);
 #endif
 
-    profiler->setArguments(profilerArgs);
-    profiler->setProgram(profilerProgram);
+    profiler->setArguments(profiler_args);
+    profiler->setProgram(profiler_program);
 
     connect(profiler, &QProcess::started, this, &JProfiler::profilerStarted);
     connect(profiler, &QProcess::finished, this, &JProfiler::profilerFinished);
@@ -123,7 +126,7 @@ bool JProfilerFactory::check(const QString& path, QString* error)
         }
         return false;
     }
-    QDir dir(path);
+    const QDir dir(path);
     if (!dir.exists())
     {
         if (error)

@@ -15,8 +15,9 @@ class ConcurrentTask : public Task
 {
     Q_OBJECT
 public:
-    explicit ConcurrentTask(QObject* parent = nullptr, QString task_name = QStringLiteral(""),
-                            int max_concurrent = 6);
+    explicit ConcurrentTask(QObject* parent = nullptr,
+                            const QString& name = QStringLiteral(""),
+                            int concurrency = 6);
     ~ConcurrentTask() override = default;
 
     bool canAbort() const override
@@ -63,7 +64,7 @@ protected Q_SLOTS:
     void subTaskStatus(const QString& msg);
     void subTaskProgress(qint64 current, qint64 total);
     void subTaskProgressFormat(const QString& format);
-    void subTaskDetails(Task* task, const QString& details);
+    void subTaskDetails(Task* task, const QString& text);
 
 protected:
     struct SubtaskProgress
@@ -76,11 +77,11 @@ protected:
         bool tracksbytes = false;
     };
 
-    void setStepStatus(QString status)
+    void setStepStatus(const QString& status)
     {
         m_step_status = status;
         Q_EMIT stepStatus(status);
-    };
+    }
 
     virtual void updateState();
     void updateProgress();

@@ -27,7 +27,7 @@ class TranslationsModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    explicit TranslationsModel(QString path, QObject* parent = nullptr);
+    explicit TranslationsModel(const QString& path, QObject* parent = nullptr);
     virtual ~TranslationsModel();
 
     QVariant data(const QModelIndex& index,
@@ -37,17 +37,18 @@ public:
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     int columnCount(const QModelIndex& parent) const override;
 
-    bool selectLanguage(QString key, bool initial = false);
-    void updateLanguage(QString key);
-    QModelIndex selectedIndex();
-    QString selectedLanguage();
+    bool selectLanguage(const QString& key, bool initial = false);
+    void updateLanguage(const QString& key);
+    QModelIndex selectedIndex() const;
+    QString selectedLanguage() const;
 
     void downloadIndex();
 
 private:
     QVector<Language>::iterator findLanguage(const QString& key);
+    QVector<Language>::const_iterator findLanguage(const QString& key) const;
     void reloadLocalFiles();
-    void downloadTranslation(QString key);
+    void downloadTranslation(const QString& key);
     void downloadNext();
     int languageRank(const Language& language) const;
     bool languageLess(const Language& first, const Language& second) const;

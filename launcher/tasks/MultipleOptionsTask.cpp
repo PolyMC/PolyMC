@@ -3,9 +3,8 @@
 
 #include <QDebug>
 
-MultipleOptionsTask::MultipleOptionsTask(QObject* parent,
-                                         const QString& task_name)
-    : SequentialTask(parent, task_name)
+MultipleOptionsTask::MultipleOptionsTask(QObject* parent, const QString& name)
+    : SequentialTask(parent, name)
 {
 }
 

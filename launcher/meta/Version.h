@@ -91,7 +91,7 @@ public:  // for usage by format parsers only
     void setTime(const qint64 time);
     void setRequires(const Meta::RequireSet& required,
                      const Meta::RequireSet& conflicts);
-    void setVolatile(bool volatile_);
+    void setVolatile(bool value);
     void setRecommended(bool recommended);
     void setProvidesRecommendations();
     void setData(const VersionFilePtr& data);

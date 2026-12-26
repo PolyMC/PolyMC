@@ -35,7 +35,7 @@ public:
     /*!
      * Constructs a news reader to read from the given RSS feed URL.
      */
-    NewsChecker(QNetworkAccessManager* network, const QString& feedUrl);
+    NewsChecker(QNetworkAccessManager* network, const QString& url);
     ~NewsChecker() override;
 
     /*!
@@ -68,7 +68,7 @@ Q_SIGNALS:
     /*!
      * Signal fired after the news fails to load.
      */
-    void newsLoadingFailed(QString errorMsg);
+    void newsLoadingFailed(QString error);
 
 protected Q_SLOTS:
     void rssDownloadFinished();
@@ -99,5 +99,5 @@ protected Q_SLOTS:
     void succeed();
 
     /// Emits newsLoadingFailed() and sets m_lastLoadError to the given message.
-    void fail(const QString& errorMsg);
+    void fail(const QString& error);
 };

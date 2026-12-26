@@ -34,33 +34,29 @@ NewsEntry::NewsEntry(const QString& title, const QString& content,
     this->link = link;
 }
 
-/*!
- * Gets the text content of the given child element as a QVariant.
- */
-inline QString childValue(const QDomElement& element, const QString& childName,
-                          QString defaultVal = u""_s)
+namespace
 {
-    QDomNodeList nodes = element.elementsByTagName(childName);
+/*!
+ * Gets the text content of the given child element as a QString.
+ */
+QString childValue(const QDomElement& element, const QString& name,
+                   const QString& fallback = u""_s)
+{
+    const QDomNodeList nodes = element.elementsByTagName(name);
     if (nodes.count() > 0)
     {
-        QDomElement textElement = nodes.at(0).toElement();
-        return textElement.text();
+        const QDomElement text_element = nodes.at(0).toElement();
+        return text_element.text();
     }
-    else
-    {
-        return defaultVal;
-    }
+    return fallback;
 }
+}  // namespace
 
 bool NewsEntry::fromXmlElement(const QDomElement& element, NewsEntry* entry,
-                               QString* /*errorMsg*/)
+                               QString* /*error*/)
 {
-    QString title = childValue(element, u"title"_s, tr("Untitled"));
-    QString content = childValue(element, u"content"_s, tr("No content."));
-    QString link = childValue(element, u"id"_s);
-
-    entry->title = title;
-    entry->content = content;
-    entry->link = link;
+    entry->title = childValue(element, u"title"_s, tr("Untitled"));
+    entry->content = childValue(element, u"content"_s, tr("No content."));
+    entry->link = childValue(element, u"id"_s);
     return true;
 }

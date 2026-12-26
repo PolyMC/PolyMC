@@ -63,7 +63,7 @@ Task* JavaInstallList::getLoadTask()
     return getCurrentTask();
 }
 
-Task* JavaInstallList::getCurrentTask()
+Task* JavaInstallList::getCurrentTask() const
 {
     if (m_status == Status::InProgress)
     {
@@ -90,10 +90,10 @@ const BaseVersionPtr JavaInstallList::at(int i) const
 bool JavaInstallList::isLoaded()
 {
     // reload the list if the ignore symlinks option has changed
-    const auto ignoreSymlinks =
+    const auto ignore_symlinks =
         APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool();
-    const auto changed = ignoreSymlinks != prevIgnoreSymlinks;
-    prevIgnoreSymlinks = ignoreSymlinks;
+    const auto changed = ignore_symlinks != prevIgnoreSymlinks;
+    prevIgnoreSymlinks = ignore_symlinks;
     return m_status == JavaInstallList::Status::Done && !changed;
 }
 
@@ -114,7 +114,8 @@ QVariant JavaInstallList::data(const QModelIndex& index, int role) const
         return QVariant();
     }
 
-    auto version = std::dynamic_pointer_cast<JavaInstall>(m_vlist[index.row()]);
+    const auto version =
+        std::dynamic_pointer_cast<JavaInstall>(m_vlist[index.row()]);
     switch (role)
     {
         case VersionPointerRole:
@@ -147,7 +148,7 @@ void JavaInstallList::updateListData(QList<BaseVersionPtr> versions)
     sortVersions();
     if (m_vlist.size())
     {
-        auto best = std::dynamic_pointer_cast<JavaInstall>(m_vlist[0]);
+        const auto best = std::dynamic_pointer_cast<JavaInstall>(m_vlist[0]);
         best->recommended = true;
     }
     endResetModel();
@@ -157,9 +158,9 @@ void JavaInstallList::updateListData(QList<BaseVersionPtr> versions)
 
 static bool sortJavas(const BaseVersionPtr& left, const BaseVersionPtr& right)
 {
-    auto javaLeft = std::dynamic_pointer_cast<JavaInstall>(left);
-    auto javaRight = std::dynamic_pointer_cast<JavaInstall>(right);
-    return javaLeft->compare(*javaRight) < 0;
+    const auto java_left = std::dynamic_pointer_cast<JavaInstall>(left);
+    const auto java_right = std::dynamic_pointer_cast<JavaInstall>(right);
+    return java_left->compare(*java_right) < 0;
 }
 
 void JavaInstallList::sortVersions()
@@ -167,9 +168,9 @@ void JavaInstallList::sortVersions()
     std::sort(m_vlist.begin(), m_vlist.end(), sortJavas);
 }
 
-JavaListLoadTask::JavaListLoadTask(JavaInstallList* vlist) : Task()
+JavaListLoadTask::JavaListLoadTask(JavaInstallList* list) : Task()
 {
-    m_list = vlist;
+    m_list = list;
 }
 
 JavaListLoadTask::~JavaListLoadTask()
@@ -180,8 +181,8 @@ void JavaListLoadTask::executeTask()
 {
     setStatus(tr("Detecting Java installations"));
 
-    JavaUtils ju;
-    QList<QString> candidate_paths = ju.FindJavaPaths();
+    JavaUtils java_utils;
+    const QList<QString> candidate_paths = java_utils.FindJavaPaths();
 
     m_job.reset(new JavaCheckerJob(u"Java detection"_s));
     connect(m_job.get(), &Task::finished, this,
@@ -220,35 +221,35 @@ void JavaListLoadTask::executeTask()
 void JavaListLoadTask::javaCheckerFinished()
 {
     QList<JavaInstallPtr> candidates;
-    auto results = m_job->getResults();
+    const auto results = m_job->getResults();
 
     qCDebug(lcJava) << "Found the following valid Java installations:";
     for (const JavaCheckResult& result : std::as_const(results))
     {
         if (result.validity == JavaCheckResult::Validity::Valid)
         {
-            JavaInstallPtr javaVersion(new JavaInstall());
+            JavaInstallPtr java_install(new JavaInstall());
 
-            javaVersion->id = result.javaVersion;
-            javaVersion->arch = result.realPlatform;
-            javaVersion->path = result.path;
-            candidates.append(javaVersion);
+            java_install->id = result.javaVersion;
+            java_install->arch = result.realPlatform;
+            java_install->path = result.path;
+            candidates.append(java_install);
 
-            qCDebug(lcJava) << " " << javaVersion->id.toString() << javaVersion->arch
-                     << javaVersion->path;
+            qCDebug(lcJava) << " " << java_install->id.toString()
+                            << java_install->arch << java_install->path;
         }
     }
 
-    QList<BaseVersionPtr> javas_bvp;
-    javas_bvp.reserve(candidates.size());
-    for (const auto& java : candidates)
+    QList<BaseVersionPtr> versions;
+    versions.reserve(candidates.size());
+    for (const auto& java : std::as_const(candidates))
     {
-        javas_bvp.append(java);
+        versions.append(java);
     }
 
     if (m_list)
     {
-        m_list->updateListData(javas_bvp);
+        m_list->updateListData(versions);
     }
     emitSucceeded();
 }

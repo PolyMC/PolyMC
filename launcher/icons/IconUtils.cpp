@@ -13,16 +13,16 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-constexpr std::array<QLatin1StringView, 6> validIconExtensions = {
+constexpr std::array<QLatin1StringView, 6> g_valid_icon_extensions = {
     {"svg"_L1, "png"_L1, "ico"_L1, "gif"_L1, "jpg"_L1, "jpeg"_L1}};
 }
 
 namespace IconUtils
 {
 
-QString findBestIconIn(const QString& folder, const QString& iconKey)
+QString findBestIconIn(const QString& folder, const QString& key)
 {
-    int best_found = static_cast<int>(validIconExtensions.size());
+    int best_found = static_cast<int>(g_valid_icon_extensions.size());
     QString best_filename;
 
     QDirIterator it(folder, QDir::NoDotAndDotDot | QDir::Files,
@@ -30,22 +30,22 @@ QString findBestIconIn(const QString& folder, const QString& iconKey)
     while (it.hasNext())
     {
         it.next();
-        auto fileInfo = it.fileInfo();
+        const auto file_info = it.fileInfo();
 
-        if (fileInfo.completeBaseName() != iconKey)
+        if (file_info.completeBaseName() != key)
         {
             continue;
         }
 
-        auto extension = fileInfo.suffix();
+        const auto extension = file_info.suffix();
 
         for (int i = 0; i < best_found; i++)
         {
-            if (extension == validIconExtensions[i])
+            if (extension == g_valid_icon_extensions[i])
             {
                 best_found = i;
-                qCDebug(lcLauncher) << i << " : " << fileInfo.fileName();
-                best_filename = fileInfo.fileName();
+                qCDebug(lcLauncher) << i << " : " << file_info.fileName();
+                best_filename = file_info.fileName();
             }
         }
     }
@@ -61,15 +61,16 @@ QString getIconFilter()
     QString out;
     QTextStream stream(&out);
     stream << '(';
-    for (size_t i = 0; i < validIconExtensions.size() - 1; i++)
+    for (size_t i = 0; i < g_valid_icon_extensions.size() - 1; i++)
     {
         if (i > 0)
         {
             stream << " ";
         }
-        stream << "*." << validIconExtensions[i];
+        stream << "*." << g_valid_icon_extensions[i];
     }
-    stream << " *." << validIconExtensions[validIconExtensions.size() - 1];
+    stream << " *."
+           << g_valid_icon_extensions[g_valid_icon_extensions.size() - 1];
     stream << ')';
     return out;
 }

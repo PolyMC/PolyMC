@@ -77,8 +77,8 @@ void serializeFormatVersion(QJsonObject& obj, MetadataVersion version);
 
 // FIXME: this has a different shape than the others...FIX IT!?
 void parseRequires(const QJsonObject& obj, RequireSet* ptr,
-                   const QString& keyName = QStringLiteral("requires"));
-void serializeRequires(QJsonObject& objOut, const RequireSet* ptr,
-                       const QString& keyName = QStringLiteral("requires"));
+                   const QString& key = QStringLiteral("requires"));
+void serializeRequires(QJsonObject& obj, const RequireSet* ptr,
+                       const QString& key = QStringLiteral("requires"));
 MetadataVersion currentFormatVersion();
 }  // namespace Meta

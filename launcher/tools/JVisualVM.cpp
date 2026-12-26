@@ -59,21 +59,23 @@ void JVisualVM::profilerError(QProcess::ProcessError error)
     {
         return;
     }
-    const QString errorString = m_profilerProcess->errorString();
+    const QString error_string = m_profilerProcess->errorString();
     m_profilerProcess->disconnect(this);
     m_profilerProcess->deleteLater();
     m_profilerProcess = nullptr;
-    Q_EMIT abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
+    Q_EMIT abortLaunch(tr("Profiler failed to start: %1").arg(error_string));
 }
 
 void JVisualVM::beginProfilingImpl(LaunchTask* process)
 {
     QProcess* profiler = new QProcess(this);
-    QStringList profilerArgs = {u"--openpid"_s, QString::number(process->pid())};
-    auto programPath = globalSettings->get(u"JVisualVMPath"_s).toString();
+    const QStringList profiler_args = {u"--openpid"_s,
+                                       QString::number(process->pid())};
+    const QString program_path =
+        globalSettings->get(u"JVisualVMPath"_s).toString();
 
-    profiler->setArguments(profilerArgs);
-    profiler->setProgram(programPath);
+    profiler->setArguments(profiler_args);
+    profiler->setProgram(program_path);
 
     connect(profiler, &QProcess::started, this, &JVisualVM::profilerStarted);
     connect(profiler, &QProcess::finished, this, &JVisualVM::profilerFinished);
@@ -86,12 +88,12 @@ void JVisualVM::beginProfilingImpl(LaunchTask* process)
 
 void JVisualVMFactory::registerSettings(SettingsObjectPtr settings)
 {
-    QString defaultValue = QStandardPaths::findExecutable(u"jvisualvm"_s);
-    if (defaultValue.isNull())
+    QString default_path = QStandardPaths::findExecutable(u"jvisualvm"_s);
+    if (default_path.isNull())
     {
-        defaultValue = QStandardPaths::findExecutable(u"visualvm"_s);
+        default_path = QStandardPaths::findExecutable(u"visualvm"_s);
     }
-    settings->registerSetting(u"JVisualVMPath"_s, defaultValue);
+    settings->registerSetting(u"JVisualVMPath"_s, default_path);
     globalSettings = settings;
 }
 
@@ -116,8 +118,9 @@ bool JVisualVMFactory::check(const QString& path, QString* error)
         }
         return false;
     }
-    QFileInfo finfo(path);
-    if (!finfo.isExecutable() || !finfo.fileName().contains(u"visualvm"_s))
+    const QFileInfo file_info(path);
+    if (!file_info.isExecutable() ||
+        !file_info.fileName().contains(u"visualvm"_s))
     {
         if (error)
         {

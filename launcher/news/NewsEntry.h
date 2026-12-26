@@ -39,10 +39,10 @@ public:
     /*!
      * Attempts to load information from the given XML element into the given
      * news entry pointer. If this fails, the function will return false and
-     * store an error message in the errorMsg pointer.
+     * store an error message in the error pointer.
      */
     static bool fromXmlElement(const QDomElement& element, NewsEntry* entry,
-                               QString* errorMsg = nullptr);
+                               QString* error = nullptr);
 
     //! The post title.
     QString title;

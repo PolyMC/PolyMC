@@ -49,91 +49,90 @@ INIFile::INIFile()
 {
 }
 
-QString INIFile::unescape(QString orig)
+QString INIFile::unescape(const QString& text)
 {
-    QString out;
-    QChar prev = QChar::Null;
-    for (auto c : orig)
+    QString output;
+    QChar previous = QChar::Null;
+    for (const auto c : text)
     {
-        if (prev == u'\\')
+        if (previous == u'\\')
         {
             if (c == u'n')
             {
-                out += u'\n';
+                output += u'\n';
             }
             else if (c == u't')
             {
-                out += u'\t';
+                output += u'\t';
             }
             else if (c == u'#')
             {
-                out += u'#';
+                output += u'#';
             }
             else
             {
-                out += c;
+                output += c;
             }
-            prev = QChar::Null;
+            previous = QChar::Null;
         }
         else
         {
             if (c == u'\\')
             {
-                prev = c;
+                previous = c;
                 continue;
             }
-            out += c;
-            prev = QChar::Null;
+            output += c;
+            previous = QChar::Null;
         }
     }
-    return out;
+    return output;
 }
 
-QString INIFile::escape(QString orig)
+QString INIFile::escape(const QString& text)
 {
-    QString out;
-    for (auto c : orig)
+    QString output;
+    for (const auto c : text)
     {
         if (c == u'\n')
         {
-            out += u"\\n"_s;
+            output += u"\\n"_s;
         }
         else if (c == u'\t')
         {
-            out += u"\\t"_s;
+            output += u"\\t"_s;
         }
         else if (c == u'\\')
         {
-            out += u"\\\\"_s;
+            output += u"\\\\"_s;
         }
         else if (c == u'#')
         {
-            out += u"\\#"_s;
+            output += u"\\#"_s;
         }
         else
         {
-            out += c;
+            output += c;
         }
     }
-    return out;
+    return output;
 }
 
-bool INIFile::saveFile(QString fileName)
+bool INIFile::saveFile(const QString& path)
 {
-    QByteArray outArray;
-    for (Iterator iter = begin(); iter != end(); iter++)
+    QByteArray output;
+    for (auto it = constBegin(); it != constEnd(); ++it)
     {
-        QString value = iter.value().toString();
-        value = escape(value);
-        outArray.append(iter.key().toUtf8());
-        outArray.append('=');
-        outArray.append(value.toUtf8());
-        outArray.append('\n');
+        const QString value = escape(it.value().toString());
+        output.append(it.key().toUtf8());
+        output.append('=');
+        output.append(value.toUtf8());
+        output.append('\n');
     }
 
     try
     {
-        FS::write(fileName, outArray);
+        FS::write(path, output);
     }
     catch (const Exception& e)
     {
@@ -144,37 +143,35 @@ bool INIFile::saveFile(QString fileName)
     return true;
 }
 
-bool INIFile::loadFile(QString fileName)
+bool INIFile::loadFile(const QString& path)
 {
-    QFile file(fileName);
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
     {
         return false;
     }
-    bool success = loadFile(file.readAll());
+    const bool success = loadFile(file.readAll());
     file.close();
     return success;
 }
 
-bool INIFile::loadFile(QByteArray file)
+bool INIFile::loadFile(const QByteArray& data)
 {
     clear();
-    QTextStream in(file);
+    QTextStream stream(data);
 
-    QStringList lines = in.readAll().split(u'\n');
-    for (int i = 0; i < lines.count(); i++)
+    const QStringList lines = stream.readAll().split(u'\n');
+    for (QString line : lines)
     {
-        QString& lineRaw = lines[i];
         // Ignore comments.
         // Start before the first character, so a # at the start of the line is
         // found too
-        int commentIndex = -1;
-        QString line = lineRaw;
+        int comment_index = -1;
         // Search for comments until an unescaped # is found
-        while ((commentIndex = line.indexOf(u'#', commentIndex + 1)) != -1)
+        while ((comment_index = line.indexOf(u'#', comment_index + 1)) != -1)
         {
             int backslashes = 0;
-            for (int j = commentIndex - 1; j >= 0 && line.at(j) == u'\\'; --j)
+            for (int j = comment_index - 1; j >= 0 && line.at(j) == u'\\'; --j)
             {
                 ++backslashes;
             }
@@ -184,40 +181,35 @@ bool INIFile::loadFile(QByteArray file)
             }
             // Cut at this (unescaped) #, not at the first one, which may be an
             // escaped one
-            line = line.left(commentIndex).trimmed();
+            line = line.left(comment_index).trimmed();
             break;
         }
 
-        int eqPos = line.indexOf(u'=');
-        if (eqPos == -1)
+        const int equals_index = line.indexOf(u'=');
+        if (equals_index == -1)
         {
             continue;
         }
-        QString key = line.left(eqPos).trimmed();
-        QString valueStr = line.right(line.length() - eqPos - 1).trimmed();
+        const QString key = line.left(equals_index).trimmed();
+        const QString value_text =
+            unescape(line.right(line.length() - equals_index - 1).trimmed());
 
-        valueStr = unescape(valueStr);
-
-        QVariant value(valueStr);
-        this->operator[](key) = value;
+        this->operator[](key) = QVariant(value_text);
     }
 
     return true;
 }
 
-QVariant INIFile::get(QString key, const QVariant& def) const
+QVariant INIFile::get(const QString& key, const QVariant& def) const
 {
     if (!this->contains(key))
     {
         return def;
     }
-    else
-    {
-        return this->operator[](key);
-    }
+    return this->operator[](key);
 }
 
-void INIFile::set(QString key, const QVariant& val)
+void INIFile::set(const QString& key, const QVariant& value)
 {
-    this->operator[](key) = val;
+    this->operator[](key) = value;
 }

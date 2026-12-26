@@ -16,7 +16,7 @@ class JavaVersion
     friend class JavaVersionTest;
 
 public:
-    JavaVersion() {};
+    JavaVersion() {}
     JavaVersion(const QString& rhs);
 
     JavaVersion& operator=(const QString& rhs);
@@ -29,19 +29,19 @@ public:
 
     // Java 8 and below runtimes tend to have issues w/ forge,
     // and SHA1 is disabled
-    bool requiresSecBypass();
+    bool requiresSecBypass() const;
 
     QString toString() const;
 
-    int major()
+    int major() const
     {
         return m_major;
     }
-    int minor()
+    int minor() const
     {
         return m_minor;
     }
-    int security()
+    int security() const
     {
         return m_security;
     }

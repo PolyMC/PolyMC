@@ -39,9 +39,9 @@ public:
         }
         return false;
     }
-    bool chompString(QByteArray& appendHere)
+    bool chompString(QByteArray& output)
     {
-        QByteArray msg;
+        QByteArray message;
         bool escape = false;
         if (size() < 2)
         {
@@ -68,31 +68,31 @@ public:
                 switch (c)
                 {
                     case 'r':
-                        msg += '\r';
+                        message += '\r';
                         break;
                     case 'n':
-                        msg += '\n';
+                        message += '\n';
                         break;
                     case 't':
-                        msg += '\t';
+                        message += '\t';
                         break;
                     case 'v':
-                        msg += '\v';
+                        message += '\v';
                         break;
                     case 'a':
-                        msg += '\a';
+                        message += '\a';
                         break;
                     case 'b':
-                        msg += '\b';
+                        message += '\b';
                         break;
                     case 'f':
-                        msg += '\f';
+                        message += '\f';
                         break;
                     case '"':
-                        msg += '"';
+                        message += '"';
                         break;
                     case '\\':
-                        msg.append('\\');
+                        message.append('\\');
                         break;
                     case '0':
                     case '1':
@@ -103,13 +103,13 @@ public:
                     case '6':
                     case '7':
                     {
-                        int octal_start = i;
+                        const int octal_start = i;
                         while (i < size() - 1 && i - octal_start < 3 &&
                                (c = operator[](i)) >= '0' && c <= '7')
                         {
                             i++;
                         }
-                        msg += static_cast<char>(
+                        message += static_cast<char>(
                             mid(octal_start, i - octal_start)
                                 .toUInt(nullptr, 8));
                         // i is on the first character after the escape now,
@@ -121,7 +121,7 @@ public:
                     {
                         // chomp the 'x'
                         i++;
-                        int hex_start = i;
+                        const int hex_start = i;
                         while (i < size() - 1 &&
                                std::isxdigit(
                                    static_cast<unsigned char>(operator[](i))))
@@ -133,7 +133,7 @@ public:
                             qCDebug(lcLauncher) << "Invalid empty hex escape sequence";
                             return false;
                         }
-                        msg += static_cast<char>(
+                        message += static_cast<char>(
                             mid(hex_start, i - hex_start).toUInt(nullptr, 16));
                         // i is on the first character after the escape now,
                         // step back so the loop doesn't skip it
@@ -154,7 +154,7 @@ public:
             }
             else
             {
-                msg += c;
+                message += c;
             }
         }
         if (escape)
@@ -162,7 +162,7 @@ public:
             qCDebug(lcLauncher) << "Unterminated escape sequence...";
             return false;
         }
-        appendHere += msg;
+        output += message;
         return true;
     }
 };
@@ -173,23 +173,24 @@ void endEntry(QByteArray& context, QByteArray& id, QByteArray& str,
               bool& fuzzy, bool& next, QHash<QByteArray, POEntry>& mapping,
               QHash<QByteArray, POEntry>& disambiguated)
 {
-    auto strStr = QString::fromUtf8(str);
     // NOTE: PO header has empty id. We skip it.
     if (!id.isEmpty())
     {
+        const QString translated_text = QString::fromUtf8(str);
         QByteArray disambiguation;
-        const int sep = context.indexOf('|');
-        if (sep != -1)
+        const int separator_index = context.indexOf('|');
+        if (separator_index != -1)
         {
-            disambiguation = context.mid(sep + 1);
-            context.truncate(sep);
+            disambiguation = context.mid(separator_index + 1);
+            context.truncate(separator_index);
         }
-        auto normalKey = context + "|" + id;
-        mapping.insert(normalKey, {strStr, fuzzy});
+        const QByteArray normal_key = context + "|" + id;
+        mapping.insert(normal_key, {translated_text, fuzzy});
         if (!disambiguation.isEmpty())
         {
-            auto disambiguationKey = context + "|" + id + "@" + disambiguation;
-            disambiguated.insert(disambiguationKey, {strStr, fuzzy});
+            const QByteArray disambiguation_key =
+                context + "|" + id + "@" + disambiguation;
+            disambiguated.insert(disambiguation_key, {translated_text, fuzzy});
         }
     }
     context.clear();
@@ -214,7 +215,7 @@ void POTranslatorPrivate::reload()
     QByteArray id;
     QByteArray str;
     bool fuzzy = false;
-    bool nextFuzzy = false;
+    bool next_fuzzy = false;
 
     enum class Mode
     {
@@ -224,9 +225,9 @@ void POTranslatorPrivate::reload()
         MessageString
     } mode = Mode::First;
 
-    int lineNumber = 0;
-    QHash<QByteArray, POEntry> newMapping;
-    QHash<QByteArray, POEntry> newMapping_disambiguation;
+    int line_number = 0;
+    QHash<QByteArray, POEntry> new_mapping;
+    QHash<QByteArray, POEntry> new_disambiguation_mapping;
     while (!file.atEnd())
     {
         ParserArray line = file.readLine();
@@ -247,7 +248,7 @@ void POTranslatorPrivate::reload()
         {
             if (line.contains(", fuzzy"))
             {
-                nextFuzzy = true;
+                next_fuzzy = true;
             }
         }
         else if (line.startsWith('"'))
@@ -260,7 +261,7 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                     qCDebug(lcLauncher) << "Unexpected escaped string during initial "
                                 "state... line:"
-                             << lineNumber;
+                             << line_number;
                     return;
                 case Mode::MessageString:
                     out = &str;
@@ -274,7 +275,8 @@ void POTranslatorPrivate::reload()
             }
             if (!line.chompString(*out))
             {
-                qCDebug(lcLauncher) << "Badly formatted string on line:" << lineNumber;
+                qCDebug(lcLauncher)
+                    << "Badly formatted string on line:" << line_number;
                 return;
             }
         }
@@ -285,12 +287,13 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                     break;
                 case Mode::MessageString:
-                    endEntry(context, id, str, fuzzy, nextFuzzy, newMapping,
-                             newMapping_disambiguation);
+                    endEntry(context, id, str, fuzzy, next_fuzzy, new_mapping,
+                             new_disambiguation_mapping);
                     break;
                 case Mode::MessageContext:
                 case Mode::MessageId:
-                    qCDebug(lcLauncher) << "Unexpected msgctxt line:" << lineNumber;
+                    qCDebug(lcLauncher)
+                        << "Unexpected msgctxt line:" << line_number;
                     return;
             }
             if (line.chompString(context))
@@ -306,11 +309,12 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                     break;
                 case Mode::MessageString:
-                    endEntry(context, id, str, fuzzy, nextFuzzy, newMapping,
-                             newMapping_disambiguation);
+                    endEntry(context, id, str, fuzzy, next_fuzzy, new_mapping,
+                             new_disambiguation_mapping);
                     break;
                 case Mode::MessageId:
-                    qCDebug(lcLauncher) << "Unexpected msgid line:" << lineNumber;
+                    qCDebug(lcLauncher)
+                        << "Unexpected msgid line:" << line_number;
                     return;
             }
             if (line.chompString(id))
@@ -325,7 +329,8 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                 case Mode::MessageString:
                 case Mode::MessageContext:
-                    qCDebug(lcLauncher) << "Unexpected msgstr line:" << lineNumber;
+                    qCDebug(lcLauncher)
+                        << "Unexpected msgstr line:" << line_number;
                     return;
                 case Mode::MessageId:
                     break;
@@ -337,15 +342,15 @@ void POTranslatorPrivate::reload()
         }
         else
         {
-            qCDebug(lcLauncher) << "I did not understand line: " << lineNumber << ":"
-                     << QString::fromUtf8(line);
+            qCDebug(lcLauncher) << "I did not understand line: " << line_number
+                                << ":" << QString::fromUtf8(line);
         }
-        lineNumber++;
+        line_number++;
     }
-    endEntry(context, id, str, fuzzy, nextFuzzy, newMapping,
-             newMapping_disambiguation);
-    mapping = std::move(newMapping);
-    mapping_disambiguatrion = std::move(newMapping_disambiguation);
+    endEntry(context, id, str, fuzzy, next_fuzzy, new_mapping,
+             new_disambiguation_mapping);
+    mapping = std::move(new_mapping);
+    mapping_disambiguatrion = std::move(new_disambiguation_mapping);
     loaded = true;
 }
 
@@ -358,36 +363,37 @@ POTranslator::POTranslator(const QString& filename, QObject* parent)
 
 POTranslator::~POTranslator() = default;
 
-QString POTranslator::translate(const char* context, const char* sourceText,
+QString POTranslator::translate(const char* context, const char* source,
                                 const char* disambiguation, int /*n*/) const
 {
     if (disambiguation)
     {
-        auto disambiguationKey = QByteArray(context) + "|" +
-                                 QByteArray(sourceText) + "@" +
-                                 QByteArray(disambiguation);
-        auto iter = d->mapping_disambiguatrion.find(disambiguationKey);
-        if (iter != d->mapping_disambiguatrion.end())
+        const QByteArray disambiguation_key = QByteArray(context) + "|" +
+                                              QByteArray(source) + "@" +
+                                              QByteArray(disambiguation);
+        const auto iter =
+            d->mapping_disambiguatrion.constFind(disambiguation_key);
+        if (iter != d->mapping_disambiguatrion.constEnd())
         {
-            auto& entry = *iter;
+            const auto& entry = *iter;
             if (entry.text.isEmpty())
             {
                 qCDebug(lcLauncher) << "Translation entry has no content:"
-                         << disambiguationKey;
+                                    << disambiguation_key;
             }
             if (entry.fuzzy)
             {
-                qCDebug(lcLauncher) << "Translation entry is fuzzy:" << disambiguationKey
-                         << "->" << entry.text;
+                qCDebug(lcLauncher) << "Translation entry is fuzzy:"
+                                    << disambiguation_key << "->" << entry.text;
             }
             return entry.text;
         }
     }
-    auto key = QByteArray(context) + "|" + QByteArray(sourceText);
-    auto iter = d->mapping.find(key);
-    if (iter != d->mapping.end())
+    const QByteArray key = QByteArray(context) + "|" + QByteArray(source);
+    const auto iter = d->mapping.constFind(key);
+    if (iter != d->mapping.constEnd())
     {
-        auto& entry = *iter;
+        const auto& entry = *iter;
         if (entry.text.isEmpty())
         {
             qCDebug(lcLauncher) << "Translation entry has no content:" << key;
@@ -395,7 +401,7 @@ QString POTranslator::translate(const char* context, const char* sourceText,
         if (entry.fuzzy)
         {
             qCDebug(lcLauncher) << "Translation entry is fuzzy:" << key << "->"
-                     << entry.text;
+                                << entry.text;
         }
         return entry.text;
     }

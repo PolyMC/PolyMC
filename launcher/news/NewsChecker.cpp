@@ -46,10 +46,10 @@
 
 using namespace Qt::StringLiterals;
 
-NewsChecker::NewsChecker(QNetworkAccessManager* network, const QString& feedUrl)
+NewsChecker::NewsChecker(QNetworkAccessManager* network, const QString& url)
 {
     m_network = network;
-    m_feedUrl = feedUrl;
+    m_feedUrl = url;
 }
 
 NewsChecker::~NewsChecker()
@@ -98,28 +98,29 @@ void NewsChecker::rssDownloadFinished()
     QDomDocument doc;
     {
         // Stuff to store error info in.
-        QString errorMsg = u"Unknown error."_s;
-        int errorLine = -1;
-        int errorCol = -1;
+        QString error_message = u"Unknown error."_s;
+        int error_line = -1;
+        int error_column = -1;
 
         // Parse the XML.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-        auto result = doc.setContent(newsData);
+        const auto result = doc.setContent(newsData);
         if (!result)
         {
-            errorMsg = result.errorMessage;
-            errorLine = static_cast<int>(result.errorLine);
-            errorCol = static_cast<int>(result.errorColumn);
+            error_message = result.errorMessage;
+            error_line = static_cast<int>(result.errorLine);
+            error_column = static_cast<int>(result.errorColumn);
 #else
-        if (!doc.setContent(newsData, false, &errorMsg, &errorLine, &errorCol))
+        if (!doc.setContent(newsData, false, &error_message, &error_line,
+                            &error_column))
         {
 #endif
-            QString fullErrorMsg =
+            const QString full_error_message =
                 u"Error parsing RSS feed XML. %1 at %2:%3."_s
-                    .arg(errorMsg)
-                    .arg(errorLine)
-                    .arg(errorCol);
-            fail(fullErrorMsg);
+                    .arg(error_message)
+                    .arg(error_line)
+                    .arg(error_column);
+            fail(full_error_message);
             newsData.clear();
             return;
         }
@@ -127,14 +128,14 @@ void NewsChecker::rssDownloadFinished()
     }
 
     // If the parsing succeeded, read it.
-    QDomNodeList items = doc.elementsByTagName(u"entry"_s);
+    const QDomNodeList items = doc.elementsByTagName(u"entry"_s);
     m_newsEntries.clear();
     for (int i = 0; i < items.length(); i++)
     {
-        QDomElement element = items.at(i).toElement();
+        const QDomElement element = items.at(i).toElement();
         NewsEntry entry;
-        QString errorMsg = u"An unknown error occurred."_s;
-        if (NewsEntry::fromXmlElement(element, &entry, &errorMsg))
+        QString error_message = u"An unknown error occurred."_s;
+        if (NewsEntry::fromXmlElement(element, &entry, &error_message))
         {
             qCDebug(lcLauncher) << "Loaded news entry" << entry.title;
             m_newsEntries.append(std::move(entry));
@@ -142,7 +143,7 @@ void NewsChecker::rssDownloadFinished()
         else
         {
             qCWarning(lcLauncher) << "Failed to load news entry at index" << i << ":"
-                       << errorMsg;
+                       << error_message;
         }
     }
 
@@ -178,12 +179,12 @@ void NewsChecker::succeed()
     Q_EMIT newsLoaded();
 }
 
-void NewsChecker::fail(const QString& errorMsg)
+void NewsChecker::fail(const QString& error)
 {
-    m_lastLoadError = errorMsg;
-    qCDebug(lcLauncher) << "Failed to load news:" << errorMsg;
+    m_lastLoadError = error;
+    qCDebug(lcLauncher) << "Failed to load news:" << error;
     m_newsNetJob.reset();
-    Q_EMIT newsLoadingFailed(errorMsg);
+    Q_EMIT newsLoadingFailed(error);
 }
 
 #include "moc_NewsChecker.cpp"

@@ -34,7 +34,7 @@ public:
         return true;
     }
 
-    void setLookupAddress(const QString& lookupAddress);
+    void setLookupAddress(const QString& address);
     void setOutputAddressPtr(MinecraftServerTargetPtr output);
 
 private Q_SLOTS:

@@ -67,14 +67,14 @@ public:
     Q_ENUM(State)
 
 public: /* methods */
-    static unique_qobject_ptr<LaunchTask> create(InstancePtr inst);
+    static unique_qobject_ptr<LaunchTask> create(InstancePtr instance);
     virtual ~LaunchTask() {};
 
     void appendStep(unique_qobject_ptr<LaunchStep> step);
     void prependStep(unique_qobject_ptr<LaunchStep> step);
     void setCensorFilter(QMap<QString, QString> filter);
 
-    InstancePtr instance()
+    InstancePtr instance() const
     {
         return m_instance;
     }
@@ -84,7 +84,7 @@ public: /* methods */
         m_pid = pid;
     }
 
-    qint64 pid()
+    qint64 pid() const
     {
         return m_pid;
     }
@@ -137,9 +137,9 @@ Q_SIGNALS:
 
 public Q_SLOTS:
     void onLogLines(const QStringList& lines,
-                    MessageLevel::Enum defaultLevel = MessageLevel::Launcher);
+                    MessageLevel::Enum level = MessageLevel::Launcher);
     void onLogLine(QString line,
-                   MessageLevel::Enum defaultLevel = MessageLevel::Launcher);
+                   MessageLevel::Enum level = MessageLevel::Launcher);
     void onReadyForLaunch();
     void onStepFinished();
     void onProgressReportingRequested();

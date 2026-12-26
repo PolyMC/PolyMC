@@ -36,10 +36,11 @@ public:
      * of preference. First synonym is the ID, which identifies the setting in
      * PolyMC.
      *
-     * defVal is the default value that will be returned when the settings
+     * fallback is the default value that will be returned when the settings
      * object doesn't have any value for this setting.
      */
-    explicit Setting(QStringList synonyms, const QVariant& defVal = QVariant());
+    explicit Setting(QStringList synonyms,
+                     const QVariant& fallback = QVariant());
 
     /*!
      * \brief Gets this setting's ID.

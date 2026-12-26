@@ -187,12 +187,12 @@ private:
         InstalledRuntime runtime;
     };
 
-    static QString extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
+    static QString extractArchive(std::shared_ptr<QTemporaryDir> tempdir,
                                   QString archive, QString files,
                                   std::shared_ptr<TransferProgress> progress);
     static InstallOutcome installRuntimeFiles(
-        std::shared_ptr<QTemporaryDir> tempDir, Provider provider,
-        Release release, QString targetRoot, QStringList executables,
+        std::shared_ptr<QTemporaryDir> tempdir, Provider provider,
+        Release release, QString destination, QStringList executables,
         QList<Link> links);
 
     void resolveNext();

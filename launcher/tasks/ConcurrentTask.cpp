@@ -18,11 +18,11 @@ constexpr qint64 k_emit_interval_ms = 33;
 constexpr qint64 k_speed_interval_ms = 250;
 }  // namespace
 
-ConcurrentTask::ConcurrentTask(QObject* parent, QString task_name,
-                               int max_concurrent)
-    : Task(parent), m_name(task_name), m_total_max_size(max_concurrent)
+ConcurrentTask::ConcurrentTask(QObject* parent, const QString& name,
+                               int concurrency)
+    : Task(parent), m_name(name), m_total_max_size(concurrency)
 {
-    setObjectName(task_name);
+    setObjectName(name);
 }
 
 qint64 ConcurrentTask::getStepProgress() const
@@ -95,9 +95,9 @@ void ConcurrentTask::addTask(Task::Ptr task)
     }
     if (!isRunning())
     {
-        Task* raw = task.get();
+        Task* raw_task = task.get();
         m_tasks.push_back(std::move(task));
-        m_queue.append(raw);
+        m_queue.append(raw_task);
     }
     else
     {
@@ -111,9 +111,9 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
     {
         return;
     }
-    Task* raw = task.get();
+    Task* raw_task = task.get();
     m_tasks.push_back(std::move(task));
-    m_queue.enqueue(raw);
+    m_queue.enqueue(raw_task);
     if (!isRunning())
     {
         return;
@@ -121,9 +121,9 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
 
     ++m_total_size;
     SubtaskProgress entry;
-    const qint64 expected = raw->expectedSize();
+    const qint64 expected = raw_task->expectedSize();
     entry.knownsize = expected > 0;
-    entry.tracksbytes = raw->reportsByteProgress();
+    entry.tracksbytes = raw_task->reportsByteProgress();
     if (entry.tracksbytes)
     {
         m_tracks_bytes = true;
@@ -149,7 +149,7 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
             ++m_unknown_size_count;
         }
     }
-    m_subtask_progress.insert(raw, entry);
+    m_subtask_progress.insert(raw_task, entry);
     updateSummaryStatus();
     updateProgress();
 }
@@ -259,8 +259,9 @@ void ConcurrentTask::executeTask()
 
     // Start the least amount of tasks needed, but at least one
     const quint64 generation = m_runGeneration;
-    int num_starts = std::max(1, std::min(m_total_max_size, m_total_size));
-    for (int i = 0; i < num_starts; i++)
+    const int start_count =
+        std::max(1, std::min(m_total_max_size, m_total_size));
+    for (int i = 0; i < start_count; i++)
     {
         QMetaObject::invokeMethod(this, &ConcurrentTask::startNextForGeneration,
                                   Qt::QueuedConnection, generation);
@@ -300,17 +301,17 @@ bool ConcurrentTask::abort()
         return true;
     }
 
-    bool suceedeed = true;
+    bool succeeded = true;
 
     const QList<Task*> doing = m_doing.values();
     m_doing.clear();
     for (Task* task : doing)
     {
         disconnect(task, nullptr, this, nullptr);
-        suceedeed &= task->abort();
+        succeeded &= task->abort();
     }
 
-    if (suceedeed)
+    if (succeeded)
     {
         emitAborted();
     }
@@ -319,7 +320,7 @@ bool ConcurrentTask::abort()
         emitFailed(tr("Failed to abort all running tasks."));
     }
 
-    return suceedeed;
+    return succeeded;
 }
 
 void ConcurrentTask::startNext()
@@ -403,42 +404,42 @@ void ConcurrentTask::startQueuedTask(QPointer<Task> task, quint64 generation)
 
 void ConcurrentTask::onSubTaskSucceeded()
 {
-    Task* taskPtr = qobject_cast<Task*>(sender());
-    if (!taskPtr || !m_doing.contains(taskPtr))
+    Task* task = qobject_cast<Task*>(sender());
+    if (!task || !m_doing.contains(task))
     {
         return;
     }
-    subTaskSucceeded(taskPtr);
+    subTaskSucceeded(task);
 }
 
 void ConcurrentTask::onSubTaskFailed(const QString& msg)
 {
-    Task* taskPtr = qobject_cast<Task*>(sender());
-    if (!taskPtr || !m_doing.contains(taskPtr))
+    Task* task = qobject_cast<Task*>(sender());
+    if (!task || !m_doing.contains(task))
     {
         return;
     }
-    subTaskFailed(taskPtr, msg);
+    subTaskFailed(task, msg);
 }
 
 void ConcurrentTask::onSubTaskAborted()
 {
-    Task* taskPtr = qobject_cast<Task*>(sender());
-    if (!taskPtr || !m_doing.contains(taskPtr))
+    Task* task = qobject_cast<Task*>(sender());
+    if (!task || !m_doing.contains(task))
     {
         return;
     }
-    subTaskFailed(taskPtr, tr("Aborted"));
+    subTaskFailed(task, tr("Aborted"));
 }
 
 void ConcurrentTask::onSubTaskDetails(const QString& details)
 {
-    Task* taskPtr = qobject_cast<Task*>(sender());
-    if (!taskPtr)
+    Task* task = qobject_cast<Task*>(sender());
+    if (!task)
     {
         return;
     }
-    subTaskDetails(taskPtr, details);
+    subTaskDetails(task, details);
 }
 
 void ConcurrentTask::finalizeSubtaskProgress(Task* task)
@@ -557,14 +558,15 @@ void ConcurrentTask::updateTransferSpeed(qint64 elapsed)
     if (delta_ms >= k_speed_interval_ms)
     {
         const qint64 delta_bytes = m_network_bytes - m_last_speed_bytes;
-        const qint64 instant = (delta_bytes * 1000) / delta_ms;
+        const qint64 instant_speed = (delta_bytes * 1000) / delta_ms;
         if (m_smoothed_speed <= 0)
         {
-            m_smoothed_speed = instant;
+            m_smoothed_speed = instant_speed;
         }
         else
         {
-            m_smoothed_speed = (instant * 35 + m_smoothed_speed * 65) / 100;
+            m_smoothed_speed =
+                (instant_speed * 35 + m_smoothed_speed * 65) / 100;
         }
         m_last_speed_ms = elapsed;
         m_last_speed_bytes = m_network_bytes;
@@ -604,36 +606,37 @@ void ConcurrentTask::updateProgress()
     {
         if (!m_doing.isEmpty())
         {
-            const Task* active = *m_doing.constBegin();
-            const qint64 cur = active->getProgress();
-            const qint64 tot = active->getTotalProgress();
-            if (m_tracks_bytes && tot > 0)
+            const Task* active_task = *m_doing.constBegin();
+            const qint64 current = active_task->getProgress();
+            const qint64 total = active_task->getTotalProgress();
+            if (m_tracks_bytes && total > 0)
             {
-                setProgressFormat(Strings::formatByteProgress(cur, tot));
+                setProgressFormat(Strings::formatByteProgress(current, total));
             }
             else
             {
-                setProgressFormat(active->getProgressFormat());
+                setProgressFormat(active_task->getProgressFormat());
             }
-            setProgress(cur, tot);
+            setProgress(current, total);
             return;
         }
         if (!m_done.isEmpty())
         {
-            const Task* finished = *m_done.constBegin();
-            const qint64 cur = finished->getProgress();
-            const qint64 tot = finished->getTotalProgress();
-            if (tot > 0)
+            const Task* finished_task = *m_done.constBegin();
+            const qint64 current = finished_task->getProgress();
+            const qint64 total = finished_task->getTotalProgress();
+            if (total > 0)
             {
                 if (m_tracks_bytes)
                 {
-                    setProgressFormat(Strings::formatByteProgress(cur, tot));
+                    setProgressFormat(
+                        Strings::formatByteProgress(current, total));
                 }
                 else
                 {
-                    setProgressFormat(finished->getProgressFormat());
+                    setProgressFormat(finished_task->getProgressFormat());
                 }
-                setProgress(cur, tot);
+                setProgress(current, total);
             }
             else
             {
@@ -714,24 +717,24 @@ void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
     if (it != m_subtask_progress.end())
     {
         SubtaskProgress& entry = it.value();
-        qint64 contrib = 0;
+        qint64 contribution = 0;
         if (total > 0 && current > 0)
         {
             const qint64 clamped = std::min(current, total);
             if (m_use_byte_weights && total == entry.weight)
             {
-                contrib = clamped;
+                contribution = clamped;
             }
             else
             {
-                contrib =
+                contribution =
                     static_cast<qint64>((static_cast<double>(clamped) /
                                          static_cast<double>(total)) *
                                         static_cast<double>(entry.weight));
             }
         }
-        m_active_weight += (contrib - entry.contributed);
-        entry.contributed = contrib;
+        m_active_weight += (contribution - entry.contributed);
+        entry.contributed = contribution;
 
         if (entry.tracksbytes)
         {

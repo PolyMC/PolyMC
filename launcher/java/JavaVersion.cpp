@@ -11,29 +11,29 @@ namespace
 int getCapturedInteger(const QRegularExpressionMatch& match,
                        const QString& what)
 {
-    auto str = match.captured(what);
-    if (str.isEmpty())
+    const auto captured = match.captured(what);
+    if (captured.isEmpty())
     {
         return 0;
     }
-    return str.toInt();
+    return captured.toInt();
 }
 }  // namespace
 
-JavaVersion& JavaVersion::operator=(const QString& javaVersionString)
+JavaVersion& JavaVersion::operator=(const QString& rhs)
 {
-    m_string = javaVersionString;
+    m_string = rhs;
 
-    static const QRegularExpression oldPattern(
+    static const QRegularExpression old_pattern(
         u"^1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
         "(-(?<prerelease>[a-zA-Z0-9]+))?"_s);
-    static const QRegularExpression newPattern(
+    static const QRegularExpression new_pattern(
         u"^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
         "?<prerelease>[a-zA-Z0-9]+))?"_s);
     const QRegularExpression& pattern =
-        javaVersionString.startsWith(u"1."_s) ? oldPattern : newPattern;
+        rhs.startsWith(u"1."_s) ? old_pattern : new_pattern;
 
-    auto match = pattern.match(m_string);
+    const auto match = pattern.match(m_string);
     m_parseable = match.hasMatch();
     m_major = getCapturedInteger(match, u"major"_s);
     m_minor = getCapturedInteger(match, u"minor"_s);
@@ -61,7 +61,7 @@ bool JavaVersion::requiresPermGen() const
     return true;
 }
 
-bool JavaVersion::requiresSecBypass()
+bool JavaVersion::requiresSecBypass() const
 {
     if (m_parseable)
     {
@@ -104,19 +104,19 @@ bool JavaVersion::operator<(const JavaVersion& rhs) const
         }
 
         // everything else being equal, consider prerelease status
-        bool thisPre = !m_prerelease.isEmpty();
-        bool rhsPre = !rhs.m_prerelease.isEmpty();
-        if (thisPre && !rhsPre)
+        const bool this_prerelease = !m_prerelease.isEmpty();
+        const bool rhs_prerelease = !rhs.m_prerelease.isEmpty();
+        if (this_prerelease && !rhs_prerelease)
         {
             // this is a prerelease and the other one isn't -> lesser
             return true;
         }
-        else if (!thisPre && rhsPre)
+        else if (!this_prerelease && rhs_prerelease)
         {
             // this isn't a prerelease and the other one is -> greater
             return false;
         }
-        else if (thisPre && rhsPre)
+        else if (this_prerelease && rhs_prerelease)
         {
             // both are prereleases - use natural compare...
             return Strings::naturalCompare(m_prerelease, rhs.m_prerelease,

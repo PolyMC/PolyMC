@@ -36,9 +36,9 @@ namespace mojang_files
 int Path::compare(const Path& rhs) const
 {
     auto left_cursor = begin();
-    auto left_end = end();
+    const auto left_end = end();
     auto right_cursor = rhs.begin();
-    auto right_end = rhs.end();
+    const auto right_end = rhs.end();
 
     while (left_cursor != left_end && right_cursor != right_end)
     {
@@ -97,23 +97,23 @@ void Package::addSource(const FileSource& source)
 
 namespace
 {
-void fromJson(QJsonDocument& doc, Package& out)
+void fromJson(const QJsonDocument& doc, Package& out)
 {
     std::set<Path> seen_paths;
     if (!doc.isObject())
     {
         throw JSONValidationError(u"file manifest is not an object"_s);
     }
-    QJsonObject root = doc.object();
+    const QJsonObject root = doc.object();
 
-    auto filesObj = Json::ensureObject(root, "files");
-    auto iter = filesObj.begin();
-    while (iter != filesObj.end())
+    const auto files_object = Json::ensureObject(root, "files");
+    auto iter = files_object.begin();
+    while (iter != files_object.end())
     {
-        Path objectPath = Path(iter.key());
-        auto value = iter.value();
+        const Path object_path(iter.key());
+        const auto value = iter.value();
         iter++;
-        if (seen_paths.count(objectPath))
+        if (seen_paths.count(object_path))
         {
             throw JSONValidationError(
                 u"duplicate path inside manifest, the manifest is invalid"_s);
@@ -123,47 +123,48 @@ void fromJson(QJsonDocument& doc, Package& out)
             throw JSONValidationError(
                 u"file entry inside manifest is not an an object"_s);
         }
-        seen_paths.insert(objectPath);
+        seen_paths.insert(object_path);
 
-        auto fileObject = value.toObject();
-        auto type = Json::requireString(fileObject, "type");
+        const auto file_object = value.toObject();
+        const auto type = Json::requireString(file_object, "type");
         if (type == "directory"_L1)
         {
-            out.addFolder(objectPath);
+            out.addFolder(object_path);
             continue;
         }
         else if (type == "file"_L1)
         {
-            FileSource bestSource;
+            FileSource best_source;
             File file;
-            bool hasRaw = false;
+            bool has_raw = false;
             file.executable =
-                Json::ensureBoolean(fileObject, "executable", false);
-            auto downloads = Json::requireObject(fileObject, "downloads");
-            for (auto iter2 = downloads.begin(); iter2 != downloads.end();
-                 iter2++)
+                Json::ensureBoolean(file_object, "executable", false);
+            const auto downloads = Json::requireObject(file_object, "downloads");
+            for (auto download_it = downloads.begin();
+                 download_it != downloads.end(); download_it++)
             {
                 FileSource source;
 
-                auto downloadObject = Json::requireObject(iter2.value());
-                source.hash = Json::requireString(downloadObject, "sha1");
-                const auto sizeValue = downloadObject.value(u"size"_s);
-                const qint64 parsedSize = sizeValue.toInteger(-1);
-                if (!sizeValue.isDouble() || parsedSize < 0)
+                const auto download_object =
+                    Json::requireObject(download_it.value());
+                source.hash = Json::requireString(download_object, "sha1");
+                const auto size_value = download_object.value(u"size"_s);
+                const qint64 parsed_size = size_value.toInteger(-1);
+                if (!size_value.isDouble() || parsed_size < 0)
                 {
                     throw JSONValidationError(u"Invalid size for file "_s +
-                                              objectPath.toString());
+                                              object_path.toString());
                 }
-                source.size = static_cast<std::uint64_t>(parsedSize);
-                source.url = Json::requireString(downloadObject, "url");
+                source.size = static_cast<std::uint64_t>(parsed_size);
+                source.url = Json::requireString(download_object, "url");
 
-                auto compression = iter2.key();
+                const auto compression = download_it.key();
                 if (compression == "raw"_L1)
                 {
                     file.hash = source.hash;
                     file.size = source.size;
                     source.compression = Compression::Raw;
-                    hasRaw = true;
+                    has_raw = true;
                 }
                 else if (compression == "lzma"_L1)
                 {
@@ -173,21 +174,21 @@ void fromJson(QJsonDocument& doc, Package& out)
                 {
                     continue;
                 }
-                bestSource.upgrade(source);
+                best_source.upgrade(source);
             }
-            if (bestSource.isBad() || !hasRaw)
+            if (best_source.isBad() || !has_raw)
             {
                 throw JSONValidationError(
                     u"No valid compression method for file "_s +
-                    objectPath.toString());
+                    object_path.toString());
             }
-            out.addFile(objectPath, file);
-            out.sources[file.hash] = bestSource;
+            out.addFile(object_path, file);
+            out.sources[file.hash] = best_source;
         }
         else if (type == "link"_L1)
         {
-            auto target = Json::requireString(fileObject, "target");
-            out.addLink(objectPath, target);
+            const auto target = Json::requireString(file_object, "target");
+            out.addLink(object_path, target);
         }
         else
         {
@@ -204,7 +205,7 @@ Package Package::fromManifestContents(const QByteArray& contents)
     Package out;
     try
     {
-        auto doc = Json::requireDocument(contents, u"Manifest"_s);
+        const auto doc = Json::requireDocument(contents, u"Manifest"_s);
         fromJson(doc, out);
         return out;
     }
@@ -221,7 +222,7 @@ Package Package::fromManifestFile(const QString& filename)
     Package out;
     try
     {
-        auto doc = Json::requireDocument(filename, filename);
+        const auto doc = Json::requireDocument(filename, filename);
         fromJson(doc, out);
         return out;
     }
@@ -263,19 +264,19 @@ bool hashFileWithQt(const QString& abspath, std::vector<char>& buffer,
     QCryptographicHash hash(QCryptographicHash::Sha1);
     while (true)
     {
-        const qint64 nread =
+        const qint64 bytes_read =
             input.read(buffer.data(), static_cast<qint64>(buffer.size()));
-        if (nread < 0)
+        if (bytes_read < 0)
         {
             qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
             return false;
         }
-        if (nread == 0)
+        if (bytes_read == 0)
         {
             break;
         }
         hash.addData(
-            QByteArrayView{buffer.data(), static_cast<qsizetype>(nread)});
+            QByteArrayView{buffer.data(), static_cast<qsizetype>(bytes_read)});
     }
     outhex = QString::fromLatin1(hash.result().toHex());
     return true;
@@ -307,14 +308,15 @@ struct WinSha1Context
         if (BCryptOpenAlgorithmProvider(&m_alg, BCRYPT_SHA1_ALGORITHM, nullptr,
                                         0) == 0)
         {
-            DWORD obj_len = 0;
-            DWORD cb = 0;
+            DWORD object_length = 0;
+            DWORD bytes_returned = 0;
             if (BCryptGetProperty(m_alg, BCRYPT_OBJECT_LENGTH,
-                                  reinterpret_cast<PUCHAR>(&obj_len),
-                                  sizeof(obj_len), &cb, 0) == 0 &&
-                obj_len > 0)
+                                  reinterpret_cast<PUCHAR>(&object_length),
+                                  sizeof(object_length), &bytes_returned,
+                                  0) == 0 &&
+                object_length > 0)
             {
-                m_hashobj.resize(obj_len);
+                m_hashobj.resize(object_length);
             }
             else
             {
@@ -364,20 +366,20 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
     bool ok = true;
     while (true)
     {
-        DWORD nread = 0;
+        DWORD bytes_read = 0;
         if (ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()),
-                     &nread, nullptr) == 0)
+                     &bytes_read, nullptr) == 0)
         {
             qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
             ok = false;
             break;
         }
-        if (nread == 0)
+        if (bytes_read == 0)
         {
             break;
         }
         if (BCryptHashData(hash_handle, reinterpret_cast<PUCHAR>(buffer.data()),
-                           nread, 0) != 0)
+                           bytes_read, 0) != 0)
         {
             qCCritical(lcLauncher) << "Folder inspection: Failed to hash file:" << abspath;
             ok = false;
@@ -419,8 +421,8 @@ bool hashFileNative(const QString& abspath, std::vector<char>& buffer,
     QCryptographicHash hash(QCryptographicHash::Sha1);
     while (true)
     {
-        const ssize_t nread = ::read(fd, buffer.data(), buffer.size());
-        if (nread < 0)
+        const ssize_t bytes_read = ::read(fd, buffer.data(), buffer.size());
+        if (bytes_read < 0)
         {
             if (errno == EINTR)
             {
@@ -430,11 +432,11 @@ bool hashFileNative(const QString& abspath, std::vector<char>& buffer,
             qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
             return false;
         }
-        if (nread == 0)
+        if (bytes_read == 0)
         {
             break;
         }
-        hash.addData(QByteArrayView{buffer.data(), nread});
+        hash.addData(QByteArrayView{buffer.data(), bytes_read});
     }
     ::close(fd);
     outhex = QString::fromLatin1(hash.result().toHex());
@@ -455,13 +457,13 @@ void inspectHashWorker(InspectHashShared* shared)
         {
             return;
         }
-        const size_t idx =
+        const size_t index =
             shared->m_next.fetch_add(1, std::memory_order_relaxed);
-        if (idx >= shared->m_items->size())
+        if (index >= shared->m_items->size())
         {
             return;
         }
-        PendingInspectedFile& item = (*shared->m_items)[idx];
+        PendingInspectedFile& item = (*shared->m_items)[index];
 #if defined(Q_OS_WIN32)
         const bool ok =
             hashFileNative(item.m_abspath, ctx, buffer, item.m_file.hash);
@@ -479,58 +481,58 @@ void inspectHashWorker(InspectHashShared* shared)
 }  // namespace
 
 // FIXME: The error handling is just DEFICIENT
-Package Package::fromInspectedFolder(const QString& folderPath)
+Package Package::fromInspectedFolder(const QString& folder)
 {
-    QDir root(folderPath);
+    const QDir root(folder);
 
     Package out;
     out.valid = true;
     std::vector<PendingInspectedFile> pending_files;
     QDirIterator iterator(
-        folderPath,
+        folder,
         QDir::NoDotAndDotDot | QDir::AllEntries | QDir::System | QDir::Hidden,
         QDirIterator::Subdirectories);
     while (iterator.hasNext())
     {
         iterator.next();
 
-        auto fileInfo = iterator.fileInfo();
-        auto relPath = root.relativeFilePath(fileInfo.filePath());
+        const auto file_info = iterator.fileInfo();
+        const auto relative_path = root.relativeFilePath(file_info.filePath());
 #ifndef Q_OS_WIN32
-        if (fileInfo.isSymLink())
+        if (file_info.isSymLink())
         {
-            std::error_code ec;
+            std::error_code error_code;
             const auto target = std::filesystem::read_symlink(
-                fileInfo.filesystemFilePath(), ec);
-            if (ec)
+                file_info.filesystemFilePath(), error_code);
+            if (error_code)
             {
                 qCCritical(lcLauncher) << "Folder inspection: Unknown filesystem object:"
-                            << fileInfo.absoluteFilePath();
+                            << file_info.absoluteFilePath();
                 out.valid = false;
                 break;
             }
-            out.addLink(relPath, QFile::decodeName(target.c_str()));
+            out.addLink(relative_path, QFile::decodeName(target.c_str()));
         }
         else
 #endif
-            if (fileInfo.isDir())
+            if (file_info.isDir())
         {
-            out.addFolder(relPath);
+            out.addFolder(relative_path);
         }
-        else if (fileInfo.isFile())
+        else if (file_info.isFile())
         {
             PendingInspectedFile pending;
-            pending.m_relpath = relPath;
-            pending.m_abspath = fileInfo.absoluteFilePath();
-            pending.m_file.executable = fileInfo.isExecutable();
-            pending.m_file.size = fileInfo.size();
+            pending.m_relpath = relative_path;
+            pending.m_abspath = file_info.absoluteFilePath();
+            pending.m_file.executable = file_info.isExecutable();
+            pending.m_file.size = file_info.size();
             pending_files.push_back(std::move(pending));
         }
         else
         {
             // Something else... oh my
             qCCritical(lcLauncher) << "Folder inspection: Unknown filesystem object:"
-                        << fileInfo.absoluteFilePath();
+                        << file_info.absoluteFilePath();
             out.valid = false;
             break;
         }
@@ -539,15 +541,17 @@ Package Package::fromInspectedFolder(const QString& folderPath)
     if (out.valid && !pending_files.empty())
     {
         constexpr unsigned int k_max_hash_workers = 8;
-        const unsigned int hw = std::thread::hardware_concurrency();
+        const unsigned int hardware_threads =
+            std::thread::hardware_concurrency();
         unsigned int workers = 1;
-        if (pending_files.size() >= 4 && hw > 1)
+        if (pending_files.size() >= 4 && hardware_threads > 1)
         {
             const unsigned int capped =
                 pending_files.size() > k_max_hash_workers
                     ? k_max_hash_workers
                     : static_cast<unsigned int>(pending_files.size());
-            workers = std::min(capped, std::min(hw, k_max_hash_workers));
+            workers =
+                std::min(capped, std::min(hardware_threads, k_max_hash_workers));
         }
 
         InspectHashShared shared;
@@ -591,8 +595,8 @@ namespace
 {
 bool shallowFirstLess(const Path& lhs, const Path& rhs)
 {
-    auto lhs_depth = lhs.length();
-    auto rhs_depth = rhs.length();
+    const auto lhs_depth = lhs.length();
+    const auto rhs_depth = rhs.length();
     if (lhs_depth != rhs_depth)
     {
         return lhs_depth < rhs_depth;
@@ -602,8 +606,8 @@ bool shallowFirstLess(const Path& lhs, const Path& rhs)
 
 bool deepFirstLess(const Path& lhs, const Path& rhs)
 {
-    auto lhs_depth = lhs.length();
-    auto rhs_depth = rhs.length();
+    const auto lhs_depth = lhs.length();
+    const auto rhs_depth = rhs.length();
     if (lhs_depth != rhs_depth)
     {
         return lhs_depth > rhs_depth;
@@ -630,19 +634,19 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
         const auto& current_executable = iter->second.executable;
         const auto& path = iter->first;
 
-        auto iter2 = to.files.find(path);
-        if (iter2 == to.files.end())
+        const auto target_it = to.files.find(path);
+        if (target_it == to.files.end())
         {
             // removed
             out.deletes.push_back(path);
             continue;
         }
-        auto new_hash = iter2->second.hash;
-        auto new_executable = iter2->second.executable;
+        const auto& new_hash = target_it->second.hash;
+        const bool new_executable = target_it->second.executable;
         if (current_hash != new_hash)
         {
-            auto sourceIter = to.sources.find(iter2->second.hash);
-            if (sourceIter == to.sources.end())
+            const auto source_it = to.sources.find(target_it->second.hash);
+            if (source_it == to.sources.end())
             {
                 out.valid = false;
                 return out;
@@ -650,7 +654,7 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
             out.deletes.push_back(path);
             out.downloads.emplace(std::pair<Path, FileDownload>{
                 path,
-                FileDownload(sourceIter->second, iter2->second.executable)});
+                FileDownload(source_it->second, target_it->second.executable)});
         }
         else if (current_executable != new_executable)
         {
@@ -659,18 +663,18 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
     }
     for (auto iter = to.files.begin(); iter != to.files.end(); iter++)
     {
-        auto path = iter->first;
+        const auto& path = iter->first;
         if (!from.files.count(path))
         {
-            auto sourceIter = to.sources.find(iter->second.hash);
-            if (sourceIter == to.sources.end())
+            const auto source_it = to.sources.find(iter->second.hash);
+            if (source_it == to.sources.end())
             {
                 out.valid = false;
                 return out;
             }
             out.downloads.emplace(std::pair<Path, FileDownload>{
                 path,
-                FileDownload(sourceIter->second, iter->second.executable)});
+                FileDownload(source_it->second, iter->second.executable)});
         }
     }
 
@@ -698,23 +702,23 @@ UpdateOperations UpdateOperations::resolve(const Package& from,
         const auto& current_target = iter->second;
         const auto& path = iter->first;
 
-        auto iter2 = to.symlinks.find(path);
-        if (iter2 == to.symlinks.end())
+        const auto target_it = to.symlinks.find(path);
+        if (target_it == to.symlinks.end())
         {
             // removed
             out.deletes.push_back(path);
             continue;
         }
-        const auto& new_target = iter2->second;
+        const auto& new_target = target_it->second;
         if (current_target != new_target)
         {
             out.deletes.push_back(path);
-            out.mklinks[path] = iter2->second;
+            out.mklinks[path] = target_it->second;
         }
     }
     for (auto iter = to.symlinks.begin(); iter != to.symlinks.end(); iter++)
     {
-        auto path = iter->first;
+        const auto& path = iter->first;
         if (!from.symlinks.count(path))
         {
             out.mklinks[path] = iter->second;

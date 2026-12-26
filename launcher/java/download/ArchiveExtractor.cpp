@@ -68,7 +68,7 @@ public:
             {
                 return false;
             }
-            qint64 n = qMin<qint64>(size, m_outEnd - m_outPos);
+            const qint64 n = qMin<qint64>(size, m_outEnd - m_outPos);
             memcpy(out, m_out + m_outPos, n);
             m_outPos += n;
             out += n;
@@ -82,7 +82,7 @@ public:
         char buffer[8192];
         while (size > 0)
         {
-            qint64 n = qMin<qint64>(size, sizeof(buffer));
+            const qint64 n = qMin<qint64>(size, sizeof(buffer));
             if (!read(buffer, n))
             {
                 return false;
@@ -105,22 +105,22 @@ private:
         {
             if (m_stream.avail_in == 0)
             {
-                qint64 got = m_file.read(m_in, BUFFER_SIZE);
-                if (got <= 0)
+                const qint64 bytes_read = m_file.read(m_in, BUFFER_SIZE);
+                if (bytes_read <= 0)
                 {
                     return false;
                 }
                 if (m_progress)
                 {
                     m_progress->bar_current.fetch_add(
-                        got, std::memory_order_relaxed);
+                        bytes_read, std::memory_order_relaxed);
                 }
                 m_stream.next_in = reinterpret_cast<Bytef*>(m_in);
-                m_stream.avail_in = static_cast<uInt>(got);
+                m_stream.avail_in = static_cast<uInt>(bytes_read);
             }
             m_stream.next_out = reinterpret_cast<Bytef*>(m_out);
             m_stream.avail_out = BUFFER_SIZE;
-            int ret = inflate(&m_stream, Z_NO_FLUSH);
+            const int ret = inflate(&m_stream, Z_NO_FLUSH);
             if (ret == Z_STREAM_END)
             {
                 // concatenated gzip members are valid gzip
@@ -151,20 +151,20 @@ private:
 
 QString field(const char* data, int size)
 {
-    int len = 0;
-    while (len < size && data[len] != '\0')
+    int length = 0;
+    while (length < size && data[length] != '\0')
     {
-        len++;
+        length++;
     }
-    return QString::fromUtf8(data, len);
+    return QString::fromUtf8(data, length);
 }
 
 qint64 octal(const char* data, int size)
 {
-    constexpr quint64 maxAllowed =
+    constexpr quint64 max_allowed =
         static_cast<quint64>(std::numeric_limits<qint64>::max() - 511);
     // GNU base-256 encoding for large values
-    auto first = static_cast<unsigned char>(data[0]);
+    const auto first = static_cast<unsigned char>(data[0]);
     if (first & 0x80)
     {
         // Reject negative base-256 encodings
@@ -175,13 +175,13 @@ qint64 octal(const char* data, int size)
         quint64 value = first & 0x3F;
         for (int i = 1; i < size; i++)
         {
-            if (value > (maxAllowed >> 8))
+            if (value > (max_allowed >> 8))
             {
                 return -1;
             }
             value = (value << 8) | static_cast<unsigned char>(data[i]);
         }
-        if (value > maxAllowed)
+        if (value > max_allowed)
         {
             return -1;
         }
@@ -198,8 +198,8 @@ qint64 octal(const char* data, int size)
         {
             break;
         }
-        quint64 digit = static_cast<quint64>(data[i] - '0');
-        if (value > (maxAllowed - digit) / 8)
+        const quint64 digit = static_cast<quint64>(data[i] - '0');
+        if (value > (max_allowed - digit) / 8)
         {
             return -1;
         }
@@ -209,35 +209,35 @@ qint64 octal(const char* data, int size)
 }
 
 // Parses "<len> key=value\n" records of a pax extended header.
-void parsePax(const QByteArray& data, QString& path, QString& linkPath)
+void parsePax(const QByteArray& data, QString& path, QString& link)
 {
     int pos = 0;
     while (pos < data.size())
     {
-        int space = data.indexOf(' ', pos);
+        const int space = data.indexOf(' ', pos);
         if (space < 0)
         {
             return;
         }
         bool ok = false;
-        int length = data.mid(pos, space - pos).toInt(&ok);
+        const int length = data.mid(pos, space - pos).toInt(&ok);
         if (!ok || length < (space - pos) + 2 || length > data.size() - pos)
         {
             return;
         }
-        auto record = data.mid(space + 1, length - (space - pos) - 2);
-        int eq = record.indexOf('=');
+        const auto record = data.mid(space + 1, length - (space - pos) - 2);
+        const int eq = record.indexOf('=');
         if (eq > 0)
         {
-            auto key = record.left(eq);
-            auto value = QString::fromUtf8(record.mid(eq + 1));
+            const auto key = record.left(eq);
+            const QString value = QString::fromUtf8(record.mid(eq + 1));
             if (key == "path")
             {
                 path = value;
             }
             else if (key == "linkpath")
             {
-                linkPath = value;
+                link = value;
             }
         }
         pos += length;
@@ -246,44 +246,44 @@ void parsePax(const QByteArray& data, QString& path, QString& linkPath)
 
 QFileDevice::Permissions toPermissions(qint64 mode)
 {
-    QFileDevice::Permissions perms;
+    QFileDevice::Permissions permissions;
     if (mode & 0400)
     {
-        perms |= QFileDevice::ReadOwner | QFileDevice::ReadUser;
+        permissions |= QFileDevice::ReadOwner | QFileDevice::ReadUser;
     }
     if (mode & 0200)
     {
-        perms |= QFileDevice::WriteOwner | QFileDevice::WriteUser;
+        permissions |= QFileDevice::WriteOwner | QFileDevice::WriteUser;
     }
     if (mode & 0100)
     {
-        perms |= QFileDevice::ExeOwner | QFileDevice::ExeUser;
+        permissions |= QFileDevice::ExeOwner | QFileDevice::ExeUser;
     }
     if (mode & 0040)
     {
-        perms |= QFileDevice::ReadGroup;
+        permissions |= QFileDevice::ReadGroup;
     }
     if (mode & 0020)
     {
-        perms |= QFileDevice::WriteGroup;
+        permissions |= QFileDevice::WriteGroup;
     }
     if (mode & 0010)
     {
-        perms |= QFileDevice::ExeGroup;
+        permissions |= QFileDevice::ExeGroup;
     }
     if (mode & 0004)
     {
-        perms |= QFileDevice::ReadOther;
+        permissions |= QFileDevice::ReadOther;
     }
     if (mode & 0002)
     {
-        perms |= QFileDevice::WriteOther;
+        permissions |= QFileDevice::WriteOther;
     }
     if (mode & 0001)
     {
-        perms |= QFileDevice::ExeOther;
+        permissions |= QFileDevice::ExeOther;
     }
-    return perms;
+    return permissions;
 }
 
 // Writes the next `size` bytes of the archive to `path` and skips the padding
@@ -298,10 +298,10 @@ QString writeFile(GzReader& reader, const QString& path, qint64 size,
         return QObject::tr("Could not write %1: %2")
             .arg(path, out.errorString());
     }
-    qint64 left = size;
-    while (left > 0)
+    qint64 remaining = size;
+    while (remaining > 0)
     {
-        qint64 n = qMin<qint64>(left, buffer.size());
+        const qint64 n = qMin<qint64>(remaining, buffer.size());
         if (!reader.read(buffer.data(), n))
         {
             return QObject::tr("Unexpected end of archive.");
@@ -311,7 +311,7 @@ QString writeFile(GzReader& reader, const QString& path, qint64 size,
             return QObject::tr("Could not write %1: %2")
                 .arg(path, out.errorString());
         }
-        left -= n;
+        remaining -= n;
     }
     out.close();
     if (mode)
@@ -352,12 +352,12 @@ QString extractTarGz(const QString& archive, const QString& target,
         return QObject::tr("Could not create %1").arg(target);
     }
 
-    QString longName;
-    QString longLink;
-    QString paxPath;
-    QString paxLink;
+    QString long_name;
+    QString long_link;
+    QString pax_path;
+    QString pax_link;
     char header[512];
-    QByteArray fileBuffer(65536, '\0');
+    QByteArray file_buffer(65536, '\0');
 
     struct Link
     {
@@ -376,7 +376,7 @@ QString extractTarGz(const QString& archive, const QString& target,
 
         // two zero blocks end the archive, one is enough to stop
         bool empty = true;
-        for (char c : header)
+        for (const char c : header)
         {
             if (c != 0)
             {
@@ -389,14 +389,14 @@ QString extractTarGz(const QString& archive, const QString& target,
             break;
         }
 
-        qint64 size = octal(header + 124, 12);
-        qint64 mode = octal(header + 100, 8);
+        const qint64 size = octal(header + 124, 12);
+        const qint64 mode = octal(header + 100, 8);
         if (size < 0 || mode < 0)
         {
             return QObject::tr("Archive contains an invalid header.");
         }
-        char type = header[156];
-        qint64 padded = (size + 511) & ~qint64(511);
+        const char type = header[156];
+        const qint64 padded = (size + 511) & ~qint64(511);
 
         if (type == 'L' || type == 'K' || type == 'x')
         {
@@ -412,15 +412,15 @@ QString extractTarGz(const QString& archive, const QString& target,
             data.truncate(size);
             if (type == 'L')
             {
-                longName = field(data.constData(), data.size());
+                long_name = field(data.constData(), data.size());
             }
             else if (type == 'K')
             {
-                longLink = field(data.constData(), data.size());
+                long_link = field(data.constData(), data.size());
             }
             else
             {
-                parsePax(data, paxPath, paxLink);
+                parsePax(data, pax_path, pax_link);
             }
             continue;
         }
@@ -428,33 +428,33 @@ QString extractTarGz(const QString& archive, const QString& target,
         QString name = field(header, 100);
         if (memcmp(header + 257, "ustar", 5) == 0)
         {
-            auto prefix = field(header + 345, 155);
+            const QString prefix = field(header + 345, 155);
             if (!prefix.isEmpty())
             {
                 name = prefix + u'/' + name;
             }
         }
-        QString linkName = field(header + 157, 100);
-        if (!longName.isEmpty())
+        QString link_name = field(header + 157, 100);
+        if (!long_name.isEmpty())
         {
-            name = longName;
+            name = long_name;
         }
-        if (!paxPath.isEmpty())
+        if (!pax_path.isEmpty())
         {
-            name = paxPath;
+            name = pax_path;
         }
-        if (!longLink.isEmpty())
+        if (!long_link.isEmpty())
         {
-            linkName = longLink;
+            link_name = long_link;
         }
-        if (!paxLink.isEmpty())
+        if (!pax_link.isEmpty())
         {
-            linkName = paxLink;
+            link_name = pax_link;
         }
-        longName.clear();
-        longLink.clear();
-        paxPath.clear();
-        paxLink.clear();
+        long_name.clear();
+        long_link.clear();
+        pax_path.clear();
+        pax_link.clear();
 
         while (name.startsWith(u"./"_s))
         {
@@ -486,8 +486,8 @@ QString extractTarGz(const QString& archive, const QString& target,
             case '\0':
             case '7':
             {
-                auto error =
-                    writeFile(reader, path, size, padded, mode, fileBuffer);
+                const QString error =
+                    writeFile(reader, path, size, padded, mode, file_buffer);
                 if (!error.isEmpty())
                 {
                     return error;
@@ -513,11 +513,12 @@ QString extractTarGz(const QString& archive, const QString& target,
             {
                 // symlink targets are relative to the link, hard link targets
                 // to the archive root
-                bool link_valid =
-                    !linkName.isEmpty() && !linkName.startsWith(u'/') &&
-                    !linkName.contains(u'\\') && !QDir::isAbsolutePath(linkName);
+                bool link_valid = !link_name.isEmpty() &&
+                                  !link_name.startsWith(u'/') &&
+                                  !link_name.contains(u'\\') &&
+                                  !QDir::isAbsolutePath(link_name);
 #ifdef Q_OS_WIN
-                if (linkName.contains(u':'))
+                if (link_name.contains(u':'))
                 {
                     link_valid = false;
                 }
@@ -529,14 +530,14 @@ QString extractTarGz(const QString& archive, const QString& target,
                     {
                         const QString resolved_target = QDir::cleanPath(
                             QFileInfo(path).absoluteDir().absoluteFilePath(
-                                linkName));
+                                link_name));
                         link_valid = FS::isPathInside(target, resolved_target);
-                        link_target = linkName;
+                        link_target = link_name;
                     }
                     else
                     {
                         const auto resolved_hard =
-                            FS::resolvePathInside(target, linkName);
+                            FS::resolvePathInside(target, link_name);
                         link_valid = resolved_hard.has_value();
                         if (resolved_hard)
                         {
@@ -570,7 +571,7 @@ QString extractTarGz(const QString& archive, const QString& target,
     }
 
     // links go last, so their targets exist
-    for (auto& link : links)
+    for (const auto& link : links)
     {
         if (!FS::isPathInside(target, link.path))
         {
@@ -603,8 +604,8 @@ QString extractTarGz(const QString& archive, const QString& target,
             }
         }
         QFile::remove(link.path);
-        bool ok = link.hard ? QFile::copy(link.target, link.path)
-                            : QFile::link(link.target, link.path);
+        const bool ok = link.hard ? QFile::copy(link.target, link.path)
+                                  : QFile::link(link.target, link.path);
         if (!ok)
         {
             qCWarning(lcJava) << "Could not create link" << link.path << "->"
@@ -630,7 +631,7 @@ QString extract(const QString& archive, const QString& target,
         return QObject::tr("Could not open %1: %2")
             .arg(archive, file.errorString());
     }
-    auto magic = file.read(4);
+    const QByteArray magic = file.read(4);
     file.close();
 
     if (magic.startsWith("\x1f\x8b"))

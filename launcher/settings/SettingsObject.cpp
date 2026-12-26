@@ -52,11 +52,11 @@ std::shared_ptr<Setting> SettingsObject::registerOverride(
                            .arg(original->id());
         return nullptr;  // Fail
     }
-    auto override = std::make_shared<OverrideSetting>(original, gate);
-    override->m_storage = this;
-    connectSignals(*override);
-    m_settings.insert(override->id(), override);
-    return override;
+    auto override_setting = std::make_shared<OverrideSetting>(original, gate);
+    override_setting->m_storage = this;
+    connectSignals(*override_setting);
+    m_settings.insert(override_setting->id(), override_setting);
+    return override_setting;
 }
 
 std::shared_ptr<Setting> SettingsObject::registerPassthrough(
@@ -79,8 +79,8 @@ std::shared_ptr<Setting> SettingsObject::registerPassthrough(
     return passthrough;
 }
 
-std::shared_ptr<Setting> SettingsObject::registerSetting(QStringList synonyms,
-                                                         const QVariant& defVal)
+std::shared_ptr<Setting> SettingsObject::registerSetting(
+    QStringList synonyms, const QVariant& fallback)
 {
     if (synonyms.empty())
     {
@@ -92,7 +92,7 @@ std::shared_ptr<Setting> SettingsObject::registerSetting(QStringList synonyms,
                            .arg(synonyms.first());
         return nullptr;  // Fail
     }
-    auto setting = std::make_shared<Setting>(synonyms, defVal);
+    auto setting = std::make_shared<Setting>(synonyms, fallback);
     setting->m_storage = this;
     connectSignals(*setting);
     m_settings.insert(setting->id(), setting);
@@ -104,7 +104,7 @@ std::shared_ptr<Setting> SettingsObject::getSetting(const QString& id) const
     // Make sure there is a setting with the given ID.
     if (!m_settings.contains(id))
     {
-        return NULL;
+        return nullptr;
     }
 
     return m_settings[id];
@@ -112,36 +112,33 @@ std::shared_ptr<Setting> SettingsObject::getSetting(const QString& id) const
 
 QVariant SettingsObject::get(const QString& id) const
 {
-    auto setting = getSetting(id);
-    return (setting ? setting->get() : QVariant());
+    const auto setting = getSetting(id);
+    return setting ? setting->get() : QVariant();
 }
 
 bool SettingsObject::set(const QString& id, const QVariant& value)
 {
-    auto setting = getSetting(id);
+    const auto setting = getSetting(id);
     if (!setting)
     {
         qCCritical(lcLauncher) << u"Error changing setting %1. Setting doesn't exist."_s
                            .arg(id);
         return false;
     }
-    else
-    {
-        setting->set(value);
-        return true;
-    }
+    setting->set(value);
+    return true;
 }
 
 void SettingsObject::reset(const QString& id) const
 {
-    auto setting = getSetting(id);
+    const auto setting = getSetting(id);
     if (setting)
     {
         setting->reset();
     }
 }
 
-bool SettingsObject::contains(const QString& id)
+bool SettingsObject::contains(const QString& id) const
 {
     return m_settings.contains(id);
 }

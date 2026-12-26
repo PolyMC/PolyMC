@@ -12,7 +12,7 @@ class POTranslator : public QTranslator
 public:
     explicit POTranslator(const QString& filename, QObject* parent = nullptr);
     virtual ~POTranslator();
-    QString translate(const char* context, const char* sourceText,
+    QString translate(const char* context, const char* source,
                       const char* disambiguation, int n) const override;
     bool isEmpty() const override;
 

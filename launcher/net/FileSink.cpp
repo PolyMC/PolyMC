@@ -63,7 +63,7 @@ void FileSink::discardOutput()
 
 Task::State FileSink::init(QNetworkRequest& request)
 {
-    auto result = initCache(request);
+    const auto result = initCache(request);
     if (result != Task::State::Running)
     {
         return result;
@@ -82,7 +82,8 @@ Task::State FileSink::init(QNetworkRequest& request)
 
     wroteAnyData = false;
     discardOutput();
-    auto suffix = QString::number(QRandomGenerator::global()->generate(), 16);
+    const QString suffix =
+        QString::number(QRandomGenerator::global()->generate(), 16);
     m_output_file = std::make_unique<QFile>(
         QString(m_filename + u'.' + suffix + QStringLiteral(".part")));
     if (!m_output_file->open(QIODevice::WriteOnly | QIODevice::NewOnly))
@@ -138,21 +139,21 @@ Task::State FileSink::finalize(QNetworkReply& reply)
         return Task::State::Failed;
     }
 
-    bool gotFile = false;
-    QVariant statusCodeV =
+    bool got_file = false;
+    const QVariant status_code_value =
         reply.attribute(QNetworkRequest::HttpStatusCodeAttribute);
-    bool validStatus = false;
-    int statusCode = statusCodeV.toInt(&validStatus);
-    if (validStatus)
+    bool valid_status = false;
+    const int status_code = status_code_value.toInt(&valid_status);
+    if (valid_status)
     {
         // this leaves out 304 Not Modified
-        gotFile = statusCode == 200 || statusCode == 203;
+        got_file = status_code == 200 || status_code == 203;
     }
 
     // if we wrote any data to the save file, we try to commit the data to the
     // real file. if it actually got a proper file, we write it even if it was
     // empty
-    if (gotFile || wroteAnyData)
+    if (got_file || wroteAnyData)
     {
         // ask validators for data consistency
         // we only do this for actual downloads, not 'your data is still the
@@ -164,9 +165,9 @@ Task::State FileSink::finalize(QNetworkReply& reply)
 
         // nothing went wrong...
         m_output_file->close();
-        bool written = m_output_file->error() == QFileDevice::NoError;
-        bool existed = QFile::exists(m_filename);
-        auto permissions =
+        const bool written = m_output_file->error() == QFileDevice::NoError;
+        const bool existed = QFile::exists(m_filename);
+        const auto permissions =
             existed ? QFile::permissions(m_filename) : QFile::Permissions();
         if (!written || !FS::replaceFile(m_output_file->fileName(), m_filename))
         {
@@ -202,7 +203,7 @@ Task::State FileSink::finalizeCache(QNetworkReply&)
 
 bool FileSink::hasLocalData()
 {
-    QFileInfo info(m_filename);
+    const QFileInfo info(m_filename);
     return info.exists() && info.size() != 0;
 }
 }  // namespace Net

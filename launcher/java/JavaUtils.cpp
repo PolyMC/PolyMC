@@ -55,46 +55,47 @@ JavaUtils::JavaUtils()
 {
 }
 
-QString stripVariableEntries(QString name, QString target, QString remove)
+QString stripVariableEntries(const QString& name, const QString& target,
+                             const QString& remove)
 {
     char16_t delimiter = u':';
 #ifdef Q_OS_WIN32
     delimiter = u';';
 #endif
 
-    auto targetItems = target.split(delimiter);
-    auto toRemove = remove.split(delimiter);
+    auto target_items = target.split(delimiter);
+    const auto to_remove = remove.split(delimiter);
 
-    for (const QString& item : std::as_const(toRemove))
+    for (const QString& item : std::as_const(to_remove))
     {
-        bool removed = targetItems.removeOne(item);
-        if (!removed)
+        if (!target_items.removeOne(item))
         {
             qCWarning(lcJava) << "Entry" << item
-                       << "could not be stripped from variable" << name;
+                              << "could not be stripped from variable" << name;
         }
     }
-    return targetItems.join(delimiter);
+    return target_items.join(delimiter);
 }
 
 QProcessEnvironment CleanEnviroment()
 {
     // prepare the process environment
-    QProcessEnvironment rawenv = QProcessEnvironment::systemEnvironment();
+    const QProcessEnvironment raw_env = QProcessEnvironment::systemEnvironment();
     QProcessEnvironment env;
 
-    QStringList ignored = {u"JAVA_ARGS"_s,    u"CLASSPATH"_s,        u"CONFIGPATH"_s,
-                           u"JAVA_HOME"_s,    u"JRE_HOME"_s,         u"_JAVA_OPTIONS"_s,
-                           u"JAVA_OPTIONS"_s, u"JAVA_TOOL_OPTIONS"_s};
+    const QStringList ignored = {
+        u"JAVA_ARGS"_s,    u"CLASSPATH"_s,        u"CONFIGPATH"_s,
+        u"JAVA_HOME"_s,    u"JRE_HOME"_s,         u"_JAVA_OPTIONS"_s,
+        u"JAVA_OPTIONS"_s, u"JAVA_TOOL_OPTIONS"_s};
 
-    QStringList stripped = {
+    const QStringList stripped = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
         u"LD_LIBRARY_PATH"_s, u"LD_PRELOAD"_s,
 #endif
         u"QT_PLUGIN_PATH"_s, u"QT_FONTPATH"_s};
-    for (const auto& key : rawenv.keys())
+    for (const auto& key : raw_env.keys())
     {
-        auto value = rawenv.value(key);
+        auto value = raw_env.value(key);
         // filter out dangerous java crap
         if (ignored.contains(key))
         {
@@ -113,21 +114,22 @@ QProcessEnvironment CleanEnviroment()
         }
         if (stripped.contains(key))
         {
-            QString newValue = stripVariableEntries(
-                key, value, rawenv.value(u"LAUNCHER_"_s + key));
+            const QString new_value = stripVariableEntries(
+                key, value, raw_env.value(u"LAUNCHER_"_s + key));
 
-            qCDebug(lcJava) << "Env: stripped" << key << value << "to" << newValue;
-            value = newValue;
+            qCDebug(lcJava) << "Env: stripped" << key << value << "to"
+                            << new_value;
+            value = new_value;
         }
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
         // Strip IBus
         // IBus is a Linux IME framework. For some reason, it breaks MC?
         if (key == "XMODIFIERS"_L1 && value.contains(IBUS))
         {
-            QString save = value;
+            const QString original_value = value;
             value.replace(IBUS, QString());
-            qCDebug(lcJava) << "Env: stripped" << IBUS << "from" << save << ":"
-                     << value;
+            qCDebug(lcJava) << "Env: stripped" << IBUS << "from"
+                            << original_value << ":" << value;
         }
 #endif
         // qDebug() << "Env: " << key << value;
@@ -136,57 +138,59 @@ QProcessEnvironment CleanEnviroment()
     return env;
 }
 
-JavaInstallPtr JavaUtils::MakeJavaPtr(QString path, QString id, QString arch)
+JavaInstallPtr JavaUtils::MakeJavaPtr(const QString& path, const QString& id,
+                                      const QString& arch) const
 {
-    JavaInstallPtr javaVersion(new JavaInstall());
+    JavaInstallPtr java_install(new JavaInstall());
 
-    javaVersion->id = id;
-    javaVersion->arch = arch;
-    javaVersion->path = path;
+    java_install->id = id;
+    java_install->arch = arch;
+    java_install->path = path;
 
-    return javaVersion;
+    return java_install;
 }
 
-JavaInstallPtr JavaUtils::GetDefaultJava()
+JavaInstallPtr JavaUtils::GetDefaultJava() const
 {
-    JavaInstallPtr javaVersion(new JavaInstall());
+    JavaInstallPtr java_install(new JavaInstall());
 
-    javaVersion->id = u"java"_s;
-    javaVersion->arch = u"unknown"_s;
+    java_install->id = u"java"_s;
+    java_install->arch = u"unknown"_s;
 #if defined(Q_OS_WIN32)
-    javaVersion->path = u"javaw"_s;
+    java_install->path = u"javaw"_s;
 #else
-    javaVersion->path = u"java"_s;
+    java_install->path = u"java"_s;
 #endif
 
-    return javaVersion;
+    return java_install;
 }
 
 QStringList addJavasFromEnv(QList<QString> javas)
 {
     auto env = qEnvironmentVariable("POLYMC_JAVA_PATHS");
 #if defined(Q_OS_WIN32)
-    QList<QString> javaPaths = env.replace(u"\\"_s, u"/"_s).split(QLatin1String(";"));
+    QList<QString> java_paths =
+        env.replace(u"\\"_s, u"/"_s).split(QLatin1String(";"));
 
-    auto envPath = qEnvironmentVariable("PATH");
-    QList<QString> javaPathsfromPath =
-        envPath.replace(u"\\"_s, u"/"_s).split(QLatin1String(";"));
-    for (QString string : javaPathsfromPath)
+    auto env_path = qEnvironmentVariable("PATH");
+    const QList<QString> env_path_entries =
+        env_path.replace(u"\\"_s, u"/"_s).split(QLatin1String(";"));
+    for (const QString& entry : env_path_entries)
     {
-        javaPaths.append(string + u"/javaw.exe"_s);
+        java_paths.append(entry + u"/javaw.exe"_s);
     }
 #else
-    QList<QString> javaPaths = env.split(QLatin1String(":"));
+    const QList<QString> java_paths = env.split(QLatin1String(":"));
 #endif
-    for (const QString& i : std::as_const(javaPaths))
+    for (const QString& path : std::as_const(java_paths))
     {
-        if (i != ""_L1)
+        if (path != ""_L1)
         {
-            javas.append(i);
+            javas.append(path);
         }
-    };
+    }
     // runtimes downloaded by the launcher
-    for (auto& runtime : JavaRuntime::installedRuntimes())
+    for (const auto& runtime : JavaRuntime::installedRuntimes())
     {
         if (!javas.contains(runtime.javaPath))
         {
@@ -197,62 +201,62 @@ QStringList addJavasFromEnv(QList<QString> javas)
 }
 
 #if defined(Q_OS_WIN32)
-QList<JavaInstallPtr> JavaUtils::FindJavaFromRegistryKey(DWORD keyType,
-                                                         QString keyName,
-                                                         QString keyJavaDir,
-                                                         QString subkeySuffix)
+QList<JavaInstallPtr> JavaUtils::FindJavaFromRegistryKey(
+    DWORD type, const QString& key, const QString& value,
+    const QString& suffix) const
 {
     QList<JavaInstallPtr> javas;
 
-    QString archType = u"unknown"_s;
-    if (keyType == KEY_WOW64_64KEY)
+    QString arch_type = u"unknown"_s;
+    if (type == KEY_WOW64_64KEY)
     {
-        archType = u"64"_s;
+        arch_type = u"64"_s;
     }
-    else if (keyType == KEY_WOW64_32KEY)
+    else if (type == KEY_WOW64_32KEY)
     {
-        archType = u"32"_s;
+        arch_type = u"32"_s;
     }
 
-    HKEY jreKey;
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyName.toStdWString().c_str(), 0,
-                      KEY_READ | keyType | KEY_ENUMERATE_SUB_KEYS,
-                      &jreKey) == ERROR_SUCCESS)
+    HKEY jre_key = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.toStdWString().c_str(), 0,
+                      KEY_READ | type | KEY_ENUMERATE_SUB_KEYS,
+                      &jre_key) == ERROR_SUCCESS)
     {
         // Read the current type version from the registry.
         // This will be used to find any key that contains the JavaHome value.
 
-        WCHAR subKeyName[255];
-        DWORD subKeyNameSize, numSubKeys, retCode;
+        DWORD subkey_count = 0;
 
         // Get the number of subkeys
-        if (RegQueryInfoKeyW(jreKey, NULL, NULL, NULL, &numSubKeys, NULL, NULL,
-                             NULL, NULL, NULL, NULL, NULL) != ERROR_SUCCESS)
+        if (RegQueryInfoKeyW(jre_key, NULL, NULL, NULL, &subkey_count, NULL,
+                             NULL, NULL, NULL, NULL, NULL,
+                             NULL) != ERROR_SUCCESS)
         {
-            numSubKeys = 0;
+            subkey_count = 0;
         }
 
         // Iterate until RegEnumKeyEx fails
-        for (DWORD i = 0; i < numSubKeys; i++)
+        for (DWORD i = 0; i < subkey_count; i++)
         {
-            subKeyNameSize = 255;
-            retCode = RegEnumKeyExW(jreKey, i, subKeyName, &subKeyNameSize,
-                                    NULL, NULL, NULL, NULL);
-            if (retCode != ERROR_SUCCESS)
+            WCHAR subkey_buffer[255];
+            DWORD subkey_buffer_size = 255;
+            if (RegEnumKeyExW(jre_key, i, subkey_buffer, &subkey_buffer_size,
+                              NULL, NULL, NULL, NULL) != ERROR_SUCCESS)
             {
                 continue;
             }
 
-            QString newSubkeyName =
-                QString::fromWCharArray(subKeyName, subKeyNameSize);
+            const QString subkey_name =
+                QString::fromWCharArray(subkey_buffer, subkey_buffer_size);
             // Now open the registry key for the version that we just
             // got.
-            QString newKeyName = keyName + u"\\"_s + newSubkeyName + subkeySuffix;
+            const QString full_key_name =
+                key + u"\\"_s + subkey_name + suffix;
 
-            HKEY newKey;
-            if (RegOpenKeyExW(
-                    HKEY_LOCAL_MACHINE, newKeyName.toStdWString().c_str(), 0,
-                    KEY_READ | keyType, &newKey) != ERROR_SUCCESS)
+            HKEY subkey = nullptr;
+            if (RegOpenKeyExW(HKEY_LOCAL_MACHINE,
+                              full_key_name.toStdWString().c_str(), 0,
+                              KEY_READ | type, &subkey) != ERROR_SUCCESS)
             {
                 continue;
             }
@@ -261,168 +265,185 @@ QList<JavaInstallPtr> JavaUtils::FindJavaFromRegistryKey(DWORD keyType,
             {
                 // Read the JavaHome value to find where Java is
                 // installed.
-                DWORD valueSz = 0;
-                if (RegGetValueW(
-                        newKey, NULL, keyJavaDir.toStdWString().c_str(),
-                        RRF_RT_REG_SZ, NULL, NULL, &valueSz) != ERROR_SUCCESS)
+                DWORD value_size = 0;
+                if (RegGetValueW(subkey, NULL, value.toStdWString().c_str(),
+                                 RRF_RT_REG_SZ, NULL, NULL,
+                                 &value_size) != ERROR_SUCCESS)
                 {
                     break;
                 }
 
-                std::vector<WCHAR> value(valueSz / sizeof(WCHAR) + 1, 0);
-                valueSz = static_cast<DWORD>(value.size() * sizeof(WCHAR));
-                if (RegGetValueW(newKey, NULL,
-                                 keyJavaDir.toStdWString().c_str(),
-                                 RRF_RT_REG_SZ, NULL, value.data(),
-                                 &valueSz) != ERROR_SUCCESS)
+                std::vector<WCHAR> buffer(value_size / sizeof(WCHAR) + 1, 0);
+                value_size = static_cast<DWORD>(buffer.size() * sizeof(WCHAR));
+                if (RegGetValueW(subkey, NULL, value.toStdWString().c_str(),
+                                 RRF_RT_REG_SZ, NULL, buffer.data(),
+                                 &value_size) != ERROR_SUCCESS)
                 {
                     break;
                 }
 
-                QString newValue = QString::fromWCharArray(value.data());
+                const QString install_dir =
+                    QString::fromWCharArray(buffer.data());
 
                 // Now, we construct the version object and add it
                 // to the list.
-                JavaInstallPtr javaVersion(new JavaInstall());
+                JavaInstallPtr java_install(new JavaInstall());
 
-                javaVersion->id = newSubkeyName;
-                javaVersion->arch = archType;
-                javaVersion->path = QDir(FS::pathCombine(newValue, u"bin"_s))
-                                        .absoluteFilePath(u"javaw.exe"_s);
-                javas.append(javaVersion);
+                java_install->id = subkey_name;
+                java_install->arch = arch_type;
+                java_install->path =
+                    QDir(FS::pathCombine(install_dir, u"bin"_s))
+                        .absoluteFilePath(u"javaw.exe"_s);
+                javas.append(java_install);
             } while (0);
 
-            RegCloseKey(newKey);
+            RegCloseKey(subkey);
         }
 
-        RegCloseKey(jreKey);
+        RegCloseKey(jre_key);
     }
 
     return javas;
 }
 
-QList<QString> JavaUtils::FindJavaPaths()
+QList<QString> JavaUtils::FindJavaPaths() const
 {
     QList<JavaInstallPtr> java_candidates;
 
     // Oracle
-    QList<JavaInstallPtr> JRE64s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> jre_64 = this->FindJavaFromRegistryKey(
         KEY_WOW64_64KEY, u"SOFTWARE\\JavaSoft\\Java Runtime Environment"_s,
         u"JavaHome"_s);
-    QList<JavaInstallPtr> JDK64s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> jdk_64 = this->FindJavaFromRegistryKey(
         KEY_WOW64_64KEY, u"SOFTWARE\\JavaSoft\\Java Development Kit"_s,
         u"JavaHome"_s);
-    QList<JavaInstallPtr> JRE32s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> jre_32 = this->FindJavaFromRegistryKey(
         KEY_WOW64_32KEY, u"SOFTWARE\\JavaSoft\\Java Runtime Environment"_s,
         u"JavaHome"_s);
-    QList<JavaInstallPtr> JDK32s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> jdk_32 = this->FindJavaFromRegistryKey(
         KEY_WOW64_32KEY, u"SOFTWARE\\JavaSoft\\Java Development Kit"_s,
         u"JavaHome"_s);
 
     // Oracle for Java 9 and newer
-    QList<JavaInstallPtr> NEWJRE64s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> new_jre_64 = this->FindJavaFromRegistryKey(
         KEY_WOW64_64KEY, u"SOFTWARE\\JavaSoft\\JRE"_s, u"JavaHome"_s);
-    QList<JavaInstallPtr> NEWJDK64s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> new_jdk_64 = this->FindJavaFromRegistryKey(
         KEY_WOW64_64KEY, u"SOFTWARE\\JavaSoft\\JDK"_s, u"JavaHome"_s);
-    QList<JavaInstallPtr> NEWJRE32s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> new_jre_32 = this->FindJavaFromRegistryKey(
         KEY_WOW64_32KEY, u"SOFTWARE\\JavaSoft\\JRE"_s, u"JavaHome"_s);
-    QList<JavaInstallPtr> NEWJDK32s = this->FindJavaFromRegistryKey(
+    const QList<JavaInstallPtr> new_jdk_32 = this->FindJavaFromRegistryKey(
         KEY_WOW64_32KEY, u"SOFTWARE\\JavaSoft\\JDK"_s, u"JavaHome"_s);
 
     // AdoptOpenJDK
-    QList<JavaInstallPtr> ADOPTOPENJRE32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\AdoptOpenJDK\\JRE"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> ADOPTOPENJRE64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\AdoptOpenJDK\\JRE"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> ADOPTOPENJDK32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\AdoptOpenJDK\\JDK"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> ADOPTOPENJDK64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\AdoptOpenJDK\\JDK"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adopt_open_jre_32 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_32KEY, u"SOFTWARE\\AdoptOpenJDK\\JRE"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adopt_open_jre_64 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_64KEY, u"SOFTWARE\\AdoptOpenJDK\\JRE"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adopt_open_jdk_32 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_32KEY, u"SOFTWARE\\AdoptOpenJDK\\JDK"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adopt_open_jdk_64 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_64KEY, u"SOFTWARE\\AdoptOpenJDK\\JDK"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
 
     // Eclipse Foundation
-    QList<JavaInstallPtr> FOUNDATIONJDK32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\Eclipse Foundation\\JDK"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> FOUNDATIONJDK64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\Eclipse Foundation\\JDK"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> foundation_jdk_32 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_32KEY, u"SOFTWARE\\Eclipse Foundation\\JDK"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> foundation_jdk_64 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_64KEY, u"SOFTWARE\\Eclipse Foundation\\JDK"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
 
     // Eclipse Adoptium
-    QList<JavaInstallPtr> ADOPTIUMJRE32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\Eclipse Adoptium\\JRE"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> ADOPTIUMJRE64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\Eclipse Adoptium\\JRE"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> ADOPTIUMJDK32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\Eclipse Adoptium\\JDK"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
-    QList<JavaInstallPtr> ADOPTIUMJDK64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\Eclipse Adoptium\\JDK"_s, u"Path"_s,
-        u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adoptium_jre_32 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_32KEY, u"SOFTWARE\\Eclipse Adoptium\\JRE"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adoptium_jre_64 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_64KEY, u"SOFTWARE\\Eclipse Adoptium\\JRE"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adoptium_jdk_32 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_32KEY, u"SOFTWARE\\Eclipse Adoptium\\JDK"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> adoptium_jdk_64 =
+        this->FindJavaFromRegistryKey(
+            KEY_WOW64_64KEY, u"SOFTWARE\\Eclipse Adoptium\\JDK"_s, u"Path"_s,
+            u"\\hotspot\\MSI"_s);
 
     // Microsoft
-    QList<JavaInstallPtr> MICROSOFTJDK64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\Microsoft\\JDK"_s, u"Path"_s, u"\\hotspot\\MSI"_s);
+    const QList<JavaInstallPtr> microsoft_jdk_64 =
+        this->FindJavaFromRegistryKey(KEY_WOW64_64KEY,
+                                      u"SOFTWARE\\Microsoft\\JDK"_s, u"Path"_s,
+                                      u"\\hotspot\\MSI"_s);
 
     // Azul Zulu
-    QList<JavaInstallPtr> ZULU64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\Azul Systems\\Zulu"_s, u"InstallationPath"_s);
-    QList<JavaInstallPtr> ZULU32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\Azul Systems\\Zulu"_s, u"InstallationPath"_s);
+    const QList<JavaInstallPtr> zulu_64 = this->FindJavaFromRegistryKey(
+        KEY_WOW64_64KEY, u"SOFTWARE\\Azul Systems\\Zulu"_s,
+        u"InstallationPath"_s);
+    const QList<JavaInstallPtr> zulu_32 = this->FindJavaFromRegistryKey(
+        KEY_WOW64_32KEY, u"SOFTWARE\\Azul Systems\\Zulu"_s,
+        u"InstallationPath"_s);
 
     // BellSoft Liberica
-    QList<JavaInstallPtr> LIBERICA64s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_64KEY, u"SOFTWARE\\BellSoft\\Liberica"_s, u"InstallationPath"_s);
-    QList<JavaInstallPtr> LIBERICA32s = this->FindJavaFromRegistryKey(
-        KEY_WOW64_32KEY, u"SOFTWARE\\BellSoft\\Liberica"_s, u"InstallationPath"_s);
+    const QList<JavaInstallPtr> liberica_64 = this->FindJavaFromRegistryKey(
+        KEY_WOW64_64KEY, u"SOFTWARE\\BellSoft\\Liberica"_s,
+        u"InstallationPath"_s);
+    const QList<JavaInstallPtr> liberica_32 = this->FindJavaFromRegistryKey(
+        KEY_WOW64_32KEY, u"SOFTWARE\\BellSoft\\Liberica"_s,
+        u"InstallationPath"_s);
 
     // List x64 before x86
-    java_candidates.append(JRE64s);
-    java_candidates.append(NEWJRE64s);
-    java_candidates.append(ADOPTOPENJRE64s);
-    java_candidates.append(ADOPTIUMJRE64s);
+    java_candidates.append(jre_64);
+    java_candidates.append(new_jre_64);
+    java_candidates.append(adopt_open_jre_64);
+    java_candidates.append(adoptium_jre_64);
     java_candidates.append(
         MakeJavaPtr(u"C:/Program Files/Java/jre8/bin/javaw.exe"_s));
     java_candidates.append(
         MakeJavaPtr(u"C:/Program Files/Java/jre7/bin/javaw.exe"_s));
     java_candidates.append(
         MakeJavaPtr(u"C:/Program Files/Java/jre6/bin/javaw.exe"_s));
-    java_candidates.append(JDK64s);
-    java_candidates.append(NEWJDK64s);
-    java_candidates.append(ADOPTOPENJDK64s);
-    java_candidates.append(FOUNDATIONJDK64s);
-    java_candidates.append(ADOPTIUMJDK64s);
-    java_candidates.append(MICROSOFTJDK64s);
-    java_candidates.append(ZULU64s);
-    java_candidates.append(LIBERICA64s);
+    java_candidates.append(jdk_64);
+    java_candidates.append(new_jdk_64);
+    java_candidates.append(adopt_open_jdk_64);
+    java_candidates.append(foundation_jdk_64);
+    java_candidates.append(adoptium_jdk_64);
+    java_candidates.append(microsoft_jdk_64);
+    java_candidates.append(zulu_64);
+    java_candidates.append(liberica_64);
 
-    java_candidates.append(JRE32s);
-    java_candidates.append(NEWJRE32s);
-    java_candidates.append(ADOPTOPENJRE32s);
-    java_candidates.append(ADOPTIUMJRE32s);
+    java_candidates.append(jre_32);
+    java_candidates.append(new_jre_32);
+    java_candidates.append(adopt_open_jre_32);
+    java_candidates.append(adoptium_jre_32);
     java_candidates.append(
         MakeJavaPtr(u"C:/Program Files (x86)/Java/jre8/bin/javaw.exe"_s));
     java_candidates.append(
         MakeJavaPtr(u"C:/Program Files (x86)/Java/jre7/bin/javaw.exe"_s));
     java_candidates.append(
         MakeJavaPtr(u"C:/Program Files (x86)/Java/jre6/bin/javaw.exe"_s));
-    java_candidates.append(JDK32s);
-    java_candidates.append(NEWJDK32s);
-    java_candidates.append(ADOPTOPENJDK32s);
-    java_candidates.append(FOUNDATIONJDK32s);
-    java_candidates.append(ADOPTIUMJDK32s);
-    java_candidates.append(ZULU32s);
-    java_candidates.append(LIBERICA32s);
+    java_candidates.append(jdk_32);
+    java_candidates.append(new_jdk_32);
+    java_candidates.append(adopt_open_jdk_32);
+    java_candidates.append(foundation_jdk_32);
+    java_candidates.append(adoptium_jdk_32);
+    java_candidates.append(zulu_32);
+    java_candidates.append(liberica_32);
 
     java_candidates.append(MakeJavaPtr(this->GetDefaultJava()->path));
 
     QList<QString> candidates;
-    for (JavaInstallPtr java_candidate : java_candidates)
+    for (const JavaInstallPtr& java_candidate : std::as_const(java_candidates))
     {
         if (!candidates.contains(java_candidate->path))
         {
@@ -434,7 +455,7 @@ QList<QString> JavaUtils::FindJavaPaths()
 }
 
 #elif defined(Q_OS_MACOS)
-QList<QString> JavaUtils::FindJavaPaths()
+QList<QString> JavaUtils::FindJavaPaths() const
 {
     QList<QString> javas;
     javas.append(this->GetDefaultJava()->path);
@@ -447,24 +468,25 @@ QList<QString> JavaUtils::FindJavaPaths()
     javas.append(
         u"/System/Library/Frameworks/JavaVM.framework/Versions/Current/Commands/"
         "java"_s);
-    QDir libraryJVMDir(u"/Library/Java/JavaVirtualMachines/"_s);
-    QStringList libraryJVMJavas =
-        libraryJVMDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const QString& java : std::as_const(libraryJVMJavas))
+    const QDir library_jvm_dir(u"/Library/Java/JavaVirtualMachines/"_s);
+    const QStringList library_jvm_javas =
+        library_jvm_dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& java : library_jvm_javas)
     {
-        javas.append(libraryJVMDir.absolutePath() + u'/' + java +
+        javas.append(library_jvm_dir.absolutePath() + u'/' + java +
                      u"/Contents/Home/bin/java"_s);
-        javas.append(libraryJVMDir.absolutePath() + u'/' + java +
+        javas.append(library_jvm_dir.absolutePath() + u'/' + java +
                      u"/Contents/Home/jre/bin/java"_s);
     }
-    QDir systemLibraryJVMDir(u"/System/Library/Java/JavaVirtualMachines/"_s);
-    QStringList systemLibraryJVMJavas =
-        systemLibraryJVMDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const QString& java : std::as_const(systemLibraryJVMJavas))
+    const QDir system_library_jvm_dir(
+        u"/System/Library/Java/JavaVirtualMachines/"_s);
+    const QStringList system_library_jvm_javas =
+        system_library_jvm_dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString& java : system_library_jvm_javas)
     {
-        javas.append(systemLibraryJVMDir.absolutePath() + u'/' + java +
+        javas.append(system_library_jvm_dir.absolutePath() + u'/' + java +
                      u"/Contents/Home/bin/java"_s);
-        javas.append(systemLibraryJVMDir.absolutePath() + u'/' + java +
+        javas.append(system_library_jvm_dir.absolutePath() + u'/' + java +
                      u"/Contents/Commands/java"_s);
     }
     return addJavasFromEnv(javas);
@@ -475,24 +497,17 @@ namespace
 {
 void scanJavaDir(QList<QString>& javas, const QString& path)
 {
-    QDir dir(path);
+    const QDir dir(path);
     if (!dir.exists())
     {
         return;
     }
-    auto entries =
+    const auto entries =
         dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
-    for (auto& entry : entries)
+    for (const auto& entry : entries)
     {
-        QString prefix;
-        if (entry.isAbsolute())
-        {
-            prefix = entry.absoluteFilePath();
-        }
-        else
-        {
-            prefix = entry.filePath();
-        }
+        const QString prefix =
+            entry.isAbsolute() ? entry.absoluteFilePath() : entry.filePath();
 
         javas.append(FS::pathCombine(prefix, u"jre/bin/java"_s));
         javas.append(FS::pathCombine(prefix, u"bin/java"_s));
@@ -500,7 +515,7 @@ void scanJavaDir(QList<QString>& javas, const QString& path)
 }
 }  // namespace
 
-QList<QString> JavaUtils::FindJavaPaths()
+QList<QString> JavaUtils::FindJavaPaths() const
 {
     qCDebug(lcJava) << "Linux Java detection incomplete - defaulting to \"java\"";
 
@@ -525,31 +540,31 @@ QList<QString> JavaUtils::FindJavaPaths()
     scanJavaDir(javas, u"/app/jdk"_s);
 
     // appimage
-    auto appdirPath = qEnvironmentVariable("APPDIR");
-    if (!appdirPath.isEmpty())
+    const auto appdir_path = qEnvironmentVariable("APPDIR");
+    if (!appdir_path.isEmpty())
     {
-        scanJavaDir(javas, FS::pathCombine(appdirPath, u"usr/lib/jvm"_s));
+        scanJavaDir(javas, FS::pathCombine(appdir_path, u"usr/lib/jvm"_s));
     }
 
     // Default SDKMAN directory can be overwritten via SDKMAN_DIR env var
     // (default $HOME/.sdkman) see https://sdkman.io/install
-    auto sdkmanInstallPath = qEnvironmentVariable(
+    const auto sdkman_install_path = qEnvironmentVariable(
         "SDKMAN_DIR", FS::pathCombine(QDir::homePath(), u".sdkman"_s));
     scanJavaDir(javas,
-                FS::pathCombine(sdkmanInstallPath, u"candidates/java"_s));
+                FS::pathCombine(sdkman_install_path, u"candidates/java"_s));
     // Default ASDF directory can be overwritten via ASDF_DIR or ASDF_DATA_DIR
     // env vars (default $HOME/.asdf) see
     // https://asdf-vm.com/manage/configuration.html#asdf-dir
-    auto asdfDataPath = qEnvironmentVariable(
+    const auto asdf_data_path = qEnvironmentVariable(
         "ASDF_DATA_DIR",
         qEnvironmentVariable("ASDF_DIR",
                              FS::pathCombine(QDir::homePath(), u".asdf"_s)));
-    scanJavaDir(javas, FS::pathCombine(asdfDataPath, u"installs/java"_s));
+    scanJavaDir(javas, FS::pathCombine(asdf_data_path, u"installs/java"_s));
 
     return addJavasFromEnv(javas);
 }
 #else
-QList<QString> JavaUtils::FindJavaPaths()
+QList<QString> JavaUtils::FindJavaPaths() const
 {
     qCDebug(lcJava) << "Unknown operating system build - defaulting to \"java\"";
 

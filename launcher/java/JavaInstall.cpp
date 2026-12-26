@@ -3,11 +3,11 @@
 
 int JavaInstall::compare(const JavaInstall& other) const
 {
-    auto archCompare =
+    const auto arch_compare =
         Strings::naturalCompare(arch, other.arch, Qt::CaseInsensitive);
-    if (archCompare != 0)
+    if (arch_compare != 0)
     {
-        return archCompare;
+        return arch_compare;
     }
     if (other.id < id)
     {

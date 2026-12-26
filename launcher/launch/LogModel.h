@@ -14,18 +14,18 @@ public:
     int rowCount(const QModelIndex& parent = QModelIndex()) const;
     QVariant data(const QModelIndex& index, int role) const;
 
-    void append(MessageLevel::Enum, QString line);
+    void append(MessageLevel::Enum level, QString line);
     void clear();
 
     void suspend(bool suspend);
-    bool suspended();
+    bool suspended() const;
 
-    QString toPlainText();
+    QString toPlainText() const;
 
-    int getMaxLines();
-    void setMaxLines(int maxLines);
+    int getMaxLines() const;
+    void setMaxLines(int limit);
     void setStopOnOverflow(bool stop);
-    void setOverflowMessage(const QString& overflowMessage);
+    void setOverflowMessage(const QString& message);
 
     void setLineWrap(bool state);
     bool wrapLines() const;

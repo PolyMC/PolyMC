@@ -26,7 +26,8 @@
 #include <windows.h>
 #endif
 
-QString stripVariableEntries(QString name, QString target, QString remove);
+QString stripVariableEntries(const QString& name, const QString& target,
+                             const QString& remove);
 QProcessEnvironment CleanEnviroment();
 
 class JavaUtils : public QObject
@@ -35,16 +36,16 @@ class JavaUtils : public QObject
 public:
     JavaUtils();
 
-    JavaInstallPtr MakeJavaPtr(QString path, QString id = QStringLiteral("unknown"),
-                               QString arch = QStringLiteral("unknown"));
-    QList<QString> FindJavaPaths();
-    JavaInstallPtr GetDefaultJava();
+    JavaInstallPtr MakeJavaPtr(
+        const QString& path, const QString& id = QStringLiteral("unknown"),
+        const QString& arch = QStringLiteral("unknown")) const;
+    QList<QString> FindJavaPaths() const;
+    JavaInstallPtr GetDefaultJava() const;
 
 #ifdef Q_OS_WIN
-    QList<JavaInstallPtr> FindJavaFromRegistryKey(DWORD keyType,
-                                                  QString keyName,
-                                                  QString keyJavaDir,
-                                                  QString subkeySuffix = QStringLiteral(""));
+    QList<JavaInstallPtr> FindJavaFromRegistryKey(
+        DWORD type, const QString& key, const QString& value,
+        const QString& suffix = QStringLiteral("")) const;
 #endif
 
     static QString getJavaCheckPath();

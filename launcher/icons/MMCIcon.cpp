@@ -36,25 +36,24 @@
 #include "MMCIcon.h"
 #include <QIcon>
 
-IconType operator--(IconType& t, int)
+IconType operator--(IconType& type, int)
 {
-    IconType temp = t;
-    switch (t)
+    const IconType previous = type;
+    switch (type)
     {
         case IconType::Builtin:
-            t = IconType::ToBeDeleted;
+            type = IconType::ToBeDeleted;
             break;
         case IconType::Transient:
-            t = IconType::Builtin;
+            type = IconType::Builtin;
             break;
         case IconType::FileBased:
-            t = IconType::Transient;
+            type = IconType::Transient;
             break;
         default:
-        {
-        }
+            break;
     }
-    return temp;
+    return previous;
 }
 
 IconType MMCIcon::type() const
@@ -71,9 +70,9 @@ QString MMCIcon::name() const
     return m_key;
 }
 
-bool MMCIcon::has(IconType _type) const
+bool MMCIcon::has(IconType type) const
 {
-    return m_images[_type].present();
+    return m_images[type].present();
 }
 
 QIcon MMCIcon::icon() const
@@ -82,59 +81,60 @@ QIcon MMCIcon::icon() const
     {
         return QIcon();
     }
-    auto& icon = m_images[m_current_type].icon;
-    if (!icon.isNull())
+    const auto& current_icon = m_images[m_current_type].icon;
+    if (!current_icon.isNull())
     {
-        return icon;
+        return current_icon;
     }
     // FIXME: inject this.
     return QIcon::fromTheme(m_images[m_current_type].key);
 }
 
-void MMCIcon::remove(IconType rm_type)
+void MMCIcon::remove(IconType type)
 {
-    if (rm_type >= IconType::ICONS_TOTAL)
+    if (type >= IconType::ICONS_TOTAL)
     {
         return;
     }
-    m_images[rm_type].filename = QString();
-    m_images[rm_type].icon = QIcon();
-    m_images[rm_type].key = QString();
-    if (rm_type != m_current_type)
+    m_images[type].filename = QString();
+    m_images[type].icon = QIcon();
+    m_images[type].key = QString();
+    if (type != m_current_type)
     {
         return;
     }
-    for (auto iter = IconType::FileBased; iter != IconType::ToBeDeleted; iter--)
+    for (auto candidate = IconType::FileBased;
+         candidate != IconType::ToBeDeleted; candidate--)
     {
-        if (m_images[iter].present())
+        if (m_images[candidate].present())
         {
-            m_current_type = iter;
+            m_current_type = candidate;
             return;
         }
     }
     m_current_type = IconType::ToBeDeleted;
 }
 
-void MMCIcon::replace(IconType new_type, QIcon icon, QString path)
+void MMCIcon::replace(IconType type, const QIcon& icon, const QString& path)
 {
-    if (new_type > m_current_type || m_current_type == IconType::ToBeDeleted)
+    if (type > m_current_type || m_current_type == IconType::ToBeDeleted)
     {
-        m_current_type = new_type;
+        m_current_type = type;
     }
-    m_images[new_type].icon = icon;
-    m_images[new_type].filename = path;
-    m_images[new_type].key = QString();
+    m_images[type].icon = icon;
+    m_images[type].filename = path;
+    m_images[type].key = QString();
 }
 
-void MMCIcon::replace(IconType new_type, const QString& key)
+void MMCIcon::replace(IconType type, const QString& key)
 {
-    if (new_type > m_current_type || m_current_type == IconType::ToBeDeleted)
+    if (type > m_current_type || m_current_type == IconType::ToBeDeleted)
     {
-        m_current_type = new_type;
+        m_current_type = type;
     }
-    m_images[new_type].icon = QIcon();
-    m_images[new_type].filename = QString();
-    m_images[new_type].key = key;
+    m_images[type].icon = QIcon();
+    m_images[type].filename = QString();
+    m_images[type].key = key;
 }
 
 QString MMCIcon::getFilePath() const

@@ -23,10 +23,10 @@ public:
     using parts_type = QStringList;
 
     Path() = default;
-    Path(QString string)
+    Path(const QString& path)
     {
-        auto parts_in = string.split(u'/');
-        for (auto& part : parts_in)
+        const auto parts_in = path.split(u'/');
+        for (const auto& part : parts_in)
         {
             if (part.isEmpty() || part == QLatin1StringView("."))
             {
@@ -53,9 +53,7 @@ public:
     {
         if (parts.empty())
         {
-            {
-                return Path();
-            }
+            return Path();
         }
         return Path(parts.begin(), std::prev(parts.end()));
     }
@@ -111,7 +109,7 @@ private:
             cursor++;
         }
     }
-    int compare(const Path& p) const;
+    int compare(const Path& rhs) const;
 
     parts_type parts;
 };
@@ -151,8 +149,8 @@ struct File
 
 struct Package
 {
-    static Package fromInspectedFolder(const QString& folderPath);
-    static Package fromManifestFile(const QString& path);
+    static Package fromInspectedFolder(const QString& folder);
+    static Package fromManifestFile(const QString& filename);
     static Package fromManifestContents(const QByteArray& contents);
 
     explicit operator bool() const

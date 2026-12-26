@@ -13,7 +13,7 @@ MCEditTool::MCEditTool(SettingsObjectPtr settings)
     m_settings = settings;
 }
 
-void MCEditTool::setPath(QString& path)
+void MCEditTool::setPath(const QString& path)
 {
     m_settings->set(u"MCEditPath"_s, path);
 }
@@ -23,14 +23,14 @@ QString MCEditTool::path() const
     return m_settings->get(u"MCEditPath"_s).toString();
 }
 
-bool MCEditTool::check(const QString& toolPath, QString& error)
+bool MCEditTool::check(const QString& path, QString& error) const
 {
-    if (toolPath.isEmpty())
+    if (path.isEmpty())
     {
         error = QObject::tr("Path is empty");
         return false;
     }
-    const QDir dir(toolPath);
+    const QDir dir(path);
     if (!dir.exists())
     {
         error = QObject::tr("Path does not exist");
@@ -46,35 +46,35 @@ bool MCEditTool::check(const QString& toolPath, QString& error)
     return true;
 }
 
-QString MCEditTool::getProgramPath()
+QString MCEditTool::getProgramPath() const
 {
 #ifdef Q_OS_MACOS
     return path();
 #else
-    const QString mceditPath = path();
-    if (mceditPath.isEmpty())
+    const QString mcedit_path = path();
+    if (mcedit_path.isEmpty())
     {
         return QString();
     }
-    QDir mceditDir(mceditPath);
+    const QDir mcedit_dir(mcedit_path);
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
-    if (mceditDir.exists(u"mcedit.sh"_s))
+    if (mcedit_dir.exists(u"mcedit.sh"_s))
     {
-        return mceditDir.absoluteFilePath(u"mcedit.sh"_s);
+        return mcedit_dir.absoluteFilePath(u"mcedit.sh"_s);
     }
-    else if (mceditDir.exists(u"mcedit.py"_s))
+    else if (mcedit_dir.exists(u"mcedit.py"_s))
     {
-        return mceditDir.absoluteFilePath(u"mcedit.py"_s);
+        return mcedit_dir.absoluteFilePath(u"mcedit.py"_s);
     }
     return QString();
 #elif defined(Q_OS_WIN32)
-    if (mceditDir.exists(u"mcedit.exe"_s))
+    if (mcedit_dir.exists(u"mcedit.exe"_s))
     {
-        return mceditDir.absoluteFilePath(u"mcedit.exe"_s);
+        return mcedit_dir.absoluteFilePath(u"mcedit.exe"_s);
     }
-    else if (mceditDir.exists(u"mcedit2.exe"_s))
+    else if (mcedit_dir.exists(u"mcedit2.exe"_s))
     {
-        return mceditDir.absoluteFilePath(u"mcedit2.exe"_s);
+        return mcedit_dir.absoluteFilePath(u"mcedit2.exe"_s);
     }
     return QString();
 #else

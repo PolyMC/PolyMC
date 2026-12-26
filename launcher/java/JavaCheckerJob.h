@@ -31,13 +31,13 @@ class JavaCheckerJob : public Task
 {
     Q_OBJECT
 public:
-    explicit JavaCheckerJob(QString job_name) : Task(), m_job_name(job_name) {};
-    virtual ~JavaCheckerJob() {};
+    explicit JavaCheckerJob(const QString& name) : Task(), m_job_name(name) {}
+    virtual ~JavaCheckerJob() {}
 
-    bool addJavaCheckerAction(JavaCheckerPtr base)
+    bool addJavaCheckerAction(JavaCheckerPtr action)
     {
-        auto* checker = base.get();
-        javacheckers.push_back(std::move(base));
+        auto* checker = action.get();
+        javacheckers.push_back(std::move(action));
         // if this is already running, the action needs to be started right
         // away!
         if (isRunning())
@@ -50,7 +50,7 @@ public:
         }
         return true;
     }
-    QList<JavaCheckResult> getResults()
+    QList<JavaCheckResult> getResults() const
     {
         return javaresults;
     }

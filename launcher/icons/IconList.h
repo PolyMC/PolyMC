@@ -35,7 +35,7 @@ class IconList : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    explicit IconList(const QStringList& builtinPaths, QString path,
+    explicit IconList(const QStringList& builtins, const QString& path,
                       QObject* parent = nullptr);
     virtual ~IconList() {};
 
@@ -63,7 +63,7 @@ public:
     bool deleteIcon(const QString& key);
     bool iconFileExists(const QString& key) const;
 
-    void installIcons(const QStringList& iconFiles);
+    void installIcons(const QStringList& files);
     void installIcon(const QString& file, const QString& name);
 
     const MMCIcon* icon(const QString& key) const;

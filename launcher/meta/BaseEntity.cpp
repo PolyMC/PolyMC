@@ -54,9 +54,9 @@ public: /* methods */
         data.clear();
         return true;
     }
-    bool write(QByteArray& newData) override
+    bool write(QByteArray& chunk) override
     {
-        this->data.append(newData);
+        data.append(chunk);
         return true;
     }
     bool abort() override
@@ -73,12 +73,12 @@ public: /* methods */
             return false;
         }
         auto* entity = *m_entity;
-        auto fname = entity->localFilename();
+        const QString filename = entity->localFilename();
         try
         {
-            auto doc = Json::requireDocument(payload, fname);
-            auto obj = Json::requireObject(doc, fname);
-            entity->parseRemote(obj, payload);
+            const auto document = Json::requireDocument(payload, filename);
+            const auto object = Json::requireObject(document, filename);
+            entity->parseRemote(object, payload);
             return true;
         }
         catch (const Exception& e)
@@ -144,56 +144,58 @@ Meta::BaseEntity::~BaseEntity()
 
 QUrl Meta::BaseEntity::url() const
 {
-    auto s = APPLICATION->settings();
-    QString metaOverride = s->get(u"MetaURLOverride"_s).toString();
-    if (metaOverride.isEmpty())
+    const auto settings = APPLICATION->settings();
+    const QString meta_override =
+        settings->get(u"MetaURLOverride"_s).toString();
+    if (meta_override.isEmpty())
     {
         return QUrl(BuildConfig.META_URL).resolved(QUrl(localFilename()));
     }
     else
     {
-        return QUrl(metaOverride).resolved(QUrl(localFilename()));
+        return QUrl(meta_override).resolved(QUrl(localFilename()));
     }
 }
 
 bool Meta::BaseEntity::loadLocalFile()
 {
-    const QString relPath = localFilename();
+    const QString relative_path = localFilename();
     const auto resolved =
-        relPath.contains(u':')
+        relative_path.contains(u':')
             ? std::nullopt
-            : FS::resolvePathInside(QStringLiteral("meta"), relPath);
+            : FS::resolvePathInside(QStringLiteral("meta"), relative_path);
     if (!resolved)
     {
-        qCWarning(lcMeta) << "Refusing to load unsafe meta path:" << relPath;
+        qCWarning(lcMeta) << "Refusing to load unsafe meta path:"
+                          << relative_path;
         return false;
     }
-    const QString fname = *resolved;
+    const QString filename = *resolved;
 
-    if (!QFile::exists(fname))
+    if (!QFile::exists(filename))
     {
         return false;
     }
     try
     {
-        const QByteArray data = FS::read(fname);
-        auto doc = Json::requireDocument(data, fname);
-        auto obj = Json::requireObject(doc, fname);
-        parse(obj);
+        const QByteArray data = FS::read(filename);
+        const auto document = Json::requireDocument(data, filename);
+        const auto object = Json::requireObject(document, filename);
+        parse(object);
         m_fileSha256 = metaFileSha256(data);
         return true;
     }
     catch (const Exception& e)
     {
         qCDebug(lcMeta)
-            << u"Unable to parse file %1: %2"_s.arg(fname, e.cause());
+            << u"Unable to parse file %1: %2"_s.arg(filename, e.cause());
         // just make sure it's gone and we never consider it again.
-        QFile::remove(fname);
+        QFile::remove(filename);
         return false;
     }
 }
 
-void Meta::BaseEntity::load(Net::Mode loadType)
+void Meta::BaseEntity::load(Net::Mode mode)
 {
     // load local file if nothing is loaded yet
     if (!isLoaded())
@@ -204,29 +206,29 @@ void Meta::BaseEntity::load(Net::Mode loadType)
         }
     }
     // if we need remote update, run the update task
-    if (loadType == Net::Mode::Offline || !shouldStartRemoteUpdate())
+    if (mode == Net::Mode::Offline || !shouldStartRemoteUpdate())
     {
         return;
     }
     m_updateTask.reset(
         new NetJob(QObject::tr("Download of meta file %1").arg(localFilename()),
                    APPLICATION->network()));
-    auto url = this->url();
+    const QUrl url = this->url();
     auto entry =
         APPLICATION->metacache()->resolveEntry(u"meta"_s, localFilename());
     entry->setStale(true);
-    auto dl = Net::Download::makeCached(url, entry);
+    auto download = Net::Download::makeCached(url, entry);
     /*
      * The validator parses the file and loads it into the object.
      * If that fails, the file is not written to storage.
      */
-    dl->addValidator(new ParsingValidator(m_entityGuard));
-    m_updateTask->addNetAction(std::move(dl));
-    auto* taskPtr = m_updateTask.get();
-    auto* watcher = new BaseEntityUpdateWatcher(m_entityGuard, taskPtr);
-    QObject::connect(taskPtr, &Task::succeeded, watcher,
+    download->addValidator(new ParsingValidator(m_entityGuard));
+    m_updateTask->addNetAction(std::move(download));
+    auto* task = m_updateTask.get();
+    auto* watcher = new BaseEntityUpdateWatcher(m_entityGuard, task);
+    QObject::connect(task, &Task::succeeded, watcher,
                      &BaseEntityUpdateWatcher::onSucceeded);
-    QObject::connect(taskPtr, &Task::finished, watcher,
+    QObject::connect(task, &Task::finished, watcher,
                      &BaseEntityUpdateWatcher::onFinished);
     m_updateTask->start();
 }
@@ -278,7 +280,7 @@ bool Meta::BaseEntity::shouldStartRemoteUpdate() const
     return !m_updateTask || !m_updateTask->isRunning();
 }
 
-Task* Meta::BaseEntity::getCurrentTask()
+Task* Meta::BaseEntity::getCurrentTask() const
 {
     if (m_updateTask && m_updateTask->isRunning())
     {

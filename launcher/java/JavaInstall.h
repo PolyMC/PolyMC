@@ -11,7 +11,7 @@ struct JavaInstall : public BaseVersion
     JavaInstall()
     {
     }
-    JavaInstall(QString id, QString arch, QString path)
+    JavaInstall(const QString& id, const QString& arch, const QString& path)
         : id(id), arch(arch), path(path)
     {
     }

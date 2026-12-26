@@ -31,11 +31,11 @@ bool requireSetsEqual(const Meta::RequireSet& first,
     {
         return false;
     }
-    auto itA = first.cbegin();
-    auto itB = second.cbegin();
-    for (; itA != first.cend(); ++itA, ++itB)
+    auto first_it = first.cbegin();
+    auto second_it = second.cbegin();
+    for (; first_it != first.cend(); ++first_it, ++second_it)
     {
-        if (!itA->deepEquals(*itB))
+        if (!first_it->deepEquals(*second_it))
         {
             return false;
         }
@@ -151,9 +151,9 @@ void Meta::Version::setRequires(const Meta::RequireSet& required,
     Q_EMIT requiresChanged();
 }
 
-void Meta::Version::setVolatile(bool volatile_)
+void Meta::Version::setVolatile(bool value)
 {
-    m_volatile = volatile_;
+    m_volatile = value;
 }
 
 void Meta::Version::setData(const VersionFilePtr& data)

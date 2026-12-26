@@ -30,10 +30,10 @@ LookupServerAddress::LookupServerAddress(LaunchTask* parent)
     m_dnsLookup->setType(QDnsLookup::SRV);
 }
 
-void LookupServerAddress::setLookupAddress(const QString& lookupAddress)
+void LookupServerAddress::setLookupAddress(const QString& address)
 {
-    m_lookupAddress = lookupAddress;
-    m_dnsLookup->setName(u"_minecraft._tcp.%1"_s.arg(lookupAddress));
+    m_lookupAddress = address;
+    m_dnsLookup->setName(u"_minecraft._tcp.%1"_s.arg(address));
 }
 
 void LookupServerAddress::setOutputAddressPtr(MinecraftServerTargetPtr output)
@@ -96,14 +96,14 @@ void LookupServerAddress::on_dnsLookupFinished()
         return;
     }
 
-    const auto& firstRecord = records.at(0);
-    quint16 port = firstRecord.port();
+    const auto& first_record = records.at(0);
+    const quint16 port = first_record.port();
 
     Q_EMIT logLine(u"Resolved server address %1 to %2 with port %3\n"_s
-                     .arg(m_dnsLookup->name(), firstRecord.target(),
+                     .arg(m_dnsLookup->name(), first_record.target(),
                           QString::number(port)),
                  MessageLevel::Launcher);
-    resolve(firstRecord.target(), port);
+    resolve(first_record.target(), port);
 }
 
 void LookupServerAddress::resolve(const QString& address, quint16 port)

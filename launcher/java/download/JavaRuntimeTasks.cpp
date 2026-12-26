@@ -50,20 +50,21 @@ namespace JavaRuntime
 namespace
 {
 
-const QString MOJANG_INDEX =
+const QString g_mojang_index =
     u"https://launchermeta.mojang.com/v1/products/java-runtime/"
     "2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"_s;
-const QString ADOPTIUM_API = u"https://api.adoptium.net/v3"_s;
-const QString AZUL_API = u"https://api.azul.com/metadata/v1/zulu/packages/"_s;
+const QString g_adoptium_api = u"https://api.adoptium.net/v3"_s;
+const QString g_azul_api =
+    u"https://api.azul.com/metadata/v1/zulu/packages/"_s;
 // IBM no longer runs a Semeru metadata API, the GitHub releases are the source
 // of truth.
-const QString SEMERU_RELEASES =
+const QString g_semeru_releases =
     u"https://api.github.com/repos/ibmruntimes/semeru%1-binaries/releases"_s;
-const QList<int> SEMERU_MAJORS = {25, 21, 17, 11, 8};
+const QList<int> g_semeru_majors = {25, 21, 17, 11, 8};
 
 QString mojangPlatform()
 {
-    auto arch = hostArch();
+    const QString arch = hostArch();
 #if defined(Q_OS_WIN)
     if (arch == "x64"_L1)
     {
@@ -141,7 +142,7 @@ bool platformSupported()
 
 QUrl azulUrl(std::optional<int> major)
 {
-    QUrl url(AZUL_API);
+    QUrl url(g_azul_api);
     QUrlQuery query;
     if (major)
     {
@@ -174,11 +175,11 @@ QUrl releaseListUrl(Provider provider, int major)
     switch (provider)
     {
         case Provider::Mojang:
-            return QUrl(MOJANG_INDEX);
+            return QUrl(g_mojang_index);
         case Provider::Adoptium:
         {
             QUrl url(u"%1/assets/feature_releases/%2/ga"_s
-                         .arg(ADOPTIUM_API)
+                         .arg(g_adoptium_api)
                          .arg(major));
             QUrlQuery query;
             query.addQueryItem(u"os"_s, vendorOs());
@@ -192,7 +193,8 @@ QUrl releaseListUrl(Provider provider, int major)
         case Provider::Azul:
             return azulUrl(major);
         case Provider::Semeru:
-            return QUrl(QString(SEMERU_RELEASES + u"?per_page=20"_s).arg(major));
+            return QUrl(
+                QString(g_semeru_releases + u"?per_page=20"_s).arg(major));
     }
     return {};
 }
@@ -208,12 +210,13 @@ bool isMojangRuntimeComponent(const QString& component)
 // "8u202", "1.8.0_51", "17.0.15" -> major version
 int majorFromVersionName(const QString& name)
 {
-    auto parts = name.split(QRegularExpression(u"[^0-9]+"_s), Qt::SkipEmptyParts);
+    const auto parts =
+        name.split(QRegularExpression(u"[^0-9]+"_s), Qt::SkipEmptyParts);
     if (parts.isEmpty())
     {
         return 0;
     }
-    int first = parts[0].toInt();
+    const int first = parts[0].toInt();
     if (first == 1 && parts.size() > 1)
     {
         return parts[1].toInt();
@@ -224,7 +227,7 @@ int majorFromVersionName(const QString& name)
 QJsonDocument parseJson(const QByteArray& data)
 {
     QJsonParseError error;
-    auto doc = QJsonDocument::fromJson(data, &error);
+    const auto doc = QJsonDocument::fromJson(data, &error);
     if (error.error != QJsonParseError::NoError)
     {
         qCWarning(lcJava) << "Could not parse Java metadata:" << error.errorString();
@@ -244,7 +247,7 @@ QString findJavaBinary(const QString& directory)
                     QDirIterator::Subdirectories);
     while (it.hasNext())
     {
-        auto path = it.next();
+        const QString path = it.next();
         if (QFileInfo(path).dir().dirName() != "bin"_L1)
         {
             continue;
@@ -270,21 +273,21 @@ void makeExecutable(const QString& path)
 QList<Release> parseMojang(const QJsonDocument& doc, int major)
 {
     QList<Release> result;
-    auto platform = doc.object().value(mojangPlatform()).toObject();
+    const auto platform = doc.object().value(mojangPlatform()).toObject();
     for (auto it = platform.begin(); it != platform.end(); ++it)
     {
-        auto entries = it.value().toArray();
+        const auto entries = it.value().toArray();
         if (entries.isEmpty() || !isMojangRuntimeComponent(it.key()))
         {
             continue;
         }
-        auto entry = entries[0].toObject();
-        auto version = entry.value(u"version"_s).toObject();
+        const auto entry = entries[0].toObject();
+        const auto version = entry.value(u"version"_s).toObject();
         if (majorFromVersionName(version.value(u"name"_s).toString()) != major)
         {
             continue;
         }
-        auto manifest = entry.value(u"manifest"_s).toObject();
+        const auto manifest = entry.value(u"manifest"_s).toObject();
         Release release;
         release.provider = Provider::Mojang;
         release.major = major;
@@ -308,18 +311,18 @@ QList<Release> parseMojang(const QJsonDocument& doc, int major)
 QList<Release> parseAdoptium(const QJsonDocument& doc, int major)
 {
     QList<Release> result;
-    for (auto value : doc.array())
+    for (const auto value : doc.array())
     {
-        auto obj = value.toObject();
-        for (auto binaryValue : obj.value(u"binaries"_s).toArray())
+        const auto obj = value.toObject();
+        for (const auto binary_value : obj.value(u"binaries"_s).toArray())
         {
-            auto binary = binaryValue.toObject();
-            auto type = binary.value(u"image_type"_s).toString();
+            const auto binary = binary_value.toObject();
+            const auto type = binary.value(u"image_type"_s).toString();
             if (type != "jre"_L1 && type != "jdk"_L1)
             {
                 continue;
             }
-            auto package = binary.value(u"package"_s).toObject();
+            const auto package = binary.value(u"package"_s).toObject();
             Release release;
             release.provider = Provider::Adoptium;
             release.major = major;
@@ -350,16 +353,16 @@ QList<Release> parseAzul(const QJsonDocument& doc, int major)
 {
     QList<Release> result;
     const QString suffix = u'.' + archiveType();
-    for (auto value : doc.array())
+    for (const auto value : doc.array())
     {
-        auto obj = value.toObject();
-        auto type = obj.value(u"java_package_type"_s).toString();
+        const auto obj = value.toObject();
+        const auto type = obj.value(u"java_package_type"_s).toString();
         if (type != "jre"_L1 && type != "jdk"_L1)
         {
             continue;
         }
         QStringList version;
-        for (auto part : obj.value(u"java_version"_s).toArray())
+        for (const auto part : obj.value(u"java_version"_s).toArray())
         {
             version.append(QString::number(part.toInt()));
         }
@@ -389,21 +392,21 @@ QList<Release> parseSemeru(const QJsonDocument& doc, int major)
 {
     QList<Release> result;
     const QString suffix = u'.' + archiveType();
-    for (auto value : doc.array())
+    for (const auto value : doc.array())
     {
-        auto obj = value.toObject();
+        const auto obj = value.toObject();
         if (obj.value(u"draft"_s).toBool() || obj.value(u"prerelease"_s).toBool())
         {
             continue;
         }
-        for (auto type : {u"jre"_s, u"jdk"_s})
+        for (const auto& type : {u"jre"_s, u"jdk"_s})
         {
-            auto prefix = u"ibm-semeru-open-%1_%2_%3_"_s
-                              .arg(type, hostArch(), vendorOs());
-            for (auto assetValue : obj.value(u"assets"_s).toArray())
+            const QString prefix = u"ibm-semeru-open-%1_%2_%3_"_s
+                                       .arg(type, hostArch(), vendorOs());
+            for (const auto asset_value : obj.value(u"assets"_s).toArray())
             {
-                auto asset = assetValue.toObject();
-                auto name = asset.value(u"name"_s).toString();
+                const auto asset = asset_value.toObject();
+                const auto name = asset.value(u"name"_s).toString();
                 if (!name.startsWith(prefix) || !name.endsWith(suffix))
                 {
                     continue;
@@ -418,7 +421,7 @@ QList<Release> parseSemeru(const QJsonDocument& doc, int major)
                     parseDate(obj.value(u"published_at"_s).toString());
                 release.type = type;
                 release.url = asset.value(u"browser_download_url"_s).toString();
-                auto digest = asset.value(u"digest"_s).toString();
+                const auto digest = asset.value(u"digest"_s).toString();
                 if (digest.startsWith(u"sha256:"_s))
                 {
                     release.sha256 =
@@ -440,15 +443,15 @@ bool newerRelease(const Release& a, const Release& b)
 // The platform in the naming of Prism Launcher's Java components
 QString metaRuntimeOs()
 {
-    auto arch = hostArch();
+    const QString arch = hostArch();
 #if defined(Q_OS_WIN)
-    QString os = u"windows"_s;
+    const QString os = u"windows"_s;
 #elif defined(Q_OS_MACOS)
-    QString os = u"mac-os"_s;
+    const QString os = u"mac-os"_s;
 #elif defined(Q_OS_LINUX)
-    QString os = u"linux"_s;
+    const QString os = u"linux"_s;
 #else
-    QString os;
+    const QString os;
 #endif
     if (os.isEmpty() || arch.isEmpty())
     {
@@ -480,11 +483,11 @@ QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,
 {
     QList<Release> result;
     QSet<QString> urls;
-    auto os = metaRuntimeOs();
+    const QString os = metaRuntimeOs();
     for (const auto& value : runtimes)
     {
-        auto runtime = value.toObject();
-        auto download_type = runtime.value(u"downloadType"_s).toString();
+        const auto runtime = value.toObject();
+        const auto download_type = runtime.value(u"downloadType"_s).toString();
         if (runtime.value(u"runtimeOS"_s).toString() != os ||
             (download_type != "manifest"_L1 && download_type != "archive"_L1))
         {
@@ -495,7 +498,7 @@ QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,
         release.provider = provider;
         release.major = major;
         release.name = runtime.value(u"name"_s).toString();
-        auto version = runtime.value(u"version"_s).toObject();
+        const auto version = runtime.value(u"version"_s).toObject();
         release.version = version.value(u"name"_s).toString();
         if (release.version.isEmpty())
         {
@@ -513,8 +516,8 @@ QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,
         release.type = runtime.value(u"packageType"_s).toString(u"jre"_s);
         release.url = runtime.value(u"url"_s).toString();
         release.manifest = download_type == "manifest"_L1;
-        auto checksum = runtime.value(u"checksum"_s).toObject();
-        auto hash =
+        const auto checksum = runtime.value(u"checksum"_s).toObject();
+        const auto hash =
             QByteArray::fromHex(checksum.value(u"hash"_s).toString().toLatin1());
         if (checksum.value(u"type"_s).toString() == "sha256"_L1)
         {
@@ -544,7 +547,7 @@ QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,
 // null if there is nothing to wait for.
 Task* loadMetaIndex()
 {
-    auto index = APPLICATION->metadataIndex();
+    auto* index = APPLICATION->metadataIndex();
     if (index->isLoaded())
     {
         return nullptr;
@@ -606,8 +609,8 @@ void VersionListTask::executeTask()
 void VersionListTask::metaIndexLoaded()
 {
     m_metaTask.clear();
-    auto index = APPLICATION->metadataIndex();
-    auto uid = metaUid(m_provider);
+    auto* index = APPLICATION->metadataIndex();
+    const QString uid = metaUid(m_provider);
     if (!index->isLoaded() || !index->hasUid(uid))
     {
         fetchFromProvider();
@@ -641,7 +644,7 @@ void VersionListTask::metaListLoaded()
     std::set<int> majors;
     for (const auto& version : list->versions())
     {
-        int major = metaMajor(version->version());
+        const int major = metaMajor(version->version());
         if (major >= 8)
         {
             majors.insert(major);
@@ -660,16 +663,16 @@ void VersionListTask::fetchFromProvider()
     switch (m_provider)
     {
         case Provider::Mojang:
-            url = QUrl(MOJANG_INDEX);
+            url = QUrl(g_mojang_index);
             break;
         case Provider::Adoptium:
-            url = QUrl(ADOPTIUM_API + u"/info/available_releases"_s);
+            url = QUrl(g_adoptium_api + u"/info/available_releases"_s);
             break;
         case Provider::Azul:
             url = azulUrl(std::nullopt);
             break;
         case Provider::Semeru:
-            m_majors = SEMERU_MAJORS;
+            m_majors = g_semeru_majors;
             emitSucceeded();
             return;
     }
@@ -701,17 +704,18 @@ void VersionListTask::jobFailed(QString reason)
 
 void VersionListTask::parse()
 {
-    auto doc = parseJson(m_data);
+    const auto doc = parseJson(m_data);
     std::set<int> majors;
 
     switch (m_provider)
     {
         case Provider::Mojang:
         {
-            auto platform = doc.object().value(mojangPlatform()).toObject();
+            const auto platform =
+                doc.object().value(mojangPlatform()).toObject();
             for (auto it = platform.begin(); it != platform.end(); ++it)
             {
-                auto entries = it.value().toArray();
+                const auto entries = it.value().toArray();
                 if (!entries.isEmpty() && isMojangRuntimeComponent(it.key()))
                 {
                     majors.insert(majorFromVersionName(entries[0]
@@ -725,16 +729,17 @@ void VersionListTask::parse()
             break;
         }
         case Provider::Adoptium:
-            for (auto value :
+            for (const auto value :
                  doc.object().value(u"available_releases"_s).toArray())
             {
                 majors.insert(value.toInt());
             }
             break;
         case Provider::Azul:
-            for (auto value : doc.array())
+            for (const auto value : doc.array())
             {
-                auto version = value.toObject().value(u"java_version"_s).toArray();
+                const auto version =
+                    value.toObject().value(u"java_version"_s).toArray();
                 if (!version.isEmpty())
                 {
                     majors.insert(version[0].toInt());
@@ -800,8 +805,8 @@ void ReleaseListTask::executeTask()
 void ReleaseListTask::metaIndexLoaded()
 {
     m_metaTask.clear();
-    auto index = APPLICATION->metadataIndex();
-    auto uid = metaUid(m_provider);
+    auto* index = APPLICATION->metadataIndex();
+    const QString uid = metaUid(m_provider);
     if (!index->isLoaded() || !index->hasUid(uid))
     {
         fetchFromProvider();
@@ -824,7 +829,7 @@ void ReleaseListTask::metaIndexLoaded()
 void ReleaseListTask::metaListLoaded()
 {
     m_metaTask.clear();
-    auto uid = metaUid(m_provider);
+    const QString uid = metaUid(m_provider);
     auto list = APPLICATION->metadataIndex()->get(uid);
     if (!list->isLoaded())
     {
@@ -834,7 +839,7 @@ void ReleaseListTask::metaListLoaded()
     }
     // The metadata server is the source for this provider now, so a major it
     // doesn't list has no builds
-    auto id = u"java%1"_s.arg(m_major);
+    const QString id = u"java%1"_s.arg(m_major);
     if (!list->hasVersion(id))
     {
         emitSucceeded();
@@ -902,7 +907,7 @@ void ReleaseListTask::jobFailed(QString reason)
 
 void ReleaseListTask::parse()
 {
-    auto doc = parseJson(m_data);
+    const auto doc = parseJson(m_data);
     switch (m_provider)
     {
         case Provider::Mojang:
@@ -925,11 +930,11 @@ std::optional<Release> ReleaseListTask::recommended() const
 {
     // the list is sorted newest first. Snapshot components come last, some
     // platforms only have those.
-    for (bool snapshots : {false, true})
+    for (const bool snapshots : {false, true})
     {
-        for (auto type : {u"jre"_s, u"jdk"_s})
+        for (const auto& type : {u"jre"_s, u"jdk"_s})
         {
-            for (auto& release : m_releases)
+            for (const auto& release : m_releases)
             {
                 if (release.type == type &&
                     release.mojangComponent.endsWith(u"-snapshot"_s) == snapshots)
@@ -1046,12 +1051,13 @@ void InstallTask::resolveNext()
     if (m_majorIndex >= m_majors.size())
     {
         QStringList majors;
-        for (int major : m_majors)
+        for (const int major : m_majors)
         {
             majors.append(QString::number(major));
         }
-        auto message = tr("%1 does not provide Java %2 for this platform.")
-                           .arg(providerName(m_provider), majors.join(u", "_s));
+        QString message = tr("%1 does not provide Java %2 for this platform.")
+                              .arg(providerName(m_provider),
+                                   majors.join(u", "_s));
         if (!m_lastError.isEmpty())
         {
             message += u"\n"_s + tr("Last error: %1").arg(m_lastError);
@@ -1060,7 +1066,7 @@ void InstallTask::resolveNext()
         return;
     }
 
-    int major = m_majors[m_majorIndex];
+    const int major = m_majors[m_majorIndex];
     setStatus(tr("Looking for Java %1 from %2")
                   .arg(major)
                   .arg(providerName(m_provider)));
@@ -1084,7 +1090,8 @@ void InstallTask::releaseListFinished()
     {
         return;
     }
-    auto release = task->wasSuccessful() ? task->recommended() : std::nullopt;
+    const auto release =
+        task->wasSuccessful() ? task->recommended() : std::nullopt;
     if (!task->wasSuccessful())
     {
         m_lastError = task->failReason();
@@ -1123,18 +1130,18 @@ void InstallTask::download()
     {
         setStatus(tr("Fetching file list for Java %1").arg(m_release.version));
         m_data.clear();
-        auto dl =
+        auto action =
             Net::Download::makeByteArray(QUrl(m_release.url), &m_data);
         if (!m_release.sha1.isEmpty())
         {
-            dl->addValidator(new Net::ChecksumValidator(
+            action->addValidator(new Net::ChecksumValidator(
                 QCryptographicHash::Sha1, m_release.sha1));
         }
         NetJob::Ptr job(
             new NetJob(tr("Java manifest"), APPLICATION->network()));
         job->setStatusSubject(
             tr("Fetching file list for Java %1").arg(m_release.version));
-        job->addNetAction(std::move(dl));
+        job->addNetAction(std::move(action));
         runJob(std::move(job), &InstallTask::downloadMojangFiles);
         return;
     }
@@ -1143,31 +1150,32 @@ void InstallTask::download()
 
 void InstallTask::downloadArchive()
 {
-    auto archive = m_tempDir->filePath(u"archive"_s);
-    auto dl = Net::Download::makeFile(QUrl(m_release.url), archive);
+    const QString archive = m_tempDir->filePath(u"archive"_s);
+    auto action = Net::Download::makeFile(QUrl(m_release.url), archive);
     if (!m_release.sha256.isEmpty())
     {
-        dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha256,
-                                                    m_release.sha256));
+        action->addValidator(new Net::ChecksumValidator(
+            QCryptographicHash::Sha256, m_release.sha256));
     }
     else if (!m_release.sha1.isEmpty())
     {
-        dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha1,
-                                                    m_release.sha1));
+        action->addValidator(new Net::ChecksumValidator(
+            QCryptographicHash::Sha1, m_release.sha1));
     }
     NetJob::Ptr job(new NetJob(tr("Java download"), APPLICATION->network()));
     job->setStatusSubject(
         tr("Downloading %1 Java %2")
             .arg(providerName(m_provider), m_release.version));
-    job->addNetAction(std::move(dl));
+    job->addNetAction(std::move(action));
     runJob(std::move(job), &InstallTask::extract);
 }
 
 QString InstallTask::extractArchive(
-    [[maybe_unused]] std::shared_ptr<QTemporaryDir> tempDir, QString archive,
+    [[maybe_unused]] std::shared_ptr<QTemporaryDir> tempdir, QString archive,
     QString files, std::shared_ptr<TransferProgress> progress)
 {
-    auto error = ArchiveExtractor::extract(archive, files, std::move(progress));
+    const QString error =
+        ArchiveExtractor::extract(archive, files, std::move(progress));
     QFile::remove(archive);
     return error;
 }
@@ -1180,8 +1188,8 @@ void InstallTask::extract()
     setProgress(0, 0);
     Q_EMIT details(QString());
     setAbortable(false);
-    auto archive = m_tempDir->filePath(u"archive"_s);
-    auto files = m_tempDir->filePath(u"files"_s);
+    const QString archive = m_tempDir->filePath(u"archive"_s);
+    const QString files = m_tempDir->filePath(u"files"_s);
     auto progress = std::make_shared<TransferProgress>();
     m_progress_reporter.start(progress, prefix);
     m_extractWatcher.setFuture(QtConcurrent::run(&InstallTask::extractArchive,
@@ -1193,7 +1201,7 @@ void InstallTask::extractFinished()
 {
     m_progress_reporter.stop();
     setAbortable(true);
-    auto error = m_extractWatcher.result();
+    const QString error = m_extractWatcher.result();
     if (!error.isEmpty())
     {
         emitFailed(error);
@@ -1204,14 +1212,14 @@ void InstallTask::extractFinished()
 
 void InstallTask::downloadMojangFiles()
 {
-    auto files = parseJson(m_data).object().value(u"files"_s).toObject();
+    const auto files = parseJson(m_data).object().value(u"files"_s).toObject();
     if (files.isEmpty())
     {
         emitFailed(tr("The Mojang Java manifest is empty."));
         return;
     }
 
-    QDir root(m_tempDir->filePath(u"files"_s));
+    const QDir root(m_tempDir->filePath(u"files"_s));
     FS::ensureFolderPathExists(root.absolutePath());
 
     m_links.clear();
@@ -1233,17 +1241,17 @@ void InstallTask::downloadMojangFiles()
             return;
         }
         const QString path = *resolved;
-        auto entry = it.value().toObject();
-        auto type = entry.value(u"type"_s).toString();
+        const auto entry = it.value().toObject();
+        const auto type = entry.value(u"type"_s).toString();
         if (type == "directory"_L1)
         {
             FS::ensureFolderPathExists(path);
         }
         else if (type == "file"_L1)
         {
-            auto raw =
+            const auto raw =
                 entry.value(u"downloads"_s).toObject().value(u"raw"_s).toObject();
-            auto url = raw.value(u"url"_s).toString();
+            const auto url = raw.value(u"url"_s).toString();
             if (url.isEmpty())
             {
                 emitFailed(tr("The Mojang Java manifest has no download for %1")
@@ -1251,16 +1259,16 @@ void InstallTask::downloadMojangFiles()
                 return;
             }
             FS::ensureFilePathExists(path);
-            auto dl = Net::Download::makeFile(QUrl(url), path);
+            auto action = Net::Download::makeFile(QUrl(url), path);
             const qint64 raw_size = raw.value(u"size"_s).toInteger(0);
             if (raw_size > 0)
             {
-                dl->setExpectedSize(raw_size);
+                action->setExpectedSize(raw_size);
             }
-            dl->addValidator(new Net::ChecksumValidator(
+            action->addValidator(new Net::ChecksumValidator(
                 QCryptographicHash::Sha1,
                 QByteArray::fromHex(raw.value(u"sha1"_s).toString().toLatin1())));
-            job->addNetAction(std::move(dl));
+            job->addNetAction(std::move(action));
             if (entry.value(u"executable"_s).toBool())
             {
                 m_executables.append(path);
@@ -1268,7 +1276,7 @@ void InstallTask::downloadMojangFiles()
         }
         else if (type == "link"_L1)
         {
-            auto target = entry.value(u"target"_s).toString();
+            const auto target = entry.value(u"target"_s).toString();
             bool valid_link = !target.isEmpty() && !target.contains(u'\\') &&
                               !QDir::isAbsolutePath(target);
 #ifdef Q_OS_WIN
@@ -1303,19 +1311,19 @@ void InstallTask::finishMojangFiles()
 }
 
 InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
-    std::shared_ptr<QTemporaryDir> tempDir, Provider provider, Release release,
-    QString targetRoot, QStringList executables, QList<Link> links)
+    std::shared_ptr<QTemporaryDir> tempdir, Provider provider, Release release,
+    QString destination, QStringList executables, QList<Link> links)
 {
     InstallOutcome outcome;
 
-    const QString filesRoot = tempDir->filePath(u"files"_s);
+    const QString files_root = tempdir->filePath(u"files"_s);
     for (const auto& path : std::as_const(executables))
     {
         makeExecutable(path);
     }
     for (const auto& link : std::as_const(links))
     {
-        if (!FS::isPathInside(filesRoot, link.path))
+        if (!FS::isPathInside(files_root, link.path))
         {
             outcome.error =
                 tr("The Mojang Java manifest contains an invalid link: %1")
@@ -1326,7 +1334,7 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
         const QString link_parent =
             QFileInfo(link.path).absoluteDir().canonicalPath();
         if (link_parent.isEmpty() ||
-            !FS::isPathInside(filesRoot, link_parent + u'/' + link.target))
+            !FS::isPathInside(files_root, link_parent + u'/' + link.target))
         {
             outcome.error =
                 tr("The Mojang Java manifest contains an invalid link: %1")
@@ -1342,8 +1350,8 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 
     // archives usually wrap everything in a single folder, use that as the
     // runtime root
-    QString source = filesRoot;
-    auto entries = QDir(source).entryInfoList(
+    QString source = files_root;
+    const auto entries = QDir(source).entryInfoList(
         QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
     if (entries.size() == 1 && entries[0].isDir() && !entries[0].isSymLink() &&
         !entries[0].isJunction())
@@ -1358,10 +1366,10 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
         return outcome;
     }
 
-    QDir root(targetRoot);
-    auto folder = runtimeFolderName(provider, release.type, release.version,
-                                    release.mojangComponent);
-    auto target = root.absoluteFilePath(folder);
+    const QDir root(destination);
+    const QString folder = runtimeFolderName(
+        provider, release.type, release.version, release.mojangComponent);
+    const QString target = root.absoluteFilePath(folder);
     if (QFileInfo::exists(target) && !FS::deletePath(target))
     {
         outcome.error =

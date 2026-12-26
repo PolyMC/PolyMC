@@ -7,10 +7,10 @@ class MCEditTool
 {
 public:
     MCEditTool(SettingsObjectPtr settings);
-    void setPath(QString& path);
+    void setPath(const QString& path);
     QString path() const;
-    bool check(const QString& toolPath, QString& error);
-    QString getProgramPath();
+    bool check(const QString& path, QString& error) const;
+    QString getProgramPath() const;
 
 private:
     SettingsObjectPtr m_settings;

@@ -59,7 +59,7 @@ public Q_SLOTS:
 
 protected:
     void load();
-    Task* getCurrentTask();
+    Task* getCurrentTask() const;
     void sortVersions();
 
 protected:
@@ -74,7 +74,7 @@ class JavaListLoadTask : public Task
     Q_OBJECT
 
 public:
-    explicit JavaListLoadTask(JavaInstallList* vlist);
+    explicit JavaListLoadTask(JavaInstallList* list);
     virtual ~JavaListLoadTask();
 
     void executeTask() override;

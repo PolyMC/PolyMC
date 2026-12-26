@@ -35,7 +35,7 @@ private Q_SLOTS:
 
 private:
     void printJavaInfo(const QString& version, const QString& architecture,
-                       const QString& realArchitecture, const QString& vendor);
+                       const QString& platform, const QString& vendor);
 
 private:
     QString m_javaPath;

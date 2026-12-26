@@ -3,8 +3,8 @@
 
 #include <QDebug>
 
-SequentialTask::SequentialTask(QObject* parent, QString task_name)
-    : ConcurrentTask(parent, task_name, 1)
+SequentialTask::SequentialTask(QObject* parent, const QString& name)
+    : ConcurrentTask(parent, name, 1)
 {
 }
 

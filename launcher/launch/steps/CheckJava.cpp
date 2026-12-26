@@ -47,13 +47,12 @@ void CheckJava::executeTask()
     auto instance = m_parent->instance();
     auto settings = instance->settings();
     m_javaPath = FS::resolveExecutable(instance->javaPath());
-    bool perInstance = settings->get(u"OverrideJava"_s).toBool() ||
-                       settings->get(u"OverrideJavaLocation"_s).toBool();
 
-    auto realJavaPath = QStandardPaths::findExecutable(m_javaPath);
-    if (realJavaPath.isEmpty())
+    const QString real_java_path = QStandardPaths::findExecutable(m_javaPath);
+    if (real_java_path.isEmpty())
     {
-        if (perInstance)
+        if (settings->get(u"OverrideJava"_s).toBool() ||
+            settings->get(u"OverrideJavaLocation"_s).toBool())
         {
             Q_EMIT logLine(
                 u"The java binary \"%1\" couldn't be found. Please fix "
@@ -89,33 +88,36 @@ void CheckJava::executeTask()
         return;
     }
 
-    QFileInfo javaInfo(realJavaPath);
-    qlonglong javaUnixTime = javaInfo.lastModified().toMSecsSinceEpoch();
-    auto storedUnixTime = settings->get(u"JavaTimestamp"_s).toLongLong();
-    auto storedArchitecture = settings->get(u"JavaArchitecture"_s).toString();
-    auto storedRealArchitecture =
+    const QFileInfo java_info(real_java_path);
+    const qlonglong java_unix_time =
+        java_info.lastModified().toMSecsSinceEpoch();
+    const auto stored_unix_time =
+        settings->get(u"JavaTimestamp"_s).toLongLong();
+    const auto stored_architecture =
+        settings->get(u"JavaArchitecture"_s).toString();
+    const auto stored_real_architecture =
         settings->get(u"JavaRealArchitecture"_s).toString();
-    auto storedVersion = settings->get(u"JavaVersion"_s).toString();
-    auto storedVendor = settings->get(u"JavaVendor"_s).toString();
-    m_javaUnixTime = javaUnixTime;
+    const auto stored_version = settings->get(u"JavaVersion"_s).toString();
+    const auto stored_vendor = settings->get(u"JavaVendor"_s).toString();
+    m_javaUnixTime = java_unix_time;
     // if timestamps are not the same, or something is missing, check!
-    if (javaUnixTime != storedUnixTime || storedVersion.size() == 0 ||
-        storedArchitecture.size() == 0 || storedRealArchitecture.size() == 0 ||
-        storedVendor.size() == 0)
+    if (java_unix_time != stored_unix_time || stored_version.isEmpty() ||
+        stored_architecture.isEmpty() || stored_real_architecture.isEmpty() ||
+        stored_vendor.isEmpty())
     {
         m_JavaChecker.reset(new JavaChecker());
         Q_EMIT logLine(u"Checking Java version..."_s,
                      MessageLevel::Launcher);
         connect(m_JavaChecker.get(), &JavaChecker::checkFinished, this,
                 &CheckJava::checkJavaFinished);
-        m_JavaChecker->m_path = realJavaPath;
+        m_JavaChecker->m_path = real_java_path;
         m_JavaChecker->performCheck();
         return;
     }
     else
     {
-        printJavaInfo(storedVersion, storedArchitecture, storedRealArchitecture,
-                      storedVendor);
+        printJavaInfo(stored_version, stored_architecture,
+                      stored_real_architecture, stored_vendor);
     }
     emitSucceeded();
 }
@@ -168,12 +170,11 @@ void CheckJava::checkJavaFinished(const JavaCheckResult& result)
 
 void CheckJava::printJavaInfo(const QString& version,
                               const QString& architecture,
-                              const QString& realArchitecture,
-                              const QString& vendor)
+                              const QString& platform, const QString& vendor)
 {
     Q_EMIT logLine(
         u"Java is version %1, using %2 (%3) architecture, from %4.\n\n"_s
-            .arg(version, architecture, realArchitecture, vendor),
+            .arg(version, architecture, platform, vendor),
         MessageLevel::Launcher);
 }
 

@@ -47,12 +47,12 @@ void JavaCheckerJob::executeTask()
                                   Qt::QueuedConnection);
         return;
     }
-    for (const auto& iter : std::as_const(javacheckers))
+    for (const auto& checker : std::as_const(javacheckers))
     {
         javaresults.append(JavaCheckResult());
-        connect(iter.get(), &JavaChecker::checkFinished, this,
+        connect(checker.get(), &JavaChecker::checkFinished, this,
                 &JavaCheckerJob::partFinished);
-        iter->performCheck();
+        checker->performCheck();
     }
 }
 

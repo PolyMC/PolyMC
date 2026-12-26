@@ -16,27 +16,25 @@
 #include "Setting.h"
 #include "settings/SettingsObject.h"
 
-Setting::Setting(QStringList synonyms, const QVariant& defVal)
-    : QObject(), m_synonyms(synonyms), m_defVal(defVal)
+#include <utility>
+
+Setting::Setting(QStringList synonyms, const QVariant& fallback)
+    : QObject(), m_synonyms(std::move(synonyms)), m_defVal(fallback)
 {
 }
 
 QVariant Setting::get() const
 {
-    SettingsObject* sbase = m_storage;
-    if (!sbase)
+    if (!m_storage)
     {
         return defValue();
     }
-    else
+    QVariant value = m_storage->retrieveValue(*this);
+    if (!value.isValid())
     {
-        QVariant test = sbase->retrieveValue(*this);
-        if (!test.isValid())
-        {
-            return defValue();
-        }
-        return test;
+        return defValue();
     }
+    return value;
 }
 
 QVariant Setting::defValue() const

@@ -78,7 +78,7 @@ QString runtimesRoot();
  * it. */
 QString runtimeFolderName(Provider provider, const QString& type,
                           const QString& version,
-                          const QString& mojangComponent = QString());
+                          const QString& component = QString());
 
 /** Writes the metadata file for a freshly installed runtime. */
 bool writeMetadata(const InstalledRuntime& runtime);

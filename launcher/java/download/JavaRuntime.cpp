@@ -36,7 +36,10 @@ using namespace Qt::StringLiterals;
 namespace JavaRuntime
 {
 
-static const QString METADATA_FILE = QStringLiteral("java-runtime.json");
+namespace
+{
+const QString g_metadata_file = QStringLiteral("java-runtime.json");
+}  // namespace
 
 QList<Provider> allProviders()
 {
@@ -94,7 +97,7 @@ QString metaUid(Provider provider)
 
 std::optional<Provider> providerFromId(const QString& id)
 {
-    for (auto provider : allProviders())
+    for (const auto provider : allProviders())
     {
         if (providerId(provider) == id)
         {
@@ -106,7 +109,7 @@ std::optional<Provider> providerFromId(const QString& id)
 
 QString hostArch()
 {
-    auto arch = QSysInfo::currentCpuArchitecture();
+    const QString arch = QSysInfo::currentCpuArchitecture();
     if (arch == "x86_64"_L1)
     {
         return u"x64"_s;
@@ -151,23 +154,21 @@ QString runtimesRoot()
 }
 
 QString runtimeFolderName(Provider provider, const QString& type,
-                          const QString& version,
-                          const QString& mojangComponent)
+                          const QString& version, const QString& component)
 {
     // Mojang only ever has one build per component, newer builds replace it
-    if (provider == Provider::Mojang && !mojangComponent.isEmpty())
+    if (provider == Provider::Mojang && !component.isEmpty())
     {
-        return FS::removeInvalidFilenameChars(
-            u"mojang-%1"_s.arg(mojangComponent));
+        return FS::removeInvalidFilenameChars(u"mojang-%1"_s.arg(component));
     }
-    auto name = u"%1-%2-%3"_s.arg(providerId(provider), type, version);
+    QString name = u"%1-%2-%3"_s.arg(providerId(provider), type, version);
     name.replace(QRegularExpression(u"[^A-Za-z0-9._-]"_s), u"_"_s);
     return name;
 }
 
 bool writeMetadata(const InstalledRuntime& runtime)
 {
-    QDir dir(runtime.directory);
+    const QDir dir(runtime.directory);
     QJsonObject obj;
     obj.insert(u"formatVersion"_s, 1);
     obj.insert(u"provider"_s, providerId(runtime.provider));
@@ -178,7 +179,7 @@ bool writeMetadata(const InstalledRuntime& runtime)
     obj.insert(u"javaPath"_s, dir.relativeFilePath(runtime.javaPath));
     try
     {
-        FS::write(dir.absoluteFilePath(METADATA_FILE),
+        FS::write(dir.absoluteFilePath(g_metadata_file),
                   QJsonDocument(obj).toJson());
     }
     catch (const Exception& e)
@@ -191,24 +192,24 @@ bool writeMetadata(const InstalledRuntime& runtime)
 
 static std::optional<InstalledRuntime> readMetadata(const QString& directory)
 {
-    QDir dir(directory);
-    QFile file(dir.absoluteFilePath(METADATA_FILE));
+    const QDir dir(directory);
+    QFile file(dir.absoluteFilePath(g_metadata_file));
     if (!file.open(QIODevice::ReadOnly))
     {
         return std::nullopt;
     }
 
     QJsonParseError error;
-    auto doc = QJsonDocument::fromJson(file.readAll(), &error);
+    const auto doc = QJsonDocument::fromJson(file.readAll(), &error);
     if (error.error != QJsonParseError::NoError || !doc.isObject())
     {
         qCWarning(lcJava) << "Invalid Java runtime metadata in" << directory
                    << error.errorString();
         return std::nullopt;
     }
-    auto obj = doc.object();
+    const auto obj = doc.object();
 
-    auto provider = providerFromId(obj.value(u"provider"_s).toString());
+    const auto provider = providerFromId(obj.value(u"provider"_s).toString());
     if (!provider)
     {
         return std::nullopt;
@@ -254,13 +255,13 @@ static bool runsOnHost(const InstalledRuntime& runtime, const QString& host)
 QList<InstalledRuntime> installedRuntimes()
 {
     QList<InstalledRuntime> result;
-    QDir root(runtimesRoot());
+    const QDir root(runtimesRoot());
     if (!root.exists())
     {
         return result;
     }
 
-    for (auto& entry :
+    for (const auto& entry :
          root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
     {
         if (auto runtime = readMetadata(entry.absoluteFilePath()))
@@ -275,12 +276,12 @@ QList<InstalledRuntime> installedRuntimes()
 std::optional<InstalledRuntime> findInstalled(const QList<int>& majors,
                                               Provider preferred)
 {
-    auto installed = installedRuntimes();
-    auto host = hostArch();
+    const auto installed = installedRuntimes();
+    const QString host = hostArch();
 
-    for (int major : majors)
+    for (const int major : majors)
     {
-        for (auto& runtime : installed)
+        for (const auto& runtime : installed)
         {
             if (runtime.major == major && runtime.provider == preferred &&
                 runsOnHost(runtime, host))
@@ -289,9 +290,9 @@ std::optional<InstalledRuntime> findInstalled(const QList<int>& majors,
             }
         }
     }
-    for (int major : majors)
+    for (const int major : majors)
     {
-        for (auto& runtime : installed)
+        for (const auto& runtime : installed)
         {
             if (runtime.major == major && runsOnHost(runtime, host))
             {
@@ -306,10 +307,11 @@ bool removeRuntime(const InstalledRuntime& runtime)
 {
     const QString root = QDir::cleanPath(runtimesRoot());
     const QString dir = QDir::cleanPath(runtime.directory);
-    const QString canon_root = QDir(root).canonicalPath();
-    const QString canon_parent = QFileInfo(dir).absoluteDir().canonicalPath();
-    if (!FS::isPathInside(root, dir) || canon_root.isEmpty() ||
-        canon_parent != canon_root)
+    const QString canonical_root = QDir(root).canonicalPath();
+    const QString canonical_parent =
+        QFileInfo(dir).absoluteDir().canonicalPath();
+    if (!FS::isPathInside(root, dir) || canonical_root.isEmpty() ||
+        canonical_parent != canonical_root)
     {
         qCWarning(lcJava) << "Refusing to delete Java runtime outside of" << root
                    << ":" << dir;

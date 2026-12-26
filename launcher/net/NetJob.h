@@ -55,9 +55,9 @@ class NetJob : public ConcurrentTask
 public:
     using Ptr = unique_qobject_ptr<NetJob>;
 
-    explicit NetJob(QString job_name, QNetworkAccessManager* network,
-                    QObject* parent = nullptr, int max_concurrent = 6)
-        : ConcurrentTask(parent, job_name, max_concurrent), m_network(network)
+    explicit NetJob(const QString& name, QNetworkAccessManager* network,
+                    QObject* parent = nullptr, int concurrency = 6)
+        : ConcurrentTask(parent, name, concurrency), m_network(network)
     {
     }
     ~NetJob() override = default;
@@ -69,8 +69,8 @@ public:
     bool canAbort() const override;
     bool addNetAction(NetAction::Ptr action);
 
-    QList<NetAction*> getFailedActions();
-    QList<QString> getFailedFiles();
+    QList<NetAction*> getFailedActions() const;
+    QList<QString> getFailedFiles() const;
 
 public Q_SLOTS:
     // Qt can't handle auto at the start for some reason?

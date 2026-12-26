@@ -55,9 +55,9 @@ JavaChecker::JavaChecker(QObject* parent) : QObject(parent)
 
 void JavaChecker::performCheck()
 {
-    QString checkerJar = JavaUtils::getJavaCheckPath();
+    const QString checker_jar = JavaUtils::getJavaCheckPath();
 
-    if (checkerJar.isEmpty())
+    if (checker_jar.isEmpty())
     {
         qCDebug(lcJava) << "Java checker library could not be found. Please check "
                     "your installation.";
@@ -74,8 +74,8 @@ void JavaChecker::performCheck()
     process.reset(new QProcess());
     if (m_args.size())
     {
-        auto extraArgs = Commandline::splitArgs(m_args);
-        args.append(extraArgs);
+        const auto extra_args = Commandline::splitArgs(m_args);
+        args.append(extra_args);
     }
     if (m_minMem != 0)
     {
@@ -90,7 +90,7 @@ void JavaChecker::performCheck()
         args << u"-XX:PermSize=%1m"_s.arg(m_permGen);
     }
 
-    args.append({u"-jar"_s, checkerJar});
+    args.append({u"-jar"_s, checker_jar});
     process->setArguments(args);
     process->setProgram(m_path);
     process->setProcessChannelMode(QProcess::SeparateChannels);
@@ -119,7 +119,7 @@ void JavaChecker::reportMissingChecker()
 
 void JavaChecker::stdoutReady()
 {
-    QByteArray data = process->readAllStandardOutput();
+    const QByteArray data = process->readAllStandardOutput();
     QString added = QString::fromLocal8Bit(data);
     added.remove(u'\r');
     m_stdout += added;
@@ -127,7 +127,7 @@ void JavaChecker::stdoutReady()
 
 void JavaChecker::stderrReady()
 {
-    QByteArray data = process->readAllStandardError();
+    const QByteArray data = process->readAllStandardError();
     QString added = QString::fromLocal8Bit(data);
     added.remove(u'\r');
     m_stderr += added;
@@ -136,13 +136,11 @@ void JavaChecker::stderrReady()
 void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 {
     killTimer.stop();
-    unique_qobject_ptr<QProcess> proc = std::move(process);
+    unique_qobject_ptr<QProcess> finished_process = std::move(process);
 
     JavaCheckResult result;
-    {
-        result.path = m_path;
-        result.id = m_id;
-    }
+    result.path = m_path;
+    result.id = m_id;
     result.errorLog = m_stderr;
     result.outLog = m_stdout;
     qCDebug(lcJava) << "STDOUT" << m_stdout;
@@ -159,10 +157,10 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 
     QMap<QString, QString> results;
 
-    QStringList lines = m_stdout.split(u"\n"_s, Qt::SkipEmptyParts);
-    for (QString line : std::as_const(lines))
+    const QStringList lines = m_stdout.split(u"\n"_s, Qt::SkipEmptyParts);
+    for (const QString& raw_line : lines)
     {
-        line = line.trimmed();
+        const QString line = raw_line.trimmed();
         // NOTE: workaround for GH-4125, where garbage is getting printed into
         // stdout on bedrock linux
         if (line.contains(u"/bedrock/strata"_s))
@@ -170,7 +168,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
             continue;
         }
 
-        auto parts = line.split(u'=', Qt::SkipEmptyParts);
+        const auto parts = line.split(u'=', Qt::SkipEmptyParts);
         if (parts.size() != 2 || parts[0].isEmpty() || parts[1].isEmpty())
         {
             continue;
@@ -189,10 +187,10 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
         return;
     }
 
-    auto os_arch = results[u"os.arch"_s];
-    auto java_version = results[u"java.version"_s];
-    auto java_vendor = results[u"java.vendor"_s];
-    bool is_64 =
+    const auto os_arch = results[u"os.arch"_s];
+    const auto java_version = results[u"java.version"_s];
+    const auto java_vendor = results[u"java.vendor"_s];
+    const bool is_64bit =
         os_arch == "x86_64"_L1 || os_arch == "amd64"_L1 || os_arch == "aarch64"_L1 ||
         os_arch == "aarch64_be"_L1 || os_arch == "arm64"_L1 || os_arch == "ppc64le"_L1 ||
         os_arch == "ppc64"_L1 || os_arch == "riscv64"_L1 || os_arch == "riscv64be"_L1 ||
@@ -200,8 +198,8 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
         os_arch == "ia64"_L1;
 
     result.validity = JavaCheckResult::Validity::Valid;
-    result.is_64bit = is_64;
-    result.mojangPlatform = is_64 ? u"64"_s : u"32"_s;
+    result.is_64bit = is_64bit;
+    result.mojangPlatform = is_64bit ? u"64"_s : u"32"_s;
     result.realPlatform = os_arch;
     result.javaVersion = java_version;
     result.javaVendor = java_vendor;
@@ -220,10 +218,8 @@ void JavaChecker::error(QProcess::ProcessError err)
         qCDebug(lcJava) << QProcessEnvironment::systemEnvironment().toStringList();
         killTimer.stop();
         JavaCheckResult result;
-        {
-            result.path = m_path;
-            result.id = m_id;
-        }
+        result.path = m_path;
+        result.id = m_id;
 
         Q_EMIT checkFinished(result);
         return;

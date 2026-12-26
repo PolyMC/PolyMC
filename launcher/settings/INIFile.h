@@ -26,12 +26,12 @@ class INIFile : public QMap<QString, QVariant>
 public:
     explicit INIFile();
 
-    bool loadFile(QByteArray file);
-    bool loadFile(QString fileName);
-    bool saveFile(QString fileName);
+    bool loadFile(const QByteArray& data);
+    bool loadFile(const QString& path);
+    bool saveFile(const QString& path);
 
-    QVariant get(QString key, const QVariant& def) const;
-    void set(QString key, const QVariant& val);
-    static QString unescape(QString orig);
-    static QString escape(QString orig);
+    QVariant get(const QString& key, const QVariant& def) const;
+    void set(const QString& key, const QVariant& value);
+    static QString unescape(const QString& text);
+    static QString escape(const QString& text);
 };

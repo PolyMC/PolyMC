@@ -102,10 +102,10 @@ static std::shared_ptr<VersionList> parseVersionListInternal(
 {
     const QString uid = requireString(obj, "uid");
 
-    const QJsonArray versionsRaw = requireArray(obj, "versions");
+    const QJsonArray raw_versions = requireArray(obj, "versions");
     QVector<VersionPtr> versions;
-    versions.reserve(versionsRaw.size());
-    for (const QJsonValue& item : versionsRaw)
+    versions.reserve(raw_versions.size());
+    for (const QJsonValue& item : raw_versions)
     {
         const QJsonObject version_obj = requireObject(item, u"'versions'"_s);
         auto version = parseCommonVersion(uid, version_obj);
@@ -197,47 +197,46 @@ void parseVersion(const QJsonObject& obj, Version* ptr)
 {"uid":"foo", "equals":"version"}
 ]
 */
-void parseRequires(const QJsonObject& obj, RequireSet* ptr,
-                   const QString& keyName)
+void parseRequires(const QJsonObject& obj, RequireSet* ptr, const QString& key)
 {
-    if (obj.contains(keyName))
+    if (obj.contains(key))
     {
-        auto reqArray = requireArray(obj, keyName);
-        auto iter = reqArray.begin();
-        while (iter != reqArray.end())
+        const QJsonArray requires_array = requireArray(obj, key);
+        for (const QJsonValue& item : requires_array)
         {
-            auto reqObject = requireObject(*iter);
-            auto uid = requireString(reqObject, u"uid"_s);
-            auto equals = ensureString(reqObject, u"equals"_s, QString());
-            auto suggests = ensureString(reqObject, u"suggests"_s, QString());
+            const QJsonObject require_object = requireObject(item);
+            const QString uid = requireString(require_object, u"uid"_s);
+            const QString equals =
+                ensureString(require_object, u"equals"_s, QString());
+            const QString suggests =
+                ensureString(require_object, u"suggests"_s, QString());
             ptr->insert({uid, equals, suggests});
-            iter++;
         }
     }
 }
 void serializeRequires(QJsonObject& obj, const RequireSet* ptr,
-                       const QString& keyName)
+                       const QString& key)
 {
     if (!ptr || ptr->empty())
     {
         return;
     }
-    QJsonArray arrOut;
-    for (auto& iter : *ptr)
+    QJsonArray output_array;
+    for (const Require& require : *ptr)
     {
-        QJsonObject reqOut;
-        reqOut.insert(u"uid"_s, iter.uid);
-        if (!iter.equalsVersion.isEmpty())
+        QJsonObject require_object;
+        require_object.insert(u"uid"_s, require.uid);
+        if (!require.equalsVersion.isEmpty())
         {
-            reqOut.insert(u"equals"_s, iter.equalsVersion);
+            require_object.insert(u"equals"_s, require.equalsVersion);
         }
-        if (!iter.suggests.isEmpty())
+        if (!require.suggests.isEmpty())
         {
-            reqOut.insert(u"suggests"_s, iter.suggests);
+            require_object.insert(u"suggests"_s, require.suggests);
         }
-        arrOut.append(reqOut);
+        output_array.append(require_object);
     }
-    obj.insert(keyName, arrOut);
+    obj.insert(key, output_array);
 }
 
 }  // namespace Meta
