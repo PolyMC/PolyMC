@@ -1,25 +1,43 @@
 project(tests)
 
-function(add_test_wrapper name)
-    add_executable(${name}_test ${name}_test.cpp)
-    target_link_libraries(${name}_test PRIVATE Launcher_logic Qt6::Test)
-    add_test(NAME ${name} COMMAND ${name}_test)
-endfunction()
+set(TEST_SOURCES
+    FileSystem_test.cpp
+    GZip_test.cpp
+    ArchiveExtractor_test.cpp
+    GradleSpecifier_test.cpp
+    PackageManifest_test.cpp
+    MojangVersionFormat_test.cpp
+    Library_test.cpp
+    ResourceFolderModel_test.cpp
+    ResourcePackParse_test.cpp
+    TexturePackParse_test.cpp
+    ParseUtils_test.cpp
+    Task_test.cpp
+    INIFile_test.cpp
+    JavaVersion_test.cpp
+    Packwiz_test.cpp
+    Index_test.cpp
+    Version_test.cpp
+    Commandline_test.cpp
+)
 
-add_test_wrapper(FileSystem)
-add_test_wrapper(GZip)
-add_test_wrapper(ArchiveExtractor)
-add_test_wrapper(GradleSpecifier)
-add_test_wrapper(PackageManifest)
-add_test_wrapper(MojangVersionFormat)
-add_test_wrapper(Library)
-add_test_wrapper(ResourceFolderModel)
-add_test_wrapper(ResourcePackParse)
-add_test_wrapper(TexturePackParse)
-add_test_wrapper(ParseUtils)
-add_test_wrapper(Task)
-add_test_wrapper(INIFile)
-add_test_wrapper(JavaVersion)
-add_test_wrapper(Packwiz)
-add_test_wrapper(Index)
-add_test_wrapper(Version)
+set(TEST_NAMES "")
+foreach(src IN LISTS TEST_SOURCES)
+    cmake_path(GET src STEM func_name)
+    set_source_files_properties(${src} PROPERTIES COMPILE_DEFINITIONS "main=${func_name}")
+    list(APPEND TEST_NAMES "${func_name}")
+endforeach()
+
+create_test_sourcelist(DRIVER_SOURCES LauncherTests.cpp ${TEST_SOURCES})
+add_executable(LauncherTests ${DRIVER_SOURCES})
+target_link_libraries(LauncherTests PRIVATE Launcher_logic Qt6::Test)
+set_target_properties(LauncherTests PROPERTIES
+    WIN32_EXECUTABLE FALSE
+    MACOSX_BUNDLE FALSE
+)
+target_compile_definitions(LauncherTests PRIVATE QT_FORCE_ASSERTS)
+
+foreach(test_name IN LISTS TEST_NAMES)
+    string(REPLACE "_test" "" display_name "${test_name}")
+    add_test(NAME "${display_name}" COMMAND LauncherTests "${test_name}")
+endforeach()
