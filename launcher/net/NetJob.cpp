@@ -80,29 +80,41 @@ void NetJob::startNext()
 
     if (m_queue.isEmpty() && m_doing.isEmpty())
     {
-        // We're finished, check for failures and retry if we can (up to 3
-        // times)
+        // We're finished, check for failures and retry retryable actions (up to
+        // 3 attempts total)
         if (!m_failed.isEmpty() && m_try < 3)
         {
-            m_try += 1;
-            const QList<Task*> failed = m_failed.values();
-            m_failed.clear();
-            for (Task* task : failed)
+            QList<Task*> retryable;
+            for (Task* task : std::as_const(m_failed))
             {
-                requeueFailedTask(task);
+                const auto* action = qobject_cast<NetAction*>(task);
+                if (action != nullptr && !action->shouldRetry())
+                {
+                    continue;
+                }
+                retryable.append(task);
             }
-            updateState();
-            const int num_starts =
-                std::min(m_total_max_size, static_cast<int>(m_queue.size()));
-            for (int i = 0; i < num_starts; ++i)
+            if (!retryable.isEmpty())
             {
-                ConcurrentTask::startNext();
+                m_try += 1;
+                for (Task* task : retryable)
+                {
+                    m_failed.remove(task);
+                    requeueFailedTask(task);
+                }
+                updateState();
+                const int num_starts = std::min(
+                    m_total_max_size, static_cast<int>(m_queue.size()));
+                for (int i = 0; i < num_starts; ++i)
+                {
+                    ConcurrentTask::startNext();
+                }
+                return;
             }
-            return;
         }
-        else if (!m_failed.isEmpty() && isRunning() && !m_aborted)
+        if (!m_failed.isEmpty() && isRunning() && !m_aborted)
         {
-            // Out of retries, tell everyone which files couldn't be downloaded
+            // Out of retries (or only non-retryable failures remain)
             emitFailed(tr("Job '%1' failed to process:\n%2")
                            .arg(objectName(), getFailedFiles().join(u"\n"_s)));
             return;

@@ -36,11 +36,15 @@
 #include "NetAction.h"
 #include "Logging.h"
 
+#include <QDateTime>
 #include <QDebug>
+#include <QLocale>
 #include <QNetworkRequest>
+#include <QTimeZone>
 #include <QVariant>
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 
 #include "Application.h"
@@ -54,6 +58,8 @@ namespace
 
 constexpr int k_transfer_timeout_ms = 60000;
 constexpr int k_max_redirects = 20;
+constexpr int k_max_rate_limit_retries = 4;
+constexpr int64_t k_max_retry_delay_seconds = 60;
 
 bool isRedirectStatusCode(int code)
 {
@@ -61,14 +67,52 @@ bool isRedirectStatusCode(int code)
            code == 308;
 }
 
+int64_t parseRetryAfterSeconds(const QByteArray& header, int attempt)
+{
+    const QByteArray trimmed = header.trimmed();
+    if (!trimmed.isEmpty())
+    {
+        bool ok = false;
+        const qlonglong delta = trimmed.toLongLong(&ok);
+        if (ok && delta > 0)
+        {
+            return delta;
+        }
+
+        if (trimmed.endsWith("GMT"))
+        {
+            QDateTime parsed = QLocale::c().toDateTime(
+                QString::fromLatin1(trimmed),
+                u"ddd, dd MMM yyyy HH:mm:ss 'GMT'"_s);
+            if (parsed.isValid())
+            {
+                parsed.setTimeZone(QTimeZone::utc());
+                const qint64 seconds =
+                    QDateTime::currentDateTimeUtc().secsTo(parsed);
+                if (seconds > 0)
+                {
+                    return seconds;
+                }
+            }
+        }
+    }
+
+    const int shift = std::clamp(attempt, 0, 4);
+    return int64_t{5} << shift;
+}
+
 }  // namespace
 
 NetAction::NetAction(QObject* parent) : Task(parent)
 {
+    m_retry_timer.setSingleShot(true);
+    m_retry_timer.setTimerType(Qt::VeryCoarseTimer);
+    connect(&m_retry_timer, &QTimer::timeout, this, &NetAction::onRetryTimeout);
 }
 
 NetAction::~NetAction()
 {
+    m_retry_timer.stop();
     resetReply();
 }
 
@@ -159,6 +203,8 @@ void NetAction::executeTask()
     }
 
     m_redirect_count = 0;
+    m_retry_count = 0;
+    m_retry_timer.stop();
     m_current_url = m_url;
     startRequest();
 }
@@ -280,6 +326,7 @@ void NetAction::snapshotReply(QNetworkReply& reply)
 bool NetAction::abort()
 {
     m_transfer_state = State::AbortedByUser;
+    m_retry_timer.stop();
     if (m_reply)
     {
         m_reply->abort();
@@ -348,6 +395,30 @@ void NetAction::onNetworkError(QNetworkReply::NetworkError error)
         return;
     }
 
+    if (m_http_status == 429 && m_transfer_state != State::AbortedByUser)
+    {
+        const QByteArray retry_header =
+            m_reply ? m_reply->rawHeader("Retry-After"_ba) : QByteArray();
+        const int64_t delay =
+            parseRetryAfterSeconds(retry_header, m_retry_count);
+        ++m_retry_count;
+        if (delay <= k_max_retry_delay_seconds &&
+            m_retry_count <= k_max_rate_limit_retries)
+        {
+            qCDebug(lcNet) << "Rate limited (HTTP 429) on"
+                           << m_current_url.toString() << "- retrying in"
+                           << delay << "s";
+            if (m_sink)
+            {
+                m_sink->abort();
+            }
+            m_retry_timer.start(static_cast<int>(delay * 1000));
+            return;
+        }
+        m_error_string =
+            tr("Rate limited (HTTP 429); retry after %1s").arg(delay);
+    }
+
     if (allowLocalFallback())
     {
         m_transfer_state = State::Succeeded;
@@ -374,7 +445,7 @@ void NetAction::onSslErrors(const QList<QSslError>& errors)
 
 void NetAction::onReadyRead()
 {
-    if (!m_sink || !m_reply)
+    if (!m_sink || !m_reply || m_retry_timer.isActive())
     {
         return;
     }
@@ -453,6 +524,12 @@ void NetAction::onFinished()
 {
     if (!m_reply)
     {
+        return;
+    }
+
+    if (m_retry_timer.isActive())
+    {
+        resetReply();
         return;
     }
 
@@ -562,6 +639,15 @@ void NetAction::onFinished()
     }
     qCDebug(lcNet) << "Transfer succeeded:" << m_current_url.toString();
     emitSucceeded();
+}
+
+void NetAction::onRetryTimeout()
+{
+    if (!isRunning() || m_transfer_state == State::AbortedByUser)
+    {
+        return;
+    }
+    startRequest();
 }
 
 #include "moc_NetAction.cpp"

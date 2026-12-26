@@ -40,6 +40,7 @@
 #include <QNetworkReply>
 #include <QSslError>
 #include <QString>
+#include <QTimer>
 #include <QUrl>
 
 #include <memory>
@@ -73,6 +74,11 @@ public:
     QString errorString() const noexcept
     {
         return m_error_string;
+    }
+    bool shouldRetry() const noexcept
+    {
+        return m_http_status != 404 && m_http_status != 410 &&
+               m_http_status != 429;
     }
 
     void setNetwork(QNetworkAccessManager* network) noexcept
@@ -131,6 +137,7 @@ private Q_SLOTS:
     void onSslErrors(const QList<QSslError>& errors);
     void onReadyRead();
     void onFinished();
+    void onRetryTimeout();
 
 private:
     void startRequest();
@@ -143,8 +150,10 @@ private:
     std::unique_ptr<Net::Sink> m_sink;
     QUrl m_url;
     QUrl m_current_url;
+    QTimer m_retry_timer;
     State m_transfer_state = State::Inactive;
     int m_redirect_count = 0;
+    int m_retry_count = 0;
     int m_http_status = 0;
     QNetworkReply::NetworkError m_network_error = QNetworkReply::NoError;
     QString m_error_string;
