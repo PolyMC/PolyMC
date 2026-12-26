@@ -74,7 +74,9 @@ void ModFilterWidget::onVersionIndexFailed()
 void ModFilterWidget::updateMajorVersionButton()
 {
     // we can't do this for snapshots sadly
-    if (!mcVersionStr().contains(u'.'))
+    const QString version_str = mcVersionStr();
+    const qsizetype first_dot = version_str.indexOf(u'.');
+    if (first_dot < 0)
     {
         ui->majorVersionButton->setText(
             tr("Major version match (unsupported)"));
@@ -82,10 +84,14 @@ void ModFilterWidget::updateMajorVersionButton()
         return;
     }
 
-    const auto version_parts = mcVersionStr().split(u"."_s);
+    const QStringView view(version_str);
+    const qsizetype second_dot = view.indexOf(u'.', first_dot + 1);
+    const QStringView major_part = view.first(first_dot);
+    const QStringView minor_part =
+        second_dot < 0 ? view.sliced(first_dot + 1)
+                       : view.sliced(first_dot + 1, second_dot - first_dot - 1);
     ui->majorVersionButton->setText(
-        tr("Major version match (= %1.%2.x)")
-            .arg(version_parts[0], version_parts[1]));
+        tr("Major version match (= %1.%2.x)").arg(major_part, minor_part));
 
     if (m_version_list->isLoaded())
     {
@@ -105,25 +111,28 @@ void ModFilterWidget::updateMajorVersionButton()
 void ModFilterWidget::populateMajorVersions()
 {
     m_filter.versions.clear();
-    const auto version_parts = mcVersionStr().split(u"."_s);
-    if (version_parts.size() < 2)
+    const QString version_str = mcVersionStr();
+    const qsizetype first_dot = version_str.indexOf(u'.');
+    if (first_dot < 0)
     {
         return;
     }
 
-    const QString major_version =
-        u"%1.%2"_s.arg(version_parts[0], version_parts[1]);
-    const QString major_prefix = major_version + QLatin1Char('.');
+    const QStringView view(version_str);
+    const qsizetype second_dot = view.indexOf(u'.', first_dot + 1);
+    const QStringView major_view =
+        second_dot < 0 ? view : view.first(second_dot);
+    const QString major_prefix = major_view + u'.';
 
     const auto versions = m_version_list->versions();
     for (const auto& version : versions)
     {
-        if (version->type() != QLatin1String("release"))
+        if (version->type() != "release"_L1)
         {
             continue;
         }
         const QString version_string = version->version();
-        if (version_string == major_version ||
+        if (version_string == major_view ||
             version_string.startsWith(major_prefix))
         {
             m_filter.versions.emplace_back(version_string);

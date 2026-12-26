@@ -129,10 +129,10 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
             static const QRegularExpression max_age_expr(
                 QStringLiteral("(?:^|[\\s,])max-age=([0-9]+)"),
                 QRegularExpression::CaseInsensitiveOption);
-            const auto match = max_age_expr.match(cache_control_header);
+            const auto match = max_age_expr.matchView(cache_control_header);
             if (match.hasMatch())
             {
-                m_entry->setMaximumAge(match.captured(1).toLongLong());
+                m_entry->setMaximumAge(match.capturedView(1).toLongLong());
                 has_max_age = true;
             }
         }
@@ -144,10 +144,12 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
 
             // HTTP dates are in the RFC 2822 style, the default text format
             // never parses them
-            auto expires_string = QString::fromLatin1(expires_header).trimmed();
-            if (expires_string.endsWith(u" GMT"_s))
+            QString expires_string =
+                QString::fromLatin1(expires_header.trimmed());
+            if (expires_string.endsWith(" GMT"_L1))
             {
-                expires_string = expires_string.chopped(4) + u" +0000"_s;
+                expires_string =
+                    QStringView(expires_string).chopped(4) + u" +0000"_s;
             }
             auto expires =
                 QDateTime::fromString(expires_string, Qt::RFC2822Date);

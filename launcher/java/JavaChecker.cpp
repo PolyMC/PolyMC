@@ -157,26 +157,41 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 
     QMap<QString, QString> results;
 
-    const QStringList lines = m_stdout.split(u"\n"_s, Qt::SkipEmptyParts);
-    for (const QString& raw_line : lines)
+    for (const QStringView raw_line :
+         QStringView(m_stdout).tokenize(u'\n', Qt::SkipEmptyParts))
     {
-        const QString line = raw_line.trimmed();
+        const QStringView line = raw_line.trimmed();
         // NOTE: workaround for GH-4125, where garbage is getting printed into
         // stdout on bedrock linux
-        if (line.contains(u"/bedrock/strata"_s))
+        if (line.contains("/bedrock/strata"_L1))
         {
             continue;
         }
 
-        const auto parts = line.split(u'=', Qt::SkipEmptyParts);
-        if (parts.size() != 2 || parts[0].isEmpty() || parts[1].isEmpty())
+        QStringView key;
+        QStringView value;
+        int part_count = 0;
+        for (const QStringView part : line.tokenize(u'=', Qt::SkipEmptyParts))
+        {
+            if (part_count == 0)
+            {
+                key = part;
+            }
+            else if (part_count == 1)
+            {
+                value = part;
+            }
+            ++part_count;
+            if (part_count > 2)
+            {
+                break;
+            }
+        }
+        if (part_count != 2 || key.isEmpty() || value.isEmpty())
         {
             continue;
         }
-        else
-        {
-            results.insert(parts[0], parts[1]);
-        }
+        results.insert(key.toString(), value.toString());
     }
 
     if (!results.contains(u"os.arch"_s) || !results.contains(u"java.version"_s) ||

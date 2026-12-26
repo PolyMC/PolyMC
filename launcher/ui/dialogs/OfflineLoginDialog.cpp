@@ -79,7 +79,7 @@ void OfflineLoginDialog::onIgnoreUsernameGuidelinesToggled(bool checked)
 void OfflineLoginDialog::on_userTextBox_textEdited(const QString& text)
 {
     const bool valid_username = ui->ignoreUsernameGuidelines->isChecked() ||
-                                regex.match(text).hasMatch();
+                                regex.matchView(text).hasMatch();
 
     ui->buttonBox->button(QDialogButtonBox::Ok)
         ->setEnabled(!text.isEmpty() && valid_username);
@@ -88,14 +88,13 @@ void OfflineLoginDialog::on_userTextBox_textEdited(const QString& text)
 void OfflineLoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
-    const auto lines = reason.split(u'\n');
     QString processed;
-    for (const auto& line : lines)
+    for (const QStringView line : QStringView(reason).tokenize(u'\n'))
     {
-        if (line.size())
+        if (!line.isEmpty())
         {
-            processed +=
-                u"<font color='red'>"_s + line.toHtmlEscaped() + u"</font><br />"_s;
+            processed += u"<font color='red'>"_s +
+                         line.toString().toHtmlEscaped() + u"</font><br />"_s;
         }
         else
         {

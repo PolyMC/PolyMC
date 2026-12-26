@@ -116,8 +116,11 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
 {
     KernelInfo info = kernelVersionFromUname();
 
-    info.patchVersion =
-        QSysInfo::kernelVersion().section(QStringLiteral("-p"), 1).toUInt();
+    const QString kernel_ver = QSysInfo::kernelVersion();
+    const qsizetype patch_pos = kernel_ver.indexOf(QLatin1StringView("-p"));
+    info.patchVersion = patch_pos >= 0
+                            ? QStringView(kernel_ver).sliced(patch_pos + 2).toUInt()
+                            : 0;
 
     return info;
 }

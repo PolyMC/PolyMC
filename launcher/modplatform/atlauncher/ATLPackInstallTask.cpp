@@ -1002,35 +1002,38 @@ QString PackInstallTask::getVersionForLoader(const QString& uid)
 QString PackInstallTask::detectLibrary(const VersionLibrary& library) const
 {
     // Try to detect what the library is
-    if (!library.server.isEmpty() && library.server.split(u"/"_s).length() >= 3)
+    if (!library.server.isEmpty() && library.server.count(u'/') >= 2)
     {
-        auto last_slash = library.server.lastIndexOf(u"/"_s);
-        const auto location_and_version = library.server.mid(0, last_slash);
+        const QStringView server_view(library.server);
+        auto last_slash = server_view.lastIndexOf(u'/');
+        const QStringView location_and_version = server_view.first(last_slash);
 
-        last_slash = location_and_version.lastIndexOf(u"/"_s);
-        const auto location = location_and_version.mid(0, last_slash);
-        const auto version = location_and_version.mid(last_slash + 1);
+        last_slash = location_and_version.lastIndexOf(u'/');
+        const QStringView location = location_and_version.first(last_slash);
+        const QStringView version =
+            location_and_version.sliced(last_slash + 1);
 
-        last_slash = location.lastIndexOf(u"/"_s);
-        const QString group =
-            location.mid(0, last_slash).replace(u"/"_s, u"."_s);
-        const auto artefact = location.mid(last_slash + 1);
+        last_slash = location.lastIndexOf(u'/');
+        QString group = location.first(last_slash).toString();
+        group.replace(u'/', u'.');
+        const QStringView artefact = location.sliced(last_slash + 1);
 
-        return group + u":"_s + artefact + u":"_s + version;
+        return group + u':' + artefact + u':' + version;
     }
 
-    if (library.file.contains(u"-"_s))
+    const qsizetype last_dash = library.file.lastIndexOf(u'-');
+    if (last_dash >= 0)
     {
-        const auto last_dash = library.file.lastIndexOf(u"-"_s);
-        const auto name = library.file.mid(0, last_dash);
-        const QString version =
-            library.file.mid(last_dash + 1).remove(u".jar"_s);
+        const QStringView file_view(library.file);
+        const QStringView name = file_view.first(last_dash);
+        QString version = file_view.sliced(last_dash + 1).toString();
+        version.remove(".jar"_L1);
 
-        if (name == u"guava"_s)
+        if (name == "guava"_L1)
         {
             return u"com.google.guava:guava:"_s + version;
         }
-        else if (name == u"commons-lang3"_s)
+        if (name == "commons-lang3"_L1)
         {
             return u"org.apache.commons:commons-lang3:"_s + version;
         }

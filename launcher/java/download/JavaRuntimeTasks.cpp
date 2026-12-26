@@ -441,18 +441,18 @@ QList<Release> parseSemeru(const QJsonDocument& doc, int major)
                 Release release;
                 release.provider = Provider::Semeru;
                 release.major = major;
-                release.version = name.mid(
+                release.version = name.sliced(
                     prefix.size(), name.size() - prefix.size() - suffix.size());
-                release.name = obj.value(u"tag_name"_s).toString();
+                release.name = obj.value("tag_name"_L1).toString();
                 release.released =
-                    parseDate(obj.value(u"published_at"_s).toString());
+                    parseDate(obj.value("published_at"_L1).toString());
                 release.type = type;
-                release.url = asset.value(u"browser_download_url"_s).toString();
-                const auto digest = asset.value(u"digest"_s).toString();
-                if (digest.startsWith(u"sha256:"_s))
+                release.url = asset.value("browser_download_url"_L1).toString();
+                const auto digest = asset.value("digest"_L1).toString();
+                if (digest.startsWith("sha256:"_L1))
                 {
                     release.sha256 =
-                        QByteArray::fromHex(digest.mid(7).toLatin1());
+                        QByteArray::fromHex(QStringView(digest).sliced(7).toLatin1());
                 }
                 result.append(release);
                 break;
@@ -496,13 +496,13 @@ QString metaRuntimeOs()
 }
 
 // Java components name their versions after the major: java8, java21...
-int metaMajor(const QString& version)
+int metaMajor(QStringView version)
 {
-    if (!version.startsWith(u"java"_s))
+    if (!version.startsWith("java"_L1))
     {
         return 0;
     }
-    return version.mid(4).toInt();
+    return version.sliced(4).toInt();
 }
 
 QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,

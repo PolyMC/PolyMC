@@ -4,6 +4,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringView>
 
 #include <optional>
 
@@ -44,7 +45,7 @@ struct Source
 };
 
 // Trims whitespace and trailing slashes so equal URLs compare equal
-QString normalizeApiUrl(const QString& url);
+QString normalizeApiUrl(QStringView url);
 
 // The Modrinth-compatible sources the user added, without official Modrinth
 QList<Source> customSources();
@@ -58,7 +59,7 @@ QList<Source> allSources();
 
 // The source with this API URL, if it is configured. An empty URL is
 // official Modrinth.
-std::optional<Source> findSource(const QString& url);
+std::optional<Source> findSource(QStringView url);
 
 // The configured Modrinth-compatible source whose API or website is on the
 // host of this URL, if there is one. Never official Modrinth.

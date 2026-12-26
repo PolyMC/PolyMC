@@ -198,45 +198,74 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
             const QString library_name =
                 Json::ensureString(library_object, "name");
 
-            if (library_name.startsWith(u"net.minecraftforge:forge:"_s) &&
+            if (library_name.startsWith("net.minecraftforge:forge:"_L1) &&
                 library_name.contains(u'-'))
             {
-                const QString library_version = library_name.section(u':', 2);
-                if (!library_version.startsWith(u"1.7.10-"_s))
+                const QStringView name_view(library_name);
+                const qsizetype first_colon = name_view.indexOf(u':');
+                const qsizetype second_colon =
+                    first_colon >= 0 ? name_view.indexOf(u':', first_colon + 1)
+                                     : -1;
+                const QStringView library_version =
+                    second_colon >= 0 ? name_view.sliced(second_colon + 1)
+                                      : QStringView();
+                const qsizetype first_dash = name_view.indexOf(u'-');
+                if (!library_version.startsWith("1.7.10-"_L1))
                 {
                     components->setComponentVersion(
                         u"net.minecraftforge"_s,
-                        library_name.section(u'-', 1));
+                        first_dash >= 0
+                            ? name_view.sliced(first_dash + 1).toString()
+                            : QString());
                 }
                 else
                 {
                     // 1.7.10 versions sometimes look
                     // like 1.7.10-10.13.4.1614-1.7.10, this filters out
                     // the 10.13.4.1614 part
-                    components->setComponentVersion(
-                        u"net.minecraftforge"_s,
-                        library_name.section(u'-', 1, 1));
+                    const qsizetype second_dash =
+                        first_dash >= 0 ? name_view.indexOf(u'-', first_dash + 1)
+                                        : -1;
+                    const QStringView ver =
+                        first_dash < 0
+                            ? QStringView()
+                            : (second_dash >= 0
+                                   ? name_view.sliced(
+                                         first_dash + 1,
+                                         second_dash - first_dash - 1)
+                                   : name_view.sliced(first_dash + 1));
+                    components->setComponentVersion(u"net.minecraftforge"_s,
+                                                    ver.toString());
                 }
             }
             else
             {
                 // <Technic library name prefix> -> <our component name>
-                static const std::array<
-                    std::pair<QLatin1String, QLatin1String>, 3>
+                static constexpr std::array<
+                    std::pair<QLatin1StringView, QLatin1StringView>, 3>
                     loader_map{{
-                        {QLatin1String("net.minecraftforge:minecraftforge:"),
-                         QLatin1String("net.minecraftforge")},
-                        {QLatin1String("net.fabricmc:fabric-loader:"),
-                         QLatin1String("net.fabricmc.fabric-loader")},
-                        {QLatin1String("org.quiltmc:quilt-loader:"),
-                         QLatin1String("org.quiltmc.quilt-loader")},
+                        {"net.minecraftforge:minecraftforge:"_L1,
+                         "net.minecraftforge"_L1},
+                        {"net.fabricmc:fabric-loader:"_L1,
+                         "net.fabricmc.fabric-loader"_L1},
+                        {"org.quiltmc:quilt-loader:"_L1,
+                         "org.quiltmc.quilt-loader"_L1},
                     }};
                 for (const auto& [prefix, component] : loader_map)
                 {
                     if (library_name.startsWith(prefix))
                     {
+                        const QStringView name_view(library_name);
+                        const qsizetype first_colon = name_view.indexOf(u':');
+                        const qsizetype second_colon =
+                            first_colon >= 0
+                                ? name_view.indexOf(u':', first_colon + 1)
+                                : -1;
                         components->setComponentVersion(
-                            component, library_name.section(u':', 2));
+                            component,
+                            second_colon >= 0
+                                ? name_view.sliced(second_colon + 1).toString()
+                                : QString());
                         break;
                     }
                 }

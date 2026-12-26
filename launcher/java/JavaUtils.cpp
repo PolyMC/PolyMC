@@ -56,7 +56,7 @@ JavaUtils::JavaUtils()
 }
 
 QString stripVariableEntries(const QString& name, const QString& target,
-                             const QString& remove)
+                             QStringView remove)
 {
     char16_t delimiter = u':';
 #ifdef Q_OS_WIN32
@@ -64,11 +64,23 @@ QString stripVariableEntries(const QString& name, const QString& target,
 #endif
 
     auto target_items = target.split(delimiter);
-    const auto to_remove = remove.split(delimiter);
 
-    for (const QString& item : std::as_const(to_remove))
+    for (const QStringView item : remove.tokenize(delimiter))
     {
-        if (!target_items.removeOne(item))
+        qsizetype found = -1;
+        for (qsizetype i = 0; i < target_items.size(); ++i)
+        {
+            if (target_items.at(i) == item)
+            {
+                found = i;
+                break;
+            }
+        }
+        if (found >= 0)
+        {
+            target_items.removeAt(found);
+        }
+        else
         {
             qCWarning(lcJava) << "Entry" << item
                               << "could not be stripped from variable" << name;
@@ -107,7 +119,7 @@ QProcessEnvironment CleanEnviroment()
         // If there is "LD_LIBRARY_PATH" and "LAUNCHER_LD_LIBRARY_PATH", we want
         // to remove all values in "LAUNCHER_LD_LIBRARY_PATH" from
         // "LD_LIBRARY_PATH"
-        if (key.startsWith(u"LAUNCHER_"_s))
+        if (key.startsWith("LAUNCHER_"_L1))
         {
             qCDebug(lcJava) << "Env: ignoring" << key << value;
             continue;
@@ -169,26 +181,30 @@ QStringList addJavasFromEnv(QList<QString> javas)
 {
     auto env = qEnvironmentVariable("POLYMC_JAVA_PATHS");
 #if defined(Q_OS_WIN32)
-    QList<QString> java_paths =
-        env.replace(u"\\"_s, u"/"_s).split(QLatin1String(";"));
-
-    auto env_path = qEnvironmentVariable("PATH");
-    const QList<QString> env_path_entries =
-        env_path.replace(u"\\"_s, u"/"_s).split(QLatin1String(";"));
-    for (const QString& entry : env_path_entries)
+    env.replace(u'\\', u'/');
+    for (const QStringView path : QStringView(env).tokenize(u';'))
     {
-        java_paths.append(entry + u"/javaw.exe"_s);
-    }
-#else
-    const QList<QString> java_paths = env.split(QLatin1String(":"));
-#endif
-    for (const QString& path : std::as_const(java_paths))
-    {
-        if (path != ""_L1)
+        if (!path.isEmpty())
         {
-            javas.append(path);
+            javas.append(path.toString());
         }
     }
+
+    auto env_path = qEnvironmentVariable("PATH");
+    env_path.replace(u'\\', u'/');
+    for (const QStringView entry : QStringView(env_path).tokenize(u';'))
+    {
+        javas.append(entry + u"/javaw.exe"_s);
+    }
+#else
+    for (const QStringView path : QStringView(env).tokenize(u':'))
+    {
+        if (!path.isEmpty())
+        {
+            javas.append(path.toString());
+        }
+    }
+#endif
     // runtimes downloaded by the launcher
     for (const auto& runtime : JavaRuntime::installedRuntimes())
     {

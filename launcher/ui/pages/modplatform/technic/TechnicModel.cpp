@@ -113,8 +113,18 @@ Result<QList<Technic::Modpack>> parseTechnicSearchResults(
             else
             {
                 pack.logoUrl = raw_url;
-                pack.logoName = raw_url.section(QLatin1Char('/'), -1)
-                                    .section(QLatin1Char('.'), 0, 0);
+                QStringView logo_view(raw_url);
+                const qsizetype slash = logo_view.lastIndexOf(u'/');
+                if (slash >= 0)
+                {
+                    logo_view = logo_view.sliced(slash + 1);
+                }
+                const qsizetype dot = logo_view.indexOf(u'.');
+                if (dot >= 0)
+                {
+                    logo_view = logo_view.first(dot);
+                }
+                pack.logoName = logo_view.toString();
             }
             pack.broken = false;
             new_packs.append(pack);
@@ -160,8 +170,18 @@ Result<QList<Technic::Modpack>> parseTechnicSearchResults(
         const auto icon_url = std::move(icon_url_res).value();
 
         pack.logoUrl = icon_url;
-        pack.logoName = icon_url.section(QLatin1Char('/'), -1)
-                            .section(QLatin1Char('.'), 0, 0);
+        QStringView logo_view(icon_url);
+        const qsizetype slash = logo_view.lastIndexOf(u'/');
+        if (slash >= 0)
+        {
+            logo_view = logo_view.sliced(slash + 1);
+        }
+        const qsizetype dot = logo_view.indexOf(u'.');
+        if (dot >= 0)
+        {
+            logo_view = logo_view.first(dot);
+        }
+        pack.logoName = logo_view.toString();
     }
     else
     {
@@ -265,15 +285,15 @@ void Technic::ListModel::performSearch()
         searchMode = List;
     }
     else if (currentSearchTerm.startsWith(
-                 u"http://api.technicpack.net/modpack/"_s))
+                 "http://api.technicpack.net/modpack/"_L1))
     {
-        search_url =
-            u"https://%1?build=%2"_s
-                .arg(currentSearchTerm.mid(7), BuildConfig.TECHNIC_API_BUILD);
+        search_url = u"https://%1?build=%2"_s.arg(
+            QStringView(currentSearchTerm).sliced(7),
+            BuildConfig.TECHNIC_API_BUILD);
         searchMode = Single;
     }
     else if (currentSearchTerm.startsWith(
-                 u"https://api.technicpack.net/modpack/"_s))
+                 "https://api.technicpack.net/modpack/"_L1))
     {
         search_url = u"%1?build=%2"_s
                          .arg(currentSearchTerm, BuildConfig.TECHNIC_API_BUILD);

@@ -80,7 +80,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
                 QRegularExpression::anchoredPattern(u"([a-z]+)://.+"_s));
             QString file_name;
             // it has an URL prefix -> it is an URL
-            if (url_prefix_matcher.match(input).hasMatch())
+            if (url_prefix_matcher.matchView(input).hasMatch())
             {
                 const QUrl file_url(input);
                 if (!file_url.isValid())

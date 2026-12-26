@@ -93,19 +93,19 @@ QString Source::cacheName(const QString& id) const
     return key() + u"-"_s + id;
 }
 
-QString normalizeApiUrl(const QString& url)
+QString normalizeApiUrl(QStringView url)
 {
-    auto normalized = url.trimmed();
+    QStringView normalized = url.trimmed();
     while (normalized.endsWith(u'/'))
     {
         normalized.chop(1);
     }
-    return normalized;
+    return normalized.toString();
 }
 
 namespace
 {
-bool isOfficialApiUrl(const QString& url)
+bool isOfficialApiUrl(QStringView url)
 {
     return url.isEmpty() ||
            url == normalizeApiUrl(BuildConfig.MODRINTH_PROD_URL);
@@ -113,7 +113,8 @@ bool isOfficialApiUrl(const QString& url)
 
 int modrinthDefaultPort(const QUrl& url)
 {
-    return url.scheme().compare(u"https"_s, Qt::CaseInsensitive) == 0 ? 443 : 80;
+    return url.scheme().compare("https"_L1, Qt::CaseInsensitive) == 0 ? 443
+                                                                      : 80;
 }
 
 // Whether the URL is on the same scheme, host and port as the API root, and
@@ -303,14 +304,15 @@ private:
         QUrl best;
         int best_rank = 0;
 
-        auto tags = link_tag.globalMatch(QString::fromUtf8(*m_page));
+        const QString page_html = QString::fromUtf8(*m_page);
+        auto tags = link_tag.globalMatchView(page_html);
         while (tags.hasNext())
         {
-            const auto tag = tags.next().captured(0);
-            const auto rels =
-                rel_attribute.match(tag).captured(1).toLower().split(
-                    u' ', Qt::SkipEmptyParts);
-            const auto href = href_attribute.match(tag).captured(1);
+            const QStringView tag = tags.next().capturedView(0);
+            const QStringView rel_attr =
+                rel_attribute.matchView(tag).capturedView(1);
+            const QStringView href =
+                href_attribute.matchView(tag).capturedView(1);
             if (href.isEmpty())
             {
                 continue;
@@ -319,22 +321,28 @@ private:
             // Plain icons are meant for small sizes like ours, apple-touch-icon
             // is a large one for phones
             int rank = 0;
-            if (rels.contains(u"icon"_s))
+            for (const QStringView rel :
+                 rel_attr.tokenize(u' ', Qt::SkipEmptyParts))
             {
-                rank = 2;
-            }
-            else if (rels.contains(u"apple-touch-icon"_s))
-            {
-                rank = 1;
+                if (rel.compare("icon"_L1, Qt::CaseInsensitive) == 0)
+                {
+                    rank = 2;
+                    break;
+                }
+                if (rel.compare("apple-touch-icon"_L1, Qt::CaseInsensitive) ==
+                    0)
+                {
+                    rank = 1;
+                }
             }
 
             if (rank > best_rank)
             {
-                const auto candidate = page_url.resolved(QUrl(href));
+                const auto candidate = page_url.resolved(QUrl(href.toString()));
                 const auto scheme = candidate.scheme();
                 if (!candidate.isValid() ||
-                    (scheme.compare(u"http"_s, Qt::CaseInsensitive) != 0 &&
-                     scheme.compare(u"https"_s, Qt::CaseInsensitive) != 0))
+                    (scheme.compare("http"_L1, Qt::CaseInsensitive) != 0 &&
+                     scheme.compare("https"_L1, Qt::CaseInsensitive) != 0))
                 {
                     continue;
                 }
@@ -438,7 +446,7 @@ QList<Source> allSources()
     return sources;
 }
 
-std::optional<Source> findSource(const QString& url)
+std::optional<Source> findSource(QStringView url)
 {
     const auto normalized = normalizeApiUrl(url);
     if (isOfficialApiUrl(normalized))

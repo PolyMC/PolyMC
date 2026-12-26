@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <array>
 #include <memory>
 #include <utility>
 
@@ -262,7 +263,7 @@ NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user,
 
 QString ModrinthAPI::projectReference(const QString& text) const
 {
-    const auto trimmed = text.trimmed();
+    const QStringView trimmed = QStringView(text).trimmed();
     if (trimmed.isEmpty() || trimmed.contains(u' '))
     {
         return {};
@@ -270,7 +271,7 @@ QString ModrinthAPI::projectReference(const QString& text) const
 
     // A link to a project on this source's website or API, like
     // https://modrinth.com/mod/sodium
-    const QUrl url(trimmed, QUrl::StrictMode);
+    const QUrl url(trimmed.toString(), QUrl::StrictMode);
     if (url.isValid() && !url.scheme().isEmpty() && !url.host().isEmpty())
     {
         const auto host = url.host().toLower();
@@ -280,15 +281,25 @@ QString ModrinthAPI::projectReference(const QString& text) const
             return {};
         }
 
-        static const QStringList project_paths{
-            u"project"_s,      u"mod"_s,    u"modpack"_s, u"plugin"_s,
-            u"resourcepack"_s, u"shader"_s, u"datapack"_s};
-        const auto parts = url.path().split(u'/', Qt::SkipEmptyParts);
-        for (int i = 0; i + 1 < parts.size(); i++)
+        constexpr std::array<QLatin1StringView, 7> k_project_paths = {
+            "project"_L1,      "mod"_L1,    "modpack"_L1, "plugin"_L1,
+            "resourcepack"_L1, "shader"_L1, "datapack"_L1};
+        const QString url_path = url.path();
+        bool take_next = false;
+        for (const QStringView part :
+             QStringView(url_path).tokenize(u'/', Qt::SkipEmptyParts))
         {
-            if (project_paths.contains(parts.at(i)))
+            if (take_next)
             {
-                return parts.at(i + 1);
+                return part.toString();
+            }
+            for (const QLatin1StringView kind : k_project_paths)
+            {
+                if (part == kind)
+                {
+                    take_next = true;
+                    break;
+                }
             }
         }
         return {};
@@ -297,7 +308,7 @@ QString ModrinthAPI::projectReference(const QString& text) const
     // Modrinth's rules for slugs, which also fit IDs
     static const QRegularExpression slug(
         QRegularExpression::anchoredPattern(uR"([\w!@$()`.+,"\-']{3,64})"_s));
-    return slug.match(trimmed).hasMatch() ? trimmed : QString();
+    return slug.matchView(trimmed).hasMatch() ? trimmed.toString() : QString();
 }
 
 NetJob::Ptr ModrinthAPI::getProjects(QStringList ids,

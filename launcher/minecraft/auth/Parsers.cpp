@@ -276,13 +276,19 @@ const QString g_skin_url_alex =
     u"http://textures.minecraft.net/texture/"
     "83cee5ca6afcdb171285aa00e8049c297b2dbeba0efb8ff970a5677a1b644032"_s;
 
-bool isDefaultModelSteve(QString uuid)
+bool isDefaultModelSteve(QStringView rawuuid)
 {
     // need to calculate *Java* hashCode of UUID
     // if number is even, skin/model is steve, otherwise it is alex
 
-    // just in case dashes are in the id
-    uuid.remove(u'-');
+    QString stripped;
+    QStringView uuid = rawuuid;
+    if (uuid.contains(u'-'))
+    {
+        stripped = uuid.toString();
+        stripped.remove(u'-');
+        uuid = stripped;
+    }
 
     if (uuid.size() != 32)
     {
@@ -291,8 +297,8 @@ bool isDefaultModelSteve(QString uuid)
 
     // qulonglong is guaranteed to be 64 bits
     // we need to use unsigned numbers to guarantee truncation below
-    const qulonglong most = uuid.left(16).toULongLong(nullptr, 16);
-    const qulonglong least = uuid.right(16).toULongLong(nullptr, 16);
+    const qulonglong most = uuid.first(16).toULongLong(nullptr, 16);
+    const qulonglong least = uuid.last(16).toULongLong(nullptr, 16);
     const qulonglong xored = most ^ least;
     return ((static_cast<quint32>(xored >> 32)) ^ static_cast<quint32>(xored)) %
                2 ==

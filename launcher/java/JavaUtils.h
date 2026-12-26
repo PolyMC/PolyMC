@@ -19,6 +19,7 @@
 #include <QObject>
 #include <QProcessEnvironment>
 #include <QString>
+#include <QStringView>
 
 #include "JavaInstall.h"
 
@@ -27,7 +28,7 @@
 #endif
 
 QString stripVariableEntries(const QString& name, const QString& target,
-                             const QString& remove);
+                             QStringView remove);
 QProcessEnvironment CleanEnviroment();
 
 class JavaUtils : public QObject
