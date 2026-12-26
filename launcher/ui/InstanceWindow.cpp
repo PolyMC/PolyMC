@@ -295,7 +295,7 @@ void InstanceWindow::on_btnKillMinecraft_clicked()
     }
 }
 
-QString InstanceWindow::instanceId()
+QString InstanceWindow::instanceId() const
 {
     return m_instance->id();
 }

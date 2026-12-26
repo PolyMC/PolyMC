@@ -196,9 +196,9 @@ public:
      * Finds and returns the full path to a jar file.
      * Returns a null-string if it could not be found.
      */
-    QString getJarPath(QString jarFile);
+    QString getJarPath(const QString jar);
 
-    QString getPropertiesPath(QString propFile);
+    QString getPropertiesPath(const QString file);
 
     QString getMSAClientID();
     QString getFlameAPIKey();
@@ -242,8 +242,8 @@ Q_SIGNALS:
 public Q_SLOTS:
     bool launch(InstancePtr instance, bool online = true, bool demo = false,
                 BaseProfilerFactory* profiler = nullptr,
-                MinecraftServerTargetPtr serverToJoin = nullptr,
-                MinecraftAccountPtr accountToUse = nullptr);
+                MinecraftServerTargetPtr target = nullptr,
+                MinecraftAccountPtr account = nullptr);
     bool kill(InstancePtr instance);
     void closeCurrentWindow();
 

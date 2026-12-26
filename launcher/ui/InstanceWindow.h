@@ -58,7 +58,7 @@ public:
     bool selectPage(QString pageId) override;
     void refreshContainer() override;
 
-    QString instanceId();
+    QString instanceId() const;
 
     // save all settings and changes (prepare for launch)
     bool saveAll();
