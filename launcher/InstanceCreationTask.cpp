@@ -10,6 +10,8 @@
 
 #include "modplatform/helpers/ModpackMetadata.h"
 
+using namespace Qt::StringLiterals;
+
 InstanceCreationTask::InstanceCreationTask() = default;
 
 void InstanceCreationTask::executeTask()
@@ -81,10 +83,10 @@ void InstanceCreationTask::finishCreation(bool succeeded)
         for (const auto& path : std::as_const(m_files_to_remove))
         {
             QFileInfo file(path);
-            if (file.dir().dirName() == "mods")
+            if (file.dir().dirName() == "mods"_L1)
             {
                 auto name = file.fileName();
-                if (name.endsWith(".disabled"))
+                if (name.endsWith(u".disabled"_s))
                 {
                     name.chop(9);
                 }

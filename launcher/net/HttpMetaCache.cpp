@@ -52,6 +52,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 QString MetaEntry::getFullPath()
 {
     // FIXME: make local?
@@ -102,9 +104,11 @@ MetaEntryPtr HttpMetaCache::resolveEntry(QString base, QString resource_path,
             << "Cache resource path" << resource_path
             << "tries to leave its base folder, using a hashed name instead";
         resource_path =
-            "invalid/" + QCryptographicHash::hash(resource_path.toUtf8(),
-                                                  QCryptographicHash::Sha1)
-                             .toHex();
+            u"invalid/"_s +
+            QString::fromLatin1(
+                QCryptographicHash::hash(resource_path.toUtf8(),
+                                         QCryptographicHash::Sha1)
+                    .toHex());
     }
 
     auto entry = getEntry(base, resource_path);
@@ -284,7 +288,7 @@ void HttpMetaCache::Load()
 
     // check file version first
     auto version_val = Json::ensureString(root, "version");
-    if (version_val != "1")
+    if (version_val != "1"_L1)
     {
         return;
     }
@@ -354,7 +358,7 @@ void HttpMetaCache::SaveNow()
              << "entries";
 
     QJsonObject toplevel;
-    Json::writeString(toplevel, "version", "1");
+    Json::writeString(toplevel, u"version"_s, u"1"_s);
 
     QJsonArray entriesArr;
     for (const auto& group : std::as_const(m_entries))
@@ -368,31 +372,31 @@ void HttpMetaCache::SaveNow()
             }
 
             QJsonObject entryObj;
-            Json::writeString(entryObj, "base", entry->baseId);
-            Json::writeString(entryObj, "path", entry->relativePath);
-            Json::writeString(entryObj, "md5sum", entry->md5sum);
-            Json::writeString(entryObj, "etag", entry->etag);
-            entryObj.insert("last_changed_timestamp",
+            Json::writeString(entryObj, u"base"_s, entry->baseId);
+            Json::writeString(entryObj, u"path"_s, entry->relativePath);
+            Json::writeString(entryObj, u"md5sum"_s, entry->md5sum);
+            Json::writeString(entryObj, u"etag"_s, entry->etag);
+            entryObj.insert(u"last_changed_timestamp"_s,
                             QJsonValue(double(entry->local_changed_timestamp)));
             entryObj.insert(
-                "last_validated_timestamp",
+                u"last_validated_timestamp"_s,
                 QJsonValue(double(entry->local_validated_timestamp)));
-            Json::writeString(entryObj, "remote_changed_timestamp",
+            Json::writeString(entryObj, u"remote_changed_timestamp"_s,
                               entry->remote_changed_timestamp);
             if (entry->isEternal())
             {
-                entryObj.insert("eternal", true);
+                entryObj.insert(u"eternal"_s, true);
             }
             else
             {
-                entryObj.insert("current_age",
+                entryObj.insert(u"current_age"_s,
                                 QJsonValue(double(entry->current_age)));
-                entryObj.insert("max_age", QJsonValue(double(entry->max_age)));
+                entryObj.insert(u"max_age"_s, QJsonValue(double(entry->max_age)));
             }
             entriesArr.append(entryObj);
         }
     }
-    toplevel.insert("entries", entriesArr);
+    toplevel.insert(u"entries"_s, entriesArr);
 
     try
     {

@@ -2,6 +2,8 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 
+using namespace Qt::StringLiterals;
+
 QString AuthSession::serializeUserProperties()
 {
     QJsonObject userAttrs;
@@ -13,7 +15,7 @@ QString AuthSession::serializeUserProperties()
     }
     */
     QJsonDocument value(userAttrs);
-    return value.toJson(QJsonDocument::Compact);
+    return QString::fromUtf8(value.toJson(QJsonDocument::Compact));
 }
 
 bool AuthSession::MakeOffline(QString offline_playername)
@@ -22,7 +24,7 @@ bool AuthSession::MakeOffline(QString offline_playername)
     {
         return false;
     }
-    session = "-";
+    session = u"-"_s;
     player_name = offline_playername;
     status = PlayableOffline;
     return true;
@@ -30,6 +32,6 @@ bool AuthSession::MakeOffline(QString offline_playername)
 
 void AuthSession::MakeDemo()
 {
-    player_name = "Player";
+    player_name = u"Player"_s;
     demo = true;
 }

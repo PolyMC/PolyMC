@@ -39,14 +39,14 @@ public:
 private:
     inline int getSortFieldInt(QString sortString) const
     {
-        return sortString == "Featured"         ? 1
-               : sortString == "Popularity"     ? 2
-               : sortString == "LastUpdated"    ? 3
-               : sortString == "Name"           ? 4
-               : sortString == "Author"         ? 5
-               : sortString == "TotalDownloads" ? 6
-               : sortString == "Category"       ? 7
-               : sortString == "GameVersion"    ? 8
+        return sortString == QLatin1StringView("Featured")         ? 1
+               : sortString == QLatin1StringView("Popularity")     ? 2
+               : sortString == QLatin1StringView("LastUpdated")    ? 3
+               : sortString == QLatin1StringView("Name")           ? 4
+               : sortString == QLatin1StringView("Author")         ? 5
+               : sortString == QLatin1StringView("TotalDownloads") ? 6
+               : sortString == QLatin1StringView("Category")       ? 7
+               : sortString == QLatin1StringView("GameVersion")    ? 8
                                                 : 1;
     }
 
@@ -70,13 +70,13 @@ private:
     inline QString getModSearchURL(SearchArgs& args) const override
     {
         auto gameVersionStr = args.versions.size() != 0
-                                  ? QString("gameVersion=%1")
+                                  ? QStringLiteral("gameVersion=%1")
                                         .arg(args.versions.front().toString())
                                   : QString();
         const auto loader = args.type == Mod
                                 ? QStringLiteral("modLoaderType=%1&")
                                       .arg(getMappedModLoader(args.loaders))
-                                : "";
+                                : QString();
 
         const auto off = QString::number(args.offset);
         const auto sort = QString::number(getSortFieldInt(args.sorting));
@@ -86,8 +86,7 @@ private:
         const auto search =
             QString::fromUtf8(QUrl::toPercentEncoding(args.search));
 
-        return QString(
-                   "https://api.curseforge.com/v1/mods/search?"
+        return QStringLiteral("https://api.curseforge.com/v1/mods/search?"
                    "gameId=432&"
                    "classId=%6&"
                    "index=%1&"
@@ -102,23 +101,22 @@ private:
 
     inline QString getModInfoURL(QString& id) const override
     {
-        return QString("https://api.curseforge.com/v1/mods/%1").arg(id);
+        return QStringLiteral("https://api.curseforge.com/v1/mods/%1").arg(id);
     };
 
     inline QString getVersionsURL(VersionSearchArgs& args) const override
     {
         QString gameVersionQuery =
             args.mcVersions.size() == 1
-                ? QString("gameVersion=%1&")
+                ? QStringLiteral("gameVersion=%1&")
                       .arg(args.mcVersions.front().toString())
-                : "";
+                : QString();
         QString modLoaderQuery =
-            args.type == Mod ? QString("modLoaderType=%1&")
+            args.type == Mod ? QStringLiteral("modLoaderType=%1&")
                                    .arg(getMappedModLoader(args.loaders))
-                             : "";
+                             : QString();
 
-        return QString(
-                   "https://api.curseforge.com/v1/mods/%1/"
+        return QStringLiteral("https://api.curseforge.com/v1/mods/%1/"
                    "files?pageSize=10000&%2%3")
             .arg(args.addonId, gameVersionQuery, modLoaderQuery);
     };

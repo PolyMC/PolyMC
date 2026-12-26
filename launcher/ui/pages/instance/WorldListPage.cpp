@@ -74,6 +74,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 class WorldListProxyModel : public QSortFilterProxyModel
 {
     Q_OBJECT
@@ -97,7 +99,7 @@ public:
             {
                 // NOTE: Minecraft uses the same placeholder for servers AND
                 // worlds
-                return APPLICATION->getThemedIcon("unknown_server");
+                return APPLICATION->getThemedIcon(u"unknown_server"_s);
             }
             return QIcon(iconFile);
         }
@@ -261,7 +263,7 @@ void WorldListPage::on_actionDatapacks_triggered()
 
     WorldDataPacksDialog dialog(static_cast<MinecraftInstance*>(m_inst),
                                 worldName,
-                                FS::pathCombine(fullPath, "datapacks"), this);
+                                FS::pathCombine(fullPath, u"datapacks"_s), this);
 
     dialog.exec();
 }

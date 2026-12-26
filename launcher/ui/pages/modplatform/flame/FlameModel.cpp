@@ -13,13 +13,15 @@
 #include "net/Download.h"
 #include "ui/pages/modplatform/LogoCache.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Flame
 {
 
 ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),
-      m_logos(new LogoCache("FlamePacks", "Flame Icon Download",
-                            "screenshot-placeholder", LogoCache::Skip::Nothing,
+      m_logos(new LogoCache(u"FlamePacks"_s, u"Flame Icon Download"_s,
+                            u"screenshot-placeholder"_s, LogoCache::Skip::Nothing,
                             this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this, &ListModel::onLogoLoaded);
@@ -64,9 +66,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
             // some magic to prevent to long tooltips and replace html
             // linebreaks
             QString edit = pack.description.left(97);
-            edit = edit.left(edit.lastIndexOf("<br>"))
-                       .left(edit.lastIndexOf(" "))
-                       .append("...");
+            edit = edit.left(edit.lastIndexOf(u"<br>"_s))
+                       .left(edit.lastIndexOf(u" "_s))
+                       .append(u"..."_s);
             return edit;
         }
         return pack.description;
@@ -159,17 +161,16 @@ void ListModel::performPaginatedSearch()
     }
     searchState = None;
 
-    NetJob* netJob = new NetJob("Flame::Search", APPLICATION->network());
+    NetJob* netJob = new NetJob(u"Flame::Search"_s, APPLICATION->network());
     auto searchUrl =
-        QString(
-            "https://api.curseforge.com/v1/mods/search?"
+        u"https://api.curseforge.com/v1/mods/search?"
             "gameId=432&"
             "classId=4471&"
             "index=%1&"
             "pageSize=25&"
             "searchFilter=%2&"
             "sortField=%3&"
-            "sortOrder=desc")
+            "sortOrder=desc"_s
             // Encode the search, and fill everything in at once: with chained
             // arg() calls, something like %3 in the search would get replaced
             // by the next one

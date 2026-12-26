@@ -1,5 +1,7 @@
 #include "TextPrint.h"
 
+using namespace Qt::StringLiterals;
+
 TextPrint::TextPrint(LaunchTask* parent, const QStringList& lines,
                      MessageLevel::Enum level)
     : LaunchStep(parent)
@@ -28,7 +30,7 @@ bool TextPrint::canAbort() const
 
 bool TextPrint::abort()
 {
-    emitFailed("Aborted.");
+    emitFailed(u"Aborted."_s);
     return true;
 }
 

@@ -64,19 +64,19 @@ public:
     virtual ~AtlPage();
     virtual QString displayName() const override
     {
-        return "ATLauncher";
+        return QStringLiteral("ATLauncher");
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("atlauncher");
+        return APPLICATION->getThemedIcon(QStringLiteral("atlauncher"));
     }
     virtual QString id() const override
     {
-        return "atl";
+        return QStringLiteral("atl");
     }
     virtual QString helpPage() const override
     {
-        return "ATL-platform";
+        return QStringLiteral("ATL-platform");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

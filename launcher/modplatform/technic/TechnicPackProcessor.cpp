@@ -34,6 +34,8 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                                         const QString& instName,
                                         const QString& instIcon,
@@ -41,14 +43,14 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                                         const QString& minecraftVersion,
                                         const bool /*isSolder*/)
 {
-    QString minecraftPath = FS::pathCombine(stagingPath, ".minecraft");
-    QString configPath = FS::pathCombine(stagingPath, "instance.cfg");
+    QString minecraftPath = FS::pathCombine(stagingPath, u".minecraft"_s);
+    QString configPath = FS::pathCombine(stagingPath, u"instance.cfg"_s);
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
     MinecraftInstance instance(globalSettings, instanceSettings, stagingPath);
 
     instance.setName(instName);
 
-    if (instIcon != "default")
+    if (instIcon != "default"_L1)
     {
         instance.setIconKey(instIcon);
     }
@@ -58,8 +60,8 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
 
     QByteArray data;
 
-    QString modpackJar = FS::pathCombine(minecraftPath, "bin", "modpack.jar");
-    QString versionJson = FS::pathCombine(minecraftPath, "bin", "version.json");
+    QString modpackJar = FS::pathCombine(minecraftPath, u"bin"_s, u"modpack.jar"_s);
+    QString versionJson = FS::pathCombine(minecraftPath, u"bin"_s, u"version.json"_s);
     QString fmlMinecraftVersion;
     QuaZip zipFile(modpackJar);
     QString error_message;
@@ -73,8 +75,8 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                 error_message = tr("Unable to open \"bin/modpack.jar\" file!");
                 break;
             }
-            QuaZipDir zipFileRoot(&zipFile, "/");
-            if (!zipFileRoot.exists("/version.json"))
+            QuaZipDir zipFileRoot(&zipFile, u"/"_s);
+            if (!zipFileRoot.exists(u"/version.json"_s))
             {
                 if (minecraftVersion.isEmpty())
                 {
@@ -84,16 +86,16 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                            "unknown");
                     break;
                 }
-                components->setComponentVersion("net.minecraft",
+                components->setComponentVersion(u"net.minecraft"_s,
                                                 minecraftVersion, true);
                 components->installJarMods({modpackJar});
 
                 // Forge for 1.4.7 and for 1.5.2 require extra libraries.
                 // Figure out the forge version and add it as a component
                 // (the code still comes from the jar mod installed above)
-                if (zipFileRoot.exists("/forgeversion.properties"))
+                if (zipFileRoot.exists(u"/forgeversion.properties"_s))
                 {
-                    zipFile.setCurrentFile("forgeversion.properties",
+                    zipFile.setCurrentFile(u"forgeversion.properties"_s,
                                            QuaZip::csSensitive);
                     QuaZipFile file(&zipFile);
                     if (!file.open(QIODevice::ReadOnly))
@@ -109,10 +111,10 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                     INIFile iniFile;
                     iniFile.loadFile(forgeVersionData);
                     QString major, minor, revision, build;
-                    major = iniFile["forge.major.number"].toString();
-                    minor = iniFile["forge.minor.number"].toString();
-                    revision = iniFile["forge.revision.number"].toString();
-                    build = iniFile["forge.build.number"].toString();
+                    major = iniFile[u"forge.major.number"_s].toString();
+                    minor = iniFile[u"forge.minor.number"_s].toString();
+                    revision = iniFile[u"forge.revision.number"_s].toString();
+                    build = iniFile[u"forge.build.number"_s].toString();
 
                     if (major.isEmpty() || minor.isEmpty() ||
                         revision.isEmpty() || build.isEmpty())
@@ -123,16 +125,16 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                     }
 
                     components->setComponentVersion(
-                        "net.minecraftforge",
-                        major + '.' + minor + '.' + revision + '.' + build);
+                        u"net.minecraftforge"_s,
+                        major + u'.' + minor + u'.' + revision + u'.' + build);
                 }
 
                 processed = true;
                 break;
             }
-            if (zipFileRoot.exists("/fmlversion.properties"))
+            if (zipFileRoot.exists(u"/fmlversion.properties"_s))
             {
-                zipFile.setCurrentFile("fmlversion.properties");
+                zipFile.setCurrentFile(u"fmlversion.properties"_s);
                 QuaZipFile file(&zipFile);
                 if (!file.open(QIODevice::ReadOnly))
                 {
@@ -145,9 +147,9 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                 INIFile iniFile;
                 iniFile.loadFile(fmlVersionData);
                 // If not present, this evaluates to a null string
-                fmlMinecraftVersion = iniFile["fmlbuild.mcversion"].toString();
+                fmlMinecraftVersion = iniFile[u"fmlbuild.mcversion"_s].toString();
             }
-            zipFile.setCurrentFile("version.json", QuaZip::csSensitive);
+            zipFile.setCurrentFile(u"version.json"_s, QuaZip::csSensitive);
             QuaZipFile file(&zipFile);
             if (!file.open(QIODevice::ReadOnly))
             {
@@ -178,7 +180,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
         try
         {
             QJsonDocument doc = Json::requireDocument(data);
-            QJsonObject root = Json::requireObject(doc, "version.json");
+            QJsonObject root = Json::requireObject(doc, u"version.json"_s);
             QString jsonMinecraftVersion =
                 Json::ensureString(root, "inheritsFrom");
             if (jsonMinecraftVersion.isEmpty())
@@ -192,7 +194,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                 }
                 jsonMinecraftVersion = fmlMinecraftVersion;
             }
-            components->setComponentVersion("net.minecraft",
+            components->setComponentVersion(u"net.minecraft"_s,
                                             jsonMinecraftVersion, true);
             for (auto library : Json::ensureArray(root, "libraries", {}))
             {
@@ -204,14 +206,14 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                 auto libraryObject = Json::ensureObject(library);
                 auto libraryName = Json::ensureString(libraryObject, "name");
 
-                if (libraryName.startsWith("net.minecraftforge:forge:") &&
-                    libraryName.contains('-'))
+                if (libraryName.startsWith(u"net.minecraftforge:forge:"_s) &&
+                    libraryName.contains(u'-'))
                 {
-                    QString libraryVersion = libraryName.section(':', 2);
-                    if (!libraryVersion.startsWith("1.7.10-"))
+                    QString libraryVersion = libraryName.section(u':', 2);
+                    if (!libraryVersion.startsWith(u"1.7.10-"_s))
                     {
                         components->setComponentVersion(
-                            "net.minecraftforge", libraryName.section('-', 1));
+                            u"net.minecraftforge"_s, libraryName.section(u'-', 1));
                     }
                     else
                     {
@@ -219,8 +221,8 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                         // like 1.7.10-10.13.4.1614-1.7.10, this filters out
                         // the 10.13.4.1614 part
                         components->setComponentVersion(
-                            "net.minecraftforge",
-                            libraryName.section('-', 1, 1));
+                            u"net.minecraftforge"_s,
+                            libraryName.section(u'-', 1, 1));
                     }
                 }
                 else
@@ -242,7 +244,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                         if (libraryName.startsWith(prefix))
                         {
                             components->setComponentVersion(
-                                component, libraryName.section(':', 2));
+                                component, libraryName.section(u':', 2));
                             break;
                         }
                     }

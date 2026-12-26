@@ -23,6 +23,8 @@
 #include "BuildConfig.h"
 #include "minecraft/AssetsUtils.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 // Mods are code, so remote sources have to use HTTPS. HTTP stays allowed for
@@ -36,9 +38,9 @@ QString sanitizeModrinthSourceUrl(const QString& text)
     }
 
     QUrl url(normalized);
-    if (url.scheme() == "http" && !AssetsUtils::isLocalMetadataHost(url.host()))
+    if (url.scheme() == "http"_L1 && !AssetsUtils::isLocalMetadataHost(url.host()))
     {
-        url.setScheme("https");
+        url.setScheme(u"https"_s);
     }
     return url.toString();
 }
@@ -47,7 +49,7 @@ bool isUsableModrinthSourceUrl(const QString& text)
 {
     QUrl url(text);
     return url.isValid() && !url.host().isEmpty() &&
-           (url.scheme() == "https" || url.scheme() == "http");
+           (url.scheme() == "https"_L1 || url.scheme() == "http"_L1);
 }
 }  // namespace
 
@@ -66,7 +68,7 @@ ModrinthSourceDialog::ModrinthSourceDialog(QWidget* parent,
                                             : tr("Edit Modrinth source"));
     setMinimumWidth(520);
 
-    m_api_url->setPlaceholderText("https://example.org/_labrinth/v2");
+    m_api_url->setPlaceholderText(u"https://example.org/_labrinth/v2"_s);
     m_website->setPlaceholderText(tr("Defaults to the API URL's host"));
     m_token->setPlaceholderText(tr("None"));
     m_token->setEchoMode(QLineEdit::Password);
@@ -201,7 +203,7 @@ void ModrinthSourceDialog::test()
     m_search_result.clear();
     m_test_result->setText(
         tr("Connecting to %1...").arg(m_tested_source.api_url));
-    m_search_reply = get(QUrl(m_tested_source.api_url + "/search?limit=1"),
+    m_search_reply = get(QUrl(m_tested_source.api_url + u"/search?limit=1"_s),
                          m_tested_source.token);
     connect(m_search_reply, &QNetworkReply::finished, this,
             &ModrinthSourceDialog::onSearchFinished);
@@ -227,7 +229,7 @@ void ModrinthSourceDialog::onSearchFinished()
     QJsonParseError parse_error{};
     auto obj = QJsonDocument::fromJson(reply->readAll(), &parse_error).object();
     if (parse_error.error != QJsonParseError::NoError ||
-        !obj.value("hits").isArray())
+        !obj.value(u"hits"_s).isArray())
     {
         m_test_result->setText(
             tr("This doesn't look like a Modrinth API. Make sure the URL "
@@ -236,12 +238,12 @@ void ModrinthSourceDialog::onSearchFinished()
     }
 
     m_search_result = tr("Connected successfully. %n project(s) available.",
-                         nullptr, obj.value("total_hits").toInt());
+                         nullptr, obj.value(u"total_hits"_s).toInt());
     m_test_result->setText(m_search_result);
 
     if (!m_tested_source.token.isEmpty())
     {
-        m_user_reply = get(QUrl(m_tested_source.api_url + "/user"),
+        m_user_reply = get(QUrl(m_tested_source.api_url + u"/user"_s),
                            m_tested_source.token);
         connect(m_user_reply, &QNetworkReply::finished, this,
                 &ModrinthSourceDialog::onUserFinished);
@@ -263,7 +265,7 @@ void ModrinthSourceDialog::onUserFinished()
     if (status == 401 || status == 403)
     {
         m_test_result->setText(
-            m_search_result + "\n" +
+            m_search_result + u"\n"_s +
             tr("The token was rejected. It may have expired or belong to "
                "another site."));
         return;
@@ -271,7 +273,7 @@ void ModrinthSourceDialog::onUserFinished()
     if (reply->error() != QNetworkReply::NoError)
     {
         m_test_result->setText(
-            m_search_result + "\n" +
+            m_search_result + u"\n"_s +
             tr("Couldn't verify the token: %1").arg(reply->errorString()));
         return;
     }
@@ -280,14 +282,14 @@ void ModrinthSourceDialog::onUserFinished()
         if (status >= 300 && status < 400)
         {
             m_test_result->setText(
-                m_search_result + "\n" +
+                m_search_result + u"\n"_s +
                 tr("Couldn't verify the token: unexpected redirect (HTTP %1).")
                     .arg(status));
         }
         else
         {
             m_test_result->setText(
-                m_search_result + "\n" +
+                m_search_result + u"\n"_s +
                 tr("Couldn't verify the token: HTTP %1.").arg(status));
         }
         return;
@@ -295,17 +297,17 @@ void ModrinthSourceDialog::onUserFinished()
 
     QJsonParseError parse_error{};
     auto doc = QJsonDocument::fromJson(reply->readAll(), &parse_error);
-    const auto username = doc.object().value("username").toString();
+    const auto username = doc.object().value(u"username"_s).toString();
     if (parse_error.error != QJsonParseError::NoError || !doc.isObject() ||
         username.isEmpty())
     {
         m_test_result->setText(
-            m_search_result + "\n" +
+            m_search_result + u"\n"_s +
             tr("Couldn't verify the token: invalid server response."));
         return;
     }
 
-    m_test_result->setText(m_search_result + "\n" +
+    m_test_result->setText(m_search_result + u"\n"_s +
                            tr("Signed in as %1.").arg(username));
 }
 

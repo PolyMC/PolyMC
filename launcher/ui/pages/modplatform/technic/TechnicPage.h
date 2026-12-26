@@ -67,19 +67,19 @@ public:
     virtual ~TechnicPage();
     virtual QString displayName() const override
     {
-        return "Technic";
+        return QStringLiteral("Technic");
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("technic");
+        return APPLICATION->getThemedIcon(QStringLiteral("technic"));
     }
     virtual QString id() const override
     {
-        return "technic";
+        return QStringLiteral("technic");
     }
     virtual QString helpPage() const override
     {
-        return "Technic-platform";
+        return QStringLiteral("Technic-platform");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

@@ -40,6 +40,8 @@
 
 #include "Json.h"
 
+using namespace Qt::StringLiterals;
+
 static ATLauncher::DownloadType parseDownloadType(const QString& rawType)
 {
     if (rawType == QLatin1String("server"))
@@ -152,15 +154,15 @@ static void loadVersionLoader(ATLauncher::VersionLoader& p, QJsonObject& obj)
     p.recommended = Json::ensureBoolean(metadata, "recommended", false);
 
     // Minecraft Forge, and NeoForge which describes its version the same way
-    if (p.type == "forge" || p.type == "neoforge")
+    if (p.type == "forge"_L1 || p.type == "neoforge"_L1)
     {
-        p.version = Json::ensureString(metadata, "version", "");
+        p.version = Json::ensureString(metadata, "version", u""_s);
     }
 
     // Fabric Loader
-    if (p.type == "fabric")
+    if (p.type == "fabric"_L1)
     {
-        p.version = Json::ensureString(metadata, "loader", "");
+        p.version = Json::ensureString(metadata, "loader", u""_s);
     }
 }
 
@@ -173,7 +175,7 @@ static void loadVersionLibrary(ATLauncher::VersionLibrary& p, QJsonObject& obj)
     p.download_raw = Json::requireString(obj, "download");
     p.download = parseDownloadType(p.download_raw);
 
-    p.server = Json::ensureString(obj, "server", "");
+    p.server = Json::ensureString(obj, "server", u""_s);
 }
 
 static void loadVersionConfigs(ATLauncher::VersionConfigs& p, QJsonObject& obj)
@@ -188,7 +190,7 @@ static void loadVersionMod(ATLauncher::VersionMod& p, QJsonObject& obj)
     p.version = Json::requireString(obj, "version");
     p.url = Json::requireString(obj, "url");
     p.file = Json::requireString(obj, "file");
-    p.md5 = Json::ensureString(obj, "md5", "");
+    p.md5 = Json::ensureString(obj, "md5", u""_s);
     p.filesize = Json::ensureInteger64(obj, "filesize", 0);
 
     p.download_raw = Json::requireString(obj, "download");
@@ -201,36 +203,36 @@ static void loadVersionMod(ATLauncher::VersionMod& p, QJsonObject& obj)
     // mod.type being "Forge" when the mod represents Forge. As there is little
     // difference between "Jar" and "Forge, some packs regretfully use "Jar".
     // This will correct the type to "Forge" in these cases (as best it can).
-    if (p.name == QString("Minecraft Forge") &&
+    if (p.name == u"Minecraft Forge"_s &&
         p.type == ATLauncher::ModType::Jar)
     {
-        p.type_raw = "forge";
+        p.type_raw = u"forge"_s;
         p.type = ATLauncher::ModType::Forge;
     }
 
-    if (obj.contains("extractTo"))
+    if (obj.contains(u"extractTo"_s))
     {
         p.extractTo_raw = Json::requireString(obj, "extractTo");
         p.extractTo = parseModType(p.extractTo_raw);
         p.extractFolder =
-            Json::ensureString(obj, "extractFolder", "").replace("%s%", "/");
+            Json::ensureString(obj, "extractFolder", u""_s).replace(u"%s%"_s, u"/"_s);
     }
 
-    if (obj.contains("decompType"))
+    if (obj.contains(u"decompType"_s))
     {
         p.decompType_raw = Json::requireString(obj, "decompType");
         p.decompType = parseModType(p.decompType_raw);
         p.decompFile = Json::requireString(obj, "decompFile");
     }
 
-    p.description = Json::ensureString(obj, "description", "");
+    p.description = Json::ensureString(obj, "description", u""_s);
     p.optional = Json::ensureBoolean(obj, "optional", false);
     p.recommended = Json::ensureBoolean(obj, "recommended", false);
     p.selected = Json::ensureBoolean(obj, "selected", false);
     p.hidden = Json::ensureBoolean(obj, "hidden", false);
     p.library = Json::ensureBoolean(obj, "library", false);
-    p.group = Json::ensureString(obj, "group", "");
-    if (obj.contains("depends"))
+    p.group = Json::ensureString(obj, "group", u""_s);
+    if (obj.contains(u"depends"_s))
     {
         auto dependsArr = Json::requireArray(obj, "depends");
         for (const auto depends : std::as_const(dependsArr))
@@ -238,8 +240,8 @@ static void loadVersionMod(ATLauncher::VersionMod& p, QJsonObject& obj)
             p.depends.append(Json::requireString(depends));
         }
     }
-    p.colour = Json::ensureString(obj, "colour", "");
-    p.warning = Json::ensureString(obj, "warning", "");
+    p.colour = Json::ensureString(obj, "colour", u""_s);
+    p.warning = Json::ensureString(obj, "warning", u""_s);
 
     p.client = Json::ensureBoolean(obj, "client", false);
 
@@ -250,22 +252,22 @@ static void loadVersionMod(ATLauncher::VersionMod& p, QJsonObject& obj)
 static void loadVersionMessages(ATLauncher::VersionMessages& m,
                                 QJsonObject& obj)
 {
-    m.install = Json::ensureString(obj, "install", "");
-    m.update = Json::ensureString(obj, "update", "");
+    m.install = Json::ensureString(obj, "install", u""_s);
+    m.update = Json::ensureString(obj, "update", u""_s);
 }
 
 static void loadVersionMainClass(ATLauncher::PackVersionMainClass& m,
                                  QJsonObject& obj)
 {
-    m.mainClass = Json::ensureString(obj, "mainClass", "");
-    m.depends = Json::ensureString(obj, "depends", "");
+    m.mainClass = Json::ensureString(obj, "mainClass", u""_s);
+    m.depends = Json::ensureString(obj, "depends", u""_s);
 }
 
 static void loadVersionExtraArguments(ATLauncher::PackVersionExtraArguments& a,
                                       QJsonObject& obj)
 {
-    a.arguments = Json::ensureString(obj, "arguments", "");
-    a.depends = Json::ensureString(obj, "depends", "");
+    a.arguments = Json::ensureString(obj, "arguments", u""_s);
+    a.depends = Json::ensureString(obj, "depends", u""_s);
 }
 
 static void loadVersionKeep(ATLauncher::VersionKeep& k, QJsonObject& obj)
@@ -276,7 +278,7 @@ static void loadVersionKeep(ATLauncher::VersionKeep& k, QJsonObject& obj)
 
 static void loadVersionKeeps(ATLauncher::VersionKeeps& k, QJsonObject& obj)
 {
-    if (obj.contains("files"))
+    if (obj.contains(u"files"_s))
     {
         auto files = Json::requireArray(obj, "files");
         for (const auto keepRaw : std::as_const(files))
@@ -288,7 +290,7 @@ static void loadVersionKeeps(ATLauncher::VersionKeeps& k, QJsonObject& obj)
         }
     }
 
-    if (obj.contains("folders"))
+    if (obj.contains(u"folders"_s))
     {
         auto folders = Json::requireArray(obj, "folders");
         for (const auto keepRaw : std::as_const(folders))
@@ -309,7 +311,7 @@ static void loadVersionDelete(ATLauncher::VersionDelete& d, QJsonObject& obj)
 
 static void loadVersionDeletes(ATLauncher::VersionDeletes& d, QJsonObject& obj)
 {
-    if (obj.contains("files"))
+    if (obj.contains(u"files"_s))
     {
         auto files = Json::requireArray(obj, "files");
         for (const auto deleteRaw : std::as_const(files))
@@ -321,7 +323,7 @@ static void loadVersionDeletes(ATLauncher::VersionDeletes& d, QJsonObject& obj)
         }
     }
 
-    if (obj.contains("folders"))
+    if (obj.contains(u"folders"_s))
     {
         auto folders = Json::requireArray(obj, "folders");
         for (const auto deleteRaw : std::as_const(folders))
@@ -340,25 +342,25 @@ void ATLauncher::loadVersion(PackVersion& v, QJsonObject& obj)
     v.minecraft = Json::requireString(obj, "minecraft");
     v.noConfigs = Json::ensureBoolean(obj, "noConfigs", false);
 
-    if (obj.contains("mainClass"))
+    if (obj.contains(u"mainClass"_s))
     {
         auto main = Json::requireObject(obj, "mainClass");
         loadVersionMainClass(v.mainClass, main);
     }
 
-    if (obj.contains("extraArguments"))
+    if (obj.contains(u"extraArguments"_s))
     {
         auto arguments = Json::requireObject(obj, "extraArguments");
         loadVersionExtraArguments(v.extraArguments, arguments);
     }
 
-    if (obj.contains("loader"))
+    if (obj.contains(u"loader"_s))
     {
         auto loader = Json::requireObject(obj, "loader");
         loadVersionLoader(v.loader, loader);
     }
 
-    if (obj.contains("libraries"))
+    if (obj.contains(u"libraries"_s))
     {
         auto libraries = Json::requireArray(obj, "libraries");
         for (const auto libraryRaw : std::as_const(libraries))
@@ -370,7 +372,7 @@ void ATLauncher::loadVersion(PackVersion& v, QJsonObject& obj)
         }
     }
 
-    if (obj.contains("mods"))
+    if (obj.contains(u"mods"_s))
     {
         auto mods = Json::requireArray(obj, "mods");
         for (const auto modRaw : std::as_const(mods))
@@ -382,7 +384,7 @@ void ATLauncher::loadVersion(PackVersion& v, QJsonObject& obj)
         }
     }
 
-    if (obj.contains("configs"))
+    if (obj.contains(u"configs"_s))
     {
         auto configsObj = Json::requireObject(obj, "configs");
         loadVersionConfigs(v.configs, configsObj);
@@ -391,14 +393,14 @@ void ATLauncher::loadVersion(PackVersion& v, QJsonObject& obj)
     auto colourObj = Json::ensureObject(obj, "colours");
     for (const auto& key : colourObj.keys())
     {
-        v.colours[key] = Json::requireString(colourObj.value(key), "colour");
+        v.colours[key] = Json::requireString(colourObj.value(key), u"colour"_s);
     }
 
     auto warningsObj = Json::ensureObject(obj, "warnings");
     for (const auto& key : warningsObj.keys())
     {
         v.warnings[key] =
-            Json::requireString(warningsObj.value(key), "warning");
+            Json::requireString(warningsObj.value(key), u"warning"_s);
     }
 
     auto messages = Json::ensureObject(obj, "messages");

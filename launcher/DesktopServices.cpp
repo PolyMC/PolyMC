@@ -59,7 +59,7 @@ bool openPath(const QString& path, bool ensureFolderPathExists)
 bool run(const QString& application, const QStringList& args,
          const QString& workingDirectory, qint64* pid)
 {
-    qCDebug(lcLauncher) << "Running" << application << "with args" << args.join(' ');
+    qCDebug(lcLauncher) << "Running" << application << "with args" << args.join(u' ');
     return QProcess::startDetached(application, args, workingDirectory, pid);
 }
 

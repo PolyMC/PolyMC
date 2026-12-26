@@ -56,6 +56,8 @@
 #include "minecraft/auth/AccountTask.h"
 #include "tasks/Task.h"
 
+using namespace Qt::StringLiterals;
+
 // Basically the same as
 // https://github.com/qt/qtbase/blob/5.12/src/corelib/plugin/quuid.cpp#L152C1-L173C2,
 // but unfortunately they don't allow us to specify a byte array for the
@@ -116,8 +118,8 @@ MinecraftAccountPtr MinecraftAccount::createAuthlibInjectorFromUsername(
     auto account = makeSharedQObject<MinecraftAccount>();
     account->data->type = AccountType::AuthlibInjector;
     account->data->authlibInjectorBaseUrl = baseUrl;
-    account->data->yggdrasilToken.extra["userName"] = username;
-    account->data->yggdrasilToken.extra["clientToken"] =
+    account->data->yggdrasilToken.extra[u"userName"_s] = username;
+    account->data->yggdrasilToken.extra[u"clientToken"_s] =
         QUuid::createUuid().toString(QUuid::Id128);
     account->data->minecraftEntitlement.ownsMinecraft = true;
     account->data->minecraftEntitlement.canPlayMinecraft = true;
@@ -135,12 +137,12 @@ MinecraftAccountPtr MinecraftAccount::createOffline(const QString& username)
 {
     auto account = makeSharedQObject<MinecraftAccount>();
     account->data->type = AccountType::Offline;
-    account->data->yggdrasilToken.token = "offline";
+    account->data->yggdrasilToken.token = u"offline"_s;
     account->data->yggdrasilToken.validity = Validity::Certain;
     account->data->yggdrasilToken.issueInstant =
         QDateTime::currentDateTimeUtc();
-    account->data->yggdrasilToken.extra["userName"] = username;
-    account->data->yggdrasilToken.extra["clientToken"] =
+    account->data->yggdrasilToken.extra[u"userName"_s] = username;
+    account->data->yggdrasilToken.extra[u"clientToken"_s] =
         QUuid::createUuid().toString(QUuid::Id128);
     account->data->minecraftEntitlement.ownsMinecraft = true;
     account->data->minecraftEntitlement.canPlayMinecraft = true;
@@ -413,11 +415,11 @@ void MinecraftAccount::fillSession(AuthSessionPtr session)
     if (!session->access_token.isEmpty())
     {
         session->session =
-            "token:" + data->accessToken() + ":" + data->profileId();
+            u"token:"_s + data->accessToken() + u":"_s + data->profileId();
     }
     else
     {
-        session->session = "-";
+        session->session = u"-"_s;
     }
 }
 

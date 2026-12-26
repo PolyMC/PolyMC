@@ -26,6 +26,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 #ifdef Q_OS_LINUX
 #include "gamemode_client.h"
 #endif
@@ -46,16 +48,16 @@ void DirectJavaLaunch::executeTask()
         std::dynamic_pointer_cast<MinecraftInstance>(instance);
     QStringList args = minecraftInstance->javaArguments();
 
-    args.append("-Djava.library.path=" + minecraftInstance->getNativePath());
+    args.append(u"-Djava.library.path="_s + minecraftInstance->getNativePath());
 
     auto classPathEntries = minecraftInstance->getClassPath();
-    args.append("-cp");
+    args.append(u"-cp"_s);
     args.append(classPathEntries.join(QDir::listSeparator()));
     args.append(minecraftInstance->getMainClass());
 
-    QString allArgs = args.join(", ");
+    QString allArgs = args.join(u", "_s);
     Q_EMIT logLine(
-        "Java Arguments:\n[" + m_parent->censorPrivateInfo(allArgs) + "]\n\n",
+        u"Java Arguments:\n["_s + m_parent->censorPrivateInfo(allArgs) + u"]\n\n"_s,
         MessageLevel::Launcher);
 
     auto javaPath = FS::resolveExecutable(instance->javaPath());
@@ -84,12 +86,12 @@ void DirectJavaLaunch::executeTask()
         {
             const char* reason =
                 QT_TR_NOOP("The wrapper command \"%1\" couldn't be found.");
-            Q_EMIT logLine(QString(reason).arg(wrapperCommand),
+            Q_EMIT logLine(QString::fromUtf8(reason).arg(wrapperCommand),
                          MessageLevel::Fatal);
             emitFailed(tr(reason).arg(wrapperCommand));
             return;
         }
-        Q_EMIT logLine("Wrapper command is:\n" + wrapperCommandStr + "\n\n",
+        Q_EMIT logLine(u"Wrapper command is:\n"_s + wrapperCommandStr + u"\n\n"_s,
                      MessageLevel::Launcher);
         args.prepend(javaPath);
         m_process.start(wrapperCommand, wrapperArgs + args);
@@ -100,7 +102,7 @@ void DirectJavaLaunch::executeTask()
     }
 
 #ifdef Q_OS_LINUX
-    if (instance->settings()->get("EnableFeralGamemode").toBool() &&
+    if (instance->settings()->get(u"EnableFeralGamemode"_s).toBool() &&
         APPLICATION->capabilities() & Application::SupportsGameMode)
     {
         auto pid = m_process.processId();
@@ -120,7 +122,7 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
         {
             //: Error message displayed if instance can't start
             const char* reason = QT_TR_NOOP("Could not launch Minecraft!");
-            Q_EMIT logLine(reason, MessageLevel::Fatal);
+            Q_EMIT logLine(QString::fromUtf8(reason), MessageLevel::Fatal);
             emitFailed(tr(reason));
             return;
         }
@@ -148,7 +150,7 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
             break;
         }
         case LoggedProcess::Running:
-            Q_EMIT logLine(QString("Minecraft process ID: %1\n\n")
+            Q_EMIT logLine(u"Minecraft process ID: %1\n\n"_s
                              .arg(m_process.processId()),
                          MessageLevel::Launcher);
             m_parent->setPid(m_process.processId());

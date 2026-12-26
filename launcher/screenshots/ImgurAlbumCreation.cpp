@@ -85,7 +85,7 @@ QNetworkReply* ImgurAlbumCreation::sendRequest(QNetworkAccessManager& network,
         hashes.append(shot->m_imgurDeleteHash);
     }
 
-    const QByteArray data = "deletehashes="_ba + hashes.join(',').toUtf8() +
+    const QByteArray data = "deletehashes="_ba + hashes.join(u',').toUtf8() +
                             "&title=Minecraft%20Screenshots&privacy=hidden"_ba;
     return network.post(request, data);
 }

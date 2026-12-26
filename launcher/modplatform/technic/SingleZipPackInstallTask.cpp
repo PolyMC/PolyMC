@@ -30,6 +30,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 std::optional<QStringList> extractSingleZipSubDir(
@@ -72,7 +74,7 @@ void Technic::SingleZipPackInstallTask::executeTask()
 
     const QString path =
         FS::urlToSafeCachePath(m_sourceUrl, QStringLiteral("pack.zip"));
-    auto entry = APPLICATION->metacache()->resolveEntry("general", path);
+    auto entry = APPLICATION->metacache()->resolveEntry(u"general"_s, path);
     entry->setStale(true);
     m_filesNetJob.reset(
         new NetJob(tr("Modpack download"), APPLICATION->network()));
@@ -112,7 +114,7 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     setProgressFormat(QString());
     setProgress(0, 0);
     Q_EMIT details(QString());
-    QDir extractDir(FS::pathCombine(m_stagingPath, ".minecraft"));
+    QDir extractDir(FS::pathCombine(m_stagingPath, u".minecraft"_s));
     qCDebug(lcModPlatform) << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it

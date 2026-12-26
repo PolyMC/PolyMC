@@ -44,11 +44,13 @@
 #include "meta/JsonFormat.h"
 #include "ui/dialogs/VersionSelectDialog.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 bool isMinecraftRequire(const Meta::Require& req)
 {
-    return req.uid == "net.minecraft";
+    return req.uid == "net.minecraft"_L1;
 }
 }  // namespace
 
@@ -70,7 +72,7 @@ QVector<QString> AtlUserInteractionSupportImpl::chooseOptionalMods(
 QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionListPtr vlist,
                                                      QString minecraftVersion)
 {
-    VersionSelectDialog vselect(vlist.get(), "Choose Version", m_parent, false);
+    VersionSelectDialog vselect(vlist.get(), u"Choose Version"_s, m_parent, false);
     if (!minecraftVersion.isEmpty())
     {
         vselect.setExactFilter(BaseVersionList::ParentVersionRole,

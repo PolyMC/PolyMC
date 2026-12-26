@@ -28,7 +28,7 @@ public:
     /// insert an exact path into the tree
     SeparatorPrefixTree& insert(QString path)
     {
-        auto sepIndex = path.indexOf(Tseparator);
+        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
         if (sepIndex == -1)
         {
             auto& node = children[path];
@@ -63,7 +63,7 @@ public:
         {
             return true;
         }
-        auto sepIndex = path.indexOf(Tseparator);
+        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
         if (sepIndex == -1)
         {
             auto found = children.find(path);
@@ -92,9 +92,9 @@ public:
         // path
         if (m_contained)
         {
-            return QString("");
+            return QStringLiteral("");
         }
-        auto sepIndex = path.indexOf(Tseparator);
+        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
         if (sepIndex == -1)
         {
             auto found = children.find(path);
@@ -111,7 +111,7 @@ public:
             {
                 return path;
             }
-            return path + Tseparator + nested;
+            return path + QChar::fromLatin1(Tseparator) + nested;
         }
         else
         {
@@ -130,7 +130,7 @@ public:
             {
                 return prefix;
             }
-            return prefix + Tseparator + nested;
+            return prefix + QChar::fromLatin1(Tseparator) + nested;
         }
     }
 
@@ -138,7 +138,7 @@ public:
     /// contained.
     bool exists(QString path) const
     {
-        auto sepIndex = path.indexOf(Tseparator);
+        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
         if (sepIndex == -1)
         {
             auto found = children.find(path);
@@ -163,7 +163,7 @@ public:
     /// find a node in the tree by name
     const SeparatorPrefixTree* find(QString path) const
     {
-        auto sepIndex = path.indexOf(Tseparator);
+        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
         if (sepIndex == -1)
         {
             auto found = children.find(path);
@@ -219,7 +219,7 @@ public:
             QStringList list = iter.value().toStringList();
             for (int i = 0; i < list.size(); i++)
             {
-                list[i] = iter.key() + Tseparator + list[i];
+                list[i] = iter.key() + QChar::fromLatin1(Tseparator) + list[i];
             }
             collected.append(list);
             if ((*iter).m_contained)
@@ -257,7 +257,7 @@ private:
         }
         Removal remStatus = Failed;
         QString childToRemove;
-        auto sepIndex = path.indexOf(Tseparator);
+        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
         if (sepIndex == -1)
         {
             childToRemove = path;

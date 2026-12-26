@@ -40,11 +40,13 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QImage loadSmallLogo(QString fullpath, bool stale)
 {
-    const QString smallPath = fullpath + ".small";
+    const QString smallPath = fullpath + u".small"_s;
     if (!stale && QFileInfo::exists(smallPath))
     {
         return QImage(smallPath);
@@ -137,7 +139,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     else if (role == Qt::DecorationRole)
     {
         QIcon placeholder =
-            APPLICATION->getThemedIcon("screenshot-placeholder");
+            APPLICATION->getThemedIcon(u"screenshot-placeholder"_s);
 
         auto iter = m_logoMap.find(pack.id);
         if (iter != m_logoMap.end())
@@ -152,7 +154,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
 
         for (const auto& art : std::as_const(pack.art))
         {
-            if (art.type == "square")
+            if (art.type == "square"_L1)
             {
                 const_cast<ListModel*>(this)->requestLogo(pack.id, art.url);
                 break;
@@ -191,8 +193,8 @@ void ListModel::request()
     modpacks.clear();
     endResetModel();
 
-    auto* netJob = new NetJob("Ftb::Request", APPLICATION->network());
-    auto url = BuildConfig.FTB_API_BASE_URL + "/modpack/all";
+    auto* netJob = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
+    const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
     netJob->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
     jobPtr.reset(netJob);
     jobPtr->start();
@@ -217,16 +219,16 @@ void ListModel::requestFinished()
         return;
     }
 
-    auto packs = doc.object().value("packs").toArray();
+    auto packs = doc.object().value(u"packs"_s).toArray();
     if (packs.isEmpty())
     {
         return;
     }
 
-    auto* netJob = new NetJob("Ftb::Packs", APPLICATION->network());
+    auto* netJob = new NetJob(u"Ftb::Packs"_s, APPLICATION->network());
     for (auto pack : std::as_const(packs))
     {
-        auto packUrl = QString(BuildConfig.FTB_API_BASE_URL + "/modpack/%1")
+        auto packUrl = QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
                            .arg(pack.toInteger());
         auto packResponse = std::make_shared<QByteArray>();
         auto dl = Net::Download::makeByteArray(QUrl(packUrl), packResponse);
@@ -402,11 +404,11 @@ void ListModel::requestLogo(int64_t id, const QString& url)
     }
 
     MetaEntryPtr entry = APPLICATION->metacache()->resolveEntry(
-        "FTBPacks", QString("logos/ftb_%1").arg(id));
+        u"FTBPacks"_s, u"logos/ftb_%1"_s.arg(id));
 
     bool stale = entry->isStale();
 
-    NetJob* job = new NetJob(QString("FTB Icon Download %1").arg(id),
+    NetJob* job = new NetJob(u"FTB Icon Download %1"_s.arg(id),
                              APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 

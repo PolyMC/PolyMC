@@ -52,6 +52,8 @@
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -60,7 +62,7 @@ bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
                                  std::shared_ptr<TransferProgress> progress)
 {
     int i = 0;
-    QString extractDir = FS::pathCombine(stagingPath, ".minecraft");
+    QString extractDir = FS::pathCombine(stagingPath, u".minecraft"_s);
     FS::ensureFolderPathExists(extractDir);
 
     if (progress)
@@ -70,7 +72,7 @@ bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
 
     while (modCount > i)
     {
-        auto path = FS::pathCombine(outputDirPath, QString("%1").arg(i));
+        auto path = FS::pathCombine(outputDirPath, u"%1"_s.arg(i));
         if (!MMCZip::extractDir(path, extractDir, progress))
         {
             return false;
@@ -124,7 +126,7 @@ void Technic::SolderPackInstallTask::executeTask()
     setProgress(0, 0);
 
     m_filesNetJob.reset(new NetJob(tr("Resolving modpack files"), m_network));
-    auto sourceUrl = QString("%1/modpack/%2/%3")
+    auto sourceUrl = u"%1/modpack/%2/%3"_s
                          .arg(m_solderUrl.toString(), m_pack, m_version);
     m_filesNetJob->addNetAction(
         Net::Download::makeByteArray(QUrl(sourceUrl), &m_response));
@@ -194,7 +196,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     int i = 0;
     for (const auto& mod : std::as_const(build.mods))
     {
-        auto path = FS::pathCombine(m_outputDir.path(), QString("%1").arg(i));
+        auto path = FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(i));
 
         auto dl = Net::Download::makeFile(QUrl(mod.url), path);
         if (!mod.md5.isEmpty())

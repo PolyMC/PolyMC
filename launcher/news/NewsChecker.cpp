@@ -44,6 +44,8 @@
 
 #include "net/Download.h"
 
+using namespace Qt::StringLiterals;
+
 NewsChecker::NewsChecker(QNetworkAccessManager* network, const QString& feedUrl)
 {
     m_network = network;
@@ -76,7 +78,7 @@ void NewsChecker::reloadNews()
     qCDebug(lcLauncher) << "Reloading news.";
 
     newsData.clear();
-    NetJob* job = new NetJob("News RSS Feed", m_network);
+    NetJob* job = new NetJob(u"News RSS Feed"_s, m_network);
     job->addNetAction(
         Net::Download::makeByteArray(QUrl(m_feedUrl), &newsData));
     QObject::connect(job, &NetJob::succeeded, this,
@@ -96,7 +98,7 @@ void NewsChecker::rssDownloadFinished()
     QDomDocument doc;
     {
         // Stuff to store error info in.
-        QString errorMsg = "Unknown error.";
+        QString errorMsg = u"Unknown error."_s;
         int errorLine = -1;
         int errorCol = -1;
 
@@ -113,7 +115,7 @@ void NewsChecker::rssDownloadFinished()
         {
 #endif
             QString fullErrorMsg =
-                QString("Error parsing RSS feed XML. %1 at %2:%3.")
+                u"Error parsing RSS feed XML. %1 at %2:%3."_s
                     .arg(errorMsg)
                     .arg(errorLine)
                     .arg(errorCol);
@@ -125,13 +127,13 @@ void NewsChecker::rssDownloadFinished()
     }
 
     // If the parsing succeeded, read it.
-    QDomNodeList items = doc.elementsByTagName("entry");
+    QDomNodeList items = doc.elementsByTagName(u"entry"_s);
     m_newsEntries.clear();
     for (int i = 0; i < items.length(); i++)
     {
         QDomElement element = items.at(i).toElement();
         NewsEntry entry;
-        QString errorMsg = "An unknown error occurred.";
+        QString errorMsg = u"An unknown error occurred."_s;
         if (NewsEntry::fromXmlElement(element, &entry, &errorMsg))
         {
             qCDebug(lcLauncher) << "Loaded news entry" << entry.title;
@@ -170,7 +172,7 @@ QString NewsChecker::getLastLoadErrorMsg() const
 
 void NewsChecker::succeed()
 {
-    m_lastLoadError = "";
+    m_lastLoadError = u""_s;
     qCDebug(lcLauncher) << "News loading succeeded.";
     m_newsNetJob.reset();
     Q_EMIT newsLoaded();

@@ -45,6 +45,8 @@
 #include "settings/SettingsObject.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 ProxyPage::ProxyPage(QWidget* parent) : QWidget(parent), ui(new Ui::ProxyPage)
 {
     ui->setupUi(this);
@@ -85,29 +87,29 @@ void ProxyPage::applySettings()
     auto s = APPLICATION->settings();
 
     // Proxy
-    QString proxyType = "None";
+    QString proxyType = u"None"_s;
     if (ui->proxyDefaultBtn->isChecked())
     {
-        proxyType = "Default";
+        proxyType = u"Default"_s;
     }
     else if (ui->proxyNoneBtn->isChecked())
     {
-        proxyType = "None";
+        proxyType = u"None"_s;
     }
     else if (ui->proxySOCKS5Btn->isChecked())
     {
-        proxyType = "SOCKS5";
+        proxyType = u"SOCKS5"_s;
     }
     else if (ui->proxyHTTPBtn->isChecked())
     {
-        proxyType = "HTTP";
+        proxyType = u"HTTP"_s;
     }
 
-    s->set("ProxyType", proxyType);
-    s->set("ProxyAddr", ui->proxyAddrEdit->text());
-    s->set("ProxyPort", ui->proxyPortEdit->value());
-    s->set("ProxyUser", ui->proxyUserEdit->text());
-    s->set("ProxyPass", ui->proxyPassEdit->text());
+    s->set(u"ProxyType"_s, proxyType);
+    s->set(u"ProxyAddr"_s, ui->proxyAddrEdit->text());
+    s->set(u"ProxyPort"_s, ui->proxyPortEdit->value());
+    s->set(u"ProxyUser"_s, ui->proxyUserEdit->text());
+    s->set(u"ProxyPass"_s, ui->proxyPassEdit->text());
 
     APPLICATION->updateProxySettings(
         proxyType, ui->proxyAddrEdit->text(), ui->proxyPortEdit->value(),
@@ -117,28 +119,28 @@ void ProxyPage::loadSettings()
 {
     auto s = APPLICATION->settings();
     // Proxy
-    QString proxyType = s->get("ProxyType").toString();
-    if (proxyType == "Default")
+    QString proxyType = s->get(u"ProxyType"_s).toString();
+    if (proxyType == "Default"_L1)
     {
         ui->proxyDefaultBtn->setChecked(true);
     }
-    else if (proxyType == "None")
+    else if (proxyType == "None"_L1)
     {
         ui->proxyNoneBtn->setChecked(true);
     }
-    else if (proxyType == "SOCKS5")
+    else if (proxyType == "SOCKS5"_L1)
     {
         ui->proxySOCKS5Btn->setChecked(true);
     }
-    else if (proxyType == "HTTP")
+    else if (proxyType == "HTTP"_L1)
     {
         ui->proxyHTTPBtn->setChecked(true);
     }
 
-    ui->proxyAddrEdit->setText(s->get("ProxyAddr").toString());
-    ui->proxyPortEdit->setValue(s->get("ProxyPort").value<uint16_t>());
-    ui->proxyUserEdit->setText(s->get("ProxyUser").toString());
-    ui->proxyPassEdit->setText(s->get("ProxyPass").toString());
+    ui->proxyAddrEdit->setText(s->get(u"ProxyAddr"_s).toString());
+    ui->proxyPortEdit->setValue(s->get(u"ProxyPort"_s).value<uint16_t>());
+    ui->proxyUserEdit->setText(s->get(u"ProxyUser"_s).toString());
+    ui->proxyPassEdit->setText(s->get(u"ProxyPass"_s).toString());
 }
 
 void ProxyPage::retranslate()

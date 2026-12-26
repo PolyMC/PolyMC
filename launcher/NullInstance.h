@@ -103,7 +103,7 @@ public:
     }
     QString typeName() const override
     {
-        return "Null";
+        return QStringLiteral("Null");
     }
     bool canExport() const override
     {
@@ -121,7 +121,7 @@ public:
         MinecraftServerTargetPtr /*serverToJoin*/) override
     {
         QStringList out;
-        out << "Null instance - placeholder.";
+        out << QStringLiteral("Null instance - placeholder.");
         return out;
     }
     QString modsRoot() const override

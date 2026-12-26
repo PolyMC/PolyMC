@@ -40,6 +40,8 @@
 #include "FileSystem.h"
 #include <limits>
 
+using namespace Qt::StringLiterals;
+
 namespace Json
 {
 void write(const QJsonDocument& doc, const QString& filename)
@@ -71,7 +73,7 @@ QJsonDocument requireDocument(const QByteArray& data, const QString& what)
     if (error.error != QJsonParseError::NoError)
     {
         throw JsonException(what +
-                            ": Error parsing JSON: " + error.errorString());
+                            u": Error parsing JSON: "_s + error.errorString());
     }
     return doc;
 }
@@ -92,7 +94,7 @@ QJsonObject requireObject(const QJsonDocument& doc, const QString& what)
 {
     if (!doc.isObject())
     {
-        throw JsonException(what + " is not an object");
+        throw JsonException(what + u" is not an object"_s);
     }
     return doc.object();
 }
@@ -100,7 +102,7 @@ QJsonArray requireArray(const QJsonDocument& doc, const QString& what)
 {
     if (!doc.isArray())
     {
-        throw JsonException(what + " is not an array");
+        throw JsonException(what + u" is not an array"_s);
     }
     return doc.array();
 }
@@ -240,7 +242,7 @@ const char* convert(const QJsonValue& value, QVariant& out)
 
 QString named(const QString& what, const QString& key)
 {
-    return what.isEmpty() ? '\'' + key + '\'' : what;
+    return what.isEmpty() ? u'\'' + key + u'\'' : what;
 }
 
 template <typename T>
@@ -250,7 +252,7 @@ T require(const QJsonValue& value, const QString& what)
     const char* complaint = convert(value, out);
     if (complaint)
     {
-        throw JsonException(what + complaint);
+        throw JsonException(what + QString::fromLatin1(complaint));
     }
     return out;
 }
@@ -261,13 +263,13 @@ T require(const QJsonValue& value, const QString& key, const QString& what)
     if (value.isUndefined())
     {
         const QString label = named(what, key);
-        throw JsonException(label + "s parent does not contain " + label);
+        throw JsonException(label + u"s parent does not contain "_s + label);
     }
     T out{};
     const char* complaint = convert(value, out);
     if (complaint)
     {
-        throw JsonException(named(what, key) + complaint);
+        throw JsonException(named(what, key) + QString::fromLatin1(complaint));
     }
     return out;
 }

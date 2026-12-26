@@ -52,6 +52,8 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace ProfileUtils
 {
 
@@ -89,14 +91,14 @@ bool readOverrideOrders(QString path, PatchOrder& order)
     {
         auto obj = Json::requireObject(doc);
         // check order file version.
-        auto version = Json::requireInteger(obj.value("version"));
+        auto version = Json::requireInteger(obj.value(u"version"_s));
         if (version != currentOrderFileVersion)
         {
             throw JSONValidationError(
                 QObject::tr("Invalid order file version, expected %1")
                     .arg(currentOrderFileVersion));
         }
-        auto orderArray = Json::requireArray(obj.value("order"));
+        auto orderArray = Json::requireArray(obj.value(u"order"_s));
         for (auto item : std::as_const(orderArray))
         {
             order.append(Json::requireString(item));

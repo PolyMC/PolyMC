@@ -5,6 +5,8 @@
 
 #include "FileSystem.h"
 
+using namespace Qt::StringLiterals;
+
 Resource::Resource(QObject* parent) : QObject(parent)
 {
 }
@@ -36,18 +38,18 @@ void Resource::parseFile()
     }
     else if (m_file_info.isFile())
     {
-        if (file_name.endsWith(".disabled"))
+        if (file_name.endsWith(u".disabled"_s))
         {
             file_name.chop(9);
             m_enabled = false;
         }
 
-        if (file_name.endsWith(".zip") || file_name.endsWith(".jar"))
+        if (file_name.endsWith(u".zip"_s) || file_name.endsWith(u".jar"_s))
         {
             m_type = ResourceType::ZIPFILE;
             file_name.chop(4);
         }
-        else if (file_name.endsWith(".litemod"))
+        else if (file_name.endsWith(u".litemod"_s))
         {
             m_type = ResourceType::LITEMOD;
             file_name.chop(8);
@@ -157,7 +159,7 @@ bool Resource::enable(EnableAction action)
     {
         // m_enabled is false, but there's no '.disabled' suffix.
         // TODO: Report error?
-        if (!path.endsWith(".disabled"))
+        if (!path.endsWith(u".disabled"_s))
         {
             return false;
         }
@@ -170,7 +172,7 @@ bool Resource::enable(EnableAction action)
     }
     else
     {
-        path += ".disabled";
+        path += u".disabled"_s;
 
         if (!file.rename(path))
         {

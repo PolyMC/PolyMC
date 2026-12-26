@@ -48,11 +48,13 @@
 
 #include "Markdown.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QString getLink(QString link, QString name)
 {
-    return QString("&lt;<a href='%1'>%2</a>&gt;").arg(link).arg(name);
+    return u"&lt;<a href='%1'>%2</a>&gt;"_s.arg(link).arg(name);
 }
 
 QString getWebsite(QString link)
@@ -62,7 +64,7 @@ QString getWebsite(QString link)
 
 QString getGitHub(QString username)
 {
-    return getLink("https://github.com/" + username, "GitHub");
+    return getLink(u"https://github.com/"_s + username, u"GitHub"_s);
 }
 
 // Credits
@@ -81,17 +83,17 @@ QString getCreditsHtml()
            << QObject::tr("%1 Developers", "About Credits")
                   .arg(BuildConfig.LAUNCHER_NAME)
            << "</h3>\n";
-    stream << QString("<p>LennyMcLennington %1</p>\n")
-                  .arg(getGitHub("LennyMcLennington"));
-    stream << QString("<p>Sefa Eyeoglu (Scrumplex) %1</p>\n")
-                  .arg(getWebsite("https://scrumplex.net"));
-    stream << QString("<p>dada513 %1</p>\n").arg(getGitHub("dada513"));
-    stream << QString("<p>txtsd %1</p>\n").arg(getGitHub("txtsd"));
-    stream << QString("<p>timoreo %1</p>\n").arg(getGitHub("timoreo22"));
-    stream << QString("<p>Ezekiel Smith (ZekeSmith) %1</p>\n")
-                  .arg(getGitHub("ZekeSmith"));
+    stream << u"<p>LennyMcLennington %1</p>\n"_s
+                  .arg(getGitHub(u"LennyMcLennington"_s));
+    stream << u"<p>Sefa Eyeoglu (Scrumplex) %1</p>\n"_s
+                  .arg(getWebsite(u"https://scrumplex.net"_s));
+    stream << u"<p>dada513 %1</p>\n"_s.arg(getGitHub(u"dada513"_s));
+    stream << u"<p>txtsd %1</p>\n"_s.arg(getGitHub(u"txtsd"_s));
+    stream << u"<p>timoreo %1</p>\n"_s.arg(getGitHub(u"timoreo22"_s));
+    stream << u"<p>Ezekiel Smith (ZekeSmith) %1</p>\n"_s
+                  .arg(getGitHub(u"ZekeSmith"_s));
     stream
-        << QString("<p>cozyGalvinism %1</p>\n").arg(getGitHub("cozyGalvinism"));
+        << u"<p>cozyGalvinism %1</p>\n"_s.arg(getGitHub(u"cozyGalvinism"_s));
     stream << "<br />\n";
 
     //: %1 is the name of the launcher, determined at build time, e.g. "PolyMC
@@ -100,10 +102,10 @@ QString getCreditsHtml()
            << QObject::tr("%1 Contributors", "About Credits")
                   .arg(BuildConfig.LAUNCHER_NAME)
            << "</h3>\n";
-    stream << QString("<p>DioEgizio %1</p>\n").arg(getGitHub("DioEgizio"));
-    stream << QString("<p>flowln %1</p>\n").arg(getGitHub("flowln"));
+    stream << u"<p>DioEgizio %1</p>\n"_s.arg(getGitHub(u"DioEgizio"_s));
+    stream << u"<p>flowln %1</p>\n"_s.arg(getGitHub(u"flowln"_s));
     stream
-        << QString("<p>swirl %1</p>\n").arg(getWebsite("https://swurl.xyz/"));
+        << u"<p>swirl %1</p>\n"_s.arg(getWebsite(u"https://swurl.xyz/"_s));
     stream << "<br />\n";
 
     // TODO: possibly retrieve from git history at build time?
@@ -114,9 +116,8 @@ QString getCreditsHtml()
            << "</h3>\n";
     stream << "<p>Andrew Okin &lt;<a "
               "href='mailto:forkk@forkk.net'>forkk@forkk.net</a>&gt;</p>\n";
-    stream << QString(
-        "<p>Petr Mrázek &lt;<a "
-        "href='mailto:peterix@gmail.com'>peterix@gmail.com</a>&gt;</p>\n");
+    stream << u"<p>Petr Mrázek &lt;<a "
+        "href='mailto:peterix@gmail.com'>peterix@gmail.com</a>&gt;</p>\n"_s;
     stream
         << "<p>Sky Welch &lt;<a "
            "href='mailto:multimc@bunnies.io'>multimc@bunnies.io</a>&gt;</p>\n";
@@ -152,7 +153,7 @@ QString getCreditsHtml()
 
 QString getLicenseHtml()
 {
-    QFile dataFile(":/documents/COPYING.md");
+    QFile dataFile(u":/documents/COPYING.md"_s);
     if (!dataFile.open(QIODevice::ReadOnly))
     {
         return {};
@@ -179,13 +180,14 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     ui->urlLabel->setOpenExternalLinks(true);
 
-    ui->icon->setPixmap(APPLICATION->getThemedIcon("logo").pixmap(64));
+    ui->icon->setPixmap(APPLICATION->getThemedIcon(u"logo"_s).pixmap(64));
     ui->title->setText(launcherName);
 
     ui->versionLabel->setText(BuildConfig.printableVersionString());
 
-    const QString legacyText = BuildConfig.LEGACY_BUILD ? tr(" (Legacy)") : "";
-    const QString archText = BuildConfig.BUILD_ARCHITECTURE.join(',');
+    const QString legacyText =
+        BuildConfig.LEGACY_BUILD ? tr(" (Legacy)") : QString();
+    const QString archText = BuildConfig.BUILD_ARCHITECTURE.join(u',');
 
     ui->platformLabel->setText(
         tr("Built for %1 %2%3")
@@ -212,7 +214,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     if (!BuildConfig.VERSION_CHANNEL.isEmpty())
     {
-        ui->channelLabel->setText(tr("Channel") + ": " +
+        ui->channelLabel->setText(tr("Channel") + u": "_s +
                                   BuildConfig.VERSION_CHANNEL);
     }
     else
@@ -221,10 +223,10 @@ AboutDialog::AboutDialog(QWidget* parent)
     }
 
     QString urlText(
-        "<html><head/><body><p><a href=\"%1\">%1</a></p></body></html>");
+        u"<html><head/><body><p><a href=\"%1\">%1</a></p></body></html>"_s);
     ui->urlLabel->setText(urlText.arg(BuildConfig.LAUNCHER_GIT));
 
-    QString copyText("© 2021-2024 %1");
+    QString copyText(u"© 2021-2024 %1"_s);
     ui->copyLabel->setText(copyText.arg(BuildConfig.LAUNCHER_COPYRIGHT));
 
     connect(ui->closeButton, &QPushButton::clicked, this, &AboutDialog::close);

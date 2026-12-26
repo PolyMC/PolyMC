@@ -204,7 +204,7 @@ protected:
 protected Q_SLOTS:
     virtual void emitSucceeded();
     virtual void emitAborted();
-    virtual void emitFailed(QString reason = "");
+    virtual void emitFailed(QString reason = QStringLiteral(""));
 
 public Q_SLOTS:
     void setStatus(const QString& status);
@@ -214,7 +214,7 @@ public Q_SLOTS:
 protected:
     State m_state = State::Inactive;
     QStringList m_Warnings;
-    QString m_failReason = "";
+    QString m_failReason = QStringLiteral("");
     QString m_status;
     QString m_progress_format;
     // 64 bit like setProgress(), so byte counts of large downloads aren't cut

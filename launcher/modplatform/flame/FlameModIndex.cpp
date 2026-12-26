@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static ModPlatform::ProviderCapabilities FlameIndexProviderCaps;
 
 namespace
@@ -29,8 +31,8 @@ void FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& obj)
     pack.name = Json::requireString(obj, "name");
     pack.slug = Json::requireString(obj, "slug");
     pack.websiteUrl =
-        Json::ensureString(Json::ensureObject(obj, "links"), "websiteUrl", "");
-    pack.description = Json::ensureString(obj, "summary", "");
+        Json::ensureString(Json::ensureObject(obj, "links"), "websiteUrl", u""_s);
+    pack.description = Json::ensureString(obj, "summary", u""_s);
 
     QJsonObject logo = Json::ensureObject(obj, "logo");
     pack.logoName = Json::ensureString(logo, "title");
@@ -55,19 +57,19 @@ void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& obj)
     auto links_obj = Json::ensureObject(obj, "links");
 
     pack.extraData.issuesUrl = Json::ensureString(links_obj, "issuesUrl");
-    if (pack.extraData.issuesUrl.endsWith('/'))
+    if (pack.extraData.issuesUrl.endsWith(u'/'))
     {
         pack.extraData.issuesUrl.chop(1);
     }
 
     pack.extraData.sourceUrl = Json::ensureString(links_obj, "sourceUrl");
-    if (pack.extraData.sourceUrl.endsWith('/'))
+    if (pack.extraData.sourceUrl.endsWith(u'/'))
     {
         pack.extraData.sourceUrl.chop(1);
     }
 
     pack.extraData.wikiUrl = Json::ensureString(links_obj, "wikiUrl");
-    if (pack.extraData.wikiUrl.endsWith('/'))
+    if (pack.extraData.wikiUrl.endsWith(u'/'))
     {
         pack.extraData.wikiUrl.chop(1);
     }
@@ -89,9 +91,9 @@ static QString enumToString(int hash_algorithm)
     switch (hash_algorithm)
     {
         case 1:
-            return "sha1";
+            return u"sha1"_s;
         case 2:
-            return "md5";
+            return u"md5"_s;
         default:
             return {};
     }
@@ -139,7 +141,7 @@ ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(QJsonObject& obj)
     {
         auto str = mcVer.toString();
 
-        if (str.contains('.'))
+        if (str.contains(u'.'))
         {
             file.mcVersion.append(str);
         }

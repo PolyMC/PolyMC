@@ -55,6 +55,8 @@
 #include "modplatform/legacy_ftb/PrivatePackManager.h"
 #include "ListModel.h"
 
+using namespace Qt::StringLiterals;
+
 namespace LegacyFTB
 {
 
@@ -205,16 +207,16 @@ void Page::suggestCurrent()
         selected.name, selectedVersion,
         new PackInstallTask(APPLICATION->network(), selected, selectedVersion));
     QString editedLogoName;
-    if (selected.logo.toLower().startsWith("ftb"))
+    if (selected.logo.toLower().startsWith(u"ftb"_s))
     {
         editedLogoName = selected.logo;
     }
     else
     {
-        editedLogoName = "ftb_" + selected.logo;
+        editedLogoName = u"ftb_"_s + selected.logo;
     }
 
-    editedLogoName = editedLogoName.left(editedLogoName.lastIndexOf(".png"));
+    editedLogoName = editedLogoName.left(editedLogoName.lastIndexOf(u".png"_s));
 
     ListModel* model = nullptr;
     if (selected.type == PackType::Public)
@@ -326,10 +328,10 @@ void Page::onPackSelectionChanged(Modpack* pack)
         {
             selected = *pack;
             currentModpackInfo->setHtml(
-                "Pack by <b>" + pack->author + "</b>" + "<br>Minecraft " +
-                pack->mcVersion + "<br>" + "<br>" + pack->description +
-                "<ul><li>" + pack->mods.replace(";", "</li><li>") +
-                "</li></ul>");
+                u"Pack by <b>"_s + pack->author + u"</b>"_s + u"<br>Minecraft "_s +
+                pack->mcVersion + u"<br>"_s + u"<br>"_s + pack->description +
+                u"<ul><li>"_s + pack->mods.replace(u";"_s, u"</li><li>"_s) +
+                u"</li></ul>"_s);
             bool currentAdded = false;
 
             for (int i = 0; i < pack->oldVersions.size(); i++)
@@ -351,7 +353,7 @@ void Page::onPackSelectionChanged(Modpack* pack)
         {
             selected = {};
             selectedVersion.clear();
-            currentModpackInfo->setHtml("");
+            currentModpackInfo->setHtml(u""_s);
             if (isOpened)
             {
                 dialog->setSuggestedPack();
@@ -366,7 +368,7 @@ void Page::onVersionSelectionItemChanged(QString newData)
 {
     if (newData.isEmpty())
     {
-        selectedVersion = "";
+        selectedVersion = u""_s;
         return;
     }
 

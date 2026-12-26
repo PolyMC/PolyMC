@@ -63,15 +63,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("loadermods");
+        return APPLICATION->getThemedIcon(QStringLiteral("loadermods"));
     }
     virtual QString id() const override
     {
-        return "mods";
+        return QStringLiteral("mods");
     }
     virtual QString helpPage() const override
     {
-        return "Loader-mods";
+        return QStringLiteral("Loader-mods");
     }
 
     virtual bool shouldDisplay() const override;
@@ -115,15 +115,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("coremods");
+        return APPLICATION->getThemedIcon(QStringLiteral("coremods"));
     }
     virtual QString id() const override
     {
-        return "coremods";
+        return QStringLiteral("coremods");
     }
     virtual QString helpPage() const override
     {
-        return "Core-mods";
+        return QStringLiteral("Core-mods");
     }
 
     virtual bool shouldDisplay() const override;

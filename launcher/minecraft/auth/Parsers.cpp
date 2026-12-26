@@ -8,6 +8,8 @@
 #include <QDebug>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace Parsers
 {
 
@@ -105,22 +107,22 @@ bool parseXTokenResponse(QByteArray& data, Token& output,
     }
 
     auto obj = doc.object();
-    if (!getDateTime(obj.value("IssueInstant"), output.issueInstant))
+    if (!getDateTime(obj.value(u"IssueInstant"_s), output.issueInstant))
     {
         qCWarning(lcAuth) << "User IssueInstant is not a timestamp";
         return false;
     }
-    if (!getDateTime(obj.value("NotAfter"), output.notAfter))
+    if (!getDateTime(obj.value(u"NotAfter"_s), output.notAfter))
     {
         qCWarning(lcAuth) << "User NotAfter is not a timestamp";
         return false;
     }
-    if (!getString(obj.value("Token"), output.token))
+    if (!getString(obj.value(u"Token"_s), output.token))
     {
         qCWarning(lcAuth) << "User Token is not a string";
         return false;
     }
-    auto arrayVal = obj.value("DisplayClaims").toObject().value("xui");
+    auto arrayVal = obj.value(u"DisplayClaims"_s).toObject().value(u"xui"_s);
     if (!arrayVal.isArray())
     {
         qCWarning(lcAuth) << "Missing xui claims array";
@@ -134,7 +136,7 @@ bool parseXTokenResponse(QByteArray& data, Token& output,
             continue;
         }
         obj = item.toObject();
-        if (obj.contains("uhs"))
+        if (obj.contains(u"uhs"_s))
         {
             foundUHS = true;
         }
@@ -185,41 +187,41 @@ bool parseMinecraftProfile(QByteArray& data, MinecraftProfile& output)
     }
 
     auto obj = doc.object();
-    if (!getString(obj.value("id"), output.id))
+    if (!getString(obj.value(u"id"_s), output.id))
     {
         qCWarning(lcAuth) << "Minecraft profile id is not a string";
         return false;
     }
 
-    if (!getString(obj.value("name"), output.name))
+    if (!getString(obj.value(u"name"_s), output.name))
     {
         qCWarning(lcAuth) << "Minecraft profile name is not a string";
         return false;
     }
 
-    auto skinsArray = obj.value("skins").toArray();
+    auto skinsArray = obj.value(u"skins"_s).toArray();
     for (auto skin : std::as_const(skinsArray))
     {
         auto skinObj = skin.toObject();
         Skin skinOut;
-        if (!getString(skinObj.value("id"), skinOut.id))
+        if (!getString(skinObj.value(u"id"_s), skinOut.id))
         {
             continue;
         }
         QString state;
-        if (!getString(skinObj.value("state"), state))
+        if (!getString(skinObj.value(u"state"_s), state))
         {
             continue;
         }
-        if (state != "ACTIVE")
+        if (state != "ACTIVE"_L1)
         {
             continue;
         }
-        if (!getString(skinObj.value("url"), skinOut.url))
+        if (!getString(skinObj.value(u"url"_s), skinOut.url))
         {
             continue;
         }
-        if (!getString(skinObj.value("variant"), skinOut.variant))
+        if (!getString(skinObj.value(u"variant"_s), skinOut.variant))
         {
             continue;
         }
@@ -227,31 +229,31 @@ bool parseMinecraftProfile(QByteArray& data, MinecraftProfile& output)
         output.skin = skinOut;
         break;
     }
-    auto capesArray = obj.value("capes").toArray();
+    auto capesArray = obj.value(u"capes"_s).toArray();
 
     QString currentCape;
     for (auto cape : std::as_const(capesArray))
     {
         auto capeObj = cape.toObject();
         Cape capeOut;
-        if (!getString(capeObj.value("id"), capeOut.id))
+        if (!getString(capeObj.value(u"id"_s), capeOut.id))
         {
             continue;
         }
         QString state;
-        if (!getString(capeObj.value("state"), state))
+        if (!getString(capeObj.value(u"state"_s), state))
         {
             continue;
         }
-        if (state == "ACTIVE")
+        if (state == "ACTIVE"_L1)
         {
             currentCape = capeOut.id;
         }
-        if (!getString(capeObj.value("url"), capeOut.url))
+        if (!getString(capeObj.value(u"url"_s), capeOut.url))
         {
             continue;
         }
-        if (!getString(capeObj.value("alias"), capeOut.alias))
+        if (!getString(capeObj.value(u"alias"_s), capeOut.alias))
         {
             continue;
         }
@@ -269,11 +271,11 @@ namespace
 // employee) they are needed because the session server doesn't return skin urls
 // for default skins
 static const QString SKIN_URL_STEVE =
-    "http://textures.minecraft.net/texture/"
-    "1a4af718455d4aab528e7a61f86fa25e6a369d1768dcb13f7df319a713eb810b";
+    u"http://textures.minecraft.net/texture/"
+    "1a4af718455d4aab528e7a61f86fa25e6a369d1768dcb13f7df319a713eb810b"_s;
 static const QString SKIN_URL_ALEX =
-    "http://textures.minecraft.net/texture/"
-    "83cee5ca6afcdb171285aa00e8049c297b2dbeba0efb8ff970a5677a1b644032";
+    u"http://textures.minecraft.net/texture/"
+    "83cee5ca6afcdb171285aa00e8049c297b2dbeba0efb8ff970a5677a1b644032"_s;
 
 bool isDefaultModelSteve(QString uuid)
 {
@@ -281,7 +283,7 @@ bool isDefaultModelSteve(QString uuid)
     // if number is even, skin/model is steve, otherwise it is alex
 
     // just in case dashes are in the id
-    uuid.remove('-');
+    uuid.remove(u'-');
 
     if (uuid.size() != 32)
     {
@@ -357,30 +359,30 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
         return false;
     }
     auto obj = doc.object();
-    if (!getString(obj.value("id"), output.id))
+    if (!getString(obj.value(u"id"_s), output.id))
     {
         qCWarning(lcAuth) << "Minecraft profile id is not a string";
         return false;
     }
 
-    if (!getString(obj.value("name"), output.name))
+    if (!getString(obj.value(u"name"_s), output.name))
     {
         qCWarning(lcAuth) << "Minecraft profile name is not a string";
         return false;
     }
 
-    auto propsArray = obj.value("properties").toArray();
+    auto propsArray = obj.value(u"properties"_s).toArray();
     QByteArray texturePayload;
     for (auto p : std::as_const(propsArray))
     {
         auto pObj = p.toObject();
-        auto name = pObj.value("name");
-        if (!name.isString() || name.toString() != "textures")
+        auto name = pObj.value(u"name"_s);
+        if (!name.isString() || name.toString() != "textures"_L1)
         {
             continue;
         }
 
-        auto value = pObj.value("value");
+        auto value = pObj.value(u"value"_s);
         if (value.isString())
         {
             texturePayload =
@@ -414,7 +416,7 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
         return false;
     }
     obj = doc.object();
-    auto textures = obj.value("textures");
+    auto textures = obj.value(u"textures"_s);
     if (!textures.isObject())
     {
         qCWarning(lcAuth) << "No textures array in response";
@@ -424,37 +426,37 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
     Skin skinOut;
     // fill in default skin info ourselves, as this endpoint doesn't provide it
     bool steve = isDefaultModelSteve(output.id);
-    skinOut.variant = steve ? "classic" : "slim";
+    skinOut.variant = steve ? u"classic"_s : u"slim"_s;
     skinOut.url = steve ? SKIN_URL_STEVE : SKIN_URL_ALEX;
     // sadly we can't figure this out, but I don't think it really matters...
-    skinOut.id = "00000000-0000-0000-0000-000000000000";
+    skinOut.id = u"00000000-0000-0000-0000-000000000000"_s;
     Cape capeOut;
     auto tObj = textures.toObject();
     for (auto idx = tObj.constBegin(); idx != tObj.constEnd(); ++idx)
     {
         if (idx->isObject())
         {
-            if (idx.key() == "SKIN")
+            if (idx.key() == "SKIN"_L1)
             {
                 auto skin = idx->toObject();
-                if (!getString(skin.value("url"), skinOut.url))
+                if (!getString(skin.value(u"url"_s), skinOut.url))
                 {
                     qCWarning(lcAuth) << "Skin url is not a string";
                     return false;
                 }
 
-                auto maybeMeta = skin.find("metadata");
+                auto maybeMeta = skin.find(u"metadata"_s);
                 if (maybeMeta != skin.end() && maybeMeta->isObject())
                 {
                     auto meta = maybeMeta->toObject();
                     // might not be present
-                    getString(meta.value("model"), skinOut.variant);
+                    getString(meta.value(u"model"_s), skinOut.variant);
                 }
             }
-            else if (idx.key() == "CAPE")
+            else if (idx.key() == "CAPE"_L1)
             {
                 auto cape = idx->toObject();
-                if (!getString(cape.value("url"), capeOut.url))
+                if (!getString(cape.value(u"url"_s), capeOut.url))
                 {
                     qCWarning(lcAuth) << "Cape url is not a string";
                     return false;
@@ -463,14 +465,14 @@ bool parseMinecraftProfileMojang(QByteArray& data, MinecraftProfile& output)
                 // we don't know the cape ID as it is not returned from the
                 // session server so just fake it - changing capes is probably
                 // locked anyway :(
-                capeOut.id = "cape";
-                capeOut.alias = "cape";
+                capeOut.id = u"cape"_s;
+                capeOut.alias = u"cape"_s;
             }
         }
     }
 
     output.skin = skinOut;
-    if (capeOut.alias == "cape")
+    if (capeOut.alias == "cape"_L1)
     {
         output.capes = QMap<QString, Cape>({{capeOut.alias, capeOut}});
         output.currentCape = capeOut.alias;
@@ -501,20 +503,20 @@ bool parseMinecraftEntitlements(QByteArray& data, MinecraftEntitlement& output)
     output.canPlayMinecraft = false;
     output.ownsMinecraft = false;
 
-    auto itemsArray = obj.value("items").toArray();
+    auto itemsArray = obj.value(u"items"_s).toArray();
     for (auto item : std::as_const(itemsArray))
     {
         auto itemObj = item.toObject();
         QString name;
-        if (!getString(itemObj.value("name"), name))
+        if (!getString(itemObj.value(u"name"_s), name))
         {
             continue;
         }
-        if (name == "game_minecraft")
+        if (name == "game_minecraft"_L1)
         {
             output.canPlayMinecraft = true;
         }
-        if (name == "product_minecraft")
+        if (name == "product_minecraft"_L1)
         {
             output.ownsMinecraft = true;
         }
@@ -543,19 +545,19 @@ bool parseRolloutResponse(QByteArray& data, bool& result)
 
     auto obj = doc.object();
     QString feature;
-    if (!getString(obj.value("feature"), feature))
+    if (!getString(obj.value(u"feature"_s), feature))
     {
         qCWarning(lcAuth) << "Rollout feature is not a string";
         return false;
     }
-    if (feature != "msamigration")
+    if (feature != "msamigration"_L1)
     {
         qCWarning(lcAuth) << "Rollout feature is not what we expected (msamigration), "
                       "but is instead \""
                    << feature << "\"";
         return false;
     }
-    if (!getBool(obj.value("rollout"), result))
+    if (!getBool(obj.value(u"rollout"_s), result))
     {
         qCWarning(lcAuth) << "Rollout feature is not a string";
         return false;
@@ -581,7 +583,7 @@ bool parseMojangResponse(QByteArray& data, Token& output)
 
     auto obj = doc.object();
     double expires_in = 0;
-    if (!getNumber(obj.value("expires_in"), expires_in))
+    if (!getNumber(obj.value(u"expires_in"_s), expires_in))
     {
         qCWarning(lcAuth) << "expires_in is not a valid number";
         return false;
@@ -591,14 +593,14 @@ bool parseMojangResponse(QByteArray& data, Token& output)
     output.notAfter = currentTime.addSecs(expires_in);
 
     QString username;
-    if (!getString(obj.value("username"), username))
+    if (!getString(obj.value(u"username"_s), username))
     {
         qCWarning(lcAuth) << "username is not valid";
         return false;
     }
 
     // TODO: it's a JWT... validate it?
-    if (!getString(obj.value("access_token"), output.token))
+    if (!getString(obj.value(u"access_token"_s), output.token))
     {
         qCWarning(lcAuth) << "access_token is not valid";
         return false;

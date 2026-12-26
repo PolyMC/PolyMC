@@ -55,6 +55,8 @@
 
 #include <algorithm>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -200,7 +202,7 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
     const QString href = login_url.toString().toHtmlEscaped();
     const QString display_url = uri.toString().toHtmlEscaped();
     const QString link_string =
-        QString("<a href=\"%1\">%2</a>").arg(href, display_url);
+        u"<a href=\"%1\">%2</a>"_s.arg(href, display_url);
     ui->label->setText(
         tr("<p>Please open %1 in a browser and enter the code <b>%2</b>, or "
            "scan the QR code below, to proceed with login.</p>")
@@ -244,18 +246,18 @@ void MSALoginDialog::hideVerificationUriAndCode()
 void MSALoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
-    auto lines = reason.split('\n');
+    auto lines = reason.split(u'\n');
     QString processed;
     for (const auto& line : std::as_const(lines))
     {
         if (line.size())
         {
             processed +=
-                "<font color='red'>" + line.toHtmlEscaped() + "</font><br />";
+                u"<font color='red'>"_s + line.toHtmlEscaped() + u"</font><br />"_s;
         }
         else
         {
-            processed += "<br />";
+            processed += u"<br />"_s;
         }
     }
     ui->label->setText(processed);

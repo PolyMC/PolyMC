@@ -47,10 +47,10 @@
 #include "MMCStrings.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
-
-using namespace Qt::StringLiterals;
 
 constexpr int k_transfer_timeout_ms = 60000;
 constexpr int k_max_redirects = 20;

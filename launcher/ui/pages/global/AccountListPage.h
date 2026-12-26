@@ -66,20 +66,20 @@ public:
     }
     QIcon icon() const override
     {
-        auto icon = APPLICATION->getThemedIcon("accounts");
+        auto icon = APPLICATION->getThemedIcon(QStringLiteral("accounts"));
         if (icon.isNull())
         {
-            icon = APPLICATION->getThemedIcon("noaccount");
+            icon = APPLICATION->getThemedIcon(QStringLiteral("noaccount"));
         }
         return icon;
     }
     QString id() const override
     {
-        return "accounts";
+        return QStringLiteral("accounts");
     }
     QString helpPage() const override
     {
-        return "Getting-Started#adding-an-account";
+        return QStringLiteral("Getting-Started#adding-an-account");
     }
     void retranslate() override;
 

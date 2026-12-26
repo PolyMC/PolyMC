@@ -160,22 +160,22 @@ public: /* queries */
         {
             case AccountType::MSA:
             {
-                return "msa";
+                return QStringLiteral("msa");
             }
             break;
             case AccountType::AuthlibInjector:
             {
-                return "authlib-injector";
+                return QStringLiteral("authlib-injector");
             }
             break;
             case AccountType::Offline:
             {
-                return "offline";
+                return QStringLiteral("offline");
             }
             break;
             default:
             {
-                return "unknown";
+                return QStringLiteral("unknown");
             }
         }
     }

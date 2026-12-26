@@ -3,6 +3,8 @@
 #include <QUrl>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 ConfigureAuthlibInjector::ConfigureAuthlibInjector(LaunchTask* parent,
                                                    QString server,
                                                    QString* argument)
@@ -18,12 +20,12 @@ QList<ConfigureYggdrasilAgent::Source> ConfigureAuthlibInjector::sources() const
     auto meta = metaUrlOverride();
     if (!meta.isEmpty())
     {
-        list.append({true, meta.resolved(QUrl("moe.yushi.authlibinjector/")),
-                     "override/"});
+        list.append({true, meta.resolved(QUrl(u"moe.yushi.authlibinjector/"_s)),
+                     u"override/"_s});
     }
     list.append(
-        {false, QUrl("https://authlib-injector.yushi.moe/artifact/latest.json"),
-         ""});
+        {false, QUrl(u"https://authlib-injector.yushi.moe/artifact/latest.json"_s),
+         u""_s});
     return list;
 }
 

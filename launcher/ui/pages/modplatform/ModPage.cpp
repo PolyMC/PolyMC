@@ -55,6 +55,8 @@
 #include "ui/dialogs/ModDownloadDialog.h"
 #include "ui/widgets/ProjectItem.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QString authorToStr(ModPlatform::ModpackAuthor& author)
@@ -63,12 +65,12 @@ QString authorToStr(ModPlatform::ModpackAuthor& author)
     {
         return author.name;
     }
-    return QString("<a href=\"%1\">%2</a>").arg(author.url, author.name);
+    return u"<a href=\"%1\">%2</a>"_s.arg(author.url, author.name);
 }
 
 QString donateToStr(ModPlatform::DonationData& donate)
 {
-    return QString("<a href=\"%1\">%2</a>").arg(donate.url, donate.platform);
+    return u"<a href=\"%1\">%2</a>"_s.arg(donate.url, donate.platform);
 }
 }  // namespace
 
@@ -109,7 +111,7 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
 
     m_fetch_progress.hideIfInactive(true);
     m_fetch_progress.setFixedHeight(24);
-    m_fetch_progress.progressFormat("");
+    m_fetch_progress.progressFormat(u""_s);
 
     ui->gridLayout_3->addWidget(&m_fetch_progress, 1, 0, 1,
                                 ui->gridLayout_3->columnCount());
@@ -139,7 +141,7 @@ void ModPage::addFilterWidget(ModPage* page, BaseInstance* instance)
     auto filter_widget =
         ModFilterWidget::create(static_cast<MinecraftInstance*>(instance)
                                     ->getPackProfile()
-                                    ->getComponentVersion("net.minecraft"),
+                                    ->getComponentVersion(u"net.minecraft"_s),
                                 page);
     page->setFilterWidget(filter_widget);
 }
@@ -167,12 +169,12 @@ void ModPage::setFilterWidget(unique_qobject_ptr<ModFilterWidget>& widget)
 
 void ModPage::markFilterChanged()
 {
-    ui->searchButton->setStyleSheet("text-decoration: underline");
+    ui->searchButton->setStyleSheet(u"text-decoration: underline"_s);
 }
 
 void ModPage::markFilterUnchanged()
 {
-    ui->searchButton->setStyleSheet("text-decoration: none");
+    ui->searchButton->setStyleSheet(u"text-decoration: none"_s);
 }
 
 /******** Qt things ********/
@@ -273,7 +275,7 @@ void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
     if (!current.versionsLoaded)
     {
-        qCDebug(lcModPlatform) << QString("Loading %1 mod versions").arg(debugName());
+        qCDebug(lcModPlatform) << u"Loading %1 mod versions"_s.arg(debugName());
 
         ui->modSelectionButton->setText(tr("Loading versions..."));
         ui->modSelectionButton->setEnabled(false);
@@ -287,7 +289,7 @@ void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
     if (!current.extraDataLoaded)
     {
-        qCDebug(lcModPlatform) << QString("Loading %1 mod info").arg(debugName());
+        qCDebug(lcModPlatform) << u"Loading %1 mod info"_s.arg(debugName());
 
         listModel->requestModInfo(current, curr);
     }
@@ -321,7 +323,7 @@ void ModPage::onModSelected()
     else
     {
         bool is_indexed =
-            !APPLICATION->settings()->get("ModMetadataDisabled").toBool() &&
+            !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool() &&
             (m_resourceType == ModAPI::Mod ||
              m_resourceType == ModAPI::DataPack);
         dialog->addSelectedMod(
@@ -416,7 +418,7 @@ void ModPage::updateSelectionButton()
 
 void ModPage::updateUi()
 {
-    QString text = "";
+    QString text = u""_s;
     QString name = current.name;
 
     if (current.websiteUrl.isEmpty())
@@ -425,7 +427,7 @@ void ModPage::updateUi()
     }
     else
     {
-        text = "<a href=\"" + current.websiteUrl + "\">" + name + "</a>";
+        text = u"<a href=\""_s + current.websiteUrl + u"\">"_s + name + u"</a>"_s;
     }
 
     if (!current.authors.empty())
@@ -435,20 +437,20 @@ void ModPage::updateUi()
         {
             authorStrs.push_back(authorToStr(author));
         }
-        text += "<br>" + tr(" by ") + authorStrs.join(", ");
+        text += u"<br>"_s + tr(" by ") + authorStrs.join(u", "_s);
     }
 
     if (current.extraDataLoaded)
     {
         if (!current.extraData.donate.isEmpty())
         {
-            text += "<br><br>" + tr("Donate information: ");
+            text += u"<br><br>"_s + tr("Donate information: ");
             QStringList donates;
             for (auto& donate : current.extraData.donate)
             {
                 donates.append(donateToStr(donate));
             }
-            text += donates.join(", ");
+            text += donates.join(u", "_s);
         }
 
         if (!current.extraData.issuesUrl.isEmpty() ||
@@ -456,40 +458,40 @@ void ModPage::updateUi()
             !current.extraData.wikiUrl.isEmpty() ||
             !current.extraData.discordUrl.isEmpty())
         {
-            text += "<br><br>" + tr("External links:") + "<br>";
+            text += u"<br><br>"_s + tr("External links:") + u"<br>"_s;
         }
 
         if (!current.extraData.issuesUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Issues: <a href=%1>%1</a>")
                         .arg(current.extraData.issuesUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
         if (!current.extraData.wikiUrl.isEmpty())
         {
             text +=
-                "- " +
+                u"- "_s +
                 tr("Wiki: <a href=%1>%1</a>").arg(current.extraData.wikiUrl) +
-                "<br>";
+                u"<br>"_s;
         }
         if (!current.extraData.sourceUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Source code: <a href=%1>%1</a>")
                         .arg(current.extraData.sourceUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
         if (!current.extraData.discordUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Discord: <a href=%1>%1</a>")
                         .arg(current.extraData.discordUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
     }
 
-    text += "<hr>";
+    text += u"<hr>"_s;
 
     if (current.extraData.body.isEmpty())
     {

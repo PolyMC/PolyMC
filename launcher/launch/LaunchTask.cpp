@@ -43,6 +43,8 @@
 
 #include <algorithm>
 
+using namespace Qt::StringLiterals;
+
 void LaunchTask::init()
 {
     m_instance->setRunning(true);
@@ -198,7 +200,7 @@ bool LaunchTask::abort()
         case LaunchTask::NotStarted:
         {
             state = LaunchTask::Aborted;
-            emitFailed("Aborted");
+            emitFailed(u"Aborted"_s);
             return true;
         }
         case LaunchTask::Running:
@@ -336,7 +338,7 @@ QStringList sortedEnvironmentKeys(const QProcessEnvironment& env)
 void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
                                  const QStringList& sortedKeys)
 {
-    if (!str.contains('$'))
+    if (!str.contains(u'$'))
     {
         return;
     }
@@ -346,7 +348,7 @@ void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
     qsizetype pos = 0;
     while (pos < str.size())
     {
-        const qsizetype dollar = str.indexOf('$', pos);
+        const qsizetype dollar = str.indexOf(u'$', pos);
         if (dollar == -1)
         {
             out.append(QStringView(str).sliced(pos));
@@ -368,7 +370,7 @@ void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
         }
         if (!matched)
         {
-            out.append('$');
+            out.append(u'$');
             pos = dollar + 1;
         }
     }

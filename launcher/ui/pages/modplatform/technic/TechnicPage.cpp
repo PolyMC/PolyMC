@@ -59,6 +59,8 @@
 #include "Application.h"
 #include "modplatform/technic/SolderPackManifest.h"
 
+using namespace Qt::StringLiterals;
+
 TechnicPage::TechnicPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::TechnicPage), dialog(dialog)
 {
@@ -159,7 +161,7 @@ void TechnicPage::suggestCurrent()
         return;
     }
 
-    QString editedLogoName = "technic_" + current.logoName.section(".", 0, 0);
+    QString editedLogoName = u"technic_"_s + current.logoName.section(u"."_s, 0, 0);
     auto path = model->logoPath(current.logoName, current.logoUrl);
     if (!path.isEmpty())
     {
@@ -182,10 +184,10 @@ void TechnicPage::suggestCurrent()
     dialog->setSuggestedPack();
 
     NetJob* netJob =
-        new NetJob(QString("Technic::PackMeta(%1)").arg(current.name),
+        new NetJob(u"Technic::PackMeta(%1)"_s.arg(current.name),
                    APPLICATION->network());
     netJob->addNetAction(Net::Download::makeByteArray(
-        QUrl(QString("%1modpack/%2?build=%3")
+        QUrl(u"%1modpack/%2?build=%3"_s
                  .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
                       BuildConfig.TECHNIC_API_BUILD)),
         &response));
@@ -216,24 +218,24 @@ void TechnicPage::onPackMetaReceived()
         qCWarning(lcModPlatform) << response;
         return;
     }
-    if (!obj.contains("url"))
+    if (!obj.contains(u"url"_s))
     {
         qCWarning(lcModPlatform) << "Json doesn't contain an url key";
         return;
     }
-    QJsonValueRef url = obj["url"];
+    QJsonValueRef url = obj[u"url"_s];
     if (url.isString())
     {
         current.url = url.toString();
     }
     else
     {
-        if (!obj.contains("solder"))
+        if (!obj.contains(u"solder"_s))
         {
             qCWarning(lcModPlatform) << "Json doesn't contain a valid url or solder key";
             return;
         }
-        QJsonValueRef solderUrl = obj["solder"];
+        QJsonValueRef solderUrl = obj[u"solder"_s];
         if (solderUrl.isString())
         {
             current.url = solderUrl.toString();
@@ -259,7 +261,7 @@ void TechnicPage::onPackMetaReceived()
 // expects current.metadataLoaded to be true
 void TechnicPage::metadataLoaded()
 {
-    QString text = "";
+    QString text = u""_s;
     QString name = current.name;
 
     if (current.websiteUrl.isEmpty())
@@ -268,23 +270,23 @@ void TechnicPage::metadataLoaded()
     }
     else
     {
-        text = "<a href=\"" + current.websiteUrl.toHtmlEscaped() + "\">" +
-               name.toHtmlEscaped() + "</a>";
+        text = u"<a href=\""_s + current.websiteUrl.toHtmlEscaped() + u"\">"_s +
+               name.toHtmlEscaped() + u"</a>"_s;
     }
 
     if (!current.author.isEmpty())
     {
-        text += "<br>" + tr(" by ") + current.author.toHtmlEscaped();
+        text += u"<br>"_s + tr(" by ") + current.author.toHtmlEscaped();
     }
 
-    text += "<br><br>";
+    text += u"<br><br>"_s;
 
     ui->packDescription->setHtml(text + current.description);
 
     // Strip trailing forward-slashes from Solder URL's
     if (current.isSolder)
     {
-        while (current.url.endsWith('/'))
+        while (current.url.endsWith(u'/'))
         {
             current.url.chop(1);
         }
@@ -315,9 +317,9 @@ void TechnicPage::metadataLoaded()
             ui->versionSelectionBox->addItem(current.currentVersion);
 
             auto* netJob =
-                new NetJob(QString("Technic::SolderMeta(%1)").arg(current.name),
+                new NetJob(u"Technic::SolderMeta(%1)"_s.arg(current.name),
                            APPLICATION->network());
-            auto url = QString("%1/modpack/%2").arg(current.url, current.slug);
+            auto url = u"%1/modpack/%2"_s.arg(current.url, current.slug);
             netJob->addNetAction(
                 Net::Download::makeByteArray(QUrl(url), &response));
 
@@ -421,7 +423,7 @@ void TechnicPage::onVersionSelectionChanged(QString newData)
 {
     if (newData.isEmpty())
     {
-        selectedVersion = "";
+        selectedVersion = u""_s;
         return;
     }
 

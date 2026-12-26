@@ -87,15 +87,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("worlds");
+        return APPLICATION->getThemedIcon(QStringLiteral("worlds"));
     }
     QString id() const override
     {
-        return "apis";
+        return QStringLiteral("apis");
     }
     QString helpPage() const override
     {
-        return "APIs";
+        return QStringLiteral("APIs");
     }
     virtual bool apply() override;
     void retranslate() override;

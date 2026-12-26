@@ -26,6 +26,8 @@
 
 #include <vector>
 
+using namespace Qt::StringLiterals;
+
 namespace ModPlatform
 {
 
@@ -45,9 +47,9 @@ QString ProviderCapabilities::readableName(Provider p)
     switch (p)
     {
         case Provider::MODRINTH:
-            return "Modrinth";
+            return u"Modrinth"_s;
         case Provider::FLAME:
-            return "CurseForge";
+            return u"CurseForge"_s;
     }
     return {};
 }
@@ -56,10 +58,10 @@ QStringList ProviderCapabilities::hashType(Provider p)
     switch (p)
     {
         case Provider::MODRINTH:
-            return {"sha512", "sha1"};
+            return {u"sha512"_s, u"sha1"_s};
         case Provider::FLAME:
             // Try newer formats first, fall back to old format
-            return {"sha1", "md5", "murmur2"};
+            return {u"sha1"_s, u"md5"_s, u"murmur2"_s};
     }
     return {};
 }
@@ -80,11 +82,11 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     {
         case Provider::MODRINTH:
         {
-            if (type == "sha1")
+            if (type == "sha1"_L1)
             {
                 algo = QCryptographicHash::Sha1;
             }
-            else if (type == "sha512")
+            else if (type == "sha512"_L1)
             {
                 algo = QCryptographicHash::Sha512;
             }
@@ -97,11 +99,11 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
         }
         case Provider::FLAME:
         {
-            if (type == "sha1")
+            if (type == "sha1"_L1)
             {
                 algo = QCryptographicHash::Sha1;
             }
-            else if (type == "md5")
+            else if (type == "md5"_L1)
             {
                 algo = QCryptographicHash::Md5;
             }
@@ -135,7 +137,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     }
 
     Q_ASSERT(hash.result().length() == hash.hashLength(algo));
-    return {hash.result().toHex()};
+    return QString::fromLatin1(hash.result().toHex());
 }
 
 }  // namespace ModPlatform

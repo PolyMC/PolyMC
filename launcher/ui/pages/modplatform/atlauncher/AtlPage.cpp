@@ -48,6 +48,8 @@
 #include <QLineEdit>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::AtlPage), dialog(dialog)
 {
@@ -128,7 +130,7 @@ void AtlPage::suggestCurrent()
 
     auto editedLogoName = selected.safeName;
     auto url =
-        QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/images/%1.png")
+        QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/images/%1.png"_s)
             .arg(selected.safeName.toLower());
     auto path = listModel->logoPath(selected.safeName, url);
     if (!path.isEmpty())
@@ -164,7 +166,7 @@ void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     selected =
         filterModel->data(first, Qt::UserRole).value<ATLauncher::IndexedPack>();
 
-    ui->packDescription->setHtml(selected.description.replace("\n", "<br>"));
+    ui->packDescription->setHtml(selected.description.replace(u"\n"_s, u"<br>"_s));
 
     for (const auto& version : std::as_const(selected.versions))
     {
@@ -178,7 +180,7 @@ void AtlPage::onVersionSelectionChanged(QString newData)
 {
     if (newData.isEmpty())
     {
-        selectedVersion = "";
+        selectedVersion = u""_s;
         return;
     }
 

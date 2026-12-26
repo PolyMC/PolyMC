@@ -57,6 +57,8 @@
 
 #include "ui/pages/modplatform/LogoCache.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Modrinth
 {
 
@@ -64,8 +66,8 @@ ModpackListModel::ModpackListModel(ModrinthPage* parent)
     : QAbstractListModel(parent),
       m_parent(parent),
       m_logos(new LogoCache(
-          "ModrinthPacks", parent->debugName() + " Icon Download",
-          "screenshot-placeholder", LogoCache::Skip::EmptyUrl, this)),
+          u"ModrinthPacks"_s, parent->debugName() + u" Icon Download"_s,
+          u"screenshot-placeholder"_s, LogoCache::Skip::EmptyUrl, this)),
       m_extra(new ModrinthExtraProjects(this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this,
@@ -126,9 +128,9 @@ QVariant ModpackListModel::data(const QModelIndex& index, int role) const
                 // some magic to prevent to long tooltips and replace html
                 // linebreaks
                 QString edit = pack.description.left(97);
-                edit = edit.left(edit.lastIndexOf("<br>"))
-                           .left(edit.lastIndexOf(" "))
-                           .append("...");
+                edit = edit.left(edit.lastIndexOf(u"<br>"_s))
+                           .left(edit.lastIndexOf(u" "_s))
+                           .append(u"..."_s);
                 return edit;
             }
             return pack.description;
@@ -190,15 +192,15 @@ void ModpackListModel::performPaginatedSearch()
 
     // TODO: Move to standalone API
     NetJob* netJob =
-        new NetJob("Modrinth::SearchModpack", APPLICATION->network());
+        new NetJob(u"Modrinth::SearchModpack"_s, APPLICATION->network());
     auto searchAllUrl =
         QString(m_parent->api().apiRoot() +
-                "/search?"
+                u"/search?"
                 "offset=%1&"
                 "limit=%2&"
                 "query=%3&"
                 "index=%4&"
-                "facets=[[\"project_type:modpack\"]]")
+                "facets=[[\"project_type:modpack\"]]"_s)
             // Encode the search, and fill everything in at once: with chained
             // arg() calls, something like %4 in the search would get replaced
             // by the next one
@@ -223,7 +225,7 @@ void ModpackListModel::performPaginatedSearch()
     if (nextSearchOffset == 0)
     {
         ModrinthExtraProjects::Filter filter;
-        filter.project_type = "modpack";
+        filter.project_type = u"modpack"_s;
         m_extra->search(m_parent->api(), currentSearchTerm, filter);
     }
 }
@@ -258,7 +260,7 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
         auto status = ModrinthExtraProjects::statusLabel(project);
         if (!status.isEmpty())
         {
-            pack.description = QString("[%1] %2").arg(status, pack.description);
+            pack.description = u"[%1] %2"_s.arg(status, pack.description);
         }
         packs.append(pack);
     }
@@ -322,18 +324,18 @@ static QString sortFromIndex(int index, bool& unhandled)
     switch (index)
     {
         case 0:
-            return "relevance";
+            return u"relevance"_s;
         case 1:
-            return "downloads";
+            return u"downloads"_s;
         case 2:
-            return "follows";
+            return u"follows"_s;
         case 3:
-            return "newest";
+            return u"newest"_s;
         case 4:
-            return "updated";
+            return u"updated"_s;
         default:
             unhandled = true;
-            qCWarning(lcModPlatform) << QString("Unhandled case in sortFromIndex (%1)")
+            qCWarning(lcModPlatform) << u"Unhandled case in sortFromIndex (%1)"_s
                               .arg(QString::number(index));
             break;
     }
@@ -387,7 +389,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
 
     QList<Modrinth::Modpack> newList;
 
-    auto packs_all = doc_all.object().value("hits").toArray();
+    auto packs_all = doc_all.object().value(u"hits"_s).toArray();
     for (auto packRaw : std::as_const(packs_all))
     {
         auto packObj = packRaw.toObject();
@@ -436,7 +438,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
 
 void ModpackListModel::searchRequestFailed(QString reason)
 {
-    qCWarning(lcModPlatform) << QString("searchRequestFailed reason: %1").arg(reason);
+    qCWarning(lcModPlatform) << u"searchRequestFailed reason: %1"_s.arg(reason);
 
     bool network_error = false;
     bool api_outdated = false;
@@ -475,7 +477,7 @@ void ModpackListModel::searchRequestFailed(QString reason)
         QMessageBox::critical(
             m_parent, tr("Error"),
             //: %1 refers to the launcher itself
-            QString("%1 %2")
+            u"%1 %2"_s
                 .arg(m_parent->displayName())
                 .arg(tr("API version too old!\nPlease update %1!")
                          .arg(BuildConfig.LAUNCHER_NAME)));

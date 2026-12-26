@@ -250,9 +250,9 @@ QString resolveExecutable(QString path);
  */
 QString normalizePath(QString path);
 
-QString removeInvalidFilenameChars(QString string, QChar replaceWith = '-');
+QString removeInvalidFilenameChars(QString string, QChar replaceWith = u'-');
 
-QString dirNameFromString(QString string, QString inDir = ".");
+QString dirNameFromString(QString string, QString inDir = QStringLiteral("."));
 
 /// Checks if the a given Path contains "!"
 bool checkProblemticPathJava(QDir folder);

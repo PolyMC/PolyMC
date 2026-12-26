@@ -42,10 +42,10 @@
 
 #include "ByteArraySink.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Net
 {
-
-using namespace Qt::StringLiterals;
 
 Upload::Upload(QUrl url, QByteArray postdata)
     : NetAction(), m_post_data(std::move(postdata))

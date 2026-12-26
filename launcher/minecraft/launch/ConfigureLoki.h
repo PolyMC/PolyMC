@@ -15,11 +15,11 @@ public:
 protected:
     QString agentName() const override
     {
-        return "Loki";
+        return QStringLiteral("Loki");
     }
     QString cacheBase() const override
     {
-        return "loki";
+        return QStringLiteral("loki");
     }
     QList<Source> sources() const override;
 };

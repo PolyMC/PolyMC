@@ -55,23 +55,23 @@ public:
     }
     virtual QIcon icon() const override
     {
-        auto icon = APPLICATION->getThemedIcon("storage");
+        auto icon = APPLICATION->getThemedIcon(QStringLiteral("storage"));
         if (icon.isNull())
         {
             {
-                icon = APPLICATION->getThemedIcon("news");
+                icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
             }
         }
         return icon;
     }
     virtual QString id() const override
     {
-        return "storage";
+        return QStringLiteral("storage");
     }
     virtual bool apply() override;
     virtual QString helpPage() const override
     {
-        return "Storage";
+        return QStringLiteral("Storage");
     }
     void retranslate() override;
     void openedImpl() override;

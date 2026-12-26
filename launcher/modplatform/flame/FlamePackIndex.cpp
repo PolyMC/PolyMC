@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -19,7 +21,7 @@ void Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& obj)
 {
     pack.addonId = Json::requireInteger(obj, "id");
     pack.name = Json::requireString(obj, "name");
-    pack.description = Json::ensureString(obj, "summary", "");
+    pack.description = Json::ensureString(obj, "summary", u""_s);
 
     auto logo = Json::requireObject(obj, "logo");
     pack.logoName = Json::requireString(logo, "title");
@@ -62,7 +64,7 @@ void Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& obj)
     if (!found)
     {
         throw JSONValidationError(
-            QString("Pack with no good file, skipping: %1").arg(pack.name));
+            u"Pack with no good file, skipping: %1"_s.arg(pack.name));
     }
 
     loadIndexedInfo(pack, obj);
@@ -73,25 +75,25 @@ void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& obj)
     auto links_obj = Json::ensureObject(obj, "links");
 
     pack.extra.websiteUrl = Json::ensureString(links_obj, "websiteUrl");
-    if (pack.extra.websiteUrl.endsWith('/'))
+    if (pack.extra.websiteUrl.endsWith(u'/'))
     {
         pack.extra.websiteUrl.chop(1);
     }
 
     pack.extra.issuesUrl = Json::ensureString(links_obj, "issuesUrl");
-    if (pack.extra.issuesUrl.endsWith('/'))
+    if (pack.extra.issuesUrl.endsWith(u'/'))
     {
         pack.extra.issuesUrl.chop(1);
     }
 
     pack.extra.sourceUrl = Json::ensureString(links_obj, "sourceUrl");
-    if (pack.extra.sourceUrl.endsWith('/'))
+    if (pack.extra.sourceUrl.endsWith(u'/'))
     {
         pack.extra.sourceUrl.chop(1);
     }
 
     pack.extra.wikiUrl = Json::ensureString(links_obj, "wikiUrl");
-    if (pack.extra.wikiUrl.endsWith('/'))
+    if (pack.extra.wikiUrl.endsWith(u'/'))
     {
         pack.extra.wikiUrl.chop(1);
     }

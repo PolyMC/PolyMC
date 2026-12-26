@@ -26,6 +26,8 @@
 #include <QDebug>
 #include <QFile>
 
+using namespace Qt::StringLiterals;
+
 #ifdef Q_OS_WIN32
 #include <windows.h>
 #endif
@@ -67,7 +69,7 @@ void LocalModUpdateTask::executeTask()
 
     Metadata::ModStruct old_metadata;
     if (!m_mod.slug.isEmpty() &&
-        QFile::exists(m_index_dir.absoluteFilePath(m_mod.slug + ".pw.toml")))
+        QFile::exists(m_index_dir.absoluteFilePath(m_mod.slug + u".pw.toml"_s)))
     {
         old_metadata = Metadata::get(m_index_dir, m_mod.slug);
     }

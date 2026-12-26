@@ -60,6 +60,8 @@
 #include "DesktopServices.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 class PageEntryFilterModel : public QSortFilterProxyModel
 {
 public:
@@ -248,7 +250,7 @@ void PageContainer::showPage(int row)
     {
         m_pageStack->setCurrentIndex(0);
         m_header->setText(QString());
-        m_iconHeader->setIcon(APPLICATION->getThemedIcon("bug"));
+        m_iconHeader->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
     }
 }
 

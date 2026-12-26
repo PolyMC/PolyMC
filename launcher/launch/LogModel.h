@@ -50,7 +50,7 @@ private: /* data */
     // number of lines occupied in the circular buffer
     int m_numLines = 0;
     bool m_stopOnOverflow = false;
-    QString m_overflowMessage = "OVERFLOW";
+    QString m_overflowMessage = QStringLiteral("OVERFLOW");
     bool m_suspended = false;
     bool m_lineWrap = true;
 

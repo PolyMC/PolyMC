@@ -19,6 +19,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 LookupServerAddress::LookupServerAddress(LaunchTask* parent)
     : LaunchStep(parent), m_dnsLookup(new QDnsLookup(this))
 {
@@ -31,7 +33,7 @@ LookupServerAddress::LookupServerAddress(LaunchTask* parent)
 void LookupServerAddress::setLookupAddress(const QString& lookupAddress)
 {
     m_lookupAddress = lookupAddress;
-    m_dnsLookup->setName(QString("_minecraft._tcp.%1").arg(lookupAddress));
+    m_dnsLookup->setName(u"_minecraft._tcp.%1"_s.arg(lookupAddress));
 }
 
 void LookupServerAddress::setOutputAddressPtr(MinecraftServerTargetPtr output)
@@ -48,7 +50,7 @@ bool LookupServerAddress::abort()
     disconnect(m_dnsLookup, &QDnsLookup::finished, this,
                &LookupServerAddress::on_dnsLookupFinished);
     m_dnsLookup->abort();
-    emitFailed("Aborted");
+    emitFailed(u"Aborted"_s);
     return true;
 }
 
@@ -68,8 +70,8 @@ void LookupServerAddress::on_dnsLookupFinished()
 
     if (m_dnsLookup->error() != QDnsLookup::NoError)
     {
-        Q_EMIT logLine(QString("Failed to resolve server address (this is NOT an "
-                             "error!) %1: %2\n")
+        Q_EMIT logLine(u"Failed to resolve server address (this is NOT an "
+                             "error!) %1: %2\n"_s
                          .arg(m_dnsLookup->name(), m_dnsLookup->errorString()),
                      MessageLevel::Launcher);
         resolve(m_lookupAddress,
@@ -83,8 +85,8 @@ void LookupServerAddress::on_dnsLookupFinished()
     if (records.empty())
     {
         Q_EMIT logLine(
-            QString("Failed to resolve server address %1: the DNS lookup "
-                    "succeeded, but no records were returned.\n")
+            u"Failed to resolve server address %1: the DNS lookup "
+                    "succeeded, but no records were returned.\n"_s
                 .arg(m_dnsLookup->name()),
             MessageLevel::Warning);
         resolve(m_lookupAddress,
@@ -97,7 +99,7 @@ void LookupServerAddress::on_dnsLookupFinished()
     const auto& firstRecord = records.at(0);
     quint16 port = firstRecord.port();
 
-    Q_EMIT logLine(QString("Resolved server address %1 to %2 with port %3\n")
+    Q_EMIT logLine(u"Resolved server address %1 to %2 with port %3\n"_s
                      .arg(m_dnsLookup->name(), firstRecord.target(),
                           QString::number(port)),
                  MessageLevel::Launcher);

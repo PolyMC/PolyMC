@@ -21,6 +21,8 @@
 #include <QDebug>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 SettingsObject::SettingsObject(QObject* parent) : QObject(parent)
 {
 }
@@ -46,8 +48,7 @@ std::shared_ptr<Setting> SettingsObject::registerOverride(
     }
     if (contains(original->id()))
     {
-        qCCritical(lcLauncher) << QString(
-                           "Failed to register setting %1. ID already exists.")
+        qCCritical(lcLauncher) << u"Failed to register setting %1. ID already exists."_s
                            .arg(original->id());
         return nullptr;  // Fail
     }
@@ -67,8 +68,7 @@ std::shared_ptr<Setting> SettingsObject::registerPassthrough(
     }
     if (contains(original->id()))
     {
-        qCCritical(lcLauncher) << QString(
-                           "Failed to register setting %1. ID already exists.")
+        qCCritical(lcLauncher) << u"Failed to register setting %1. ID already exists."_s
                            .arg(original->id());
         return nullptr;  // Fail
     }
@@ -88,8 +88,7 @@ std::shared_ptr<Setting> SettingsObject::registerSetting(QStringList synonyms,
     }
     if (contains(synonyms.first()))
     {
-        qCCritical(lcLauncher) << QString(
-                           "Failed to register setting %1. ID already exists.")
+        qCCritical(lcLauncher) << u"Failed to register setting %1. ID already exists."_s
                            .arg(synonyms.first());
         return nullptr;  // Fail
     }
@@ -122,8 +121,7 @@ bool SettingsObject::set(const QString& id, const QVariant& value)
     auto setting = getSetting(id);
     if (!setting)
     {
-        qCCritical(lcLauncher) << QString(
-                           "Error changing setting %1. Setting doesn't exist.")
+        qCCritical(lcLauncher) << u"Error changing setting %1. Setting doesn't exist."_s
                            .arg(id);
         return false;
     }

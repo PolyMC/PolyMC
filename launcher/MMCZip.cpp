@@ -53,6 +53,8 @@
 #include <QIODevice>
 #include <deque>
 
+using namespace Qt::StringLiterals;
+
 // ours
 bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
                            QSet<QString>& contained, FilterFunction filter)
@@ -200,7 +202,7 @@ namespace
 {
 bool isNotMetaInf(const QString& key)
 {
-    return !key.contains("META-INF");
+    return !key.contains(u"META-INF"_s);
 }
 }  // namespace
 
@@ -415,15 +417,15 @@ std::optional<QStringList> MMCZip::extractSubDir(
     }
 
     QString cleanSubdir = QDir::cleanPath(subdir);
-    if (cleanSubdir == "." || cleanSubdir == "/")
+    if (cleanSubdir == "."_L1 || cleanSubdir == "/"_L1)
     {
         cleanSubdir.clear();
     }
-    while (cleanSubdir.startsWith('/'))
+    while (cleanSubdir.startsWith(u'/'))
     {
         cleanSubdir.remove(0, 1);
     }
-    while (cleanSubdir.endsWith('/'))
+    while (cleanSubdir.endsWith(u'/'))
     {
         cleanSubdir.chop(1);
     }
@@ -443,20 +445,20 @@ std::optional<QStringList> MMCZip::extractSubDir(
             continue;
         }
         QString normalizedRaw = rawName;
-        normalizedRaw.replace('\\', '/');
-        const bool isDirEntry = normalizedRaw.endsWith('/');
+        normalizedRaw.replace(u'\\', u'/');
+        const bool isDirEntry = normalizedRaw.endsWith(u'/');
         const QString cleanName = QDir::cleanPath(normalizedRaw);
 
         QString name;
         if (cleanSubdir.isEmpty())
         {
-            name = (cleanName == ".") ? QString() : cleanName;
+            name = (cleanName == "."_L1) ? QString() : cleanName;
         }
         else if (cleanName == cleanSubdir)
         {
             name.clear();
         }
-        else if (cleanName.startsWith(cleanSubdir + '/'))
+        else if (cleanName.startsWith(cleanSubdir + u'/'))
         {
             name = cleanName.mid(cleanSubdir.size() + 1);
         }
@@ -469,9 +471,9 @@ std::optional<QStringList> MMCZip::extractSubDir(
             continue;
         }
 
-        if (isDirEntry && !name.isEmpty() && !name.endsWith('/'))
+        if (isDirEntry && !name.isEmpty() && !name.endsWith(u'/'))
         {
-            name.append('/');
+            name.append(u'/');
         }
         auto original_name = name;
 
@@ -515,9 +517,9 @@ std::optional<QStringList> MMCZip::extractSubDir(
         QString absFilePath = *resolved;
         if (isDirEntry || name.isEmpty())
         {
-            if (!absFilePath.endsWith('/'))
+            if (!absFilePath.endsWith(u'/'))
             {
-                absFilePath.append('/');
+                absFilePath.append(u'/');
             }
         }
         else
@@ -525,7 +527,7 @@ std::optional<QStringList> MMCZip::extractSubDir(
             FS::ensureFilePathExists(absFilePath);
         }
 
-        if (!JlCompress::extractFile(zip, "", absFilePath))
+        if (!JlCompress::extractFile(zip, u""_s, absFilePath))
         {
             qCWarning(lcFS) << "Failed to extract file" << original_name << "to"
                        << absFilePath;
@@ -583,7 +585,7 @@ std::optional<QStringList> MMCZip::extractDir(
                    << "Error:" << zip.getZipError();
         return std::nullopt;
     }
-    return MMCZip::extractSubDir(&zip, "", dir, std::move(progress));
+    return MMCZip::extractSubDir(&zip, u""_s, dir, std::move(progress));
 }
 
 // ours

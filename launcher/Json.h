@@ -71,16 +71,16 @@ QByteArray toText(const QJsonArray& array);
 
 /// @throw JsonException
 QJsonDocument requireDocument(const QByteArray& data,
-                              const QString& what = "Document");
+                              const QString& what = QStringLiteral("Document"));
 /// @throw JsonException
 QJsonDocument requireDocument(const QString& filename,
-                              const QString& what = "Document");
+                              const QString& what = QStringLiteral("Document"));
 /// @throw JsonException
 QJsonObject requireObject(const QJsonDocument& doc,
-                          const QString& what = "Document");
+                          const QString& what = QStringLiteral("Document"));
 /// @throw JsonException
 QJsonArray requireArray(const QJsonDocument& doc,
-                        const QString& what = "Document");
+                        const QString& what = QStringLiteral("Document"));
 
 /////////////////// WRITING ////////////////////
 

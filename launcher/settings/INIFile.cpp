@@ -43,6 +43,8 @@
 #include <QStringList>
 #include <QDebug>
 
+using namespace Qt::StringLiterals;
+
 INIFile::INIFile()
 {
 }
@@ -53,19 +55,19 @@ QString INIFile::unescape(QString orig)
     QChar prev = QChar::Null;
     for (auto c : orig)
     {
-        if (prev == '\\')
+        if (prev == u'\\')
         {
-            if (c == 'n')
+            if (c == u'n')
             {
-                out += '\n';
+                out += u'\n';
             }
-            else if (c == 't')
+            else if (c == u't')
             {
-                out += '\t';
+                out += u'\t';
             }
-            else if (c == '#')
+            else if (c == u'#')
             {
-                out += '#';
+                out += u'#';
             }
             else
             {
@@ -75,7 +77,7 @@ QString INIFile::unescape(QString orig)
         }
         else
         {
-            if (c == '\\')
+            if (c == u'\\')
             {
                 prev = c;
                 continue;
@@ -92,21 +94,21 @@ QString INIFile::escape(QString orig)
     QString out;
     for (auto c : orig)
     {
-        if (c == '\n')
+        if (c == u'\n')
         {
-            out += "\\n";
+            out += u"\\n"_s;
         }
-        else if (c == '\t')
+        else if (c == u'\t')
         {
-            out += "\\t";
+            out += u"\\t"_s;
         }
-        else if (c == '\\')
+        else if (c == u'\\')
         {
-            out += "\\\\";
+            out += u"\\\\"_s;
         }
-        else if (c == '#')
+        else if (c == u'#')
         {
-            out += "\\#";
+            out += u"\\#"_s;
         }
         else
         {
@@ -159,7 +161,7 @@ bool INIFile::loadFile(QByteArray file)
     clear();
     QTextStream in(file);
 
-    QStringList lines = in.readAll().split('\n');
+    QStringList lines = in.readAll().split(u'\n');
     for (int i = 0; i < lines.count(); i++)
     {
         QString& lineRaw = lines[i];
@@ -169,10 +171,10 @@ bool INIFile::loadFile(QByteArray file)
         int commentIndex = -1;
         QString line = lineRaw;
         // Search for comments until an unescaped # is found
-        while ((commentIndex = line.indexOf('#', commentIndex + 1)) != -1)
+        while ((commentIndex = line.indexOf(u'#', commentIndex + 1)) != -1)
         {
             int backslashes = 0;
-            for (int j = commentIndex - 1; j >= 0 && line.at(j) == '\\'; --j)
+            for (int j = commentIndex - 1; j >= 0 && line.at(j) == u'\\'; --j)
             {
                 ++backslashes;
             }
@@ -186,7 +188,7 @@ bool INIFile::loadFile(QByteArray file)
             break;
         }
 
-        int eqPos = line.indexOf('=');
+        int eqPos = line.indexOf(u'=');
         if (eqPos == -1)
         {
             continue;

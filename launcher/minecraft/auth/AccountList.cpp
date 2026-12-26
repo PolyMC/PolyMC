@@ -56,6 +56,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 enum AccountListVersion
 {
     MojangMSA = 3
@@ -598,7 +600,7 @@ bool AccountList::loadList()
     // TODO: We should probably report this error to the user.
     if (!file.open(QIODevice::ReadOnly))
     {
-        qCCritical(lcAuth) << QString("Failed to read the account list file (%1).")
+        qCCritical(lcAuth) << u"Failed to read the account list file (%1)."_s
                            .arg(m_listFilePath)
                            .toUtf8();
         return false;
@@ -614,8 +616,7 @@ bool AccountList::loadList()
     // Fail if the JSON is invalid.
     if (parseError.error != QJsonParseError::NoError)
     {
-        qCCritical(lcAuth) << QString(
-                           "Failed to parse account list file: %1 at offset %2")
+        qCCritical(lcAuth) << u"Failed to parse account list file: %1 at offset %2"_s
                            .arg(parseError.errorString(),
                                 QString::number(parseError.offset))
                            .toUtf8();
@@ -632,7 +633,7 @@ bool AccountList::loadList()
     QJsonObject root = jsonDoc.object();
 
     // Make sure the format version matches.
-    auto listVersion = root.value("formatVersion").toVariant().toInt();
+    auto listVersion = root.value(u"formatVersion"_s).toVariant().toInt();
     switch (listVersion)
     {
         case AccountListVersion::MojangMSA:
@@ -643,7 +644,7 @@ bool AccountList::loadList()
         default:
         {
             QString newName =
-                QFileInfo(m_listFilePath).dir().filePath("accounts-old.json");
+                QFileInfo(m_listFilePath).dir().filePath(u"accounts-old.json"_s);
             qCWarning(lcAuth) << "Unknown format version when loading account list. "
                           "Existing one will be renamed to"
                        << newName;
@@ -666,7 +667,7 @@ bool AccountList::loadList()
 bool AccountList::loadV3(QJsonObject& root)
 {
     beginResetModel();
-    QJsonArray accounts = root.value("accounts").toArray();
+    QJsonArray accounts = root.value(u"accounts"_s).toArray();
     for (const QJsonValue& accountVal : std::as_const(accounts))
     {
         QJsonObject accountObj = accountVal.toObject();
@@ -683,7 +684,7 @@ bool AccountList::loadV3(QJsonObject& root)
             connect(account.get(), &MinecraftAccount::activityChanged, this,
                     &AccountList::accountActivityChanged);
             m_accounts.append(account);
-            if (accountObj.value("active").toBool(false))
+            if (accountObj.value(u"active"_s).toBool(false))
             {
                 m_defaultAccount = account;
             }
@@ -725,7 +726,7 @@ bool AccountList::saveList()
     // Build the JSON document to write to the list file.
     QJsonObject root;
 
-    root.insert("formatVersion", AccountListVersion::MojangMSA);
+    root.insert(u"formatVersion"_s, AccountListVersion::MojangMSA);
 
     // Build a list of accounts.
     qCDebug(lcAuth) << "Building account array.";
@@ -735,13 +736,13 @@ bool AccountList::saveList()
         QJsonObject accountObj = account->saveToJson();
         if (m_defaultAccount == account)
         {
-            accountObj["active"] = true;
+            accountObj[u"active"_s] = true;
         }
         accounts.append(accountObj);
     }
 
     // Insert the account list into the root object.
-    root.insert("accounts", accounts);
+    root.insert(u"accounts"_s, accounts);
 
     // Create a JSON document object to convert our JSON to bytes.
     QJsonDocument doc(root);
@@ -757,7 +758,7 @@ bool AccountList::saveList()
         qCDebug(lcAuth) << "Saved account list to" << m_listFilePath;
         return true;
     }
-    qCCritical(lcAuth) << QString("Failed to write the account list file (%1).")
+    qCCritical(lcAuth) << u"Failed to write the account list file (%1)."_s
                        .arg(m_listFilePath)
                        .toUtf8();
     return false;

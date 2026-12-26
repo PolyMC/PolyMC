@@ -92,7 +92,7 @@ public:
 
     inline QString getAuthorURL(const QString& name) const
     {
-        return websiteRoot() + "/user/" + name;
+        return websiteRoot() + QStringLiteral("/user/") + name;
     };
 
     static inline QString getProjectType(ResourceType type)
@@ -100,13 +100,13 @@ public:
         switch (type)
         {
             case ResourcePack:
-                return "resourcepack";
+                return QStringLiteral("resourcepack");
             case ShaderPack:
-                return "shader";
+                return QStringLiteral("shader");
             case DataPack:
-                return "datapack";
+                return QStringLiteral("datapack");
             default:
-                return "mod";
+                return QStringLiteral("mod");
         }
     }
 
@@ -135,9 +135,9 @@ public:
         QStringList l;
         for (const auto& loader : getModLoaderStrings(types))
         {
-            l << QString("\"categories:%1\"").arg(loader);
+            l << QStringLiteral("\"categories:%1\"").arg(loader);
         }
-        return l.join(',');
+        return l.join(u',');
     }
 
     static QString getProjectTypeFacets(ResourceType type)
@@ -160,14 +160,14 @@ private:
         {
             qCWarning(lcModPlatform) << "Modrinth only have Forge, NeoForge and "
                           "Fabric-compatible mods!";
-            return "";
+            return QStringLiteral("");
         }
 
         const auto off = QString::number(args.offset);
         const auto filter =
             args.type == Mod
                 ? QStringLiteral("[%1],").arg(getModLoaderFilters(args.loaders))
-                : "";
+                : QString();
         const auto projType = getProjectTypeFacets(args.type);
         // Characters like & or # in the search would otherwise end the
         // parameter early
@@ -175,19 +175,19 @@ private:
             QString::fromUtf8(QUrl::toPercentEncoding(args.search));
 
         return QString(apiRoot() +
-                       "/search?"
-                       "offset=%1&"
-                       "limit=25&"
-                       "query=%2&"
-                       "index=%3&"
-                       "facets=[%4%5%6]")
+                       QStringLiteral("/search?"
+                                      "offset=%1&"
+                                      "limit=25&"
+                                      "query=%2&"
+                                      "index=%3&"
+                                      "facets=[%4%5%6]"))
             .arg(off, search, args.sorting, filter,
                  getGameVersionsArray(args.versions), projType);
     };
 
     inline QString getModInfoURL(QString& id) const override
     {
-        return apiRoot() + "/project/" + id;
+        return apiRoot() + QStringLiteral("/project/") + id;
     };
 
     inline QString getMultipleModInfoURL(QStringList ids) const
@@ -197,7 +197,7 @@ private:
             return apiRoot() + QStringLiteral("/projects?ids=[]");
         }
         return apiRoot() +
-               QString("/projects?ids=[\"%1\"]").arg(ids.join("\",\""));
+               QStringLiteral("/projects?ids=[\"%1\"]").arg(ids.join(QStringLiteral("\",\"")));
     };
 
     inline QString getVersionsURL(VersionSearchArgs& args) const override
@@ -205,12 +205,12 @@ private:
         const auto loaders =
             args.type == Mod
                 ? QStringLiteral("&loaders=[\"%1\"]")
-                      .arg(getModLoaderStrings(args.loaders).join("\",\""))
-                : "";
+                      .arg(getModLoaderStrings(args.loaders).join(QStringLiteral("\",\"")))
+                : QString();
         return QString(apiRoot() +
-                       "/project/%1/version?"
-                       "game_versions=[%2]"
-                       "%3")
+                       QStringLiteral("/project/%1/version?"
+                                      "game_versions=[%2]"
+                                      "%3"))
             .arg(args.addonId, getGameVersionsString(args.mcVersions), loaders);
     };
 
@@ -224,10 +224,10 @@ private:
         QString s;
         for (auto& ver : mcVersions)
         {
-            s += QString("\"versions:%1\",").arg(ver.toString());
+            s += QStringLiteral("\"versions:%1\",").arg(ver.toString());
         }
         s.chop(1);  // remove last comma
-        return QString("[%1],").arg(s);
+        return QStringLiteral("[%1],").arg(s);
     }
 
     inline bool validateModLoaders(ModLoaderTypes loaders) const

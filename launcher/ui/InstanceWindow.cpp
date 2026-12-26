@@ -54,6 +54,8 @@
 
 #include "icons/IconList.h"
 
+using namespace Qt::StringLiterals;
+
 InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     : QMainWindow(parent), m_instance(instance)
 {
@@ -71,7 +73,7 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     // Add page container
     {
         auto provider = std::make_shared<InstancePageProvider>(m_instance);
-        m_container = new PageContainer(provider.get(), "console", this);
+        m_container = new PageContainer(provider.get(), u"console"_s, this);
         m_container->setParentContainer(this);
         setCentralWidget(m_container);
         setContentsMargins(0, 0, 0, 0);
@@ -129,10 +131,10 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     // restore window state
     {
         auto base64State =
-            APPLICATION->settings()->get("ConsoleWindowState").toByteArray();
+            APPLICATION->settings()->get(u"ConsoleWindowState"_s).toByteArray();
         restoreState(QByteArray::fromBase64(base64State));
         auto base64Geometry =
-            APPLICATION->settings()->get("ConsoleWindowGeometry").toByteArray();
+            APPLICATION->settings()->get(u"ConsoleWindowGeometry"_s).toByteArray();
         restoreGeometry(QByteArray::fromBase64(base64Geometry));
     }
 
@@ -227,7 +229,7 @@ void InstanceWindow::runningStateChanged(bool running)
     m_container->refreshContainer();
     if (running)
     {
-        selectPage("log");
+        selectPage(u"log"_s);
     }
 }
 
@@ -252,8 +254,8 @@ void InstanceWindow::closeEvent(QCloseEvent* event)
         return;
     }
 
-    APPLICATION->settings()->set("ConsoleWindowState", saveState().toBase64());
-    APPLICATION->settings()->set("ConsoleWindowGeometry",
+    APPLICATION->settings()->set(u"ConsoleWindowState"_s, saveState().toBase64());
+    APPLICATION->settings()->set(u"ConsoleWindowGeometry"_s,
                                  saveGeometry().toBase64());
     Q_EMIT isClosing();
     event->accept();

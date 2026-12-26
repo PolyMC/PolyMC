@@ -25,6 +25,8 @@
 #include "minecraft/mod/TexturePack.h"
 #include "minecraft/mod/tasks/LocalTexturePackParseTask.h"
 
+using namespace Qt::StringLiterals;
+
 class TexturePackParseTest : public QObject
 {
     Q_OBJECT
@@ -34,24 +36,24 @@ private Q_SLOTS:
     {
         QString source = QFINDTESTDATA("testdata/TexturePackParse");
 
-        QString zip_rp = FS::pathCombine(source, "test_texture_pack_idk.zip");
+        QString zip_rp = FS::pathCombine(source, u"test_texture_pack_idk.zip"_s);
         TexturePack pack{QFileInfo(zip_rp)};
 
         TexturePackUtils::processZIP(pack);
 
-        QVERIFY(pack.description() == "joe biden, wake up");
+        QVERIFY(pack.description() == "joe biden, wake up"_L1);
     }
 
     void test_parseFolder()
     {
         QString source = QFINDTESTDATA("testdata/TexturePackParse");
 
-        QString folder_rp = FS::pathCombine(source, "test_texturefolder");
+        QString folder_rp = FS::pathCombine(source, u"test_texturefolder"_s);
         TexturePack pack{QFileInfo(folder_rp)};
 
         TexturePackUtils::processFolder(pack);
 
-        QVERIFY(pack.description() == "Some texture pack surely");
+        QVERIFY(pack.description() == "Some texture pack surely"_L1);
     }
 
     void test_parseFolder2()
@@ -59,12 +61,12 @@ private Q_SLOTS:
         QString source = QFINDTESTDATA("testdata/TexturePackParse");
 
         QString folder_rp =
-            FS::pathCombine(source, "another_test_texturefolder");
+            FS::pathCombine(source, u"another_test_texturefolder"_s);
         TexturePack pack{QFileInfo(folder_rp)};
 
         TexturePackUtils::process(pack);
 
-        QVERIFY(pack.description() == "quieres\nfor real");
+        QVERIFY(pack.description() == "quieres\nfor real"_L1);
     }
 };
 

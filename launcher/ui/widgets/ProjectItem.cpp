@@ -12,6 +12,8 @@
 
 #include <algorithm>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 void bumpTitleFontSize(QFont& font)
@@ -134,7 +136,7 @@ void ProjectItemDelegate::paint(QPainter* painter,
         qreal height = 0;
         auto cut_text = viewItemTextLayout(text_layout, rect.size(), height);
 
-        description = cut_text.join("\n");
+        description = cut_text.join(u"\n"_s);
 
         QRect descriptionRect = rect;
         painter->drawText(descriptionRect, Qt::TextWordWrap, description);

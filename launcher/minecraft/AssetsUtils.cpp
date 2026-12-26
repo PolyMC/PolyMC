@@ -74,6 +74,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QSet<QString> collectPathsFromDir(QString dirPath)
@@ -105,25 +107,25 @@ QUrl assetResourceBaseUrl()
 {
     // An assets server the user set comes first
     QUrl resourceOverride(
-        APPLICATION->settings()->get("ResourceURLOverride").toString());
+        APPLICATION->settings()->get(u"ResourceURLOverride"_s).toString());
     if (!resourceOverride.isEmpty())
     {
         // Asset paths are resolved against it
-        if (!resourceOverride.path().endsWith('/'))
+        if (!resourceOverride.path().endsWith(u'/'))
         {
-            resourceOverride.setPath(resourceOverride.path() + '/');
+            resourceOverride.setPath(resourceOverride.path() + u'/');
         }
         return resourceOverride;
     }
 
     QUrl baseUrl(BuildConfig.RESOURCE_BASE);
     const QUrl metaOverride(
-        APPLICATION->settings()->get("MetaURLOverride").toString());
+        APPLICATION->settings()->get(u"MetaURLOverride"_s).toString());
     if (!metaOverride.isEmpty() &&
         AssetsUtils::isLocalMetadataHost(metaOverride.host()))
     {
         baseUrl = metaOverride;
-        baseUrl.setPath("/resources/");
+        baseUrl.setPath(u"/resources/"_s);
         baseUrl.setQuery(QString());
         baseUrl.setFragment(QString());
     }
@@ -142,15 +144,15 @@ bool isValidAssetsId(const QString& assetsId)
 bool isLocalMetadataHost(const QString& host)
 {
     auto normalizedHost = host.trimmed().toLower();
-    if (normalizedHost.endsWith('.'))
+    if (normalizedHost.endsWith(u'.'))
     {
         normalizedHost.chop(1);
     }
 
-    if (normalizedHost == "localhost" ||
-        normalizedHost.endsWith(".localhost") ||
-        normalizedHost == "localhost.localdomain" ||
-        normalizedHost.endsWith(".local"))
+    if (normalizedHost == "localhost"_L1 ||
+        normalizedHost.endsWith(u".localhost"_s) ||
+        normalizedHost == "localhost.localdomain"_L1 ||
+        normalizedHost.endsWith(u".local"_s))
     {
         return true;
     }
@@ -175,9 +177,9 @@ bool isLocalMetadataHost(const QString& host)
     }
 
     const QPair<QHostAddress, int> localSubnets[] = {
-        {QHostAddress("10.0.0.0"), 8},    {QHostAddress("169.254.0.0"), 16},
-        {QHostAddress("172.16.0.0"), 12}, {QHostAddress("192.168.0.0"), 16},
-        {QHostAddress("fc00::"), 7},      {QHostAddress("fe80::"), 10},
+        {QHostAddress(u"10.0.0.0"_s), 8},    {QHostAddress(u"169.254.0.0"_s), 16},
+        {QHostAddress(u"172.16.0.0"_s), 12}, {QHostAddress(u"192.168.0.0"_s), 16},
+        {QHostAddress(u"fc00::"_s), 7},      {QHostAddress(u"fe80::"_s), 10},
     };
 
     for (const auto& subnet : localSubnets)
@@ -247,28 +249,28 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
 
     QJsonObject root = jsonDoc.object();
 
-    QJsonValue isVirtual = root.value("virtual");
+    QJsonValue isVirtual = root.value(u"virtual"_s);
     if (!isVirtual.isUndefined())
     {
         index.isVirtual = isVirtual.toBool(false);
     }
 
-    QJsonValue mapToResources = root.value("map_to_resources");
+    QJsonValue mapToResources = root.value(u"map_to_resources"_s);
     if (!mapToResources.isUndefined())
     {
         index.mapToResources = mapToResources.toBool(false);
     }
 
-    QJsonObject objects = root.value("objects").toObject();
+    QJsonObject objects = root.value(u"objects"_s).toObject();
     static const QRegularExpression hashRegex(
-        QRegularExpression::anchoredPattern("[0-9a-fA-F]{40}"));
+        QRegularExpression::anchoredPattern(u"[0-9a-fA-F]{40}"_s));
 
     for (auto iter = objects.constBegin(); iter != objects.constEnd(); ++iter)
     {
         const QJsonObject nested = iter.value().toObject();
         AssetObject object;
-        object.hash = nested.value("hash").toString();
-        object.size = nested.value("size").toInteger();
+        object.hash = nested.value(u"hash"_s).toString();
+        object.size = nested.value(u"size"_s).toInteger();
 
         // The hash and the name are both used to build file paths, so skip
         // anything that could point outside of the assets folders
@@ -289,10 +291,10 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
 // FIXME: ugly code duplication
 QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
 {
-    QDir assetsDir = QDir("assets/");
-    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), "indexes"));
-    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), "objects"));
-    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), "virtual"));
+    QDir assetsDir = QDir(u"assets/"_s);
+    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), u"indexes"_s));
+    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), u"objects"_s));
+    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), u"virtual"_s));
 
     if (!isValidAssetsId(assetsId))
     {
@@ -301,7 +303,7 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
         return virtualDir;
     }
 
-    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + ".json");
+    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + u".json"_s);
     QFile indexFile(indexPath);
     QDir virtualRoot(FS::pathCombine(virtualDir.path(), assetsId));
 
@@ -335,10 +337,10 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
 // FIXME: ugly code duplication
 bool reconstructAssets(QString assetsId, QString resourcesFolder)
 {
-    QDir assetsDir = QDir("assets/");
-    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), "indexes"));
-    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), "objects"));
-    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), "virtual"));
+    QDir assetsDir = QDir(u"assets/"_s);
+    QDir indexDir = QDir(FS::pathCombine(assetsDir.path(), u"indexes"_s));
+    QDir objectDir = QDir(FS::pathCombine(assetsDir.path(), u"objects"_s));
+    QDir virtualDir = QDir(FS::pathCombine(assetsDir.path(), u"virtual"_s));
 
     if (!isValidAssetsId(assetsId))
     {
@@ -347,7 +349,7 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
         return false;
     }
 
-    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + ".json");
+    QString indexPath = FS::pathCombine(indexDir.path(), assetsId + u".json"_s);
     QFile indexFile(indexPath);
     QDir virtualRoot(FS::pathCombine(virtualDir.path(), assetsId));
 
@@ -460,7 +462,7 @@ NetAction::Ptr AssetObject::getDownloadAction(const QUrl& baseUrl) const
 
 QString AssetObject::getLocalPath() const
 {
-    return "assets/objects/" + getRelPath();
+    return u"assets/objects/"_s + getRelPath();
 }
 
 QUrl AssetObject::getUrl() const
@@ -475,7 +477,7 @@ QUrl AssetObject::getUrl(const QUrl& baseUrl) const
 
 QString AssetObject::getRelPath() const
 {
-    return hash.left(2) + "/" + hash;
+    return hash.left(2) + u"/"_s + hash;
 }
 
 namespace

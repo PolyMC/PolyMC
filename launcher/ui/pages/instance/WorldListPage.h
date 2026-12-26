@@ -71,15 +71,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("worlds");
+        return APPLICATION->getThemedIcon(QStringLiteral("worlds"));
     }
     virtual QString id() const override
     {
-        return "worlds";
+        return QStringLiteral("worlds");
     }
     virtual QString helpPage() const override
     {
-        return "Worlds";
+        return QStringLiteral("Worlds");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

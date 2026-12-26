@@ -34,6 +34,8 @@
 #include <list>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static ModPlatform::ProviderCapabilities UpdateDialogProviderCaps;
 
 static std::list<Version> mcVersions(BaseInstance* inst)
@@ -48,7 +50,7 @@ static std::list<Version> mcVersions(BaseInstance* inst)
     {
         return {};
     }
-    auto component = profile->getComponent("net.minecraft");
+    auto component = profile->getComponent(u"net.minecraft"_s);
     if (!component)
     {
         return {};
@@ -117,7 +119,7 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
                                  BaseInstance* instance,
                                  ModFolderModel* mods,
                                  QList<Mod*>& search_for, bool update_mods)
-    : ReviewMessageBox(parent, "", ""),
+    : ReviewMessageBox(parent, u""_s, u""_s),
       m_parent(parent),
       m_mod_model(mods),
       m_candidates(search_for),
@@ -218,7 +220,7 @@ void ModUpdateDialog::checkCandidates()
             if (warnings.count())
             {
                 CustomMessageBox::selectable(m_parent, tr("Warnings"),
-                                             warnings.join('\n'),
+                                             warnings.join(u'\n'),
                                              QMessageBox::Warning)
                     ->exec();
             }
@@ -237,7 +239,7 @@ void ModUpdateDialog::checkCandidates()
             auto modrinth_updates = modrinth_check_task->getUpdatable();
             for (auto& updatable : modrinth_updates)
             {
-                qCDebug(lcLauncher) << QString("Mod %1 has an update available!")
+                qCDebug(lcLauncher) << u"Mod %1 has an update available!"_s
                                 .arg(updatable.name);
 
                 auto* item = appendMod(updatable);
@@ -251,7 +253,7 @@ void ModUpdateDialog::checkCandidates()
             auto flame_updates = flame_check_task->getUpdatable();
             for (auto& updatable : flame_updates)
             {
-                qCDebug(lcLauncher) << QString("Mod %1 has an update available!")
+                qCDebug(lcLauncher) << u"Mod %1 has an update available!"_s
                                 .arg(updatable.name);
 
                 auto* item = appendMod(updatable);
@@ -279,11 +281,11 @@ void ModUpdateDialog::checkCandidates()
                 qCDebug(lcLauncher) << mod->name() << " failed to check for updates!";
 
                 text += tr("Mod name: %1").arg(mod->name().toHtmlEscaped()) +
-                        "<br>";
+                        u"<br>"_s;
                 if (!reason.isEmpty())
                 {
                     text +=
-                        tr("Reason: %1").arg(reason.toHtmlEscaped()) + "<br>";
+                        tr("Reason: %1").arg(reason.toHtmlEscaped()) + u"<br>"_s;
                 }
                 if (!recover_url.isEmpty())
                 {
@@ -291,10 +293,10 @@ void ModUpdateDialog::checkCandidates()
                     //: %1 is the link to download it manually
                     text += tr("Possible solution: Getting the latest version "
                                "manually:<br>%1<br>")
-                                .arg(QString("<a href=\"%1\">%1</a>")
+                                .arg(u"<a href=\"%1\">%1</a>"_s
                                          .arg(escapedUrl));
                 }
-                text += "<br>";
+                text += u"<br>"_s;
             }
 
             ScrollMessageBox message_dialog(
@@ -574,7 +576,7 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
         // HACK: Is there a better way of achieving this?
         auto font_height = QFontMetrics(changelog_area->font()).height();
         changelog_area->setMaximumHeight(
-            (changelog_area->toPlainText().count('\n') + 2) * font_height);
+            (changelog_area->toPlainText().count(u'\n') + 2) * font_height);
 
         ui->modTreeWidget->setItemWidget(changelog, 0, changelog_area);
     }

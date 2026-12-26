@@ -39,6 +39,8 @@
 #include "GradleSpecifier.h"
 #include <Version.h>
 
+using namespace Qt::StringLiterals;
+
 void LaunchProfile::clear()
 {
     m_minecraftVersion.clear();
@@ -324,7 +326,7 @@ std::shared_ptr<MojangAssetIndexInfo> LaunchProfile::getMinecraftAssets() const
 {
     if (!m_minecraftAssets)
     {
-        return std::make_shared<MojangAssetIndexInfo>("legacy");
+        return std::make_shared<MojangAssetIndexInfo>(u"legacy"_s);
     }
     return m_minecraftAssets;
 }
@@ -389,7 +391,7 @@ void LaunchProfile::getLibraryFiles(const RuntimeContext& runtimeContext,
         if (m_jarMods.size())
         {
             QDir tempDir(tempPath);
-            jars.append(tempDir.absoluteFilePath("minecraft.jar"));
+            jars.append(tempDir.absoluteFilePath(u"minecraft.jar"_s));
         }
         else
         {
@@ -402,11 +404,11 @@ void LaunchProfile::getLibraryFiles(const RuntimeContext& runtimeContext,
         lib->getApplicableFiles(runtimeContext, jars, nativeJars, native32,
                                 native64, overridePath);
     }
-    if (runtimeContext.javaArchitecture == "32")
+    if (runtimeContext.javaArchitecture == "32"_L1)
     {
         nativeJars.append(native32);
     }
-    else if (runtimeContext.javaArchitecture == "64")
+    else if (runtimeContext.javaArchitecture == "64"_L1)
     {
         nativeJars.append(native64);
     }

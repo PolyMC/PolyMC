@@ -48,6 +48,8 @@
 
 #include "Markdown.h"
 
+using namespace Qt::StringLiterals;
+
 FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::FtbPage), dialog(dialog)
 {
@@ -141,14 +143,14 @@ void FtbPage::suggestCurrent()
         new FTB::PackInstallTask(selected, selectedVersion, this));
     for (const auto& art : std::as_const(selected.art))
     {
-        if (art.type == "square")
+        if (art.type == "square"_L1)
         {
             QString editedLogoName = selected.name;
 
             auto path = listModel->logoPath(selected.id, art.url);
             if (!path.isEmpty())
             {
-                dialog->setSuggestedIconFromFile(path + ".small",
+                dialog->setSuggestedIconFromFile(path + u".small"_s,
                                                  editedLogoName);
             }
             break;
@@ -198,7 +200,7 @@ void FtbPage::onVersionSelectionChanged(QString newData)
 {
     if (newData.isEmpty())
     {
-        selectedVersion = "";
+        selectedVersion = u""_s;
         return;
     }
 

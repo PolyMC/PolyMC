@@ -60,6 +60,8 @@
 
 #include <BuildConfig.h>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QShortcut* newShortcut(QWidget* parent, QKeySequence::StandardKey key)
@@ -134,10 +136,10 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
     // set up fonts in the log proxy
     {
         QString fontFamily =
-            APPLICATION->settings()->get("ConsoleFont").toString();
+            APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
         bool conversionOk = false;
         int fontSize = APPLICATION->settings()
-                           ->get("ConsoleFontSize")
+                           ->get(u"ConsoleFontSize"_s)
                            .toInt(&conversionOk);
         if (!conversionOk)
         {
@@ -256,7 +258,7 @@ void LogPage::on_btnPaste_clicked()
     // GuiUtil!
     m_model->append(
         MessageLevel::Launcher,
-        QString("%2: Log upload triggered at: %1")
+        u"%2: Log upload triggered at: %1"_s
             .arg(QDateTime::currentDateTime().toString(Qt::RFC2822Date),
                  BuildConfig.LAUNCHER_NAME));
     QPointer<LogPage> self(this);
@@ -269,14 +271,14 @@ void LogPage::on_btnPaste_clicked()
     if (!url.isEmpty())
     {
         m_model->append(MessageLevel::Launcher,
-                        QString("%2: Log uploaded to: %1")
+                        u"%2: Log uploaded to: %1"_s
                             .arg(url, BuildConfig.LAUNCHER_NAME));
     }
     else
     {
         m_model->append(
             MessageLevel::Error,
-            QString("%1: Log upload failed!").arg(BuildConfig.LAUNCHER_NAME));
+            u"%1: Log upload failed!"_s.arg(BuildConfig.LAUNCHER_NAME));
     }
 }
 
@@ -288,7 +290,7 @@ void LogPage::on_btnCopy_clicked()
     }
     m_model->append(
         MessageLevel::Launcher,
-        QString("Clipboard copy at: %1")
+        u"Clipboard copy at: %1"_s
             .arg(QDateTime::currentDateTime().toString(Qt::RFC2822Date)));
     GuiUtil::setClipboardText(m_model->toPlainText());
 }

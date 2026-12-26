@@ -41,6 +41,8 @@
 #include <QLineEdit>
 #include <QRegularExpression>
 
+using namespace Qt::StringLiterals;
+
 NewComponentDialog::NewComponentDialog(const QString& initialName,
                                        const QString& initialUid,
                                        QWidget* parent)
@@ -70,7 +72,7 @@ NewComponentDialog::~NewComponentDialog()
 
 void NewComponentDialog::updateDialogState()
 {
-    static const QRegularExpression nonAlphaRegex("[^a-z]");
+    static const QRegularExpression nonAlphaRegex(u"[^a-z]"_s);
     auto protoUid = ui->nameTextBox->text().toLower();
     protoUid.remove(nonAlphaRegex);
     if (protoUid.isEmpty())
@@ -79,7 +81,7 @@ void NewComponentDialog::updateDialogState()
     }
     else
     {
-        QString suggestedUid = "org.multimc.custom." + protoUid;
+        QString suggestedUid = u"org.multimc.custom."_s + protoUid;
         ui->uidTextBox->setPlaceholderText(suggestedUid);
     }
     bool allowOK =

@@ -39,6 +39,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 bool NetJob::addNetAction(NetAction::Ptr action)
 {
     if (!action)
@@ -102,7 +104,7 @@ void NetJob::startNext()
         {
             // Out of retries, tell everyone which files couldn't be downloaded
             emitFailed(tr("Job '%1' failed to process:\n%2")
-                           .arg(objectName(), getFailedFiles().join("\n")));
+                           .arg(objectName(), getFailedFiles().join(u"\n"_s)));
             return;
         }
     }

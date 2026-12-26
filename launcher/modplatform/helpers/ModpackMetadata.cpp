@@ -17,6 +17,8 @@
 #include "modplatform/EnsureMetadataTask.h"
 #include "tasks/ConcurrentTask.h"
 
+using namespace Qt::StringLiterals;
+
 namespace ModpackMetadata
 {
 
@@ -52,7 +54,7 @@ public:
             return;
         }
 
-        metadata->do_updates = "false";
+        metadata->do_updates = u"false"_s;
         Metadata::update(m_index_dir, *metadata);
     }
 
@@ -64,7 +66,7 @@ private:
 
 Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
 {
-    QDir index_dir(mods.filePath(".index"));
+    QDir index_dir(mods.filePath(u".index"_s));
 
     // One lookup per provider and Modrinth source
     QMap<QString, QList<Entry>> batches;
@@ -74,7 +76,7 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
         {
             continue;
         }
-        auto key = QString("%1 %2").arg(
+        auto key = u"%1 %2"_s.arg(
             QString::number(static_cast<int>(entry.provider)),
             entry.source.api_url);
         batches[key].append(entry);
@@ -111,7 +113,7 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
 
 void remove(const QDir& mods, const QStringList& files)
 {
-    QDir index_dir(mods.filePath(".index"));
+    QDir index_dir(mods.filePath(u".index"_s));
     if (files.isEmpty() || !index_dir.exists())
     {
         return;
@@ -119,7 +121,7 @@ void remove(const QDir& mods, const QStringList& files)
 
     const QSet<QString> removed_files(files.cbegin(), files.cend());
     const auto index_files =
-        index_dir.entryList({"*.pw.toml"}, QDir::Files | QDir::Hidden);
+        index_dir.entryList({u"*.pw.toml"_s}, QDir::Files | QDir::Hidden);
     for (const auto& index_file : index_files)
     {
         auto metadata = Metadata::get(index_dir, index_file);

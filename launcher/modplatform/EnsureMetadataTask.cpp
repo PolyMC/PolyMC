@@ -21,6 +21,8 @@
 
 #include "net/NetJob.h"
 
+using namespace Qt::StringLiterals;
+
 static ModPlatform::ProviderCapabilities MetadataProviderCaps;
 
 static FlameAPI flame_api;
@@ -80,7 +82,7 @@ EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
       m_provider(prov),
       m_source(std::move(source))
 {
-    m_hashing_task.reset(new HashingTask(nullptr, "MakeHashesTask", 10));
+    m_hashing_task.reset(new HashingTask(nullptr, u"MakeHashesTask"_s, 10));
     m_hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
     for (auto* mod : mods)
     {
@@ -130,7 +132,7 @@ void EnsureMetadataTask::onHashFailed()
     }
     auto* mod = it.value();
     m_hash_mods.erase(it);
-    emitFail(mod, "", RemoveFromList::No);
+    emitFail(mod, u""_s, RemoveFromList::No);
 }
 
 Hashing::Hasher::Ptr EnsureMetadataTask::createNewHash(Mod* mod)
@@ -327,7 +329,7 @@ void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
 {
     Q_ASSERT(m != nullptr);
 
-    qCDebug(lcModPlatform) << QString("Generated metadata for %1").arg(m->name());
+    qCDebug(lcModPlatform) << u"Generated metadata for %1"_s.arg(m->name());
     Q_EMIT metadataReady(m);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
@@ -340,7 +342,7 @@ void EnsureMetadataTask::emitFail(Mod* m, QString key, RemoveFromList remove)
 {
     Q_ASSERT(m != nullptr);
 
-    qCDebug(lcModPlatform) << QString("Failed to generate metadata for %1").arg(m->name());
+    qCDebug(lcModPlatform) << u"Failed to generate metadata for %1"_s.arg(m->name());
     Q_EMIT metadataFailed(m);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
@@ -793,7 +795,7 @@ void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
 {
     // Prevent file name mismatch
     ver.fileName = mod->fileinfo().fileName();
-    if (ver.fileName.endsWith(".disabled"))
+    if (ver.fileName.endsWith(u".disabled"_s))
     {
         ver.fileName.chop(9);
     }

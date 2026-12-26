@@ -47,11 +47,13 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
+using namespace Qt::StringLiterals;
+
 static ModPlatform::ProviderCapabilities ModProviderCaps;
 
 Mod::Mod(const QFileInfo& file) : Resource(file), m_local_details()
 {
-    m_enabled = (file.suffix() != "disabled");
+    m_enabled = (file.suffix() != "disabled"_L1);
 }
 
 Mod::Mod(const QDir& mods_dir, const Metadata::ModStruct& metadata)
@@ -151,7 +153,7 @@ bool Mod::destroy(QDir& index_dir, bool preserve_metadata)
     if (!preserve_metadata)
     {
         qCDebug(lcMinecraft)
-            << QString("Destroying metadata for '%1' on purpose").arg(name());
+            << u"Destroying metadata for '%1' on purpose"_s.arg(name());
 
         if (metadata())
         {

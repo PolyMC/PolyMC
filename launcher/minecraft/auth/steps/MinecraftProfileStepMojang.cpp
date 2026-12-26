@@ -11,6 +11,8 @@
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
+using namespace Qt::StringLiterals;
+
 MinecraftProfileStepMojang::MinecraftProfileStepMojang(AccountDataPtr data)
     : AuthStep(std::move(data))
 {
@@ -22,7 +24,7 @@ QString MinecraftProfileStepMojang::getBaseUrl()
     {
         case AccountType::AuthlibInjector:
         {
-            return m_data->authlibInjectorApiLocation + "/sessionserver";
+            return m_data->authlibInjectorApiLocation + u"/sessionserver"_s;
         }
         // Silence warnings about unhandled enum values for values we know
         // shouldn't be handled.
@@ -30,7 +32,7 @@ QString MinecraftProfileStepMojang::getBaseUrl()
         case AccountType::Offline:
             break;
     }
-    return "";
+    return u""_s;
 }
 
 MinecraftProfileStepMojang::~MinecraftProfileStepMojang() noexcept = default;
@@ -51,7 +53,7 @@ void MinecraftProfileStepMojang::perform()
 
     // use session server instead of profile due to profile endpoint being
     // locked for locked Mojang accounts
-    QUrl url(getBaseUrl() + "/session/minecraft/profile/" +
+    QUrl url(getBaseUrl() + u"/session/minecraft/profile/"_s +
              m_data->minecraftProfile.id);
     QNetworkRequest req = QNetworkRequest(url);
     AuthRequest* request = new AuthRequest(this);

@@ -26,6 +26,8 @@
 #include <Cocoa/Cocoa.h>
 #include <Sparkle/Sparkle.h>
 
+using namespace Qt::StringLiterals;
+
 @interface UpdaterObserver : NSObject
 
 @property(nonatomic, readonly) SPUUpdater *updater;
@@ -135,7 +137,7 @@ MacSparkleUpdater::MacSparkleUpdater()
         // Use KVO to run a callback that emits a Qt signal when `canCheckForUpdates` changes, so the UI
         // can respond accordingly.
         priv->updaterObserver.callback = ^(bool canCheck) {
-            emit canCheckForUpdatesChanged(canCheck);
+            Q_EMIT canCheckForUpdatesChanged(canCheck);
         };
     }
 }
@@ -181,7 +183,7 @@ QSet<QString> MacSparkleUpdater::getAllowedChannels()
 
 bool MacSparkleUpdater::getBetaAllowed()
 {
-    return getAllowedChannels().contains("beta");
+    return getAllowedChannels().contains(u"beta"_s);
 }
 
 void MacSparkleUpdater::setAutomaticallyChecksForUpdates(bool check)
@@ -198,7 +200,7 @@ void MacSparkleUpdater::setUpdateCheckInterval(double seconds)
 void MacSparkleUpdater::clearAllowedChannels()
 {
     priv->updaterDelegate.allowedChannels = [NSSet set];
-    APPLICATION->settings()->set("UpdateChannel", "");
+    APPLICATION->settings()->set(u"UpdateChannel"_s, QString());
 }
 
 void MacSparkleUpdater::setAllowedChannel(const QString &channel)
@@ -211,7 +213,7 @@ void MacSparkleUpdater::setAllowedChannel(const QString &channel)
 
     NSSet<NSString *> *nsChannels = [NSSet setWithObject:channel.toNSString()];
     priv->updaterDelegate.allowedChannels = nsChannels;
-    APPLICATION->settings()->set("UpdateChannel", channel);
+    APPLICATION->settings()->set(u"UpdateChannel"_s, channel);
 }
 
 void MacSparkleUpdater::setAllowedChannels(const QSet<QString> &channels)
@@ -222,24 +224,24 @@ void MacSparkleUpdater::setAllowedChannels(const QSet<QString> &channels)
         return;
     }
 
-    QString channelsConfig = "";
+    QString channelsConfig;
     // Convert QSet<QString> -> NSSet<NSString>
     NSMutableSet<NSString *> *nsChannels = [NSMutableSet setWithCapacity:channels.count()];
     for (const QString& channel : channels)
     {
         [nsChannels addObject:channel.toNSString()];
-        channelsConfig += channel + " ";
+        channelsConfig += channel + u' ';
     }
 
     priv->updaterDelegate.allowedChannels = nsChannels;
-    APPLICATION->settings()->set("UpdateChannel", channelsConfig.trimmed());
+    APPLICATION->settings()->set(u"UpdateChannel"_s, channelsConfig.trimmed());
 }
 
 void MacSparkleUpdater::setBetaAllowed(bool allowed)
 {
     if (allowed)
     {
-        setAllowedChannel("beta");
+        setAllowedChannel(u"beta"_s);
     }
     else
     {
@@ -250,8 +252,8 @@ void MacSparkleUpdater::setBetaAllowed(bool allowed)
 void MacSparkleUpdater::loadChannelsFromSettings()
 {
     QStringList channelList =
-        APPLICATION->settings()->get("UpdateChannel").toString().split(
-            ' ', Qt::SkipEmptyParts);
+        APPLICATION->settings()->get(u"UpdateChannel"_s).toString().split(
+            u' ', Qt::SkipEmptyParts);
     QSet<QString> channels(channelList.begin(), channelList.end());
     setAllowedChannels(channels);
 }

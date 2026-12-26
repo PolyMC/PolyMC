@@ -9,6 +9,8 @@
 #include "minecraft/auth/AuthRequest.h"
 #include "minecraft/auth/Parsers.h"
 
+using namespace Qt::StringLiterals;
+
 EntitlementsStep::EntitlementsStep(AccountDataPtr data)
     : AuthStep(std::move(data))
 {
@@ -26,14 +28,14 @@ void EntitlementsStep::perform()
     m_entitlementsRequestId =
         QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QString url =
-        "https://api.minecraftservices.com/entitlements/license?requestId=" +
+        u"https://api.minecraftservices.com/entitlements/license?requestId="_s +
         m_entitlementsRequestId;
     QNetworkRequest request = QNetworkRequest(QUrl(url));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader(
         "Authorization",
-        QString("Bearer %1").arg(m_data->yggdrasilToken.token).toUtf8());
+        u"Bearer %1"_s.arg(m_data->yggdrasilToken.token).toUtf8());
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
             &EntitlementsStep::onRequestDone);

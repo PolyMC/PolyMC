@@ -151,30 +151,35 @@ public:
     QString DISCORD_URL;
     QString SUBREDDIT_URL;
 
-    QString RESOURCE_BASE = "https://resources.download.minecraft.net/";
-    QString LIBRARY_BASE = "https://libraries.minecraft.net/";
-    QString AUTH_BASE = "https://authserver.mojang.com/";
-    QString IMGUR_BASE_URL = "https://api.imgur.com/3/";
-    QString FMLLIBS_BASE_URL = "https://files.polymc.org/fmllibs/";
-    QString TRANSLATIONS_BASE_URL = "https://i18n.polymc.org/";
+    QString RESOURCE_BASE =
+        QStringLiteral("https://resources.download.minecraft.net/");
+    QString LIBRARY_BASE = QStringLiteral("https://libraries.minecraft.net/");
+    QString AUTH_BASE = QStringLiteral("https://authserver.mojang.com/");
+    QString IMGUR_BASE_URL = QStringLiteral("https://api.imgur.com/3/");
+    QString FMLLIBS_BASE_URL =
+        QStringLiteral("https://files.polymc.org/fmllibs/");
+    QString TRANSLATIONS_BASE_URL = QStringLiteral("https://i18n.polymc.org/");
 
     QString FTB_API_BASE_URL =
-        "https://api.feed-the-beast.com/v1/modpacks/public";
+        QStringLiteral("https://api.feed-the-beast.com/v1/modpacks/public");
 
-    QString LEGACY_FTB_CDN_BASE_URL = "https://dist.creeper.host/FTB2/";
+    QString LEGACY_FTB_CDN_BASE_URL =
+        QStringLiteral("https://dist.creeper.host/FTB2/");
 
     QString ATL_DOWNLOAD_SERVER_URL =
-        "https://download.nodecdn.net/containers/atl/";
-    QString ATL_API_BASE_URL = "https://api.atlauncher.com/v1/";
+        QStringLiteral("https://download.nodecdn.net/containers/atl/");
+    QString ATL_API_BASE_URL = QStringLiteral("https://api.atlauncher.com/v1/");
 
-    QString TECHNIC_API_BASE_URL = "https://api.technicpack.net/";
+    QString TECHNIC_API_BASE_URL =
+        QStringLiteral("https://api.technicpack.net/");
     /**
      * The build that is reported to the Technic API.
      */
-    QString TECHNIC_API_BUILD = "multimc";
+    QString TECHNIC_API_BUILD = QStringLiteral("multimc");
 
-    QString MODRINTH_STAGING_URL = "https://staging-api.modrinth.com/v2";
-    QString MODRINTH_PROD_URL = "https://api.modrinth.com/v2";
+    QString MODRINTH_STAGING_URL =
+        QStringLiteral("https://staging-api.modrinth.com/v2");
+    QString MODRINTH_PROD_URL = QStringLiteral("https://api.modrinth.com/v2");
 
     QString versionString() const;
     /**

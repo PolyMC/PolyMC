@@ -116,6 +116,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
 // For .lnk creation
 #include <windows.h>
@@ -219,7 +221,7 @@ public:
         {
             QString result;
             result = QApplication::translate("MainWindow", m_text);
-            if (result.contains("%1"))
+            if (result.contains(u"%1"_s))
             {
                 result = result.arg(BuildConfig.LAUNCHER_NAME);
             }
@@ -229,7 +231,7 @@ public:
         {
             QString result;
             result = QApplication::translate("MainWindow", m_tooltip);
-            if (result.contains("%1"))
+            if (result.contains(u"%1"_s))
             {
                 result = result.arg(BuildConfig.LAUNCHER_NAME);
             }
@@ -361,7 +363,7 @@ public:
     {
         actionAddInstance = TranslatedAction(MainWindow);
         actionAddInstance->setObjectName(QStringLiteral("actionAddInstance"));
-        actionAddInstance->setIcon(APPLICATION->getThemedIcon("new"));
+        actionAddInstance->setIcon(APPLICATION->getThemedIcon(u"new"_s));
         actionAddInstance->setIconVisibleInMenu(false);
         actionAddInstance.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Add Instanc&e..."));
@@ -374,7 +376,7 @@ public:
         actionViewInstanceFolder->setObjectName(
             QStringLiteral("actionViewInstanceFolder"));
         actionViewInstanceFolder->setIcon(
-            APPLICATION->getThemedIcon("viewfolder"));
+            APPLICATION->getThemedIcon(u"viewfolder"_s));
         actionViewInstanceFolder.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "&View Instance Folder"));
         actionViewInstanceFolder.setTooltipId(QT_TRANSLATE_NOOP(
@@ -385,7 +387,7 @@ public:
         actionViewCentralModsFolder->setObjectName(
             QStringLiteral("actionViewCentralModsFolder"));
         actionViewCentralModsFolder->setIcon(
-            APPLICATION->getThemedIcon("centralmods"));
+            APPLICATION->getThemedIcon(u"centralmods"_s));
         actionViewCentralModsFolder.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "View &Central Mods Folder"));
         actionViewCentralModsFolder.setTooltipId(QT_TRANSLATE_NOOP(
@@ -407,13 +409,13 @@ public:
         foldersMenuButton->setMenu(foldersMenu);
         foldersMenuButton->setPopupMode(QToolButton::InstantPopup);
         foldersMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        foldersMenuButton->setIcon(APPLICATION->getThemedIcon("viewfolder"));
+        foldersMenuButton->setIcon(APPLICATION->getThemedIcon(u"viewfolder"_s));
         foldersMenuButton->setFocusPolicy(Qt::NoFocus);
         all_toolbuttons.append(&foldersMenuButton);
 
         actionSettings = TranslatedAction(MainWindow);
         actionSettings->setObjectName(QStringLiteral("actionSettings"));
-        actionSettings->setIcon(APPLICATION->getThemedIcon("settings"));
+        actionSettings->setIcon(APPLICATION->getThemedIcon(u"settings"_s));
         actionSettings->setMenuRole(QAction::PreferencesRole);
         actionSettings.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Setti&ngs..."));
@@ -431,14 +433,14 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "&Undo Last Instance Deletion"));
         actionUndoTrashInstance->setEnabled(
             APPLICATION->instances()->trashedSomething());
-        actionUndoTrashInstance->setShortcut(QKeySequence("Ctrl+Z"));
+        actionUndoTrashInstance->setShortcut(QKeySequence(u"Ctrl+Z"_s));
         all_actions.append(&actionUndoTrashInstance);
 
         if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
         {
             actionReportBug = TranslatedAction(MainWindow);
             actionReportBug->setObjectName(QStringLiteral("actionReportBug"));
-            actionReportBug->setIcon(APPLICATION->getThemedIcon("bug"));
+            actionReportBug->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
             actionReportBug.setTextId(
                 QT_TRANSLATE_NOOP("MainWindow", "Report a &Bug..."));
             actionReportBug.setTooltipId(QT_TRANSLATE_NOOP(
@@ -450,7 +452,7 @@ public:
         {
             actionDISCORD = TranslatedAction(MainWindow);
             actionDISCORD->setObjectName(QStringLiteral("actionDISCORD"));
-            actionDISCORD->setIcon(APPLICATION->getThemedIcon("discord"));
+            actionDISCORD->setIcon(APPLICATION->getThemedIcon(u"discord"_s));
             actionDISCORD.setTextId(
                 QT_TRANSLATE_NOOP("MainWindow", "&Discord Guild"));
             actionDISCORD.setTooltipId(
@@ -462,7 +464,7 @@ public:
         {
             actionREDDIT = TranslatedAction(MainWindow);
             actionREDDIT->setObjectName(QStringLiteral("actionREDDIT"));
-            actionREDDIT->setIcon(APPLICATION->getThemedIcon("reddit-alien"));
+            actionREDDIT->setIcon(APPLICATION->getThemedIcon(u"reddit-alien"_s));
             actionREDDIT.setTextId(
                 QT_TRANSLATE_NOOP("MainWindow", "Sub&reddit"));
             actionREDDIT.setTooltipId(
@@ -472,7 +474,7 @@ public:
 
         actionAbout = TranslatedAction(MainWindow);
         actionAbout->setObjectName(QStringLiteral("actionAbout"));
-        actionAbout->setIcon(APPLICATION->getThemedIcon("about"));
+        actionAbout->setIcon(APPLICATION->getThemedIcon(u"about"_s));
         actionAbout->setMenuRole(QAction::AboutRole);
         actionAbout.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&About %1"));
         actionAbout.setTooltipId(
@@ -485,7 +487,7 @@ public:
             actionCheckUpdate->setObjectName(
                 QStringLiteral("actionCheckUpdate"));
             actionCheckUpdate->setIcon(
-                APPLICATION->getThemedIcon("checkupdate"));
+                APPLICATION->getThemedIcon(u"checkupdate"_s));
             actionCheckUpdate.setTextId(
                 QT_TRANSLATE_NOOP("MainWindow", "&Update..."));
             actionCheckUpdate.setTooltipId(QT_TRANSLATE_NOOP(
@@ -497,13 +499,13 @@ public:
         actionCAT = TranslatedAction(MainWindow);
         actionCAT->setObjectName(QStringLiteral("actionCAT"));
         actionCAT->setCheckable(true);
-        actionCAT->setIcon(APPLICATION->getThemedIcon("cat"));
+        actionCAT->setIcon(APPLICATION->getThemedIcon(u"cat"_s));
         actionCAT.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&Meow"));
         actionCAT.setTooltipId(
             QT_TRANSLATE_NOOP("MainWindow", "It's a fluffy kitty :3"));
         actionCAT->setPriority(QAction::LowPriority);
         actionCAT->setVisible(
-            APPLICATION->settings()->get("ShowCatButton").toBool());
+            APPLICATION->settings()->get(u"ShowCatButton"_s).toBool());
         all_actions.append(&actionCAT);
 
         // profile menu and its actions
@@ -514,7 +516,7 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "&Manage Accounts..."));
         // FIXME: no tooltip!
         actionManageAccounts->setCheckable(false);
-        actionManageAccounts->setIcon(APPLICATION->getThemedIcon("accounts"));
+        actionManageAccounts->setIcon(APPLICATION->getThemedIcon(u"accounts"_s));
         all_actions.append(&actionManageAccounts);
     }
 
@@ -523,7 +525,7 @@ public:
         mainToolBar = TranslatedToolbar(MainWindow);
         mainToolBar->setVisible(
             menuBar->isNativeMenuBar() ||
-            !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+            !APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
         mainToolBar->setObjectName(QStringLiteral("mainToolBar"));
         mainToolBar->setMovable(true);
         mainToolBar->setAllowedAreas(Qt::TopToolBarArea |
@@ -570,7 +572,7 @@ public:
         helpMenuButton->setMenu(toolbarHelpMenu);
         helpMenuButton->setPopupMode(QToolButton::InstantPopup);
         helpMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        helpMenuButton->setIcon(APPLICATION->getThemedIcon("help"));
+        helpMenuButton->setIcon(APPLICATION->getThemedIcon(u"help"_s));
         helpMenuButton->setFocusPolicy(Qt::NoFocus);
         all_toolbuttons.append(&helpMenuButton);
         QWidgetAction* helpButtonAction = new QWidgetAction(MainWindow);
@@ -594,7 +596,7 @@ public:
     {
         menuBar = new QMenuBar(MainWindow);
         menuBar->setVisible(
-            APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+            APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 
         fileMenu = menuBar->addMenu(tr("&File"));
         fileMenu->addAction(actionAddInstance);
@@ -736,7 +738,7 @@ public:
 
         actionMoreNews = TranslatedAction(MainWindow);
         actionMoreNews->setObjectName(QStringLiteral("actionMoreNews"));
-        actionMoreNews->setIcon(APPLICATION->getThemedIcon("news"));
+        actionMoreNews->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         actionMoreNews.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "More news..."));
         actionMoreNews.setTooltipId(QT_TRANSLATE_NOOP(
@@ -756,7 +758,7 @@ public:
         actionChangeInstIcon = TranslatedAction(MainWindow);
         actionChangeInstIcon->setObjectName(
             QStringLiteral("actionChangeInstIcon"));
-        actionChangeInstIcon->setIcon(QIcon(":/icons/instances/grass"));
+        actionChangeInstIcon->setIcon(QIcon(u":/icons/instances/grass"_s));
         actionChangeInstIcon->setIconVisibleInMenu(true);
         actionChangeInstIcon.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Change Icon"));
@@ -766,7 +768,7 @@ public:
 
         changeIconButton = new LabeledToolButton(MainWindow);
         changeIconButton->setObjectName(QStringLiteral("changeIconButton"));
-        changeIconButton->setIcon(APPLICATION->getThemedIcon("news"));
+        changeIconButton->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
         changeIconButton->setSizePolicy(QSizePolicy::Expanding,
                                         QSizePolicy::Preferred);
@@ -967,7 +969,7 @@ public:
 
         actionCopyInstance = TranslatedAction(MainWindow);
         actionCopyInstance->setObjectName(QStringLiteral("actionCopyInstance"));
-        actionCopyInstance->setIcon(APPLICATION->getThemedIcon("copy"));
+        actionCopyInstance->setIcon(APPLICATION->getThemedIcon(u"copy"_s));
         actionCopyInstance.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Cop&y Instance..."));
         actionCopyInstance.setTooltipId(
@@ -1037,7 +1039,7 @@ public:
             MainWindow->setObjectName(QStringLiteral("MainWindow"));
         }
         MainWindow->resize(800, 600);
-        MainWindow->setWindowIcon(APPLICATION->getThemedIcon("logo"));
+        MainWindow->setWindowIcon(APPLICATION->getThemedIcon(u"logo"_s));
         MainWindow->setWindowTitle(APPLICATION->applicationDisplayName());
 #ifndef QT_NO_ACCESSIBILITY
         MainWindow->setAccessibleName(BuildConfig.LAUNCHER_NAME);
@@ -1143,7 +1145,7 @@ MainWindow::MainWindow(QWidget* parent)
         m_newsChecker.reset(
             new NewsChecker(APPLICATION->network(), BuildConfig.NEWS_RSS_URL));
         newsLabel = new QToolButton();
-        newsLabel->setIcon(APPLICATION->getThemedIcon("news"));
+        newsLabel->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         newsLabel->setSizePolicy(QSizePolicy::Expanding,
                                  QSizePolicy::Preferred);
         newsLabel->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -1203,7 +1205,7 @@ MainWindow::MainWindow(QWidget* parent)
     }
     // The cat background
     {
-        bool cat_enable = APPLICATION->settings()->get("TheCat").toBool();
+        bool cat_enable = APPLICATION->settings()->get(u"TheCat"_s).toBool();
         ui->actionCAT->setChecked(cat_enable);
         connect(ui->actionCAT, &QAction::toggled, this,
                 &MainWindow::onCatToggled);
@@ -1247,13 +1249,13 @@ MainWindow::MainWindow(QWidget* parent)
     accountMenu = new QMenu(this);
     // Use undocumented property...
     // https://stackoverflow.com/questions/7121718/create-a-scrollbar-in-a-submenu-qt
-    accountMenu->setStyleSheet("QMenu { menu-scrollable: 1; }");
+    accountMenu->setStyleSheet(u"QMenu { menu-scrollable: 1; }"_s);
 
     accountMenuButton = new QToolButton(this);
     accountMenuButton->setMenu(accountMenu);
     accountMenuButton->setPopupMode(QToolButton::InstantPopup);
     accountMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    accountMenuButton->setIcon(APPLICATION->getThemedIcon("noaccount"));
+    accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
 
     QWidgetAction* accountMenuButtonAction = new QWidgetAction(this);
     accountMenuButtonAction->setDefaultWidget(accountMenuButton);
@@ -1291,7 +1293,7 @@ MainWindow::MainWindow(QWidget* parent)
     }
 
     setSelectedInstanceById(
-        APPLICATION->settings()->get("SelectedInstance").toString());
+        APPLICATION->settings()->get(u"SelectedInstance"_s).toString());
 
     // removing this looks stupid
     view->setFocus();
@@ -1306,7 +1308,7 @@ MainWindow::MainWindow(QWidget* parent)
 void MainWindow::keyReleaseEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Alt &&
-        !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool())
+        !APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool())
     {
         ui->menuBar->setVisible(!ui->menuBar->isVisible());
     }
@@ -1372,7 +1374,7 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
     QMenu myMenu;
     QList<QAction*> actions;
 
-    QAction* actionSep = new QAction("", &myMenu);
+    QAction* actionSep = new QAction(u""_s, &myMenu);
     actionSep->setSeparator(true);
 
     bool onInstance = view->indexAt(pos).isValid() && m_selectedInstance;
@@ -1405,7 +1407,7 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
         if (!group.isNull())
         {
             QVariantMap groupData;
-            groupData["group"] = group;
+            groupData[u"group"_s] = group;
             actionCreateInstance->setData(groupData);
         }
 
@@ -1420,7 +1422,7 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
             QAction* actionDeleteGroup =
                 new QAction(tr("Delete group '%1'").arg(group), &myMenu);
             QVariantMap groupData;
-            groupData["group"] = group;
+            groupData[u"group"_s] = group;
             actionDeleteGroup->setData(groupData);
             connect(actionDeleteGroup, &QAction::triggered, this,
                     &MainWindow::deleteGroup);
@@ -1446,10 +1448,10 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 void MainWindow::updateMainToolBar()
 {
     ui->menuBar->setVisible(
-        APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+        APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
     ui->mainToolBar->setVisible(
         ui->menuBar->isNativeMenuBar() ||
-        !APPLICATION->settings()->get("MenuBarInsteadOfToolBar").toBool());
+        !APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 }
 
 void MainWindow::selectFirstInstance()
@@ -1632,7 +1634,7 @@ void MainWindow::repopulateAccountsMenu()
     auto accounts = APPLICATION->accounts();
     MinecraftAccountPtr defaultAccount = accounts->defaultAccount();
 
-    QString active_profileId = "";
+    QString active_profileId = u""_s;
     if (defaultAccount)
     {
         auto profileLabel = profileInUseFilter(defaultAccount->profileName(),
@@ -1679,7 +1681,7 @@ void MainWindow::repopulateAccountsMenu()
             }
             else
             {
-                action->setIcon(APPLICATION->getThemedIcon("noaccount"));
+                action->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
             }
 
             const int highestNumberKey = 9;
@@ -1706,7 +1708,7 @@ void MainWindow::repopulateAccountsMenu()
         QT_TRANSLATE_NOOP("MainWindow", "No Default Account"));
     ui->actionNoDefaultAccount->setCheckable(true);
     ui->actionNoDefaultAccount->setIcon(
-        APPLICATION->getThemedIcon("noaccount"));
+        APPLICATION->getThemedIcon(u"noaccount"_s));
     ui->actionNoDefaultAccount->setData(-1);
     ui->actionNoDefaultAccount->setShortcut(QKeySequence(tr("Ctrl+0")));
     if (!defaultAccount)
@@ -1781,7 +1783,7 @@ void MainWindow::defaultAccountChanged()
     MinecraftAccountPtr account = APPLICATION->accounts()->defaultAccount();
 
     // FIXME: this needs adjustment for MSA
-    if (account && account->profileName() != "")
+    if (account && account->profileName() != ""_L1)
     {
         auto profileLabel =
             profileInUseFilter(account->profileName(), account->isInUse());
@@ -1789,7 +1791,7 @@ void MainWindow::defaultAccountChanged()
         auto face = account->getFace();
         if (face.isNull())
         {
-            accountMenuButton->setIcon(APPLICATION->getThemedIcon("noaccount"));
+            accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
         }
         else
         {
@@ -1799,7 +1801,7 @@ void MainWindow::defaultAccountChanged()
     }
 
     // Set the icon to the "no account" icon.
-    accountMenuButton->setIcon(APPLICATION->getThemedIcon("noaccount"));
+    accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
     accountMenuButton->setText(tr("Profiles"));
 }
 
@@ -1865,7 +1867,7 @@ void MainWindow::updateNewsLabel()
 void MainWindow::onCatToggled(bool state)
 {
     setCatBackground(state);
-    APPLICATION->settings()->set("TheCat", state);
+    APPLICATION->settings()->set(u"TheCat"_s, state);
 }
 
 void MainWindow::setCatBackground(bool enabled)
@@ -1884,52 +1886,52 @@ void MainWindow::setCatBackground(bool enabled)
                             QTime(0, 0));  // National Dairy Month
         QDateTime milkEnd(QDate(now.date().year(), 7, 1), QTime(0, 0));
 
-        QString cat = "default";
+        QString cat = u"default"_s;
         QString catStyleOpt =
-            APPLICATION->settings()->get("CatStyle").toString();
+            APPLICATION->settings()->get(u"CatStyle"_s).toString();
 
-        if (catStyleOpt == "Manul")
+        if (catStyleOpt == "Manul"_L1)
         {
-            cat = "manul";
+            cat = u"manul"_s;
         }
-        else if (catStyleOpt == "Floppa")
+        else if (catStyleOpt == "Floppa"_L1)
         {
-            cat = "floppa";
+            cat = u"floppa"_s;
         }
-        else if (catStyleOpt == "Jinx")
+        else if (catStyleOpt == "Jinx"_L1)
         {
-            cat = "jinx";
+            cat = u"jinx"_s;
         }
 
         if (christmasStart <= now || now < christmasEnd)
         {
-            cat += "Catmas";
+            cat += u"Catmas"_s;
         }
         else if (qAbs(now.daysTo(birthday)) <= 12)
         {
-            cat += "Cattiversary";
+            cat += u"Cattiversary"_s;
         }
         else if (milkStart <= now && now < milkEnd)
         {
-            cat += "Catmilk";
+            cat += u"Catmilk"_s;
         }
         else
         {
-            cat += "Cat";
+            cat += u"Cat"_s;
         }
 
         auto cat_position = APPLICATION->settings()
-                                ->get("CatPosition")
+                                ->get(u"CatPosition"_s)
                                 .toString()
                                 .toLower()
                                 .trimmed();
-        if (cat_position != "top left" && cat_position != "bottom left" &&
-            cat_position != "bottom right" && cat_position != "top right")
+        if (cat_position != "top left"_L1 && cat_position != "bottom left"_L1 &&
+            cat_position != "bottom right"_L1 && cat_position != "top right"_L1)
         {
-            cat_position = "top right";
+            cat_position = u"top right"_s;
         }
 
-        view->setStyleSheet(QString(R"(
+        view->setStyleSheet(uR"(
 InstanceView
 {
     background-image: url(:/backgrounds/%1);
@@ -1938,7 +1940,7 @@ InstanceView
     background-position: %2;
     background-repeat: none;
     background-color:palette(base);
-})")
+})"_s
                                 .arg(cat, cat_position));
     }
     else
@@ -1965,7 +1967,7 @@ void MainWindow::runModalTask(Task* task)
         if (warnings.count())
         {
             CustomMessageBox::selectable(
-                this, tr("Warnings"), warnings.join('\n'), QMessageBox::Warning)
+                this, tr("Warnings"), warnings.join(u'\n'), QMessageBox::Warning)
                 ->show();
         }
     }
@@ -2017,13 +2019,13 @@ void MainWindow::addInstance(QString url)
     QString groupName;
     if (auto* action = qobject_cast<QAction*>(sender()))
     {
-        groupName = action->data().toMap().value("group").toString();
+        groupName = action->data().toMap().value(u"group"_s).toString();
     }
 
     if (groupName.isEmpty())
     {
         groupName = APPLICATION->settings()
-                        ->get("LastUsedGroupForNewInstance")
+                        ->get(u"LastUsedGroupForNewInstance"_s)
                         .toString();
     }
 
@@ -2033,7 +2035,7 @@ void MainWindow::addInstance(QString url)
         return;
     }
 
-    APPLICATION->settings()->set("LastUsedGroupForNewInstance",
+    APPLICATION->settings()->set(u"LastUsedGroupForNewInstance"_s,
                                  newInstDlg.instGroup());
 
     InstanceTask* creationTask = newInstDlg.extractTask();
@@ -2141,7 +2143,7 @@ void MainWindow::on_actionChangeInstGroup_triggered()
     InstanceId instId = m_selectedInstance->id();
     QString name(APPLICATION->instances()->getInstanceGroup(instId));
     auto groups = APPLICATION->instances()->getGroups();
-    groups.insert(0, "");
+    groups.insert(0, u""_s);
     groups.sort(Qt::CaseInsensitive);
     int foo = groups.indexOf(name);
 
@@ -2175,7 +2177,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
     }
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
     QString escapedInstId = instId;
-    escapedInstId.replace('"', QStringLiteral("\\\""));
+    escapedInstId.replace(u'"', QStringLiteral("\\\""));
     QString shortcutPath = QDir::toNativeSeparators(
         FS::pathCombine(desktop, QStringLiteral("Launch %1.lnk").arg(safeName)));
     createLink(
@@ -2229,11 +2231,11 @@ void MainWindow::deleteGroup()
         return;
     }
     auto map = action->data().toMap();
-    if (!map.contains("group"))
+    if (!map.contains(u"group"_s))
     {
         return;
     }
-    QString groupName = map["group"].toString();
+    QString groupName = map[u"group"_s].toString();
     if (!groupName.isEmpty())
     {
         auto reply = QMessageBox::question(
@@ -2254,7 +2256,7 @@ void MainWindow::undoTrashInstance()
 
 void MainWindow::on_actionViewInstanceFolder_triggered()
 {
-    QString str = APPLICATION->settings()->get("InstanceDir").toString();
+    QString str = APPLICATION->settings()->get(u"InstanceDir"_s).toString();
     DesktopServices::openPath(str);
 }
 
@@ -2266,7 +2268,7 @@ void MainWindow::refreshInstances()
 void MainWindow::on_actionViewCentralModsFolder_triggered()
 {
     DesktopServices::openPath(
-        APPLICATION->settings()->get("CentralModsDir").toString(), true);
+        APPLICATION->settings()->get(u"CentralModsDir"_s).toString(), true);
 }
 
 void MainWindow::on_actionConfig_Folder_triggered()
@@ -2283,7 +2285,7 @@ void MainWindow::checkForUpdates()
     if (auto* updater = APPLICATION->updater())
     {
         updater->setBetaAllowed(
-            APPLICATION->settings()->get("UpdateChannel").toString() == "beta");
+            APPLICATION->settings()->get(u"UpdateChannel"_s).toString() == "beta"_L1);
         updater->checkForUpdates();
     }
     else
@@ -2294,7 +2296,7 @@ void MainWindow::checkForUpdates()
 
 void MainWindow::on_actionSettings_triggered()
 {
-    APPLICATION->ShowGlobalSettings(this, "global-settings");
+    APPLICATION->ShowGlobalSettings(this, u"global-settings"_s);
 }
 
 void MainWindow::globalSettingsClosed()
@@ -2308,27 +2310,27 @@ void MainWindow::globalSettingsClosed()
     updateStatusCenter();
     updateCat();
     ui->actionCAT->setVisible(
-        APPLICATION->settings()->get("ShowCatButton").toBool());
+        APPLICATION->settings()->get(u"ShowCatButton"_s).toBool());
     // This needs to be done to prevent UI elements disappearing in the event
     // the config is changed but PolyMC exits abnormally, causing the window
     // state to never be saved:
-    APPLICATION->settings()->set("MainWindowState", saveState().toBase64());
+    APPLICATION->settings()->set(u"MainWindowState"_s, saveState().toBase64());
     update();
 }
 
 void MainWindow::on_actionEditInstNotes_triggered()
 {
-    APPLICATION->showInstanceWindow(m_selectedInstance, "notes");
+    APPLICATION->showInstanceWindow(m_selectedInstance, u"notes"_s);
 }
 
 void MainWindow::on_actionWorlds_triggered()
 {
-    APPLICATION->showInstanceWindow(m_selectedInstance, "worlds");
+    APPLICATION->showInstanceWindow(m_selectedInstance, u"worlds"_s);
 }
 
 void MainWindow::on_actionMods_triggered()
 {
-    APPLICATION->showInstanceWindow(m_selectedInstance, "mods");
+    APPLICATION->showInstanceWindow(m_selectedInstance, u"mods"_s);
 }
 
 void MainWindow::on_actionEditInstance_triggered()
@@ -2338,12 +2340,12 @@ void MainWindow::on_actionEditInstance_triggered()
 
 void MainWindow::on_actionScreenshots_triggered()
 {
-    APPLICATION->showInstanceWindow(m_selectedInstance, "screenshots");
+    APPLICATION->showInstanceWindow(m_selectedInstance, u"screenshots"_s);
 }
 
 void MainWindow::on_actionManageAccounts_triggered()
 {
-    APPLICATION->ShowGlobalSettings(this, "accounts");
+    APPLICATION->ShowGlobalSettings(this, u"accounts"_s);
 }
 
 void MainWindow::on_actionReportBug_triggered()
@@ -2461,8 +2463,8 @@ void MainWindow::on_actionViewSelectedMCFolder_triggered()
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     // Save the window state and geometry.
-    APPLICATION->settings()->set("MainWindowState", saveState().toBase64());
-    APPLICATION->settings()->set("MainWindowGeometry",
+    APPLICATION->settings()->set(u"MainWindowState"_s, saveState().toBase64());
+    APPLICATION->settings()->set(u"MainWindowGeometry"_s,
                                  saveGeometry().toBase64());
     event->accept();
     Q_EMIT isClosing();
@@ -2569,7 +2571,7 @@ void MainWindow::instanceChanged(const QModelIndex& current,
     }
     if (!current.isValid())
     {
-        APPLICATION->settings()->set("SelectedInstance", QString());
+        APPLICATION->settings()->set(u"SelectedInstance"_s, QString());
         selectionBad();
         return;
     }
@@ -2602,7 +2604,7 @@ void MainWindow::instanceChanged(const QModelIndex& current,
 
         updateToolsMenu();
 
-        APPLICATION->settings()->set("SelectedInstance",
+        APPLICATION->settings()->set(u"SelectedInstance"_s,
                                      m_selectedInstance->id());
 
         connect(m_selectedInstance.get(), &BaseInstance::runningStatusChanged,
@@ -2622,7 +2624,7 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         ui->actionPauseInstance->setVisible(true);
         ui->actionResumeInstance->setEnabled(false);
         ui->actionResumeInstance->setVisible(false);
-        APPLICATION->settings()->set("SelectedInstance", QString());
+        APPLICATION->settings()->set(u"SelectedInstance"_s, QString());
         selectionBad();
         return;
     }
@@ -2673,17 +2675,17 @@ void MainWindow::selectionBad()
     ui->actionResumeInstance->setVisible(false);
     updateToolsMenu();
     ui->renameButton->setText(tr("Rename Instance"));
-    updateInstanceToolIcon("grass");
+    updateInstanceToolIcon(u"grass"_s);
 
     // ...and then see if we can enable the previously selected instance
     setSelectedInstanceById(
-        APPLICATION->settings()->get("SelectedInstance").toString());
+        APPLICATION->settings()->get(u"SelectedInstance"_s).toString());
 }
 
 void MainWindow::checkInstancePathForProblems()
 {
     QString instanceFolder =
-        APPLICATION->settings()->get("InstanceDir").toString();
+        APPLICATION->settings()->get(u"InstanceDir"_s).toString();
     if (FS::checkProblemticPathJava(QDir(instanceFolder)))
     {
         QMessageBox warning(this);
@@ -2705,7 +2707,7 @@ void MainWindow::checkInstancePathForProblems()
            " - close the launcher now and extract it to a real location, not a "
            "temporary folder");
     QString pathfoldername = QDir(instanceFolder).absolutePath();
-    if (pathfoldername.contains("Rar$", Qt::CaseInsensitive))
+    if (pathfoldername.contains(u"Rar$"_s, Qt::CaseInsensitive))
     {
         QMessageBox warning(this);
         warning.setText(
@@ -2716,7 +2718,7 @@ void MainWindow::checkInstancePathForProblems()
         warning.exec();
     }
     else if (pathfoldername.startsWith(QDir::tempPath()) ||
-             pathfoldername.contains("/TempState/"))
+             pathfoldername.contains(u"/TempState/"_s))
     {
         QMessageBox warning(this);
         warning.setText(
@@ -2731,7 +2733,7 @@ void MainWindow::checkInstancePathForProblems()
 void MainWindow::updateStatusCenter()
 {
     m_statusCenter->setVisible(
-        APPLICATION->settings()->get("ShowGlobalGameTime").toBool());
+        APPLICATION->settings()->get(u"ShowGlobalGameTime"_s).toBool());
 
     int64_t timePlayed = APPLICATION->instances()->getTotalPlayTime();
     if (timePlayed > 0)
@@ -2747,7 +2749,7 @@ void MainWindow::updateStatusCenter()
 
 void MainWindow::updateCat()
 {
-    setCatBackground(APPLICATION->settings()->get("TheCat").toBool());
+    setCatBackground(APPLICATION->settings()->get(u"TheCat"_s).toBool());
 }
 
 void MainWindow::refreshCurrentInstance(bool /*running*/)

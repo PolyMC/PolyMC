@@ -40,9 +40,11 @@
 #include "minecraft/Library.h"
 #include "minecraft/LaunchProfile.h"
 
+using namespace Qt::StringLiterals;
+
 static bool isMinecraftVersion(const QString& uid)
 {
-    return uid == "net.minecraft";
+    return uid == "net.minecraft"_L1;
 }
 
 void VersionFile::applyTo(LaunchProfile* profile,

@@ -8,6 +8,8 @@
 #include "minecraft/PackProfile.h"
 #include "settings/INISettingsObject.h"
 
+using namespace Qt::StringLiterals;
+
 VanillaCreationTask::VanillaCreationTask(BaseVersionPtr version, QString loader,
                                          BaseVersionPtr loader_version)
     : InstanceCreationTask(),
@@ -23,14 +25,14 @@ void VanillaCreationTask::startCreation()
     setStatus(tr("Creating instance from version %1").arg(m_version->name()));
 
     auto instance_settings = std::make_shared<INISettingsObject>(
-        FS::pathCombine(m_stagingPath, "instance.cfg"));
+        FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     instance_settings->suspendSave();
     {
         MinecraftInstance inst(m_globalSettings, instance_settings,
                                m_stagingPath);
         auto components = inst.getPackProfile();
         components->buildingFromScratch();
-        components->setComponentVersion("net.minecraft",
+        components->setComponentVersion(u"net.minecraft"_s,
                                         m_version->descriptor(), true);
         if (m_using_loader)
         {

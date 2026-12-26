@@ -7,6 +7,8 @@
 #include "meta/Version.h"
 #include "tasks/Task.h"
 
+using namespace Qt::StringLiterals;
+
 unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
     const Version& default_version, QWidget* parent)
 {
@@ -72,7 +74,7 @@ void ModFilterWidget::onVersionIndexFailed()
 void ModFilterWidget::updateMajorVersionButton()
 {
     // we can't do this for snapshots sadly
-    if (!mcVersionStr().contains('.'))
+    if (!mcVersionStr().contains(u'.'))
     {
         ui->majorVersionButton->setText(
             tr("Major version match (unsupported)"));
@@ -80,7 +82,7 @@ void ModFilterWidget::updateMajorVersionButton()
         return;
     }
 
-    auto mcVersionSplit = mcVersionStr().split(".");
+    auto mcVersionSplit = mcVersionStr().split(u"."_s);
     ui->majorVersionButton->setText(
         tr("Major version match (= %1.%2.x)")
             .arg(mcVersionSplit[0], mcVersionSplit[1]));
@@ -103,14 +105,14 @@ void ModFilterWidget::updateMajorVersionButton()
 void ModFilterWidget::populateMajorVersions()
 {
     m_filter->versions.clear();
-    auto versionSplit = mcVersionStr().split(".");
+    auto versionSplit = mcVersionStr().split(u"."_s);
     if (versionSplit.size() < 2)
     {
         return;
     }
 
     const QString major_version =
-        QString("%1.%2").arg(versionSplit[0], versionSplit[1]);
+        u"%1.%2"_s.arg(versionSplit[0], versionSplit[1]);
     const QString major_prefix = major_version + QLatin1Char('.');
 
     const auto versions = m_version_list->versions();
@@ -152,7 +154,7 @@ ModFilterWidget::ModFilterWidget(const Version& def, QWidget* parent)
 
     m_filter->versions.push_front(def);
 
-    m_version_list = APPLICATION->metadataIndex()->get("net.minecraft");
+    m_version_list = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
     setHidden(true);
 }
 
@@ -201,7 +203,7 @@ void ModFilterWidget::disableVersionButton(VersionButtonID id, QString reason)
         btn->setEnabled(false);
         if (!reason.isEmpty())
         {
-            btn->setText(btn->text() + QString(" (%1)").arg(reason));
+            btn->setText(btn->text() + u" (%1)"_s.arg(reason));
         }
     }
 }

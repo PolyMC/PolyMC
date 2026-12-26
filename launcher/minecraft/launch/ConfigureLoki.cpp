@@ -3,6 +3,8 @@
 #include <QUrl>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 ConfigureLoki::ConfigureLoki(LaunchTask* parent, QString server,
                              QString* argument)
     : ConfigureYggdrasilAgent(parent, std::move(server), argument)
@@ -17,10 +19,10 @@ QList<ConfigureYggdrasilAgent::Source> ConfigureLoki::sources() const
     if (!meta.isEmpty())
     {
         list.append(
-            {true, meta.resolved(QUrl("org.unmojang.loki/")), "override/"});
+            {true, meta.resolved(QUrl(u"org.unmojang.loki/"_s)), u"override/"_s});
     }
     list.append(
-        {true, QUrl("https://meta.unmojang.org/v1/org.unmojang.loki/"), ""});
+        {true, QUrl(u"https://meta.unmojang.org/v1/org.unmojang.loki/"_s), u""_s});
     return list;
 }
 

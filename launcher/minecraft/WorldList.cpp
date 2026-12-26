@@ -47,6 +47,8 @@
 #include <QtConcurrentRun>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static QList<World> loadWorlds(const QString& path)
 {
     QDir dir(path);
@@ -379,7 +381,7 @@ QVariant WorldList::headerData(int section, Qt::Orientation orientation,
 QStringList WorldList::mimeTypes() const
 {
     QStringList types;
-    types << "text/uri-list";
+    types << u"text/uri-list"_s;
     return types;
 }
 

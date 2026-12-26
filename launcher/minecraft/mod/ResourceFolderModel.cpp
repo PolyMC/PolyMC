@@ -16,6 +16,8 @@
 
 #include "tasks/Task.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -186,7 +188,7 @@ bool ResourceFolderModel::installResource(QString original_path)
             // Remove whichever of the two exists. Removing only new_path would
             // fail when just the disabled one is there.
             for (const QString& old_path :
-                 {new_path, QString(new_path + QString(".disabled"))})
+                 {new_path, QString(new_path + u".disabled"_s)})
             {
                 if (!QFile::exists(old_path))
                 {
@@ -553,7 +555,7 @@ Qt::ItemFlags ResourceFolderModel::flags(const QModelIndex& index) const
 QStringList ResourceFolderModel::mimeTypes() const
 {
     QStringList types;
-    types << "text/uri-list";
+    types << u"text/uri-list"_s;
     return types;
 }
 

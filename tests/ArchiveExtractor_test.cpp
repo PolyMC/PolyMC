@@ -8,6 +8,8 @@
 #include <GZip.h>
 #include <java/download/ArchiveExtractor.h>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -85,7 +87,7 @@ private:
 
 QString writeArchive(const QTemporaryDir& dir, const QByteArray& data)
 {
-    auto path = dir.filePath("archive.tar.gz");
+    auto path = dir.filePath(u"archive.tar.gz"_s);
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
     {
@@ -116,26 +118,26 @@ private Q_SLOTS:
         tar.addLongName(longName, "long");
         tar.addPax("jdk/pax/named.txt", "pax");
 
-        auto target = dir.filePath("out");
+        auto target = dir.filePath(u"out"_s);
         QCOMPARE(
             ArchiveExtractor::extract(writeArchive(dir, tar.gzipped()), target),
             QString());
 
         QDir out(target);
-        QVERIFY(QFileInfo(out.filePath("jdk/bin/java")).isFile());
+        QVERIFY(QFileInfo(out.filePath(u"jdk/bin/java"_s)).isFile());
 #ifndef Q_OS_WIN
         // Windows decides executability by file extension, there is no mode bit
         // to check
-        QVERIFY(QFileInfo(out.filePath("jdk/bin/java")).isExecutable());
+        QVERIFY(QFileInfo(out.filePath(u"jdk/bin/java"_s)).isExecutable());
 #endif
-        QFile release(out.filePath("jdk/release"));
+        QFile release(out.filePath(u"jdk/release"_s));
         QVERIFY(release.open(QIODevice::ReadOnly));
         QCOMPARE(release.readAll(), QByteArray("JAVA_VERSION=\"17\"\n"));
         QVERIFY(QFileInfo::exists(out.filePath(QString::fromUtf8(longName))));
-        QVERIFY(QFileInfo::exists(out.filePath("jdk/pax/named.txt")));
-        QVERIFY(!QFileInfo::exists(out.filePath("ignored-short-name")));
+        QVERIFY(QFileInfo::exists(out.filePath(u"jdk/pax/named.txt"_s)));
+        QVERIFY(!QFileInfo::exists(out.filePath(u"ignored-short-name"_s)));
 #ifndef Q_OS_WIN
-        QVERIFY(QFileInfo(out.filePath("jdk/bin/link")).isSymLink());
+        QVERIFY(QFileInfo(out.filePath(u"jdk/bin/link"_s)).isSymLink());
 #endif
     }
 
@@ -175,11 +177,11 @@ private Q_SLOTS:
         tar.add(name, type, type == '0' ? QByteArray("bad") : QByteArray(),
                 link);
 
-        auto target = dir.filePath("out");
+        auto target = dir.filePath(u"out"_s);
         QVERIFY(
             !ArchiveExtractor::extract(writeArchive(dir, tar.gzipped()), target)
                  .isEmpty());
-        QVERIFY(!QFileInfo::exists(dir.filePath("evil")));
+        QVERIFY(!QFileInfo::exists(dir.filePath(u"evil"_s)));
     }
 
     void test_truncated()
@@ -190,7 +192,7 @@ private Q_SLOTS:
         auto data = tar.gzipped();
         data.chop(data.size() / 2);
         QVERIFY(!ArchiveExtractor::extract(writeArchive(dir, data),
-                                           dir.filePath("out"))
+                                           dir.filePath(u"out"_s))
                      .isEmpty());
     }
 
@@ -198,7 +200,7 @@ private Q_SLOTS:
     {
         QTemporaryDir dir;
         QVERIFY(!ArchiveExtractor::extract(writeArchive(dir, "not an archive"),
-                                           dir.filePath("out"))
+                                           dir.filePath(u"out"_s))
                      .isEmpty());
     }
 };

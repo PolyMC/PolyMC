@@ -66,6 +66,8 @@
 #include <typeinfo>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 using std::nullopt;
 using std::optional;
 
@@ -122,21 +124,21 @@ QString GameType::toLogString() const
     switch (type)
     {
         case GameType::Survival:
-            return "Survival";
+            return u"Survival"_s;
         case GameType::Creative:
-            return "Creative";
+            return u"Creative"_s;
         case GameType::Adventure:
-            return "Adventure";
+            return u"Adventure"_s;
         case GameType::Spectator:
-            return "Spectator";
+            return u"Spectator"_s;
         default:
             break;
     }
     if (original)
     {
-        return QString("Unknown (%1)").arg(*original);
+        return u"Unknown (%1)"_s.arg(*original);
     }
-    return "Undefined";
+    return u"Undefined"_s;
 }
 
 std::unique_ptr<nbt::tag_compound> parseLevelDat(QByteArray data)
@@ -183,11 +185,11 @@ QByteArray serializeLevelDat(nbt::tag_compound* levelInfo)
 QString getLevelDatFromFS(const QFileInfo& file)
 {
     QDir worldDir(file.filePath());
-    if (!file.isDir() || !worldDir.exists("level.dat"))
+    if (!file.isDir() || !worldDir.exists(u"level.dat"_s))
     {
         return QString();
     }
-    return worldDir.absoluteFilePath("level.dat");
+    return worldDir.absoluteFilePath(u"level.dat"_s);
 }
 
 QByteArray getLevelDatDataFromFS(const QFileInfo& file)
@@ -222,7 +224,7 @@ bool putLevelDatDataToFS(const QFileInfo& file, QByteArray& data)
 
 int64_t calculateWorldSize(const QFileInfo& file)
 {
-    if (file.isFile() && file.suffix() == "zip")
+    if (file.isFile() && file.suffix() == "zip"_L1)
     {
         return file.size();
     }
@@ -244,13 +246,13 @@ void World::repath(const QFileInfo& file)
     m_folderName = file.fileName();
     m_size = calculateWorldSize(file);
     m_iconFile = QString();
-    if (file.isFile() && file.suffix() == "zip")
+    if (file.isFile() && file.suffix() == "zip"_L1)
     {
         readFromZip(file);
     }
     else if (file.isDir())
     {
-        QFileInfo assumedIconPath(file.absoluteFilePath() + "/icon.png");
+        QFileInfo assumedIconPath(file.absoluteFilePath() + u"/icon.png"_s);
         if (assumedIconPath.exists())
         {
             m_iconFile = assumedIconPath.absoluteFilePath();
@@ -296,7 +298,7 @@ void World::readFromZip(const QFileInfo& file)
     {
         return;
     }
-    auto [location, _] = MMCZip::findFolderOfFileInZip(&zip, {"level.dat"});
+    auto [location, _] = MMCZip::findFolderOfFileInZip(&zip, {u"level.dat"_s});
     is_valid = !location.isEmpty();
     if (!is_valid)
     {
@@ -305,7 +307,7 @@ void World::readFromZip(const QFileInfo& file)
     m_containerOffsetPath = location;
     QuaZipFile zippedFile(&zip);
     // read the install profile
-    is_valid = zip.setCurrentFile(location + "level.dat");
+    is_valid = zip.setCurrentFile(location + u"level.dat"_s);
     if (!is_valid)
     {
         return;
@@ -425,7 +427,7 @@ bool World::rename(const QString& newName)
         m_containerFile = QFileInfo(newPath);
         m_folderName = m_containerFile.fileName();
         QFileInfo assumedIconPath(m_containerFile.absoluteFilePath() +
-                                  "/icon.png");
+                                  u"/icon.png"_s);
         m_iconFile = assumedIconPath.exists()
                          ? assumedIconPath.absoluteFilePath()
                          : QString();

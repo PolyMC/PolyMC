@@ -18,6 +18,8 @@
 #include <iterator>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -60,7 +62,7 @@ void Flame::FileResolvingTask::executeTask()
     setStatus(tr("Resolving mod IDs"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    m_dljob.reset(new NetJob("Mod id resolver", m_network));
+    m_dljob.reset(new NetJob(u"Mod id resolver"_s, m_network));
     result.reset(new QByteArray());
     // build json data to send
     QJsonObject object;
@@ -70,10 +72,10 @@ void Flame::FileResolvingTask::executeTask()
     {
         file_ids.push_back(file.fileId);
     }
-    object["fileIds"] = QJsonArray::fromVariantList(file_ids);
+    object[u"fileIds"_s] = QJsonArray::fromVariantList(file_ids);
     QByteArray data = Json::toText(object);
     auto dl = Net::Upload::makeByteArray(
-        QUrl("https://api.curseforge.com/v1/mods/files"), result.get(), data);
+        QUrl(u"https://api.curseforge.com/v1/mods/files"_s), result.get(), data);
     m_dljob->addNetAction(std::move(dl));
     connect(m_dljob.get(), &NetJob::finished, this,
             &Flame::FileResolvingTask::netJobFinished);
@@ -140,7 +142,7 @@ void Flame::FileResolvingTask::netJobFinished()
     {
         qCDebug(lcModPlatform) << "Flame::FileResolvingTask: Json Validation error: "
                  << e.what();
-        emitFailed(e.what());
+        emitFailed(QString::fromUtf8(e.what()));
         return;
     }
 
@@ -149,25 +151,25 @@ void Flame::FileResolvingTask::netJobFinished()
     QJsonArray array;
     try
     {
-        array = Json::requireArray(doc.object()["data"]);
+        array = Json::requireArray(doc.object()[u"data"_s]);
         for (const auto& file : std::as_const(array))
         {
-            Json::requireInteger(Json::requireObject(file)["id"]);
+            Json::requireInteger(Json::requireObject(file)[u"id"_s]);
         }
     }
     catch (const JSONValidationError& e)
     {
         qCDebug(lcModPlatform) << "Flame::FileResolvingTask: Json Validation error: "
                  << e.what();
-        emitFailed(e.what());
+        emitFailed(QString::fromUtf8(e.what()));
         return;
     }
 
     // job to check modrinth for blocked projects
-    m_dljob.reset(new NetJob("Modrinth check", m_network));
+    m_dljob.reset(new NetJob(u"Modrinth check"_s, m_network));
     for (const auto& file : std::as_const(array))
     {
-        auto fileid = Json::requireInteger(Json::requireObject(file)["id"]);
+        auto fileid = Json::requireInteger(Json::requireObject(file)[u"id"_s]);
         auto& out = m_toProcess.files[fileid];
         try
         {
@@ -179,7 +181,7 @@ void Flame::FileResolvingTask::netJobFinished()
             auto hash = out.hash;
             if (!hash.isEmpty())
             {
-                auto url = QString("%1/version_file/%2?algorithm=sha1")
+                auto url = u"%1/version_file/%2?algorithm=sha1"_s
                                .arg(BuildConfig.MODRINTH_PROD_URL, hash);
                 auto output = std::make_shared<QByteArray>();
                 auto dl = Net::Download::makeByteArray(QUrl(url), output);
@@ -284,13 +286,13 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         // blocked mods found, we need the slug for displaying.... we need
         // another job :D !
         m_slugs = QVector<QByteArray>(m_blocked.size());
-        m_dljob.reset(new NetJob("Slug Job", m_network));
+        m_dljob.reset(new NetJob(u"Slug Job"_s, m_network));
         auto index = 0;
         for (auto fileInfo : std::as_const(m_blocked))
         {
             auto projectId = fileInfo->projectId;
             auto url =
-                QString("https://api.curseforge.com/v1/mods/%1").arg(projectId);
+                u"https://api.curseforge.com/v1/mods/%1"_s.arg(projectId);
             auto dl = Net::Download::makeByteArray(QUrl(url), &m_slugs[index]);
             m_dljob->addNetAction(std::move(dl));
             index++;
@@ -331,7 +333,7 @@ void Flame::FileResolvingTask::onSlugJobFinished()
                     Json::requireObject(Json::requireObject(json), "data"),
                     "links"),
                 "websiteUrl");
-            auto link = QString("%1/download/%2")
+            auto link = u"%1/download/%2"_s
                             .arg(base, QString::number(mod->fileId));
             mod->websiteUrl = link;
         }

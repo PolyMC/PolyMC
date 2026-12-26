@@ -62,28 +62,28 @@ public:
 
     inline QString displayName() const override
     {
-        return "CurseForge";
+        return QStringLiteral("CurseForge");
     }
     inline QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("flame");
+        return APPLICATION->getThemedIcon(QStringLiteral("flame"));
     }
     inline QString id() const override
     {
-        return "curseforge";
+        return QStringLiteral("curseforge");
     }
     inline QString helpPage() const override
     {
-        return "Mod-platform";
+        return QStringLiteral("Mod-platform");
     }
 
     inline QString debugName() const override
     {
-        return "Flame";
+        return QStringLiteral("Flame");
     }
     inline QString metaEntryBase() const override
     {
-        return "FlameMods";
+        return QStringLiteral("FlameMods");
     };
 
     bool validateVersion(

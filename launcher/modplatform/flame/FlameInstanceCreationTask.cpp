@@ -40,10 +40,12 @@
 #include <memory>
 #include <utility>
 
-const static QMap<QString, QString> forgemap = {{"1.2.5", "3.4.9.171"},
-                                                {"1.4.2", "6.0.1.355"},
-                                                {"1.4.7", "6.6.2.534"},
-                                                {"1.5.2", "7.8.1.737"}};
+using namespace Qt::StringLiterals;
+
+const static QMap<QString, QString> forgemap = {{u"1.2.5"_s, u"3.4.9.171"_s},
+                                                {u"1.4.2"_s, u"6.0.1.355"_s},
+                                                {u"1.4.7"_s, u"6.6.2.534"_s},
+                                                {u"1.5.2"_s, u"7.8.1.737"_s}};
 
 static const FlameAPI flameInstanceApi;
 
@@ -108,7 +110,7 @@ void FlameCreationTask::startUpdate()
         }
     }
 
-    QString index_path(FS::pathCombine(m_stagingPath, "manifest.json"));
+    QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
 
     try
     {
@@ -122,8 +124,9 @@ void FlameCreationTask::startUpdate()
     }
 
     auto version_id = inst->getManagedPackVersionName();
-    auto version_str =
-        !version_id.isEmpty() ? tr(" (version %1)").arg(version_id) : "";
+    auto version_str = !version_id.isEmpty()
+                           ? tr(" (version %1)").arg(version_id)
+                           : QString();
 
     auto info = CustomMessageBox::selectable(
         m_parent, tr("Similar modpack was found!"),
@@ -159,8 +162,8 @@ void FlameCreationTask::startUpdate()
     QDir old_inst_dir(inst->instanceRoot());
 
     QString old_index_folder(
-        FS::pathCombine(old_inst_dir.absolutePath(), "flame"));
-    QString old_index_path(FS::pathCombine(old_index_folder, "manifest.json"));
+        FS::pathCombine(old_inst_dir.absolutePath(), u"flame"_s));
+    QString old_index_path(FS::pathCombine(old_index_folder, u"manifest.json"_s));
 
     QFileInfo old_index_file(old_index_path);
     Flame::Manifest old_pack;
@@ -221,7 +224,7 @@ void FlameCreationTask::startUpdate()
         // How do we preserve unchanged overrides?
         // FIXME: We may want to do something about disabled mods.
         auto old_overrides =
-            Override::readOverrides("overrides", old_index_folder);
+            Override::readOverrides(u"overrides"_s, old_index_folder);
         for (const auto& entry : std::as_const(old_overrides))
         {
             if (entry.isEmpty())
@@ -400,11 +403,11 @@ void FlameCreationTask::startCreation()
 {
     m_metadata_entries.clear();
 
-    QString parent_folder(FS::pathCombine(m_stagingPath, "flame"));
+    QString parent_folder(FS::pathCombine(m_stagingPath, u"flame"_s));
 
     try
     {
-        QString index_path(FS::pathCombine(m_stagingPath, "manifest.json"));
+        QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
         if (!m_pack.is_loaded)
         {
             Flame::loadManifest(m_pack, index_path);
@@ -413,7 +416,7 @@ void FlameCreationTask::startCreation()
         // Keep index file in case we need it some other time (like when
         // changing versions)
         QString new_index_place(
-            FS::pathCombine(parent_folder, "manifest.json"));
+            FS::pathCombine(parent_folder, u"manifest.json"_s));
         FS::ensureFilePathExists(new_index_place);
         FS::replaceFile(index_path, new_index_place);
     }
@@ -479,9 +482,9 @@ void FlameCreationTask::startCreation()
         if (QFile::exists(overridePath))
         {
             // Create a list of overrides in "overrides.txt" inside flame/
-            Override::createOverrides("overrides", parent_folder, overridePath);
+            Override::createOverrides(u"overrides"_s, parent_folder, overridePath);
 
-            QString mcPath = FS::pathCombine(m_stagingPath, "minecraft");
+            QString mcPath = FS::pathCombine(m_stagingPath, u"minecraft"_s);
             if (!FS::move(overridePath, mcPath))
             {
                 setError(tr("Could not rename the overrides folder:\n") +
@@ -505,28 +508,28 @@ void FlameCreationTask::startCreation()
     for (auto& loader : m_pack.minecraft.modLoaders)
     {
         auto id = loader.id;
-        if (id.startsWith("forge-"))
+        if (id.startsWith(u"forge-"_s))
         {
-            id.remove("forge-");
+            id.remove(u"forge-"_s);
             forgeVersion = id;
             continue;
         }
-        if (id.startsWith("fabric-"))
+        if (id.startsWith(u"fabric-"_s))
         {
-            id.remove("fabric-");
+            id.remove(u"fabric-"_s);
             fabricVersion = id;
             continue;
         }
-        if (id.startsWith("neoforge-"))
+        if (id.startsWith(u"neoforge-"_s))
         {
-            id.remove("neoforge-");
+            id.remove(u"neoforge-"_s);
             neoforgeVersion = id;
             continue;
         }
         logWarning(tr("Unknown mod loader in manifest: %1").arg(id));
     }
 
-    QString configPath = FS::pathCombine(m_stagingPath, "instance.cfg");
+    QString configPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
     {
         MinecraftInstance instance(m_globalSettings, instanceSettings,
@@ -534,9 +537,9 @@ void FlameCreationTask::startCreation()
         auto mcVersion = m_pack.minecraft.version;
 
         // Hack to correct some 'special sauce'...
-        if (mcVersion.endsWith('.'))
+        if (mcVersion.endsWith(u'.'))
         {
-            mcVersion.remove(QRegularExpression("[.]+$"));
+            mcVersion.remove(QRegularExpression(u"[.]+$"_s));
             logWarning(
                 tr("Mysterious trailing dots removed from Minecraft version "
                    "while importing pack."));
@@ -544,12 +547,12 @@ void FlameCreationTask::startCreation()
 
         auto components = instance.getPackProfile();
         components->buildingFromScratch();
-        components->setComponentVersion("net.minecraft", mcVersion, true);
+        components->setComponentVersion(u"net.minecraft"_s, mcVersion, true);
         if (!forgeVersion.isEmpty())
         {
             // FIXME: dirty, nasty, hack. Proper solution requires dependency
             // resolution and knowledge of the metadata.
-            if (forgeVersion == "recommended")
+            if (forgeVersion == "recommended"_L1)
             {
                 if (forgemap.contains(mcVersion))
                 {
@@ -562,42 +565,42 @@ void FlameCreationTask::startCreation()
                                    .arg(mcVersion));
                 }
             }
-            components->setComponentVersion("net.minecraftforge", forgeVersion);
+            components->setComponentVersion(u"net.minecraftforge"_s, forgeVersion);
         }
         if (!fabricVersion.isEmpty())
         {
-            components->setComponentVersion("net.fabricmc.fabric-loader",
+            components->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
                                             fabricVersion);
         }
         if (!neoforgeVersion.isEmpty())
         {
-            components->setComponentVersion("net.neoforged.neoforge",
+            components->setComponentVersion(u"net.neoforged.neoforge"_s,
                                             neoforgeVersion);
         }
 
-        if (m_instIcon != "default")
+        if (m_instIcon != "default"_L1)
         {
             instance.setIconKey(m_instIcon);
         }
         else
         {
-            if (m_pack.name.contains("Direwolf20"))
+            if (m_pack.name.contains(u"Direwolf20"_s))
             {
-                instance.setIconKey("steve");
+                instance.setIconKey(u"steve"_s);
             }
-            else if (m_pack.name.contains("FTB") ||
-                     m_pack.name.contains("Feed The Beast"))
+            else if (m_pack.name.contains(u"FTB"_s) ||
+                     m_pack.name.contains(u"Feed The Beast"_s))
             {
-                instance.setIconKey("ftb_logo");
+                instance.setIconKey(u"ftb_logo"_s);
             }
             else
             {
-                instance.setIconKey("flame");
+                instance.setIconKey(u"flame"_s);
             }
         }
 
         QString jarmodsPath =
-            FS::pathCombine(m_stagingPath, "minecraft", "jarmods");
+            FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s);
         QFileInfo jarmodsInfo(jarmodsPath);
         if (jarmodsInfo.isDir())
         {
@@ -617,7 +620,7 @@ void FlameCreationTask::startCreation()
             FS::deletePath(jarmodsPath);
         }
 
-        instance.setManagedPack("flame", {}, m_pack.name, {}, m_pack.version);
+        instance.setManagedPack(u"flame"_s, {}, m_pack.name, {}, m_pack.version);
         instance.setName(name());
         instance.saveNow();
     }
@@ -660,7 +663,7 @@ void FlameCreationTask::onModIdsResolved()
         {
             if (!result.resolved || result.url.isEmpty())
             {
-                text += QString("%1: <a href=\"%2\">%2</a><br/>")
+                text += u"%1: <a href=\"%2\">%2</a><br/>"_s
                             .arg(result.fileName.toHtmlEscaped(),
                                  result.websiteUrl.toHtmlEscaped());
                 urls.append(QUrl(result.websiteUrl));
@@ -697,7 +700,7 @@ void FlameCreationTask::onModIdsResolved()
             return;
         }
 
-        setError("Canceled");
+        setError(u"Canceled"_s);
         finishCreation(false);
         return;
     }
@@ -714,7 +717,7 @@ void FlameCreationTask::setupDownloadJob()
     auto files_job =
         makeUniqueQObjectPtr<NetJob>(tr("Mod download"), APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    const QString minecraftDir = FS::pathCombine(m_stagingPath, "minecraft");
+    const QString minecraftDir = FS::pathCombine(m_stagingPath, u"minecraft"_s);
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
         QString filename = result.fileName;
@@ -724,7 +727,7 @@ void FlameCreationTask::setupDownloadJob()
         }
         if (!result.required)
         {
-            filename += ".disabled";
+            filename += u".disabled"_s;
         }
 
         if (!FS::isSafeRelativePath(filename) ||
@@ -737,7 +740,7 @@ void FlameCreationTask::setupDownloadJob()
         }
 
         auto relpath =
-            FS::pathCombine("minecraft", result.targetFolder, filename);
+            FS::pathCombine(u"minecraft"_s, result.targetFolder, filename);
         const auto resolved = FS::resolvePathInside(
             minecraftDir, FS::pathCombine(result.targetFolder, filename));
         if (!resolved)
@@ -752,7 +755,7 @@ void FlameCreationTask::setupDownloadJob()
 
         // Blocked mods too, the user may have added them by hand
         if (result.type == Flame::File::Type::Mod &&
-            result.targetFolder == "mods")
+            result.targetFolder == "mods"_L1)
         {
             m_metadata_entries.append(
                 {filename, ModPlatform::Provider::FLAME, {}});
@@ -835,10 +838,10 @@ void FlameCreationTask::onFilesJobFinished()
 
     setAbortable(false);
 
-    if (!APPLICATION->settings()->get("ModMetadataDisabled").toBool())
+    if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
     {
         m_current_task = ModpackMetadata::createTask(
-            QDir(FS::pathCombine(m_stagingPath, "minecraft", "mods")),
+            QDir(FS::pathCombine(m_stagingPath, u"minecraft"_s, u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_current_task)
@@ -901,7 +904,7 @@ void FlameCreationTask::finalizeCreation()
             }
         }
 
-        inst->setManagedPack("flame", {}, m_pack.name, {}, m_pack.version);
+        inst->setManagedPack(u"flame"_s, {}, m_pack.name, {}, m_pack.version);
         inst->setManagedPackSource({});
     }
 

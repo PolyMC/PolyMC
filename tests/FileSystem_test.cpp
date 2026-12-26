@@ -8,6 +8,8 @@
 
 #include <pathmatcher/RegexpMatcher.h>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 void copyAndVerify(const QString& folder)
@@ -16,7 +18,7 @@ void copyAndVerify(const QString& folder)
     tempDir.setAutoRemove(true);
     qDebug() << "From:" << folder << "To:" << tempDir.path();
 
-    QDir target_dir(FS::pathCombine(tempDir.path(), "test_folder"));
+    QDir target_dir(FS::pathCombine(tempDir.path(), u"test_folder"_s));
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
@@ -26,8 +28,8 @@ void copyAndVerify(const QString& folder)
     {
         qDebug() << entry;
     }
-    QVERIFY(target_dir.entryList().contains("pack.mcmeta"));
-    QVERIFY(target_dir.entryList().contains("assets"));
+    QVERIFY(target_dir.entryList().contains(u"pack.mcmeta"_s));
+    QVERIFY(target_dir.entryList().contains(u"assets"_s));
 }
 
 void copyWithBlacklistAndVerify(const QString& folder)
@@ -36,11 +38,11 @@ void copyWithBlacklistAndVerify(const QString& folder)
     tempDir.setAutoRemove(true);
     qDebug() << "From:" << folder << "To:" << tempDir.path();
 
-    QDir target_dir(FS::pathCombine(tempDir.path(), "test_folder"));
+    QDir target_dir(FS::pathCombine(tempDir.path(), u"test_folder"_s));
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
-    RegexpMatcher matcher("[.]?mcmeta");
+    RegexpMatcher matcher(u"[.]?mcmeta"_s);
     c.blacklist(&matcher);
     c.run();
 
@@ -48,8 +50,8 @@ void copyWithBlacklistAndVerify(const QString& folder)
     {
         qDebug() << entry;
     }
-    QVERIFY(!target_dir.entryList().contains("pack.mcmeta"));
-    QVERIFY(target_dir.entryList().contains("assets"));
+    QVERIFY(!target_dir.entryList().contains(u"pack.mcmeta"_s));
+    QVERIFY(target_dir.entryList().contains(u"assets"_s));
 }
 
 void copyWithDotHiddenAndVerify(const QString& folder)
@@ -58,7 +60,7 @@ void copyWithDotHiddenAndVerify(const QString& folder)
     tempDir.setAutoRemove(true);
     qDebug() << "From:" << folder << "To:" << tempDir.path();
 
-    QDir target_dir(FS::pathCombine(tempDir.path(), "test_folder"));
+    QDir target_dir(FS::pathCombine(tempDir.path(), u"test_folder"_s));
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
@@ -72,9 +74,9 @@ void copyWithDotHiddenAndVerify(const QString& folder)
         qDebug() << entry;
     }
 
-    QVERIFY(target_dir.entryList(filter).contains(".secret_folder"));
-    target_dir.cd(".secret_folder");
-    QVERIFY(target_dir.entryList(filter).contains(".secret_file.txt"));
+    QVERIFY(target_dir.entryList(filter).contains(u".secret_folder"_s));
+    target_dir.cd(u".secret_folder"_s);
+    QVERIFY(target_dir.entryList(filter).contains(u".secret_file.txt"_s));
 }
 }  // namespace
 
@@ -82,24 +84,24 @@ class FileSystemTest : public QObject
 {
     Q_OBJECT
 
-    const QString bothSlash = "/foo/";
-    const QString trailingSlash = "foo/";
-    const QString leadingSlash = "/foo";
+    const QString bothSlash = u"/foo/"_s;
+    const QString trailingSlash = u"foo/"_s;
+    const QString leadingSlash = u"/foo"_s;
 
 private Q_SLOTS:
     void test_pathCombine()
     {
-        QCOMPARE(QString("/foo/foo"), FS::pathCombine(bothSlash, bothSlash));
-        QCOMPARE(QString("foo/foo"),
+        QCOMPARE(u"/foo/foo"_s, FS::pathCombine(bothSlash, bothSlash));
+        QCOMPARE(u"foo/foo"_s,
                  FS::pathCombine(trailingSlash, trailingSlash));
-        QCOMPARE(QString("/foo/foo"),
+        QCOMPARE(u"/foo/foo"_s,
                  FS::pathCombine(leadingSlash, leadingSlash));
 
-        QCOMPARE(QString("/foo/foo/foo"),
+        QCOMPARE(u"/foo/foo/foo"_s,
                  FS::pathCombine(bothSlash, bothSlash, bothSlash));
-        QCOMPARE(QString("foo/foo/foo"),
+        QCOMPARE(u"foo/foo/foo"_s,
                  FS::pathCombine(trailingSlash, trailingSlash, trailingSlash));
-        QCOMPARE(QString("/foo/foo/foo"),
+        QCOMPARE(u"/foo/foo/foo"_s,
                  FS::pathCombine(leadingSlash, leadingSlash, leadingSlash));
     }
 
@@ -170,12 +172,12 @@ private Q_SLOTS:
     {
         QString folder = QFINDTESTDATA("testdata/FileSystem/test_folder");
         // first try variant without trailing /
-        QVERIFY(!folder.endsWith('/'));
+        QVERIFY(!folder.endsWith(u'/'));
         copyAndVerify(folder);
 
         // then variant with trailing /
-        folder.append('/');
-        QVERIFY(folder.endsWith('/'));
+        folder.append(u'/');
+        QVERIFY(folder.endsWith(u'/'));
         copyAndVerify(folder);
     }
 
@@ -183,12 +185,12 @@ private Q_SLOTS:
     {
         QString folder = QFINDTESTDATA("testdata/FileSystem/test_folder");
         // first try variant without trailing /
-        QVERIFY(!folder.endsWith('/'));
+        QVERIFY(!folder.endsWith(u'/'));
         copyWithBlacklistAndVerify(folder);
 
         // then variant with trailing /
-        folder.append('/');
-        QVERIFY(folder.endsWith('/'));
+        folder.append(u'/');
+        QVERIFY(folder.endsWith(u'/'));
         copyWithBlacklistAndVerify(folder);
     }
 
@@ -196,12 +198,12 @@ private Q_SLOTS:
     {
         QString folder = QFINDTESTDATA("testdata/FileSystem/test_folder");
         // first try variant without trailing /
-        QVERIFY(!folder.endsWith('/'));
+        QVERIFY(!folder.endsWith(u'/'));
         copyWithDotHiddenAndVerify(folder);
 
         // then variant with trailing /
-        folder.append('/');
-        QVERIFY(folder.endsWith('/'));
+        folder.append(u'/');
+        QVERIFY(folder.endsWith(u'/'));
         copyWithDotHiddenAndVerify(folder);
     }
 

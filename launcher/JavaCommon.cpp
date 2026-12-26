@@ -39,12 +39,14 @@
 #include <QMessageBox>
 #include <QRegularExpression>
 
+using namespace Qt::StringLiterals;
+
 bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
 {
-    if (jvmargs.contains("-XX:PermSize=") ||
-        jvmargs.contains(QRegularExpression("-Xm[sx]")) ||
-        jvmargs.contains("-XX:MaxHeapSize") ||
-        jvmargs.contains("-XX:InitialHeapSize"))
+    if (jvmargs.contains(u"-XX:PermSize="_s) ||
+        jvmargs.contains(QRegularExpression(u"-Xm[sx]"_s)) ||
+        jvmargs.contains(u"-XX:MaxHeapSize"_s) ||
+        jvmargs.contains(u"-XX:InitialHeapSize"_s))
     {
         auto warnStr = QObject::tr(
             "You tried to manually set a JVM memory option (using "
@@ -61,7 +63,7 @@ bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
         return false;
     }
     // block lunacy with passing required version to the JVM
-    if (jvmargs.contains(QRegularExpression("-version:.*")))
+    if (jvmargs.contains(QRegularExpression(u"-version:.*"_s)))
     {
         auto warnStr = QObject::tr(
             "You tried to pass required Java version argument to the JVM "
@@ -92,7 +94,7 @@ void JavaCommon::javaWasOk(QWidget* parent, const JavaCheckResult& result)
     if (result.errorLog.size())
     {
         auto htmlError = result.errorLog.toHtmlEscaped();
-        htmlError.replace('\n', "<br />");
+        htmlError.replace(u'\n', u"<br />"_s);
         text +=
             QObject::tr("<br />Warnings:<br /><font color=\"orange\">%1</font>")
                 .arg(htmlError);
@@ -106,11 +108,11 @@ void JavaCommon::javaArgsWereBad(QWidget* parent, const JavaCheckResult& result)
 {
     auto htmlError = result.errorLog.toHtmlEscaped();
     QString text;
-    htmlError.replace('\n', "<br />");
+    htmlError.replace(u'\n', u"<br />"_s);
     text += QObject::tr(
         "The specified Java binary didn't work with the arguments you "
         "provided:<br />");
-    text += QString("<font color=\"red\">%1</font>").arg(htmlError);
+    text += u"<font color=\"red\">%1</font>"_s.arg(htmlError);
     CustomMessageBox::selectable(parent, QObject::tr("Java test failure"), text,
                                  QMessageBox::Warning)
         ->show();

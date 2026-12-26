@@ -69,16 +69,16 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("instance-settings");
+        return APPLICATION->getThemedIcon(QStringLiteral("instance-settings"));
     }
     virtual QString id() const override
     {
-        return "settings";
+        return QStringLiteral("settings");
     }
     virtual bool apply() override;
     virtual QString helpPage() const override
     {
-        return "Instance-settings";
+        return QStringLiteral("Instance-settings");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

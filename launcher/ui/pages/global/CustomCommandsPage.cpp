@@ -41,6 +41,8 @@
 
 #include "settings/SettingsObject.h"
 
+using namespace Qt::StringLiterals;
+
 CustomCommandsPage::CustomCommandsPage(QWidget* parent) : QWidget(parent)
 {
     auto verticalLayout = new QVBoxLayout(this);
@@ -51,7 +53,7 @@ CustomCommandsPage::CustomCommandsPage(QWidget* parent) : QWidget(parent)
     tabWidget->setObjectName(QStringLiteral("tabWidget"));
     commands = new CustomCommands(this);
     commands->setContentsMargins(6, 6, 6, 6);
-    tabWidget->addTab(commands, "Foo");
+    tabWidget->addTab(commands, u"Foo"_s);
     tabWidget->tabBar()->hide();
     verticalLayout->addWidget(tabWidget);
     loadSettings();
@@ -70,17 +72,17 @@ bool CustomCommandsPage::apply()
 void CustomCommandsPage::applySettings()
 {
     auto s = APPLICATION->settings();
-    s->set("PreLaunchCommand", commands->prelaunchCommand());
-    s->set("WrapperCommand", commands->wrapperCommand());
-    s->set("PostExitCommand", commands->postexitCommand());
+    s->set(u"PreLaunchCommand"_s, commands->prelaunchCommand());
+    s->set(u"WrapperCommand"_s, commands->wrapperCommand());
+    s->set(u"PostExitCommand"_s, commands->postexitCommand());
 }
 
 void CustomCommandsPage::loadSettings()
 {
     auto s = APPLICATION->settings();
-    commands->initialize(false, true, s->get("PreLaunchCommand").toString(),
-                         s->get("WrapperCommand").toString(),
-                         s->get("PostExitCommand").toString());
+    commands->initialize(false, true, s->get(u"PreLaunchCommand"_s).toString(),
+                         s->get(u"WrapperCommand"_s).toString(),
+                         s->get(u"PostExitCommand"_s).toString());
 }
 
 void CustomCommandsPage::retranslate()

@@ -84,6 +84,8 @@
 #include "BuildConfig.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 namespace ATLauncher
 {
 
@@ -96,13 +98,13 @@ namespace
 QString convertToSystemPath(const QString& path)
 {
     auto t = path;
-    t.replace("%s%", QDir::separator());
+    t.replace(u"%s%"_s, QDir::separator());
     return t;
 }
 
 bool isMinecraftRequire(const Meta::Require& req)
 {
-    return req.uid == "net.minecraft";
+    return req.uid == "net.minecraft"_L1;
 }
 
 QString loaderUidForType(const QString& type)
@@ -125,35 +127,35 @@ QString loaderUidForType(const QString& type)
 const QMap<QString, QString>& liteLoaderMap()
 {
     const static QMap<QString, QString> map = {
-        {"61179803bcd5fb7790789b790908663d", "1.12-SNAPSHOT"},
-        {"1420785ecbfed5aff4a586c5c9dd97eb", "1.12.2-SNAPSHOT"},
-        {"073f68e2fcb518b91fd0d99462441714", "1.6.2_03"},
-        {"10a15b52fc59b1bfb9c05b56de1097d6", "1.6.2_02"},
-        {"b52f90f08303edd3d4c374e268a5acf1", "1.6.2_04"},
-        {"ea747e24e03e24b7cad5bc8a246e0319", "1.6.2_01"},
-        {"55785ccc82c07ff0ba038fe24be63ea2", "1.7.10_01"},
-        {"63ada46e033d0cb6782bada09ad5ca4e", "1.7.10_04"},
-        {"7983e4b28217c9ae8569074388409c86", "1.7.10_03"},
-        {"c09882458d74fe0697c7681b8993097e", "1.7.10_02"},
-        {"db7235aefd407ac1fde09a7baba50839", "1.7.10_00"},
-        {"6e9028816027f53957bd8fcdfabae064", "1.8"},
-        {"5e732dc446f9fe2abe5f9decaec40cde", "1.10-SNAPSHOT"},
-        {"3a98b5ed95810bf164e71c1a53be568d", "1.11.2-SNAPSHOT"},
-        {"ba8e6285966d7d988a96496f48cbddaa", "1.8.9-SNAPSHOT"},
-        {"8524af3ac3325a82444cc75ae6e9112f", "1.11-SNAPSHOT"},
-        {"53639d52340479ccf206a04f5e16606f", "1.5.2_01"},
-        {"1fcdcf66ce0a0806b7ad8686afdce3f7", "1.6.4_00"},
-        {"531c116f71ae2b11033f9a11a0f8e668", "1.6.4_01"},
-        {"4009eeb99c9068f608d3483a6439af88", "1.7.2_03"},
-        {"66f343354b8417abce1a10d557d2c6e9", "1.7.2_04"},
-        {"ab554c21f28fbc4ae9b098bcb5f4cceb", "1.7.2_05"},
-        {"e1d76a05a3723920e2f80a5e66c45f16", "1.7.2_02"},
-        {"00318cb0c787934d523f63cdfe8ddde4", "1.9-SNAPSHOT"},
-        {"986fd1ee9525cb0dcab7609401cef754", "1.9.4-SNAPSHOT"},
-        {"571ad5e6edd5ff40259570c9be588bb5", "1.9.4"},
-        {"1cdd72f7232e45551f16cc8ffd27ccf3", "1.10.2-SNAPSHOT"},
-        {"8a7c21f32d77ee08b393dd3921ced8eb", "1.10.2"},
-        {"b9bef8abc8dc309069aeba6fbbe58980", "1.12.1-SNAPSHOT"}};
+        {u"61179803bcd5fb7790789b790908663d"_s, u"1.12-SNAPSHOT"_s},
+        {u"1420785ecbfed5aff4a586c5c9dd97eb"_s, u"1.12.2-SNAPSHOT"_s},
+        {u"073f68e2fcb518b91fd0d99462441714"_s, u"1.6.2_03"_s},
+        {u"10a15b52fc59b1bfb9c05b56de1097d6"_s, u"1.6.2_02"_s},
+        {u"b52f90f08303edd3d4c374e268a5acf1"_s, u"1.6.2_04"_s},
+        {u"ea747e24e03e24b7cad5bc8a246e0319"_s, u"1.6.2_01"_s},
+        {u"55785ccc82c07ff0ba038fe24be63ea2"_s, u"1.7.10_01"_s},
+        {u"63ada46e033d0cb6782bada09ad5ca4e"_s, u"1.7.10_04"_s},
+        {u"7983e4b28217c9ae8569074388409c86"_s, u"1.7.10_03"_s},
+        {u"c09882458d74fe0697c7681b8993097e"_s, u"1.7.10_02"_s},
+        {u"db7235aefd407ac1fde09a7baba50839"_s, u"1.7.10_00"_s},
+        {u"6e9028816027f53957bd8fcdfabae064"_s, u"1.8"_s},
+        {u"5e732dc446f9fe2abe5f9decaec40cde"_s, u"1.10-SNAPSHOT"_s},
+        {u"3a98b5ed95810bf164e71c1a53be568d"_s, u"1.11.2-SNAPSHOT"_s},
+        {u"ba8e6285966d7d988a96496f48cbddaa"_s, u"1.8.9-SNAPSHOT"_s},
+        {u"8524af3ac3325a82444cc75ae6e9112f"_s, u"1.11-SNAPSHOT"_s},
+        {u"53639d52340479ccf206a04f5e16606f"_s, u"1.5.2_01"_s},
+        {u"1fcdcf66ce0a0806b7ad8686afdce3f7"_s, u"1.6.4_00"_s},
+        {u"531c116f71ae2b11033f9a11a0f8e668"_s, u"1.6.4_01"_s},
+        {u"4009eeb99c9068f608d3483a6439af88"_s, u"1.7.2_03"_s},
+        {u"66f343354b8417abce1a10d557d2c6e9"_s, u"1.7.2_04"_s},
+        {u"ab554c21f28fbc4ae9b098bcb5f4cceb"_s, u"1.7.2_05"_s},
+        {u"e1d76a05a3723920e2f80a5e66c45f16"_s, u"1.7.2_02"_s},
+        {u"00318cb0c787934d523f63cdfe8ddde4"_s, u"1.9-SNAPSHOT"_s},
+        {u"986fd1ee9525cb0dcab7609401cef754"_s, u"1.9.4-SNAPSHOT"_s},
+        {u"571ad5e6edd5ff40259570c9be588bb5"_s, u"1.9.4"_s},
+        {u"1cdd72f7232e45551f16cc8ffd27ccf3"_s, u"1.10.2-SNAPSHOT"_s},
+        {u"8a7c21f32d77ee08b393dd3921ced8eb"_s, u"1.10.2"_s},
+        {u"b9bef8abc8dc309069aeba6fbbe58980"_s, u"1.12.1-SNAPSHOT"_s}};
     return map;
 }
 
@@ -181,29 +183,29 @@ QString resolveDirForModType(ModType type, const QString& raw,
             // Forge detection happens later on, if it cannot be detected it
             // will install a jarmod component.
         case ModType::Jar:
-            return "jarmods";
+            return u"jarmods"_s;
         case ModType::Mods:
-            return "mods";
+            return u"mods"_s;
         case ModType::Flan:
-            return "Flan";
+            return u"Flan"_s;
         case ModType::Dependency:
-            return FS::pathCombine("mods", minecraftVersion);
+            return FS::pathCombine(u"mods"_s, minecraftVersion);
         case ModType::Ic2Lib:
-            return FS::pathCombine("mods", "ic2");
+            return FS::pathCombine(u"mods"_s, u"ic2"_s);
         case ModType::DenLib:
-            return FS::pathCombine("mods", "denlib");
+            return FS::pathCombine(u"mods"_s, u"denlib"_s);
         case ModType::Coremods:
-            return "coremods";
+            return u"coremods"_s;
         case ModType::Plugins:
-            return "plugins";
+            return u"plugins"_s;
         case ModType::TexturePack:
-            return "texturepacks";
+            return u"texturepacks"_s;
         case ModType::ResourcePack:
-            return "resourcepacks";
+            return u"resourcepacks"_s;
         case ModType::ShaderPack:
-            return "shaderpacks";
+            return u"shaderpacks"_s;
         case ModType::Millenaire:
-            qCWarning(lcModPlatform) << "Unsupported mod type: " + raw;
+            qCWarning(lcModPlatform) << u"Unsupported mod type: "_s + raw;
             return {};
         case ModType::Unknown:
             if (isUnknown)
@@ -257,16 +259,16 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
         }
         else if (mod.type == ModType::TexturePackExtract)
         {
-            extractToDir = FS::pathCombine("texturepacks", "extracted");
+            extractToDir = FS::pathCombine(u"texturepacks"_s, u"extracted"_s);
         }
         else if (mod.type == ModType::ResourcePackExtract)
         {
-            extractToDir = FS::pathCombine("resourcepacks", "extracted");
+            extractToDir = FS::pathCombine(u"resourcepacks"_s, u"extracted"_s);
         }
 
         QDir extractDir(stagingPath);
         auto minecraftDir =
-            FS::pathCombine(extractDir.absolutePath(), "minecraft");
+            FS::pathCombine(extractDir.absolutePath(), u"minecraft"_s);
         auto extractToPath =
             FS::resolvePathInside(minecraftDir, extractToDir, true);
         if (!extractToPath)
@@ -276,17 +278,17 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
             return false;
         }
 
-        QString folderToExtract = "";
+        QString folderToExtract = u""_s;
         if (mod.type == ModType::Extract)
         {
             folderToExtract = mod.extractFolder;
-            if (folderToExtract.startsWith('/'))
+            if (folderToExtract.startsWith(u'/'))
             {
                 folderToExtract.remove(0, 1);
             }
         }
 
-        qCDebug(lcModPlatform) << "Extracting " + mod.file + " to " + extractToDir;
+        qCDebug(lcModPlatform) << u"Extracting "_s + mod.file + u" to "_s + extractToDir;
         if (!MMCZip::extractDir(modPath, folderToExtract, *extractToPath,
                                 progress))
         {
@@ -314,7 +316,7 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
 
         QDir extractDir(stagingPath);
         auto minecraftDir =
-            FS::pathCombine(extractDir.absolutePath(), "minecraft");
+            FS::pathCombine(extractDir.absolutePath(), u"minecraft"_s);
         auto extractBase = extractToDir.isEmpty()
                                ? minecraftDir
                                : FS::pathCombine(minecraftDir, extractToDir);
@@ -326,7 +328,7 @@ bool extractModsWorker(QString stagingPath, QString minecraftVersion,
             return false;
         }
 
-        qCDebug(lcModPlatform) << "Extracting " + mod.decompFile + " to " + extractToDir;
+        qCDebug(lcModPlatform) << u"Extracting "_s + mod.decompFile + u" to "_s + extractToDir;
         if (!MMCZip::extractFile(modPath, mod.decompFile, *extractToPath))
         {
             qCWarning(lcModPlatform) << "Failed to extract" << mod.decompFile;
@@ -379,7 +381,7 @@ PackInstallTask::PackInstallTask(UserInteractionSupport* support,
 {
     m_support = support;
     m_pack_name = packName;
-    static const QRegularExpression nonAlnum("[^A-Za-z0-9]");
+    static const QRegularExpression nonAlnum(u"[^A-Za-z0-9]"_s);
     m_pack_safe_name = packName;
     m_pack_safe_name.remove(nonAlnum);
     m_version_name = version;
@@ -437,10 +439,10 @@ void PackInstallTask::executeTask()
     setStatus(tr("Downloading pack manifest"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    auto netJob = makeUniqueQObjectPtr<NetJob>("ATLauncher::VersionFetch",
+    auto netJob = makeUniqueQObjectPtr<NetJob>(u"ATLauncher::VersionFetch"_s,
                                                APPLICATION->network());
     auto searchUrl = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                             "packs/%1/versions/%2/Configs.json")
+                             u"packs/%1/versions/%2/Configs.json"_s)
                          .arg(m_pack_safe_name)
                          .arg(m_version_name);
     netJob->addNetAction(
@@ -531,7 +533,7 @@ void PackInstallTask::onDownloadSucceeded()
 void PackInstallTask::preloadMetadata()
 {
     m_meta_versions_to_load.clear();
-    m_meta_versions_to_load.append({"net.minecraft", m_version.minecraft});
+    m_meta_versions_to_load.append({u"net.minecraft"_s, m_version.minecraft});
 
     const auto& liteloader = liteLoaderMap();
     for (const auto& lib : std::as_const(m_version.libraries))
@@ -540,14 +542,14 @@ void PackInstallTask::preloadMetadata()
         if (it != liteloader.cend())
         {
             m_meta_versions_to_load.append(
-                {"com.mumfrey.liteloader", it.value()});
+                {u"com.mumfrey.liteloader"_s, it.value()});
         }
     }
     for (const auto& mod : std::as_const(m_version.mods))
     {
         if (mod.client && mod.type == ModType::Forge)
         {
-            m_meta_versions_to_load.append({"net.minecraftforge", mod.version});
+            m_meta_versions_to_load.append({u"net.minecraftforge"_s, mod.version});
         }
     }
 
@@ -672,7 +674,7 @@ void PackInstallTask::onMetaListsLoaded()
 
 void PackInstallTask::onMetaVersionsLoaded()
 {
-    auto ver = getComponentVersion("net.minecraft", m_version.minecraft);
+    auto ver = getComponentVersion(u"net.minecraft"_s, m_version.minecraft);
     if (!ver)
     {
         emitFailed(tr("Failed to get local metadata index for '%1' v%2")
@@ -715,15 +717,15 @@ void PackInstallTask::onDownloadAborted()
 
 QString PackInstallTask::getPathForBase(const QString& base) const
 {
-    auto minecraftPath = FS::pathCombine(m_stagingPath, "minecraft");
+    auto minecraftPath = FS::pathCombine(m_stagingPath, u"minecraft"_s);
 
-    if (base == "root")
+    if (base == "root"_L1)
     {
         return minecraftPath;
     }
-    else if (base == "config")
+    else if (base == "config"_L1)
     {
-        return FS::pathCombine(minecraftPath, "config");
+        return FS::pathCombine(minecraftPath, u"config"_s);
     }
     else
     {
@@ -771,7 +773,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
 // instance's minecraft folder
 bool PackInstallTask::isInsideInstance(const QString& path) const
 {
-    return FS::isPathInside(FS::pathCombine(m_stagingPath, "minecraft"), path);
+    return FS::isPathInside(FS::pathCombine(m_stagingPath, u"minecraft"_s), path);
 }
 
 void PackInstallTask::deleteExistingFiles()
@@ -780,18 +782,18 @@ void PackInstallTask::deleteExistingFiles()
 
     // Setup defaults, as per https://wiki.atlauncher.com/pack-admin/xml/delete
     VersionDeletes deletes;
-    deletes.folders.append(VersionDelete{"root", "mods%s%"});
-    deletes.folders.append(VersionDelete{"root", "config%s%"});
-    deletes.folders.append(VersionDelete{"root", "bin%s%"});
+    deletes.folders.append(VersionDelete{u"root"_s, u"mods%s%"_s});
+    deletes.folders.append(VersionDelete{u"root"_s, u"config%s%"_s});
+    deletes.folders.append(VersionDelete{u"root"_s, u"bin%s%"_s});
 
     // Setup defaults, as per https://wiki.atlauncher.com/pack-admin/xml/keep
     VersionKeeps keeps;
-    keeps.files.append(VersionKeep{"root", "mods%s%PortalGunSounds.pak"});
-    keeps.folders.append(VersionKeep{"root", "mods%s%rei_minimap%s%"});
-    keeps.folders.append(VersionKeep{"root", "mods%s%VoxelMods%s%"});
-    keeps.files.append(VersionKeep{"root", "config%s%NEI.cfg"});
-    keeps.files.append(VersionKeep{"root", "options.txt"});
-    keeps.files.append(VersionKeep{"root", "servers.dat"});
+    keeps.files.append(VersionKeep{u"root"_s, u"mods%s%PortalGunSounds.pak"_s});
+    keeps.folders.append(VersionKeep{u"root"_s, u"mods%s%rei_minimap%s%"_s});
+    keeps.folders.append(VersionKeep{u"root"_s, u"mods%s%VoxelMods%s%"_s});
+    keeps.files.append(VersionKeep{u"root"_s, u"config%s%NEI.cfg"_s});
+    keeps.files.append(VersionKeep{u"root"_s, u"options.txt"_s});
+    keeps.files.append(VersionKeep{u"root"_s, u"servers.dat"_s});
 
     // Merge with version deletes and keeps
     for (const auto& item : std::as_const(m_version.deletes.files))
@@ -932,7 +934,7 @@ QString PackInstallTask::getVersionForLoader(QString uid)
                 // certain version. not all mod loaders depend on a given
                 // Minecraft version, so we won't do this filtering for those
                 // loaders.
-                if (m_version.loader.type != "fabric")
+                if (m_version.loader.type != "fabric"_L1)
                 {
                     auto iter = std::find_if(reqs.begin(), reqs.end(),
                                              isMinecraftRequire);
@@ -966,7 +968,7 @@ QString PackInstallTask::getVersionForLoader(QString uid)
         {
             // Fabric Loader doesn't depend on a given Minecraft version.
             QString version;
-            if (m_version.loader.type == "fabric")
+            if (m_version.loader.type == "fabric"_L1)
             {
                 version = m_support->chooseVersion(vlist, {});
             }
@@ -999,40 +1001,40 @@ QString PackInstallTask::getVersionForLoader(QString uid)
 QString PackInstallTask::detectLibrary(const VersionLibrary& library)
 {
     // Try to detect what the library is
-    if (!library.server.isEmpty() && library.server.split("/").length() >= 3)
+    if (!library.server.isEmpty() && library.server.split(u"/"_s).length() >= 3)
     {
-        auto lastSlash = library.server.lastIndexOf("/");
+        auto lastSlash = library.server.lastIndexOf(u"/"_s);
         auto locationAndVersion = library.server.mid(0, lastSlash);
         auto fileName = library.server.mid(lastSlash + 1);
 
-        lastSlash = locationAndVersion.lastIndexOf("/");
+        lastSlash = locationAndVersion.lastIndexOf(u"/"_s);
         auto location = locationAndVersion.mid(0, lastSlash);
         auto version = locationAndVersion.mid(lastSlash + 1);
 
-        lastSlash = location.lastIndexOf("/");
-        auto group = location.mid(0, lastSlash).replace("/", ".");
+        lastSlash = location.lastIndexOf(u"/"_s);
+        auto group = location.mid(0, lastSlash).replace(u"/"_s, u"."_s);
         auto artefact = location.mid(lastSlash + 1);
 
-        return group + ":" + artefact + ":" + version;
+        return group + u":"_s + artefact + u":"_s + version;
     }
 
-    if (library.file.contains("-"))
+    if (library.file.contains(u"-"_s))
     {
-        auto lastSlash = library.file.lastIndexOf("-");
+        auto lastSlash = library.file.lastIndexOf(u"-"_s);
         auto name = library.file.mid(0, lastSlash);
-        auto version = library.file.mid(lastSlash + 1).remove(".jar");
+        auto version = library.file.mid(lastSlash + 1).remove(u".jar"_s);
 
-        if (name == QString("guava"))
+        if (name == u"guava"_s)
         {
-            return "com.google.guava:guava:" + version;
+            return u"com.google.guava:guava:"_s + version;
         }
-        else if (name == QString("commons-lang3"))
+        else if (name == u"commons-lang3"_s)
         {
-            return "org.apache.commons:commons-lang3:" + version;
+            return u"org.apache.commons:commons-lang3:"_s + version;
         }
     }
 
-    return "org.multimc.atlauncher:" + library.md5 + ":1";
+    return u"org.multimc.atlauncher:"_s + library.md5 + u":1"_s;
 }
 
 bool PackInstallTask::createLibrariesComponent(QString instanceRoot,
@@ -1070,17 +1072,17 @@ bool PackInstallTask::createLibrariesComponent(QString instanceRoot,
     }
 
     auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    auto target_id = "org.multimc.atlauncher." + id;
+    const QString target_id = u"org.multimc.atlauncher."_s + id;
 
-    auto patchDir = FS::pathCombine(instanceRoot, "patches");
+    auto patchDir = FS::pathCombine(instanceRoot, u"patches"_s);
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
     }
-    auto patchFileName = FS::pathCombine(patchDir, target_id + ".json");
+    auto patchFileName = FS::pathCombine(patchDir, target_id + u".json"_s);
 
     auto f = std::make_shared<VersionFile>();
-    f->name = m_pack_name + " " + m_version_name + " (libraries)";
+    f->name = m_pack_name + u" "_s + m_version_name + u" (libraries)"_s;
 
     const auto& liteloader = liteLoaderMap();
     for (const auto& lib : std::as_const(m_version.libraries))
@@ -1091,10 +1093,10 @@ bool PackInstallTask::createLibrariesComponent(QString instanceRoot,
         if (it != liteloader.cend())
         {
             auto ver =
-                getComponentVersion("com.mumfrey.liteloader", it.value());
+                getComponentVersion(u"com.mumfrey.liteloader"_s, it.value());
             if (ver)
             {
-                componentsToInstall.insert("com.mumfrey.liteloader", ver);
+                componentsToInstall.insert(u"com.mumfrey.liteloader"_s, ver);
                 continue;
             }
         }
@@ -1183,13 +1185,13 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
 
         if (hasMainClassDepends && !mods.contains(m_version.mainClass.depends))
         {
-            mainClass = "";
+            mainClass = u""_s;
         }
 
         if (hasExtraArgumentsDepends &&
             !mods.contains(m_version.extraArguments.depends))
         {
-            extraArguments = "";
+            extraArguments = u""_s;
         }
     }
 
@@ -1199,14 +1201,14 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
     }
 
     auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    auto target_id = "org.multimc.atlauncher." + id;
+    const QString target_id = u"org.multimc.atlauncher."_s + id;
 
-    auto patchDir = FS::pathCombine(instanceRoot, "patches");
+    auto patchDir = FS::pathCombine(instanceRoot, u"patches"_s);
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
     }
-    auto patchFileName = FS::pathCombine(patchDir, target_id + ".json");
+    auto patchFileName = FS::pathCombine(patchDir, target_id + u".json"_s);
 
     QStringList mainClasses;
     QStringList tweakers;
@@ -1217,7 +1219,7 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
 
         if (data)
         {
-            if (data->mainClass != QString(""))
+            if (data->mainClass != u""_s)
             {
                 mainClasses.append(data->mainClass);
             }
@@ -1226,20 +1228,20 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
     }
 
     auto f = std::make_shared<VersionFile>();
-    f->name = m_pack_name + " " + m_version_name;
+    f->name = m_pack_name + u" "_s + m_version_name;
     if (!mainClass.isEmpty() && !mainClasses.contains(mainClass))
     {
         f->mainClass = mainClass;
     }
 
     // Parse out tweakers
-    auto args = extraArguments.split(" ");
+    auto args = extraArguments.split(u" "_s);
     QString previous;
     for (auto arg : std::as_const(args))
     {
-        if (arg.startsWith("--tweakClass=") || previous == "--tweakClass")
+        if (arg.startsWith(u"--tweakClass="_s) || previous == "--tweakClass"_L1)
         {
-            auto tweakClass = arg.remove("--tweakClass=");
+            auto tweakClass = arg.remove(u"--tweakClass="_s);
             if (tweakers.contains(tweakClass))
             {
                 continue;
@@ -1275,13 +1277,13 @@ void PackInstallTask::installConfigs()
     jobPtr->setStatusSubject(tr("Downloading configs"));
 
     auto path =
-        QString("Configs/%1/%2.zip").arg(m_pack_safe_name).arg(m_version_name);
+        u"Configs/%1/%2.zip"_s.arg(m_pack_safe_name).arg(m_version_name);
     auto url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                       "packs/%1/versions/%2/Configs.zip")
+                       u"packs/%1/versions/%2/Configs.zip"_s)
                    .arg(m_pack_safe_name)
                    .arg(m_version_name);
     auto entry =
-        APPLICATION->metacache()->resolveEntry("ATLauncherPacks", path);
+        APPLICATION->metacache()->resolveEntry(u"ATLauncherPacks"_s, path);
     entry->setStale(true);
 
     auto dl = Net::Download::makeCached(QUrl(url), entry);
@@ -1381,7 +1383,8 @@ void PackInstallTask::extractConfigs()
 
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractConfigsWorker, archivePath,
-        extractDir.absolutePath() + "/minecraft", std::move(progress));
+        FS::pathCombine(extractDir.absolutePath(), u"minecraft"_s),
+        std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onConfigsExtracted);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -1449,7 +1452,7 @@ void PackInstallTask::downloadMods()
         }
 
         QFileInfo fileName(mod.file);
-        QString cacheName = fileName.completeBaseName() + "-" + mod.md5 + "." +
+        QString cacheName = fileName.completeBaseName() + u"-"_s + mod.md5 + u"."_s +
                             fileName.suffix();
         if (!FS::isSafeFileName(cacheName))
         {
@@ -1472,7 +1475,7 @@ void PackInstallTask::downloadMods()
             }
 
             auto entry = APPLICATION->metacache()->resolveEntry(
-                "ATLauncherPacks", cacheName);
+                u"ATLauncherPacks"_s, cacheName);
             if (mod.md5.isEmpty())
             {
                 entry->setStale(true);
@@ -1503,7 +1506,7 @@ void PackInstallTask::downloadMods()
             }
 
             auto entry = APPLICATION->metacache()->resolveEntry(
-                "ATLauncherPacks", cacheName);
+                u"ATLauncherPacks"_s, cacheName);
             if (mod.md5.isEmpty())
             {
                 entry->setStale(true);
@@ -1537,7 +1540,7 @@ void PackInstallTask::downloadMods()
                 continue;
             }
 
-            auto minecraftDir = FS::pathCombine(m_stagingPath, "minecraft");
+            auto minecraftDir = FS::pathCombine(m_stagingPath, u"minecraft"_s);
             auto targetDir = FS::pathCombine(minecraftDir, relpath);
             auto resolvedPath = FS::resolvePathInside(targetDir, mod.file);
             if (!resolvedPath || !FS::isPathInside(minecraftDir, *resolvedPath))
@@ -1552,26 +1555,26 @@ void PackInstallTask::downloadMods()
             if (mod.type == ModType::Forge)
             {
                 auto ver =
-                    getComponentVersion("net.minecraftforge", mod.version);
+                    getComponentVersion(u"net.minecraftforge"_s, mod.version);
                 if (ver)
                 {
-                    componentsToInstall.insert("net.minecraftforge", ver);
+                    componentsToInstall.insert(u"net.minecraftforge"_s, ver);
                     continue;
                 }
 
-                qCDebug(lcModPlatform) << "Jarmod: " + path;
+                qCDebug(lcModPlatform) << u"Jarmod: "_s + path;
                 jarmods.push_back(path);
             }
 
             if (mod.type == ModType::Jar)
             {
-                qCDebug(lcModPlatform) << "Jarmod: " + path;
+                qCDebug(lcModPlatform) << u"Jarmod: "_s + path;
                 jarmods.push_back(path);
             }
 
             // Download after Forge handling, to avoid downloading Forge twice.
             auto entry = APPLICATION->metacache()->resolveEntry(
-                "ATLauncherPacks", cacheName);
+                u"ATLauncherPacks"_s, cacheName);
             if (mod.md5.isEmpty())
             {
                 entry->setStale(true);
@@ -1664,7 +1667,7 @@ void PackInstallTask::install()
     setProgressFormat(QString());
     Q_EMIT details(QString());
 
-    auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
+    auto instanceConfigPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instanceSettings =
         std::make_shared<INISettingsObject>(instanceConfigPath);
     instanceSettings->suspendSave();
@@ -1685,7 +1688,7 @@ void PackInstallTask::install()
     }
 
     // Minecraft
-    components->setComponentVersion("net.minecraft", m_version.minecraft, true);
+    components->setComponentVersion(u"net.minecraft"_s, m_version.minecraft, true);
 
     // Loader
     if (!m_version.loader.type.isEmpty())
@@ -1727,7 +1730,7 @@ void PackInstallTask::install()
 
     instance.setName(name());
     instance.setIconKey(m_instIcon);
-    instance.setManagedPack("atlauncher", m_pack_safe_name, m_pack_name,
+    instance.setManagedPack(u"atlauncher"_s, m_pack_safe_name, m_pack_name,
                             m_version_name, m_version_name);
     instanceSettings->resumeSave();
 

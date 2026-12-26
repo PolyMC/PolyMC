@@ -61,23 +61,23 @@ public:
     }
     virtual QIcon icon() const override
     {
-        auto icon = APPLICATION->getThemedIcon("notes");
+        auto icon = APPLICATION->getThemedIcon(QStringLiteral("notes"));
         if (icon.isNull())
         {
             {
-                icon = APPLICATION->getThemedIcon("news");
+                icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
             }
         }
         return icon;
     }
     virtual QString id() const override
     {
-        return "notes";
+        return QStringLiteral("notes");
     }
     virtual bool apply() override;
     virtual QString helpPage() const override
     {
-        return "Notes";
+        return QStringLiteral("Notes");
     }
     void retranslate() override;
 

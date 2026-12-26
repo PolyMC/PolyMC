@@ -64,8 +64,8 @@ QStringList splitArgs(QString args)
         }
         else if (!inquotes.isNull())
         {
-            if (cchar == '\\' && i + 1 < args.length() &&
-                (args.at(i + 1) == inquotes || args.at(i + 1) == '\\'))
+            if (cchar == u'\\' && i + 1 < args.length() &&
+                (args.at(i + 1) == inquotes || args.at(i + 1) == u'\\'))
             {
                 escape = true;
             }
@@ -81,7 +81,7 @@ QStringList splitArgs(QString args)
         }
         else
         {
-            if (cchar == ' ')
+            if (cchar == u' ')
             {
                 if (!current.isEmpty())
                 {
@@ -89,7 +89,7 @@ QStringList splitArgs(QString args)
                     current.clear();
                 }
             }
-            else if (cchar == '"' || cchar == '\'')
+            else if (cchar == u'"' || cchar == u'\'')
             {
                 inquotes = cchar;
             }

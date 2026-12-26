@@ -6,6 +6,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 Version::Version(const QString& str) : m_string(str)
 {
     parse();
@@ -81,7 +83,7 @@ bool Version::isPreAuthlib() const
         return true;
     }
 
-    static const QRegularExpression snapshotRegex(R"(^(\d{2})w(\d{2})[a-z]?$)");
+    static const QRegularExpression snapshotRegex(uR"(^(\d{2})w(\d{2})[a-z]?$)"_s);
     const auto match = snapshotRegex.match(m_string.trimmed());
     if (match.hasMatch())
     {
@@ -103,34 +105,34 @@ void Version::parse()
     m_sections.clear();
 
     QString cleanStr = m_string.trimmed();
-    if (cleanStr.startsWith("Minecraft ", Qt::CaseInsensitive))
+    if (cleanStr.startsWith(u"Minecraft "_s, Qt::CaseInsensitive))
     {
         cleanStr = cleanStr.mid(10).trimmed();
     }
 
-    if (cleanStr.startsWith("rd-", Qt::CaseInsensitive))
+    if (cleanStr.startsWith(u"rd-"_s, Qt::CaseInsensitive))
     {  // rubydung/cave game
         m_era = -5;
         cleanStr = cleanStr.mid(3);
     }
-    else if (cleanStr.startsWith("c", Qt::CaseInsensitive) &&
+    else if (cleanStr.startsWith(u"c"_s, Qt::CaseInsensitive) &&
              cleanStr.length() > 1 && cleanStr[1].isDigit())
     {  // classic
         m_era = -4;
         cleanStr = cleanStr.mid(1);
     }
-    else if (cleanStr.startsWith("in-", Qt::CaseInsensitive))
+    else if (cleanStr.startsWith(u"in-"_s, Qt::CaseInsensitive))
     {  // indev
         m_era = -3;
         cleanStr = cleanStr.mid(3);
     }
-    else if (cleanStr.startsWith("a", Qt::CaseInsensitive) &&
+    else if (cleanStr.startsWith(u"a"_s, Qt::CaseInsensitive) &&
              cleanStr.length() > 1 && cleanStr[1].isDigit())
     {  // alpha
         m_era = -2;
         cleanStr = cleanStr.mid(1);
     }
-    else if (cleanStr.startsWith("b", Qt::CaseInsensitive) &&
+    else if (cleanStr.startsWith(u"b"_s, Qt::CaseInsensitive) &&
              cleanStr.length() > 1 && cleanStr[1].isDigit())
     {  // beta
         m_era = -1;
@@ -141,7 +143,7 @@ void Version::parse()
         m_era = 0;
     }
 
-    QStringList parts = cleanStr.split('.');
+    QStringList parts = cleanStr.split(u'.');
 
     for (const auto& part : std::as_const(parts))
     {

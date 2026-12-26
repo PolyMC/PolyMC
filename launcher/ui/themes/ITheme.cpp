@@ -7,6 +7,8 @@
 #include <QStyleHints>
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 void blend(QPalette& palette, qreal bias, QColor color,
@@ -49,7 +51,7 @@ void ITheme::apply(bool)
     {
         APPLICATION->setStyleSheet(QString());
     }
-    QDir::setSearchPaths("theme", searchPaths());
+    QDir::setSearchPaths(u"theme"_s, searchPaths());
 }
 
 QPalette ITheme::fadeInactive(QPalette in, qreal bias, QColor color)

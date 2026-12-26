@@ -30,6 +30,8 @@
 
 #include "ui/widgets/PageContainer.h"
 
+using namespace Qt::StringLiterals;
+
 PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId,
                        QWidget* parent)
     : QDialog(parent)
@@ -55,7 +57,7 @@ PageDialog::PageDialog(BasePageProvider* pageProvider, QString defaultId,
             m_container, &PageContainer::help);
 
     restoreGeometry(QByteArray::fromBase64(
-        APPLICATION->settings()->get("PagedGeometry").toByteArray()));
+        APPLICATION->settings()->get(u"PagedGeometry"_s).toByteArray()));
 }
 
 void PageDialog::keyPressEvent(QKeyEvent* event)
@@ -74,7 +76,7 @@ void PageDialog::closeEvent(QCloseEvent* event)
     if (m_container->prepareToClose())
     {
         qCDebug(lcLauncher) << "Paged dialog close approved";
-        APPLICATION->settings()->set("PagedGeometry",
+        APPLICATION->settings()->set(u"PagedGeometry"_s,
                                      saveGeometry().toBase64());
         qCDebug(lcLauncher) << "Paged dialog geometry saved";
         QDialog::closeEvent(event);

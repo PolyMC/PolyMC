@@ -57,6 +57,8 @@
 #include "net/Download.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QString authorToStr(Flame::ModpackAuthor& author)
@@ -65,7 +67,7 @@ QString authorToStr(Flame::ModpackAuthor& author)
     {
         return author.name;
     }
-    return QString("<a href=\"%1\">%2</a>").arg(author.url, author.name);
+    return u"<a href=\"%1\">%2</a>"_s.arg(author.url, author.name);
 }
 }  // namespace
 
@@ -174,10 +176,10 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         qCDebug(lcModPlatform) << "Loading flame modpack versions";
         m_versions_index = curr;
         m_versions_job.reset(
-            new NetJob(QString("Flame::PackVersions(%1)").arg(current.name),
+            new NetJob(u"Flame::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(QString("https://api.curseforge.com/v1/mods/%1/files")
+            QUrl(u"https://api.curseforge.com/v1/mods/%1/files"_s
                      .arg(current.addonId)),
             &m_versions_response));
 
@@ -270,7 +272,7 @@ void FlamePage::suggestCurrent()
         return;
     }
 
-    if (selectedVersion.isEmpty() || selectedVersion == "-1")
+    if (selectedVersion.isEmpty() || selectedVersion == "-1"_L1)
     {
         dialog->setSuggestedPack();
         return;
@@ -279,7 +281,7 @@ void FlamePage::suggestCurrent()
     dialog->setSuggestedPack(
         current.name, new InstanceImportTask(QUrl(selectedVersion), this));
     QString editedLogoName;
-    editedLogoName = "curseforge_" + current.logoName.section(".", 0, 0);
+    editedLogoName = u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
     auto path = listModel->logoPath(current.logoName, current.logoUrl);
     if (!path.isEmpty())
     {
@@ -291,7 +293,7 @@ void FlamePage::onVersionSelectionChanged(QString newData)
 {
     if (newData.isEmpty())
     {
-        selectedVersion = "";
+        selectedVersion = u""_s;
         return;
     }
     selectedVersion = ui->versionSelectionBox->currentData().toString();
@@ -300,7 +302,7 @@ void FlamePage::onVersionSelectionChanged(QString newData)
 
 void FlamePage::updateUi()
 {
-    QString text = "";
+    QString text = u""_s;
     QString name = current.name;
 
     if (current.extra.websiteUrl.isEmpty())
@@ -309,7 +311,7 @@ void FlamePage::updateUi()
     }
     else
     {
-        text = "<a href=\"" + current.extra.websiteUrl + "\">" + name + "</a>";
+        text = u"<a href=\""_s + current.extra.websiteUrl + u"\">"_s + name + u"</a>"_s;
     }
     if (!current.authors.empty())
     {
@@ -318,7 +320,7 @@ void FlamePage::updateUi()
         {
             authorStrs.push_back(authorToStr(author));
         }
-        text += "<br>" + tr(" by ") + authorStrs.join(", ");
+        text += u"<br>"_s + tr(" by ") + authorStrs.join(u", "_s);
     }
 
     if (current.extraInfoLoaded)
@@ -327,32 +329,32 @@ void FlamePage::updateUi()
             !current.extra.sourceUrl.isEmpty() ||
             !current.extra.wikiUrl.isEmpty())
         {
-            text += "<br><br>" + tr("External links:") + "<br>";
+            text += u"<br><br>"_s + tr("External links:") + u"<br>"_s;
         }
 
         if (!current.extra.issuesUrl.isEmpty())
         {
             text +=
-                "- " +
+                u"- "_s +
                 tr("Issues: <a href=%1>%1</a>").arg(current.extra.issuesUrl) +
-                "<br>";
+                u"<br>"_s;
         }
         if (!current.extra.wikiUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Wiki: <a href=%1>%1</a>").arg(current.extra.wikiUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
         if (!current.extra.sourceUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Source code: <a href=%1>%1</a>")
                         .arg(current.extra.sourceUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
     }
 
-    text += "<hr>";
+    text += u"<hr>"_s;
 
     ui->packDescription->setHtml(text + current.description);
 }

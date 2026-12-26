@@ -29,6 +29,8 @@
 #include <QtConcurrentRun>
 #include "ui_StoragePage.h"
 
+using namespace Qt::StringLiterals;
+
 StoragePage::StoragePage(BaseInstance* inst, QWidget* parent)
     : QWidget(parent), ui(new Ui::StoragePage), m_inst(inst)
 {
@@ -76,27 +78,27 @@ StoragePage::~StoragePage()
 
 void StoragePage::gotoResourcePacks()
 {
-    m_container->selectPage("resourcepacks");
+    m_container->selectPage(u"resourcepacks"_s);
 }
 
 void StoragePage::gotoMods()
 {
-    m_container->selectPage("mods");
+    m_container->selectPage(u"mods"_s);
 }
 
 void StoragePage::gotoWorlds()
 {
-    m_container->selectPage("worlds");
+    m_container->selectPage(u"worlds"_s);
 }
 
 void StoragePage::gotoScreenshots()
 {
-    m_container->selectPage("screenshots");
+    m_container->selectPage(u"screenshots"_s);
 }
 
 void StoragePage::gotoOtherLogs()
 {
-    m_container->selectPage("logs");
+    m_container->selectPage(u"logs"_s);
 }
 
 void StoragePage::openedImpl()
@@ -138,13 +140,13 @@ void StoragePage::retranslate()
 
 void StoragePage::clearScreenshots()
 {
-    auto path = FS::pathCombine(m_inst->gameRoot(), "screenshots");
+    auto path = FS::pathCombine(m_inst->gameRoot(), u"screenshots"_s);
     FS::deletePath(path);
 }
 
 void StoragePage::clearLogs()
 {
-    auto path = FS::pathCombine(m_inst->gameRoot(), "logs");
+    auto path = FS::pathCombine(m_inst->gameRoot(), u"logs"_s);
     FS::deletePath(path);
 }
 
@@ -188,17 +190,17 @@ StoragePage::StorageUsage StoragePage::calculateStorageUsage(
 {
     StorageUsage usage;
     usage.resourcePacks =
-        FS::directorySize(FS::pathCombine(gameRoot, "texturepacks"),
+        FS::directorySize(FS::pathCombine(gameRoot, u"texturepacks"_s),
                           cancelled.get()) +
-        FS::directorySize(FS::pathCombine(gameRoot, "resourcepacks"),
+        FS::directorySize(FS::pathCombine(gameRoot, u"resourcepacks"_s),
                           cancelled.get());
     usage.mods = FS::directorySize(modsRoot, cancelled.get());
     usage.saves =
-        FS::directorySize(FS::pathCombine(gameRoot, "saves"), cancelled.get());
+        FS::directorySize(FS::pathCombine(gameRoot, u"saves"_s), cancelled.get());
     usage.screenshots = FS::directorySize(
-        FS::pathCombine(gameRoot, "screenshots"), cancelled.get());
+        FS::pathCombine(gameRoot, u"screenshots"_s), cancelled.get());
     usage.logs =
-        FS::directorySize(FS::pathCombine(gameRoot, "logs"), cancelled.get());
+        FS::directorySize(FS::pathCombine(gameRoot, u"logs"_s), cancelled.get());
 
     if (!cancelled->load(std::memory_order_relaxed))
     {
@@ -288,8 +290,8 @@ void StoragePage::applyCalculations(const StorageUsage& usage)
     for (auto slice : m_series->slices())
     {
         slice->setLabel(
-            slice->label() + " " +
-            QString("%1%").arg(100 * slice->percentage(), 0, 'f', 1));
+            slice->label() + u" "_s +
+            u"%1%"_s.arg(100 * slice->percentage(), 0, 'f', 1));
     }
 }
 

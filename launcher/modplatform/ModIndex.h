@@ -41,7 +41,7 @@ public:
     const char* name(Provider);
     QString readableName(Provider);
     QStringList hashType(Provider);
-    QString hash(Provider, QIODevice*, QString type = "");
+    QString hash(Provider, QIODevice*, QString type = QStringLiteral(""));
 };
 
 struct ModpackAuthor

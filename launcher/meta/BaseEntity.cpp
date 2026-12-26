@@ -37,6 +37,8 @@
 #include "BuildConfig.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 class ParsingValidator : public Net::Validator
 {
 public: /* con/des */
@@ -93,7 +95,8 @@ private: /* data */
 
 static QString metaFileSha256(const QByteArray& data)
 {
-    return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
+    return QString::fromLatin1(
+        QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
 }
 
 namespace Meta
@@ -142,7 +145,7 @@ Meta::BaseEntity::~BaseEntity()
 QUrl Meta::BaseEntity::url() const
 {
     auto s = APPLICATION->settings();
-    QString metaOverride = s->get("MetaURLOverride").toString();
+    QString metaOverride = s->get(u"MetaURLOverride"_s).toString();
     if (metaOverride.isEmpty())
     {
         return QUrl(BuildConfig.META_URL).resolved(QUrl(localFilename()));
@@ -157,7 +160,7 @@ bool Meta::BaseEntity::loadLocalFile()
 {
     const QString relPath = localFilename();
     const auto resolved =
-        relPath.contains(':')
+        relPath.contains(u':')
             ? std::nullopt
             : FS::resolvePathInside(QStringLiteral("meta"), relPath);
     if (!resolved)
@@ -183,7 +186,7 @@ bool Meta::BaseEntity::loadLocalFile()
     catch (const Exception& e)
     {
         qCDebug(lcMeta)
-            << QString("Unable to parse file %1: %2").arg(fname, e.cause());
+            << u"Unable to parse file %1: %2"_s.arg(fname, e.cause());
         // just make sure it's gone and we never consider it again.
         QFile::remove(fname);
         return false;
@@ -210,7 +213,7 @@ void Meta::BaseEntity::load(Net::Mode loadType)
                    APPLICATION->network()));
     auto url = this->url();
     auto entry =
-        APPLICATION->metacache()->resolveEntry("meta", localFilename());
+        APPLICATION->metacache()->resolveEntry(u"meta"_s, localFilename());
     entry->setStale(true);
     auto dl = Net::Download::makeCached(url, entry);
     /*

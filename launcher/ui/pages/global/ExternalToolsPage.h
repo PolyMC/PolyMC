@@ -59,20 +59,20 @@ public:
     }
     QIcon icon() const override
     {
-        auto icon = APPLICATION->getThemedIcon("externaltools");
+        auto icon = APPLICATION->getThemedIcon(QStringLiteral("externaltools"));
         if (icon.isNull())
         {
-            icon = APPLICATION->getThemedIcon("loadermods");
+            icon = APPLICATION->getThemedIcon(QStringLiteral("loadermods"));
         }
         return icon;
     }
     QString id() const override
     {
-        return "external-tools";
+        return QStringLiteral("external-tools");
     }
     QString helpPage() const override
     {
-        return "Tools";
+        return QStringLiteral("Tools");
     }
     virtual bool apply() override;
     void retranslate() override;

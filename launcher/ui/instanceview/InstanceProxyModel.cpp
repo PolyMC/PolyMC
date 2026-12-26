@@ -26,6 +26,8 @@
 #include <QLocale>
 #include <QVariant>
 
+using namespace Qt::StringLiterals;
+
 InstanceProxyModel::InstanceProxyModel(QObject* parent)
     : QSortFilterProxyModel(parent)
 {
@@ -34,9 +36,9 @@ InstanceProxyModel::InstanceProxyModel(QObject* parent)
     // FIXME: use loaded translation as source of locale instead, hook this up
     // to translation changes
     m_naturalSort.setLocale(QLocale::system());
-    if (auto setting = APPLICATION->settings()->getSetting("InstSortMode"))
+    if (auto setting = APPLICATION->settings()->getSetting(u"InstSortMode"_s))
     {
-        m_sortByLastLaunch = (setting->get().toString() == "LastLaunch");
+        m_sortByLastLaunch = (setting->get().toString() == "LastLaunch"_L1);
         connect(setting.get(), &Setting::SettingChanged, this,
                 &InstanceProxyModel::onSortModeChanged);
     }
@@ -46,7 +48,7 @@ InstanceProxyModel::InstanceProxyModel(QObject* parent)
 void InstanceProxyModel::onSortModeChanged(const Setting& /*setting*/,
                                            const QVariant& value)
 {
-    m_sortByLastLaunch = (value.toString() == "LastLaunch");
+    m_sortByLastLaunch = (value.toString() == "LastLaunch"_L1);
 }
 
 void InstanceProxyModel::setSearchTerm(const QString& term)

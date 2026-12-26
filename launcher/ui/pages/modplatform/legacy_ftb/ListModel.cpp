@@ -46,6 +46,8 @@
 
 #include "ui/pages/modplatform/LogoCache.h"
 
+using namespace Qt::StringLiterals;
+
 namespace LegacyFTB
 {
 
@@ -53,7 +55,7 @@ namespace
 {
 QString logoUrl(const QString& logo)
 {
-    return QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/%1").arg(logo);
+    return QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/%1"_s).arg(logo);
 }
 }  // namespace
 
@@ -117,8 +119,8 @@ FilterModel::Sorting FilterModel::getCurrentSorting()
 
 ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),
-      m_logos(new LogoCache("FTBPacks", "FTB Icon Download for",
-                            "screenshot-placeholder", LogoCache::Skip::Nothing,
+      m_logos(new LogoCache(u"FTBPacks"_s, u"FTB Icon Download for"_s,
+                            u"screenshot-placeholder"_s, LogoCache::Skip::Nothing,
                             this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this, &ListModel::onLogoLoaded);
@@ -164,7 +166,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     Modpack pack = modpacks.at(pos);
     if (role == Qt::DisplayRole)
     {
-        return QString(pack.name + "\n" + translatePackType(pack.type));
+        return QString(pack.name + u"\n"_s + translatePackType(pack.type));
     }
     else if (role == Qt::ToolTipRole)
     {
@@ -173,9 +175,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
             // some magic to prevent to long tooltips and replace html
             // linebreaks
             QString edit = pack.description.left(97);
-            edit = edit.left(edit.lastIndexOf("<br>"))
-                       .left(edit.lastIndexOf(" "))
-                       .append("...");
+            edit = edit.left(edit.lastIndexOf(u"<br>"_s))
+                       .left(edit.lastIndexOf(u" "_s))
+                       .append(u"..."_s);
             return edit;
         }
         return pack.description;

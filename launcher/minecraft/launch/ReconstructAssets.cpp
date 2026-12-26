@@ -20,6 +20,8 @@
 #include "minecraft/AssetsUtils.h"
 #include "launch/LaunchTask.h"
 
+using namespace Qt::StringLiterals;
+
 void ReconstructAssets::executeTask()
 {
     auto instance = m_parent->instance();
@@ -32,7 +34,7 @@ void ReconstructAssets::executeTask()
     if (!AssetsUtils::reconstructAssets(assets->id,
                                         minecraftInstance->resourcesDir()))
     {
-        Q_EMIT logLine("Failed to reconstruct Minecraft assets.",
+        Q_EMIT logLine(u"Failed to reconstruct Minecraft assets."_s,
                      MessageLevel::Error);
     }
 

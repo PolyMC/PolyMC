@@ -52,6 +52,8 @@
 #include <ProblemProvider.h>
 #include <RuntimeContext.h>
 
+using namespace Qt::StringLiterals;
+
 class LibraryTest : public QObject
 {
     Q_OBJECT
@@ -72,11 +74,11 @@ private:
     // get absolute path to expected storage, assuming default cache prefix
     QStringList getStorage(QString relative)
     {
-        return {FS::pathCombine(cache->getBasePath("libraries"), relative)};
+        return {FS::pathCombine(cache->getBasePath(u"libraries"_s), relative)};
     }
 
-    RuntimeContext dummyContext(QString system = "linux", QString arch = "64",
-                                QString realArch = "amd64")
+    RuntimeContext dummyContext(QString system = u"linux"_s, QString arch = u"64"_s,
+                                QString realArch = u"amd64"_s)
     {
         RuntimeContext r;
         r.javaArchitecture = arch;
@@ -88,13 +90,13 @@ private Q_SLOTS:
     void initTestCase()
     {
         cache.reset(new HttpMetaCache());
-        cache->addBase("libraries", QDir("libraries").absolutePath());
+        cache->addBase(u"libraries"_s, QDir(u"libraries"_s).absolutePath());
     }
     void test_legacy()
     {
         RuntimeContext r = dummyContext();
-        Library test("test.package:testname:testversion");
-        QCOMPARE(test.artifactPrefix(), QString("test.package:testname"));
+        Library test(u"test.package:testname:testversion"_s);
+        QCOMPARE(test.artifactPrefix(), u"test.package:testname"_s);
         QCOMPARE(test.isNative(), false);
 
         QStringList jar, native, native32, native64;
@@ -102,7 +104,7 @@ private Q_SLOTS:
         QCOMPARE(
             jar,
             getStorage(
-                "test/package/testname/testversion/testname-testversion.jar"));
+                u"test/package/testname/testversion/testname-testversion.jar"_s));
         QCOMPARE(native, {});
         QCOMPARE(native32, {});
         QCOMPARE(native64, {});
@@ -111,35 +113,35 @@ private Q_SLOTS:
     {
         RuntimeContext r = dummyContext();
         QStringList failedFiles;
-        Library test("test.package:testname:testversion");
-        test.setRepositoryURL("file://foo/bar");
+        Library test(u"test.package:testname:testversion"_s);
+        test.setRepositoryURL(u"file://foo/bar"_s);
         auto downloads =
             test.getDownloads(r, cache.get(), failedFiles, QString());
         QCOMPARE(downloads.size(), 1);
         QCOMPARE(failedFiles, {});
         NetAction* dl = downloads[0].get();
-        QCOMPARE(dl->url(), QUrl("file://foo/bar/test/package/testname/"
-                                 "testversion/testname-testversion.jar"));
+        QCOMPARE(dl->url(), QUrl(u"file://foo/bar/test/package/testname/"
+                                 "testversion/testname-testversion.jar"_s));
     }
     void test_legacy_url_local_broken()
     {
         RuntimeContext r = dummyContext();
-        Library test("test.package:testname:testversion");
+        Library test(u"test.package:testname:testversion"_s);
         QCOMPARE(test.isNative(), false);
         QStringList failedFiles;
-        test.setHint("local");
+        test.setHint(u"local"_s);
         auto downloads =
             test.getDownloads(r, cache.get(), failedFiles, QString());
         QCOMPARE(downloads.size(), 0);
-        QCOMPARE(failedFiles, {"testname-testversion.jar"});
+        QCOMPARE(failedFiles, {u"testname-testversion.jar"_s});
     }
     void test_legacy_url_local_override()
     {
         RuntimeContext r = dummyContext();
-        Library test("com.paulscode:codecwav:20101023");
+        Library test(u"com.paulscode:codecwav:20101023"_s);
         QCOMPARE(test.isNative(), false);
         QStringList failedFiles;
-        test.setHint("local");
+        test.setHint(u"local"_s);
         auto downloads = test.getDownloads(r, cache.get(), failedFiles,
                                            QFINDTESTDATA("testdata/MojangVersionFormat"));
         QCOMPARE(downloads.size(), 0);
@@ -160,17 +162,17 @@ private Q_SLOTS:
     void test_legacy_native()
     {
         RuntimeContext r = dummyContext();
-        Library test("test.package:testname:testversion");
-        test.m_nativeClassifiers["linux"] = "linux";
+        Library test(u"test.package:testname:testversion"_s);
+        test.m_nativeClassifiers[u"linux"_s] = u"linux"_s;
         QCOMPARE(test.isNative(), true);
-        test.setRepositoryURL("file://foo/bar");
+        test.setRepositoryURL(u"file://foo/bar"_s);
         {
             QStringList jar, native, native32, native64;
             test.getApplicableFiles(r, jar, native, native32, native64,
                                     QString());
             QCOMPARE(jar, {});
-            QCOMPARE(native, getStorage("test/package/testname/testversion/"
-                                        "testname-testversion-linux.jar"));
+            QCOMPARE(native, getStorage(u"test/package/testname/testversion/"
+                                        "testname-testversion-linux.jar"_s));
             QCOMPARE(native32, {});
             QCOMPARE(native64, {});
             QStringList failedFiles;
@@ -180,42 +182,42 @@ private Q_SLOTS:
             QCOMPARE(failedFiles, {});
             auto* dl = dls[0].get();
             QCOMPARE(dl->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-linux.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-linux.jar"_s));
         }
     }
     void test_legacy_native_arch()
     {
         RuntimeContext r = dummyContext();
-        Library test("test.package:testname:testversion");
-        test.m_nativeClassifiers["linux"] = "linux-${arch}";
-        test.m_nativeClassifiers["osx"] = "osx-${arch}";
-        test.m_nativeClassifiers["windows"] = "windows-${arch}";
+        Library test(u"test.package:testname:testversion"_s);
+        test.m_nativeClassifiers[u"linux"_s] = u"linux-${arch}"_s;
+        test.m_nativeClassifiers[u"osx"_s] = u"osx-${arch}"_s;
+        test.m_nativeClassifiers[u"windows"_s] = u"windows-${arch}"_s;
         QCOMPARE(test.isNative(), true);
-        test.setRepositoryURL("file://foo/bar");
+        test.setRepositoryURL(u"file://foo/bar"_s);
         {
             QStringList jar, native, native32, native64;
             test.getApplicableFiles(r, jar, native, native32, native64,
                                     QString());
             QCOMPARE(jar, {});
             QCOMPARE(native, {});
-            QCOMPARE(native32, getStorage("test/package/testname/testversion/"
-                                          "testname-testversion-linux-32.jar"));
-            QCOMPARE(native64, getStorage("test/package/testname/testversion/"
-                                          "testname-testversion-linux-64.jar"));
+            QCOMPARE(native32, getStorage(u"test/package/testname/testversion/"
+                                          "testname-testversion-linux-32.jar"_s));
+            QCOMPARE(native64, getStorage(u"test/package/testname/testversion/"
+                                          "testname-testversion-linux-64.jar"_s));
             QStringList failedFiles;
             auto dls =
                 test.getDownloads(r, cache.get(), failedFiles, QString());
             QCOMPARE(dls.size(), 2);
             QCOMPARE(failedFiles, {});
             QCOMPARE(dls[0]->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-linux-32.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-linux-32.jar"_s));
             QCOMPARE(dls[1]->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-linux-64.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-linux-64.jar"_s));
         }
-        r.system = "windows";
+        r.system = u"windows"_s;
         {
             QStringList jar, native, native32, native64;
             test.getApplicableFiles(r, jar, native, native32, native64,
@@ -223,55 +225,55 @@ private Q_SLOTS:
             QCOMPARE(jar, {});
             QCOMPARE(native, {});
             QCOMPARE(native32,
-                     getStorage("test/package/testname/testversion/"
-                                "testname-testversion-windows-32.jar"));
+                     getStorage(u"test/package/testname/testversion/"
+                                "testname-testversion-windows-32.jar"_s));
             QCOMPARE(native64,
-                     getStorage("test/package/testname/testversion/"
-                                "testname-testversion-windows-64.jar"));
+                     getStorage(u"test/package/testname/testversion/"
+                                "testname-testversion-windows-64.jar"_s));
             QStringList failedFiles;
             auto dls =
                 test.getDownloads(r, cache.get(), failedFiles, QString());
             QCOMPARE(dls.size(), 2);
             QCOMPARE(failedFiles, {});
             QCOMPARE(dls[0]->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-windows-32.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-windows-32.jar"_s));
             QCOMPARE(dls[1]->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-windows-64.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-windows-64.jar"_s));
         }
-        r.system = "osx";
+        r.system = u"osx"_s;
         {
             QStringList jar, native, native32, native64;
             test.getApplicableFiles(r, jar, native, native32, native64,
                                     QString());
             QCOMPARE(jar, {});
             QCOMPARE(native, {});
-            QCOMPARE(native32, getStorage("test/package/testname/testversion/"
-                                          "testname-testversion-osx-32.jar"));
-            QCOMPARE(native64, getStorage("test/package/testname/testversion/"
-                                          "testname-testversion-osx-64.jar"));
+            QCOMPARE(native32, getStorage(u"test/package/testname/testversion/"
+                                          "testname-testversion-osx-32.jar"_s));
+            QCOMPARE(native64, getStorage(u"test/package/testname/testversion/"
+                                          "testname-testversion-osx-64.jar"_s));
             QStringList failedFiles;
             auto dls =
                 test.getDownloads(r, cache.get(), failedFiles, QString());
             QCOMPARE(dls.size(), 2);
             QCOMPARE(failedFiles, {});
             QCOMPARE(dls[0]->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-osx-32.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-osx-32.jar"_s));
             QCOMPARE(dls[1]->url(),
-                     QUrl("file://foo/bar/test/package/testname/testversion/"
-                          "testname-testversion-osx-64.jar"));
+                     QUrl(u"file://foo/bar/test/package/testname/testversion/"
+                          "testname-testversion-osx-64.jar"_s));
         }
     }
     void test_legacy_native_arch_local_override()
     {
         RuntimeContext r = dummyContext();
-        Library test("test.package:testname:testversion");
-        test.m_nativeClassifiers["linux"] = "linux-${arch}";
-        test.setHint("local");
+        Library test(u"test.package:testname:testversion"_s);
+        test.m_nativeClassifiers[u"linux"_s] = u"linux-${arch}"_s;
+        test.setHint(u"local"_s);
         QCOMPARE(test.isNative(), true);
-        test.setRepositoryURL("file://foo/bar");
+        test.setRepositoryURL(u"file://foo/bar"_s);
         {
             QStringList jar, native, native32, native64;
             test.getApplicableFiles(r, jar, native, native32, native64,
@@ -285,7 +287,7 @@ private Q_SLOTS:
                          "testdata/MojangVersionFormat/testname-testversion-linux-32.jar"))
                      .absoluteFilePath()});
             QCOMPARE(native64, {QFileInfo(QFINDTESTDATA("testdata/MojangVersionFormat") +
-                                          "/testname-testversion-linux-64.jar")
+                                          u"/testname-testversion-linux-64.jar"_s)
                                     .absoluteFilePath()});
             QStringList failedFiles;
             auto dls = test.getDownloads(r, cache.get(), failedFiles,
@@ -293,13 +295,13 @@ private Q_SLOTS:
             QCOMPARE(dls.size(), 0);
             QCOMPARE(failedFiles,
                      {QFileInfo(QFINDTESTDATA("testdata/MojangVersionFormat") +
-                                "/testname-testversion-linux-64.jar")
+                                u"/testname-testversion-linux-64.jar"_s)
                           .absoluteFilePath()});
         }
     }
     void test_onenine()
     {
-        RuntimeContext r = dummyContext("osx");
+        RuntimeContext r = dummyContext(u"osx"_s);
         auto test =
             readMojangJson(QFINDTESTDATA("testdata/MojangVersionFormat/lib-simple.json"));
         {
@@ -309,12 +311,12 @@ private Q_SLOTS:
             QCOMPARE(
                 jar,
                 getStorage(
-                    "com/paulscode/codecwav/20101023/codecwav-20101023.jar"));
+                    u"com/paulscode/codecwav/20101023/codecwav-20101023.jar"_s));
             QCOMPARE(native, {});
             QCOMPARE(native32, {});
             QCOMPARE(native64, {});
         }
-        r.system = "linux";
+        r.system = u"linux"_s;
         {
             QStringList failedFiles;
             auto dls =
@@ -322,16 +324,16 @@ private Q_SLOTS:
             QCOMPARE(dls.size(), 1);
             QCOMPARE(failedFiles, {});
             QCOMPARE(dls[0]->url(),
-                     QUrl("https://libraries.minecraft.net/com/paulscode/"
-                          "codecwav/20101023/codecwav-20101023.jar"));
+                     QUrl(u"https://libraries.minecraft.net/com/paulscode/"
+                          "codecwav/20101023/codecwav-20101023.jar"_s));
         }
     }
     void test_onenine_local_override()
     {
-        RuntimeContext r = dummyContext("osx");
+        RuntimeContext r = dummyContext(u"osx"_s);
         auto test =
             readMojangJson(QFINDTESTDATA("testdata/MojangVersionFormat/lib-simple.json"));
-        test->setHint("local");
+        test->setHint(u"local"_s);
         {
             QStringList jar, native, native32, native64;
             test->getApplicableFiles(r, jar, native, native32, native64,
@@ -344,7 +346,7 @@ private Q_SLOTS:
             QCOMPARE(native32, {});
             QCOMPARE(native64, {});
         }
-        r.system = "linux";
+        r.system = u"linux"_s;
         {
             QStringList failedFiles;
             auto dls = test->getDownloads(r, cache.get(), failedFiles,
@@ -355,7 +357,7 @@ private Q_SLOTS:
     }
     void test_onenine_native()
     {
-        RuntimeContext r = dummyContext("osx");
+        RuntimeContext r = dummyContext(u"osx"_s);
         auto test =
             readMojangJson(QFINDTESTDATA("testdata/MojangVersionFormat/lib-native.json"));
         QStringList jar, native, native32, native64;
@@ -363,8 +365,8 @@ private Q_SLOTS:
         QCOMPARE(jar, QStringList());
         QCOMPARE(native,
                  getStorage(
-                     "org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/"
-                     "lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar"));
+                     u"org/lwjgl/lwjgl/lwjgl-platform/2.9.4-nightly-20150209/"
+                     "lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar"_s));
         QCOMPARE(native32, {});
         QCOMPARE(native64, {});
         QStringList failedFiles;
@@ -372,13 +374,13 @@ private Q_SLOTS:
         QCOMPARE(dls.size(), 1);
         QCOMPARE(failedFiles, {});
         QCOMPARE(dls[0]->url(),
-                 QUrl("https://libraries.minecraft.net/org/lwjgl/lwjgl/"
+                 QUrl(u"https://libraries.minecraft.net/org/lwjgl/lwjgl/"
                       "lwjgl-platform/2.9.4-nightly-20150209/"
-                      "lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar"));
+                      "lwjgl-platform-2.9.4-nightly-20150209-natives-osx.jar"_s));
     }
     void test_onenine_native_arch()
     {
-        RuntimeContext r = dummyContext("windows");
+        RuntimeContext r = dummyContext(u"windows"_s);
         auto test = readMojangJson(
             QFINDTESTDATA("testdata/MojangVersionFormat/lib-native-arch.json"));
         QStringList jar, native, native32, native64;
@@ -386,23 +388,23 @@ private Q_SLOTS:
         QCOMPARE(jar, {});
         QCOMPARE(native, {});
         QCOMPARE(native32,
-                 getStorage("tv/twitch/twitch-platform/5.16/"
-                            "twitch-platform-5.16-natives-windows-32.jar"));
+                 getStorage(u"tv/twitch/twitch-platform/5.16/"
+                            "twitch-platform-5.16-natives-windows-32.jar"_s));
         QCOMPARE(native64,
-                 getStorage("tv/twitch/twitch-platform/5.16/"
-                            "twitch-platform-5.16-natives-windows-64.jar"));
+                 getStorage(u"tv/twitch/twitch-platform/5.16/"
+                            "twitch-platform-5.16-natives-windows-64.jar"_s));
         QStringList failedFiles;
         auto dls = test->getDownloads(r, cache.get(), failedFiles, QString());
         QCOMPARE(dls.size(), 2);
         QCOMPARE(failedFiles, {});
         QCOMPARE(
             dls[0]->url(),
-            QUrl("https://libraries.minecraft.net/tv/twitch/twitch-platform/"
-                 "5.16/twitch-platform-5.16-natives-windows-32.jar"));
+            QUrl(u"https://libraries.minecraft.net/tv/twitch/twitch-platform/"
+                 "5.16/twitch-platform-5.16-natives-windows-32.jar"_s));
         QCOMPARE(
             dls[1]->url(),
-            QUrl("https://libraries.minecraft.net/tv/twitch/twitch-platform/"
-                 "5.16/twitch-platform-5.16-natives-windows-64.jar"));
+            QUrl(u"https://libraries.minecraft.net/tv/twitch/twitch-platform/"
+                 "5.16/twitch-platform-5.16-natives-windows-64.jar"_s));
     }
 
 private:

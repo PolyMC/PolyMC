@@ -14,7 +14,7 @@ class SequentialTask : public ConcurrentTask
 {
     Q_OBJECT
 public:
-    explicit SequentialTask(QObject* parent = nullptr, QString task_name = "");
+    explicit SequentialTask(QObject* parent = nullptr, QString task_name = QStringLiteral(""));
     ~SequentialTask() override = default;
 
 protected:

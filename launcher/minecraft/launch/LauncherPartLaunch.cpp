@@ -47,6 +47,8 @@
 #include "Commandline.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 #ifdef Q_OS_LINUX
 #include "gamemode_client.h"
 #endif
@@ -54,7 +56,7 @@
 LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent) : LaunchStep(parent)
 {
     auto instance = parent->instance();
-    if (instance->settings()->get("CloseAfterLaunch").toBool())
+    if (instance->settings()->get(u"CloseAfterLaunch"_s).toBool())
     {
         connect(&m_process, &LoggedProcess::log, this,
                 &LauncherPartLaunch::closeWindowsOnLogin);
@@ -71,7 +73,7 @@ LauncherPartLaunch::LauncherPartLaunch(LaunchTask* parent) : LaunchStep(parent)
 void LauncherPartLaunch::closeWindowsOnLogin(QStringList lines)
 {
     static const QRegularExpression settingUserRe(
-        ".*Setting user.+", QRegularExpression::CaseInsensitiveOption);
+        u".*Setting user.+"_s, QRegularExpression::CaseInsensitiveOption);
     if (lines.filter(settingUserRe).length() != 0)
     {
         APPLICATION->closeAllWindows();
@@ -118,7 +120,7 @@ bool fitsInLocal8bit(const QString& string)
 
 void LauncherPartLaunch::executeTask()
 {
-    QString jarPath = APPLICATION->getJarPath("NewLaunch.jar");
+    QString jarPath = APPLICATION->getJarPath(u"NewLaunch.jar"_s);
     if (jarPath.isEmpty())
     {
         const char* reason = QT_TR_NOOP(
@@ -136,9 +138,9 @@ void LauncherPartLaunch::executeTask()
     m_launchScript =
         minecraftInstance->createLaunchScript(m_session, m_serverToJoin);
     QStringList args = minecraftInstance->javaArguments();
-    QString allArgs = args.join(", ");
+    QString allArgs = args.join(u", "_s);
     Q_EMIT logLine(
-        "Java Arguments:\n[" + m_parent->censorPrivateInfo(allArgs) + "]\n\n",
+        u"Java Arguments:\n["_s + m_parent->censorPrivateInfo(allArgs) + u"]\n\n"_s,
         MessageLevel::Launcher);
 
     auto javaPath = FS::resolveExecutable(instance->javaPath());
@@ -156,17 +158,17 @@ void LauncherPartLaunch::executeTask()
 #ifdef Q_OS_WIN
     if (!fitsInLocal8bit(natPath))
     {
-        args << "-Djava.library.path=" + shortPathName(natPath);
+        args << u"-Djava.library.path="_s + shortPathName(natPath);
     }
     else
     {
-        args << "-Djava.library.path=" + natPath;
+        args << u"-Djava.library.path="_s + natPath;
     }
 #else
-    args << "-Djava.library.path=" + natPath;
+    args << u"-Djava.library.path="_s + natPath;
 #endif
 
-    args << "-cp";
+    args << u"-cp"_s;
 #ifdef Q_OS_WIN
     QStringList processed;
     for (auto& item : classPath)
@@ -180,13 +182,13 @@ void LauncherPartLaunch::executeTask()
             processed << item;
         }
     }
-    args << processed.join(';');
+    args << processed.join(u';');
 #else
     args << classPath.join(':');
 #endif
-    args << "org.polymc.EntryPoint";
+    args << u"org.polymc.EntryPoint"_s;
 
-    qCDebug(lcLaunch) << m_parent->censorPrivateInfo(args.join(' '));
+    qCDebug(lcLaunch) << m_parent->censorPrivateInfo(args.join(u' '));
 
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
     if (!wrapperCommandStr.isEmpty())
@@ -202,12 +204,12 @@ void LauncherPartLaunch::executeTask()
         {
             const char* reason =
                 QT_TR_NOOP("The wrapper command \"%1\" couldn't be found.");
-            Q_EMIT logLine(QString(reason).arg(wrapperCommand),
+            Q_EMIT logLine(QString::fromUtf8(reason).arg(wrapperCommand),
                          MessageLevel::Fatal);
             emitFailed(tr(reason).arg(wrapperCommand));
             return;
         }
-        Q_EMIT logLine("Wrapper command is:\n" + wrapperCommandStr + "\n\n",
+        Q_EMIT logLine(u"Wrapper command is:\n"_s + wrapperCommandStr + u"\n\n"_s,
                      MessageLevel::Launcher);
         args.prepend(javaPath);
         m_process.start(wrapperCommand, wrapperArgs + args);
@@ -218,7 +220,7 @@ void LauncherPartLaunch::executeTask()
     }
 
 #ifdef Q_OS_LINUX
-    if (instance->settings()->get("EnableFeralGamemode").toBool() &&
+    if (instance->settings()->get(u"EnableFeralGamemode"_s).toBool() &&
         APPLICATION->capabilities() & Application::SupportsGameMode)
     {
         auto pid = m_process.processId();
@@ -238,7 +240,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         {
             //: Error message displayed if instace can't start
             const char* reason = QT_TR_NOOP("Could not launch Minecraft!");
-            Q_EMIT logLine(reason, MessageLevel::Fatal);
+            Q_EMIT logLine(QString::fromUtf8(reason), MessageLevel::Fatal);
             emitFailed(tr(reason));
             return;
         }
@@ -246,7 +248,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         case LoggedProcess::Crashed:
         {
             auto instance = m_parent->instance();
-            if (instance->settings()->get("CloseAfterLaunch").toBool())
+            if (instance->settings()->get(u"CloseAfterLaunch"_s).toBool())
             {
                 APPLICATION->showMainWindow();
             }
@@ -258,7 +260,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         case LoggedProcess::Finished:
         {
             auto instance = m_parent->instance();
-            if (instance->settings()->get("CloseAfterLaunch").toBool())
+            if (instance->settings()->get(u"CloseAfterLaunch"_s).toBool())
             {
                 APPLICATION->showMainWindow();
             }
@@ -278,7 +280,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             break;
         }
         case LoggedProcess::Running:
-            Q_EMIT logLine(QString("Minecraft process ID: %1\n\n")
+            Q_EMIT logLine(u"Minecraft process ID: %1\n\n"_s
                              .arg(m_process.processId()),
                          MessageLevel::Launcher);
             m_parent->setPid(m_process.processId());
@@ -303,7 +305,7 @@ void LauncherPartLaunch::proceed()
 {
     if (mayProceed)
     {
-        QString launchString("launch\n");
+        QString launchString(u"launch\n"_s);
         m_process.write(launchString.toUtf8());
         mayProceed = false;
     }
@@ -314,7 +316,7 @@ bool LauncherPartLaunch::abort()
     if (mayProceed)
     {
         mayProceed = false;
-        QString launchString("abort\n");
+        QString launchString(u"abort\n"_s);
         m_process.write(launchString.toUtf8());
     }
     else

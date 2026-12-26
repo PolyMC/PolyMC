@@ -32,6 +32,8 @@
 #include "Version.h"
 #include "VersionList.h"
 
+using namespace Qt::StringLiterals;
+
 using namespace Json;
 
 namespace Meta
@@ -59,7 +61,7 @@ static std::shared_ptr<Index> parseIndexInternal(const QJsonObject& obj)
     lists.reserve(packages.size());
     for (const QJsonValue& item : packages)
     {
-        lists.push_back(parseIndexEntry(requireObject(item, "'packages'")));
+        lists.push_back(parseIndexEntry(requireObject(item, u"'packages'"_s)));
     }
     return std::make_shared<Index>(lists);
 }
@@ -77,8 +79,8 @@ static VersionPtr parseCommonVersion(const QString& uid, const QJsonObject& obj)
     version->setRecommended(ensureBoolean(obj, "recommended", false));
     version->setVolatile(ensureBoolean(obj, "volatile", false));
     RequireSet required, conflicts;
-    parseRequires(obj, &required, "requires");
-    parseRequires(obj, &conflicts, "conflicts");
+    parseRequires(obj, &required, u"requires"_s);
+    parseRequires(obj, &conflicts, u"conflicts"_s);
     version->setRequires(required, conflicts);
     return version;
 }
@@ -89,8 +91,8 @@ static std::shared_ptr<Version> parseVersionInternal(const QJsonObject& obj)
 
     version->setData(OneSixVersionFormat::versionFileFromJson(
         QJsonDocument(obj),
-        QString("%1/%2.json").arg(version->uid(), version->version()),
-        obj.contains("order")));
+        u"%1/%2.json"_s.arg(version->uid(), version->version()),
+        obj.contains(u"order"_s)));
     return version;
 }
 
@@ -105,7 +107,7 @@ static std::shared_ptr<VersionList> parseVersionListInternal(
     versions.reserve(versionsRaw.size());
     for (const QJsonValue& item : versionsRaw)
     {
-        const QJsonObject version_obj = requireObject(item, "'versions'");
+        const QJsonObject version_obj = requireObject(item, u"'versions'"_s);
         auto version = parseCommonVersion(uid, version_obj);
         version->setProvidesRecommendations();
         version->setSha256(ensureString(version_obj, "sha256", QString()));
@@ -120,7 +122,7 @@ static std::shared_ptr<VersionList> parseVersionListInternal(
 
 MetadataVersion parseFormatVersion(const QJsonObject& obj, bool required)
 {
-    if (!obj.contains("formatVersion"))
+    if (!obj.contains(u"formatVersion"_s))
     {
         if (required)
         {
@@ -128,11 +130,11 @@ MetadataVersion parseFormatVersion(const QJsonObject& obj, bool required)
         }
         return MetadataVersion::InitialRelease;
     }
-    if (!obj.value("formatVersion").isDouble())
+    if (!obj.value(u"formatVersion"_s).isDouble())
     {
         return MetadataVersion::Invalid;
     }
-    switch (obj.value("formatVersion").toInt())
+    switch (obj.value(u"formatVersion"_s).toInt())
     {
         case 0:
         case 1:
@@ -148,7 +150,7 @@ void serializeFormatVersion(QJsonObject& obj, Meta::MetadataVersion version)
     {
         return;
     }
-    obj.insert("formatVersion", int(version));
+    obj.insert(u"formatVersion"_s, int(version));
 }
 
 void parseIndex(const QJsonObject& obj, Index* ptr)
@@ -195,7 +197,8 @@ void parseVersion(const QJsonObject& obj, Version* ptr)
 {"uid":"foo", "equals":"version"}
 ]
 */
-void parseRequires(const QJsonObject& obj, RequireSet* ptr, const char* keyName)
+void parseRequires(const QJsonObject& obj, RequireSet* ptr,
+                   const QString& keyName)
 {
     if (obj.contains(keyName))
     {
@@ -204,15 +207,16 @@ void parseRequires(const QJsonObject& obj, RequireSet* ptr, const char* keyName)
         while (iter != reqArray.end())
         {
             auto reqObject = requireObject(*iter);
-            auto uid = requireString(reqObject, "uid");
-            auto equals = ensureString(reqObject, "equals", QString());
-            auto suggests = ensureString(reqObject, "suggests", QString());
+            auto uid = requireString(reqObject, u"uid"_s);
+            auto equals = ensureString(reqObject, u"equals"_s, QString());
+            auto suggests = ensureString(reqObject, u"suggests"_s, QString());
             ptr->insert({uid, equals, suggests});
             iter++;
         }
     }
 }
-void serializeRequires(QJsonObject& obj, const RequireSet* ptr, const char* keyName)
+void serializeRequires(QJsonObject& obj, const RequireSet* ptr,
+                       const QString& keyName)
 {
     if (!ptr || ptr->empty())
     {
@@ -222,14 +226,14 @@ void serializeRequires(QJsonObject& obj, const RequireSet* ptr, const char* keyN
     for (auto& iter : *ptr)
     {
         QJsonObject reqOut;
-        reqOut.insert("uid", iter.uid);
+        reqOut.insert(u"uid"_s, iter.uid);
         if (!iter.equalsVersion.isEmpty())
         {
-            reqOut.insert("equals", iter.equalsVersion);
+            reqOut.insert(u"equals"_s, iter.equalsVersion);
         }
         if (!iter.suggests.isEmpty())
         {
-            reqOut.insert("suggests", iter.suggests);
+            reqOut.insert(u"suggests"_s, iter.suggests);
         }
         arrOut.append(reqOut);
     }

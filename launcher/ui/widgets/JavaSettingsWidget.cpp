@@ -33,6 +33,8 @@
 
 #include "SystemInformation.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 constexpr int kLowMemoryWarningThresholdMiB = 1024;
@@ -43,9 +45,9 @@ JavaSettingsWidget::JavaSettingsWidget(QWidget* parent) : QWidget(parent)
 {
     m_availableMemory = SystemInformation::getSystemMemoryInMiB();
 
-    goodIcon = APPLICATION->getThemedIcon("status-good");
-    yellowIcon = APPLICATION->getThemedIcon("status-yellow");
-    badIcon = APPLICATION->getThemedIcon("status-bad");
+    goodIcon = APPLICATION->getThemedIcon(u"status-good"_s);
+    yellowIcon = APPLICATION->getThemedIcon(u"status-yellow"_s);
+    badIcon = APPLICATION->getThemedIcon(u"status-bad"_s);
     setupUi();
 
     connect(m_minMemSpinBox, &QSpinBox::valueChanged, this,
@@ -176,9 +178,9 @@ void JavaSettingsWidget::initialize()
     m_versionWidget->setResizeOn(2);
     auto s = APPLICATION->settings();
     // Memory
-    observedMinMemory = s->get("MinMemAlloc").toInt();
-    observedMaxMemory = s->get("MaxMemAlloc").toInt();
-    observedPermGenMemory = s->get("PermGen").toInt();
+    observedMinMemory = s->get(u"MinMemAlloc"_s).toInt();
+    observedMaxMemory = s->get(u"MaxMemAlloc"_s).toInt();
+    observedPermGenMemory = s->get(u"PermGen"_s).toInt();
     m_minMemSpinBox->setValue(observedMinMemory);
     m_maxMemSpinBox->setValue(observedMaxMemory);
     m_permGenSpinBox->setValue(observedPermGenMemory);
@@ -321,7 +323,7 @@ void JavaSettingsWidget::on_javaBrowseBtn_clicked()
 {
     QString filter;
 #if defined Q_OS_WIN32
-    filter = "Java (javaw.exe)";
+    filter = u"Java (javaw.exe)"_s;
 #else
     filter = "Java (java)";
 #endif
@@ -358,8 +360,8 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
             auto htmlError = m_result.errorLog.toHtmlEscaped();
             if (!htmlError.isEmpty())
             {
-                htmlError.replace('\n', "<br />");
-                text += QString("<font color=\"red\">%1</font>").arg(htmlError);
+                htmlError.replace(u'\n', u"<br />"_s);
+                text += u"<font color=\"red\">%1</font>"_s.arg(htmlError);
             }
             failed = true;
             break;
@@ -371,8 +373,8 @@ void JavaSettingsWidget::on_javaStatusBtn_clicked()
             auto htmlOut = m_result.outLog.toHtmlEscaped();
             if (!htmlOut.isEmpty())
             {
-                htmlOut.replace('\n', "<br />");
-                text += QString("<font color=\"red\">%1</font>").arg(htmlOut);
+                htmlOut.replace(u'\n', u"<br />"_s);
+                text += u"<font color=\"red\">%1</font>"_s.arg(htmlOut);
             }
             failed = true;
             break;
@@ -424,7 +426,7 @@ void JavaSettingsWidget::checkJavaPathOnEdit(const QString& path)
 {
     auto realPath = FS::resolveExecutable(path);
     QFileInfo pathInfo(realPath);
-    if (pathInfo.baseName().toLower().contains("java"))
+    if (pathInfo.baseName().toLower().contains(u"java"_s))
     {
         checkJavaPath(path);
     }

@@ -28,6 +28,8 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 #ifdef major
 #undef major
 #endif
@@ -63,19 +65,19 @@ static bool unzipNatives(QString source, QString targetFolder,
     {
         QString name = zip.getCurrentFileName();
         auto lowercase = name.toLower();
-        if (nativeGLFW && lowercase.contains("glfw"))
+        if (nativeGLFW && lowercase.contains(u"glfw"_s))
         {
             continue;
         }
-        if (nativeOpenAL && lowercase.contains("openal"))
+        if (nativeOpenAL && lowercase.contains(u"openal"_s))
         {
             continue;
         }
         if (applyJnilibHack)
         {
-            name = replaceSuffix(name, ".jnilib", ".dylib");
+            name = replaceSuffix(name, u".jnilib"_s, u".dylib"_s);
         }
-        const bool is_dir_entry = name.endsWith('/');
+        const bool is_dir_entry = name.endsWith(u'/');
         const auto resolved =
             FS::resolvePathInside(targetFolder, name, is_dir_entry);
         if (!resolved)
@@ -86,9 +88,9 @@ static bool unzipNatives(QString source, QString targetFolder,
             continue;
         }
         QString absFilePath = *resolved;
-        if (is_dir_entry && !absFilePath.endsWith('/'))
+        if (is_dir_entry && !absFilePath.endsWith(u'/'))
         {
-            absFilePath.append('/');
+            absFilePath.append(u'/');
         }
         QuaZipFileInfo64 info;
         if (!zip.getCurrentFileInfo(&info))
@@ -102,7 +104,7 @@ static bool unzipNatives(QString source, QString targetFolder,
                        << "as it is a symbolic link";
             continue;
         }
-        if (!JlCompress::extractFile(&zip, "", absFilePath))
+        if (!JlCompress::extractFile(&zip, u""_s, absFilePath))
         {
             return false;
         }
@@ -127,8 +129,8 @@ void ExtractNatives::executeTask()
         return;
     }
     auto settings = minecraftInstance->settings();
-    bool nativeOpenAL = settings->get("UseNativeOpenAL").toBool();
-    bool nativeGLFW = settings->get("UseNativeGLFW").toBool();
+    bool nativeOpenAL = settings->get(u"UseNativeOpenAL"_s).toBool();
+    bool nativeGLFW = settings->get(u"UseNativeGLFW"_s).toBool();
 
     auto outputPath = minecraftInstance->getNativePath();
     auto javaVersion = minecraftInstance->getJavaVersion();
@@ -140,7 +142,7 @@ void ExtractNatives::executeTask()
         {
             const char* reason = QT_TR_NOOP(
                 "Couldn't extract native jar '%1' to destination '%2'");
-            Q_EMIT logLine(QString(reason).arg(source, outputPath),
+            Q_EMIT logLine(QString::fromUtf8(reason).arg(source, outputPath),
                          MessageLevel::Fatal);
             emitFailed(tr(reason).arg(source, outputPath));
             return;
@@ -152,7 +154,7 @@ void ExtractNatives::executeTask()
 void ExtractNatives::finalize()
 {
     auto instance = m_parent->instance();
-    QString target_dir = FS::pathCombine(instance->instanceRoot(), "natives/");
+    QString target_dir = FS::pathCombine(instance->instanceRoot(), u"natives/"_s);
     FS::deletePath(target_dir);
 }
 

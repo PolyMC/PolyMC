@@ -42,6 +42,8 @@
 #include "ui/pages/modplatform/modrinth/ModrinthModPage.h"
 #include "ui/widgets/PageContainer.h"
 
+using namespace Qt::StringLiterals;
+
 ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
                                      QWidget* parent,
     ModAPI::ResourceType type, BaseInstance* instance)
@@ -65,7 +67,7 @@ ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
         resize(800, 600);
     }
 
-    setWindowIcon(APPLICATION->getThemedIcon("new"));
+    setWindowIcon(APPLICATION->getThemedIcon(u"new"_s));
     // NOTE: m_buttons must be initialized before PageContainer, because it
     // indirectly accesses m_buttons through setSuggestedPack! Do not move this
     // below.
@@ -115,10 +117,10 @@ ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
     setWindowTitle(dialogTitle());
 
     restoreGeometry(QByteArray::fromBase64(
-        APPLICATION->settings()->get("ModDownloadGeometry").toByteArray()));
+        APPLICATION->settings()->get(u"ModDownloadGeometry"_s).toByteArray()));
 
     m_container->selectPage(APPLICATION->settings()
-                                ->get("DefaultModPlatform")
+                                ->get(u"DefaultModPlatform"_s)
                                 .toString()
                                 .toLower());
 }
@@ -130,7 +132,7 @@ QString ModDownloadDialog::dialogTitle()
 
 void ModDownloadDialog::reject()
 {
-    APPLICATION->settings()->set("ModDownloadGeometry",
+    APPLICATION->settings()->set(u"ModDownloadGeometry"_s,
                                  saveGeometry().toBase64());
     QDialog::reject();
 }
@@ -210,7 +212,7 @@ bool ModDownloadDialog::resolveDependencies()
     progress_dialog.execWithTask(&task);
 
     bool is_indexed =
-        !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
+        !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
     for (const auto& dependency : task.resolved())
     {
         if (modTask.find(dependency.pack.name) != modTask.end())
@@ -241,7 +243,7 @@ bool ModDownloadDialog::resolveDependencies()
 
 void ModDownloadDialog::accept()
 {
-    APPLICATION->settings()->set("ModDownloadGeometry",
+    APPLICATION->settings()->set(u"ModDownloadGeometry"_s,
                                  saveGeometry().toBase64());
     QDialog::accept();
 }

@@ -63,15 +63,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("java");
+        return APPLICATION->getThemedIcon(QStringLiteral("java"));
     }
     QString id() const override
     {
-        return "java-settings";
+        return QStringLiteral("java-settings");
     }
     QString helpPage() const override
     {
-        return "Java-settings";
+        return QStringLiteral("Java-settings");
     }
     bool apply() override;
     void retranslate() override;

@@ -136,6 +136,8 @@
 #include <DesktopServices.h>
 #include <LocalPeer.h>
 
+using namespace Qt::StringLiterals;
+
 #ifdef Q_OS_LINUX
 #include <dlfcn.h>
 #include "gamemode_client.h"
@@ -197,13 +199,14 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
     if (context.category && strcmp(context.category, "default") != 0)
     {
         out = QStringLiteral("%1 %2 [%3] %4\n")
-                  .arg(QString::fromLatin1(buf), QChar(levels[type]),
+                  .arg(QString::fromLatin1(buf), QChar::fromLatin1(levels[type]),
                        QString::fromLatin1(context.category), msg);
     }
     else
     {
         out = QStringLiteral("%1 %2 %3\n")
-                  .arg(QString::fromLatin1(buf), QChar(levels[type]), msg);
+                  .arg(QString::fromLatin1(buf), QChar::fromLatin1(levels[type]),
+                       msg);
     }
 
     logging = true;
@@ -259,7 +262,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     setOrganizationDomain(BuildConfig.LAUNCHER_DOMAIN);
     setApplicationName(BuildConfig.LAUNCHER_NAME);
     setApplicationDisplayName(
-        QString("%1 %2").arg(BuildConfig.LAUNCHER_DISPLAYNAME,
+        u"%1 %2"_s.arg(BuildConfig.LAUNCHER_DISPLAYNAME,
                              BuildConfig.printableVersionString()));
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
@@ -272,34 +275,34 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     parser.setApplicationDescription(BuildConfig.LAUNCHER_NAME);
 
     parser.addOptions(
-        {{{"d", "dir"},
-          "Use a custom path as application root (use '.' for current "
-          "directory)",
-          "directory"},
-         {{"l", "launch"},
-          "Launch the specified instance (by instance ID)",
-          "instance"},
-         {{"s", "server"},
-          "Join the specified server on launch (only valid in combination with "
-          "--launch)",
-          "address"},
-         {{"a", "profile"},
-          "Use the account specified by its profile name (only valid in "
-          "combination with --launch)",
-          "profile"},
-         {{"I", "import"},
-          "Import instance from specified zip (local path or URL)",
-          "file"}});
+        {{{u"d"_s, u"dir"_s},
+          u"Use a custom path as application root (use '.' for current "
+          "directory)"_s,
+          u"directory"_s},
+         {{u"l"_s, u"launch"_s},
+          u"Launch the specified instance (by instance ID)"_s,
+          u"instance"_s},
+         {{u"s"_s, u"server"_s},
+          u"Join the specified server on launch (only valid in combination with "
+          "--launch)"_s,
+          u"address"_s},
+         {{u"a"_s, u"profile"_s},
+          u"Use the account specified by its profile name (only valid in "
+          "combination with --launch)"_s,
+          u"profile"_s},
+         {{u"I"_s, u"import"_s},
+          u"Import instance from specified zip (local path or URL)"_s,
+          u"file"_s}});
     parser.addHelpOption();
     parser.addVersionOption();
 
     parser.process(arguments());
 
-    m_instanceIdToLaunch = parser.value("launch");
-    m_serverToJoin = parser.value("server");
-    m_profileToUse = parser.value("profile");
+    m_instanceIdToLaunch = parser.value(u"launch"_s);
+    m_serverToJoin = parser.value(u"server"_s);
+    m_profileToUse = parser.value(u"profile"_s);
     m_zipToImport = QUrl::fromUserInput(
-        parser.value("import"), QDir::currentPath(), QUrl::AssumeLocalFile);
+        parser.value(u"import"_s), QDir::currentPath(), QUrl::AssumeLocalFile);
 
     // error if --launch is missing with --server or --profile
     if ((!m_serverToJoin.isEmpty() || !m_profileToUse.isEmpty()) &&
@@ -319,12 +322,12 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // Root path is used for updates and portable data
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
         QDir foo(
-            FS::pathCombine(binPath, ".."));  // typically portable-root or /usr
+            FS::pathCombine(binPath, u".."_s));  // typically portable-root or /usr
         m_rootPath = foo.absolutePath();
 #elif defined(Q_OS_WIN32)
         m_rootPath = binPath;
 #elif defined(Q_OS_MACOS)
-        QDir foo(FS::pathCombine(binPath, "../.."));
+        QDir foo(FS::pathCombine(binPath, u"../.."_s));
         m_rootPath = foo.absolutePath();
         // on macOS, touch the root to force Finder to reload the .app metadata
         // (and fix any icon change issues)
@@ -335,40 +338,40 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     QString adjustedBy;
     QString dataPath;
     // change folder
-    QString dirParam = parser.value("dir");
+    QString dirParam = parser.value(u"dir"_s);
     if (!dirParam.isEmpty())
     {
         // the dir param. it makes multimc data path point to whatever the user
         // specified on command line
-        adjustedBy = "Command line";
+        adjustedBy = u"Command line"_s;
         dataPath = dirParam;
     }
     else
     {
         QDir foo(FS::pathCombine(
             QStandardPaths::writableLocation(QStandardPaths::AppDataLocation),
-            ".."));
+            u".."_s));
         dataPath = foo.absolutePath();
-        adjustedBy = "Persistent data path";
+        adjustedBy = u"Persistent data path"_s;
 
 #ifdef Q_OS_LINUX
         // TODO: this should be removed in a future version
         // TODO: provide a migration path similar to macOS migration
         QDir bar(FS::pathCombine(QStandardPaths::writableLocation(
                                      QStandardPaths::GenericDataLocation),
-                                 "polymc"));
+                                 u"polymc"_s));
         if (bar.exists())
         {
             dataPath = bar.absolutePath();
-            adjustedBy = "Legacy data path";
+            adjustedBy = u"Legacy data path"_s;
         }
 #endif
 
 #ifndef Q_OS_MACOS
-        if (QFile::exists(FS::pathCombine(m_rootPath, "portable.txt")))
+        if (QFile::exists(FS::pathCombine(m_rootPath, u"portable.txt"_s)))
         {
             dataPath = m_rootPath;
-            adjustedBy = "Portable data path";
+            adjustedBy = u"Portable data path"_s;
         }
 #endif
     }
@@ -376,28 +379,28 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     if (!FS::ensureFolderPathExists(dataPath))
     {
         showFatalErrorMessage(
-            "The launcher data folder could not be created.",
-            QString("The launcher data folder could not be created.\n"
+            u"The launcher data folder could not be created."_s,
+            u"The launcher data folder could not be created.\n"
                     "\n"
                     "Make sure you have the right permissions to the launcher "
                     "data folder and any folder needed to access it.\n"
                     "(%1)\n"
                     "\n"
-                    "The launcher cannot continue until you fix this problem.")
+                    "The launcher cannot continue until you fix this problem."_s
                 .arg(dataPath));
         return;
     }
     if (!QDir::setCurrent(dataPath))
     {
         showFatalErrorMessage(
-            "The launcher data folder could not be opened.",
-            QString("The launcher data folder could not be opened.\n"
+            u"The launcher data folder could not be opened."_s,
+            u"The launcher data folder could not be opened.\n"
                     "\n"
                     "Make sure you have the right permissions to the launcher "
                     "data folder.\n"
                     "(%1)\n"
                     "\n"
-                    "The launcher cannot continue until you fix this problem.")
+                    "The launcher cannot continue until you fix this problem."_s
                 .arg(dataPath));
         return;
     }
@@ -423,30 +426,30 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             if (m_instanceIdToLaunch.isEmpty())
             {
                 ApplicationMessage activate;
-                activate.command = "activate";
+                activate.command = u"activate"_s;
                 m_peerInstance->sendMessage(activate.serialize(), timeout);
 
                 if (!m_zipToImport.isEmpty())
                 {
                     ApplicationMessage import;
-                    import.command = "import";
-                    import.args.insert("path", m_zipToImport.toString());
+                    import.command = u"import"_s;
+                    import.args.insert(u"path"_s, m_zipToImport.toString());
                     m_peerInstance->sendMessage(import.serialize(), timeout);
                 }
             }
             else
             {
                 ApplicationMessage launch;
-                launch.command = "launch";
-                launch.args["id"] = m_instanceIdToLaunch;
+                launch.command = u"launch"_s;
+                launch.args[u"id"_s] = m_instanceIdToLaunch;
 
                 if (!m_serverToJoin.isEmpty())
                 {
-                    launch.args["server"] = m_serverToJoin;
+                    launch.args[u"server"_s] = m_serverToJoin;
                 }
                 if (!m_profileToUse.isEmpty())
                 {
-                    launch.args["profile"] = m_profileToUse;
+                    launch.args[u"profile"_s] = m_profileToUse;
                 }
                 m_peerInstance->sendMessage(launch.serialize(), timeout);
             }
@@ -457,7 +460,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // init the logger
     {
-        static const QString logBase = BuildConfig.LAUNCHER_NAME + "-%0.log";
+        static const QString logBase = BuildConfig.LAUNCHER_NAME + u"-%0.log"_s;
         FS::replaceFile(logBase.arg(3), logBase.arg(4));
         FS::replaceFile(logBase.arg(2), logBase.arg(3));
         FS::replaceFile(logBase.arg(1), logBase.arg(2));
@@ -468,15 +471,14 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
                            QIODevice::Truncate))
         {
             showFatalErrorMessage(
-                "The launcher data folder is not writable!",
-                QString(
-                    "The launcher couldn't create a log file - the data folder "
+                u"The launcher data folder is not writable!"_s,
+                u"The launcher couldn't create a log file - the data folder "
                     "is not writable.\n"
                     "\n"
                     "Make sure you have write permissions to the data folder.\n"
                     "(%1)\n"
                     "\n"
-                    "The launcher cannot continue until you fix this problem.")
+                    "The launcher cannot continue until you fix this problem."_s
                     .arg(dataPath));
             return;
         }
@@ -524,27 +526,27 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             new INISettingsObject(BuildConfig.LAUNCHER_CONFIGFILE, this));
         // Updates
         // Multiple channels are separated by spaces
-        m_settings->registerSetting("UpdateChannel",
+        m_settings->registerSetting(u"UpdateChannel"_s,
                                     BuildConfig.VERSION_CHANNEL);
 
         // Theming
-        m_settings->registerSetting("IconTheme", QString("pe_colored"));
-        m_settings->registerSetting("ApplicationTheme", QString("system"));
+        m_settings->registerSetting(u"IconTheme"_s, u"pe_colored"_s);
+        m_settings->registerSetting(u"ApplicationTheme"_s, u"system"_s);
 
         // Remembered state
-        m_settings->registerSetting("LastUsedGroupForNewInstance", QString());
+        m_settings->registerSetting(u"LastUsedGroupForNewInstance"_s, QString());
 
-        m_settings->registerSetting("MenuBarInsteadOfToolBar", false);
+        m_settings->registerSetting(u"MenuBarInsteadOfToolBar"_s, false);
 
         QString defaultMonospace;
         int defaultSize = 11;
 #ifdef Q_OS_WIN32
-        defaultMonospace = "Courier";
+        defaultMonospace = u"Courier"_s;
         defaultSize = 10;
 #elif defined(Q_OS_MACOS)
-        defaultMonospace = "Menlo";
+        defaultMonospace = u"Menlo"_s;
 #else
-        defaultMonospace = "Monospace";
+        defaultMonospace = u"Monospace"_s;
 #endif
 
         // resolve the font so the default actually matches
@@ -557,187 +559,187 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         QFont resolvedFont(resolvedDefaultMonospace);
         qCDebug(lcLauncher) << "Detected default console font:" << resolvedDefaultMonospace
                  << ", substitutions:"
-                 << resolvedFont.substitutions().join(',');
+                 << resolvedFont.substitutions().join(u',');
 
-        m_settings->registerSetting("ConsoleFont", resolvedDefaultMonospace);
-        m_settings->registerSetting("ConsoleFontSize", defaultSize);
-        m_settings->registerSetting("ConsoleMaxLines", 100000);
-        m_settings->registerSetting("ConsoleOverflowStop", true);
+        m_settings->registerSetting(u"ConsoleFont"_s, resolvedDefaultMonospace);
+        m_settings->registerSetting(u"ConsoleFontSize"_s, defaultSize);
+        m_settings->registerSetting(u"ConsoleMaxLines"_s, 100000);
+        m_settings->registerSetting(u"ConsoleOverflowStop"_s, true);
 
         // Folders
-        m_settings->registerSetting("InstanceDir", "instances");
-        m_settings->registerSetting({"CentralModsDir", "ModsDir"}, "mods");
-        m_settings->registerSetting("IconsDir", "icons");
+        m_settings->registerSetting(u"InstanceDir"_s, u"instances"_s);
+        m_settings->registerSetting({u"CentralModsDir"_s, u"ModsDir"_s}, u"mods"_s);
+        m_settings->registerSetting(u"IconsDir"_s, u"icons"_s);
 
         // Editors
-        m_settings->registerSetting("JsonEditor", QString());
+        m_settings->registerSetting(u"JsonEditor"_s, QString());
 
         // Language
-        m_settings->registerSetting("Language", QString());
+        m_settings->registerSetting(u"Language"_s, QString());
 
         // Console
-        m_settings->registerSetting("ShowConsole", false);
-        m_settings->registerSetting("AutoCloseConsole", false);
-        m_settings->registerSetting("ShowConsoleOnError", true);
-        m_settings->registerSetting("LogPrePostOutput", true);
+        m_settings->registerSetting(u"ShowConsole"_s, false);
+        m_settings->registerSetting(u"AutoCloseConsole"_s, false);
+        m_settings->registerSetting(u"ShowConsoleOnError"_s, true);
+        m_settings->registerSetting(u"LogPrePostOutput"_s, true);
 
         // Window Size
-        m_settings->registerSetting({"LaunchMaximized", "MCWindowMaximize"},
+        m_settings->registerSetting({u"LaunchMaximized"_s, u"MCWindowMaximize"_s},
                                     false);
-        m_settings->registerSetting({"MinecraftWinWidth", "MCWindowWidth"},
+        m_settings->registerSetting({u"MinecraftWinWidth"_s, u"MCWindowWidth"_s},
                                     854);
-        m_settings->registerSetting({"MinecraftWinHeight", "MCWindowHeight"},
+        m_settings->registerSetting({u"MinecraftWinHeight"_s, u"MCWindowHeight"_s},
                                     480);
 
         // Proxy Settings
-        m_settings->registerSetting("ProxyType", "None");
-        m_settings->registerSetting({"ProxyAddr", "ProxyHostName"},
-                                    "127.0.0.1");
-        m_settings->registerSetting("ProxyPort", 8080);
-        m_settings->registerSetting({"ProxyUser", "ProxyUsername"}, "");
-        m_settings->registerSetting({"ProxyPass", "ProxyPassword"}, "");
+        m_settings->registerSetting(u"ProxyType"_s, u"None"_s);
+        m_settings->registerSetting({u"ProxyAddr"_s, u"ProxyHostName"_s},
+                                    u"127.0.0.1"_s);
+        m_settings->registerSetting(u"ProxyPort"_s, 8080);
+        m_settings->registerSetting({u"ProxyUser"_s, u"ProxyUsername"_s}, u""_s);
+        m_settings->registerSetting({u"ProxyPass"_s, u"ProxyPassword"_s}, u""_s);
 
         // Memory
-        m_settings->registerSetting({"MinMemAlloc", "MinMemoryAlloc"}, 512);
-        m_settings->registerSetting({"MaxMemAlloc", "MaxMemoryAlloc"}, 4096);
-        m_settings->registerSetting("PermGen", 128);
+        m_settings->registerSetting({u"MinMemAlloc"_s, u"MinMemoryAlloc"_s}, 512);
+        m_settings->registerSetting({u"MaxMemAlloc"_s, u"MaxMemoryAlloc"_s}, 4096);
+        m_settings->registerSetting(u"PermGen"_s, 128);
 
         // Java Settings
-        m_settings->registerSetting("JavaPath", "");
-        m_settings->registerSetting("JavaTimestamp", 0);
-        m_settings->registerSetting("JavaArchitecture", "");
-        m_settings->registerSetting("JavaRealArchitecture", "");
-        m_settings->registerSetting("JavaVersion", "");
-        m_settings->registerSetting("JavaVendor", "");
-        m_settings->registerSetting("LastHostname", "");
-        m_settings->registerSetting("JvmArgs", "");
-        m_settings->registerSetting("IgnoreJavaCompatibility", false);
-        m_settings->registerSetting("IgnoreJavaSecWarn", false);
-        m_settings->registerSetting("IgnoreJavaWizard", false);
-        m_settings->registerSetting("IgnoreJavaSymlinks", false);
+        m_settings->registerSetting(u"JavaPath"_s, u""_s);
+        m_settings->registerSetting(u"JavaTimestamp"_s, 0);
+        m_settings->registerSetting(u"JavaArchitecture"_s, u""_s);
+        m_settings->registerSetting(u"JavaRealArchitecture"_s, u""_s);
+        m_settings->registerSetting(u"JavaVersion"_s, u""_s);
+        m_settings->registerSetting(u"JavaVendor"_s, u""_s);
+        m_settings->registerSetting(u"LastHostname"_s, u""_s);
+        m_settings->registerSetting(u"JvmArgs"_s, u""_s);
+        m_settings->registerSetting(u"IgnoreJavaCompatibility"_s, false);
+        m_settings->registerSetting(u"IgnoreJavaSecWarn"_s, false);
+        m_settings->registerSetting(u"IgnoreJavaWizard"_s, false);
+        m_settings->registerSetting(u"IgnoreJavaSymlinks"_s, false);
         // Launcher-managed Java: pick a fitting runtime per instance and
         // download it if missing
-        m_settings->registerSetting("AutomaticJava", true);
-        m_settings->registerSetting("AutomaticJavaProvider", "mojang");
+        m_settings->registerSetting(u"AutomaticJava"_s, true);
+        m_settings->registerSetting(u"AutomaticJavaProvider"_s, u"mojang"_s);
 
         // Native library workarounds
-        m_settings->registerSetting("UseNativeOpenAL", false);
-        m_settings->registerSetting("UseNativeGLFW", false);
+        m_settings->registerSetting(u"UseNativeOpenAL"_s, false);
+        m_settings->registerSetting(u"UseNativeGLFW"_s, false);
 
         // Peformance related options
-        m_settings->registerSetting("EnableFeralGamemode", false);
-        m_settings->registerSetting("EnableMangoHud", false);
-        m_settings->registerSetting("UseDiscreteGpu", false);
+        m_settings->registerSetting(u"EnableFeralGamemode"_s, false);
+        m_settings->registerSetting(u"EnableMangoHud"_s, false);
+        m_settings->registerSetting(u"UseDiscreteGpu"_s, false);
 
         // Game time
-        m_settings->registerSetting("ShowGameTime", true);
-        m_settings->registerSetting("ShowGlobalGameTime", true);
-        m_settings->registerSetting("RecordGameTime", true);
+        m_settings->registerSetting(u"ShowGameTime"_s, true);
+        m_settings->registerSetting(u"ShowGlobalGameTime"_s, true);
+        m_settings->registerSetting(u"RecordGameTime"_s, true);
 
         // Alternative Yggdrasil agent
-        m_settings->registerSetting("UseLoki", false);
+        m_settings->registerSetting(u"UseLoki"_s, false);
 
         // Minecraft launch method
-        m_settings->registerSetting("MCLaunchMethod", "LauncherPart");
+        m_settings->registerSetting(u"MCLaunchMethod"_s, u"LauncherPart"_s);
 
         // Minecraft mods
-        m_settings->registerSetting("ModMetadataDisabled", false);
-        m_settings->registerSetting("DefaultModPlatform", "modrinth");
-        m_settings->registerSetting("IgnoreNonModrinthDownloadsWarning", false);
+        m_settings->registerSetting(u"ModMetadataDisabled"_s, false);
+        m_settings->registerSetting(u"DefaultModPlatform"_s, u"modrinth"_s);
+        m_settings->registerSetting(u"IgnoreNonModrinthDownloadsWarning"_s, false);
         // Modrinth-compatible sites next to official Modrinth, as JSON
-        m_settings->registerSetting("ModrinthSources", "[]");
+        m_settings->registerSetting(u"ModrinthSources"_s, u"[]"_s);
         // Sent to official Modrinth's API, like the tokens of other sources
-        m_settings->registerSetting("ModrinthToken", "");
+        m_settings->registerSetting(u"ModrinthToken"_s, u""_s);
 
         // Minecraft offline player name
-        m_settings->registerSetting("LastOfflinePlayerName", "");
+        m_settings->registerSetting(u"LastOfflinePlayerName"_s, u""_s);
 
         // Wrapper command for launch
-        m_settings->registerSetting("WrapperCommand", "");
+        m_settings->registerSetting(u"WrapperCommand"_s, u""_s);
 
         // Custom Commands
-        m_settings->registerSetting({"PreLaunchCommand", "PreLaunchCmd"}, "");
-        m_settings->registerSetting({"PostExitCommand", "PostExitCmd"}, "");
+        m_settings->registerSetting({u"PreLaunchCommand"_s, u"PreLaunchCmd"_s}, u""_s);
+        m_settings->registerSetting({u"PostExitCommand"_s, u"PostExitCmd"_s}, u""_s);
 
         // The cat
-        m_settings->registerSetting("TheCat", false);
-        m_settings->registerSetting("ShowCatButton", true);
-        m_settings->registerSetting("CatStyle", "BackgroundCat");
-        m_settings->registerSetting("CatPosition", "top right");
+        m_settings->registerSetting(u"TheCat"_s, false);
+        m_settings->registerSetting(u"ShowCatButton"_s, true);
+        m_settings->registerSetting(u"CatStyle"_s, u"BackgroundCat"_s);
+        m_settings->registerSetting(u"CatPosition"_s, u"top right"_s);
 
-        m_settings->registerSetting("InstSortMode", "Name");
-        m_settings->registerSetting("SelectedInstance", QString());
+        m_settings->registerSetting(u"InstSortMode"_s, u"Name"_s);
+        m_settings->registerSetting(u"SelectedInstance"_s, QString());
 
         // Window state and geometry
-        m_settings->registerSetting("MainWindowState", "");
-        m_settings->registerSetting("MainWindowGeometry", "");
+        m_settings->registerSetting(u"MainWindowState"_s, u""_s);
+        m_settings->registerSetting(u"MainWindowGeometry"_s, u""_s);
 
-        m_settings->registerSetting("ConsoleWindowState", "");
-        m_settings->registerSetting("ConsoleWindowGeometry", "");
+        m_settings->registerSetting(u"ConsoleWindowState"_s, u""_s);
+        m_settings->registerSetting(u"ConsoleWindowGeometry"_s, u""_s);
 
-        m_settings->registerSetting("SettingsGeometry", "");
+        m_settings->registerSetting(u"SettingsGeometry"_s, u""_s);
 
-        m_settings->registerSetting("PagedGeometry", "");
+        m_settings->registerSetting(u"PagedGeometry"_s, u""_s);
 
-        m_settings->registerSetting("NewInstanceGeometry", "");
+        m_settings->registerSetting(u"NewInstanceGeometry"_s, u""_s);
 
-        m_settings->registerSetting("ModDownloadGeometry", "");
+        m_settings->registerSetting(u"ModDownloadGeometry"_s, u""_s);
 
         // HACK: This code feels so stupid is there a less stupid way of doing
         // this?
         {
-            m_settings->registerSetting("PastebinURL", "");
-            m_settings->registerSetting("PastebinType",
+            m_settings->registerSetting(u"PastebinURL"_s, u""_s);
+            m_settings->registerSetting(u"PastebinType"_s,
                                         PasteUpload::PasteType::Mclogs);
-            m_settings->registerSetting("PastebinCustomAPIBase", "");
+            m_settings->registerSetting(u"PastebinCustomAPIBase"_s, u""_s);
 
-            QString pastebinURL = m_settings->get("PastebinURL").toString();
+            QString pastebinURL = m_settings->get(u"PastebinURL"_s).toString();
 
-            bool userHadDefaultPastebin = pastebinURL == "https://0x0.st";
+            bool userHadDefaultPastebin = pastebinURL == "https://0x0.st"_L1;
             if (!pastebinURL.isEmpty() && !userHadDefaultPastebin)
             {
-                m_settings->set("PastebinType",
+                m_settings->set(u"PastebinType"_s,
                                 PasteUpload::PasteType::NullPointer);
-                m_settings->set("PastebinCustomAPIBase", pastebinURL);
-                m_settings->reset("PastebinURL");
+                m_settings->set(u"PastebinCustomAPIBase"_s, pastebinURL);
+                m_settings->reset(u"PastebinURL"_s);
             }
 
             bool ok;
-            int pasteType = m_settings->get("PastebinType").toInt(&ok);
+            int pasteType = m_settings->get(u"PastebinType"_s).toInt(&ok);
             // If PastebinType is invalid then reset the related settings.
             if (!ok || !(PasteUpload::PasteType::First <= pasteType &&
                          pasteType <= PasteUpload::PasteType::Last))
             {
-                m_settings->reset("PastebinType");
-                m_settings->reset("PastebinCustomAPIBase");
+                m_settings->reset(u"PastebinType"_s);
+                m_settings->reset(u"PastebinCustomAPIBase"_s);
             }
         }
         // meta URL
-        m_settings->registerSetting("MetaURLOverride", "");
+        m_settings->registerSetting(u"MetaURLOverride"_s, u""_s);
         // assets server, named like Prism Launcher's setting
-        m_settings->registerSetting("ResourceURLOverride", "");
+        m_settings->registerSetting(u"ResourceURLOverride"_s, u""_s);
 
-        m_settings->registerSetting("CloseAfterLaunch", false);
-        m_settings->registerSetting("QuitAfterGameStop", false);
+        m_settings->registerSetting(u"CloseAfterLaunch"_s, false);
+        m_settings->registerSetting(u"QuitAfterGameStop"_s, false);
 
         // Custom Microsoft Authentication Client ID
-        m_settings->registerSetting("MSAClientIDOverride", "");
+        m_settings->registerSetting(u"MSAClientIDOverride"_s, u""_s);
 
         // Custom Flame API Key
         {
-            m_settings->registerSetting("CFKeyOverride", "");
-            m_settings->registerSetting("FlameKeyOverride", "");
+            m_settings->registerSetting(u"CFKeyOverride"_s, u""_s);
+            m_settings->registerSetting(u"FlameKeyOverride"_s, u""_s);
 
-            QString flameKey = m_settings->get("CFKeyOverride").toString();
+            QString flameKey = m_settings->get(u"CFKeyOverride"_s).toString();
 
             if (!flameKey.isEmpty())
             {
-                m_settings->set("FlameKeyOverride", flameKey);
+                m_settings->set(u"FlameKeyOverride"_s, flameKey);
             }
-            m_settings->reset("CFKeyOverride");
+            m_settings->reset(u"CFKeyOverride"_s);
         }
-        m_settings->registerSetting("FlameKeyShouldBeFetchedOnStartup", true);
-        m_settings->registerSetting("UserAgentOverride", "");
+        m_settings->registerSetting(u"FlameKeyShouldBeFetchedOnStartup"_s, true);
+        m_settings->registerSetting(u"UserAgentOverride"_s, u""_s);
 
         // Init page provider
         {
@@ -764,19 +766,19 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         m_network = std::make_unique<QNetworkAccessManager>();
 
-        QString proxyTypeStr = settings()->get("ProxyType").toString();
-        QString addr = settings()->get("ProxyAddr").toString();
-        quint16 port = settings()->get("ProxyPort").value<quint16>();
-        QString user = settings()->get("ProxyUser").toString();
-        QString pass = settings()->get("ProxyPass").toString();
+        QString proxyTypeStr = settings()->get(u"ProxyType"_s).toString();
+        QString addr = settings()->get(u"ProxyAddr"_s).toString();
+        quint16 port = settings()->get(u"ProxyPort"_s).value<quint16>();
+        QString user = settings()->get(u"ProxyUser"_s).toString();
+        QString pass = settings()->get(u"ProxyPass"_s).toString();
         updateProxySettings(proxyTypeStr, addr, port, user, pass);
         qCDebug(lcLauncher) << "<> Network done.";
     }
 
     // load translations
     {
-        m_translations.reset(new TranslationsModel("translations"));
-        auto bcp47Name = m_settings->get("Language").toString();
+        m_translations.reset(new TranslationsModel(u"translations"_s));
+        auto bcp47Name = m_settings->get(u"Language"_s).toString();
         m_translations->selectLanguage(bcp47Name, true);
         qCDebug(lcLauncher) << "Your language is" << bcp47Name;
         qCDebug(lcLauncher) << "<> Translations loaded.";
@@ -793,11 +795,11 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // Instance icons
     {
-        auto setting = APPLICATION->settings()->getSetting("IconsDir");
-        QStringList instFolders = {":/icons/multimc/32x32/instances/",
-                                   ":/icons/multimc/50x50/instances/",
-                                   ":/icons/multimc/128x128/instances/",
-                                   ":/icons/multimc/scalable/instances/"};
+        auto setting = APPLICATION->settings()->getSetting(u"IconsDir"_s);
+        QStringList instFolders = {u":/icons/multimc/32x32/instances/"_s,
+                                   u":/icons/multimc/50x50/instances/"_s,
+                                   u":/icons/multimc/128x128/instances/"_s,
+                                   u":/icons/multimc/scalable/instances/"_s};
         m_icons.reset(new IconList(instFolders, setting->get().toString()));
         connect(setting.get(), &Setting::SettingChanged, this,
                 &Application::onIconsDirChanged);
@@ -809,7 +811,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // TODO: icon themes and instance icons do not mesh well together.
         // Rearrange and fix discrepancies! set icon theme search path!
         auto searchPaths = QIcon::themeSearchPaths();
-        searchPaths.append("iconthemes");
+        searchPaths.append(u"iconthemes"_s);
         QIcon::setThemeSearchPaths(searchPaths);
         qCDebug(lcLauncher) << "<> Icon themes initialized.";
     }
@@ -820,13 +822,13 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         insertTheme(new SystemTheme());
         insertTheme(darkTheme);
         insertTheme(new BrightTheme());
-        insertTheme(new CustomTheme(darkTheme, "custom"));
+        insertTheme(new CustomTheme(darkTheme, u"custom"_s));
         qCDebug(lcLauncher) << "<> Widget themes initialized.";
     }
 
     // initialize and load all instances
     {
-        auto InstDirSetting = m_settings->getSetting("InstanceDir");
+        auto InstDirSetting = m_settings->getSetting(u"InstanceDir"_s);
         // instance path: check for problems with '!' in instance path and warn
         // the user in the log and remember that we have to show him a dialog
         // when the gui starts (if it does so)
@@ -850,7 +852,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     {
         m_accounts = std::make_unique<AccountList>(nullptr);
         qCDebug(lcLauncher) << "Loading accounts...";
-        m_accounts->setListFilePath("accounts.json", true);
+        m_accounts->setListFilePath(u"accounts.json"_s, true);
         m_accounts->loadList();
         m_accounts->fillQueue();
         qCDebug(lcLauncher) << "<> Accounts loaded.";
@@ -858,40 +860,40 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     // init the http meta cache
     {
-        m_metacache.reset(new HttpMetaCache("metacache"));
-        m_metacache->addBase("asset_indexes",
-                             QDir("assets/indexes").absolutePath());
-        m_metacache->addBase("asset_objects",
-                             QDir("assets/objects").absolutePath());
-        m_metacache->addBase("versions", QDir("versions").absolutePath());
-        m_metacache->addBase("libraries", QDir("libraries").absolutePath());
-        m_metacache->addBase("minecraftforge",
-                             QDir("mods/minecraftforge").absolutePath());
-        m_metacache->addBase("fmllibs",
-                             QDir("mods/minecraftforge/libs").absolutePath());
-        m_metacache->addBase("liteloader",
-                             QDir("mods/liteloader").absolutePath());
-        m_metacache->addBase("general", QDir("cache").absolutePath());
-        m_metacache->addBase("ATLauncherPacks",
-                             QDir("cache/ATLauncherPacks").absolutePath());
-        m_metacache->addBase("FTBPacks", QDir("cache/FTBPacks").absolutePath());
-        m_metacache->addBase("TechnicPacks",
-                             QDir("cache/TechnicPacks").absolutePath());
-        m_metacache->addBase("FlamePacks",
-                             QDir("cache/FlamePacks").absolutePath());
-        m_metacache->addBase("FlameMods",
-                             QDir("cache/FlameMods").absolutePath());
-        m_metacache->addBase("ModrinthPacks",
-                             QDir("cache/ModrinthPacks").absolutePath());
-        m_metacache->addBase("root", QDir::currentPath());
-        m_metacache->addBase("translations",
-                             QDir("translations").absolutePath());
-        m_metacache->addBase("icons", QDir("cache/icons").absolutePath());
-        m_metacache->addBase("meta", QDir("meta").absolutePath());
-        m_metacache->addBase("authlibinjector",
-                             QDir("cache/authlibinjector").absolutePath());
-        m_metacache->addBase("loki", QDir("cache/loki").absolutePath());
-        m_metacache->addBase("images", QDir("cache/images").absolutePath());
+        m_metacache.reset(new HttpMetaCache(u"metacache"_s));
+        m_metacache->addBase(u"asset_indexes"_s,
+                             QDir(u"assets/indexes"_s).absolutePath());
+        m_metacache->addBase(u"asset_objects"_s,
+                             QDir(u"assets/objects"_s).absolutePath());
+        m_metacache->addBase(u"versions"_s, QDir(u"versions"_s).absolutePath());
+        m_metacache->addBase(u"libraries"_s, QDir(u"libraries"_s).absolutePath());
+        m_metacache->addBase(u"minecraftforge"_s,
+                             QDir(u"mods/minecraftforge"_s).absolutePath());
+        m_metacache->addBase(u"fmllibs"_s,
+                             QDir(u"mods/minecraftforge/libs"_s).absolutePath());
+        m_metacache->addBase(u"liteloader"_s,
+                             QDir(u"mods/liteloader"_s).absolutePath());
+        m_metacache->addBase(u"general"_s, QDir(u"cache"_s).absolutePath());
+        m_metacache->addBase(u"ATLauncherPacks"_s,
+                             QDir(u"cache/ATLauncherPacks"_s).absolutePath());
+        m_metacache->addBase(u"FTBPacks"_s, QDir(u"cache/FTBPacks"_s).absolutePath());
+        m_metacache->addBase(u"TechnicPacks"_s,
+                             QDir(u"cache/TechnicPacks"_s).absolutePath());
+        m_metacache->addBase(u"FlamePacks"_s,
+                             QDir(u"cache/FlamePacks"_s).absolutePath());
+        m_metacache->addBase(u"FlameMods"_s,
+                             QDir(u"cache/FlameMods"_s).absolutePath());
+        m_metacache->addBase(u"ModrinthPacks"_s,
+                             QDir(u"cache/ModrinthPacks"_s).absolutePath());
+        m_metacache->addBase(u"root"_s, QDir::currentPath());
+        m_metacache->addBase(u"translations"_s,
+                             QDir(u"translations"_s).absolutePath());
+        m_metacache->addBase(u"icons"_s, QDir(u"cache/icons"_s).absolutePath());
+        m_metacache->addBase(u"meta"_s, QDir(u"meta"_s).absolutePath());
+        m_metacache->addBase(u"authlibinjector"_s,
+                             QDir(u"cache/authlibinjector"_s).absolutePath());
+        m_metacache->addBase(u"loki"_s, QDir(u"cache/loki"_s).absolutePath());
+        m_metacache->addBase(u"images"_s, QDir(u"cache/images"_s).absolutePath());
         m_metacache->Load();
         qCDebug(lcLauncher) << "<> Cache initialized.";
     }
@@ -900,8 +902,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     m_translations->downloadIndex();
 
     // FIXME: what to do with these?
-    m_profilers.emplace("jprofiler", std::make_unique<JProfilerFactory>());
-    m_profilers.emplace("jvisualvm", std::make_unique<JVisualVMFactory>());
+    m_profilers.emplace(u"jprofiler"_s, std::make_unique<JProfilerFactory>());
+    m_profilers.emplace(u"jvisualvm"_s, std::make_unique<JVisualVMFactory>());
     for (const auto& entry : m_profilers)
     {
         entry.second->registerSettings(m_settings);
@@ -920,9 +922,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     connect(this, &Application::aboutToQuit, this, &Application::onAboutToQuit);
 
     {
-        setIconTheme(settings()->get("IconTheme").toString());
+        setIconTheme(settings()->get(u"IconTheme"_s).toString());
         qCDebug(lcLauncher) << "<> Icon theme set.";
-        setApplicationTheme(settings()->get("ApplicationTheme").toString(),
+        setApplicationTheme(settings()->get(u"ApplicationTheme"_s).toString(),
                             true);
         qCDebug(lcLauncher) << "<> Application theme set.";
     }
@@ -962,24 +964,24 @@ void Application::onAboutToQuit()
 
 bool Application::isJavaSetupRequired()
 {
-    bool ignoreJavaWizard = m_settings->get("IgnoreJavaWizard").toBool();
+    bool ignoreJavaWizard = m_settings->get(u"IgnoreJavaWizard"_s).toBool();
     if (ignoreJavaWizard)
     {
         return false;
     }
     // the launcher downloads Java on its own, nothing to set up
-    if (m_settings->get("AutomaticJava").toBool())
+    if (m_settings->get(u"AutomaticJava"_s).toBool())
     {
         return false;
     }
     QString currentHostName = QHostInfo::localHostName();
-    QString oldHostName = settings()->get("LastHostname").toString();
+    QString oldHostName = settings()->get(u"LastHostname"_s).toString();
     if (currentHostName != oldHostName)
     {
-        settings()->set("LastHostname", currentHostName);
+        settings()->set(u"LastHostname"_s, currentHostName);
         return true;
     }
-    QString currentJavaPath = settings()->get("JavaPath").toString();
+    QString currentJavaPath = settings()->get(u"JavaPath"_s).toString();
     QString actualPath = FS::resolveExecutable(currentJavaPath);
     if (actualPath.isNull())
     {
@@ -990,7 +992,7 @@ bool Application::isJavaSetupRequired()
 
 bool Application::isLanguageSetupRequired()
 {
-    if (settings()->get("Language").toString().isEmpty())
+    if (settings()->get(u"Language"_s).toString().isEmpty())
     {
         return true;
     }
@@ -1001,7 +1003,7 @@ bool Application::createSetupWizard()
 {
     bool javaRequired = isJavaSetupRequired();
     bool languageRequired = isLanguageSetupRequired();
-    bool pasteInterventionRequired = settings()->get("PastebinURL") != "";
+    bool pasteInterventionRequired = settings()->get(u"PastebinURL"_s) != ""_L1;
     bool wizardRequired =
         javaRequired || languageRequired || pasteInterventionRequired;
 
@@ -1166,7 +1168,7 @@ void Application::performMainStartupAction()
     do
     {
         bool shouldFetch =
-            m_settings->get("FlameKeyShouldBeFetchedOnStartup").toBool();
+            m_settings->get(u"FlameKeyShouldBeFetchedOnStartup"_s).toBool();
         if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty() || !shouldFetch ||
             (capabilities() & Capability::SupportsFlame))
         {
@@ -1192,10 +1194,10 @@ void Application::performMainStartupAction()
         {
             break;
         }
-        m_settings->set("FlameKeyOverride", apiKey);
+        m_settings->set(u"FlameKeyOverride"_s, apiKey);
         updateCapabilities();
     } while (0);
-    m_settings->set("FlameKeyShouldBeFetchedOnStartup", false);
+    m_settings->set(u"FlameKeyShouldBeFetchedOnStartup"_s, false);
 
     if (!m_mainWindow)
     {
@@ -1287,13 +1289,13 @@ void Application::messageReceived(const QByteArray& message)
 
     auto& command = received.command;
 
-    if (command == "activate")
+    if (command == "activate"_L1)
     {
         showMainWindow();
     }
-    else if (command == "import")
+    else if (command == "import"_L1)
     {
-        QString path = received.args["path"];
+        QString path = received.args[u"path"_s];
         if (path.isEmpty())
         {
             qCWarning(lcLauncher) << "Received" << command
@@ -1302,11 +1304,11 @@ void Application::messageReceived(const QByteArray& message)
         }
         showMainWindow()->droppedURLs({QUrl(path)});
     }
-    else if (command == "launch")
+    else if (command == "launch"_L1)
     {
-        QString id = received.args["id"];
-        QString server = received.args["server"];
-        QString profile = received.args["profile"];
+        QString id = received.args[u"id"_s];
+        QString server = received.args[u"server"_s];
+        QString profile = received.args[u"profile"_s];
 
         InstancePtr instance;
         if (!id.isEmpty())
@@ -1388,7 +1390,7 @@ std::vector<ITheme*> Application::getValidApplicationThemes()
 bool Application::isFlatpak()
 {
 #ifdef Q_OS_LINUX
-    return QFile::exists("/.flatpak-info");
+    return QFile::exists(u"/.flatpak-info"_s);
 #else
     return false;
 #endif
@@ -1423,9 +1425,9 @@ void Application::setIconTheme(const QString& name)
 
 QIcon Application::getThemedIcon(const QString& name)
 {
-    if (name == "logo")
+    if (name == "logo"_L1)
     {
-        return QIcon(":/org.polymc.PolyMC.svg");
+        return QIcon(u":/org.polymc.PolyMC.svg"_s);
     }
     return QIcon::fromTheme(name);
 }
@@ -1433,7 +1435,7 @@ QIcon Application::getThemedIcon(const QString& name)
 bool Application::openJsonEditor(const QString& filename)
 {
     const QString file = QDir::current().absoluteFilePath(filename);
-    if (m_settings->get("JsonEditor").toString().isEmpty())
+    if (m_settings->get(u"JsonEditor"_s).toString().isEmpty())
     {
         return DesktopServices::openUrl(QUrl::fromLocalFile(file));
     }
@@ -1442,7 +1444,7 @@ bool Application::openJsonEditor(const QString& filename)
         // return
         // DesktopServices::openFile(m_settings->get("JsonEditor").toString(),
         // file);
-        return DesktopServices::run(m_settings->get("JsonEditor").toString(),
+        return DesktopServices::run(m_settings->get(u"JsonEditor"_s).toString(),
                                     {file});
     }
 }
@@ -1497,7 +1499,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
     }
     else if (instance->isRunning())
     {
-        showInstanceWindow(instance, "console");
+        showInstanceWindow(instance, u"console"_s);
         return true;
     }
     else if (instance->canEdit())
@@ -1583,7 +1585,7 @@ void Application::controllerSucceeded()
     auto& extras = m_instanceExtras[id];
 
     // on success, do...
-    if (controller->instance()->settings()->get("AutoCloseConsole").toBool())
+    if (controller->instance()->settings()->get(u"AutoCloseConsole"_s).toBool())
     {
         if (extras.window)
         {
@@ -1667,9 +1669,9 @@ MainWindow* Application::showMainWindow()
     {
         m_mainWindow = new MainWindow();
         m_mainWindow->restoreState(QByteArray::fromBase64(
-            APPLICATION->settings()->get("MainWindowState").toByteArray()));
+            APPLICATION->settings()->get(u"MainWindowState"_s).toByteArray()));
         m_mainWindow->restoreGeometry(QByteArray::fromBase64(
-            APPLICATION->settings()->get("MainWindowGeometry").toByteArray()));
+            APPLICATION->settings()->get(u"MainWindowGeometry"_s).toByteArray()));
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
         auto theme_iter =
             m_themes.find(settings()->get("ApplicationTheme").toString());
@@ -1750,7 +1752,7 @@ void Application::on_windowClose()
 void Application::updateProxySettings(QString proxyTypeStr, QString addr,
                                       int port, QString user, QString password)
 {
-    if (addr.startsWith('[') && addr.endsWith(']'))
+    if (addr.startsWith(u'[') && addr.endsWith(u']'))
     {
         addr = addr.mid(1, addr.size() - 2);
     }
@@ -1758,17 +1760,17 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
     const auto proxyPort = static_cast<quint16>(qBound(0, port, 65535));
 
     // Set the application proxy settings.
-    if (proxyTypeStr == "SOCKS5")
+    if (proxyTypeStr == "SOCKS5"_L1)
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
             QNetworkProxy::Socks5Proxy, addr, proxyPort, user, password));
     }
-    else if (proxyTypeStr == "HTTP")
+    else if (proxyTypeStr == "HTTP"_L1)
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
             QNetworkProxy::HttpProxy, addr, proxyPort, user, password));
     }
-    else if (proxyTypeStr == "None")
+    else if (proxyTypeStr == "None"_L1)
     {
         // If we have no proxy set, set no proxy and return.
         QNetworkProxy::setApplicationProxy(
@@ -1794,30 +1796,30 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
     switch (proxy.type())
     {
         case QNetworkProxy::DefaultProxy:
-            proxyDesc = "Default proxy: ";
+            proxyDesc = u"Default proxy: "_s;
             break;
         case QNetworkProxy::Socks5Proxy:
-            proxyDesc = "Socks5 proxy: ";
+            proxyDesc = u"Socks5 proxy: "_s;
             break;
         case QNetworkProxy::HttpProxy:
-            proxyDesc = "HTTP proxy: ";
+            proxyDesc = u"HTTP proxy: "_s;
             break;
         case QNetworkProxy::HttpCachingProxy:
-            proxyDesc = "HTTP caching: ";
+            proxyDesc = u"HTTP caching: "_s;
             break;
         case QNetworkProxy::FtpCachingProxy:
-            proxyDesc = "FTP caching: ";
+            proxyDesc = u"FTP caching: "_s;
             break;
         default:
-            proxyDesc = "DERP proxy: ";
+            proxyDesc = u"DERP proxy: "_s;
             break;
     }
     QString proxyHost = proxy.hostName();
-    if (proxyHost.contains(':'))
+    if (proxyHost.contains(u':'))
     {
-        proxyHost = '[' + proxyHost + ']';
+        proxyHost = u'[' + proxyHost + u']';
     }
-    proxyDesc += QString("%1:%2").arg(proxyHost).arg(proxy.port());
+    proxyDesc += u"%1:%2"_s.arg(proxyHost).arg(proxy.port());
     qCDebug(lcLauncher) << proxyDesc;
 }
 
@@ -1863,8 +1865,8 @@ void Application::updateCapabilities()
          *
          * As a fallback, we'll also look for `libMangoHud_dlsym.so`.
          */
-        static std::vector<QString> MangoHudDLLs = {"libMangoHud_shim.so",
-                                                    "libMangoHud_dlsym.so"};
+        static const std::vector<QString> MangoHudDLLs = {
+            u"libMangoHud_shim.so"_s, u"libMangoHud_dlsym.so"_s};
 
         for (const auto& DLL : MangoHudDLLs)
         {
@@ -1886,12 +1888,12 @@ QString Application::getJarPath(QString jarFile)
 {
     QStringList potentialPaths = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
-        FS::pathCombine(m_rootPath, "share/jars"),
+        FS::pathCombine(m_rootPath, u"share/jars"_s),
 #elif defined(Q_OS_MACOS)
-        FS::pathCombine(m_rootPath, "Contents/Resources/jars"),
+        FS::pathCombine(m_rootPath, u"Contents/Resources/jars"_s),
 #endif
-        FS::pathCombine(m_rootPath, "jars"),
-        FS::pathCombine(applicationDirPath(), "jars")};
+        FS::pathCombine(m_rootPath, u"jars"_s),
+        FS::pathCombine(applicationDirPath(), u"jars"_s)};
     for (const QString& p : potentialPaths)
     {
         QString jarPath = FS::pathCombine(p, jarFile);
@@ -1907,9 +1909,9 @@ QString Application::getPropertiesPath(QString propFile)
 {
     QStringList potentialPaths = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
-        FS::pathCombine(m_rootPath, "share/polymc"),
+        FS::pathCombine(m_rootPath, u"share/polymc"_s),
 #endif
-        FS::pathCombine(m_rootPath, "Contents/Resources"),
+        FS::pathCombine(m_rootPath, u"Contents/Resources"_s),
         applicationDirPath()};
     for (const QString& p : potentialPaths)
     {
@@ -1925,7 +1927,7 @@ QString Application::getPropertiesPath(QString propFile)
 QString Application::getMSAClientID()
 {
     QString clientIDOverride =
-        m_settings->get("MSAClientIDOverride").toString();
+        m_settings->get(u"MSAClientIDOverride"_s).toString();
     if (!clientIDOverride.isEmpty())
     {
         return clientIDOverride;
@@ -1936,7 +1938,7 @@ QString Application::getMSAClientID()
 
 QString Application::getFlameAPIKey()
 {
-    QString keyOverride = m_settings->get("FlameKeyOverride").toString();
+    QString keyOverride = m_settings->get(u"FlameKeyOverride"_s).toString();
     if (!keyOverride.isEmpty())
     {
         return keyOverride;
@@ -1947,10 +1949,10 @@ QString Application::getFlameAPIKey()
 
 QString Application::getUserAgent()
 {
-    QString uaOverride = m_settings->get("UserAgentOverride").toString();
+    QString uaOverride = m_settings->get(u"UserAgentOverride"_s).toString();
     if (!uaOverride.isEmpty())
     {
-        return uaOverride.replace("$LAUNCHER_VER",
+        return uaOverride.replace(u"$LAUNCHER_VER"_s,
                                   BuildConfig.printableVersionString());
     }
 
@@ -1959,11 +1961,11 @@ QString Application::getUserAgent()
 
 QString Application::getUserAgentUncached()
 {
-    QString uaOverride = m_settings->get("UserAgentOverride").toString();
+    QString uaOverride = m_settings->get(u"UserAgentOverride"_s).toString();
     if (!uaOverride.isEmpty())
     {
-        uaOverride += " (Uncached)";
-        return uaOverride.replace("$LAUNCHER_VER",
+        uaOverride += u" (Uncached)"_s;
+        return uaOverride.replace(u"$LAUNCHER_VER"_s,
                                   BuildConfig.printableVersionString());
     }
 

@@ -31,25 +31,25 @@ struct RuntimeContext
 
     QString mappedJavaRealArchitecture() const
     {
-        if (javaRealArchitecture == "aarch64")
+        if (javaRealArchitecture == QLatin1StringView("aarch64"))
         {
-            return "arm64";
+            return QStringLiteral("arm64");
         }
         return javaRealArchitecture;
     }
 
     void updateFromInstanceSettings(SettingsObjectPtr instanceSettings)
     {
-        javaArchitecture = instanceSettings->get("JavaArchitecture").toString();
+        javaArchitecture = instanceSettings->get(QStringLiteral("JavaArchitecture")).toString();
         javaRealArchitecture =
-            instanceSettings->get("JavaRealArchitecture").toString();
-        javaPath = instanceSettings->get("JavaPath").toString();
+            instanceSettings->get(QStringLiteral("JavaRealArchitecture")).toString();
+        javaPath = instanceSettings->get(QStringLiteral("JavaPath")).toString();
         system = currentSystem();
     }
 
     QString getClassifier() const
     {
-        return system + "-" + mappedJavaRealArchitecture();
+        return system + QStringLiteral("-") + mappedJavaRealArchitecture();
     }
 
     // "Legacy" refers to the fact that Mojang assumed that these are the only
@@ -79,27 +79,27 @@ struct RuntimeContext
     static QString currentSystem()
     {
 #if defined(Q_OS_LINUX)
-        return "linux";
+        return QStringLiteral("linux");
 #elif defined(Q_OS_MACOS)
-        return "osx";
+        return QStringLiteral("osx");
 #elif defined(Q_OS_WINDOWS)
-        return "windows";
+        return QStringLiteral("windows");
 #elif defined(Q_OS_FREEBSD)
-        return "freebsd";
+        return QStringLiteral("freebsd");
 #elif defined(Q_OS_OPENBSD)
-        return "openbsd";
+        return QStringLiteral("openbsd");
 #elif defined(Q_OS_NETBSD)
-        return "netbsd";
+        return QStringLiteral("netbsd");
 #elif defined(Q_OS_SOLARIS)
-        return "solaris";
+        return QStringLiteral("solaris");
 #elif defined(Q_OS_AIX)
-        return "aix";
+        return QStringLiteral("aix");
 #elif defined(Q_OS_ANDROID)
-        return "android";
+        return QStringLiteral("android");
 #elif defined(Q_OS_UNIX)
-        return "unix";
+        return QStringLiteral("unix");
 #else
-        return "unknown";
+        return QStringLiteral("unknown");
 #endif
     }
 };

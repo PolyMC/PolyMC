@@ -2,9 +2,11 @@
 
 #include <QObject>
 
+using namespace Qt::StringLiterals;
+
 QString DarkTheme::id()
 {
-    return "dark";
+    return u"dark"_s;
 }
 
 QString DarkTheme::name()

@@ -75,19 +75,19 @@ public:
     virtual ~Page();
     QString displayName() const override
     {
-        return "FTB Legacy";
+        return QStringLiteral("FTB Legacy");
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("ftb_logo");
+        return APPLICATION->getThemedIcon(QStringLiteral("ftb_logo"));
     }
     QString id() const override
     {
-        return "legacy_ftb";
+        return QStringLiteral("legacy_ftb");
     }
     QString helpPage() const override
     {
-        return "FTB-platform";
+        return QStringLiteral("FTB-platform");
     }
     bool shouldDisplay() const override;
     void openedImpl() override;

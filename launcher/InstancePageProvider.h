@@ -45,27 +45,27 @@ public:
         values.append(new VersionPage(onesix.get()));
         auto modsPage =
             new ModFolderPage(onesix.get(), onesix->loaderModList());
-        modsPage->setFilter("%1 (*.zip *.jar *.litemod)");
+        modsPage->setFilter(QStringLiteral("%1 (*.zip *.jar *.litemod)"));
         values.append(modsPage);
         values.append(
             new CoreModFolderPage(onesix.get(), onesix->coreModList()));
         auto resourcePage =
             new ResourcePackPage(onesix.get(), onesix->resourcePackList());
-        resourcePage->setFilter("%1 (*.zip)");
+        resourcePage->setFilter(QStringLiteral("%1 (*.zip)"));
         values.append(resourcePage);
         auto texturePage =
             new TexturePackPage(onesix.get(), onesix->texturePackList());
-        texturePage->setFilter("%1 (*.zip)");
+        texturePage->setFilter(QStringLiteral("%1 (*.zip)"));
         values.append(texturePage);
         auto shaderPage =
             new ShaderPackPage(onesix.get(), onesix->shaderPackList());
-        shaderPage->setFilter("%1 (*.zip)");
+        shaderPage->setFilter(QStringLiteral("%1 (*.zip)"));
         values.append(shaderPage);
         values.append(new NotesPage(onesix.get()));
         values.append(new WorldListPage(onesix.get(), onesix->worldList()));
         values.append(new ServersPage(onesix));
         values.append(new ScreenshotsPage(
-            FS::pathCombine(onesix->gameRoot(), "screenshots")));
+            FS::pathCombine(onesix->gameRoot(), QStringLiteral("screenshots"))));
         values.append(new InstanceSettingsPage(onesix.get()));
         values.append(new StoragePage(onesix.get()));
         values.append(new OtherLogsPage(inst->getLogFileRoot(),

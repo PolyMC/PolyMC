@@ -27,6 +27,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static ModrinthAPI modrinthIndexApi;
 static ModPlatform::ProviderCapabilities ModrinthIndexProviderCaps;
 
@@ -58,21 +60,21 @@ void Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& obj,
     pack.apiUrl = source_api.source().api_url;
     pack.name = Json::requireString(obj, "title");
 
-    pack.slug = Json::ensureString(obj, "slug", "");
+    pack.slug = Json::ensureString(obj, "slug", u""_s);
     if (!pack.slug.isEmpty())
     {
         // FIXME(crueter): conditional
-        pack.websiteUrl = source_api.websiteRoot() + "/mod/" + pack.slug;
+        pack.websiteUrl = source_api.websiteRoot() + u"/mod/"_s + pack.slug;
     }
     else
     {
-        pack.websiteUrl = "";
+        pack.websiteUrl = u""_s;
     }
 
-    pack.description = Json::ensureString(obj, "description", "");
+    pack.description = Json::ensureString(obj, "description", u""_s);
 
     // Modrinth sends null for projects without an icon
-    pack.logoUrl = Json::ensureString(obj, "icon_url", "");
+    pack.logoUrl = Json::ensureString(obj, "icon_url", u""_s);
     pack.logoName = source_api.source().cacheName(pack.addonId.toString());
 
     ModPlatform::ModpackAuthor modAuthor;
@@ -89,25 +91,25 @@ void Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
                                  QJsonObject& obj)
 {
     pack.extraData.issuesUrl = Json::ensureString(obj, "issues_url");
-    if (pack.extraData.issuesUrl.endsWith('/'))
+    if (pack.extraData.issuesUrl.endsWith(u'/'))
     {
         pack.extraData.issuesUrl.chop(1);
     }
 
     pack.extraData.sourceUrl = Json::ensureString(obj, "source_url");
-    if (pack.extraData.sourceUrl.endsWith('/'))
+    if (pack.extraData.sourceUrl.endsWith(u'/'))
     {
         pack.extraData.sourceUrl.chop(1);
     }
 
     pack.extraData.wikiUrl = Json::ensureString(obj, "wiki_url");
-    if (pack.extraData.wikiUrl.endsWith('/'))
+    if (pack.extraData.wikiUrl.endsWith(u'/'))
     {
         pack.extraData.wikiUrl.chop(1);
     }
 
     pack.extraData.discordUrl = Json::ensureString(obj, "discord_url");
-    if (pack.extraData.discordUrl.endsWith('/'))
+    if (pack.extraData.discordUrl.endsWith(u'/'))
     {
         pack.extraData.discordUrl.chop(1);
     }
@@ -179,7 +181,7 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
     file.version = Json::requireString(obj, "name");
     file.version_number = Json::requireString(obj, "version_number");
     // Modrinth sends null for versions without a changelog
-    file.changelog = Json::ensureString(obj, "changelog", "");
+    file.changelog = Json::ensureString(obj, "changelog", u""_s);
 
     auto dependencies = Json::ensureArray(obj, "dependencies");
     for (const auto& value : std::as_const(dependencies))
@@ -188,44 +190,44 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
 
         ModPlatform::Dependency dependency;
         auto type = Json::ensureString(dependency_obj, "dependency_type");
-        if (type == "required")
+        if (type == "required"_L1)
         {
             dependency.type = ModPlatform::DependencyType::Required;
         }
-        else if (type == "optional")
+        else if (type == "optional"_L1)
         {
             dependency.type = ModPlatform::DependencyType::Optional;
         }
-        else if (type == "incompatible")
+        else if (type == "incompatible"_L1)
         {
             dependency.type = ModPlatform::DependencyType::Incompatible;
         }
-        else if (type == "embedded")
+        else if (type == "embedded"_L1)
         {
             dependency.type = ModPlatform::DependencyType::Embedded;
         }
 
         // Modrinth sends null for the fields it doesn't use
         dependency.addonId =
-            Json::ensureString(dependency_obj, "project_id", "");
+            Json::ensureString(dependency_obj, "project_id", u""_s);
         dependency.version =
-            Json::ensureString(dependency_obj, "version_id", "");
-        dependency.name = Json::ensureString(dependency_obj, "file_name", "");
+            Json::ensureString(dependency_obj, "version_id", u""_s);
+        dependency.name = Json::ensureString(dependency_obj, "file_name", u""_s);
 
         // 67minecraft's dependencies on projects on other platforms
         dependency.external_source =
-            Json::ensureString(dependency_obj, "external_source", "");
+            Json::ensureString(dependency_obj, "external_source", u""_s);
         dependency.external_id =
-            dependency_obj.value("external_id").toVariant().toString();
+            dependency_obj.value(u"external_id"_s).toVariant().toString();
         dependency.external_version =
-            dependency_obj.value("external_version_id").toVariant().toString();
+            dependency_obj.value(u"external_version_id"_s).toVariant().toString();
         auto external_name =
-            Json::ensureString(dependency_obj, "external_name", "");
+            Json::ensureString(dependency_obj, "external_name", u""_s);
         if (!external_name.isEmpty())
         {
             dependency.name = external_name;
         }
-        dependency.url = Json::ensureString(dependency_obj, "external_url", "");
+        dependency.url = Json::ensureString(dependency_obj, "external_url", u""_s);
 
         file.dependencies.append(dependency);
     }
@@ -268,7 +270,7 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
     }
 
     auto parent = files[selected_index].toObject();
-    if (parent.contains("url"))
+    if (parent.contains(u"url"_s))
     {
         file.downloadUrl = Json::requireString(parent, "url");
         file.fileName = Json::requireString(parent, "filename");

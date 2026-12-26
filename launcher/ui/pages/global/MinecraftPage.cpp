@@ -39,6 +39,8 @@
 #include "settings/SettingsObject.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 MinecraftPage::MinecraftPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::MinecraftPage)
 {
@@ -74,28 +76,28 @@ void MinecraftPage::applySettings()
     auto s = APPLICATION->settings();
 
     // Window Size
-    s->set("LaunchMaximized", ui->maximizedCheckBox->isChecked());
-    s->set("MinecraftWinWidth", ui->windowWidthSpinBox->value());
-    s->set("MinecraftWinHeight", ui->windowHeightSpinBox->value());
+    s->set(u"LaunchMaximized"_s, ui->maximizedCheckBox->isChecked());
+    s->set(u"MinecraftWinWidth"_s, ui->windowWidthSpinBox->value());
+    s->set(u"MinecraftWinHeight"_s, ui->windowHeightSpinBox->value());
 
     // Native library workarounds
-    s->set("UseNativeOpenAL", ui->useNativeOpenALCheck->isChecked());
-    s->set("UseNativeGLFW", ui->useNativeGLFWCheck->isChecked());
+    s->set(u"UseNativeOpenAL"_s, ui->useNativeOpenALCheck->isChecked());
+    s->set(u"UseNativeGLFW"_s, ui->useNativeGLFWCheck->isChecked());
 
     // Peformance related options
-    s->set("EnableFeralGamemode", ui->enableFeralGamemodeCheck->isChecked());
-    s->set("EnableMangoHud", ui->enableMangoHud->isChecked());
-    s->set("UseDiscreteGpu", ui->useDiscreteGpuCheck->isChecked());
+    s->set(u"EnableFeralGamemode"_s, ui->enableFeralGamemodeCheck->isChecked());
+    s->set(u"EnableMangoHud"_s, ui->enableMangoHud->isChecked());
+    s->set(u"UseDiscreteGpu"_s, ui->useDiscreteGpuCheck->isChecked());
 
     // Game time
-    s->set("ShowGameTime", ui->showGameTime->isChecked());
-    s->set("ShowGlobalGameTime", ui->showGlobalGameTime->isChecked());
-    s->set("RecordGameTime", ui->recordGameTime->isChecked());
+    s->set(u"ShowGameTime"_s, ui->showGameTime->isChecked());
+    s->set(u"ShowGlobalGameTime"_s, ui->showGlobalGameTime->isChecked());
+    s->set(u"RecordGameTime"_s, ui->recordGameTime->isChecked());
 
     // Miscellaneous
-    s->set("CloseAfterLaunch", ui->closeAfterLaunchCheck->isChecked());
-    s->set("QuitAfterGameStop", ui->quitAfterGameStopCheck->isChecked());
-    s->set("UseLoki", ui->agentCheckbox->isChecked());
+    s->set(u"CloseAfterLaunch"_s, ui->closeAfterLaunchCheck->isChecked());
+    s->set(u"QuitAfterGameStop"_s, ui->quitAfterGameStopCheck->isChecked());
+    s->set(u"UseLoki"_s, ui->agentCheckbox->isChecked());
 }
 
 void MinecraftPage::loadSettings()
@@ -103,17 +105,17 @@ void MinecraftPage::loadSettings()
     auto s = APPLICATION->settings();
 
     // Window Size
-    ui->maximizedCheckBox->setChecked(s->get("LaunchMaximized").toBool());
-    ui->windowWidthSpinBox->setValue(s->get("MinecraftWinWidth").toInt());
-    ui->windowHeightSpinBox->setValue(s->get("MinecraftWinHeight").toInt());
+    ui->maximizedCheckBox->setChecked(s->get(u"LaunchMaximized"_s).toBool());
+    ui->windowWidthSpinBox->setValue(s->get(u"MinecraftWinWidth"_s).toInt());
+    ui->windowHeightSpinBox->setValue(s->get(u"MinecraftWinHeight"_s).toInt());
 
-    ui->useNativeOpenALCheck->setChecked(s->get("UseNativeOpenAL").toBool());
-    ui->useNativeGLFWCheck->setChecked(s->get("UseNativeGLFW").toBool());
+    ui->useNativeOpenALCheck->setChecked(s->get(u"UseNativeOpenAL"_s).toBool());
+    ui->useNativeGLFWCheck->setChecked(s->get(u"UseNativeGLFW"_s).toBool());
 
     ui->enableFeralGamemodeCheck->setChecked(
-        s->get("EnableFeralGamemode").toBool());
-    ui->enableMangoHud->setChecked(s->get("EnableMangoHud").toBool());
-    ui->useDiscreteGpuCheck->setChecked(s->get("UseDiscreteGpu").toBool());
+        s->get(u"EnableFeralGamemode"_s).toBool());
+    ui->enableMangoHud->setChecked(s->get(u"EnableMangoHud"_s).toBool());
+    ui->useDiscreteGpuCheck->setChecked(s->get(u"UseDiscreteGpu"_s).toBool());
 
     if (!(APPLICATION->capabilities() & Application::SupportsGameMode))
     {
@@ -129,14 +131,14 @@ void MinecraftPage::loadSettings()
             tr("MangoHud could not be found on your system."));
     }
 
-    ui->showGameTime->setChecked(s->get("ShowGameTime").toBool());
-    ui->showGlobalGameTime->setChecked(s->get("ShowGlobalGameTime").toBool());
-    ui->recordGameTime->setChecked(s->get("RecordGameTime").toBool());
+    ui->showGameTime->setChecked(s->get(u"ShowGameTime"_s).toBool());
+    ui->showGlobalGameTime->setChecked(s->get(u"ShowGlobalGameTime"_s).toBool());
+    ui->recordGameTime->setChecked(s->get(u"RecordGameTime"_s).toBool());
 
-    ui->closeAfterLaunchCheck->setChecked(s->get("CloseAfterLaunch").toBool());
+    ui->closeAfterLaunchCheck->setChecked(s->get(u"CloseAfterLaunch"_s).toBool());
     ui->quitAfterGameStopCheck->setChecked(
-        s->get("QuitAfterGameStop").toBool());
-    ui->agentCheckbox->setChecked(s->get("UseLoki").toBool());
+        s->get(u"QuitAfterGameStop"_s).toBool());
+    ui->agentCheckbox->setChecked(s->get(u"UseLoki"_s).toBool());
 }
 
 void MinecraftPage::retranslate()

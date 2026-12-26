@@ -66,12 +66,12 @@ struct GradleSpecifier
         m_artifactId.clear();
         m_version.clear();
         m_classifier.clear();
-        m_extension = DefaultVariable<QString>("jar");
+        m_extension = DefaultVariable<QString>(QStringLiteral("jar"));
 
         static const QRegularExpression matcher(
-            QRegularExpression::anchoredPattern("([^:@]+):([^:@]+):([^:@]+)"
+            QRegularExpression::anchoredPattern(QStringLiteral("([^:@]+):([^:@]+):([^:@]+)"
                                                 "(?::([^:@]+))?"
-                                                "(?:@([^:@]+))?"));
+                                                "(?:@([^:@]+))?")));
         QRegularExpressionMatch match = matcher.match(value);
         m_valid = match.hasMatch();
         if (!m_valid)
@@ -95,14 +95,14 @@ struct GradleSpecifier
         {
             return m_invalidValue;
         }
-        QString retval = m_groupId + ":" + m_artifactId + ":" + m_version;
+        QString retval = m_groupId + QStringLiteral(":") + m_artifactId + QStringLiteral(":") + m_version;
         if (!m_classifier.isEmpty())
         {
-            retval += ":" + m_classifier;
+            retval += QStringLiteral(":") + m_classifier;
         }
         if (m_extension.isExplicit())
         {
-            retval += "@" + static_cast<const QString&>(m_extension);
+            retval += QStringLiteral("@") + static_cast<const QString&>(m_extension);
         }
         return retval;
     }
@@ -112,12 +112,12 @@ struct GradleSpecifier
         {
             return QString();
         }
-        QString filename = m_artifactId + '-' + m_version;
+        QString filename = m_artifactId + u'-' + m_version;
         if (!m_classifier.isEmpty())
         {
-            filename += "-" + m_classifier;
+            filename += QStringLiteral("-") + m_classifier;
         }
-        filename += "." + static_cast<const QString&>(m_extension);
+        filename += QStringLiteral(".") + static_cast<const QString&>(m_extension);
         return filename;
     }
     QString toPath(const QString& filenameOverride = QString()) const
@@ -136,8 +136,8 @@ struct GradleSpecifier
             filename = filenameOverride;
         }
         QString path = m_groupId;
-        path.replace('.', '/');
-        path += '/' + m_artifactId + '/' + m_version + '/' + filename;
+        path.replace(u'.', u'/');
+        path += u'/' + m_artifactId + u'/' + m_version + u'/' + filename;
         return path;
     }
     inline bool valid() const
@@ -170,7 +170,7 @@ struct GradleSpecifier
     }
     inline QString artifactPrefix() const
     {
-        return m_groupId + ":" + m_artifactId;
+        return m_groupId + QStringLiteral(":") + m_artifactId;
     }
     bool matchName(const GradleSpecifier& other) const
     {
@@ -227,6 +227,6 @@ private:
     QString m_artifactId;
     QString m_version;
     QString m_classifier;
-    DefaultVariable<QString> m_extension = DefaultVariable<QString>("jar");
+    DefaultVariable<QString> m_extension = DefaultVariable<QString>(QStringLiteral("jar"));
     bool m_valid = false;
 };

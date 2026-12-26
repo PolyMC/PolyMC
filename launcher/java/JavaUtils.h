@@ -35,8 +35,8 @@ class JavaUtils : public QObject
 public:
     JavaUtils();
 
-    JavaInstallPtr MakeJavaPtr(QString path, QString id = "unknown",
-                               QString arch = "unknown");
+    JavaInstallPtr MakeJavaPtr(QString path, QString id = QStringLiteral("unknown"),
+                               QString arch = QStringLiteral("unknown"));
     QList<QString> FindJavaPaths();
     JavaInstallPtr GetDefaultJava();
 
@@ -44,7 +44,7 @@ public:
     QList<JavaInstallPtr> FindJavaFromRegistryKey(DWORD keyType,
                                                   QString keyName,
                                                   QString keyJavaDir,
-                                                  QString subkeySuffix = "");
+                                                  QString subkeySuffix = QStringLiteral(""));
 #endif
 
     static QString getJavaCheckPath();

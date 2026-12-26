@@ -68,6 +68,8 @@
 #include <icons/IconList.h>
 #include <FileSystem.h>
 
+using namespace Qt::StringLiterals;
+
 class PackIgnoreProxy : public QSortFilterProxyModel
 {
     Q_OBJECT
@@ -200,7 +202,7 @@ public:
     QString relPath(const QString& path) const
     {
         QString prefix = QDir().absoluteFilePath(m_instance->instanceRoot());
-        prefix += '/';
+        prefix += u'/';
         if (!path.startsWith(prefix))
         {
             return QString();
@@ -268,7 +270,7 @@ public:
                                 // reached the target path; leave it and its
                                 // descendants unblocked
                             }
-                            else if (blockedPath.startsWith(relpath + '/'))
+                            else if (blockedPath.startsWith(relpath + u'/'))
                             {
                                 // continue processing cover later
                                 todo.push(node);
@@ -542,7 +544,7 @@ void SaveIcon(InstancePtr m_instance)
         }
     }
     auto pixmap = icon.pixmap(largest);
-    pixmap.save(FS::pathCombine(m_instance->instanceRoot(), iconKey + ".png"));
+    pixmap.save(FS::pathCombine(m_instance->instanceRoot(), iconKey + u".png"_s));
 }
 
 bool ExportInstanceDialog::doExport()
@@ -551,7 +553,7 @@ bool ExportInstanceDialog::doExport()
 
     const QString output = QFileDialog::getSaveFileName(
         this, tr("Export %1").arg(m_instance->name()),
-        FS::pathCombine(QDir::homePath(), name + ".zip"), "Zip (*.zip)");
+        FS::pathCombine(QDir::homePath(), name + u".zip"_s), u"Zip (*.zip)"_s);
     if (output.isEmpty())
     {
         return false;
@@ -613,7 +615,7 @@ void ExportInstanceDialog::rowsInserted(QModelIndex parent, int top, int bottom)
 
 QString ExportInstanceDialog::ignoreFileName()
 {
-    return FS::pathCombine(m_instance->instanceRoot(), ".packignore");
+    return FS::pathCombine(m_instance->instanceRoot(), u".packignore"_s);
 }
 
 void ExportInstanceDialog::loadPackIgnore()
@@ -628,15 +630,15 @@ void ExportInstanceDialog::loadPackIgnore()
     auto string = QString::fromUtf8(ignoreData);
     // The file may have been edited on Windows, don't leave a '\r' at the end
     // of every path
-    string.remove('\r');
+    string.remove(u'\r');
 
-    proxyModel->setBlockedPaths(string.split('\n', Qt::SkipEmptyParts));
+    proxyModel->setBlockedPaths(string.split(u'\n', Qt::SkipEmptyParts));
 }
 
 void ExportInstanceDialog::savePackIgnore()
 {
     auto ignoreData =
-        proxyModel->blockedPaths().toStringList().join('\n').toUtf8();
+        proxyModel->blockedPaths().toStringList().join(u'\n').toUtf8();
     auto filename = ignoreFileName();
     try
     {

@@ -7,6 +7,8 @@
 
 #include "ui/widgets/JavaSettingsWidget.h"
 
+using namespace Qt::StringLiterals;
+
 JavaWizardPage::JavaWizardPage(QWidget* parent) : BaseWizardPage(parent)
 {
     setupUi();
@@ -52,22 +54,22 @@ bool JavaWizardPage::validatePage()
         }
         case JavaSettingsWidget::ValidationStatus::AllOK:
         {
-            settings->set("JavaPath", m_java_widget->javaPath());
+            settings->set(u"JavaPath"_s, m_java_widget->javaPath());
             [[fallthrough]];
         }
         case JavaSettingsWidget::ValidationStatus::JavaBad:
         {
             // Memory
             auto s = APPLICATION->settings();
-            s->set("MinMemAlloc", m_java_widget->minHeapSize());
-            s->set("MaxMemAlloc", m_java_widget->maxHeapSize());
+            s->set(u"MinMemAlloc"_s, m_java_widget->minHeapSize());
+            s->set(u"MaxMemAlloc"_s, m_java_widget->maxHeapSize());
             if (m_java_widget->permGenEnabled())
             {
-                s->set("PermGen", m_java_widget->permGenSize());
+                s->set(u"PermGen"_s, m_java_widget->permGenSize());
             }
             else
             {
-                s->reset("PermGen");
+                s->reset(u"PermGen"_s);
             }
             return true;
         }

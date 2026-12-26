@@ -46,10 +46,12 @@
 #include <cstdint>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 void tokenToJSONV3(QJsonObject& parent, const Token& t,
-                   const char* tokenName)
+                   QLatin1StringView tokenName)
 {
     if (!t.persistent)
     {
@@ -58,28 +60,28 @@ void tokenToJSONV3(QJsonObject& parent, const Token& t,
     QJsonObject out;
     if (t.issueInstant.isValid())
     {
-        out["iat"] = QJsonValue(t.issueInstant.toSecsSinceEpoch());
+        out[u"iat"_s] = QJsonValue(t.issueInstant.toSecsSinceEpoch());
     }
 
     if (t.notAfter.isValid())
     {
-        out["exp"] = QJsonValue(t.notAfter.toSecsSinceEpoch());
+        out[u"exp"_s] = QJsonValue(t.notAfter.toSecsSinceEpoch());
     }
 
     bool save = false;
     if (!t.token.isEmpty())
     {
-        out["token"] = QJsonValue(t.token);
+        out[u"token"_s] = QJsonValue(t.token);
         save = true;
     }
     if (!t.refresh_token.isEmpty())
     {
-        out["refresh_token"] = QJsonValue(t.refresh_token);
+        out[u"refresh_token"_s] = QJsonValue(t.refresh_token);
         save = true;
     }
     if (t.extra.size())
     {
-        out["extra"] = QJsonObject::fromVariantMap(t.extra);
+        out[u"extra"_s] = QJsonObject::fromVariantMap(t.extra);
         save = true;
     }
     if (save)
@@ -89,7 +91,7 @@ void tokenToJSONV3(QJsonObject& parent, const Token& t,
 }
 
 Token tokenFromJSONV3(const QJsonObject& parent,
-                      const char* tokenName)
+                      QLatin1StringView tokenName)
 {
     Token out;
     auto tokenObject = parent.value(tokenName).toObject();
@@ -97,33 +99,33 @@ Token tokenFromJSONV3(const QJsonObject& parent,
     {
         return out;
     }
-    auto issueInstant = tokenObject.value("iat");
+    auto issueInstant = tokenObject.value(u"iat"_s);
     if (issueInstant.isDouble())
     {
         out.issueInstant =
             QDateTime::fromSecsSinceEpoch(issueInstant.toInteger());
     }
 
-    auto notAfter = tokenObject.value("exp");
+    auto notAfter = tokenObject.value(u"exp"_s);
     if (notAfter.isDouble())
     {
         out.notAfter = QDateTime::fromSecsSinceEpoch(notAfter.toInteger());
     }
 
-    auto token = tokenObject.value("token");
+    auto token = tokenObject.value(u"token"_s);
     if (token.isString())
     {
         out.token = token.toString();
         out.validity = Validity::Assumed;
     }
 
-    auto refresh_token = tokenObject.value("refresh_token");
+    auto refresh_token = tokenObject.value(u"refresh_token"_s);
     if (refresh_token.isString())
     {
         out.refresh_token = refresh_token.toString();
     }
 
-    auto extra = tokenObject.value("extra");
+    auto extra = tokenObject.value(u"extra"_s);
     if (extra.isObject())
     {
         out.extra = extra.toObject().toVariantMap();
@@ -132,51 +134,51 @@ Token tokenFromJSONV3(const QJsonObject& parent,
 }
 
 void profileToJSONV3(QJsonObject& parent, const MinecraftProfile& p,
-                     const char* tokenName)
+                     QLatin1StringView tokenName)
 {
     if (p.id.isEmpty())
     {
         return;
     }
     QJsonObject out;
-    out["id"] = QJsonValue(p.id);
-    out["name"] = QJsonValue(p.name);
+    out[u"id"_s] = QJsonValue(p.id);
+    out[u"name"_s] = QJsonValue(p.name);
     if (!p.currentCape.isEmpty())
     {
-        out["cape"] = p.currentCape;
+        out[u"cape"_s] = p.currentCape;
     }
 
     {
         QJsonObject skinObj;
-        skinObj["id"] = p.skin.id;
-        skinObj["url"] = p.skin.url;
-        skinObj["variant"] = p.skin.variant;
+        skinObj[u"id"_s] = p.skin.id;
+        skinObj[u"url"_s] = p.skin.url;
+        skinObj[u"variant"_s] = p.skin.variant;
         if (p.skin.data.size())
         {
-            skinObj["data"] = QString::fromLatin1(p.skin.data.toBase64());
+            skinObj[u"data"_s] = QString::fromLatin1(p.skin.data.toBase64());
         }
-        out["skin"] = skinObj;
+        out[u"skin"_s] = skinObj;
     }
 
     QJsonArray capesArray;
     for (auto& cape : p.capes)
     {
         QJsonObject capeObj;
-        capeObj["id"] = cape.id;
-        capeObj["url"] = cape.url;
-        capeObj["alias"] = cape.alias;
+        capeObj[u"id"_s] = cape.id;
+        capeObj[u"url"_s] = cape.url;
+        capeObj[u"alias"_s] = cape.alias;
         if (cape.data.size())
         {
-            capeObj["data"] = QString::fromLatin1(cape.data.toBase64());
+            capeObj[u"data"_s] = QString::fromLatin1(cape.data.toBase64());
         }
         capesArray.push_back(capeObj);
     }
-    out["capes"] = capesArray;
+    out[u"capes"_s] = capesArray;
     parent[tokenName] = out;
 }
 
 MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
-                                   const char* tokenName)
+                                   QLatin1StringView tokenName)
 {
     MinecraftProfile out;
     auto tokenObject = parent.value(tokenName).toObject();
@@ -185,8 +187,8 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         return out;
     }
     {
-        auto idV = tokenObject.value("id");
-        auto nameV = tokenObject.value("name");
+        auto idV = tokenObject.value(u"id"_s);
+        auto nameV = tokenObject.value(u"name"_s);
         if (!idV.isString() || !nameV.isString())
         {
             qCWarning(lcAuth) << "mandatory profile attributes are missing or of "
@@ -198,16 +200,16 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
     }
 
     {
-        auto skinV = tokenObject.value("skin");
+        auto skinV = tokenObject.value(u"skin"_s);
         if (!skinV.isObject())
         {
             qCWarning(lcAuth) << "skin is missing";
             return MinecraftProfile();
         }
         auto skinObj = skinV.toObject();
-        auto idV = skinObj.value("id");
-        auto urlV = skinObj.value("url");
-        auto variantV = skinObj.value("variant");
+        auto idV = skinObj.value(u"id"_s);
+        auto urlV = skinObj.value(u"url"_s);
+        auto variantV = skinObj.value(u"variant"_s);
         if (!idV.isString() || !urlV.isString() || !variantV.isString())
         {
             qCWarning(lcAuth) << "mandatory skin attributes are missing or of "
@@ -219,7 +221,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         out.skin.variant = variantV.toString();
 
         // data for skin is optional
-        auto dataV = skinObj.value("data");
+        auto dataV = skinObj.value(u"data"_s);
         if (dataV.isString())
         {
             // TODO: validate base64
@@ -233,7 +235,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
     }
 
     {
-        auto capesV = tokenObject.value("capes");
+        auto capesV = tokenObject.value(u"capes"_s);
         if (!capesV.isArray())
         {
             qCWarning(lcAuth) << "capes is not an array!";
@@ -248,9 +250,9 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
                 return MinecraftProfile();
             }
             auto capeObj = capeV.toObject();
-            auto idV = capeObj.value("id");
-            auto urlV = capeObj.value("url");
-            auto aliasV = capeObj.value("alias");
+            auto idV = capeObj.value(u"id"_s);
+            auto urlV = capeObj.value(u"url"_s);
+            auto aliasV = capeObj.value(u"alias"_s);
             if (!idV.isString() || !urlV.isString() || !aliasV.isString())
             {
                 qCWarning(lcAuth) << "mandatory skin attributes are missing or of "
@@ -263,7 +265,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
             cape.alias = aliasV.toString();
 
             // data for cape is optional.
-            auto dataV = capeObj.value("data");
+            auto dataV = capeObj.value(u"data"_s);
             if (dataV.isString())
             {
                 // TODO: validate base64
@@ -279,7 +281,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
     }
     // current cape
     {
-        auto capeV = tokenObject.value("cape");
+        auto capeV = tokenObject.value(u"cape"_s);
         if (capeV.isString())
         {
             auto currentCape = capeV.toString();
@@ -300,21 +302,21 @@ void entitlementToJSONV3(QJsonObject& parent, MinecraftEntitlement p)
         return;
     }
     QJsonObject out;
-    out["ownsMinecraft"] = QJsonValue(p.ownsMinecraft);
-    out["canPlayMinecraft"] = QJsonValue(p.canPlayMinecraft);
-    parent["entitlement"] = out;
+    out[u"ownsMinecraft"_s] = QJsonValue(p.ownsMinecraft);
+    out[u"canPlayMinecraft"_s] = QJsonValue(p.canPlayMinecraft);
+    parent[u"entitlement"_s] = out;
 }
 
 bool entitlementFromJSONV3(const QJsonObject& parent, MinecraftEntitlement& out)
 {
-    auto entitlementObject = parent.value("entitlement").toObject();
+    auto entitlementObject = parent.value(u"entitlement"_s).toObject();
     if (entitlementObject.isEmpty())
     {
         return false;
     }
     {
-        auto ownsMinecraftV = entitlementObject.value("ownsMinecraft");
-        auto canPlayMinecraftV = entitlementObject.value("canPlayMinecraft");
+        auto ownsMinecraftV = entitlementObject.value(u"ownsMinecraft"_s);
+        auto canPlayMinecraftV = entitlementObject.value(u"canPlayMinecraft"_s);
         if (!ownsMinecraftV.isBool() || !canPlayMinecraftV.isBool())
         {
             qCWarning(lcAuth)
@@ -332,22 +334,22 @@ bool entitlementFromJSONV3(const QJsonObject& parent, MinecraftEntitlement& out)
 
 bool AccountData::resumeStateFromV3(QJsonObject data)
 {
-    auto typeV = data.value("type");
+    auto typeV = data.value(u"type"_s);
     if (!typeV.isString())
     {
         qCWarning(lcAuth) << "Failed to parse account data: type is missing.";
         return false;
     }
     auto typeS = typeV.toString();
-    if (typeS == "MSA")
+    if (typeS == "MSA"_L1)
     {
         type = AccountType::MSA;
     }
-    else if (typeS == "Authlib-Injector")
+    else if (typeS == "Authlib-Injector"_L1)
     {
         type = AccountType::AuthlibInjector;
     }
-    else if (typeS == "Offline")
+    else if (typeS == "Offline"_L1)
     {
         type = AccountType::Offline;
     }
@@ -359,24 +361,24 @@ bool AccountData::resumeStateFromV3(QJsonObject data)
 
     if (type == AccountType::AuthlibInjector)
     {
-        authlibInjectorBaseUrl = data.value("authlibInjectorUrl").toString();
+        authlibInjectorBaseUrl = data.value(u"authlibInjectorUrl"_s).toString();
     }
 
     if (type == AccountType::MSA)
     {
-        auto clientIDV = data.value("msa-client-id");
+        auto clientIDV = data.value(u"msa-client-id"_s);
         if (clientIDV.isString())
         {
             msaClientID = clientIDV.toString();
         }  // leave msaClientID empty if it doesn't exist or isn't a string
-        msaToken = tokenFromJSONV3(data, "msa");
-        userToken = tokenFromJSONV3(data, "utoken");
-        xboxApiToken = tokenFromJSONV3(data, "xrp-main");
-        mojangservicesToken = tokenFromJSONV3(data, "xrp-mc");
+        msaToken = tokenFromJSONV3(data, "msa"_L1);
+        userToken = tokenFromJSONV3(data, "utoken"_L1);
+        xboxApiToken = tokenFromJSONV3(data, "xrp-main"_L1);
+        mojangservicesToken = tokenFromJSONV3(data, "xrp-mc"_L1);
     }
 
-    yggdrasilToken = tokenFromJSONV3(data, "ygg");
-    minecraftProfile = profileFromJSONV3(data, "profile");
+    yggdrasilToken = tokenFromJSONV3(data, "ygg"_L1);
+    minecraftProfile = profileFromJSONV3(data, "profile"_L1);
     if (!entitlementFromJSONV3(data, minecraftEntitlement))
     {
         if (minecraftProfile.validity != Validity::None)
@@ -396,25 +398,25 @@ QJsonObject AccountData::saveState() const
     QJsonObject output;
     if (type == AccountType::MSA)
     {
-        output["type"] = "MSA";
-        output["msa-client-id"] = msaClientID;
-        tokenToJSONV3(output, msaToken, "msa");
-        tokenToJSONV3(output, userToken, "utoken");
-        tokenToJSONV3(output, xboxApiToken, "xrp-main");
-        tokenToJSONV3(output, mojangservicesToken, "xrp-mc");
+        output[u"type"_s] = u"MSA"_s;
+        output[u"msa-client-id"_s] = msaClientID;
+        tokenToJSONV3(output, msaToken, "msa"_L1);
+        tokenToJSONV3(output, userToken, "utoken"_L1);
+        tokenToJSONV3(output, xboxApiToken, "xrp-main"_L1);
+        tokenToJSONV3(output, mojangservicesToken, "xrp-mc"_L1);
     }
     else if (type == AccountType::AuthlibInjector)
     {
-        output["type"] = "Authlib-Injector";
-        output["authlibInjectorUrl"] = authlibInjectorBaseUrl;
+        output[u"type"_s] = u"Authlib-Injector"_s;
+        output[u"authlibInjectorUrl"_s] = authlibInjectorBaseUrl;
     }
     else if (type == AccountType::Offline)
     {
-        output["type"] = "Offline";
+        output[u"type"_s] = u"Offline"_s;
     }
 
-    tokenToJSONV3(output, yggdrasilToken, "ygg");
-    profileToJSONV3(output, minecraftProfile, "profile");
+    tokenToJSONV3(output, yggdrasilToken, "ygg"_L1);
+    profileToJSONV3(output, minecraftProfile, "profile"_L1);
     entitlementToJSONV3(output, minecraftEntitlement);
     return output;
 }
@@ -425,7 +427,7 @@ QString AccountData::userName() const
     {
         return QString();
     }
-    return yggdrasilToken.extra["userName"].toString();
+    return yggdrasilToken.extra[u"userName"_s].toString();
 }
 
 QString AccountData::accessToken() const
@@ -439,7 +441,7 @@ QString AccountData::clientToken() const
     {
         return QString();
     }
-    return yggdrasilToken.extra["clientToken"].toString();
+    return yggdrasilToken.extra[u"clientToken"_s].toString();
 }
 
 void AccountData::setClientToken(QString clientToken)
@@ -448,12 +450,12 @@ void AccountData::setClientToken(QString clientToken)
     {
         return;
     }
-    yggdrasilToken.extra["clientToken"] = clientToken;
+    yggdrasilToken.extra[u"clientToken"_s] = clientToken;
 }
 
 void AccountData::generateClientTokenIfMissing()
 {
-    if (yggdrasilToken.extra.contains("clientToken"))
+    if (yggdrasilToken.extra.contains(u"clientToken"_s))
     {
         return;
     }
@@ -466,7 +468,7 @@ void AccountData::invalidateClientToken()
     {
         return;
     }
-    yggdrasilToken.extra["clientToken"] =
+    yggdrasilToken.extra[u"clientToken"_s] =
         QUuid::createUuid().toString(QUuid::Id128);
 }
 
@@ -501,15 +503,15 @@ QString AccountData::accountDisplayString() const
         }
         case AccountType::MSA:
         {
-            if (xboxApiToken.extra.contains("gtg"))
+            if (xboxApiToken.extra.contains(u"gtg"_s))
             {
-                return xboxApiToken.extra["gtg"].toString();
+                return xboxApiToken.extra[u"gtg"_s].toString();
             }
-            return "Xbox profile missing";
+            return u"Xbox profile missing"_s;
         }
         default:
         {
-            return "Invalid Account";
+            return u"Invalid Account"_s;
         }
     }
 }

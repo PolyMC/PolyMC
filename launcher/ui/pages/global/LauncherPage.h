@@ -65,15 +65,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("launcher");
+        return APPLICATION->getThemedIcon(QStringLiteral("launcher"));
     }
     QString id() const override
     {
-        return "launcher-settings";
+        return QStringLiteral("launcher-settings");
     }
     QString helpPage() const override
     {
-        return "Launcher-settings";
+        return QStringLiteral("Launcher-settings");
     }
     bool apply() override;
     void retranslate() override;

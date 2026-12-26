@@ -36,6 +36,8 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -119,7 +121,7 @@ void ModrinthCreationTask::startUpdate()
         return;
     }
 
-    QString index_path = FS::pathCombine(m_stagingPath, "modrinth.index.json");
+    QString index_path = FS::pathCombine(m_stagingPath, u"modrinth.index.json"_s);
     if (!parseManifest(index_path, m_files, true, false))
     {
         finishUpdate(false);
@@ -127,8 +129,9 @@ void ModrinthCreationTask::startUpdate()
     }
 
     auto version_name = inst->getManagedPackVersionName();
-    auto version_str =
-        !version_name.isEmpty() ? tr(" (version %1)").arg(version_name) : "";
+    auto version_str = !version_name.isEmpty()
+                           ? tr(" (version %1)").arg(version_name)
+                           : QString();
 
     auto info = CustomMessageBox::selectable(
         m_parent, tr("Similar modpack was found!"),
@@ -165,10 +168,10 @@ void ModrinthCreationTask::startUpdate()
     QDir old_inst_dir(inst->instanceRoot());
 
     QString old_index_folder(
-        FS::pathCombine(old_inst_dir.absolutePath(), "mrpack"));
+        FS::pathCombine(old_inst_dir.absolutePath(), u"mrpack"_s));
 
     QString old_index_path(
-        FS::pathCombine(old_index_folder, "modrinth.index.json"));
+        FS::pathCombine(old_index_folder, u"modrinth.index.json"_s));
     QFileInfo old_index_file(old_index_path);
     if (old_index_file.exists())
     {
@@ -242,7 +245,7 @@ void ModrinthCreationTask::startUpdate()
         // How do we preserve unchanged overrides?
         // FIXME: We may want to do something about disabled mods.
         auto old_overrides =
-            Override::readOverrides("overrides", old_index_folder);
+            Override::readOverrides(u"overrides"_s, old_index_folder);
         for (const auto& entry : std::as_const(old_overrides))
         {
             if (entry.isEmpty())
@@ -263,7 +266,7 @@ void ModrinthCreationTask::startUpdate()
         }
 
         auto old_client_overrides =
-            Override::readOverrides("client-overrides", old_index_folder);
+            Override::readOverrides(u"client-overrides"_s, old_index_folder);
         for (const auto& entry : std::as_const(old_client_overrides))
         {
             if (entry.isEmpty())
@@ -318,9 +321,9 @@ void ModrinthCreationTask::startCreation()
     m_files_job.reset();
     m_metadata_task.reset();
 
-    QString parent_folder(FS::pathCombine(m_stagingPath, "mrpack"));
+    QString parent_folder(FS::pathCombine(m_stagingPath, u"mrpack"_s));
 
-    QString index_path = FS::pathCombine(m_stagingPath, "modrinth.index.json");
+    QString index_path = FS::pathCombine(m_stagingPath, u"modrinth.index.json"_s);
     if (!m_manifest_parsed && !parseManifest(index_path, m_files, true, true))
     {
         finishCreation(false);
@@ -337,23 +340,23 @@ void ModrinthCreationTask::startCreation()
     // Keep index file in case we need it some other time (like when changing
     // versions)
     QString new_index_place(
-        FS::pathCombine(parent_folder, "modrinth.index.json"));
+        FS::pathCombine(parent_folder, u"modrinth.index.json"_s));
     FS::ensureFilePathExists(new_index_place);
     FS::replaceFile(index_path, new_index_place);
 
-    auto mcPath = FS::pathCombine(m_stagingPath, ".minecraft");
+    auto mcPath = FS::pathCombine(m_stagingPath, u".minecraft"_s);
 
-    auto override_path = FS::pathCombine(m_stagingPath, "overrides");
+    auto override_path = FS::pathCombine(m_stagingPath, u"overrides"_s);
     if (QFile::exists(override_path))
     {
         // Create a list of overrides in "overrides.txt" inside mrpack/
-        Override::createOverrides("overrides", parent_folder, override_path);
+        Override::createOverrides(u"overrides"_s, parent_folder, override_path);
 
         // Apply the overrides
         if (!FS::move(override_path, mcPath))
         {
             setError(tr("Could not rename the overrides folder:\n") +
-                     "overrides");
+                     u"overrides"_s);
             finishCreation(false);
             return;
         }
@@ -361,25 +364,25 @@ void ModrinthCreationTask::startCreation()
 
     // Do client overrides
     auto client_override_path =
-        FS::pathCombine(m_stagingPath, "client-overrides");
+        FS::pathCombine(m_stagingPath, u"client-overrides"_s);
     if (QFile::exists(client_override_path))
     {
         // Create a list of overrides in "client-overrides.txt" inside mrpack/
-        Override::createOverrides("client-overrides", parent_folder,
+        Override::createOverrides(u"client-overrides"_s, parent_folder,
                                   client_override_path);
 
         // Apply the overrides
         if (!FS::mergeFolders(mcPath, client_override_path))
         {
             setError(tr("Could not overwrite / create new files:\n") +
-                     "client overrides");
+                     u"client overrides"_s);
             finishCreation(false);
             return;
         }
         FS::deletePath(client_override_path);
     }
 
-    QString configPath = FS::pathCombine(m_stagingPath, "instance.cfg");
+    QString configPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
     {
         MinecraftInstance instance(m_globalSettings, instanceSettings,
@@ -387,39 +390,39 @@ void ModrinthCreationTask::startCreation()
 
         auto components = instance.getPackProfile();
         components->buildingFromScratch();
-        components->setComponentVersion("net.minecraft", minecraftVersion,
+        components->setComponentVersion(u"net.minecraft"_s, minecraftVersion,
                                         true);
 
         if (!fabricVersion.isEmpty())
         {
-            components->setComponentVersion("net.fabricmc.fabric-loader",
+            components->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
                                             fabricVersion);
         }
         if (!quiltVersion.isEmpty())
         {
-            components->setComponentVersion("org.quiltmc.quilt-loader",
+            components->setComponentVersion(u"org.quiltmc.quilt-loader"_s,
                                             quiltVersion);
         }
         if (!forgeVersion.isEmpty())
         {
-            components->setComponentVersion("net.minecraftforge", forgeVersion);
+            components->setComponentVersion(u"net.minecraftforge"_s, forgeVersion);
         }
         if (!neoforgeVersion.isEmpty())
         {
-            components->setComponentVersion("net.neoforged.neoforge",
+            components->setComponentVersion(u"net.neoforged.neoforge"_s,
                                             neoforgeVersion);
         }
 
-        if (m_instIcon != "default")
+        if (m_instIcon != "default"_L1)
         {
             instance.setIconKey(m_instIcon);
         }
         else
         {
-            instance.setIconKey("modrinth");
+            instance.setIconKey(u"modrinth"_s);
         }
 
-        instance.setManagedPack("modrinth", getManagedPackID(), m_managed_name,
+        instance.setManagedPack(u"modrinth"_s, getManagedPackID(), m_managed_name,
                                 m_managed_version_id, version());
         instance.setManagedPackSource(m_pack_source.api_url);
         instance.setName(name());
@@ -435,7 +438,7 @@ void ModrinthCreationTask::startCreation()
     for (const auto& file : m_files)
     {
         QFileInfo file_info(file.path);
-        if (file_info.path() != "mods" || file.downloads.isEmpty())
+        if (file_info.path() != "mods"_L1 || file.downloads.isEmpty())
         {
             continue;
         }
@@ -519,10 +522,10 @@ void ModrinthCreationTask::onFilesJobFinished()
 
     setAbortable(false);
 
-    if (!APPLICATION->settings()->get("ModMetadataDisabled").toBool())
+    if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
     {
         m_metadata_task = ModpackMetadata::createTask(
-            QDir(FS::pathCombine(m_stagingPath, ".minecraft", "mods")),
+            QDir(FS::pathCombine(m_stagingPath, u".minecraft"_s, u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_metadata_task)
@@ -587,7 +590,7 @@ void ModrinthCreationTask::finalizeCreation()
             }
         }
 
-        inst->setManagedPack("modrinth", getManagedPackID(), m_managed_name,
+        inst->setManagedPack(u"modrinth"_s, getManagedPackID(), m_managed_name,
                              m_managed_version_id, version());
         inst->setManagedPackSource(m_pack_source.api_url);
     }
@@ -603,15 +606,15 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
     try
     {
         auto doc = Json::requireDocument(index_path);
-        auto obj = Json::requireObject(doc, "modrinth.index.json");
+        auto obj = Json::requireObject(doc, u"modrinth.index.json"_s);
         int formatVersion =
-            Json::requireInteger(obj, "formatVersion", "modrinth.index.json");
+            Json::requireInteger(obj, "formatVersion", u"modrinth.index.json"_s);
         if (formatVersion == 1)
         {
-            auto game = Json::requireString(obj, "game", "modrinth.index.json");
-            if (game != "minecraft")
+            auto game = Json::requireString(obj, "game", u"modrinth.index.json"_s);
+            if (game != "minecraft"_L1)
             {
-                throw JSONValidationError("Unknown game: " + game);
+                throw JSONValidationError(u"Unknown game: "_s + game);
             }
 
             if (set_managed_info)
@@ -621,13 +624,13 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
             }
 
             auto jsonFiles =
-                Json::requireArray(obj, "files", "modrinth.index.json");
+                Json::requireArray(obj, "files", u"modrinth.index.json"_s);
             const auto source_hosts = sourceHosts();
             bool had_optional = false;
             for (const QJsonValue& fileValue : std::as_const(jsonFiles))
             {
                 auto modInfo =
-                    Json::requireObject(fileValue, "modrinth.index.json");
+                    Json::requireObject(fileValue, u"modrinth.index.json"_s);
                 Modrinth::File file;
                 file.path = Json::requireString(modInfo, "path");
                 file.fileSize = Json::ensureInteger64(modInfo, "fileSize", 0);
@@ -644,12 +647,12 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                 if (!env.isEmpty())
                 {
                     QString support =
-                        Json::ensureString(env, "client", "unsupported");
-                    if (support == "unsupported")
+                        Json::ensureString(env, "client", u"unsupported"_s);
+                    if (support == "unsupported"_L1)
                     {
                         continue;
                     }
-                    else if (support == "optional")
+                    else if (support == "optional"_L1)
                     {
                         // TODO: Make a review dialog for choosing which ones
                         // the user wants!
@@ -665,9 +668,9 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                             info->exec();
                         }
 
-                        if (file.path.endsWith(".jar"))
+                        if (file.path.endsWith(u".jar"_s))
                         {
-                            file.path += ".disabled";
+                            file.path += u".disabled"_s;
                         }
                     }
                 }
@@ -687,7 +690,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                         hashAlgorithm = QCryptographicHash::Sha256;
                         if (hash.isEmpty())
                         {
-                            throw JSONValidationError("No hash found for: " +
+                            throw JSONValidationError(u"No hash found for: "_s +
                                                       file.path);
                         }
                     }
@@ -707,18 +710,16 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
 
                     if (!download_url.isValid())
                     {
-                        qCWarning(lcModPlatform) << QString(
-                                          "Download URL (%1) for %2 is not a "
-                                          "correctly formatted URL")
+                        qCWarning(lcModPlatform) << u"Download URL (%1) for %2 is not a "
+                                          "correctly formatted URL"_s
                                           .arg(download.toString(), file.path);
                         had_rejected_url = true;
                     }
                     else if (!isAllowedDownloadUrl(download_url, source_hosts))
                     {
                         qCWarning(lcModPlatform)
-                            << QString(
-                                   "Download URL (%1) for %2 is not from a "
-                                   "domain allowed by the .mrpack format")
+                            << u"Download URL (%1) for %2 is not from a "
+                                   "domain allowed by the .mrpack format"_s
                                    .arg(download_url.toString(), file.path);
                         had_rejected_url = true;
                     }
@@ -748,7 +749,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                                "HTTPS URLs from cdn.modrinth.com, github.com, "
                                "raw.githubusercontent.com, gitlab.com and %2 "
                                "are allowed.")
-                                .arg(file.path, source_hosts.join(", ")));
+                                .arg(file.path, source_hosts.join(u", "_s)));
                     }
                     throw JSONValidationError(
                         tr("No downloads found for %1").arg(file.path));
@@ -762,39 +763,39 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
             // versions would otherwise replace the new ones.
             auto dependencies = set_managed_info
                                     ? Json::requireObject(obj, "dependencies",
-                                                          "modrinth.index.json")
+                                                          u"modrinth.index.json"_s)
                                     : QJsonObject();
             for (auto it = dependencies.begin(), end = dependencies.end();
                  it != end; ++it)
             {
                 QString name = it.key();
-                if (name == "minecraft")
+                if (name == "minecraft"_L1)
                 {
                     minecraftVersion =
-                        Json::requireString(*it, "Minecraft version");
+                        Json::requireString(*it, u"Minecraft version"_s);
                 }
-                else if (name == "fabric-loader")
+                else if (name == "fabric-loader"_L1)
                 {
                     fabricVersion =
-                        Json::requireString(*it, "Fabric Loader version");
+                        Json::requireString(*it, u"Fabric Loader version"_s);
                 }
-                else if (name == "quilt-loader")
+                else if (name == "quilt-loader"_L1)
                 {
                     quiltVersion =
-                        Json::requireString(*it, "Quilt Loader version");
+                        Json::requireString(*it, u"Quilt Loader version"_s);
                 }
-                else if (name == "forge")
+                else if (name == "forge"_L1)
                 {
-                    forgeVersion = Json::requireString(*it, "Forge version");
+                    forgeVersion = Json::requireString(*it, u"Forge version"_s);
                 }
-                else if (name == "neoforge")
+                else if (name == "neoforge"_L1)
                 {
                     neoforgeVersion =
-                        Json::requireString(*it, "NeoForge version");
+                        Json::requireString(*it, u"NeoForge version"_s);
                 }
                 else
                 {
-                    throw JSONValidationError("Unknown dependency type: " +
+                    throw JSONValidationError(u"Unknown dependency type: "_s +
                                               name);
                 }
             }
@@ -823,7 +824,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
 bool ModrinthCreationTask::confirmNonModrinthDownloads()
 {
     auto settings = APPLICATION->settings();
-    if (settings->get("IgnoreNonModrinthDownloadsWarning").toBool())
+    if (settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool())
     {
         return true;
     }
@@ -843,8 +844,8 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
         }
         if (!external_urls.isEmpty())
         {
-            entries.append(QString("%1\n    %2")
-                               .arg(file.path, external_urls.join("\n    ")));
+            entries.append(u"%1\n    %2"_s
+                               .arg(file.path, external_urls.join(u"\n    "_s)));
         }
     }
 
@@ -883,7 +884,7 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
     auto dialog = CustomMessageBox::selectable(
         m_parent, title, text, QMessageBox::Warning,
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    dialog->setDetailedText(entries.join("\n\n"));
+    dialog->setDetailedText(entries.join(u"\n\n"_s));
     dialog->button(QMessageBox::Yes)->setText(tr("Continue"));
     dialog->button(QMessageBox::No)->setText(tr("Cancel"));
     dialog->setEscapeButton(dialog->button(QMessageBox::No));
@@ -898,7 +899,7 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
     // Only remember the choice when the user went ahead with the install.
     if (accepted && dont_warn_again)
     {
-        settings->set("IgnoreNonModrinthDownloadsWarning", true);
+        settings->set(u"IgnoreNonModrinthDownloadsWarning"_s, true);
     }
 
     return accepted;
@@ -977,8 +978,8 @@ bool ModrinthCreationTask::isSourceDownloadUrl(
 
     // Like the source itself, HTTP is only fine on this machine or network
     auto scheme = url.scheme().toLower();
-    return scheme == "https" ||
-           (scheme == "http" && AssetsUtils::isLocalMetadataHost(host));
+    return scheme == "https"_L1 ||
+           (scheme == "http"_L1 && AssetsUtils::isLocalMetadataHost(host));
 }
 
 bool ModrinthCreationTask::isAllowedDownloadUrl(const QUrl& url) const
@@ -1030,7 +1031,7 @@ QString ModrinthCreationTask::getManagedPackID() const
 
     if (!m_source_url.isEmpty())
     {
-        QRegularExpression regex(R"(data\/(.*)\/versions)");
+        QRegularExpression regex(uR"(data\/(.*)\/versions)"_s);
         return regex.match(m_source_url).captured(1);
     }
 

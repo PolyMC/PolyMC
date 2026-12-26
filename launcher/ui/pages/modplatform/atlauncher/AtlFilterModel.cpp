@@ -23,6 +23,8 @@
 #include <Version.h>
 #include <MMCStrings.h>
 
+using namespace Qt::StringLiterals;
+
 namespace Atl
 {
 
@@ -33,7 +35,7 @@ FilterModel::FilterModel(QObject* parent) : QSortFilterProxyModel(parent)
     sortings.insert(tr("Sort by Name"), Sorting::ByName);
     sortings.insert(tr("Sort by Game Version"), Sorting::ByGameVersion);
 
-    searchTerm = "";
+    searchTerm = u""_s;
 }
 
 const QMap<QString, FilterModel::Sorting> FilterModel::getAvailableSortings()

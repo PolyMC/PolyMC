@@ -60,6 +60,8 @@
 #include <QIcon>
 #include <QTextEdit>
 
+using namespace Qt::StringLiterals;
+
 // Origin: Qt
 static void viewItemTextLayout(QTextLayout& textLayout, int lineWidth,
                                qreal& height, qreal& widthUsed)
@@ -133,15 +135,15 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
     QList<QString> pixmaps;
     if (instance->isRunning())
     {
-        pixmaps.append("status-running");
+        pixmaps.append(u"status-running"_s);
     }
     else if (instance->hasCrashed() || instance->hasVersionBroken())
     {
-        pixmaps.append("status-bad");
+        pixmaps.append(u"status-bad"_s);
     }
     if (instance->hasUpdateAvailable())
     {
-        pixmaps.append("checkupdate");
+        pixmaps.append(u"checkupdate"_s);
     }
 
     if (pixmaps.isEmpty())
@@ -394,7 +396,7 @@ void ListViewDelegate::setModelData(QWidget* editor, QAbstractItemModel* model,
 {
     QTextEdit* realeditor = qobject_cast<NoReturnTextEdit*>(editor);
     QString text = realeditor->toPlainText();
-    text.replace(QChar('\n'), QChar(' '));
+    text.replace(QChar(u'\n'), QChar(u' '));
     text = text.trimmed();
     // Prevent instance names longer than 128 chars
     text.truncate(128);

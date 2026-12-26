@@ -15,7 +15,7 @@ class ConcurrentTask : public Task
 {
     Q_OBJECT
 public:
-    explicit ConcurrentTask(QObject* parent = nullptr, QString task_name = "",
+    explicit ConcurrentTask(QObject* parent = nullptr, QString task_name = QStringLiteral(""),
                             int max_concurrent = 6);
     ~ConcurrentTask() override = default;
 

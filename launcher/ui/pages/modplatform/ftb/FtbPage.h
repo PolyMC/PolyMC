@@ -63,19 +63,19 @@ public:
     virtual ~FtbPage();
     virtual QString displayName() const override
     {
-        return "FTB";
+        return QStringLiteral("FTB");
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("ftb_logo");
+        return APPLICATION->getThemedIcon(QStringLiteral("ftb_logo"));
     }
     virtual QString id() const override
     {
-        return "ftb";
+        return QStringLiteral("ftb");
     }
     virtual QString helpPage() const override
     {
-        return "FTB-platform";
+        return QStringLiteral("FTB-platform");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

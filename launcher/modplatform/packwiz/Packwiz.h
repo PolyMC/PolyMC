@@ -44,7 +44,7 @@ public:
         QString name{};
         QString filename{};
         // FIXME: make side an enum
-        QString side{"both"};
+        QString side{QStringLiteral("both")};
 
         // [download]
         QString mode{};
@@ -58,7 +58,7 @@ public:
         QVariant project_id{};
         // Modrinth-compatible source, empty for official Modrinth
         QString api_url{};
-        QString do_updates{"true"};
+        QString do_updates{QStringLiteral("true")};
 
     public:
         // This is a totally heuristic, but should work for now.

@@ -66,16 +66,16 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("log");
+        return APPLICATION->getThemedIcon(QStringLiteral("log"));
     }
     virtual QString id() const override
     {
-        return "console";
+        return QStringLiteral("console");
     }
     virtual bool apply() override;
     virtual QString helpPage() const override
     {
-        return "Minecraft-Logs";
+        return QStringLiteral("Minecraft-Logs");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

@@ -2,9 +2,11 @@
 
 #include <QObject>
 
+using namespace Qt::StringLiterals;
+
 QString BrightTheme::id()
 {
-    return "bright";
+    return u"bright"_s;
 }
 
 QString BrightTheme::name()

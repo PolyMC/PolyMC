@@ -48,6 +48,8 @@
 #include "Application.h"
 #include <tools/MCEditTool.h>
 
+using namespace Qt::StringLiterals;
+
 ExternalToolsPage::ExternalToolsPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::ExternalToolsPage)
 {
@@ -70,20 +72,20 @@ ExternalToolsPage::~ExternalToolsPage()
 void ExternalToolsPage::loadSettings()
 {
     auto s = APPLICATION->settings();
-    ui->jprofilerPathEdit->setText(s->get("JProfilerPath").toString());
-    ui->jvisualvmPathEdit->setText(s->get("JVisualVMPath").toString());
-    ui->mceditPathEdit->setText(s->get("MCEditPath").toString());
+    ui->jprofilerPathEdit->setText(s->get(u"JProfilerPath"_s).toString());
+    ui->jvisualvmPathEdit->setText(s->get(u"JVisualVMPath"_s).toString());
+    ui->mceditPathEdit->setText(s->get(u"MCEditPath"_s).toString());
 
     // Editors
-    ui->jsonEditorTextBox->setText(s->get("JsonEditor").toString());
+    ui->jsonEditorTextBox->setText(s->get(u"JsonEditor"_s).toString());
 }
 void ExternalToolsPage::applySettings()
 {
     auto s = APPLICATION->settings();
 
-    s->set("JProfilerPath", ui->jprofilerPathEdit->text());
-    s->set("JVisualVMPath", ui->jvisualvmPathEdit->text());
-    s->set("MCEditPath", ui->mceditPathEdit->text());
+    s->set(u"JProfilerPath"_s, ui->jprofilerPathEdit->text());
+    s->set(u"JVisualVMPath"_s, ui->jvisualvmPathEdit->text());
+    s->set(u"MCEditPath"_s, ui->mceditPathEdit->text());
 
     // Editors
     QString jsonEditor = ui->jsonEditorTextBox->text();
@@ -96,7 +98,7 @@ void ExternalToolsPage::applySettings()
             jsonEditor = found;
         }
     }
-    s->set("JsonEditor", jsonEditor);
+    s->set(u"JsonEditor"_s, jsonEditor);
 }
 
 void ExternalToolsPage::on_jprofilerPathBtn_clicked()
@@ -112,7 +114,7 @@ void ExternalToolsPage::on_jprofilerPathBtn_clicked()
             break;
         }
         QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->profiler("jprofiler")->check(cooked_dir, &error))
+        if (!APPLICATION->profiler(u"jprofiler"_s)->check(cooked_dir, &error))
         {
             QMessageBox::critical(
                 this, tr("Error"),
@@ -129,7 +131,7 @@ void ExternalToolsPage::on_jprofilerPathBtn_clicked()
 void ExternalToolsPage::on_jprofilerCheckBtn_clicked()
 {
     QString error;
-    if (!APPLICATION->profiler("jprofiler")->check(
+    if (!APPLICATION->profiler(u"jprofiler"_s)->check(
             ui->jprofilerPathEdit->text(), &error))
     {
         QMessageBox::critical(
@@ -156,7 +158,7 @@ void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
             break;
         }
         QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->profiler("jvisualvm")->check(cooked_dir, &error))
+        if (!APPLICATION->profiler(u"jvisualvm"_s)->check(cooked_dir, &error))
         {
             QMessageBox::critical(
                 this, tr("Error"),
@@ -173,7 +175,7 @@ void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
 void ExternalToolsPage::on_jvisualvmCheckBtn_clicked()
 {
     QString error;
-    if (!APPLICATION->profiler("jvisualvm")->check(
+    if (!APPLICATION->profiler(u"jvisualvm"_s)->check(
             ui->jvisualvmPathEdit->text(), &error))
     {
         QMessageBox::critical(
@@ -241,7 +243,7 @@ void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
         QFileDialog::getOpenFileName(this, tr("JSON Editor"),
                                      ui->jsonEditorTextBox->text().isEmpty()
 #if defined(Q_OS_LINUX)
-                                         ? QString("/usr/bin")
+                                         ? u"/usr/bin"_s
 #else
                                          ? QStandardPaths::standardLocations(
                                                QStandardPaths::

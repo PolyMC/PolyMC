@@ -31,6 +31,8 @@
 #include "MMCZip.h"
 #include "tasks/TransferProgress.h"
 
+using namespace Qt::StringLiterals;
+
 namespace ArchiveExtractor
 {
 
@@ -429,7 +431,7 @@ QString extractTarGz(const QString& archive, const QString& target,
             auto prefix = field(header + 345, 155);
             if (!prefix.isEmpty())
             {
-                name = prefix + '/' + name;
+                name = prefix + u'/' + name;
             }
         }
         QString linkName = field(header + 157, 100);
@@ -454,11 +456,11 @@ QString extractTarGz(const QString& archive, const QString& target,
         paxPath.clear();
         paxLink.clear();
 
-        while (name.startsWith("./"))
+        while (name.startsWith(u"./"_s))
         {
             name = name.mid(2);
         }
-        if (name.isEmpty() || name == ".")
+        if (name.isEmpty() || name == "."_L1)
         {
             if (!reader.skip(padded))
             {
@@ -467,7 +469,7 @@ QString extractTarGz(const QString& archive, const QString& target,
             continue;
         }
 
-        const auto resolved = name.contains('\\')
+        const auto resolved = name.contains(u'\\')
                                   ? std::nullopt
                                   : FS::resolvePathInside(target, name);
         if (!resolved)
@@ -512,10 +514,10 @@ QString extractTarGz(const QString& archive, const QString& target,
                 // symlink targets are relative to the link, hard link targets
                 // to the archive root
                 bool link_valid =
-                    !linkName.isEmpty() && !linkName.startsWith('/') &&
-                    !linkName.contains('\\') && !QDir::isAbsolutePath(linkName);
+                    !linkName.isEmpty() && !linkName.startsWith(u'/') &&
+                    !linkName.contains(u'\\') && !QDir::isAbsolutePath(linkName);
 #ifdef Q_OS_WIN
-                if (linkName.contains(':'))
+                if (linkName.contains(u':'))
                 {
                     link_valid = false;
                 }
@@ -592,7 +594,7 @@ QString extractTarGz(const QString& archive, const QString& target,
             const QString link_parent =
                 QFileInfo(link.path).absoluteDir().canonicalPath();
             if (link_parent.isEmpty() ||
-                !FS::isPathInside(target, link_parent + '/' + link.target))
+                !FS::isPathInside(target, link_parent + u'/' + link.target))
             {
                 return QObject::tr(
                            "Archive link %1 points outside of the target "

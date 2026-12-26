@@ -67,11 +67,11 @@ public:
     virtual QIcon icon() const override;
     virtual QString id() const override
     {
-        return "version";
+        return QStringLiteral("version");
     }
     virtual QString helpPage() const override
     {
-        return "Instance-Version";
+        return QStringLiteral("Instance-Version");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

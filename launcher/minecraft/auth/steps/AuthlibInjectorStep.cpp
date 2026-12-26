@@ -8,11 +8,13 @@
 #include <QUrl>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QString stripTrailingSlashes(QString urlStr)
 {
-    while (urlStr.endsWith('/'))
+    while (urlStr.endsWith(u'/'))
     {
         urlStr.chop(1);
     }
@@ -37,10 +39,10 @@ void AuthlibInjectorStep::perform()
     // Default to the same as the base URL
     QString base = m_data->authlibInjectorBaseUrl.trimmed();
     QUrl url(base);
-    if (url.scheme() != "http" && url.scheme() != "https")
+    if (url.scheme() != "http"_L1 && url.scheme() != "https"_L1)
     {
-        qsizetype sepIdx = base.indexOf('/');
-        for (QChar sep : {'?', '#'})
+        qsizetype sepIdx = base.indexOf(u'/');
+        for (QChar sep : {u'?', u'#'})
         {
             qsizetype idx = base.indexOf(sep);
             if (idx != -1 && (sepIdx == -1 || idx < sepIdx))
@@ -54,9 +56,9 @@ void AuthlibInjectorStep::perform()
         if (literal.setAddress(hostPart) &&
             literal.protocol() == QAbstractSocket::IPv6Protocol)
         {
-            base = '[' + hostPart + ']' + suffix;
+            base = u'[' + hostPart + u']' + suffix;
         }
-        url = QUrl("https://" + base);
+        url = QUrl(u"https://"_s + base);
     }
     qCDebug(lcAuth) << url << url.toString() << url.isLocalFile();
     if (!url.isValid() || url.host().isEmpty())
@@ -107,8 +109,8 @@ void AuthlibInjectorStep::onRequestDone(
         QUrl resolvedUrl =
             headerUrl.isValid() ? effectiveUrl.resolved(headerUrl) : QUrl();
         if (!resolvedUrl.isValid() ||
-            (resolvedUrl.scheme() != "http" &&
-             resolvedUrl.scheme() != "https") ||
+            (resolvedUrl.scheme() != "http"_L1 &&
+             resolvedUrl.scheme() != "https"_L1) ||
             resolvedUrl.host().isEmpty())
         {
             qCDebug(lcAuth) << "Invalid Authlib Injector API URL specified by server: "

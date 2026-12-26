@@ -10,6 +10,8 @@
 #include "launch/LaunchTask.h"
 #include "BaseInstance.h"
 
+using namespace Qt::StringLiterals;
+
 class JVisualVM : public BaseProfiler
 {
     Q_OBJECT
@@ -67,8 +69,8 @@ void JVisualVM::profilerError(QProcess::ProcessError error)
 void JVisualVM::beginProfilingImpl(LaunchTask* process)
 {
     QProcess* profiler = new QProcess(this);
-    QStringList profilerArgs = {"--openpid", QString::number(process->pid())};
-    auto programPath = globalSettings->get("JVisualVMPath").toString();
+    QStringList profilerArgs = {u"--openpid"_s, QString::number(process->pid())};
+    auto programPath = globalSettings->get(u"JVisualVMPath"_s).toString();
 
     profiler->setArguments(profilerArgs);
     profiler->setProgram(programPath);
@@ -84,12 +86,12 @@ void JVisualVM::beginProfilingImpl(LaunchTask* process)
 
 void JVisualVMFactory::registerSettings(SettingsObjectPtr settings)
 {
-    QString defaultValue = QStandardPaths::findExecutable("jvisualvm");
+    QString defaultValue = QStandardPaths::findExecutable(u"jvisualvm"_s);
     if (defaultValue.isNull())
     {
-        defaultValue = QStandardPaths::findExecutable("visualvm");
+        defaultValue = QStandardPaths::findExecutable(u"visualvm"_s);
     }
-    settings->registerSetting("JVisualVMPath", defaultValue);
+    settings->registerSetting(u"JVisualVMPath"_s, defaultValue);
     globalSettings = settings;
 }
 
@@ -101,7 +103,7 @@ BaseExternalTool* JVisualVMFactory::createTool(InstancePtr instance,
 
 bool JVisualVMFactory::check(QString* error)
 {
-    return check(globalSettings->get("JVisualVMPath").toString(), error);
+    return check(globalSettings->get(u"JVisualVMPath"_s).toString(), error);
 }
 
 bool JVisualVMFactory::check(const QString& path, QString* error)
@@ -115,7 +117,7 @@ bool JVisualVMFactory::check(const QString& path, QString* error)
         return false;
     }
     QFileInfo finfo(path);
-    if (!finfo.isExecutable() || !finfo.fileName().contains("visualvm"))
+    if (!finfo.isExecutable() || !finfo.fileName().contains(u"visualvm"_s))
     {
         if (error)
         {

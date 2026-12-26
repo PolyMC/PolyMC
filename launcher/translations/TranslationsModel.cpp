@@ -65,6 +65,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 const static QLatin1String defaultLangCode("en_US");
 
 enum class FileType
@@ -90,11 +92,11 @@ struct Language
     QString languageName() const
     {
         QString result;
-        if (key == "ja_KANJI")
+        if (key == "ja_KANJI"_L1)
         {
             result = locale.nativeLanguageName() + QStringLiteral(" (漢字)");
         }
-        else if (key == "es_UY")
+        else if (key == "es_UY"_L1)
         {
             result = QStringLiteral("español de Latinoamérica");
         }
@@ -192,7 +194,7 @@ struct TranslationsModel::Private
     QFileSystemWatcher* watcher;
 
     const QString m_system_locale = QLocale::system().name();
-    const QString m_system_language = m_system_locale.split('_').front();
+    const QString m_system_language = m_system_locale.split(u'_').front();
 
     bool no_language_set = false;
 };
@@ -246,7 +248,7 @@ void TranslationsModel::indexReceived()
         {
             updateLanguage(selectedLanguage());
         }
-        APPLICATION->settings()->set("Language", selectedLanguage());
+        APPLICATION->settings()->set(u"Language"_s, selectedLanguage());
         d->no_language_set = false;
     }
 
@@ -276,7 +278,7 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
         auto toplevel_doc = Json::requireDocument(data);
         auto doc = Json::requireObject(toplevel_doc);
         auto file_type = Json::requireString(doc, "file_type");
-        if (file_type != "MMC-TRANSLATION-INDEX")
+        if (file_type != "MMC-TRANSLATION-INDEX"_L1)
         {
             qCCritical(lcLauncher) << "Translations Download Failed: index file is of "
                            "unknown file type"
@@ -321,20 +323,20 @@ void TranslationsModel::reloadLocalFiles()
     QMap<QString, Language> languages = {
         {defaultLangCode, Language(defaultLangCode)}};
 
-    readIndex(d->m_dir.absoluteFilePath("index_v2.json"), languages);
-    auto entries = d->m_dir.entryInfoList({"mmc_*.qm", "*.po"},
+    readIndex(d->m_dir.absoluteFilePath(u"index_v2.json"_s), languages);
+    auto entries = d->m_dir.entryInfoList({u"mmc_*.qm"_s, u"*.po"_s},
                                           QDir::Files | QDir::NoDotAndDotDot);
     for (auto& entry : entries)
     {
         auto completeSuffix = entry.completeSuffix();
         QString langCode;
         FileType fileType = FileType::NONE;
-        if (completeSuffix == "qm")
+        if (completeSuffix == "qm"_L1)
         {
             langCode = entry.baseName().remove(0, 4);
             fileType = FileType::QM;
         }
-        else if (completeSuffix == "po")
+        else if (completeSuffix == "po"_L1)
         {
             langCode = entry.baseName();
             fileType = FileType::PO;
@@ -483,7 +485,7 @@ QVariant TranslationsModel::data(const QModelIndex& index, int role) const
                 case Column::Language:
                     return lang.languageName();
                 case Column::Completeness:
-                    return QString("%1%").arg(lang.percentTranslated(), 3, 'f',
+                    return u"%1%"_s.arg(lang.percentTranslated(), 3, 'f',
                                               1);
                 default:
                     return QVariant();
@@ -608,7 +610,7 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
     do
     {
         if (!d->m_qt_translator->load(
-                "qt_" + langCode,
+                u"qt_"_s + langCode,
                 QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
         {
             break;
@@ -636,7 +638,7 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
             qCDebug(lcLauncher) << "Loading Application Language File for"
                      << langCode.toLocal8Bit().constData() << "...";
             auto poTranslator = std::make_unique<POTranslator>(
-                FS::pathCombine(d->m_dir.path(), langCode + ".po"));
+                FS::pathCombine(d->m_dir.path(), langCode + u".po"_s));
             if (poTranslator->isEmpty())
             {
                 qCCritical(lcLauncher) << "Loading Application Language File failed.";
@@ -652,7 +654,7 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
         else if (langIterator->localFileType == FileType::QM)
         {
             d->m_app_translator.reset(new QTranslator());
-            if (!d->m_app_translator->load("mmc_" + langCode, d->m_dir.path()))
+            if (!d->m_app_translator->load(u"mmc_"_s + langCode, d->m_dir.path()))
             {
                 break;
             }
@@ -706,12 +708,12 @@ void TranslationsModel::downloadIndex()
     }
     qCDebug(lcLauncher) << "Downloading Translations Index...";
     d->m_index_job.reset(
-        new NetJob("Translations Index", APPLICATION->network()));
+        new NetJob(u"Translations Index"_s, APPLICATION->network()));
     MetaEntryPtr entry =
-        APPLICATION->metacache()->resolveEntry("translations", "index_v2.json");
+        APPLICATION->metacache()->resolveEntry(u"translations"_s, u"index_v2.json"_s);
     entry->setStale(true);
     auto indexTask = Net::Download::makeCached(
-        QUrl(BuildConfig.TRANSLATIONS_BASE_URL + "index_v2.json"), entry);
+        QUrl(BuildConfig.TRANSLATIONS_BASE_URL + u"index_v2.json"_s), entry);
     d->m_index_job->addNetAction(std::move(indexTask));
     connect(d->m_index_job.get(), &NetJob::failed, this,
             &TranslationsModel::indexFailed);
@@ -761,7 +763,7 @@ void TranslationsModel::downloadTranslation(QString key)
 
     d->m_downloadingTranslation = key;
     MetaEntryPtr entry = APPLICATION->metacache()->resolveEntry(
-        "translations", "mmc_" + key + ".qm");
+        u"translations"_s, u"mmc_"_s + key + u".qm"_s);
     entry->setStale(true);
 
     auto dl = Net::Download::makeCached(
@@ -772,7 +774,7 @@ void TranslationsModel::downloadTranslation(QString key)
     dl->setExpectedSize(lang->file_size);
 
     d->m_dl_job.reset(
-        new NetJob("Translation for " + key, APPLICATION->network()));
+        new NetJob(u"Translation for "_s + key, APPLICATION->network()));
     d->m_dl_job->addNetAction(std::move(dl));
 
     connect(d->m_dl_job.get(), &NetJob::succeeded, this,
@@ -839,7 +841,7 @@ void TranslationsModel::indexFailed(QString reason)
              languageIterator->key == defaultLangCode))
         {
             selectLanguage(language);
-            APPLICATION->settings()->set("Language", selectedLanguage());
+            APPLICATION->settings()->set(u"Language"_s, selectedLanguage());
             d->no_language_set = false;
         }
         else

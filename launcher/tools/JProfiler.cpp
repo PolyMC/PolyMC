@@ -9,6 +9,8 @@
 #include "launch/LaunchTask.h"
 #include "BaseInstance.h"
 
+using namespace Qt::StringLiterals;
+
 class JProfiler : public BaseProfiler
 {
     Q_OBJECT
@@ -68,17 +70,17 @@ void JProfiler::profilerError(QProcess::ProcessError error)
 
 void JProfiler::beginProfilingImpl(LaunchTask* process)
 {
-    listeningPort = globalSettings->get("JProfilerPort").toInt();
+    listeningPort = globalSettings->get(u"JProfilerPort"_s).toInt();
     QProcess* profiler = new QProcess(this);
-    QStringList profilerArgs = {"-d", QString::number(process->pid()), "--gui",
-                                "-p", QString::number(listeningPort)};
-    auto basePath = globalSettings->get("JProfilerPath").toString();
+    QStringList profilerArgs = {u"-d"_s, QString::number(process->pid()), u"--gui"_s,
+                                u"-p"_s, QString::number(listeningPort)};
+    auto basePath = globalSettings->get(u"JProfilerPath"_s).toString();
 
 #ifdef Q_OS_WIN
     QString profilerProgram =
-        QDir(basePath).absoluteFilePath("bin/jpenable.exe");
+        QDir(basePath).absoluteFilePath(u"bin/jpenable.exe"_s);
 #else
-    QString profilerProgram = QDir(basePath).absoluteFilePath("bin/jpenable");
+    QString profilerProgram = QDir(basePath).absoluteFilePath(u"bin/jpenable"_s);
 #endif
 
     profiler->setArguments(profilerArgs);
@@ -95,8 +97,8 @@ void JProfiler::beginProfilingImpl(LaunchTask* process)
 
 void JProfilerFactory::registerSettings(SettingsObjectPtr settings)
 {
-    settings->registerSetting("JProfilerPath");
-    settings->registerSetting("JProfilerPort", 42042);
+    settings->registerSetting(u"JProfilerPath"_s);
+    settings->registerSetting(u"JProfilerPort"_s, 42042);
     globalSettings = settings;
 }
 
@@ -108,7 +110,7 @@ BaseExternalTool* JProfilerFactory::createTool(InstancePtr instance,
 
 bool JProfilerFactory::check(QString* error)
 {
-    return check(globalSettings->get("JProfilerPath").toString(), error);
+    return check(globalSettings->get(u"JProfilerPath"_s).toString(), error);
 }
 
 bool JProfilerFactory::check(const QString& path, QString* error)
@@ -130,9 +132,9 @@ bool JProfilerFactory::check(const QString& path, QString* error)
         }
         return false;
     }
-    if (!dir.exists("bin") ||
-        !(dir.exists("bin/jprofiler") || dir.exists("bin/jprofiler.exe")) ||
-        !dir.exists("bin/agent.jar"))
+    if (!dir.exists(u"bin"_s) ||
+        !(dir.exists(u"bin/jprofiler"_s) || dir.exists(u"bin/jprofiler.exe"_s)) ||
+        !dir.exists(u"bin/agent.jar"_s))
     {
         if (error)
         {

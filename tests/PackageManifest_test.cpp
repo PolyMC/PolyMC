@@ -4,6 +4,8 @@
 
 #include <mojang/PackageManifest.h>
 
+using namespace Qt::StringLiterals;
+
 using namespace mojang_files;
 
 QDebug operator<<(QDebug debug, const Path& path)
@@ -65,21 +67,21 @@ void PackageManifestTest::test_parse()
     auto manifest = Package::fromManifestContents(basic_manifest);
     QVERIFY(manifest.valid == true);
     QVERIFY(manifest.files.size() == 1);
-    QVERIFY(manifest.files.count(Path("a/b.txt")));
-    auto& file = manifest.files[Path("a/b.txt")];
+    QVERIFY(manifest.files.count(Path(u"a/b.txt"_s)));
+    auto& file = manifest.files[Path(u"a/b.txt"_s)];
     QVERIFY(file.executable == true);
-    QVERIFY(file.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    QVERIFY(file.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709"_L1);
     QVERIFY(file.size == 0);
     QVERIFY(manifest.folders.size() == 4);
-    QVERIFY(manifest.folders.count(Path(".")));
-    QVERIFY(manifest.folders.count(Path("a")));
-    QVERIFY(manifest.folders.count(Path("a/b")));
-    QVERIFY(manifest.folders.count(Path("a/b/c")));
+    QVERIFY(manifest.folders.count(Path(u"."_s)));
+    QVERIFY(manifest.folders.count(Path(u"a"_s)));
+    QVERIFY(manifest.folders.count(Path(u"a/b"_s)));
+    QVERIFY(manifest.folders.count(Path(u"a/b/c"_s)));
     QVERIFY(manifest.symlinks.size() == 1);
-    auto symlinkPath = Path("a/b/c.txt");
+    auto symlinkPath = Path(u"a/b/c.txt"_s);
     QVERIFY(manifest.symlinks.count(symlinkPath));
     auto& symlink = manifest.symlinks[symlinkPath];
-    QVERIFY(symlink == "../b.txt");
+    QVERIFY(symlink == "../b.txt"_L1);
     QVERIFY(manifest.sources.size() == 1);
 }
 
@@ -96,20 +98,20 @@ void PackageManifestTest::test_inspect()
     auto manifest = Package::fromInspectedFolder(path);
     QVERIFY(manifest.valid == true);
     QVERIFY(manifest.files.size() == 2);
-    QVERIFY(manifest.files.count(Path("a/b.txt")));
-    auto& file1 = manifest.files[Path("a/b.txt")];
+    QVERIFY(manifest.files.count(Path(u"a/b.txt"_s)));
+    auto& file1 = manifest.files[Path(u"a/b.txt"_s)];
     QVERIFY(file1.executable == false);
-    QVERIFY(file1.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    QVERIFY(file1.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709"_L1);
     QVERIFY(file1.size == 0);
-    QVERIFY(manifest.files.count(Path("a/b/b.txt")));
-    auto& file2 = manifest.files[Path("a/b/b.txt")];
+    QVERIFY(manifest.files.count(Path(u"a/b/b.txt"_s)));
+    auto& file2 = manifest.files[Path(u"a/b/b.txt"_s)];
     QVERIFY(file2.executable == false);
-    QVERIFY(file2.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    QVERIFY(file2.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709"_L1);
     QVERIFY(file2.size == 0);
     QVERIFY(manifest.folders.size() == 3);
-    QVERIFY(manifest.folders.count(Path(".")));
-    QVERIFY(manifest.folders.count(Path("a")));
-    QVERIFY(manifest.folders.count(Path("a/b")));
+    QVERIFY(manifest.folders.count(Path(u"."_s)));
+    QVERIFY(manifest.folders.count(Path(u"a"_s)));
+    QVERIFY(manifest.folders.count(Path(u"a/b"_s)));
     QVERIFY(manifest.symlinks.size() == 0);
 }
 
@@ -120,19 +122,19 @@ void PackageManifestTest::test_inspect_symlinks()
     auto manifest = Package::fromInspectedFolder(path);
     QVERIFY(manifest.valid == true);
     QVERIFY(manifest.files.size() == 1);
-    QVERIFY(manifest.files.count(Path("a/b.txt")));
-    auto& file = manifest.files[Path("a/b.txt")];
+    QVERIFY(manifest.files.count(Path(u"a/b.txt"_s)));
+    auto& file = manifest.files[Path(u"a/b.txt"_s)];
     QVERIFY(file.executable == true);
-    QVERIFY(file.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    QVERIFY(file.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709"_L1);
     QVERIFY(file.size == 0);
     QVERIFY(manifest.folders.size() == 3);
-    QVERIFY(manifest.folders.count(Path(".")));
-    QVERIFY(manifest.folders.count(Path("a")));
-    QVERIFY(manifest.folders.count(Path("a/b")));
+    QVERIFY(manifest.folders.count(Path(u"."_s)));
+    QVERIFY(manifest.folders.count(Path(u"a"_s)));
+    QVERIFY(manifest.folders.count(Path(u"a/b"_s)));
     QVERIFY(manifest.symlinks.size() == 1);
-    QVERIFY(manifest.symlinks.count(Path("a/b/b.txt")));
-    qDebug() << manifest.symlinks[Path("a/b/b.txt")];
-    QVERIFY(manifest.symlinks[Path("a/b/b.txt")] == "../b.txt");
+    QVERIFY(manifest.symlinks.count(Path(u"a/b/b.txt"_s)));
+    qDebug() << manifest.symlinks[Path(u"a/b/b.txt"_s)];
+    QVERIFY(manifest.symlinks[Path(u"a/b/b.txt"_s)] == "../b.txt"_L1);
 }
 #endif
 
@@ -153,12 +155,12 @@ void PackageManifestTest::mkdir_deep()
     QVERIFY(operations.rmdirs.size() == 0);
 
     QVERIFY(operations.mkdirs.size() == 6);
-    QVERIFY(operations.mkdirs[0] == Path("."));
-    QVERIFY(operations.mkdirs[1] == Path("a"));
-    QVERIFY(operations.mkdirs[2] == Path("a/b"));
-    QVERIFY(operations.mkdirs[3] == Path("a/b/c"));
-    QVERIFY(operations.mkdirs[4] == Path("a/b/c/d"));
-    QVERIFY(operations.mkdirs[5] == Path("a/b/c/d/e"));
+    QVERIFY(operations.mkdirs[0] == Path(u"."_s));
+    QVERIFY(operations.mkdirs[1] == Path(u"a"_s));
+    QVERIFY(operations.mkdirs[2] == Path(u"a/b"_s));
+    QVERIFY(operations.mkdirs[3] == Path(u"a/b/c"_s));
+    QVERIFY(operations.mkdirs[4] == Path(u"a/b/c/d"_s));
+    QVERIFY(operations.mkdirs[5] == Path(u"a/b/c/d/e"_s));
 
     QVERIFY(operations.downloads.size() == 0);
     QVERIFY(operations.mklinks.size() == 0);
@@ -181,12 +183,12 @@ void PackageManifestTest::rmdir_deep()
     QVERIFY(operations.deletes.size() == 0);
 
     QVERIFY(operations.rmdirs.size() == 6);
-    QVERIFY(operations.rmdirs[0] == Path("a/b/c/d/e"));
-    QVERIFY(operations.rmdirs[1] == Path("a/b/c/d"));
-    QVERIFY(operations.rmdirs[2] == Path("a/b/c"));
-    QVERIFY(operations.rmdirs[3] == Path("a/b"));
-    QVERIFY(operations.rmdirs[4] == Path("a"));
-    QVERIFY(operations.rmdirs[5] == Path("."));
+    QVERIFY(operations.rmdirs[0] == Path(u"a/b/c/d/e"_s));
+    QVERIFY(operations.rmdirs[1] == Path(u"a/b/c/d"_s));
+    QVERIFY(operations.rmdirs[2] == Path(u"a/b/c"_s));
+    QVERIFY(operations.rmdirs[3] == Path(u"a/b"_s));
+    QVERIFY(operations.rmdirs[4] == Path(u"a"_s));
+    QVERIFY(operations.rmdirs[5] == Path(u"."_s));
 
     QVERIFY(operations.mkdirs.size() == 0);
     QVERIFY(operations.downloads.size() == 0);
@@ -262,7 +264,7 @@ void PackageManifestTest::changed_file()
 )END");
     auto operations = UpdateOperations::resolve(from, to);
     QVERIFY(operations.deletes.size() == 1);
-    QCOMPARE(operations.deletes[0], Path("a/b/c/d/file"));
+    QCOMPARE(operations.deletes[0], Path(u"a/b/c/d/file"_s));
     QVERIFY(operations.rmdirs.size() == 0);
     QVERIFY(operations.mkdirs.size() == 0);
     QVERIFY(operations.downloads.size() == 1);
@@ -337,7 +339,7 @@ void PackageManifestTest::removed_file()
 )END");
     auto operations = UpdateOperations::resolve(from, to);
     QVERIFY(operations.deletes.size() == 1);
-    QCOMPARE(operations.deletes[0], Path("a/b/c/d/file"));
+    QCOMPARE(operations.deletes[0], Path(u"a/b/c/d/file"_s));
     QVERIFY(operations.rmdirs.size() == 0);
     QVERIFY(operations.mkdirs.size() == 0);
     QVERIFY(operations.downloads.size() == 0);

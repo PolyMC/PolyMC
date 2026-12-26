@@ -100,7 +100,7 @@ public:
 
     QDir indexDir()
     {
-        return {QString("%1/.index").arg(dir().absolutePath())};
+        return {QStringLiteral("%1/.index").arg(dir().absolutePath())};
     }
 
     QList<Mod*> selectedMods(QModelIndexList& indexes);

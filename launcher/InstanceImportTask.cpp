@@ -68,6 +68,8 @@
 #include <optional>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 std::optional<QStringList> extractModpackSubDir(
@@ -128,7 +130,7 @@ void InstanceImportTask::executeTask()
         const QString path =
             FS::urlToSafeCachePath(m_sourceUrl, QStringLiteral("pack.zip"));
 
-        auto entry = APPLICATION->metacache()->resolveEntry("general", path);
+        auto entry = APPLICATION->metacache()->resolveEntry(u"general"_s, path);
         entry->setStale(true);
         m_archivePath = entry->getFullPath();
 
@@ -196,9 +198,9 @@ void InstanceImportTask::processZipPack()
     QuaZipDir packZipDir(packZip.get());
 
     // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
-    bool modrinthFound = packZipDir.exists("/modrinth.index.json");
-    bool technicFound = packZipDir.exists("/bin/modpack.jar") ||
-                        packZipDir.exists("/bin/version.json");
+    bool modrinthFound = packZipDir.exists(u"/modrinth.index.json"_s);
+    bool technicFound = packZipDir.exists(u"/bin/modpack.jar"_s) ||
+                        packZipDir.exists(u"/bin/version.json"_s);
     QString root;
 
     // NOTE: Prioritize modpack platforms that aren't searched for recursively.
@@ -215,22 +217,22 @@ void InstanceImportTask::processZipPack()
         // process as Technic pack
         qCDebug(lcLauncher) << "Technic:" << technicFound;
         FS::ensureFolderPathExists(
-            FS::pathCombine(extractDir.path(), ".minecraft"));
-        extractDir.cd(".minecraft");
+            FS::pathCombine(extractDir.path(), u".minecraft"_s));
+        extractDir.cd(u".minecraft"_s);
         m_modpackType = ModpackType::Technic;
     }
     else
     {
         auto [rootDirectory, fileName] = MMCZip::findFolderOfFileInZip(
-            packZip.get(), {"manifest.json", "instance.cfg"});
-        if (fileName == "manifest.json")
+            packZip.get(), {u"manifest.json"_s, u"instance.cfg"_s});
+        if (fileName == "manifest.json"_L1)
         {
             // process as Flame pack
             qCDebug(lcLauncher) << "Flame:" << rootDirectory;
             root = rootDirectory;
             m_modpackType = ModpackType::Flame;
         }
-        else if (fileName == "instance.cfg")
+        else if (fileName == "instance.cfg"_L1)
         {
             // process as MultiMC instance/pack
             qCDebug(lcLauncher) << "MultiMC:" << rootDirectory;
@@ -371,7 +373,7 @@ void InstanceImportTask::processTechnic()
 
 void InstanceImportTask::processMultiMC()
 {
-    QString configPath = FS::pathCombine(m_stagingPath, "instance.cfg");
+    QString configPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
 
     NullInstance instance(m_globalSettings, instanceSettings, m_stagingPath);
@@ -384,7 +386,7 @@ void InstanceImportTask::processMultiMC()
 
     // if the icon was specified by user, use that. otherwise pull icon from the
     // pack
-    if (m_instIcon != "default")
+    if (m_instIcon != "default"_L1)
     {
         instance.setIconKey(m_instIcon);
     }

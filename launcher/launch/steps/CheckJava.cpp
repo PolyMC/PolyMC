@@ -40,13 +40,15 @@
 #include <QStandardPaths>
 #include <QFileInfo>
 
+using namespace Qt::StringLiterals;
+
 void CheckJava::executeTask()
 {
     auto instance = m_parent->instance();
     auto settings = instance->settings();
     m_javaPath = FS::resolveExecutable(instance->javaPath());
-    bool perInstance = settings->get("OverrideJava").toBool() ||
-                       settings->get("OverrideJavaLocation").toBool();
+    bool perInstance = settings->get(u"OverrideJava"_s).toBool() ||
+                       settings->get(u"OverrideJavaLocation"_s).toBool();
 
     auto realJavaPath = QStandardPaths::findExecutable(m_javaPath);
     if (realJavaPath.isEmpty())
@@ -54,26 +56,26 @@ void CheckJava::executeTask()
         if (perInstance)
         {
             Q_EMIT logLine(
-                QString("The java binary \"%1\" couldn't be found. Please fix "
+                u"The java binary \"%1\" couldn't be found. Please fix "
                         "the java path "
-                        "override in the instance's settings or disable it.")
+                        "override in the instance's settings or disable it."_s
                     .arg(m_javaPath),
                 MessageLevel::Warning);
         }
         else
         {
-            Q_EMIT logLine(QString("The java binary \"%1\" couldn't be found. "
+            Q_EMIT logLine(u"The java binary \"%1\" couldn't be found. "
                                  "Please set up java in "
-                                 "the settings.")
+                                 "the settings."_s
                              .arg(m_javaPath),
                          MessageLevel::Warning);
         }
-        emitFailed(QString("Java path is not valid."));
+        emitFailed(u"Java path is not valid."_s);
         return;
     }
     else
     {
-        Q_EMIT logLine("Java path is:\n" + m_javaPath + "\n\n",
+        Q_EMIT logLine(u"Java path is:\n"_s + m_javaPath + u"\n\n"_s,
                      MessageLevel::Launcher);
     }
 
@@ -89,12 +91,12 @@ void CheckJava::executeTask()
 
     QFileInfo javaInfo(realJavaPath);
     qlonglong javaUnixTime = javaInfo.lastModified().toMSecsSinceEpoch();
-    auto storedUnixTime = settings->get("JavaTimestamp").toLongLong();
-    auto storedArchitecture = settings->get("JavaArchitecture").toString();
+    auto storedUnixTime = settings->get(u"JavaTimestamp"_s).toLongLong();
+    auto storedArchitecture = settings->get(u"JavaArchitecture"_s).toString();
     auto storedRealArchitecture =
-        settings->get("JavaRealArchitecture").toString();
-    auto storedVersion = settings->get("JavaVersion").toString();
-    auto storedVendor = settings->get("JavaVendor").toString();
+        settings->get(u"JavaRealArchitecture"_s).toString();
+    auto storedVersion = settings->get(u"JavaVersion"_s).toString();
+    auto storedVendor = settings->get(u"JavaVendor"_s).toString();
     m_javaUnixTime = javaUnixTime;
     // if timestamps are not the same, or something is missing, check!
     if (javaUnixTime != storedUnixTime || storedVersion.size() == 0 ||
@@ -102,7 +104,7 @@ void CheckJava::executeTask()
         storedVendor.size() == 0)
     {
         m_JavaChecker.reset(new JavaChecker());
-        Q_EMIT logLine(QString("Checking Java version..."),
+        Q_EMIT logLine(u"Checking Java version..."_s,
                      MessageLevel::Launcher);
         connect(m_JavaChecker.get(), &JavaChecker::checkFinished, this,
                 &CheckJava::checkJavaFinished);
@@ -125,20 +127,20 @@ void CheckJava::checkJavaFinished(const JavaCheckResult& result)
         case JavaCheckResult::Validity::Errored:
         {
             // Error message displayed if java can't start
-            Q_EMIT logLine(QString("Could not start java:"), MessageLevel::Error);
-            Q_EMIT logLines(result.errorLog.split('\n'), MessageLevel::Error);
-            Q_EMIT logLine(QString("\nCheck your Java settings."),
+            Q_EMIT logLine(u"Could not start java:"_s, MessageLevel::Error);
+            Q_EMIT logLines(result.errorLog.split(u'\n'), MessageLevel::Error);
+            Q_EMIT logLine(u"\nCheck your Java settings."_s,
                          MessageLevel::Launcher);
-            emitFailed(QString("Could not start java!"));
+            emitFailed(u"Could not start java!"_s);
             return;
         }
         case JavaCheckResult::Validity::ReturnedInvalidData:
         {
-            Q_EMIT logLine(QString("Java checker returned some invalid data we "
-                                 "don't understand:"),
+            Q_EMIT logLine(u"Java checker returned some invalid data we "
+                                 "don't understand:"_s,
                          MessageLevel::Error);
-            Q_EMIT logLines(result.outLog.split('\n'), MessageLevel::Warning);
-            Q_EMIT logLine("\nMinecraft might not start properly.",
+            Q_EMIT logLines(result.outLog.split(u'\n'), MessageLevel::Warning);
+            Q_EMIT logLine(u"\nMinecraft might not start properly."_s,
                          MessageLevel::Launcher);
             emitSucceeded();
             return;
@@ -148,14 +150,14 @@ void CheckJava::checkJavaFinished(const JavaCheckResult& result)
             auto instance = m_parent->instance();
             printJavaInfo(result.javaVersion.toString(), result.mojangPlatform,
                           result.realPlatform, result.javaVendor);
-            instance->settings()->set("JavaVersion",
+            instance->settings()->set(u"JavaVersion"_s,
                                       result.javaVersion.toString());
-            instance->settings()->set("JavaArchitecture",
+            instance->settings()->set(u"JavaArchitecture"_s,
                                       result.mojangPlatform);
-            instance->settings()->set("JavaRealArchitecture",
+            instance->settings()->set(u"JavaRealArchitecture"_s,
                                       result.realPlatform);
-            instance->settings()->set("JavaVendor", result.javaVendor);
-            instance->settings()->set("JavaTimestamp", m_javaUnixTime);
+            instance->settings()->set(u"JavaVendor"_s, result.javaVendor);
+            instance->settings()->set(u"JavaTimestamp"_s, m_javaUnixTime);
             // the libraries are picked for this architecture after this step
             instance->updateRuntimeContext();
             emitSucceeded();
@@ -170,7 +172,7 @@ void CheckJava::printJavaInfo(const QString& version,
                               const QString& vendor)
 {
     Q_EMIT logLine(
-        QString("Java is version %1, using %2 (%3) architecture, from %4.\n\n")
+        u"Java is version %1, using %2 (%3) architecture, from %4.\n\n"_s
             .arg(version, architecture, realArchitecture, vendor),
         MessageLevel::Launcher);
 }

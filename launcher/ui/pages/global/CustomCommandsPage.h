@@ -55,15 +55,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("custom-commands");
+        return APPLICATION->getThemedIcon(QStringLiteral("custom-commands"));
     }
     QString id() const override
     {
-        return "custom-commands";
+        return QStringLiteral("custom-commands");
     }
     QString helpPage() const override
     {
-        return "Custom-commands";
+        return QStringLiteral("Custom-commands");
     }
     bool apply() override;
     void retranslate() override;

@@ -61,6 +61,8 @@
 #include "settings/SettingsObject.h"
 #include "ui/themes/ITheme.h"
 
+using namespace Qt::StringLiterals;
+
 // FIXME: possibly move elsewhere
 enum InstSortMode
 {
@@ -141,7 +143,7 @@ void LauncherPage::on_instDirBrowseBtn_clicked()
                 break;
             }
         }
-        else if (APPLICATION->isFlatpak() && raw_dir.startsWith("/run/user"))
+        else if (APPLICATION->isFlatpak() && raw_dir.startsWith(u"/run/user"_s))
         {
             QMessageBox warning(this);
             warning.setText(tr(
@@ -204,100 +206,100 @@ void LauncherPage::applySettings()
             ui->autoUpdateCheckBox->isChecked());
     }
 
-    auto original = s->get("IconTheme").toString();
+    auto original = s->get(u"IconTheme"_s).toString();
     // FIXME: make generic
     switch (ui->themeComboBox->currentIndex())
     {
         case 0:
-            s->set("IconTheme", "pe_colored");
+            s->set(u"IconTheme"_s, u"pe_colored"_s);
             break;
         case 1:
-            s->set("IconTheme", "pe_light");
+            s->set(u"IconTheme"_s, u"pe_light"_s);
             break;
         case 2:
-            s->set("IconTheme", "pe_dark");
+            s->set(u"IconTheme"_s, u"pe_dark"_s);
             break;
         case 3:
-            s->set("IconTheme", "pe_blue");
+            s->set(u"IconTheme"_s, u"pe_blue"_s);
             break;
         case 4:
-            s->set("IconTheme", "OSX");
+            s->set(u"IconTheme"_s, u"OSX"_s);
             break;
         case 5:
-            s->set("IconTheme", "iOS");
+            s->set(u"IconTheme"_s, u"iOS"_s);
             break;
         case 6:
-            s->set("IconTheme", "flat");
+            s->set(u"IconTheme"_s, u"flat"_s);
             break;
         case 7:
-            s->set("IconTheme", "multimc");
+            s->set(u"IconTheme"_s, u"multimc"_s);
             break;
         case 8:
-            s->set("IconTheme", "custom");
+            s->set(u"IconTheme"_s, u"custom"_s);
             break;
     }
 
-    if (s->get("CatStyle") != ui->themeComboBoxCat->currentText())
+    if (s->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
     {
-        s->set("CatStyle", ui->themeComboBoxCat->currentText());
+        s->set(u"CatStyle"_s, ui->themeComboBoxCat->currentText());
     }
 
-    if (s->get("CatPosition") != ui->themeComboBoxCatPosition->currentData())
+    if (s->get(u"CatPosition"_s) != ui->themeComboBoxCatPosition->currentData())
     {
-        s->set("CatPosition", ui->themeComboBoxCatPosition->currentData());
+        s->set(u"CatPosition"_s, ui->themeComboBoxCatPosition->currentData());
     }
 
-    s->set("ShowCatButton", ui->showCatButtonCheckBox->isChecked());
+    s->set(u"ShowCatButton"_s, ui->showCatButtonCheckBox->isChecked());
 
-    if (original != s->get("IconTheme"))
+    if (original != s->get(u"IconTheme"_s))
     {
-        APPLICATION->setIconTheme(s->get("IconTheme").toString());
+        APPLICATION->setIconTheme(s->get(u"IconTheme"_s).toString());
     }
 
-    auto originalAppTheme = s->get("ApplicationTheme").toString();
+    auto originalAppTheme = s->get(u"ApplicationTheme"_s).toString();
     auto newAppTheme = ui->themeComboBoxColors->currentData().toString();
     if (originalAppTheme != newAppTheme)
     {
-        s->set("ApplicationTheme", newAppTheme);
+        s->set(u"ApplicationTheme"_s, newAppTheme);
         APPLICATION->setApplicationTheme(newAppTheme, false);
     }
 
-    s->set("MenuBarInsteadOfToolBar", ui->preferMenuBarCheckBox->isChecked());
+    s->set(u"MenuBarInsteadOfToolBar"_s, ui->preferMenuBarCheckBox->isChecked());
 
     // Console settings
-    s->set("ShowConsole", ui->showConsoleCheck->isChecked());
-    s->set("AutoCloseConsole", ui->autoCloseConsoleCheck->isChecked());
-    s->set("ShowConsoleOnError", ui->showConsoleErrorCheck->isChecked());
+    s->set(u"ShowConsole"_s, ui->showConsoleCheck->isChecked());
+    s->set(u"AutoCloseConsole"_s, ui->autoCloseConsoleCheck->isChecked());
+    s->set(u"ShowConsoleOnError"_s, ui->showConsoleErrorCheck->isChecked());
     QString consoleFontFamily = ui->consoleFont->currentFont().family();
-    s->set("ConsoleFont", consoleFontFamily);
-    s->set("ConsoleFontSize", ui->fontSizeBox->value());
-    s->set("ConsoleMaxLines", ui->lineLimitSpinBox->value());
-    s->set("ConsoleOverflowStop",
+    s->set(u"ConsoleFont"_s, consoleFontFamily);
+    s->set(u"ConsoleFontSize"_s, ui->fontSizeBox->value());
+    s->set(u"ConsoleMaxLines"_s, ui->lineLimitSpinBox->value());
+    s->set(u"ConsoleOverflowStop"_s,
            ui->checkStopLogging->checkState() != Qt::Unchecked);
 
     // Folders
     // TODO: Offer to move instances to new instance folder.
-    s->set("InstanceDir", ui->instDirTextBox->text());
-    s->set("CentralModsDir", ui->modsDirTextBox->text());
-    s->set("IconsDir", ui->iconsDirTextBox->text());
+    s->set(u"InstanceDir"_s, ui->instDirTextBox->text());
+    s->set(u"CentralModsDir"_s, ui->modsDirTextBox->text());
+    s->set(u"IconsDir"_s, ui->iconsDirTextBox->text());
 
     auto sortMode = (InstSortMode)ui->sortingModeGroup->checkedId();
     switch (sortMode)
     {
         case Sort_LastLaunch:
-            s->set("InstSortMode", "LastLaunch");
+            s->set(u"InstSortMode"_s, u"LastLaunch"_s);
             break;
         case Sort_Name:
         default:
-            s->set("InstSortMode", "Name");
+            s->set(u"InstSortMode"_s, u"Name"_s);
             break;
     }
 
     // Mods
-    s->set("ModMetadataDisabled", ui->metadataDisableBtn->isChecked());
+    s->set(u"ModMetadataDisabled"_s, ui->metadataDisableBtn->isChecked());
     // The ID of the page the mod download dialog opens on
-    s->set("DefaultModPlatform", ui->modPlatform->currentData().toString());
-    s->set("IgnoreNonModrinthDownloadsWarning",
+    s->set(u"DefaultModPlatform"_s, ui->modPlatform->currentData().toString());
+    s->set(u"IgnoreNonModrinthDownloadsWarning"_s,
            !ui->warnNonModrinthDownloadsBtn->isChecked());
 }
 void LauncherPage::loadSettings()
@@ -311,46 +313,46 @@ void LauncherPage::loadSettings()
     }
 
     // FIXME: make generic
-    auto theme = s->get("IconTheme").toString();
-    if (theme == "pe_colored")
+    auto theme = s->get(u"IconTheme"_s).toString();
+    if (theme == "pe_colored"_L1)
     {
         ui->themeComboBox->setCurrentIndex(0);
     }
-    else if (theme == "pe_light")
+    else if (theme == "pe_light"_L1)
     {
         ui->themeComboBox->setCurrentIndex(1);
     }
-    else if (theme == "pe_dark")
+    else if (theme == "pe_dark"_L1)
     {
         ui->themeComboBox->setCurrentIndex(2);
     }
-    else if (theme == "pe_blue")
+    else if (theme == "pe_blue"_L1)
     {
         ui->themeComboBox->setCurrentIndex(3);
     }
-    else if (theme == "OSX")
+    else if (theme == "OSX"_L1)
     {
         ui->themeComboBox->setCurrentIndex(4);
     }
-    else if (theme == "iOS")
+    else if (theme == "iOS"_L1)
     {
         ui->themeComboBox->setCurrentIndex(5);
     }
-    else if (theme == "flat")
+    else if (theme == "flat"_L1)
     {
         ui->themeComboBox->setCurrentIndex(6);
     }
-    else if (theme == "multimc")
+    else if (theme == "multimc"_L1)
     {
         ui->themeComboBox->setCurrentIndex(7);
     }
-    else if (theme == "custom")
+    else if (theme == "custom"_L1)
     {
         ui->themeComboBox->setCurrentIndex(8);
     }
 
     {
-        auto currentTheme = s->get("ApplicationTheme").toString();
+        auto currentTheme = s->get(u"ApplicationTheme"_s).toString();
         auto themes = APPLICATION->getValidApplicationThemes();
         int idx = 0;
         for (auto& appTheme : themes)
@@ -364,21 +366,21 @@ void LauncherPage::loadSettings()
         }
 
         // TODO: Don't make it hardcoded via strings
-        auto currentCatStyle = s->get("CatStyle").toString();
-        ui->themeComboBoxCat->addItem("BackgroundCat");
-        ui->themeComboBoxCat->addItem("Jinx");
-        ui->themeComboBoxCat->addItem("Floppa");
-        ui->themeComboBoxCat->addItem("Manul");
+        auto currentCatStyle = s->get(u"CatStyle"_s).toString();
+        ui->themeComboBoxCat->addItem(u"BackgroundCat"_s);
+        ui->themeComboBoxCat->addItem(u"Jinx"_s);
+        ui->themeComboBoxCat->addItem(u"Floppa"_s);
+        ui->themeComboBoxCat->addItem(u"Manul"_s);
 
-        if (currentCatStyle == "Manul")
+        if (currentCatStyle == "Manul"_L1)
         {
             ui->themeComboBoxCat->setCurrentIndex(3);
         }
-        else if (currentCatStyle == "Floppa")
+        else if (currentCatStyle == "Floppa"_L1)
         {
             ui->themeComboBoxCat->setCurrentIndex(2);
         }
-        else if (currentCatStyle == "Jinx")
+        else if (currentCatStyle == "Jinx"_L1)
         {
             ui->themeComboBoxCat->setCurrentIndex(1);
         }
@@ -387,21 +389,21 @@ void LauncherPage::loadSettings()
             ui->themeComboBoxCat->setCurrentIndex(0);
         }
 
-        auto currentCatPosition = s->get("CatPosition").toString();
-        ui->themeComboBoxCatPosition->addItem(tr("Top Left"), "top left");
-        ui->themeComboBoxCatPosition->addItem(tr("Top Right"), "top right");
-        ui->themeComboBoxCatPosition->addItem(tr("Bottom Left"), "bottom left");
+        auto currentCatPosition = s->get(u"CatPosition"_s).toString();
+        ui->themeComboBoxCatPosition->addItem(tr("Top Left"), u"top left"_s);
+        ui->themeComboBoxCatPosition->addItem(tr("Top Right"), u"top right"_s);
+        ui->themeComboBoxCatPosition->addItem(tr("Bottom Left"), u"bottom left"_s);
         ui->themeComboBoxCatPosition->addItem(tr("Bottom Right"),
-                                              "bottom right");
-        if (currentCatPosition == "top left")
+                                              u"bottom right"_s);
+        if (currentCatPosition == "top left"_L1)
         {
             ui->themeComboBoxCatPosition->setCurrentIndex(0);
         }
-        else if (currentCatPosition == "bottom left")
+        else if (currentCatPosition == "bottom left"_L1)
         {
             ui->themeComboBoxCatPosition->setCurrentIndex(2);
         }
-        else if (currentCatPosition == "bottom right")
+        else if (currentCatPosition == "bottom right"_L1)
         {
             ui->themeComboBoxCatPosition->setCurrentIndex(3);
         }
@@ -410,7 +412,7 @@ void LauncherPage::loadSettings()
             ui->themeComboBoxCatPosition->setCurrentIndex(1);
         }
 
-        ui->showCatButtonCheckBox->setChecked(s->get("ShowCatButton").toBool());
+        ui->showCatButtonCheckBox->setChecked(s->get(u"ShowCatButton"_s).toBool());
     }
 
     // Toolbar/menu bar settings (not applicable if native menu bar is present)
@@ -420,37 +422,37 @@ void LauncherPage::loadSettings()
     ui->toolsBox->setVisible(!nativeMenuBar);
 #endif
     ui->preferMenuBarCheckBox->setChecked(
-        s->get("MenuBarInsteadOfToolBar").toBool());
+        s->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 
     // Console settings
-    ui->showConsoleCheck->setChecked(s->get("ShowConsole").toBool());
-    ui->autoCloseConsoleCheck->setChecked(s->get("AutoCloseConsole").toBool());
+    ui->showConsoleCheck->setChecked(s->get(u"ShowConsole"_s).toBool());
+    ui->autoCloseConsoleCheck->setChecked(s->get(u"AutoCloseConsole"_s).toBool());
     ui->showConsoleErrorCheck->setChecked(
-        s->get("ShowConsoleOnError").toBool());
-    QString fontFamily = APPLICATION->settings()->get("ConsoleFont").toString();
+        s->get(u"ShowConsoleOnError"_s).toBool());
+    QString fontFamily = APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
     QFont consoleFont(fontFamily);
     ui->consoleFont->setCurrentFont(consoleFont);
 
     bool conversionOk = true;
     int fontSize =
-        APPLICATION->settings()->get("ConsoleFontSize").toInt(&conversionOk);
+        APPLICATION->settings()->get(u"ConsoleFontSize"_s).toInt(&conversionOk);
     if (!conversionOk)
     {
         fontSize = 11;
     }
     ui->fontSizeBox->setValue(fontSize);
     refreshFontPreview();
-    ui->lineLimitSpinBox->setValue(s->get("ConsoleMaxLines").toInt());
-    ui->checkStopLogging->setChecked(s->get("ConsoleOverflowStop").toBool());
+    ui->lineLimitSpinBox->setValue(s->get(u"ConsoleMaxLines"_s).toInt());
+    ui->checkStopLogging->setChecked(s->get(u"ConsoleOverflowStop"_s).toBool());
 
     // Folders
-    ui->instDirTextBox->setText(s->get("InstanceDir").toString());
-    ui->modsDirTextBox->setText(s->get("CentralModsDir").toString());
-    ui->iconsDirTextBox->setText(s->get("IconsDir").toString());
+    ui->instDirTextBox->setText(s->get(u"InstanceDir"_s).toString());
+    ui->modsDirTextBox->setText(s->get(u"CentralModsDir"_s).toString());
+    ui->iconsDirTextBox->setText(s->get(u"IconsDir"_s).toString());
 
-    QString sortMode = s->get("InstSortMode").toString();
+    QString sortMode = s->get(u"InstSortMode"_s).toString();
 
-    if (sortMode == "LastLaunch")
+    if (sortMode == "LastLaunch"_L1)
     {
         ui->sortLastLaunchedBtn->setChecked(true);
     }
@@ -460,13 +462,13 @@ void LauncherPage::loadSettings()
     }
 
     // Mods
-    ui->metadataDisableBtn->setChecked(s->get("ModMetadataDisabled").toBool());
+    ui->metadataDisableBtn->setChecked(s->get(u"ModMetadataDisabled"_s).toBool());
     ui->metadataWarningLabel->setHidden(!ui->metadataDisableBtn->isChecked());
     ui->modPlatform->clear();
-    ui->modPlatform->addItem(APPLICATION->getThemedIcon("modrinth"), "Modrinth",
-                             "modrinth");
-    ui->modPlatform->addItem(APPLICATION->getThemedIcon("flame"), "CurseForge",
-                             "curseforge");
+    ui->modPlatform->addItem(APPLICATION->getThemedIcon(u"modrinth"_s), u"Modrinth"_s,
+                             u"modrinth"_s);
+    ui->modPlatform->addItem(APPLICATION->getThemedIcon(u"flame"_s), u"CurseForge"_s,
+                             u"curseforge"_s);
     for (const auto& source : Modrinth::customSources())
     {
         ui->modPlatform->addItem(Modrinth::sourceIcon(source),
@@ -475,10 +477,10 @@ void LauncherPage::loadSettings()
     // Older versions saved the display name, which matches the IDs once
     // lowercased
     auto platform_index = ui->modPlatform->findData(
-        s->get("DefaultModPlatform").toString().toLower());
+        s->get(u"DefaultModPlatform"_s).toString().toLower());
     ui->modPlatform->setCurrentIndex(std::max(platform_index, 0));
     ui->warnNonModrinthDownloadsBtn->setChecked(
-        !s->get("IgnoreNonModrinthDownloadsWarning").toBool());
+        !s->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool());
 }
 
 void LauncherPage::refreshFontPreview()

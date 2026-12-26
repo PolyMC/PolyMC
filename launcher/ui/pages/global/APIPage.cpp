@@ -55,6 +55,8 @@
 #include "ui/GuiUtil.h"
 #include "ui/dialogs/ModrinthSourceDialog.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 // A metadata or assets server URL as entered: with the trailing slash URLs
@@ -64,14 +66,14 @@ namespace
 QUrl serverOverrideUrl(const QString& text)
 {
     QUrl url(text);
-    if (!url.isEmpty() && !url.path().endsWith('/'))
+    if (!url.isEmpty() && !url.path().endsWith(u'/'))
     {
-        url.setPath(url.path() + '/');
+        url.setPath(url.path() + u'/');
     }
-    if (!url.isEmpty() && url.scheme() == "http" &&
+    if (!url.isEmpty() && url.scheme() == "http"_L1 &&
         !AssetsUtils::isLocalMetadataHost(url.host()))
     {
-        url.setScheme("https");
+        url.setScheme(u"https"_s);
     }
     return url;
 }
@@ -108,13 +110,13 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
         PasteUpload::PasteType::Mclogs, PasteUpload::PasteType::NullPointer,
         PasteUpload::PasteType::PasteGG, PasteUpload::PasteType::Hastebin};
 
-    static QRegularExpression validUrlRegExp("https?://.+");
+    static QRegularExpression validUrlRegExp(u"https?://.+"_s);
     static QRegularExpression validMSAClientID(
         QRegularExpression::anchoredPattern(
-            "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{"
-            "12}"));
+            u"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{"
+            "12}"_s));
     static QRegularExpression validFlameKey(
-        QRegularExpression::anchoredPattern("\\$2[ayb]\\$.{56}"));
+        QRegularExpression::anchoredPattern(u"\\$2[ayb]\\$.{56}"_s));
 
     ui->setupUi(this);
 
@@ -200,8 +202,8 @@ void APIPage::loadSettings()
 {
     auto s = APPLICATION->settings();
 
-    int pasteType = s->get("PastebinType").toInt();
-    QString pastebinURL = s->get("PastebinCustomAPIBase").toString();
+    int pasteType = s->get(u"PastebinType"_s).toInt();
+    QString pastebinURL = s->get(u"PastebinCustomAPIBase"_s).toString();
 
     ui->baseURLEntry->setText(pastebinURL);
     int pasteTypeIndex = ui->pasteTypeComboBox->findData(pasteType);
@@ -214,17 +216,17 @@ void APIPage::loadSettings()
 
     ui->pasteTypeComboBox->setCurrentIndex(pasteTypeIndex);
 
-    QString msaClientID = s->get("MSAClientIDOverride").toString();
+    QString msaClientID = s->get(u"MSAClientIDOverride"_s).toString();
     ui->msaClientID->setText(msaClientID);
-    QString metaURL = s->get("MetaURLOverride").toString();
+    QString metaURL = s->get(u"MetaURLOverride"_s).toString();
     ui->metaURL->setText(metaURL);
-    ui->resourceURL->setText(s->get("ResourceURLOverride").toString());
-    QString flameKey = s->get("FlameKeyOverride").toString();
+    ui->resourceURL->setText(s->get(u"ResourceURLOverride"_s).toString());
+    QString flameKey = s->get(u"FlameKeyOverride"_s).toString();
     ui->flameKey->setText(flameKey);
-    QString customUserAgent = s->get("UserAgentOverride").toString();
+    QString customUserAgent = s->get(u"UserAgentOverride"_s).toString();
     ui->userAgentLineEdit->setText(customUserAgent);
 
-    ui->modrinthToken->setText(s->get("ModrinthToken").toString());
+    ui->modrinthToken->setText(s->get(u"ModrinthToken"_s).toString());
     loadModrinthSources();
 }
 
@@ -232,19 +234,19 @@ void APIPage::applySettings()
 {
     auto s = APPLICATION->settings();
 
-    s->set("PastebinType", ui->pasteTypeComboBox->currentData().toInt());
-    s->set("PastebinCustomAPIBase", ui->baseURLEntry->text());
+    s->set(u"PastebinType"_s, ui->pasteTypeComboBox->currentData().toInt());
+    s->set(u"PastebinCustomAPIBase"_s, ui->baseURLEntry->text());
 
     QString msaClientID = ui->msaClientID->text();
-    s->set("MSAClientIDOverride", msaClientID);
-    s->set("MetaURLOverride", serverOverrideUrl(ui->metaURL->text()));
-    s->set("ResourceURLOverride",
+    s->set(u"MSAClientIDOverride"_s, msaClientID);
+    s->set(u"MetaURLOverride"_s, serverOverrideUrl(ui->metaURL->text()));
+    s->set(u"ResourceURLOverride"_s,
            serverOverrideUrl(ui->resourceURL->text()).toString());
     QString flameKey = ui->flameKey->text();
-    s->set("FlameKeyOverride", flameKey);
-    s->set("UserAgentOverride", ui->userAgentLineEdit->text());
+    s->set(u"FlameKeyOverride"_s, flameKey);
+    s->set(u"UserAgentOverride"_s, ui->userAgentLineEdit->text());
 
-    s->set("ModrinthToken", ui->modrinthToken->text().trimmed());
+    s->set(u"ModrinthToken"_s, ui->modrinthToken->text().trimmed());
     applyModrinthSources();
 
     APPLICATION->updateCapabilities();

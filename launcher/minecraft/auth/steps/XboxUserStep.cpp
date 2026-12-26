@@ -12,6 +12,8 @@
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
+using namespace Qt::StringLiterals;
+
 XboxUserStep::XboxUserStep(AccountDataPtr data) : AuthStep(std::move(data))
 {
 }
@@ -26,20 +28,20 @@ QString XboxUserStep::describe()
 void XboxUserStep::perform()
 {
     QJsonObject properties{
-        {"AuthMethod", QStringLiteral("RPS")},
-        {"SiteName", QStringLiteral("user.auth.xboxlive.com")},
-        {"RpsTicket", QStringLiteral("d=%1").arg(m_data->msaToken.token)},
+        {u"AuthMethod"_s, QStringLiteral("RPS")},
+        {u"SiteName"_s, QStringLiteral("user.auth.xboxlive.com")},
+        {u"RpsTicket"_s, QStringLiteral("d=%1").arg(m_data->msaToken.token)},
     };
     QJsonObject payload{
-        {"Properties", properties},
-        {"RelyingParty", QStringLiteral("http://auth.xboxlive.com")},
-        {"TokenType", QStringLiteral("JWT")},
+        {u"Properties"_s, properties},
+        {u"RelyingParty"_s, QStringLiteral("http://auth.xboxlive.com")},
+        {u"TokenType"_s, QStringLiteral("JWT")},
     };
     auto xbox_auth_data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
 
     QNetworkRequest request = QNetworkRequest(
-        QUrl("https://user.auth.xboxlive.com/user/authenticate"));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        QUrl(u"https://user.auth.xboxlive.com/user/authenticate"_s));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
     auto* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
@@ -75,7 +77,7 @@ void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
     }
 
     Token temp;
-    if (!Parsers::parseXTokenResponse(data, temp, "UToken"))
+    if (!Parsers::parseXTokenResponse(data, temp, u"UToken"_s))
     {
         qCWarning(lcAuth) << "Could not parse user authentication response...";
         Q_EMIT finished(

@@ -9,10 +9,12 @@
 
 #include <array>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
-std::array<const char*, 6> validIconExtensions = {
-    {"svg", "png", "ico", "gif", "jpg", "jpeg"}};
+constexpr std::array<QLatin1StringView, 6> validIconExtensions = {
+    {"svg"_L1, "png"_L1, "ico"_L1, "gif"_L1, "jpg"_L1, "jpeg"_L1}};
 }
 
 namespace IconUtils

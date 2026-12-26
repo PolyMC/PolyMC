@@ -20,6 +20,8 @@
 
 #include "tasks/ConcurrentTask.h"
 
+using namespace Qt::StringLiterals;
+
 static ModPlatform::ProviderCapabilities ModrinthUpdateProviderCaps;
 
 ModrinthCheckUpdate::~ModrinthCheckUpdate()
@@ -90,7 +92,7 @@ void ModrinthCheckUpdate::executeTask()
             .first();
 
     auto hashing_task = makeUniqueQObjectPtr<ConcurrentTask>(
-        nullptr, "MakeModrinthHashesTask", 10);
+        nullptr, u"MakeModrinthHashesTask"_s, 10);
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -240,7 +242,7 @@ void ModrinthCheckUpdate::checkNextSource()
     {
         if (!m_errors.isEmpty())
         {
-            emitFailed(m_errors.join('\n'));
+            emitFailed(m_errors.join(u'\n'));
             return;
         }
         setProgress(1000, 1000);
@@ -406,7 +408,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 pack.websiteUrl = mod->homeurl();
                 for (auto& author : mod->authors())
                 {
-                    pack.authors.append({author, ""});
+                    pack.authors.append({author, u""_s});
                 }
                 pack.description = mod->description();
                 pack.provider = ModPlatform::Provider::MODRINTH;
@@ -428,7 +430,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
     }
     catch (Json::JsonException& e)
     {
-        return e.cause() + " : " + e.what();
+        return e.cause() + u" : "_s + QString::fromUtf8(e.what());
     }
 
     return {};

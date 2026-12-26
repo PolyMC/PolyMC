@@ -19,6 +19,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -51,8 +53,8 @@ RemoteTextBrowser::RemoteTextBrowser(QWidget* parent) : QTextBrowser(parent)
 
 void RemoteTextBrowser::onAnchorClicked(const QUrl& url)
 {
-    if (url.scheme() == "http" || url.scheme() == "https" ||
-        url.scheme() == "mailto")
+    if (url.scheme() == "http"_L1 || url.scheme() == "https"_L1 ||
+        url.scheme() == "mailto"_L1)
     {
         DesktopServices::openUrl(url);
     }
@@ -149,7 +151,7 @@ void RemoteTextBrowser::onJobDestroyed(QObject* obj)
 QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
 {
     if (type != QTextDocument::ImageResource ||
-        (url.scheme() != "http" && url.scheme() != "https"))
+        (url.scheme() != "http"_L1 && url.scheme() != "https"_L1))
     {
         return {};
     }
@@ -160,11 +162,11 @@ QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
         return placeholderImage();
     }
 
-    const auto key =
+    const auto key = QString::fromLatin1(
         QCryptographicHash::hash(url.toString(QUrl::FullyEncoded).toUtf8(),
                                  QCryptographicHash::Sha1)
-            .toHex();
-    auto entry = APPLICATION->metacache()->resolveEntry("images", key);
+            .toHex());
+    auto entry = APPLICATION->metacache()->resolveEntry(u"images"_s, key);
 
     // disk cache
     if (!entry->isStale() && QFile::exists(entry->getFullPath()))
@@ -233,7 +235,7 @@ void RemoteTextBrowser::setHtml(const QString& text)
     const auto frags = collectFragments(doc);
     for (const auto& frag : frags)
     {
-        if (frag.url.scheme() != "http" && frag.url.scheme() != "https")
+        if (frag.url.scheme() != "http"_L1 && frag.url.scheme() != "https"_L1)
         {
             continue;
         }

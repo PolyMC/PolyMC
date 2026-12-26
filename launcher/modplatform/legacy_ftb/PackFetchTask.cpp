@@ -44,6 +44,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace LegacyFTB
 {
 
@@ -70,17 +72,17 @@ void PackFetchTask::fetch()
     publicPacks.clear();
     thirdPartyPacks.clear();
 
-    jobPtr.reset(new NetJob("LegacyFTB::ModpackFetch", m_network));
+    jobPtr.reset(new NetJob(u"LegacyFTB::ModpackFetch"_s, m_network));
 
     QUrl publicPacksUrl =
-        QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/modpacks.xml");
+        QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/modpacks.xml"_s);
     qCDebug(lcModPlatform) << "Downloading public version info from"
              << publicPacksUrl.toString();
     jobPtr->addNetAction(Net::Download::makeByteArray(
         publicPacksUrl, &publicModpacksXmlFileData));
 
     QUrl thirdPartyUrl =
-        QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/thirdparty.xml");
+        QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/thirdparty.xml"_s);
     qCDebug(lcModPlatform) << "Downloading thirdparty version info from"
              << thirdPartyUrl.toString();
     jobPtr->addNetAction(Net::Download::makeByteArray(
@@ -99,12 +101,13 @@ void PackFetchTask::fetch()
 void PackFetchTask::fetchPrivate(const QStringList& toFetch)
 {
     QString privatePackBaseUrl =
-        BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/%1.xml";
+        BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/%1.xml"_s;
 
     for (const auto& packCode : toFetch)
     {
         auto data = std::make_shared<QByteArray>();
-        auto job = makeUniqueQObjectPtr<NetJob>("Fetching private pack", m_network);
+        auto job =
+            makeUniqueQObjectPtr<NetJob>(u"Fetching private pack"_s, m_network);
         auto dl = Net::Download::makeByteArray(
             QUrl(privatePackBaseUrl.arg(packCode)), data);
         job->addNetAction(std::move(dl));
@@ -170,7 +173,7 @@ void PackFetchTask::fileDownloadFinished()
     if (failedLists.size() > 0)
     {
         Q_EMIT failed(tr("Failed to download some pack lists: %1")
-                        .arg(failedLists.join("\n- ")));
+                        .arg(failedLists.join(u"\n- "_s)));
     }
     else
     {
@@ -183,7 +186,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
 {
     QDomDocument doc;
 
-    QString errorMsg = "Unknown error.";
+    QString errorMsg = u"Unknown error."_s;
     int errorLine = -1;
     int errorCol = -1;
 
@@ -198,7 +201,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
     if (!doc.setContent(data, false, &errorMsg, &errorLine, &errorCol))
     {
 #endif
-        auto fullErrMsg = QString("Failed to fetch modpack data: %1 %2:%3!")
+        auto fullErrMsg = u"Failed to fetch modpack data: %1 %2:%3!"_s
                               .arg(errorMsg)
                               .arg(errorLine)
                               .arg(errorCol);
@@ -207,19 +210,19 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
         return false;
     }
 
-    QDomNodeList nodes = doc.elementsByTagName("modpack");
+    QDomNodeList nodes = doc.elementsByTagName(u"modpack"_s);
     for (int i = 0; i < nodes.length(); i++)
     {
         QDomElement element = nodes.at(i).toElement();
 
         Modpack modpack;
-        modpack.name = element.attribute("name");
-        modpack.currentVersion = element.attribute("version");
-        modpack.mcVersion = element.attribute("mcVersion");
-        modpack.description = element.attribute("description");
-        modpack.mods = element.attribute("mods");
-        modpack.logo = element.attribute("logo");
-        modpack.oldVersions = element.attribute("oldVersions").split(";");
+        modpack.name = element.attribute(u"name"_s);
+        modpack.currentVersion = element.attribute(u"version"_s);
+        modpack.mcVersion = element.attribute(u"mcVersion"_s);
+        modpack.description = element.attribute(u"description"_s);
+        modpack.mods = element.attribute(u"mods"_s);
+        modpack.logo = element.attribute(u"logo"_s);
+        modpack.oldVersions = element.attribute(u"oldVersions"_s).split(u";"_s);
         modpack.broken = false;
         modpack.bugged = false;
 
@@ -236,9 +239,9 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
             if (!modpack.currentVersion.isEmpty())
             {
                 modpack.oldVersions.append(modpack.currentVersion);
-                qCWarning(lcModPlatform) << "Added current version to oldVersions because "
-                              "oldVersions was empty! (" +
-                                  modpack.name + ")";
+                qCWarning(lcModPlatform) << u"Added current version to oldVersions because "
+                              "oldVersions was empty! ("_s +
+                                  modpack.name + u")"_s;
             }
             else
             {
@@ -248,10 +251,10 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
             }
         }
 
-        modpack.author = element.attribute("author");
+        modpack.author = element.attribute(u"author"_s);
 
-        modpack.dir = element.attribute("dir");
-        modpack.file = element.attribute("url");
+        modpack.dir = element.attribute(u"dir"_s);
+        modpack.file = element.attribute(u"url"_s);
 
         modpack.type = packType;
 

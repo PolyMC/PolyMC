@@ -58,6 +58,8 @@
 
 #include "modplatform/ModAPI.h"
 
+using namespace Qt::StringLiterals;
+
 ModFolderPage::ModFolderPage(BaseInstance* inst,
                              ModFolderModel* mods,
                              QWidget* parent)
@@ -170,7 +172,7 @@ void ModFolderPage::installMods()
     {
         return;
     }
-    if (m_instance->typeName() != "Minecraft")
+    if (m_instance->typeName() != "Minecraft"_L1)
     {
         return;  // this is a null instance or a legacy instance
     }
@@ -216,7 +218,7 @@ void ModFolderPage::updateMods()
     for (auto mod : tempModList)
     {
         if (mod->metadata() && mod->metadata()->hasDoUpdates() &&
-            mod->metadata()->do_updates == "false")
+            mod->metadata()->do_updates == "false"_L1)
         {
             mods_list.removeAll(mod);
         }
@@ -318,9 +320,9 @@ void ModFolderPage::disableUpdates()
             {
                 mod->metadata()->do_updates =
                     (mod->metadata()->hasDoUpdates() &&
-                     mod->metadata()->do_updates == "true")
-                        ? "false"
-                        : "true";
+                     mod->metadata()->do_updates == "true"_L1)
+                        ? u"false"_s
+                        : u"true"_s;
                 Metadata::update(dir, *(mod->metadata()));
             }
         }
@@ -350,7 +352,7 @@ void ModFolderPage::onDisableUpdatesChange()
         }
         else if (mods_list.first()->metadata() &&
                  mods_list.first()->metadata()->hasDoUpdates() &&
-                 mods_list.first()->metadata()->do_updates == "true")
+                 mods_list.first()->metadata()->do_updates == "true"_L1)
         {
             ui->actionDisableUpdates->setText(tr("Disable Update Check"));
         }
@@ -385,15 +387,15 @@ bool CoreModFolderPage::shouldDisplay() const
     }
 
     auto version = inst->getPackProfile();
-    if (!version->getComponent("net.minecraftforge"))
+    if (!version->getComponent(u"net.minecraftforge"_s))
     {
         return false;
     }
-    if (!version->getComponent("net.minecraft"))
+    if (!version->getComponent(u"net.minecraft"_s))
     {
         return false;
     }
-    return version->getComponent("net.minecraft")->getReleaseDateTime() <
+    return version->getComponent(u"net.minecraft"_s)->getReleaseDateTime() <
            g_VersionFilterData.legacyCutoffDate;
 }
 

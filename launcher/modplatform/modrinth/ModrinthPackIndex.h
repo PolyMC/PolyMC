@@ -41,7 +41,7 @@ void loadIndexedPackVersions(ModPlatform::IndexedPack& pack, QJsonArray& arr,
                              BaseInstance* inst);
 
 ModPlatform::IndexedVersion loadIndexedPackVersion(
-    QJsonObject& obj, QString hash_type = "sha512",
-    QString filename_prefer = "");
+    QJsonObject& obj, QString hash_type = QStringLiteral("sha512"),
+    QString filename_prefer = QStringLiteral(""));
 
 }  // namespace Modrinth

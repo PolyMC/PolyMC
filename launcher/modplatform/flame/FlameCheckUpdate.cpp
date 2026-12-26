@@ -21,6 +21,8 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static FlameAPI flameUpdateApi;
 
 namespace
@@ -67,7 +69,7 @@ QJsonObject parseDataObject(const QByteArray& response)
 
 QString getFileInfoURL(int addonId, int fileId)
 {
-    return QString("https://api.curseforge.com/v1/mods/%1/files/%2")
+    return u"https://api.curseforge.com/v1/mods/%1/files/%2"_s
         .arg(QString::number(addonId), QString::number(fileId));
 }
 
@@ -143,7 +145,7 @@ void FlameCheckUpdate::executeTask()
     setStatus(tr("Preparing mods for CurseForge"));
     setProgressFormat(QString());
 
-    auto versions_job = makeUniqueQObjectPtr<NetJob>("Flame::CheckUpdate",
+    auto versions_job = makeUniqueQObjectPtr<NetJob>(u"Flame::CheckUpdate"_s,
                                                      APPLICATION->network());
     for (auto* mod : std::as_const(m_mods))
     {
@@ -191,8 +193,8 @@ void FlameCheckUpdate::onVersionsFinished()
     setStatus(tr("Parsing update responses from CurseForge"));
     setProgressFormat(QString());
 
-    auto details_job = makeUniqueQObjectPtr<NetJob>("Flame::CheckUpdateDetails",
-                                                    APPLICATION->network());
+    auto details_job = makeUniqueQObjectPtr<NetJob>(
+        u"Flame::CheckUpdateDetails"_s, APPLICATION->network());
     for (auto& check : m_checks)
     {
         auto* mod = check.mod;
@@ -213,7 +215,7 @@ void FlameCheckUpdate::onVersionsFinished()
         {
             BlockedMod blocked{mod, latest_ver, std::make_shared<QByteArray>(),
                                nullptr};
-            auto url = QString("https://api.curseforge.com/v1/mods/%1")
+            auto url = u"https://api.curseforge.com/v1/mods/%1"_s
                            .arg(latest_ver.addonId.toString());
             auto dl =
                 Net::Download::makeByteArray(QUrl(url), blocked.response);
@@ -301,7 +303,7 @@ void FlameCheckUpdate::finishUpdates()
             }
         }
         auto recover_url =
-            QString("%1/download/%2")
+            u"%1/download/%2"_s
                 .arg(pack.websiteUrl, blocked.version.fileId.toString());
         Q_EMIT checkFailed(blocked.mod,
                          tr("Mod has a new update available, but is not "
@@ -321,7 +323,7 @@ void FlameCheckUpdate::finishUpdates()
         pack.websiteUrl = mod->homeurl();
         for (auto& author : mod->authors())
         {
-            pack.authors.append({author, ""});
+            pack.authors.append({author, u""_s});
         }
         pack.description = mod->description();
         pack.provider = ModPlatform::Provider::FLAME;

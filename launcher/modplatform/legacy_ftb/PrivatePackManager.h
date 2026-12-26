@@ -36,7 +36,7 @@ public:
 
 private:
     QSet<QString> currentPacks;
-    QString m_filename = "private_packs.txt";
+    QString m_filename = QStringLiteral("private_packs.txt");
     mutable bool dirty = false;
 };
 

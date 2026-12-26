@@ -17,11 +17,13 @@
 
 #include <QDomNodeList>
 
+using namespace Qt::StringLiterals;
+
 NewsEntry::NewsEntry()
 {
     this->title = tr("Untitled");
     this->content = tr("No content.");
-    this->link = "";
+    this->link = u""_s;
 }
 
 NewsEntry::NewsEntry(const QString& title, const QString& content,
@@ -36,7 +38,7 @@ NewsEntry::NewsEntry(const QString& title, const QString& content,
  * Gets the text content of the given child element as a QVariant.
  */
 inline QString childValue(const QDomElement& element, const QString& childName,
-                          QString defaultVal = "")
+                          QString defaultVal = u""_s)
 {
     QDomNodeList nodes = element.elementsByTagName(childName);
     if (nodes.count() > 0)
@@ -53,9 +55,9 @@ inline QString childValue(const QDomElement& element, const QString& childName,
 bool NewsEntry::fromXmlElement(const QDomElement& element, NewsEntry* entry,
                                QString* /*errorMsg*/)
 {
-    QString title = childValue(element, "title", tr("Untitled"));
-    QString content = childValue(element, "content", tr("No content."));
-    QString link = childValue(element, "id");
+    QString title = childValue(element, u"title"_s, tr("Untitled"));
+    QString content = childValue(element, u"content"_s, tr("No content."));
+    QString link = childValue(element, u"id"_s);
 
     entry->title = title;
     entry->content = content;

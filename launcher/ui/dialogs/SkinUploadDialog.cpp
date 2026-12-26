@@ -56,6 +56,8 @@
 #include "ProgressDialog.h"
 #include "CustomMessageBox.h"
 
+using namespace Qt::StringLiterals;
+
 void SkinUploadDialog::on_buttonBox_rejected()
 {
     reject();
@@ -76,7 +78,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
         if (!input.isEmpty())
         {
             static const QRegularExpression urlPrefixMatcher(
-                QRegularExpression::anchoredPattern("([a-z]+)://.+"));
+                QRegularExpression::anchoredPattern(u"([a-z]+)://.+"_s));
             // it has an URL prefix -> it is an URL
             if (urlPrefixMatcher.match(input).hasMatch())
             {
@@ -158,7 +160,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
 
 void SkinUploadDialog::on_skinBrowseBtn_clicked()
 {
-    auto filter = QMimeDatabase().mimeTypeForName("image/png").filterString();
+    auto filter = QMimeDatabase().mimeTypeForName(u"image/png"_s).filterString();
     QString raw_path = QFileDialog::getOpenFileName(
         this, tr("Select Skin Texture"), QString(), filter);
     if (raw_path.isEmpty() || !QFileInfo::exists(raw_path))

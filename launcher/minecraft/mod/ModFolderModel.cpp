@@ -47,6 +47,8 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
+using namespace Qt::StringLiterals;
+
 ModFolderModel::ModFolderModel(const QString& dir, bool is_indexed)
     : ResourceFolderModel(QDir(dir)), m_is_indexed(is_indexed)
 {
@@ -90,7 +92,7 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
                 case ModUpdateColumn:
                     if (at(row)->metadata() &&
                         at(row)->metadata()->hasDoUpdates() &&
-                        at(row)->metadata()->do_updates == "true")
+                        at(row)->metadata()->do_updates == "true"_L1)
                     {
                         return QChar(11123);
                     }
@@ -119,7 +121,7 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
         case Qt::DecorationRole:
             if (column == VersionColumn && isUpdateLocked(row))
             {
-                return APPLICATION->getThemedIcon("status-locked");
+                return APPLICATION->getThemedIcon(u"status-locked"_s);
             }
             if (column == SourceColumn)
             {
@@ -143,7 +145,7 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
 bool ModFolderModel::isUpdateLocked(int row) const
 {
     auto metadata = at(row)->metadata();
-    return metadata && metadata->do_updates == "false";
+    return metadata && metadata->do_updates == "false"_L1;
 }
 
 QVariant ModFolderModel::sourceIcon(int row) const
@@ -155,7 +157,7 @@ QVariant ModFolderModel::sourceIcon(int row) const
     }
     if (metadata->provider == ModPlatform::Provider::FLAME)
     {
-        return APPLICATION->getThemedIcon("flame");
+        return APPLICATION->getThemedIcon(u"flame"_s);
     }
 
     auto source = Modrinth::findSource(metadata->api_url);

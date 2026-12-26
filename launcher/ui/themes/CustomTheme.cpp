@@ -7,8 +7,10 @@
 #include <FileSystem.h>
 #include <Exception.h>
 
-const char* themeFile = "theme.json";
-const char* styleFile = "themeStyle.css";
+using namespace Qt::StringLiterals;
+
+const QString themeFile = QStringLiteral("theme.json");
+const QString styleFile = QStringLiteral("themeStyle.css");
 
 namespace
 {
@@ -59,37 +61,37 @@ static bool readThemeJson(const QString& path, QPalette& palette,
     {
         try
         {
-            auto doc = Json::requireDocument(path, "Theme JSON file");
+            auto doc = Json::requireDocument(path, u"Theme JSON file"_s);
             const QJsonObject root = doc.object();
-            name = Json::requireString(root, "name", "Theme name");
-            widgets = Json::requireString(root, "widgets", "Qt widget theme");
+            name = Json::requireString(root, "name", u"Theme name"_s);
+            widgets = Json::requireString(root, "widgets", u"Qt widget theme"_s);
             auto colorsRoot =
-                Json::requireObject(root, "colors", "colors object");
+                Json::requireObject(root, "colors", u"colors object"_s);
             // palette
-            readAndSetColor(colorsRoot, palette, QPalette::Window, "Window");
+            readAndSetColor(colorsRoot, palette, QPalette::Window, u"Window"_s);
             readAndSetColor(colorsRoot, palette, QPalette::WindowText,
-                            "WindowText");
-            readAndSetColor(colorsRoot, palette, QPalette::Base, "Base");
+                            u"WindowText"_s);
+            readAndSetColor(colorsRoot, palette, QPalette::Base, u"Base"_s);
             readAndSetColor(colorsRoot, palette, QPalette::AlternateBase,
-                            "AlternateBase");
+                            u"AlternateBase"_s);
             readAndSetColor(colorsRoot, palette, QPalette::ToolTipBase,
-                            "ToolTipBase");
+                            u"ToolTipBase"_s);
             readAndSetColor(colorsRoot, palette, QPalette::ToolTipText,
-                            "ToolTipText");
-            readAndSetColor(colorsRoot, palette, QPalette::Text, "Text");
-            readAndSetColor(colorsRoot, palette, QPalette::Button, "Button");
+                            u"ToolTipText"_s);
+            readAndSetColor(colorsRoot, palette, QPalette::Text, u"Text"_s);
+            readAndSetColor(colorsRoot, palette, QPalette::Button, u"Button"_s);
             readAndSetColor(colorsRoot, palette, QPalette::ButtonText,
-                            "ButtonText");
+                            u"ButtonText"_s);
             readAndSetColor(colorsRoot, palette, QPalette::BrightText,
-                            "BrightText");
-            readAndSetColor(colorsRoot, palette, QPalette::Link, "Link");
+                            u"BrightText"_s);
+            readAndSetColor(colorsRoot, palette, QPalette::Link, u"Link"_s);
             readAndSetColor(colorsRoot, palette, QPalette::Highlight,
-                            "Highlight");
+                            u"Highlight"_s);
             readAndSetColor(colorsRoot, palette, QPalette::HighlightedText,
-                            "HighlightedText");
+                            u"HighlightedText"_s);
 
             // fade
-            auto parsedFadeColor = readColor(colorsRoot, "fadeColor");
+            auto parsedFadeColor = readColor(colorsRoot, u"fadeColor"_s);
             if (parsedFadeColor.isValid())
             {
                 fadeColor = parsedFadeColor;
@@ -116,31 +118,31 @@ static bool writeThemeJson(const QString& path, const QPalette& palette,
                            QString widgets)
 {
     QJsonObject rootObj;
-    rootObj.insert("name", name);
-    rootObj.insert("widgets", widgets);
+    rootObj.insert(u"name"_s, name);
+    rootObj.insert(u"widgets"_s, widgets);
 
     QJsonObject colorsObj;
     // palette
-    insertColor(colorsObj, palette, QPalette::Window, "Window");
-    insertColor(colorsObj, palette, QPalette::WindowText, "WindowText");
-    insertColor(colorsObj, palette, QPalette::Base, "Base");
-    insertColor(colorsObj, palette, QPalette::AlternateBase, "AlternateBase");
-    insertColor(colorsObj, palette, QPalette::ToolTipBase, "ToolTipBase");
-    insertColor(colorsObj, palette, QPalette::ToolTipText, "ToolTipText");
-    insertColor(colorsObj, palette, QPalette::Text, "Text");
-    insertColor(colorsObj, palette, QPalette::Button, "Button");
-    insertColor(colorsObj, palette, QPalette::ButtonText, "ButtonText");
-    insertColor(colorsObj, palette, QPalette::BrightText, "BrightText");
-    insertColor(colorsObj, palette, QPalette::Link, "Link");
-    insertColor(colorsObj, palette, QPalette::Highlight, "Highlight");
+    insertColor(colorsObj, palette, QPalette::Window, u"Window"_s);
+    insertColor(colorsObj, palette, QPalette::WindowText, u"WindowText"_s);
+    insertColor(colorsObj, palette, QPalette::Base, u"Base"_s);
+    insertColor(colorsObj, palette, QPalette::AlternateBase, u"AlternateBase"_s);
+    insertColor(colorsObj, palette, QPalette::ToolTipBase, u"ToolTipBase"_s);
+    insertColor(colorsObj, palette, QPalette::ToolTipText, u"ToolTipText"_s);
+    insertColor(colorsObj, palette, QPalette::Text, u"Text"_s);
+    insertColor(colorsObj, palette, QPalette::Button, u"Button"_s);
+    insertColor(colorsObj, palette, QPalette::ButtonText, u"ButtonText"_s);
+    insertColor(colorsObj, palette, QPalette::BrightText, u"BrightText"_s);
+    insertColor(colorsObj, palette, QPalette::Link, u"Link"_s);
+    insertColor(colorsObj, palette, QPalette::Highlight, u"Highlight"_s);
     insertColor(colorsObj, palette, QPalette::HighlightedText,
-                "HighlightedText");
+                u"HighlightedText"_s);
 
     // fade
-    colorsObj.insert("fadeColor", fadeColor.name());
-    colorsObj.insert("fadeAmount", fadeAmount);
+    colorsObj.insert(u"fadeColor"_s, fadeColor.name());
+    colorsObj.insert(u"fadeAmount"_s, fadeAmount);
 
-    rootObj.insert("colors", colorsObj);
+    rootObj.insert(u"colors"_s, colorsObj);
     try
     {
         Json::write(rootObj, path);
@@ -156,15 +158,15 @@ static bool writeThemeJson(const QString& path, const QPalette& palette,
 CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
 {
     m_id = folder;
-    m_name = "Custom";
+    m_name = u"Custom"_s;
     m_palette = baseTheme->colorScheme();
     m_styleSheet = baseTheme->appStyleSheet();
     m_fadeColor = baseTheme->fadeColor();
     m_fadeAmount = baseTheme->fadeAmount();
     m_widgets = baseTheme->qtTheme();
 
-    QString path = FS::pathCombine("themes", m_id);
-    QString pathResources = FS::pathCombine("themes", m_id, "resources");
+    QString path = FS::pathCombine(u"themes"_s, m_id);
+    QString pathResources = FS::pathCombine(u"themes"_s, m_id, u"resources"_s);
 
     qCDebug(lcLauncher) << "Loading theme" << m_id;
 
@@ -180,7 +182,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
     if (!readThemeJson(themeFilePath, m_palette, m_fadeAmount, m_fadeColor,
                        m_name, m_widgets))
     {
-        m_name = "Custom";
+        m_name = u"Custom"_s;
         m_palette = baseTheme->colorScheme();
         m_fadeColor = baseTheme->fadeColor();
         m_fadeAmount = baseTheme->fadeAmount();
@@ -190,7 +192,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
         if (!info.exists())
         {
             writeThemeJson(themeFilePath, m_palette, m_fadeAmount, m_fadeColor,
-                           "Custom", m_widgets);
+                           u"Custom"_s, m_widgets);
         }
     }
     else if (m_fadeColor.isValid())
@@ -232,7 +234,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
 
 QStringList CustomTheme::searchPaths()
 {
-    return {FS::pathCombine("themes", m_id, "resources")};
+    return {FS::pathCombine(u"themes"_s, m_id, u"resources"_s)};
 }
 
 QString CustomTheme::id()

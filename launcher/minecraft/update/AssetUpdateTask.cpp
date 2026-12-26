@@ -15,6 +15,8 @@
 #include <QFile>
 #include <QUrl>
 
+using namespace Qt::StringLiterals;
+
 static bool localFileMatches(const QString& path, const QByteArray& rawSha1)
 {
     QFile file(path);
@@ -47,13 +49,13 @@ void AssetUpdateTask::executeTask()
         return;
     }
     QUrl indexUrl(assets->url);
-    QString localPath = assets->id + ".json";
+    QString localPath = assets->id + u".json"_s;
     auto job = new NetJob(tr("Asset index for %1").arg(m_inst->name()),
                           APPLICATION->network());
     job->setStatusSubject(tr("Updating assets index"));
 
     auto metacache = APPLICATION->metacache();
-    auto entry = metacache->resolveEntry("asset_indexes", localPath);
+    auto entry = metacache->resolveEntry(u"asset_indexes"_s, localPath);
     auto hexSha1 = assets->sha1.toLatin1();
     qCDebug(lcMinecraft) << "Asset index SHA1:" << hexSha1;
     auto rawSha1 = QByteArray::fromHex(assets->sha1.toLatin1());
@@ -107,7 +109,7 @@ void AssetUpdateTask::assetIndexFinished()
     }
 
     auto metacache = APPLICATION->metacache();
-    auto entry = metacache->resolveEntry("asset_indexes", assets->id + ".json");
+    auto entry = metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
     // FIXME: this looks like a job for a generic validator based on json
     // schema?
     if (!AssetsUtils::loadAssetsIndexJson(assets->id, entry->getFullPath(),

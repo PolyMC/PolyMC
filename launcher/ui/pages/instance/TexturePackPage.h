@@ -66,20 +66,20 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("resourcepacks");
+        return APPLICATION->getThemedIcon(QStringLiteral("resourcepacks"));
     }
     QString id() const override
     {
-        return "texturepacks";
+        return QStringLiteral("texturepacks");
     }
     QString helpPage() const override
     {
-        return "Texture-packs";
+        return QStringLiteral("Texture-packs");
     }
 
     virtual bool shouldDisplay() const override
     {
-        return m_instance->traits().contains("texturepacks");
+        return m_instance->traits().contains(QStringLiteral("texturepacks"));
     }
 
 public Q_SLOTS:

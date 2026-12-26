@@ -22,6 +22,8 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 // Mods needing mods needing mods... stop somewhere, in case of a loop the
@@ -57,13 +59,13 @@ QString ResolveDependenciesTask::unresolvedText() const
         text += tr("%1 (required by %2)")
                     .arg(dependency.name.toHtmlEscaped(),
                          dependency.required_by.toHtmlEscaped()) +
-                "<br>" + dependency.reason.toHtmlEscaped() + "<br>";
+                u"<br>"_s + dependency.reason.toHtmlEscaped() + u"<br>"_s;
         if (!dependency.url.isEmpty())
         {
-            text += QString("<a href=\"%1\">%1</a><br>")
+            text += u"<a href=\"%1\">%1</a><br>"_s
                         .arg(dependency.url.toHtmlEscaped());
         }
-        text += "<br>";
+        text += u"<br>"_s;
     }
     return text;
 }
@@ -100,7 +102,7 @@ QString ResolveDependenciesTask::projectKey(ModPlatform::Provider provider,
                                             const QString& source,
                                             const QString& project)
 {
-    return QString("%1 %2 %3")
+    return u"%1 %2 %3"_s
         .arg(QString::number(static_cast<int>(provider)), source, project);
 }
 
@@ -124,7 +126,7 @@ void ResolveDependenciesTask::executeTask()
         return;
     }
     auto profile = instance->getPackProfile();
-    m_minecraft_version = profile->getComponentVersion("net.minecraft");
+    m_minecraft_version = profile->getComponentVersion(u"net.minecraft"_s);
     m_loaders = profile->getModLoaders();
 
     for (auto* mod : std::as_const(m_installed))
@@ -207,12 +209,12 @@ ResolveDependenciesTask::findTarget(const Pending& pending)
                               .arg(dependency.external_source));
             return {};
         }
-        if (dependency.external_source == "modrinth")
+        if (dependency.external_source == "modrinth"_L1)
         {
             return Target{ModPlatform::Provider::MODRINTH, Modrinth::Source{},
                           dependency.external_id, dependency.external_version};
         }
-        if (dependency.external_source == "curseforge")
+        if (dependency.external_source == "curseforge"_L1)
         {
             if (!(APPLICATION->capabilities() & Application::SupportsFlame))
             {
@@ -240,7 +242,7 @@ ResolveDependenciesTask::findTarget(const Pending& pending)
     addUnresolved(pending,
                   tr("This dependency is not hosted on %1.")
                       .arg(pending.provider == ModPlatform::Provider::FLAME
-                               ? QString("CurseForge")
+                               ? u"CurseForge"_s
                                : pending.source.displayName()));
     return {};
 }
@@ -265,7 +267,7 @@ void ResolveDependenciesTask::processNext()
         // looked up
         auto key =
             projectKey(target->provider, target->source.api_url,
-                       target->project.isEmpty() ? "version:" + target->version
+                       target->project.isEmpty() ? u"version:"_s + target->version
                                                  : target->project);
         if (m_known.contains(key))
         {

@@ -11,6 +11,8 @@
 
 #include "modplatform/modrinth/ModrinthSource.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 void stopExtraProjectsJob(NetJob::Ptr& job, QObject* receiver)
@@ -59,20 +61,20 @@ void ModrinthExtraProjects::stop()
 
 QString ModrinthExtraProjects::statusLabel(const QJsonObject& project)
 {
-    auto status = project.value("status").toString();
-    if (status.isEmpty() || status == "approved" || status == "archived")
+    auto status = project.value(u"status"_s).toString();
+    if (status.isEmpty() || status == "approved"_L1 || status == "archived"_L1)
     {
         return {};
     }
-    if (status == "draft")
+    if (status == "draft"_L1)
     {
         return tr("Draft");
     }
-    if (status == "private")
+    if (status == "private"_L1)
     {
         return tr("Private");
     }
-    if (status == "unlisted")
+    if (status == "unlisted"_L1)
     {
         return tr("Unlisted");
     }
@@ -98,7 +100,7 @@ void ModrinthExtraProjects::search(const ModrinthAPI& api, const QString& term,
     }
 
     // Without a token there are no projects of the user to find
-    if (!Modrinth::tokenFor(QUrl(m_api.apiRoot() + "/user")).isEmpty())
+    if (!Modrinth::tokenFor(QUrl(m_api.apiRoot() + u"/user"_s)).isEmpty())
     {
         m_user_job = m_api.getCurrentUser(&m_user_response);
         connect(m_user_job.get(), &NetJob::finished, this,
@@ -110,12 +112,12 @@ void ModrinthExtraProjects::search(const ModrinthAPI& api, const QString& term,
 bool ModrinthExtraProjects::matchesFilter(const QJsonObject& project) const
 {
     if (!m_filter.project_type.isEmpty() &&
-        project.value("project_type").toString() != m_filter.project_type)
+        project.value(u"project_type"_s).toString() != m_filter.project_type)
     {
         return false;
     }
     if (!m_filter.minecraft_version.isEmpty() &&
-        !jsonStrings(project.value("game_versions"))
+        !jsonStrings(project.value(u"game_versions"_s))
              .contains(m_filter.minecraft_version))
     {
         return false;
@@ -125,7 +127,7 @@ bool ModrinthExtraProjects::matchesFilter(const QJsonObject& project) const
         return true;
     }
 
-    const auto loaders = jsonStrings(project.value("loaders"));
+    const auto loaders = jsonStrings(project.value(u"loaders"_s));
     for (const auto& loader : loaders)
     {
         if (m_filter.loaders.contains(loader))
@@ -142,7 +144,7 @@ bool ModrinthExtraProjects::matchesTerm(const QJsonObject& project) const
     {
         return true;
     }
-    for (const auto* field : {"title", "slug", "description", "id"})
+    for (const auto field : {"title"_L1, "slug"_L1, "description"_L1, "id"_L1})
     {
         if (project.value(field).toString().contains(m_term,
                                                      Qt::CaseInsensitive))
@@ -167,10 +169,10 @@ void ModrinthExtraProjects::onProjectLoaded()
     // filtered when picking one. Labrinth only knows the type once a version
     // is processed, until then it's "project".
     auto project = QJsonDocument::fromJson(response).object();
-    auto type = project.value("project_type").toString();
+    auto type = project.value(u"project_type"_s).toString();
     if (project.isEmpty() ||
         (!m_filter.project_type.isEmpty() && type != m_filter.project_type &&
-         type != "project"))
+         type != "project"_L1))
     {
         return;
     }
@@ -188,7 +190,7 @@ void ModrinthExtraProjects::onUserLoaded()
     }
 
     auto user = QJsonDocument::fromJson(response).object();
-    auto id = user.value("id").toString();
+    auto id = user.value(u"id"_s).toString();
     if (id.isEmpty())
     {
         return;

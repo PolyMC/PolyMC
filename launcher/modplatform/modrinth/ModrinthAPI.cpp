@@ -14,23 +14,25 @@
 #include "net/Download.h"
 #include "net/Upload.h"
 
+using namespace Qt::StringLiterals;
+
 NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
                                          QString hash_format,
                                          QByteArray* response)
 {
     auto netJob = makeUniqueQObjectPtr<NetJob>(
-        QString("Modrinth::GetCurrentVersions"), APPLICATION->network());
+        u"Modrinth::GetCurrentVersions"_s, APPLICATION->network());
 
     QJsonObject body_obj;
 
-    Json::writeStringList(body_obj, "hashes", hashes);
-    Json::writeString(body_obj, "algorithm", hash_format);
+    Json::writeStringList(body_obj, u"hashes"_s, hashes);
+    Json::writeString(body_obj, u"algorithm"_s, hash_format);
 
     QJsonDocument body(body_obj);
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        QUrl(apiRoot() + "/version_files"), response, body_raw));
+        QUrl(apiRoot() + u"/version_files"_s), response, body_raw));
 
     return netJob;
 }
@@ -42,27 +44,27 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
                                         std::shared_ptr<QByteArray> response)
 {
     auto netJob = makeUniqueQObjectPtr<NetJob>(
-        QString("Modrinth::GetLatestVersions"), APPLICATION->network());
+        u"Modrinth::GetLatestVersions"_s, APPLICATION->network());
 
     QJsonObject body_obj;
 
-    Json::writeStringList(body_obj, "hashes", hashes);
-    Json::writeString(body_obj, "algorithm", hash_format);
+    Json::writeStringList(body_obj, u"hashes"_s, hashes);
+    Json::writeString(body_obj, u"algorithm"_s, hash_format);
 
-    Json::writeStringList(body_obj, "loaders", getModLoaderStrings(loaders));
+    Json::writeStringList(body_obj, u"loaders"_s, getModLoaderStrings(loaders));
 
     QStringList game_versions;
     for (auto& ver : mcVersions)
     {
         game_versions.append(ver.toString());
     }
-    Json::writeStringList(body_obj, "game_versions", game_versions);
+    Json::writeStringList(body_obj, u"game_versions"_s, game_versions);
 
     QJsonDocument body(body_obj);
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        QUrl(apiRoot() + "/version_files/update"), std::move(response),
+        QUrl(apiRoot() + u"/version_files/update"_s), std::move(response),
         body_raw));
 
     return netJob;
@@ -72,10 +74,10 @@ NetJob::Ptr ModrinthAPI::getVersion(const QString& id,
                                     QByteArray* response) const
 {
     auto netJob = makeUniqueQObjectPtr<NetJob>(
-        QString("Modrinth::GetVersion(%1)").arg(id), APPLICATION->network());
+        u"Modrinth::GetVersion(%1)"_s.arg(id), APPLICATION->network());
 
     netJob->addNetAction(Net::Download::makeByteArray(
-        QUrl(apiRoot() + "/version/" + id), response));
+        QUrl(apiRoot() + u"/version/"_s + id), response));
 
     return netJob;
 }
@@ -83,10 +85,10 @@ NetJob::Ptr ModrinthAPI::getVersion(const QString& id,
 NetJob::Ptr ModrinthAPI::getCurrentUser(QByteArray* response) const
 {
     auto netJob = makeUniqueQObjectPtr<NetJob>(
-        QString("Modrinth::GetCurrentUser"), APPLICATION->network());
+        u"Modrinth::GetCurrentUser"_s, APPLICATION->network());
 
     netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(apiRoot() + "/user"), response));
+        Net::Download::makeByteArray(QUrl(apiRoot() + u"/user"_s), response));
 
     return netJob;
 }
@@ -95,11 +97,11 @@ NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user,
                                          QByteArray* response) const
 {
     auto netJob = makeUniqueQObjectPtr<NetJob>(
-        QString("Modrinth::GetUserProjects(%1)").arg(user),
+        u"Modrinth::GetUserProjects(%1)"_s.arg(user),
         APPLICATION->network());
 
     netJob->addNetAction(Net::Download::makeByteArray(
-        QUrl(apiRoot() + "/user/" + user + "/projects"), response));
+        QUrl(apiRoot() + u"/user/"_s + user + u"/projects"_s), response));
 
     return netJob;
 }
@@ -107,7 +109,7 @@ NetJob::Ptr ModrinthAPI::getUserProjects(const QString& user,
 QString ModrinthAPI::projectReference(const QString& text) const
 {
     auto trimmed = text.trimmed();
-    if (trimmed.isEmpty() || trimmed.contains(' '))
+    if (trimmed.isEmpty() || trimmed.contains(u' '))
     {
         return {};
     }
@@ -125,9 +127,9 @@ QString ModrinthAPI::projectReference(const QString& text) const
         }
 
         static const QStringList project_paths{
-            "project",      "mod",    "modpack", "plugin",
-            "resourcepack", "shader", "datapack"};
-        const auto parts = url.path().split('/', Qt::SkipEmptyParts);
+            u"project"_s,      u"mod"_s,    u"modpack"_s, u"plugin"_s,
+            u"resourcepack"_s, u"shader"_s, u"datapack"_s};
+        const auto parts = url.path().split(u'/', Qt::SkipEmptyParts);
         for (int i = 0; i + 1 < parts.size(); i++)
         {
             if (project_paths.contains(parts.at(i)))
@@ -140,14 +142,14 @@ QString ModrinthAPI::projectReference(const QString& text) const
 
     // Modrinth's rules for slugs, which also fit IDs
     static const QRegularExpression slug(
-        QRegularExpression::anchoredPattern(R"([\w!@$()`.+,"\-']{3,64})"));
+        QRegularExpression::anchoredPattern(uR"([\w!@$()`.+,"\-']{3,64})"_s));
     return slug.match(trimmed).hasMatch() ? trimmed : QString();
 }
 
 NetJob::Ptr ModrinthAPI::getProjects(QStringList addonIds,
                                      QByteArray* response) const
 {
-    auto netJob = makeUniqueQObjectPtr<NetJob>(QString("Modrinth::GetProjects"),
+    auto netJob = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetProjects"_s,
                                                APPLICATION->network());
     auto searchUrl = getMultipleModInfoURL(addonIds);
 

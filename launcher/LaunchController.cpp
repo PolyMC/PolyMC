@@ -66,6 +66,8 @@
 #include "launch/LaunchStep.h"
 #include "launch/steps/TextPrint.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 class ResolveServersStep : public LaunchStep
@@ -194,7 +196,7 @@ void LaunchController::executeTask()
     }
 
     if (!JavaCommon::checkJVMArgs(
-            m_instance->settings()->get("JvmArgs").toString(), m_parentWidget))
+            m_instance->settings()->get(u"JvmArgs"_s).toString(), m_parentWidget))
     {
         emitFailed(
             tr("Invalid Java arguments specified. Please fix this first."));
@@ -232,7 +234,7 @@ void LaunchController::decideAccount()
         if (reply == QMessageBox::Yes)
         {
             // Open the account manager.
-            APPLICATION->ShowGlobalSettings(m_parentWidget, "accounts");
+            APPLICATION->ShowGlobalSettings(m_parentWidget, u"accounts"_s);
         }
         else if (reply == QMessageBox::No)
         {
@@ -242,9 +244,9 @@ void LaunchController::decideAccount()
     }
 
     bool overrideAccount =
-        m_instance->settings()->get("OverrideAccount").toBool();
+        m_instance->settings()->get(u"OverrideAccount"_s).toBool();
     QString overrideAccountProfileId =
-        m_instance->settings()->get("OverrideAccountProfileId").toString();
+        m_instance->settings()->get(u"OverrideAccountProfileId"_s).toString();
 
     m_accountToUse = accounts->defaultAccount();
 
@@ -345,7 +347,7 @@ void LaunchController::login()
 
                     QString lastOfflinePlayerName =
                         APPLICATION->settings()
-                            ->get("LastOfflinePlayerName")
+                            ->get(u"LastOfflinePlayerName"_s)
                             .toString();
                     QString usedname = lastOfflinePlayerName.isEmpty()
                                            ? m_session->player_name
@@ -361,7 +363,7 @@ void LaunchController::login()
                     if (name.length())
                     {
                         usedname = name;
-                        APPLICATION->settings()->set("LastOfflinePlayerName",
+                        APPLICATION->settings()->set(u"LastOfflinePlayerName"_s,
                                                      usedname);
                     }
                     m_session->MakeOffline(usedname);
@@ -512,7 +514,7 @@ void LaunchController::launchInstance()
     }
 
     auto console = qobject_cast<InstanceWindow*>(m_parentWidget);
-    auto showConsole = m_instance->settings()->get("ShowConsole").toBool();
+    auto showConsole = m_instance->settings()->get(u"ShowConsole"_s).toBool();
     if (!console && showConsole)
     {
         APPLICATION->showInstanceWindow(m_instance);
@@ -530,29 +532,29 @@ void LaunchController::launchInstance()
     QString online_mode;
     if (m_session->wants_online)
     {
-        online_mode = "online";
+        online_mode = u"online"_s;
 
         // Prepend Server Status (asynchronous DNS lookup)
-        const QStringList servers = {"session.minecraft.net",
-                                     "textures.minecraft.net",
-                                     "api.mojang.com"};
+        const QStringList servers = {u"session.minecraft.net"_s,
+                                     u"textures.minecraft.net"_s,
+                                     u"api.mojang.com"_s};
         m_launcher->prependStep(
             makeUniqueQObjectPtr<ResolveServersStep>(m_launcher, servers));
     }
     else
     {
-        online_mode = m_demo ? "demo" : "offline";
+        online_mode = m_demo ? u"demo"_s : u"offline"_s;
     }
 
     m_launcher->prependStep(makeUniqueQObjectPtr<TextPrint>(
-        m_launcher, "Launched instance in " + online_mode + " mode\n",
+        m_launcher, u"Launched instance in "_s + online_mode + u" mode\n"_s,
         MessageLevel::Launcher));
 
     // Prepend Version
     m_launcher->prependStep(makeUniqueQObjectPtr<TextPrint>(
         m_launcher,
-        BuildConfig.LAUNCHER_NAME +
-            " version: " + BuildConfig.printableVersionString() + "\n\n",
+        BuildConfig.LAUNCHER_NAME + u" version: "_s +
+            BuildConfig.printableVersionString() + u"\n\n"_s,
         MessageLevel::Launcher));
     m_launcher->start();
 }
@@ -572,7 +574,7 @@ void LaunchController::readyForLaunch()
                               tr("Couldn't start profiler: %1").arg(error));
         disconnect(m_launcher.data(), nullptr, this, nullptr);
         m_launcher->abort();
-        emitFailed("Profiler startup failed!");
+        emitFailed(u"Profiler startup failed!"_s);
         return;
     }
     BaseProfiler* profilerInstance =
@@ -592,9 +594,9 @@ void LaunchController::onSucceeded()
 
 void LaunchController::onFailed(QString reason)
 {
-    if (m_instance->settings()->get("ShowConsoleOnError").toBool())
+    if (m_instance->settings()->get(u"ShowConsoleOnError"_s).toBool())
     {
-        APPLICATION->showInstanceWindow(m_instance, "console");
+        APPLICATION->showInstanceWindow(m_instance, u"console"_s);
     }
     emitFailed(reason);
 }
@@ -676,7 +678,7 @@ void LaunchController::onProfilerAborted(const QString& message)
         disconnect(m_launcher.data(), nullptr, this, nullptr);
         m_launcher->abort();
     }
-    emitFailed("Profiler startup failed!");
+    emitFailed(u"Profiler startup failed!"_s);
 }
 
 #include "moc_LaunchController.cpp"

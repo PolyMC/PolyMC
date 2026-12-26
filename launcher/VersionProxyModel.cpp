@@ -41,6 +41,8 @@
 #include <QSignalBlocker>
 #include <meta/VersionList.h>
 
+using namespace Qt::StringLiterals;
+
 class VersionFilterModel : public QSortFilterProxyModel
 {
     Q_OBJECT
@@ -276,7 +278,7 @@ QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
                             parentIndex, BaseVersionList::RecommendedRole);
                         if (value.toBool())
                         {
-                            return APPLICATION->getThemedIcon("star");
+                            return APPLICATION->getThemedIcon(u"star"_s);
                         }
                         else if (hasLatest)
                         {
@@ -284,20 +286,20 @@ QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
                                 parentIndex, BaseVersionList::LatestRole);
                             if (value.toBool())
                             {
-                                return APPLICATION->getThemedIcon("bug");
+                                return APPLICATION->getThemedIcon(u"bug"_s);
                             }
                         }
                         else if (index.row() == 0)
                         {
-                            return APPLICATION->getThemedIcon("bug");
+                            return APPLICATION->getThemedIcon(u"bug"_s);
                         }
                         QPixmap pixmap;
-                        QPixmapCache::find("placeholder", &pixmap);
+                        QPixmapCache::find(u"placeholder"_s, &pixmap);
                         if (!pixmap)
                         {
                             QPixmap px(16, 16);
                             px.fill(Qt::transparent);
-                            QPixmapCache::insert("placeholder", px);
+                            QPixmapCache::insert(u"placeholder"_s, px);
                             return px;
                         }
                         return pixmap;

@@ -44,6 +44,8 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/MinecraftInstance.h"
 
+using namespace Qt::StringLiterals;
+
 #undef major
 #undef minor
 
@@ -53,9 +55,9 @@ void VerifyJavaInstall::executeTask()
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
     auto packProfile = instance->getPackProfile();
     auto settings = instance->settings();
-    auto storedVersion = settings->get("JavaVersion").toString();
+    auto storedVersion = settings->get(u"JavaVersion"_s).toString();
     auto ignoreCompatibility =
-        settings->get("IgnoreJavaCompatibility").toBool();
+        settings->get(u"IgnoreJavaCompatibility"_s).toBool();
 
     auto compatibleMajors =
         packProfile->getProfile()->getCompatibleJavaMajors();
@@ -87,7 +89,7 @@ void VerifyJavaInstall::executeTask()
     {
         Q_EMIT logLine(tr("Java version %1").arg(major), MessageLevel::Error);
     }
-    emitFailed(QString("Incompatible Java major version"));
+    emitFailed(u"Incompatible Java major version"_s);
 }
 
 #include "moc_VerifyJavaInstall.cpp"

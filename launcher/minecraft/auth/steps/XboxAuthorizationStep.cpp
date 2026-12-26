@@ -16,6 +16,8 @@
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
+using namespace Qt::StringLiterals;
+
 XboxAuthorizationStep::XboxAuthorizationStep(AccountDataPtr data,
                                              Token* token,
                                              QString relyingParty,
@@ -38,19 +40,19 @@ QString XboxAuthorizationStep::describe()
 void XboxAuthorizationStep::perform()
 {
     QJsonObject properties{
-        {"SandboxId", QStringLiteral("RETAIL")},
-        {"UserTokens", QJsonArray{m_data->userToken.token}},
+        {u"SandboxId"_s, QStringLiteral("RETAIL")},
+        {u"UserTokens"_s, QJsonArray{m_data->userToken.token}},
     };
     QJsonObject payload{
-        {"Properties", properties},
-        {"RelyingParty", m_relyingParty},
-        {"TokenType", QStringLiteral("JWT")},
+        {u"Properties"_s, properties},
+        {u"RelyingParty"_s, m_relyingParty},
+        {u"TokenType"_s, QStringLiteral("JWT")},
     };
     auto xbox_auth_data = QJsonDocument(payload).toJson(QJsonDocument::Compact);
     // http://xboxlive.com
     QNetworkRequest request =
-        QNetworkRequest(QUrl("https://xsts.auth.xboxlive.com/xsts/authorize"));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+        QNetworkRequest(QUrl(u"https://xsts.auth.xboxlive.com/xsts/authorize"_s));
+    request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,
@@ -104,7 +106,7 @@ void XboxAuthorizationStep::onRequestDone(
         return;
     }
 
-    if (temp.extra["uhs"] != m_data->userToken.extra["uhs"])
+    if (temp.extra[u"uhs"_s] != m_data->userToken.extra[u"uhs"_s])
     {
         Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                       tr("Server has changed %1 authorization user hash in the "
@@ -141,7 +143,7 @@ bool XboxAuthorizationStep::processSTSError(
 
         int64_t errorCode = -1;
         auto obj = doc.object();
-        if (!Parsers::getNumber(obj.value("XErr"), errorCode))
+        if (!Parsers::getNumber(obj.value(u"XErr"_s), errorCode))
         {
             Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("XErr element is missing from %1 authorization "

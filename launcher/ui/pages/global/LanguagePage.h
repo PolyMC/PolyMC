@@ -56,15 +56,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("language");
+        return APPLICATION->getThemedIcon(QStringLiteral("language"));
     }
     QString id() const override
     {
-        return "language-settings";
+        return QStringLiteral("language-settings");
     }
     QString helpPage() const override
     {
-        return "Language-settings";
+        return QStringLiteral("Language-settings");
     }
     bool apply() override;
 

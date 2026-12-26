@@ -58,11 +58,13 @@
 #include <settings/SettingsObject.h>
 #include <BuildConfig.h>
 
+using namespace Qt::StringLiterals;
+
 QString GuiUtil::fetchFlameKey(QWidget* parentWidget)
 {
     if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty())
     {
-        return "";
+        return u""_s;
     }
 
     QPointer<QWidget> parentGuard(parentWidget);
@@ -82,7 +84,7 @@ QString GuiUtil::fetchFlameKey(QWidget* parentWidget)
                 .arg(flameKeyTask->failReason());
         if (!(APPLICATION->capabilities() & Application::SupportsFlame))
         {
-            message += "\n\n" + QObject::tr(
+            message += u"\n\n"_s + QObject::tr(
                                     "Downloading Curseforge modpacks will not "
                                     "work unless you manually set a valid "
                                     "Curseforge Core API key in the settings.");
@@ -102,9 +104,9 @@ QString GuiUtil::uploadPaste(const QString& text, QWidget* parentWidget)
     QPointer<QWidget> parentGuard(parentWidget);
     QPointer<ProgressDialog> dialog = new ProgressDialog(parentWidget);
     auto pasteTypeSetting = static_cast<PasteUpload::PasteType>(
-        APPLICATION->settings()->get("PastebinType").toInt());
+        APPLICATION->settings()->get(u"PastebinType"_s).toInt());
     auto pasteCustomAPIBaseSetting =
-        APPLICATION->settings()->get("PastebinCustomAPIBase").toString();
+        APPLICATION->settings()->get(u"PastebinCustomAPIBase"_s).toString();
     auto paste = std::make_unique<PasteUpload>(text, pasteCustomAPIBaseSetting,
                                                pasteTypeSetting);
 

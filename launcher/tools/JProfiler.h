@@ -7,7 +7,7 @@ class JProfilerFactory : public BaseProfilerFactory
 public:
     QString name() const override
     {
-        return "JProfiler";
+        return QStringLiteral("JProfiler");
     }
     void registerSettings(SettingsObjectPtr settings) override;
     BaseExternalTool* createTool(InstancePtr instance,

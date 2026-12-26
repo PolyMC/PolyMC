@@ -24,6 +24,8 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
+using namespace Qt::StringLiterals;
+
 void AutoJava::executeTask()
 {
     auto instance =
@@ -31,9 +33,9 @@ void AutoJava::executeTask()
     auto settings = instance->settings();
     auto global = APPLICATION->settings();
 
-    if (!global->get("AutomaticJava").toBool() ||
-        settings->get("OverrideJava").toBool() ||
-        settings->get("OverrideJavaLocation").toBool())
+    if (!global->get(u"AutomaticJava"_s).toBool() ||
+        settings->get(u"OverrideJava"_s).toBool() ||
+        settings->get(u"OverrideJavaLocation"_s).toBool())
     {
         emitSucceeded();
         return;
@@ -51,7 +53,7 @@ void AutoJava::executeTask()
     }
 
     auto provider = JavaRuntime::providerFromId(
-                        global->get("AutomaticJavaProvider").toString())
+                        global->get(u"AutomaticJavaProvider"_s).toString())
                         .value_or(JavaRuntime::Provider::Mojang);
     if (auto runtime = JavaRuntime::findInstalled(majors, provider))
     {
@@ -112,7 +114,7 @@ void AutoJava::fallBack(const QString& reason)
 {
     Q_EMIT logLine(reason, MessageLevel::Error);
 
-    auto configured = APPLICATION->settings()->get("JavaPath").toString();
+    auto configured = APPLICATION->settings()->get(u"JavaPath"_s).toString();
     if (!configured.isEmpty() && !FS::resolveExecutable(configured).isEmpty())
     {
         Q_EMIT logLine(tr("Falling back to the Java from the settings: %1\n")

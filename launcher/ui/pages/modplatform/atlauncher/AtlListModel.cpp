@@ -31,13 +31,15 @@
 #include "net/Download.h"
 #include "ui/pages/modplatform/LogoCache.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Atl
 {
 
 ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),
-      m_logos(new LogoCache("ATLauncherPacks", "ATLauncher Icon Download",
-                            "atlauncher-placeholder", LogoCache::Skip::Nothing,
+      m_logos(new LogoCache(u"ATLauncherPacks"_s, u"ATLauncher Icon Download"_s,
+                            u"atlauncher-placeholder"_s, LogoCache::Skip::Nothing,
                             this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this, &ListModel::onLogoLoaded);
@@ -82,7 +84,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     else if (role == Qt::DecorationRole)
     {
         auto url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                           "launcher/images/%1.png")
+                           u"launcher/images/%1.png"_s)
                        .arg(pack.safeName.toLower());
         return m_logos->icon(pack.safeName, url);
     }
@@ -102,9 +104,9 @@ void ListModel::request()
     modpacks.clear();
     endResetModel();
 
-    auto* netJob = new NetJob("Atl::Request", APPLICATION->network());
-    auto url =
-        BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/json/packsnew.json";
+    auto* netJob = new NetJob(u"Atl::Request"_s, APPLICATION->network());
+    const QString url =
+        BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/json/packsnew.json"_s;
     netJob->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
     jobPtr.reset(netJob);
     jobPtr->start();

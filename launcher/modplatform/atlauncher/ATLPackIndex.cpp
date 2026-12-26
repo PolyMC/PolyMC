@@ -22,6 +22,8 @@
 
 #include "Json.h"
 
+using namespace Qt::StringLiterals;
+
 static void loadIndexedVersion(ATLauncher::IndexedVersion& v, QJsonObject& obj)
 {
     v.version = Json::requireString(obj, "version");
@@ -33,7 +35,7 @@ void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& m, QJsonObject& obj)
     m.id = Json::requireInteger(obj, "id");
     m.position = Json::requireInteger(obj, "position");
     m.name = Json::requireString(obj, "name");
-    m.type = Json::requireString(obj, "type") == "private"
+    m.type = Json::requireString(obj, "type") == "private"_L1
                  ? ATLauncher::PackType::Private
                  : ATLauncher::PackType::Public;
     auto versionsArr = Json::requireArray(obj, "versions");
@@ -45,9 +47,9 @@ void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& m, QJsonObject& obj)
         m.versions.append(version);
     }
     m.system = Json::ensureBoolean(obj, "system", false);
-    m.description = Json::ensureString(obj, "description", "");
+    m.description = Json::ensureString(obj, "description", u""_s);
 
-    static const QRegularExpression nonAlnum("[^A-Za-z0-9]");
+    static const QRegularExpression nonAlnum(u"[^A-Za-z0-9]"_s);
     m.safeName = m.name;
     m.safeName.remove(nonAlnum);
 }

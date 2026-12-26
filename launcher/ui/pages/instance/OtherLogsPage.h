@@ -63,7 +63,7 @@ public:
 
     QString id() const override
     {
-        return "logs";
+        return QStringLiteral("logs");
     }
     QString displayName() const override
     {
@@ -71,11 +71,11 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("log");
+        return APPLICATION->getThemedIcon(QStringLiteral("log"));
     }
     QString helpPage() const override
     {
-        return "Minecraft-Logs";
+        return QStringLiteral("Minecraft-Logs");
     }
     void retranslate() override;
 

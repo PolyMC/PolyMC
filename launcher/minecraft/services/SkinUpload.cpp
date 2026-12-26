@@ -44,10 +44,10 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
-
-using namespace Qt::StringLiterals;
 
 QByteArray skinVariant(SkinUpload::Model model)
 {

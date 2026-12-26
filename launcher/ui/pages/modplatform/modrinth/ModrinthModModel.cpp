@@ -29,6 +29,8 @@
 #include "modplatform/modrinth/ModrinthExtraProjects.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Modrinth
 {
 
@@ -51,7 +53,7 @@ void ListModel::searchExtra()
     filter.project_type = ModrinthAPI::getProjectType(m_parent->resourceType());
     auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
     auto profile = instance->getPackProfile();
-    filter.minecraft_version = profile->getComponentVersion("net.minecraft");
+    filter.minecraft_version = profile->getComponentVersion(u"net.minecraft"_s);
     if (m_parent->resourceType() == ModAPI::Mod)
     {
         filter.loaders =
@@ -81,7 +83,7 @@ void ListModel::onExtraProjects(QList<QJsonObject> projects)
         auto status = ModrinthExtraProjects::statusLabel(project);
         if (!status.isEmpty())
         {
-            pack.description = QString("[%1] %2").arg(status, pack.description);
+            pack.description = u"[%1] %2"_s.arg(status, pack.description);
         }
         packs.append(pack);
     }
@@ -109,7 +111,7 @@ void ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
 
 QJsonArray ListModel::documentToArray(QJsonDocument& obj) const
 {
-    return obj.object().value("hits").toArray();
+    return obj.object().value(u"hits"_s).toArray();
 }
 
 }  // namespace Modrinth

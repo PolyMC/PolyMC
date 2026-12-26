@@ -63,15 +63,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("viewfolder");
+        return APPLICATION->getThemedIcon(QStringLiteral("viewfolder"));
     }
     virtual QString id() const override
     {
-        return "import";
+        return QStringLiteral("import");
     }
     virtual QString helpPage() const override
     {
-        return "Zip-import";
+        return QStringLiteral("Zip-import");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

@@ -78,8 +78,8 @@ private:
     inline QString mcVersionStr() const
     {
         return m_instance ? m_instance->getPackProfile()->getComponentVersion(
-                                "net.minecraft")
-                          : "";
+                                QStringLiteral("net.minecraft"))
+                          : QString();
     }
     inline Version mcVersion() const
     {

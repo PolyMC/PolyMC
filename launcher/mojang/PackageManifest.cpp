@@ -19,6 +19,8 @@
 #include <utility>
 #include <vector>
 
+using namespace Qt::StringLiterals;
+
 #if defined(Q_OS_WIN32)
 #include <windows.h>
 #include <bcrypt.h>
@@ -100,7 +102,7 @@ void fromJson(QJsonDocument& doc, Package& out)
     std::set<Path> seen_paths;
     if (!doc.isObject())
     {
-        throw JSONValidationError("file manifest is not an object");
+        throw JSONValidationError(u"file manifest is not an object"_s);
     }
     QJsonObject root = doc.object();
 
@@ -114,23 +116,23 @@ void fromJson(QJsonDocument& doc, Package& out)
         if (seen_paths.count(objectPath))
         {
             throw JSONValidationError(
-                "duplicate path inside manifest, the manifest is invalid");
+                u"duplicate path inside manifest, the manifest is invalid"_s);
         }
         if (!value.isObject())
         {
             throw JSONValidationError(
-                "file entry inside manifest is not an an object");
+                u"file entry inside manifest is not an an object"_s);
         }
         seen_paths.insert(objectPath);
 
         auto fileObject = value.toObject();
         auto type = Json::requireString(fileObject, "type");
-        if (type == "directory")
+        if (type == "directory"_L1)
         {
             out.addFolder(objectPath);
             continue;
         }
-        else if (type == "file")
+        else if (type == "file"_L1)
         {
             FileSource bestSource;
             File file;
@@ -145,25 +147,25 @@ void fromJson(QJsonDocument& doc, Package& out)
 
                 auto downloadObject = Json::requireObject(iter2.value());
                 source.hash = Json::requireString(downloadObject, "sha1");
-                const auto sizeValue = downloadObject.value("size");
+                const auto sizeValue = downloadObject.value(u"size"_s);
                 const qint64 parsedSize = sizeValue.toInteger(-1);
                 if (!sizeValue.isDouble() || parsedSize < 0)
                 {
-                    throw JSONValidationError("Invalid size for file " +
+                    throw JSONValidationError(u"Invalid size for file "_s +
                                               objectPath.toString());
                 }
                 source.size = static_cast<std::uint64_t>(parsedSize);
                 source.url = Json::requireString(downloadObject, "url");
 
                 auto compression = iter2.key();
-                if (compression == "raw")
+                if (compression == "raw"_L1)
                 {
                     file.hash = source.hash;
                     file.size = source.size;
                     source.compression = Compression::Raw;
                     hasRaw = true;
                 }
-                else if (compression == "lzma")
+                else if (compression == "lzma"_L1)
                 {
                     source.compression = Compression::Lzma;
                 }
@@ -176,20 +178,20 @@ void fromJson(QJsonDocument& doc, Package& out)
             if (bestSource.isBad() || !hasRaw)
             {
                 throw JSONValidationError(
-                    "No valid compression method for file " +
+                    u"No valid compression method for file "_s +
                     objectPath.toString());
             }
             out.addFile(objectPath, file);
             out.sources[file.hash] = bestSource;
         }
-        else if (type == "link")
+        else if (type == "link"_L1)
         {
             auto target = Json::requireString(fileObject, "target");
             out.addLink(objectPath, target);
         }
         else
         {
-            throw JSONValidationError("Invalid item type in manifest: " + type);
+            throw JSONValidationError(u"Invalid item type in manifest: "_s + type);
         }
     }
     // make sure the containing folder exists
@@ -202,13 +204,13 @@ Package Package::fromManifestContents(const QByteArray& contents)
     Package out;
     try
     {
-        auto doc = Json::requireDocument(contents, "Manifest");
+        auto doc = Json::requireDocument(contents, u"Manifest"_s);
         fromJson(doc, out);
         return out;
     }
     catch (const Exception& e)
     {
-        qCDebug(lcLauncher) << QString("Unable to parse manifest: %1").arg(e.cause());
+        qCDebug(lcLauncher) << u"Unable to parse manifest: %1"_s.arg(e.cause());
         out.valid = false;
         return out;
     }
@@ -225,7 +227,7 @@ Package Package::fromManifestFile(const QString& filename)
     }
     catch (const Exception& e)
     {
-        qCDebug(lcLauncher) << QString("Unable to parse manifest file %1: %2")
+        qCDebug(lcLauncher) << u"Unable to parse manifest file %1: %2"_s
                         .arg(filename, e.cause());
         out.valid = false;
         return out;
@@ -581,7 +583,7 @@ Package Package::fromInspectedFolder(const QString& folderPath)
             }
         }
     }
-    out.folders.insert(Path("."));
+    out.folders.insert(Path(u"."_s));
     return out;
 }
 

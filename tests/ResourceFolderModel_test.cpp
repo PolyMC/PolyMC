@@ -45,6 +45,8 @@
 #include <minecraft/mod/Resource.h>
 #include <minecraft/mod/ResourceFolderModel.h>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 bool waitForUpdate(QSignalSpy& spy)
@@ -54,9 +56,9 @@ bool waitForUpdate(QSignalSpy& spy)
 
 void verifyTestFolder(QString path)
 {
-    QDir target_dir(FS::pathCombine(path, "test_folder"));
-    QVERIFY(target_dir.entryList().contains("pack.mcmeta"));
-    QVERIFY(target_dir.entryList().contains("assets"));
+    QDir target_dir(FS::pathCombine(path, u"test_folder"_s));
+    QVERIFY(target_dir.entryList().contains(u"pack.mcmeta"_s));
+    QVERIFY(target_dir.entryList().contains(u"assets"_s));
 }
 }  // namespace
 
@@ -74,7 +76,7 @@ private Q_SLOTS:
 
         // sanity check
         QVERIFY(!source.isEmpty());
-        QVERIFY(!source.endsWith('/'));
+        QVERIFY(!source.endsWith(u'/'));
 
         // 1. test with no trailing /
         {
@@ -94,7 +96,7 @@ private Q_SLOTS:
 
         // 2. test with trailing /
         {
-            QString folder = source + '/';
+            QString folder = source + u'/';
             QTemporaryDir tempDir;
             QVERIFY(tempDir.isValid());
 
@@ -175,7 +177,7 @@ private Q_SLOTS:
         qDebug() << "Added second mod.";
 
         spy.clear();
-        QVERIFY(model.uninstallResource("supercoolmod.jar"));
+        QVERIFY(model.uninstallResource(u"supercoolmod.jar"_s));
         QVERIFY2(waitForUpdate(spy),
                  "Timer has expired. The update never finished.");
 

@@ -10,12 +10,14 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 QString entryName(const QString& name)
 {
     const QString base = QFileInfo(name).completeBaseName();
-    return QString("logos/%1").arg(base.isEmpty() ? name : base);
+    return u"logos/%1"_s.arg(base.isEmpty() ? name : base);
 }
 }  // namespace
 
@@ -73,7 +75,7 @@ QString LogoCache::path(const QString& name, const QString& url)
 bool LogoCache::skips(const QString& name, const QString& url) const
 {
     return (m_skip == Skip::EmptyUrl && url.isEmpty()) ||
-           (m_skip == Skip::NullName && name == "null");
+           (m_skip == Skip::NullName && name == "null"_L1);
 }
 
 void LogoCache::request(const QString& name, const QString& url)
@@ -86,7 +88,7 @@ void LogoCache::request(const QString& name, const QString& url)
     MetaEntryPtr entry =
         APPLICATION->metacache()->resolveEntry(m_base, entryName(name));
     auto* job =
-        new NetJob(QString("%1 %2").arg(m_job, name), APPLICATION->network());
+        new NetJob(u"%1 %2"_s.arg(m_job, name), APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
     m_pending.insert(job, PendingLogo{job, name, entry->getFullPath()});

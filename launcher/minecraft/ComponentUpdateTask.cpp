@@ -26,6 +26,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 /*
  * This is responsible for loading the components of a component list AND
  * resolving dependency issues between them
@@ -584,7 +586,7 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
         {
             if (req.equalsVersion.isEmpty())
             {
-                reqStr = QString("Req: %1").arg(req.uid);
+                reqStr = u"Req: %1"_s.arg(req.uid);
                 if (index.contains(req.uid))
                 {
                     decision = Decision::Met;
@@ -598,7 +600,7 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
             else
             {
                 reqStr =
-                    QString("Req: %1 == %2").arg(req.uid, req.equalsVersion);
+                    u"Req: %1 == %2"_s.arg(req.uid, req.equalsVersion);
                 const auto& compIter = index.find(req.uid);
                 if (compIter == index.cend())
                 {
@@ -661,7 +663,7 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
 
 static bool isMinecraftComponent(const ComponentPtr& cmp)
 {
-    return cmp->getID() == "net.minecraft";
+    return cmp->getID() == "net.minecraft"_L1;
 }
 
 // FIXME, TODO: decouple dependency resolution from loading
@@ -773,16 +775,16 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
                 }
                 else
                 {
-                    if (add.uid == "org.lwjgl")
+                    if (add.uid == "org.lwjgl"_L1)
                     {
-                        component->m_version = "2.9.1";
+                        component->m_version = u"2.9.1"_s;
                     }
-                    else if (add.uid == "org.lwjgl3")
+                    else if (add.uid == "org.lwjgl3"_L1)
                     {
-                        component->m_version = "3.1.2";
+                        component->m_version = u"3.1.2"_s;
                     }
-                    else if (add.uid == "net.fabricmc.intermediary" ||
-                             add.uid == "org.quiltmc.hashed")
+                    else if (add.uid == "net.fabricmc.intermediary"_L1 ||
+                             add.uid == "org.quiltmc.hashed"_L1)
                     {
                         auto minecraft =
                             std::find_if(components.begin(), components.end(),
@@ -954,7 +956,7 @@ void ComponentUpdateTask::checkIfAllFinished()
                 allErrorsList.append(item.error);
             }
         }
-        auto allErrors = allErrorsList.join("\n");
+        auto allErrors = allErrorsList.join(u"\n"_s);
         emitFailed(tr("Component metadata update task failed while downloading "
                       "from remote server:\n%1")
                        .arg(allErrors));

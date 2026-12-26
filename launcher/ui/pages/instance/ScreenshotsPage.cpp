@@ -90,6 +90,8 @@
 #include <FileSystem.h>
 #include <DesktopServices.h>
 
+using namespace Qt::StringLiterals;
+
 typedef RWStorage<QString, QImage> SharedImageCache;
 typedef std::shared_ptr<SharedImageCache> SharedImageCachePtr;
 
@@ -126,7 +128,7 @@ public:
             m_resultEmitter.emitResultsFailed(m_path, false);
             return;
         }
-        if ((info.suffix().compare("png", Qt::CaseInsensitive) != 0))
+        if ((info.suffix().compare(u"png"_s, Qt::CaseInsensitive) != 0))
         {
             m_resultEmitter.emitResultsFailed(m_path, false);
             return;
@@ -179,7 +181,7 @@ public:
     {
         m_thumbnailingPool.setMaxThreadCount(4);
         m_thumbnailCache = std::make_shared<SharedImageCache>();
-        m_placeholder = APPLICATION->getThemedIcon("screenshot-placeholder");
+        m_placeholder = APPLICATION->getThemedIcon(u"screenshot-placeholder"_s);
         connect(&watcher, &QFileSystemWatcher::fileChanged, this,
                 &FilterModel::fileChanged);
         m_retry_timer.setSingleShot(true);
@@ -261,7 +263,7 @@ public:
             ((QFileSystemModel*)model)->setNameFilterDisables(false);
         }
         return model->setData(mapToSource(index),
-                              QString(value.toString() + ".png"), role);
+                              QString(value.toString() + u".png"_s), role);
     }
 
 private:
@@ -420,7 +422,7 @@ ScreenshotsPage::ScreenshotsPage(QString path, QWidget* parent)
     m_filterModel->setSourceModel(m_model);
     m_model->setFilter(QDir::Files);
     m_model->setReadOnly(false);
-    m_model->setNameFilters({"*.png"});
+    m_model->setNameFilters({u"*.png"_s});
     m_model->setNameFilterDisables(false);
     m_folder = path;
     m_valid = FS::ensureFolderPathExists(m_folder);
@@ -571,7 +573,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
 
     QList<ScreenShot::Ptr> uploaded;
     auto job =
-        NetJob::Ptr(new NetJob("Screenshot Upload", APPLICATION->network()));
+        NetJob::Ptr(new NetJob(u"Screenshot Upload"_s, APPLICATION->network()));
     if (selection.size() < 2)
     {
         auto item = m_filterModel->mapToSource(selection.at(0));
@@ -616,7 +618,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
     }
     SequentialTask task;
     auto albumTask =
-        NetJob::Ptr(new NetJob("Imgur Album Creation", APPLICATION->network()));
+        NetJob::Ptr(new NetJob(u"Imgur Album Creation"_s, APPLICATION->network()));
     auto imgurAlbum = ImgurAlbumCreation::make(uploaded);
     auto* imgurAlbumPtr = imgurAlbum.get();
     albumTask->addNetAction(std::move(imgurAlbum));
@@ -632,7 +634,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
     }
     else
     {
-        auto link = QString("https://imgur.com/a/%1").arg(imgurAlbumPtr->id());
+        auto link = u"https://imgur.com/a/%1"_s.arg(imgurAlbumPtr->id());
         QClipboard* clipboard = QApplication::clipboard();
         clipboard->setText(link);
         CustomMessageBox::selectable(

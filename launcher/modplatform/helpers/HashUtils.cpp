@@ -12,6 +12,8 @@
 
 #include <MurmurHash2.h>
 
+using namespace Qt::StringLiterals;
+
 namespace Hashing
 {
 
@@ -49,8 +51,8 @@ static QString hashModrinthFile(const QString& path)
     // QFile::open() doesn't throw, it reports failure through its return value
     if (!file.open(QFile::ReadOnly))
     {
-        qCCritical(lcModPlatform) << QString("Failed to open JAR file in %1").arg(path);
-        qCCritical(lcModPlatform) << QString("Reason: ") << file.errorString();
+        qCCritical(lcModPlatform) << u"Failed to open JAR file in %1"_s.arg(path);
+        qCCritical(lcModPlatform) << u"Reason: "_s << file.errorString();
         return {};
     }
 
@@ -72,7 +74,7 @@ static QString hashFlameFile(const QString& path)
                               std::ifstream::binary);
     if (!file_stream.is_open())
     {
-        qCCritical(lcModPlatform) << QString("Failed to open JAR file in %1").arg(path);
+        qCCritical(lcModPlatform) << u"Failed to open JAR file in %1"_s.arg(path);
         return {};
     }
     return QString::number(
@@ -95,7 +97,7 @@ void Hasher::onHashFinished()
     m_hash = m_watcher.result();
     if (m_hash.isEmpty())
     {
-        emitFailed("Failed to hash file.");
+        emitFailed(u"Failed to hash file."_s);
     }
     else
     {
@@ -110,13 +112,13 @@ void Hasher::executeTask()
 
 FlameHasher::FlameHasher(QString file_path) : Hasher(file_path, hashFlameFile)
 {
-    setObjectName(QString("FlameHasher: %1").arg(file_path));
+    setObjectName(u"FlameHasher: %1"_s.arg(file_path));
 }
 
 ModrinthHasher::ModrinthHasher(QString file_path)
     : Hasher(file_path, hashModrinthFile)
 {
-    setObjectName(QString("ModrinthHasher: %1").arg(file_path));
+    setObjectName(u"ModrinthHasher: %1"_s.arg(file_path));
 }
 
 }  // namespace Hashing

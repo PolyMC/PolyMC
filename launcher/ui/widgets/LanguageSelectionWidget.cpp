@@ -10,6 +10,8 @@
 #include "translations/TranslationsModel.h"
 #include "settings/Setting.h"
 
+using namespace Qt::StringLiterals;
+
 LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent)
     : QWidget(parent)
 {
@@ -43,7 +45,7 @@ LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent)
             &LanguageSelectionWidget::languageRowChanged);
     verticalLayout->setContentsMargins(0, 0, 0, 0);
 
-    auto language_setting = APPLICATION->settings()->getSetting("Language");
+    auto language_setting = APPLICATION->settings()->getSetting(u"Language"_s);
     connect(language_setting.get(), &Setting::SettingChanged, this,
             &LanguageSelectionWidget::languageSettingChanged);
 }

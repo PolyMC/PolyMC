@@ -43,6 +43,8 @@
 #include <QBrush>
 #include "VersionListView.h"
 
+using namespace Qt::StringLiterals;
+
 VersionListView::VersionListView(QWidget* parent) : QTreeView(parent)
 {
     m_emptyString = tr("No versions are currently available.");
@@ -157,7 +159,7 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
     // calculate the rect for the overlay
     QPainter painter(viewport());
     painter.setRenderHint(QPainter::Antialiasing, true);
-    QFont font("sans", 20);
+    QFont font(u"sans"_s, 20);
     font.setBold(true);
 
     QRect bounds = viewport()->geometry();

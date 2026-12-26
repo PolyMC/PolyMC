@@ -66,15 +66,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("datapacks");
+        return APPLICATION->getThemedIcon(QStringLiteral("datapacks"));
     }
     QString id() const override
     {
-        return "datapacks";
+        return QStringLiteral("datapacks");
     }
     QString helpPage() const override
     {
-        return "Data-packs";
+        return QStringLiteral("Data-packs");
     }
 
     bool shouldDisplay() const override

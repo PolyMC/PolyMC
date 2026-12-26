@@ -15,11 +15,11 @@ public:
 protected:
     QString agentName() const override
     {
-        return "authlib-injector";
+        return QStringLiteral("authlib-injector");
     }
     QString cacheBase() const override
     {
-        return "authlibinjector";
+        return QStringLiteral("authlibinjector");
     }
     QList<Source> sources() const override;
 };

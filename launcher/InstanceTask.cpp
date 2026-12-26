@@ -4,6 +4,8 @@
 
 #include "ui/dialogs/CustomMessageBox.h"
 
+using namespace Qt::StringLiterals;
+
 InstanceNameChange askForChangingInstanceName(QWidget* parent,
                                               const QString& old_name,
                                               const QString& new_name)
@@ -31,7 +33,7 @@ QString InstanceName::name() const
     {
         return modifiedName();
     }
-    return QString("%1 %2").arg(m_original_name, m_original_version);
+    return u"%1 %2"_s.arg(m_original_name, m_original_version);
 }
 
 QString InstanceName::originalName() const

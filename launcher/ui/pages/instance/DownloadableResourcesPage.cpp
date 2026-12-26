@@ -63,7 +63,7 @@ void DownloadableResourcesPage::runTasks(
         if (warnings.count())
         {
             CustomMessageBox::selectable(
-                this, tr("Warnings"), warnings.join('\n'), QMessageBox::Warning)
+                this, tr("Warnings"), warnings.join(u'\n'), QMessageBox::Warning)
                 ->show();
         }
     }

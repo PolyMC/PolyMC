@@ -57,7 +57,7 @@ public:
 
     QString localFilename() const override
     {
-        return "index.json";
+        return QStringLiteral("index.json");
     }
 
     // queries

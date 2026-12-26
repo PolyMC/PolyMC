@@ -50,10 +50,12 @@
 
 #include "ui/pages/modplatform/LogoCache.h"
 
+using namespace Qt::StringLiterals;
+
 Technic::ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),
-      m_logos(new LogoCache("TechnicPacks", "Technic Icon Download",
-                            "screenshot-placeholder", LogoCache::Skip::NullName,
+      m_logos(new LogoCache(u"TechnicPacks"_s, u"Technic Icon Download"_s,
+                            u"screenshot-placeholder"_s, LogoCache::Skip::NullName,
                             this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this, &ListModel::onLogoLoaded);
@@ -132,40 +134,38 @@ void Technic::ListModel::searchWithTerm(const QString& term)
 
 void Technic::ListModel::performSearch()
 {
-    NetJob* netJob = new NetJob("Technic::Search", APPLICATION->network());
-    QString searchUrl = "";
+    NetJob* netJob = new NetJob(u"Technic::Search"_s, APPLICATION->network());
+    QString searchUrl = u""_s;
     if (currentSearchTerm.isEmpty())
     {
-        searchUrl = QString("%1trending?build=%2")
+        searchUrl = u"%1trending?build=%2"_s
                         .arg(BuildConfig.TECHNIC_API_BASE_URL,
                              BuildConfig.TECHNIC_API_BUILD);
         searchMode = List;
     }
     else if (currentSearchTerm.startsWith(
-                 "http://api.technicpack.net/modpack/"))
+                 u"http://api.technicpack.net/modpack/"_s))
     {
         searchUrl =
-            QString("https://%1?build=%2")
+            u"https://%1?build=%2"_s
                 .arg(currentSearchTerm.mid(7), BuildConfig.TECHNIC_API_BUILD);
         searchMode = Single;
     }
     else if (currentSearchTerm.startsWith(
-                 "https://api.technicpack.net/modpack/"))
+                 u"https://api.technicpack.net/modpack/"_s))
     {
-        searchUrl = QString("%1?build=%2")
+        searchUrl = u"%1?build=%2"_s
                         .arg(currentSearchTerm, BuildConfig.TECHNIC_API_BUILD);
         searchMode = Single;
     }
     else
     {
-        searchUrl = QString("%1search?build=%2&q=%3"
-                            // Encode the search, characters like & or # would
-                            // otherwise end the parameter early
-                            )
-                        .arg(BuildConfig.TECHNIC_API_BASE_URL,
-                             BuildConfig.TECHNIC_API_BUILD,
-                             QString::fromUtf8(
-                                 QUrl::toPercentEncoding(currentSearchTerm)));
+        // Encode the search, characters like & or # would otherwise end the
+        // parameter early
+        searchUrl =
+            u"%1search?build=%2&q=%3"_s.arg(
+                BuildConfig.TECHNIC_API_BASE_URL, BuildConfig.TECHNIC_API_BUILD,
+                QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)));
         searchMode = List;
     }
     netJob->addNetAction(
@@ -211,17 +211,17 @@ void Technic::ListModel::searchRequestFinished()
                     auto technicPackObject = Json::requireObject(technicPack);
                     pack.name = Json::requireString(technicPackObject, "name");
                     pack.slug = Json::requireString(technicPackObject, "slug");
-                    if (pack.slug == "vanilla")
+                    if (pack.slug == "vanilla"_L1)
                     {
                         continue;
                     }
 
                     auto rawURL = Json::ensureString(technicPackObject,
-                                                     "iconUrl", "null");
-                    if (rawURL == "null")
+                                                     "iconUrl", u"null"_s);
+                    if (rawURL == "null"_L1)
                     {
-                        pack.logoUrl = "null";
-                        pack.logoName = "null";
+                        pack.logoUrl = u"null"_s;
+                        pack.logoName = u"null"_s;
                     }
                     else
                     {
@@ -236,7 +236,7 @@ void Technic::ListModel::searchRequestFinished()
             }
             case Single:
             {
-                if (root.contains("error"))
+                if (root.contains(u"error"_s))
                 {
                     // Invalid API url
                     break;
@@ -246,7 +246,7 @@ void Technic::ListModel::searchRequestFinished()
                 pack.name = Json::requireString(root, "displayName");
                 pack.slug = Json::requireString(root, "name");
 
-                if (root.contains("icon"))
+                if (root.contains(u"icon"_s))
                 {
                     auto iconObj = Json::requireObject(root, "icon");
                     auto iconUrl = Json::requireString(iconObj, "url");
@@ -257,8 +257,8 @@ void Technic::ListModel::searchRequestFinished()
                 }
                 else
                 {
-                    pack.logoUrl = "null";
-                    pack.logoName = "null";
+                    pack.logoUrl = u"null"_s;
+                    pack.logoName = u"null"_s;
                 }
 
                 pack.broken = false;

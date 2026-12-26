@@ -15,7 +15,7 @@ class ReviewMessageBox : public QDialog
 
 public:
     static ReviewMessageBox* create(QWidget* parent, QString&& title,
-                                    QString&& icon = "");
+                                    QString&& icon = QStringLiteral(""));
 
     using ModInformation = struct
     {

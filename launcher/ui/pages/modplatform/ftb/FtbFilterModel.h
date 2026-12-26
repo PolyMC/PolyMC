@@ -50,7 +50,7 @@ protected:
 private:
     QMap<QString, Sorting> sortings;
     Sorting currentSorting;
-    QString searchTerm{""};
+    QString searchTerm{QStringLiteral("")};
 };
 
 }  // namespace Ftb

@@ -67,6 +67,8 @@
 #include "minecraft/MinecraftInstance.h"
 #include "settings/INISettingsObject.h"
 
+using namespace Qt::StringLiterals;
+
 #ifdef Q_OS_WIN32
 #include <windows.h>
 #endif
@@ -112,7 +114,7 @@ bool InstanceList::canDropMimeData(const QMimeData* data,
                                    int /*column*/,
                                    const QModelIndex& /*parent*/) const
 {
-    if (data && data->hasFormat("application/x-instanceid"))
+    if (data && data->hasFormat(u"application/x-instanceid"_s))
     {
         return true;
     }
@@ -123,7 +125,7 @@ bool InstanceList::dropMimeData(const QMimeData* data,
                                 Qt::DropAction /*action*/, int /*row*/,
                                 int /*column*/, const QModelIndex& /*parent*/)
 {
-    if (data && data->hasFormat("application/x-instanceid"))
+    if (data && data->hasFormat(u"application/x-instanceid"_s))
     {
         return true;
     }
@@ -133,7 +135,7 @@ bool InstanceList::dropMimeData(const QMimeData* data,
 QStringList InstanceList::mimeTypes() const
 {
     auto types = QAbstractListModel::mimeTypes();
-    types.push_back("application/x-instanceid");
+    types.push_back(u"application/x-instanceid"_s);
     return types;
 }
 
@@ -143,7 +145,7 @@ QMimeData* InstanceList::mimeData(const QModelIndexList& indexes) const
     if (indexes.size() == 1)
     {
         auto instanceId = data(indexes[0], InstanceIDRole).toString();
-        mimeData->setData("application/x-instanceid", instanceId.toUtf8());
+        mimeData->setData(u"application/x-instanceid"_s, instanceId.toUtf8());
     }
     return mimeData;
 }
@@ -382,8 +384,8 @@ void InstanceList::undoTrashInstance()
 
     while (QDir(top.polyPath).exists())
     {
-        top.id += "1";
-        top.polyPath += "1";
+        top.id += u"1"_s;
+        top.polyPath += u"1"_s;
     }
 
     qCDebug(lcLauncher) << "Moving" << top.trashPath << "back to" << top.polyPath;
@@ -487,7 +489,7 @@ QList<InstanceId> InstanceList::discoverInstances()
     {
         QString subDir = iter.next();
         QFileInfo dirInfo(subDir);
-        if (!QFileInfo(FS::pathCombine(subDir, "instance.cfg")).exists())
+        if (!QFileInfo(FS::pathCombine(subDir, u"instance.cfg"_s)).exists())
         {
             continue;
         }
@@ -714,16 +716,16 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
 
     auto instanceRoot = FS::pathCombine(m_instDir, id);
     auto instanceSettings = std::make_shared<INISettingsObject>(
-        FS::pathCombine(instanceRoot, "instance.cfg"));
+        FS::pathCombine(instanceRoot, u"instance.cfg"_s));
     InstancePtr inst;
 
-    instanceSettings->registerSetting("InstanceType", "");
+    instanceSettings->registerSetting(u"InstanceType"_s, u""_s);
 
-    QString inst_type = instanceSettings->get("InstanceType").toString();
+    QString inst_type = instanceSettings->get(u"InstanceType"_s).toString();
 
     // NOTE: Some PolyMC versions didn't save the InstanceType properly. We will
     // just bank on the probability that this is probably a OneSix instance
-    if (inst_type == "OneSix" || inst_type.isEmpty())
+    if (inst_type == "OneSix"_L1 || inst_type.isEmpty())
     {
         inst.reset(new MinecraftInstance(m_globalSettings, instanceSettings,
                                          instanceRoot));
@@ -748,7 +750,7 @@ void InstanceList::saveGroupList()
         return;
     }
     WatchLock foo(*m_watcher, m_instDir);
-    QString groupFileName = m_instDir + "/instgroups.json";
+    QString groupFileName = m_instDir + u"/instgroups.json"_s;
     QMap<QString, QSet<QString>> reverseGroupMap;
     for (auto iter = m_instanceGroupIndex.begin();
          iter != m_instanceGroupIndex.end(); iter++)
@@ -779,7 +781,7 @@ void InstanceList::saveGroupList()
         }
     }
     QJsonObject toplevel;
-    toplevel.insert("formatVersion", QJsonValue(QString("1")));
+    toplevel.insert(u"formatVersion"_s, QJsonValue(u"1"_s));
     QJsonObject groupsArr;
     for (auto iter = reverseGroupMap.begin(); iter != reverseGroupMap.end();
          iter++)
@@ -788,15 +790,15 @@ void InstanceList::saveGroupList()
         auto name = iter.key();
         QJsonObject groupObj;
         QJsonArray instanceArr;
-        groupObj.insert("hidden", QJsonValue(m_collapsedGroups.contains(name)));
+        groupObj.insert(u"hidden"_s, QJsonValue(m_collapsedGroups.contains(name)));
         for (const auto& item : list)
         {
             instanceArr.append(QJsonValue(item));
         }
-        groupObj.insert("instances", instanceArr);
+        groupObj.insert(u"instances"_s, instanceArr);
         groupsArr.insert(name, groupObj);
     }
-    toplevel.insert("groups", groupsArr);
+    toplevel.insert(u"groups"_s, groupsArr);
     QJsonDocument doc(toplevel);
     try
     {
@@ -813,7 +815,7 @@ void InstanceList::loadGroupList()
 {
     qCDebug(lcLauncher) << "Will load group list now.";
 
-    QString groupFileName = m_instDir + "/instgroups.json";
+    QString groupFileName = m_instDir + u"/instgroups.json"_s;
 
     // if there's no group file, fail
     if (!QFileInfo(groupFileName).exists())
@@ -839,7 +841,7 @@ void InstanceList::loadGroupList()
     if (error.error != QJsonParseError::NoError)
     {
         qCCritical(lcLauncher)
-            << QString("Failed to parse instance group file: %1 at offset %2")
+            << u"Failed to parse instance group file: %1 at offset %2"_s
                    .arg(error.errorString(), QString::number(error.offset))
                    .toUtf8();
         return;
@@ -855,14 +857,14 @@ void InstanceList::loadGroupList()
     QJsonObject rootObj = jsonDoc.object();
 
     // Make sure the format version matches, otherwise fail.
-    if (rootObj.value("formatVersion").toVariant().toInt() !=
+    if (rootObj.value(u"formatVersion"_s).toVariant().toInt() !=
         GROUP_FILE_FORMAT_VERSION)
     {
         return;
     }
 
     // Get the groups. if it's not an object, fail
-    if (!rootObj.value("groups").isObject())
+    if (!rootObj.value(u"groups"_s).isObject())
     {
         qCWarning(lcLauncher) << "Invalid group list JSON: 'groups' should be an object.";
         return;
@@ -872,7 +874,7 @@ void InstanceList::loadGroupList()
     m_instanceGroupIndex.clear();
 
     // Iterate through all the groups.
-    QJsonObject groupMapping = rootObj.value("groups").toObject();
+    QJsonObject groupMapping = rootObj.value(u"groups"_s).toObject();
     for (QJsonObject::iterator iter = groupMapping.begin();
          iter != groupMapping.end(); iter++)
     {
@@ -882,18 +884,17 @@ void InstanceList::loadGroupList()
         if (!iter.value().isObject())
         {
             qCWarning(lcLauncher)
-                << QString("Group '%1' in the group list should be an object.")
+                << u"Group '%1' in the group list should be an object."_s
                        .arg(groupName)
                        .toUtf8();
             continue;
         }
 
         QJsonObject groupObj = iter.value().toObject();
-        if (!groupObj.value("instances").isArray())
+        if (!groupObj.value(u"instances"_s).isArray())
         {
-            qCWarning(lcLauncher) << QString(
-                              "Group '%1' in the group list is invalid. It "
-                              "should contain an array called 'instances'.")
+            qCWarning(lcLauncher) << u"Group '%1' in the group list is invalid. It "
+                              "should contain an array called 'instances'."_s
                               .arg(groupName)
                               .toUtf8();
             continue;
@@ -902,14 +903,14 @@ void InstanceList::loadGroupList()
         // keep a list/set of groups for choosing
         groupSet.insert(groupName);
 
-        auto hidden = groupObj.value("hidden").toBool(false);
+        auto hidden = groupObj.value(u"hidden"_s).toBool(false);
         if (hidden)
         {
             m_collapsedGroups.insert(groupName);
         }
 
         // Iterate through the list of instances in the group.
-        QJsonArray instancesArray = groupObj.value("instances").toArray();
+        QJsonArray instancesArray = groupObj.value(u"instances"_s).toArray();
 
         for (QJsonArray::iterator iter2 = instancesArray.begin();
              iter2 != instancesArray.end(); iter2++)
@@ -1108,7 +1109,7 @@ Task* InstanceList::wrapInstanceTask(InstanceTask* task)
 QString InstanceList::getStagedInstancePath()
 {
     QString key = QUuid::createUuid().toString();
-    QString tempDir = ".LAUNCHER_TEMP/";
+    QString tempDir = u".LAUNCHER_TEMP/"_s;
     QString relPath = FS::pathCombine(tempDir, key);
     auto path = FS::pathCombine(m_instDir, relPath);
     if (!FS::ensureFolderPathExists(path))
@@ -1148,7 +1149,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
         else
         {
             instID = FS::removeInvalidFilenameChars(instanceName.modifiedName(),
-                                                    '-');
+                                                    u'-');
         }
     }
     else

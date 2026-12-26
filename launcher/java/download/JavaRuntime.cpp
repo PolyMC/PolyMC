@@ -31,6 +31,8 @@
 #include "FileSystem.h"
 #include "Version.h"
 
+using namespace Qt::StringLiterals;
+
 namespace JavaRuntime
 {
 
@@ -47,13 +49,13 @@ QString providerId(Provider provider)
     switch (provider)
     {
         case Provider::Mojang:
-            return "mojang";
+            return u"mojang"_s;
         case Provider::Adoptium:
-            return "adoptium";
+            return u"adoptium"_s;
         case Provider::Azul:
-            return "azul";
+            return u"azul"_s;
         case Provider::Semeru:
-            return "semeru";
+            return u"semeru"_s;
     }
     return {};
 }
@@ -79,13 +81,13 @@ QString metaUid(Provider provider)
     switch (provider)
     {
         case Provider::Mojang:
-            return "net.minecraft.java";
+            return u"net.minecraft.java"_s;
         case Provider::Adoptium:
-            return "net.adoptium.java";
+            return u"net.adoptium.java"_s;
         case Provider::Azul:
-            return "com.azul.java";
+            return u"com.azul.java"_s;
         case Provider::Semeru:
-            return "com.ibm.java";
+            return u"com.ibm.java"_s;
     }
     return {};
 }
@@ -105,21 +107,21 @@ std::optional<Provider> providerFromId(const QString& id)
 QString hostArch()
 {
     auto arch = QSysInfo::currentCpuArchitecture();
-    if (arch == "x86_64")
+    if (arch == "x86_64"_L1)
     {
-        return "x64";
+        return u"x64"_s;
     }
-    if (arch == "i386")
+    if (arch == "i386"_L1)
     {
-        return "x86";
+        return u"x86"_s;
     }
-    if (arch == "arm64")
+    if (arch == "arm64"_L1)
     {
-        return "aarch64";
+        return u"aarch64"_s;
     }
-    if (arch == "arm")
+    if (arch == "arm"_L1)
     {
-        return "arm";
+        return u"arm"_s;
     }
     return {};
 }
@@ -127,9 +129,9 @@ QString hostArch()
 QString javaBinaryName()
 {
 #ifdef Q_OS_WIN
-    return "javaw.exe";
+    return u"javaw.exe"_s;
 #else
-    return "java";
+    return u"java"_s;
 #endif
 }
 
@@ -137,15 +139,15 @@ QString InstalledRuntime::displayName() const
 {
     if (type.isEmpty())
     {
-        return QString("%1 %2").arg(providerName(provider), version);
+        return u"%1 %2"_s.arg(providerName(provider), version);
     }
-    return QString("%1 %2 (%3)")
+    return u"%1 %2 (%3)"_s
         .arg(providerName(provider), version, type.toUpper());
 }
 
 QString runtimesRoot()
 {
-    return QDir::current().absoluteFilePath("java");
+    return QDir::current().absoluteFilePath(u"java"_s);
 }
 
 QString runtimeFolderName(Provider provider, const QString& type,
@@ -156,10 +158,10 @@ QString runtimeFolderName(Provider provider, const QString& type,
     if (provider == Provider::Mojang && !mojangComponent.isEmpty())
     {
         return FS::removeInvalidFilenameChars(
-            QString("mojang-%1").arg(mojangComponent));
+            u"mojang-%1"_s.arg(mojangComponent));
     }
-    auto name = QString("%1-%2-%3").arg(providerId(provider), type, version);
-    name.replace(QRegularExpression("[^A-Za-z0-9._-]"), "_");
+    auto name = u"%1-%2-%3"_s.arg(providerId(provider), type, version);
+    name.replace(QRegularExpression(u"[^A-Za-z0-9._-]"_s), u"_"_s);
     return name;
 }
 
@@ -167,13 +169,13 @@ bool writeMetadata(const InstalledRuntime& runtime)
 {
     QDir dir(runtime.directory);
     QJsonObject obj;
-    obj.insert("formatVersion", 1);
-    obj.insert("provider", providerId(runtime.provider));
-    obj.insert("major", runtime.major);
-    obj.insert("version", runtime.version);
-    obj.insert("arch", runtime.arch);
-    obj.insert("type", runtime.type);
-    obj.insert("javaPath", dir.relativeFilePath(runtime.javaPath));
+    obj.insert(u"formatVersion"_s, 1);
+    obj.insert(u"provider"_s, providerId(runtime.provider));
+    obj.insert(u"major"_s, runtime.major);
+    obj.insert(u"version"_s, runtime.version);
+    obj.insert(u"arch"_s, runtime.arch);
+    obj.insert(u"type"_s, runtime.type);
+    obj.insert(u"javaPath"_s, dir.relativeFilePath(runtime.javaPath));
     try
     {
         FS::write(dir.absoluteFilePath(METADATA_FILE),
@@ -206,7 +208,7 @@ static std::optional<InstalledRuntime> readMetadata(const QString& directory)
     }
     auto obj = doc.object();
 
-    auto provider = providerFromId(obj.value("provider").toString());
+    auto provider = providerFromId(obj.value(u"provider"_s).toString());
     if (!provider)
     {
         return std::nullopt;
@@ -214,13 +216,13 @@ static std::optional<InstalledRuntime> readMetadata(const QString& directory)
 
     InstalledRuntime runtime;
     runtime.provider = *provider;
-    runtime.major = obj.value("major").toInt();
-    runtime.version = obj.value("version").toString();
-    runtime.arch = obj.value("arch").toString();
-    runtime.type = obj.value("type").toString();
+    runtime.major = obj.value(u"major"_s).toInt();
+    runtime.version = obj.value(u"version"_s).toString();
+    runtime.arch = obj.value(u"arch"_s).toString();
+    runtime.type = obj.value(u"type"_s).toString();
     runtime.directory = dir.absolutePath();
     const auto java_path = FS::resolvePathInside(
-        runtime.directory, obj.value("javaPath").toString());
+        runtime.directory, obj.value(u"javaPath"_s).toString());
     // the metadata must not point outside of its own runtime
     if (!java_path || !QFileInfo(*java_path).isFile())
     {

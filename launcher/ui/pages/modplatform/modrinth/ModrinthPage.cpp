@@ -62,6 +62,8 @@
 #include <tuple>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 void stopModrinthPageJob(NetJob* job, QObject* receiver)
@@ -75,7 +77,7 @@ void stopModrinthPageJob(NetJob* job, QObject* receiver)
 
 QString donateToStr(Modrinth::DonationData& donate)
 {
-    return QString("<a href=\"%1\">%2</a>").arg(donate.url, donate.platform);
+    return u"<a href=\"%1\">%2</a>"_s.arg(donate.url, donate.platform);
 }
 }  // namespace
 
@@ -174,10 +176,10 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
         m_info_index = curr;
         m_info_job.reset(new NetJob(
-            QString("Modrinth::PackInformation(%1)").arg(current.name),
+            u"Modrinth::PackInformation(%1)"_s.arg(current.name),
             APPLICATION->network()));
         m_info_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(QString("%1/project/%2").arg(m_api.apiRoot(), current.id)),
+            QUrl(u"%1/project/%2"_s.arg(m_api.apiRoot(), current.id)),
             &m_info_response));
 
         connect(m_info_job.get(), &NetJob::succeeded, this,
@@ -195,10 +197,10 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
         m_versions_index = curr;
         m_versions_job.reset(
-            new NetJob(QString("Modrinth::PackVersions(%1)").arg(current.name),
+            new NetJob(u"Modrinth::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(QString("%1/project/%2/version")
+            QUrl(u"%1/project/%2/version"_s
                      .arg(m_api.apiRoot(), current.id)),
             &m_versions_response));
 
@@ -213,7 +215,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
             if (!version.name.contains(version.version))
             {
                 ui->versionSelectionBox->addItem(
-                    QString("%1 - %2").arg(version.name, version.version),
+                    u"%1 - %2"_s.arg(version.name, version.version),
                     QVariant(version.id));
             }
             else
@@ -305,7 +307,7 @@ void ModrinthPage::onVersionsLoaded()
         if (!version.name.contains(version.version))
         {
             ui->versionSelectionBox->addItem(
-                QString("%1 — %2").arg(version.name, version.version),
+                u"%1 — %2"_s.arg(version.name, version.version),
                 QVariant(version.id));
         }
         else
@@ -335,7 +337,7 @@ void ModrinthPage::onVersionsLoaded()
 
 void ModrinthPage::updateUI()
 {
-    QString text = "";
+    QString text = u""_s;
 
     if (current.extra.projectUrl.isEmpty())
     {
@@ -343,8 +345,8 @@ void ModrinthPage::updateUI()
     }
     else
     {
-        text = "<a href=\"" + current.extra.projectUrl + "\">" + current.name +
-               "</a>";
+        text = u"<a href=\""_s + current.extra.projectUrl + u"\">"_s + current.name +
+               u"</a>"_s;
     }
 
     // TODO: Implement multiple authors with links
@@ -354,12 +356,12 @@ void ModrinthPage::updateUI()
     {
         if (authorUrl.isEmpty())
         {
-            text += "<br>" + tr(" by ") + authorName.toHtmlEscaped();
+            text += u"<br>"_s + tr(" by ") + authorName.toHtmlEscaped();
         }
         else
         {
-            text += "<br>" + tr(" by ") +
-                    QString("<a href=\"%1\">%2</a>")
+            text += u"<br>"_s + tr(" by ") +
+                    u"<a href=\"%1\">%2</a>"_s
                         .arg(authorUrl.toHtmlEscaped(),
                              authorName.toHtmlEscaped());
         }
@@ -369,13 +371,13 @@ void ModrinthPage::updateUI()
     {
         if (!current.extra.donate.isEmpty())
         {
-            text += "<br><br>" + tr("Donate information: ");
+            text += u"<br><br>"_s + tr("Donate information: ");
             QStringList donates;
             for (auto& donate : current.extra.donate)
             {
                 donates.append(donateToStr(donate));
             }
-            text += donates.join(", ");
+            text += donates.join(u", "_s);
         }
 
         if (!current.extra.issuesUrl.isEmpty() ||
@@ -383,39 +385,39 @@ void ModrinthPage::updateUI()
             !current.extra.wikiUrl.isEmpty() ||
             !current.extra.discordUrl.isEmpty())
         {
-            text += "<br><br>" + tr("External links:") + "<br>";
+            text += u"<br><br>"_s + tr("External links:") + u"<br>"_s;
         }
 
         if (!current.extra.issuesUrl.isEmpty())
         {
             text +=
-                "- " +
+                u"- "_s +
                 tr("Issues: <a href=%1>%1</a>").arg(current.extra.issuesUrl) +
-                "<br>";
+                u"<br>"_s;
         }
         if (!current.extra.wikiUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Wiki: <a href=%1>%1</a>").arg(current.extra.wikiUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
         if (!current.extra.sourceUrl.isEmpty())
         {
-            text += "- " +
+            text += u"- "_s +
                     tr("Source code: <a href=%1>%1</a>")
                         .arg(current.extra.sourceUrl) +
-                    "<br>";
+                    u"<br>"_s;
         }
         if (!current.extra.discordUrl.isEmpty())
         {
             text +=
-                "- " +
+                u"- "_s +
                 tr("Discord: <a href=%1>%1</a>").arg(current.extra.discordUrl) +
-                "<br>";
+                u"<br>"_s;
         }
     }
 
-    text += "<hr>";
+    text += u"<hr>"_s;
 
     if (current.extra.body.isEmpty())
     {
@@ -471,7 +473,7 @@ void ModrinthPage::onVersionSelectionChanged(QString newData)
 {
     if (newData.isEmpty())
     {
-        selectedVersion = "";
+        selectedVersion = u""_s;
         return;
     }
     selectedVersion = ui->versionSelectionBox->currentData().toString();

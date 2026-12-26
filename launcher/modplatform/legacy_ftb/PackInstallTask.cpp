@@ -61,6 +61,8 @@
 #include "BuildConfig.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 namespace LegacyFTB
 {
 
@@ -103,22 +105,22 @@ void PackInstallTask::downloadPack()
     setStatus(tr("Downloading modpack"));
 
     auto packoffset =
-        QString("%1/%2/%3")
-            .arg(m_pack.dir, m_version.replace(".", "_"), m_pack.file);
-    auto entry = APPLICATION->metacache()->resolveEntry("FTBPacks", packoffset);
-    netJobContainer.reset(new NetJob("Download FTB Pack", m_network));
+        u"%1/%2/%3"_s
+            .arg(m_pack.dir, m_version.replace(u"."_s, u"_"_s), m_pack.file);
+    auto entry = APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, packoffset);
+    netJobContainer.reset(new NetJob(u"Download FTB Pack"_s, m_network));
     netJobContainer->setStatusSubject(tr("Downloading modpack"));
 
     entry->setStale(true);
     QString url;
     if (m_pack.type == PackType::Private)
     {
-        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "privatepacks/%1")
+        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"privatepacks/%1"_s)
                   .arg(packoffset);
     }
     else
     {
-        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "modpacks/%1")
+        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"modpacks/%1"_s)
                   .arg(packoffset);
     }
     auto dl = Net::Download::makeCached(QUrl(url), entry);
@@ -189,7 +191,8 @@ void PackInstallTask::unzip()
 
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractLegacyPackWorker, archivePath,
-        extractDir.absolutePath() + "/unzip", std::move(progress));
+        FS::pathCombine(extractDir.absolutePath(), u"unzip"_s),
+        std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onUnzipFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -221,19 +224,19 @@ void PackInstallTask::install()
     setProgress(0, 0);
     setStatus(tr("Installing modpack"));
     Q_EMIT details(QString());
-    QDir unzipMcDir(m_stagingPath + "/unzip/minecraft");
+    QDir unzipMcDir(m_stagingPath + u"/unzip/minecraft"_s);
     if (unzipMcDir.exists())
     {
         // ok, found minecraft dir, move contents to instance dir
-        if (!FS::move(m_stagingPath + "/unzip/minecraft",
-                      m_stagingPath + "/.minecraft"))
+        if (!FS::move(m_stagingPath + u"/unzip/minecraft"_s,
+                      m_stagingPath + u"/.minecraft"_s))
         {
             emitFailed(tr("Failed to move unzipped Minecraft!"));
             return;
         }
     }
 
-    QString instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
+    QString instanceConfigPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instanceSettings =
         std::make_shared<INISettingsObject>(instanceConfigPath);
     instanceSettings->suspendSave();
@@ -242,35 +245,35 @@ void PackInstallTask::install()
                                m_stagingPath);
     auto components = instance.getPackProfile();
     components->buildingFromScratch();
-    components->setComponentVersion("net.minecraft", m_pack.mcVersion, true);
+    components->setComponentVersion(u"net.minecraft"_s, m_pack.mcVersion, true);
 
     bool fallback = true;
 
     // handle different versions
-    QFile packJson(m_stagingPath + "/.minecraft/pack.json");
-    QDir jarmodDir = QDir(m_stagingPath + "/unzip/instMods");
+    QFile packJson(m_stagingPath + u"/.minecraft/pack.json"_s);
+    QDir jarmodDir = QDir(m_stagingPath + u"/unzip/instMods"_s);
     if (packJson.open(QIODevice::ReadOnly | QIODevice::Text))
     {
         QJsonDocument doc = QJsonDocument::fromJson(packJson.readAll());
         packJson.close();
 
         // we only care about the libs
-        QJsonArray libs = doc.object().value("libraries").toArray();
+        QJsonArray libs = doc.object().value(u"libraries"_s).toArray();
 
         for (const QJsonValue& value : std::as_const(libs))
         {
-            QString nameValue = value.toObject().value("name").toString();
-            if (!nameValue.startsWith("net.minecraftforge"))
+            QString nameValue = value.toObject().value(u"name"_s).toString();
+            if (!nameValue.startsWith(u"net.minecraftforge"_s))
             {
                 continue;
             }
 
             GradleSpecifier forgeVersion(nameValue);
 
-            components->setComponentVersion("net.minecraftforge",
+            components->setComponentVersion(u"net.minecraftforge"_s,
                                             forgeVersion.version()
-                                                .replace(m_pack.mcVersion, "")
-                                                .replace("-", ""));
+                                                .replace(m_pack.mcVersion, u""_s)
+                                                .replace(u"-"_s, u""_s));
             packJson.remove();
             fallback = false;
             break;
@@ -294,7 +297,7 @@ void PackInstallTask::install()
     }
 
     // just nuke unzip directory, it s not needed anymore
-    FS::deletePath(m_stagingPath + "/unzip");
+    FS::deletePath(m_stagingPath + u"/unzip"_s);
 
     if (fallback)
     {
@@ -308,9 +311,9 @@ void PackInstallTask::install()
     setProgress(1, 1);
 
     instance.setName(name());
-    if (m_instIcon == "default")
+    if (m_instIcon == "default"_L1)
     {
-        m_instIcon = "ftb_logo";
+        m_instIcon = u"ftb_logo"_s;
     }
     instance.setIconKey(m_instIcon);
     instanceSettings->resumeSave();

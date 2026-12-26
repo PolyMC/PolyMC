@@ -68,6 +68,8 @@
 #include <memory>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace FTB
 {
 
@@ -178,9 +180,9 @@ void PackInstallTask::executeTask()
 
     auto version = *version_it;
 
-    auto* netJob = new NetJob("FTB::VersionFetch", APPLICATION->network());
+    auto* netJob = new NetJob(u"FTB::VersionFetch"_s, APPLICATION->network());
 
-    auto searchUrl = QString(BuildConfig.FTB_API_BASE_URL + "/modpack/%1/%2")
+    auto searchUrl = QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
                          .arg(m_pack.id)
                          .arg(version.id);
     netJob->addNetAction(
@@ -326,7 +328,7 @@ void PackInstallTask::onResolveModsSucceeded()
                 type[0] = type[0].toUpper();
             }
             text +=
-                QString("%1: %2 - <a href=\"%3\">%3</a><br/>")
+                u"%1: %2 - <a href=\"%3\">%3</a><br/>"_s
                     .arg(type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
                          results_file.websiteUrl.toHtmlEscaped());
             urls.append(QUrl(results_file.websiteUrl));
@@ -387,22 +389,22 @@ void PackInstallTask::downloadPack()
         }
 
         QFileInfo file_info(file.name);
-        QString cacheName = file_info.completeBaseName() + "-" + file.sha1 +
-                            "." + file_info.suffix();
+        QString cacheName = file_info.completeBaseName() + u"-"_s + file.sha1 +
+                            u"."_s + file_info.suffix();
         if (!FS::isSafeFileName(cacheName))
         {
             cacheName = FS::removeInvalidFilenameChars(cacheName);
         }
 
         auto entry =
-            APPLICATION->metacache()->resolveEntry("FTBPacks", cacheName);
+            APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, cacheName);
         if (file.sha1.isEmpty())
         {
             entry->setStale(true);
         }
 
         const QString minecraft_dir =
-            FS::pathCombine(m_stagingPath, "minecraft");
+            FS::pathCombine(m_stagingPath, u"minecraft"_s);
         const auto resolved =
             (file.path.isEmpty() || FS::isSafeRelativePath(file.path)) &&
                     FS::isSafeRelativePath(file.name)
@@ -511,7 +513,7 @@ void PackInstallTask::finishInstall()
     setProgressFormat(QString());
     Q_EMIT details(QString());
 
-    auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
+    auto instanceConfigPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instanceSettings =
         std::make_shared<INISettingsObject>(instanceConfigPath);
     instanceSettings->suspendSave();
@@ -523,9 +525,9 @@ void PackInstallTask::finishInstall()
 
     for (const auto& target : std::as_const(m_version.targets))
     {
-        if (target.type == "game" && target.name == "minecraft")
+        if (target.type == "game"_L1 && target.name == "minecraft"_L1)
         {
-            components->setComponentVersion("net.minecraft", target.version,
+            components->setComponentVersion(u"net.minecraft"_s, target.version,
                                             true);
             break;
         }
@@ -533,30 +535,30 @@ void PackInstallTask::finishInstall()
 
     for (const auto& target : std::as_const(m_version.targets))
     {
-        if (target.type != "modloader")
+        if (target.type != "modloader"_L1)
         {
             continue;
         }
 
-        if (target.name == "forge")
+        if (target.name == "forge"_L1)
         {
-            components->setComponentVersion("net.minecraftforge",
+            components->setComponentVersion(u"net.minecraftforge"_s,
                                             target.version);
         }
-        else if (target.name == "fabric")
+        else if (target.name == "fabric"_L1)
         {
-            components->setComponentVersion("net.fabricmc.fabric-loader",
+            components->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
                                             target.version);
         }
-        else if (target.name == "neoforge")
+        else if (target.name == "neoforge"_L1)
         {
-            components->setComponentVersion("net.neoforged.neoforge",
+            components->setComponentVersion(u"net.neoforged.neoforge"_s,
                                             target.version);
         }
     }
 
     // install any jar mods
-    QDir jarModsDir(FS::pathCombine(m_stagingPath, "minecraft", "jarmods"));
+    QDir jarModsDir(FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s));
     if (jarModsDir.exists())
     {
         QStringList jarMods;
@@ -574,7 +576,7 @@ void PackInstallTask::finishInstall()
 
     instance.setName(name());
     instance.setIconKey(m_instIcon);
-    instance.setManagedPack("ftb", QString::number(m_pack.id), m_pack.name,
+    instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
                             QString::number(m_version.id), m_version.name);
     instanceSettings->resumeSave();
 

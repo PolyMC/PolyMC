@@ -7,6 +7,8 @@
 #include <QObject>
 #include <QStringList>
 
+using namespace Qt::StringLiterals;
+
 SystemTheme::SystemTheme()
 {
     qCDebug(lcLauncher) << "Determining System Theme...";
@@ -37,7 +39,7 @@ void SystemTheme::apply(bool initial)
 
 QString SystemTheme::id()
 {
-    return "system";
+    return u"system"_s;
 }
 
 QString SystemTheme::name()

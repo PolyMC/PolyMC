@@ -7,6 +7,8 @@
 #include <QtConcurrentRun>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 bool runFolderCopy(FS::copy folderCopy)
@@ -25,7 +27,7 @@ InstanceCopyTask::InstanceCopyTask(InstancePtr origInstance, bool copySaves,
     if (!copySaves)
     {
         // FIXME: get this from the original instance type...
-        auto matcherReal = new RegexpMatcher("[.]?minecraft/saves");
+        auto matcherReal = new RegexpMatcher(u"[.]?minecraft/saves"_s);
         matcherReal->caseSensitive(false);
         m_matcher.reset(matcherReal);
     }
@@ -67,7 +69,7 @@ void InstanceCopyTask::copyFinished()
     }
     // FIXME: shouldn't this be able to report errors?
     auto instanceSettings = std::make_shared<INISettingsObject>(
-        FS::pathCombine(m_stagingPath, "instance.cfg"));
+        FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
 
     InstancePtr inst(
         new NullInstance(m_globalSettings, instanceSettings, m_stagingPath));

@@ -13,6 +13,8 @@
 #include "minecraft/auth/AccountTask.h"
 #include "net/NetUtils.h"
 
+using namespace Qt::StringLiterals;
+
 LauncherLoginStep::LauncherLoginStep(AccountDataPtr data)
     : AuthStep(std::move(data))
 {
@@ -27,18 +29,18 @@ QString LauncherLoginStep::describe()
 
 void LauncherLoginStep::perform()
 {
-    auto requestURL = "https://api.minecraftservices.com/launcher/login";
-    auto uhs = m_data->mojangservicesToken.extra["uhs"].toString();
+    auto requestURL = u"https://api.minecraftservices.com/launcher/login"_s;
+    auto uhs = m_data->mojangservicesToken.extra[u"uhs"_s].toString();
     auto xToken = m_data->mojangservicesToken.token;
 
     QJsonObject payload{
-        {"xtoken", QStringLiteral("XBL3.0 x=%1;%2").arg(uhs, xToken)},
-        {"platform", QStringLiteral("PC_LAUNCHER")},
+        {u"xtoken"_s, QStringLiteral("XBL3.0 x=%1;%2").arg(uhs, xToken)},
+        {u"platform"_s, QStringLiteral("PC_LAUNCHER")},
     };
     auto requestBody = QJsonDocument(payload).toJson(QJsonDocument::Compact);
 
     QNetworkRequest request = QNetworkRequest(QUrl(requestURL));
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader("Accept", "application/json");
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,

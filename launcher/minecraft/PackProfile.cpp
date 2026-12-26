@@ -62,11 +62,13 @@
 
 #include "modplatform/ModAPI.h"
 
+using namespace Qt::StringLiterals;
+
 static const QMap<QString, ModAPI::ModLoaderType> modloaderMapping{
-    {"net.minecraftforge", ModAPI::Forge},
-    {"net.neoforged.neoforge", ModAPI::NeoForge},
-    {"net.fabricmc.fabric-loader", ModAPI::Fabric},
-    {"org.quiltmc.quilt-loader", ModAPI::Quilt}};
+    {u"net.minecraftforge"_s, ModAPI::Forge},
+    {u"net.neoforged.neoforge"_s, ModAPI::NeoForge},
+    {u"net.fabricmc.fabric-loader"_s, ModAPI::Fabric},
+    {u"org.quiltmc.quilt-loader"_s, ModAPI::Quilt}};
 
 PackProfile::PackProfile(MinecraftInstance* instance) : QAbstractListModel()
 {
@@ -94,31 +96,31 @@ static QJsonObject componentToJsonV1(const Component* component)
 {
     QJsonObject obj;
     // critical
-    obj.insert("uid", component->m_uid);
-    Json::writeString(obj, "version", component->m_version);
+    obj.insert(u"uid"_s, component->m_uid);
+    Json::writeString(obj, u"version"_s, component->m_version);
     if (component->m_dependencyOnly)
     {
-        obj.insert("dependencyOnly", true);
+        obj.insert(u"dependencyOnly"_s, true);
     }
     if (component->m_important)
     {
-        obj.insert("important", true);
+        obj.insert(u"important"_s, true);
     }
     if (component->m_disabled)
     {
-        obj.insert("disabled", true);
+        obj.insert(u"disabled"_s, true);
     }
 
     // cached
-    Json::writeString(obj, "cachedVersion", component->m_cachedVersion);
-    Json::writeString(obj, "cachedName", component->m_cachedName);
+    Json::writeString(obj, u"cachedVersion"_s, component->m_cachedVersion);
+    Json::writeString(obj, u"cachedName"_s, component->m_cachedName);
     Meta::serializeRequires(obj, &component->m_cachedRequires,
-                            "cachedRequires");
+                            u"cachedRequires"_s);
     Meta::serializeRequires(obj, &component->m_cachedConflicts,
-                            "cachedConflicts");
+                            u"cachedConflicts"_s);
     if (component->m_cachedVolatile)
     {
-        obj.insert("cachedVolatile", true);
+        obj.insert(u"cachedVolatile"_s, true);
     }
     return obj;
 }
@@ -133,7 +135,7 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent,
                                         const QJsonObject& obj)
 {
     // critical
-    auto uid = Json::requireString(obj.value("uid"));
+    auto uid = Json::requireString(obj.value(u"uid"_s));
     // The uid is used as a file name in the patches and meta folders, so it
     // must not be able to point anywhere else
     if (!isSafeComponentPathPart(uid))
@@ -141,7 +143,7 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent,
         throw JSONValidationError(
             QObject::tr("Invalid component uid: %1").arg(uid));
     }
-    auto version = Json::ensureString(obj.value("version"));
+    auto version = Json::ensureString(obj.value(u"version"_s));
     if (!version.isEmpty() && !isSafeComponentPathPart(version))
     {
         throw JSONValidationError(
@@ -150,18 +152,18 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent,
     auto component = new Component(parent, uid);
     component->m_version = version;
     component->m_dependencyOnly =
-        Json::ensureBoolean(obj.value("dependencyOnly"), false);
-    component->m_important = Json::ensureBoolean(obj.value("important"), false);
+        Json::ensureBoolean(obj.value(u"dependencyOnly"_s), false);
+    component->m_important = Json::ensureBoolean(obj.value(u"important"_s), false);
 
     // cached
     // TODO @RESILIENCE: ignore invalid values/structure here?
-    component->m_cachedVersion = Json::ensureString(obj.value("cachedVersion"));
-    component->m_cachedName = Json::ensureString(obj.value("cachedName"));
-    Meta::parseRequires(obj, &component->m_cachedRequires, "cachedRequires");
-    Meta::parseRequires(obj, &component->m_cachedConflicts, "cachedConflicts");
+    component->m_cachedVersion = Json::ensureString(obj.value(u"cachedVersion"_s));
+    component->m_cachedName = Json::ensureString(obj.value(u"cachedName"_s));
+    Meta::parseRequires(obj, &component->m_cachedRequires, u"cachedRequires"_s);
+    Meta::parseRequires(obj, &component->m_cachedConflicts, u"cachedConflicts"_s);
     component->m_cachedVolatile =
-        Json::ensureBoolean(obj.value("cachedVolatile"), false);
-    bool disabled = Json::ensureBoolean(obj.value("disabled"), false);
+        Json::ensureBoolean(obj.value(u"cachedVolatile"_s), false);
+    bool disabled = Json::ensureBoolean(obj.value(u"disabled"_s), false);
     component->setEnabled(!disabled);
     return ComponentPtr(component);
 }
@@ -171,13 +173,13 @@ static bool savePackProfile(const QString& filename,
                             const ComponentContainer& container)
 {
     QJsonObject obj;
-    obj.insert("formatVersion", currentComponentsFileVersion);
+    obj.insert(u"formatVersion"_s, currentComponentsFileVersion);
     QJsonArray orderArray;
     for (const auto& component : container)
     {
         orderArray.append(componentToJsonV1(component.get()));
     }
-    obj.insert("components", orderArray);
+    obj.insert(u"components"_s, orderArray);
     auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
     return FS::writeFile(filename, data);
 }
@@ -219,18 +221,18 @@ static bool loadPackProfile(PackProfile* parent, const QString& filename,
     {
         auto obj = Json::requireObject(doc);
         // check order file version.
-        auto version = Json::requireInteger(obj.value("formatVersion"));
+        auto version = Json::requireInteger(obj.value(u"formatVersion"_s));
         if (version != currentComponentsFileVersion)
         {
             throw JSONValidationError(
                 QObject::tr("Invalid component file version, expected %1")
                     .arg(currentComponentsFileVersion));
         }
-        auto orderArray = Json::requireArray(obj.value("components"));
+        auto orderArray = Json::requireArray(obj.value(u"components"_s));
         for (auto item : std::as_const(orderArray))
         {
             auto componentObj =
-                Json::requireObject(item, "Component must be an object.");
+                Json::requireObject(item, u"Component must be an object."_s);
             container.push_back(componentFromJsonV1(parent,
                                                     componentJsonPattern,
                                                     componentObj));
@@ -295,20 +297,20 @@ RuntimeContext PackProfile::runtimeContext()
 
 QString PackProfile::componentsFilePath() const
 {
-    return FS::pathCombine(d->m_instance->instanceRoot(), "mmc-pack.json");
+    return FS::pathCombine(d->m_instance->instanceRoot(), u"mmc-pack.json"_s);
 }
 
 QString PackProfile::patchesPattern() const
 {
-    return FS::pathCombine(d->m_instance->instanceRoot(), "patches", "%1.json");
+    return FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s, u"%1.json"_s);
 }
 
 QString PackProfile::patchFilePathForUid(const QString& uid) const
 {
     // Don't use QString::arg() on the pattern here, the instance path may
     // contain things like %1 itself
-    return FS::pathCombine(d->m_instance->instanceRoot(), "patches",
-                           uid + ".json");
+    return FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s,
+                           uid + u".json"_s);
 }
 
 void PackProfile::save_internal()
@@ -478,7 +480,7 @@ void PackProfile::componentDataChanged()
             << "PackProfile got dataChenged signal from a non-Component!";
         return;
     }
-    if (objPtr->getID() == "net.minecraft")
+    if (objPtr->getID() == "net.minecraft"_L1)
     {
         Q_EMIT minecraftChanged();
     }
@@ -648,7 +650,7 @@ QVariant PackProfile::data(const QModelIndex& index, int role) const
                 {
                     if (patch->isCustom())
                     {
-                        return QString("%1 (Custom)").arg(patch->getVersion());
+                        return u"%1 (Custom)"_s.arg(patch->getVersion());
                     }
                     else
                     {
@@ -669,9 +671,9 @@ QVariant PackProfile::data(const QModelIndex& index, int role) const
                     switch (severity)
                     {
                         case ProblemSeverity::Warning:
-                            return "warning";
+                            return u"warning"_s;
                         case ProblemSeverity::Error:
-                            return "error";
+                            return u"error"_s;
                         default:
                             return QVariant();
                     }
@@ -829,7 +831,7 @@ void PackProfile::installCustomJar(QString selectedFile)
 bool PackProfile::installEmpty(const QString& uid, const QString& name)
 {
     QString patchDir =
-        FS::pathCombine(d->m_instance->instanceRoot(), "patches");
+        FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s);
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
@@ -837,8 +839,8 @@ bool PackProfile::installEmpty(const QString& uid, const QString& name)
     auto f = std::make_shared<VersionFile>();
     f->name = name;
     f->uid = uid;
-    f->version = "1";
-    QString patchFileName = FS::pathCombine(patchDir, uid + ".json");
+    f->version = u"1"_s;
+    QString patchFileName = FS::pathCombine(patchDir, uid + u".json"_s);
     QFile file(patchFileName);
     if (!file.open(QFile::WriteOnly))
     {
@@ -919,7 +921,7 @@ bool PackProfile::preRemoveJarMod(LibraryPtr jarmod)
 bool PackProfile::installJarMods_internal(QStringList filepaths)
 {
     QString patchDir =
-        FS::pathCombine(d->m_instance->instanceRoot(), "patches");
+        FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s);
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
@@ -934,9 +936,9 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
     {
         QFileInfo sourceInfo(filepath);
         QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QString target_filename = id + ".jar";
-        QString target_id = "org.multimc.jarmod." + id;
-        QString target_name = sourceInfo.completeBaseName() + " (jar mod)";
+        QString target_filename = id + u".jar"_s;
+        QString target_id = u"org.multimc.jarmod."_s + id;
+        QString target_name = sourceInfo.completeBaseName() + u" (jar mod)"_s;
         QString finalPath =
             FS::pathCombine(d->m_instance->jarModsDir(), target_filename);
 
@@ -954,14 +956,14 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
 
         auto f = std::make_shared<VersionFile>();
         auto jarMod = std::make_shared<Library>();
-        jarMod->setRawName(GradleSpecifier("org.multimc.jarmods:" + id + ":1"));
+        jarMod->setRawName(GradleSpecifier(u"org.multimc.jarmods:"_s + id + u":1"_s));
         jarMod->setFilename(target_filename);
         jarMod->setDisplayName(sourceInfo.completeBaseName());
-        jarMod->setHint("local");
+        jarMod->setHint(u"local"_s);
         f->jarMods.append(jarMod);
         f->name = target_name;
         f->uid = target_id;
-        QString patchFileName = FS::pathCombine(patchDir, target_id + ".json");
+        QString patchFileName = FS::pathCombine(patchDir, target_id + u".json"_s);
 
         if (!FS::writeFile(patchFileName,
                            OneSixVersionFormat::versionFileToJson(f).toJson()))
@@ -980,7 +982,7 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
 bool PackProfile::installCustomJar_internal(QString filepath)
 {
     QString patchDir =
-        FS::pathCombine(d->m_instance->instanceRoot(), "patches");
+        FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s);
     if (!FS::ensureFolderPathExists(patchDir))
     {
         return false;
@@ -992,11 +994,11 @@ bool PackProfile::installCustomJar_internal(QString filepath)
         return false;
     }
 
-    auto specifier = GradleSpecifier("org.multimc:customjar:1");
+    auto specifier = GradleSpecifier(u"org.multimc:customjar:1"_s);
     QFileInfo sourceInfo(filepath);
     QString target_filename = specifier.getFileName();
     QString target_id = specifier.artifactId();
-    QString target_name = sourceInfo.completeBaseName() + " (custom jar)";
+    QString target_name = sourceInfo.completeBaseName() + u" (custom jar)"_s;
     QString finalPath = FS::pathCombine(libDir, target_filename);
 
     QFileInfo jarInfo(finalPath);
@@ -1016,11 +1018,11 @@ bool PackProfile::installCustomJar_internal(QString filepath)
     auto jarMod = std::make_shared<Library>();
     jarMod->setRawName(specifier);
     jarMod->setDisplayName(sourceInfo.completeBaseName());
-    jarMod->setHint("local");
+    jarMod->setHint(u"local"_s);
     f->mainJar = jarMod;
     f->name = target_name;
     f->uid = target_id;
-    QString patchFileName = FS::pathCombine(patchDir, target_id + ".json");
+    QString patchFileName = FS::pathCombine(patchDir, target_id + u".json"_s);
 
     if (!FS::writeFile(patchFileName,
                        OneSixVersionFormat::versionFileToJson(f).toJson()))

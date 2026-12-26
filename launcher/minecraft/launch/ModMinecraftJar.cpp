@@ -44,6 +44,8 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
+using namespace Qt::StringLiterals;
+
 void ModMinecraftJar::executeTask()
 {
     auto m_inst =
@@ -63,7 +65,7 @@ void ModMinecraftJar::executeTask()
     }
 
     auto finalJarPath =
-        QDir(m_inst->binRoot()).absoluteFilePath("minecraft.jar");
+        QDir(m_inst->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
     if (!removeJar())
     {
         emitFailed(tr("Couldn't remove stale jar file: %1").arg(finalJarPath));
@@ -111,7 +113,7 @@ bool ModMinecraftJar::removeJar()
     auto m_inst =
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
     auto finalJarPath =
-        QDir(m_inst->binRoot()).absoluteFilePath("minecraft.jar");
+        QDir(m_inst->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
     QFile finalJar(finalJarPath);
     if (finalJar.exists())
     {

@@ -80,7 +80,7 @@ public:
     }
     inline QString helpPage() const override
     {
-        return "Mod-platform";
+        return QStringLiteral("Mod-platform");
     }
 
     inline QString debugName() const override
@@ -89,7 +89,7 @@ public:
     }
     inline QString metaEntryBase() const override
     {
-        return "ModrinthPacks";
+        return QStringLiteral("ModrinthPacks");
     };
 
     bool validateVersion(

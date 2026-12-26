@@ -84,6 +84,8 @@
 #include <string>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static const int COLUMN_COUNT = 4;  // Name, Address, Players, Ping
 
 struct Server
@@ -298,7 +300,7 @@ public:
                 &ServerPinger::connectNext);
 
         m_dns =
-            new QDnsLookup(QDnsLookup::SRV, "_minecraft._tcp." + host, this);
+            new QDnsLookup(QDnsLookup::SRV, u"_minecraft._tcp."_s + host, this);
         connect(m_dns, &QDnsLookup::finished, this,
                 &ServerPinger::onSrvLookupDone);
     }
@@ -494,7 +496,7 @@ private Q_SLOTS:
         {
             auto srv = m_dns->serviceRecords().first();
             m_connectHost = srv.target();
-            if (m_connectHost.endsWith('.'))
+            if (m_connectHost.endsWith(u'.'))
             {
                 m_connectHost.chop(1);
             }
@@ -623,22 +625,22 @@ private:
                     }
                     QJsonObject root = doc.object();
 
-                    QJsonValue desc = root["description"];
+                    QJsonValue desc = root[u"description"_s];
                     if (desc.isObject())
                     {
-                        m_motd = desc.toObject()["text"].toString();
+                        m_motd = desc.toObject()[u"text"_s].toString();
                     }
                     else if (desc.isString())
                     {
                         m_motd = desc.toString();
                     }
 
-                    QJsonObject players = root["players"].toObject();
-                    m_currentPlayers = players["online"].toInt();
-                    m_maxPlayers = players["max"].toInt();
+                    QJsonObject players = root[u"players"_s].toObject();
+                    m_currentPlayers = players[u"online"_s].toInt();
+                    m_maxPlayers = players[u"max"_s].toInt();
 
-                    QString favicon = root["favicon"].toString();
-                    if (favicon.startsWith("data:image/png;base64,"))
+                    QString favicon = root[u"favicon"_s].toString();
+                    if (favicon.startsWith(u"data:image/png;base64,"_s))
                     {
                         QByteArray decoded =
                             QByteArray::fromBase64(favicon.mid(22).toLatin1());
@@ -902,7 +904,7 @@ public:
                         {
                             return icon;
                         }
-                        return APPLICATION->getThemedIcon("unknown_server");
+                        return APPLICATION->getThemedIcon(u"unknown_server"_s);
                     }
                     case Qt::DisplayRole:
                         return m_servers[row].m_name;
@@ -1285,7 +1287,7 @@ private:
 
     QString serversPath()
     {
-        QFileInfo foo(FS::pathCombine(m_path, "servers.dat"));
+        QFileInfo foo(FS::pathCombine(m_path, u"servers.dat"_s));
         return foo.filePath();
     }
 

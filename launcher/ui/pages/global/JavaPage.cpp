@@ -64,6 +64,8 @@
 #include "Application.h"
 #include "SystemInformation.h"
 
+using namespace Qt::StringLiterals;
+
 JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
 {
     ui->setupUi(this);
@@ -134,34 +136,34 @@ void JavaPage::applySettings()
     int max = ui->maxMemSpinBox->value();
     if (min < max)
     {
-        s->set("MinMemAlloc", min);
-        s->set("MaxMemAlloc", max);
+        s->set(u"MinMemAlloc"_s, min);
+        s->set(u"MaxMemAlloc"_s, max);
     }
     else
     {
-        s->set("MinMemAlloc", max);
-        s->set("MaxMemAlloc", min);
+        s->set(u"MinMemAlloc"_s, max);
+        s->set(u"MaxMemAlloc"_s, min);
     }
-    s->set("PermGen", ui->permGenSpinBox->value());
+    s->set(u"PermGen"_s, ui->permGenSpinBox->value());
 
     // Java Settings
-    s->set("JavaPath", ui->javaPathTextBox->text());
-    s->set("JvmArgs", ui->jvmArgsTextBox->toPlainText().replace("\n", " "));
-    s->set("IgnoreJavaCompatibility",
+    s->set(u"JavaPath"_s, ui->javaPathTextBox->text());
+    s->set(u"JvmArgs"_s, ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s));
+    s->set(u"IgnoreJavaCompatibility"_s,
            ui->skipCompatibilityCheckbox->isChecked());
-    s->set("IgnoreJavaWizard", ui->skipJavaWizardCheckbox->isChecked());
-    s->set("AutomaticJava", ui->automaticJavaCheckbox->isChecked());
-    s->set("AutomaticJavaProvider",
+    s->set(u"IgnoreJavaWizard"_s, ui->skipJavaWizardCheckbox->isChecked());
+    s->set(u"AutomaticJava"_s, ui->automaticJavaCheckbox->isChecked());
+    s->set(u"AutomaticJavaProvider"_s,
            ui->javaProviderComboBox->currentData().toString());
-    JavaCommon::checkJVMArgs(s->get("JvmArgs").toString(),
+    JavaCommon::checkJVMArgs(s->get(u"JvmArgs"_s).toString(),
                              this->parentWidget());
 }
 void JavaPage::loadSettings()
 {
     auto s = APPLICATION->settings();
     // Memory
-    int min = s->get("MinMemAlloc").toInt();
-    int max = s->get("MaxMemAlloc").toInt();
+    int min = s->get(u"MinMemAlloc"_s).toInt();
+    int max = s->get(u"MaxMemAlloc"_s).toInt();
     if (min < max)
     {
         ui->minMemSpinBox->setValue(min);
@@ -172,20 +174,20 @@ void JavaPage::loadSettings()
         ui->minMemSpinBox->setValue(max);
         ui->maxMemSpinBox->setValue(min);
     }
-    ui->permGenSpinBox->setValue(s->get("PermGen").toInt());
+    ui->permGenSpinBox->setValue(s->get(u"PermGen"_s).toInt());
 
     // Java Settings
-    ui->javaPathTextBox->setText(s->get("JavaPath").toString());
-    ui->jvmArgsTextBox->setPlainText(s->get("JvmArgs").toString());
+    ui->javaPathTextBox->setText(s->get(u"JavaPath"_s).toString());
+    ui->jvmArgsTextBox->setPlainText(s->get(u"JvmArgs"_s).toString());
     ui->skipCompatibilityCheckbox->setChecked(
-        s->get("IgnoreJavaCompatibility").toBool());
-    ui->skipJavaWizardCheckbox->setChecked(s->get("IgnoreJavaWizard").toBool());
+        s->get(u"IgnoreJavaCompatibility"_s).toBool());
+    ui->skipJavaWizardCheckbox->setChecked(s->get(u"IgnoreJavaWizard"_s).toBool());
 
-    ui->automaticJavaCheckbox->setChecked(s->get("AutomaticJava").toBool());
+    ui->automaticJavaCheckbox->setChecked(s->get(u"AutomaticJava"_s).toBool());
     ui->javaProviderComboBox->setEnabled(
         ui->automaticJavaCheckbox->isChecked());
     int providerIndex = ui->javaProviderComboBox->findData(
-        s->get("AutomaticJavaProvider").toString());
+        s->get(u"AutomaticJavaProvider"_s).toString());
     ui->javaProviderComboBox->setCurrentIndex(providerIndex >= 0 ? providerIndex
                                                                  : 0);
 }
@@ -362,7 +364,7 @@ void JavaPage::on_javaTestBtn_clicked()
     }
     checker.reset(new JavaCommon::TestCheck(
         this, ui->javaPathTextBox->text(),
-        ui->jvmArgsTextBox->toPlainText().replace("\n", " "),
+        ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s),
         ui->minMemSpinBox->value(), ui->maxMemSpinBox->value(),
         ui->permGenSpinBox->value()));
     connect(checker.get(), &JavaCommon::TestCheck::finished, this,

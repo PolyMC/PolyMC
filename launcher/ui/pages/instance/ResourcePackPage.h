@@ -66,21 +66,21 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("resourcepacks");
+        return APPLICATION->getThemedIcon(QStringLiteral("resourcepacks"));
     }
     QString id() const override
     {
-        return "resourcepacks";
+        return QStringLiteral("resourcepacks");
     }
     QString helpPage() const override
     {
-        return "Resource-packs";
+        return QStringLiteral("Resource-packs");
     }
 
     virtual bool shouldDisplay() const override
     {
-        return !m_instance->traits().contains("no-texturepacks") &&
-               !m_instance->traits().contains("texturepacks");
+        return !m_instance->traits().contains(QStringLiteral("no-texturepacks")) &&
+               !m_instance->traits().contains(QStringLiteral("texturepacks"));
     }
 
 public Q_SLOTS:

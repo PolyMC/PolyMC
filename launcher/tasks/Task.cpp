@@ -39,6 +39,8 @@
 #include <QDebug>
 #include <QTextStream>
 
+using namespace Qt::StringLiterals;
+
 Task::Task(QObject* parent) : QObject(parent)
 {
     setAutoDelete(false);
@@ -145,7 +147,7 @@ void Task::emitAborted()
         return;
     }
     m_state = State::AbortedByUser;
-    m_failReason = "Aborted.";
+    m_failReason = u"Aborted."_s;
     qCDebug(logCategory()) << "Task" << describe() << "aborted.";
     Q_EMIT aborted();
     Q_EMIT finished();
@@ -170,17 +172,17 @@ QString Task::describe()
 {
     QString outStr;
     QTextStream out(&outStr);
-    out << metaObject()->className() << QChar('(');
+    out << metaObject()->className() << QChar(u'(');
     auto name = objectName();
     if (name.isEmpty())
     {
-        out << QString("0x%1").arg((quintptr)this, 0, 16);
+        out << u"0x%1"_s.arg((quintptr)this, 0, 16);
     }
     else
     {
         out << name;
     }
-    out << QChar(')');
+    out << QChar(u')');
     out.flush();
     return outStr;
 }

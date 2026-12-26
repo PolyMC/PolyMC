@@ -47,6 +47,8 @@
 #include <FileSystem.h>
 #include <BuildConfig.h>
 
+using namespace Qt::StringLiterals;
+
 void Library::getApplicableFiles(const RuntimeContext& runtimeContext,
                                  QStringList& jar, QStringList& native,
                                  QStringList& native32, QStringList& native64,
@@ -56,12 +58,12 @@ void Library::getApplicableFiles(const RuntimeContext& runtimeContext,
     QString raw_storage = storageSuffix(runtimeContext);
     if (isNative())
     {
-        if (raw_storage.contains("${arch}"))
+        if (raw_storage.contains(u"${arch}"_s))
         {
             auto nat32Storage = raw_storage;
-            nat32Storage.replace("${arch}", "32");
+            nat32Storage.replace(u"${arch}"_s, u"32"_s);
             auto nat64Storage = raw_storage;
-            nat64Storage.replace("${arch}", "64");
+            nat64Storage.replace(u"${arch}"_s, u"64"_s);
             native32 += actualPath(local, overridePath, nat32Storage);
             native64 += actualPath(local, overridePath, nat64Storage);
         }
@@ -115,7 +117,7 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
     {
         return checkLocalFile(folder, failed, storage);
     }
-    auto entry = cache->resolveEntry("libraries", storage);
+    auto entry = cache->resolveEntry(u"libraries"_s, storage);
     if (stale)
     {
         entry->setStale(true);
@@ -167,13 +169,13 @@ QString Library::downloadUrl(const QString& storage) const
         return BuildConfig.LIBRARY_BASE + storage;
     }
 
-    if (m_repositoryURL.endsWith('/'))
+    if (m_repositoryURL.endsWith(u'/'))
     {
         return m_repositoryURL + storage;
     }
     else
     {
-        return m_repositoryURL + QChar('/') + storage;
+        return m_repositoryURL + QChar(u'/') + storage;
     }
 }
 
@@ -193,18 +195,18 @@ std::vector<NetAction::Ptr> Library::getDownloads(
             auto nativeClassifier = getCompatibleNative(runtimeContext);
             if (!nativeClassifier.isNull())
             {
-                if (nativeClassifier.contains("${arch}"))
+                if (nativeClassifier.contains(u"${arch}"_s))
                 {
                     auto nat32Classifier = nativeClassifier;
-                    nat32Classifier.replace("${arch}", "32");
+                    nat32Classifier.replace(u"${arch}"_s, u"32"_s);
                     auto nat64Classifier = nativeClassifier;
-                    nat64Classifier.replace("${arch}", "64");
+                    nat64Classifier.replace(u"${arch}"_s, u"64"_s);
                     auto nat32info =
                         m_mojangDownloads->getDownloadInfo(nat32Classifier);
                     if (nat32info)
                     {
                         auto cooked_storage = raw_storage;
-                        cooked_storage.replace("${arch}", "32");
+                        cooked_storage.replace(u"${arch}"_s, u"32"_s);
                         addDownload(out, cache, failedLocalFiles, overridePath,
                                     stale, local, cooked_storage,
                                     nat32info->url, nat32info->sha1,
@@ -215,7 +217,7 @@ std::vector<NetAction::Ptr> Library::getDownloads(
                     if (nat64info)
                     {
                         auto cooked_storage = raw_storage;
-                        cooked_storage.replace("${arch}", "64");
+                        cooked_storage.replace(u"${arch}"_s, u"64"_s);
                         addDownload(out, cache, failedLocalFiles, overridePath,
                                     stale, local, cooked_storage,
                                     nat64info->url, nat64info->sha1,
@@ -259,18 +261,18 @@ std::vector<NetAction::Ptr> Library::getDownloads(
     else
     {
         auto raw_dl = downloadUrl(raw_storage);
-        if (raw_storage.contains("${arch}"))
+        if (raw_storage.contains(u"${arch}"_s))
         {
             QString cooked_storage = raw_storage;
             QString cooked_dl = raw_dl;
             addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                        local, cooked_storage.replace("${arch}", "32"),
-                        cooked_dl.replace("${arch}", "32"), QString());
+                        local, cooked_storage.replace(u"${arch}"_s, u"32"_s),
+                        cooked_dl.replace(u"${arch}"_s, u"32"_s), QString());
             cooked_storage = raw_storage;
             cooked_dl = raw_dl;
             addDownload(out, cache, failedLocalFiles, overridePath, stale,
-                        local, cooked_storage.replace("${arch}", "64"),
-                        cooked_dl.replace("${arch}", "64"), QString());
+                        local, cooked_storage.replace(u"${arch}"_s, u"64"_s),
+                        cooked_dl.replace(u"${arch}"_s, u"64"_s), QString());
         }
         else
         {
@@ -310,12 +312,12 @@ bool Library::isActive(const RuntimeContext& runtimeContext) const
 
 bool Library::isLocal() const
 {
-    return m_hint == "local";
+    return m_hint == "local"_L1;
 }
 
 bool Library::isAlwaysStale() const
 {
-    return m_hint == "always-stale";
+    return m_hint == "always-stale"_L1;
 }
 
 QString Library::getCompatibleNative(const RuntimeContext& runtimeContext) const
@@ -344,7 +346,7 @@ void Library::setStoragePrefix(QString prefix)
 
 QString Library::defaultStoragePrefix()
 {
-    return "libraries/";
+    return u"libraries/"_s;
 }
 
 QString Library::storagePrefix() const
@@ -377,7 +379,7 @@ QString Library::filename(const RuntimeContext& runtimeContext) const
     }
     else
     {
-        nativeSpec.setClassifier("INVALID");
+        nativeSpec.setClassifier(u"INVALID"_s);
     }
     return nativeSpec.getFileName();
 }
@@ -408,7 +410,7 @@ QString Library::storageSuffix(const RuntimeContext& runtimeContext) const
     }
     else
     {
-        nativeSpec.setClassifier("INVALID");
+        nativeSpec.setClassifier(u"INVALID"_s);
     }
     return nativeSpec.toPath(m_filename);
 }

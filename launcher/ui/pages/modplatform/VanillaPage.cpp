@@ -55,6 +55,8 @@
 #include "ui/widgets/VersionListView.h"
 #include "ui/widgets/VersionSelectWidget.h"
 
+using namespace Qt::StringLiterals;
+
 VanillaPage::VanillaPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), dialog(dialog), ui(new Ui::VanillaPage)
 {
@@ -92,7 +94,7 @@ void VanillaPage::openedImpl()
     suggestCurrent();
     if (!initialized)
     {
-        auto vlist = APPLICATION->metadataIndex()->get("net.minecraft");
+        auto vlist = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
         ui->versionList->initialize(vlist.get());
         initialized = true;
     }
@@ -117,29 +119,29 @@ void VanillaPage::filterChanged()
     QStringList out;
     if (ui->alphaFilter->isChecked())
     {
-        out << "(old_alpha)";
+        out << u"(old_alpha)"_s;
     }
     if (ui->betaFilter->isChecked())
     {
-        out << "(old_beta)";
+        out << u"(old_beta)"_s;
     }
     if (ui->snapshotFilter->isChecked())
     {
-        out << "(snapshot)";
+        out << u"(snapshot)"_s;
     }
     if (ui->oldSnapshotFilter->isChecked())
     {
-        out << "(old_snapshot)";
+        out << u"(old_snapshot)"_s;
     }
     if (ui->releaseFilter->isChecked())
     {
-        out << "(release)";
+        out << u"(release)"_s;
     }
     if (ui->experimentsFilter->isChecked())
     {
-        out << "(experiment)";
+        out << u"(experiment)"_s;
     }
-    auto regexp = out.join('|');
+    auto regexp = out.join(u'|');
     ui->versionList->setFilter(BaseVersionList::TypeRole,
                                new RegexpFilter(regexp, false));
 }
@@ -164,7 +166,7 @@ void VanillaPage::loaderFilterChanged()
     else
     {
         ui->loaderVersionList->setExactFilter(
-            BaseVersionList::ParentVersionRole, "AAA");  // empty list
+            BaseVersionList::ParentVersionRole, u"AAA"_s);  // empty list
         ui->loaderVersionList->setEmptyString(
             tr("No Minecraft version is selected."));
         ui->loaderVersionList->setEmptyMode(VersionListView::String);
@@ -173,7 +175,7 @@ void VanillaPage::loaderFilterChanged()
     if (ui->noneFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
-            BaseVersionList::ParentVersionRole, "AAA");  // empty list
+            BaseVersionList::ParentVersionRole, u"AAA"_s);  // empty list
         ui->loaderVersionList->setEmptyString(tr("No mod loader is selected."));
         ui->loaderVersionList->setEmptyMode(VersionListView::String);
         return;
@@ -182,51 +184,51 @@ void VanillaPage::loaderFilterChanged()
     {
         ui->loaderVersionList->setExactFilter(
             BaseVersionList::ParentVersionRole, minecraftVersion);
-        m_selectedLoader = "net.minecraftforge";
+        m_selectedLoader = u"net.minecraftforge"_s;
     }
     else if (ui->neoForgeFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
             BaseVersionList::ParentVersionRole, minecraftVersion);
-        m_selectedLoader = "net.neoforged.neoforge";
+        m_selectedLoader = u"net.neoforged.neoforge"_s;
     }
     else if (ui->fabricFilter->isChecked())
     {
         // FIXME: dirty hack because the launcher is unaware of Fabric's
         // dependencies
-        if (Version(minecraftVersion) >= Version("1.14"))
+        if (Version(minecraftVersion) >= Version(u"1.14"_s))
         {  // Fabric/Quilt supported
             ui->loaderVersionList->setExactFilter(
-                BaseVersionList::ParentVersionRole, "");
+                BaseVersionList::ParentVersionRole, u""_s);
         }
         else
         {  // Fabric/Quilt unsupported
             ui->loaderVersionList->setExactFilter(
-                BaseVersionList::ParentVersionRole, "AAA");  // clear list
+                BaseVersionList::ParentVersionRole, u"AAA"_s);  // clear list
         }
-        m_selectedLoader = "net.fabricmc.fabric-loader";
+        m_selectedLoader = u"net.fabricmc.fabric-loader"_s;
     }
     else if (ui->quiltFilter->isChecked())
     {
         // FIXME: dirty hack because the launcher is unaware of Quilt's
         // dependencies (same as Fabric)
-        if (Version(minecraftVersion) >= Version("1.14"))
+        if (Version(minecraftVersion) >= Version(u"1.14"_s))
         {  // Fabric/Quilt supported
             ui->loaderVersionList->setExactFilter(
-                BaseVersionList::ParentVersionRole, "");
+                BaseVersionList::ParentVersionRole, u""_s);
         }
         else
         {  // Fabric/Quilt unsupported
             ui->loaderVersionList->setExactFilter(
-                BaseVersionList::ParentVersionRole, "AAA");  // clear list
+                BaseVersionList::ParentVersionRole, u"AAA"_s);  // clear list
         }
-        m_selectedLoader = "org.quiltmc.quilt-loader";
+        m_selectedLoader = u"org.quiltmc.quilt-loader"_s;
     }
     else if (ui->liteLoaderFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
             BaseVersionList::ParentVersionRole, minecraftVersion);
-        m_selectedLoader = "com.mumfrey.liteloader";
+        m_selectedLoader = u"com.mumfrey.liteloader"_s;
     }
 
     auto vlist = APPLICATION->metadataIndex()->get(m_selectedLoader);
@@ -293,7 +295,7 @@ void VanillaPage::suggestCurrent()
             new VanillaCreationTask(m_selectedVersion, m_selectedLoader,
                                     m_selectedLoaderVersion));
     }
-    dialog->setSuggestedIcon("default");
+    dialog->setSuggestedIcon(u"default"_s);
 }
 
 void VanillaPage::setSelectedVersion(BaseVersionPtr version)

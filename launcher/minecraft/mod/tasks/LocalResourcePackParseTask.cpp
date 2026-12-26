@@ -36,6 +36,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace ResourcePackUtils
 {
 
@@ -86,7 +88,7 @@ bool process(ResourcePack& pack)
 void processFolder(const QFileInfo& file_info, Result& out)
 {
     QFileInfo mcmeta_file_info(
-        FS::pathCombine(file_info.filePath(), "pack.mcmeta"));
+        FS::pathCombine(file_info.filePath(), u"pack.mcmeta"_s));
     if (mcmeta_file_info.isFile())
     {
         QFile mcmeta_file(mcmeta_file_info.filePath());
@@ -103,7 +105,7 @@ void processFolder(const QFileInfo& file_info, Result& out)
     }
 
     QFileInfo image_file_info(
-        FS::pathCombine(file_info.filePath(), "pack.png"));
+        FS::pathCombine(file_info.filePath(), u"pack.png"_s));
     if (image_file_info.isFile())
     {
         QFile image_file(image_file_info.filePath());
@@ -193,10 +195,10 @@ static QString parsePackDescription(const QJsonValue& value)
 
     if (value.isObject())
     {
-        return Json::ensureString(value.toObject().value("fallback"), "");
+        return Json::ensureString(value.toObject().value(u"fallback"_s), u""_s);
     }
 
-    return "";
+    return u""_s;
 }
 
 // https://minecraft.wiki/w/Tutorials/Creating_a_resource_pack#Formatting_pack.mcmeta
@@ -207,23 +209,23 @@ void processMCMeta(Result& out, QByteArray&& raw_data)
         auto json_doc = QJsonDocument::fromJson(raw_data);
         auto pack_obj = Json::requireObject(json_doc.object(), "pack", {});
 
-        out.description = parsePackDescription(pack_obj.value("description"));
+        out.description = parsePackDescription(pack_obj.value(u"description"_s));
         out.has_description = true;
 
         int packFormat = 0;
         std::pair<int, int> minFormat;
         std::pair<int, int> maxFormat;
-        if (pack_obj.contains("pack_format"))
+        if (pack_obj.contains(u"pack_format"_s))
         {
             packFormat = Json::ensureInteger(pack_obj, "pack_format", 0);
         }
-        if (pack_obj.contains("min_format"))
+        if (pack_obj.contains(u"min_format"_s))
         {
-            minFormat = parsePackFormatVersion(pack_obj.value("min_format"));
+            minFormat = parsePackFormatVersion(pack_obj.value(u"min_format"_s));
         }
-        if (pack_obj.contains("max_format"))
+        if (pack_obj.contains(u"max_format"_s))
         {
-            maxFormat = parsePackFormatVersion(pack_obj.value("max_format"));
+            maxFormat = parsePackFormatVersion(pack_obj.value(u"max_format"_s));
         }
 
         out.pack_format = packFormat;

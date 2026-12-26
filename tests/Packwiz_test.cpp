@@ -24,6 +24,8 @@
 #include <modplatform/ModIndex.h>
 #include <modplatform/packwiz/Packwiz.h>
 
+using namespace Qt::StringLiterals;
+
 class PackwizTest : public QObject
 {
     Q_OBJECT
@@ -35,30 +37,30 @@ private Q_SLOTS:
         QString source = QFINDTESTDATA("testdata/Packwiz");
 
         QDir index_dir(source);
-        QString slug_mod("borderless-mining");
-        QString file_name = slug_mod + ".pw.toml";
+        QString slug_mod(u"borderless-mining"_s);
+        QString file_name = slug_mod + u".pw.toml"_s;
         QVERIFY(index_dir.entryList().contains(file_name));
 
         auto metadata = Packwiz::V1::getIndexForMod(index_dir, slug_mod);
 
         QVERIFY(metadata.isValid());
 
-        QCOMPARE(metadata.name, "Borderless Mining");
-        QCOMPARE(metadata.filename, "borderless-mining-1.1.1+1.18.jar");
-        QCOMPARE(metadata.side, "client");
+        QCOMPARE(metadata.name, u"Borderless Mining"_s);
+        QCOMPARE(metadata.filename, u"borderless-mining-1.1.1+1.18.jar"_s);
+        QCOMPARE(metadata.side, u"client"_s);
 
         QCOMPARE(metadata.url,
-                 QUrl("https://cdn.modrinth.com/data/kYq5qkSL/versions/"
-                      "1.1.1+1.18/borderless-mining-1.1.1+1.18.jar"));
-        QCOMPARE(metadata.hash_format, "sha512");
+                 QUrl(u"https://cdn.modrinth.com/data/kYq5qkSL/versions/"
+                      "1.1.1+1.18/borderless-mining-1.1.1+1.18.jar"_s));
+        QCOMPARE(metadata.hash_format, u"sha512"_s);
         QCOMPARE(
             metadata.hash,
-            "c8fe6e15ddea32668822dddb26e1851e5f03834be4bcb2eff9c0da7fdc086a9b6c"
-            "ead78e31a44d3bc66335cba11144ee0337c6d5346f1ba63623064499b3188d");
+            u"c8fe6e15ddea32668822dddb26e1851e5f03834be4bcb2eff9c0da7fdc086a9b6c"
+            "ead78e31a44d3bc66335cba11144ee0337c6d5346f1ba63623064499b3188d"_s);
 
         QCOMPARE(metadata.provider, ModPlatform::Provider::MODRINTH);
-        QCOMPARE(metadata.version(), "ug2qKTPR");
-        QCOMPARE(metadata.mod_id(), "kYq5qkSL");
+        QCOMPARE(metadata.version(), u"ug2qKTPR"_s);
+        QCOMPARE(metadata.mod_id(), u"kYq5qkSL"_s);
     }
 
     void loadFromFile_Curseforge()
@@ -66,7 +68,7 @@ private Q_SLOTS:
         QString source = QFINDTESTDATA("testdata/Packwiz");
 
         QDir index_dir(source);
-        QString name_mod("screenshot-to-clipboard-fabric.pw.toml");
+        QString name_mod(u"screenshot-to-clipboard-fabric.pw.toml"_s);
         QVERIFY(index_dir.entryList().contains(name_mod));
 
         // Try without the .pw.toml at the end
@@ -76,15 +78,15 @@ private Q_SLOTS:
 
         QVERIFY(metadata.isValid());
 
-        QCOMPARE(metadata.name, "Screenshot to Clipboard (Fabric)");
-        QCOMPARE(metadata.filename, "screenshot-to-clipboard-1.0.7-fabric.jar");
-        QCOMPARE(metadata.side, "both");
+        QCOMPARE(metadata.name, u"Screenshot to Clipboard (Fabric)"_s);
+        QCOMPARE(metadata.filename, u"screenshot-to-clipboard-1.0.7-fabric.jar"_s);
+        QCOMPARE(metadata.side, u"both"_s);
 
         QCOMPARE(metadata.url,
-                 QUrl("https://edge.forgecdn.net/files/3509/43/"
-                      "screenshot-to-clipboard-1.0.7-fabric.jar"));
-        QCOMPARE(metadata.hash_format, "murmur2");
-        QCOMPARE(metadata.hash, "1781245820");
+                 QUrl(u"https://edge.forgecdn.net/files/3509/43/"
+                      "screenshot-to-clipboard-1.0.7-fabric.jar"_s));
+        QCOMPARE(metadata.hash_format, u"murmur2"_s);
+        QCOMPARE(metadata.hash, u"1781245820"_s);
 
         QCOMPARE(metadata.provider, ModPlatform::Provider::FLAME);
         QCOMPARE(metadata.file_id, 3509043);

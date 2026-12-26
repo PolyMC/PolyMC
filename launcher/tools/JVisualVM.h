@@ -7,7 +7,7 @@ class JVisualVMFactory : public BaseProfilerFactory
 public:
     QString name() const override
     {
-        return "JVisualVM";
+        return QStringLiteral("JVisualVM");
     }
     void registerSettings(SettingsObjectPtr settings) override;
     BaseExternalTool* createTool(InstancePtr instance,

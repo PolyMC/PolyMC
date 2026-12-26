@@ -10,7 +10,7 @@ public:
     RegexpMatcher(const QString& regexp)
     {
         m_regexp.setPattern(regexp);
-        m_onlyFilenamePart = !regexp.contains('/');
+        m_onlyFilenamePart = !regexp.contains(u'/');
     }
 
     RegexpMatcher& caseSensitive(bool cs = true)
@@ -31,7 +31,7 @@ public:
     {
         if (m_onlyFilenamePart)
         {
-            auto slash = string.lastIndexOf('/');
+            auto slash = string.lastIndexOf(u'/');
             if (slash != -1)
             {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)

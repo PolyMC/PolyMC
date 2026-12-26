@@ -60,7 +60,7 @@ void PostLaunchCommand::executeTask()
     }
     m_parent->substituteVariables(args);
 
-    Q_EMIT logLine(tr("Running Post-Launch command: %1").arg(args.join(' ')),
+    Q_EMIT logLine(tr("Running Post-Launch command: %1").arg(args.join(u' ')),
                  MessageLevel::Launcher);
     const QString program = args.takeFirst();
     m_process.start(program, args);

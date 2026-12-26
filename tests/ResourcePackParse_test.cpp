@@ -25,6 +25,8 @@
 #include <minecraft/mod/ResourcePack.h>
 #include <minecraft/mod/tasks/LocalResourcePackParseTask.h>
 
+using namespace Qt::StringLiterals;
+
 class ResourcePackParseTest : public QObject
 {
     Q_OBJECT
@@ -34,44 +36,44 @@ private Q_SLOTS:
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
-        QString zip_rp = FS::pathCombine(source, "test_resource_pack_idk.zip");
+        QString zip_rp = FS::pathCombine(source, u"test_resource_pack_idk.zip"_s);
         ResourcePack pack{QFileInfo(zip_rp)};
 
         ResourcePackUtils::processZIP(pack);
 
         QVERIFY(pack.packFormat() == 3);
         QVERIFY(pack.description() ==
-                "um dois, feijão com arroz, três quatro, feijão no prato, "
+                u"um dois, feijão com arroz, três quatro, feijão no prato, "
                 "cinco seis, café inglês, sete oito, comer biscoito, nove dez "
-                "comer pastéis!!");
+                "comer pastéis!!"_s);
     }
 
     void test_parseFolder()
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
-        QString folder_rp = FS::pathCombine(source, "test_folder");
+        QString folder_rp = FS::pathCombine(source, u"test_folder"_s);
         ResourcePack pack{QFileInfo(folder_rp)};
 
         ResourcePackUtils::processFolder(pack);
 
         QVERIFY(pack.packFormat() == 1);
-        QVERIFY(pack.description() == "Some resource pack maybe");
+        QVERIFY(pack.description() == "Some resource pack maybe"_L1);
     }
 
     void test_parseFolder2()
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
 
-        QString folder_rp = FS::pathCombine(source, "another_test_folder");
+        QString folder_rp = FS::pathCombine(source, u"another_test_folder"_s);
         ResourcePack pack{QFileInfo(folder_rp)};
 
         ResourcePackUtils::process(pack);
 
         QVERIFY(pack.packFormat() == 6);
         QVERIFY(pack.description() ==
-                "o quartel pegou fogo, policia deu sinal, acode acode acode a "
-                "bandeira nacional");
+                u"o quartel pegou fogo, policia deu sinal, acode acode acode a "
+                "bandeira nacional"_s);
     }
 
     void test_compatibleVersions()
@@ -79,34 +81,34 @@ private Q_SLOTS:
         ResourcePack pack;
 
         pack.setPackFormat(3, {0, 0}, {0, 0});
-        QCOMPARE(pack.toString(), QString("3 (1.11 - 1.12.2)"));
+        QCOMPARE(pack.toString(), u"3 (1.11 - 1.12.2)"_s);
 
         pack.setPackFormat(100, {0, 0}, {0, 0});
-        QCOMPARE(pack.toString(), QString("100 (26.4-snap3 - 26.4-snap3)"));
+        QCOMPARE(pack.toString(), u"100 (26.4-snap3 - 26.4-snap3)"_s);
 
         pack.setPackFormat(9999, {0, 0}, {0, 0});
-        QCOMPARE(pack.toString(), QString("9999"));
+        QCOMPARE(pack.toString(), u"9999"_s);
 
         pack.setPackFormat(0, {4, 0}, {6, 0});
-        QCOMPARE(pack.toString(), QString("4 - 6 (1.13 - 1.16.5)"));
+        QCOMPARE(pack.toString(), u"4 - 6 (1.13 - 1.16.5)"_s);
 
         pack.setPackFormat(0, {97, 1}, {97, 1});
-        QCOMPARE(pack.toString(), QString("97.1 (26.3)"));
+        QCOMPARE(pack.toString(), u"97.1 (26.3)"_s);
 
         pack.setPackFormat(0, {4, 0}, {9999, 0});
-        QCOMPARE(pack.toString(), QString("4 - 9999 (1.13 - 26.4-snap3)"));
+        QCOMPARE(pack.toString(), u"4 - 9999 (1.13 - 26.4-snap3)"_s);
 
         DataPack data;
 
         data.setPackFormat(3, {0, 0}, {0, 0});
-        QCOMPARE(data.toString(), QString("3"));
+        QCOMPARE(data.toString(), u"3"_s);
 
         data.setPackFormat(4, {0, 0}, {0, 0});
-        QCOMPARE(data.toString(), QString("4 (1.13 - 1.14.4)"));
+        QCOMPARE(data.toString(), u"4 (1.13 - 1.14.4)"_s);
 
         data.setPackFormat(0, {94, 1}, {101, 1});
         QCOMPARE(data.toString(),
-                 QString("94.1 - 101.1 (1.21.11-pre4 - 26.1.2)"));
+                 u"94.1 - 101.1 (1.21.11-pre4 - 26.1.2)"_s);
     }
 };
 

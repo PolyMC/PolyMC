@@ -44,6 +44,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static ModrinthAPI modrinthManifestApi;
 
 namespace Modrinth
@@ -77,7 +79,7 @@ void loadIndexedPack(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
     pack.author = std::make_tuple(
         temp_author_name, QUrl(source_api.getAuthorURL(temp_author_name)));
     // Official Modrinth keeps its modrinth_<slug> names
-    pack.iconName = QString("%1_%2").arg(source_api.source().key(),
+    pack.iconName = u"%1_%2"_s.arg(source_api.source().key(),
                                          Json::ensureString(obj, "slug"));
     pack.iconUrl = QUrl(Json::ensureString(obj, "icon_url"));
 }
@@ -88,29 +90,29 @@ void loadIndexedInfo(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
 
     pack.extra.body = Json::ensureString(obj, "body");
     pack.extra.projectUrl =
-        QString("%1/modpack/%2")
+        u"%1/modpack/%2"_s
             .arg(source_api.websiteRoot(), Json::ensureString(obj, "slug"));
 
     pack.extra.issuesUrl = Json::ensureString(obj, "issues_url");
-    if (pack.extra.issuesUrl.endsWith('/'))
+    if (pack.extra.issuesUrl.endsWith(u'/'))
     {
         pack.extra.issuesUrl.chop(1);
     }
 
     pack.extra.sourceUrl = Json::ensureString(obj, "source_url");
-    if (pack.extra.sourceUrl.endsWith('/'))
+    if (pack.extra.sourceUrl.endsWith(u'/'))
     {
         pack.extra.sourceUrl.chop(1);
     }
 
     pack.extra.wikiUrl = Json::ensureString(obj, "wiki_url");
-    if (pack.extra.wikiUrl.endsWith('/'))
+    if (pack.extra.wikiUrl.endsWith(u'/'))
     {
         pack.extra.wikiUrl.chop(1);
     }
 
     pack.extra.discordUrl = Json::ensureString(obj, "discord_url");
-    if (pack.extra.discordUrl.endsWith('/'))
+    if (pack.extra.discordUrl.endsWith(u'/'))
     {
         pack.extra.discordUrl.chop(1);
     }
@@ -158,12 +160,12 @@ void loadIndexedVersions(Modpack& pack, QJsonDocument& doc)
 
 bool validateDownloadUrl(const QUrl& url)
 {
-    static const QSet<QString> domainWhitelist{"cdn.modrinth.com", "github.com",
-                                               "raw.githubusercontent.com",
-                                               "gitlab.com"};
+    static const QSet<QString> domainWhitelist{u"cdn.modrinth.com"_s, u"github.com"_s,
+                                               u"raw.githubusercontent.com"_s,
+                                               u"gitlab.com"_s};
 
     if (!url.isValid() ||
-        url.scheme().compare("https", Qt::CaseInsensitive) != 0)
+        url.scheme().compare(u"https"_s, Qt::CaseInsensitive) != 0)
     {
         return false;
     }
@@ -176,7 +178,7 @@ bool validateDownloadUrl(const QUrl& url)
 bool isModrinthCdnUrl(const QUrl& url)
 {
     return validateDownloadUrl(url) &&
-           url.host().toLower() == "cdn.modrinth.com";
+           url.host().toLower() == "cdn.modrinth.com"_L1;
 }
 
 ModpackVersion loadIndexedVersion(QJsonObject& obj)
@@ -202,7 +204,7 @@ ModpackVersion loadIndexedVersion(QJsonObject& obj)
             auto filename = Json::ensureString(parent, "filename");
             // Checking suffix here is fine because it's the response from
             // Modrinth, so one would assume it will always be in English.
-            if (!filename.endsWith("mrpack") && !filename.endsWith("zip"))
+            if (!filename.endsWith(u"mrpack"_s) && !filename.endsWith(u"zip"_s))
             {
                 continue;
             }

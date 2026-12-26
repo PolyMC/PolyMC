@@ -20,6 +20,8 @@
 #include "MMCZip.h"
 #include "settings/INIFile.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -31,32 +33,32 @@ ModDetails getInfoFromArray(QJsonArray arr)
     }
     ModDetails details;
     auto firstObj = arr.at(0).toObject();
-    details.mod_id = firstObj.value("modid").toString();
-    auto name = firstObj.value("name").toString();
+    details.mod_id = firstObj.value(u"modid"_s).toString();
+    auto name = firstObj.value(u"name"_s).toString();
     // NOTE: ignore stupid example mods copies where the author didn't even
     // bother to change the name
-    if (name != "Example Mod")
+    if (name != "Example Mod"_L1)
     {
         details.name = name;
     }
-    details.version = firstObj.value("version").toString();
-    auto homeurl = firstObj.value("url").toString().trimmed();
+    details.version = firstObj.value(u"version"_s).toString();
+    auto homeurl = firstObj.value(u"url"_s).toString().trimmed();
     if (!homeurl.isEmpty())
     {
         // fix up url.
-        if (!homeurl.startsWith("http://") && !homeurl.startsWith("https://") &&
-            !homeurl.startsWith("ftp://"))
+        if (!homeurl.startsWith(u"http://"_s) && !homeurl.startsWith(u"https://"_s) &&
+            !homeurl.startsWith(u"ftp://"_s))
         {
-            homeurl.prepend("http://");
+            homeurl.prepend(u"http://"_s);
         }
     }
     details.homeurl = homeurl;
-    details.description = firstObj.value("description").toString();
-    QJsonArray authors = firstObj.value("authorList").toArray();
+    details.description = firstObj.value(u"description"_s).toString();
+    QJsonArray authors = firstObj.value(u"authorList"_s).toArray();
     if (authors.size() == 0)
     {
         // FIXME: what is the format of this? is there any?
-        authors = firstObj.value("authors").toArray();
+        authors = firstObj.value(u"authors"_s).toArray();
     }
 
     for (auto author : std::as_const(authors))
@@ -82,10 +84,10 @@ ModDetails ReadMCModInfo(QByteArray contents)
     }
     else if (jsonDoc.isObject())
     {
-        auto val = jsonDoc.object().value("modinfoversion");
+        auto val = jsonDoc.object().value(u"modinfoversion"_s);
         if (val.isUndefined())
         {
-            val = jsonDoc.object().value("modListVersion");
+            val = jsonDoc.object().value(u"modListVersion"_s);
         }
 
         int version = Json::ensureInteger(val, -1);
@@ -93,7 +95,7 @@ ModDetails ReadMCModInfo(QByteArray contents)
         // Some mods set the number with "", so it's a String instead
         if (version < 0)
         {
-            version = Json::ensureString(val, "").toInt();
+            version = Json::ensureString(val, u""_s).toInt();
         }
 
         if (version != 2)
@@ -102,10 +104,10 @@ ModDetails ReadMCModInfo(QByteArray contents)
             qCCritical(lcModParse) << contents;
             return {};
         }
-        auto arrVal = jsonDoc.object().value("modlist");
+        auto arrVal = jsonDoc.object().value(u"modlist"_s);
         if (arrVal.isUndefined())
         {
-            arrVal = jsonDoc.object().value("modList");
+            arrVal = jsonDoc.object().value(u"modList"_s);
         }
         if (arrVal.isArray())
         {
@@ -182,7 +184,7 @@ ModDetails ReadMCModTOML(QByteArray contents)
     }
 
     // optional properties - can be in the root table or [[mods]]
-    QString authors = "";
+    QString authors = u""_s;
     if (auto authorsDatum = tomlData["authors"].as_string())
     {
         authors = QString::fromStdString(authorsDatum->get());
@@ -196,7 +198,7 @@ ModDetails ReadMCModTOML(QByteArray contents)
         details.authors.append(authors);
     }
 
-    QString homeurl = "";
+    QString homeurl = u""_s;
     if (auto homeurlDatum = tomlData["displayURL"].as_string())
     {
         homeurl = QString::fromStdString(homeurlDatum->get());
@@ -206,10 +208,10 @@ ModDetails ReadMCModTOML(QByteArray contents)
         homeurl = QString::fromStdString(modsHomeurlDatum->get());
     }
     // fix up url.
-    if (!homeurl.isEmpty() && !homeurl.startsWith("http://") &&
-        !homeurl.startsWith("https://") && !homeurl.startsWith("ftp://"))
+    if (!homeurl.isEmpty() && !homeurl.startsWith(u"http://"_s) &&
+        !homeurl.startsWith(u"https://"_s) && !homeurl.startsWith(u"ftp://"_s))
     {
-        homeurl.prepend("http://");
+        homeurl.prepend(u"http://"_s);
     }
     details.homeurl = homeurl;
 
@@ -222,28 +224,28 @@ ModDetails ReadFabricModInfo(QByteArray contents)
     QJsonParseError jsonError;
     QJsonDocument jsonDoc = QJsonDocument::fromJson(contents, &jsonError);
     auto object = jsonDoc.object();
-    auto schemaVersion = object.contains("schemaVersion")
-                             ? object.value("schemaVersion").toInt(0)
+    auto schemaVersion = object.contains(u"schemaVersion"_s)
+                             ? object.value(u"schemaVersion"_s).toInt(0)
                              : 0;
 
     ModDetails details;
 
-    details.mod_id = object.value("id").toString();
-    details.version = object.value("version").toString();
+    details.mod_id = object.value(u"id"_s).toString();
+    details.version = object.value(u"version"_s).toString();
 
-    details.name = object.contains("name") ? object.value("name").toString()
+    details.name = object.contains(u"name"_s) ? object.value(u"name"_s).toString()
                                            : details.mod_id;
-    details.description = object.value("description").toString();
+    details.description = object.value(u"description"_s).toString();
 
     if (schemaVersion >= 1)
     {
-        QJsonArray authors = object.value("authors").toArray();
+        QJsonArray authors = object.value(u"authors"_s).toArray();
         for (auto author : std::as_const(authors))
         {
             if (author.isObject())
             {
                 details.authors.append(
-                    author.toObject().value("name").toString());
+                    author.toObject().value(u"name"_s).toString());
             }
             else
             {
@@ -251,13 +253,13 @@ ModDetails ReadFabricModInfo(QByteArray contents)
             }
         }
 
-        if (object.contains("contact"))
+        if (object.contains(u"contact"_s))
         {
-            QJsonObject contact = object.value("contact").toObject();
+            QJsonObject contact = object.value(u"contact"_s).toObject();
 
-            if (contact.contains("homepage"))
+            if (contact.contains(u"homepage"_s))
             {
-                details.homeurl = contact.value("homepage").toString();
+                details.homeurl = contact.value(u"homepage"_s).toString();
             }
         }
     }
@@ -273,41 +275,41 @@ ModDetails ReadQuiltModInfo(QByteArray contents)
     {
         QJsonParseError jsonError;
         QJsonDocument jsonDoc = QJsonDocument::fromJson(contents, &jsonError);
-        auto object = Json::requireObject(jsonDoc, "quilt.mod.json");
+        auto object = Json::requireObject(jsonDoc, u"quilt.mod.json"_s);
         auto schemaVersion =
-            Json::ensureInteger(object.value("schema_version"), 0);
+            Json::ensureInteger(object.value(u"schema_version"_s), 0);
 
         ModDetails details;
 
         // https://github.com/QuiltMC/rfcs/blob/be6ba280d785395fefa90a43db48e5bfc1d15eb4/specification/0002-quilt.mod.json.md
         if (schemaVersion == 1)
         {
-            auto modInfo = Json::requireObject(object.value("quilt_loader"),
-                                               "Quilt mod info");
+            auto modInfo = Json::requireObject(object.value(u"quilt_loader"_s),
+                                               u"Quilt mod info"_s);
 
-            details.mod_id = Json::requireString(modInfo.value("id"), "Mod ID");
+            details.mod_id = Json::requireString(modInfo.value(u"id"_s), u"Mod ID"_s);
             details.version =
-                Json::requireString(modInfo.value("version"), "Mod version");
+                Json::requireString(modInfo.value(u"version"_s), u"Mod version"_s);
 
-            auto modMetadata = Json::ensureObject(modInfo.value("metadata"));
+            auto modMetadata = Json::ensureObject(modInfo.value(u"metadata"_s));
 
             details.name =
-                Json::ensureString(modMetadata.value("name"), details.mod_id);
+                Json::ensureString(modMetadata.value(u"name"_s), details.mod_id);
             details.description =
-                Json::ensureString(modMetadata.value("description"));
+                Json::ensureString(modMetadata.value(u"description"_s));
 
             auto modContributors =
-                Json::ensureObject(modMetadata.value("contributors"));
+                Json::ensureObject(modMetadata.value(u"contributors"_s));
 
             // We don't really care about the role of a contributor here
             details.authors += modContributors.keys();
 
-            auto modContact = Json::ensureObject(modMetadata.value("contact"));
+            auto modContact = Json::ensureObject(modMetadata.value(u"contact"_s));
 
-            if (modContact.contains("homepage"))
+            if (modContact.contains(u"homepage"_s))
             {
                 details.homeurl =
-                    Json::requireString(modContact.value("homepage"));
+                    Json::requireString(modContact.value(u"homepage"_s));
             }
         }
         return details;
@@ -323,21 +325,21 @@ ModDetails ReadForgeInfo(QByteArray contents)
 {
     ModDetails details;
     // Read the data
-    details.name = "Minecraft Forge";
-    details.mod_id = "Forge";
-    details.homeurl = "http://www.minecraftforge.net/forum/";
+    details.name = u"Minecraft Forge"_s;
+    details.mod_id = u"Forge"_s;
+    details.homeurl = u"http://www.minecraftforge.net/forum/"_s;
     INIFile ini;
     if (!ini.loadFile(contents))
     {
         return details;
     }
 
-    QString major = ini.get("forge.major.number", "0").toString();
-    QString minor = ini.get("forge.minor.number", "0").toString();
-    QString revision = ini.get("forge.revision.number", "0").toString();
-    QString build = ini.get("forge.build.number", "0").toString();
+    QString major = ini.get(u"forge.major.number"_s, u"0"_s).toString();
+    QString minor = ini.get(u"forge.minor.number"_s, u"0"_s).toString();
+    QString revision = ini.get(u"forge.revision.number"_s, u"0"_s).toString();
+    QString build = ini.get(u"forge.build.number"_s, u"0"_s).toString();
 
-    details.version = major + "." + minor + "." + revision + "." + build;
+    details.version = major + u"."_s + minor + u"."_s + revision + u"."_s + build;
     return details;
 }
 
@@ -347,26 +349,26 @@ ModDetails ReadLiteModInfo(QByteArray contents)
     QJsonParseError jsonError;
     QJsonDocument jsonDoc = QJsonDocument::fromJson(contents, &jsonError);
     auto object = jsonDoc.object();
-    if (object.contains("name"))
+    if (object.contains(u"name"_s))
     {
-        details.mod_id = details.name = object.value("name").toString();
+        details.mod_id = details.name = object.value(u"name"_s).toString();
     }
-    if (object.contains("version"))
+    if (object.contains(u"version"_s))
     {
-        details.version = object.value("version").toString("");
+        details.version = object.value(u"version"_s).toString(u""_s);
     }
     else
     {
-        details.version = object.value("revision").toString("");
+        details.version = object.value(u"revision"_s).toString(u""_s);
     }
-    details.mcversion = object.value("mcversion").toString();
-    auto author = object.value("author").toString();
+    details.mcversion = object.value(u"mcversion"_s).toString();
+    auto author = object.value(u"author"_s).toString();
     if (!author.isEmpty())
     {
         details.authors.append(author);
     }
-    details.description = object.value("description").toString();
-    details.homeurl = object.value("url").toString();
+    details.description = object.value(u"description"_s).toString();
+    details.homeurl = object.value(u"url"_s).toString();
     return details;
 }
 
@@ -417,7 +419,7 @@ void LocalModParseTask::processAsZip()
         m_result->details = ReadMCModTOML(std::move(*modsToml));
 
         // to replace ${file.jarVersion} with the actual version, as needed
-        if (m_result->details.version == "${file.jarVersion}")
+        if (m_result->details.version == "${file.jarVersion}"_L1)
         {
             if (auto manifest = takeFile(files, "META-INF/MANIFEST.MF"))
             {
@@ -441,10 +443,10 @@ void LocalModParseTask::processAsZip()
                 // forge's behavior of setting the version to "NONE" if none is
                 // found
                 if (manifestVersion.contains(
-                        "task ':jar' property 'archiveVersion'") ||
-                    manifestVersion == "")
+                        u"task ':jar' property 'archiveVersion'"_s) ||
+                    manifestVersion == ""_L1)
                 {
-                    manifestVersion = "NONE";
+                    manifestVersion = u"NONE"_s;
                 }
 
                 m_result->details.version = manifestVersion;
@@ -473,7 +475,7 @@ void LocalModParseTask::processAsZip()
 
 void LocalModParseTask::processAsFolder()
 {
-    QFileInfo mcmod_info(FS::pathCombine(m_modFile.filePath(), "mcmod.info"));
+    QFileInfo mcmod_info(FS::pathCombine(m_modFile.filePath(), u"mcmod.info"_s));
     if (mcmod_info.isFile())
     {
         QFile mcmod(mcmod_info.filePath());
@@ -498,7 +500,7 @@ void LocalModParseTask::processAsLitemod()
         return;
     }
 
-    if (auto litemodJson = MMCZip::readFile(&zip, "litemod.json"))
+    if (auto litemodJson = MMCZip::readFile(&zip, u"litemod.json"_s))
     {
         m_result->details = ReadLiteModInfo(std::move(*litemodJson));
     }

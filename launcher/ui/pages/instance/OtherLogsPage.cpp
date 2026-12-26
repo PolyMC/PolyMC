@@ -61,6 +61,8 @@
 #include <FileSystem.h>
 #include <QShortcut>
 
+using namespace Qt::StringLiterals;
+
 OtherLogsPage::OtherLogsPage(QString path, IPathMatcher::Ptr fileFilter,
                              QWidget* parent)
     : QWidget(parent),
@@ -211,7 +213,7 @@ void OtherLogsPage::on_btnReload_clicked()
                 too_big = true;
                 break;
             }
-            if (file.fileName().endsWith(".gz"))
+            if (file.fileName().endsWith(u".gz"_s))
             {
                 QByteArray temp;
                 if (!GZip::unzip(file.readAll(), temp))
@@ -250,10 +252,10 @@ void OtherLogsPage::on_btnReload_clicked()
 
 void OtherLogsPage::setPlainText(const QString& text)
 {
-    QString fontFamily = APPLICATION->settings()->get("ConsoleFont").toString();
+    QString fontFamily = APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
     bool conversionOk = false;
     int fontSize =
-        APPLICATION->settings()->get("ConsoleFontSize").toInt(&conversionOk);
+        APPLICATION->settings()->get(u"ConsoleFontSize"_s).toInt(&conversionOk);
     if (!conversionOk)
     {
         fontSize = 11;
@@ -317,12 +319,12 @@ void OtherLogsPage::on_btnClean_clicked()
     if (toDelete.size() > 5)
     {
         messageBox->setText(tr("Do you really want to delete all log files?"));
-        messageBox->setDetailedText(toDelete.join('\n'));
+        messageBox->setDetailedText(toDelete.join(u'\n'));
     }
     else
     {
         messageBox->setText(tr("Do you really want to delete these files?\n%1")
-                                .arg(toDelete.join('\n')));
+                                .arg(toDelete.join(u'\n')));
     }
     messageBox->setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
     messageBox->setDefaultButton(QMessageBox::Ok);
@@ -351,12 +353,12 @@ void OtherLogsPage::on_btnClean_clicked()
         if (failed.size() > 5)
         {
             messageBox->setText(tr("Couldn't delete some files!"));
-            messageBox->setDetailedText(failed.join('\n'));
+            messageBox->setDetailedText(failed.join(u'\n'));
         }
         else
         {
             messageBox->setText(
-                tr("Couldn't delete some files:\n%1").arg(failed.join('\n')));
+                tr("Couldn't delete some files:\n%1").arg(failed.join(u'\n')));
         }
         messageBox->setStandardButtons(QMessageBox::Ok);
         messageBox->setDefaultButton(QMessageBox::Ok);

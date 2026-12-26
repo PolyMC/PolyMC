@@ -34,6 +34,8 @@
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/ProgressDialog.h"
 
+using namespace Qt::StringLiterals;
+
 using JavaRuntime::Provider;
 using JavaRuntime::Release;
 
@@ -193,7 +195,7 @@ void JavaInstallDialog::connectSignals()
 void JavaInstallDialog::selectPreferredProvider()
 {
     auto preferred =
-        APPLICATION->settings()->get("AutomaticJavaProvider").toString();
+        APPLICATION->settings()->get(u"AutomaticJavaProvider"_s).toString();
     int index = m_providerBox->findData(preferred);
     if (index > 0)
     {
@@ -492,7 +494,7 @@ void JavaInstallDialog::applyReleaseFilters()
             releaseFilter.isEmpty() ||
             release.version.contains(releaseFilter, Qt::CaseInsensitive) ||
             release.name.contains(releaseFilter, Qt::CaseInsensitive);
-        bool visible = (!recommended || release.type == "jre") && matches;
+        bool visible = (!recommended || release.type == "jre"_L1) && matches;
         item->setHidden(!visible);
         if (visible && !firstVisibleRelease)
         {

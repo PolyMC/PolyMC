@@ -47,6 +47,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 #define MAX_SIZE 1024
 
 namespace
@@ -258,7 +260,7 @@ void IconList::fileChanged(const QString& path)
 
 void IconList::SettingChanged(const Setting& setting, const QVariant& value)
 {
-    if (setting.id() != "IconsDir")
+    if (setting.id() != "IconsDir"_L1)
     {
         return;
     }
@@ -291,7 +293,7 @@ void IconList::stopWatching()
 QStringList IconList::mimeTypes() const
 {
     QStringList types;
-    types << "text/uri-list";
+    types << u"text/uri-list"_s;
     return types;
 }
 Qt::DropActions IconList::supportedDropActions() const
@@ -537,7 +539,7 @@ QIcon IconList::getIcon(const QString& key) const
     }
 
     // Fallback for icons that don't exist.
-    icon_index = getIconIndex("grass");
+    icon_index = getIconIndex(u"grass"_s);
 
     if (icon_index != -1)
     {
@@ -548,7 +550,7 @@ QIcon IconList::getIcon(const QString& key) const
 
 int IconList::getIconIndex(const QString& key) const
 {
-    auto iter = name_index.find(key == "default" ? "grass" : key);
+    auto iter = name_index.find(key == "default"_L1 ? u"grass"_s : key);
     if (iter != name_index.end())
     {
         return *iter;

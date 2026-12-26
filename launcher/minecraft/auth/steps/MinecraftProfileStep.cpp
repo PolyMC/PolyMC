@@ -11,6 +11,8 @@
 #include "minecraft/auth/Parsers.h"
 #include "net/NetUtils.h"
 
+using namespace Qt::StringLiterals;
+
 MinecraftProfileStep::MinecraftProfileStep(AccountDataPtr data)
     : AuthStep(std::move(data))
 {
@@ -25,12 +27,12 @@ QString MinecraftProfileStep::describe()
 
 void MinecraftProfileStep::perform()
 {
-    auto url = QUrl("https://api.minecraftservices.com/minecraft/profile");
+    auto url = QUrl(u"https://api.minecraftservices.com/minecraft/profile"_s);
     QNetworkRequest request = QNetworkRequest(url);
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_s);
     request.setRawHeader(
         "Authorization",
-        QString("Bearer %1").arg(m_data->yggdrasilToken.token).toUtf8());
+        u"Bearer %1"_s.arg(m_data->yggdrasilToken.token).toUtf8());
 
     AuthRequest* requestor = new AuthRequest(this);
     connect(requestor, &AuthRequest::finished, this,

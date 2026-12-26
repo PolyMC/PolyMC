@@ -24,13 +24,15 @@
 #include "Version.h"
 #include "JsonFormat.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Meta
 {
 namespace
 {
 bool isMinecraftRequire(const Require& req)
 {
-    return req.uid == "net.minecraft";
+    return req.uid == "net.minecraft"_L1;
 }
 
 bool isNewerVersion(const VersionPtr& first, const VersionPtr& second)
@@ -40,14 +42,14 @@ bool isNewerVersion(const VersionPtr& first, const VersionPtr& second)
 
 bool isReleaseVersion(const VersionPtr& ptr)
 {
-    return ptr->type() == "release";
+    return ptr->type() == "release"_L1;
 }
 }  // namespace
 
 VersionList::VersionList(const QString& uid, QObject* parent)
     : BaseVersionList(parent), m_uid(uid)
 {
-    setObjectName("Version list: " + uid);
+    setObjectName(u"Version list: "_s + uid);
 }
 
 Task* VersionList::getLoadTask()
@@ -143,7 +145,7 @@ QHash<int, QByteArray> VersionList::roleNames() const
 
 QString VersionList::localFilename() const
 {
-    return m_uid + "/index.json";
+    return m_uid + u"/index.json"_s;
 }
 
 QString VersionList::humanReadable() const
@@ -225,11 +227,11 @@ static const Meta::VersionPtr& getBetterVersion(const Meta::VersionPtr& a,
         return (a->rawTime() > b->rawTime() ? a : b);
     }
     // 'release' type wins over non-release types
-    if (a->type() == "release")
+    if (a->type() == "release"_L1)
     {
         return a;
     }
-    if (b->type() == "release")
+    if (b->type() == "release"_L1)
     {
         return b;
     }

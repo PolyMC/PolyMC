@@ -8,6 +8,8 @@
 
 #include <QList>
 
+using namespace Qt::StringLiterals;
+
 /* Does nothing. Only used for testing. */
 class BasicTask : public Task
 {
@@ -65,7 +67,7 @@ private Q_SLOTS:
     void test_SetStatus_NoMultiStep()
     {
         BasicTask t;
-        QString status{"test status"};
+        QString status{u"test status"_s};
 
         t.setStatus(status);
 
@@ -76,7 +78,7 @@ private Q_SLOTS:
     void test_SetStatus_MultiStep()
     {
         BasicTask_MultiStep t;
-        QString status{"test status"};
+        QString status{u"test status"_s};
 
         t.setStatus(status);
 

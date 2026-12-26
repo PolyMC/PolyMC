@@ -50,6 +50,8 @@
 #include "meta/JsonFormat.h"
 #include "FileSystem.h"
 
+using namespace Qt::StringLiterals;
+
 using namespace Json;
 
 static void readString(const QJsonObject& root, const QString& key,
@@ -67,11 +69,11 @@ LibraryPtr OneSixVersionFormat::libraryFromJson(ProblemContainer& problems,
 {
     LibraryPtr out =
         MojangVersionFormat::libraryFromJson(problems, libObj, filename);
-    readString(libObj, "MMC-hint", out->m_hint);
-    readString(libObj, "MMC-absulute_url", out->m_absoluteURL);
-    readString(libObj, "MMC-absoluteUrl", out->m_absoluteURL);
-    readString(libObj, "MMC-filename", out->m_filename);
-    readString(libObj, "MMC-displayname", out->m_displayname);
+    readString(libObj, u"MMC-hint"_s, out->m_hint);
+    readString(libObj, u"MMC-absulute_url"_s, out->m_absoluteURL);
+    readString(libObj, u"MMC-absoluteUrl"_s, out->m_absoluteURL);
+    readString(libObj, u"MMC-filename"_s, out->m_filename);
+    readString(libObj, u"MMC-displayname"_s, out->m_displayname);
 
     // Library storage paths are built from the name, classifiers and filename,
     // all of which come from JSON. Make sure none of them can make the path
@@ -89,7 +91,7 @@ LibraryPtr OneSixVersionFormat::libraryFromJson(ProblemContainer& problems,
         // Problems don't stop the library from being used, so reject the whole
         // file
         throw JSONValidationError(
-            filename + " contains a library with an invalid storage path: " +
+            filename + u" contains a library with an invalid storage path: "_s +
             out->m_name.serialize());
     }
     return out;
@@ -98,15 +100,15 @@ LibraryPtr OneSixVersionFormat::libraryFromJson(ProblemContainer& problems,
 QJsonObject OneSixVersionFormat::libraryToJson(Library* library)
 {
     QJsonObject libRoot = MojangVersionFormat::libraryToJson(library);
-    writeString(libRoot, "MMC-absoluteUrl", library->m_absoluteURL);
-    writeString(libRoot, "MMC-hint", library->m_hint);
-    writeString(libRoot, "MMC-filename", library->m_filename);
-    writeString(libRoot, "MMC-displayname", library->m_displayname);
+    writeString(libRoot, u"MMC-absoluteUrl"_s, library->m_absoluteURL);
+    writeString(libRoot, u"MMC-hint"_s, library->m_hint);
+    writeString(libRoot, u"MMC-filename"_s, library->m_filename);
+    writeString(libRoot, u"MMC-displayname"_s, library->m_displayname);
     return libRoot;
 }
 
 static void readLibs(const QJsonObject& root, ProblemContainer& problems,
-                     const QString& filename, const char* which,
+                     const QString& filename, QLatin1StringView which,
                      QList<LibraryPtr>& list)
 {
     for (auto libVal : requireArray(root.value(which)))
@@ -125,11 +127,11 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
     VersionFilePtr out(new VersionFile());
     if (doc.isNull())
     {
-        throw JSONValidationError(filename + " is empty or null");
+        throw JSONValidationError(filename + u" is empty or null"_s);
     }
     if (!doc.isObject())
     {
-        throw JSONValidationError(filename + " is not an object");
+        throw JSONValidationError(filename + u" is not an object"_s);
     }
 
     QJsonObject root = doc.object();
@@ -141,15 +143,15 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
             break;
         case Meta::MetadataVersion::Invalid:
             throw JSONValidationError(filename +
-                                      " does not contain a recognizable "
-                                      "version of the metadata format.");
+                                      u" does not contain a recognizable "
+                                      "version of the metadata format."_s);
     }
 
     if (requireOrder)
     {
-        if (root.contains("order"))
+        if (root.contains(u"order"_s))
         {
-            out->order = requireInteger(root.value("order"));
+            out->order = requireInteger(root.value(u"order"_s));
         }
         else
         {
@@ -158,61 +160,61 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    out->name = root.value("name").toString();
+    out->name = root.value(u"name"_s).toString();
 
-    if (root.contains("uid"))
+    if (root.contains(u"uid"_s))
     {
-        out->uid = root.value("uid").toString();
+        out->uid = root.value(u"uid"_s).toString();
     }
     else
     {
-        out->uid = root.value("fileId").toString();
+        out->uid = root.value(u"fileId"_s).toString();
     }
 
-    out->version = root.value("version").toString();
+    out->version = root.value(u"version"_s).toString();
 
     MojangVersionFormat::readVersionProperties(root, out.get());
 
     // added for legacy Minecraft window embedding, TODO: remove
-    readString(root, "appletClass", out->appletClass);
+    readString(root, u"appletClass"_s, out->appletClass);
 
-    if (root.contains("+tweakers"))
+    if (root.contains(u"+tweakers"_s))
     {
-        for (auto tweakerVal : requireArray(root.value("+tweakers")))
+        for (auto tweakerVal : requireArray(root.value(u"+tweakers"_s)))
         {
             out->addTweakers.append(requireString(tweakerVal));
         }
     }
 
-    if (root.contains("+traits"))
+    if (root.contains(u"+traits"_s))
     {
-        for (auto tweakerVal : requireArray(root.value("+traits")))
+        for (auto tweakerVal : requireArray(root.value(u"+traits"_s)))
         {
             out->traits.insert(requireString(tweakerVal));
         }
     }
 
-    if (root.contains("+jvmArgs"))
+    if (root.contains(u"+jvmArgs"_s))
     {
-        for (auto arg : requireArray(root.value("+jvmArgs")))
+        for (auto arg : requireArray(root.value(u"+jvmArgs"_s)))
         {
             out->addnJvmArguments.append(requireString(arg));
         }
     }
 
-    if (root.contains("runtimes"))
+    if (root.contains(u"runtimes"_s))
     {
-        out->runtimes = requireArray(root.value("runtimes"));
+        out->runtimes = requireArray(root.value(u"runtimes"_s));
     }
 
-    if (root.contains("modpack"))
+    if (root.contains(u"modpack"_s))
     {
-        out->modpack = requireObject(root.value("modpack"));
+        out->modpack = requireObject(root.value(u"modpack"_s));
     }
 
-    if (root.contains("jarMods"))
+    if (root.contains(u"jarMods"_s))
     {
-        for (auto libVal : requireArray(root.value("jarMods")))
+        for (auto libVal : requireArray(root.value(u"jarMods"_s)))
         {
             QJsonObject libObj = requireObject(libVal);
             // parse the jarmod
@@ -223,10 +225,10 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         }
     }
     else if (root.contains(
-                 "+jarMods"))  // DEPRECATED: old style '+jarMods' are only here
+                 u"+jarMods"_s))  // DEPRECATED: old style '+jarMods' are only here
                                // for backwards compatibility
     {
-        for (auto libVal : requireArray(root.value("+jarMods")))
+        for (auto libVal : requireArray(root.value(u"+jarMods"_s)))
         {
             QJsonObject libObj = requireObject(libVal);
             // parse the jarmod
@@ -237,9 +239,9 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    if (root.contains("mods"))
+    if (root.contains(u"mods"_s))
     {
-        for (auto libVal : requireArray(root.value("mods")))
+        for (auto libVal : requireArray(root.value(u"mods"_s)))
         {
             QJsonObject libObj = requireObject(libVal);
             // parse the jarmod
@@ -249,41 +251,41 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    bool hasPlusLibs = root.contains("+libraries");
-    bool hasLibs = root.contains("libraries");
+    bool hasPlusLibs = root.contains(u"+libraries"_s);
+    bool hasLibs = root.contains(u"libraries"_s);
     if (hasPlusLibs && hasLibs)
     {
         out->addProblem(
             ProblemSeverity::Warning,
             QObject::tr("Version file has both '+libraries' and 'libraries'. "
                         "This is no longer supported."));
-        readLibs(root, *out, filename, "libraries", out->libraries);
-        readLibs(root, *out, filename, "+libraries", out->libraries);
+        readLibs(root, *out, filename, "libraries"_L1, out->libraries);
+        readLibs(root, *out, filename, "+libraries"_L1, out->libraries);
     }
     else if (hasLibs)
     {
-        readLibs(root, *out, filename, "libraries", out->libraries);
+        readLibs(root, *out, filename, "libraries"_L1, out->libraries);
     }
     else if (hasPlusLibs)
     {
-        readLibs(root, *out, filename, "+libraries", out->libraries);
+        readLibs(root, *out, filename, "+libraries"_L1, out->libraries);
     }
 
-    if (root.contains("mavenFiles"))
+    if (root.contains("mavenFiles"_L1))
     {
-        readLibs(root, *out, filename, "mavenFiles", out->mavenFiles);
+        readLibs(root, *out, filename, "mavenFiles"_L1, out->mavenFiles);
     }
 
-    if (root.contains("+agents"))
+    if (root.contains(u"+agents"_s))
     {
-        for (auto agentVal : requireArray(root.value("+agents")))
+        for (auto agentVal : requireArray(root.value(u"+agents"_s)))
         {
             QJsonObject agentObj = requireObject(agentVal);
             auto lib = libraryFromJson(*out, agentObj, filename);
-            QString arg = "";
-            if (agentObj.contains("argument"))
+            QString arg = u""_s;
+            if (agentObj.contains(u"argument"_s))
             {
-                readString(agentObj, "argument", arg);
+                readString(agentObj, u"argument"_s, arg);
             }
             AgentPtr agent(new Agent(lib, arg));
             out->agents.append(agent);
@@ -291,7 +293,7 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
     }
 
     // if we have mainJar, just use it
-    if (root.contains("mainJar"))
+    if (root.contains(u"mainJar"_s))
     {
         QJsonObject libObj = requireObject(root, "mainJar");
         out->mainJar = libraryFromJson(*out, libObj, filename);
@@ -301,13 +303,13 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
     {
         auto lib = std::make_shared<Library>();
         lib->setRawName(
-            GradleSpecifier(QString("com.mojang:minecraft:%1:client")
+            GradleSpecifier(u"com.mojang:minecraft:%1:client"_s
                                 .arg(out->minecraftVersion)));
         // we have a reliable client download, use it.
-        if (out->mojangDownloads.contains("client"))
+        if (out->mojangDownloads.contains(u"client"_s))
         {
             auto LibDLInfo = std::make_shared<MojangLibraryDownloadInfo>();
-            LibDLInfo->artifact = out->mojangDownloads["client"];
+            LibDLInfo->artifact = out->mojangDownloads[u"client"_s];
             lib->setMojangDownloadInfo(LibDLInfo);
         }
         // we got nothing...
@@ -322,59 +324,59 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         out->mainJar = lib;
     }
 
-    if (root.contains("requires"))
+    if (root.contains(u"requires"_s))
     {
         Meta::parseRequires(root, &out->required);
     }
-    QString dependsOnMinecraftVersion = root.value("mcVersion").toString();
+    QString dependsOnMinecraftVersion = root.value(u"mcVersion"_s).toString();
     if (!dependsOnMinecraftVersion.isEmpty())
     {
         Meta::Require mcReq;
-        mcReq.uid = "net.minecraft";
+        mcReq.uid = u"net.minecraft"_s;
         mcReq.equalsVersion = dependsOnMinecraftVersion;
         if (out->required.count(mcReq) == 0)
         {
             out->required.insert(mcReq);
         }
     }
-    if (root.contains("conflicts"))
+    if (root.contains("conflicts"_L1))
     {
-        Meta::parseRequires(root, &out->conflicts, "conflicts");
+        Meta::parseRequires(root, &out->conflicts, u"conflicts"_s);
     }
-    if (root.contains("volatile"))
+    if (root.contains(u"volatile"_s))
     {
         out->m_volatile = requireBoolean(root, "volatile");
     }
 
     /* removed features that shouldn't be used */
-    if (root.contains("tweakers"))
+    if (root.contains(u"tweakers"_s))
     {
         out->addProblem(
             ProblemSeverity::Error,
             QObject::tr(
                 "Version file contains unsupported element 'tweakers'"));
     }
-    if (root.contains("-libraries"))
+    if (root.contains(u"-libraries"_s))
     {
         out->addProblem(
             ProblemSeverity::Error,
             QObject::tr(
                 "Version file contains unsupported element '-libraries'"));
     }
-    if (root.contains("-tweakers"))
+    if (root.contains(u"-tweakers"_s))
     {
         out->addProblem(
             ProblemSeverity::Error,
             QObject::tr(
                 "Version file contains unsupported element '-tweakers'"));
     }
-    if (root.contains("-minecraftArguments"))
+    if (root.contains(u"-minecraftArguments"_s))
     {
         out->addProblem(ProblemSeverity::Error,
                         QObject::tr("Version file contains unsupported element "
                                     "'-minecraftArguments'"));
     }
-    if (root.contains("+minecraftArguments"))
+    if (root.contains(u"+minecraftArguments"_s))
     {
         out->addProblem(ProblemSeverity::Error,
                         QObject::tr("Version file contains unsupported element "
@@ -387,11 +389,11 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
     const VersionFilePtr& patch)
 {
     QJsonObject root;
-    writeString(root, "name", patch->name);
+    writeString(root, u"name"_s, patch->name);
 
-    writeString(root, "uid", patch->uid);
+    writeString(root, u"uid"_s, patch->uid);
 
-    writeString(root, "version", patch->version);
+    writeString(root, u"version"_s, patch->version);
 
     Meta::serializeFormatVersion(root, Meta::MetadataVersion::InitialRelease);
 
@@ -399,14 +401,14 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
 
     if (patch->mainJar)
     {
-        root.insert("mainJar", libraryToJson(patch->mainJar.get()));
+        root.insert(u"mainJar"_s, libraryToJson(patch->mainJar.get()));
     }
-    writeString(root, "appletClass", patch->appletClass);
-    writeStringList(root, "+tweakers", patch->addTweakers);
-    writeStringList(root, "+traits", patch->traits.values());
+    writeString(root, u"appletClass"_s, patch->appletClass);
+    writeStringList(root, u"+tweakers"_s, patch->addTweakers);
+    writeStringList(root, u"+traits"_s, patch->traits.values());
     // Written like they are read in versionFileFromJson(), customizing a
     // component would drop them otherwise
-    writeStringList(root, "+jvmArgs", patch->addnJvmArguments);
+    writeStringList(root, u"+jvmArgs"_s, patch->addnJvmArguments);
     if (!patch->agents.isEmpty())
     {
         QJsonArray array;
@@ -416,11 +418,11 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
                 OneSixVersionFormat::libraryToJson(agent->library().get());
             if (!agent->argument().isEmpty())
             {
-                agentObj.insert("argument", agent->argument());
+                agentObj.insert(u"argument"_s, agent->argument());
             }
             array.append(agentObj);
         }
-        root.insert("+agents", array);
+        root.insert(u"+agents"_s, array);
     }
     if (!patch->libraries.isEmpty())
     {
@@ -429,7 +431,7 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
         {
             array.append(OneSixVersionFormat::libraryToJson(value.get()));
         }
-        root.insert("libraries", array);
+        root.insert(u"libraries"_s, array);
     }
     if (!patch->mavenFiles.isEmpty())
     {
@@ -438,7 +440,7 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
         {
             array.append(OneSixVersionFormat::libraryToJson(value.get()));
         }
-        root.insert("mavenFiles", array);
+        root.insert(u"mavenFiles"_s, array);
     }
     if (!patch->jarMods.isEmpty())
     {
@@ -447,7 +449,7 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
         {
             array.append(OneSixVersionFormat::jarModtoJson(value.get()));
         }
-        root.insert("jarMods", array);
+        root.insert(u"jarMods"_s, array);
     }
     if (!patch->mods.isEmpty())
     {
@@ -456,19 +458,19 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
         {
             array.append(OneSixVersionFormat::modtoJson(value.get()));
         }
-        root.insert("mods", array);
+        root.insert(u"mods"_s, array);
     }
     if (!patch->required.empty())
     {
-        Meta::serializeRequires(root, &patch->required, "requires");
+        Meta::serializeRequires(root, &patch->required, u"requires"_s);
     }
     if (!patch->conflicts.empty())
     {
-        Meta::serializeRequires(root, &patch->conflicts, "conflicts");
+        Meta::serializeRequires(root, &patch->conflicts, u"conflicts"_s);
     }
     if (patch->m_volatile)
     {
-        root.insert("volatile", true);
+        root.insert(u"volatile"_s, true);
     }
     // write the contents to a json document.
     {
@@ -483,30 +485,30 @@ LibraryPtr OneSixVersionFormat::plusJarModFromJson(
     const QString& filename, const QString& originalName)
 {
     LibraryPtr out(new Library());
-    if (!libObj.contains("name"))
+    if (!libObj.contains(u"name"_s))
     {
         throw JSONValidationError(
-            filename + "contains a jarmod that doesn't have a 'name' field");
+            filename + u"contains a jarmod that doesn't have a 'name' field"_s);
     }
 
     // just make up something unique on the spot for the library name.
     QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    out->setRawName(GradleSpecifier("org.multimc.jarmods:" + id + ":1"));
+    out->setRawName(GradleSpecifier(u"org.multimc.jarmods:"_s + id + u":1"_s));
 
     // filename override is the old name
-    out->setFilename(libObj.value("name").toString());
+    out->setFilename(libObj.value(u"name"_s).toString());
 
     // it needs to be local, it is stored in the instance jarmods folder
-    out->setHint("local");
+    out->setHint(u"local"_s);
 
     // read the original name if present - some versions did not set it
     // it is the original jar mod filename before it got renamed at the point of
     // addition
-    auto displayName = libObj.value("originalName").toString();
+    auto displayName = libObj.value(u"originalName"_s).toString();
     if (displayName.isEmpty())
     {
         auto fixed = originalName;
-        fixed.remove(" (jar mod)");
+        fixed.remove(u" (jar mod)"_s);
         out->setDisplayName(fixed);
     }
     else

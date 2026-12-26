@@ -33,13 +33,15 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 QString Yggdrasil::getBaseUrl()
 {
     switch (m_data->type)
     {
         case AccountType::AuthlibInjector:
         {
-            return m_data->authlibInjectorApiLocation + "/authserver";
+            return m_data->authlibInjectorApiLocation + u"/authserver"_s;
         }
         // Silence warnings about unhandled enum values for values we know
         // shouldn't be handled.
@@ -47,7 +49,7 @@ QString Yggdrasil::getBaseUrl()
         case AccountType::Offline:
             break;
     }
-    return "";
+    return u""_s;
 }
 
 Yggdrasil::Yggdrasil(AccountDataPtr data, QObject* parent)
@@ -74,7 +76,7 @@ void Yggdrasil::sendRequest(QUrl endpoint, QByteArray content)
     QNetworkRequest netRequest(endpoint);
     netRequest.setTransferTimeout(timeout_max);
     netRequest.setHeader(QNetworkRequest::ContentTypeHeader,
-                         "application/json");
+                         u"application/json"_s);
     m_netReply = APPLICATION->network()->post(netRequest, content);
     connect(m_netReply.data(), &QNetworkReply::finished, this,
             &Yggdrasil::processReply);
@@ -102,8 +104,8 @@ void Yggdrasil::refresh()
      * }
      */
     QJsonObject req;
-    req.insert("clientToken", m_data->clientToken());
-    req.insert("accessToken", m_data->accessToken());
+    req.insert(u"clientToken"_s, m_data->clientToken());
+    req.insert(u"accessToken"_s, m_data->accessToken());
     /*
     {
         auto currentProfile = m_account->currentProfile();
@@ -113,10 +115,10 @@ void Yggdrasil::refresh()
         req.insert("selectedProfile", profile);
     }
     */
-    req.insert("requestUser", false);
+    req.insert(u"requestUser"_s, false);
     QJsonDocument doc(req);
 
-    QUrl reqUrl(getBaseUrl() + "/refresh");
+    QUrl reqUrl(getBaseUrl() + u"/refresh"_s);
     QByteArray requestData = doc.toJson();
 
     sendRequest(reqUrl, requestData);
@@ -146,24 +148,24 @@ void Yggdrasil::login(QString password)
 
     {
         QJsonObject agent;
-        agent.insert("name", QLatin1String("Minecraft"));
-        agent.insert("version", 1);
-        req.insert("agent", agent);
+        agent.insert(u"name"_s, QLatin1String("Minecraft"));
+        agent.insert(u"version"_s, 1);
+        req.insert(u"agent"_s, agent);
     }
 
-    req.insert("username", m_data->userName());
-    req.insert("password", password);
-    req.insert("requestUser", false);
+    req.insert(u"username"_s, m_data->userName());
+    req.insert(u"password"_s, password);
+    req.insert(u"requestUser"_s, false);
 
     // If we already have a client token, give it to the server.
     // Otherwise, let the server give us one.
 
     m_data->generateClientTokenIfMissing();
-    req.insert("clientToken", m_data->clientToken());
+    req.insert(u"clientToken"_s, m_data->clientToken());
 
     QJsonDocument doc(req);
 
-    QUrl reqUrl(getBaseUrl() + "/authenticate");
+    QUrl reqUrl(getBaseUrl() + u"/authenticate"_s);
     qCDebug(lcAuth) << "baseurl = " << getBaseUrl() << "requrl = " << reqUrl;
     QByteArray requestData = doc.toJson();
 
@@ -200,7 +202,7 @@ void Yggdrasil::processResponse(QJsonObject responseData)
     // qDebug() << responseData;
     // If we already have a client token, make sure the one the server gave us
     // matches our existing one.
-    QString clientToken = responseData.value("clientToken").toString("");
+    QString clientToken = responseData.value(u"clientToken"_s).toString(u""_s);
     if (clientToken.isEmpty())
     {
         // Fail if the server gave us an empty client token
@@ -222,7 +224,7 @@ void Yggdrasil::processResponse(QJsonObject responseData)
 
     // Now, we set the access token.
     qCDebug(lcAuth) << "Getting access token.";
-    QString accessToken = responseData.value("accessToken").toString("");
+    QString accessToken = responseData.value(u"accessToken"_s).toString(u""_s);
     if (accessToken.isEmpty())
     {
         // Fail if the server didn't give us an access token.
@@ -236,7 +238,7 @@ void Yggdrasil::processResponse(QJsonObject responseData)
     m_data->yggdrasilToken.issueInstant = QDateTime::currentDateTimeUtc();
 
     // Get UUID here since we need it for later
-    auto profile = responseData.value("selectedProfile");
+    auto profile = responseData.value(u"selectedProfile"_s);
     if (!profile.isObject())
     {
         changeState(
@@ -248,11 +250,11 @@ void Yggdrasil::processResponse(QJsonObject responseData)
     auto profileObj = profile.toObject();
     for (auto i = profileObj.constBegin(); i != profileObj.constEnd(); ++i)
     {
-        if (i.key() == "name" && i.value().isString())
+        if (i.key() == "name"_L1 && i.value().isString())
         {
             m_data->minecraftProfile.name = i->toString();
         }
-        else if (i.key() == "id" && i.value().isString())
+        else if (i.key() == "id"_L1 && i.value().isString())
         {
             m_data->minecraftProfile.id = i->toString();
         }
@@ -396,15 +398,15 @@ void Yggdrasil::processReply()
 
 void Yggdrasil::processError(QJsonObject responseData)
 {
-    QJsonValue errorVal = responseData.value("error");
-    QJsonValue errorMessageValue = responseData.value("errorMessage");
-    QJsonValue causeVal = responseData.value("cause");
+    QJsonValue errorVal = responseData.value(u"error"_s);
+    QJsonValue errorMessageValue = responseData.value(u"errorMessage"_s);
+    QJsonValue causeVal = responseData.value(u"cause"_s);
 
     if (errorVal.isString() && errorMessageValue.isString())
     {
         m_error = std::shared_ptr<Error>(
-            new Error{errorVal.toString(""), errorMessageValue.toString(""),
-                      causeVal.toString("")});
+            new Error{errorVal.toString(u""_s), errorMessageValue.toString(u""_s),
+                      causeVal.toString(u""_s)});
         changeState(AccountTaskState::STATE_FAILED_HARD,
                     m_error->m_errorMessageVerbose);
     }

@@ -7,6 +7,8 @@
 #include <QVBoxLayout>
 #include <BuildConfig.h>
 
+using namespace Qt::StringLiterals;
+
 LanguageWizardPage::LanguageWizardPage(QWidget* parent) : BaseWizardPage(parent)
 {
     setObjectName(QStringLiteral("languagePage"));
@@ -37,7 +39,7 @@ bool LanguageWizardPage::validatePage()
 {
     auto settings = APPLICATION->settings();
     QString key = mainWidget->getSelectedLanguageKey();
-    settings->set("Language", key);
+    settings->set(u"Language"_s, key);
     return true;
 }
 

@@ -83,8 +83,8 @@ Task::State FileSink::init(QNetworkRequest& request)
     wroteAnyData = false;
     discardOutput();
     auto suffix = QString::number(QRandomGenerator::global()->generate(), 16);
-    m_output_file =
-        std::make_unique<QFile>(m_filename + "." + suffix + ".part");
+    m_output_file = std::make_unique<QFile>(
+        QString(m_filename + u'.' + suffix + QStringLiteral(".part")));
     if (!m_output_file->open(QIODevice::WriteOnly | QIODevice::NewOnly))
     {
         const QString err = QStringLiteral("Could not open ") + m_filename +

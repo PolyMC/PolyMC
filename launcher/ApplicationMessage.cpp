@@ -38,15 +38,17 @@
 #include <QJsonObject>
 #include "Json.h"
 
+using namespace Qt::StringLiterals;
+
 void ApplicationMessage::parse(const QByteArray& input)
 {
-    auto doc = Json::requireDocument(input, "ApplicationMessage");
-    auto root = Json::requireObject(doc, "ApplicationMessage");
+    auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
+    auto root = Json::requireObject(doc, u"ApplicationMessage"_s);
 
-    command = root.value("command").toString();
+    command = root.value(u"command"_s).toString();
     args.clear();
 
-    auto parsedArgs = root.value("args").toObject();
+    auto parsedArgs = root.value(u"args"_s).toObject();
     for (auto iter = parsedArgs.begin(); iter != parsedArgs.end(); iter++)
     {
         args[iter.key()] = iter.value().toString();
@@ -56,13 +58,13 @@ void ApplicationMessage::parse(const QByteArray& input)
 QByteArray ApplicationMessage::serialize()
 {
     QJsonObject root;
-    root.insert("command", command);
+    root.insert(u"command"_s, command);
     QJsonObject outArgs;
     for (auto iter = args.begin(); iter != args.end(); iter++)
     {
         outArgs[iter.key()] = iter.value();
     }
-    root.insert("args", outArgs);
+    root.insert(u"args"_s, outArgs);
 
     return Json::toText(root);
 }

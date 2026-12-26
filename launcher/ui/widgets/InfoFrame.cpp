@@ -43,6 +43,8 @@
 
 #include "ui/dialogs/CustomMessageBox.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 // https://minecraft.wiki/w/Formatting_codes#Color_codes
@@ -134,7 +136,7 @@ QString collapseDescription(const QString& text)
 {
     QString intermediatetext = text.trimmed();
     bool prev = false;
-    QChar rem('\n');
+    QChar rem(u'\n');
     QString finaltext;
     finaltext.reserve(intermediatetext.size());
     for (const QChar& c : intermediatetext)
@@ -204,8 +206,8 @@ void InfoFrame::updateWithMod(Mod const& m)
         return;
     }
 
-    QString text = "";
-    QString name = "";
+    QString text = u""_s;
+    QString name = u""_s;
     if (m.name().isEmpty())
     {
         name = m.internal_id();
@@ -285,18 +287,18 @@ QString InfoFrame::renderColorCodes(QString input)
             }
             else if (!tagName.isEmpty())
             {  // formatting code
-                html += '<';
+                html += u'<';
                 html += tagName;
-                html += '>';
+                html += u'>';
                 tags << tagName;
             }
-            else if (code == 'r')
+            else if (code == u'r')
             {  // reset all formatting
                 while (!tags.isEmpty())
                 {
                     html += QStringLiteral("</");
                     html += tags.takeLast();
-                    html += '>';
+                    html += u'>';
                 }
             }
             else
@@ -315,7 +317,7 @@ QString InfoFrame::renderColorCodes(QString input)
     {
         html += QStringLiteral("</");
         html += tags.takeLast();
-        html += '>';
+        html += u'>';
     }
     html += QStringLiteral("</html>");
 
@@ -382,7 +384,7 @@ void InfoFrame::setDescription(QString text)
         ui->descriptionLabel->setHidden(false);
         updateHiddenState();
     }
-    ui->descriptionLabel->setToolTip("");
+    ui->descriptionLabel->setToolTip(u""_s);
     const QString finaltext = collapseDescription(text);
     QString labeltext;
     if (finaltext.length() > 290)
@@ -392,7 +394,7 @@ void InfoFrame::setDescription(QString text)
         m_description = text;
         m_descriptionIsHtml = false;
         QString escapedPrefix = finaltext.left(287).toHtmlEscaped();
-        escapedPrefix.replace('\n', QStringLiteral("<br>"));
+        escapedPrefix.replace(u'\n', QStringLiteral("<br>"));
         labeltext = QStringLiteral("<html><body>") + escapedPrefix +
                     QStringLiteral("<a href=\"#mod_desc\">...</a></body></html>");
         QObject::connect(ui->descriptionLabel, &QLabel::linkActivated, this,
@@ -421,7 +423,7 @@ void InfoFrame::setColorCodedDescription(QString text)
     }
     ui->descriptionLabel->setHidden(false);
     updateHiddenState();
-    ui->descriptionLabel->setToolTip("");
+    ui->descriptionLabel->setToolTip(u""_s);
 
     const QString finaltext = collapseDescription(text);
     bool truncated = false;
@@ -473,7 +475,7 @@ void InfoFrame::descriptionEllipsisHandler(QString /*link*/)
         m_descriptionIsHtml ? Qt::RichText : Qt::PlainText;
     if (!m_current_box)
     {
-        m_current_box = CustomMessageBox::selectable(this, "", m_description);
+        m_current_box = CustomMessageBox::selectable(this, u""_s, m_description);
         m_current_box->setTextFormat(format);
         connect(m_current_box, &QMessageBox::finished, this,
                 &InfoFrame::boxClosed);

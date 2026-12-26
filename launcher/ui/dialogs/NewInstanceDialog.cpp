@@ -61,20 +61,22 @@
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "ui/pages/modplatform/technic/TechnicPage.h"
 
+using namespace Qt::StringLiterals;
+
 NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
                                      const QString& url, QWidget* parent)
     : QDialog(parent), ui(new Ui::NewInstanceDialog)
 {
     ui->setupUi(this);
 
-    setWindowIcon(APPLICATION->getThemedIcon("new"));
+    setWindowIcon(APPLICATION->getThemedIcon(u"new"_s));
 
-    InstIconKey = "default";
+    InstIconKey = u"default"_s;
     ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
 
     auto groupList = APPLICATION->instances()->getGroups();
     auto groups = QSet<QString>(groupList.begin(), groupList.end());
-    groups.remove("");
+    groups.remove(u""_s);
     if (!initialGroup.isEmpty())
     {
         groups.remove(initialGroup);
@@ -86,7 +88,7 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     {
         groupList.push_front(initialGroup);
     }
-    groupList.push_front("");
+    groupList.push_front(u""_s);
     ui->groupBox->addItems(groupList);
     int index = groupList.indexOf(initialGroup);
     if (index == -1)
@@ -133,26 +135,26 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 
     if (!url.isEmpty())
     {
-        m_container->selectPage("import");
+        m_container->selectPage(u"import"_s);
         importPage->setUrl(url);
     }
 
     updateDialogState();
 
     restoreGeometry(QByteArray::fromBase64(
-        APPLICATION->settings()->get("NewInstanceGeometry").toByteArray()));
+        APPLICATION->settings()->get(u"NewInstanceGeometry"_s).toByteArray()));
 }
 
 void NewInstanceDialog::reject()
 {
-    APPLICATION->settings()->set("NewInstanceGeometry",
+    APPLICATION->settings()->set(u"NewInstanceGeometry"_s,
                                  saveGeometry().toBase64());
     QDialog::reject();
 }
 
 void NewInstanceDialog::accept()
 {
-    APPLICATION->settings()->set("NewInstanceGeometry",
+    APPLICATION->settings()->set(u"NewInstanceGeometry"_s,
                                  saveGeometry().toBase64());
     importIconNow();
     QDialog::accept();
@@ -211,7 +213,7 @@ void NewInstanceDialog::setSuggestedPack(const QString& name, QString version,
 
     if (!task)
     {
-        InstIconKey = "default";
+        InstIconKey = u"default"_s;
         ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));
         importIcon = false;
     }

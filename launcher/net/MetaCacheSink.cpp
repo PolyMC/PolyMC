@@ -42,6 +42,8 @@
 #include <QRegularExpression>
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Net
 {
 
@@ -74,12 +76,12 @@ Task::State MetaCacheSink::initCache(QNetworkRequest& request)
         if (m_entry->getRemoteChangedTimestamp().size())
         {
             request.setRawHeader(
-                QString("If-Modified-Since").toLatin1(),
+                u"If-Modified-Since"_s.toLatin1(),
                 m_entry->getRemoteChangedTimestamp().toLatin1());
         }
         if (m_entry->getETag().size())
         {
-            request.setRawHeader(QString("If-None-Match").toLatin1(),
+            request.setRawHeader(u"If-None-Match"_s.toLatin1(),
                                  m_entry->getETag().toLatin1());
         }
     }
@@ -93,18 +95,18 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
 
     if (wroteAnyData)
     {
-        m_entry->setMD5Sum(m_md5_node->hash().toHex().constData());
+        m_entry->setMD5Sum(QString::fromLatin1(m_md5_node->hash().toHex()));
     }
 
     if (reply.hasRawHeader("ETag"))
     {
-        m_entry->setETag(reply.rawHeader("ETag").constData());
+        m_entry->setETag(QString::fromLatin1(reply.rawHeader("ETag")));
     }
 
     if (reply.hasRawHeader("Last-Modified"))
     {
         m_entry->setRemoteChangedTimestamp(
-            reply.rawHeader("Last-Modified").constData());
+            QString::fromLatin1(reply.rawHeader("Last-Modified")));
     }
 
     m_entry->setLocalChangedTimestamp(
@@ -143,9 +145,9 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
             // HTTP dates are in the RFC 2822 style, the default text format
             // never parses them
             auto expires_string = QString::fromLatin1(expires_header).trimmed();
-            if (expires_string.endsWith(" GMT"))
+            if (expires_string.endsWith(u" GMT"_s))
             {
-                expires_string = expires_string.chopped(4) + " +0000";
+                expires_string = expires_string.chopped(4) + u" +0000"_s;
             }
             auto expires =
                 QDateTime::fromString(expires_string, Qt::RFC2822Date);

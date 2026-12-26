@@ -1,6 +1,8 @@
 #include "FusionTheme.h"
 
+using namespace Qt::StringLiterals;
+
 QString FusionTheme::qtTheme()
 {
-    return "Fusion";
+    return u"Fusion"_s;
 }

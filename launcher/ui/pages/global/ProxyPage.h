@@ -61,15 +61,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("proxy");
+        return APPLICATION->getThemedIcon(QStringLiteral("proxy"));
     }
     QString id() const override
     {
-        return "proxy-settings";
+        return QStringLiteral("proxy-settings");
     }
     QString helpPage() const override
     {
-        return "Proxy-settings";
+        return QStringLiteral("Proxy-settings");
     }
     bool apply() override;
     void retranslate() override;

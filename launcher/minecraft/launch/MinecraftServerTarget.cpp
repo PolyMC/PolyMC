@@ -17,26 +17,28 @@
 
 #include <QStringList>
 
+using namespace Qt::StringLiterals;
+
 // FIXME: the way this is written, it can't ever do any sort of validation and
 // can accept total junk
 MinecraftServerTarget MinecraftServerTarget::parse(const QString& input)
 {
     const QString fullAddress = input.trimmed();
-    QStringList split = fullAddress.split(":");
+    QStringList split = fullAddress.split(u":"_s);
 
     // The logic below replicates the exact logic minecraft uses for parsing
     // server addresses. While the conversion is not lossless and eats errors,
     // it ensures the same behavior within Minecraft and PolyMC when entering
     // server addresses.
-    if (fullAddress.startsWith("["))
+    if (fullAddress.startsWith(u"["_s))
     {
-        int bracket = fullAddress.indexOf("]");
+        int bracket = fullAddress.indexOf(u"]"_s);
         if (bracket > 0)
         {
             QString ipv6 = fullAddress.mid(1, bracket - 1);
             QString port = fullAddress.mid(bracket + 1).trimmed();
 
-            if (port.startsWith(":") && !ipv6.isEmpty())
+            if (port.startsWith(u":"_s) && !ipv6.isEmpty())
             {
                 port = port.mid(1);
                 split = QStringList({ipv6, port});

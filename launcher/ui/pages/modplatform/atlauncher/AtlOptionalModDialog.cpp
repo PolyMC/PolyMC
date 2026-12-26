@@ -54,6 +54,8 @@
 #include "net/Download.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 AtlOptionalModListModel::AtlOptionalModListModel(
     QWidget* parent, const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
@@ -145,7 +147,7 @@ QVariant AtlOptionalModListModel::data(const QModelIndex& index, int role) const
     {
         if (!mod.colour.isEmpty() && m_version.colours.contains(mod.colour))
         {
-            return QColor(QString("#%1").arg(m_version.colours[mod.colour]));
+            return QColor(u"#%1"_s.arg(m_version.colours[mod.colour]));
         }
     }
     else if (role == Qt::CheckStateRole)
@@ -194,9 +196,9 @@ QVariant AtlOptionalModListModel::headerData(int section,
             case EnabledColumn:
                 return QString();
             case NameColumn:
-                return QString("Name");
+                return u"Name"_s;
             case DescriptionColumn:
-                return QString("Description");
+                return u"Description"_s;
         }
     }
 
@@ -220,9 +222,10 @@ void AtlOptionalModListModel::useShareCode(const QString& code)
         m_jobPtr->disconnect(this);
         m_jobPtr->abort();
     }
-    m_jobPtr.reset(new NetJob("Atl::Request", APPLICATION->network()));
-    auto url = BuildConfig.ATL_API_BASE_URL + "share-codes/" +
-               QString::fromUtf8(QUrl::toPercentEncoding(code.trimmed()));
+    m_jobPtr.reset(new NetJob(u"Atl::Request"_s, APPLICATION->network()));
+    const QString url =
+        BuildConfig.ATL_API_BASE_URL + u"share-codes/"_s +
+        QString::fromUtf8(QUrl::toPercentEncoding(code.trimmed()));
     m_jobPtr->addNetAction(
         Net::Download::makeByteArray(QUrl(url), &m_response));
 
@@ -359,7 +362,7 @@ void AtlOptionalModListModel::toggleMod(const ATLauncher::VersionMod& mod,
         m_version.warnings.contains(mod.warning))
     {
         auto message =
-            QString("%1<br><br>%2")
+            u"%1<br><br>%2"_s
                 .arg(m_version.warnings[mod.warning],
                      tr("Are you sure that you want to enable this mod?"));
 
@@ -503,7 +506,7 @@ void AtlOptionalModDialog::useShareCode()
     bool ok;
     auto shareCode =
         QInputDialog::getText(this, tr("Select a share code"),
-                              tr("Share code:"), QLineEdit::Normal, "", &ok);
+                              tr("Share code:"), QLineEdit::Normal, u""_s, &ok);
 
     if (!ok)
     {

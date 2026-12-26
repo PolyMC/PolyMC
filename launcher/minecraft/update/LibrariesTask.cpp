@@ -9,6 +9,8 @@
 
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 LibrariesTask::LibrariesTask(MinecraftInstance* inst)
 {
     m_inst = inst;
@@ -58,7 +60,7 @@ void LibrariesTask::executeTask()
     {
         downloadJob.reset();
         QString failed_all =
-            (failedLocalLibraries + failedLocalJarMods).join("\n");
+            (failedLocalLibraries + failedLocalJarMods).join(u"\n"_s);
         emitFailed(tr("Some artifacts marked as 'local' are missing their "
                       "files:\n%1\n\nYou need to either add the files, or "
                       "removed the packages that require them.\nYou'll have to "

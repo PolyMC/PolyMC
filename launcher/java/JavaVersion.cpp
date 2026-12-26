@@ -4,6 +4,8 @@
 #include <QRegularExpression>
 #include <QString>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 int getCapturedInteger(const QRegularExpressionMatch& match,
@@ -23,19 +25,19 @@ JavaVersion& JavaVersion::operator=(const QString& javaVersionString)
     m_string = javaVersionString;
 
     static const QRegularExpression oldPattern(
-        "^1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
-        "(-(?<prerelease>[a-zA-Z0-9]+))?");
+        u"^1[.](?<major>[0-9]+)([.](?<minor>[0-9]+))?(_(?<security>[0-9]+)?)?"
+        "(-(?<prerelease>[a-zA-Z0-9]+))?"_s);
     static const QRegularExpression newPattern(
-        "^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
-        "?<prerelease>[a-zA-Z0-9]+))?");
+        u"^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
+        "?<prerelease>[a-zA-Z0-9]+))?"_s);
     const QRegularExpression& pattern =
-        javaVersionString.startsWith("1.") ? oldPattern : newPattern;
+        javaVersionString.startsWith(u"1."_s) ? oldPattern : newPattern;
 
     auto match = pattern.match(m_string);
     m_parseable = match.hasMatch();
-    m_major = getCapturedInteger(match, "major");
-    m_minor = getCapturedInteger(match, "minor");
-    m_security = getCapturedInteger(match, "security");
+    m_major = getCapturedInteger(match, u"major"_s);
+    m_minor = getCapturedInteger(match, u"minor"_s);
+    m_security = getCapturedInteger(match, u"security"_s);
     m_prerelease = match.captured("prerelease");
     return *this;
 }

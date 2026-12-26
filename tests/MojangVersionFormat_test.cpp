@@ -4,6 +4,8 @@
 
 #include <minecraft/MojangVersionFormat.h>
 
+using namespace Qt::StringLiterals;
+
 class MojangVersionFormatTest : public QObject
 {
     Q_OBJECT
@@ -26,7 +28,7 @@ private Q_SLOTS:
         QJsonDocument doc = readJson(
             QFINDTESTDATA("testdata/MojangVersionFormat/1.9-simple.json"));
         auto vfile =
-            MojangVersionFormat::versionFileFromJson(doc, "1.9-simple.json");
+            MojangVersionFormat::versionFileFromJson(doc, u"1.9-simple.json"_s);
         auto doc2 = MojangVersionFormat::versionFileToJson(vfile);
 
         QCOMPARE(doc.toJson(), doc2.toJson());
@@ -36,7 +38,7 @@ private Q_SLOTS:
     {
         QJsonDocument doc =
             readJson(QFINDTESTDATA("testdata/MojangVersionFormat/1.9.json"));
-        auto vfile = MojangVersionFormat::versionFileFromJson(doc, "1.9.json");
+        auto vfile = MojangVersionFormat::versionFileFromJson(doc, u"1.9.json"_s);
         auto doc2 = MojangVersionFormat::versionFileToJson(vfile);
         QCOMPARE(doc.toJson(), doc2.toJson());
     }

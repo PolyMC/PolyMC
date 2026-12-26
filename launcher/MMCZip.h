@@ -100,7 +100,7 @@ bool createModdedJar(QString sourceJarPath, QString targetJarPath,
  * \return pair of {file parent directory, file name}
  */
 std::pair<QString, QString> findFolderOfFileInZip(
-    QuaZip* zip, QSet<const QString> what, const QString& root = QString(""));
+    QuaZip* zip, QSet<const QString> what, const QString& root = QStringLiteral(""));
 
 /**
  * Find a multiple files of the same name in archive by file name

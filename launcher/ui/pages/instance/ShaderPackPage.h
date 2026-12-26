@@ -66,17 +66,17 @@ public:
 
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("shaderpacks");
+        return APPLICATION->getThemedIcon(QStringLiteral("shaderpacks"));
     }
 
     QString id() const override
     {
-        return "shaderpacks";
+        return QStringLiteral("shaderpacks");
     }
 
     QString helpPage() const override
     {
-        return "Shader-packs";
+        return QStringLiteral("Shader-packs");
     }
 
     virtual bool shouldDisplay() const override

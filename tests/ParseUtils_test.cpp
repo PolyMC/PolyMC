@@ -17,7 +17,7 @@ private Q_SLOTS:
         for (unsigned i = 0; i < (sizeof(timestamps) / sizeof(const char*));
              i++)
         {
-            QTest::newRow(timestamps[i]) << QString(timestamps[i]);
+            QTest::newRow(timestamps[i]) << QString::fromLatin1(timestamps[i]);
         }
     }
     void test_Through()

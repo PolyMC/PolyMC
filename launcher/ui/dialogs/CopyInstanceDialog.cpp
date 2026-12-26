@@ -48,6 +48,8 @@
 #include "BaseInstance.h"
 #include "InstanceList.h"
 
+using namespace Qt::StringLiterals;
+
 CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
     : QDialog(parent), ui(new Ui::CopyInstanceDialog), m_original(original)
 {
@@ -63,8 +65,8 @@ CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
     QSet<QString> groups(groupList.begin(), groupList.end());
     groupList = groups.values();
     groupList.sort(Qt::CaseInsensitive);
-    groupList.removeOne("");
-    groupList.push_front("");
+    groupList.removeOne(u""_s);
+    groupList.push_front(u""_s);
     ui->groupBox->addItems(groupList);
     int index = groupList.indexOf(
         APPLICATION->instances()->getInstanceGroup(m_original->id()));

@@ -63,6 +63,8 @@
 
 #include "SystemInformation.h"
 
+using namespace Qt::StringLiterals;
+
 InstanceSettingsPage::InstanceSettingsPage(BaseInstance* inst, QWidget* parent)
     : QWidget(parent), ui(new Ui::InstanceSettingsPage), m_instance(inst)
 {
@@ -125,17 +127,17 @@ void InstanceSettingsPage::globalSettingsButtonClicked(bool)
     switch (ui->settingsTabs->currentIndex())
     {
         case 0:
-            APPLICATION->ShowGlobalSettings(this, "java-settings");
+            APPLICATION->ShowGlobalSettings(this, u"java-settings"_s);
             return;
         case 2:
-            APPLICATION->ShowGlobalSettings(this, "custom-commands");
+            APPLICATION->ShowGlobalSettings(this, u"custom-commands"_s);
             return;
         case 1:
         case 3:
         case 4:
         case 5:
         default:
-            APPLICATION->ShowGlobalSettings(this, "minecraft-settings");
+            APPLICATION->ShowGlobalSettings(this, u"minecraft-settings"_s);
             return;
     }
 }
@@ -180,212 +182,212 @@ void InstanceSettingsPage::applySettings()
 
     // Miscellaneous
     bool miscellaneous = ui->miscellaneousSettingsBox->isChecked();
-    m_settings->set("OverrideMiscellaneous", miscellaneous);
+    m_settings->set(u"OverrideMiscellaneous"_s, miscellaneous);
     if (miscellaneous)
     {
-        m_settings->set("CloseAfterLaunch",
+        m_settings->set(u"CloseAfterLaunch"_s,
                         ui->closeAfterLaunchCheck->isChecked());
-        m_settings->set("QuitAfterGameStop",
+        m_settings->set(u"QuitAfterGameStop"_s,
                         ui->quitAfterGameStopCheck->isChecked());
     }
     else
     {
-        m_settings->reset("CloseAfterLaunch");
-        m_settings->reset("QuitAfterGameStop");
+        m_settings->reset(u"CloseAfterLaunch"_s);
+        m_settings->reset(u"QuitAfterGameStop"_s);
     }
 
     // Console
     bool console = ui->consoleSettingsBox->isChecked();
-    m_settings->set("OverrideConsole", console);
+    m_settings->set(u"OverrideConsole"_s, console);
     if (console)
     {
-        m_settings->set("ShowConsole", ui->showConsoleCheck->isChecked());
-        m_settings->set("AutoCloseConsole",
+        m_settings->set(u"ShowConsole"_s, ui->showConsoleCheck->isChecked());
+        m_settings->set(u"AutoCloseConsole"_s,
                         ui->autoCloseConsoleCheck->isChecked());
-        m_settings->set("ShowConsoleOnError",
+        m_settings->set(u"ShowConsoleOnError"_s,
                         ui->showConsoleErrorCheck->isChecked());
     }
     else
     {
-        m_settings->reset("ShowConsole");
-        m_settings->reset("AutoCloseConsole");
-        m_settings->reset("ShowConsoleOnError");
+        m_settings->reset(u"ShowConsole"_s);
+        m_settings->reset(u"AutoCloseConsole"_s);
+        m_settings->reset(u"ShowConsoleOnError"_s);
     }
 
     // Window Size
     bool window = ui->windowSizeGroupBox->isChecked();
-    m_settings->set("OverrideWindow", window);
+    m_settings->set(u"OverrideWindow"_s, window);
     if (window)
     {
-        m_settings->set("LaunchMaximized", ui->maximizedCheckBox->isChecked());
-        m_settings->set("MinecraftWinWidth", ui->windowWidthSpinBox->value());
-        m_settings->set("MinecraftWinHeight", ui->windowHeightSpinBox->value());
+        m_settings->set(u"LaunchMaximized"_s, ui->maximizedCheckBox->isChecked());
+        m_settings->set(u"MinecraftWinWidth"_s, ui->windowWidthSpinBox->value());
+        m_settings->set(u"MinecraftWinHeight"_s, ui->windowHeightSpinBox->value());
     }
     else
     {
-        m_settings->reset("LaunchMaximized");
-        m_settings->reset("MinecraftWinWidth");
-        m_settings->reset("MinecraftWinHeight");
+        m_settings->reset(u"LaunchMaximized"_s);
+        m_settings->reset(u"MinecraftWinWidth"_s);
+        m_settings->reset(u"MinecraftWinHeight"_s);
     }
 
     // Memory
     bool memory = ui->memoryGroupBox->isChecked();
-    m_settings->set("OverrideMemory", memory);
+    m_settings->set(u"OverrideMemory"_s, memory);
     if (memory)
     {
         int min = ui->minMemSpinBox->value();
         int max = ui->maxMemSpinBox->value();
         if (min < max)
         {
-            m_settings->set("MinMemAlloc", min);
-            m_settings->set("MaxMemAlloc", max);
+            m_settings->set(u"MinMemAlloc"_s, min);
+            m_settings->set(u"MaxMemAlloc"_s, max);
         }
         else
         {
-            m_settings->set("MinMemAlloc", max);
-            m_settings->set("MaxMemAlloc", min);
+            m_settings->set(u"MinMemAlloc"_s, max);
+            m_settings->set(u"MaxMemAlloc"_s, min);
         }
-        m_settings->set("PermGen", ui->permGenSpinBox->value());
+        m_settings->set(u"PermGen"_s, ui->permGenSpinBox->value());
     }
     else
     {
-        m_settings->reset("MinMemAlloc");
-        m_settings->reset("MaxMemAlloc");
-        m_settings->reset("PermGen");
+        m_settings->reset(u"MinMemAlloc"_s);
+        m_settings->reset(u"MaxMemAlloc"_s);
+        m_settings->reset(u"PermGen"_s);
     }
 
     // Java Install Settings
     bool javaInstall = ui->javaSettingsGroupBox->isChecked();
-    m_settings->set("OverrideJavaLocation", javaInstall);
+    m_settings->set(u"OverrideJavaLocation"_s, javaInstall);
     if (javaInstall)
     {
-        m_settings->set("JavaPath", ui->javaPathTextBox->text());
-        m_settings->set("IgnoreJavaCompatibility",
+        m_settings->set(u"JavaPath"_s, ui->javaPathTextBox->text());
+        m_settings->set(u"IgnoreJavaCompatibility"_s,
                         ui->skipCompatibilityCheckbox->isChecked());
-        m_settings->set("IgnoreJavaSecWarn", ui->secWarnCheckbox->isChecked());
+        m_settings->set(u"IgnoreJavaSecWarn"_s, ui->secWarnCheckbox->isChecked());
     }
     else
     {
-        m_settings->reset("JavaPath");
-        m_settings->reset("IgnoreJavaCompatibility");
-        m_settings->reset("IgnoreJavaSecWarn");
+        m_settings->reset(u"JavaPath"_s);
+        m_settings->reset(u"IgnoreJavaCompatibility"_s);
+        m_settings->reset(u"IgnoreJavaSecWarn"_s);
     }
 
     // Java arguments
     bool javaArgs = ui->javaArgumentsGroupBox->isChecked();
-    m_settings->set("OverrideJavaArgs", javaArgs);
+    m_settings->set(u"OverrideJavaArgs"_s, javaArgs);
     if (javaArgs)
     {
-        m_settings->set("JvmArgs",
-                        ui->jvmArgsTextBox->toPlainText().replace("\n", " "));
+        m_settings->set(u"JvmArgs"_s,
+                        ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s));
     }
     else
     {
-        m_settings->reset("JvmArgs");
+        m_settings->reset(u"JvmArgs"_s);
     }
 
     // old generic 'override both' is removed.
-    m_settings->reset("OverrideJava");
+    m_settings->reset(u"OverrideJava"_s);
 
     // Custom Commands
     bool custcmd = ui->customCommands->checked();
-    m_settings->set("OverrideCommands", custcmd);
+    m_settings->set(u"OverrideCommands"_s, custcmd);
     if (custcmd)
     {
-        m_settings->set("PreLaunchCommand",
+        m_settings->set(u"PreLaunchCommand"_s,
                         ui->customCommands->prelaunchCommand());
-        m_settings->set("WrapperCommand", ui->customCommands->wrapperCommand());
-        m_settings->set("PostExitCommand",
+        m_settings->set(u"WrapperCommand"_s, ui->customCommands->wrapperCommand());
+        m_settings->set(u"PostExitCommand"_s,
                         ui->customCommands->postexitCommand());
     }
     else
     {
-        m_settings->reset("PreLaunchCommand");
-        m_settings->reset("WrapperCommand");
-        m_settings->reset("PostExitCommand");
+        m_settings->reset(u"PreLaunchCommand"_s);
+        m_settings->reset(u"WrapperCommand"_s);
+        m_settings->reset(u"PostExitCommand"_s);
     }
 
     // Workarounds
     bool workarounds = ui->nativeWorkaroundsGroupBox->isChecked();
-    m_settings->set("OverrideNativeWorkarounds", workarounds);
+    m_settings->set(u"OverrideNativeWorkarounds"_s, workarounds);
     if (workarounds)
     {
-        m_settings->set("UseNativeOpenAL",
+        m_settings->set(u"UseNativeOpenAL"_s,
                         ui->useNativeOpenALCheck->isChecked());
-        m_settings->set("UseNativeGLFW", ui->useNativeGLFWCheck->isChecked());
+        m_settings->set(u"UseNativeGLFW"_s, ui->useNativeGLFWCheck->isChecked());
     }
     else
     {
-        m_settings->reset("UseNativeOpenAL");
-        m_settings->reset("UseNativeGLFW");
+        m_settings->reset(u"UseNativeOpenAL"_s);
+        m_settings->reset(u"UseNativeGLFW"_s);
     }
 
     // Performance
     bool performance = ui->perfomanceGroupBox->isChecked();
-    m_settings->set("OverridePerformance", performance);
+    m_settings->set(u"OverridePerformance"_s, performance);
     if (performance)
     {
-        m_settings->set("EnableFeralGamemode",
+        m_settings->set(u"EnableFeralGamemode"_s,
                         ui->enableFeralGamemodeCheck->isChecked());
-        m_settings->set("EnableMangoHud", ui->enableMangoHud->isChecked());
-        m_settings->set("UseDiscreteGpu", ui->useDiscreteGpuCheck->isChecked());
+        m_settings->set(u"EnableMangoHud"_s, ui->enableMangoHud->isChecked());
+        m_settings->set(u"UseDiscreteGpu"_s, ui->useDiscreteGpuCheck->isChecked());
     }
     else
     {
-        m_settings->reset("EnableFeralGamemode");
-        m_settings->reset("EnableMangoHud");
-        m_settings->reset("UseDiscreteGpu");
+        m_settings->reset(u"EnableFeralGamemode"_s);
+        m_settings->reset(u"EnableMangoHud"_s);
+        m_settings->reset(u"UseDiscreteGpu"_s);
     }
 
     // Game time
     bool gameTime = ui->gameTimeGroupBox->isChecked();
-    m_settings->set("OverrideGameTime", gameTime);
+    m_settings->set(u"OverrideGameTime"_s, gameTime);
     if (gameTime)
     {
-        m_settings->set("ShowGameTime", ui->showGameTime->isChecked());
-        m_settings->set("RecordGameTime", ui->recordGameTime->isChecked());
+        m_settings->set(u"ShowGameTime"_s, ui->showGameTime->isChecked());
+        m_settings->set(u"RecordGameTime"_s, ui->recordGameTime->isChecked());
     }
     else
     {
-        m_settings->reset("ShowGameTime");
-        m_settings->reset("RecordGameTime");
+        m_settings->reset(u"ShowGameTime"_s);
+        m_settings->reset(u"RecordGameTime"_s);
     }
 
     // Join server on launch
     bool joinServerOnLaunch = ui->serverJoinGroupBox->isChecked();
-    m_settings->set("JoinServerOnLaunch", joinServerOnLaunch);
+    m_settings->set(u"JoinServerOnLaunch"_s, joinServerOnLaunch);
     if (joinServerOnLaunch)
     {
-        m_settings->set("JoinServerOnLaunchAddress",
+        m_settings->set(u"JoinServerOnLaunchAddress"_s,
                         ui->serverJoinAddress->text());
     }
     else
     {
-        m_settings->reset("JoinServerOnLaunchAddress");
+        m_settings->reset(u"JoinServerOnLaunchAddress"_s);
     }
 
     // Account override settings
     bool accountOverride = ui->accountGroupBox->isChecked();
-    m_settings->set("OverrideAccount", accountOverride);
+    m_settings->set(u"OverrideAccount"_s, accountOverride);
     if (accountOverride && ui->accountComboBox->currentData().isValid())
     {
-        m_settings->set("OverrideAccountProfileId",
+        m_settings->set(u"OverrideAccountProfileId"_s,
                         ui->accountComboBox->currentData().toString());
     }
     else
     {
-        m_settings->reset("OverrideAccountProfileId");
+        m_settings->reset(u"OverrideAccountProfileId"_s);
     }
 
     bool agentOverride = ui->agentGroupBox->isChecked();
-    m_settings->set("OverrideAgent", agentOverride);
+    m_settings->set(u"OverrideAgent"_s, agentOverride);
     if (agentOverride)
     {
-        m_settings->set("UseLoki", ui->agentCheckbox->isChecked());
+        m_settings->set(u"UseLoki"_s, ui->agentCheckbox->isChecked());
     }
     else
     {
-        m_settings->reset("UseLoki");
+        m_settings->reset(u"UseLoki"_s);
     }
 
     // FIXME: This should probably be called by a signal instead
@@ -396,35 +398,35 @@ void InstanceSettingsPage::loadSettings()
 {
     // Miscellaneous
     ui->miscellaneousSettingsBox->setChecked(
-        m_settings->get("OverrideMiscellaneous").toBool());
+        m_settings->get(u"OverrideMiscellaneous"_s).toBool());
     ui->closeAfterLaunchCheck->setChecked(
-        m_settings->get("CloseAfterLaunch").toBool());
+        m_settings->get(u"CloseAfterLaunch"_s).toBool());
     ui->quitAfterGameStopCheck->setChecked(
-        m_settings->get("QuitAfterGameStop").toBool());
+        m_settings->get(u"QuitAfterGameStop"_s).toBool());
 
     // Console
     ui->consoleSettingsBox->setChecked(
-        m_settings->get("OverrideConsole").toBool());
-    ui->showConsoleCheck->setChecked(m_settings->get("ShowConsole").toBool());
+        m_settings->get(u"OverrideConsole"_s).toBool());
+    ui->showConsoleCheck->setChecked(m_settings->get(u"ShowConsole"_s).toBool());
     ui->autoCloseConsoleCheck->setChecked(
-        m_settings->get("AutoCloseConsole").toBool());
+        m_settings->get(u"AutoCloseConsole"_s).toBool());
     ui->showConsoleErrorCheck->setChecked(
-        m_settings->get("ShowConsoleOnError").toBool());
+        m_settings->get(u"ShowConsoleOnError"_s).toBool());
 
     // Window Size
     ui->windowSizeGroupBox->setChecked(
-        m_settings->get("OverrideWindow").toBool());
+        m_settings->get(u"OverrideWindow"_s).toBool());
     ui->maximizedCheckBox->setChecked(
-        m_settings->get("LaunchMaximized").toBool());
+        m_settings->get(u"LaunchMaximized"_s).toBool());
     ui->windowWidthSpinBox->setValue(
-        m_settings->get("MinecraftWinWidth").toInt());
+        m_settings->get(u"MinecraftWinWidth"_s).toInt());
     ui->windowHeightSpinBox->setValue(
-        m_settings->get("MinecraftWinHeight").toInt());
+        m_settings->get(u"MinecraftWinHeight"_s).toInt());
 
     // Memory
-    ui->memoryGroupBox->setChecked(m_settings->get("OverrideMemory").toBool());
-    int min = m_settings->get("MinMemAlloc").toInt();
-    int max = m_settings->get("MaxMemAlloc").toInt();
+    ui->memoryGroupBox->setChecked(m_settings->get(u"OverrideMemory"_s).toBool());
+    int min = m_settings->get(u"MinMemAlloc"_s).toInt();
+    int max = m_settings->get(u"MaxMemAlloc"_s).toInt();
     if (min < max)
     {
         ui->minMemSpinBox->setValue(min);
@@ -436,56 +438,56 @@ void InstanceSettingsPage::loadSettings()
         ui->maxMemSpinBox->setValue(min);
     }
 
-    ui->permGenSpinBox->setValue(m_settings->get("PermGen").toInt());
-    bool permGenVisible = m_settings->get("PermGenVisible").toBool();
+    ui->permGenSpinBox->setValue(m_settings->get(u"PermGen"_s).toInt());
+    bool permGenVisible = m_settings->get(u"PermGenVisible"_s).toBool();
     ui->permGenSpinBox->setVisible(permGenVisible);
     ui->labelPermGen->setVisible(permGenVisible);
     ui->labelPermgenNote->setVisible(permGenVisible);
 
     // Java Settings
-    bool overrideJava = m_settings->get("OverrideJava").toBool();
+    bool overrideJava = m_settings->get(u"OverrideJava"_s).toBool();
     bool overrideLocation =
-        m_settings->get("OverrideJavaLocation").toBool() || overrideJava;
+        m_settings->get(u"OverrideJavaLocation"_s).toBool() || overrideJava;
     bool overrideArgs =
-        m_settings->get("OverrideJavaArgs").toBool() || overrideJava;
-    bool secWarn = m_settings->get("IgnoreJavaSecWarn").toBool();
+        m_settings->get(u"OverrideJavaArgs"_s).toBool() || overrideJava;
+    bool secWarn = m_settings->get(u"IgnoreJavaSecWarn"_s).toBool();
 
     ui->javaSettingsGroupBox->setChecked(overrideLocation);
     refreshManagedJava();
-    ui->javaPathTextBox->setText(m_settings->get("JavaPath").toString());
+    ui->javaPathTextBox->setText(m_settings->get(u"JavaPath"_s).toString());
     ui->skipCompatibilityCheckbox->setChecked(
-        m_settings->get("IgnoreJavaCompatibility").toBool());
+        m_settings->get(u"IgnoreJavaCompatibility"_s).toBool());
 
     ui->javaArgumentsGroupBox->setChecked(overrideArgs);
-    ui->jvmArgsTextBox->setPlainText(m_settings->get("JvmArgs").toString());
+    ui->jvmArgsTextBox->setPlainText(m_settings->get(u"JvmArgs"_s).toString());
 
     ui->secWarnCheckbox->setChecked(secWarn);
     updateSecWarnVisibility(
-        FS::resolveExecutable(m_settings->get("JavaPath").toString()));
+        FS::resolveExecutable(m_settings->get(u"JavaPath"_s).toString()));
 
     // Custom commands
     ui->customCommands->initialize(
-        true, m_settings->get("OverrideCommands").toBool(),
-        m_settings->get("PreLaunchCommand").toString(),
-        m_settings->get("WrapperCommand").toString(),
-        m_settings->get("PostExitCommand").toString());
+        true, m_settings->get(u"OverrideCommands"_s).toBool(),
+        m_settings->get(u"PreLaunchCommand"_s).toString(),
+        m_settings->get(u"WrapperCommand"_s).toString(),
+        m_settings->get(u"PostExitCommand"_s).toString());
 
     // Workarounds
     ui->nativeWorkaroundsGroupBox->setChecked(
-        m_settings->get("OverrideNativeWorkarounds").toBool());
+        m_settings->get(u"OverrideNativeWorkarounds"_s).toBool());
     ui->useNativeGLFWCheck->setChecked(
-        m_settings->get("UseNativeGLFW").toBool());
+        m_settings->get(u"UseNativeGLFW"_s).toBool());
     ui->useNativeOpenALCheck->setChecked(
-        m_settings->get("UseNativeOpenAL").toBool());
+        m_settings->get(u"UseNativeOpenAL"_s).toBool());
 
     // Performance
     ui->perfomanceGroupBox->setChecked(
-        m_settings->get("OverridePerformance").toBool());
+        m_settings->get(u"OverridePerformance"_s).toBool());
     ui->enableFeralGamemodeCheck->setChecked(
-        m_settings->get("EnableFeralGamemode").toBool());
-    ui->enableMangoHud->setChecked(m_settings->get("EnableMangoHud").toBool());
+        m_settings->get(u"EnableFeralGamemode"_s).toBool());
+    ui->enableMangoHud->setChecked(m_settings->get(u"EnableMangoHud"_s).toBool());
     ui->useDiscreteGpuCheck->setChecked(
-        m_settings->get("UseDiscreteGpu").toBool());
+        m_settings->get(u"UseDiscreteGpu"_s).toBool());
 
 #if !defined(Q_OS_LINUX)
     ui->settingsTabs->setTabVisible(
@@ -508,17 +510,17 @@ void InstanceSettingsPage::loadSettings()
 
     // Miscellanous
     ui->gameTimeGroupBox->setChecked(
-        m_settings->get("OverrideGameTime").toBool());
-    ui->showGameTime->setChecked(m_settings->get("ShowGameTime").toBool());
-    ui->recordGameTime->setChecked(m_settings->get("RecordGameTime").toBool());
+        m_settings->get(u"OverrideGameTime"_s).toBool());
+    ui->showGameTime->setChecked(m_settings->get(u"ShowGameTime"_s).toBool());
+    ui->recordGameTime->setChecked(m_settings->get(u"RecordGameTime"_s).toBool());
 
     ui->serverJoinGroupBox->setChecked(
-        m_settings->get("JoinServerOnLaunch").toBool());
+        m_settings->get(u"JoinServerOnLaunch"_s).toBool());
     ui->serverJoinAddress->setText(
-        m_settings->get("JoinServerOnLaunchAddress").toString());
+        m_settings->get(u"JoinServerOnLaunchAddress"_s).toString());
 
     ui->accountGroupBox->setChecked(
-        m_settings->get("OverrideAccount").toBool());
+        m_settings->get(u"OverrideAccount"_s).toBool());
     ui->accountComboBox->clear();
     if (m_accounts->count() > 0)
     {
@@ -535,15 +537,15 @@ void InstanceSettingsPage::loadSettings()
             QPixmap profileFace = account->getFace();
             QIcon profileIcon = !profileFace.isNull()
                                     ? QIcon(profileFace)
-                                    : APPLICATION->getThemedIcon("noaccount");
+                                    : APPLICATION->getThemedIcon(u"noaccount"_s);
 
             ui->accountComboBox->addItem(
-                profileIcon, QString("%1 (%2)").arg(profileLabel, profileType),
+                profileIcon, u"%1 (%2)"_s.arg(profileLabel, profileType),
                 profileId);
         }
 
         QString accountProfileId =
-            m_settings->get("OverrideAccountProfileId").toString();
+            m_settings->get(u"OverrideAccountProfileId"_s).toString();
         int index = -1;
         if (ui->accountGroupBox->isChecked())
         {
@@ -568,8 +570,8 @@ void InstanceSettingsPage::loadSettings()
         ui->accountGroupBox->setChecked(false);
     }
 
-    ui->agentGroupBox->setChecked(m_settings->get("OverrideAgent").toBool());
-    ui->agentCheckbox->setChecked(m_settings->get("UseLoki").toBool());
+    ui->agentGroupBox->setChecked(m_settings->get(u"OverrideAgent"_s).toBool());
+    ui->agentCheckbox->setChecked(m_settings->get(u"UseLoki"_s).toBool());
 }
 
 void InstanceSettingsPage::on_javaDetectBtn_clicked()
@@ -594,11 +596,11 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
         ui->javaPathTextBox->setText(java->path);
 
         bool visible = java->id.requiresPermGen() &&
-                       m_settings->get("OverrideMemory").toBool();
+                       m_settings->get(u"OverrideMemory"_s).toBool();
         ui->permGenSpinBox->setVisible(visible);
         ui->labelPermGen->setVisible(visible);
         ui->labelPermgenNote->setVisible(visible);
-        m_settings->set("PermGenVisible", visible);
+        m_settings->set(u"PermGenVisible"_s, visible);
 
         m_secWarnJavaPath = FS::resolveExecutable(java->path);
         m_secWarnJavaVersion = java->id;
@@ -632,7 +634,7 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
     ui->labelPermGen->setVisible(true);
     ui->labelPermgenNote->setVisible(true);
 
-    m_settings->set("PermGenVisible", true);
+    m_settings->set(u"PermGenVisible"_s, true);
 
     updateSecWarnVisibility(FS::resolveExecutable(cooked_path));
 }
@@ -645,7 +647,7 @@ void InstanceSettingsPage::on_javaTestBtn_clicked()
     }
     checker.reset(new JavaCommon::TestCheck(
         this, ui->javaPathTextBox->text(),
-        ui->jvmArgsTextBox->toPlainText().replace("\n", " "),
+        ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s),
         ui->minMemSpinBox->value(), ui->maxMemSpinBox->value(),
         ui->permGenSpinBox->value()));
     connect(checker.get(), &JavaCommon::TestCheck::finished, this,

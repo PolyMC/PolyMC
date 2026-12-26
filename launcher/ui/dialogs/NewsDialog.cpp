@@ -4,6 +4,8 @@
 #include <QListWidget>
 #include <QPushButton>
 
+using namespace Qt::StringLiterals;
+
 NewsDialog::NewsDialog(QList<NewsEntry> entries, QWidget* parent)
     : QDialog(parent), ui(new Ui::NewsDialog())
 {
@@ -33,7 +35,7 @@ NewsDialog::NewsDialog(QList<NewsEntry> entries, QWidget* parent)
 
     const auto& article_entry = m_entries.constFind(first_item->text()).value();
     ui->articleTitleLabel->setText(
-        QString("<a href=\"%1\">%2</a>")
+        u"<a href=\"%1\">%2</a>"_s
             .arg(article_entry.link.toHtmlEscaped(),
                  first_item->text().toHtmlEscaped()));
     ui->currentArticleContentBrowser->setText(article_entry.content);
@@ -54,7 +56,7 @@ void NewsDialog::selectedArticleChanged(const QString& new_title)
     auto const& article_entry = article_entry_it.value();
 
     ui->articleTitleLabel->setText(
-        QString("<a href=\"%1\">%2</a>")
+        u"<a href=\"%1\">%2</a>"_s
             .arg(article_entry.link.toHtmlEscaped(),
                  new_title.toHtmlEscaped()));
     ui->currentArticleContentBrowser->setText(article_entry.content);

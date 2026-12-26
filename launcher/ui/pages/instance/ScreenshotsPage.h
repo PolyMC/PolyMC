@@ -79,15 +79,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("screenshots");
+        return APPLICATION->getThemedIcon(QStringLiteral("screenshots"));
     }
     virtual QString id() const override
     {
-        return "screenshots";
+        return QStringLiteral("screenshots");
     }
     virtual QString helpPage() const override
     {
-        return "Screenshots-management";
+        return QStringLiteral("Screenshots-management");
     }
     virtual bool apply() override
     {

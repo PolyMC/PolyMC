@@ -12,6 +12,8 @@
 #include <climits>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 OfflineLoginDialog::OfflineLoginDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::OfflineLoginDialog)
 {
@@ -25,7 +27,7 @@ OfflineLoginDialog::OfflineLoginDialog(QWidget* parent)
     connect(ui->ignoreUsernameGuidelines, &QCheckBox::toggled, this,
             &OfflineLoginDialog::onIgnoreUsernameGuidelinesToggled);
 
-    regex = QRegularExpression("^[a-zA-Z0-9_]{2,16}$");
+    regex = QRegularExpression(u"^[a-zA-Z0-9_]{2,16}$"_s);
 }
 
 OfflineLoginDialog::~OfflineLoginDialog()
@@ -87,18 +89,18 @@ void OfflineLoginDialog::on_userTextBox_textEdited(const QString& newText)
 void OfflineLoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
-    auto lines = reason.split('\n');
+    auto lines = reason.split(u'\n');
     QString processed;
     for (const auto& line : std::as_const(lines))
     {
         if (line.size())
         {
             processed +=
-                "<font color='red'>" + line.toHtmlEscaped() + "</font><br />";
+                u"<font color='red'>"_s + line.toHtmlEscaped() + u"</font><br />"_s;
         }
         else
         {
-            processed += "<br />";
+            processed += u"<br />"_s;
         }
     }
     ui->label->setText(processed);

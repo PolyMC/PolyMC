@@ -50,7 +50,7 @@ void PrivatePackManager::load()
     {
         currentPacks.clear();
         const auto lines = QString::fromUtf8(FS::read(m_filename))
-                               .split('\n', Qt::SkipEmptyParts);
+                               .split(u'\n', Qt::SkipEmptyParts);
         for (const auto& line : lines)
         {
             auto trimmed = line.trimmed();
@@ -79,7 +79,7 @@ void PrivatePackManager::save() const
     try
     {
         QStringList list = currentPacks.values();
-        FS::write(m_filename, list.join('\n').toUtf8());
+        FS::write(m_filename, list.join(u'\n').toUtf8());
         dirty = false;
     }
     catch (...)

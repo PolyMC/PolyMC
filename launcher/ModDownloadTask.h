@@ -76,7 +76,7 @@ private:
 
     void downloadSucceeded();
 
-    std::tuple<QString, QString> to_delete{"", ""};
+    std::tuple<QString, QString> to_delete{QStringLiteral(""), QStringLiteral("")};
 
 private Q_SLOTS:
     void hasOldMod(QString name, QString filename);

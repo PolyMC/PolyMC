@@ -73,15 +73,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("unknown_server");
+        return APPLICATION->getThemedIcon(QStringLiteral("unknown_server"));
     }
     virtual QString id() const override
     {
-        return "servers";
+        return QStringLiteral("servers");
     }
     virtual QString helpPage() const override
     {
-        return "Servers-management";
+        return QStringLiteral("Servers-management");
     }
     void retranslate() override;
 

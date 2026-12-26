@@ -25,14 +25,14 @@ public:
     Path() = default;
     Path(QString string)
     {
-        auto parts_in = string.split('/');
+        auto parts_in = string.split(u'/');
         for (auto& part : parts_in)
         {
-            if (part.isEmpty() || part == ".")
+            if (part.isEmpty() || part == QLatin1StringView("."))
             {
                 continue;
             }
-            if (part == "..")
+            if (part == QLatin1StringView(".."))
             {
                 if (parts.size())
                 {
@@ -97,7 +97,7 @@ public:
 
     QString toString() const
     {
-        return parts.join("/");
+        return parts.join(QStringLiteral("/"));
     }
 
 private:

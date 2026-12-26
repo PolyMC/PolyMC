@@ -19,6 +19,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 ExternalResourcesPage::ExternalResourcesPage(
     BaseInstance* instance, ResourceFolderModel* model,
     QWidget* parent)
@@ -214,7 +216,7 @@ void ExternalResourcesPage::addItem()
            "Mods'")
             .arg(displayName()),
         m_fileSelectionFilter.arg(displayName()),
-        APPLICATION->settings()->get("CentralModsDir").toString(),
+        APPLICATION->settings()->get(u"CentralModsDir"_s).toString(),
         this->parentWidget());
 
     if (!list.isEmpty())

@@ -64,15 +64,15 @@ public:
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("minecraft");
+        return APPLICATION->getThemedIcon(QStringLiteral("minecraft"));
     }
     virtual QString id() const override
     {
-        return "vanilla";
+        return QStringLiteral("vanilla");
     }
     virtual QString helpPage() const override
     {
-        return "Vanilla-platform";
+        return QStringLiteral("Vanilla-platform");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

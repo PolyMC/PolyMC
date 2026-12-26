@@ -58,7 +58,7 @@ public:
      * The message will be shown at the top of the dialog. It is an empty string
      * by default.
      */
-    explicit ProfileSelectDialog(const QString& message = "",
+    explicit ProfileSelectDialog(const QString& message = QStringLiteral(""),
                                  Flags flags = NoFlags,
                                  QWidget* parent = nullptr);
     ~ProfileSelectDialog();

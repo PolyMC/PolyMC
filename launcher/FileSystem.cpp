@@ -83,6 +83,8 @@
 #endif
 
 #include <filesystem>
+
+using namespace Qt::StringLiterals;
 namespace fs = std::filesystem;
 
 #if defined Q_OS_WIN32
@@ -126,8 +128,8 @@ void ensureExists(const QDir& dir)
 {
     if (!QDir().mkpath(dir.absolutePath()))
     {
-        throw FileSystemException("Unable to create folder " + dir.dirName() +
-                                  " (" + dir.absolutePath() + ")");
+        throw FileSystemException(u"Unable to create folder "_s + dir.dirName() +
+                                  u" ("_s + dir.absolutePath() + u")"_s);
     }
 }
 
@@ -137,19 +139,19 @@ void write(const QString& filename, const QByteArray& data)
     QSaveFile file(filename);
     if (!file.open(QSaveFile::WriteOnly))
     {
-        throw FileSystemException("Couldn't open " + filename +
-                                  " for writing: " + file.errorString());
+        throw FileSystemException(u"Couldn't open "_s + filename +
+                                  u" for writing: "_s + file.errorString());
     }
     if (data.size() != file.write(data))
     {
         file.cancelWriting();
-        throw FileSystemException("Error writing data to " + filename + ": " +
+        throw FileSystemException(u"Error writing data to "_s + filename + u": "_s +
                                   file.errorString());
     }
     if (!file.commit())
     {
-        throw FileSystemException("Error while committing data to " + filename +
-                                  ": " + file.errorString());
+        throw FileSystemException(u"Error while committing data to "_s + filename +
+                                  u": "_s + file.errorString());
     }
 }
 
@@ -193,13 +195,13 @@ QByteArray read(const QString& filename)
     QFile file(filename);
     if (!file.open(QFile::ReadOnly))
     {
-        throw FileSystemException("Unable to open " + filename +
-                                  " for reading: " + file.errorString());
+        throw FileSystemException(u"Unable to open "_s + filename +
+                                  u" for reading: "_s + file.errorString());
     }
     QByteArray data = file.readAll();
     if (file.error() != QFileDevice::NoError)
     {
-        throw FileSystemException("Error reading data from " + filename + ": " +
+        throw FileSystemException(u"Error reading data from "_s + filename + u": "_s +
                                   file.errorString());
     }
     return data;
@@ -771,7 +773,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
     {
         const QString name = entry.fileName();
         const QString entry_path = entry.filePath();
-        const QString relative = prefix.isEmpty() ? name : prefix + '/' + name;
+        const QString relative = prefix.isEmpty() ? name : prefix + u'/' + name;
         const QString target = pathCombine(dst, name);
 
         if (blacklist && blacklist->matches(relative))
@@ -2254,7 +2256,7 @@ QString pathCombine(const QString& path1, const QString& path2)
     {
         return path1;
     }
-    return QDir::cleanPath(path1 + '/' + path2);
+    return QDir::cleanPath(path1 + u'/' + path2);
 }
 
 QString pathCombine(const QString& path1, const QString& path2,
@@ -2271,37 +2273,37 @@ QString pathCombine(const QString& path1, const QString& path2,
 
 bool isSafeRelativePath(const QString& path)
 {
-    if (path.isEmpty() || path.contains(QChar('\0')) ||
+    if (path.isEmpty() || path.contains(QChar(u'\0')) ||
         QDir::isAbsolutePath(path))
     {
         return false;
     }
 
     QString normalized = path;
-    normalized.replace('\\', '/');
-    if (normalized.startsWith('/'))
+    normalized.replace(u'\\', u'/');
+    if (normalized.startsWith(u'/'))
     {
         return false;
     }
-    if (normalized.size() >= 2 && normalized[1] == ':')
+    if (normalized.size() >= 2 && normalized[1] == u':')
     {
         return false;
     }
 #ifdef Q_OS_WIN
-    if (normalized.contains(':'))
+    if (normalized.contains(u':'))
     {
         return false;
     }
 #endif
 
-    const auto segments = normalized.split('/');
+    const auto segments = normalized.split(u'/');
     for (auto segment : segments)
     {
-        while (segment.endsWith(' '))
+        while (segment.endsWith(u' '))
         {
             segment.chop(1);
         }
-        if (segment.size() >= 2 && segment.count('.') == segment.size())
+        if (segment.size() >= 2 && segment.count(u'.') == segment.size())
         {
             return false;
         }
@@ -2314,11 +2316,11 @@ namespace
 bool isWindowsReservedDeviceName(const QString& name)
 {
     QString base = name;
-    while (base.endsWith(' ') || base.endsWith('.'))
+    while (base.endsWith(u' ') || base.endsWith(u'.'))
     {
         base.chop(1);
     }
-    const qsizetype dot = base.indexOf('.');
+    const qsizetype dot = base.indexOf(u'.');
     if (dot >= 0)
     {
         base = base.left(dot);
@@ -2490,8 +2492,8 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
 
 bool isSafeFileName(const QString& name)
 {
-    if (name.isEmpty() || name.contains('/') || name.contains('\\') ||
-        name.contains(':') || name.contains(QChar('\0')))
+    if (name.isEmpty() || name.contains(u'/') || name.contains(u'\\') ||
+        name.contains(u':') || name.contains(QChar(u'\0')))
     {
         return false;
     }
@@ -2504,12 +2506,12 @@ bool isSafeFileName(const QString& name)
     }
 
     QString trimmed = name;
-    while (trimmed.endsWith(' '))
+    while (trimmed.endsWith(u' '))
     {
         trimmed.chop(1);
     }
     if (trimmed.isEmpty() || trimmed == QLatin1String(".") ||
-        (trimmed.size() >= 2 && trimmed.count('.') == trimmed.size()))
+        (trimmed.size() >= 2 && trimmed.count(u'.') == trimmed.size()))
     {
         return false;
     }
@@ -2546,7 +2548,7 @@ bool isPathInside(const QString& base, const QString& target, bool allow)
         return allow;
     }
     const QString prefix =
-        canon_base.endsWith('/') ? canon_base : canon_base + '/';
+        canon_base.endsWith(u'/') ? canon_base : canon_base + u'/';
     return canon_target.startsWith(prefix, cs);
 }
 
@@ -2576,8 +2578,8 @@ std::optional<QString> resolvePathInside(const QString& base,
     }
 
     QString normalized_rel = relative;
-    normalized_rel.replace('\\', '/');
-    const QStringList raw_parts = normalized_rel.split('/', Qt::SkipEmptyParts);
+    normalized_rel.replace(u'\\', u'/');
+    const QStringList raw_parts = normalized_rel.split(u'/', Qt::SkipEmptyParts);
     QStringList parts;
     parts.reserve(raw_parts.size());
     for (const QString& part : raw_parts)
@@ -2599,7 +2601,7 @@ std::optional<QString> resolvePathInside(const QString& base,
                    : std::nullopt;
     }
 
-    const QString rel_joined = parts.join('/');
+    const QString rel_joined = parts.join(u'/');
     const QString combined = pathCombine(base_abs, rel_joined);
 
     // Fast path: walk top-down from base_abs across the validated relative
@@ -2624,7 +2626,7 @@ std::optional<QString> resolvePathInside(const QString& base,
         // them here to catch aliases to existing junctions/symlinks (e.g.
         // "junc /evil.txt").
         QString win_part = part;
-        while (win_part.endsWith(' ') || win_part.endsWith('.'))
+        while (win_part.endsWith(u' ') || win_part.endsWith(u'.'))
         {
             win_part.chop(1);
         }
@@ -2639,7 +2641,7 @@ std::optional<QString> resolvePathInside(const QString& base,
         (base_attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
     {
         needs_canonical = true;
-        canonical_target = pathCombine(base_abs, win_parts.join('/'));
+        canonical_target = pathCombine(base_abs, win_parts.join(u'/'));
     }
     for (qsizetype i = 0; !needs_canonical && i < win_parts.size(); ++i)
     {
@@ -2658,13 +2660,13 @@ std::optional<QString> resolvePathInside(const QString& base,
                 break;
             }
             needs_canonical = true;
-            canonical_target = pathCombine(base_abs, win_parts.join('/'));
+            canonical_target = pathCombine(base_abs, win_parts.join(u'/'));
             break;
         }
         if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
         {
             needs_canonical = true;
-            canonical_target = pathCombine(base_abs, win_parts.join('/'));
+            canonical_target = pathCombine(base_abs, win_parts.join(u'/'));
             break;
         }
     }
@@ -2781,7 +2783,7 @@ QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
                                   : removeInvalidFilenameChars(raw_host);
     const QStringList raw_segments = url.adjusted(QUrl::NormalizePathSegments)
                                          .path()
-                                         .split('/', Qt::SkipEmptyParts);
+                                         .split(u'/', Qt::SkipEmptyParts);
     QStringList safe_segments;
     for (const QString& segment : raw_segments)
     {
@@ -2793,8 +2795,8 @@ QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
     }
     const QString tail = safe_segments.isEmpty()
                              ? removeInvalidFilenameChars(fallback)
-                             : safe_segments.join('/');
-    return safe_host + '/' + tail;
+                             : safe_segments.join(u'/');
+    return safe_host + u'/' + tail;
 }
 
 QString resolveExecutable(QString path)
@@ -2804,7 +2806,7 @@ QString resolveExecutable(QString path)
         return QString();
     }
     path = QDir::fromNativeSeparators(path);
-    if (!path.contains('/'))
+    if (!path.contains(u'/'))
     {
         path = QStandardPaths::findExecutable(path);
     }
@@ -2836,7 +2838,7 @@ QString normalizePath(QString path)
     constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
 #endif
     const QString currentPrefix =
-        currentAbsolute.endsWith('/') ? currentAbsolute : currentAbsolute + '/';
+        currentAbsolute.endsWith(u'/') ? currentAbsolute : currentAbsolute + u'/';
 
     if (newAbsolute.compare(currentAbsolute, cs) == 0 ||
         newAbsolute.startsWith(currentPrefix, cs))
@@ -2849,7 +2851,7 @@ QString normalizePath(QString path)
     }
 }
 
-QString badFilenameChars = "\"\\/?<>:;*|!+\r\n";
+QString badFilenameChars = u"\"\\/?<>:;*|!+\r\n"_s;
 
 QString removeInvalidFilenameChars(QString string, QChar replaceWith)
 {
@@ -2865,7 +2867,7 @@ QString removeInvalidFilenameChars(QString string, QChar replaceWith)
             string[i] = replaceWith;
         }
     }
-    while (string.endsWith(' ') || string.endsWith('.'))
+    while (string.endsWith(u' ') || string.endsWith(u'.'))
     {
         string.chop(1);
     }
@@ -2884,7 +2886,7 @@ QString removeInvalidFilenameChars(QString string, QChar replaceWith)
 QString dirNameFromString(QString string, QString inDir)
 {
     int num = 0;
-    QString baseName = removeInvalidFilenameChars(string, '-');
+    QString baseName = removeInvalidFilenameChars(string, u'-');
     QString dirName;
     do
     {
@@ -2894,13 +2896,13 @@ QString dirNameFromString(QString string, QString inDir)
         }
         else
         {
-            dirName = baseName + "(" + QString::number(num) + ")";
+            dirName = baseName + u"("_s + QString::number(num) + u")"_s;
         }
 
         // If it's over 9000
         if (num > 9000)
         {
-            return "";
+            return u""_s;
         }
         num++;
     } while (QFileInfo(pathCombine(inDir, dirName)).exists());
@@ -2912,7 +2914,7 @@ QString dirNameFromString(QString string, QString inDir)
 bool checkProblemticPathJava(QDir folder)
 {
     QString pathfoldername = folder.absolutePath();
-    return pathfoldername.contains("!", Qt::CaseInsensitive);
+    return pathfoldername.contains(u"!"_s, Qt::CaseInsensitive);
 }
 
 QString getDesktopDir()
@@ -3051,8 +3053,7 @@ bool mergeFolders(QString dstpath, QString srcpath)
         }
         if (entry_ec)
         {
-            qCCritical(lcFS) << QString(
-                               "File copy failed with: %1. File was %2 -> %3")
+            qCCritical(lcFS) << u"File copy failed with: %1. File was %2 -> %3"_s
                                .arg(QString::fromStdString(entry_ec.message()),
                                     toQString(entry.path()),
                                     toQString(childDst));

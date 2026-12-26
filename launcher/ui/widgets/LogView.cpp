@@ -153,7 +153,7 @@ void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
         // line separator still shows as a line break.
         text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
         for (QChar c :
-             {QChar('\n'), QChar('\r'), QChar(QChar::ParagraphSeparator),
+             {QChar(u'\n'), QChar(u'\r'), QChar(QChar::ParagraphSeparator),
               QChar(0xFDD0), QChar(0xFDD1)})
         {
             text.replace(c, QChar::LineSeparator);

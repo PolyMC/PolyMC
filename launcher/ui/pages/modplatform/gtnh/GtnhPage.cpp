@@ -40,24 +40,27 @@
 #include "minecraft/VersionFile.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
-const char* META_UID = "com.gtnewhorizons.gtnh";
+const QString META_UID = QStringLiteral("com.gtnewhorizons.gtnh");
 
 // Bundled logo, copied into the icon list when the instance is created
-const char* GTNH_ICON_PATH = ":/icons/multimc/128x128/gtnh.png";
+const QString GTNH_ICON_PATH =
+    QStringLiteral(":/icons/multimc/128x128/gtnh.png");
 
 constexpr int VersionRole = Qt::UserRole;
 constexpr int MinJavaRole = Qt::UserRole + 1;
 
 bool isNightly(const Meta::VersionPtr& version)
 {
-    return version->type() == "nightly";
+    return version->type() == "nightly"_L1;
 }
 
 bool isBeta(const Meta::VersionPtr& version)
 {
-    return !isNightly(version) && version->type() != "release";
+    return !isNightly(version) && version->type() != "release"_L1;
 }
 
 bool newerVersion(const Meta::VersionPtr& a, const Meta::VersionPtr& b)
@@ -218,7 +221,7 @@ void GtnhPage::populateList()
             item->setText(1, isNightly(version) ? tr("Nightly build")
                              : isBeta(version)  ? tr("Beta release")
                                                 : tr("Stable release"));
-            item->setText(2, version->time().toString("yyyy/MM/dd"));
+            item->setText(2, version->time().toString(u"yyyy/MM/dd"_s));
             item->setData(0, VersionRole, QVariant::fromValue(version));
             if (version == previous)
             {
@@ -310,16 +313,16 @@ void GtnhPage::showSelected()
     }
 
     const auto modpack = version->data()->modpack;
-    for (const auto& value : modpack.value("downloads").toArray())
+    for (const auto& value : modpack.value(u"downloads"_s).toArray())
     {
         const auto download = value.toObject();
-        const auto url = download.value("url").toString();
+        const auto url = download.value(u"url"_s).toString();
         if (url.isEmpty())
         {
             continue;
         }
-        const int minJava = download.value("minJavaMajor").toInt();
-        const int maxJava = download.value("maxJavaMajor").toInt();
+        const int minJava = download.value(u"minJavaMajor"_s).toInt();
+        const int maxJava = download.value(u"maxJavaMajor"_s).toInt();
         const auto label =
             maxJava == minJava ? tr("Java %1").arg(minJava)
             : maxJava > 0      ? tr("Java %1-%2").arg(minJava).arg(maxJava)
@@ -335,20 +338,20 @@ void GtnhPage::showSelected()
     }
 
     QStringList info;
-    const auto description = modpack.value("description").toString();
+    const auto description = modpack.value(u"description"_s).toString();
     if (!description.isEmpty())
     {
         info.append(description.toHtmlEscaped());
     }
-    const auto url = modpack.value("url").toString();
+    const auto url = modpack.value(u"url"_s).toString();
     if (!url.isEmpty())
     {
-        info.append(QString("<a href=\"%1\">%2</a>")
+        info.append(u"<a href=\"%1\">%2</a>"_s
                         .arg(url.toHtmlEscaped(),
                              isNightly(version) ? tr("View this build on GitHub")
                                                 : tr("View the changelog")));
     }
-    m_infoLabel->setText(info.join("<br>"));
+    m_infoLabel->setText(info.join(u"<br>"_s));
     suggestCurrent();
 }
 
@@ -367,16 +370,16 @@ void GtnhPage::suggestCurrent()
         return;
     }
 
-    QString name = QString("GT New Horizons %1").arg(version->version());
+    QString name = u"GT New Horizons %1"_s.arg(version->version());
     if (m_javaBox->currentData(MinJavaRole).toInt() == 8)
     {
-        name += " (Java 8)";
+        name += u" (Java 8)"_s;
     }
 
     // The (name, version, task) overload appends the version to the name,
     // so use the plain one; the name already contains the version.
     m_dialog->setSuggestedPack(name, new InstanceImportTask(url, this));
-    m_dialog->setSuggestedIconFromFile(GTNH_ICON_PATH, "gtnh");
+    m_dialog->setSuggestedIconFromFile(GTNH_ICON_PATH, u"gtnh"_s);
 }
 
 #include "moc_GtnhPage.cpp"

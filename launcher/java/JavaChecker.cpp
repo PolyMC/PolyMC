@@ -47,6 +47,8 @@
 #include "JavaUtils.h"
 #include "Commandline.h"
 
+using namespace Qt::StringLiterals;
+
 JavaChecker::JavaChecker(QObject* parent) : QObject(parent)
 {
 }
@@ -77,23 +79,23 @@ void JavaChecker::performCheck()
     }
     if (m_minMem != 0)
     {
-        args << QString("-Xms%1m").arg(m_minMem);
+        args << u"-Xms%1m"_s.arg(m_minMem);
     }
     if (m_maxMem != 0)
     {
-        args << QString("-Xmx%1m").arg(m_maxMem);
+        args << u"-Xmx%1m"_s.arg(m_maxMem);
     }
     if (m_permGen != 64)
     {
-        args << QString("-XX:PermSize=%1m").arg(m_permGen);
+        args << u"-XX:PermSize=%1m"_s.arg(m_permGen);
     }
 
-    args.append({"-jar", checkerJar});
+    args.append({u"-jar"_s, checkerJar});
     process->setArguments(args);
     process->setProgram(m_path);
     process->setProcessChannelMode(QProcess::SeparateChannels);
     process->setProcessEnvironment(CleanEnviroment());
-    qCDebug(lcJava) << "Running java checker:" << m_path << args.join(" ");
+    qCDebug(lcJava) << "Running java checker:" << m_path << args.join(u" "_s);
 
     connect(process.get(), &QProcess::finished, this, &JavaChecker::finished);
     connect(process.get(), &QProcess::errorOccurred, this, &JavaChecker::error);
@@ -119,7 +121,7 @@ void JavaChecker::stdoutReady()
 {
     QByteArray data = process->readAllStandardOutput();
     QString added = QString::fromLocal8Bit(data);
-    added.remove('\r');
+    added.remove(u'\r');
     m_stdout += added;
 }
 
@@ -127,7 +129,7 @@ void JavaChecker::stderrReady()
 {
     QByteArray data = process->readAllStandardError();
     QString added = QString::fromLocal8Bit(data);
-    added.remove('\r');
+    added.remove(u'\r');
     m_stderr += added;
 }
 
@@ -157,18 +159,18 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 
     QMap<QString, QString> results;
 
-    QStringList lines = m_stdout.split("\n", Qt::SkipEmptyParts);
+    QStringList lines = m_stdout.split(u"\n"_s, Qt::SkipEmptyParts);
     for (QString line : std::as_const(lines))
     {
         line = line.trimmed();
         // NOTE: workaround for GH-4125, where garbage is getting printed into
         // stdout on bedrock linux
-        if (line.contains("/bedrock/strata"))
+        if (line.contains(u"/bedrock/strata"_s))
         {
             continue;
         }
 
-        auto parts = line.split('=', Qt::SkipEmptyParts);
+        auto parts = line.split(u'=', Qt::SkipEmptyParts);
         if (parts.size() != 2 || parts[0].isEmpty() || parts[1].isEmpty())
         {
             continue;
@@ -179,27 +181,27 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
         }
     }
 
-    if (!results.contains("os.arch") || !results.contains("java.version") ||
-        !results.contains("java.vendor"))
+    if (!results.contains(u"os.arch"_s) || !results.contains(u"java.version"_s) ||
+        !results.contains(u"java.vendor"_s))
     {
         result.validity = JavaCheckResult::Validity::ReturnedInvalidData;
         Q_EMIT checkFinished(result);
         return;
     }
 
-    auto os_arch = results["os.arch"];
-    auto java_version = results["java.version"];
-    auto java_vendor = results["java.vendor"];
+    auto os_arch = results[u"os.arch"_s];
+    auto java_version = results[u"java.version"_s];
+    auto java_vendor = results[u"java.vendor"_s];
     bool is_64 =
-        os_arch == "x86_64" || os_arch == "amd64" || os_arch == "aarch64" ||
-        os_arch == "aarch64_be" || os_arch == "arm64" || os_arch == "ppc64le" ||
-        os_arch == "ppc64" || os_arch == "riscv64" || os_arch == "riscv64be" ||
-        os_arch == "sparc64" || os_arch == "mips64el" || os_arch == "mips64" ||
-        os_arch == "ia64";
+        os_arch == "x86_64"_L1 || os_arch == "amd64"_L1 || os_arch == "aarch64"_L1 ||
+        os_arch == "aarch64_be"_L1 || os_arch == "arm64"_L1 || os_arch == "ppc64le"_L1 ||
+        os_arch == "ppc64"_L1 || os_arch == "riscv64"_L1 || os_arch == "riscv64be"_L1 ||
+        os_arch == "sparc64"_L1 || os_arch == "mips64el"_L1 || os_arch == "mips64"_L1 ||
+        os_arch == "ia64"_L1;
 
     result.validity = JavaCheckResult::Validity::Valid;
     result.is_64bit = is_64;
-    result.mojangPlatform = is_64 ? "64" : "32";
+    result.mojangPlatform = is_64 ? u"64"_s : u"32"_s;
     result.realPlatform = os_arch;
     result.javaVersion = java_version;
     result.javaVendor = java_vendor;

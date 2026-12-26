@@ -14,6 +14,8 @@
 
 #include "ui/dialogs/CustomMessageBox.h"
 
+using namespace Qt::StringLiterals;
+
 VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("VersionSelectWidget"));
@@ -38,7 +40,7 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
     ignoreDuplicates = new QCheckBox(this);
     ignoreDuplicates->setHidden(true);
     ignoreDuplicates->setChecked(
-        APPLICATION->settings()->get("IgnoreJavaSymlinks").toBool());
+        APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool());
     connect(ignoreDuplicates, &QCheckBox::toggled, this,
             &VersionSelectWidget::updateSymlinkSetting);
 
@@ -216,7 +218,7 @@ void VersionSelectWidget::currentRowChanged(const QModelIndex& current,
 
 void VersionSelectWidget::updateSymlinkSetting()
 {
-    APPLICATION->settings()->set("IgnoreJavaSymlinks",
+    APPLICATION->settings()->set(u"IgnoreJavaSymlinks"_s,
                                  ignoreDuplicates->isChecked());
     loadList();
 }

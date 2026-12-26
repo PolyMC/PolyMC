@@ -37,6 +37,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace TexturePackUtils
 {
 
@@ -83,7 +85,7 @@ void processFolder(const QFileInfo& file_info, Result& out)
 {
     // some old texture packs might use other schemas, so fallback to those
     static const QStringList candidates = {
-        "pack.txt", "pack.json", "manifest.json", "manifest.json.txt"};
+        u"pack.txt"_s, u"pack.json"_s, u"manifest.json"_s, u"manifest.json.txt"_s};
 
     for (const QString& c : candidates)
     {
@@ -112,7 +114,7 @@ void processFolder(const QFileInfo& file_info, Result& out)
     }
 
     QFileInfo image_file_info(
-        FS::pathCombine(file_info.filePath(), "pack.png"));
+        FS::pathCombine(file_info.filePath(), u"pack.png"_s));
     if (image_file_info.isFile())
     {
         QFile image_file(image_file_info.filePath());
@@ -191,22 +193,22 @@ void processPackTXT(Result& out, QByteArray&& raw_data)
     auto doc = QJsonDocument::fromJson(raw_data, &err);
     if (err.error == QJsonParseError::NoError && doc.isObject())
     {
-        auto obj = doc.object().value("description").isObject()
-                       ? doc.object().value("description").toObject()
+        auto obj = doc.object().value(u"description"_s).isObject()
+                       ? doc.object().value(u"description"_s).toObject()
                        : doc.object();
-        QStringList parts = {obj.value("name").toString(),
-                             obj.value("line1").toString(),
-                             obj.value("line2").toString()};
+        QStringList parts = {obj.value(u"name"_s).toString(),
+                             obj.value(u"line1"_s).toString(),
+                             obj.value(u"line2"_s).toString()};
         parts.removeAll({});
         if (!parts.isEmpty())
         {
-            out.description = parts.join('\n');
+            out.description = parts.join(u'\n');
             out.has_description = true;
             return;
         }
     }
 
-    out.description = QString(raw_data).trimmed();
+    out.description = QString::fromUtf8(raw_data).trimmed();
     out.has_description = true;
 }
 

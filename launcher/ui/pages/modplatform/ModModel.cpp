@@ -20,6 +20,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace ModPlatform
 {
 
@@ -39,8 +41,8 @@ ListModel::ListModel(ModPage* parent)
     : QAbstractListModel(parent),
       m_parent(parent),
       m_logos(new LogoCache(
-          parent->metaEntryBase(), parent->debugName() + " Icon Download",
-          "screenshot-placeholder", LogoCache::Skip::EmptyUrl, this))
+          parent->metaEntryBase(), parent->debugName() + u" Icon Download"_s,
+          u"screenshot-placeholder"_s, LogoCache::Skip::EmptyUrl, this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this, &ListModel::onLogoLoaded);
 }
@@ -95,9 +97,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
                 // some magic to prevent to long tooltips and replace html
                 // linebreaks
                 QString edit = pack.description.left(97);
-                edit = edit.left(edit.lastIndexOf("<br>"))
-                           .left(edit.lastIndexOf(" "))
-                           .append("...");
+                edit = edit.left(edit.lastIndexOf(u"<br>"_s))
+                           .left(edit.lastIndexOf(u" "_s))
+                           .append(u"..."_s);
                 return edit;
             }
             return pack.description;
@@ -178,8 +180,9 @@ void ListModel::performPaginatedSearch()
     searchState = None;
 
     jobPtr = m_parent->apiProvider()->searchMods(
-        {nextSearchOffset, currentSearchTerm, getSorts()[currentSort],
-         profile->getModLoaders(), getMineVersions(), m_parent->resourceType()},
+        {nextSearchOffset, currentSearchTerm,
+         QString::fromLatin1(getSorts()[currentSort]), profile->getModLoaders(),
+         getMineVersions(), m_parent->resourceType()},
         &m_search_response, debugName());
     connect(jobPtr.get(), &NetJob::succeeded, this,
             &ListModel::searchRequestSucceeded);
@@ -411,7 +414,7 @@ void ListModel::searchRequestFailed(QString /*reason*/)
         QMessageBox::critical(
             m_parent, tr("Error"),
             //: %1 refers to the launcher itself
-            QString("%1 %2")
+            u"%1 %2"_s
                 .arg(m_parent->displayName())
                 .arg(tr("API version too old!\nPlease update %1!")
                          .arg(BuildConfig.LAUNCHER_NAME)));

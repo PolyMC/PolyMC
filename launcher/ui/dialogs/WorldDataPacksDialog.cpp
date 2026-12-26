@@ -22,6 +22,8 @@
 
 #include <algorithm>
 
+using namespace Qt::StringLiterals;
+
 WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* inst,
                                            const QString& worldName,
                                            const QString& datapacksDir,
@@ -51,7 +53,7 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* inst,
     setWindowTitle(tr("Datapacks - %1").arg(worldName));
     setWindowModality(Qt::WindowModal);
 
-    m_page->setFilter("%1 (*.zip)");
+    m_page->setFilter(u"%1 (*.zip)"_s);
     m_page->openedImpl();
 }
 

@@ -46,15 +46,15 @@ public:
 
     QString displayName() const override
     {
-        return "GT New Horizons";
+        return QStringLiteral("GT New Horizons");
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("gtnh");
+        return APPLICATION->getThemedIcon(QStringLiteral("gtnh"));
     }
     QString id() const override
     {
-        return "gtnh";
+        return QStringLiteral("gtnh");
     }
     bool shouldDisplay() const override
     {

@@ -16,6 +16,8 @@
 #include "BuildConfig.h"
 #include "Application.h"
 
+using namespace Qt::StringLiterals;
+
 FMLLibrariesTask::FMLLibrariesTask(MinecraftInstance* inst)
 {
     m_inst = inst;
@@ -26,13 +28,13 @@ void FMLLibrariesTask::executeTask()
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
 
-    if (!profile->hasTrait("legacyFML"))
+    if (!profile->hasTrait(u"legacyFML"_s))
     {
         emitSucceeded();
         return;
     }
 
-    QString version = components->getComponentVersion("net.minecraft");
+    QString version = components->getComponentVersion(u"net.minecraft"_s);
     auto& fmlLibsMapping = g_VersionFilterData.fmlLibsMapping;
     if (!fmlLibsMapping.contains(version))
     {
@@ -44,7 +46,7 @@ void FMLLibrariesTask::executeTask()
 
     // determine if we need some libs for FML or forge
     setStatus(tr("Checking for FML libraries"));
-    if (!components->getComponent("net.minecraftforge"))
+    if (!components->getComponent(u"net.minecraftforge"_s))
     {
         emitSucceeded();
         return;
@@ -69,14 +71,14 @@ void FMLLibrariesTask::executeTask()
     }
 
     // download missing libs to our place
-    auto dljob = new NetJob("FML libraries", APPLICATION->network());
+    auto dljob = new NetJob(u"FML libraries"_s, APPLICATION->network());
     dljob->setStatusSubject(tr("Downloading"), tr("FML library"),
                             tr("FML libraries"));
     auto metacache = APPLICATION->metacache();
     Net::Download::Options options = Net::Download::Option::MakeEternal;
     for (auto& lib : fmlLibsToProcess)
     {
-        auto entry = metacache->resolveEntry("fmllibs", lib.filename);
+        auto entry = metacache->resolveEntry(u"fmllibs"_s, lib.filename);
         QString urlString = BuildConfig.FMLLIBS_BASE_URL + lib.filename;
         dljob->addNetAction(
             Net::Download::makeCached(QUrl(urlString), entry, options));
@@ -119,7 +121,7 @@ void FMLLibrariesTask::fmllibsFinished()
         for (auto& lib : fmlLibsToProcess)
         {
             setProgress(index, fmlLibsToProcess.size());
-            auto entry = metacache->resolveEntry("fmllibs", lib.filename);
+            auto entry = metacache->resolveEntry(u"fmllibs"_s, lib.filename);
             auto path = FS::pathCombine(m_inst->libDir(), lib.filename);
             if (!FS::ensureFilePathExists(path))
             {
@@ -143,7 +145,7 @@ void FMLLibrariesTask::fmllibsFinished()
 void FMLLibrariesTask::fmllibsFailed(QString reason)
 {
     QStringList failed = downloadJob->getFailedFiles();
-    QString failed_all = failed.join("\n");
+    QString failed_all = failed.join(u"\n"_s);
     emitFailed(tr("Failed to download the following "
                   "files:\n%1\n\nReason:%2\nPlease try again.")
                    .arg(failed_all, reason));

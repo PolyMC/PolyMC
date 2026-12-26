@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 constexpr qint64 k_subtask_scale = 1000;
@@ -290,7 +292,7 @@ bool ConcurrentTask::abort()
         {
             // Transition out of Inactive before emitting terminal signals.
             m_state = State::AbortedByUser;
-            m_failReason = "Aborted.";
+            m_failReason = u"Aborted."_s;
             Q_EMIT aborted();
             Q_EMIT finished();
         }
@@ -344,7 +346,7 @@ void ConcurrentTask::startNext()
                 }
             }
             emitFailed(
-                tr("One or more subtasks failed:\n%1").arg(reasons.join("\n")));
+                tr("One or more subtasks failed:\n%1").arg(reasons.join(u"\n"_s)));
         }
         return;
     }

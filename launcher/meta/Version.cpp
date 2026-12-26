@@ -20,6 +20,8 @@
 
 #include "JsonFormat.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 bool requireSetsEqual(const Meta::RequireSet& first,
@@ -126,7 +128,7 @@ void Meta::Version::merge(const VersionPtr& other)
 
 QString Meta::Version::localFilename() const
 {
-    return m_uid + '/' + m_version + ".json";
+    return m_uid + u'/' + m_version + u".json"_s;
 }
 
 void Meta::Version::setType(const QString& type)

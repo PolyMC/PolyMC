@@ -40,6 +40,8 @@
 #include "settings/SettingsObject.h"
 #include <QVBoxLayout>
 
+using namespace Qt::StringLiterals;
+
 LanguagePage::LanguagePage(QWidget* parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("languagePage"));
@@ -64,7 +66,7 @@ void LanguagePage::applySettings()
 {
     auto settings = APPLICATION->settings();
     QString key = mainWidget->getSelectedLanguageKey();
-    settings->set("Language", key);
+    settings->set(u"Language"_s, key);
 }
 
 void LanguagePage::loadSettings()

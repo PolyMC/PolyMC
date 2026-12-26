@@ -59,6 +59,8 @@
 #include <Application.h>
 #include <InstanceList.h>
 
+using namespace Qt::StringLiterals;
+
 template <typename T>
 bool listsIntersect(const QList<T>& l1, const QList<T> t2)
 {
@@ -150,9 +152,6 @@ void InstanceView::currentChanged(const QModelIndex& current,
 class LocaleString : public QString
 {
 public:
-    LocaleString(const char* s) : QString(s)
-    {
-    }
     LocaleString(const QString& s) : QString(s)
     {
     }
@@ -736,7 +735,7 @@ void InstanceView::dropEvent(QDropEvent* event)
                 return;
             }
             auto instanceId =
-                QString::fromUtf8(mimedata->data("application/x-instanceid"));
+                QString::fromUtf8(mimedata->data(u"application/x-instanceid"_s));
             auto* instanceList = APPLICATION->instances();
             instanceList->setInstanceGroup(instanceId, group->text);
             event->setDropAction(Qt::MoveAction);

@@ -75,6 +75,8 @@
 #include "meta/Index.h"
 #include "meta/VersionList.h"
 
+using namespace Qt::StringLiterals;
+
 class IconProxy : public QIdentityProxyModel
 {
     Q_OBJECT
@@ -94,16 +96,16 @@ public:
             if (!var.isNull())
             {
                 auto string = var.toString();
-                if (string == "warning")
+                if (string == "warning"_L1)
                 {
-                    return APPLICATION->getThemedIcon("status-yellow");
+                    return APPLICATION->getThemedIcon(u"status-yellow"_s);
                 }
-                else if (string == "error")
+                else if (string == "error"_L1)
                 {
-                    return APPLICATION->getThemedIcon("status-bad");
+                    return APPLICATION->getThemedIcon(u"status-bad"_s);
                 }
             }
-            return APPLICATION->getThemedIcon("status-good");
+            return APPLICATION->getThemedIcon(u"status-good"_s);
         }
         return var;
     }
@@ -234,7 +236,7 @@ void VersionPage::packageCurrent(const QModelIndex& current,
             problemOut += tr("Warning: ");
         }
         problemOut += problem.m_description;
-        problemOut += "\n";
+        problemOut += u"\n"_s;
     }
     ui->frame->setDescription(problemOut);
 }
@@ -252,20 +254,20 @@ void VersionPage::updateVersionControls()
 {
     // FIXME: this is a dirty hack
     auto minecraftVersion =
-        Version(m_profile->getComponentVersion("net.minecraft"));
+        Version(m_profile->getComponentVersion(u"net.minecraft"_s));
 
     ui->actionInstall_Forge->setEnabled(controlsEnabled);
 
-    bool supportsNeoForge = minecraftVersion >= Version("1.20.1");
+    bool supportsNeoForge = minecraftVersion >= Version(u"1.20.1"_s);
     ui->actionInstall_NeoForge->setEnabled(controlsEnabled && supportsNeoForge);
 
-    bool supportsFabric = minecraftVersion >= Version("1.14");
+    bool supportsFabric = minecraftVersion >= Version(u"1.14"_s);
     ui->actionInstall_Fabric->setEnabled(controlsEnabled && supportsFabric);
 
-    bool supportsQuilt = minecraftVersion >= Version("1.14");
+    bool supportsQuilt = minecraftVersion >= Version(u"1.14"_s);
     ui->actionInstall_Quilt->setEnabled(controlsEnabled && supportsQuilt);
 
-    bool supportsLiteLoader = minecraftVersion <= Version("1.12.2");
+    bool supportsLiteLoader = minecraftVersion <= Version(u"1.12.2"_s);
     ui->actionInstall_LiteLoader->setEnabled(controlsEnabled &&
                                              supportsLiteLoader);
 
@@ -353,15 +355,15 @@ void VersionPage::on_actionInstall_mods_triggered()
 {
     if (m_container)
     {
-        m_container->selectPage("mods");
+        m_container->selectPage(u"mods"_s);
     }
 }
 
 void VersionPage::on_actionAdd_to_Minecraft_jar_triggered()
 {
     auto list = GuiUtil::BrowseForFiles(
-        "jarmod", tr("Select jar mods"), tr("Minecraft.jar mods (*.zip *.jar)"),
-        APPLICATION->settings()->get("CentralModsDir").toString(),
+        u"jarmod"_s, tr("Select jar mods"), tr("Minecraft.jar mods (*.zip *.jar)"),
+        APPLICATION->settings()->get(u"CentralModsDir"_s).toString(),
         this->parentWidget());
     if (!list.empty())
     {
@@ -373,8 +375,8 @@ void VersionPage::on_actionAdd_to_Minecraft_jar_triggered()
 void VersionPage::on_actionReplace_Minecraft_jar_triggered()
 {
     auto jarPath = GuiUtil::BrowseForFile(
-        "jar", tr("Select jar"), tr("Minecraft.jar replacement (*.jar)"),
-        APPLICATION->settings()->get("CentralModsDir").toString(),
+        u"jar"_s, tr("Select jar"), tr("Minecraft.jar replacement (*.jar)"),
+        APPLICATION->settings()->get(u"CentralModsDir"_s).toString(),
         this->parentWidget());
     if (!jarPath.isEmpty())
     {
@@ -430,24 +432,24 @@ void VersionPage::on_actionChange_version_triggered()
     auto uid = list->uid();
     // FIXME: this is a horrible HACK. Get version filtering information from
     // the actual metadata...
-    if (uid == "net.minecraftforge")
+    if (uid == "net.minecraftforge"_L1)
     {
         on_actionInstall_Forge_triggered();
         return;
     }
-    else if (uid == "net.neoforged.neoforge")
+    else if (uid == "net.neoforged.neoforge"_L1)
     {
         on_actionInstall_NeoForge_triggered();
         return;
     }
-    else if (uid == "com.mumfrey.liteloader")
+    else if (uid == "com.mumfrey.liteloader"_L1)
     {
         on_actionInstall_LiteLoader_triggered();
         return;
     }
     VersionSelectDialog vselect(list.get(), tr("Change %1 version").arg(name),
                                 this);
-    if (uid == "net.fabricmc.intermediary" || uid == "org.quiltmc.hashed")
+    if (uid == "net.fabricmc.intermediary"_L1 || uid == "org.quiltmc.hashed"_L1)
     {
         vselect.setEmptyString(
             tr("No intermediary mappings versions are currently available."));
@@ -455,7 +457,7 @@ void VersionPage::on_actionChange_version_triggered()
             tr("Couldn't load or download the intermediary mappings version "
                "lists!"));
         vselect.setExactFilter(BaseVersionList::ParentVersionRole,
-                               m_profile->getComponentVersion("net.minecraft"));
+                               m_profile->getComponentVersion(u"net.minecraft"_s));
     }
     auto currentVersion = patch->getVersion();
     if (!currentVersion.isEmpty())
@@ -470,7 +472,7 @@ void VersionPage::on_actionChange_version_triggered()
     qCDebug(lcLauncher) << "Change" << uid << "to"
              << vselect.selectedVersion()->descriptor();
     bool important = false;
-    if (uid == "net.minecraft")
+    if (uid == "net.minecraft"_L1)
     {
         important = true;
     }
@@ -512,17 +514,17 @@ void VersionPage::on_actionDownload_All_triggered()
 
 void VersionPage::on_actionInstall_Forge_triggered()
 {
-    auto vlist = APPLICATION->metadataIndex()->get("net.minecraftforge");
+    auto vlist = APPLICATION->metadataIndex()->get(u"net.minecraftforge"_s);
     VersionSelectDialog vselect(vlist.get(), tr("Select Forge version"), this);
     vselect.setExactFilter(BaseVersionList::ParentVersionRole,
-                           m_profile->getComponentVersion("net.minecraft"));
+                           m_profile->getComponentVersion(u"net.minecraft"_s));
     vselect.setEmptyString(
         tr("No Forge versions are currently available for Minecraft ") +
-        m_profile->getComponentVersion("net.minecraft"));
+        m_profile->getComponentVersion(u"net.minecraft"_s));
     vselect.setEmptyErrorString(
         tr("Couldn't load or download the Forge version lists!"));
 
-    auto currentVersion = m_profile->getComponentVersion("net.minecraftforge");
+    auto currentVersion = m_profile->getComponentVersion(u"net.minecraftforge"_s);
     if (!currentVersion.isEmpty())
     {
         vselect.setCurrentVersion(currentVersion);
@@ -531,7 +533,7 @@ void VersionPage::on_actionInstall_Forge_triggered()
     if (vselect.exec() && vselect.selectedVersion())
     {
         auto vsn = vselect.selectedVersion();
-        m_profile->setComponentVersion("net.minecraftforge", vsn->descriptor());
+        m_profile->setComponentVersion(u"net.minecraftforge"_s, vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         // m_profile->installVersion();
         preselect(m_profile->rowCount(QModelIndex()) - 1);
@@ -544,19 +546,19 @@ void VersionPage::on_actionInstall_Forge_triggered()
 
 void VersionPage::on_actionInstall_NeoForge_triggered()
 {
-    auto vlist = APPLICATION->metadataIndex()->get("net.neoforged.neoforge");
+    auto vlist = APPLICATION->metadataIndex()->get(u"net.neoforged.neoforge"_s);
     VersionSelectDialog vselect(vlist.get(), tr("Select NeoForge version"),
                                 this);
     vselect.setExactFilter(BaseVersionList::ParentVersionRole,
-                           m_profile->getComponentVersion("net.minecraft"));
+                           m_profile->getComponentVersion(u"net.minecraft"_s));
     vselect.setEmptyString(
         tr("No NeoForge versions are currently available for Minecraft ") +
-        m_profile->getComponentVersion("net.minecraft"));
+        m_profile->getComponentVersion(u"net.minecraft"_s));
     vselect.setEmptyErrorString(
         tr("Couldn't load or download the NeoForge version lists!"));
 
     auto currentVersion =
-        m_profile->getComponentVersion("net.neoforged.neoforge");
+        m_profile->getComponentVersion(u"net.neoforged.neoforge"_s);
     if (!currentVersion.isEmpty())
     {
         vselect.setCurrentVersion(currentVersion);
@@ -565,7 +567,7 @@ void VersionPage::on_actionInstall_NeoForge_triggered()
     if (vselect.exec() && vselect.selectedVersion())
     {
         auto vsn = vselect.selectedVersion();
-        m_profile->setComponentVersion("net.neoforged.neoforge",
+        m_profile->setComponentVersion(u"net.neoforged.neoforge"_s,
                                        vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         // m_profile->installVersion();
@@ -580,7 +582,7 @@ void VersionPage::on_actionInstall_NeoForge_triggered()
 void VersionPage::on_actionInstall_Fabric_triggered()
 {
     auto vlist =
-        APPLICATION->metadataIndex()->get("net.fabricmc.fabric-loader");
+        APPLICATION->metadataIndex()->get(u"net.fabricmc.fabric-loader"_s);
     VersionSelectDialog vselect(vlist.get(), tr("Select Fabric Loader version"),
                                 this);
     vselect.setEmptyString(
@@ -589,7 +591,7 @@ void VersionPage::on_actionInstall_Fabric_triggered()
         tr("Couldn't load or download the Fabric Loader version lists!"));
 
     auto currentVersion =
-        m_profile->getComponentVersion("net.fabricmc.fabric-loader");
+        m_profile->getComponentVersion(u"net.fabricmc.fabric-loader"_s);
     if (!currentVersion.isEmpty())
     {
         vselect.setCurrentVersion(currentVersion);
@@ -598,7 +600,7 @@ void VersionPage::on_actionInstall_Fabric_triggered()
     if (vselect.exec() && vselect.selectedVersion())
     {
         auto vsn = vselect.selectedVersion();
-        m_profile->setComponentVersion("net.fabricmc.fabric-loader",
+        m_profile->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
                                        vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         preselect(m_profile->rowCount(QModelIndex()) - 1);
@@ -611,7 +613,7 @@ void VersionPage::on_actionInstall_Fabric_triggered()
 
 void VersionPage::on_actionInstall_Quilt_triggered()
 {
-    auto vlist = APPLICATION->metadataIndex()->get("org.quiltmc.quilt-loader");
+    auto vlist = APPLICATION->metadataIndex()->get(u"org.quiltmc.quilt-loader"_s);
     VersionSelectDialog vselect(vlist.get(), tr("Select Quilt Loader version"),
                                 this);
     vselect.setEmptyString(
@@ -620,7 +622,7 @@ void VersionPage::on_actionInstall_Quilt_triggered()
         tr("Couldn't load or download the Quilt Loader version lists!"));
 
     auto currentVersion =
-        m_profile->getComponentVersion("org.quiltmc.quilt-loader");
+        m_profile->getComponentVersion(u"org.quiltmc.quilt-loader"_s);
     if (!currentVersion.isEmpty())
     {
         vselect.setCurrentVersion(currentVersion);
@@ -629,7 +631,7 @@ void VersionPage::on_actionInstall_Quilt_triggered()
     if (vselect.exec() && vselect.selectedVersion())
     {
         auto vsn = vselect.selectedVersion();
-        m_profile->setComponentVersion("org.quiltmc.quilt-loader",
+        m_profile->setComponentVersion(u"org.quiltmc.quilt-loader"_s,
                                        vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         preselect(m_profile->rowCount(QModelIndex()) - 1);
@@ -659,19 +661,19 @@ void VersionPage::on_actionAdd_Empty_triggered()
 
 void VersionPage::on_actionInstall_LiteLoader_triggered()
 {
-    auto vlist = APPLICATION->metadataIndex()->get("com.mumfrey.liteloader");
+    auto vlist = APPLICATION->metadataIndex()->get(u"com.mumfrey.liteloader"_s);
     VersionSelectDialog vselect(vlist.get(), tr("Select LiteLoader version"),
                                 this);
     vselect.setExactFilter(BaseVersionList::ParentVersionRole,
-                           m_profile->getComponentVersion("net.minecraft"));
+                           m_profile->getComponentVersion(u"net.minecraft"_s));
     vselect.setEmptyString(
         tr("No LiteLoader versions are currently available for Minecraft ") +
-        m_profile->getComponentVersion("net.minecraft"));
+        m_profile->getComponentVersion(u"net.minecraft"_s));
     vselect.setEmptyErrorString(
         tr("Couldn't load or download the LiteLoader version lists!"));
 
     auto currentVersion =
-        m_profile->getComponentVersion("com.mumfrey.liteloader");
+        m_profile->getComponentVersion(u"com.mumfrey.liteloader"_s);
     if (!currentVersion.isEmpty())
     {
         vselect.setCurrentVersion(currentVersion);
@@ -680,7 +682,7 @@ void VersionPage::on_actionInstall_LiteLoader_triggered()
     if (vselect.exec() && vselect.selectedVersion())
     {
         auto vsn = vselect.selectedVersion();
-        m_profile->setComponentVersion("com.mumfrey.liteloader",
+        m_profile->setComponentVersion(u"com.mumfrey.liteloader"_s,
                                        vsn->descriptor());
         m_profile->resolve(Net::Mode::Online);
         // m_profile->installVersion(vselect.selectedVersion());

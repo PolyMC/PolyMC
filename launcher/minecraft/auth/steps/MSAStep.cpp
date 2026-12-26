@@ -53,10 +53,10 @@
 #include "Application.h"
 #include "minecraft/auth/AccountData.h"
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
-
-using namespace Qt::StringLiterals;
 
 constexpr int k_request_timeout_ms = 30 * 1000;
 constexpr int k_min_poll_interval_s = 1;
@@ -88,9 +88,9 @@ QByteArray encodeForm(
             out.append('&');
         }
         first = false;
-        out.append(QUrl::toPercentEncoding(entry.first));
+        out.append(entry.first.toPercentEncoding());
         out.append('=');
-        out.append(QUrl::toPercentEncoding(entry.second));
+        out.append(entry.second.toPercentEncoding());
     }
     return out;
 }

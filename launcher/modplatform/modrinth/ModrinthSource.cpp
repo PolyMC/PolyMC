@@ -35,6 +35,8 @@
 #include "net/NetJob.h"
 #include "settings/SettingsObject.h"
 
+using namespace Qt::StringLiterals;
+
 namespace Modrinth
 {
 
@@ -46,7 +48,7 @@ QString Source::displayName() const
     }
     if (isOfficial())
     {
-        return "Modrinth";
+        return u"Modrinth"_s;
     }
     return QUrl(api_url).host();
 }
@@ -55,7 +57,7 @@ QString Source::websiteRoot() const
 {
     if (isOfficial())
     {
-        return "https://modrinth.com";
+        return u"https://modrinth.com"_s;
     }
     if (!website_url.isEmpty())
     {
@@ -73,13 +75,13 @@ QString Source::key() const
 {
     if (isOfficial())
     {
-        return "modrinth";
+        return u"modrinth"_s;
     }
 
     // No dots, cache entry names are cut at the first one
     auto hash =
         QCryptographicHash::hash(api_url.toUtf8(), QCryptographicHash::Sha1);
-    return "modrinth-" + QString::fromLatin1(hash.toHex().left(12));
+    return u"modrinth-"_s + QString::fromLatin1(hash.toHex().left(12));
 }
 
 QString Source::cacheName(const QString& id) const
@@ -88,13 +90,13 @@ QString Source::cacheName(const QString& id) const
     {
         return id;
     }
-    return key() + "-" + id;
+    return key() + u"-"_s + id;
 }
 
 QString normalizeApiUrl(const QString& url)
 {
     auto normalized = url.trimmed();
-    while (normalized.endsWith('/'))
+    while (normalized.endsWith(u'/'))
     {
         normalized.chop(1);
     }
@@ -111,7 +113,7 @@ bool isOfficialApiUrl(const QString& url)
 
 int modrinthDefaultPort(const QUrl& url)
 {
-    return url.scheme().compare("https", Qt::CaseInsensitive) == 0 ? 443 : 80;
+    return url.scheme().compare(u"https"_s, Qt::CaseInsensitive) == 0 ? 443 : 80;
 }
 
 // Whether the URL is on the same scheme, host and port as the API root, and
@@ -135,19 +137,19 @@ bool isUnderModrinthApiRoot(const QUrl& url, const QString& root)
     }
 
     auto api_path = api.adjusted(QUrl::NormalizePathSegments).path();
-    while (api_path.endsWith('/'))
+    while (api_path.endsWith(u'/'))
     {
         api_path.chop(1);
     }
     auto url_path = url.adjusted(QUrl::NormalizePathSegments).path();
     return api_path.isEmpty() || url_path == api_path ||
-           url_path.startsWith(api_path + '/');
+           url_path.startsWith(api_path + u'/');
 }
 
 QString modrinthSourceIconPath(const Source& source)
 {
-    return FS::pathCombine(APPLICATION->metacache()->getBasePath("general"),
-                           "modrinth_sources", source.key() + ".png");
+    return FS::pathCombine(APPLICATION->metacache()->getBasePath(u"general"_s),
+                           u"modrinth_sources"_s, source.key() + u".png"_s);
 }
 
 bool loadedSourceIconsCleanupRegistered = false;
@@ -214,9 +216,9 @@ public:
     {
         m_page = std::make_shared<QByteArray>();
         m_page_job.reset(
-            new NetJob("Modrinth source page", APPLICATION->network()));
+            new NetJob(u"Modrinth source page"_s, APPLICATION->network()));
         m_page_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(m_source.websiteRoot() + "/"), m_page));
+            QUrl(m_source.websiteRoot() + u"/"_s), m_page));
         connect(m_page_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onPageFinished);
         m_page_job->start();
@@ -238,11 +240,11 @@ private:
             return;
         }
 
-        m_download_path = modrinthSourceIconPath(m_source) + "." +
+        m_download_path = modrinthSourceIconPath(m_source) + u"."_s +
                           QUuid::createUuid().toString(QUuid::Id128) +
-                          ".download";
+                          u".download"_s;
         m_icon_job.reset(
-            new NetJob("Modrinth source icon", APPLICATION->network()));
+            new NetJob(u"Modrinth source icon"_s, APPLICATION->network()));
         m_icon_job->addNetAction(Net::Download::makeFile(url, m_download_path));
         connect(m_icon_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onIconFinished);
@@ -289,15 +291,15 @@ private:
     QUrl declaredIconUrl() const
     {
         static const QRegularExpression link_tag(
-            R"(<link\b[^>]*>)", QRegularExpression::CaseInsensitiveOption);
+            uR"(<link\b[^>]*>)"_s, QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression rel_attribute(
-            R"(\brel\s*=\s*["']([^"']*)["'])",
+            uR"(\brel\s*=\s*["']([^"']*)["'])"_s,
             QRegularExpression::CaseInsensitiveOption);
         static const QRegularExpression href_attribute(
-            R"(\bhref\s*=\s*["']([^"']*)["'])",
+            uR"(\bhref\s*=\s*["']([^"']*)["'])"_s,
             QRegularExpression::CaseInsensitiveOption);
 
-        QUrl page_url(m_source.websiteRoot() + "/");
+        QUrl page_url(m_source.websiteRoot() + u"/"_s);
         QUrl best;
         int best_rank = 0;
 
@@ -306,7 +308,7 @@ private:
         {
             auto tag = tags.next().captured(0);
             auto rels = rel_attribute.match(tag).captured(1).toLower().split(
-                ' ', Qt::SkipEmptyParts);
+                u' ', Qt::SkipEmptyParts);
             auto href = href_attribute.match(tag).captured(1);
             if (href.isEmpty())
             {
@@ -316,11 +318,11 @@ private:
             // Plain icons are meant for small sizes like ours, apple-touch-icon
             // is a large one for phones
             int rank = 0;
-            if (rels.contains("icon"))
+            if (rels.contains(u"icon"_s))
             {
                 rank = 2;
             }
-            else if (rels.contains("apple-touch-icon"))
+            else if (rels.contains(u"apple-touch-icon"_s))
             {
                 rank = 1;
             }
@@ -330,8 +332,8 @@ private:
                 auto candidate = page_url.resolved(QUrl(href));
                 auto scheme = candidate.scheme();
                 if (!candidate.isValid() ||
-                    (scheme.compare("http", Qt::CaseInsensitive) != 0 &&
-                     scheme.compare("https", Qt::CaseInsensitive) != 0))
+                    (scheme.compare(u"http"_s, Qt::CaseInsensitive) != 0 &&
+                     scheme.compare(u"https"_s, Qt::CaseInsensitive) != 0))
                 {
                     continue;
                 }
@@ -362,11 +364,11 @@ static QList<Source> parseCustomSources(const QString& json)
         auto obj = value.toObject();
 
         Source source;
-        source.name = obj.value("name").toString().trimmed();
-        source.api_url = normalizeApiUrl(obj.value("api_url").toString());
+        source.name = obj.value(u"name"_s).toString().trimmed();
+        source.api_url = normalizeApiUrl(obj.value(u"api_url"_s).toString());
         source.website_url =
-            normalizeApiUrl(obj.value("website_url").toString());
-        source.token = obj.value("token").toString().trimmed();
+            normalizeApiUrl(obj.value(u"website_url"_s).toString());
+        source.token = obj.value(u"token"_s).toString().trimmed();
 
         // Official Modrinth is always there, don't list it twice
         if (isOfficialApiUrl(source.api_url))
@@ -387,7 +389,7 @@ QList<Source> customSources()
     static QString cached_json;
     static QList<Source> cached_sources;
 
-    auto json = APPLICATION->settings()->get("ModrinthSources").toString();
+    auto json = APPLICATION->settings()->get(u"ModrinthSources"_s).toString();
 
     QMutexLocker locker(&mutex);
     if (cached_json.isNull() || json != cached_json)
@@ -404,18 +406,18 @@ void setCustomSources(const QList<Source>& sources)
     for (const auto& source : sources)
     {
         QJsonObject obj;
-        obj.insert("name", source.name);
-        obj.insert("api_url", normalizeApiUrl(source.api_url));
-        obj.insert("website_url", normalizeApiUrl(source.website_url));
+        obj.insert(u"name"_s, source.name);
+        obj.insert(u"api_url"_s, normalizeApiUrl(source.api_url));
+        obj.insert(u"website_url"_s, normalizeApiUrl(source.website_url));
         if (!source.token.isEmpty())
         {
-            obj.insert("token", source.token);
+            obj.insert(u"token"_s, source.token);
         }
         array.append(obj);
     }
 
     APPLICATION->settings()->set(
-        "ModrinthSources",
+        u"ModrinthSources"_s,
         QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact)));
 }
 
@@ -423,7 +425,7 @@ Source officialSource()
 {
     Source source;
     source.token =
-        APPLICATION->settings()->get("ModrinthToken").toString().trimmed();
+        APPLICATION->settings()->get(u"ModrinthToken"_s).toString().trimmed();
     return source;
 }
 
@@ -492,7 +494,7 @@ QIcon sourceIcon(const Source& source)
 {
     if (source.isOfficial())
     {
-        return APPLICATION->getThemedIcon("modrinth");
+        return APPLICATION->getThemedIcon(u"modrinth"_s);
     }
 
     auto& loaded = loadedSourceIcons();
@@ -514,7 +516,7 @@ QIcon sourceIcon(const Source& source)
     }
 
     // Not Modrinth's icon, so the source can't be mistaken for it
-    return APPLICATION->getThemedIcon("worlds");
+    return APPLICATION->getThemedIcon(u"worlds"_s);
 }
 
 void fetchSourceIcon(const Source& source, bool refresh)

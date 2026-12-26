@@ -6,6 +6,8 @@
 
 #include <md4c.h>
 
+using namespace Qt::StringLiterals;
+
 namespace
 {
 
@@ -372,7 +374,7 @@ QString iframeLink(const QString& attributes)
     const QUrl url(src.match(attributes)
                        .captured(1)
                        .replace(QStringLiteral("&amp;"), QStringLiteral("&")));
-    if (url.scheme() != "http" && url.scheme() != "https")
+    if (url.scheme() != "http"_L1 && url.scheme() != "https"_L1)
     {
         return {};
     }
@@ -380,17 +382,17 @@ QString iframeLink(const QString& attributes)
     const auto video = youtube.match(url.toString());
     if (video.hasMatch())
     {
-        return "<p><a href=\"https://www.youtube.com/watch?v=" +
-               video.captured(1) + "\">" + QObject::tr("Watch on YouTube") +
-               "</a></p>";
+        return u"<p><a href=\"https://www.youtube.com/watch?v="_s +
+               video.captured(1) + u"\">"_s + QObject::tr("Watch on YouTube") +
+               u"</a></p>"_s;
     }
     QString host = url.host();
-    if (host.contains(':'))
+    if (host.contains(u':'))
     {
-        host = '[' + host + ']';
+        host = u'[' + host + u']';
     }
-    return "<p><a href=\"" + url.toString(QUrl::FullyEncoded).toHtmlEscaped() +
-           "\">" + host.toHtmlEscaped() + "</a></p>";
+    return u"<p><a href=\""_s + url.toString(QUrl::FullyEncoded).toHtmlEscaped() +
+           u"\">"_s + host.toHtmlEscaped() + u"</a></p>"_s;
 }
 
 }  // namespace
@@ -432,25 +434,25 @@ QString Markdown::lowerHtml(const QString& html)
 
         const bool closing = !match.captured(1).isEmpty();
         const auto name = match.captured(2).toLower();
-        if (name == "details")
+        if (name == "details"_L1)
         {
-            out += closing ? "</div>" : "<div>";
+            out += closing ? u"</div>"_s : u"<div>"_s;
         }
-        else if (name == "summary")
+        else if (name == "summary"_L1)
         {
-            out += closing ? "</b></p>" : "<p><b>";
+            out += closing ? u"</b></p>"_s : u"<p><b>"_s;
         }
-        else if (name == "ins")
+        else if (name == "ins"_L1)
         {
-            out += closing ? "</u>" : "<u>";
+            out += closing ? u"</u>"_s : u"<u>"_s;
         }
-        else if (name == "iframe")
+        else if (name == "iframe"_L1)
         {
             out += closing ? QString() : iframeLink(match.captured(3));
         }
         else
         {
-            out += closing ? "</s>" : "<s>";
+            out += closing ? u"</s>"_s : u"<s>"_s;
         }
     }
     out += html.mid(last);

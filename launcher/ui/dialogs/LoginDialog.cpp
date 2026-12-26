@@ -22,6 +22,8 @@
 #include <QDialogButtonBox>
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 LoginDialog::LoginDialog(QWidget* parent, AccountType type)
     : QDialog(parent), ui(new Ui::LoginDialog), m_accountType{type}
 {
@@ -109,18 +111,18 @@ void LoginDialog::on_passTextBox_textEdited(const QString& newText)
 void LoginDialog::onTaskFailed(const QString& reason)
 {
     // Set message
-    auto lines = reason.split('\n');
+    auto lines = reason.split(u'\n');
     QString processed;
     for (const auto& line : std::as_const(lines))
     {
         if (line.size())
         {
             processed +=
-                "<font color='red'>" + line.toHtmlEscaped() + "</font><br />";
+                u"<font color='red'>"_s + line.toHtmlEscaped() + u"</font><br />"_s;
         }
         else
         {
-            processed += "<br />";
+            processed += u"<br />"_s;
         }
     }
     ui->label->setText(processed);

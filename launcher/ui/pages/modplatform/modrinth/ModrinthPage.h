@@ -90,7 +90,7 @@ public:
     }
     QString helpPage() const override
     {
-        return "Modrinth-platform";
+        return QStringLiteral("Modrinth-platform");
     }
 
     inline QString debugName() const
@@ -99,7 +99,7 @@ public:
     }
     inline QString metaEntryBase() const
     {
-        return "ModrinthModpacks";
+        return QStringLiteral("ModrinthModpacks");
     };
 
     const ModrinthAPI& api() const

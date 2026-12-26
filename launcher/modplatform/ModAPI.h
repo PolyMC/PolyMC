@@ -105,19 +105,19 @@ public:
             case Unspecified:
                 break;
             case Forge:
-                return "forge";
+                return QStringLiteral("forge");
             case NeoForge:
-                return "neoforge";
+                return QStringLiteral("neoforge");
             case Cauldron:
-                return "cauldron";
+                return QStringLiteral("cauldron");
             case LiteLoader:
-                return "liteloader";
+                return QStringLiteral("liteloader");
             case Fabric:
-                return "fabric";
+                return QStringLiteral("fabric");
             case Quilt:
-                return "quilt";
+                return QStringLiteral("quilt");
         }
-        return "";
+        return QStringLiteral("");
     }
 
 protected:
@@ -131,7 +131,7 @@ protected:
         QString s;
         for (auto& ver : mcVersions)
         {
-            s += QString("\"%1\",").arg(ver.toString());
+            s += QStringLiteral("\"%1\",").arg(ver.toString());
         }
         s.chop(1);  // remove last comma
         return s;

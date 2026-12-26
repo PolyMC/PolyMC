@@ -68,19 +68,19 @@ public:
     virtual ~FlamePage();
     virtual QString displayName() const override
     {
-        return "CurseForge";
+        return QStringLiteral("CurseForge");
     }
     virtual QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("flame");
+        return APPLICATION->getThemedIcon(QStringLiteral("flame"));
     }
     virtual QString id() const override
     {
-        return "flame";
+        return QStringLiteral("flame");
     }
     virtual QString helpPage() const override
     {
-        return "Flame-platform";
+        return QStringLiteral("Flame-platform");
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;

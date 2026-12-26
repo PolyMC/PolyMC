@@ -61,15 +61,15 @@ public:
     }
     QIcon icon() const override
     {
-        return APPLICATION->getThemedIcon("minecraft");
+        return APPLICATION->getThemedIcon(QStringLiteral("minecraft"));
     }
     QString id() const override
     {
-        return "minecraft-settings";
+        return QStringLiteral("minecraft-settings");
     }
     QString helpPage() const override
     {
-        return "Minecraft-settings";
+        return QStringLiteral("Minecraft-settings");
     }
     bool apply() override;
     void retranslate() override;

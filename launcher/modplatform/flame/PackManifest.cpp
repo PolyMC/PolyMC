@@ -5,6 +5,8 @@
 
 #include <utility>
 
+using namespace Qt::StringLiterals;
+
 static void loadFileV1(Flame::File& f, QJsonObject& file)
 {
     f.projectId = Json::requireInteger(file, "projectID");
@@ -41,9 +43,9 @@ static void loadManifestV1(Flame::Manifest& pack, QJsonObject& manifest)
 
     loadMinecraftV1(pack.minecraft, mc);
 
-    pack.name = Json::ensureString(manifest, "name", "Unnamed");
+    pack.name = Json::ensureString(manifest, "name", u"Unnamed"_s);
     pack.version = Json::ensureString(manifest, "version", QString());
-    pack.author = Json::ensureString(manifest, "author", "Anonymous");
+    pack.author = Json::ensureString(manifest, "author", u"Anonymous"_s);
 
     auto arr = Json::ensureArray(manifest, "files", QJsonArray());
     for (auto item : std::as_const(arr))
@@ -56,7 +58,7 @@ static void loadManifestV1(Flame::Manifest& pack, QJsonObject& manifest)
         pack.files.insert(file.fileId, file);
     }
 
-    pack.overrides = Json::ensureString(manifest, "overrides", "overrides");
+    pack.overrides = Json::ensureString(manifest, "overrides", u"overrides"_s);
 
     pack.is_loaded = true;
 }
@@ -66,15 +68,15 @@ void Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
     auto doc = Json::requireDocument(filepath);
     auto obj = Json::requireObject(doc);
     m.manifestType = Json::requireString(obj, "manifestType");
-    if (m.manifestType != "minecraftModpack")
+    if (m.manifestType != "minecraftModpack"_L1)
     {
-        throw JSONValidationError("Not a modpack manifest!");
+        throw JSONValidationError(u"Not a modpack manifest!"_s);
     }
     m.manifestVersion = Json::requireInteger(obj, "manifestVersion");
     if (m.manifestVersion != 1)
     {
         throw JSONValidationError(
-            QString("Unknown manifest version (%1)").arg(m.manifestVersion));
+            u"Unknown manifest version (%1)"_s.arg(m.manifestVersion));
     }
     loadManifestV1(m, obj);
 }
@@ -83,17 +85,17 @@ bool Flame::File::parseFromObject(const QJsonObject& obj, bool throw_on_blocked)
 {
     fileName = Json::requireString(obj, "fileName");
     fileLength = Json::ensureInteger64(obj, "fileLength", 0);
-    if (fileName.endsWith(".zip"))
+    if (fileName.endsWith(u".zip"_s))
     {
         // this is probably a resource pack
         type = File::Type::SingleFile;
-        targetFolder = "resourcepacks";
+        targetFolder = u"resourcepacks"_s;
     }
     else
     {
         // this is probably a mod, dunno what else could modpacks download
         type = File::Type::Mod;
-        targetFolder = "mods";
+        targetFolder = u"mods"_s;
     }
     // get the hash
     hash = QString();
@@ -114,7 +116,7 @@ bool Flame::File::parseFromObject(const QJsonObject& obj, bool throw_on_blocked)
     url = QUrl(rawUrl, QUrl::TolerantMode);
     if (!url.isValid() && throw_on_blocked)
     {
-        throw JSONValidationError(QString("Invalid URL: %1").arg(rawUrl));
+        throw JSONValidationError(u"Invalid URL: %1"_s.arg(rawUrl));
     }
 
     resolved = true;
