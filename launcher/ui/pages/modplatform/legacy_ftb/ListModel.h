@@ -23,14 +23,13 @@ public:
         ByName,
         ByGameVersion
     };
-    const QMap<QString, Sorting> getAvailableSortings();
-    QString translateCurrentSorting();
+    const QMap<QString, Sorting> getAvailableSortings() const;
+    QString translateCurrentSorting() const;
     void setSorting(Sorting sorting);
-    Sorting getCurrentSorting();
+    Sorting getCurrentSorting() const;
 
 protected:
-    bool filterAcceptsRow(int sourceRow,
-                          const QModelIndex& sourceParent) const override;
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
     bool lessThan(const QModelIndex& left,
                   const QModelIndex& right) const override;
 
@@ -57,12 +56,12 @@ public:
     QVariant data(const QModelIndex& index, int role) const override;
     Qt::ItemFlags flags(const QModelIndex& index) const override;
 
-    void fill(ModpackList newModpacks);
+    void fill(const ModpackList& packs);
     void addPack(const Modpack& modpack);
     void clear();
     void remove(int row);
 
-    Modpack at(int row);
+    Modpack at(int row) const;
     QString logoPath(const QString& logo);
 };
 

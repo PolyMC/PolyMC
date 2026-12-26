@@ -59,16 +59,17 @@ FlameModPage::FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
     initializeListModel(new FlameMod::ListModel(this));
 }
 
-bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& ver,
-                                   QString mineVer,
+bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& version,
+                                   QString minecraft,
                                    ModAPI::ModLoaderTypes /*loaders*/) const
 {
-    return ver.mcVersion.contains(mineVer) && !ver.downloadUrl.isEmpty();
+    return version.mcVersion.contains(minecraft) &&
+           !version.downloadUrl.isEmpty();
 }
 
-bool FlameModPage::optedOut(ModPlatform::IndexedVersion& ver) const
+bool FlameModPage::optedOut(ModPlatform::IndexedVersion& version) const
 {
-    return ver.downloadUrl.isEmpty();
+    return version.downloadUrl.isEmpty();
 }
 
 #include "moc_FlameModPage.cpp"

@@ -61,7 +61,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-QString authorToStr(Flame::ModpackAuthor& author)
+QString authorToStr(const Flame::ModpackAuthor& author)
 {
     if (author.url.isEmpty())
     {
@@ -116,12 +116,12 @@ bool FlamePage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
-        QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return ||
-            keyEvent->key() == Qt::Key_Enter)
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        if (key_event->key() == Qt::Key_Return ||
+            key_event->key() == Qt::Key_Enter)
         {
             triggerSearch();
-            keyEvent->accept();
+            key_event->accept();
             return true;
         }
     }
@@ -150,7 +150,7 @@ void FlamePage::triggerSearch()
                               ui->sortByBox->currentIndex());
 }
 
-void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
+void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 {
     ui->versionSelectionBox->clear();
 
@@ -160,7 +160,7 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         m_versions_job->abort();
     }
 
-    if (!curr.isValid())
+    if (!first.isValid())
     {
         if (isOpened)
         {
@@ -169,12 +169,12 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         return;
     }
 
-    current = listModel->data(curr, Qt::UserRole).value<Flame::IndexedPack>();
+    current = listModel->data(first, Qt::UserRole).value<Flame::IndexedPack>();
 
-    if (current.versionsLoaded == false)
+    if (!current.versionsLoaded)
     {
         qCDebug(lcModPlatform) << "Loading flame modpack versions";
-        m_versions_index = curr;
+        m_versions_index = first;
         m_versions_job.reset(
             new NetJob(u"Flame::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
@@ -211,7 +211,7 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 void FlamePage::onVersionsLoaded()
 {
     QJsonParseError parse_error;
-    QJsonDocument doc =
+    const QJsonDocument doc =
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
@@ -222,16 +222,16 @@ void FlamePage::onVersionsLoaded()
         qCWarning(lcModPlatform) << m_versions_response;
         return;
     }
-    auto arr = Json::ensureArray(doc.object(), "data");
+    auto versions_array = Json::ensureArray(doc.object(), "data");
     try
     {
-        Flame::loadIndexedPackVersions(current, arr);
+        Flame::loadIndexedPackVersions(current, versions_array);
     }
-    catch (const JSONValidationError& e)
+    catch (const JSONValidationError& error)
     {
         qCDebug(lcModPlatform) << m_versions_response;
         qCWarning(lcModPlatform) << "Error while reading flame modpack version: "
-                   << e.cause();
+                   << error.cause();
     }
 
     for (const auto& version : std::as_const(current.versions))
@@ -280,18 +280,18 @@ void FlamePage::suggestCurrent()
 
     dialog->setSuggestedPack(
         current.name, new InstanceImportTask(QUrl(selectedVersion), this));
-    QString editedLogoName;
-    editedLogoName = u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
-    auto path = listModel->logoPath(current.logoName, current.logoUrl);
+    const QString edited_logo_name =
+        u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
+    const QString path = listModel->logoPath(current.logoName, current.logoUrl);
     if (!path.isEmpty())
     {
-        dialog->setSuggestedIconFromFile(path, editedLogoName);
+        dialog->setSuggestedIconFromFile(path, edited_logo_name);
     }
 }
 
-void FlamePage::onVersionSelectionChanged(QString newData)
+void FlamePage::onVersionSelectionChanged(QString version)
 {
-    if (newData.isEmpty())
+    if (version.isEmpty())
     {
         selectedVersion = u""_s;
         return;
@@ -303,7 +303,7 @@ void FlamePage::onVersionSelectionChanged(QString newData)
 void FlamePage::updateUi()
 {
     QString text = u""_s;
-    QString name = current.name;
+    const QString& name = current.name;
 
     if (current.extra.websiteUrl.isEmpty())
     {
@@ -315,12 +315,12 @@ void FlamePage::updateUi()
     }
     if (!current.authors.empty())
     {
-        QStringList authorStrs;
-        for (auto& author : current.authors)
+        QStringList author_strings;
+        for (const auto& author : std::as_const(current.authors))
         {
-            authorStrs.push_back(authorToStr(author));
+            author_strings.push_back(authorToStr(author));
         }
-        text += u"<br>"_s + tr(" by ") + authorStrs.join(u", "_s);
+        text += u"<br>"_s + tr(" by ") + author_strings.join(u", "_s);
     }
 
     if (current.extraInfoLoaded)

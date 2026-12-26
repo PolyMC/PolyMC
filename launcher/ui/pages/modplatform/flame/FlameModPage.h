@@ -84,10 +84,10 @@ public:
     inline QString metaEntryBase() const override
     {
         return QStringLiteral("FlameMods");
-    };
+    }
 
     bool validateVersion(
-        ModPlatform::IndexedVersion& ver, QString mineVer,
+        ModPlatform::IndexedVersion& version, QString minecraft,
         ModAPI::ModLoaderTypes loaders = ModAPI::Unspecified) const override;
-    bool optedOut(ModPlatform::IndexedVersion& ver) const override;
+    bool optedOut(ModPlatform::IndexedVersion& version) const override;
 };

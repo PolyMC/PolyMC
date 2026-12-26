@@ -86,7 +86,10 @@
 
 using namespace Qt::StringLiterals;
 
-static const int COLUMN_COUNT = 4;  // Name, Address, Players, Ping
+namespace
+{
+constexpr int g_column_count = 4;  // Name, Address, Players, Ping
+}  // namespace
 
 struct Server
 {
@@ -112,25 +115,26 @@ struct Server
     {
         if (server.has_key("ip", nbt::tag_type::String))
         {
-            std::string addressStr(server["ip"]);
-            m_address = QString::fromUtf8(addressStr.c_str());
+            const std::string address_str(server["ip"]);
+            m_address = QString::fromUtf8(address_str.c_str());
         }
 
         if (server.has_key("name", nbt::tag_type::String))
         {
-            std::string nameStr(server["name"]);
-            m_name = QString::fromUtf8(nameStr.c_str());
+            const std::string name_str(server["name"]);
+            m_name = QString::fromUtf8(name_str.c_str());
         }
 
         if (server.has_key("icon", nbt::tag_type::String))
         {
-            std::string base64str(server["icon"]);
-            m_icon = QByteArray::fromBase64(base64str.c_str());
+            const std::string base64_str(server["icon"]);
+            m_icon = QByteArray::fromBase64(base64_str.c_str());
         }
 
         if (server.has_key("acceptTextures", nbt::tag_type::Byte))
         {
-            bool value = server["acceptTextures"].as<nbt::tag_byte>().get();
+            const bool value =
+                server["acceptTextures"].as<nbt::tag_byte>().get();
             if (value)
             {
                 m_acceptsTextures = AcceptsTextures::ALWAYS;
@@ -142,7 +146,7 @@ struct Server
         }
     }
 
-    void serialize(nbt::tag_compound& server)
+    void serialize(nbt::tag_compound& server) const
     {
         server.insert("name", m_name.trimmed().toUtf8().toStdString());
         server.insert("ip", m_address.trimmed().toUtf8().toStdString());
@@ -172,10 +176,10 @@ struct Server
             m_iconDecoded = true;
             if (!m_icon.isEmpty())
             {
-                QPixmap px;
-                if (px.loadFromData(m_icon))
+                QPixmap pixmap;
+                if (pixmap.loadFromData(m_icon))
                 {
-                    m_cachedIcon = QIcon(px);
+                    m_cachedIcon = QIcon(pixmap);
                 }
             }
         }
@@ -202,14 +206,15 @@ struct Server
     quint64 m_pingGeneration = 0;
 };
 
-static std::unique_ptr<nbt::tag_compound> parseServersDat(
-    const QString& filename)
+namespace
+{
+std::unique_ptr<nbt::tag_compound> parseServersDat(const QString& filename)
 {
     try
     {
-        QByteArray input = FS::read(filename);
-        std::istringstream foo(std::string(input.constData(), input.size()));
-        auto pair = nbt::io::read_compound(foo);
+        const QByteArray input = FS::read(filename);
+        std::istringstream stream(std::string(input.constData(), input.size()));
+        auto pair = nbt::io::read_compound(stream);
 
         if (pair.first != "")
         {
@@ -229,8 +234,8 @@ static std::unique_ptr<nbt::tag_compound> parseServersDat(
     }
 }
 
-static bool serializeServerDat(const QString& filename,
-                               nbt::tag_compound* levelInfo)
+bool serializeServerDat(const QString& filename,
+                        const nbt::tag_compound* compound)
 {
     try
     {
@@ -238,11 +243,11 @@ static bool serializeServerDat(const QString& filename,
         {
             return false;
         }
-        std::ostringstream s;
-        nbt::io::write_tag("", *levelInfo, s);
-        const std::string data = s.str();
-        QByteArray val(data.data(), static_cast<qsizetype>(data.size()));
-        FS::write(filename, val);
+        std::ostringstream stream;
+        nbt::io::write_tag("", *compound, stream);
+        const std::string data = stream.str();
+        const QByteArray bytes(data.data(), static_cast<qsizetype>(data.size()));
+        FS::write(filename, bytes);
         return true;
     }
     catch (...)
@@ -251,24 +256,25 @@ static bool serializeServerDat(const QString& filename,
     }
 }
 
-static QString stripMinecraftFormatting(const QString& str)
+QString stripMinecraftFormatting(const QString& text)
 {
     QString result;
     int i = 0;
-    while (i < str.size())
+    while (i < text.size())
     {
-        if (str[i] == QChar(0xA7) && i + 1 < str.size())
+        if (text[i] == QChar(0xA7) && i + 1 < text.size())
         {
             i += 2;
         }
         else
         {
-            result.append(str[i]);
+            result.append(text[i]);
             ++i;
         }
     }
     return result;
 }
+}  // namespace
 
 class ServerPinger : public QObject
 {
@@ -319,13 +325,12 @@ public:
     }
 
 Q_SIGNALS:
-    void done(bool success, int currentPlayers, int maxPlayers, int pingMs,
-              const QString& motd, const QByteArray& icon);
+    void done(bool success, int current, int max, int ping, const QString& motd,
+              const QByteArray& icon);
 
 private:
-    void finish(bool success, int currentPlayers = 0, int maxPlayers = 0,
-                int pingMs = 0, const QString& motd = {},
-                const QByteArray& icon = {})
+    void finish(bool success, int current = 0, int max = 0, int ping = 0,
+                const QString& motd = {}, const QByteArray& icon = {})
     {
         if (m_finished)
         {
@@ -341,7 +346,7 @@ private:
             m_lookupId = -1;
         }
         m_socket->abort();
-        Q_EMIT done(success, currentPlayers, maxPlayers, pingMs, motd, icon);
+        Q_EMIT done(success, current, max, ping, motd, icon);
         deleteLater();
     }
 
@@ -380,9 +385,9 @@ private Q_SLOTS:
         writeVarInt(handshake, 1);  // Next state: status (1)
         m_socket->write(framePacket(handshake));
 
-        QByteArray statusReq;
-        writeVarInt(statusReq, 0x00);
-        m_socket->write(framePacket(statusReq));
+        QByteArray status_request;
+        writeVarInt(status_request, 0x00);
+        m_socket->write(framePacket(status_request));
 
         m_state = WaitingStatusResponse;
     }
@@ -393,8 +398,8 @@ private Q_SLOTS:
         {
             return;
         }
-        constexpr qint64 maxBufferSize = MAX_STATUS_PACKET_SIZE + 5;
-        const qint64 remaining = maxBufferSize - m_buffer.size();
+        constexpr qint64 max_buffer_size = MAX_STATUS_PACKET_SIZE + 5;
+        const qint64 remaining = max_buffer_size - m_buffer.size();
         if (remaining <= 0)
         {
             finish(false);
@@ -403,7 +408,7 @@ private Q_SLOTS:
         m_buffer.append(m_socket->read(remaining));
         tryParsePackets();
         if (!m_finished && m_socket->bytesAvailable() > 0 &&
-            m_buffer.size() >= maxBufferSize)
+            m_buffer.size() >= max_buffer_size)
         {
             finish(false);
         }
@@ -494,13 +499,13 @@ private Q_SLOTS:
         if (m_dns->error() == QDnsLookup::NoError &&
             !m_dns->serviceRecords().isEmpty())
         {
-            auto srv = m_dns->serviceRecords().first();
-            m_connectHost = srv.target();
+            const auto record = m_dns->serviceRecords().first();
+            m_connectHost = record.target();
             if (m_connectHost.endsWith(u'.'))
             {
                 m_connectHost.chop(1);
             }
-            m_port = srv.port();
+            m_port = record.port();
         }
         resolveAndConnect();
     }
@@ -513,25 +518,25 @@ private:
         WaitingPong
     };
 
-    static void writeVarInt(QByteArray& buf, int value)
+    static void writeVarInt(QByteArray& buffer, int value)
     {
         do
         {
-            quint8 temp = static_cast<quint8>(value & 0x7F);
+            quint8 byte = static_cast<quint8>(value & 0x7F);
             value = static_cast<int>(static_cast<unsigned int>(value) >> 7);
             if (value != 0)
             {
-                temp |= 0x80;
+                byte |= 0x80;
             }
-            buf.append(static_cast<char>(temp));
+            buffer.append(static_cast<char>(byte));
         } while (value != 0);
     }
 
-    static void writeString(QByteArray& buf, const QString& str)
+    static void writeString(QByteArray& buffer, const QString& text)
     {
-        QByteArray utf8 = str.toUtf8();
-        writeVarInt(buf, utf8.size());
-        buf.append(utf8);
+        const QByteArray utf8 = text.toUtf8();
+        writeVarInt(buffer, utf8.size());
+        buffer.append(utf8);
     }
 
     static QByteArray framePacket(const QByteArray& payload)
@@ -552,10 +557,10 @@ private:
             {
                 return false;
             }
-            quint8 b = static_cast<quint8>(m_buffer.at(pos++));
-            value |= static_cast<quint32>(b & 0x7F) << shift;
+            const quint8 byte = static_cast<quint8>(m_buffer.at(pos++));
+            value |= static_cast<quint32>(byte & 0x7F) << shift;
             shift += 7;
-            if (!(b & 0x80))
+            if (!(byte & 0x80))
             {
                 out = static_cast<int>(value);
                 return true;
@@ -572,8 +577,8 @@ private:
         while (!m_buffer.isEmpty() && !m_finished)
         {
             int pos = 0;
-            int packetLen;
-            if (!tryReadVarInt(pos, packetLen))
+            int packet_length = 0;
+            if (!tryReadVarInt(pos, packet_length))
             {
                 // A length takes at most 5 bytes. Without one in that much data
                 // the server is sending garbage, stop instead of buffering
@@ -584,102 +589,105 @@ private:
                 }
                 return;
             }
-            if (packetLen <= 0 || packetLen > MAX_STATUS_PACKET_SIZE)
+            if (packet_length <= 0 || packet_length > MAX_STATUS_PACKET_SIZE)
             {
                 finish(false);
                 return;
             }
-            if (m_buffer.size() - pos < packetLen)
+            if (m_buffer.size() - pos < packet_length)
             {
                 return;
             }
 
-            int packetEnd = pos + packetLen;
+            const int packet_end = pos + packet_length;
             do
             {
-                int packetId;
-                if (!tryReadVarInt(pos, packetId))
+                int packet_id = 0;
+                if (!tryReadVarInt(pos, packet_id))
                 {
                     break;
                 }
 
-                if (m_state == WaitingStatusResponse && packetId == 0x00)
+                if (m_state == WaitingStatusResponse && packet_id == 0x00)
                 {
-                    int jsonLen;
-                    if (!tryReadVarInt(pos, jsonLen) || jsonLen <= 0 ||
-                        jsonLen > MAX_STATUS_PACKET_SIZE ||
-                        pos + jsonLen > packetEnd)
+                    int json_length = 0;
+                    if (!tryReadVarInt(pos, json_length) || json_length <= 0 ||
+                        json_length > MAX_STATUS_PACKET_SIZE ||
+                        pos + json_length > packet_end)
                     {
                         break;
                     }
-                    QJsonParseError parseError;
-                    QJsonDocument doc = QJsonDocument::fromJson(
+                    QJsonParseError parse_error;
+                    const QJsonDocument doc = QJsonDocument::fromJson(
                         QByteArray::fromRawData(m_buffer.constData() + pos,
-                                                jsonLen),
-                        &parseError);
-                    if (parseError.error != QJsonParseError::NoError ||
+                                                json_length),
+                        &parse_error);
+                    if (parse_error.error != QJsonParseError::NoError ||
                         !doc.isObject())
                     {
                         finish(false);
                         return;
                     }
-                    QJsonObject root = doc.object();
+                    const QJsonObject root = doc.object();
 
-                    QJsonValue desc = root[u"description"_s];
-                    if (desc.isObject())
+                    const QJsonValue description = root[u"description"_s];
+                    if (description.isObject())
                     {
-                        m_motd = desc.toObject()[u"text"_s].toString();
+                        m_motd = description.toObject()[u"text"_s].toString();
                     }
-                    else if (desc.isString())
+                    else if (description.isString())
                     {
-                        m_motd = desc.toString();
+                        m_motd = description.toString();
                     }
 
-                    QJsonObject players = root[u"players"_s].toObject();
+                    const QJsonObject players = root[u"players"_s].toObject();
                     m_currentPlayers = players[u"online"_s].toInt();
                     m_maxPlayers = players[u"max"_s].toInt();
 
-                    QString favicon = root[u"favicon"_s].toString();
+                    const QString favicon = root[u"favicon"_s].toString();
                     if (favicon.startsWith(u"data:image/png;base64,"_s))
                     {
                         QByteArray decoded =
                             QByteArray::fromBase64(favicon.mid(22).toLatin1());
                         if (decoded.size() <= MAX_FAVICON_SIZE)
                         {
-                            QBuffer faviconBuf(&decoded);
-                            faviconBuf.open(QIODevice::ReadOnly);
-                            QImageReader reader(&faviconBuf, "PNG");
-                            QSize dims = reader.size();
-                            if (dims.isValid() && dims.width() <= 64 &&
-                                dims.height() <= 64 && reader.canRead())
+                            QBuffer favicon_buffer(&decoded);
+                            favicon_buffer.open(QIODevice::ReadOnly);
+                            QImageReader reader(&favicon_buffer, "PNG");
+                            const QSize dimensions = reader.size();
+                            if (dimensions.isValid() &&
+                                dimensions.width() <= 64 &&
+                                dimensions.height() <= 64 && reader.canRead())
                             {
                                 m_icon = decoded;
                             }
                         }
                     }
 
-                    QByteArray pingPayload;
-                    writeVarInt(pingPayload, 0x01);
-                    qint64 ts = QDateTime::currentMSecsSinceEpoch();
+                    QByteArray ping_payload;
+                    writeVarInt(ping_payload, 0x01);
+                    const qint64 timestamp =
+                        QDateTime::currentMSecsSinceEpoch();
                     for (int i = 7; i >= 0; i--)
                     {
-                        pingPayload.append(
-                            static_cast<char>((ts >> (i * 8)) & 0xFF));
+                        ping_payload.append(
+                            static_cast<char>((timestamp >> (i * 8)) & 0xFF));
                     }
-                    m_socket->write(framePacket(pingPayload));
+                    m_socket->write(framePacket(ping_payload));
                     m_pingTimer.start();
                     m_state = WaitingPong;
                 }
-                else if (m_state == WaitingPong && packetId == 0x01)
+                else if (m_state == WaitingPong && packet_id == 0x01)
                 {
-                    int pingMs = static_cast<int>(m_pingTimer.elapsed());
-                    finish(true, m_currentPlayers, m_maxPlayers, pingMs, m_motd,
-                           m_icon);
+                    const int ping_ms =
+                        static_cast<int>(m_pingTimer.elapsed());
+                    finish(true, m_currentPlayers, m_maxPlayers, ping_ms,
+                           m_motd, m_icon);
                     return;
                 }
             } while (0);
 
-            m_buffer.remove(0, packetEnd);
+            m_buffer.remove(0, packet_end);
         }
     }
 
@@ -724,7 +732,7 @@ public:
         connect(&m_pingStaggerTimer, &QTimer::timeout, this,
                 &ServersModel::pingNextBatch);
     }
-    virtual ~ServersModel() {};
+    virtual ~ServersModel() {}
 
     void observe()
     {
@@ -834,7 +842,7 @@ public:
         {
             return false;
         }
-        int count = rowCount();
+        const int count = rowCount();
         if (row < 0 || row + 1 >= count)
         {
             return false;
@@ -849,7 +857,7 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation,
                         int role) const override
     {
-        if (section < 0 || section >= COLUMN_COUNT)
+        if (section < 0 || section >= g_column_count)
         {
             return QVariant();
         }
@@ -880,9 +888,9 @@ public:
             return QVariant();
         }
 
-        int row = index.row();
-        int column = index.column();
-        if (column < 0 || column >= COLUMN_COUNT)
+        const int row = index.row();
+        const int column = index.column();
+        if (column < 0 || column >= g_column_count)
         {
             return QVariant();
         }
@@ -977,7 +985,7 @@ public:
                         {
                             return QVariant();
                         }
-                        int ping = m_servers[row].m_ping;
+                        const int ping = m_servers[row].m_ping;
                         if (ping < 80)
                         {
                             return QColor(Qt::green);
@@ -1007,7 +1015,7 @@ public:
     }
     int columnCount(const QModelIndex& /*parent*/) const override
     {
-        return COLUMN_COUNT;
+        return g_column_count;
     }
 
     Server* at(int index)
@@ -1025,13 +1033,13 @@ public:
         {
             return;
         }
-        auto server = at(row);
+        auto* server = at(row);
         if (!server || server->m_name == name)
         {
             return;
         }
         server->m_name = name;
-        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
         scheduleSave();
     }
 
@@ -1041,13 +1049,13 @@ public:
         {
             return;
         }
-        auto server = at(row);
+        auto* server = at(row);
         if (!server || server->m_address == address)
         {
             return;
         }
         server->m_address = address;
-        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
         scheduleSave();
     }
 
@@ -1057,13 +1065,13 @@ public:
         {
             return;
         }
-        auto server = at(row);
+        auto* server = at(row);
         if (!server || server->m_acceptsTextures == textures)
         {
             return;
         }
         server->m_acceptsTextures = textures;
-        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
         scheduleSave();
     }
 
@@ -1072,25 +1080,26 @@ public:
         cancelSave();
         beginResetModel();
         QList<Server> servers;
-        auto serversDat = parseServersDat(serversPath());
+        auto servers_dat = parseServersDat(serversPath());
         do
         {
-            if (!serversDat ||
-                !serversDat->has_key("servers", nbt::tag_type::List))
+            if (!servers_dat ||
+                !servers_dat->has_key("servers", nbt::tag_type::List))
             {
                 break;
             }
-            auto& serversList = serversDat->at("servers").as<nbt::tag_list>();
-            if (serversList.el_type() != nbt::tag_type::Compound)
+            auto& servers_list =
+                servers_dat->at("servers").as<nbt::tag_list>();
+            if (servers_list.el_type() != nbt::tag_type::Compound)
             {
                 break;
             }
-            for (auto iter = serversList.begin(); iter != serversList.end();
+            for (auto iter = servers_list.begin(); iter != servers_list.end();
                  iter++)
             {
-                auto& serverTag = (*iter).as<nbt::tag_compound>();
-                Server s(serverTag);
-                servers.append(s);
+                auto& server_tag = iter->as<nbt::tag_compound>();
+                Server server(server_tag);
+                servers.append(server);
             }
         } while (0);
         m_servers.swap(servers);
@@ -1113,23 +1122,24 @@ public:
             return;
         }
 
-        QPersistentModelIndex persistentIdx(index(row, 0));
-        quint64 generation = ++m_servers[row].m_pingGeneration;
+        const QPersistentModelIndex persistent_index(index(row, 0));
+        const quint64 generation = ++m_servers[row].m_pingGeneration;
 
         m_servers[row].m_checked = false;
         m_servers[row].m_up = false;
-        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
 
-        QString addr = m_servers[row].m_address.trimmed();
-        if (addr.isEmpty())
+        const QString address = m_servers[row].m_address.trimmed();
+        if (address.isEmpty())
         {
             return;
         }
 
-        auto target = MinecraftServerTarget::parse(addr);
+        const auto target = MinecraftServerTarget::parse(address);
 
         auto* pinger = new ServerPinger(target.address, target.port, this);
-        m_pendingPings.insert(pinger, PendingPing{persistentIdx, generation});
+        m_pendingPings.insert(pinger,
+                              PendingPing{persistent_index, generation});
         connect(pinger, &ServerPinger::done, this, &ServersModel::onPingDone);
         connect(pinger, &QObject::destroyed, this,
                 &ServersModel::onPingerDestroyed);
@@ -1164,16 +1174,16 @@ private Q_SLOTS:
     void save_internal()
     {
         cancelSave();
-        QString path = serversPath();
+        const QString path = serversPath();
         qCDebug(lcLauncher) << "Server list about to be saved to" << path;
 
         nbt::tag_compound out;
         nbt::tag_list list;
-        for (auto& server : m_servers)
+        for (const auto& server : std::as_const(m_servers))
         {
-            nbt::tag_compound serverNbt;
-            server.serialize(serverNbt);
-            list.push_back(std::move(serverNbt));
+            nbt::tag_compound server_nbt;
+            server.serialize(server_nbt);
+            list.push_back(std::move(server_nbt));
         }
         out.insert("servers", nbt::value(std::move(list)));
 
@@ -1229,20 +1239,20 @@ private:
         {
             return;
         }
-        int r = pending.target.row();
-        if (m_servers[r].m_pingGeneration != pending.generation)
+        const int row = pending.target.row();
+        if (m_servers[row].m_pingGeneration != pending.generation)
         {
             return;
         }
-        m_servers[r].m_checked = true;
-        m_servers[r].m_up = success;
-        m_servers[r].m_currentPlayers = current;
-        m_servers[r].m_maxPlayers = max;
-        m_servers[r].m_ping = ping;
-        m_servers[r].m_motd = motd;
-        if (!icon.isEmpty() && icon != m_servers[r].m_icon)
+        m_servers[row].m_checked = true;
+        m_servers[row].m_up = success;
+        m_servers[row].m_currentPlayers = current;
+        m_servers[row].m_maxPlayers = max;
+        m_servers[row].m_ping = ping;
+        m_servers[row].m_motd = motd;
+        if (!icon.isEmpty() && icon != m_servers[row].m_icon)
         {
-            m_servers[r].setIconBytes(icon);
+            m_servers[row].setIconBytes(icon);
             // While the game runs it owns servers.dat, writing our
             // copy then could undo its changes
             if (!m_locked)
@@ -1250,20 +1260,20 @@ private:
                 scheduleSave();
             }
         }
-        Q_EMIT dataChanged(index(r, 0), index(r, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, g_column_count - 1));
     }
 
-    void onPingerDestroyed(QObject* obj)
+    void onPingerDestroyed(QObject* object)
     {
-        m_pendingPings.remove(obj);
+        m_pendingPings.remove(object);
     }
 
     void updateFSObserver()
     {
-        bool observingFS = m_watcher->directories().contains(m_path);
+        const bool observing_fs = m_watcher->directories().contains(m_path);
         if (m_observed && m_locked)
         {
-            if (!observingFS)
+            if (!observing_fs)
             {
                 qCWarning(lcLauncher) << "Will watch" << m_path;
                 if (!m_watcher->addPath(m_path))
@@ -1274,7 +1284,7 @@ private:
         }
         else
         {
-            if (observingFS)
+            if (observing_fs)
             {
                 qCWarning(lcLauncher) << "Will stop watching" << m_path;
                 if (!m_watcher->removePath(m_path))
@@ -1285,10 +1295,10 @@ private:
         }
     }
 
-    QString serversPath()
+    QString serversPath() const
     {
-        QFileInfo foo(FS::pathCombine(m_path, u"servers.dat"_s));
-        return foo.filePath();
+        const QFileInfo info(FS::pathCombine(m_path, u"servers.dat"_s));
+        return info.filePath();
     }
 
 private:
@@ -1317,10 +1327,10 @@ private:
         int launched = 0;
         while (!m_pingQueue.isEmpty() && launched < PING_BATCH_SIZE)
         {
-            auto idx = m_pingQueue.dequeue();
-            if (idx.isValid())
+            const auto model_index = m_pingQueue.dequeue();
+            if (model_index.isValid())
             {
-                pingServer(idx.row());
+                pingServer(model_index.row());
                 launched++;
             }
         }
@@ -1335,30 +1345,30 @@ private:
     }
 };
 
-ServersPage::ServersPage(InstancePtr inst, QWidget* parent)
+ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
     : QMainWindow(parent), ui(new Ui::ServersPage)
 {
     ui->setupUi(this);
-    m_inst = inst;
-    m_model = new ServersModel(inst->gameRoot(), this);
+    m_inst = instance;
+    m_model = new ServersModel(instance->gameRoot(), this);
     ui->serversView->setIconSize(QSize(64, 64));
     ui->serversView->setModel(m_model);
     ui->serversView->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(ui->serversView, &QTreeView::customContextMenuRequested, this,
             &ServersPage::ShowContextMenu);
 
-    auto head = ui->serversView->header();
-    if (head->count())
+    auto* header = ui->serversView->header();
+    if (header->count())
     {
-        head->setSectionResizeMode(0, QHeaderView::Stretch);
-        for (int i = 1; i < head->count(); i++)
+        header->setSectionResizeMode(0, QHeaderView::Stretch);
+        for (int i = 1; i < header->count(); i++)
         {
-            head->setSectionResizeMode(i, QHeaderView::ResizeToContents);
+            header->setSectionResizeMode(i, QHeaderView::ResizeToContents);
         }
     }
 
-    auto selectionModel = ui->serversView->selectionModel();
-    connect(selectionModel, &QItemSelectionModel::currentChanged, this,
+    auto* selection_model = ui->serversView->selectionModel();
+    connect(selection_model, &QItemSelectionModel::currentChanged, this,
             &ServersPage::currentChanged);
     connect(m_inst.get(), &MinecraftInstance::runningStatusChanged, this,
             &ServersPage::runningStateChanged);
@@ -1414,9 +1424,9 @@ void ServersPage::ShowContextMenu(const QPoint& pos)
 
 QMenu* ServersPage::createPopupMenu()
 {
-    QMenu* filteredMenu = QMainWindow::createPopupMenu();
-    filteredMenu->removeAction(ui->toolBar->toggleViewAction());
-    return filteredMenu;
+    QMenu* filtered_menu = QMainWindow::createPopupMenu();
+    filtered_menu->removeAction(ui->toolBar->toggleViewAction());
+    return filtered_menu;
 }
 
 void ServersPage::runningStateChanged(bool running)
@@ -1440,16 +1450,7 @@ void ServersPage::runningStateChanged(bool running)
 void ServersPage::currentChanged(const QModelIndex& current,
                                  const QModelIndex& /*previous*/)
 {
-    int nextServer = -1;
-    if (!current.isValid())
-    {
-        nextServer = -1;
-    }
-    else
-    {
-        nextServer = current.row();
-    }
-    currentServer = nextServer;
+    currentServer = current.isValid() ? current.row() : -1;
     updateState();
 }
 
@@ -1471,7 +1472,7 @@ void ServersPage::rowsRemoved(const QModelIndex& /*parent*/, int first,
     else
     {
         // current was past the removal
-        int count = last - first + 1;
+        const int count = last - first + 1;
         currentServer -= count;
     }
 }
@@ -1493,22 +1494,22 @@ void ServersPage::addressEdited(const QString& address)
 
 void ServersPage::resourceIndexChanged(int index)
 {
-    auto acceptsTextures = Server::AcceptsTextures(index);
-    m_model->setAcceptsTextures(currentServer, acceptsTextures);
+    const auto accepts_textures = Server::AcceptsTextures(index);
+    m_model->setAcceptsTextures(currentServer, accepts_textures);
 }
 
 void ServersPage::updateState()
 {
-    auto server = m_model->at(currentServer);
+    const auto* server = m_model->at(currentServer);
 
-    bool serverEditEnabled = server && !m_locked;
-    ui->addressLine->setEnabled(serverEditEnabled);
-    ui->nameLine->setEnabled(serverEditEnabled);
-    ui->resourceComboBox->setEnabled(serverEditEnabled);
-    ui->actionMove_Down->setEnabled(serverEditEnabled);
-    ui->actionMove_Up->setEnabled(serverEditEnabled);
-    ui->actionRemove->setEnabled(serverEditEnabled);
-    ui->actionJoin->setEnabled(serverEditEnabled);
+    const bool server_edit_enabled = server && !m_locked;
+    ui->addressLine->setEnabled(server_edit_enabled);
+    ui->nameLine->setEnabled(server_edit_enabled);
+    ui->resourceComboBox->setEnabled(server_edit_enabled);
+    ui->actionMove_Down->setEnabled(server_edit_enabled);
+    ui->actionMove_Up->setEnabled(server_edit_enabled);
+    ui->actionRemove->setEnabled(server_edit_enabled);
+    ui->actionJoin->setEnabled(server_edit_enabled);
 
     if (server)
     {
@@ -1539,7 +1540,7 @@ void ServersPage::closedImpl()
 
 void ServersPage::on_actionAdd_triggered()
 {
-    int position = m_model->addEmptyRow(currentServer + 1);
+    const int position = m_model->addEmptyRow(currentServer + 1);
     if (position < 0)
     {
         return;
@@ -1575,7 +1576,7 @@ void ServersPage::on_actionMove_Down_triggered()
 
 void ServersPage::on_actionJoin_triggered()
 {
-    auto* server = m_model->at(currentServer);
+    const auto* server = m_model->at(currentServer);
     if (!server)
     {
         return;

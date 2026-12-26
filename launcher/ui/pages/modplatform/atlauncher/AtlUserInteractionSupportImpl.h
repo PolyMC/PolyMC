@@ -51,12 +51,11 @@ class AtlUserInteractionSupportImpl : public QObject,
     Q_OBJECT
 
 public:
-    AtlUserInteractionSupportImpl(QWidget* dialogParent,
-                                  QObject* parent = nullptr);
+    AtlUserInteractionSupportImpl(QWidget* widget, QObject* parent = nullptr);
 
 private:
     QString chooseVersion(Meta::VersionListPtr vlist,
-                          QString minecraftVersion) override;
+                          QString minecraft) override;
     QVector<QString> chooseOptionalMods(
         const ATLauncher::PackVersion& version,
         QVector<ATLauncher::VersionMod> mods) override;

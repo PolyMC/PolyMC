@@ -92,12 +92,12 @@ bool FtbPage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
-        QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return ||
-            keyEvent->key() == Qt::Key_Enter)
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        if (key_event->key() == Qt::Key_Return ||
+            key_event->key() == Qt::Key_Enter)
         {
             triggerSearch();
-            keyEvent->accept();
+            key_event->accept();
             return true;
         }
     }
@@ -145,13 +145,12 @@ void FtbPage::suggestCurrent()
     {
         if (art.type == "square"_L1)
         {
-            QString editedLogoName = selected.name;
+            const QString logo_name = selected.name;
 
-            auto path = listModel->logoPath(selected.id, art.url);
+            const QString path = listModel->logoPath(selected.id, art.url);
             if (!path.isEmpty())
             {
-                dialog->setSuggestedIconFromFile(path + u".small"_s,
-                                                 editedLogoName);
+                dialog->setSuggestedIconFromFile(path + u".small"_s, logo_name);
             }
             break;
         }
@@ -163,10 +162,10 @@ void FtbPage::triggerSearch()
     filterModel->setSearchTerm(ui->searchEdit->text());
 }
 
-void FtbPage::onSortingSelectionChanged(QString newData)
+void FtbPage::onSortingSelectionChanged(QString text)
 {
-    auto toSet = filterModel->getAvailableSortings().value(newData);
-    filterModel->setSorting(toSet);
+    const auto sorting = filterModel->getAvailableSortings().value(text);
+    filterModel->setSorting(sorting);
 }
 
 void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
@@ -196,15 +195,15 @@ void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     suggestCurrent();
 }
 
-void FtbPage::onVersionSelectionChanged(QString newData)
+void FtbPage::onVersionSelectionChanged(QString version)
 {
-    if (newData.isEmpty())
+    if (version.isEmpty())
     {
         selectedVersion = u""_s;
         return;
     }
 
-    selectedVersion = newData;
+    selectedVersion = version;
     suggestCurrent();
 }
 

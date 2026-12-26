@@ -48,15 +48,15 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-bool isMinecraftRequire(const Meta::Require& req)
+bool isMinecraftRequire(const Meta::Require& require)
 {
-    return req.uid == "net.minecraft"_L1;
+    return require.uid == "net.minecraft"_L1;
 }
 }  // namespace
 
-AtlUserInteractionSupportImpl::AtlUserInteractionSupportImpl(
-    QWidget* dialogParent, QObject* parent)
-    : QObject(parent ? parent : dialogParent), m_parent(dialogParent)
+AtlUserInteractionSupportImpl::AtlUserInteractionSupportImpl(QWidget* widget,
+                                                             QObject* parent)
+    : QObject(parent ? parent : widget), m_parent(widget)
 {
 }
 
@@ -64,47 +64,47 @@ QVector<QString> AtlUserInteractionSupportImpl::chooseOptionalMods(
     const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
 {
-    AtlOptionalModDialog optionalModDialog(m_parent, version, mods);
-    optionalModDialog.exec();
-    return optionalModDialog.getResult();
+    AtlOptionalModDialog optional_mod_dialog(m_parent, version, mods);
+    optional_mod_dialog.exec();
+    return optional_mod_dialog.getResult();
 }
 
 QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionListPtr vlist,
-                                                     QString minecraftVersion)
+                                                     QString minecraft)
 {
-    VersionSelectDialog vselect(vlist.get(), u"Choose Version"_s, m_parent, false);
-    if (!minecraftVersion.isEmpty())
+    VersionSelectDialog version_dialog(vlist.get(), u"Choose Version"_s,
+                                       m_parent, false);
+    if (!minecraft.isEmpty())
     {
-        vselect.setExactFilter(BaseVersionList::ParentVersionRole,
-                               minecraftVersion);
-        vselect.setEmptyString(
+        version_dialog.setExactFilter(BaseVersionList::ParentVersionRole,
+                                      minecraft);
+        version_dialog.setEmptyString(
             tr("No versions are currently available for Minecraft %1")
-                .arg(minecraftVersion));
+                .arg(minecraft));
     }
     else
     {
-        vselect.setEmptyString(tr("No versions are currently available"));
+        version_dialog.setEmptyString(tr("No versions are currently available"));
     }
-    vselect.setEmptyErrorString(
+    version_dialog.setEmptyErrorString(
         tr("Couldn't load or download the version lists!"));
 
     // select recommended build
-    for (int i = 0; i < vlist->versions().size(); i++)
+    const auto versions = vlist->versions();
+    for (const auto& version : versions)
     {
-        auto version = vlist->versions().at(i);
-        auto reqs = version->required();
-
         // filter by minecraft version, if the loader depends on a certain
         // version.
-        if (!minecraftVersion.isEmpty())
+        if (!minecraft.isEmpty())
         {
-            auto iter =
-                std::find_if(reqs.begin(), reqs.end(), isMinecraftRequire);
-            if (iter == reqs.end())
+            const auto& requirements = version->required();
+            const auto req_it = std::find_if(
+                requirements.begin(), requirements.end(), isMinecraftRequire);
+            if (req_it == requirements.end())
             {
                 continue;
             }
-            if (iter->equalsVersion != minecraftVersion)
+            if (req_it->equalsVersion != minecraft)
             {
                 continue;
             }
@@ -113,17 +113,18 @@ QString AtlUserInteractionSupportImpl::chooseVersion(Meta::VersionListPtr vlist,
         // first recommended build we find, we use.
         if (version->isRecommended())
         {
-            vselect.setCurrentVersion(version->descriptor());
+            version_dialog.setCurrentVersion(version->descriptor());
             break;
         }
     }
 
     // Cancelling, or a list that failed to load, leaves us without a version
-    if (vselect.exec() != QDialog::Accepted || !vselect.selectedVersion())
+    if (version_dialog.exec() != QDialog::Accepted ||
+        !version_dialog.selectedVersion())
     {
         return {};
     }
-    return vselect.selectedVersion()->descriptor();
+    return version_dialog.selectedVersion()->descriptor();
 }
 
 void AtlUserInteractionSupportImpl::displayMessage(QString message)

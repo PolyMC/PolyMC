@@ -83,9 +83,9 @@ ExternalResourcesPage::~ExternalResourcesPage()
 
 QMenu* ExternalResourcesPage::createPopupMenu()
 {
-    QMenu* filteredMenu = QMainWindow::createPopupMenu();
-    filteredMenu->removeAction(ui->actionsToolbar->toggleViewAction());
-    return filteredMenu;
+    QMenu* filtered_menu = QMainWindow::createPopupMenu();
+    filtered_menu->removeAction(ui->actionsToolbar->toggleViewAction());
+    return filtered_menu;
 }
 
 void ExternalResourcesPage::setupDownloadAction(const QString& text,
@@ -136,14 +136,14 @@ void ExternalResourcesPage::itemActivated(const QModelIndex&)
         return;
     }
 
-    auto selection = m_filterModel->mapSelectionToSource(
+    const auto selection = m_filterModel->mapSelectionToSource(
         ui->treeView->selectionModel()->selection());
     m_model->setResourceEnabled(selection.indexes(), EnableAction::TOGGLE);
 }
 
-void ExternalResourcesPage::filterTextChanged(const QString& newContents)
+void ExternalResourcesPage::filterTextChanged(const QString& contents)
 {
-    m_viewFilter = newContents;
+    m_viewFilter = contents;
     m_filterModel->setFilterRegularExpression(m_viewFilter);
 }
 
@@ -170,9 +170,9 @@ bool ExternalResourcesPage::shouldDisplay() const
     return true;
 }
 
-bool ExternalResourcesPage::listFilter(QKeyEvent* keyEvent)
+bool ExternalResourcesPage::listFilter(QKeyEvent* event)
 {
-    switch (keyEvent->key())
+    switch (event->key())
     {
         case Qt::Key_Delete:
             removeItem();
@@ -183,23 +183,23 @@ bool ExternalResourcesPage::listFilter(QKeyEvent* keyEvent)
         default:
             break;
     }
-    return QWidget::eventFilter(ui->treeView, keyEvent);
+    return QWidget::eventFilter(ui->treeView, event);
 }
 
-bool ExternalResourcesPage::eventFilter(QObject* obj, QEvent* ev)
+bool ExternalResourcesPage::eventFilter(QObject* object, QEvent* event)
 {
-    if (ev->type() != QEvent::KeyPress)
+    if (event->type() != QEvent::KeyPress)
     {
-        return QWidget::eventFilter(obj, ev);
+        return QWidget::eventFilter(object, event);
     }
 
-    QKeyEvent* keyEvent = static_cast<QKeyEvent*>(ev);
-    if (obj == ui->treeView)
+    if (object == ui->treeView)
     {
-        return listFilter(keyEvent);
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        return listFilter(key_event);
     }
 
-    return QWidget::eventFilter(obj, ev);
+    return QWidget::eventFilter(object, event);
 }
 
 void ExternalResourcesPage::addItem()
@@ -209,7 +209,7 @@ void ExternalResourcesPage::addItem()
         return;
     }
 
-    auto list = GuiUtil::BrowseForFiles(
+    const auto files = GuiUtil::BrowseForFiles(
         helpPage(),
         tr("Select %1",
            "Select whatever type of files the page contains. Example: 'Loader "
@@ -219,9 +219,9 @@ void ExternalResourcesPage::addItem()
         APPLICATION->settings()->get(u"CentralModsDir"_s).toString(),
         this->parentWidget());
 
-    if (!list.isEmpty())
+    if (!files.isEmpty())
     {
-        for (const auto& filename : std::as_const(list))
+        for (const auto& filename : std::as_const(files))
         {
             m_model->installResource(filename);
         }
@@ -235,7 +235,7 @@ void ExternalResourcesPage::removeItem()
         return;
     }
 
-    auto selection = m_filterModel->mapSelectionToSource(
+    const auto selection = m_filterModel->mapSelectionToSource(
         ui->treeView->selectionModel()->selection());
     m_model->deleteResources(selection.indexes());
 }
@@ -247,7 +247,7 @@ void ExternalResourcesPage::enableItem()
         return;
     }
 
-    auto selection = m_filterModel->mapSelectionToSource(
+    const auto selection = m_filterModel->mapSelectionToSource(
         ui->treeView->selectionModel()->selection());
     m_model->setResourceEnabled(selection.indexes(), EnableAction::ENABLE);
 }
@@ -259,7 +259,7 @@ void ExternalResourcesPage::disableItem()
         return;
     }
 
-    auto selection = m_filterModel->mapSelectionToSource(
+    const auto selection = m_filterModel->mapSelectionToSource(
         ui->treeView->selectionModel()->selection());
     m_model->setResourceEnabled(selection.indexes(), EnableAction::DISABLE);
 }
@@ -289,9 +289,9 @@ bool ExternalResourcesPage::current(const QModelIndex& current,
 bool ExternalResourcesPage::onSelectionChanged(const QModelIndex& current,
                                                const QModelIndex& /*previous*/)
 {
-    auto sourceCurrent = m_filterModel->mapToSource(current);
-    int row = sourceCurrent.row();
-    Resource const& resource = m_model->at(row);
+    const auto source_current = m_filterModel->mapToSource(current);
+    const int row = source_current.row();
+    const Resource& resource = m_model->at(row);
     ui->frame->updateWithResource(resource);
 
     return true;

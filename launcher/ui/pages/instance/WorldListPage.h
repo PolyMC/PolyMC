@@ -60,7 +60,7 @@ class WorldListPage : public QMainWindow, public BasePage
     Q_OBJECT
 
 public:
-    explicit WorldListPage(BaseInstance* inst,
+    explicit WorldListPage(BaseInstance* instance,
                            WorldList* worlds,
                            QWidget* parent = nullptr);
     virtual ~WorldListPage();
@@ -88,17 +88,17 @@ public:
     virtual void closedImpl() override;
 
 protected:
-    bool eventFilter(QObject* obj, QEvent* ev) override;
-    bool worldListFilter(QKeyEvent* ev);
+    bool eventFilter(QObject* object, QEvent* event) override;
+    bool worldListFilter(QKeyEvent* event);
     QMenu* createPopupMenu() override;
 
 protected:
     BaseInstance* m_inst;
 
 private:
-    QModelIndex getSelectedWorld();
-    bool isWorldSafe(QModelIndex index);
-    bool worldSafetyNagQuestion(const QString& actionType);
+    QModelIndex getSelectedWorld() const;
+    bool isWorldSafe(const QModelIndex& index) const;
+    bool worldSafetyNagQuestion(const QString& action);
     void mceditError();
 
 private:

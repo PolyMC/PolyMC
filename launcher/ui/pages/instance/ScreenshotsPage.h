@@ -62,7 +62,7 @@ class ScreenshotsPage : public QMainWindow, public BasePage
     Q_OBJECT
 
 public:
-    explicit ScreenshotsPage(QString path, QWidget* parent = nullptr);
+    explicit ScreenshotsPage(const QString& path, QWidget* parent = nullptr);
     virtual ~ScreenshotsPage();
 
     virtual void openedImpl() override;
@@ -72,7 +72,7 @@ public:
         NothingDone = 0x42
     };
 
-    virtual bool eventFilter(QObject*, QEvent*) override;
+    virtual bool eventFilter(QObject* object, QEvent* event) override;
     virtual QString displayName() const override
     {
         return tr("Screenshots");
@@ -105,7 +105,7 @@ private Q_SLOTS:
     void on_actionDelete_triggered();
     void on_actionRename_triggered();
     void on_actionView_Folder_triggered();
-    void onItemActivated(QModelIndex);
+    void onItemActivated(QModelIndex index);
     void onCurrentSelectionChanged();
     void ShowContextMenu(const QPoint& pos);
 

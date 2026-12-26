@@ -61,7 +61,8 @@ class InstanceSettingsPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit InstanceSettingsPage(BaseInstance* inst, QWidget* parent = nullptr);
+    explicit InstanceSettingsPage(BaseInstance* instance,
+                                  QWidget* parent = nullptr);
     virtual ~InstanceSettingsPage();
     virtual QString displayName() const override
     {
@@ -102,7 +103,7 @@ private Q_SLOTS:
     void normalizeMemory();
 
 private:
-    void updateSecWarnVisibility(const QString& javaPath);
+    void updateSecWarnVisibility(const QString& path);
     void refreshManagedJava();
     void syncManagedJavaSelection();
 

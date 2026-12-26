@@ -51,7 +51,7 @@ public:
     bool setData(const QModelIndex& index, const QVariant& value,
                  int role) override;
 
-    inline NetJob* activeJob()
+    inline NetJob* activeJob() const
     {
         return jobPtr.get();
     }
@@ -59,19 +59,18 @@ public:
     /* Ask the API for more information */
     void fetchMore(const QModelIndex& parent) override;
     void refresh();
-    void searchWithTerm(const QString& term, const int sort,
-                        const bool filter_changed);
+    void searchWithTerm(const QString& term, int sort, bool changed);
     void requestModInfo(const ModPlatform::IndexedPack& current,
                         QModelIndex index);
     void requestModVersions(const ModPlatform::IndexedPack& current,
                             QModelIndex index);
     void cancelCurrentRequests();
 
-    virtual void loadIndexedPack(ModPlatform::IndexedPack& m,
+    virtual void loadIndexedPack(ModPlatform::IndexedPack& pack,
                                  QJsonObject& obj) = 0;
-    virtual void loadExtraPackInfo(ModPlatform::IndexedPack& /*m*/,
-                                   QJsonObject& /*obj*/) {};
-    virtual void loadIndexedPackVersions(ModPlatform::IndexedPack& m,
+    virtual void loadExtraPackInfo(ModPlatform::IndexedPack& /*pack*/,
+                                   QJsonObject& /*obj*/) {}
+    virtual void loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
                                          QJsonArray& arr) = 0;
 
     inline bool canFetchMore(const QModelIndex& /*parent*/) const override
@@ -103,7 +102,7 @@ protected:
     // Adds packs at the top, unless the list has them already
     void addExtraPacks(const QList<ModPlatform::IndexedPack>& packs);
 
-    virtual QJsonArray documentToArray(QJsonDocument& obj) const = 0;
+    virtual QJsonArray documentToArray(QJsonDocument& doc) const = 0;
     virtual const char** getSorts() const = 0;
 
     inline std::list<Version> getMineVersions() const;

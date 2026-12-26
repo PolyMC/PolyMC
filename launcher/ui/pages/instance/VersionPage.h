@@ -58,7 +58,7 @@ class VersionPage : public QMainWindow, public BasePage
     Q_OBJECT
 
 public:
-    explicit VersionPage(MinecraftInstance* inst, QWidget* parent = nullptr);
+    explicit VersionPage(MinecraftInstance* instance, QWidget* parent = nullptr);
     virtual ~VersionPage();
     virtual QString displayName() const override
     {
@@ -102,8 +102,8 @@ private Q_SLOTS:
     void updateVersionControls();
 
 private:
-    Component* current();
-    int currentRow();
+    Component* current() const;
+    int currentRow() const;
     void updateButtons(int row = -1);
     void preselect(int row = 0);
     int doUpdate();
@@ -132,5 +132,5 @@ private Q_SLOTS:
     void packageCurrent(const QModelIndex& current,
                         const QModelIndex& previous);
     void showContextMenu(const QPoint& pos);
-    void onFilterTextChanged(const QString& newContents);
+    void onFilterTextChanged(const QString& text);
 };

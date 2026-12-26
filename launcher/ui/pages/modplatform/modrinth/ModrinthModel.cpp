@@ -112,13 +112,13 @@ void ModpackListModel::fetchMore(const QModelIndex& parent)
 
 QVariant ModpackListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
+    const int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
         return {};
     }
 
-    Modrinth::Modpack pack = modpacks.at(pos);
+    const Modrinth::Modpack& pack = modpacks.at(pos);
     switch (role)
     {
         case Qt::ToolTipRole:
@@ -141,9 +141,7 @@ QVariant ModpackListModel::data(const QModelIndex& index, int role) const
         }
         case Qt::UserRole:
         {
-            QVariant v;
-            v.setValue(pack);
-            return v;
+            return QVariant::fromValue(pack);
         }
         case Qt::SizeHintRole:
             return QSize(0, 58);
@@ -169,7 +167,7 @@ bool ModpackListModel::setData(const QModelIndex& index, const QVariant& value,
         return false;
     }
 
-    int pos = index.row();
+    const int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
         return false;
@@ -191,9 +189,9 @@ void ModpackListModel::performPaginatedSearch()
     searchState = None;
 
     // TODO: Move to standalone API
-    NetJob* netJob =
+    NetJob* net_job =
         new NetJob(u"Modrinth::SearchModpack"_s, APPLICATION->network());
-    auto searchAllUrl =
+    const QString search_url =
         QString(m_parent->api().apiRoot() +
                 u"/search?"
                 "offset=%1&"
@@ -209,17 +207,17 @@ void ModpackListModel::performPaginatedSearch()
                  QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)),
                  currentSort);
 
-    netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(searchAllUrl), &m_all_response));
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(search_url), &m_all_response));
 
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &ModpackListModel::onSearchSucceeded);
-    QObject::connect(netJob, &NetJob::failed, this,
+    QObject::connect(net_job, &NetJob::failed, this,
                      &ModpackListModel::searchRequestFailed);
-    QObject::connect(netJob, &NetJob::aborted, this,
+    QObject::connect(net_job, &NetJob::aborted, this,
                      &ModpackListModel::searchRequestAborted);
 
-    jobPtr.reset(netJob);
+    jobPtr.reset(net_job);
     jobPtr->start();
 
     if (nextSearchOffset == 0)
@@ -238,7 +236,7 @@ bool ModpackListModel::isListed(const QString& id) const
 void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
 {
     QList<Modrinth::Modpack> packs;
-    for (auto& project : projects)
+    for (const auto& project : std::as_const(projects))
     {
         Modrinth::Modpack pack;
         try
@@ -257,7 +255,7 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
         }
         m_listedIds.insert(pack.id);
 
-        auto status = ModrinthExtraProjects::statusLabel(project);
+        const auto status = ModrinthExtraProjects::statusLabel(project);
         if (!status.isEmpty())
         {
             pack.description = u"[%1] %2"_s.arg(status, pack.description);
@@ -279,22 +277,21 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
 
 void ModpackListModel::onSearchSucceeded()
 {
-    QJsonParseError parse_error_all{};
+    QJsonParseError parse_error{};
 
-    QJsonDocument doc_all =
-        QJsonDocument::fromJson(m_all_response, &parse_error_all);
-    if (parse_error_all.error != QJsonParseError::NoError)
+    QJsonDocument doc = QJsonDocument::fromJson(m_all_response, &parse_error);
+    if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from " << debugName()
-                   << " at " << parse_error_all.offset
-                   << " reason: " << parse_error_all.errorString();
+                   << " at " << parse_error.offset
+                   << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << m_all_response;
         jobPtr.reset();
         searchState = Finished;
         return;
     }
 
-    searchRequestFinished(doc_all);
+    searchRequestFinished(doc);
 }
 
 void ModpackListModel::refresh()
@@ -346,7 +343,7 @@ static QString sortFromIndex(int index, bool& unhandled)
 void ModpackListModel::searchWithTerm(const QString& term, const int sort)
 {
     bool unhandled = false;
-    auto sort_str = sortFromIndex(sort, unhandled);
+    const auto sort_str = sortFromIndex(sort, unhandled);
     if (unhandled)
     {
         return;
@@ -383,26 +380,26 @@ void ModpackListModel::onLogoLoaded(const QString& logo)
     }
 }
 
-void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
+void ModpackListModel::searchRequestFinished(QJsonDocument& doc)
 {
     jobPtr.reset();
 
-    QList<Modrinth::Modpack> newList;
+    QList<Modrinth::Modpack> new_packs;
 
-    auto packs_all = doc_all.object().value(u"hits"_s).toArray();
-    for (auto packRaw : std::as_const(packs_all))
+    const auto packs = doc.object().value(u"hits"_s).toArray();
+    for (const auto pack_raw : packs)
     {
-        auto packObj = packRaw.toObject();
+        const auto pack_object = pack_raw.toObject();
 
         Modrinth::Modpack pack;
         try
         {
-            Modrinth::loadIndexedPack(pack, packObj, &m_parent->api());
+            Modrinth::loadIndexedPack(pack, pack_object, &m_parent->api());
             // Packs found besides the search may be in it too
             if (!isListed(pack.id))
             {
                 m_listedIds.insert(pack.id);
-                newList.append(pack);
+                new_packs.append(pack);
             }
         }
         catch (const JSONValidationError& e)
@@ -413,7 +410,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
         }
     }
 
-    if (packs_all.size() < m_modpacks_per_page)
+    if (packs.size() < m_modpacks_per_page)
     {
         searchState = Finished;
     }
@@ -425,14 +422,14 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
 
     // When you have a Qt build with assertions turned on, proceeding here will
     // abort the application
-    if (newList.size() == 0)
+    if (new_packs.isEmpty())
     {
         return;
     }
 
     beginInsertRows(QModelIndex(), modpacks.size(),
-                    modpacks.size() + newList.size() - 1);
-    modpacks.append(newList);
+                    modpacks.size() + new_packs.size() - 1);
+    modpacks.append(new_packs);
     endInsertRows();
 }
 
@@ -444,10 +441,10 @@ void ModpackListModel::searchRequestFailed(QString reason)
     bool api_outdated = false;
     if (jobPtr)
     {
-        auto failed_actions = jobPtr->getFailedActions();
+        const auto failed_actions = jobPtr->getFailedActions();
         if (!failed_actions.isEmpty())
         {
-            auto* failed_action = failed_actions.at(0);
+            const auto* failed_action = failed_actions.at(0);
             if (failed_action->httpStatusCode() == 409)
             {
                 api_outdated = true;
@@ -460,10 +457,10 @@ void ModpackListModel::searchRequestFailed(QString reason)
     }
     jobPtr.reset();
 
-    bool reset_requested = (searchState == ResetRequested);
+    const bool reset_requested = (searchState == ResetRequested);
     searchState = reset_requested ? None : Finished;
 
-    QPointer<ModpackListModel> guard(this);
+    const QPointer<ModpackListModel> guard(this);
     if (network_error)
     {
         // Network error

@@ -99,7 +99,7 @@ private Q_SLOTS:
     void triggerSearch();
     void onSelectionChanged(QModelIndex first, QModelIndex second);
     void onSolderLoaded();
-    void onVersionSelectionChanged(QString newData);
+    void onVersionSelectionChanged(QString version);
 
 private:
     Ui::TechnicPage* ui = nullptr;

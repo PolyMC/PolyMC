@@ -26,8 +26,6 @@
 #include <QJsonParseError>
 #include <QUrl>
 
-#include <utility>
-
 #include "net/Download.h"
 #include "ui/pages/modplatform/LogoCache.h"
 
@@ -66,13 +64,13 @@ int ListModel::columnCount(const QModelIndex& parent) const
 
 QVariant ListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return {};
     }
 
-    ATLauncher::IndexedPack pack = modpacks.at(pos);
+    const auto& pack = modpacks.at(row);
     if (role == Qt::DisplayRole)
     {
         return pack.name;
@@ -83,16 +81,16 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::DecorationRole)
     {
-        auto url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                           u"launcher/images/%1.png"_s)
-                       .arg(pack.safeName.toLower());
+        const QString url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                                    u"launcher/images/%1.png"_s)
+                                .arg(pack.safeName.toLower());
         return m_logos->icon(pack.safeName, url);
     }
     else if (role == Qt::UserRole)
     {
-        QVariant v;
-        v.setValue(pack);
-        return v;
+        QVariant variant;
+        variant.setValue(pack);
+        return variant;
     }
 
     return QVariant();
@@ -104,16 +102,16 @@ void ListModel::request()
     modpacks.clear();
     endResetModel();
 
-    auto* netJob = new NetJob(u"Atl::Request"_s, APPLICATION->network());
+    auto* net_job = new NetJob(u"Atl::Request"_s, APPLICATION->network());
     const QString url =
         BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/json/packsnew.json"_s;
-    netJob->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
-    jobPtr.reset(netJob);
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
+    jobPtr.reset(net_job);
     jobPtr->start();
 
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::requestFinished);
-    QObject::connect(netJob, &NetJob::failed, this, &ListModel::requestFailed);
+    QObject::connect(net_job, &NetJob::failed, this, &ListModel::requestFailed);
 }
 
 void ListModel::requestFinished()
@@ -121,7 +119,8 @@ void ListModel::requestFinished()
     jobPtr.reset();
 
     QJsonParseError parse_error;
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument document =
+        QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from ATL at "
@@ -131,18 +130,18 @@ void ListModel::requestFinished()
         return;
     }
 
-    QList<ATLauncher::IndexedPack> newList;
+    QList<ATLauncher::IndexedPack> new_packs;
 
-    auto packs = doc.array();
-    for (auto packRaw : std::as_const(packs))
+    const auto packs = document.array();
+    for (const auto pack_raw : packs)
     {
-        auto packObj = packRaw.toObject();
+        const auto pack_object = pack_raw.toObject();
 
         ATLauncher::IndexedPack pack;
 
         try
         {
-            ATLauncher::loadIndexedPack(pack, packObj);
+            ATLauncher::loadIndexedPack(pack, pack_object);
         }
         catch (const JSONValidationError& e)
         {
@@ -168,18 +167,18 @@ void ListModel::requestFinished()
             continue;
         }
 
-        newList.append(pack);
+        new_packs.append(pack);
     }
 
     // Inserting zero rows is invalid, and asserts in debug builds of Qt
-    if (newList.isEmpty())
+    if (new_packs.isEmpty())
     {
         return;
     }
 
     beginInsertRows(QModelIndex(), modpacks.size(),
-                    modpacks.size() + newList.size() - 1);
-    modpacks.append(newList);
+                    modpacks.size() + new_packs.size() - 1);
+    modpacks.append(new_packs);
     endInsertRows();
 }
 

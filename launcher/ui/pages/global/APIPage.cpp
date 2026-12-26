@@ -106,24 +106,24 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
 {
     // This is here so you can reorder the entries in the combobox without
     // messing stuff up
-    int comboBoxEntries[] = {
+    constexpr int combo_box_entries[] = {
         PasteUpload::PasteType::Mclogs, PasteUpload::PasteType::NullPointer,
         PasteUpload::PasteType::PasteGG, PasteUpload::PasteType::Hastebin};
 
-    static QRegularExpression validUrlRegExp(u"https?://.+"_s);
-    static QRegularExpression validMSAClientID(
+    static const QRegularExpression valid_url_regex(u"https?://.+"_s);
+    static const QRegularExpression valid_msa_client_id(
         QRegularExpression::anchoredPattern(
             u"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{"
             "12}"_s));
-    static QRegularExpression validFlameKey(
+    static const QRegularExpression valid_flame_key(
         QRegularExpression::anchoredPattern(u"\\$2[ayb]\\$.{56}"_s));
 
     ui->setupUi(this);
 
-    for (auto pasteType : comboBoxEntries)
+    for (const int paste_type : combo_box_entries)
     {
         ui->pasteTypeComboBox->addItem(
-            PasteUpload::PasteTypes.at(pasteType).name, pasteType);
+            PasteUpload::PasteTypes.at(paste_type).name, paste_type);
     }
 
     connect(ui->pasteTypeComboBox, &QComboBox::currentIndexChanged, this,
@@ -132,11 +132,11 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
     // in its default state.
     updateBaseURLPlaceholder(ui->pasteTypeComboBox->currentIndex());
     ui->baseURLEntry->setValidator(
-        new TrimmedRegExValidator(validUrlRegExp, ui->baseURLEntry));
+        new TrimmedRegExValidator(valid_url_regex, ui->baseURLEntry));
     ui->msaClientID->setValidator(
-        new TrimmedRegExValidator(validMSAClientID, ui->msaClientID));
+        new TrimmedRegExValidator(valid_msa_client_id, ui->msaClientID));
     ui->flameKey->setValidator(
-        new TrimmedRegExValidator(validFlameKey, ui->flameKey));
+        new TrimmedRegExValidator(valid_flame_key, ui->flameKey));
 
     ui->metaURL->setPlaceholderText(BuildConfig.META_URL);
     ui->resourceURL->setPlaceholderText(BuildConfig.RESOURCE_BASE);
@@ -193,60 +193,66 @@ void APIPage::updateBaseURLNote(int index)
 
 void APIPage::updateBaseURLPlaceholder(int index)
 {
-    int pasteType = ui->pasteTypeComboBox->itemData(index).toInt();
-    QString pasteDefaultURL = PasteUpload::PasteTypes.at(pasteType).defaultBase;
-    ui->baseURLEntry->setPlaceholderText(pasteDefaultURL);
+    const int paste_type = ui->pasteTypeComboBox->itemData(index).toInt();
+    const QString& paste_default_url =
+        PasteUpload::PasteTypes.at(paste_type).defaultBase;
+    ui->baseURLEntry->setPlaceholderText(paste_default_url);
 }
 
 void APIPage::loadSettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
 
-    int pasteType = s->get(u"PastebinType"_s).toInt();
-    QString pastebinURL = s->get(u"PastebinCustomAPIBase"_s).toString();
+    const int paste_type = settings->get(u"PastebinType"_s).toInt();
+    const QString pastebin_url =
+        settings->get(u"PastebinCustomAPIBase"_s).toString();
 
-    ui->baseURLEntry->setText(pastebinURL);
-    int pasteTypeIndex = ui->pasteTypeComboBox->findData(pasteType);
-    if (pasteTypeIndex == -1)
+    ui->baseURLEntry->setText(pastebin_url);
+    int paste_type_index = ui->pasteTypeComboBox->findData(paste_type);
+    if (paste_type_index == -1)
     {
-        pasteTypeIndex =
+        paste_type_index =
             ui->pasteTypeComboBox->findData(PasteUpload::PasteType::Mclogs);
         ui->baseURLEntry->clear();
     }
 
-    ui->pasteTypeComboBox->setCurrentIndex(pasteTypeIndex);
+    ui->pasteTypeComboBox->setCurrentIndex(paste_type_index);
 
-    QString msaClientID = s->get(u"MSAClientIDOverride"_s).toString();
-    ui->msaClientID->setText(msaClientID);
-    QString metaURL = s->get(u"MetaURLOverride"_s).toString();
-    ui->metaURL->setText(metaURL);
-    ui->resourceURL->setText(s->get(u"ResourceURLOverride"_s).toString());
-    QString flameKey = s->get(u"FlameKeyOverride"_s).toString();
-    ui->flameKey->setText(flameKey);
-    QString customUserAgent = s->get(u"UserAgentOverride"_s).toString();
-    ui->userAgentLineEdit->setText(customUserAgent);
+    const QString msa_client_id =
+        settings->get(u"MSAClientIDOverride"_s).toString();
+    ui->msaClientID->setText(msa_client_id);
+    const QString meta_url = settings->get(u"MetaURLOverride"_s).toString();
+    ui->metaURL->setText(meta_url);
+    ui->resourceURL->setText(
+        settings->get(u"ResourceURLOverride"_s).toString());
+    const QString flame_key = settings->get(u"FlameKeyOverride"_s).toString();
+    ui->flameKey->setText(flame_key);
+    const QString custom_user_agent =
+        settings->get(u"UserAgentOverride"_s).toString();
+    ui->userAgentLineEdit->setText(custom_user_agent);
 
-    ui->modrinthToken->setText(s->get(u"ModrinthToken"_s).toString());
+    ui->modrinthToken->setText(settings->get(u"ModrinthToken"_s).toString());
     loadModrinthSources();
 }
 
 void APIPage::applySettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
 
-    s->set(u"PastebinType"_s, ui->pasteTypeComboBox->currentData().toInt());
-    s->set(u"PastebinCustomAPIBase"_s, ui->baseURLEntry->text());
+    settings->set(u"PastebinType"_s,
+                  ui->pasteTypeComboBox->currentData().toInt());
+    settings->set(u"PastebinCustomAPIBase"_s, ui->baseURLEntry->text());
 
-    QString msaClientID = ui->msaClientID->text();
-    s->set(u"MSAClientIDOverride"_s, msaClientID);
-    s->set(u"MetaURLOverride"_s, serverOverrideUrl(ui->metaURL->text()));
-    s->set(u"ResourceURLOverride"_s,
-           serverOverrideUrl(ui->resourceURL->text()).toString());
-    QString flameKey = ui->flameKey->text();
-    s->set(u"FlameKeyOverride"_s, flameKey);
-    s->set(u"UserAgentOverride"_s, ui->userAgentLineEdit->text());
+    const QString msa_client_id = ui->msaClientID->text();
+    settings->set(u"MSAClientIDOverride"_s, msa_client_id);
+    settings->set(u"MetaURLOverride"_s, serverOverrideUrl(ui->metaURL->text()));
+    settings->set(u"ResourceURLOverride"_s,
+                  serverOverrideUrl(ui->resourceURL->text()).toString());
+    const QString flame_key = ui->flameKey->text();
+    settings->set(u"FlameKeyOverride"_s, flame_key);
+    settings->set(u"UserAgentOverride"_s, ui->userAgentLineEdit->text());
 
-    s->set(u"ModrinthToken"_s, ui->modrinthToken->text().trimmed());
+    settings->set(u"ModrinthToken"_s, ui->modrinthToken->text().trimmed());
     applyModrinthSources();
 
     APPLICATION->updateCapabilities();
@@ -290,7 +296,7 @@ QStringList APIPage::otherModrinthApiUrls(int row) const
 
 void APIPage::applyModrinthSources()
 {
-    auto old_sources = Modrinth::customSources();
+    const auto old_sources = Modrinth::customSources();
     Modrinth::setCustomSources(m_modrinth_sources);
 
     // New sites, or sites with another website, may have another icon
@@ -319,7 +325,7 @@ void APIPage::addModrinthSource()
 
 void APIPage::editModrinthSource()
 {
-    auto row = ui->modrinthSourcesTree->indexOfTopLevelItem(
+    const auto row = ui->modrinthSourcesTree->indexOfTopLevelItem(
         ui->modrinthSourcesTree->currentItem());
     if (row < 0)
     {
@@ -341,7 +347,7 @@ void APIPage::editModrinthSource()
 
 void APIPage::removeModrinthSource()
 {
-    auto row = ui->modrinthSourcesTree->indexOfTopLevelItem(
+    const auto row = ui->modrinthSourcesTree->indexOfTopLevelItem(
         ui->modrinthSourcesTree->currentItem());
     if (row < 0)
     {
@@ -354,11 +360,11 @@ void APIPage::removeModrinthSource()
 
 void APIPage::fetchKeyButtonPressed()
 {
-    QString apiKey = GuiUtil::fetchFlameKey(parentWidget());
+    const QString api_key = GuiUtil::fetchFlameKey(parentWidget());
 
-    if (!apiKey.isEmpty())
+    if (!api_key.isEmpty())
     {
-        ui->flameKey->setText(apiKey);
+        ui->flameKey->setText(api_key);
     }
 }
 

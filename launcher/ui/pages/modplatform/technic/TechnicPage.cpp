@@ -42,7 +42,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QJsonValueRef>
+#include <QJsonValue>
 #include <QKeyEvent>
 #include <QSignalBlocker>
 #include <QUrl>
@@ -82,12 +82,12 @@ bool TechnicPage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
-        QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return ||
-            keyEvent->key() == Qt::Key_Enter)
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        if (key_event->key() == Qt::Key_Return ||
+            key_event->key() == Qt::Key_Enter)
         {
             triggerSearch();
-            keyEvent->accept();
+            key_event->accept();
             return true;
         }
     }
@@ -161,11 +161,12 @@ void TechnicPage::suggestCurrent()
         return;
     }
 
-    QString editedLogoName = u"technic_"_s + current.logoName.section(u"."_s, 0, 0);
-    auto path = model->logoPath(current.logoName, current.logoUrl);
+    const QString path = model->logoPath(current.logoName, current.logoUrl);
     if (!path.isEmpty())
     {
-        dialog->setSuggestedIconFromFile(path, editedLogoName);
+        const QString edited_logo_name =
+            u"technic_"_s + current.logoName.section(u"."_s, 0, 0);
+        dialog->setSuggestedIconFromFile(path, edited_logo_name);
     }
 
     if (current.metadataLoaded)
@@ -183,15 +184,15 @@ void TechnicPage::suggestCurrent()
 
     dialog->setSuggestedPack();
 
-    NetJob* netJob =
+    auto* net_job =
         new NetJob(u"Technic::PackMeta(%1)"_s.arg(current.name),
                    APPLICATION->network());
-    netJob->addNetAction(Net::Download::makeByteArray(
+    net_job->addNetAction(Net::Download::makeByteArray(
         QUrl(u"%1modpack/%2?build=%3"_s
                  .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
                       BuildConfig.TECHNIC_API_BUILD)),
         &response));
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &TechnicPage::onPackMetaReceived);
 
     if (jobPtr && jobPtr->isRunning())
@@ -199,7 +200,7 @@ void TechnicPage::suggestCurrent()
         jobPtr->disconnect(this);
         jobPtr->abort();
     }
-    jobPtr.reset(netJob);
+    jobPtr.reset(net_job);
     jobPtr->start();
 }
 
@@ -208,8 +209,7 @@ void TechnicPage::onPackMetaReceived()
     jobPtr.reset();
 
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    QJsonObject obj = doc.object();
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Technic at "
@@ -218,12 +218,13 @@ void TechnicPage::onPackMetaReceived()
         qCWarning(lcModPlatform) << response;
         return;
     }
+    const QJsonObject obj = doc.object();
     if (!obj.contains(u"url"_s))
     {
         qCWarning(lcModPlatform) << "Json doesn't contain an url key";
         return;
     }
-    QJsonValueRef url = obj[u"url"_s];
+    const QJsonValue url = obj[u"url"_s];
     if (url.isString())
     {
         current.url = url.toString();
@@ -235,10 +236,10 @@ void TechnicPage::onPackMetaReceived()
             qCWarning(lcModPlatform) << "Json doesn't contain a valid url or solder key";
             return;
         }
-        QJsonValueRef solderUrl = obj[u"solder"_s];
-        if (solderUrl.isString())
+        const QJsonValue solder_url = obj[u"solder"_s];
+        if (solder_url.isString())
         {
-            current.url = solderUrl.toString();
+            current.url = solder_url.toString();
             current.isSolder = true;
         }
         else
@@ -262,7 +263,7 @@ void TechnicPage::onPackMetaReceived()
 void TechnicPage::metadataLoaded()
 {
     QString text = u""_s;
-    QString name = current.name;
+    const QString& name = current.name;
 
     if (current.websiteUrl.isEmpty())
     {
@@ -316,16 +317,17 @@ void TechnicPage::metadataLoaded()
             // display the current version so we can display something quicker
             ui->versionSelectionBox->addItem(current.currentVersion);
 
-            auto* netJob =
+            auto* net_job =
                 new NetJob(u"Technic::SolderMeta(%1)"_s.arg(current.name),
                            APPLICATION->network());
-            auto url = u"%1/modpack/%2"_s.arg(current.url, current.slug);
-            netJob->addNetAction(
+            const QString url =
+                u"%1/modpack/%2"_s.arg(current.url, current.slug);
+            net_job->addNetAction(
                 Net::Download::makeByteArray(QUrl(url), &response));
 
             // Use finished, so a failed request also ends up using the fallback
             // version list
-            QObject::connect(netJob, &NetJob::finished, this,
+            QObject::connect(net_job, &NetJob::finished, this,
                              &TechnicPage::onSolderLoaded);
 
             if (jobPtr && jobPtr->isRunning())
@@ -333,7 +335,7 @@ void TechnicPage::metadataLoaded()
                 jobPtr->disconnect(this);
                 jobPtr->abort();
             }
-            jobPtr.reset(netJob);
+            jobPtr.reset(net_job);
             jobPtr->start();
         }
         selectedVersion = ui->versionSelectionBox->currentText();
@@ -378,7 +380,7 @@ void TechnicPage::onSolderLoaded()
     current.versions.clear();
 
     QJsonParseError parse_error{};
-    auto doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Solder at "
@@ -388,7 +390,7 @@ void TechnicPage::onSolderLoaded()
         useFallbackVersions();
         return;
     }
-    auto obj = doc.object();
+    const QJsonObject obj = doc.object();
 
     TechnicSolder::Pack pack;
     try
@@ -419,15 +421,15 @@ void TechnicPage::useFallbackVersions()
     current.versions.append(current.currentVersion);
 }
 
-void TechnicPage::onVersionSelectionChanged(QString newData)
+void TechnicPage::onVersionSelectionChanged(QString version)
 {
-    if (newData.isEmpty())
+    if (version.isEmpty())
     {
         selectedVersion = u""_s;
         return;
     }
 
-    selectedVersion = newData;
+    selectedVersion = version;
     selectVersion();
 }
 

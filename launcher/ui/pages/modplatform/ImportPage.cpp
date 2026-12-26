@@ -56,14 +56,14 @@ class UrlValidator : public QValidator
 public:
     using QValidator::QValidator;
 
-    State validate(QString& in, int& /*pos*/) const
+    State validate(QString& input, int& /*pos*/) const
     {
-        const QUrl url(in);
+        const QUrl url(input);
         if (url.isValid() && !url.isRelative() && !url.isEmpty())
         {
             return Acceptable;
         }
-        else if (QFile::exists(in))
+        else if (QFile::exists(input))
         {
             return Acceptable;
         }
@@ -117,18 +117,20 @@ void ImportPage::updateState()
         {
             // FIXME: actually do some validation of what's inside here... this
             // is fake AF
-            QFileInfo fi(url.toLocalFile());
+            const QFileInfo file_info(url.toLocalFile());
 
             // Allow non-latin people to use ZIP files!
-            bool isZip =
+            const bool is_zip =
                 QMimeDatabase().mimeTypeForUrl(url).suffixes().contains(u"zip"_s);
             // mrpack is a modrinth pack
-            bool isMRPack =
-                fi.suffix().compare(u"mrpack"_s, Qt::CaseInsensitive) == 0;
+            const bool is_mrpack =
+                file_info.suffix().compare(u"mrpack"_s, Qt::CaseInsensitive) ==
+                0;
 
-            if (fi.exists() && fi.isFile() && (isZip || isMRPack))
+            if (file_info.exists() && file_info.isFile() &&
+                (is_zip || is_mrpack))
             {
-                dialog->setSuggestedPack(fi.completeBaseName(),
+                dialog->setSuggestedPack(file_info.completeBaseName(),
                                          new InstanceImportTask(url, this));
                 dialog->setSuggestedIcon(u"default"_s);
             }
@@ -146,15 +148,15 @@ void ImportPage::updateState()
                 url = QUrl::fromUserInput(input);
             }
             // hook, line and sinker.
-            QFileInfo fi(url.fileName());
+            const QFileInfo file_info(url.fileName());
             auto* task = new InstanceImportTask(url, this);
             // A pack linked from a Modrinth-compatible source downloads its
             // files from that source
-            if (auto source = Modrinth::findSourceByHost(url))
+            if (const auto source = Modrinth::findSourceByHost(url))
             {
                 task->setModrinthSource(*source, {});
             }
-            dialog->setSuggestedPack(fi.completeBaseName(), task);
+            dialog->setSuggestedPack(file_info.completeBaseName(), task);
             dialog->setSuggestedIcon(u"default"_s);
         }
     }
@@ -172,7 +174,7 @@ void ImportPage::setUrl(const QString& url)
 
 void ImportPage::on_modpackBtn_clicked()
 {
-    auto filter =
+    QString filter =
         QMimeDatabase().mimeTypeForName(u"application/zip"_s).filterString();
     //: Option for filtering for *.mrpack files when importing
     filter += u";;"_s + tr("Modrinth pack") + u" (*.mrpack)"_s;

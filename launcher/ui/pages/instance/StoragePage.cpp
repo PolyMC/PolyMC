@@ -31,8 +31,8 @@
 
 using namespace Qt::StringLiterals;
 
-StoragePage::StoragePage(BaseInstance* inst, QWidget* parent)
-    : QWidget(parent), ui(new Ui::StoragePage), m_inst(inst)
+StoragePage::StoragePage(BaseInstance* instance, QWidget* parent)
+    : QWidget(parent), ui(new Ui::StoragePage), m_inst(instance)
 {
     ui->setupUi(this);
 
@@ -140,13 +140,13 @@ void StoragePage::retranslate()
 
 void StoragePage::clearScreenshots()
 {
-    auto path = FS::pathCombine(m_inst->gameRoot(), u"screenshots"_s);
+    const QString path = FS::pathCombine(m_inst->gameRoot(), u"screenshots"_s);
     FS::deletePath(path);
 }
 
 void StoragePage::clearLogs()
 {
-    auto path = FS::pathCombine(m_inst->gameRoot(), u"logs"_s);
+    const QString path = FS::pathCombine(m_inst->gameRoot(), u"logs"_s);
     FS::deletePath(path);
 }
 
@@ -185,34 +185,34 @@ void StoragePage::handleClearAllButton()
 }
 
 StoragePage::StorageUsage StoragePage::calculateStorageUsage(
-    QString gameRoot, QString instanceRoot, QString modsRoot,
+    QString game, QString instance, QString mods,
     std::shared_ptr<std::atomic_bool> cancelled)
 {
     StorageUsage usage;
     usage.resourcePacks =
-        FS::directorySize(FS::pathCombine(gameRoot, u"texturepacks"_s),
+        FS::directorySize(FS::pathCombine(game, u"texturepacks"_s),
                           cancelled.get()) +
-        FS::directorySize(FS::pathCombine(gameRoot, u"resourcepacks"_s),
+        FS::directorySize(FS::pathCombine(game, u"resourcepacks"_s),
                           cancelled.get());
-    usage.mods = FS::directorySize(modsRoot, cancelled.get());
+    usage.mods = FS::directorySize(mods, cancelled.get());
     usage.saves =
-        FS::directorySize(FS::pathCombine(gameRoot, u"saves"_s), cancelled.get());
+        FS::directorySize(FS::pathCombine(game, u"saves"_s), cancelled.get());
     usage.screenshots = FS::directorySize(
-        FS::pathCombine(gameRoot, u"screenshots"_s), cancelled.get());
+        FS::pathCombine(game, u"screenshots"_s), cancelled.get());
     usage.logs =
-        FS::directorySize(FS::pathCombine(gameRoot, u"logs"_s), cancelled.get());
+        FS::directorySize(FS::pathCombine(game, u"logs"_s), cancelled.get());
 
     if (!cancelled->load(std::memory_order_relaxed))
     {
-        QStorageInfo storageInfo(gameRoot);
-        if (!storageInfo.isValid())
+        QStorageInfo storage_info(game);
+        if (!storage_info.isValid())
         {
-            storageInfo = QStorageInfo(instanceRoot);
+            storage_info = QStorageInfo(instance);
         }
-        if (storageInfo.isValid())
+        if (storage_info.isValid())
         {
-            const qint64 available = storageInfo.bytesAvailable();
-            const qint64 total = storageInfo.bytesTotal();
+            const qint64 available = storage_info.bytesAvailable();
+            const qint64 total = storage_info.bytesTotal();
             if (available >= 0 && total >= available)
             {
                 usage.hasStorageInfo = true;
@@ -247,18 +247,18 @@ void StoragePage::updateCalculations()
     auto cancelled = std::make_shared<std::atomic_bool>(false);
     m_calcCancelled = cancelled;
 
-    const QString gameRoot = m_inst->gameRoot();
-    const QString instanceRoot = m_inst->instanceRoot();
-    const QString modsRoot = m_inst->modsRoot();
+    const QString game_root = m_inst->gameRoot();
+    const QString instance_root = m_inst->instanceRoot();
+    const QString mods_root = m_inst->modsRoot();
 
     m_calcWatcher.setFuture(
-        QtConcurrent::run(&StoragePage::calculateStorageUsage, gameRoot,
-                          instanceRoot, modsRoot, cancelled));
+        QtConcurrent::run(&StoragePage::calculateStorageUsage, game_root,
+                          instance_root, mods_root, cancelled));
 }
 
 void StoragePage::applyCalculations(const StorageUsage& usage)
 {
-    auto locale = this->locale();
+    const auto locale = this->locale();
     ui->label_resource_packs->setText(
         locale.formattedDataSize(usage.resourcePacks));
     ui->label_mods->setText(locale.formattedDataSize(usage.mods));
@@ -287,7 +287,7 @@ void StoragePage::applyCalculations(const StorageUsage& usage)
     m_series->append(tr("Screenshots"), usage.screenshots);
     m_series->append(tr("Logs"), usage.logs);
 
-    for (auto slice : m_series->slices())
+    for (auto* slice : m_series->slices())
     {
         slice->setLabel(
             slice->label() + u" "_s +

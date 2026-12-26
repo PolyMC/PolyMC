@@ -69,19 +69,20 @@ FilterModel::FilterModel(QObject* parent) : QSortFilterProxyModel(parent)
 bool FilterModel::lessThan(const QModelIndex& left,
                            const QModelIndex& right) const
 {
-    Modpack leftPack = sourceModel()->data(left, Qt::UserRole).value<Modpack>();
-    Modpack rightPack =
+    const Modpack left_pack =
+        sourceModel()->data(left, Qt::UserRole).value<Modpack>();
+    const Modpack right_pack =
         sourceModel()->data(right, Qt::UserRole).value<Modpack>();
 
     if (currentSorting == Sorting::ByGameVersion)
     {
-        Version lv(leftPack.mcVersion);
-        Version rv(rightPack.mcVersion);
-        return lv < rv;
+        const Version left_version(left_pack.mcVersion);
+        const Version right_version(right_pack.mcVersion);
+        return left_version < right_version;
     }
     else if (currentSorting == Sorting::ByName)
     {
-        return Strings::naturalCompare(leftPack.name, rightPack.name,
+        return Strings::naturalCompare(left_pack.name, right_pack.name,
                                        Qt::CaseSensitive) > 0;
     }
 
@@ -90,29 +91,30 @@ bool FilterModel::lessThan(const QModelIndex& left,
     return false;
 }
 
-bool FilterModel::filterAcceptsRow(int /*sourceRow*/,
-                                   const QModelIndex& /*sourceParent*/) const
+bool FilterModel::filterAcceptsRow(int /*row*/,
+                                   const QModelIndex& /*parent*/) const
 {
     return true;
 }
 
 const QMap<QString, FilterModel::Sorting> FilterModel::getAvailableSortings()
+    const
 {
     return sortings;
 }
 
-QString FilterModel::translateCurrentSorting()
+QString FilterModel::translateCurrentSorting() const
 {
     return sortings.key(currentSorting);
 }
 
-void FilterModel::setSorting(Sorting s)
+void FilterModel::setSorting(Sorting sorting)
 {
-    currentSorting = s;
+    currentSorting = sorting;
     invalidate();
 }
 
-FilterModel::Sorting FilterModel::getCurrentSorting()
+FilterModel::Sorting FilterModel::getCurrentSorting() const
 {
     return currentSorting;
 }
@@ -157,13 +159,13 @@ int ListModel::columnCount(const QModelIndex& parent) const
 
 QVariant ListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return {};
     }
 
-    Modpack pack = modpacks.at(pos);
+    const Modpack& pack = modpacks.at(row);
     if (role == Qt::DisplayRole)
     {
         return QString(pack.name + u"\n"_s + translatePackType(pack.type));
@@ -174,11 +176,11 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
         {
             // some magic to prevent to long tooltips and replace html
             // linebreaks
-            QString edit = pack.description.left(97);
-            edit = edit.left(edit.lastIndexOf(u"<br>"_s))
-                       .left(edit.lastIndexOf(u" "_s))
-                       .append(u"..."_s);
-            return edit;
+            QString tooltip = pack.description.left(97);
+            tooltip = tooltip.left(tooltip.lastIndexOf(u"<br>"_s))
+                          .left(tooltip.lastIndexOf(u" "_s))
+                          .append(u"..."_s);
+            return tooltip;
         }
         return pack.description;
     }
@@ -202,18 +204,18 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::UserRole)
     {
-        QVariant v;
-        v.setValue(pack);
-        return v;
+        QVariant result;
+        result.setValue(pack);
+        return result;
     }
 
     return QVariant();
 }
 
-void ListModel::fill(ModpackList newModpacks)
+void ListModel::fill(const ModpackList& packs)
 {
     beginResetModel();
-    this->modpacks = newModpacks;
+    this->modpacks = packs;
     endResetModel();
 }
 
@@ -231,7 +233,7 @@ void ListModel::clear()
     endResetModel();
 }
 
-Modpack ListModel::at(int row)
+Modpack ListModel::at(int row) const
 {
     return modpacks.at(row);
 }

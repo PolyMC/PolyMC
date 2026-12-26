@@ -57,9 +57,9 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
 
     filterModel = new Atl::FilterModel(this);
     listModel = new Atl::ListModel(this);
-    QWidget* dialogParent =
+    QWidget* dialog_parent =
         dialog->parentWidget() ? dialog->parentWidget() : this;
-    m_uiSupport = new AtlUserInteractionSupportImpl(dialogParent, this);
+    m_uiSupport = new AtlUserInteractionSupportImpl(dialog_parent, this);
     filterModel->setSourceModel(listModel);
     ui->packView->setModel(filterModel);
     ui->packView->setSortingEnabled(true);
@@ -128,14 +128,14 @@ void AtlPage::suggestCurrent()
                              new ATLauncher::PackInstallTask(
                                  m_uiSupport, selected.name, selectedVersion));
 
-    auto editedLogoName = selected.safeName;
-    auto url =
+    const QString logo_name = selected.safeName;
+    const QString url =
         QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL + u"launcher/images/%1.png"_s)
             .arg(selected.safeName.toLower());
-    auto path = listModel->logoPath(selected.safeName, url);
+    const QString path = listModel->logoPath(selected.safeName, url);
     if (!path.isEmpty())
     {
-        dialog->setSuggestedIconFromFile(path, editedLogoName);
+        dialog->setSuggestedIconFromFile(path, logo_name);
     }
 }
 
@@ -144,10 +144,10 @@ void AtlPage::triggerSearch()
     filterModel->setSearchTerm(ui->searchEdit->text());
 }
 
-void AtlPage::onSortingSelectionChanged(QString newData)
+void AtlPage::onSortingSelectionChanged(QString sorting)
 {
-    auto toSet = filterModel->getAvailableSortings().value(newData);
-    filterModel->setSorting(toSet);
+    const auto sort_mode = filterModel->getAvailableSortings().value(sorting);
+    filterModel->setSorting(sort_mode);
 }
 
 void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
@@ -176,15 +176,15 @@ void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     suggestCurrent();
 }
 
-void AtlPage::onVersionSelectionChanged(QString newData)
+void AtlPage::onVersionSelectionChanged(QString version)
 {
-    if (newData.isEmpty())
+    if (version.isEmpty())
     {
         selectedVersion = u""_s;
         return;
     }
 
-    selectedVersion = newData;
+    selectedVersion = version;
     suggestCurrent();
 }
 

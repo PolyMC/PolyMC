@@ -36,5 +36,5 @@ public:
 
 protected:
     // run the given download tasks
-    void runTasks(std::vector<unique_qobject_ptr<ModDownloadTask>> toRun);
+    void runTasks(std::vector<unique_qobject_ptr<ModDownloadTask>> tasks);
 };

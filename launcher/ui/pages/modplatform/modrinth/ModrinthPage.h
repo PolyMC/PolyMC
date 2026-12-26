@@ -100,7 +100,7 @@ public:
     inline QString metaEntryBase() const
     {
         return QStringLiteral("ModrinthModpacks");
-    };
+    }
 
     const ModrinthAPI& api() const
     {
@@ -120,8 +120,8 @@ public:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private Q_SLOTS:
-    void onSelectionChanged(QModelIndex first, QModelIndex second);
-    void onVersionSelectionChanged(QString newData);
+    void onSelectionChanged(QModelIndex index, QModelIndex previous);
+    void onVersionSelectionChanged(QString text);
     void triggerSearch();
 
 private:

@@ -46,6 +46,7 @@
 #include <QStringList>
 #include <QVariant>
 #include <memory>
+#include <utility>
 
 #include "Markdown.h"
 #include "ModDownloadTask.h"
@@ -59,7 +60,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-QString authorToStr(ModPlatform::ModpackAuthor& author)
+QString authorToStr(const ModPlatform::ModpackAuthor& author)
 {
     if (author.url.isEmpty())
     {
@@ -68,7 +69,7 @@ QString authorToStr(ModPlatform::ModpackAuthor& author)
     return u"<a href=\"%1\">%2</a>"_s.arg(author.url, author.name);
 }
 
-QString donateToStr(ModPlatform::DonationData& donate)
+QString donateToStr(const ModPlatform::DonationData& donate)
 {
     return u"<a href=\"%1\">%2</a>"_s.arg(donate.url, donate.platform);
 }
@@ -189,12 +190,12 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
-        auto* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return ||
-            keyEvent->key() == Qt::Key_Enter)
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        if (key_event->key() == Qt::Key_Return ||
+            key_event->key() == Qt::Key_Enter)
         {
             triggerSearch();
-            keyEvent->accept();
+            key_event->accept();
             return true;
         }
         else
@@ -204,9 +205,9 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
     }
     else if (watched == ui->packView && event->type() == QEvent::KeyPress)
     {
-        auto* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return ||
-            keyEvent->key() == Qt::Key_Enter)
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        if (key_event->key() == Qt::Key_Return ||
+            key_event->key() == Qt::Key_Enter)
         {
             onModSelected();
 
@@ -216,7 +217,7 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
                 Qt::FocusReason::ShortcutFocusReason);
             ui->packView->setFocus(Qt::FocusReason::NoFocusReason);
 
-            keyEvent->accept();
+            key_event->accept();
             return true;
         }
     }
@@ -233,7 +234,7 @@ void ModPage::filterMods()
 
 void ModPage::triggerSearch()
 {
-    auto changed = m_filter_widget->changed();
+    const auto changed = m_filter_widget->changed();
     m_filter = m_filter_widget->getFilter();
 
     if (changed)
@@ -253,17 +254,17 @@ QString ModPage::getSearchTerm() const
 {
     return ui->searchEdit->text();
 }
-void ModPage::setSearchTerm(QString term)
+void ModPage::setSearchTerm(const QString& term)
 {
     ui->searchEdit->setText(term);
 }
 
-void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
+void ModPage::onSelectionChanged(QModelIndex index, QModelIndex /*previous*/)
 {
     ui->versionSelectionBox->clear();
     listModel->cancelCurrentRequests();
 
-    if (!curr.isValid())
+    if (!index.isValid())
     {
         current = {};
         updateSelectionButton();
@@ -271,7 +272,7 @@ void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
     }
 
     current =
-        listModel->data(curr, Qt::UserRole).value<ModPlatform::IndexedPack>();
+        listModel->data(index, Qt::UserRole).value<ModPlatform::IndexedPack>();
 
     if (!current.versionsLoaded)
     {
@@ -280,7 +281,7 @@ void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         ui->modSelectionButton->setText(tr("Loading versions..."));
         ui->modSelectionButton->setEnabled(false);
 
-        listModel->requestModVersions(current, curr);
+        listModel->requestModVersions(current, index);
     }
     else
     {
@@ -291,15 +292,15 @@ void ModPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
     {
         qCDebug(lcModPlatform) << u"Loading %1 mod info"_s.arg(debugName());
 
-        listModel->requestModInfo(current, curr);
+        listModel->requestModInfo(current, index);
     }
 
     updateUi();
 }
 
-void ModPage::onVersionSelectionChanged(QString newData)
+void ModPage::onVersionSelectionChanged(QString text)
 {
-    if (newData.isEmpty())
+    if (text.isEmpty())
     {
         selectedVersion = -1;
         return;
@@ -315,14 +316,14 @@ void ModPage::onModSelected()
         return;
     }
 
-    auto& version = current.versions[selectedVersion];
+    const auto& version = current.versions[selectedVersion];
     if (dialog->isModSelected(current.name, version.fileName))
     {
         dialog->removeSelectedMod(current.name);
     }
     else
     {
-        bool is_indexed =
+        const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool() &&
             (m_resourceType == ModAPI::Mod ||
              m_resourceType == ModAPI::DataPack);
@@ -345,22 +346,22 @@ void ModPage::retranslate()
     ui->retranslateUi(this);
 }
 
-void ModPage::updateModVersions(int prev_count)
+void ModPage::updateModVersions(int previous)
 {
     auto* instance = static_cast<MinecraftInstance*>(m_instance);
-    auto packProfile = instance->getPackProfile();
+    const auto pack_profile = instance->getPackProfile();
 
     ui->versionSelectionBox->clear();
     for (int i = 0; i < current.versions.size(); i++)
     {
         auto version = current.versions[i];
         bool valid = false;
-        for (auto& mcVer : m_filter->versions)
+        for (const auto& minecraft_version : m_filter->versions)
         {
             // NOTE: Flame doesn't care about loader, so passing it changes
             // nothing.
-            if (validateVersion(version, mcVer.toString(),
-                                packProfile->getModLoaders()))
+            if (validateVersion(version, minecraft_version.toString(),
+                                pack_profile->getModLoaders()))
             {
                 valid = true;
                 break;
@@ -374,7 +375,7 @@ void ModPage::updateModVersions(int prev_count)
             ui->versionSelectionBox->addItem(version.version, QVariant(i));
         }
     }
-    if (ui->versionSelectionBox->count() == 0 && prev_count != 0)
+    if (ui->versionSelectionBox->count() == 0 && previous != 0)
     {
         ui->versionSelectionBox->addItem(tr("No valid version found!"),
                                          QVariant(-1));
@@ -403,7 +404,7 @@ void ModPage::updateSelectionButton()
     }
 
     ui->modSelectionButton->setEnabled(true);
-    auto& version = current.versions[selectedVersion];
+    const auto& version = current.versions[selectedVersion];
     if (!dialog->isModSelected(current.name, version.fileName))
     {
         ui->modSelectionButton->setText(
@@ -418,8 +419,8 @@ void ModPage::updateSelectionButton()
 
 void ModPage::updateUi()
 {
-    QString text = u""_s;
-    QString name = current.name;
+    QString text;
+    const QString& name = current.name;
 
     if (current.websiteUrl.isEmpty())
     {
@@ -432,12 +433,12 @@ void ModPage::updateUi()
 
     if (!current.authors.empty())
     {
-        QStringList authorStrs;
-        for (auto& author : current.authors)
+        QStringList author_strings;
+        for (const auto& author : std::as_const(current.authors))
         {
-            authorStrs.push_back(authorToStr(author));
+            author_strings.push_back(authorToStr(author));
         }
-        text += u"<br>"_s + tr(" by ") + authorStrs.join(u", "_s);
+        text += u"<br>"_s + tr(" by ") + author_strings.join(u", "_s);
     }
 
     if (current.extraDataLoaded)
@@ -446,7 +447,7 @@ void ModPage::updateUi()
         {
             text += u"<br><br>"_s + tr("Donate information: ");
             QStringList donates;
-            for (auto& donate : current.extraData.donate)
+            for (const auto& donate : std::as_const(current.extraData.donate))
             {
                 donates.append(donateToStr(donate));
             }

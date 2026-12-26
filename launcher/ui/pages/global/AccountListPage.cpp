@@ -86,9 +86,9 @@ AccountListPage::AccountListPage(QWidget* parent)
 
     // Expand the account column
 
-    QItemSelectionModel* selectionModel = ui->listView->selectionModel();
+    QItemSelectionModel* selection_model = ui->listView->selectionModel();
 
-    connect(selectionModel, &QItemSelectionModel::selectionChanged, this,
+    connect(selection_model, &QItemSelectionModel::selectionChanged, this,
             &AccountListPage::updateButtonStates);
     connect(ui->listView, &VersionListView::customContextMenuRequested, this,
             &AccountListPage::ShowContextMenu);
@@ -141,9 +141,9 @@ void AccountListPage::changeEvent(QEvent* event)
 
 QMenu* AccountListPage::createPopupMenu()
 {
-    QMenu* filteredMenu = QMainWindow::createPopupMenu();
-    filteredMenu->removeAction(ui->toolBar->toggleViewAction());
-    return filteredMenu;
+    QMenu* filtered_menu = QMainWindow::createPopupMenu();
+    filtered_menu->removeAction(ui->toolBar->toggleViewAction());
+    return filtered_menu;
 }
 
 void AccountListPage::listChanged()
@@ -165,7 +165,7 @@ void AccountListPage::on_actionAddAuthlibInjector_triggered()
         return;
     }
 
-    MinecraftAccountPtr account = LoginDialog::newAccount(
+    const MinecraftAccountPtr account = LoginDialog::newAccount(
         this,
         tr("Please enter the AuthlibInjector base URL, and enter your account "
            "email and password to add your account."),
@@ -208,7 +208,7 @@ void AccountListPage::onMsaLoginFinished(int result)
 
     if (result == QDialog::Accepted)
     {
-        if (auto account = dialog->account())
+        if (const auto account = dialog->account())
         {
             m_accounts->addAccount(account);
             if (m_accounts->count() == 1)
@@ -234,7 +234,7 @@ void AccountListPage::on_actionAddOffline_triggered()
         return;
     }
 
-    MinecraftAccountPtr account = OfflineLoginDialog::newAccount(
+    const MinecraftAccountPtr account = OfflineLoginDialog::newAccount(
         this,
         tr("Please enter your desired username to add your offline account."));
 
@@ -250,37 +250,39 @@ void AccountListPage::on_actionAddOffline_triggered()
 
 void AccountListPage::on_actionRemove_triggered()
 {
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
     if (selection.size() > 0)
     {
-        QModelIndex selected = selection.first();
+        const QModelIndex selected = selection.first();
         m_accounts->removeAccount(selected);
     }
 }
 
 void AccountListPage::on_actionRefresh_triggered()
 {
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
     if (selection.size() > 0)
     {
-        QModelIndex selected = selection.first();
-        MinecraftAccountPtr account = selected.data(AccountList::PointerRole)
-                                          .value<MinecraftAccountPtr>();
+        const QModelIndex selected = selection.first();
+        const MinecraftAccountPtr account =
+            selected.data(AccountList::PointerRole)
+                .value<MinecraftAccountPtr>();
         m_accounts->requestRefresh(account->internalId());
     }
 }
 
 void AccountListPage::on_actionSetDefault_triggered()
 {
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
     if (selection.size() > 0)
     {
-        QModelIndex selected = selection.first();
-        MinecraftAccountPtr account = selected.data(AccountList::PointerRole)
-                                          .value<MinecraftAccountPtr>();
+        const QModelIndex selected = selection.first();
+        const MinecraftAccountPtr account =
+            selected.data(AccountList::PointerRole)
+                .value<MinecraftAccountPtr>();
         m_accounts->setDefaultAccount(account);
     }
 }
@@ -294,24 +296,24 @@ void AccountListPage::updateButtonStates()
 {
     // If there is no selection, disable buttons that require something
     // selected.
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
-    bool hasSelection = !selection.empty();
-    bool accountIsReady = false;
-    bool accountIsOnline = false;
-    if (hasSelection)
+    bool account_is_ready = false;
+    bool account_is_online = false;
+    if (!selection.empty())
     {
-        QModelIndex selected = selection.first();
-        MinecraftAccountPtr account = selected.data(AccountList::PointerRole)
-                                          .value<MinecraftAccountPtr>();
-        accountIsReady = !account->isActive();
-        accountIsOnline = !account->isOffline();
+        const QModelIndex selected = selection.first();
+        const MinecraftAccountPtr account =
+            selected.data(AccountList::PointerRole)
+                .value<MinecraftAccountPtr>();
+        account_is_ready = !account->isActive();
+        account_is_online = !account->isOffline();
     }
-    ui->actionRemove->setEnabled(accountIsReady);
-    ui->actionSetDefault->setEnabled(accountIsReady);
-    ui->actionUploadSkin->setEnabled(accountIsReady && accountIsOnline);
-    ui->actionDeleteSkin->setEnabled(accountIsReady && accountIsOnline);
-    ui->actionRefresh->setEnabled(accountIsReady && accountIsOnline);
+    ui->actionRemove->setEnabled(account_is_ready);
+    ui->actionSetDefault->setEnabled(account_is_ready);
+    ui->actionUploadSkin->setEnabled(account_is_ready && account_is_online);
+    ui->actionDeleteSkin->setEnabled(account_is_ready && account_is_online);
+    ui->actionRefresh->setEnabled(account_is_ready && account_is_online);
 
     if (m_accounts->defaultAccount().get() == nullptr)
     {
@@ -327,13 +329,14 @@ void AccountListPage::updateButtonStates()
 
 void AccountListPage::on_actionUploadSkin_triggered()
 {
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
     if (selection.size() > 0)
     {
-        QModelIndex selected = selection.first();
-        MinecraftAccountPtr account = selected.data(AccountList::PointerRole)
-                                          .value<MinecraftAccountPtr>();
+        const QModelIndex selected = selection.first();
+        const MinecraftAccountPtr account =
+            selected.data(AccountList::PointerRole)
+                .value<MinecraftAccountPtr>();
         SkinUploadDialog dialog(account, this);
         dialog.exec();
     }
@@ -341,21 +344,22 @@ void AccountListPage::on_actionUploadSkin_triggered()
 
 void AccountListPage::on_actionDeleteSkin_triggered()
 {
-    QModelIndexList selection =
+    const QModelIndexList selection =
         ui->listView->selectionModel()->selectedIndexes();
     if (selection.size() <= 0)
     {
         return;
     }
 
-    QModelIndex selected = selection.first();
-    MinecraftAccountPtr account =
+    const QModelIndex selected = selection.first();
+    const MinecraftAccountPtr account =
         selected.data(AccountList::PointerRole).value<MinecraftAccountPtr>();
-    QPointer<AccountListPage> self(this);
-    ProgressDialog prog(this);
-    auto deleteSkinTask =
+    const QPointer<AccountListPage> self(this);
+    ProgressDialog progress_dialog(this);
+    const auto delete_skin_task =
         SkinDeletePtr(new SkinDelete(nullptr, account->accessToken()));
-    if (prog.execWithTask(deleteSkinTask.get()) != QDialog::Accepted)
+    if (progress_dialog.execWithTask(delete_skin_task.get()) !=
+        QDialog::Accepted)
     {
         if (!self)
         {

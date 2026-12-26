@@ -71,34 +71,36 @@ ExternalToolsPage::~ExternalToolsPage()
 
 void ExternalToolsPage::loadSettings()
 {
-    auto s = APPLICATION->settings();
-    ui->jprofilerPathEdit->setText(s->get(u"JProfilerPath"_s).toString());
-    ui->jvisualvmPathEdit->setText(s->get(u"JVisualVMPath"_s).toString());
-    ui->mceditPathEdit->setText(s->get(u"MCEditPath"_s).toString());
+    const auto settings = APPLICATION->settings();
+    ui->jprofilerPathEdit->setText(
+        settings->get(u"JProfilerPath"_s).toString());
+    ui->jvisualvmPathEdit->setText(
+        settings->get(u"JVisualVMPath"_s).toString());
+    ui->mceditPathEdit->setText(settings->get(u"MCEditPath"_s).toString());
 
     // Editors
-    ui->jsonEditorTextBox->setText(s->get(u"JsonEditor"_s).toString());
+    ui->jsonEditorTextBox->setText(settings->get(u"JsonEditor"_s).toString());
 }
 void ExternalToolsPage::applySettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
 
-    s->set(u"JProfilerPath"_s, ui->jprofilerPathEdit->text());
-    s->set(u"JVisualVMPath"_s, ui->jvisualvmPathEdit->text());
-    s->set(u"MCEditPath"_s, ui->mceditPathEdit->text());
+    settings->set(u"JProfilerPath"_s, ui->jprofilerPathEdit->text());
+    settings->set(u"JVisualVMPath"_s, ui->jvisualvmPathEdit->text());
+    settings->set(u"MCEditPath"_s, ui->mceditPathEdit->text());
 
     // Editors
-    QString jsonEditor = ui->jsonEditorTextBox->text();
-    if (!jsonEditor.isEmpty() && (!QFileInfo(jsonEditor).exists() ||
-                                  !QFileInfo(jsonEditor).isExecutable()))
+    QString json_editor = ui->jsonEditorTextBox->text();
+    if (!json_editor.isEmpty() && (!QFileInfo(json_editor).exists() ||
+                                   !QFileInfo(json_editor).isExecutable()))
     {
-        QString found = QStandardPaths::findExecutable(jsonEditor);
+        const QString found = QStandardPaths::findExecutable(json_editor);
         if (!found.isEmpty())
         {
-            jsonEditor = found;
+            json_editor = found;
         }
     }
-    s->set(u"JsonEditor"_s, jsonEditor);
+    settings->set(u"JsonEditor"_s, json_editor);
 }
 
 void ExternalToolsPage::on_jprofilerPathBtn_clicked()
@@ -113,7 +115,7 @@ void ExternalToolsPage::on_jprofilerPathBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::normalizePath(raw_dir);
+        const QString cooked_dir = FS::normalizePath(raw_dir);
         if (!APPLICATION->profiler(u"jprofiler"_s)->check(cooked_dir, &error))
         {
             QMessageBox::critical(
@@ -157,7 +159,7 @@ void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::normalizePath(raw_dir);
+        const QString cooked_dir = FS::normalizePath(raw_dir);
         if (!APPLICATION->profiler(u"jvisualvm"_s)->check(cooked_dir, &error))
         {
             QMessageBox::critical(
@@ -206,7 +208,7 @@ void ExternalToolsPage::on_mceditPathBtn_clicked()
         {
             break;
         }
-        QString cooked_dir = FS::normalizePath(raw_dir);
+        const QString cooked_dir = FS::normalizePath(raw_dir);
         if (!APPLICATION->mcedit()->check(cooked_dir, error))
         {
             QMessageBox::critical(
@@ -239,7 +241,7 @@ void ExternalToolsPage::on_mceditCheckBtn_clicked()
 
 void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
 {
-    QString raw_file =
+    const QString raw_file =
         QFileDialog::getOpenFileName(this, tr("JSON Editor"),
                                      ui->jsonEditorTextBox->text().isEmpty()
 #if defined(Q_OS_LINUX)
@@ -256,11 +258,11 @@ void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
     {
         return;
     }
-    QString cooked_file = FS::normalizePath(raw_file);
+    const QString cooked_file = FS::normalizePath(raw_file);
 
     // it has to exist and be an executable
-    if (QFileInfo(cooked_file).exists() &&
-        QFileInfo(cooked_file).isExecutable())
+    const QFileInfo file_info(cooked_file);
+    if (file_info.exists() && file_info.isExecutable())
     {
         ui->jsonEditorTextBox->setText(cooked_file);
     }

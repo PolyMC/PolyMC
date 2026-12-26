@@ -36,7 +36,7 @@ public:
     static T* create(ModDownloadDialog* dialog, ModAPI::ResourceType type,
                      BaseInstance* instance)
     {
-        auto page = new T(dialog, type, instance);
+        auto* page = new T(dialog, type, instance);
         addFilterWidget(page, instance);
         return page;
     }
@@ -61,17 +61,17 @@ public:
     void updateUi();
 
     virtual bool validateVersion(
-        ModPlatform::IndexedVersion& ver, QString mineVer,
+        ModPlatform::IndexedVersion& version, QString minecraft,
         ModAPI::ModLoaderTypes loaders = ModAPI::Unspecified) const = 0;
-    virtual bool optedOut(ModPlatform::IndexedVersion& /*ver*/) const
+    virtual bool optedOut(ModPlatform::IndexedVersion& /*version*/) const
     {
         return false;
-    };
+    }
 
-    ModAPI* apiProvider()
+    ModAPI* apiProvider() const
     {
         return api.get();
-    };
+    }
     const std::shared_ptr<ModFilterWidget::Filter> getFilter() const
     {
         return m_filter;
@@ -88,15 +88,15 @@ public:
     /** Get the current term in the search bar. */
     QString getSearchTerm() const;
     /** Programatically set the term in the search bar. */
-    void setSearchTerm(QString);
+    void setSearchTerm(const QString& term);
 
-    void setFilterWidget(unique_qobject_ptr<ModFilterWidget>&);
+    void setFilterWidget(unique_qobject_ptr<ModFilterWidget>& widget);
 
     ModPlatform::IndexedPack& getCurrent()
     {
         return current;
     }
-    void updateModVersions(int prev_count = -1);
+    void updateModVersions(int previous = -1);
 
     void openedImpl() override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -112,8 +112,8 @@ protected:
 protected Q_SLOTS:
     virtual void filterMods();
     void triggerSearch();
-    void onSelectionChanged(QModelIndex first, QModelIndex second);
-    void onVersionSelectionChanged(QString newData);
+    void onSelectionChanged(QModelIndex index, QModelIndex previous);
+    void onVersionSelectionChanged(QString text);
     void onModSelected();
 
 private:

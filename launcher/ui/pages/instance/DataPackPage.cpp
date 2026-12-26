@@ -43,10 +43,11 @@ void DataPackPage::installDataPacks()
         return;
     }
 
-    ModDownloadDialog mdownload(m_model, this, ModAPI::DataPack, m_instance);
-    if (mdownload.exec())
+    ModDownloadDialog download_dialog(m_model, this, ModAPI::DataPack,
+                                      m_instance);
+    if (download_dialog.exec())
     {
-        runTasks(mdownload.getTasks());
+        runTasks(download_dialog.getTasks());
     }
 }
 

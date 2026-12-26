@@ -34,11 +34,12 @@ FilterModel::FilterModel(QObject* parent) : QSortFilterProxyModel(parent)
 }
 
 const QMap<QString, FilterModel::Sorting> FilterModel::getAvailableSortings()
+    const
 {
     return sortings;
 }
 
-QString FilterModel::translateCurrentSorting()
+QString FilterModel::translateCurrentSorting() const
 {
     return sortings.key(currentSorting);
 }
@@ -49,7 +50,7 @@ void FilterModel::setSorting(Sorting sorting)
     invalidate();
 }
 
-FilterModel::Sorting FilterModel::getCurrentSorting()
+FilterModel::Sorting FilterModel::getCurrentSorting() const
 {
     return currentSorting;
 }
@@ -60,38 +61,38 @@ void FilterModel::setSearchTerm(const QString& term)
     invalidate();
 }
 
-bool FilterModel::filterAcceptsRow(int sourceRow,
-                                   const QModelIndex& sourceParent) const
+bool FilterModel::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
     if (searchTerm.isEmpty())
     {
         return true;
     }
 
-    auto index = sourceModel()->index(sourceRow, 0, sourceParent);
-    auto pack = sourceModel()->data(index, Qt::UserRole).value<FTB::Modpack>();
+    const auto index = sourceModel()->index(row, 0, parent);
+    const auto pack =
+        sourceModel()->data(index, Qt::UserRole).value<FTB::Modpack>();
     return pack.name.contains(searchTerm, Qt::CaseInsensitive);
 }
 
 bool FilterModel::lessThan(const QModelIndex& left,
                            const QModelIndex& right) const
 {
-    FTB::Modpack leftPack =
+    const FTB::Modpack left_pack =
         sourceModel()->data(left, Qt::UserRole).value<FTB::Modpack>();
-    FTB::Modpack rightPack =
+    const FTB::Modpack right_pack =
         sourceModel()->data(right, Qt::UserRole).value<FTB::Modpack>();
 
     if (currentSorting == ByPlays)
     {
-        return leftPack.plays < rightPack.plays;
+        return left_pack.plays < right_pack.plays;
     }
     else if (currentSorting == ByInstalls)
     {
-        return leftPack.installs < rightPack.installs;
+        return left_pack.installs < right_pack.installs;
     }
     else if (currentSorting == ByName)
     {
-        return Strings::naturalCompare(leftPack.name, rightPack.name,
+        return Strings::naturalCompare(left_pack.name, right_pack.name,
                                        Qt::CaseSensitive) > 0;
     }
 

@@ -65,20 +65,23 @@
 
 using namespace Qt::StringLiterals;
 
-InstanceSettingsPage::InstanceSettingsPage(BaseInstance* inst, QWidget* parent)
-    : QWidget(parent), ui(new Ui::InstanceSettingsPage), m_instance(inst)
+InstanceSettingsPage::InstanceSettingsPage(BaseInstance* instance,
+                                           QWidget* parent)
+    : QWidget(parent), ui(new Ui::InstanceSettingsPage), m_instance(instance)
 {
-    m_settings = inst->settings();
+    m_settings = instance->settings();
     m_accounts = APPLICATION->accounts();
     ui->setupUi(this);
     ui->accountComboBox->setPlaceholderText(tr("No account selected"));
 
-    if (auto sysMem = SystemInformation::getSystemMemoryInMiB(); sysMem > 0)
+    if (const auto system_memory = SystemInformation::getSystemMemoryInMiB();
+        system_memory > 0)
     {
-        int maxMem = static_cast<int>(std::min<uint64_t>(
-            sysMem, static_cast<uint64_t>(std::numeric_limits<int>::max())));
-        ui->minMemSpinBox->setMaximum(maxMem);
-        ui->maxMemSpinBox->setMaximum(maxMem);
+        const int max_memory = static_cast<int>(std::min<uint64_t>(
+            system_memory,
+            static_cast<uint64_t>(std::numeric_limits<int>::max())));
+        ui->minMemSpinBox->setMaximum(max_memory);
+        ui->maxMemSpinBox->setMaximum(max_memory);
     }
     connect(ui->openGlobalJavaSettingsButton, &QCommandLinkButton::clicked,
             this, &InstanceSettingsPage::globalSettingsButtonClicked);
@@ -144,9 +147,9 @@ void InstanceSettingsPage::globalSettingsButtonClicked(bool)
 
 void InstanceSettingsPage::updateMemoryWarning()
 {
-    int maxMem = ui->maxMemSpinBox->value();
+    const int max_memory = ui->maxMemSpinBox->value();
 
-    if (maxMem < 1024)
+    if (max_memory < 1024)
     {
         ui->lowMemWarnLabel->setText(
             tr("Allocating less than 1024 MiB may cause performance "
@@ -161,12 +164,12 @@ void InstanceSettingsPage::updateMemoryWarning()
 
 void InstanceSettingsPage::normalizeMemory()
 {
-    int minMem = ui->minMemSpinBox->value();
-    int maxMem = ui->maxMemSpinBox->value();
+    const int min_memory = ui->minMemSpinBox->value();
+    const int max_memory = ui->maxMemSpinBox->value();
 
-    if (minMem > maxMem)
+    if (min_memory > max_memory)
     {
-        ui->maxMemSpinBox->setValue(minMem);
+        ui->maxMemSpinBox->setValue(min_memory);
     }
 }
 
@@ -181,7 +184,7 @@ void InstanceSettingsPage::applySettings()
     SettingsObject::Lock lock(m_settings);
 
     // Miscellaneous
-    bool miscellaneous = ui->miscellaneousSettingsBox->isChecked();
+    const bool miscellaneous = ui->miscellaneousSettingsBox->isChecked();
     m_settings->set(u"OverrideMiscellaneous"_s, miscellaneous);
     if (miscellaneous)
     {
@@ -197,7 +200,7 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Console
-    bool console = ui->consoleSettingsBox->isChecked();
+    const bool console = ui->consoleSettingsBox->isChecked();
     m_settings->set(u"OverrideConsole"_s, console);
     if (console)
     {
@@ -215,7 +218,7 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Window Size
-    bool window = ui->windowSizeGroupBox->isChecked();
+    const bool window = ui->windowSizeGroupBox->isChecked();
     m_settings->set(u"OverrideWindow"_s, window);
     if (window)
     {
@@ -231,12 +234,12 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Memory
-    bool memory = ui->memoryGroupBox->isChecked();
+    const bool memory = ui->memoryGroupBox->isChecked();
     m_settings->set(u"OverrideMemory"_s, memory);
     if (memory)
     {
-        int min = ui->minMemSpinBox->value();
-        int max = ui->maxMemSpinBox->value();
+        const int min = ui->minMemSpinBox->value();
+        const int max = ui->maxMemSpinBox->value();
         if (min < max)
         {
             m_settings->set(u"MinMemAlloc"_s, min);
@@ -257,9 +260,9 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Java Install Settings
-    bool javaInstall = ui->javaSettingsGroupBox->isChecked();
-    m_settings->set(u"OverrideJavaLocation"_s, javaInstall);
-    if (javaInstall)
+    const bool java_install = ui->javaSettingsGroupBox->isChecked();
+    m_settings->set(u"OverrideJavaLocation"_s, java_install);
+    if (java_install)
     {
         m_settings->set(u"JavaPath"_s, ui->javaPathTextBox->text());
         m_settings->set(u"IgnoreJavaCompatibility"_s,
@@ -274,9 +277,9 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Java arguments
-    bool javaArgs = ui->javaArgumentsGroupBox->isChecked();
-    m_settings->set(u"OverrideJavaArgs"_s, javaArgs);
-    if (javaArgs)
+    const bool java_args = ui->javaArgumentsGroupBox->isChecked();
+    m_settings->set(u"OverrideJavaArgs"_s, java_args);
+    if (java_args)
     {
         m_settings->set(u"JvmArgs"_s,
                         ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s));
@@ -290,9 +293,9 @@ void InstanceSettingsPage::applySettings()
     m_settings->reset(u"OverrideJava"_s);
 
     // Custom Commands
-    bool custcmd = ui->customCommands->checked();
-    m_settings->set(u"OverrideCommands"_s, custcmd);
-    if (custcmd)
+    const bool custom_commands = ui->customCommands->checked();
+    m_settings->set(u"OverrideCommands"_s, custom_commands);
+    if (custom_commands)
     {
         m_settings->set(u"PreLaunchCommand"_s,
                         ui->customCommands->prelaunchCommand());
@@ -308,7 +311,7 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Workarounds
-    bool workarounds = ui->nativeWorkaroundsGroupBox->isChecked();
+    const bool workarounds = ui->nativeWorkaroundsGroupBox->isChecked();
     m_settings->set(u"OverrideNativeWorkarounds"_s, workarounds);
     if (workarounds)
     {
@@ -323,7 +326,7 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Performance
-    bool performance = ui->perfomanceGroupBox->isChecked();
+    const bool performance = ui->perfomanceGroupBox->isChecked();
     m_settings->set(u"OverridePerformance"_s, performance);
     if (performance)
     {
@@ -340,9 +343,9 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Game time
-    bool gameTime = ui->gameTimeGroupBox->isChecked();
-    m_settings->set(u"OverrideGameTime"_s, gameTime);
-    if (gameTime)
+    const bool game_time = ui->gameTimeGroupBox->isChecked();
+    m_settings->set(u"OverrideGameTime"_s, game_time);
+    if (game_time)
     {
         m_settings->set(u"ShowGameTime"_s, ui->showGameTime->isChecked());
         m_settings->set(u"RecordGameTime"_s, ui->recordGameTime->isChecked());
@@ -354,9 +357,9 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Join server on launch
-    bool joinServerOnLaunch = ui->serverJoinGroupBox->isChecked();
-    m_settings->set(u"JoinServerOnLaunch"_s, joinServerOnLaunch);
-    if (joinServerOnLaunch)
+    const bool join_server_on_launch = ui->serverJoinGroupBox->isChecked();
+    m_settings->set(u"JoinServerOnLaunch"_s, join_server_on_launch);
+    if (join_server_on_launch)
     {
         m_settings->set(u"JoinServerOnLaunchAddress"_s,
                         ui->serverJoinAddress->text());
@@ -367,9 +370,9 @@ void InstanceSettingsPage::applySettings()
     }
 
     // Account override settings
-    bool accountOverride = ui->accountGroupBox->isChecked();
-    m_settings->set(u"OverrideAccount"_s, accountOverride);
-    if (accountOverride && ui->accountComboBox->currentData().isValid())
+    const bool account_override = ui->accountGroupBox->isChecked();
+    m_settings->set(u"OverrideAccount"_s, account_override);
+    if (account_override && ui->accountComboBox->currentData().isValid())
     {
         m_settings->set(u"OverrideAccountProfileId"_s,
                         ui->accountComboBox->currentData().toString());
@@ -379,9 +382,9 @@ void InstanceSettingsPage::applySettings()
         m_settings->reset(u"OverrideAccountProfileId"_s);
     }
 
-    bool agentOverride = ui->agentGroupBox->isChecked();
-    m_settings->set(u"OverrideAgent"_s, agentOverride);
-    if (agentOverride)
+    const bool agent_override = ui->agentGroupBox->isChecked();
+    m_settings->set(u"OverrideAgent"_s, agent_override);
+    if (agent_override)
     {
         m_settings->set(u"UseLoki"_s, ui->agentCheckbox->isChecked());
     }
@@ -425,8 +428,8 @@ void InstanceSettingsPage::loadSettings()
 
     // Memory
     ui->memoryGroupBox->setChecked(m_settings->get(u"OverrideMemory"_s).toBool());
-    int min = m_settings->get(u"MinMemAlloc"_s).toInt();
-    int max = m_settings->get(u"MaxMemAlloc"_s).toInt();
+    const int min = m_settings->get(u"MinMemAlloc"_s).toInt();
+    const int max = m_settings->get(u"MaxMemAlloc"_s).toInt();
     if (min < max)
     {
         ui->minMemSpinBox->setValue(min);
@@ -439,29 +442,30 @@ void InstanceSettingsPage::loadSettings()
     }
 
     ui->permGenSpinBox->setValue(m_settings->get(u"PermGen"_s).toInt());
-    bool permGenVisible = m_settings->get(u"PermGenVisible"_s).toBool();
-    ui->permGenSpinBox->setVisible(permGenVisible);
-    ui->labelPermGen->setVisible(permGenVisible);
-    ui->labelPermgenNote->setVisible(permGenVisible);
+    const bool perm_gen_visible = m_settings->get(u"PermGenVisible"_s).toBool();
+    ui->permGenSpinBox->setVisible(perm_gen_visible);
+    ui->labelPermGen->setVisible(perm_gen_visible);
+    ui->labelPermgenNote->setVisible(perm_gen_visible);
 
     // Java Settings
-    bool overrideJava = m_settings->get(u"OverrideJava"_s).toBool();
-    bool overrideLocation =
-        m_settings->get(u"OverrideJavaLocation"_s).toBool() || overrideJava;
-    bool overrideArgs =
-        m_settings->get(u"OverrideJavaArgs"_s).toBool() || overrideJava;
-    bool secWarn = m_settings->get(u"IgnoreJavaSecWarn"_s).toBool();
+    const bool override_java = m_settings->get(u"OverrideJava"_s).toBool();
+    const bool override_location =
+        m_settings->get(u"OverrideJavaLocation"_s).toBool() || override_java;
+    const bool override_args =
+        m_settings->get(u"OverrideJavaArgs"_s).toBool() || override_java;
+    const bool ignore_security_warning =
+        m_settings->get(u"IgnoreJavaSecWarn"_s).toBool();
 
-    ui->javaSettingsGroupBox->setChecked(overrideLocation);
+    ui->javaSettingsGroupBox->setChecked(override_location);
     refreshManagedJava();
     ui->javaPathTextBox->setText(m_settings->get(u"JavaPath"_s).toString());
     ui->skipCompatibilityCheckbox->setChecked(
         m_settings->get(u"IgnoreJavaCompatibility"_s).toBool());
 
-    ui->javaArgumentsGroupBox->setChecked(overrideArgs);
+    ui->javaArgumentsGroupBox->setChecked(override_args);
     ui->jvmArgsTextBox->setPlainText(m_settings->get(u"JvmArgs"_s).toString());
 
-    ui->secWarnCheckbox->setChecked(secWarn);
+    ui->secWarnCheckbox->setChecked(ignore_security_warning);
     updateSecWarnVisibility(
         FS::resolveExecutable(m_settings->get(u"JavaPath"_s).toString()));
 
@@ -528,31 +532,32 @@ void InstanceSettingsPage::loadSettings()
         ui->accountComboBox->setPlaceholderText(tr("No account selected"));
         for (int i = 0; i < m_accounts->count(); i++)
         {
-            MinecraftAccountPtr account = m_accounts->at(i);
+            const MinecraftAccountPtr account = m_accounts->at(i);
 
-            QString profileLabel = account->profileName();
-            QString profileId = account->profileId();
-            QString profileType = account->typeString();
-            profileType[0] = profileType[0].toUpper();
-            QPixmap profileFace = account->getFace();
-            QIcon profileIcon = !profileFace.isNull()
-                                    ? QIcon(profileFace)
-                                    : APPLICATION->getThemedIcon(u"noaccount"_s);
+            const QString profile_label = account->profileName();
+            const QString profile_id = account->profileId();
+            QString profile_type = account->typeString();
+            profile_type[0] = profile_type[0].toUpper();
+            const QPixmap profile_face = account->getFace();
+            const QIcon profile_icon =
+                !profile_face.isNull()
+                    ? QIcon(profile_face)
+                    : APPLICATION->getThemedIcon(u"noaccount"_s);
 
             ui->accountComboBox->addItem(
-                profileIcon, u"%1 (%2)"_s.arg(profileLabel, profileType),
-                profileId);
+                profile_icon, u"%1 (%2)"_s.arg(profile_label, profile_type),
+                profile_id);
         }
 
-        QString accountProfileId =
-            m_settings->get(u"OverrideAccountProfileId"_s).toString();
         int index = -1;
         if (ui->accountGroupBox->isChecked())
         {
             // Try find the account by the override profile id setting
             // It'll be -1 if the account doesn't exist, which will just
             // Set the combobox to the "no option selected" state
-            index = ui->accountComboBox->findData(accountProfileId);
+            const QString account_profile_id =
+                m_settings->get(u"OverrideAccountProfileId"_s).toString();
+            index = ui->accountComboBox->findData(account_profile_id);
         }
         ui->accountComboBox->setCurrentIndex(index);
     }
@@ -582,21 +587,20 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
         return;
     }
 
-    JavaInstallPtr java;
+    VersionSelectDialog version_dialog(APPLICATION->javalist(),
+                                       tr("Select a Java version"), this, true);
+    version_dialog.setResizeOn(2);
+    version_dialog.exec();
 
-    VersionSelectDialog vselect(APPLICATION->javalist(),
-                                tr("Select a Java version"), this, true);
-    vselect.setResizeOn(2);
-    vselect.exec();
-
-    if (vselect.result() == QDialog::Accepted && vselect.selectedVersion())
+    if (version_dialog.result() == QDialog::Accepted &&
+        version_dialog.selectedVersion())
     {
-        java =
-            std::dynamic_pointer_cast<JavaInstall>(vselect.selectedVersion());
+        const JavaInstallPtr java = std::dynamic_pointer_cast<JavaInstall>(
+            version_dialog.selectedVersion());
         ui->javaPathTextBox->setText(java->path);
 
-        bool visible = java->id.requiresPermGen() &&
-                       m_settings->get(u"OverrideMemory"_s).toBool();
+        const bool visible = java->id.requiresPermGen() &&
+                             m_settings->get(u"OverrideMemory"_s).toBool();
         ui->permGenSpinBox->setVisible(visible);
         ui->labelPermGen->setVisible(visible);
         ui->labelPermgenNote->setVisible(visible);
@@ -612,7 +616,7 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
 
 void InstanceSettingsPage::on_javaBrowseBtn_clicked()
 {
-    QString raw_path =
+    const QString raw_path =
         QFileDialog::getOpenFileName(this, tr("Find Java executable"));
 
     // do not allow current dir - it's dirty. Do not allow dirs that don't exist
@@ -620,10 +624,10 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
     {
         return;
     }
-    QString cooked_path = FS::normalizePath(raw_path);
+    const QString cooked_path = FS::normalizePath(raw_path);
 
-    QFileInfo javaInfo(cooked_path);
-    if (!javaInfo.exists() || !javaInfo.isExecutable())
+    const QFileInfo java_info(cooked_path);
+    if (!java_info.exists() || !java_info.isExecutable())
     {
         return;
     }
@@ -659,7 +663,8 @@ void InstanceSettingsPage::refreshManagedJava()
 {
     ui->managedJavaComboBox->clear();
     ui->managedJavaComboBox->addItem(tr("Custom path"));
-    for (auto& runtime : JavaRuntime::installedRuntimes())
+    const auto runtimes = JavaRuntime::installedRuntimes();
+    for (const auto& runtime : runtimes)
     {
         ui->managedJavaComboBox->addItem(
             tr("%1 - Java %2").arg(runtime.displayName()).arg(runtime.major),
@@ -672,13 +677,14 @@ void InstanceSettingsPage::syncManagedJavaSelection()
 {
     // index 0 ("Custom path") has no data, so a path that is not a managed
     // runtime lands there
-    int index = ui->managedJavaComboBox->findData(ui->javaPathTextBox->text());
+    const int index =
+        ui->managedJavaComboBox->findData(ui->javaPathTextBox->text());
     ui->managedJavaComboBox->setCurrentIndex(index > 0 ? index : 0);
 }
 
 void InstanceSettingsPage::managedJavaSelected(int index)
 {
-    auto path = ui->managedJavaComboBox->itemData(index).toString();
+    const auto path = ui->managedJavaComboBox->itemData(index).toString();
     if (path.isEmpty())
     {
         return;
@@ -689,7 +695,7 @@ void InstanceSettingsPage::managedJavaSelected(int index)
 
 void InstanceSettingsPage::on_installJavaBtn_clicked()
 {
-    auto runtime = JavaInstallDialog::pickAndInstall(this);
+    const auto runtime = JavaInstallDialog::pickAndInstall(this);
     refreshManagedJava();
     if (!runtime)
     {
@@ -705,9 +711,9 @@ void InstanceSettingsPage::checkerFinished()
 }
 
 // only show the security errors checkbox if java <= 8
-void InstanceSettingsPage::updateSecWarnVisibility(const QString& javaPath)
+void InstanceSettingsPage::updateSecWarnVisibility(const QString& path)
 {
-    if (javaPath.isEmpty() || JavaUtils::getJavaCheckPath().isEmpty())
+    if (path.isEmpty() || JavaUtils::getJavaCheckPath().isEmpty())
     {
         m_secWarnJavaPath.clear();
         m_secWarnJavaChecked = false;
@@ -716,14 +722,14 @@ void InstanceSettingsPage::updateSecWarnVisibility(const QString& javaPath)
         return;
     }
 
-    if (javaPath == m_secWarnJavaPath)
+    if (path == m_secWarnJavaPath)
     {
         ui->secWarnCheckbox->setVisible(
             m_secWarnJavaChecked && m_secWarnJavaVersion.requiresSecBypass());
         return;
     }
 
-    m_secWarnJavaPath = javaPath;
+    m_secWarnJavaPath = path;
     m_secWarnJavaChecked = false;
     m_secWarnJavaVersion = JavaVersion();
     ui->secWarnCheckbox->setVisible(false);
@@ -733,7 +739,7 @@ void InstanceSettingsPage::updateSecWarnVisibility(const QString& javaPath)
         m_secWarnChecker.reset(new JavaChecker());
         connect(m_secWarnChecker.get(), &JavaChecker::checkFinished, this,
                 &InstanceSettingsPage::secWarnCheckFinished);
-        m_secWarnChecker->m_path = javaPath;
+        m_secWarnChecker->m_path = path;
         m_secWarnChecker->performCheck();
     }
 }
@@ -749,9 +755,9 @@ void InstanceSettingsPage::secWarnCheckFinished(const JavaCheckResult& result)
 
     if (result.path != m_secWarnJavaPath)
     {
-        auto wantedPath = m_secWarnJavaPath;
+        const auto wanted_path = m_secWarnJavaPath;
         m_secWarnJavaPath.clear();
-        updateSecWarnVisibility(wantedPath);
+        updateSecWarnVisibility(wanted_path);
         return;
     }
 

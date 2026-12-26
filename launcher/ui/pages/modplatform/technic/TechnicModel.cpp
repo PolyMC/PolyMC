@@ -72,13 +72,13 @@ Technic::ListModel::~ListModel()
 
 QVariant Technic::ListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
+    const int pos = index.row();
     if (pos >= modpacks.size() || pos < 0 || !index.isValid())
     {
         return {};
     }
 
-    Modpack pack = modpacks.at(pos);
+    const Modpack& pack = modpacks.at(pos);
     if (role == Qt::DisplayRole)
     {
         return pack.name;
@@ -89,9 +89,7 @@ QVariant Technic::ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::UserRole)
     {
-        QVariant v;
-        v.setValue(pack);
-        return v;
+        return QVariant::fromValue(pack);
     }
     return QVariant();
 }
@@ -134,19 +132,19 @@ void Technic::ListModel::searchWithTerm(const QString& term)
 
 void Technic::ListModel::performSearch()
 {
-    NetJob* netJob = new NetJob(u"Technic::Search"_s, APPLICATION->network());
-    QString searchUrl = u""_s;
+    NetJob* net_job = new NetJob(u"Technic::Search"_s, APPLICATION->network());
+    QString search_url;
     if (currentSearchTerm.isEmpty())
     {
-        searchUrl = u"%1trending?build=%2"_s
-                        .arg(BuildConfig.TECHNIC_API_BASE_URL,
-                             BuildConfig.TECHNIC_API_BUILD);
+        search_url = u"%1trending?build=%2"_s
+                         .arg(BuildConfig.TECHNIC_API_BASE_URL,
+                              BuildConfig.TECHNIC_API_BUILD);
         searchMode = List;
     }
     else if (currentSearchTerm.startsWith(
                  u"http://api.technicpack.net/modpack/"_s))
     {
-        searchUrl =
+        search_url =
             u"https://%1?build=%2"_s
                 .arg(currentSearchTerm.mid(7), BuildConfig.TECHNIC_API_BUILD);
         searchMode = Single;
@@ -154,29 +152,29 @@ void Technic::ListModel::performSearch()
     else if (currentSearchTerm.startsWith(
                  u"https://api.technicpack.net/modpack/"_s))
     {
-        searchUrl = u"%1?build=%2"_s
-                        .arg(currentSearchTerm, BuildConfig.TECHNIC_API_BUILD);
+        search_url = u"%1?build=%2"_s
+                         .arg(currentSearchTerm, BuildConfig.TECHNIC_API_BUILD);
         searchMode = Single;
     }
     else
     {
         // Encode the search, characters like & or # would otherwise end the
         // parameter early
-        searchUrl =
+        search_url =
             u"%1search?build=%2&q=%3"_s.arg(
                 BuildConfig.TECHNIC_API_BASE_URL, BuildConfig.TECHNIC_API_BUILD,
                 QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)));
         searchMode = List;
     }
-    netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(searchUrl), &response));
-    jobPtr.reset(netJob);
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(search_url), &response));
+    jobPtr.reset(net_job);
     jobPtr->start();
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::searchRequestFinished);
-    QObject::connect(netJob, &NetJob::failed, this,
+    QObject::connect(net_job, &NetJob::failed, this,
                      &ListModel::searchRequestFailed);
-    QObject::connect(netJob, &NetJob::aborted, this,
+    QObject::connect(net_job, &NetJob::aborted, this,
                      &ListModel::searchRequestFailed);
 }
 
@@ -185,7 +183,7 @@ void Technic::ListModel::searchRequestFinished()
     jobPtr.reset();
 
     QJsonParseError parse_error;
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Technic at "
@@ -195,42 +193,42 @@ void Technic::ListModel::searchRequestFinished()
         return;
     }
 
-    QList<Modpack> newList;
+    QList<Modpack> new_packs;
     try
     {
-        auto root = Json::requireObject(doc);
+        const auto root = Json::requireObject(doc);
 
         switch (searchMode)
         {
             case List:
             {
-                auto objs = Json::requireArray(root, "modpacks");
-                for (auto technicPack : std::as_const(objs))
+                const auto pack_entries = Json::requireArray(root, "modpacks");
+                for (const auto technic_pack : pack_entries)
                 {
                     Modpack pack;
-                    auto technicPackObject = Json::requireObject(technicPack);
-                    pack.name = Json::requireString(technicPackObject, "name");
-                    pack.slug = Json::requireString(technicPackObject, "slug");
+                    const auto pack_object = Json::requireObject(technic_pack);
+                    pack.name = Json::requireString(pack_object, "name");
+                    pack.slug = Json::requireString(pack_object, "slug");
                     if (pack.slug == "vanilla"_L1)
                     {
                         continue;
                     }
 
-                    auto rawURL = Json::ensureString(technicPackObject,
-                                                     "iconUrl", u"null"_s);
-                    if (rawURL == "null"_L1)
+                    const auto raw_url = Json::ensureString(
+                        pack_object, "iconUrl", u"null"_s);
+                    if (raw_url == "null"_L1)
                     {
                         pack.logoUrl = u"null"_s;
                         pack.logoName = u"null"_s;
                     }
                     else
                     {
-                        pack.logoUrl = rawURL;
-                        pack.logoName = rawURL.section(QLatin1Char('/'), -1)
+                        pack.logoUrl = raw_url;
+                        pack.logoName = raw_url.section(QLatin1Char('/'), -1)
                                             .section(QLatin1Char('.'), 0, 0);
                     }
                     pack.broken = false;
-                    newList.append(pack);
+                    new_packs.append(pack);
                 }
                 break;
             }
@@ -248,11 +246,12 @@ void Technic::ListModel::searchRequestFinished()
 
                 if (root.contains(u"icon"_s))
                 {
-                    auto iconObj = Json::requireObject(root, "icon");
-                    auto iconUrl = Json::requireString(iconObj, "url");
+                    const auto icon_object = Json::requireObject(root, "icon");
+                    const auto icon_url =
+                        Json::requireString(icon_object, "url");
 
-                    pack.logoUrl = iconUrl;
-                    pack.logoName = iconUrl.section(QLatin1Char('/'), -1)
+                    pack.logoUrl = icon_url;
+                    pack.logoName = icon_url.section(QLatin1Char('/'), -1)
                                         .section(QLatin1Char('.'), 0, 0);
                 }
                 else
@@ -262,7 +261,7 @@ void Technic::ListModel::searchRequestFinished()
                 }
 
                 pack.broken = false;
-                newList.append(pack);
+                new_packs.append(pack);
                 break;
             }
         }
@@ -276,14 +275,14 @@ void Technic::ListModel::searchRequestFinished()
 
     // When you have a Qt build with assertions turned on, proceeding here will
     // abort the application
-    if (newList.size() == 0)
+    if (new_packs.isEmpty())
     {
         return;
     }
 
     beginInsertRows(QModelIndex(), modpacks.size(),
-                    modpacks.size() + newList.size() - 1);
-    modpacks.append(newList);
+                    modpacks.size() + new_packs.size() - 1);
+    modpacks.append(new_packs);
     endInsertRows();
 }
 

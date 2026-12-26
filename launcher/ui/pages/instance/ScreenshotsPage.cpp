@@ -115,20 +115,19 @@ Q_SIGNALS:
 class ThumbnailRunnable : public QRunnable
 {
 public:
-    ThumbnailRunnable(QString path, SharedImageCachePtr cache)
+    ThumbnailRunnable(const QString& path, SharedImageCachePtr cache)
+        : m_path(path), m_cache(std::move(cache))
     {
-        m_path = path;
-        m_cache = cache;
     }
     void run()
     {
-        QFileInfo info(m_path);
+        const QFileInfo info(m_path);
         if (info.isDir())
         {
             m_resultEmitter.emitResultsFailed(m_path, false);
             return;
         }
-        if ((info.suffix().compare(u"png"_s, Qt::CaseInsensitive) != 0))
+        if (info.suffix().compare(u"png"_s, Qt::CaseInsensitive) != 0)
         {
             m_resultEmitter.emitResultsFailed(m_path, false);
             return;
@@ -138,7 +137,7 @@ public:
             m_resultEmitter.emitResultsReady(m_path);
             return;
         }
-        QImage image(m_path);
+        const QImage image(m_path);
         if (image.isNull())
         {
             m_resultEmitter.emitResultsFailed(m_path, true);
@@ -155,7 +154,8 @@ public:
             scaled = image.scaledToHeight(512).scaledToHeight(
                 256, Qt::SmoothTransformation);
         }
-        QPoint offset((256 - scaled.width()) / 2, (256 - scaled.height()) / 2);
+        const QPoint offset((256 - scaled.width()) / 2,
+                            (256 - scaled.height()) / 2);
         QImage square(QSize(256, 256), QImage::Format_ARGB32);
         square.fill(Qt::transparent);
 
@@ -195,18 +195,17 @@ public:
         m_thumbnailingPool.clear();
         m_thumbnailingPool.waitForDone(500);
     }
-    virtual QVariant data(const QModelIndex& proxyIndex,
+    virtual QVariant data(const QModelIndex& index,
                           int role = Qt::DisplayRole) const
     {
-        auto model = sourceModel();
+        auto* model = sourceModel();
         if (!model)
         {
             return QVariant();
         }
         if (role == Qt::DisplayRole || role == Qt::EditRole)
         {
-            QString name =
-                sourceModel()->data(mapToSource(proxyIndex), role).toString();
+            QString name = model->data(mapToSource(index), role).toString();
             if (name.endsWith(QLatin1String(".png"), Qt::CaseInsensitive))
             {
                 name.chop(4);
@@ -215,39 +214,40 @@ public:
         }
         if (role == Qt::DecorationRole)
         {
-            QVariant result = sourceModel()->data(
-                mapToSource(proxyIndex), QFileSystemModel::FilePathRole);
-            QString filePath = result.toString();
-            if (!watched.contains(filePath))
+            const QVariant result = model->data(
+                mapToSource(index), QFileSystemModel::FilePathRole);
+            const QString file_path = result.toString();
+            if (!watched.contains(file_path))
             {
-                ((QFileSystemWatcher&)watcher).addPath(filePath);
-                ((QSet<QString>&)watched).insert(filePath);
+                ((QFileSystemWatcher&)watcher).addPath(file_path);
+                ((QSet<QString>&)watched).insert(file_path);
             }
-            auto it = m_iconCache.constFind(filePath);
+            const auto it = m_iconCache.constFind(file_path);
             if (it != m_iconCache.cend())
             {
                 return it.value();
             }
-            QImage temp;
-            if (m_thumbnailCache->get(filePath, temp))
+            QImage thumbnail;
+            if (m_thumbnailCache->get(file_path, thumbnail))
             {
-                QIcon icon(QPixmap::fromImage(temp));
-                m_iconCache.insert(filePath, icon);
+                const QIcon icon(QPixmap::fromImage(thumbnail));
+                m_iconCache.insert(file_path, icon);
                 return icon;
             }
-            if (!m_failed.contains(filePath) && !m_pending.contains(filePath) &&
-                !m_retry_queue.contains(filePath))
+            if (!m_failed.contains(file_path) &&
+                !m_pending.contains(file_path) &&
+                !m_retry_queue.contains(file_path))
             {
-                ((FilterModel*)this)->thumbnailImage(filePath);
+                ((FilterModel*)this)->thumbnailImage(file_path);
             }
             return m_placeholder;
         }
-        return sourceModel()->data(mapToSource(proxyIndex), role);
+        return model->data(mapToSource(index), role);
     }
     virtual bool setData(const QModelIndex& index, const QVariant& value,
                          int role = Qt::EditRole)
     {
-        auto model = sourceModel();
+        auto* model = sourceModel();
         if (!model)
         {
             return false;
@@ -258,23 +258,21 @@ public:
         }
         // FIXME: this is a workaround for a bug in QFileSystemModel, where it
         // doesn't sort after renames
-        {
-            ((QFileSystemModel*)model)->setNameFilterDisables(true);
-            ((QFileSystemModel*)model)->setNameFilterDisables(false);
-        }
+        ((QFileSystemModel*)model)->setNameFilterDisables(true);
+        ((QFileSystemModel*)model)->setNameFilterDisables(false);
         return model->setData(mapToSource(index),
                               QString(value.toString() + u".png"_s), role);
     }
 
 private:
-    void thumbnailImage(QString path)
+    void thumbnailImage(const QString& path)
     {
         if (m_pending.contains(path))
         {
             return;
         }
         m_pending.insert(path);
-        auto runnable = new ThumbnailRunnable(path, m_thumbnailCache);
+        auto* runnable = new ThumbnailRunnable(path, m_thumbnailCache);
         connect(&(runnable->m_resultEmitter), &ThumbnailingResult::resultsReady,
                 this, &FilterModel::thumbnailReady);
         connect(&(runnable->m_resultEmitter),
@@ -293,15 +291,17 @@ private Q_SLOTS:
         {
             m_iconCache.insert(path, QIcon(QPixmap::fromImage(image)));
         }
-        if (auto* fsModel = qobject_cast<QFileSystemModel*>(sourceModel()))
+        if (auto* file_system_model =
+                qobject_cast<QFileSystemModel*>(sourceModel()))
         {
-            QModelIndex sourceIdx = fsModel->index(path);
-            if (sourceIdx.isValid())
+            const QModelIndex source_index = file_system_model->index(path);
+            if (source_index.isValid())
             {
-                QModelIndex proxyIdx = mapFromSource(sourceIdx);
-                if (proxyIdx.isValid())
+                const QModelIndex proxy_index = mapFromSource(source_index);
+                if (proxy_index.isValid())
                 {
-                    Q_EMIT dataChanged(proxyIdx, proxyIdx, {Qt::DecorationRole});
+                    Q_EMIT dataChanged(proxy_index, proxy_index,
+                                       {Qt::DecorationRole});
                 }
             }
         }
@@ -402,19 +402,19 @@ public:
                                   const QStyleOptionViewItem& option,
                                   const QModelIndex& index) const
     {
-        auto widget = QStyledItemDelegate::createEditor(parent, option, index);
-        auto foo = qobject_cast<QLineEdit*>(widget);
-        if (foo)
+        auto* widget = QStyledItemDelegate::createEditor(parent, option, index);
+        auto* line_edit = qobject_cast<QLineEdit*>(widget);
+        if (line_edit)
         {
-            foo->setAlignment(Qt::AlignHCenter);
-            foo->setFrame(true);
-            foo->setMaximumWidth(192);
+            line_edit->setAlignment(Qt::AlignHCenter);
+            line_edit->setFrame(true);
+            line_edit->setMaximumWidth(192);
         }
         return widget;
     }
 };
 
-ScreenshotsPage::ScreenshotsPage(QString path, QWidget* parent)
+ScreenshotsPage::ScreenshotsPage(const QString& path, QWidget* parent)
     : QMainWindow(parent), ui(new Ui::ScreenshotsPage)
 {
     m_model = new QFileSystemModel(this);
@@ -447,25 +447,25 @@ ScreenshotsPage::ScreenshotsPage(QString path, QWidget* parent)
             &ScreenshotsPage::onItemActivated);
 }
 
-bool ScreenshotsPage::eventFilter(QObject* obj, QEvent* evt)
+bool ScreenshotsPage::eventFilter(QObject* object, QEvent* event)
 {
-    if (obj != ui->listView)
+    if (object != ui->listView)
     {
-        return QWidget::eventFilter(obj, evt);
+        return QWidget::eventFilter(object, event);
     }
-    if (evt->type() != QEvent::KeyPress)
+    if (event->type() != QEvent::KeyPress)
     {
-        return QWidget::eventFilter(obj, evt);
+        return QWidget::eventFilter(object, event);
     }
-    QKeyEvent* keyEvent = static_cast<QKeyEvent*>(evt);
+    const auto* key_event = static_cast<const QKeyEvent*>(event);
 
-    if (keyEvent->matches(QKeySequence::Copy))
+    if (key_event->matches(QKeySequence::Copy))
     {
         on_actionCopy_File_s_triggered();
         return true;
     }
 
-    switch (keyEvent->key())
+    switch (key_event->key())
     {
         case Qt::Key_Delete:
             on_actionDelete_triggered();
@@ -476,7 +476,7 @@ bool ScreenshotsPage::eventFilter(QObject* obj, QEvent* evt)
         default:
             break;
     }
-    return QWidget::eventFilter(obj, evt);
+    return QWidget::eventFilter(object, event);
 }
 
 void ScreenshotsPage::retranslate()
@@ -505,9 +505,9 @@ void ScreenshotsPage::ShowContextMenu(const QPoint& pos)
 
 QMenu* ScreenshotsPage::createPopupMenu()
 {
-    QMenu* filteredMenu = QMainWindow::createPopupMenu();
-    filteredMenu->removeAction(ui->toolBar->toggleViewAction());
-    return filteredMenu;
+    QMenu* filtered_menu = QMainWindow::createPopupMenu();
+    filtered_menu->removeAction(ui->toolBar->toggleViewAction());
+    return filtered_menu;
 }
 
 void ScreenshotsPage::onItemActivated(QModelIndex index)
@@ -516,46 +516,46 @@ void ScreenshotsPage::onItemActivated(QModelIndex index)
     {
         return;
     }
-    auto sourceIndex = m_filterModel->mapToSource(index);
-    if (!sourceIndex.isValid())
+    const auto source_index = m_filterModel->mapToSource(index);
+    if (!source_index.isValid())
     {
         return;
     }
-    auto info = m_model->fileInfo(sourceIndex);
+    const auto info = m_model->fileInfo(source_index);
     DesktopServices::openPath(info.absoluteFilePath());
 }
 
 void ScreenshotsPage::onCurrentSelectionChanged()
 {
     const auto selected = ui->listView->selectionModel()->selectedRows();
-    bool allReadable = !selected.isEmpty();
-    bool allWritable = !selected.isEmpty();
+    bool all_readable = !selected.isEmpty();
+    bool all_writable = !selected.isEmpty();
 
     for (const auto& index : selected)
     {
-        auto sourceIndex = m_filterModel->mapToSource(index);
-        if (!sourceIndex.isValid())
+        const auto source_index = m_filterModel->mapToSource(index);
+        if (!source_index.isValid())
         {
-            allReadable = false;
-            allWritable = false;
+            all_readable = false;
+            all_writable = false;
             break;
         }
-        auto info = m_model->fileInfo(sourceIndex);
+        const auto info = m_model->fileInfo(source_index);
         if (!info.isReadable())
         {
-            allReadable = false;
+            all_readable = false;
         }
         if (!info.isWritable())
         {
-            allWritable = false;
+            all_writable = false;
         }
     }
 
-    ui->actionUpload->setEnabled(allReadable);
-    ui->actionCopy_Image->setEnabled(allReadable);
-    ui->actionCopy_File_s->setEnabled(allReadable);
-    ui->actionDelete->setEnabled(allWritable);
-    ui->actionRename->setEnabled(allWritable);
+    ui->actionUpload->setEnabled(all_readable);
+    ui->actionCopy_Image->setEnabled(all_readable);
+    ui->actionCopy_File_s->setEnabled(all_readable);
+    ui->actionDelete->setEnabled(all_writable);
+    ui->actionRename->setEnabled(all_writable);
 }
 
 void ScreenshotsPage::on_actionView_Folder_triggered()
@@ -565,19 +565,18 @@ void ScreenshotsPage::on_actionView_Folder_triggered()
 
 void ScreenshotsPage::on_actionUpload_triggered()
 {
-    auto selection = ui->listView->selectionModel()->selectedRows();
+    const auto selection = ui->listView->selectionModel()->selectedRows();
     if (selection.isEmpty())
     {
         return;
     }
 
-    QList<ScreenShot::Ptr> uploaded;
     auto job =
         NetJob::Ptr(new NetJob(u"Screenshot Upload"_s, APPLICATION->network()));
     if (selection.size() < 2)
     {
-        auto item = m_filterModel->mapToSource(selection.at(0));
-        auto info = m_model->fileInfo(item);
+        const auto item = m_filterModel->mapToSource(selection.at(0));
+        const auto info = m_model->fileInfo(item);
         auto screenshot = std::make_shared<ScreenShot>(info);
         job->addNetAction(ImgurUpload::make(screenshot));
 
@@ -593,7 +592,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
         }
         else
         {
-            auto link = screenshot->m_url;
+            const QString link = screenshot->m_url;
             QClipboard* clipboard = QApplication::clipboard();
             clipboard->setText(link);
             CustomMessageBox::selectable(
@@ -609,24 +608,25 @@ void ScreenshotsPage::on_actionUpload_triggered()
         return;
     }
 
-    for (const auto& item : std::as_const(selection))
+    QList<ScreenShot::Ptr> uploaded;
+    for (const auto& item : selection)
     {
-        auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
+        const auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
         auto screenshot = std::make_shared<ScreenShot>(info);
         uploaded.push_back(screenshot);
         job->addNetAction(ImgurUpload::make(screenshot));
     }
     SequentialTask task;
-    auto albumTask =
-        NetJob::Ptr(new NetJob(u"Imgur Album Creation"_s, APPLICATION->network()));
-    auto imgurAlbum = ImgurAlbumCreation::make(uploaded);
-    auto* imgurAlbumPtr = imgurAlbum.get();
-    albumTask->addNetAction(std::move(imgurAlbum));
+    auto album_task = NetJob::Ptr(
+        new NetJob(u"Imgur Album Creation"_s, APPLICATION->network()));
+    auto imgur_album = ImgurAlbumCreation::make(uploaded);
+    auto* imgur_album_ptr = imgur_album.get();
+    album_task->addNetAction(std::move(imgur_album));
     task.addTask(std::move(job));
-    task.addTask(std::move(albumTask));
+    task.addTask(std::move(album_task));
     m_uploadActive = true;
-    ProgressDialog prog(this);
-    if (prog.execWithTask(&task) != QDialog::Accepted)
+    ProgressDialog dialog(this);
+    if (dialog.execWithTask(&task) != QDialog::Accepted)
     {
         CustomMessageBox::selectable(this, tr("Failed to upload screenshots!"),
                                      tr("Unknown error"), QMessageBox::Warning)
@@ -634,7 +634,8 @@ void ScreenshotsPage::on_actionUpload_triggered()
     }
     else
     {
-        auto link = u"https://imgur.com/a/%1"_s.arg(imgurAlbumPtr->id());
+        const QString link =
+            u"https://imgur.com/a/%1"_s.arg(imgur_album_ptr->id());
         QClipboard* clipboard = QApplication::clipboard();
         clipboard->setText(link);
         CustomMessageBox::selectable(
@@ -650,7 +651,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
 
 void ScreenshotsPage::on_actionCopy_Image_triggered()
 {
-    auto selection = ui->listView->selectionModel()->selectedRows();
+    const auto selection = ui->listView->selectionModel()->selectedRows();
     if (selection.size() < 1)
     {
         return;
@@ -658,9 +659,9 @@ void ScreenshotsPage::on_actionCopy_Image_triggered()
 
     // You can only copy one image to the clipboard. In the case of multiple
     // selected files, only the first one gets copied.
-    auto item = m_filterModel->mapToSource(selection[0]);
-    auto info = m_model->fileInfo(item);
-    QImage image(info.absoluteFilePath());
+    const auto item = m_filterModel->mapToSource(selection[0]);
+    const auto info = m_model->fileInfo(item);
+    const QImage image(info.absoluteFilePath());
     if (image.isNull())
     {
         CustomMessageBox::selectable(
@@ -674,7 +675,7 @@ void ScreenshotsPage::on_actionCopy_Image_triggered()
 
 void ScreenshotsPage::on_actionCopy_File_s_triggered()
 {
-    auto selection = ui->listView->selectionModel()->selectedRows();
+    const auto selection = ui->listView->selectionModel()->selectedRows();
     if (selection.size() < 1)
     {
         // Don't do anything so we don't empty the users clipboard
@@ -683,43 +684,43 @@ void ScreenshotsPage::on_actionCopy_File_s_triggered()
 
     QList<QUrl> urls;
     urls.reserve(selection.size());
-    for (const auto& item : std::as_const(selection))
+    for (const auto& item : selection)
     {
-        auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
+        const auto info = m_model->fileInfo(m_filterModel->mapToSource(item));
         urls.append(QUrl::fromLocalFile(info.absoluteFilePath()));
     }
-    QMimeData* mimeData = new QMimeData();
-    mimeData->setUrls(urls);
-    QApplication::clipboard()->setMimeData(mimeData);
+    auto* mime_data = new QMimeData();
+    mime_data->setUrls(urls);
+    QApplication::clipboard()->setMimeData(mime_data);
 }
 
 void ScreenshotsPage::on_actionDelete_triggered()
 {
     QPointer<ScreenshotsPage> self(this);
-    auto mbox = CustomMessageBox::selectable(
+    auto* message_box = CustomMessageBox::selectable(
         this, tr("Are you sure?"),
         tr("This will delete all selected screenshots."), QMessageBox::Warning,
         QMessageBox::Yes | QMessageBox::No);
 
-    if (mbox->exec() != QMessageBox::Yes || !self)
+    if (message_box->exec() != QMessageBox::Yes || !self)
     {
         return;
     }
 
-    auto selected = ui->listView->selectionModel()->selectedRows();
-    for (const auto& item : std::as_const(selected))
+    const auto selected = ui->listView->selectionModel()->selectedRows();
+    for (const auto& item : selected)
     {
-        auto sourceItem = m_filterModel->mapToSource(item);
-        if (sourceItem.isValid())
+        const auto source_item = m_filterModel->mapToSource(item);
+        if (source_item.isValid())
         {
-            m_model->remove(sourceItem);
+            m_model->remove(source_item);
         }
     }
 }
 
 void ScreenshotsPage::on_actionRename_triggered()
 {
-    auto selection = ui->listView->selectionModel()->selectedIndexes();
+    const auto selection = ui->listView->selectionModel()->selectedIndexes();
     if (selection.isEmpty())
     {
         return;
@@ -736,9 +737,9 @@ void ScreenshotsPage::openedImpl()
     }
     if (m_valid)
     {
-        QString path = QDir(m_folder).absolutePath();
-        auto idx = m_model->setRootPath(path);
-        if (idx.isValid())
+        const QString path = QDir(m_folder).absolutePath();
+        const auto root_index = m_model->setRootPath(path);
+        if (root_index.isValid())
         {
             ui->listView->setModel(m_filterModel);
             connect(ui->listView->selectionModel(),
@@ -746,7 +747,7 @@ void ScreenshotsPage::openedImpl()
                     &ScreenshotsPage::onCurrentSelectionChanged,
                     Qt::UniqueConnection);
             onCurrentSelectionChanged();  // set initial button enable states
-            ui->listView->setRootIndex(m_filterModel->mapFromSource(idx));
+            ui->listView->setRootIndex(m_filterModel->mapFromSource(root_index));
         }
         else
         {

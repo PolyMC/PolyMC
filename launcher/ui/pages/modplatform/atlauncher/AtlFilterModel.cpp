@@ -39,11 +39,12 @@ FilterModel::FilterModel(QObject* parent) : QSortFilterProxyModel(parent)
 }
 
 const QMap<QString, FilterModel::Sorting> FilterModel::getAvailableSortings()
+    const
 {
     return sortings;
 }
 
-QString FilterModel::translateCurrentSorting()
+QString FilterModel::translateCurrentSorting() const
 {
     return sortings.key(currentSorting);
 }
@@ -54,55 +55,54 @@ void FilterModel::setSorting(Sorting sorting)
     invalidate();
 }
 
-FilterModel::Sorting FilterModel::getCurrentSorting()
+FilterModel::Sorting FilterModel::getCurrentSorting() const
 {
     return currentSorting;
 }
 
-void FilterModel::setSearchTerm(const QString term)
+void FilterModel::setSearchTerm(const QString& term)
 {
     searchTerm = term.trimmed();
     invalidate();
 }
 
-bool FilterModel::filterAcceptsRow(int sourceRow,
-                                   const QModelIndex& sourceParent) const
+bool FilterModel::filterAcceptsRow(int row, const QModelIndex& parent) const
 {
     if (searchTerm.isEmpty())
     {
         return true;
     }
 
-    QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
-    ATLauncher::IndexedPack pack = sourceModel()
-                                       ->data(index, Qt::UserRole)
-                                       .value<ATLauncher::IndexedPack>();
+    const QModelIndex index = sourceModel()->index(row, 0, parent);
+    const auto pack = sourceModel()
+                          ->data(index, Qt::UserRole)
+                          .value<ATLauncher::IndexedPack>();
     return pack.name.contains(searchTerm, Qt::CaseInsensitive);
 }
 
 bool FilterModel::lessThan(const QModelIndex& left,
                            const QModelIndex& right) const
 {
-    ATLauncher::IndexedPack leftPack = sourceModel()
-                                           ->data(left, Qt::UserRole)
-                                           .value<ATLauncher::IndexedPack>();
-    ATLauncher::IndexedPack rightPack = sourceModel()
-                                            ->data(right, Qt::UserRole)
-                                            .value<ATLauncher::IndexedPack>();
+    const auto left_pack = sourceModel()
+                               ->data(left, Qt::UserRole)
+                               .value<ATLauncher::IndexedPack>();
+    const auto right_pack = sourceModel()
+                                ->data(right, Qt::UserRole)
+                                .value<ATLauncher::IndexedPack>();
 
     if (currentSorting == ByPopularity)
     {
-        return leftPack.position > rightPack.position;
+        return left_pack.position > right_pack.position;
     }
     else if (currentSorting == ByGameVersion)
     {
-        Version lv(leftPack.versions.at(0).minecraft);
-        Version rv(rightPack.versions.at(0).minecraft);
-        return lv < rv;
+        const Version left_version(left_pack.versions.at(0).minecraft);
+        const Version right_version(right_pack.versions.at(0).minecraft);
+        return left_version < right_version;
     }
     else if (currentSorting == ByName)
     {
-        return Strings::naturalCompare(leftPack.name, rightPack.name,
+        return Strings::naturalCompare(left_pack.name, right_pack.name,
                                        Qt::CaseSensitive) > 0;
     }
 

@@ -88,30 +88,30 @@ public:
     virtual QVariant data(const QModelIndex& index,
                           int role = Qt::DisplayRole) const
     {
-        QModelIndex sourceIndex = mapToSource(index);
+        const QModelIndex source_index = mapToSource(index);
 
         if (index.column() == 0 && role == Qt::DecorationRole)
         {
-            WorldList* worlds = qobject_cast<WorldList*>(sourceModel());
-            auto iconFile =
-                worlds->data(sourceIndex, WorldList::IconFileRole).toString();
-            if (iconFile.isNull())
+            const auto* worlds = qobject_cast<WorldList*>(sourceModel());
+            const auto icon_file =
+                worlds->data(source_index, WorldList::IconFileRole).toString();
+            if (icon_file.isNull())
             {
                 // NOTE: Minecraft uses the same placeholder for servers AND
                 // worlds
                 return APPLICATION->getThemedIcon(u"unknown_server"_s);
             }
-            return QIcon(iconFile);
+            return QIcon(icon_file);
         }
 
-        return sourceIndex.data(role);
+        return source_index.data(role);
     }
 };
 
-WorldListPage::WorldListPage(BaseInstance* inst,
+WorldListPage::WorldListPage(BaseInstance* instance,
                              WorldList* worlds, QWidget* parent)
     : QMainWindow(parent),
-      m_inst(inst),
+      m_inst(instance),
       ui(new Ui::WorldListPage),
       m_worlds(worlds)
 {
@@ -119,7 +119,7 @@ WorldListPage::WorldListPage(BaseInstance* inst,
 
     ui->toolBar->insertSpacer(ui->actionRefresh);
 
-    WorldListProxyModel* proxy = new WorldListProxyModel(this);
+    auto* proxy = new WorldListProxyModel(this);
     proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
     proxy->setSourceModel(m_worlds);
     proxy->setSortRole(Qt::UserRole);
@@ -131,9 +131,9 @@ WorldListPage::WorldListPage(BaseInstance* inst,
     connect(ui->worldTreeView, &QTreeView::customContextMenuRequested, this,
             &WorldListPage::ShowContextMenu);
 
-    auto head = ui->worldTreeView->header();
-    head->setSectionResizeMode(0, QHeaderView::Stretch);
-    head->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    auto* header = ui->worldTreeView->header();
+    header->setSectionResizeMode(0, QHeaderView::Stretch);
+    header->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 
     connect(ui->worldTreeView->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
@@ -167,9 +167,9 @@ void WorldListPage::ShowContextMenu(const QPoint& pos)
 
 QMenu* WorldListPage::createPopupMenu()
 {
-    QMenu* filteredMenu = QMainWindow::createPopupMenu();
-    filteredMenu->removeAction(ui->toolBar->toggleViewAction());
-    return filteredMenu;
+    QMenu* filtered_menu = QMainWindow::createPopupMenu();
+    filtered_menu->removeAction(ui->toolBar->toggleViewAction());
+    return filtered_menu;
 }
 
 bool WorldListPage::shouldDisplay() const
@@ -182,9 +182,9 @@ void WorldListPage::retranslate()
     ui->retranslateUi(this);
 }
 
-bool WorldListPage::worldListFilter(QKeyEvent* keyEvent)
+bool WorldListPage::worldListFilter(QKeyEvent* event)
 {
-    switch (keyEvent->key())
+    switch (event->key())
     {
         case Qt::Key_Delete:
             on_actionRemove_triggered();
@@ -192,28 +192,28 @@ bool WorldListPage::worldListFilter(QKeyEvent* keyEvent)
         default:
             break;
     }
-    return QWidget::eventFilter(ui->worldTreeView, keyEvent);
+    return QWidget::eventFilter(ui->worldTreeView, event);
 }
 
-bool WorldListPage::eventFilter(QObject* obj, QEvent* ev)
+bool WorldListPage::eventFilter(QObject* object, QEvent* event)
 {
-    if (ev->type() != QEvent::KeyPress)
+    if (event->type() != QEvent::KeyPress)
     {
-        return QWidget::eventFilter(obj, ev);
+        return QWidget::eventFilter(object, event);
     }
-    QKeyEvent* keyEvent = static_cast<QKeyEvent*>(ev);
-    if (obj == ui->worldTreeView)
+    auto* key_event = static_cast<QKeyEvent*>(event);
+    if (object == ui->worldTreeView)
     {
-        return worldListFilter(keyEvent);
+        return worldListFilter(key_event);
     }
-    return QWidget::eventFilter(obj, ev);
+    return QWidget::eventFilter(object, event);
 }
 
 void WorldListPage::on_actionRemove_triggered()
 {
-    auto proxiedIndex = getSelectedWorld();
+    const auto selected_index = getSelectedWorld();
 
-    if (!proxiedIndex.isValid())
+    if (!selected_index.isValid())
     {
         return;
     }
@@ -221,9 +221,9 @@ void WorldListPage::on_actionRemove_triggered()
     // The world list can be reloaded while the question below is shown.
     // Remember which world was picked, so we never delete another one that
     // ended up in its row.
-    QPersistentModelIndex worldIndex(proxiedIndex);
+    QPersistentModelIndex world_index(selected_index);
 
-    auto result = QMessageBox::question(
+    const auto result = QMessageBox::question(
         this, tr("Are you sure?"),
         tr("This will remove the selected world permenantly.\n"
            "The world will be gone forever (A LONG TIME).\n"
@@ -233,12 +233,12 @@ void WorldListPage::on_actionRemove_triggered()
     {
         return;
     }
-    if (!worldIndex.isValid())
+    if (!world_index.isValid())
     {
         return;
     }
     m_worlds->stopWatching();
-    m_worlds->deleteWorld(worldIndex.row());
+    m_worlds->deleteWorld(world_index.row());
     m_worlds->startWatching();
 }
 
@@ -249,7 +249,7 @@ void WorldListPage::on_actionView_Folder_triggered()
 
 void WorldListPage::on_actionDatapacks_triggered()
 {
-    QModelIndex index = getSelectedWorld();
+    const QModelIndex index = getSelectedWorld();
 
     if (!index.isValid())
     {
@@ -258,49 +258,52 @@ void WorldListPage::on_actionDatapacks_triggered()
 
     // datapacks are fine to edit while the world is open
 
-    auto fullPath = m_worlds->data(index, WorldList::FolderRole).toString();
-    auto worldName = m_worlds->data(index, WorldList::NameRole).toString();
+    const auto full_path =
+        m_worlds->data(index, WorldList::FolderRole).toString();
+    const auto world_name =
+        m_worlds->data(index, WorldList::NameRole).toString();
 
     WorldDataPacksDialog dialog(static_cast<MinecraftInstance*>(m_inst),
-                                worldName,
-                                FS::pathCombine(fullPath, u"datapacks"_s), this);
+                                world_name,
+                                FS::pathCombine(full_path, u"datapacks"_s),
+                                this);
 
     dialog.exec();
 }
 
 void WorldListPage::on_actionReset_Icon_triggered()
 {
-    auto proxiedIndex = getSelectedWorld();
+    const auto selected_index = getSelectedWorld();
 
-    if (!proxiedIndex.isValid())
+    if (!selected_index.isValid())
     {
         return;
     }
 
-    if (m_worlds->resetIcon(proxiedIndex.row()))
+    if (m_worlds->resetIcon(selected_index.row()))
     {
         ui->actionReset_Icon->setEnabled(false);
     }
 }
 
-QModelIndex WorldListPage::getSelectedWorld()
+QModelIndex WorldListPage::getSelectedWorld() const
 {
-    auto index = ui->worldTreeView->selectionModel()->currentIndex();
+    const auto index = ui->worldTreeView->selectionModel()->currentIndex();
 
-    auto* proxy =
+    const auto* proxy =
         static_cast<QSortFilterProxyModel*>(ui->worldTreeView->model());
     return proxy->mapToSource(index);
 }
 
 void WorldListPage::on_actionCopy_Seed_triggered()
 {
-    QModelIndex index = getSelectedWorld();
+    const QModelIndex index = getSelectedWorld();
 
     if (!index.isValid())
     {
         return;
     }
-    int64_t seed = m_worlds->data(index, WorldList::SeedRole).toLongLong();
+    const int64_t seed = m_worlds->data(index, WorldList::SeedRole).toLongLong();
     APPLICATION->clipboard()->setText(QString::number(seed));
 }
 
@@ -311,44 +314,44 @@ void WorldListPage::on_actionMCEdit_triggered()
         return;
     }
 
-    auto mcedit = APPLICATION->mcedit();
+    auto* mcedit = APPLICATION->mcedit();
 
-    const QString mceditPath = mcedit->path();
+    const QString mcedit_path = mcedit->path();
 
-    QModelIndex index = getSelectedWorld();
+    const QModelIndex index = getSelectedWorld();
 
     if (!index.isValid())
     {
         return;
     }
 
-    QPersistentModelIndex worldIndex(index);
+    QPersistentModelIndex world_index(index);
     QPointer<WorldListPage> self(this);
     if (!worldSafetyNagQuestion(tr("Open World in MCEdit")) || !self ||
-        !worldIndex.isValid())
+        !world_index.isValid())
     {
         return;
     }
 
-    auto fullPath =
-        m_worlds->data(worldIndex, WorldList::FolderRole).toString();
+    const auto full_path =
+        m_worlds->data(world_index, WorldList::FolderRole).toString();
 
-    auto program = mcedit->getProgramPath();
+    const auto program = mcedit->getProgramPath();
     if (program.size())
     {
 #ifdef Q_OS_WIN32
-        if (!QProcess::startDetached(program, {fullPath}, mceditPath))
+        if (!QProcess::startDetached(program, {full_path}, mcedit_path))
         {
             mceditError();
         }
 #else
         m_mceditProcess.reset(new LoggedProcess());
         m_mceditProcess->setDetachable(true);
-        m_mceditProcess->setWorkingDirectory(mceditPath);
+        m_mceditProcess->setWorkingDirectory(mcedit_path);
         connect(m_mceditProcess.get(), &LoggedProcess::stateChanged, this,
                 &WorldListPage::mceditState);
         m_mceditStarting = true;
-        m_mceditProcess->start(program, {fullPath});
+        m_mceditProcess->start(program, {full_path});
 #endif
     }
     else
@@ -392,28 +395,28 @@ void WorldListPage::mceditState(LoggedProcess::State state)
 void WorldListPage::worldChanged(const QModelIndex& /*current*/,
                                  const QModelIndex& /*previous*/)
 {
-    QModelIndex index = getSelectedWorld();
-    bool enable = index.isValid();
+    const QModelIndex index = getSelectedWorld();
+    const bool enable = index.isValid();
     ui->actionCopy_Seed->setEnabled(enable);
     ui->actionMCEdit->setEnabled(enable);
     ui->actionRemove->setEnabled(enable);
     ui->actionCopy->setEnabled(enable);
     ui->actionRename->setEnabled(enable);
     ui->actionDatapacks->setEnabled(enable);
-    bool hasIcon = !index.data(WorldList::IconFileRole).isNull();
-    ui->actionReset_Icon->setEnabled(enable && hasIcon);
+    const bool has_icon = !index.data(WorldList::IconFileRole).isNull();
+    ui->actionReset_Icon->setEnabled(enable && has_icon);
 }
 
 void WorldListPage::on_actionAdd_triggered()
 {
-    auto list = GuiUtil::BrowseForFiles(displayName(),
-                                        tr("Select a Minecraft world zip"),
-                                        tr("Minecraft World Zip File (*.zip)"),
-                                        QString(), this->parentWidget());
-    if (!list.empty())
+    const auto files = GuiUtil::BrowseForFiles(
+        displayName(), tr("Select a Minecraft world zip"),
+        tr("Minecraft World Zip File (*.zip)"), QString(),
+        this->parentWidget());
+    if (!files.empty())
     {
         m_worlds->stopWatching();
-        for (const auto& filename : std::as_const(list))
+        for (const auto& filename : std::as_const(files))
         {
             m_worlds->installWorld(QFileInfo(filename));
         }
@@ -421,17 +424,17 @@ void WorldListPage::on_actionAdd_triggered()
     }
 }
 
-bool WorldListPage::isWorldSafe(QModelIndex)
+bool WorldListPage::isWorldSafe(const QModelIndex& /*index*/) const
 {
     return !m_inst->isRunning();
 }
 
-bool WorldListPage::worldSafetyNagQuestion(const QString& actionType)
+bool WorldListPage::worldSafetyNagQuestion(const QString& action)
 {
     if (!isWorldSafe(getSelectedWorld()))
     {
-        auto result = QMessageBox::question(
-            this, actionType,
+        const auto result = QMessageBox::question(
+            this, action,
             tr("Changing a world while Minecraft is running is potentially "
                "unsafe.\nDo you wish to proceed?"));
         if (result == QMessageBox::No)
@@ -444,33 +447,34 @@ bool WorldListPage::worldSafetyNagQuestion(const QString& actionType)
 
 void WorldListPage::on_actionCopy_triggered()
 {
-    QModelIndex index = getSelectedWorld();
+    const QModelIndex index = getSelectedWorld();
     if (!index.isValid())
     {
         return;
     }
 
-    QPersistentModelIndex worldIndex(index);
+    QPersistentModelIndex world_index(index);
     QPointer<WorldListPage> self(this);
     if (!worldSafetyNagQuestion(tr("Copy World")) || !self ||
-        !worldIndex.isValid())
+        !world_index.isValid())
     {
         return;
     }
 
     // Take a copy, the world list can be reloaded while the dialog below is
     // shown, which frees the original
-    auto worldVariant = m_worlds->data(worldIndex, WorldList::ObjectRole);
-    auto* worldPtr = static_cast<World*>(worldVariant.value<void*>());
-    if (!worldPtr)
+    const auto world_variant =
+        m_worlds->data(world_index, WorldList::ObjectRole);
+    const auto* world_ptr = static_cast<World*>(world_variant.value<void*>());
+    if (!world_ptr)
     {
         return;
     }
-    World world = *worldPtr;
+    World world = *world_ptr;
     bool ok = false;
-    QString name = QInputDialog::getText(this, tr("World name"),
-                                         tr("Enter a new name for the copy."),
-                                         QLineEdit::Normal, world.name(), &ok);
+    const QString name = QInputDialog::getText(
+        this, tr("World name"), tr("Enter a new name for the copy."),
+        QLineEdit::Normal, world.name(), &ok);
 
     if (self && ok && name.length() > 0)
     {
@@ -480,34 +484,35 @@ void WorldListPage::on_actionCopy_triggered()
 
 void WorldListPage::on_actionRename_triggered()
 {
-    QModelIndex index = getSelectedWorld();
+    const QModelIndex index = getSelectedWorld();
     if (!index.isValid())
     {
         return;
     }
 
-    QPersistentModelIndex worldIndex(index);
+    QPersistentModelIndex world_index(index);
     QPointer<WorldListPage> self(this);
     if (!worldSafetyNagQuestion(tr("Rename World")) || !self ||
-        !worldIndex.isValid())
+        !world_index.isValid())
     {
         return;
     }
 
     // Take a copy, the world list can be reloaded while the dialog below is
     // shown, which frees the original
-    auto worldVariant = m_worlds->data(worldIndex, WorldList::ObjectRole);
-    auto* worldPtr = static_cast<World*>(worldVariant.value<void*>());
-    if (!worldPtr)
+    const auto world_variant =
+        m_worlds->data(world_index, WorldList::ObjectRole);
+    const auto* world_ptr = static_cast<World*>(world_variant.value<void*>());
+    if (!world_ptr)
     {
         return;
     }
-    World world = *worldPtr;
+    World world = *world_ptr;
 
     bool ok = false;
-    QString name = QInputDialog::getText(this, tr("World name"),
-                                         tr("Enter a new world name."),
-                                         QLineEdit::Normal, world.name(), &ok);
+    const QString name = QInputDialog::getText(
+        this, tr("World name"), tr("Enter a new world name."),
+        QLineEdit::Normal, world.name(), &ok);
 
     if (self && ok && name.length() > 0)
     {

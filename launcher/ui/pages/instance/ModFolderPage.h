@@ -52,7 +52,7 @@ class ModFolderPage : public DownloadableResourcesPage
     Q_OBJECT
 
 public:
-    explicit ModFolderPage(BaseInstance* inst,
+    explicit ModFolderPage(BaseInstance* instance,
                            ModFolderModel* mods,
                            QWidget* parent = nullptr);
     virtual ~ModFolderPage() = default;
@@ -91,7 +91,7 @@ private Q_SLOTS:
 
 private:
     void updateDisableUpdatesAction();
-    bool checkAllowUpdate();
+    bool checkAllowUpdate() const;
     void updateUpdateAction();
     void onModsUpdateFinished();
 
@@ -104,7 +104,7 @@ class CoreModFolderPage : public ModFolderPage
     Q_OBJECT
 
 public:
-    explicit CoreModFolderPage(BaseInstance* inst,
+    explicit CoreModFolderPage(BaseInstance* instance,
                                ModFolderModel* mods,
                                QWidget* parent = nullptr);
     virtual ~CoreModFolderPage() = default;

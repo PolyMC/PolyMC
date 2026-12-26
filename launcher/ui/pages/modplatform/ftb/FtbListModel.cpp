@@ -46,13 +46,13 @@ namespace
 {
 QImage loadSmallLogo(QString fullpath, bool stale)
 {
-    const QString smallPath = fullpath + u".small"_s;
-    if (!stale && QFileInfo::exists(smallPath))
+    const QString small_path = fullpath + u".small"_s;
+    if (!stale && QFileInfo::exists(small_path))
     {
-        return QImage(smallPath);
+        return QImage(small_path);
     }
 
-    QImage image(fullpath);
+    const QImage image(fullpath);
     if (image.isNull())
     {
         return {};
@@ -70,7 +70,8 @@ QImage loadSmallLogo(QString fullpath, bool stale)
             256, Qt::SmoothTransformation);
     }
 
-    QPoint offset((256 - scaled.width()) / 2, (256 - scaled.height()) / 2);
+    const QPoint offset((256 - scaled.width()) / 2,
+                        (256 - scaled.height()) / 2);
     QImage square(QSize(256, 256), QImage::Format_ARGB32);
     square.fill(Qt::transparent);
 
@@ -78,7 +79,7 @@ QImage loadSmallLogo(QString fullpath, bool stale)
     painter.drawImage(offset, scaled);
     painter.end();
 
-    square.save(smallPath, "PNG");
+    square.save(small_path, "PNG");
     return square;
 }
 }  // namespace
@@ -121,13 +122,13 @@ int ListModel::columnCount(const QModelIndex& parent) const
 
 QVariant ListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return {};
     }
 
-    FTB::Modpack pack = modpacks.at(pos);
+    const FTB::Modpack& pack = modpacks.at(row);
     if (role == Qt::DisplayRole)
     {
         return pack.name;
@@ -138,13 +139,13 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::DecorationRole)
     {
-        QIcon placeholder =
+        const QIcon placeholder =
             APPLICATION->getThemedIcon(u"screenshot-placeholder"_s);
 
-        auto iter = m_logoMap.find(pack.id);
-        if (iter != m_logoMap.end())
+        const auto logo_it = m_logoMap.find(pack.id);
+        if (logo_it != m_logoMap.end())
         {
-            const auto& logo = iter->second;
+            const auto& logo = logo_it->second;
             if (!logo.result.isNull())
             {
                 return logo.result;
@@ -164,9 +165,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::UserRole)
     {
-        QVariant v;
-        v.setValue(pack);
-        return v;
+        QVariant result;
+        result.setValue(pack);
+        return result;
     }
 
     return QVariant();
@@ -174,12 +175,12 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
 
 QString ListModel::logoPath(int64_t id, const QString& url)
 {
-    auto iter = m_logoMap.find(id);
-    if (iter != m_logoMap.end())
+    const auto logo_it = m_logoMap.find(id);
+    if (logo_it != m_logoMap.end())
     {
-        if (!iter->second.result.isNull())
+        if (!logo_it->second.result.isNull())
         {
-            return iter->second.fullpath;
+            return logo_it->second.fullpath;
         }
         return {};
     }
@@ -193,15 +194,15 @@ void ListModel::request()
     modpacks.clear();
     endResetModel();
 
-    auto* netJob = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
+    auto* net_job = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
     const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
-    netJob->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
-    jobPtr.reset(netJob);
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
+    jobPtr.reset(net_job);
     jobPtr->start();
 
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::requestFinished);
-    QObject::connect(netJob, &NetJob::failed, this, &ListModel::requestFailed);
+    QObject::connect(net_job, &NetJob::failed, this, &ListModel::requestFailed);
 }
 
 void ListModel::requestFinished()
@@ -209,7 +210,7 @@ void ListModel::requestFinished()
     jobPtr.reset();
 
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from FTB at "
@@ -219,29 +220,31 @@ void ListModel::requestFinished()
         return;
     }
 
-    auto packs = doc.object().value(u"packs"_s).toArray();
+    const auto packs = doc.object().value(u"packs"_s).toArray();
     if (packs.isEmpty())
     {
         return;
     }
 
-    auto* netJob = new NetJob(u"Ftb::Packs"_s, APPLICATION->network());
-    for (auto pack : std::as_const(packs))
+    auto* net_job = new NetJob(u"Ftb::Packs"_s, APPLICATION->network());
+    for (const auto pack : packs)
     {
-        auto packUrl = QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
-                           .arg(pack.toInteger());
-        auto packResponse = std::make_shared<QByteArray>();
-        auto dl = Net::Download::makeByteArray(QUrl(packUrl), packResponse);
-        m_packResponses.insert(dl.get(), packResponse);
-        QObject::connect(dl.get(), &Net::Download::succeeded, this,
+        const QString pack_url =
+            QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
+                .arg(pack.toInteger());
+        auto pack_response = std::make_shared<QByteArray>();
+        auto download =
+            Net::Download::makeByteArray(QUrl(pack_url), pack_response);
+        m_packResponses.insert(download.get(), pack_response);
+        QObject::connect(download.get(), &Net::Download::succeeded, this,
                          &ListModel::onPackRequestFinished);
-        QObject::connect(dl.get(), &QObject::destroyed, this,
+        QObject::connect(download.get(), &QObject::destroyed, this,
                          &ListModel::onPackDownloadDestroyed);
-        netJob->addNetAction(std::move(dl));
+        net_job->addNetAction(std::move(download));
     }
-    jobPtr.reset(netJob);
+    jobPtr.reset(net_job);
 
-    QObject::connect(netJob, &NetJob::finished, this,
+    QObject::connect(net_job, &NetJob::finished, this,
                      &ListModel::onPacksJobFinished);
     jobPtr->start();
 }
@@ -263,23 +266,23 @@ void ListModel::onPackRequestFinished()
     {
         return;
     }
-    auto body = it.value();
+    const auto body = it.value();
     m_packResponses.erase(it);
     packRequestFinished(body);
 }
 
-void ListModel::onPackDownloadDestroyed(QObject* obj)
+void ListModel::onPackDownloadDestroyed(QObject* object)
 {
-    m_packResponses.remove(obj);
+    m_packResponses.remove(object);
 }
 
 void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
 {
-    QByteArray data = std::move(*body);
+    const QByteArray data = std::move(*body);
     *body = {};
 
     QJsonParseError parse_error;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &parse_error);
 
     if (parse_error.error != QJsonParseError::NoError)
     {
@@ -290,18 +293,18 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
         return;
     }
 
-    auto obj = doc.object();
+    const auto object = doc.object();
 
     FTB::Modpack pack;
     try
     {
-        FTB::loadModpack(pack, obj);
+        FTB::loadModpack(pack, object);
     }
-    catch (const JSONValidationError& e)
+    catch (const JSONValidationError& error)
     {
         qCDebug(lcModPlatform) << QString::fromUtf8(data);
         qCWarning(lcModPlatform) << "Error while reading pack manifest from FTB: "
-                   << e.cause();
+                   << error.cause();
         return;
     }
 
@@ -322,12 +325,12 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
 
 void ListModel::logoLoaded(int64_t id, bool stale)
 {
-    auto iter = m_logoMap.find(id);
-    if (iter == m_logoMap.end())
+    auto logo_it = m_logoMap.find(id);
+    if (logo_it == m_logoMap.end())
     {
         return;
     }
-    iter->second.downloadJob.reset();
+    logo_it->second.downloadJob.reset();
 
     auto* watcher = new QFutureWatcher<QImage>(this);
     m_pendingLogoTasks.insert(watcher, id);
@@ -336,8 +339,8 @@ void ListModel::logoLoaded(int64_t id, bool stale)
     QObject::connect(watcher, &QObject::destroyed, this,
                      &ListModel::onLogoTaskDestroyed);
     watcher->setFuture(QtConcurrent::run(QThreadPool::globalInstance(),
-                                         &loadSmallLogo, iter->second.fullpath,
-                                         stale));
+                                         &loadSmallLogo,
+                                         logo_it->second.fullpath, stale));
 }
 
 void ListModel::onLogoProcessed()
@@ -348,7 +351,7 @@ void ListModel::onLogoProcessed()
     {
         return;
     }
-    const int64_t packId = it.value();
+    const int64_t pack_id = it.value();
     m_pendingLogoTasks.erase(it);
 
     const QImage image = watcher->result();
@@ -358,15 +361,15 @@ void ListModel::onLogoProcessed()
         return;
     }
 
-    auto logoIt = m_logoMap.find(packId);
-    if (logoIt == m_logoMap.end())
+    auto logo_it = m_logoMap.find(pack_id);
+    if (logo_it == m_logoMap.end())
     {
         return;
     }
-    logoIt->second.result = QIcon(QPixmap::fromImage(image));
+    logo_it->second.result = QIcon(QPixmap::fromImage(image));
     for (int i = 0; i < modpacks.size(); i++)
     {
-        if (modpacks[i].id == packId)
+        if (modpacks[i].id == pack_id)
         {
             Q_EMIT dataChanged(createIndex(i, 0), createIndex(i, 0),
                              {Qt::DecorationRole});
@@ -374,9 +377,9 @@ void ListModel::onLogoProcessed()
     }
 }
 
-void ListModel::onLogoTaskDestroyed(QObject* obj)
+void ListModel::onLogoTaskDestroyed(QObject* object)
 {
-    m_pendingLogoTasks.remove(obj);
+    m_pendingLogoTasks.remove(object);
 }
 
 void ListModel::onLogoJobFinished()
@@ -391,9 +394,9 @@ void ListModel::onLogoJobFinished()
     logoLoaded(pending.packId, pending.stale);
 }
 
-void ListModel::onLogoJobDestroyed(QObject* obj)
+void ListModel::onLogoJobDestroyed(QObject* object)
 {
-    m_pendingLogos.remove(obj);
+    m_pendingLogos.remove(object);
 }
 
 void ListModel::requestLogo(int64_t id, const QString& url)
@@ -406,22 +409,22 @@ void ListModel::requestLogo(int64_t id, const QString& url)
     MetaEntryPtr entry = APPLICATION->metacache()->resolveEntry(
         u"FTBPacks"_s, u"logos/ftb_%1"_s.arg(id));
 
-    bool stale = entry->isStale();
+    const bool stale = entry->isStale();
 
-    NetJob* job = new NetJob(u"FTB Icon Download %1"_s.arg(id),
-                             APPLICATION->network());
+    auto* job = new NetJob(u"FTB Icon Download %1"_s.arg(id),
+                           APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
-    auto fullPath = entry->getFullPath();
+    const QString full_path = entry->getFullPath();
     m_pendingLogos.insert(job, PendingLogo{id, stale});
     QObject::connect(job, &NetJob::finished, this,
                      &ListModel::onLogoJobFinished);
     QObject::connect(job, &QObject::destroyed, this,
                      &ListModel::onLogoJobDestroyed);
 
-    auto& newLogoEntry = m_logoMap[id];
-    newLogoEntry.downloadJob.reset(job);
-    newLogoEntry.fullpath = fullPath;
+    auto& logo_entry = m_logoMap[id];
+    logo_entry.downloadJob.reset(job);
+    logo_entry.fullpath = full_path;
     job->start();
 }
 

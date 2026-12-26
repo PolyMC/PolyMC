@@ -84,14 +84,14 @@ public:
                 return m_font;
             case Qt::ForegroundRole:
             {
-                auto level = static_cast<MessageLevel::Enum>(
+                const auto level = static_cast<MessageLevel::Enum>(
                     QIdentityProxyModel::data(index, LogModel::LevelRole)
                         .toInt());
                 return m_colors->getFront(level);
             }
             case Qt::BackgroundRole:
             {
-                auto level = static_cast<MessageLevel::Enum>(
+                const auto level = static_cast<MessageLevel::Enum>(
                     QIdentityProxyModel::data(index, LogModel::LevelRole)
                         .toInt());
                 return m_colors->getBack(level);
@@ -101,7 +101,7 @@ public:
         }
     }
 
-    void setFont(QFont font)
+    void setFont(const QFont& font)
     {
         m_font = font;
     }
@@ -126,36 +126,36 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
     // set up text colors in the log proxy and adapt them to the current theme
     // foreground and background
     {
-        auto origForeground =
+        const auto original_foreground =
             ui->text->palette().color(ui->text->foregroundRole());
-        auto origBackground =
+        const auto original_background =
             ui->text->palette().color(ui->text->backgroundRole());
-        m_proxy->setColors(new LogColorCache(origForeground, origBackground));
+        m_proxy->setColors(
+            new LogColorCache(original_foreground, original_background));
     }
 
     // set up fonts in the log proxy
     {
-        QString fontFamily =
+        const QString font_family =
             APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
-        bool conversionOk = false;
-        int fontSize = APPLICATION->settings()
-                           ->get(u"ConsoleFontSize"_s)
-                           .toInt(&conversionOk);
-        if (!conversionOk)
+        bool conversion_ok = false;
+        int font_size = APPLICATION->settings()
+                            ->get(u"ConsoleFontSize"_s)
+                            .toInt(&conversion_ok);
+        if (!conversion_ok)
         {
-            fontSize = 11;
+            font_size = 11;
         }
-        m_proxy->setFont(QFont(fontFamily, fontSize));
+        m_proxy->setFont(QFont(font_family, font_size));
     }
 
     ui->text->setModel(m_proxy);
 
     // set up instance and launch process recognition
     {
-        auto launchTask = m_instance->getLaunchTask();
-        if (launchTask)
+        if (auto* launch_task = m_instance->getLaunchTask())
         {
-            setInstanceLaunchTaskChanged(launchTask, true);
+            setInstanceLaunchTaskChanged(launch_task, true);
         }
         connect(m_instance.get(), &BaseInstance::launchTaskChanged, this,
                 &LogPage::onInstanceLaunchTaskChanged);
@@ -209,12 +209,12 @@ void LogPage::UIToModelState()
     m_model->suspend(ui->trackLogCheckbox->checkState() != Qt::Checked);
 }
 
-void LogPage::setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial)
+void LogPage::setInstanceLaunchTaskChanged(LaunchTask* process, bool initial)
 {
-    m_process = proc;
+    m_process = process;
     if (m_process)
     {
-        m_model = proc->getLogModel();
+        m_model = process->getLogModel();
         m_proxy->setSourceModel(m_model);
         if (initial)
         {
@@ -232,9 +232,9 @@ void LogPage::setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial)
     }
 }
 
-void LogPage::onInstanceLaunchTaskChanged(LaunchTask* proc)
+void LogPage::onInstanceLaunchTaskChanged(LaunchTask* process)
 {
-    setInstanceLaunchTaskChanged(proc, false);
+    setInstanceLaunchTaskChanged(process, false);
 }
 
 bool LogPage::apply()
@@ -263,7 +263,7 @@ void LogPage::on_btnPaste_clicked()
                  BuildConfig.LAUNCHER_NAME));
     QPointer<LogPage> self(this);
     QPointer<LogModel> model = m_model;
-    auto url = GuiUtil::uploadPaste(model->toPlainText(), this);
+    const auto url = GuiUtil::uploadPaste(model->toPlainText(), this);
     if (!self || !model || m_model != model)
     {
         return;
@@ -331,8 +331,8 @@ void LogPage::on_wrapCheckbox_clicked(bool checked)
 
 void LogPage::on_findButton_clicked()
 {
-    auto modifiers = QApplication::keyboardModifiers();
-    bool reverse = modifiers & Qt::ShiftModifier;
+    const auto modifiers = QApplication::keyboardModifiers();
+    const bool reverse = modifiers & Qt::ShiftModifier;
     ui->text->findNext(ui->searchBar->text(), reverse);
 }
 

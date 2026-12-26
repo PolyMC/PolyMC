@@ -90,10 +90,10 @@ public:
     inline QString metaEntryBase() const override
     {
         return QStringLiteral("ModrinthPacks");
-    };
+    }
 
     bool validateVersion(
-        ModPlatform::IndexedVersion& ver, QString mineVer,
+        ModPlatform::IndexedVersion& ver, QString mcversion,
         ModAPI::ModLoaderTypes loaders = ModAPI::Unspecified) const override;
 
 private:

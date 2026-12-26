@@ -57,7 +57,7 @@ class OtherLogsPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit OtherLogsPage(QString path, IPathMatcher::Ptr fileFilter,
+    explicit OtherLogsPage(const QString& path, IPathMatcher::Ptr filter,
                            QWidget* parent = nullptr);
     ~OtherLogsPage();
 

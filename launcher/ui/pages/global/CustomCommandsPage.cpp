@@ -45,23 +45,21 @@ using namespace Qt::StringLiterals;
 
 CustomCommandsPage::CustomCommandsPage(QWidget* parent) : QWidget(parent)
 {
-    auto verticalLayout = new QVBoxLayout(this);
-    verticalLayout->setObjectName(QStringLiteral("verticalLayout"));
-    verticalLayout->setContentsMargins(0, 0, 0, 0);
+    auto vertical_layout = new QVBoxLayout(this);
+    vertical_layout->setObjectName(QStringLiteral("verticalLayout"));
+    vertical_layout->setContentsMargins(0, 0, 0, 0);
 
-    auto tabWidget = new QTabWidget(this);
-    tabWidget->setObjectName(QStringLiteral("tabWidget"));
+    auto tab_widget = new QTabWidget(this);
+    tab_widget->setObjectName(QStringLiteral("tabWidget"));
     commands = new CustomCommands(this);
     commands->setContentsMargins(6, 6, 6, 6);
-    tabWidget->addTab(commands, u"Foo"_s);
-    tabWidget->tabBar()->hide();
-    verticalLayout->addWidget(tabWidget);
+    tab_widget->addTab(commands, u"Foo"_s);
+    tab_widget->tabBar()->hide();
+    vertical_layout->addWidget(tab_widget);
     loadSettings();
 }
 
-CustomCommandsPage::~CustomCommandsPage()
-{
-}
+CustomCommandsPage::~CustomCommandsPage() = default;
 
 bool CustomCommandsPage::apply()
 {
@@ -71,18 +69,19 @@ bool CustomCommandsPage::apply()
 
 void CustomCommandsPage::applySettings()
 {
-    auto s = APPLICATION->settings();
-    s->set(u"PreLaunchCommand"_s, commands->prelaunchCommand());
-    s->set(u"WrapperCommand"_s, commands->wrapperCommand());
-    s->set(u"PostExitCommand"_s, commands->postexitCommand());
+    const auto settings = APPLICATION->settings();
+    settings->set(u"PreLaunchCommand"_s, commands->prelaunchCommand());
+    settings->set(u"WrapperCommand"_s, commands->wrapperCommand());
+    settings->set(u"PostExitCommand"_s, commands->postexitCommand());
 }
 
 void CustomCommandsPage::loadSettings()
 {
-    auto s = APPLICATION->settings();
-    commands->initialize(false, true, s->get(u"PreLaunchCommand"_s).toString(),
-                         s->get(u"WrapperCommand"_s).toString(),
-                         s->get(u"PostExitCommand"_s).toString());
+    const auto settings = APPLICATION->settings();
+    commands->initialize(false, true,
+                         settings->get(u"PreLaunchCommand"_s).toString(),
+                         settings->get(u"WrapperCommand"_s).toString(),
+                         settings->get(u"PostExitCommand"_s).toString());
 }
 
 void CustomCommandsPage::retranslate()

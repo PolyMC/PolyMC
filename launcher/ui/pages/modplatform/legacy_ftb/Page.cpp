@@ -68,51 +68,43 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
 
     ui->setupUi(this);
 
-    {
-        publicFilterModel = new FilterModel(this);
-        publicListModel = new ListModel(this);
-        publicFilterModel->setSourceModel(publicListModel);
+    publicFilterModel = new FilterModel(this);
+    publicListModel = new ListModel(this);
+    publicFilterModel->setSourceModel(publicListModel);
 
-        ui->publicPackList->setModel(publicFilterModel);
-        ui->publicPackList->setSortingEnabled(true);
-        ui->publicPackList->header()->hide();
-        ui->publicPackList->setIndentation(0);
-        ui->publicPackList->setIconSize(QSize(42, 42));
+    ui->publicPackList->setModel(publicFilterModel);
+    ui->publicPackList->setSortingEnabled(true);
+    ui->publicPackList->header()->hide();
+    ui->publicPackList->setIndentation(0);
+    ui->publicPackList->setIconSize(QSize(42, 42));
 
-        ui->sortByBox->addItems(publicFilterModel->getAvailableSortings().keys());
+    ui->sortByBox->addItems(publicFilterModel->getAvailableSortings().keys());
 
-        ui->sortByBox->setCurrentText(
-            publicFilterModel->translateCurrentSorting());
-    }
+    ui->sortByBox->setCurrentText(publicFilterModel->translateCurrentSorting());
 
-    {
-        thirdPartyFilterModel = new FilterModel(this);
-        thirdPartyModel = new ListModel(this);
-        thirdPartyFilterModel->setSourceModel(thirdPartyModel);
+    thirdPartyFilterModel = new FilterModel(this);
+    thirdPartyModel = new ListModel(this);
+    thirdPartyFilterModel->setSourceModel(thirdPartyModel);
 
-        ui->thirdPartyPackList->setModel(thirdPartyFilterModel);
-        ui->thirdPartyPackList->setSortingEnabled(true);
-        ui->thirdPartyPackList->header()->hide();
-        ui->thirdPartyPackList->setIndentation(0);
-        ui->thirdPartyPackList->setIconSize(QSize(42, 42));
+    ui->thirdPartyPackList->setModel(thirdPartyFilterModel);
+    ui->thirdPartyPackList->setSortingEnabled(true);
+    ui->thirdPartyPackList->header()->hide();
+    ui->thirdPartyPackList->setIndentation(0);
+    ui->thirdPartyPackList->setIconSize(QSize(42, 42));
 
-        thirdPartyFilterModel->setSorting(
-            publicFilterModel->getCurrentSorting());
-    }
+    thirdPartyFilterModel->setSorting(publicFilterModel->getCurrentSorting());
 
-    {
-        privateFilterModel = new FilterModel(this);
-        privateListModel = new ListModel(this);
-        privateFilterModel->setSourceModel(privateListModel);
+    privateFilterModel = new FilterModel(this);
+    privateListModel = new ListModel(this);
+    privateFilterModel->setSourceModel(privateListModel);
 
-        ui->privatePackList->setModel(privateFilterModel);
-        ui->privatePackList->setSortingEnabled(true);
-        ui->privatePackList->header()->hide();
-        ui->privatePackList->setIndentation(0);
-        ui->privatePackList->setIconSize(QSize(42, 42));
+    ui->privatePackList->setModel(privateFilterModel);
+    ui->privatePackList->setSortingEnabled(true);
+    ui->privatePackList->header()->hide();
+    ui->privatePackList->setIndentation(0);
+    ui->privatePackList->setIconSize(QSize(42, 42));
 
-        privateFilterModel->setSorting(publicFilterModel->getCurrentSorting());
-    }
+    privateFilterModel->setSorting(publicFilterModel->getCurrentSorting());
 
     ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
         Qt::ScrollBarAsNeeded);
@@ -206,17 +198,18 @@ void Page::suggestCurrent()
     dialog->setSuggestedPack(
         selected.name, selectedVersion,
         new PackInstallTask(APPLICATION->network(), selected, selectedVersion));
-    QString editedLogoName;
+    QString edited_logo_name;
     if (selected.logo.toLower().startsWith(u"ftb"_s))
     {
-        editedLogoName = selected.logo;
+        edited_logo_name = selected.logo;
     }
     else
     {
-        editedLogoName = u"ftb_"_s + selected.logo;
+        edited_logo_name = u"ftb_"_s + selected.logo;
     }
 
-    editedLogoName = editedLogoName.left(editedLogoName.lastIndexOf(u".png"_s));
+    edited_logo_name =
+        edited_logo_name.left(edited_logo_name.lastIndexOf(u".png"_s));
 
     ListModel* model = nullptr;
     if (selected.type == PackType::Public)
@@ -233,19 +226,19 @@ void Page::suggestCurrent()
     }
     if (model)
     {
-        auto path = model->logoPath(selected.logo);
+        const QString path = model->logoPath(selected.logo);
         if (!path.isEmpty())
         {
-            dialog->setSuggestedIconFromFile(path, editedLogoName);
+            dialog->setSuggestedIconFromFile(path, edited_logo_name);
         }
     }
 }
 
-void Page::ftbPackDataDownloadSuccessfully(ModpackList publicPacks,
-                                           ModpackList thirdPartyPacks)
+void Page::ftbPackDataDownloadSuccessfully(ModpackList official,
+                                           ModpackList thirdparty)
 {
-    publicListModel->fill(publicPacks);
-    thirdPartyModel->fill(thirdPartyPacks);
+    publicListModel->fill(official);
+    thirdPartyModel->fill(thirdparty);
 }
 
 void Page::ftbPackDataDownloadFailed(QString reason)
@@ -268,55 +261,56 @@ void Page::ftbPrivatePackDataDownloadSuccessfully(const Modpack& pack)
     privateListModel->addPack(pack);
 }
 
-void Page::ftbPrivatePackDataDownloadFailed(QString /*reason*/,
-                                            QString packCode)
+void Page::ftbPrivatePackDataDownloadFailed(QString /*reason*/, QString code)
 {
-    auto reply =
+    const auto reply =
         QMessageBox::question(this, tr("FTB private packs"),
                               tr("Failed to download pack information for code "
                                  "%1.\nShould it be removed now?")
-                                  .arg(packCode));
+                                  .arg(code));
     if (reply == QMessageBox::Yes)
     {
-        ftbPrivatePacks->remove(packCode);
+        ftbPrivatePacks->remove(code);
     }
 }
 
-void Page::onPublicPackSelectionChanged(QModelIndex now, QModelIndex /*prev*/)
+void Page::onPublicPackSelectionChanged(QModelIndex current,
+                                        QModelIndex /*previous*/)
 {
-    if (!now.isValid())
+    if (!current.isValid())
     {
         onPackSelectionChanged();
         return;
     }
-    Modpack selectedPack =
-        publicFilterModel->data(now, Qt::UserRole).value<Modpack>();
-    onPackSelectionChanged(&selectedPack);
+    Modpack selected_pack =
+        publicFilterModel->data(current, Qt::UserRole).value<Modpack>();
+    onPackSelectionChanged(&selected_pack);
 }
 
-void Page::onThirdPartyPackSelectionChanged(QModelIndex now,
-                                            QModelIndex /*prev*/)
+void Page::onThirdPartyPackSelectionChanged(QModelIndex current,
+                                            QModelIndex /*previous*/)
 {
-    if (!now.isValid())
+    if (!current.isValid())
     {
         onPackSelectionChanged();
         return;
     }
-    Modpack selectedPack =
-        thirdPartyFilterModel->data(now, Qt::UserRole).value<Modpack>();
-    onPackSelectionChanged(&selectedPack);
+    Modpack selected_pack =
+        thirdPartyFilterModel->data(current, Qt::UserRole).value<Modpack>();
+    onPackSelectionChanged(&selected_pack);
 }
 
-void Page::onPrivatePackSelectionChanged(QModelIndex now, QModelIndex /*prev*/)
+void Page::onPrivatePackSelectionChanged(QModelIndex current,
+                                         QModelIndex /*previous*/)
 {
-    if (!now.isValid())
+    if (!current.isValid())
     {
         onPackSelectionChanged();
         return;
     }
-    Modpack selectedPack =
-        privateFilterModel->data(now, Qt::UserRole).value<Modpack>();
-    onPackSelectionChanged(&selectedPack);
+    Modpack selected_pack =
+        privateFilterModel->data(current, Qt::UserRole).value<Modpack>();
+    onPackSelectionChanged(&selected_pack);
 }
 
 void Page::onPackSelectionChanged(Modpack* pack)
@@ -332,18 +326,18 @@ void Page::onPackSelectionChanged(Modpack* pack)
                 pack->mcVersion + u"<br>"_s + u"<br>"_s + pack->description +
                 u"<ul><li>"_s + pack->mods.replace(u";"_s, u"</li><li>"_s) +
                 u"</li></ul>"_s);
-            bool currentAdded = false;
+            bool current_added = false;
 
             for (int i = 0; i < pack->oldVersions.size(); i++)
             {
                 if (pack->currentVersion == pack->oldVersions.at(i))
                 {
-                    currentAdded = true;
+                    current_added = true;
                 }
                 ui->versionSelectionBox->addItem(pack->oldVersions.at(i));
             }
 
-            if (!currentAdded)
+            if (!current_added)
             {
                 ui->versionSelectionBox->addItem(pack->currentVersion);
             }
@@ -364,25 +358,25 @@ void Page::onPackSelectionChanged(Modpack* pack)
     suggestCurrent();
 }
 
-void Page::onVersionSelectionItemChanged(QString newData)
+void Page::onVersionSelectionItemChanged(QString version)
 {
-    if (newData.isEmpty())
+    if (version.isEmpty())
     {
         selectedVersion = u""_s;
         return;
     }
 
-    selectedVersion = newData;
+    selectedVersion = version;
     suggestCurrent();
 }
 
-void Page::onSortingSelectionChanged(QString newData)
+void Page::onSortingSelectionChanged(QString text)
 {
-    FilterModel::Sorting toSet =
-        publicFilterModel->getAvailableSortings().value(newData);
-    publicFilterModel->setSorting(toSet);
-    thirdPartyFilterModel->setSorting(toSet);
-    privateFilterModel->setSorting(toSet);
+    const FilterModel::Sorting sorting =
+        publicFilterModel->getAvailableSortings().value(text);
+    publicFilterModel->setSorting(sorting);
+    thirdPartyFilterModel->setSorting(sorting);
+    privateFilterModel->setSorting(sorting);
 }
 
 void Page::onTabChanged(int tab)
@@ -406,10 +400,10 @@ void Page::onTabChanged(int tab)
         currentModpackInfo = ui->publicPackDescription;
     }
 
-    QModelIndex idx = currentList->currentIndex();
-    if (idx.isValid())
+    const QModelIndex index = currentList->currentIndex();
+    if (index.isValid())
     {
-        auto pack = currentModel->data(idx, Qt::UserRole).value<Modpack>();
+        auto pack = currentModel->data(index, Qt::UserRole).value<Modpack>();
         onPackSelectionChanged(&pack);
     }
     else
@@ -420,8 +414,8 @@ void Page::onTabChanged(int tab)
 
 void Page::onAddPackClicked()
 {
-    bool ok;
-    QString text =
+    bool ok = false;
+    const QString text =
         QInputDialog::getText(this, tr("Add FTB pack"), tr("Enter pack code:"),
                               QLineEdit::Normal, QString(), &ok);
     if (ok && !text.isEmpty())
@@ -433,7 +427,7 @@ void Page::onAddPackClicked()
 
 void Page::onRemovePackClicked()
 {
-    auto index = ui->privatePackList->currentIndex();
+    const auto index = ui->privatePackList->currentIndex();
     if (!index.isValid())
     {
         return;
@@ -441,9 +435,10 @@ void Page::onRemovePackClicked()
     // The view shows the sorted filter model, its rows don't match the rows of
     // the pack list. The list can also change while the question is shown, so
     // keep track of the row.
-    QPersistentModelIndex sourceIndex(privateFilterModel->mapToSource(index));
-    Modpack pack = privateListModel->at(sourceIndex.row());
-    auto answer = QMessageBox::question(
+    const QPersistentModelIndex source_index(
+        privateFilterModel->mapToSource(index));
+    const Modpack pack = privateListModel->at(source_index.row());
+    const auto answer = QMessageBox::question(
         this, tr("Remove pack"),
         tr("Are you sure you want to remove pack %1?").arg(pack.name),
         QMessageBox::Yes | QMessageBox::No);
@@ -453,9 +448,9 @@ void Page::onRemovePackClicked()
     }
 
     ftbPrivatePacks->remove(pack.packCode);
-    if (sourceIndex.isValid())
+    if (source_index.isValid())
     {
-        privateListModel->remove(sourceIndex.row());
+        privateListModel->remove(source_index.row());
     }
     else
     {

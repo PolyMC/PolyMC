@@ -35,15 +35,14 @@ public:
         ByInstalls,
         ByName,
     };
-    const QMap<QString, Sorting> getAvailableSortings();
-    QString translateCurrentSorting();
+    const QMap<QString, Sorting> getAvailableSortings() const;
+    QString translateCurrentSorting() const;
     void setSorting(Sorting sorting);
-    Sorting getCurrentSorting();
+    Sorting getCurrentSorting() const;
     void setSearchTerm(const QString& term);
 
 protected:
-    bool filterAcceptsRow(int sourceRow,
-                          const QModelIndex& sourceParent) const override;
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
     bool lessThan(const QModelIndex& left,
                   const QModelIndex& right) const override;
 

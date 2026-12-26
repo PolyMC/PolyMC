@@ -76,11 +76,12 @@ LauncherPage::LauncherPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::LauncherPage)
 {
     ui->setupUi(this);
-    auto origForeground =
+    const auto original_foreground =
         ui->fontPreview->palette().color(ui->fontPreview->foregroundRole());
-    auto origBackground =
+    const auto original_background =
         ui->fontPreview->palette().color(ui->fontPreview->backgroundRole());
-    m_colors.reset(new LogColorCache(origForeground, origBackground));
+    m_colors.reset(
+        new LogColorCache(original_foreground, original_background));
 
     ui->sortingModeGroup->setId(ui->sortByNameBtn, Sort_Name);
     ui->sortingModeGroup->setId(ui->sortLastLaunchedBtn, Sort_LastLaunch);
@@ -112,80 +113,75 @@ bool LauncherPage::apply()
 
 void LauncherPage::on_instDirBrowseBtn_clicked()
 {
-    QString raw_dir = QFileDialog::getExistingDirectory(
+    const QString raw_dir = QFileDialog::getExistingDirectory(
         this, tr("Instance Folder"), ui->instDirTextBox->text());
 
-    do
+    // do not allow current dir - it's dirty. Do not allow dirs that don't
+    // exist
+    if (raw_dir.isEmpty() || !QDir(raw_dir).exists())
     {
-        // do not allow current dir - it's dirty. Do not allow dirs that don't
-        // exist
-        if (raw_dir.isEmpty() || !QDir(raw_dir).exists())
+        return;
+    }
+    const QString cooked_dir = FS::normalizePath(raw_dir);
+    if (FS::checkProblemticPathJava(QDir(cooked_dir)))
+    {
+        QMessageBox warning(this);
+        warning.setText(
+            tr("You're trying to specify an instance folder which\'s path "
+               "contains at least one \'!\'. "
+               "Java is known to cause problems if that is the case, your "
+               "instances (probably) won't start!"));
+        warning.setInformativeText(
+            tr("Do you really want to use this path? "
+               "Selecting \"No\" will close this and not alter your "
+               "instance path."));
+        warning.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+        if (warning.exec() != QMessageBox::Yes)
         {
-            break;
+            return;
         }
-        QString cooked_dir = FS::normalizePath(raw_dir);
-        if (FS::checkProblemticPathJava(QDir(cooked_dir)))
+    }
+    else if (APPLICATION->isFlatpak() && raw_dir.startsWith(u"/run/user"_s))
+    {
+        QMessageBox warning(this);
+        warning.setText(tr(
+            "You're trying to specify an instance folder "
+            "which was granted temporaily via Flatpak.\n"
+            "This is known to cause problems. "
+            "After a restart the launcher might break, "
+            "because it will no longer have access to that directory.\n\n"
+            "Granting PolyMC access to it via Flatseal is recommended."));
+        warning.setInformativeText(tr("Do you want to proceed anyway?"));
+        warning.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+        if (warning.exec() != QMessageBox::Ok)
         {
-            QMessageBox warning(this);
-            warning.setText(
-                tr("You're trying to specify an instance folder which\'s path "
-                   "contains at least one \'!\'. "
-                   "Java is known to cause problems if that is the case, your "
-                   "instances (probably) won't start!"));
-            warning.setInformativeText(
-                tr("Do you really want to use this path? "
-                   "Selecting \"No\" will close this and not alter your "
-                   "instance path."));
-            warning.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-            int result = warning.exec();
-            if (result != QMessageBox::Yes)
-            {
-                break;
-            }
+            return;
         }
-        else if (APPLICATION->isFlatpak() && raw_dir.startsWith(u"/run/user"_s))
-        {
-            QMessageBox warning(this);
-            warning.setText(tr(
-                "You're trying to specify an instance folder "
-                "which was granted temporaily via Flatpak.\n"
-                "This is known to cause problems. "
-                "After a restart the launcher might break, "
-                "because it will no longer have access to that directory.\n\n"
-                "Granting PolyMC access to it via Flatseal is recommended."));
-            warning.setInformativeText(tr("Do you want to proceed anyway?"));
-            warning.setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-            int result = warning.exec();
-            if (result != QMessageBox::Ok)
-            {
-                break;
-            }
-        }
-        ui->instDirTextBox->setText(cooked_dir);
-    } while (0);
+    }
+    ui->instDirTextBox->setText(cooked_dir);
 }
 
 void LauncherPage::on_iconsDirBrowseBtn_clicked()
 {
-    QString raw_dir = QFileDialog::getExistingDirectory(
+    const QString raw_dir = QFileDialog::getExistingDirectory(
         this, tr("Icons Folder"), ui->iconsDirTextBox->text());
 
     // do not allow current dir - it's dirty. Do not allow dirs that don't exist
     if (!raw_dir.isEmpty() && QDir(raw_dir).exists())
     {
-        QString cooked_dir = FS::normalizePath(raw_dir);
+        const QString cooked_dir = FS::normalizePath(raw_dir);
         ui->iconsDirTextBox->setText(cooked_dir);
     }
 }
 void LauncherPage::on_modsDirBrowseBtn_clicked()
 {
-    QString raw_dir = QFileDialog::getExistingDirectory(
+    const QString raw_dir = QFileDialog::getExistingDirectory(
         this, tr("Mods Folder"), ui->modsDirTextBox->text());
 
     // do not allow current dir - it's dirty. Do not allow dirs that don't exist
     if (!raw_dir.isEmpty() && QDir(raw_dir).exists())
     {
-        QString cooked_dir = FS::normalizePath(raw_dir);
+        const QString cooked_dir = FS::normalizePath(raw_dir);
         ui->modsDirTextBox->setText(cooked_dir);
     }
 }
@@ -197,7 +193,7 @@ void LauncherPage::on_metadataDisableBtn_clicked()
 
 void LauncherPage::applySettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
 
     // Updates
     if (auto* updater = APPLICATION->updater())
@@ -206,105 +202,114 @@ void LauncherPage::applySettings()
             ui->autoUpdateCheckBox->isChecked());
     }
 
-    auto original = s->get(u"IconTheme"_s).toString();
+    const auto original_icon_theme = settings->get(u"IconTheme"_s).toString();
     // FIXME: make generic
     switch (ui->themeComboBox->currentIndex())
     {
         case 0:
-            s->set(u"IconTheme"_s, u"pe_colored"_s);
+            settings->set(u"IconTheme"_s, u"pe_colored"_s);
             break;
         case 1:
-            s->set(u"IconTheme"_s, u"pe_light"_s);
+            settings->set(u"IconTheme"_s, u"pe_light"_s);
             break;
         case 2:
-            s->set(u"IconTheme"_s, u"pe_dark"_s);
+            settings->set(u"IconTheme"_s, u"pe_dark"_s);
             break;
         case 3:
-            s->set(u"IconTheme"_s, u"pe_blue"_s);
+            settings->set(u"IconTheme"_s, u"pe_blue"_s);
             break;
         case 4:
-            s->set(u"IconTheme"_s, u"OSX"_s);
+            settings->set(u"IconTheme"_s, u"OSX"_s);
             break;
         case 5:
-            s->set(u"IconTheme"_s, u"iOS"_s);
+            settings->set(u"IconTheme"_s, u"iOS"_s);
             break;
         case 6:
-            s->set(u"IconTheme"_s, u"flat"_s);
+            settings->set(u"IconTheme"_s, u"flat"_s);
             break;
         case 7:
-            s->set(u"IconTheme"_s, u"multimc"_s);
+            settings->set(u"IconTheme"_s, u"multimc"_s);
             break;
         case 8:
-            s->set(u"IconTheme"_s, u"custom"_s);
+            settings->set(u"IconTheme"_s, u"custom"_s);
             break;
     }
 
-    if (s->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
+    if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
     {
-        s->set(u"CatStyle"_s, ui->themeComboBoxCat->currentText());
+        settings->set(u"CatStyle"_s, ui->themeComboBoxCat->currentText());
     }
 
-    if (s->get(u"CatPosition"_s) != ui->themeComboBoxCatPosition->currentData())
+    if (settings->get(u"CatPosition"_s) !=
+        ui->themeComboBoxCatPosition->currentData())
     {
-        s->set(u"CatPosition"_s, ui->themeComboBoxCatPosition->currentData());
+        settings->set(u"CatPosition"_s,
+                      ui->themeComboBoxCatPosition->currentData());
     }
 
-    s->set(u"ShowCatButton"_s, ui->showCatButtonCheckBox->isChecked());
+    settings->set(u"ShowCatButton"_s, ui->showCatButtonCheckBox->isChecked());
 
-    if (original != s->get(u"IconTheme"_s))
+    if (original_icon_theme != settings->get(u"IconTheme"_s))
     {
-        APPLICATION->setIconTheme(s->get(u"IconTheme"_s).toString());
+        APPLICATION->setIconTheme(settings->get(u"IconTheme"_s).toString());
     }
 
-    auto originalAppTheme = s->get(u"ApplicationTheme"_s).toString();
-    auto newAppTheme = ui->themeComboBoxColors->currentData().toString();
-    if (originalAppTheme != newAppTheme)
+    const auto original_app_theme =
+        settings->get(u"ApplicationTheme"_s).toString();
+    const auto new_app_theme = ui->themeComboBoxColors->currentData().toString();
+    if (original_app_theme != new_app_theme)
     {
-        s->set(u"ApplicationTheme"_s, newAppTheme);
-        APPLICATION->setApplicationTheme(newAppTheme, false);
+        settings->set(u"ApplicationTheme"_s, new_app_theme);
+        APPLICATION->setApplicationTheme(new_app_theme, false);
     }
 
-    s->set(u"MenuBarInsteadOfToolBar"_s, ui->preferMenuBarCheckBox->isChecked());
+    settings->set(u"MenuBarInsteadOfToolBar"_s,
+                  ui->preferMenuBarCheckBox->isChecked());
 
     // Console settings
-    s->set(u"ShowConsole"_s, ui->showConsoleCheck->isChecked());
-    s->set(u"AutoCloseConsole"_s, ui->autoCloseConsoleCheck->isChecked());
-    s->set(u"ShowConsoleOnError"_s, ui->showConsoleErrorCheck->isChecked());
-    QString consoleFontFamily = ui->consoleFont->currentFont().family();
-    s->set(u"ConsoleFont"_s, consoleFontFamily);
-    s->set(u"ConsoleFontSize"_s, ui->fontSizeBox->value());
-    s->set(u"ConsoleMaxLines"_s, ui->lineLimitSpinBox->value());
-    s->set(u"ConsoleOverflowStop"_s,
-           ui->checkStopLogging->checkState() != Qt::Unchecked);
+    settings->set(u"ShowConsole"_s, ui->showConsoleCheck->isChecked());
+    settings->set(u"AutoCloseConsole"_s,
+                  ui->autoCloseConsoleCheck->isChecked());
+    settings->set(u"ShowConsoleOnError"_s,
+                  ui->showConsoleErrorCheck->isChecked());
+    const QString console_font_family = ui->consoleFont->currentFont().family();
+    settings->set(u"ConsoleFont"_s, console_font_family);
+    settings->set(u"ConsoleFontSize"_s, ui->fontSizeBox->value());
+    settings->set(u"ConsoleMaxLines"_s, ui->lineLimitSpinBox->value());
+    settings->set(u"ConsoleOverflowStop"_s,
+                  ui->checkStopLogging->checkState() != Qt::Unchecked);
 
     // Folders
     // TODO: Offer to move instances to new instance folder.
-    s->set(u"InstanceDir"_s, ui->instDirTextBox->text());
-    s->set(u"CentralModsDir"_s, ui->modsDirTextBox->text());
-    s->set(u"IconsDir"_s, ui->iconsDirTextBox->text());
+    settings->set(u"InstanceDir"_s, ui->instDirTextBox->text());
+    settings->set(u"CentralModsDir"_s, ui->modsDirTextBox->text());
+    settings->set(u"IconsDir"_s, ui->iconsDirTextBox->text());
 
-    auto sortMode = (InstSortMode)ui->sortingModeGroup->checkedId();
-    switch (sortMode)
+    const auto sort_mode =
+        static_cast<InstSortMode>(ui->sortingModeGroup->checkedId());
+    switch (sort_mode)
     {
         case Sort_LastLaunch:
-            s->set(u"InstSortMode"_s, u"LastLaunch"_s);
+            settings->set(u"InstSortMode"_s, u"LastLaunch"_s);
             break;
         case Sort_Name:
         default:
-            s->set(u"InstSortMode"_s, u"Name"_s);
+            settings->set(u"InstSortMode"_s, u"Name"_s);
             break;
     }
 
     // Mods
-    s->set(u"ModMetadataDisabled"_s, ui->metadataDisableBtn->isChecked());
+    settings->set(u"ModMetadataDisabled"_s,
+                  ui->metadataDisableBtn->isChecked());
     // The ID of the page the mod download dialog opens on
-    s->set(u"DefaultModPlatform"_s, ui->modPlatform->currentData().toString());
-    s->set(u"IgnoreNonModrinthDownloadsWarning"_s,
-           !ui->warnNonModrinthDownloadsBtn->isChecked());
+    settings->set(u"DefaultModPlatform"_s,
+                  ui->modPlatform->currentData().toString());
+    settings->set(u"IgnoreNonModrinthDownloadsWarning"_s,
+                  !ui->warnNonModrinthDownloadsBtn->isChecked());
 }
 void LauncherPage::loadSettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
     // Updates
     if (auto* updater = APPLICATION->updater())
     {
@@ -313,74 +318,76 @@ void LauncherPage::loadSettings()
     }
 
     // FIXME: make generic
-    auto theme = s->get(u"IconTheme"_s).toString();
-    if (theme == "pe_colored"_L1)
+    const auto icon_theme = settings->get(u"IconTheme"_s).toString();
+    if (icon_theme == "pe_colored"_L1)
     {
         ui->themeComboBox->setCurrentIndex(0);
     }
-    else if (theme == "pe_light"_L1)
+    else if (icon_theme == "pe_light"_L1)
     {
         ui->themeComboBox->setCurrentIndex(1);
     }
-    else if (theme == "pe_dark"_L1)
+    else if (icon_theme == "pe_dark"_L1)
     {
         ui->themeComboBox->setCurrentIndex(2);
     }
-    else if (theme == "pe_blue"_L1)
+    else if (icon_theme == "pe_blue"_L1)
     {
         ui->themeComboBox->setCurrentIndex(3);
     }
-    else if (theme == "OSX"_L1)
+    else if (icon_theme == "OSX"_L1)
     {
         ui->themeComboBox->setCurrentIndex(4);
     }
-    else if (theme == "iOS"_L1)
+    else if (icon_theme == "iOS"_L1)
     {
         ui->themeComboBox->setCurrentIndex(5);
     }
-    else if (theme == "flat"_L1)
+    else if (icon_theme == "flat"_L1)
     {
         ui->themeComboBox->setCurrentIndex(6);
     }
-    else if (theme == "multimc"_L1)
+    else if (icon_theme == "multimc"_L1)
     {
         ui->themeComboBox->setCurrentIndex(7);
     }
-    else if (theme == "custom"_L1)
+    else if (icon_theme == "custom"_L1)
     {
         ui->themeComboBox->setCurrentIndex(8);
     }
 
     {
-        auto currentTheme = s->get(u"ApplicationTheme"_s).toString();
-        auto themes = APPLICATION->getValidApplicationThemes();
-        int idx = 0;
-        for (auto& appTheme : themes)
+        const auto current_theme =
+            settings->get(u"ApplicationTheme"_s).toString();
+        const auto themes = APPLICATION->getValidApplicationThemes();
+        int index = 0;
+        for (auto* app_theme : themes)
         {
-            ui->themeComboBoxColors->addItem(appTheme->name(), appTheme->id());
-            if (currentTheme == appTheme->id())
+            ui->themeComboBoxColors->addItem(app_theme->name(),
+                                             app_theme->id());
+            if (current_theme == app_theme->id())
             {
-                ui->themeComboBoxColors->setCurrentIndex(idx);
+                ui->themeComboBoxColors->setCurrentIndex(index);
             }
-            idx++;
+            index++;
         }
 
         // TODO: Don't make it hardcoded via strings
-        auto currentCatStyle = s->get(u"CatStyle"_s).toString();
+        const auto current_cat_style = settings->get(u"CatStyle"_s).toString();
         ui->themeComboBoxCat->addItem(u"BackgroundCat"_s);
         ui->themeComboBoxCat->addItem(u"Jinx"_s);
         ui->themeComboBoxCat->addItem(u"Floppa"_s);
         ui->themeComboBoxCat->addItem(u"Manul"_s);
 
-        if (currentCatStyle == "Manul"_L1)
+        if (current_cat_style == "Manul"_L1)
         {
             ui->themeComboBoxCat->setCurrentIndex(3);
         }
-        else if (currentCatStyle == "Floppa"_L1)
+        else if (current_cat_style == "Floppa"_L1)
         {
             ui->themeComboBoxCat->setCurrentIndex(2);
         }
-        else if (currentCatStyle == "Jinx"_L1)
+        else if (current_cat_style == "Jinx"_L1)
         {
             ui->themeComboBoxCat->setCurrentIndex(1);
         }
@@ -389,21 +396,23 @@ void LauncherPage::loadSettings()
             ui->themeComboBoxCat->setCurrentIndex(0);
         }
 
-        auto currentCatPosition = s->get(u"CatPosition"_s).toString();
+        const auto current_cat_position =
+            settings->get(u"CatPosition"_s).toString();
         ui->themeComboBoxCatPosition->addItem(tr("Top Left"), u"top left"_s);
         ui->themeComboBoxCatPosition->addItem(tr("Top Right"), u"top right"_s);
-        ui->themeComboBoxCatPosition->addItem(tr("Bottom Left"), u"bottom left"_s);
+        ui->themeComboBoxCatPosition->addItem(tr("Bottom Left"),
+                                              u"bottom left"_s);
         ui->themeComboBoxCatPosition->addItem(tr("Bottom Right"),
                                               u"bottom right"_s);
-        if (currentCatPosition == "top left"_L1)
+        if (current_cat_position == "top left"_L1)
         {
             ui->themeComboBoxCatPosition->setCurrentIndex(0);
         }
-        else if (currentCatPosition == "bottom left"_L1)
+        else if (current_cat_position == "bottom left"_L1)
         {
             ui->themeComboBoxCatPosition->setCurrentIndex(2);
         }
-        else if (currentCatPosition == "bottom right"_L1)
+        else if (current_cat_position == "bottom right"_L1)
         {
             ui->themeComboBoxCatPosition->setCurrentIndex(3);
         }
@@ -412,47 +421,50 @@ void LauncherPage::loadSettings()
             ui->themeComboBoxCatPosition->setCurrentIndex(1);
         }
 
-        ui->showCatButtonCheckBox->setChecked(s->get(u"ShowCatButton"_s).toBool());
+        ui->showCatButtonCheckBox->setChecked(
+            settings->get(u"ShowCatButton"_s).toBool());
     }
 
     // Toolbar/menu bar settings (not applicable if native menu bar is present)
-    const bool nativeMenuBar = QMenuBar().isNativeMenuBar();
-    ui->toolsBox->setEnabled(!nativeMenuBar);
+    const bool native_menu_bar = QMenuBar().isNativeMenuBar();
+    ui->toolsBox->setEnabled(!native_menu_bar);
 #ifdef Q_OS_MACOS
-    ui->toolsBox->setVisible(!nativeMenuBar);
+    ui->toolsBox->setVisible(!native_menu_bar);
 #endif
     ui->preferMenuBarCheckBox->setChecked(
-        s->get(u"MenuBarInsteadOfToolBar"_s).toBool());
+        settings->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 
     // Console settings
-    ui->showConsoleCheck->setChecked(s->get(u"ShowConsole"_s).toBool());
-    ui->autoCloseConsoleCheck->setChecked(s->get(u"AutoCloseConsole"_s).toBool());
+    ui->showConsoleCheck->setChecked(settings->get(u"ShowConsole"_s).toBool());
+    ui->autoCloseConsoleCheck->setChecked(
+        settings->get(u"AutoCloseConsole"_s).toBool());
     ui->showConsoleErrorCheck->setChecked(
-        s->get(u"ShowConsoleOnError"_s).toBool());
-    QString fontFamily = APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
-    QFont consoleFont(fontFamily);
-    ui->consoleFont->setCurrentFont(consoleFont);
+        settings->get(u"ShowConsoleOnError"_s).toBool());
+    const QString font_family = settings->get(u"ConsoleFont"_s).toString();
+    const QFont console_font(font_family);
+    ui->consoleFont->setCurrentFont(console_font);
 
-    bool conversionOk = true;
-    int fontSize =
-        APPLICATION->settings()->get(u"ConsoleFontSize"_s).toInt(&conversionOk);
-    if (!conversionOk)
+    bool conversion_ok = true;
+    int font_size =
+        settings->get(u"ConsoleFontSize"_s).toInt(&conversion_ok);
+    if (!conversion_ok)
     {
-        fontSize = 11;
+        font_size = 11;
     }
-    ui->fontSizeBox->setValue(fontSize);
+    ui->fontSizeBox->setValue(font_size);
     refreshFontPreview();
-    ui->lineLimitSpinBox->setValue(s->get(u"ConsoleMaxLines"_s).toInt());
-    ui->checkStopLogging->setChecked(s->get(u"ConsoleOverflowStop"_s).toBool());
+    ui->lineLimitSpinBox->setValue(settings->get(u"ConsoleMaxLines"_s).toInt());
+    ui->checkStopLogging->setChecked(
+        settings->get(u"ConsoleOverflowStop"_s).toBool());
 
     // Folders
-    ui->instDirTextBox->setText(s->get(u"InstanceDir"_s).toString());
-    ui->modsDirTextBox->setText(s->get(u"CentralModsDir"_s).toString());
-    ui->iconsDirTextBox->setText(s->get(u"IconsDir"_s).toString());
+    ui->instDirTextBox->setText(settings->get(u"InstanceDir"_s).toString());
+    ui->modsDirTextBox->setText(settings->get(u"CentralModsDir"_s).toString());
+    ui->iconsDirTextBox->setText(settings->get(u"IconsDir"_s).toString());
 
-    QString sortMode = s->get(u"InstSortMode"_s).toString();
+    const QString sort_mode = settings->get(u"InstSortMode"_s).toString();
 
-    if (sortMode == "LastLaunch"_L1)
+    if (sort_mode == "LastLaunch"_L1)
     {
         ui->sortLastLaunchedBtn->setChecked(true);
     }
@@ -462,13 +474,14 @@ void LauncherPage::loadSettings()
     }
 
     // Mods
-    ui->metadataDisableBtn->setChecked(s->get(u"ModMetadataDisabled"_s).toBool());
+    ui->metadataDisableBtn->setChecked(
+        settings->get(u"ModMetadataDisabled"_s).toBool());
     ui->metadataWarningLabel->setHidden(!ui->metadataDisableBtn->isChecked());
     ui->modPlatform->clear();
-    ui->modPlatform->addItem(APPLICATION->getThemedIcon(u"modrinth"_s), u"Modrinth"_s,
-                             u"modrinth"_s);
-    ui->modPlatform->addItem(APPLICATION->getThemedIcon(u"flame"_s), u"CurseForge"_s,
-                             u"curseforge"_s);
+    ui->modPlatform->addItem(APPLICATION->getThemedIcon(u"modrinth"_s),
+                             u"Modrinth"_s, u"modrinth"_s);
+    ui->modPlatform->addItem(APPLICATION->getThemedIcon(u"flame"_s),
+                             u"CurseForge"_s, u"curseforge"_s);
     for (const auto& source : Modrinth::customSources())
     {
         ui->modPlatform->addItem(Modrinth::sourceIcon(source),
@@ -476,46 +489,46 @@ void LauncherPage::loadSettings()
     }
     // Older versions saved the display name, which matches the IDs once
     // lowercased
-    auto platform_index = ui->modPlatform->findData(
-        s->get(u"DefaultModPlatform"_s).toString().toLower());
+    const auto platform_index = ui->modPlatform->findData(
+        settings->get(u"DefaultModPlatform"_s).toString().toLower());
     ui->modPlatform->setCurrentIndex(std::max(platform_index, 0));
     ui->warnNonModrinthDownloadsBtn->setChecked(
-        !s->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool());
+        !settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool());
 }
 
 void LauncherPage::refreshFontPreview()
 {
-    int fontSize = ui->fontSizeBox->value();
-    QString fontFamily = ui->consoleFont->currentFont().family();
+    const int font_size = ui->fontSizeBox->value();
+    const QString font_family = ui->consoleFont->currentFont().family();
     ui->fontPreview->clear();
-    defaultFormat.setFont(QFont(fontFamily, fontSize));
+    defaultFormat.setFont(QFont(font_family, font_size));
     {
         QTextCharFormat format(defaultFormat);
         format.setForeground(m_colors->getFront(MessageLevel::Error));
         // append a paragraph/line
-        auto workCursor = ui->fontPreview->textCursor();
-        workCursor.movePosition(QTextCursor::End);
-        workCursor.insertText(tr("[Something/ERROR] A spooky error!"), format);
-        workCursor.insertBlock();
+        auto work_cursor = ui->fontPreview->textCursor();
+        work_cursor.movePosition(QTextCursor::End);
+        work_cursor.insertText(tr("[Something/ERROR] A spooky error!"), format);
+        work_cursor.insertBlock();
     }
     {
         QTextCharFormat format(defaultFormat);
         format.setForeground(m_colors->getFront(MessageLevel::Message));
         // append a paragraph/line
-        auto workCursor = ui->fontPreview->textCursor();
-        workCursor.movePosition(QTextCursor::End);
-        workCursor.insertText(tr("[Test/INFO] A harmless message..."), format);
-        workCursor.insertBlock();
+        auto work_cursor = ui->fontPreview->textCursor();
+        work_cursor.movePosition(QTextCursor::End);
+        work_cursor.insertText(tr("[Test/INFO] A harmless message..."), format);
+        work_cursor.insertBlock();
     }
     {
         QTextCharFormat format(defaultFormat);
         format.setForeground(m_colors->getFront(MessageLevel::Warning));
         // append a paragraph/line
-        auto workCursor = ui->fontPreview->textCursor();
-        workCursor.movePosition(QTextCursor::End);
-        workCursor.insertText(tr("[Something/WARN] A not so spooky warning."),
-                              format);
-        workCursor.insertBlock();
+        auto work_cursor = ui->fontPreview->textCursor();
+        work_cursor.movePosition(QTextCursor::End);
+        work_cursor.insertText(tr("[Something/WARN] A not so spooky warning."),
+                               format);
+        work_cursor.insertBlock();
     }
 }
 

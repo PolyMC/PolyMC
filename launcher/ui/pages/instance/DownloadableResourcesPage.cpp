@@ -36,30 +36,31 @@ DownloadableResourcesPage::DownloadableResourcesPage(
 }
 
 void DownloadableResourcesPage::runTasks(
-    std::vector<unique_qobject_ptr<ModDownloadTask>> toRun)
+    std::vector<unique_qobject_ptr<ModDownloadTask>> tasks)
 {
-    ConcurrentTask tasks(nullptr, tr("Downloading"));
+    ConcurrentTask download_task(nullptr, tr("Downloading"));
     const bool is_mod =
         qobject_cast<ModFolderModel*>(m_model) != nullptr;
-    tasks.setStatusSubject(tr("Downloading"), is_mod ? tr("mod") : tr("pack"),
-                           is_mod ? tr("mods") : tr("packs"));
-    for (auto& task : toRun)
+    download_task.setStatusSubject(tr("Downloading"),
+                                   is_mod ? tr("mod") : tr("pack"),
+                                   is_mod ? tr("mods") : tr("packs"));
+    for (auto& task : tasks)
     {
-        tasks.addTask(std::move(task));
+        download_task.addTask(std::move(task));
     }
 
     QPointer<DownloadableResourcesPage> self(this);
-    ProgressDialog loadDialog(this);
-    loadDialog.setSkipButton(true, tr("Abort"));
-    loadDialog.execWithTask(&tasks);
+    ProgressDialog load_dialog(this);
+    load_dialog.setSkipButton(true, tr("Abort"));
+    load_dialog.execWithTask(&download_task);
     if (!self)
     {
         return;
     }
 
-    if (tasks.wasSuccessful())
+    if (download_task.wasSuccessful())
     {
-        const auto warnings = tasks.warnings();
+        const auto warnings = download_task.warnings();
         if (warnings.count())
         {
             CustomMessageBox::selectable(
@@ -67,7 +68,7 @@ void DownloadableResourcesPage::runTasks(
                 ->show();
         }
     }
-    else if (tasks.getState() == Task::State::AbortedByUser)
+    else if (download_task.getState() == Task::State::AbortedByUser)
     {
         CustomMessageBox::selectable(this, tr("Aborted"),
                                      tr("Download stopped by user."),
@@ -76,7 +77,8 @@ void DownloadableResourcesPage::runTasks(
     }
     else
     {
-        CustomMessageBox::selectable(this, tr("Error"), tasks.failReason(),
+        CustomMessageBox::selectable(this, tr("Error"),
+                                     download_task.failReason(),
                                      QMessageBox::Critical)
             ->show();
     }

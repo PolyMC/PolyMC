@@ -49,8 +49,8 @@ public:
     }
 
 protected:
-    bool eventFilter(QObject* obj, QEvent* ev) override;
-    bool listFilter(QKeyEvent* ev);
+    bool eventFilter(QObject* object, QEvent* event) override;
+    bool listFilter(QKeyEvent* event);
     QMenu* createPopupMenu() override;
 
     void setupDownloadAction(const QString& text, const QString& tooltip);
@@ -63,7 +63,7 @@ public Q_SLOTS:
 
 protected Q_SLOTS:
     void itemActivated(const QModelIndex& index);
-    void filterTextChanged(const QString& newContents);
+    void filterTextChanged(const QString& contents);
     virtual void runningStateChanged(bool running);
 
     virtual void addItem();

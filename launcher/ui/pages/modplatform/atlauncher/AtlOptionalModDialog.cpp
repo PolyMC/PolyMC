@@ -59,7 +59,7 @@ using namespace Qt::StringLiterals;
 AtlOptionalModListModel::AtlOptionalModListModel(
     QWidget* parent, const ATLauncher::PackVersion& version,
     QVector<ATLauncher::VersionMod> mods)
-    : QAbstractListModel(parent), m_version(version), m_mods(mods)
+    : QAbstractListModel(parent), m_version(version), m_mods(std::move(mods))
 {
     // fill mod index
     for (int i = 0; i < m_mods.size(); i++)
@@ -89,13 +89,13 @@ AtlOptionalModListModel::~AtlOptionalModListModel()
     }
 }
 
-QVector<QString> AtlOptionalModListModel::getResult()
+QVector<QString> AtlOptionalModListModel::getResult() const
 {
     QVector<QString> result;
 
     for (const auto& mod : std::as_const(m_mods))
     {
-        if (m_selection[mod.name])
+        if (m_selection.value(mod.name))
         {
             result.push_back(mod.name);
         }
@@ -122,8 +122,8 @@ QVariant AtlOptionalModListModel::data(const QModelIndex& index, int role) const
         return {};
     }
 
-    auto row = index.row();
-    auto mod = m_mods.at(row);
+    const int row = index.row();
+    const auto& mod = m_mods.at(row);
 
     if (role == Qt::DisplayRole)
     {
@@ -172,7 +172,7 @@ bool AtlOptionalModListModel::setData(const QModelIndex& index,
 
     if (role == Qt::CheckStateRole)
     {
-        auto row = index.row();
+        const int row = index.row();
         const auto& mod = m_mods.at(row);
         const bool enable = value.toInt() == Qt::Checked;
         if (m_selection[mod.name] != enable)
@@ -242,7 +242,7 @@ void AtlOptionalModListModel::shareCodeSuccess()
     m_jobPtr.reset();
 
     QJsonParseError parse_error{};
-    auto doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const auto document = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from ATL at "
@@ -251,12 +251,12 @@ void AtlOptionalModListModel::shareCodeSuccess()
         qCWarning(lcModPlatform) << m_response;
         return;
     }
-    auto obj = doc.object();
+    auto object = document.object();
 
     ATLauncher::ShareCodeResponse response;
     try
     {
-        ATLauncher::loadShareCodeResponse(response, obj);
+        ATLauncher::loadShareCodeResponse(response, object);
     }
     catch (const JSONValidationError& e)
     {
@@ -287,7 +287,7 @@ void AtlOptionalModListModel::shareCodeSuccess()
     {
         if (mod.selected && m_index.contains(mod.name))
         {
-            auto index = m_index[mod.name];
+            const int index = m_index[mod.name];
             setMod(m_mods.at(index), index, true, false);
         }
     }
@@ -354,19 +354,19 @@ void AtlOptionalModListModel::clearAll()
 void AtlOptionalModListModel::toggleMod(const ATLauncher::VersionMod& mod,
                                         int index)
 {
-    auto enable = !m_selection[mod.name];
+    const bool enable = !m_selection[mod.name];
 
     // If there is a warning for the mod, display that first (if we would be
     // enabling the mod)
     if (enable && !mod.warning.isEmpty() &&
         m_version.warnings.contains(mod.warning))
     {
-        auto message =
+        const QString message =
             u"%1<br><br>%2"_s
                 .arg(m_version.warnings[mod.warning],
                      tr("Are you sure that you want to enable this mod?"));
 
-        auto result = QMessageBox::warning(
+        const auto result = QMessageBox::warning(
             qobject_cast<QWidget*>(this->parent()), tr("Warning"), message,
             QMessageBox::Yes | QMessageBox::No);
         if (result != QMessageBox::Yes)
@@ -379,7 +379,7 @@ void AtlOptionalModListModel::toggleMod(const ATLauncher::VersionMod& mod,
 }
 
 void AtlOptionalModListModel::setMod(const ATLauncher::VersionMod& mod,
-                                     int index, bool enable, bool shouldEmit)
+                                     int index, bool enable, bool notify)
 {
     if (m_selection[mod.name] == enable)
     {
@@ -397,37 +397,37 @@ void AtlOptionalModListModel::setMod(const ATLauncher::VersionMod& mod,
             {
                 continue;
             }
-            auto other = m_mods.at(i);
+            const auto& other = m_mods.at(i);
 
             if (mod.group == other.group)
             {
-                setMod(other, i, false, shouldEmit);
+                setMod(other, i, false, notify);
             }
         }
     }
 
-    for (const auto& dependencyName : std::as_const(mod.depends))
+    for (const auto& dependency_name : std::as_const(mod.depends))
     {
         // Only optional mods are in this list, a dependency on a required mod
         // isn't ours to change. operator[] would make that row 0 instead.
-        if (!m_index.contains(dependencyName))
+        if (!m_index.contains(dependency_name))
         {
             continue;
         }
-        auto dependencyIndex = m_index[dependencyName];
-        auto dependencyMod = m_mods.at(dependencyIndex);
+        const int dependency_index = m_index[dependency_name];
+        const auto& dependency_mod = m_mods.at(dependency_index);
 
         // enable/disable dependencies
         if (enable)
         {
-            setMod(dependencyMod, dependencyIndex, true, shouldEmit);
+            setMod(dependency_mod, dependency_index, true, notify);
         }
 
         // if the dependency is 'effectively hidden', then track which mods
         // depend on it - so we can efficiently disable it when no more
         // dependents depend on it. (a reference, so the changes below are
         // actually kept)
-        auto& dependants = m_dependants[dependencyName];
+        auto& dependants = m_dependants[dependency_name];
 
         if (enable)
         {
@@ -438,9 +438,9 @@ void AtlOptionalModListModel::setMod(const ATLauncher::VersionMod& mod,
             dependants.removeAll(mod.name);
 
             // if there are no longer any dependents, let's disable the mod
-            if (dependencyMod.effectively_hidden && dependants.isEmpty())
+            if (dependency_mod.effectively_hidden && dependants.isEmpty())
             {
-                setMod(dependencyMod, dependencyIndex, false, shouldEmit);
+                setMod(dependency_mod, dependency_index, false, notify);
             }
         }
     }
@@ -451,20 +451,20 @@ void AtlOptionalModListModel::setMod(const ATLauncher::VersionMod& mod,
         // A copy on purpose: disabling the dependants removes them from this
         // list while we loop over it
         const auto dependants = m_dependants.value(mod.name);
-        for (const auto& dependencyName : dependants)
+        for (const auto& dependant_name : dependants)
         {
-            if (!m_index.contains(dependencyName))
+            if (!m_index.contains(dependant_name))
             {
                 continue;
             }
-            auto dependencyIndex = m_index[dependencyName];
-            auto dependencyMod = m_mods.at(dependencyIndex);
+            const int dependant_index = m_index[dependant_name];
+            const auto& dependant_mod = m_mods.at(dependant_index);
 
-            setMod(dependencyMod, dependencyIndex, false, shouldEmit);
+            setMod(dependant_mod, dependant_index, false, notify);
         }
     }
 
-    if (shouldEmit)
+    if (notify)
     {
         Q_EMIT dataChanged(AtlOptionalModListModel::index(index, EnabledColumn),
                          AtlOptionalModListModel::index(index, EnabledColumn));
@@ -478,7 +478,7 @@ AtlOptionalModDialog::AtlOptionalModDialog(
 {
     ui->setupUi(this);
 
-    listModel = new AtlOptionalModListModel(this, version, mods);
+    listModel = new AtlOptionalModListModel(this, version, std::move(mods));
     ui->treeView->setModel(listModel);
 
     ui->treeView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -503,8 +503,8 @@ AtlOptionalModDialog::~AtlOptionalModDialog()
 
 void AtlOptionalModDialog::useShareCode()
 {
-    bool ok;
-    auto shareCode =
+    bool ok = false;
+    const QString share_code =
         QInputDialog::getText(this, tr("Select a share code"),
                               tr("Share code:"), QLineEdit::Normal, u""_s, &ok);
 
@@ -515,7 +515,7 @@ void AtlOptionalModDialog::useShareCode()
         return;
     }
 
-    if (shareCode.isEmpty())
+    if (share_code.isEmpty())
     {
         QMessageBox box;
         box.setIcon(QMessageBox::Warning);
@@ -524,7 +524,7 @@ void AtlOptionalModDialog::useShareCode()
         return;
     }
 
-    listModel->useShareCode(shareCode);
+    listModel->useShareCode(share_code);
 }
 
 #include "moc_AtlOptionalModDialog.cpp"

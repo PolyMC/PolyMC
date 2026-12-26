@@ -47,7 +47,7 @@ class StoragePage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit StoragePage(BaseInstance* inst, QWidget* parent = nullptr);
+    explicit StoragePage(BaseInstance* instance, QWidget* parent = nullptr);
     virtual ~StoragePage();
     virtual QString displayName() const override
     {
@@ -58,9 +58,7 @@ public:
         auto icon = APPLICATION->getThemedIcon(QStringLiteral("storage"));
         if (icon.isNull())
         {
-            {
-                icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
-            }
+            icon = APPLICATION->getThemedIcon(QStringLiteral("news"));
         }
         return icon;
     }
@@ -99,7 +97,7 @@ private:
     };
 
     static StorageUsage calculateStorageUsage(
-        QString gameRoot, QString instanceRoot, QString modsRoot,
+        QString game, QString instance, QString mods,
         std::shared_ptr<std::atomic_bool> cancelled);
 
     void clearScreenshots();

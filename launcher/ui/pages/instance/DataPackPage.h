@@ -87,10 +87,10 @@ public Q_SLOTS:
     bool onSelectionChanged(const QModelIndex& current,
                             const QModelIndex& /*previous*/) override
     {
-        auto sourceCurrent = m_filterModel->mapToSource(current);
-        int row = sourceCurrent.row();
-        auto& rp = static_cast<DataPack&>(m_model->at(row));
-        ui->frame->updateWithResourcePack(rp);
+        const auto source_current = m_filterModel->mapToSource(current);
+        const int row = source_current.row();
+        auto& data_pack = static_cast<DataPack&>(m_model->at(row));
+        ui->frame->updateWithResourcePack(data_pack);
 
         return true;
     }

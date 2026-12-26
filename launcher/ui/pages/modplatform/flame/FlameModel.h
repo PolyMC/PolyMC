@@ -33,7 +33,7 @@ public:
     void fetchMore(const QModelIndex& parent) override;
 
     QString logoPath(const QString& logo, const QString& url);
-    void searchWithTerm(const QString& term, const int sort);
+    void searchWithTerm(const QString& term, int sort);
 
 private Q_SLOTS:
     void performPaginatedSearch();

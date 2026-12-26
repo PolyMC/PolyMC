@@ -81,13 +81,13 @@ void ListModel::fetchMore(const QModelIndex& parent)
 
 QVariant ListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return {};
     }
 
-    ModPlatform::IndexedPack pack = modpacks.at(pos);
+    const auto& pack = modpacks.at(row);
     switch (role)
     {
         case Qt::ToolTipRole:
@@ -96,11 +96,11 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
             {
                 // some magic to prevent to long tooltips and replace html
                 // linebreaks
-                QString edit = pack.description.left(97);
-                edit = edit.left(edit.lastIndexOf(u"<br>"_s))
-                           .left(edit.lastIndexOf(u" "_s))
-                           .append(u"..."_s);
-                return edit;
+                QString tooltip = pack.description.left(97);
+                tooltip = tooltip.left(tooltip.lastIndexOf(u"<br>"_s))
+                              .left(tooltip.lastIndexOf(u" "_s))
+                              .append(u"..."_s);
+                return tooltip;
             }
             return pack.description;
         }
@@ -112,9 +112,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
             return QSize(0, 58);
         case Qt::UserRole:
         {
-            QVariant v;
-            v.setValue(pack);
-            return v;
+            QVariant variant;
+            variant.setValue(pack);
+            return variant;
         }
             // Custom data
         case UserDataTypes::TITLE:
@@ -138,23 +138,23 @@ bool ListModel::setData(const QModelIndex& index, const QVariant& value,
         return false;
     }
 
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return false;
     }
 
-    modpacks[pos] = value.value<ModPlatform::IndexedPack>();
+    modpacks[row] = value.value<ModPlatform::IndexedPack>();
     Q_EMIT dataChanged(index, index, {role});
 
     return true;
 }
 
-void ListModel::requestModVersions(ModPlatform::IndexedPack const& current,
+void ListModel::requestModVersions(const ModPlatform::IndexedPack& current,
                                    QModelIndex index)
 {
     auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
-    auto profile = instance->getPackProfile();
+    auto* profile = instance->getPackProfile();
 
     stopModModelJob(m_versions_job.get(), this);
 
@@ -174,7 +174,7 @@ void ListModel::requestModVersions(ModPlatform::IndexedPack const& current,
 void ListModel::performPaginatedSearch()
 {
     auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
-    auto profile = instance->getPackProfile();
+    auto* profile = instance->getPackProfile();
 
     stopModModelJob(jobPtr.get(), this);
     searchState = None;
@@ -271,12 +271,11 @@ void ListModel::refresh()
     performPaginatedSearch();
 }
 
-void ListModel::searchWithTerm(const QString& term, const int sort,
-                               const bool filter_changed)
+void ListModel::searchWithTerm(const QString& term, int sort, bool changed)
 {
     if (currentSearchTerm == term &&
         currentSearchTerm.isNull() == term.isNull() && currentSort == sort &&
-        !filter_changed)
+        !changed)
     {
         return;
     }
@@ -324,24 +323,24 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
 {
     jobPtr.reset();
 
-    QList<ModPlatform::IndexedPack> newList;
-    auto packs = documentToArray(doc);
+    QList<ModPlatform::IndexedPack> new_packs;
+    const auto packs = documentToArray(doc);
 
-    for (auto packRaw : std::as_const(packs))
+    for (const auto pack_raw : std::as_const(packs))
     {
-        auto packObj = packRaw.toObject();
+        auto pack_obj = pack_raw.toObject();
 
         ModPlatform::IndexedPack pack;
         try
         {
-            loadIndexedPack(pack, packObj);
+            loadIndexedPack(pack, pack_obj);
 
             // Projects found besides the search may be in it too
             const QString id = pack.addonId.toString();
             if (!m_listedIds.contains(id))
             {
                 m_listedIds.insert(id);
-                newList.append(pack);
+                new_packs.append(pack);
             }
         }
         catch (const JSONValidationError& e)
@@ -364,14 +363,14 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
 
     // When you have a Qt build with assertions turned on, proceeding here will
     // abort the application
-    if (newList.size() == 0)
+    if (new_packs.isEmpty())
     {
         return;
     }
 
     beginInsertRows(QModelIndex(), modpacks.size(),
-                    modpacks.size() + newList.size() - 1);
-    modpacks.append(newList);
+                    modpacks.size() + new_packs.size() - 1);
+    modpacks.append(new_packs);
     endInsertRows();
 }
 
@@ -381,7 +380,7 @@ void ListModel::searchRequestFailed(QString /*reason*/)
     bool api_outdated = false;
     if (jobPtr)
     {
-        auto failed_actions = jobPtr->getFailedActions();
+        const auto failed_actions = jobPtr->getFailedActions();
         if (!failed_actions.isEmpty())
         {
             auto* failed_action = failed_actions.at(0);
@@ -397,7 +396,7 @@ void ListModel::searchRequestFailed(QString /*reason*/)
     }
     jobPtr.reset();
 
-    bool reset_requested = (searchState == ResetRequested);
+    const bool reset_requested = (searchState == ResetRequested);
     searchState = reset_requested ? None : Finished;
 
     QPointer<ListModel> guard(this);
@@ -464,7 +463,8 @@ void ListModel::infoRequestSucceeded()
     m_info_job.reset();
 
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(m_info_response, &parse_error);
+    const QJsonDocument doc =
+        QJsonDocument::fromJson(m_info_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response for mod info at "
@@ -484,8 +484,8 @@ void ListModel::infoRequestSucceeded()
 
     try
     {
-        auto obj = Json::requireObject(doc);
-        loadExtraPackInfo(pack, obj);
+        auto object = Json::requireObject(doc);
+        loadExtraPackInfo(pack, object);
     }
     catch (const JSONValidationError& e)
     {
@@ -516,7 +516,7 @@ void ListModel::versionRequestSucceeded()
     m_versions_job.reset();
 
     QJsonParseError parse_error{};
-    QJsonDocument doc =
+    const QJsonDocument doc =
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
@@ -538,12 +538,12 @@ void ListModel::versionRequestSucceeded()
         return;
     }
 
-    auto arr =
+    auto versions_array =
         doc.isObject() ? Json::ensureArray(doc.object(), "data") : doc.array();
 
     try
     {
-        loadIndexedPackVersions(current, arr);
+        loadIndexedPackVersions(current, versions_array);
     }
     catch (const JSONValidationError& e)
     {

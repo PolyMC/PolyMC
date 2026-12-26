@@ -72,13 +72,13 @@ private:
     };
 
     void onPackRequestFinished();
-    void onPackDownloadDestroyed(QObject* obj);
+    void onPackDownloadDestroyed(QObject* object);
     void packRequestFinished(const std::shared_ptr<QByteArray>& body);
     void requestLogo(int64_t id, const QString& url);
     void onLogoJobFinished();
-    void onLogoJobDestroyed(QObject* obj);
+    void onLogoJobDestroyed(QObject* object);
     void onLogoProcessed();
-    void onLogoTaskDestroyed(QObject* obj);
+    void onLogoTaskDestroyed(QObject* object);
     void onPacksJobFinished();
 
 private:

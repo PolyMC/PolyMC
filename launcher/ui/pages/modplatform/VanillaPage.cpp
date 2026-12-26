@@ -94,8 +94,9 @@ void VanillaPage::openedImpl()
     suggestCurrent();
     if (!initialized)
     {
-        auto vlist = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
-        ui->versionList->initialize(vlist.get());
+        const auto version_list =
+            APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
+        ui->versionList->initialize(version_list.get());
         initialized = true;
     }
 }
@@ -116,32 +117,32 @@ void VanillaPage::loaderRefresh()
 
 void VanillaPage::filterChanged()
 {
-    QStringList out;
+    QStringList filters;
     if (ui->alphaFilter->isChecked())
     {
-        out << u"(old_alpha)"_s;
+        filters << u"(old_alpha)"_s;
     }
     if (ui->betaFilter->isChecked())
     {
-        out << u"(old_beta)"_s;
+        filters << u"(old_beta)"_s;
     }
     if (ui->snapshotFilter->isChecked())
     {
-        out << u"(snapshot)"_s;
+        filters << u"(snapshot)"_s;
     }
     if (ui->oldSnapshotFilter->isChecked())
     {
-        out << u"(old_snapshot)"_s;
+        filters << u"(old_snapshot)"_s;
     }
     if (ui->releaseFilter->isChecked())
     {
-        out << u"(release)"_s;
+        filters << u"(release)"_s;
     }
     if (ui->experimentsFilter->isChecked())
     {
-        out << u"(experiment)"_s;
+        filters << u"(experiment)"_s;
     }
-    auto regexp = out.join(u'|');
+    const QString regexp = filters.join(u'|');
     ui->versionList->setFilter(BaseVersionList::TypeRole,
                                new RegexpFilter(regexp, false));
 }
@@ -158,12 +159,7 @@ void VanillaPage::onLoaderFilterToggled(QAbstractButton* /*button*/,
 
 void VanillaPage::loaderFilterChanged()
 {
-    QString minecraftVersion;
-    if (m_selectedVersion)
-    {
-        minecraftVersion = m_selectedVersion->descriptor();
-    }
-    else
+    if (!m_selectedVersion)
     {
         ui->loaderVersionList->setExactFilter(
             BaseVersionList::ParentVersionRole, u"AAA"_s);  // empty list
@@ -172,6 +168,9 @@ void VanillaPage::loaderFilterChanged()
         ui->loaderVersionList->setEmptyMode(VersionListView::String);
         return;
     }
+
+    const QString minecraft_version = m_selectedVersion->descriptor();
+
     if (ui->noneFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
@@ -183,20 +182,20 @@ void VanillaPage::loaderFilterChanged()
     else if (ui->forgeFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
-            BaseVersionList::ParentVersionRole, minecraftVersion);
+            BaseVersionList::ParentVersionRole, minecraft_version);
         m_selectedLoader = u"net.minecraftforge"_s;
     }
     else if (ui->neoForgeFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
-            BaseVersionList::ParentVersionRole, minecraftVersion);
+            BaseVersionList::ParentVersionRole, minecraft_version);
         m_selectedLoader = u"net.neoforged.neoforge"_s;
     }
     else if (ui->fabricFilter->isChecked())
     {
         // FIXME: dirty hack because the launcher is unaware of Fabric's
         // dependencies
-        if (Version(minecraftVersion) >= Version(u"1.14"_s))
+        if (Version(minecraft_version) >= Version(u"1.14"_s))
         {  // Fabric/Quilt supported
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u""_s);
@@ -212,7 +211,7 @@ void VanillaPage::loaderFilterChanged()
     {
         // FIXME: dirty hack because the launcher is unaware of Quilt's
         // dependencies (same as Fabric)
-        if (Version(minecraftVersion) >= Version(u"1.14"_s))
+        if (Version(minecraft_version) >= Version(u"1.14"_s))
         {  // Fabric/Quilt supported
             ui->loaderVersionList->setExactFilter(
                 BaseVersionList::ParentVersionRole, u""_s);
@@ -227,16 +226,16 @@ void VanillaPage::loaderFilterChanged()
     else if (ui->liteLoaderFilter->isChecked())
     {
         ui->loaderVersionList->setExactFilter(
-            BaseVersionList::ParentVersionRole, minecraftVersion);
+            BaseVersionList::ParentVersionRole, minecraft_version);
         m_selectedLoader = u"com.mumfrey.liteloader"_s;
     }
 
-    auto vlist = APPLICATION->metadataIndex()->get(m_selectedLoader);
-    ui->loaderVersionList->initialize(vlist.get());
+    const auto version_list = APPLICATION->metadataIndex()->get(m_selectedLoader);
+    ui->loaderVersionList->initialize(version_list.get());
     ui->loaderVersionList->selectRecommended();
     ui->loaderVersionList->setEmptyString(
         tr("No versions are currently available for Minecraft %1")
-            .arg(minecraftVersion));
+            .arg(minecraft_version));
 }
 
 VanillaPage::~VanillaPage()

@@ -61,7 +61,7 @@ class ServersPage : public QMainWindow, public BasePage
     Q_OBJECT
 
 public:
-    explicit ServersPage(InstancePtr inst, QWidget* parent = nullptr);
+    explicit ServersPage(InstancePtr instance, QWidget* parent = nullptr);
     virtual ~ServersPage();
 
     void openedImpl() override;

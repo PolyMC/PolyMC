@@ -33,13 +33,10 @@ class GenericPageProvider : public BasePageProvider
     using PageCreator = BasePage* (*)();
 
 public:
-    explicit GenericPageProvider(const QString& dialogTitle)
-        : m_dialogTitle(dialogTitle)
+    explicit GenericPageProvider(const QString& title) : m_dialogTitle(title)
     {
     }
-    virtual ~GenericPageProvider()
-    {
-    }
+    ~GenericPageProvider() override = default;
 
     QList<BasePage*> getPages() override
     {

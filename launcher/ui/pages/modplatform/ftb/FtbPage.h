@@ -90,9 +90,9 @@ private:
 private Q_SLOTS:
     void triggerSearch();
 
-    void onSortingSelectionChanged(QString newData);
+    void onSortingSelectionChanged(QString text);
     void onSelectionChanged(QModelIndex first, QModelIndex second);
-    void onVersionSelectionChanged(QString newData);
+    void onVersionSelectionChanged(QString version);
 
 private:
     Ui::FtbPage* ui = nullptr;

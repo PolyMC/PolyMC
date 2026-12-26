@@ -98,21 +98,23 @@ private:
     void onPackSelectionChanged(Modpack* pack = nullptr);
 
 private Q_SLOTS:
-    void ftbPackDataDownloadSuccessfully(ModpackList publicPacks,
-                                         ModpackList thirdPartyPacks);
+    void ftbPackDataDownloadSuccessfully(ModpackList official,
+                                         ModpackList thirdparty);
     void ftbPackDataDownloadFailed(QString reason);
     void ftbPackDataDownloadAborted();
 
     void ftbPrivatePackDataDownloadSuccessfully(const Modpack& pack);
-    void ftbPrivatePackDataDownloadFailed(QString reason, QString packCode);
+    void ftbPrivatePackDataDownloadFailed(QString reason, QString code);
 
-    void onSortingSelectionChanged(QString newData);
-    void onVersionSelectionItemChanged(QString newData);
+    void onSortingSelectionChanged(QString text);
+    void onVersionSelectionItemChanged(QString version);
 
-    void onPublicPackSelectionChanged(QModelIndex first, QModelIndex second);
-    void onThirdPartyPackSelectionChanged(QModelIndex first,
-                                          QModelIndex second);
-    void onPrivatePackSelectionChanged(QModelIndex first, QModelIndex second);
+    void onPublicPackSelectionChanged(QModelIndex current,
+                                      QModelIndex previous);
+    void onThirdPartyPackSelectionChanged(QModelIndex current,
+                                          QModelIndex previous);
+    void onPrivatePackSelectionChanged(QModelIndex current,
+                                       QModelIndex previous);
 
     void onTabChanged(int tab);
 

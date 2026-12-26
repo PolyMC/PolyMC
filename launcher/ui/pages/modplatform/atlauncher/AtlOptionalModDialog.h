@@ -68,7 +68,7 @@ public:
                             QVector<ATLauncher::VersionMod> mods);
     ~AtlOptionalModListModel() override;
 
-    QVector<QString> getResult();
+    QVector<QString> getResult() const;
 
     int rowCount(const QModelIndex& parent) const override;
     int columnCount(const QModelIndex& parent) const override;
@@ -93,7 +93,7 @@ public Q_SLOTS:
 private:
     void toggleMod(const ATLauncher::VersionMod& mod, int index);
     void setMod(const ATLauncher::VersionMod& mod, int index, bool enable,
-                bool shouldEmit = true);
+                bool notify = true);
 
 private:
     NetJob::Ptr m_jobPtr;
@@ -117,7 +117,7 @@ public:
                          QVector<ATLauncher::VersionMod> mods);
     ~AtlOptionalModDialog() override;
 
-    QVector<QString> getResult()
+    QVector<QString> getResult() const
     {
         return listModel->getResult();
     }

@@ -8,8 +8,6 @@
 #include <QJsonParseError>
 #include <QUrl>
 
-#include <utility>
-
 #include "net/Download.h"
 #include "ui/pages/modplatform/LogoCache.h"
 
@@ -48,13 +46,13 @@ int ListModel::columnCount(const QModelIndex& parent) const
 
 QVariant ListModel::data(const QModelIndex& index, int role) const
 {
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return {};
     }
 
-    IndexedPack pack = modpacks.at(pos);
+    const IndexedPack& pack = modpacks.at(row);
     if (role == Qt::DisplayRole)
     {
         return pack.name;
@@ -65,11 +63,11 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
         {
             // some magic to prevent to long tooltips and replace html
             // linebreaks
-            QString edit = pack.description.left(97);
-            edit = edit.left(edit.lastIndexOf(u"<br>"_s))
-                       .left(edit.lastIndexOf(u" "_s))
-                       .append(u"..."_s);
-            return edit;
+            QString tooltip = pack.description.left(97);
+            tooltip = tooltip.left(tooltip.lastIndexOf(u"<br>"_s))
+                          .left(tooltip.lastIndexOf(u" "_s))
+                          .append(u"..."_s);
+            return tooltip;
         }
         return pack.description;
     }
@@ -79,9 +77,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::UserRole)
     {
-        QVariant v;
-        v.setValue(pack);
-        return v;
+        QVariant variant;
+        variant.setValue(pack);
+        return variant;
     }
 
     return QVariant();
@@ -95,13 +93,13 @@ bool ListModel::setData(const QModelIndex& index, const QVariant& value,
         return false;
     }
 
-    int pos = index.row();
-    if (pos >= modpacks.size() || pos < 0 || !index.isValid())
+    const int row = index.row();
+    if (row >= modpacks.size() || row < 0 || !index.isValid())
     {
         return false;
     }
 
-    modpacks[pos] = value.value<Flame::IndexedPack>();
+    modpacks[row] = value.value<Flame::IndexedPack>();
     Q_EMIT dataChanged(index, index, {role});
 
     return true;
@@ -161,8 +159,8 @@ void ListModel::performPaginatedSearch()
     }
     searchState = None;
 
-    NetJob* netJob = new NetJob(u"Flame::Search"_s, APPLICATION->network());
-    auto searchUrl =
+    NetJob* net_job = new NetJob(u"Flame::Search"_s, APPLICATION->network());
+    const QString search_url =
         u"https://api.curseforge.com/v1/mods/search?"
             "gameId=432&"
             "classId=4471&"
@@ -178,15 +176,15 @@ void ListModel::performPaginatedSearch()
                  QString::fromUtf8(QUrl::toPercentEncoding(currentSearchTerm)),
                  QString::number(currentSort + 1));
 
-    netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(searchUrl), &response));
-    jobPtr.reset(netJob);
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(search_url), &response));
+    jobPtr.reset(net_job);
     jobPtr->start();
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::searchRequestFinished);
-    QObject::connect(netJob, &NetJob::failed, this,
+    QObject::connect(net_job, &NetJob::failed, this,
                      &ListModel::searchRequestFailed);
-    QObject::connect(netJob, &NetJob::aborted, this,
+    QObject::connect(net_job, &NetJob::aborted, this,
                      &ListModel::onSearchAborted);
 }
 
@@ -223,12 +221,12 @@ void ListModel::searchWithTerm(const QString& term, int sort)
     performPaginatedSearch();
 }
 
-void Flame::ListModel::searchRequestFinished()
+void ListModel::searchRequestFinished()
 {
     jobPtr.reset();
 
     QJsonParseError parse_error;
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from CurseForge at "
@@ -238,22 +236,22 @@ void Flame::ListModel::searchRequestFinished()
         return;
     }
 
-    QList<Flame::IndexedPack> newList;
-    auto packs = Json::ensureArray(doc.object(), "data");
-    for (auto packRaw : std::as_const(packs))
+    QList<Flame::IndexedPack> new_packs;
+    const auto packs = Json::ensureArray(doc.object(), "data");
+    for (const auto pack_raw : packs)
     {
-        auto packObj = packRaw.toObject();
+        auto pack_object = pack_raw.toObject();
 
         Flame::IndexedPack pack;
         try
         {
-            Flame::loadIndexedPack(pack, packObj);
-            newList.append(pack);
+            Flame::loadIndexedPack(pack, pack_object);
+            new_packs.append(pack);
         }
-        catch (const JSONValidationError& e)
+        catch (const JSONValidationError& error)
         {
             qCWarning(lcModPlatform) << "Error while loading pack from CurseForge: "
-                       << e.cause();
+                       << error.cause();
             continue;
         }
     }
@@ -269,18 +267,18 @@ void Flame::ListModel::searchRequestFinished()
 
     // When you have a Qt build with assertions turned on, proceeding here will
     // abort the application
-    if (newList.size() == 0)
+    if (new_packs.isEmpty())
     {
         return;
     }
 
     beginInsertRows(QModelIndex(), modpacks.size(),
-                    modpacks.size() + newList.size() - 1);
-    modpacks.append(newList);
+                    modpacks.size() + new_packs.size() - 1);
+    modpacks.append(new_packs);
     endInsertRows();
 }
 
-void Flame::ListModel::searchRequestFailed(QString /*reason*/)
+void ListModel::searchRequestFailed(QString /*reason*/)
 {
     jobPtr.reset();
 

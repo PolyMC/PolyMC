@@ -94,12 +94,12 @@ private Q_SLOTS:
     void findNextActivated();
     void findPreviousActivated();
 
-    void onInstanceLaunchTaskChanged(LaunchTask* proc);
+    void onInstanceLaunchTaskChanged(LaunchTask* process);
 
 private:
     void modelStateToUI();
     void UIToModelState();
-    void setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial);
+    void setInstanceLaunchTaskChanged(LaunchTask* process, bool initial);
 
 private:
     Ui::LogPage* ui;

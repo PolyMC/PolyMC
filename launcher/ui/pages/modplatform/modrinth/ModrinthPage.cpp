@@ -66,7 +66,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-void stopModrinthPageJob(NetJob* job, QObject* receiver)
+void stopModrinthPageJob(NetJob* job, const QObject* receiver)
 {
     if (job && job->isRunning())
     {
@@ -75,7 +75,7 @@ void stopModrinthPageJob(NetJob* job, QObject* receiver)
     }
 }
 
-QString donateToStr(Modrinth::DonationData& donate)
+QString donateToStr(const Modrinth::DonationData& donate)
 {
     return u"<a href=\"%1\">%2</a>"_s.arg(donate.url, donate.platform);
 }
@@ -140,26 +140,27 @@ bool ModrinthPage::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
     {
-        auto* keyEvent = static_cast<QKeyEvent*>(event);
-        if (keyEvent->key() == Qt::Key_Return ||
-            keyEvent->key() == Qt::Key_Enter)
+        auto* key_event = static_cast<QKeyEvent*>(event);
+        if (key_event->key() == Qt::Key_Return ||
+            key_event->key() == Qt::Key_Enter)
         {
             this->triggerSearch();
-            keyEvent->accept();
+            key_event->accept();
             return true;
         }
     }
     return QObject::eventFilter(watched, event);
 }
 
-void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
+void ModrinthPage::onSelectionChanged(QModelIndex index,
+                                      QModelIndex /*previous*/)
 {
     ui->versionSelectionBox->clear();
 
     stopModrinthPageJob(m_info_job.get(), this);
     stopModrinthPageJob(m_versions_job.get(), this);
 
-    if (!curr.isValid())
+    if (!index.isValid())
     {
         if (isOpened)
         {
@@ -168,13 +169,13 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         return;
     }
 
-    current = m_model->data(curr, Qt::UserRole).value<Modrinth::Modpack>();
+    current = m_model->data(index, Qt::UserRole).value<Modrinth::Modpack>();
 
     if (!current.extraInfoLoaded)
     {
         qCDebug(lcModPlatform) << "Loading modrinth modpack information";
 
-        m_info_index = curr;
+        m_info_index = index;
         m_info_job.reset(new NetJob(
             u"Modrinth::PackInformation(%1)"_s.arg(current.name),
             APPLICATION->network()));
@@ -195,7 +196,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
     {
         qCDebug(lcModPlatform) << "Loading modrinth modpack versions";
 
-        m_versions_index = curr;
+        m_versions_index = index;
         m_versions_job.reset(
             new NetJob(u"Modrinth::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
@@ -232,7 +233,8 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 void ModrinthPage::onInfoLoaded()
 {
     QJsonParseError parse_error;
-    QJsonDocument doc = QJsonDocument::fromJson(m_info_response, &parse_error);
+    const QJsonDocument doc =
+        QJsonDocument::fromJson(m_info_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Modrinth at "
@@ -246,8 +248,8 @@ void ModrinthPage::onInfoLoaded()
     {
         // Inside the try block, this throws when the response isn't
         // an object
-        auto obj = Json::requireObject(doc);
-        Modrinth::loadIndexedInfo(current, obj, &m_api);
+        const auto object = Json::requireObject(doc);
+        Modrinth::loadIndexedInfo(current, object, &m_api);
     }
     catch (const JSONValidationError& e)
     {
@@ -280,7 +282,7 @@ void ModrinthPage::onInfoLoaded()
 void ModrinthPage::onVersionsLoaded()
 {
     QJsonParseError parse_error;
-    QJsonDocument doc =
+    const QJsonDocument doc =
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
@@ -350,20 +352,20 @@ void ModrinthPage::updateUI()
     }
 
     // TODO: Implement multiple authors with links
-    const QString authorName = std::get<0>(current.author);
-    const QString authorUrl = std::get<1>(current.author).toString();
-    if (!authorName.isEmpty())
+    const QString author_name = std::get<0>(current.author);
+    const QString author_url = std::get<1>(current.author).toString();
+    if (!author_name.isEmpty())
     {
-        if (authorUrl.isEmpty())
+        if (author_url.isEmpty())
         {
-            text += u"<br>"_s + tr(" by ") + authorName.toHtmlEscaped();
+            text += u"<br>"_s + tr(" by ") + author_name.toHtmlEscaped();
         }
         else
         {
             text += u"<br>"_s + tr(" by ") +
                     u"<a href=\"%1\">%2</a>"_s
-                        .arg(authorUrl.toHtmlEscaped(),
-                             authorName.toHtmlEscaped());
+                        .arg(author_url.toHtmlEscaped(),
+                             author_name.toHtmlEscaped());
         }
     }
 
@@ -373,7 +375,7 @@ void ModrinthPage::updateUI()
         {
             text += u"<br><br>"_s + tr("Donate information: ");
             QStringList donates;
-            for (auto& donate : current.extra.donate)
+            for (const auto& donate : std::as_const(current.extra.donate))
             {
                 donates.append(donateToStr(donate));
             }
@@ -444,18 +446,20 @@ void ModrinthPage::suggestCurrent()
         return;
     }
 
-    for (auto& ver : current.versions)
+    for (const auto& version : std::as_const(current.versions))
     {
-        if (ver.id == selectedVersion)
+        if (version.id == selectedVersion)
         {
-            auto* task = new InstanceImportTask(QUrl(ver.download_url), this);
+            auto* task =
+                new InstanceImportTask(QUrl(version.download_url), this);
             task->setModrinthSource(m_api.source(), current.id);
-            dialog->setSuggestedPack(current.name, ver.version, task);
-            auto iconName = current.iconName;
-            auto path = m_model->logoPath(iconName, current.iconUrl.toString());
+            dialog->setSuggestedPack(current.name, version.version, task);
+            const QString icon_name = current.iconName;
+            const QString path =
+                m_model->logoPath(icon_name, current.iconUrl.toString());
             if (!path.isEmpty())
             {
-                dialog->setSuggestedIconFromFile(path, iconName);
+                dialog->setSuggestedIconFromFile(path, icon_name);
             }
 
             break;
@@ -469,9 +473,9 @@ void ModrinthPage::triggerSearch()
                             ui->sortByBox->currentIndex());
 }
 
-void ModrinthPage::onVersionSelectionChanged(QString newData)
+void ModrinthPage::onVersionSelectionChanged(QString text)
 {
-    if (newData.isEmpty())
+    if (text.isEmpty())
     {
         selectedVersion = u""_s;
         return;

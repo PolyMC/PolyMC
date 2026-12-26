@@ -63,36 +63,36 @@
 
 using namespace Qt::StringLiterals;
 
-OtherLogsPage::OtherLogsPage(QString path, IPathMatcher::Ptr fileFilter,
+OtherLogsPage::OtherLogsPage(const QString& path, IPathMatcher::Ptr filter,
                              QWidget* parent)
     : QWidget(parent),
       ui(new Ui::OtherLogsPage),
       m_path(path),
-      m_fileFilter(fileFilter),
+      m_fileFilter(filter),
       m_watcher(new RecursiveFileSystemWatcher(this))
 {
     ui->setupUi(this);
     ui->tabWidget->tabBar()->hide();
 
-    m_watcher->setMatcher(fileFilter);
+    m_watcher->setMatcher(filter);
     m_watcher->setRootDir(QDir::current().absoluteFilePath(m_path));
 
     connect(m_watcher, &RecursiveFileSystemWatcher::filesChanged, this,
             &OtherLogsPage::populateSelectLogBox);
     populateSelectLogBox();
 
-    auto findShortcut = new QShortcut(QKeySequence(QKeySequence::Find), this);
-    connect(findShortcut, &QShortcut::activated, this,
+    auto* find_shortcut = new QShortcut(QKeySequence(QKeySequence::Find), this);
+    connect(find_shortcut, &QShortcut::activated, this,
             &OtherLogsPage::findActivated);
 
-    auto findNextShortcut =
+    auto* find_next_shortcut =
         new QShortcut(QKeySequence(QKeySequence::FindNext), this);
-    connect(findNextShortcut, &QShortcut::activated, this,
+    connect(find_next_shortcut, &QShortcut::activated, this,
             &OtherLogsPage::findNextActivated);
 
-    auto findPreviousShortcut =
+    auto* find_previous_shortcut =
         new QShortcut(QKeySequence(QKeySequence::FindPrevious), this);
-    connect(findPreviousShortcut, &QShortcut::activated, this,
+    connect(find_previous_shortcut, &QShortcut::activated, this,
             &OtherLogsPage::findPreviousActivated);
 
     connect(ui->searchBar, &QLineEdit::returnPressed, this,
@@ -191,49 +191,49 @@ void OtherLogsPage::on_btnReload_clicked()
     QFile file(FS::pathCombine(m_path, m_currentFile));
     if (!file.open(QFile::ReadOnly))
     {
-        const QString failedFile = m_currentFile;
+        const QString failed_file = m_currentFile;
         m_currentFile = QString();
         ui->text->clear();
         setControlsEnabled(false);
         ui->btnReload->setEnabled(true);  // allow reload
         QMessageBox::critical(this, tr("Error"),
                               tr("Unable to open %1 for reading: %2")
-                                  .arg(failedFile, file.errorString()));
+                                  .arg(failed_file, file.errorString()));
     }
     else
     {
-        constexpr qint64 maxFileSize = 1024ll * 1024ll * 12ll;
-        constexpr qsizetype maxContentSize = 50000000;
+        constexpr qint64 max_file_size = 1024ll * 1024ll * 12ll;
+        constexpr qsizetype max_content_size = 50000000;
         QString content;
         bool too_big = false;
         do
         {
-            if (file.size() > maxFileSize)
+            if (file.size() > max_file_size)
             {
                 too_big = true;
                 break;
             }
             if (file.fileName().endsWith(u".gz"_s))
             {
-                QByteArray temp;
-                if (!GZip::unzip(file.readAll(), temp))
+                QByteArray uncompressed;
+                if (!GZip::unzip(file.readAll(), uncompressed))
                 {
                     content = tr("The file (%1) is not readable.")
                                   .arg(file.fileName());
                     break;
                 }
-                if (temp.size() >= maxContentSize)
+                if (uncompressed.size() >= max_content_size)
                 {
                     too_big = true;
                     break;
                 }
-                content = QString::fromUtf8(temp);
+                content = QString::fromUtf8(uncompressed);
             }
             else
             {
                 content = QString::fromUtf8(file.readAll());
             }
-            if (content.size() >= maxContentSize)
+            if (content.size() >= max_content_size)
             {
                 too_big = true;
             }
@@ -252,16 +252,18 @@ void OtherLogsPage::on_btnReload_clicked()
 
 void OtherLogsPage::setPlainText(const QString& text)
 {
-    QString fontFamily = APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
-    bool conversionOk = false;
-    int fontSize =
-        APPLICATION->settings()->get(u"ConsoleFontSize"_s).toInt(&conversionOk);
-    if (!conversionOk)
+    const QString font_family =
+        APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
+    bool conversion_ok = false;
+    int font_size = APPLICATION->settings()
+                        ->get(u"ConsoleFontSize"_s)
+                        .toInt(&conversion_ok);
+    if (!conversion_ok)
     {
-        fontSize = 11;
+        font_size = 11;
     }
-    QTextDocument* doc = ui->text->document();
-    doc->setDefaultFont(QFont(fontFamily, fontSize));
+    QTextDocument* document = ui->text->document();
+    document->setDefaultFont(QFont(font_family, font_size));
     ui->text->setPlainText(text);
 }
 
@@ -308,37 +310,37 @@ void OtherLogsPage::on_btnDelete_clicked()
 
 void OtherLogsPage::on_btnClean_clicked()
 {
-    auto toDelete = m_watcher->files();
-    if (toDelete.isEmpty())
+    const auto files_to_delete = m_watcher->files();
+    if (files_to_delete.isEmpty())
     {
         return;
     }
     QPointer<OtherLogsPage> self(this);
-    QPointer<QMessageBox> messageBox = new QMessageBox(this);
-    messageBox->setWindowTitle(tr("Clean up"));
-    if (toDelete.size() > 5)
+    QPointer<QMessageBox> message_box = new QMessageBox(this);
+    message_box->setWindowTitle(tr("Clean up"));
+    if (files_to_delete.size() > 5)
     {
-        messageBox->setText(tr("Do you really want to delete all log files?"));
-        messageBox->setDetailedText(toDelete.join(u'\n'));
+        message_box->setText(tr("Do you really want to delete all log files?"));
+        message_box->setDetailedText(files_to_delete.join(u'\n'));
     }
     else
     {
-        messageBox->setText(tr("Do you really want to delete these files?\n%1")
-                                .arg(toDelete.join(u'\n')));
+        message_box->setText(tr("Do you really want to delete these files?\n%1")
+                                 .arg(files_to_delete.join(u'\n')));
     }
-    messageBox->setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
-    messageBox->setDefaultButton(QMessageBox::Ok);
-    messageBox->setIcon(QMessageBox::Question);
-    messageBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    message_box->setStandardButtons(QMessageBox::Ok | QMessageBox::Cancel);
+    message_box->setDefaultButton(QMessageBox::Ok);
+    message_box->setIcon(QMessageBox::Question);
+    message_box->setTextInteractionFlags(Qt::TextBrowserInteraction);
 
-    const int answer = messageBox->exec();
-    delete messageBox.data();
+    const int answer = message_box->exec();
+    delete message_box.data();
     if (!self || answer != QMessageBox::Ok)
     {
         return;
     }
     QStringList failed;
-    for (const auto& item : std::as_const(toDelete))
+    for (const auto& item : std::as_const(files_to_delete))
     {
         QFile file(FS::pathCombine(m_path, item));
         if (!file.remove())
@@ -348,24 +350,24 @@ void OtherLogsPage::on_btnClean_clicked()
     }
     if (!failed.empty())
     {
-        messageBox = new QMessageBox(this);
-        messageBox->setWindowTitle(tr("Error"));
+        message_box = new QMessageBox(this);
+        message_box->setWindowTitle(tr("Error"));
         if (failed.size() > 5)
         {
-            messageBox->setText(tr("Couldn't delete some files!"));
-            messageBox->setDetailedText(failed.join(u'\n'));
+            message_box->setText(tr("Couldn't delete some files!"));
+            message_box->setDetailedText(failed.join(u'\n'));
         }
         else
         {
-            messageBox->setText(
+            message_box->setText(
                 tr("Couldn't delete some files:\n%1").arg(failed.join(u'\n')));
         }
-        messageBox->setStandardButtons(QMessageBox::Ok);
-        messageBox->setDefaultButton(QMessageBox::Ok);
-        messageBox->setIcon(QMessageBox::Critical);
-        messageBox->setTextInteractionFlags(Qt::TextBrowserInteraction);
-        messageBox->exec();
-        delete messageBox.data();
+        message_box->setStandardButtons(QMessageBox::Ok);
+        message_box->setDefaultButton(QMessageBox::Ok);
+        message_box->setIcon(QMessageBox::Critical);
+        message_box->setTextInteractionFlags(Qt::TextBrowserInteraction);
+        message_box->exec();
+        delete message_box.data();
     }
 }
 
@@ -380,18 +382,18 @@ void OtherLogsPage::setControlsEnabled(const bool enabled)
 }
 
 // FIXME: HACK, use LogView instead?
-static void findNext(QPlainTextEdit* _this, const QString& what, bool reverse)
+static void findNext(QPlainTextEdit* editor, const QString& what, bool reverse)
 {
-    _this->find(what, reverse
-                          ? QTextDocument::FindFlags(
-                                QTextDocument::FindFlag::FindBackward)
-                          : QTextDocument::FindFlags());
+    editor->find(what, reverse
+                           ? QTextDocument::FindFlags(
+                                 QTextDocument::FindFlag::FindBackward)
+                           : QTextDocument::FindFlags());
 }
 
 void OtherLogsPage::on_findButton_clicked()
 {
-    auto modifiers = QApplication::keyboardModifiers();
-    bool reverse = modifiers & Qt::ShiftModifier;
+    const auto modifiers = QApplication::keyboardModifiers();
+    const bool reverse = modifiers & Qt::ShiftModifier;
     findNext(ui->text, ui->searchBar->text(), reverse);
 }
 

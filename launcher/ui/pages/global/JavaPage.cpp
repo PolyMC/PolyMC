@@ -71,12 +71,14 @@ JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
     ui->setupUi(this);
     ui->tabWidget->tabBar()->hide();
 
-    if (auto sysMem = SystemInformation::getSystemMemoryInMiB(); sysMem > 0)
+    if (const auto system_memory = SystemInformation::getSystemMemoryInMiB();
+        system_memory > 0)
     {
-        int maxMem = static_cast<int>(std::min<uint64_t>(
-            sysMem, static_cast<uint64_t>(std::numeric_limits<int>::max())));
-        ui->minMemSpinBox->setMaximum(maxMem);
-        ui->maxMemSpinBox->setMaximum(maxMem);
+        const int max_memory = static_cast<int>(std::min<uint64_t>(
+            system_memory,
+            static_cast<uint64_t>(std::numeric_limits<int>::max())));
+        ui->minMemSpinBox->setMaximum(max_memory);
+        ui->maxMemSpinBox->setMaximum(max_memory);
     }
     ui->lowMemWarnWidget->hide();
 
@@ -97,7 +99,7 @@ JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
 
     updateMemoryWarning();
 
-    for (auto provider : JavaRuntime::allProviders())
+    for (const auto provider : JavaRuntime::allProviders())
     {
         ui->javaProviderComboBox->addItem(JavaRuntime::providerName(provider),
                                           JavaRuntime::providerId(provider));
@@ -129,76 +131,80 @@ bool JavaPage::apply()
 
 void JavaPage::applySettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
 
     // Memory
-    int min = ui->minMemSpinBox->value();
-    int max = ui->maxMemSpinBox->value();
-    if (min < max)
+    const int min_memory = ui->minMemSpinBox->value();
+    const int max_memory = ui->maxMemSpinBox->value();
+    if (min_memory < max_memory)
     {
-        s->set(u"MinMemAlloc"_s, min);
-        s->set(u"MaxMemAlloc"_s, max);
+        settings->set(u"MinMemAlloc"_s, min_memory);
+        settings->set(u"MaxMemAlloc"_s, max_memory);
     }
     else
     {
-        s->set(u"MinMemAlloc"_s, max);
-        s->set(u"MaxMemAlloc"_s, min);
+        settings->set(u"MinMemAlloc"_s, max_memory);
+        settings->set(u"MaxMemAlloc"_s, min_memory);
     }
-    s->set(u"PermGen"_s, ui->permGenSpinBox->value());
+    settings->set(u"PermGen"_s, ui->permGenSpinBox->value());
 
     // Java Settings
-    s->set(u"JavaPath"_s, ui->javaPathTextBox->text());
-    s->set(u"JvmArgs"_s, ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s));
-    s->set(u"IgnoreJavaCompatibility"_s,
-           ui->skipCompatibilityCheckbox->isChecked());
-    s->set(u"IgnoreJavaWizard"_s, ui->skipJavaWizardCheckbox->isChecked());
-    s->set(u"AutomaticJava"_s, ui->automaticJavaCheckbox->isChecked());
-    s->set(u"AutomaticJavaProvider"_s,
-           ui->javaProviderComboBox->currentData().toString());
-    JavaCommon::checkJVMArgs(s->get(u"JvmArgs"_s).toString(),
+    settings->set(u"JavaPath"_s, ui->javaPathTextBox->text());
+    settings->set(u"JvmArgs"_s,
+                  ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s));
+    settings->set(u"IgnoreJavaCompatibility"_s,
+                  ui->skipCompatibilityCheckbox->isChecked());
+    settings->set(u"IgnoreJavaWizard"_s,
+                  ui->skipJavaWizardCheckbox->isChecked());
+    settings->set(u"AutomaticJava"_s, ui->automaticJavaCheckbox->isChecked());
+    settings->set(u"AutomaticJavaProvider"_s,
+                  ui->javaProviderComboBox->currentData().toString());
+    JavaCommon::checkJVMArgs(settings->get(u"JvmArgs"_s).toString(),
                              this->parentWidget());
 }
 void JavaPage::loadSettings()
 {
-    auto s = APPLICATION->settings();
+    const auto settings = APPLICATION->settings();
     // Memory
-    int min = s->get(u"MinMemAlloc"_s).toInt();
-    int max = s->get(u"MaxMemAlloc"_s).toInt();
-    if (min < max)
+    const int min_memory = settings->get(u"MinMemAlloc"_s).toInt();
+    const int max_memory = settings->get(u"MaxMemAlloc"_s).toInt();
+    if (min_memory < max_memory)
     {
-        ui->minMemSpinBox->setValue(min);
-        ui->maxMemSpinBox->setValue(max);
+        ui->minMemSpinBox->setValue(min_memory);
+        ui->maxMemSpinBox->setValue(max_memory);
     }
     else
     {
-        ui->minMemSpinBox->setValue(max);
-        ui->maxMemSpinBox->setValue(min);
+        ui->minMemSpinBox->setValue(max_memory);
+        ui->maxMemSpinBox->setValue(min_memory);
     }
-    ui->permGenSpinBox->setValue(s->get(u"PermGen"_s).toInt());
+    ui->permGenSpinBox->setValue(settings->get(u"PermGen"_s).toInt());
 
     // Java Settings
-    ui->javaPathTextBox->setText(s->get(u"JavaPath"_s).toString());
-    ui->jvmArgsTextBox->setPlainText(s->get(u"JvmArgs"_s).toString());
+    ui->javaPathTextBox->setText(settings->get(u"JavaPath"_s).toString());
+    ui->jvmArgsTextBox->setPlainText(settings->get(u"JvmArgs"_s).toString());
     ui->skipCompatibilityCheckbox->setChecked(
-        s->get(u"IgnoreJavaCompatibility"_s).toBool());
-    ui->skipJavaWizardCheckbox->setChecked(s->get(u"IgnoreJavaWizard"_s).toBool());
+        settings->get(u"IgnoreJavaCompatibility"_s).toBool());
+    ui->skipJavaWizardCheckbox->setChecked(
+        settings->get(u"IgnoreJavaWizard"_s).toBool());
 
-    ui->automaticJavaCheckbox->setChecked(s->get(u"AutomaticJava"_s).toBool());
+    ui->automaticJavaCheckbox->setChecked(
+        settings->get(u"AutomaticJava"_s).toBool());
     ui->javaProviderComboBox->setEnabled(
         ui->automaticJavaCheckbox->isChecked());
-    int providerIndex = ui->javaProviderComboBox->findData(
-        s->get(u"AutomaticJavaProvider"_s).toString());
-    ui->javaProviderComboBox->setCurrentIndex(providerIndex >= 0 ? providerIndex
-                                                                 : 0);
+    const int provider_index = ui->javaProviderComboBox->findData(
+        settings->get(u"AutomaticJavaProvider"_s).toString());
+    ui->javaProviderComboBox->setCurrentIndex(
+        provider_index >= 0 ? provider_index : 0);
 }
 
 void JavaPage::refreshInstalledJava()
 {
     m_installedJava = JavaRuntime::installedRuntimes();
     ui->installedJavaTree->clear();
-    for (auto& runtime : m_installedJava)
+    for (const auto& runtime : m_installedJava)
     {
-        auto item = new QTreeWidgetItem(ui->installedJavaTree);
+        auto* item = new QTreeWidgetItem(ui->installedJavaTree);
         item->setText(0, runtime.displayName());
         item->setText(1, QString::number(runtime.major));
         item->setText(2, runtime.javaPath);
@@ -209,12 +215,12 @@ void JavaPage::refreshInstalledJava()
 
 std::optional<JavaRuntime::InstalledRuntime> JavaPage::selectedRuntime() const
 {
-    auto item = ui->installedJavaTree->currentItem();
+    auto* item = ui->installedJavaTree->currentItem();
     if (!item)
     {
         return std::nullopt;
     }
-    int index = ui->installedJavaTree->indexOfTopLevelItem(item);
+    const int index = ui->installedJavaTree->indexOfTopLevelItem(item);
     if (index < 0 || index >= m_installedJava.size())
     {
         return std::nullopt;
@@ -224,7 +230,7 @@ std::optional<JavaRuntime::InstalledRuntime> JavaPage::selectedRuntime() const
 
 void JavaPage::updateJavaButtons()
 {
-    bool selected = selectedRuntime().has_value();
+    const bool selected = selectedRuntime().has_value();
     ui->removeJavaBtn->setEnabled(selected);
     ui->useJavaBtn->setEnabled(selected);
 }
@@ -237,19 +243,20 @@ void JavaPage::on_installJavaBtn_clicked()
 
 void JavaPage::on_removeJavaBtn_clicked()
 {
-    auto runtime = selectedRuntime();
+    const auto runtime = selectedRuntime();
     if (!runtime)
     {
         return;
     }
 
-    auto answer = CustomMessageBox::selectable(
-                      this, tr("Remove Java"),
-                      tr("Remove %1?\nThis deletes %2")
-                          .arg(runtime->displayName(), runtime->directory),
-                      QMessageBox::Question, QMessageBox::Yes | QMessageBox::No,
-                      QMessageBox::No)
-                      ->exec();
+    const auto answer =
+        CustomMessageBox::selectable(
+            this, tr("Remove Java"),
+            tr("Remove %1?\nThis deletes %2")
+                .arg(runtime->displayName(), runtime->directory),
+            QMessageBox::Question, QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No)
+            ->exec();
     if (answer != QMessageBox::Yes)
     {
         return;
@@ -273,7 +280,7 @@ void JavaPage::on_removeJavaBtn_clicked()
 
 void JavaPage::on_useJavaBtn_clicked()
 {
-    if (auto runtime = selectedRuntime())
+    if (const auto runtime = selectedRuntime())
     {
         ui->javaPathTextBox->setText(runtime->javaPath);
     }
@@ -286,9 +293,9 @@ void JavaPage::on_openJavaFolderBtn_clicked()
 
 void JavaPage::updateMemoryWarning()
 {
-    int maxMem = ui->maxMemSpinBox->value();
+    const int max_memory = ui->maxMemSpinBox->value();
 
-    if (maxMem < 1024)
+    if (max_memory < 1024)
     {
         ui->lowMemWarnLabel->setText(
             tr("Allocating less than 1024 MiB may cause performance issues on "
@@ -303,12 +310,12 @@ void JavaPage::updateMemoryWarning()
 
 void JavaPage::normalizeMemory()
 {
-    int minMem = ui->minMemSpinBox->value();
-    int maxMem = ui->maxMemSpinBox->value();
+    const int min_memory = ui->minMemSpinBox->value();
+    const int max_memory = ui->maxMemSpinBox->value();
 
-    if (minMem > maxMem)
+    if (min_memory > max_memory)
     {
-        ui->maxMemSpinBox->setValue(minMem);
+        ui->maxMemSpinBox->setValue(min_memory);
     }
 }
 
@@ -320,24 +327,23 @@ void JavaPage::on_javaDetectBtn_clicked()
         return;
     }
 
-    JavaInstallPtr java;
+    VersionSelectDialog version_select(APPLICATION->javalist(),
+                                       tr("Select a Java version"), this, true);
+    version_select.setResizeOn(2);
+    version_select.exec();
 
-    VersionSelectDialog vselect(APPLICATION->javalist(),
-                                tr("Select a Java version"), this, true);
-    vselect.setResizeOn(2);
-    vselect.exec();
-
-    if (vselect.result() == QDialog::Accepted && vselect.selectedVersion())
+    if (version_select.result() == QDialog::Accepted &&
+        version_select.selectedVersion())
     {
-        java =
-            std::dynamic_pointer_cast<JavaInstall>(vselect.selectedVersion());
+        const auto java = std::dynamic_pointer_cast<JavaInstall>(
+            version_select.selectedVersion());
         ui->javaPathTextBox->setText(java->path);
     }
 }
 
 void JavaPage::on_javaBrowseBtn_clicked()
 {
-    QString raw_path =
+    const QString raw_path =
         QFileDialog::getOpenFileName(this, tr("Find Java executable"));
 
     // do not allow current dir - it's dirty. Do not allow dirs that don't exist
@@ -346,10 +352,9 @@ void JavaPage::on_javaBrowseBtn_clicked()
         return;
     }
 
-    QString cooked_path = FS::normalizePath(raw_path);
-    QFileInfo javaInfo(cooked_path);
-    ;
-    if (!javaInfo.exists() || !javaInfo.isExecutable())
+    const QString cooked_path = FS::normalizePath(raw_path);
+    const QFileInfo java_info(cooked_path);
+    if (!java_info.exists() || !java_info.isExecutable())
     {
         return;
     }
