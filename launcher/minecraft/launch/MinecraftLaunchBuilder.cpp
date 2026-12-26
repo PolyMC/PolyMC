@@ -82,11 +82,48 @@
 #include "minecraft/launch/VerifyJavaInstall.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ModFolderModel.h"
+#include "net/HttpMetaCache.h"
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
+
+QMap<QString, QString> makeProfileVarMapping(const MinecraftInstance& instance,
+                                             const LaunchProfile& profile)
+{
+    QMap<QString, QString> result;
+
+    result[u"profile_name"_s] = instance.name();
+    result[u"version_name"_s] = profile.getMinecraftVersion();
+    result[u"version_type"_s] = profile.getMinecraftVersionType();
+
+    const QString absolute_root_dir = QDir(instance.gameRoot()).absolutePath();
+    result[u"game_directory"_s] = absolute_root_dir;
+    const QString absolute_assets_dir = QDir(u"assets/"_s).absolutePath();
+    const auto assets = profile.getMinecraftAssets();
+    if (assets)
+    {
+        result[u"game_assets"_s] =
+            AssetsUtils::getAssetsDir(assets->id, instance.resourcesDir())
+                .absolutePath();
+        result[u"assets_index_name"_s] = assets->id;
+    }
+
+    // 1.7.3+ assets tokens
+    result[u"assets_root"_s] = absolute_assets_dir;
+
+    result[u"library_directory"_s] =
+        APPLICATION->metacache()->getBasePath(u"libraries"_s);
+
+#ifdef Q_OS_WIN
+    result[u"classpath_separator"_s] = u";"_s;
+#else
+    result[u"classpath_separator"_s] = u":"_s;
+#endif
+
+    return result;
+}
 
 QString replaceTokensIn(QStringView text, const QMap<QString, QString>& with)
 {
@@ -224,7 +261,12 @@ QStringList extraArguments(MinecraftInstance& instance)
     const auto& additional_args = profile->getAddnJvmArguments();
     if (!additional_args.isEmpty())
     {
-        list.append(additional_args);
+        const QMap<QString, QString> token_mapping =
+            makeProfileVarMapping(instance, *profile);
+        for (const QString& item : additional_args)
+        {
+            list.append(replaceTokensIn(item, token_mapping));
+        }
     }
     const auto& agents = profile->getAgents();
     for (const auto& agent : agents)
@@ -403,7 +445,8 @@ QStringList processMinecraftArgs(const MinecraftInstance& instance,
         }
     }
 
-    QMap<QString, QString> token_mapping;
+    QMap<QString, QString> token_mapping =
+        makeProfileVarMapping(instance, *profile);
     if (session)
     {
         token_mapping[u"auth_session"_s] = session->session;
@@ -417,22 +460,6 @@ QStringList processMinecraftArgs(const MinecraftInstance& instance,
             args_pattern += u" --demo"_s;
         }
     }
-
-    token_mapping[u"profile_name"_s] = instance.name();
-    token_mapping[u"version_name"_s] = profile->getMinecraftVersion();
-    token_mapping[u"version_type"_s] = profile->getMinecraftVersionType();
-
-    const QString absolute_root_dir = QDir(instance.gameRoot()).absolutePath();
-    token_mapping[u"game_directory"_s] = absolute_root_dir;
-    const QString absolute_assets_dir = QDir(u"assets/"_s).absolutePath();
-    const auto assets = profile->getMinecraftAssets();
-    token_mapping[u"game_assets"_s] =
-        AssetsUtils::getAssetsDir(assets->id, instance.resourcesDir())
-            .absolutePath();
-
-    // 1.7.3+ assets tokens
-    token_mapping[u"assets_root"_s] = absolute_assets_dir;
-    token_mapping[u"assets_index_name"_s] = assets->id;
 
     QStringList parts;
     for (const QStringView part :
