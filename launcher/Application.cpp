@@ -224,21 +224,21 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
     logging = false;
 }
 
-struct InstanceXtras
-{
-    InstanceXtras() = default;
-    ~InstanceXtras() = default;
-    InstanceXtras(InstanceXtras&&) noexcept = default;
-    InstanceXtras& operator=(InstanceXtras&&) noexcept = default;
-
-    InstanceWindow* m_window = nullptr;
-    unique_qobject_ptr<LaunchController> m_controller;
-};
-
 }  // namespace
 
 struct ApplicationPrivate
 {
+    struct InstanceXtras
+    {
+        InstanceXtras() = default;
+        ~InstanceXtras() = default;
+        InstanceXtras(InstanceXtras&&) noexcept = default;
+        InstanceXtras& operator=(InstanceXtras&&) noexcept = default;
+
+        InstanceWindow* m_window = nullptr;
+        unique_qobject_ptr<LaunchController> m_controller;
+    };
+
     QElapsedTimer m_start_time;
 
     std::unique_ptr<QNetworkAccessManager> m_network;

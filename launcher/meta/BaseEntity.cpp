@@ -105,15 +105,15 @@ static int hexDigitValue(char16_t ch) noexcept
 {
     if (ch >= u'0' && ch <= u'9')
     {
-        return static_cast<int>(ch - u'0');
+        return ch - u'0';
     }
     if (ch >= u'a' && ch <= u'f')
     {
-        return 10 + static_cast<int>(ch - u'a');
+        return 10 + (ch - u'a');
     }
     if (ch >= u'A' && ch <= u'F')
     {
-        return 10 + static_cast<int>(ch - u'A');
+        return 10 + (ch - u'A');
     }
     return -1;
 }

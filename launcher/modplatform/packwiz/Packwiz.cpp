@@ -229,11 +229,13 @@ void V1::updateModIndex(const QDir& dir, const Mod& mod)
     switch (mod.provider)
     {
         case ModPlatform::Provider::FLAME:
-            provider.insert("file-id",
-                            static_cast<int64_t>(mod.file_id.toLongLong()));
-            provider.insert("project-id",
-                            static_cast<int64_t>(mod.project_id.toLongLong()));
+        {
+            const int64_t file_id = mod.file_id.toLongLong();
+            const int64_t project_id = mod.project_id.toLongLong();
+            provider.insert("file-id", file_id);
+            provider.insert("project-id", project_id);
             break;
+        }
         case ModPlatform::Provider::MODRINTH:
             insertString(provider, "mod-id", mod.mod_id().toString());
             insertString(provider, "version", mod.version().toString());

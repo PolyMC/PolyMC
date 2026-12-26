@@ -258,14 +258,13 @@ Reader::StepStatus Reader::nextEntry(EntryInfo& info, QString* error)
     }
     if (archive_entry_perm_is_set(m_entry))
     {
-        info.m_mode = static_cast<uint32_t>(archive_entry_perm(m_entry));
+        info.m_mode = archive_entry_perm(m_entry);
         info.m_has_mode = true;
     }
     if (archive_entry_mtime_is_set(m_entry))
     {
-        const qint64 secs = static_cast<qint64>(archive_entry_mtime(m_entry));
-        const qint64 msec =
-            static_cast<qint64>(archive_entry_mtime_nsec(m_entry)) / 1000000;
+        const qint64 secs = archive_entry_mtime(m_entry);
+        const qint64 msec = archive_entry_mtime_nsec(m_entry) / 1000000;
         info.m_modified = QDateTime::fromSecsSinceEpoch(secs).addMSecs(msec);
     }
 
@@ -311,7 +310,7 @@ Result<QByteArray> Reader::readEntryData()
         }
         if (offset > data.size())
         {
-            const qsizetype gap = static_cast<qsizetype>(offset - data.size());
+            const qsizetype gap = offset - data.size();
             data.append(gap, '\0');
         }
         if (size > 0)
@@ -417,8 +416,7 @@ int64_t Reader::compressedBytesRead() const noexcept
     {
         return 0;
     }
-    const int64_t bytes =
-        static_cast<int64_t>(archive_filter_bytes(m_archive, -1));
+    const int64_t bytes = archive_filter_bytes(m_archive, -1);
     return bytes > 0 ? bytes : 0;
 }
 

@@ -72,7 +72,7 @@ void ImgurAlbumCreation::prepareRequest(QNetworkRequest& request)
                       "application/x-www-form-urlencoded"_ba);
     request.setRawHeader(
         "Authorization"_ba,
-        QString(u"Client-ID %1"_s).arg(BuildConfig.IMGUR_CLIENT_ID).toUtf8());
+        u"Client-ID %1"_s.arg(BuildConfig.IMGUR_CLIENT_ID).toUtf8());
     request.setRawHeader("Accept"_ba, "application/json"_ba);
 }
 

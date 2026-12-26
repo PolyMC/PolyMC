@@ -1,5 +1,7 @@
 #include "BaseProfiler.h"
 
+#include "launch/LaunchTask.h"
+
 #include <QProcess>
 #include <QTimer>
 

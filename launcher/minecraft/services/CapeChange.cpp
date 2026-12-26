@@ -62,7 +62,7 @@ void CapeChange::prepareRequest(QNetworkRequest& request)
 {
     NetAction::prepareRequest(request);
     request.setRawHeader("Authorization"_ba,
-                         QString(u"Bearer %1"_s).arg(m_token).toUtf8());
+                         u"Bearer %1"_s.arg(m_token).toUtf8());
     if (!m_cape_id.isEmpty())
     {
         request.setHeader(QNetworkRequest::ContentTypeHeader,

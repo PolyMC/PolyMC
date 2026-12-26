@@ -203,7 +203,7 @@ void appendInt64(QByteArray& out, qint64 value)
 {
     char buf[32];
     const auto res = std::to_chars(buf, buf + sizeof(buf), value);
-    out.append(buf, static_cast<qsizetype>(res.ptr - buf));
+    out.append(buf, res.ptr - buf);
 }
 
 void writeJsonEntry(QByteArray& out, bool& first, std::string_view base,

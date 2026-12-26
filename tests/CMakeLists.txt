@@ -34,6 +34,12 @@ foreach(src IN LISTS TEST_SOURCES)
 endforeach()
 
 create_test_sourcelist(DRIVER_SOURCES LauncherTests.cpp ${TEST_SOURCES})
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_BINARY_DIR}/LauncherTests.cpp"
+        PROPERTIES COMPILE_OPTIONS "-Wno-useless-cast"
+    )
+endif()
 add_executable(LauncherTests ${DRIVER_SOURCES})
 target_link_libraries(LauncherTests PRIVATE Launcher_logic Qt6::Test)
 set_target_properties(LauncherTests PROPERTIES

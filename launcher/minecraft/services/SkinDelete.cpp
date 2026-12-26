@@ -58,7 +58,7 @@ void SkinDelete::prepareRequest(QNetworkRequest& request)
 {
     NetAction::prepareRequest(request);
     request.setRawHeader("Authorization"_ba,
-                         QString(u"Bearer %1"_s).arg(m_token).toUtf8());
+                         u"Bearer %1"_s.arg(m_token).toUtf8());
 }
 
 QNetworkReply* SkinDelete::sendRequest(QNetworkAccessManager& network,
