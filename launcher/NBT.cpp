@@ -652,7 +652,7 @@ Tag Tag::makeString(QByteArray utf8) noexcept
     return Tag(TagType::String, std::move(utf8));
 }
 
-Tag Tag::makeString(const QString& text) noexcept
+Tag Tag::makeString(QStringView text) noexcept
 {
     return Tag(TagType::String, text.toUtf8());
 }
@@ -840,9 +840,9 @@ void Compound::set(QByteArray name, Tag value) noexcept
     m_entries.push_back({std::move(name), std::move(value)});
 }
 
-Result<Root> parse(const QByteArray& data) noexcept
+Result<Root> parse(QByteArrayView data) noexcept
 {
-    Reader reader(reinterpret_cast<const uint8_t*>(data.constData()),
+    Reader reader(reinterpret_cast<const uint8_t*>(data.data()),
                   static_cast<size_t>(data.size()));
     auto root_type = reader.readU8();
     if (!root_type)

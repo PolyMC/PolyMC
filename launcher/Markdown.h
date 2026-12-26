@@ -1,13 +1,14 @@
 #pragma once
 
-#include <QByteArray>
+#include <QByteArrayView>
 #include <QString>
+#include <QStringView>
 
 namespace Markdown
 {
 
-QString toHtml(const QByteArray& markdown);
+QString toHtml(QByteArrayView markdown);
 
-QString lowerHtml(const QString& html);
+QString lowerHtml(QStringView html);
 
 }  // namespace Markdown

@@ -16,8 +16,10 @@
 #pragma once
 
 #include <QByteArray>
+#include <QByteArrayView>
 #include <QMap>
 #include <QString>
+#include <QStringView>
 #include <QVariant>
 
 // Sectionless INI parser (for instance config files)
@@ -26,12 +28,16 @@ class INIFile : public QMap<QString, QVariant>
 public:
     explicit INIFile();
 
-    bool loadFile(const QByteArray& data);
+    bool loadFile(QByteArrayView data);
+    bool loadFile(const QByteArray& data)
+    {
+        return loadFile(QByteArrayView(data));
+    }
     bool loadFile(const QString& path);
     bool saveFile(const QString& path);
 
     QVariant get(const QString& key, const QVariant& def) const;
     void set(const QString& key, const QVariant& value);
-    static QString unescape(const QString& text);
-    static QString escape(const QString& text);
+    static QString unescape(QStringView text);
+    static QString escape(QStringView text);
 };

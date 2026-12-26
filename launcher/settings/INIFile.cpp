@@ -37,10 +37,8 @@
 #include "Logging.h"
 #include <FileSystem.h>
 
-#include <QFile>
-#include <QTextStream>
-#include <QStringList>
 #include <QDebug>
+#include <QFile>
 
 using namespace Qt::StringLiterals;
 
@@ -48,11 +46,12 @@ INIFile::INIFile()
 {
 }
 
-QString INIFile::unescape(const QString& text)
+QString INIFile::unescape(QStringView text)
 {
     QString output;
+    output.reserve(text.size());
     QChar previous = QChar::Null;
-    for (const auto c : text)
+    for (const QChar c : text)
     {
         if (previous == u'\\')
         {
@@ -88,26 +87,27 @@ QString INIFile::unescape(const QString& text)
     return output;
 }
 
-QString INIFile::escape(const QString& text)
+QString INIFile::escape(QStringView text)
 {
     QString output;
-    for (const auto c : text)
+    output.reserve(text.size());
+    for (const QChar c : text)
     {
         if (c == u'\n')
         {
-            output += u"\\n"_s;
+            output += "\\n"_L1;
         }
         else if (c == u'\t')
         {
-            output += u"\\t"_s;
+            output += "\\t"_L1;
         }
         else if (c == u'\\')
         {
-            output += u"\\\\"_s;
+            output += "\\\\"_L1;
         }
         else if (c == u'#')
         {
-            output += u"\\#"_s;
+            output += "\\#"_L1;
         }
         else
         {
@@ -150,23 +150,32 @@ bool INIFile::loadFile(const QString& path)
     return success;
 }
 
-bool INIFile::loadFile(const QByteArray& data)
+bool INIFile::loadFile(QByteArrayView data)
 {
     clear();
-    QTextStream stream(data);
-
-    const QStringList lines = stream.readAll().split(u'\n');
-    for (QString line : lines)
+    const QString text = QString::fromUtf8(data);
+    QStringView text_view = text;
+    if (text_view.startsWith(QChar(0xFEFF)))
     {
+        text_view = text_view.sliced(1);
+    }
+
+    for (QStringView line : text_view.tokenize(u'\n'))
+    {
+        if (line.endsWith(u'\r'))
+        {
+            line.chop(1);
+        }
         // Ignore comments.
         // Start before the first character, so a # at the start of the line is
         // found too
-        int comment_index = -1;
+        qsizetype comment_index = -1;
         // Search for comments until an unescaped # is found
         while ((comment_index = line.indexOf(u'#', comment_index + 1)) != -1)
         {
             int backslashes = 0;
-            for (int j = comment_index - 1; j >= 0 && line.at(j) == u'\\'; --j)
+            for (qsizetype j = comment_index - 1; j >= 0 && line.at(j) == u'\\';
+                 --j)
             {
                 ++backslashes;
             }
@@ -176,18 +185,18 @@ bool INIFile::loadFile(const QByteArray& data)
             }
             // Cut at this (unescaped) #, not at the first one, which may be an
             // escaped one
-            line = line.left(comment_index).trimmed();
+            line = line.first(comment_index).trimmed();
             break;
         }
 
-        const int equals_index = line.indexOf(u'=');
+        const qsizetype equals_index = line.indexOf(u'=');
         if (equals_index == -1)
         {
             continue;
         }
-        const QString key = line.left(equals_index).trimmed();
+        const QString key = line.first(equals_index).trimmed().toString();
         const QString value_text =
-            unescape(line.right(line.length() - equals_index - 1).trimmed());
+            unescape(line.sliced(equals_index + 1).trimmed());
 
         this->operator[](key) = QVariant(value_text);
     }

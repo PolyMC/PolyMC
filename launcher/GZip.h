@@ -1,11 +1,12 @@
 #pragma once
 #include <QByteArray>
+#include <QByteArrayView>
 
 class GZip
 {
 public:
-    static bool unzip(const QByteArray& compressed,
+    static bool unzip(QByteArrayView compressed,
                       QByteArray& uncompressed) noexcept;
-    static bool zip(const QByteArray& uncompressed,
+    static bool zip(QByteArrayView uncompressed,
                     QByteArray& compressed) noexcept;
 };

@@ -17,9 +17,9 @@
 
 #pragma once
 
-#include <QByteArray>
+#include <QByteArrayView>
 #include <QImage>
-#include <QString>
+#include <QStringView>
 
 #include <stdint.h>
 #include <vector>
@@ -32,9 +32,8 @@
 class QRCode
 {
 public:
-    static QRCode encodeText(const QString& text, int level = QR_ECC_MEDIUM);
-    static QRCode encodeBytes(const QByteArray& data,
-                              int level = QR_ECC_MEDIUM);
+    static QRCode encodeText(QStringView text, int level = QR_ECC_MEDIUM);
+    static QRCode encodeBytes(QByteArrayView data, int level = QR_ECC_MEDIUM);
 
     bool isValid() const noexcept
     {

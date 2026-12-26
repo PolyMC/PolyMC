@@ -362,7 +362,7 @@ int onText(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* userdata)
     return 0;
 }
 
-QString iframeLink(const QString& attributes)
+QString iframeLink(QStringView attributes)
 {
     static const QRegularExpression src(
         QStringLiteral("\\bsrc\\s*=\\s*[\"']?([^\"'\\s>]+)"),
@@ -371,20 +371,21 @@ QString iframeLink(const QString& attributes)
         QStringLiteral("^https?://(?:www\\.)?youtube(?:-nocookie)?\\.com/embed/"
                        "([A-Za-z0-9_-]{11})"));
 
-    const QUrl url(src.match(attributes)
+    const QUrl url(src.matchView(attributes)
                        .captured(1)
-                       .replace(QStringLiteral("&amp;"), QStringLiteral("&")));
+                       .replace("&amp;"_L1, "&"_L1));
     if (url.scheme() != "http"_L1 && url.scheme() != "https"_L1)
     {
         return {};
     }
 
-    const auto video = youtube.match(url.toString());
+    const QString url_string = url.toString();
+    const auto video = youtube.matchView(url_string);
     if (video.hasMatch())
     {
         return u"<p><a href=\"https://www.youtube.com/watch?v="_s +
-               video.captured(1) + u"\">"_s + QObject::tr("Watch on YouTube") +
-               u"</a></p>"_s;
+               video.capturedView(1) + u"\">"_s +
+               QObject::tr("Watch on YouTube") + u"</a></p>"_s;
     }
     QString host = url.host();
     if (host.contains(u':'))
@@ -397,7 +398,7 @@ QString iframeLink(const QString& attributes)
 
 }  // namespace
 
-QString Markdown::toHtml(const QByteArray& markdown)
+QString Markdown::toHtml(QByteArrayView markdown)
 {
     Renderer r;
     MD_PARSER parser{};
@@ -410,13 +411,13 @@ QString Markdown::toHtml(const QByteArray& markdown)
     parser.leave_span = leaveSpan;
     parser.text = onText;
 
-    md_parse(markdown.constData(), static_cast<MD_SIZE>(markdown.size()),
-             &parser, &r);
+    md_parse(markdown.data(), static_cast<MD_SIZE>(markdown.size()), &parser,
+             &r);
     flushHtml(&r);
     return QString::fromUtf8(r.out);
 }
 
-QString Markdown::lowerHtml(const QString& html)
+QString Markdown::lowerHtml(QStringView html)
 {
     static const QRegularExpression tag(
         QStringLiteral(
@@ -424,37 +425,37 @@ QString Markdown::lowerHtml(const QString& html)
         QRegularExpression::CaseInsensitiveOption);
 
     QString out;
-    decltype(html.size()) last = 0;
-    auto it = tag.globalMatch(html);
+    qsizetype last = 0;
+    auto it = tag.globalMatchView(html);
     while (it.hasNext())
     {
         const auto match = it.next();
-        out += html.mid(last, match.capturedStart() - last);
+        out += html.sliced(last, match.capturedStart() - last);
         last = match.capturedEnd();
 
-        const bool closing = !match.captured(1).isEmpty();
-        const auto name = match.captured(2).toLower();
-        if (name == "details"_L1)
+        const bool closing = !match.capturedView(1).isEmpty();
+        const QStringView name = match.capturedView(2);
+        if (name.compare("details"_L1, Qt::CaseInsensitive) == 0)
         {
             out += closing ? u"</div>"_s : u"<div>"_s;
         }
-        else if (name == "summary"_L1)
+        else if (name.compare("summary"_L1, Qt::CaseInsensitive) == 0)
         {
             out += closing ? u"</b></p>"_s : u"<p><b>"_s;
         }
-        else if (name == "ins"_L1)
+        else if (name.compare("ins"_L1, Qt::CaseInsensitive) == 0)
         {
             out += closing ? u"</u>"_s : u"<u>"_s;
         }
-        else if (name == "iframe"_L1)
+        else if (name.compare("iframe"_L1, Qt::CaseInsensitive) == 0)
         {
-            out += closing ? QString() : iframeLink(match.captured(3));
+            out += closing ? QString() : iframeLink(match.capturedView(3));
         }
         else
         {
             out += closing ? u"</s>"_s : u"<s>"_s;
         }
     }
-    out += html.mid(last);
+    out += html.sliced(last);
     return out;
 }

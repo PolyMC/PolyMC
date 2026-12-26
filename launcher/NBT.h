@@ -20,6 +20,7 @@
 #include <QByteArray>
 #include <QByteArrayView>
 #include <QString>
+#include <QStringView>
 
 #include <stdint.h>
 
@@ -70,7 +71,7 @@ public:
     static Tag makeDoubleBits(uint64_t bits) noexcept;
     static Tag makeByteArray(QByteArray data) noexcept;
     static Tag makeString(QByteArray utf8) noexcept;
-    static Tag makeString(const QString& text) noexcept;
+    static Tag makeString(QStringView text) noexcept;
     static Tag makeList(List list) noexcept;
     static Tag makeCompound(Compound compound) noexcept;
     static Tag makeIntArray(QByteArray bytes) noexcept;
@@ -137,7 +138,7 @@ struct Root
     Compound m_compound;
 };
 
-[[nodiscard]] Result<Root> parse(const QByteArray& data) noexcept;
+[[nodiscard]] Result<Root> parse(QByteArrayView data) noexcept;
 [[nodiscard]] Result<QByteArray> serialize(
     const Compound& root, QByteArrayView name = {}) noexcept;
 

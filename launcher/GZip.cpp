@@ -38,15 +38,15 @@
 #include <QByteArray>
 #include <cstring>
 
-bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed) noexcept
+bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed) noexcept
 {
     if (compressed.isEmpty())
     {
-        uncompressed = compressed;
+        uncompressed = compressed.toByteArray();
         return true;
     }
 
-    unsigned uncompressed_length = compressed.size();
+    unsigned uncompressed_length = static_cast<unsigned>(compressed.size());
     uncompressed.clear();
     uncompressed.resize(uncompressed_length);
 
@@ -54,7 +54,7 @@ bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed) noexcep
     memset(&stream, 0, sizeof(stream));
     stream.next_in =
         reinterpret_cast<Bytef*>(const_cast<char*>(compressed.data()));
-    stream.avail_in = compressed.size();
+    stream.avail_in = static_cast<uInt>(compressed.size());
 
     bool done = false;
 
@@ -102,11 +102,11 @@ bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed) noexcep
     return true;
 }
 
-bool GZip::zip(const QByteArray& uncompressed, QByteArray& compressed) noexcept
+bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
 {
     if (uncompressed.isEmpty())
     {
-        compressed = uncompressed;
+        compressed = uncompressed.toByteArray();
         return true;
     }
 

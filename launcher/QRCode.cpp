@@ -163,7 +163,7 @@ int alphanumericValue(char ch)
     }
 }
 
-Mode detectMode(const QByteArray& data)
+Mode detectMode(QByteArrayView data)
 {
     bool numeric = !data.isEmpty();
     bool alphanumeric = !data.isEmpty();
@@ -240,7 +240,7 @@ qsizetype payloadBitLength(Mode mode, qsizetype count, int version)
     return bits + count * 8;
 }
 
-void encodePayload(Mode mode, const QByteArray& data, int version,
+void encodePayload(Mode mode, QByteArrayView data, int version,
                    BitBuffer& buffer)
 {
     const qsizetype count = data.size();
@@ -749,7 +749,7 @@ struct EncodedQr
     std::vector<uint8_t> m_modules;
 };
 
-EncodedQr encodeWithMode(const QByteArray& data, Mode mode, int level)
+EncodedQr encodeWithMode(QByteArrayView data, Mode mode, int level)
 {
     const int ecc = level & 3;
     const qsizetype count = data.size();
@@ -809,7 +809,7 @@ QRCode::QRCode(int version, int size, std::vector<uint8_t> modules)
 {
 }
 
-QRCode QRCode::encodeText(const QString& text, int level)
+QRCode QRCode::encodeText(QStringView text, int level)
 {
     const QByteArray utf8 = text.toUtf8();
     EncodedQr encoded = encodeWithMode(utf8, detectMode(utf8), level);
@@ -817,7 +817,7 @@ QRCode QRCode::encodeText(const QString& text, int level)
                   std::move(encoded.m_modules));
 }
 
-QRCode QRCode::encodeBytes(const QByteArray& data, int level)
+QRCode QRCode::encodeBytes(QByteArrayView data, int level)
 {
     EncodedQr encoded = encodeWithMode(data, Mode::Byte, level);
     return QRCode(encoded.m_version, encoded.m_size,
