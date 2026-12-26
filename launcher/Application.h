@@ -153,6 +153,8 @@ public:
 
     Meta::Index* metadataIndex();
 
+    void invalidateMetaCache();
+
     void updateCapabilities();
 
     /*!

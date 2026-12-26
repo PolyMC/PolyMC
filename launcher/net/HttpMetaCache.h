@@ -187,6 +187,9 @@ public:
     // evict selected entry from cache
     bool evictEntry(MetaEntryPtr entry);
 
+    // clear all cached entries and files for a base
+    void clearBase(const QString& base);
+
     void addBase(const QString& base, const QString& root);
 
     // (re)start a timer that calls SaveNow later.

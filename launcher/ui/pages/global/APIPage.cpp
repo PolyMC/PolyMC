@@ -250,7 +250,13 @@ void APIPage::applySettings()
 
     const QString msa_client_id = ui->msaClientID->text();
     settings->set(u"MSAClientIDOverride"_s, msa_client_id);
-    settings->set(u"MetaURLOverride"_s, serverOverrideUrl(ui->metaURL->text()));
+    const QString old_meta_url = settings->get(u"MetaURLOverride"_s).toString();
+    const QString new_meta_url = serverOverrideUrl(ui->metaURL->text()).toString();
+    settings->set(u"MetaURLOverride"_s, new_meta_url);
+    if (old_meta_url != new_meta_url)
+    {
+        APPLICATION->invalidateMetaCache();
+    }
     settings->set(u"ResourceURLOverride"_s,
                   serverOverrideUrl(ui->resourceURL->text()).toString());
     const QString flame_key = ui->flameKey->text();

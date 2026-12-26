@@ -1443,6 +1443,24 @@ bool HttpMetaCache::evictEntry(MetaEntryPtr entry)
     return true;
 }
 
+void HttpMetaCache::clearBase(const QString& base)
+{
+    const auto it = m_entries.find(base);
+    if (it == m_entries.end())
+    {
+        return;
+    }
+
+    it->m_cold.clear();
+    it->m_active.clear();
+    if (!it->m_base_path.isEmpty())
+    {
+        FS::deletePath(it->m_base_path);
+        FS::ensureFolderPathExists(it->m_base_path);
+    }
+    SaveNow();
+}
+
 MetaEntryPtr HttpMetaCache::staleEntry(const QString& base,
                                        const QString& path) const
 {

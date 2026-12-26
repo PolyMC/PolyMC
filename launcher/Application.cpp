@@ -2000,6 +2000,15 @@ Meta::Index* Application::metadataIndex()
     return m_d->m_metadata_index.get();
 }
 
+void Application::invalidateMetaCache()
+{
+    if (m_d->m_metacache)
+    {
+        m_d->m_metacache->clearBase(u"meta"_s);
+    }
+    m_d->m_metadata_index.reset();
+}
+
 void Application::updateCapabilities()
 {
     m_d->m_capabilities = None;
