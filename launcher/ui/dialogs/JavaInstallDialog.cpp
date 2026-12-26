@@ -23,7 +23,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QKeySequence>
 #include <QLineEdit>
+#include <QShortcut>
 #include <QLocale>
 #include <QPushButton>
 #include <QStyle>
@@ -189,6 +191,18 @@ void JavaInstallDialog::connectSignals()
             &JavaInstallDialog::refresh);
     connect(m_downloadButton, &QPushButton::clicked, this, &QDialog::accept);
     connect(m_cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+
+    auto* find_shortcut = new QShortcut(QKeySequence::Find, this);
+    connect(find_shortcut, &QShortcut::activated, this,
+            &JavaInstallDialog::focusSearch);
+}
+
+void JavaInstallDialog::focusSearch()
+{
+    QLineEdit* target =
+        m_majorTree->hasFocus() ? m_majorSearch : m_releaseSearch;
+    target->setFocus();
+    target->selectAll();
 }
 
 // Opens the dialog on the provider that automatic Java downloads from, since

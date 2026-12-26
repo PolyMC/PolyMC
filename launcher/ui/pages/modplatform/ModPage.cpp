@@ -357,6 +357,12 @@ void ModPage::setSearchTerm(const QString& term)
     ui->searchEdit->setText(term);
 }
 
+void ModPage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void ModPage::onSelectionChanged(QModelIndex index, QModelIndex /*previous*/)
 {
     ui->versionSelectionBox->clear();

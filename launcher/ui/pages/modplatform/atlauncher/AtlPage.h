@@ -76,6 +76,7 @@ public:
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;
+    void focusSearch() override;
 
     void openedImpl() override;
     void closedImpl() override;

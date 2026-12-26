@@ -53,6 +53,7 @@ private Q_SLOTS:
     void majorsLoaded();
     void releasesLoaded();
     void releaseDoubleClicked();
+    void focusSearch();
 
 private:
     JavaRuntime::Provider currentProvider() const;

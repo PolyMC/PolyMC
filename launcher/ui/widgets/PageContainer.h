@@ -108,6 +108,7 @@ Q_SIGNALS:
 private Q_SLOTS:
     void currentChanged(const QModelIndex& current);
     void showPage(int row);
+    void focusCurrentPageSearch();
 
 private:
     BasePageContainer* m_container = nullptr;

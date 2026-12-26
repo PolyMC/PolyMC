@@ -39,6 +39,9 @@ public:
 
     ~WorldDataPacksDialog();
 
+private Q_SLOTS:
+    void focusSearch();
+
 private:
     std::unique_ptr<DataPackFolderModel> m_model;
     QVBoxLayout* m_verticalLayout;

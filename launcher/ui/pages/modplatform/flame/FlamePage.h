@@ -80,6 +80,7 @@ public:
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;
+    void focusSearch() override;
 
     void updateUi();
 

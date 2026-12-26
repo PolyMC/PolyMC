@@ -106,6 +106,12 @@ void AtlPage::retranslate()
     ui->retranslateUi(this);
 }
 
+void AtlPage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void AtlPage::openedImpl()
 {
     if (!initialized)

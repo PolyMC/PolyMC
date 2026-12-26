@@ -75,6 +75,7 @@ public:
     }
     virtual bool shouldDisplay() const override;
     void retranslate() override;
+    void focusSearch() override;
 
 private Q_SLOTS:
     void on_actionChange_version_triggered();

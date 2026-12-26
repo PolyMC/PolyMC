@@ -129,6 +129,12 @@ void ExternalResourcesPage::retranslate()
     ui->retranslateUi(this);
 }
 
+void ExternalResourcesPage::focusSearch()
+{
+    ui->filterEdit->setFocus();
+    ui->filterEdit->selectAll();
+}
+
 void ExternalResourcesPage::itemActivated(const QModelIndex&)
 {
     if (!m_controlsEnabled)

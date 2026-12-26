@@ -1481,6 +1481,7 @@ void MainWindow::selectFirstInstance()
 void MainWindow::focusInstanceSearch()
 {
     ui->instanceSearch->setFocus();
+    ui->instanceSearch->selectAll();
 }
 
 void MainWindow::clearInstanceSearch()

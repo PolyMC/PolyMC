@@ -85,6 +85,9 @@ public:
     virtual void retranslate()
     {
     }
+    virtual void focusSearch()
+    {
+    }
 
 public:
     int stackIndex = -1;

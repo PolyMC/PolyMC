@@ -42,6 +42,7 @@ public:
     void closedImpl() override;
 
     void retranslate() override;
+    void focusSearch() override;
 
     void setFilter(const QString& filter)
     {

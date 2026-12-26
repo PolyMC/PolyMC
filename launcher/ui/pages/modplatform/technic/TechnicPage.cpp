@@ -119,6 +119,12 @@ void TechnicPage::retranslate()
     ui->retranslateUi(this);
 }
 
+void TechnicPage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void TechnicPage::openedImpl()
 {
     suggestCurrent();

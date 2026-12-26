@@ -82,10 +82,6 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
     connect(m_watcher, &RecursiveFileSystemWatcher::filesChanged, this,
             &OtherLogsPage::populateSelectLogBox);
 
-    auto* find_shortcut = new QShortcut(QKeySequence(QKeySequence::Find), this);
-    connect(find_shortcut, &QShortcut::activated, this,
-            &OtherLogsPage::findActivated);
-
     auto* find_next_shortcut =
         new QShortcut(QKeySequence(QKeySequence::FindNext), this);
     connect(find_next_shortcut, &QShortcut::activated, this,
@@ -103,6 +99,11 @@ OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
 OtherLogsPage::~OtherLogsPage()
 {
     delete ui;
+}
+
+void OtherLogsPage::focusSearch()
+{
+    findActivated();
 }
 
 QIcon OtherLogsPage::icon() const

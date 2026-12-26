@@ -43,6 +43,8 @@
 #include <QUrl>
 #include <QListView>
 #include <QLabel>
+#include <QKeySequence>
+#include <QShortcut>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QSpacerItem>
@@ -116,6 +118,10 @@ PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
     m_pageStack->setStackingMode(QStackedLayout::StackOne);
     m_pageList->setFocus();
     selectPage(initial);
+
+    auto* find_shortcut = new QShortcut(QKeySequence::Find, this);
+    connect(find_shortcut, &QShortcut::activated, this,
+            &PageContainer::focusCurrentPageSearch);
 }
 
 bool PageContainer::selectPage(QString id)
@@ -223,6 +229,14 @@ void PageContainer::addButtons(QWidget* buttons)
 void PageContainer::addButtons(QLayout* buttons)
 {
     m_layout->addLayout(buttons, 2, 0, 1, 2);
+}
+
+void PageContainer::focusCurrentPageSearch()
+{
+    if (m_currentPage)
+    {
+        m_currentPage->focusSearch();
+    }
 }
 
 void PageContainer::showPage(int row)

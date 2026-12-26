@@ -58,6 +58,7 @@ public:
     virtual QString debugName() const = 0;
 
     void retranslate() override;
+    void focusSearch() override;
 
     void updateUi();
 

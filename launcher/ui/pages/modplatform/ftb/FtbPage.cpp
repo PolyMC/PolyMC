@@ -120,6 +120,12 @@ void FtbPage::retranslate()
     ui->retranslateUi(this);
 }
 
+void FtbPage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void FtbPage::openedImpl()
 {
     if (!initialised)

@@ -167,8 +167,6 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
                 &LogPage::onInstanceLaunchTaskChanged);
     }
 
-    connect(newShortcut(this, QKeySequence::Find), &QShortcut::activated, this,
-            &LogPage::findActivated);
     connect(newShortcut(this, QKeySequence::FindNext), &QShortcut::activated,
             this, &LogPage::findNextActivated);
     connect(newShortcut(this, QKeySequence::FindPrevious),
@@ -181,6 +179,11 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
 LogPage::~LogPage()
 {
     delete ui;
+}
+
+void LogPage::focusSearch()
+{
+    findActivated();
 }
 
 void LogPage::modelStateToUI()

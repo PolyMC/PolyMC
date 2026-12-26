@@ -115,6 +115,7 @@ public:
     void updateUI();
 
     void retranslate() override;
+    void focusSearch() override;
     void openedImpl() override;
     void closedImpl() override;
     bool eventFilter(QObject* watched, QEvent* event) override;

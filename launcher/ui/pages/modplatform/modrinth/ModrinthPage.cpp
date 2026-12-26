@@ -130,6 +130,12 @@ void ModrinthPage::retranslate()
     ui->retranslateUi(this);
 }
 
+void ModrinthPage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void ModrinthPage::openedImpl()
 {
     BasePage::openedImpl();

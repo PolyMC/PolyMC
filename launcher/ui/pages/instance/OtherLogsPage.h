@@ -74,6 +74,7 @@ public:
         return QStringLiteral("Minecraft-Logs");
     }
     void retranslate() override;
+    void focusSearch() override;
 
     void openedImpl() override;
     void closedImpl() override;

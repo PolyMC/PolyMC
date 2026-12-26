@@ -20,6 +20,9 @@
 #include "WorldDataPacksDialog.h"
 #include "ui/pages/instance/DataPackPage.h"
 
+#include <QKeySequence>
+#include <QShortcut>
+
 #include <algorithm>
 
 using namespace Qt::StringLiterals;
@@ -55,11 +58,20 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
 
     m_page->setFilter(u"%1 (*.zip)"_s);
     m_page->openedImpl();
+
+    auto* find_shortcut = new QShortcut(QKeySequence::Find, this);
+    connect(find_shortcut, &QShortcut::activated, this,
+            &WorldDataPacksDialog::focusSearch);
 }
 
 WorldDataPacksDialog::~WorldDataPacksDialog()
 {
     m_page->closedImpl();
+}
+
+void WorldDataPacksDialog::focusSearch()
+{
+    m_page->focusSearch();
 }
 
 #include "moc_WorldDataPacksDialog.cpp"

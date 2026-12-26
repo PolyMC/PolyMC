@@ -178,6 +178,12 @@ VersionPage::~VersionPage()
     delete ui;
 }
 
+void VersionPage::focusSearch()
+{
+    ui->filterEdit->setFocus();
+    ui->filterEdit->selectAll();
+}
+
 void VersionPage::showContextMenu(const QPoint& pos)
 {
     QPointer<QMenu> menu =

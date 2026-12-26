@@ -138,6 +138,12 @@ bool FlamePage::shouldDisplay() const
     return true;
 }
 
+void FlamePage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void FlamePage::retranslate()
 {
     ui->retranslateUi(this);

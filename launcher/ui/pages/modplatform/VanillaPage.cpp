@@ -105,6 +105,12 @@ void VanillaPage::openedImpl()
     }
 }
 
+void VanillaPage::focusSearch()
+{
+    ui->searchEdit->setFocus();
+    ui->searchEdit->selectAll();
+}
+
 void VanillaPage::refresh()
 {
     ui->versionList->loadList();
