@@ -74,15 +74,22 @@ public:
     bool apply() override;
     void retranslate() override;
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     void applySettings();
     void loadSettings();
+    void refreshFontColors();
 
 private Q_SLOTS:
     void on_instDirBrowseBtn_clicked();
     void on_modsDirBrowseBtn_clicked();
     void on_iconsDirBrowseBtn_clicked();
     void on_metadataDisableBtn_clicked();
+    void onIconThemeChanged(int index);
+    void onApplicationThemeChanged(int index);
+    void onCatSettingsChanged();
 
     /*!
      * Updates the font preview
@@ -96,4 +103,5 @@ private:
     QTextCharFormat defaultFormat;
 
     std::unique_ptr<LogColorCache> m_colors;
+    bool m_initialized = false;
 };

@@ -1262,6 +1262,8 @@ MainWindow::MainWindow(QWidget* parent)
     // our state
     connect(APPLICATION, &Application::globalSettingsClosed, this,
             &MainWindow::globalSettingsClosed);
+    connect(APPLICATION, &Application::catThemeChanged, this,
+            &MainWindow::updateCat);
 
     m_statusLeft = new QLabel(tr("No instance selected"), this);
     m_statusCenter = new QLabel(tr("Total playtime: 0s"), this);
@@ -2842,6 +2844,8 @@ void MainWindow::updateStatusCenter()
 
 void MainWindow::updateCat()
 {
+    ui->actionCAT->setVisible(
+        APPLICATION->settings()->get(u"ShowCatButton"_s).toBool());
     setCatBackground(APPLICATION->settings()->get(u"TheCat"_s).toBool());
 }
 

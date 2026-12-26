@@ -122,6 +122,7 @@ public:
     std::vector<ITheme*> getValidApplicationThemes();
 
     void setApplicationTheme(const QString& name, bool initial);
+    void notifyCatThemeChanged();
 
     ExternalUpdater* updater() const;
 
@@ -196,6 +197,9 @@ Q_SIGNALS:
     void updateAllowedChanged(bool status);
     void globalSettingsAboutToOpen();
     void globalSettingsClosed();
+    void iconThemeChanged();
+    void applicationThemeChanged();
+    void catThemeChanged();
 
 #ifdef Q_OS_MACOS
     void clickedOnDock();

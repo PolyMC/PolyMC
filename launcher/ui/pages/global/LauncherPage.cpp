@@ -37,20 +37,23 @@
 #include "LauncherPage.h"
 #include "ui_LauncherPage.h"
 
-#include <QFileDialog>
-#include <QMessageBox>
+#include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
+#include <QEvent>
+#include <QFileDialog>
+#include <QFont>
+#include <QFontComboBox>
+#include <QIcon>
+#include <QList>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QSpinBox>
 #include <QTextCharFormat>
 #include <QTextCursor>
-#include <QMenuBar>
-#include <QComboBox>
-#include <QFontComboBox>
-#include <QFont>
-#include <QSpinBox>
-#include <QList>
-#include <QIcon>
 
 #include <algorithm>
+#include <array>
 
 #include "updater/ExternalUpdater.h"
 
@@ -77,16 +80,41 @@ enum InstSortMode
     Sort_LastLaunch
 };
 
+namespace
+{
+constexpr std::array<QLatin1StringView, 9> k_icon_theme_ids = {
+    "pe_colored"_L1, "pe_light"_L1, "pe_dark"_L1,
+    "pe_blue"_L1,    "OSX"_L1,      "iOS"_L1,
+    "flat"_L1,       "multimc"_L1,  "custom"_L1,
+};
+
+QString iconThemeIdForIndex(int index)
+{
+    if (index >= 0 && static_cast<size_t>(index) < k_icon_theme_ids.size())
+    {
+        return QString(k_icon_theme_ids[static_cast<size_t>(index)]);
+    }
+    return {};
+}
+
+int iconThemeIndexForId(QStringView theme)
+{
+    for (size_t i = 0; i < k_icon_theme_ids.size(); ++i)
+    {
+        if (theme == k_icon_theme_ids[i])
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+}  // namespace
+
 LauncherPage::LauncherPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::LauncherPage)
 {
     ui->setupUi(this);
-    const auto original_foreground =
-        ui->fontPreview->palette().color(ui->fontPreview->foregroundRole());
-    const auto original_background =
-        ui->fontPreview->palette().color(ui->fontPreview->backgroundRole());
-    m_colors.reset(
-        new LogColorCache(original_foreground, original_background));
+    refreshFontColors();
 
     ui->sortingModeGroup->setId(ui->sortByNameBtn, Sort_Name);
     ui->sortingModeGroup->setId(ui->sortLastLaunchedBtn, Sort_LastLaunch);
@@ -103,6 +131,17 @@ LauncherPage::LauncherPage(QWidget* parent)
             &LauncherPage::refreshFontPreview);
     connect(ui->consoleFont, &QFontComboBox::currentFontChanged, this,
             &LauncherPage::refreshFontPreview);
+    connect(ui->themeComboBox, &QComboBox::currentIndexChanged, this,
+            &LauncherPage::onIconThemeChanged);
+    connect(ui->themeComboBoxColors, &QComboBox::currentIndexChanged, this,
+            &LauncherPage::onApplicationThemeChanged);
+    connect(ui->themeComboBoxCat, &QComboBox::currentIndexChanged, this,
+            &LauncherPage::onCatSettingsChanged);
+    connect(ui->themeComboBoxCatPosition, &QComboBox::currentIndexChanged, this,
+            &LauncherPage::onCatSettingsChanged);
+    connect(ui->showCatButtonCheckBox, &QCheckBox::toggled, this,
+            &LauncherPage::onCatSettingsChanged);
+    m_initialized = true;
 }
 
 LauncherPage::~LauncherPage()
@@ -196,6 +235,85 @@ void LauncherPage::on_metadataDisableBtn_clicked()
     ui->metadataWarningLabel->setHidden(!ui->metadataDisableBtn->isChecked());
 }
 
+void LauncherPage::onIconThemeChanged(int index)
+{
+    const QString new_icon_theme = iconThemeIdForIndex(index);
+    if (new_icon_theme.isEmpty())
+    {
+        return;
+    }
+
+    const auto settings = APPLICATION->settings();
+    if (settings->get(u"IconTheme"_s).toString() != new_icon_theme)
+    {
+        settings->set(u"IconTheme"_s, new_icon_theme);
+    }
+    APPLICATION->setIconTheme(new_icon_theme);
+}
+
+void LauncherPage::onApplicationThemeChanged(int index)
+{
+    const QString new_app_theme =
+        ui->themeComboBoxColors->itemData(index).toString();
+    if (new_app_theme.isEmpty())
+    {
+        return;
+    }
+
+    const auto settings = APPLICATION->settings();
+    if (settings->get(u"ApplicationTheme"_s).toString() == new_app_theme)
+    {
+        return;
+    }
+
+    settings->set(u"ApplicationTheme"_s, new_app_theme);
+    APPLICATION->setApplicationTheme(new_app_theme, false);
+    refreshFontColors();
+    refreshFontPreview();
+}
+
+void LauncherPage::onCatSettingsChanged()
+{
+    const auto settings = APPLICATION->settings();
+    if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
+    {
+        settings->set(u"CatStyle"_s, ui->themeComboBoxCat->currentText());
+    }
+    if (settings->get(u"CatPosition"_s) !=
+        ui->themeComboBoxCatPosition->currentData())
+    {
+        settings->set(u"CatPosition"_s,
+                      ui->themeComboBoxCatPosition->currentData());
+    }
+    settings->set(u"ShowCatButton"_s, ui->showCatButtonCheckBox->isChecked());
+    APPLICATION->notifyCatThemeChanged();
+}
+
+void LauncherPage::refreshFontColors()
+{
+    const auto foreground =
+        ui->fontPreview->palette().color(ui->fontPreview->foregroundRole());
+    const auto background =
+        ui->fontPreview->palette().color(ui->fontPreview->backgroundRole());
+    m_colors = std::make_unique<LogColorCache>(foreground, background);
+}
+
+void LauncherPage::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (!m_initialized)
+    {
+        return;
+    }
+    if (event->type() == QEvent::PaletteChange ||
+        event->type() == QEvent::ApplicationPaletteChange ||
+        event->type() == QEvent::StyleChange)
+    {
+        refreshFontColors();
+        refreshFontPreview();
+    }
+}
+
 void LauncherPage::applySettings()
 {
     const auto settings = APPLICATION->settings();
@@ -208,36 +326,11 @@ void LauncherPage::applySettings()
     }
 
     const auto original_icon_theme = settings->get(u"IconTheme"_s).toString();
-    // FIXME: make generic
-    switch (ui->themeComboBox->currentIndex())
+    const QString new_icon_theme =
+        iconThemeIdForIndex(ui->themeComboBox->currentIndex());
+    if (!new_icon_theme.isEmpty())
     {
-        case 0:
-            settings->set(u"IconTheme"_s, u"pe_colored"_s);
-            break;
-        case 1:
-            settings->set(u"IconTheme"_s, u"pe_light"_s);
-            break;
-        case 2:
-            settings->set(u"IconTheme"_s, u"pe_dark"_s);
-            break;
-        case 3:
-            settings->set(u"IconTheme"_s, u"pe_blue"_s);
-            break;
-        case 4:
-            settings->set(u"IconTheme"_s, u"OSX"_s);
-            break;
-        case 5:
-            settings->set(u"IconTheme"_s, u"iOS"_s);
-            break;
-        case 6:
-            settings->set(u"IconTheme"_s, u"flat"_s);
-            break;
-        case 7:
-            settings->set(u"IconTheme"_s, u"multimc"_s);
-            break;
-        case 8:
-            settings->set(u"IconTheme"_s, u"custom"_s);
-            break;
+        settings->set(u"IconTheme"_s, new_icon_theme);
     }
 
     if (settings->get(u"CatStyle"_s) != ui->themeComboBoxCat->currentText())
@@ -322,43 +415,10 @@ void LauncherPage::loadSettings()
             updater->getAutomaticallyChecksForUpdates());
     }
 
-    // FIXME: make generic
     const auto icon_theme = settings->get(u"IconTheme"_s).toString();
-    if (icon_theme == "pe_colored"_L1)
+    if (const int icon_index = iconThemeIndexForId(icon_theme); icon_index >= 0)
     {
-        ui->themeComboBox->setCurrentIndex(0);
-    }
-    else if (icon_theme == "pe_light"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(1);
-    }
-    else if (icon_theme == "pe_dark"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(2);
-    }
-    else if (icon_theme == "pe_blue"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(3);
-    }
-    else if (icon_theme == "OSX"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(4);
-    }
-    else if (icon_theme == "iOS"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(5);
-    }
-    else if (icon_theme == "flat"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(6);
-    }
-    else if (icon_theme == "multimc"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(7);
-    }
-    else if (icon_theme == "custom"_L1)
-    {
-        ui->themeComboBox->setCurrentIndex(8);
+        ui->themeComboBox->setCurrentIndex(icon_index);
     }
 
     {

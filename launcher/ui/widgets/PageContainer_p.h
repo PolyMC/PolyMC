@@ -135,6 +135,17 @@ public:
         }
     }
 
+    void notifyIconsChanged()
+    {
+        if (!m_pages.isEmpty())
+        {
+            m_cachedIconTheme.clear();
+            m_iconCache.fill({0, QIcon()});
+            Q_EMIT dataChanged(index(0), index(m_pages.size() - 1),
+                             {Qt::DecorationRole});
+        }
+    }
+
     QList<BasePage*> m_pages;
     QIcon m_emptyIcon;
     mutable QString m_cachedIconTheme;

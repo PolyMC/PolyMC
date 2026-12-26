@@ -106,6 +106,8 @@
 #include <QVariant>
 #include <QWindow>
 #include <QIcon>
+#include <QPixmapCache>
+#include <QWidget>
 
 #include "InstanceList.h"
 #include "LaunchController.h"
@@ -1562,6 +1564,10 @@ void Application::setApplicationTheme(const QString& name, bool initial)
                 theme->themeColorScheme() == Qt::ColorScheme::Dark);
         }
 #endif
+        if (!initial)
+        {
+            Q_EMIT applicationThemeChanged();
+        }
     }
     else
     {
@@ -1571,7 +1577,28 @@ void Application::setApplicationTheme(const QString& name, bool initial)
 
 void Application::setIconTheme(const QString& name)
 {
+    if (QIcon::themeName() == name)
+    {
+        return;
+    }
     QIcon::setThemeName(name);
+    QPixmapCache::clear();
+    Q_EMIT iconThemeChanged();
+    const auto windows = topLevelWidgets();
+    for (auto* window : windows)
+    {
+        const auto children = window->findChildren<QWidget*>();
+        for (auto* child : children)
+        {
+            child->update();
+        }
+        window->update();
+    }
+}
+
+void Application::notifyCatThemeChanged()
+{
+    Q_EMIT catThemeChanged();
 }
 
 QIcon Application::getThemedIcon(const QString& name)

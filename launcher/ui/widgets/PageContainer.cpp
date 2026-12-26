@@ -122,6 +122,8 @@ PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
     auto* find_shortcut = new QShortcut(QKeySequence::Find, this);
     connect(find_shortcut, &QShortcut::activated, this,
             &PageContainer::focusCurrentPageSearch);
+    connect(APPLICATION, &Application::iconThemeChanged, this,
+            &PageContainer::refreshIcons);
 }
 
 bool PageContainer::selectPage(QString id)
@@ -236,6 +238,19 @@ void PageContainer::focusCurrentPageSearch()
     if (m_currentPage)
     {
         m_currentPage->focusSearch();
+    }
+}
+
+void PageContainer::refreshIcons()
+{
+    m_model->notifyIconsChanged();
+    if (m_currentPage)
+    {
+        m_iconHeader->setIcon(m_currentPage->icon());
+    }
+    else
+    {
+        m_iconHeader->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
     }
 }
 
