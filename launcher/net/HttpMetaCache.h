@@ -35,11 +35,18 @@
 
 #pragma once
 
+#include <QByteArray>
+#include <QHash>
 #include <QMap>
 #include <QObject>
 #include <QString>
 #include <QTimer>
+
+#include <array>
+#include <cstdint>
 #include <memory>
+#include <string_view>
+#include <vector>
 
 class HttpMetaCache;
 
@@ -47,108 +54,111 @@ class MetaEntry
 {
     friend class HttpMetaCache;
 
-protected:
-    MetaEntry() = default;
+    struct PrivateTag
+    {
+        explicit PrivateTag() = default;
+    };
 
 public:
-    bool isStale() const
+    explicit MetaEntry(PrivateTag) noexcept {}
+
+    [[nodiscard]] bool isStale() const noexcept
     {
-        return stale;
+        return m_stale;
     }
-    void setStale(bool value)
+    void setStale(bool value) noexcept
     {
-        stale = value;
+        m_stale = value;
     }
 
-    QString getFullPath() const;
+    [[nodiscard]] QString getFullPath() const;
 
-    QString getRemoteChangedTimestamp() const
+    [[nodiscard]] const QByteArray& getRemoteChangedTimestamp() const noexcept
     {
-        return remote_changed_timestamp;
+        return m_remote_changed_timestamp;
     }
-    void setRemoteChangedTimestamp(const QString& timestamp)
+    void setRemoteChangedTimestamp(QByteArray timestamp) noexcept
     {
-        remote_changed_timestamp = timestamp;
+        m_remote_changed_timestamp = std::move(timestamp);
     }
-    void setLocalChangedTimestamp(qint64 timestamp)
+    void setLocalChangedTimestamp(qint64 timestamp) noexcept
     {
-        local_changed_timestamp = timestamp;
+        m_local_changed_timestamp = timestamp;
     }
-    qint64 getLocalValidatedTimestamp() const
+    [[nodiscard]] qint64 getLocalValidatedTimestamp() const noexcept
     {
-        return local_validated_timestamp;
+        return m_local_validated_timestamp;
     }
-    void setLocalValidatedTimestamp(qint64 timestamp)
+    void setLocalValidatedTimestamp(qint64 timestamp) noexcept
     {
-        local_validated_timestamp = timestamp;
-    }
-
-    QString getETag() const
-    {
-        return etag;
-    }
-    void setETag(const QString& tag)
-    {
-        etag = tag;
+        m_local_validated_timestamp = timestamp;
     }
 
-    QString getMD5Sum() const
+    [[nodiscard]] const QByteArray& getETag() const noexcept
     {
-        return md5sum;
+        return m_etag;
     }
-    void setMD5Sum(const QString& md5)
+    void setETag(QByteArray tag) noexcept
     {
-        md5sum = md5;
+        m_etag = std::move(tag);
+    }
+
+    [[nodiscard]] const QByteArray& getMD5Sum() const noexcept
+    {
+        return m_md5sum;
+    }
+    void setMD5Sum(QByteArray md5) noexcept
+    {
+        m_md5sum = std::move(md5);
     }
 
     /* Whether the entry expires after some time (false) or not (true). */
-    void makeEternal(bool eternal)
+    void makeEternal(bool eternal) noexcept
     {
-        is_eternal = eternal;
+        m_is_eternal = eternal;
     }
-    [[nodiscard]] bool isEternal() const
+    [[nodiscard]] bool isEternal() const noexcept
     {
-        return is_eternal;
-    }
-
-    qint64 getCurrentAge() const
-    {
-        return current_age;
-    }
-    void setCurrentAge(qint64 age)
-    {
-        current_age = age;
+        return m_is_eternal;
     }
 
-    qint64 getMaximumAge() const
+    [[nodiscard]] qint64 getCurrentAge() const noexcept
     {
-        return max_age;
+        return m_current_age;
     }
-    void setMaximumAge(qint64 age)
+    void setCurrentAge(qint64 age) noexcept
     {
-        max_age = age;
-    }
-
-    bool isExpired(qint64 offset) const
-    {
-        return !is_eternal && (current_age >= max_age - offset);
+        m_current_age = age;
     }
 
-protected:
-    QString baseId;
-    QString basePath;
-    QString relativePath;
-    QString md5sum;
-    QString etag;
+    [[nodiscard]] qint64 getMaximumAge() const noexcept
+    {
+        return m_max_age;
+    }
+    void setMaximumAge(qint64 age) noexcept
+    {
+        m_max_age = age;
+    }
 
-    qint64 local_changed_timestamp = 0;
-    qint64 local_validated_timestamp = 0;
-    QString remote_changed_timestamp;  // QString for now, RFC 2822 encoded time
-    qint64 current_age = 0;
-    qint64 max_age = 0;
-    bool is_eternal = false;
+    [[nodiscard]] bool isExpired(qint64 offset) const noexcept
+    {
+        return !m_is_eternal && (m_current_age >= m_max_age - offset);
+    }
 
-    bool stale = true;
+private:
+    QString m_base_id;
+    QString m_base_path;
+    QString m_relative_path;
+    QByteArray m_md5sum;
+    QByteArray m_etag;
+    QByteArray m_remote_changed_timestamp;  // RFC 2822 ASCII HTTP date
+
+    qint64 m_local_changed_timestamp = 0;
+    qint64 m_local_validated_timestamp = 0;
+    qint64 m_current_age = 0;
+    qint64 m_max_age = 0;
+    bool m_is_eternal = false;
+    bool m_stale = true;
 };
 
 using MetaEntryPtr = std::shared_ptr<MetaEntry>;
@@ -158,7 +168,7 @@ class HttpMetaCache : public QObject
     Q_OBJECT
 public:
     // supply path to the cache index file
-    HttpMetaCache(const QString& path = QString());
+    explicit HttpMetaCache(const QString& path = QString());
     ~HttpMetaCache() override;
 
     // get the entry solely from the cache
@@ -188,16 +198,48 @@ public Q_SLOTS:
     void SaveNow();
 
 private:
-    // create a new stale entry, given the parameters
-    MetaEntryPtr staleEntry(const QString& base, const QString& path) const;
+    struct ColdEntry
+    {
+        enum Flag : uint8_t
+        {
+            Eternal = 1U << 0,
+            HasMd5 = 1U << 1
+        };
+
+        qint64 m_local_changed = 0;
+        qint64 m_local_validated = 0;
+        qint64 m_current_age = 0;
+        qint64 m_max_age = 0;
+        std::array<uint8_t, 16> m_md5{};
+        uint32_t m_path_off = 0;
+        uint32_t m_etag_off = 0;
+        uint32_t m_remote_changed_off = 0;
+        uint16_t m_path_len = 0;
+        uint16_t m_etag_len = 0;
+        uint16_t m_remote_changed_len = 0;
+        uint8_t m_flags = 0;
+    };
 
     struct EntryMap
     {
-        QString base_path;
-        QMap<QString, MetaEntryPtr> entry_list;
+        QString m_base_path;
+        std::vector<ColdEntry> m_cold;
+        // Entries touched during this session (nullptr = tombstoned/evicted)
+        mutable QHash<QString, MetaEntryPtr> m_active;
     };
 
+    // create a new stale entry, given the parameters
+    MetaEntryPtr staleEntry(const QString& base, const QString& path) const;
+
+    std::string_view arenaSlice(uint32_t offset, uint16_t length) const noexcept;
+    const ColdEntry* findCold(const EntryMap& group,
+                              std::string_view path) const noexcept;
+    MetaEntryPtr hydrateCold(const QString& base, const EntryMap& group,
+                             const QString& path,
+                             const ColdEntry& cold) const;
+
+    std::vector<char> m_arena;
     QMap<QString, EntryMap> m_entries;
     QString m_index_file;
-    QTimer saveBatchingTimer;
+    QTimer m_save_batching_timer;
 };

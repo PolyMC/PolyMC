@@ -73,16 +73,14 @@ Task::State MetaCacheSink::initCache(QNetworkRequest& request)
     QFile current(m_filename);
     if (current.exists() && current.size() != 0)
     {
-        if (m_entry->getRemoteChangedTimestamp().size())
+        if (!m_entry->getRemoteChangedTimestamp().isEmpty())
         {
-            request.setRawHeader(
-                u"If-Modified-Since"_s.toLatin1(),
-                m_entry->getRemoteChangedTimestamp().toLatin1());
+            request.setRawHeader("If-Modified-Since",
+                                 m_entry->getRemoteChangedTimestamp());
         }
-        if (m_entry->getETag().size())
+        if (!m_entry->getETag().isEmpty())
         {
-            request.setRawHeader(u"If-None-Match"_s.toLatin1(),
-                                 m_entry->getETag().toLatin1());
+            request.setRawHeader("If-None-Match", m_entry->getETag());
         }
     }
 
@@ -95,18 +93,17 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
 
     if (wroteAnyData)
     {
-        m_entry->setMD5Sum(QString::fromLatin1(m_md5_node->hash().toHex()));
+        m_entry->setMD5Sum(m_md5_node->hash().toHex());
     }
 
     if (reply.hasRawHeader("ETag"))
     {
-        m_entry->setETag(QString::fromLatin1(reply.rawHeader("ETag")));
+        m_entry->setETag(reply.rawHeader("ETag"));
     }
 
     if (reply.hasRawHeader("Last-Modified"))
     {
-        m_entry->setRemoteChangedTimestamp(
-            QString::fromLatin1(reply.rawHeader("Last-Modified")));
+        m_entry->setRemoteChangedTimestamp(reply.rawHeader("Last-Modified"));
     }
 
     m_entry->setLocalChangedTimestamp(
