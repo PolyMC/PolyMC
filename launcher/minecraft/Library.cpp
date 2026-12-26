@@ -34,6 +34,7 @@
  */
 
 #include "Library.h"
+#include "Logging.h"
 
 #include <QFileInfo>
 #include <QDebug>
@@ -142,12 +143,12 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
         auto rawSha1 = QByteArray::fromHex(sha1.toLatin1());
         dl->addValidator(
             new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
-        qDebug() << "Checksummed Download for:" << rawName().serialize()
+        qCDebug(lcMinecraft) << "Checksummed Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
     }
     else
     {
-        qDebug() << "Download for:" << rawName().serialize()
+        qCDebug(lcMinecraft) << "Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
     }
     downloads.push_back(std::move(dl));
@@ -235,7 +236,7 @@ std::vector<NetAction::Ptr> Library::getDownloads(
             }
             else
             {
-                qDebug() << "Ignoring native library" << m_name.serialize()
+                qCDebug(lcMinecraft) << "Ignoring native library" << m_name.serialize()
                          << "because it has no classifier for current OS";
             }
         }
@@ -250,7 +251,7 @@ std::vector<NetAction::Ptr> Library::getDownloads(
             }
             else
             {
-                qDebug() << "Ignoring java library" << m_name.serialize()
+                qCDebug(lcMinecraft) << "Ignoring java library" << m_name.serialize()
                          << "because it has no artifact";
             }
         }

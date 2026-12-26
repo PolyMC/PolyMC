@@ -1,4 +1,5 @@
 #include "AssetUpdateTask.h"
+#include "Logging.h"
 
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -54,7 +55,7 @@ void AssetUpdateTask::executeTask()
     auto metacache = APPLICATION->metacache();
     auto entry = metacache->resolveEntry("asset_indexes", localPath);
     auto hexSha1 = assets->sha1.toLatin1();
-    qDebug() << "Asset index SHA1:" << hexSha1;
+    qCDebug(lcMinecraft) << "Asset index SHA1:" << hexSha1;
     auto rawSha1 = QByteArray::fromHex(assets->sha1.toLatin1());
     entry->setStale(!localFileMatches(entry->getFullPath(), rawSha1));
     auto dl = Net::Download::makeCached(indexUrl, entry);
@@ -82,7 +83,7 @@ void AssetUpdateTask::executeTask()
             &AssetUpdateTask::setProgressFormat);
     connect(downloadJob.get(), &NetJob::details, this, &Task::details);
 
-    qDebug() << m_inst->name() << ": Starting asset index download";
+    qCDebug(lcMinecraft) << m_inst->name() << ": Starting asset index download";
     downloadJob->start();
 }
 
@@ -94,7 +95,7 @@ bool AssetUpdateTask::canAbort() const
 void AssetUpdateTask::assetIndexFinished()
 {
     AssetsIndex index;
-    qDebug() << m_inst->name() << ": Finished asset index download";
+    qCDebug(lcMinecraft) << m_inst->name() << ": Finished asset index download";
 
     auto components = m_inst->getPackProfile();
     auto profile = components->getProfile();
@@ -143,7 +144,7 @@ void AssetUpdateTask::assetIndexFinished()
 
 void AssetUpdateTask::assetIndexFailed(QString reason)
 {
-    qDebug() << m_inst->name() << ": Failed asset index download";
+    qCDebug(lcMinecraft) << m_inst->name() << ": Failed asset index download";
     // Keep going with the index we already have, if any. This fails properly if
     // there is none.
     logWarning(tr("Failed to download the assets index:\n%1").arg(reason));
@@ -171,7 +172,7 @@ bool AssetUpdateTask::abort()
     }
     else
     {
-        qWarning() << "Prematurely aborted AssetUpdateTask";
+        qCWarning(lcMinecraft) << "Prematurely aborted AssetUpdateTask";
         if (isRunning())
         {
             emitAborted();

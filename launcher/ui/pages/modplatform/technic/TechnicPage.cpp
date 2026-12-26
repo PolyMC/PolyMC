@@ -34,6 +34,7 @@
  */
 
 #include "TechnicPage.h"
+#include "Logging.h"
 #include "ui_TechnicPage.h"
 
 #include <QDebug>
@@ -209,15 +210,15 @@ void TechnicPage::onPackMetaReceived()
     QJsonObject obj = doc.object();
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Technic at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from Technic at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
     if (!obj.contains("url"))
     {
-        qWarning() << "Json doesn't contain an url key";
+        qCWarning(lcModPlatform) << "Json doesn't contain an url key";
         return;
     }
     QJsonValueRef url = obj["url"];
@@ -229,7 +230,7 @@ void TechnicPage::onPackMetaReceived()
     {
         if (!obj.contains("solder"))
         {
-            qWarning() << "Json doesn't contain a valid url or solder key";
+            qCWarning(lcModPlatform) << "Json doesn't contain a valid url or solder key";
             return;
         }
         QJsonValueRef solderUrl = obj["solder"];
@@ -240,7 +241,7 @@ void TechnicPage::onPackMetaReceived()
         }
         else
         {
-            qWarning() << "Json doesn't contain a valid url or solder key";
+            qCWarning(lcModPlatform) << "Json doesn't contain a valid url or solder key";
             return;
         }
     }
@@ -378,10 +379,10 @@ void TechnicPage::onSolderLoaded()
     auto doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Solder at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from Solder at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         useFallbackVersions();
         return;
     }
@@ -394,7 +395,7 @@ void TechnicPage::onSolderLoaded()
     }
     catch (const JSONValidationError& err)
     {
-        qCritical() << "Couldn't parse Solder pack metadata:" << err.cause();
+        qCCritical(lcModPlatform) << "Couldn't parse Solder pack metadata:" << err.cause();
         useFallbackVersions();
         return;
     }

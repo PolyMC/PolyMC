@@ -1,4 +1,5 @@
 #include "LibrariesTask.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <utility>
@@ -16,7 +17,7 @@ LibrariesTask::LibrariesTask(MinecraftInstance* inst)
 void LibrariesTask::executeTask()
 {
     setStatus(tr("Downloading libraries"));
-    qDebug() << m_inst->name() << ": downloading libraries";
+    qCDebug(lcMinecraft) << m_inst->name() << ": downloading libraries";
 
     // Build a list of URLs that will need to be downloaded.
     auto components = m_inst->getPackProfile();
@@ -130,7 +131,7 @@ bool LibrariesTask::abort()
     }
     else
     {
-        qWarning() << "Prematurely aborted LibrariesTask";
+        qCWarning(lcMinecraft) << "Prematurely aborted LibrariesTask";
         if (isRunning())
         {
             emitAborted();

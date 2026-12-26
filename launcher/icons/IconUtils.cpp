@@ -1,4 +1,5 @@
 #include "IconUtils.h"
+#include "Logging.h"
 
 #include "FileSystem.h"
 #include <QDir>
@@ -41,7 +42,7 @@ QString findBestIconIn(const QString& folder, const QString& iconKey)
             if (extension == validIconExtensions[i])
             {
                 best_found = i;
-                qDebug() << i << " : " << fileInfo.fileName();
+                qCDebug(lcLauncher) << i << " : " << fileInfo.fileName();
                 best_filename = fileInfo.fileName();
             }
         }

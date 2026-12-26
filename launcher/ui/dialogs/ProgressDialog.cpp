@@ -14,6 +14,7 @@
  */
 
 #include "ProgressDialog.h"
+#include "Logging.h"
 #include "ui_ProgressDialog.h"
 
 #include <QCloseEvent>
@@ -102,7 +103,7 @@ int ProgressDialog::execWithTask(Task* newTask)
 
     if (!task)
     {
-        qDebug() << "Programmer error: Progress dialog created with null task.";
+        qCDebug(lcLauncher) << "Programmer error: Progress dialog created with null task.";
         return QDialog::DialogCode::Accepted;
     }
 

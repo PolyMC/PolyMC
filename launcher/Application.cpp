@@ -35,6 +35,7 @@
  */
 
 #include "Application.h"
+#include "Logging.h"
 #include "BuildConfig.h"
 #include "Exception.h"
 #include "MMCZip.h"
@@ -168,7 +169,7 @@ namespace
 QMutex logMutex;
 bool logShutdown = false;
 
-void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
+void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
                     const QString& msg)
 {
     thread_local bool logging = false;
@@ -184,7 +185,6 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
     }
 
     const char* levels = "DWCFIS";
-    const QString format("%1 %2 %3\n");
 
     auto* app = APPLICATION;
     qint64 msecstotal = app ? app->timeSinceStart() : 0;
@@ -193,7 +193,18 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& /*context*/,
     char buf[1025] = {0};
     ::snprintf(buf, 1024, "%5lld.%03lld", seconds, msecs);
 
-    QString out = format.arg(buf).arg(levels[type]).arg(msg);
+    QString out;
+    if (context.category && strcmp(context.category, "default") != 0)
+    {
+        out = QStringLiteral("%1 %2 [%3] %4\n")
+                  .arg(QString::fromLatin1(buf), QChar(levels[type]),
+                       QString::fromLatin1(context.category), msg);
+    }
+    else
+    {
+        out = QStringLiteral("%1 %2 %3\n")
+                  .arg(QString::fromLatin1(buf), QChar(levels[type]), msg);
+    }
 
     logging = true;
     if (app && app->logFile && app->logFile->isOpen())
@@ -474,37 +485,37 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             logShutdown = false;
         }
         qInstallMessageHandler(appDebugOutput);
-        qDebug() << "<> Log initialized.";
+        qCDebug(lcLauncher) << "<> Log initialized.";
     }
 
     {
-        qDebug() << BuildConfig.LAUNCHER_DISPLAYNAME << ", (c) 2013-2021 "
+        qCDebug(lcLauncher) << BuildConfig.LAUNCHER_DISPLAYNAME << ", (c) 2013-2021 "
                  << BuildConfig.LAUNCHER_COPYRIGHT;
-        qDebug() << "Version                    : "
+        qCDebug(lcLauncher) << "Version                    : "
                  << BuildConfig.printableVersionString();
-        qDebug() << "Git commit                 : " << BuildConfig.GIT_COMMIT;
-        qDebug() << "Git refspec                : " << BuildConfig.GIT_REFSPEC;
+        qCDebug(lcLauncher) << "Git commit                 : " << BuildConfig.GIT_COMMIT;
+        qCDebug(lcLauncher) << "Git refspec                : " << BuildConfig.GIT_REFSPEC;
         if (adjustedBy.size())
         {
-            qDebug() << "Work dir before adjustment : " << origcwdPath;
-            qDebug() << "Work dir after adjustment  : " << QDir::currentPath();
-            qDebug() << "Adjusted by                : " << adjustedBy;
+            qCDebug(lcLauncher) << "Work dir before adjustment : " << origcwdPath;
+            qCDebug(lcLauncher) << "Work dir after adjustment  : " << QDir::currentPath();
+            qCDebug(lcLauncher) << "Adjusted by                : " << adjustedBy;
         }
         else
         {
-            qDebug() << "Work dir                   : " << QDir::currentPath();
+            qCDebug(lcLauncher) << "Work dir                   : " << QDir::currentPath();
         }
-        qDebug() << "Binary path                : " << binPath;
-        qDebug() << "Application root path      : " << m_rootPath;
+        qCDebug(lcLauncher) << "Binary path                : " << binPath;
+        qCDebug(lcLauncher) << "Application root path      : " << m_rootPath;
         if (!m_instanceIdToLaunch.isEmpty())
         {
-            qDebug() << "ID of instance to launch   : " << m_instanceIdToLaunch;
+            qCDebug(lcLauncher) << "ID of instance to launch   : " << m_instanceIdToLaunch;
         }
         if (!m_serverToJoin.isEmpty())
         {
-            qDebug() << "Address of server to join  :" << m_serverToJoin;
+            qCDebug(lcLauncher) << "Address of server to join  :" << m_serverToJoin;
         }
-        qDebug() << "<> Paths set.";
+        qCDebug(lcLauncher) << "<> Paths set.";
     }
 
     // Initialize application settings
@@ -544,7 +555,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         QFontInfo consoleFontInfo(consoleFont);
         QString resolvedDefaultMonospace = consoleFontInfo.family();
         QFont resolvedFont(resolvedDefaultMonospace);
-        qDebug() << "Detected default console font:" << resolvedDefaultMonospace
+        qCDebug(lcLauncher) << "Detected default console font:" << resolvedDefaultMonospace
                  << ", substitutions:"
                  << resolvedFont.substitutions().join(',');
 
@@ -742,7 +753,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             m_globalSettingsProvider->addPage<AccountListPage>();
             m_globalSettingsProvider->addPage<APIPage>();
         }
-        qDebug() << "<> Settings loaded.";
+        qCDebug(lcLauncher) << "<> Settings loaded.";
     }
 
 #ifndef QT_NO_ACCESSIBILITY
@@ -759,7 +770,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         QString user = settings()->get("ProxyUser").toString();
         QString pass = settings()->get("ProxyPass").toString();
         updateProxySettings(proxyTypeStr, addr, port, user, pass);
-        qDebug() << "<> Network done.";
+        qCDebug(lcLauncher) << "<> Network done.";
     }
 
     // load translations
@@ -767,8 +778,8 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_translations.reset(new TranslationsModel("translations"));
         auto bcp47Name = m_settings->get("Language").toString();
         m_translations->selectLanguage(bcp47Name, true);
-        qDebug() << "Your language is" << bcp47Name;
-        qDebug() << "<> Translations loaded.";
+        qCDebug(lcLauncher) << "Your language is" << bcp47Name;
+        qCDebug(lcLauncher) << "<> Translations loaded.";
     }
 
     // initialize the updater
@@ -776,7 +787,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     if (BuildConfig.UPDATER_ENABLED)
     {
         m_updater = std::make_unique<MacSparkleUpdater>();
-        qDebug() << "<> Updater started.";
+        qCDebug(lcLauncher) << "<> Updater started.";
     }
 #endif
 
@@ -790,7 +801,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_icons.reset(new IconList(instFolders, setting->get().toString()));
         connect(setting.get(), &Setting::SettingChanged, this,
                 &Application::onIconsDirChanged);
-        qDebug() << "<> Instance icons intialized.";
+        qCDebug(lcLauncher) << "<> Instance icons intialized.";
     }
 
     // Icon themes
@@ -800,7 +811,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         auto searchPaths = QIcon::themeSearchPaths();
         searchPaths.append("iconthemes");
         QIcon::setThemeSearchPaths(searchPaths);
-        qDebug() << "<> Icon themes initialized.";
+        qCDebug(lcLauncher) << "<> Icon themes initialized.";
     }
 
     // Initialize widget themes
@@ -810,7 +821,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         insertTheme(darkTheme);
         insertTheme(new BrightTheme());
         insertTheme(new CustomTheme(darkTheme, "custom"));
-        qDebug() << "<> Widget themes initialized.";
+        qCDebug(lcLauncher) << "<> Widget themes initialized.";
     }
 
     // initialize and load all instances
@@ -820,29 +831,29 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         // the user in the log and remember that we have to show him a dialog
         // when the gui starts (if it does so)
         QString instDir = InstDirSetting->get().toString();
-        qDebug() << "Instance path              : " << instDir;
+        qCDebug(lcLauncher) << "Instance path              : " << instDir;
         if (FS::checkProblemticPathJava(QDir(instDir)))
         {
-            qWarning() << "Your instance path contains \'!\' and this is known "
+            qCWarning(lcLauncher) << "Your instance path contains \'!\' and this is known "
                           "to cause java problems!";
         }
         m_instances =
             std::make_unique<InstanceList>(m_settings, instDir, nullptr);
         connect(InstDirSetting.get(), &Setting::SettingChanged,
                 m_instances.get(), &InstanceList::on_InstFolderChanged);
-        qDebug() << "Loading Instances...";
+        qCDebug(lcLauncher) << "Loading Instances...";
         m_instances->loadList();
-        qDebug() << "<> Instances loaded.";
+        qCDebug(lcLauncher) << "<> Instances loaded.";
     }
 
     // and accounts
     {
         m_accounts = std::make_unique<AccountList>(nullptr);
-        qDebug() << "Loading accounts...";
+        qCDebug(lcLauncher) << "Loading accounts...";
         m_accounts->setListFilePath("accounts.json", true);
         m_accounts->loadList();
         m_accounts->fillQueue();
-        qDebug() << "<> Accounts loaded.";
+        qCDebug(lcLauncher) << "<> Accounts loaded.";
     }
 
     // init the http meta cache
@@ -882,7 +893,7 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_metacache->addBase("loki", QDir("cache/loki").absolutePath());
         m_metacache->addBase("images", QDir("cache/images").absolutePath());
         m_metacache->Load();
-        qDebug() << "<> Cache initialized.";
+        qCDebug(lcLauncher) << "<> Cache initialized.";
     }
 
     // now we have network, download translation updates
@@ -910,10 +921,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
     {
         setIconTheme(settings()->get("IconTheme").toString());
-        qDebug() << "<> Icon theme set.";
+        qCDebug(lcLauncher) << "<> Icon theme set.";
         setApplicationTheme(settings()->get("ApplicationTheme").toString(),
                             true);
-        qDebug() << "<> Application theme set.";
+        qCDebug(lcLauncher) << "<> Application theme set.";
     }
 
     updateCapabilities();
@@ -1103,7 +1114,7 @@ bool Application::notify(QObject* receiver, QEvent* event)
 
 void Application::setupWizardFinished(int status)
 {
-    qDebug() << "Wizard result =" << status;
+    qCDebug(lcLauncher) << "Wizard result =" << status;
     m_setupWizard->deleteLater();
     m_setupWizard = nullptr;
     performMainStartupAction();
@@ -1127,13 +1138,13 @@ void Application::performMainStartupAction()
         MinecraftServerTargetPtr serverToJoin = nullptr;
         MinecraftAccountPtr accountToUse = nullptr;
 
-        qDebug() << "<> Instance" << m_instanceIdToLaunch << "launching";
+        qCDebug(lcLauncher) << "<> Instance" << m_instanceIdToLaunch << "launching";
         if (!m_serverToJoin.isEmpty())
         {
             // FIXME: validate the server string
             serverToJoin.reset(new MinecraftServerTarget(
                 MinecraftServerTarget::parse(m_serverToJoin)));
-            qDebug() << "   Launching with server" << m_serverToJoin;
+            qCDebug(lcLauncher) << "   Launching with server" << m_serverToJoin;
         }
 
         if (!m_profileToUse.isEmpty())
@@ -1141,11 +1152,11 @@ void Application::performMainStartupAction()
             accountToUse = accounts()->getAccountByProfileName(m_profileToUse);
             if (!accountToUse)
             {
-                qWarning() << "   No account found for profile"
+                qCWarning(lcLauncher) << "   No account found for profile"
                            << m_profileToUse << ", not launching";
                 break;
             }
-            qDebug() << "   Launching with account" << m_profileToUse;
+            qCDebug(lcLauncher) << "   Launching with account" << m_profileToUse;
         }
 
         launch(inst, true, false, nullptr, serverToJoin, accountToUse);
@@ -1190,11 +1201,11 @@ void Application::performMainStartupAction()
     {
         // normal main window
         showMainWindow();
-        qDebug() << "<> Main window shown.";
+        qCDebug(lcLauncher) << "<> Main window shown.";
     }
     if (!m_zipToImport.isEmpty())
     {
-        qDebug() << "<> Importing instance from zip:" << m_zipToImport;
+        qCDebug(lcLauncher) << "<> Importing instance from zip:" << m_zipToImport;
         m_mainWindow->droppedURLs({m_zipToImport});
     }
 }
@@ -1258,7 +1269,7 @@ void Application::messageReceived(const QByteArray& message)
 {
     if (status() != Initialized)
     {
-        qDebug() << "Received message" << message
+        qCDebug(lcLauncher) << "Received message" << message
                  << "while still initializing. It will be ignored.";
         return;
     }
@@ -1270,7 +1281,7 @@ void Application::messageReceived(const QByteArray& message)
     }
     catch (const Exception& e)
     {
-        qWarning() << "Received an invalid message:" << e.cause();
+        qCWarning(lcLauncher) << "Received an invalid message:" << e.cause();
         return;
     }
 
@@ -1285,7 +1296,7 @@ void Application::messageReceived(const QByteArray& message)
         QString path = received.args["path"];
         if (path.isEmpty())
         {
-            qWarning() << "Received" << command
+            qCWarning(lcLauncher) << "Received" << command
                        << "message without a zip path/URL.";
             return;
         }
@@ -1303,14 +1314,14 @@ void Application::messageReceived(const QByteArray& message)
             instance = instances()->getInstanceById(id);
             if (!instance)
             {
-                qWarning() << "Launch command requires an valid instance ID. "
+                qCWarning(lcLauncher) << "Launch command requires an valid instance ID. "
                            << id << "resolves to nothing.";
                 return;
             }
         }
         else
         {
-            qWarning() << "Launch command called without an instance ID...";
+            qCWarning(lcLauncher) << "Launch command called without an instance ID...";
             return;
         }
 
@@ -1327,7 +1338,7 @@ void Application::messageReceived(const QByteArray& message)
             accountObject = accounts()->getAccountByProfileName(profile);
             if (!accountObject)
             {
-                qWarning() << "Launch command requires the specified profile "
+                qCWarning(lcLauncher) << "Launch command requires the specified profile "
                               "to be valid. "
                            << profile << "does not resolve to any account.";
                 return;
@@ -1338,7 +1349,7 @@ void Application::messageReceived(const QByteArray& message)
     }
     else
     {
-        qWarning() << "Received invalid message" << message;
+        qCWarning(lcLauncher) << "Received invalid message" << message;
     }
 }
 
@@ -1401,7 +1412,7 @@ void Application::setApplicationTheme(const QString& name, bool initial)
     }
     else
     {
-        qWarning() << "Tried to set invalid theme:" << name;
+        qCWarning(lcLauncher) << "Tried to set invalid theme:" << name;
     }
 }
 
@@ -1446,7 +1457,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
         auto& extras = m_instanceExtras[instance->id()];
         if (extras.controller)
         {
-            qDebug() << "Instance" << instance->id()
+            qCDebug(lcLauncher) << "Instance" << instance->id()
                      << "is already being launched";
             return false;
         }
@@ -1507,7 +1518,7 @@ bool Application::kill(InstancePtr instance)
 {
     if (!instance->isRunning())
     {
-        qWarning() << "Attempted to kill instance" << instance->id()
+        qCWarning(lcLauncher) << "Attempted to kill instance" << instance->id()
                    << ", which isn't running.";
         return false;
     }
@@ -1540,7 +1551,7 @@ void Application::subRunningInstance()
 {
     if (m_runningInstances == 0)
     {
-        qCritical() << "Something went really wrong and we now have less than "
+        qCCritical(lcLauncher) << "Something went really wrong and we now have less than "
                        "0 running instances... WTF";
         return;
     }
@@ -1770,14 +1781,14 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
         QNetworkProxyFactory::setUseSystemConfiguration(true);
     }
 
-    qDebug() << "Detecting proxy settings...";
+    qCDebug(lcLauncher) << "Detecting proxy settings...";
     QNetworkProxy proxy = QNetworkProxy::applicationProxy();
     m_network->setProxy(proxy);
 
     QString proxyDesc;
     if (proxy.type() == QNetworkProxy::NoProxy)
     {
-        qDebug() << "Using no proxy is an option!";
+        qCDebug(lcLauncher) << "Using no proxy is an option!";
         return;
     }
     switch (proxy.type())
@@ -1807,7 +1818,7 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
         proxyHost = '[' + proxyHost + ']';
     }
     proxyDesc += QString("%1:%2").arg(proxyHost).arg(proxy.port());
-    qDebug() << proxyDesc;
+    qCDebug(lcLauncher) << proxyDesc;
 }
 
 HttpMetaCache* Application::metacache()

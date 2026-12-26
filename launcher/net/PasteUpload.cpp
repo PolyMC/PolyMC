@@ -36,6 +36,7 @@
  */
 
 #include "PasteUpload.h"
+#include "Logging.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -164,7 +165,7 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
                        .arg(m_upload_url)
                        .arg(status_code)
                        .arg(reason_phrase));
-        qCritical() << m_upload_url << "returned unexpected status code"
+        qCCritical(lcNet) << m_upload_url << "returned unexpected status code"
                     << status_code << "with body:" << body;
         return false;
     }
@@ -202,8 +203,8 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
                 const QString err_msg = json_obj.value("error"_L1).toString();
                 emitFailed(tr("Error: %1 returned an error: %2")
                                .arg(m_upload_url, err_msg));
-                qCritical() << m_upload_url << "returned error:" << err_msg;
-                qCritical() << "Response body:" << body;
+                qCCritical(lcNet) << m_upload_url << "returned error:" << err_msg;
+                qCCritical(lcNet) << "Response body:" << body;
                 return false;
             }
             m_paste_link = json_obj.value("url"_L1).toString();
@@ -228,9 +229,9 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
                 emitFailed(tr("Error: %1 returned an error code: %2\nError "
                               "message: %3")
                                .arg(m_upload_url, err_code, message));
-                qCritical() << m_upload_url << "returned error:" << err_code;
-                qCritical() << "Error message:" << message;
-                qCritical() << "Response body:" << body;
+                qCCritical(lcNet) << m_upload_url << "returned error:" << err_code;
+                qCCritical(lcNet) << "Error message:" << message;
+                qCCritical(lcNet) << "Response body:" << body;
                 return false;
             }
             m_paste_link = m_base_url + u"/p/anonymous/"_s +
@@ -246,7 +247,7 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
     {
         emitFailed(tr("Error: %1 returned a malformed response body")
                        .arg(m_upload_url));
-        qCritical() << m_upload_url
+        qCCritical(lcNet) << m_upload_url
                     << "returned malformed response body:" << body;
         return false;
     }

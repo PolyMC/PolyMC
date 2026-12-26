@@ -34,14 +34,19 @@
  */
 
 #include "Task.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QTextStream>
 
-Task::Task(QObject* parent, bool show_debug)
-    : QObject(parent), m_show_debug(show_debug)
+Task::Task(QObject* parent) : QObject(parent)
 {
     setAutoDelete(false);
+}
+
+const QLoggingCategory& Task::logCategory() const
+{
+    return lcTask();
 }
 
 void Task::setStatus(const QString& new_status)
@@ -75,47 +80,35 @@ void Task::start()
     {
         case State::Inactive:
         {
-            if (m_show_debug)
-            {
-                qDebug() << "Task" << describe()
-                         << "starting for the first time";
-            }
+            qCDebug(logCategory())
+                << "Task" << describe() << "starting for the first time";
             break;
         }
         case State::AbortedByUser:
         {
-            if (m_show_debug)
-            {
-                qDebug() << "Task" << describe()
-                         << "restarting for after being aborted by user";
-            }
+            qCDebug(logCategory())
+                << "Task" << describe()
+                << "restarting for after being aborted by user";
             break;
         }
         case State::Failed:
         {
-            if (m_show_debug)
-            {
-                qDebug() << "Task" << describe()
-                         << "restarting for after failing at first";
-            }
+            qCDebug(logCategory()) << "Task" << describe()
+                                   << "restarting for after failing at first";
             break;
         }
         case State::Succeeded:
         {
-            if (m_show_debug)
-            {
-                qDebug() << "Task" << describe()
-                         << "restarting for after succeeding at first";
-            }
+            qCDebug(logCategory())
+                << "Task" << describe()
+                << "restarting for after succeeding at first";
             break;
         }
         case State::Running:
         {
-            if (m_show_debug)
-            {
-                qWarning() << "The launcher tried to start task" << describe()
-                           << "while it was already running!";
-            }
+            qCWarning(logCategory()) << "The launcher tried to start task"
+                                     << describe()
+                                     << "while it was already running!";
             return;
         }
     }
@@ -130,13 +123,14 @@ void Task::emitFailed(QString reason)
     // Don't fail twice.
     if (!isRunning())
     {
-        qCritical() << "Task" << describe()
-                    << "failed while not running!!!!: " << reason;
+        qCCritical(logCategory())
+            << "Task" << describe()
+            << "failed while not running!!!!: " << reason;
         return;
     }
     m_state = State::Failed;
     m_failReason = reason;
-    qCritical() << "Task" << describe() << "failed: " << reason;
+    qCCritical(logCategory()) << "Task" << describe() << "failed: " << reason;
     emit failed(reason);
     emit finished();
 }
@@ -146,15 +140,13 @@ void Task::emitAborted()
     // Don't abort twice.
     if (!isRunning())
     {
-        qCritical() << "Task" << describe() << "aborted while not running!!!!";
+        qCCritical(logCategory())
+            << "Task" << describe() << "aborted while not running!!!!";
         return;
     }
     m_state = State::AbortedByUser;
     m_failReason = "Aborted.";
-    if (m_show_debug)
-    {
-        qDebug() << "Task" << describe() << "aborted.";
-    }
+    qCDebug(logCategory()) << "Task" << describe() << "aborted.";
     emit aborted();
     emit finished();
 }
@@ -164,15 +156,12 @@ void Task::emitSucceeded()
     // Don't succeed twice.
     if (!isRunning())
     {
-        qCritical() << "Task" << describe()
-                    << "succeeded while not running!!!!";
+        qCCritical(logCategory())
+            << "Task" << describe() << "succeeded while not running!!!!";
         return;
     }
     m_state = State::Succeeded;
-    if (m_show_debug)
-    {
-        qDebug() << "Task" << describe() << "succeeded";
-    }
+    qCDebug(logCategory()) << "Task" << describe() << "succeeded";
     emit succeeded();
     emit finished();
 }
@@ -218,7 +207,7 @@ QString Task::failReason() const
 
 void Task::logWarning(const QString& line)
 {
-    qWarning() << line;
+    qCWarning(lcTask) << line;
     m_Warnings.append(line);
 }
 

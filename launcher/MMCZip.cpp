@@ -34,6 +34,7 @@
  */
 
 #include <quazip/quazip.h>
+#include "Logging.h"
 #include <quazip/quazipdir.h>
 #include <quazip/quazipfile.h>
 #include <quazip/quazipfileinfo.h>
@@ -59,7 +60,7 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
     QuaZip modZip(from.filePath());
     if (!modZip.open(QuaZip::mdUnzip))
     {
-        qCritical() << "Failed to open" << from.filePath();
+        qCCritical(lcFS) << "Failed to open" << from.filePath();
         return false;
     }
 
@@ -70,13 +71,13 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
         QString filename = modZip.getCurrentFileName();
         if (filter && !filter(filename))
         {
-            qDebug() << "Skipping file " << filename << " from "
+            qCDebug(lcFS) << "Skipping file " << filename << " from "
                      << from.fileName() << " - filtered";
             continue;
         }
         if (contained.contains(filename))
         {
-            qDebug() << "Skipping already contained file " << filename
+            qCDebug(lcFS) << "Skipping already contained file " << filename
                      << " from " << from.fileName();
             continue;
         }
@@ -88,7 +89,7 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
         if (!modZip.getCurrentFileInfo(&info_in) ||
             !fileInsideMod.open(QIODevice::ReadOnly, &method, &level, true))
         {
-            qCritical() << "Failed to open " << filename << " from "
+            qCCritical(lcFS) << "Failed to open " << filename << " from "
                         << from.fileName();
             return false;
         }
@@ -101,7 +102,7 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
                              info_in.crc, method,
                              method == Z_DEFLATED ? level : 0, true))
         {
-            qCritical() << "Failed to open " << filename << " in the jar";
+            qCCritical(lcFS) << "Failed to open " << filename << " in the jar";
             fileInsideMod.close();
             return false;
         }
@@ -109,7 +110,7 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
         {
             zipOutFile.close();
             fileInsideMod.close();
-            qCritical() << "Failed to copy data of " << filename
+            qCCritical(lcFS) << "Failed to copy data of " << filename
                         << " into the jar";
             return false;
         }
@@ -210,7 +211,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
     if (!zipOut.open(QuaZip::mdCreate))
     {
         QFile::remove(targetJarPath);
-        qCritical() << "Failed to open the minecraft.jar for modding";
+        qCCritical(lcFS) << "Failed to open the minecraft.jar for modding";
         return false;
     }
     // Files already added to the jar.
@@ -234,7 +235,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
             {
                 zipOut.close();
                 QFile::remove(targetJarPath);
-                qCritical() << "Failed to add" << mod->fileinfo().fileName()
+                qCCritical(lcFS) << "Failed to add" << mod->fileinfo().fileName()
                             << "to the jar.";
                 return false;
             }
@@ -250,7 +251,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
                 {
                     zipOut.close();
                     QFile::remove(targetJarPath);
-                    qCritical() << "Failed to add" << mod->fileinfo().fileName()
+                    qCCritical(lcFS) << "Failed to add" << mod->fileinfo().fileName()
                                 << "to the jar.";
                     return false;
                 }
@@ -285,7 +286,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
             {
                 zipOut.close();
                 QFile::remove(targetJarPath);
-                qCritical() << "Failed to add" << mod->fileinfo().fileName()
+                qCCritical(lcFS) << "Failed to add" << mod->fileinfo().fileName()
                             << "to the jar.";
                 return false;
             }
@@ -293,7 +294,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
             {
                 addedFiles.insert(relPath);
             }
-            qDebug() << "Adding folder " << filename.fileName() << " from "
+            qCDebug(lcFS) << "Adding folder " << filename.fileName() << " from "
                      << filename.absoluteFilePath();
         }
         else
@@ -302,7 +303,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
             // or undefined...
             zipOut.close();
             QFile::remove(targetJarPath);
-            qCritical() << "Failed to add unknown mod type"
+            qCCritical(lcFS) << "Failed to add unknown mod type"
                         << mod->fileinfo().fileName() << "to the jar.";
             return false;
         }
@@ -313,7 +314,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
     {
         zipOut.close();
         QFile::remove(targetJarPath);
-        qCritical() << "Failed to insert minecraft.jar contents.";
+        qCCritical(lcFS) << "Failed to insert minecraft.jar contents.";
         return false;
     }
 
@@ -322,7 +323,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
     if (zipOut.getZipError() != 0)
     {
         QFile::remove(targetJarPath);
-        qCritical() << "Failed to finalize minecraft.jar!";
+        qCCritical(lcFS) << "Failed to finalize minecraft.jar!";
         return false;
     }
     return true;
@@ -389,22 +390,22 @@ std::optional<QStringList> MMCZip::extractSubDir(
 {
     QStringList extracted;
 
-    qDebug() << "Extracting subdir" << subdir << "from" << zip->getZipName()
+    qCDebug(lcFS) << "Extracting subdir" << subdir << "from" << zip->getZipName()
              << "to" << target;
     auto numEntries = zip->getEntriesCount();
     if (numEntries < 0)
     {
-        qWarning() << "Failed to enumerate files in archive";
+        qCWarning(lcFS) << "Failed to enumerate files in archive";
         return std::nullopt;
     }
     else if (numEntries == 0)
     {
-        qDebug() << "Extracting empty archives seems odd...";
+        qCDebug(lcFS) << "Extracting empty archives seems odd...";
         return extracted;
     }
     else if (!zip->goToFirstFile())
     {
-        qWarning() << "Failed to seek to first file in zip";
+        qCWarning(lcFS) << "Failed to seek to first file in zip";
         return std::nullopt;
     }
 
@@ -432,7 +433,7 @@ std::optional<QStringList> MMCZip::extractSubDir(
         const QString rawName = zip->getCurrentFileName();
         if (!FS::isSafeRelativePath(rawName))
         {
-            qDebug()
+            qCDebug(lcFS)
                 << "extractSubDir: Skipping file that tries to place itself in "
                    "an absolute location or in a parent directory.";
             if (progress)
@@ -480,7 +481,7 @@ std::optional<QStringList> MMCZip::extractSubDir(
             FS::resolvePathInside(target, name, isDirEntry || name.isEmpty());
         if (!resolved)
         {
-            qDebug() << "extractSubDir: Skipping file that tries to place "
+            qCDebug(lcFS) << "extractSubDir: Skipping file that tries to place "
                         "itself outside of the target directory:"
                      << original_name;
             if (progress)
@@ -495,14 +496,14 @@ std::optional<QStringList> MMCZip::extractSubDir(
         QuaZipFileInfo64 info;
         if (!zip->getCurrentFileInfo(&info))
         {
-            qWarning() << "extractSubDir: Failed to get file info for"
+            qCWarning(lcFS) << "extractSubDir: Failed to get file info for"
                        << original_name;
             JlCompress::removeFile(extracted);
             return std::nullopt;
         }
         if (info.isSymbolicLink())
         {
-            qDebug() << "extractSubDir: Skipping symbolic link"
+            qCDebug(lcFS) << "extractSubDir: Skipping symbolic link"
                      << original_name;
             if (progress)
             {
@@ -526,7 +527,7 @@ std::optional<QStringList> MMCZip::extractSubDir(
 
         if (!JlCompress::extractFile(zip, "", absFilePath))
         {
-            qWarning() << "Failed to extract file" << original_name << "to"
+            qCWarning(lcFS) << "Failed to extract file" << original_name << "to"
                        << absFilePath;
             JlCompress::removeFile(extracted);
             return std::nullopt;
@@ -545,7 +546,7 @@ std::optional<QStringList> MMCZip::extractSubDir(
             progress->addProgress(1, bytes);
         }
 
-        qDebug() << "Extracted file" << original_name << "to" << absFilePath;
+        qCDebug(lcFS) << "Extracted file" << original_name << "to" << absFilePath;
     } while (zip->goToNextFile());
     return extracted;
 }
@@ -578,7 +579,7 @@ std::optional<QStringList> MMCZip::extractDir(
         {
             return QStringList();
         }
-        qWarning() << "Could not open archive for unzipping:" << fileCompressed
+        qCWarning(lcFS) << "Could not open archive for unzipping:" << fileCompressed
                    << "Error:" << zip.getZipError();
         return std::nullopt;
     }
@@ -606,7 +607,7 @@ std::optional<QStringList> MMCZip::extractDir(
         {
             return QStringList();
         }
-        qWarning() << "Could not open archive for unzipping:" << fileCompressed
+        qCWarning(lcFS) << "Could not open archive for unzipping:" << fileCompressed
                    << "Error:" << zip.getZipError();
         return std::nullopt;
     }
@@ -619,7 +620,7 @@ bool MMCZip::extractFile(QString fileCompressed, QString file, QString target)
     QuaZip zip(fileCompressed);
     if (!zip.open(QuaZip::mdUnzip))
     {
-        qWarning() << "Could not open archive for unzipping:" << fileCompressed
+        qCWarning(lcFS) << "Could not open archive for unzipping:" << fileCompressed
                    << "Error:" << zip.getZipError();
         return false;
     }

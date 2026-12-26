@@ -1,4 +1,5 @@
 #include "InstanceView.h"
+#include "Logging.h"
 #include "AccessibleInstanceView.h"
 #include "AccessibleInstanceView_p.h"
 
@@ -75,7 +76,7 @@ QAccessibleInterface* AccessibleInstanceView::cellAt(int row, int column) const
         view()->model()->index(row, column, view()->rootIndex());
     if (Q_UNLIKELY(!index.isValid()))
     {
-        qWarning() << "AccessibleInstanceView::cellAt: invalid index: " << index
+        qCWarning(lcLauncher) << "AccessibleInstanceView::cellAt: invalid index: " << index
                    << " for " << view();
         return 0;
     }
@@ -280,7 +281,7 @@ bool AccessibleInstanceView::selectRow(int row)
             break;
         }
         default:
-            qWarning() << "Unhandled QAbstractItemView selection type!";
+            qCWarning(lcLauncher) << "Unhandled QAbstractItemView selection type!";
             break;
     }
 
@@ -393,7 +394,7 @@ bool AccessibleInstanceView::unselectRow(int row)
         {
             // FIXME: See if MultiSelection / ExtendedSelection need to be
             // handled
-            qWarning() << "Unhandled QAbstractItemView selection type!"
+            qCWarning(lcLauncher) << "Unhandled QAbstractItemView selection type!"
                        << selectionType;
             break;
         }
@@ -526,7 +527,7 @@ int AccessibleInstanceView::indexOfChild(
     }
     else
     {
-        qWarning() << "AccessibleInstanceView::indexOfChild has a child with "
+        qCWarning(lcLauncher) << "AccessibleInstanceView::indexOfChild has a child with "
                       "unknown role..."
                    << iface->role() << iface->text(QAccessible::Name);
     }
@@ -594,7 +595,7 @@ QAccessibleInterface* AccessibleInstanceView::child(int logicalIndex) const
         view()->model()->index(row, column, view()->rootIndex());
     if (Q_UNLIKELY(!index.isValid()))
     {
-        qWarning("AccessibleInstanceView::child: Invalid index at: %d %d", row,
+        qCWarning(lcLauncher, "AccessibleInstanceView::child: Invalid index at: %d %d", row,
                  column);
         return 0;
     }
@@ -713,7 +714,7 @@ AccessibleInstanceViewItem::AccessibleInstanceViewItem(
 {
     if (Q_UNLIKELY(!index_.isValid()))
     {
-        qWarning() << "AccessibleInstanceViewItem::AccessibleInstanceViewItem "
+        qCWarning(lcLauncher) << "AccessibleInstanceViewItem::AccessibleInstanceViewItem "
                       "with invalid index: "
                    << index_;
     }

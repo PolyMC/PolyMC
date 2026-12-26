@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ResolveDependenciesTask.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QDebug>
@@ -390,7 +391,7 @@ void ResolveDependenciesTask::onVersionFetched()
     }
     catch (const Json::JsonException& e)
     {
-        qWarning() << "Couldn't read a dependency from" << platform << ":"
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from" << platform << ":"
                    << e.cause();
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
@@ -448,7 +449,7 @@ void ResolveDependenciesTask::onProjectFetched()
     }
     catch (const Json::JsonException& e)
     {
-        qWarning() << "Couldn't read a dependency from" << platform << ":"
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from" << platform << ":"
                    << e.cause();
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
@@ -493,7 +494,7 @@ void ResolveDependenciesTask::onVersionsFetched()
     }
     catch (const Json::JsonException& e)
     {
-        qWarning() << "Couldn't read a dependency from" << platform << ":"
+        qCWarning(lcModPlatform) << "Couldn't read a dependency from" << platform << ":"
                    << e.cause();
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
@@ -561,7 +562,7 @@ void ResolveDependenciesTask::finishCurrent(const QString& error)
         return;
     }
 
-    qDebug() << "Found dependency" << m_active_pack.name << "of"
+    qCDebug(lcModPlatform) << "Found dependency" << m_active_pack.name << "of"
              << m_active_pending.required_by;
     m_resolved.append(
         {m_active_pack, m_active_version, m_active_pending.required_by});

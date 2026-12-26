@@ -34,6 +34,7 @@
  */
 
 #include "ProfileSetupDialog.h"
+#include "Logging.h"
 #include "ui_ProfileSetupDialog.h"
 
 #include <QPushButton>
@@ -371,7 +372,7 @@ void ProfileSetupDialog::setupProfileFinished(
         ui->errorLabel->setVisible(true);
         ui->errorLabel->setText(tr("The server returned the following error:") +
                                 "\n\n" + errorDetail);
-        qDebug() << parsedError.rawError;
+        qCDebug(lcLauncher) << parsedError.rawError;
         ui->nameEdit->setEnabled(true);
         ui->buttonBox->button(QDialogButtonBox::Cancel)->setEnabled(true);
         ui->buttonBox->button(QDialogButtonBox::Ok)

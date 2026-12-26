@@ -36,6 +36,7 @@
  */
 
 #include "MinecraftAccount.h"
+#include "Logging.h"
 
 #include <QUuid>
 #include <QJsonObject>
@@ -427,7 +428,7 @@ void MinecraftAccount::decrementUses()
     {
         emit changed();
         // FIXME: we now need a better way to identify accounts...
-        qWarning() << "Profile" << data->profileId() << "is no longer in use.";
+        qCWarning(lcAuth) << "Profile" << data->profileId() << "is no longer in use.";
     }
 }
 
@@ -439,7 +440,7 @@ void MinecraftAccount::incrementUses()
     {
         emit changed();
         // FIXME: we now need a better way to identify accounts...
-        qWarning() << "Profile" << data->profileId() << "is now in use.";
+        qCWarning(lcAuth) << "Profile" << data->profileId() << "is now in use.";
     }
 }
 

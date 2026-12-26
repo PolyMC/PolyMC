@@ -1,4 +1,5 @@
 #include "MinecraftLoadAndCheck.h"
+#include "Logging.h"
 #include <QDebug>
 #include "MinecraftInstance.h"
 #include "PackProfile.h"
@@ -38,7 +39,7 @@ void MinecraftLoadAndCheck::subtaskSucceeded()
 {
     if (isFinished())
     {
-        qCritical() << "MinecraftUpdate: Subtask" << sender()
+        qCCritical(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                     << "succeeded, but work was already done!";
         return;
     }
@@ -49,7 +50,7 @@ void MinecraftLoadAndCheck::subtaskFailed(QString error)
 {
     if (isFinished())
     {
-        qCritical() << "MinecraftUpdate: Subtask" << sender()
+        qCCritical(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                     << "failed, but work was already done!";
         return;
     }

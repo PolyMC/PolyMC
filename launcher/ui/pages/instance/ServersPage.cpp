@@ -35,6 +35,7 @@
  */
 
 #include "ServersPage.h"
+#include "Logging.h"
 #include "ui_ServersPage.h"
 
 #include <FileSystem.h>
@@ -1149,12 +1150,12 @@ public:
 public slots:
     void dirChanged(const QString& path)
     {
-        qDebug() << "Changed:" << path;
+        qCDebug(lcLauncher) << "Changed:" << path;
         load();
     }
     void fileChanged(const QString& path)
     {
-        qDebug() << "Changed:" << path;
+        qCDebug(lcLauncher) << "Changed:" << path;
     }
 
 private slots:
@@ -1162,7 +1163,7 @@ private slots:
     {
         cancelSave();
         QString path = serversPath();
-        qDebug() << "Server list about to be saved to" << path;
+        qCDebug(lcLauncher) << "Server list about to be saved to" << path;
 
         nbt::tag_compound out;
         nbt::tag_list list;
@@ -1176,7 +1177,7 @@ private slots:
 
         if (!serializeServerDat(path, &out))
         {
-            qDebug() << "Failed to save server list:" << path
+            qCDebug(lcLauncher) << "Failed to save server list:" << path
                      << "Will try again.";
             scheduleSave();
         }
@@ -1187,7 +1188,7 @@ private:
     {
         if (!m_loaded)
         {
-            qDebug() << "Server list should never save if it didn't "
+            qCDebug(lcLauncher) << "Server list should never save if it didn't "
                         "successfully load, path:"
                      << m_path;
             return;
@@ -1195,7 +1196,7 @@ private:
         if (!m_dirty)
         {
             m_dirty = true;
-            qDebug() << "Server list save is scheduled for" << m_path;
+            qCDebug(lcLauncher) << "Server list save is scheduled for" << m_path;
         }
         m_saveTimer.start();
     }
@@ -1262,10 +1263,10 @@ private:
         {
             if (!observingFS)
             {
-                qWarning() << "Will watch" << m_path;
+                qCWarning(lcLauncher) << "Will watch" << m_path;
                 if (!m_watcher->addPath(m_path))
                 {
-                    qWarning() << "Failed to start watching" << m_path;
+                    qCWarning(lcLauncher) << "Failed to start watching" << m_path;
                 }
             }
         }
@@ -1273,10 +1274,10 @@ private:
         {
             if (observingFS)
             {
-                qWarning() << "Will stop watching" << m_path;
+                qCWarning(lcLauncher) << "Will stop watching" << m_path;
                 if (!m_watcher->removePath(m_path))
                 {
-                    qWarning() << "Failed to stop watching" << m_path;
+                    qCWarning(lcLauncher) << "Failed to stop watching" << m_path;
                 }
             }
         }

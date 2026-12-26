@@ -1,4 +1,5 @@
 #include "ModUpdateDialog.h"
+#include "Logging.h"
 #include "ChooseProviderDialog.h"
 #include "CustomMessageBox.h"
 #include "ProgressDialog.h"
@@ -236,7 +237,7 @@ void ModUpdateDialog::checkCandidates()
             auto modrinth_updates = modrinth_check_task->getUpdatable();
             for (auto& updatable : modrinth_updates)
             {
-                qDebug() << QString("Mod %1 has an update available!")
+                qCDebug(lcLauncher) << QString("Mod %1 has an update available!")
                                 .arg(updatable.name);
 
                 auto* item = appendMod(updatable);
@@ -250,7 +251,7 @@ void ModUpdateDialog::checkCandidates()
             auto flame_updates = flame_check_task->getUpdatable();
             for (auto& updatable : flame_updates)
             {
-                qDebug() << QString("Mod %1 has an update available!")
+                qCDebug(lcLauncher) << QString("Mod %1 has an update available!")
                                 .arg(updatable.name);
 
                 auto* item = appendMod(updatable);
@@ -275,7 +276,7 @@ void ModUpdateDialog::checkCandidates()
                 const auto& reason = std::get<1>(failed);
                 const auto& recover_url = std::get<2>(failed);
 
-                qDebug() << mod->name() << " failed to check for updates!";
+                qCDebug(lcLauncher) << mod->name() << " failed to check for updates!";
 
                 text += tr("Mod name: %1").arg(mod->name().toHtmlEscaped()) +
                         "<br>";

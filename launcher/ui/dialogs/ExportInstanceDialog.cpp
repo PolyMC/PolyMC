@@ -34,6 +34,7 @@
  */
 
 #include "ExportInstanceDialog.h"
+#include "Logging.h"
 #include "ui_ExportInstanceDialog.h"
 #include <BaseInstance.h>
 #include <MMCZip.h>
@@ -234,7 +235,7 @@ public:
                 auto cover = blocked.cover(blockedPath);
                 if (!cover.isNull())
                 {
-                    qDebug() << "Blocked by cover" << cover;
+                    qCDebug(lcLauncher) << "Blocked by cover" << cover;
                     // uncover
                     blocked.remove(cover);
                     // block all contents, except for any cover
@@ -643,7 +644,7 @@ void ExportInstanceDialog::savePackIgnore()
     }
     catch (const Exception& e)
     {
-        qWarning() << e.cause();
+        qCWarning(lcLauncher) << e.cause();
     }
 }
 

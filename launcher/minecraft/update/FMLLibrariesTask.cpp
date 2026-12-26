@@ -1,4 +1,5 @@
 #include "FMLLibrariesTask.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QFile>
@@ -156,7 +157,7 @@ bool FMLLibrariesTask::abort()
     }
     else
     {
-        qWarning() << "Prematurely aborted FMLLibrariesTask";
+        qCWarning(lcMinecraft) << "Prematurely aborted FMLLibrariesTask";
         if (isRunning())
         {
             emitAborted();

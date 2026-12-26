@@ -34,6 +34,7 @@
  */
 
 #include "AccountList.h"
+#include "Logging.h"
 #include "AccountData.h"
 #include "AccountTask.h"
 
@@ -169,7 +170,7 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
     // let it continue because of the signal / slot connections after this.
     if (m_accounts.contains(account))
     {
-        qDebug() << "Tried to add account that's already on the accounts list!";
+        qCDebug(lcAuth) << "Tried to add account that's already on the accounts list!";
         return;
     }
 
@@ -189,7 +190,7 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
     if (existingAccount != -1)
     {
         MinecraftAccountPtr existingAccountPtr = m_accounts[existingAccount];
-        qDebug() << "Replacing old account with a new one with the "
+        qCDebug(lcAuth) << "Replacing old account with a new one with the "
                     "same profile ID, account type, and server!";
 
         bool defaultChanged = (m_defaultAccount == existingAccountPtr);
@@ -221,7 +222,7 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
 
     // if we don't have this profileId yet, add the account to the end
     int row = m_accounts.count();
-    qDebug() << "Inserting account at index" << row;
+    qCDebug(lcAuth) << "Inserting account at index" << row;
 
     beginInsertRows(QModelIndex(), row, row);
     m_accounts.append(account);
@@ -451,7 +452,7 @@ QVariant AccountList::data(const QModelIndex& index, int role) const
                         }
                         case AccountState::Queued:
                         {
-                            qWarning() << "Unhandled account state Queued";
+                            qCWarning(lcAuth) << "Unhandled account state Queued";
                             [[fallthrough]];
                         }
                         default:
@@ -586,7 +587,7 @@ bool AccountList::loadList()
 {
     if (m_listFilePath.isEmpty())
     {
-        qCritical() << "Can't load Mojang account list. No file path given and "
+        qCCritical(lcAuth) << "Can't load Mojang account list. No file path given and "
                        "no default set.";
         return false;
     }
@@ -597,7 +598,7 @@ bool AccountList::loadList()
     // TODO: We should probably report this error to the user.
     if (!file.open(QIODevice::ReadOnly))
     {
-        qCritical() << QString("Failed to read the account list file (%1).")
+        qCCritical(lcAuth) << QString("Failed to read the account list file (%1).")
                            .arg(m_listFilePath)
                            .toUtf8();
         return false;
@@ -613,7 +614,7 @@ bool AccountList::loadList()
     // Fail if the JSON is invalid.
     if (parseError.error != QJsonParseError::NoError)
     {
-        qCritical() << QString(
+        qCCritical(lcAuth) << QString(
                            "Failed to parse account list file: %1 at offset %2")
                            .arg(parseError.errorString(),
                                 QString::number(parseError.offset))
@@ -624,7 +625,7 @@ bool AccountList::loadList()
     // Make sure the root is an object.
     if (!jsonDoc.isObject())
     {
-        qCritical() << "Invalid account list JSON: Root should be an object.";
+        qCCritical(lcAuth) << "Invalid account list JSON: Root should be an object.";
         return false;
     }
 
@@ -643,18 +644,18 @@ bool AccountList::loadList()
         {
             QString newName =
                 QFileInfo(m_listFilePath).dir().filePath("accounts-old.json");
-            qWarning() << "Unknown format version when loading account list. "
+            qCWarning(lcAuth) << "Unknown format version when loading account list. "
                           "Existing one will be renamed to"
                        << newName;
             // Attempt to rename the old version.
             if (QFile::exists(newName) && !QFile::remove(newName))
             {
-                qWarning() << "Failed to remove existing backup account list"
+                qCWarning(lcAuth) << "Failed to remove existing backup account list"
                            << newName;
             }
             if (!file.rename(newName))
             {
-                qWarning() << "Failed to rename account list" << m_listFilePath
+                qCWarning(lcAuth) << "Failed to rename account list" << m_listFilePath
                            << "to" << newName << ":" << file.errorString();
             }
             return false;
@@ -689,7 +690,7 @@ bool AccountList::loadV3(QJsonObject& root)
         }
         else
         {
-            qWarning() << "Failed to load an account.";
+            qCWarning(lcAuth) << "Failed to load an account.";
         }
     }
     endResetModel();
@@ -700,7 +701,7 @@ bool AccountList::saveList()
 {
     if (m_listFilePath.isEmpty())
     {
-        qCritical() << "Can't save Mojang account list. No file path given and "
+        qCCritical(lcAuth) << "Can't save Mojang account list. No file path given and "
                        "no default set.";
         return false;
     }
@@ -718,16 +719,16 @@ bool AccountList::saveList()
         FS::deletePath(m_listFilePath);
     }
 
-    qDebug() << "Writing account list to" << m_listFilePath;
+    qCDebug(lcAuth) << "Writing account list to" << m_listFilePath;
 
-    qDebug() << "Building JSON data structure.";
+    qCDebug(lcAuth) << "Building JSON data structure.";
     // Build the JSON document to write to the list file.
     QJsonObject root;
 
     root.insert("formatVersion", AccountListVersion::MojangMSA);
 
     // Build a list of accounts.
-    qDebug() << "Building account array.";
+    qCDebug(lcAuth) << "Building account array.";
     QJsonArray accounts;
     for (const MinecraftAccountPtr& account : std::as_const(m_accounts))
     {
@@ -747,16 +748,16 @@ bool AccountList::saveList()
 
     // Now that we're done building the JSON object, we can write it to the
     // file.
-    qDebug() << "Writing account list to file.";
+    qCDebug(lcAuth) << "Writing account list to file.";
     const QFileDevice::Permissions permissions =
         QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser |
         QFile::WriteUser;
     if (FS::writeFile(m_listFilePath, doc.toJson(), permissions))
     {
-        qDebug() << "Saved account list to" << m_listFilePath;
+        qCDebug(lcAuth) << "Saved account list to" << m_listFilePath;
         return true;
     }
-    qCritical() << QString("Failed to write the account list file (%1).")
+    qCCritical(lcAuth) << QString("Failed to write the account list file (%1).")
                        .arg(m_listFilePath)
                        .toUtf8();
     return false;
@@ -788,7 +789,7 @@ void AccountList::fillQueue()
         if (m_refreshQueue.indexOf(idToRefresh) == -1)
         {
             m_refreshQueue.push_back(idToRefresh);
-            qDebug() << "AccountList: Queued default account with internal ID "
+            qCDebug(lcAuth) << "AccountList: Queued default account with internal ID "
                      << idToRefresh << " to refresh first";
         }
     }
@@ -818,7 +819,7 @@ void AccountList::requestRefresh(QString accountId)
         m_refreshQueue.removeAt(index);
     }
     m_refreshQueue.push_front(accountId);
-    qDebug() << "AccountList: Pushed account with internal ID " << accountId
+    qCDebug(lcAuth) << "AccountList: Pushed account with internal ID " << accountId
              << " to the front of the queue";
     if (!isActive())
     {
@@ -833,7 +834,7 @@ void AccountList::queueRefresh(QString accountId)
         return;
     }
     m_refreshQueue.push_back(accountId);
-    qDebug() << "AccountList: Queued account with internal ID " << accountId
+    qCDebug(lcAuth) << "AccountList: Queued account with internal ID " << accountId
              << " to refresh";
 }
 
@@ -869,14 +870,14 @@ void AccountList::tryNext()
                     connect(m_currentTask.data(), &AccountTask::aborted, this,
                             &AccountList::authAborted);
                     m_currentTask->start();
-                    qDebug() << "RefreshSchedule: Processing account "
+                    qCDebug(lcAuth) << "RefreshSchedule: Processing account "
                              << account->accountDisplayString()
                              << " with internal ID " << accountId;
                     return;
                 }
             }
         }
-        qDebug() << "RefreshSchedule: Account with with internal ID "
+        qCDebug(lcAuth) << "RefreshSchedule: Account with with internal ID "
                  << accountId << " not found.";
     }
     // if we get here, no account needed refreshing. Schedule refresh in an
@@ -886,7 +887,7 @@ void AccountList::tryNext()
 
 void AccountList::authSucceeded()
 {
-    qDebug() << "RefreshSchedule: Background account refresh succeeded";
+    qCDebug(lcAuth) << "RefreshSchedule: Background account refresh succeeded";
     if (m_currentTask)
     {
         disconnect(m_currentTask.data(), nullptr, this, nullptr);
@@ -898,7 +899,7 @@ void AccountList::authSucceeded()
 
 void AccountList::authFailed(QString reason)
 {
-    qDebug() << "RefreshSchedule: Background account refresh failed: "
+    qCDebug(lcAuth) << "RefreshSchedule: Background account refresh failed: "
              << reason;
     if (m_currentTask)
     {
@@ -911,7 +912,7 @@ void AccountList::authFailed(QString reason)
 
 void AccountList::authAborted()
 {
-    qDebug() << "RefreshSchedule: Background account refresh aborted";
+    qCDebug(lcAuth) << "RefreshSchedule: Background account refresh aborted";
     if (m_currentTask)
     {
         disconnect(m_currentTask.data(), nullptr, this, nullptr);
@@ -940,7 +941,7 @@ void AccountList::endActivity()
 {
     if (m_activityCount == 0)
     {
-        qWarning() << "AccountList: Activity count would become below zero";
+        qCWarning(lcAuth) << "AccountList: Activity count would become below zero";
         return;
     }
     bool deactivating = m_activityCount == 1;

@@ -1,4 +1,5 @@
 #include "PackageManifest.h"
+#include "Logging.h"
 #include <Exception.h>
 #include <Json.h>
 #include <QByteArrayView>
@@ -207,7 +208,7 @@ Package Package::fromManifestContents(const QByteArray& contents)
     }
     catch (const Exception& e)
     {
-        qDebug() << QString("Unable to parse manifest: %1").arg(e.cause());
+        qCDebug(lcLauncher) << QString("Unable to parse manifest: %1").arg(e.cause());
         out.valid = false;
         return out;
     }
@@ -224,7 +225,7 @@ Package Package::fromManifestFile(const QString& filename)
     }
     catch (const Exception& e)
     {
-        qDebug() << QString("Unable to parse manifest file %1: %2")
+        qCDebug(lcLauncher) << QString("Unable to parse manifest file %1: %2")
                         .arg(filename, e.cause());
         out.valid = false;
         return out;
@@ -254,7 +255,7 @@ bool hashFileWithQt(const QString& abspath, std::vector<char>& buffer,
     QFile input(abspath);
     if (!input.open(QIODevice::ReadOnly))
     {
-        qCritical() << "Folder inspection: Failed to open file:" << abspath;
+        qCCritical(lcLauncher) << "Folder inspection: Failed to open file:" << abspath;
         return false;
     }
     QCryptographicHash hash(QCryptographicHash::Sha1);
@@ -264,7 +265,7 @@ bool hashFileWithQt(const QString& abspath, std::vector<char>& buffer,
             input.read(buffer.data(), static_cast<qint64>(buffer.size()));
         if (nread < 0)
         {
-            qCritical() << "Folder inspection: Failed to read file:" << abspath;
+            qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
             return false;
         }
         if (nread == 0)
@@ -345,7 +346,7 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
                     nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
     if (handle == INVALID_HANDLE_VALUE)
     {
-        qCritical() << "Folder inspection: Failed to open file:" << abspath;
+        qCCritical(lcLauncher) << "Folder inspection: Failed to open file:" << abspath;
         return false;
     }
 
@@ -365,7 +366,7 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
         if (ReadFile(handle, buffer.data(), static_cast<DWORD>(buffer.size()),
                      &nread, nullptr) == 0)
         {
-            qCritical() << "Folder inspection: Failed to read file:" << abspath;
+            qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
             ok = false;
             break;
         }
@@ -376,7 +377,7 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
         if (BCryptHashData(hash_handle, reinterpret_cast<PUCHAR>(buffer.data()),
                            nread, 0) != 0)
         {
-            qCritical() << "Folder inspection: Failed to hash file:" << abspath;
+            qCCritical(lcLauncher) << "Folder inspection: Failed to hash file:" << abspath;
             ok = false;
             break;
         }
@@ -385,7 +386,7 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
     uint8_t digest[20]{};
     if (ok && BCryptFinishHash(hash_handle, digest, sizeof(digest), 0) != 0)
     {
-        qCritical() << "Folder inspection: Failed to finalize hash:" << abspath;
+        qCCritical(lcLauncher) << "Folder inspection: Failed to finalize hash:" << abspath;
         ok = false;
     }
 
@@ -409,7 +410,7 @@ bool hashFileNative(const QString& abspath, std::vector<char>& buffer,
     const int fd = ::open(encoded.constData(), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
     {
-        qCritical() << "Folder inspection: Failed to open file:" << abspath;
+        qCCritical(lcLauncher) << "Folder inspection: Failed to open file:" << abspath;
         return false;
     }
 
@@ -424,7 +425,7 @@ bool hashFileNative(const QString& abspath, std::vector<char>& buffer,
                 continue;
             }
             ::close(fd);
-            qCritical() << "Folder inspection: Failed to read file:" << abspath;
+            qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
             return false;
         }
         if (nread == 0)
@@ -501,7 +502,7 @@ Package Package::fromInspectedFolder(const QString& folderPath)
                 fileInfo.filesystemFilePath(), ec);
             if (ec)
             {
-                qCritical() << "Folder inspection: Unknown filesystem object:"
+                qCCritical(lcLauncher) << "Folder inspection: Unknown filesystem object:"
                             << fileInfo.absoluteFilePath();
                 out.valid = false;
                 break;
@@ -526,7 +527,7 @@ Package Package::fromInspectedFolder(const QString& folderPath)
         else
         {
             // Something else... oh my
-            qCritical() << "Folder inspection: Unknown filesystem object:"
+            qCCritical(lcLauncher) << "Folder inspection: Unknown filesystem object:"
                         << fileInfo.absoluteFilePath();
             out.valid = false;
             break;

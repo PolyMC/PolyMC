@@ -16,6 +16,7 @@
  */
 
 #include "JavaRuntimeTasks.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QDirIterator>
@@ -224,7 +225,7 @@ QJsonDocument parseJson(const QByteArray& data)
     auto doc = QJsonDocument::fromJson(data, &error);
     if (error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Could not parse Java metadata:" << error.errorString();
+        qCWarning(lcJava) << "Could not parse Java metadata:" << error.errorString();
     }
     return doc;
 }
@@ -1332,7 +1333,7 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
         }
         if (!QFile::link(link.target, link.path))
         {
-            qWarning() << "Could not create link" << link.path << "->"
+            qCWarning(lcJava) << "Could not create link" << link.path << "->"
                        << link.target;
         }
     }

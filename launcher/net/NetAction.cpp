@@ -34,6 +34,7 @@
  */
 
 #include "NetAction.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QNetworkRequest>
@@ -151,7 +152,7 @@ void NetAction::executeTask()
 
     if (m_transfer_state == State::AbortedByUser)
     {
-        qWarning() << "Attempt to start an aborted NetAction:"
+        qCWarning(lcNet) << "Attempt to start an aborted NetAction:"
                    << m_url.toString();
         emitAborted();
         return;
@@ -176,7 +177,7 @@ void NetAction::startRequest()
         switch (m_transfer_state)
         {
             case State::Succeeded:
-                qDebug() << "Transfer cache hit" << m_current_url.toString();
+                qCDebug(lcNet) << "Transfer cache hit" << m_current_url.toString();
                 onCacheHit();
                 if (m_expected_size > 0)
                 {
@@ -189,7 +190,7 @@ void NetAction::startRequest()
                 emitSucceeded();
                 return;
             case State::Running:
-                qDebug() << "Transferring" << m_current_url.toString();
+                qCDebug(lcNet) << "Transferring" << m_current_url.toString();
                 setProgress(0, m_expected_size);
                 break;
             case State::Inactive:
@@ -204,7 +205,7 @@ void NetAction::startRequest()
     else
     {
         m_transfer_state = State::Running;
-        qDebug() << "Transferring" << m_current_url.toString();
+        qCDebug(lcNet) << "Transferring" << m_current_url.toString();
     }
 
     request.setTransferTimeout(k_transfer_timeout_ms);
@@ -343,7 +344,7 @@ void NetAction::onNetworkError(QNetworkReply::NetworkError error)
     if (error == QNetworkReply::OperationCanceledError &&
         m_transfer_state == State::AbortedByUser)
     {
-        qCritical() << "Aborted" << m_current_url.toString();
+        qCCritical(lcNet) << "Aborted" << m_current_url.toString();
         return;
     }
 
@@ -353,7 +354,7 @@ void NetAction::onNetworkError(QNetworkReply::NetworkError error)
         return;
     }
 
-    qCritical() << "Failed" << m_current_url.toString() << "with reason"
+    qCCritical(lcNet) << "Failed" << m_current_url.toString() << "with reason"
                 << error;
     m_transfer_state = State::Failed;
 }
@@ -363,10 +364,10 @@ void NetAction::onSslErrors(const QList<QSslError>& errors)
     int index = 1;
     for (const auto& error : errors)
     {
-        qCritical() << "NetAction" << m_current_url.toString() << "SSL Error #"
+        qCCritical(lcNet) << "NetAction" << m_current_url.toString() << "SSL Error #"
                     << index << ":" << error.errorString();
         const auto cert = error.certificate();
-        qCritical() << "Certificate in question:\n" << cert.toText();
+        qCCritical(lcNet) << "Certificate in question:\n" << cert.toText();
         index++;
     }
 }
@@ -383,13 +384,13 @@ void NetAction::onReadyRead()
         m_transfer_state = m_sink->write(data);
         if (m_transfer_state == State::Failed)
         {
-            qCritical() << "Failed to process response chunk:"
+            qCCritical(lcNet) << "Failed to process response chunk:"
                         << m_sink->lastError();
         }
     }
     else
     {
-        qCritical() << "Cannot write transfer data in state" << m_status;
+        qCCritical(lcNet) << "Cannot write transfer data in state" << m_status;
     }
 }
 
@@ -416,12 +417,12 @@ bool NetAction::handleRedirect()
         {
             return false;
         }
-        qWarning() << "Failed to parse redirect URL:"
+        qCWarning(lcNet) << "Failed to parse redirect URL:"
                    << QString::fromUtf8(location);
         onNetworkError(QNetworkReply::ProtocolFailure);
         return false;
     }
-    qDebug() << "Location header:" << redirect;
+    qCDebug(lcNet) << "Location header:" << redirect;
 
     if (redirect.isRelative())
     {
@@ -429,21 +430,21 @@ bool NetAction::handleRedirect()
     }
     if (!redirect.isValid())
     {
-        qWarning() << "Failed to resolve redirect URL:" << redirect;
+        qCWarning(lcNet) << "Failed to resolve redirect URL:" << redirect;
         onNetworkError(QNetworkReply::ProtocolFailure);
         return false;
     }
 
     if (m_redirect_count >= k_max_redirects)
     {
-        qWarning() << "Too many redirects for" << m_current_url.toString();
+        qCWarning(lcNet) << "Too many redirects for" << m_current_url.toString();
         onNetworkError(QNetworkReply::TooManyRedirectsError);
         return false;
     }
 
     ++m_redirect_count;
     m_current_url = redirect;
-    qDebug() << "Following redirect to" << m_current_url.toString();
+    qCDebug(lcNet) << "Following redirect to" << m_current_url.toString();
     startRequest();
     return true;
 }
@@ -459,13 +460,13 @@ void NetAction::onFinished()
 
     if (m_transfer_state == State::Running && handleRedirect())
     {
-        qDebug() << "Transfer redirected:" << m_current_url.toString();
+        qCDebug(lcNet) << "Transfer redirected:" << m_current_url.toString();
         return;
     }
 
     if (m_transfer_state == State::Succeeded)
     {
-        qDebug() << "Transfer failed but local fallback allowed:"
+        qCDebug(lcNet) << "Transfer failed but local fallback allowed:"
                  << m_current_url.toString();
         if (m_sink)
         {
@@ -477,7 +478,7 @@ void NetAction::onFinished()
     }
     if (m_transfer_state == State::Failed)
     {
-        qDebug() << "Transfer failed in previous step:"
+        qCDebug(lcNet) << "Transfer failed in previous step:"
                  << m_current_url.toString();
         const QString reason = !m_error_string.isEmpty()
                                    ? m_error_string
@@ -492,7 +493,7 @@ void NetAction::onFinished()
     }
     if (m_transfer_state == State::AbortedByUser)
     {
-        qDebug() << "Transfer aborted in previous step:"
+        qCDebug(lcNet) << "Transfer aborted in previous step:"
                  << m_current_url.toString();
         if (m_sink)
         {
@@ -508,7 +509,7 @@ void NetAction::onFinished()
     {
         if (!remaining.isEmpty())
         {
-            qDebug() << "Writing extra" << remaining.size() << "bytes";
+            qCDebug(lcNet) << "Writing extra" << remaining.size() << "bytes";
             m_transfer_state = m_sink->write(remaining);
         }
         if (m_transfer_state != State::Failed)
@@ -517,7 +518,7 @@ void NetAction::onFinished()
         }
         if (m_transfer_state != State::Succeeded)
         {
-            qDebug() << "Transfer failed to finalize:"
+            qCDebug(lcNet) << "Transfer failed to finalize:"
                      << m_current_url.toString();
             const QString reason = m_sink->lastError();
             m_sink->abort();
@@ -559,7 +560,7 @@ void NetAction::onFinished()
         }
         setProgress(done, done);
     }
-    qDebug() << "Transfer succeeded:" << m_current_url.toString();
+    qCDebug(lcNet) << "Transfer succeeded:" << m_current_url.toString();
     emitSucceeded();
 }
 

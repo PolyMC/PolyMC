@@ -17,6 +17,7 @@
  */
 
 #include "FetchFlameAPIKey.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QJsonDocument>
@@ -61,7 +62,7 @@ bool FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
     }
     catch (const Json::JsonException&)
     {
-        qCritical() << "Output:" << body;
+        qCCritical(lcNet) << "Output:" << body;
         emitFailed(tr("The API returned an unexpected JSON output."));
     }
     return false;

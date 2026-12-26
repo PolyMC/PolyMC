@@ -34,6 +34,7 @@
  */
 
 #include "LauncherPartLaunch.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QRegularExpression>
@@ -185,7 +186,7 @@ void LauncherPartLaunch::executeTask()
 #endif
     args << "org.polymc.EntryPoint";
 
-    qDebug() << m_parent->censorPrivateInfo(args.join(' '));
+    qCDebug(lcLaunch) << m_parent->censorPrivateInfo(args.join(' '));
 
     QString wrapperCommandStr = instance->getWrapperCommand().trimmed();
     if (!wrapperCommandStr.isEmpty())

@@ -17,6 +17,7 @@
  */
 
 #include "Packwiz.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QDir>
@@ -39,7 +40,7 @@ QString getRealIndexName(QDir& index_dir, QString normalized_fname,
 {
     if (!FS::isSafeFileName(normalized_fname))
     {
-        qWarning() << "Refusing unsafe Packwiz index filename:"
+        qCWarning(lcModPlatform) << "Refusing unsafe Packwiz index filename:"
                    << normalized_fname;
         return {};
     }
@@ -62,8 +63,8 @@ QString getRealIndexName(QDir& index_dir, QString normalized_fname,
         if (should_find_match &&
             !QString::compare(normalized_fname, real_fname, Qt::CaseSensitive))
         {
-            qCritical() << "Could not find a match for a valid metadata file!";
-            qCritical() << "File: " << normalized_fname;
+            qCCritical(lcModPlatform) << "Could not find a match for a valid metadata file!";
+            qCCritical(lcModPlatform) << "File: " << normalized_fname;
             return {};
         }
     }
@@ -109,7 +110,7 @@ QString stringEntry(const toml::table& table, const std::string& entry_name)
     auto node = table[entry_name];
     if (!node)
     {
-        qCritical() << QString::fromStdString("Failed to read str property '" +
+        qCCritical(lcModPlatform) << QString::fromStdString("Failed to read str property '" +
                                               entry_name +
                                               "' in mod metadata.");
         return {};
@@ -123,7 +124,7 @@ int intEntry(const toml::table& table, const std::string& entry_name)
     auto node = table[entry_name];
     if (!node)
     {
-        qCritical() << QString::fromStdString("Failed to read int property '" +
+        qCCritical(lcModPlatform) << QString::fromStdString("Failed to read int property '" +
                                               entry_name +
                                               "' in mod metadata.");
         return {};
@@ -180,7 +181,7 @@ V1::Mod V1::createModFormat(QDir& index_dir, ::Mod& /*internal_mod*/,
         return mod;
     }
 
-    qWarning() << QString(
+    qCWarning(lcModPlatform) << QString(
         "Tried to create mod metadata with a Mod without metadata!");
 
     return {};
@@ -190,7 +191,7 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
 {
     if (!mod.isValid())
     {
-        qCritical() << QString("Tried to update metadata of an invalid mod!");
+        qCCritical(lcModPlatform) << QString("Tried to update metadata of an invalid mod!");
         return;
     }
 
@@ -199,7 +200,7 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
     auto normalized_fname = indexFileName(mod.slug);
     if (!FS::isSafeFileName(normalized_fname))
     {
-        qCritical() << "Refusing to write unsafe Packwiz index filename:"
+        qCCritical(lcModPlatform) << "Refusing to write unsafe Packwiz index filename:"
                     << normalized_fname;
         return;
     }
@@ -213,7 +214,7 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
         QFile old_file(index_dir.absoluteFilePath(real_fname));
         if (old_file.exists() && !old_file.rename(target_path))
         {
-            qWarning() << "Could not rename metadata file" << real_fname << "to"
+            qCWarning(lcModPlatform) << "Could not rename metadata file" << real_fname << "to"
                        << normalized_fname << ":" << old_file.errorString();
         }
     }
@@ -264,7 +265,7 @@ void V1::updateModIndex(QDir& index_dir, Mod& mod)
     in_stream.flush();
     if (!FS::writeFile(target_path, content.toUtf8()))
     {
-        qCritical() << QString("Could not save file %1").arg(normalized_fname);
+        qCCritical(lcModPlatform) << QString("Could not save file %1").arg(normalized_fname);
     }
 }
 
@@ -281,7 +282,7 @@ void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
 
     if (!index_file.exists())
     {
-        qWarning() << QString(
+        qCWarning(lcModPlatform) << QString(
                           "Tried to delete non-existent mod metadata for %1!")
                           .arg(mod_slug);
         return;
@@ -289,7 +290,7 @@ void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
 
     if (!index_file.remove())
     {
-        qWarning()
+        qCWarning(lcModPlatform)
             << QString("Failed to remove metadata for mod %1!").arg(mod_slug);
     }
 }
@@ -331,8 +332,8 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
     QFile index_file(file_path);
     if (!index_file.open(QIODevice::ReadOnly))
     {
-        qWarning() << QString("Could not open file %1!").arg(normalized_fname);
-        qWarning() << "Reason: " << index_file.errorString();
+        qCWarning(lcModPlatform) << QString("Could not open file %1!").arg(normalized_fname);
+        qCWarning(lcModPlatform) << "Reason: " << index_file.errorString();
         return {};
     }
     const QByteArray raw_data = index_file.readAll();
@@ -348,17 +349,17 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
     }
     catch (const toml::parse_error& err)
     {
-        qWarning() << QString("Could not open file %1!").arg(normalized_fname);
-        qWarning() << "Reason: " << QString(err.what());
+        qCWarning(lcModPlatform) << QString("Could not open file %1!").arg(normalized_fname);
+        qCWarning(lcModPlatform) << "Reason: " << QString(err.what());
         return {};
     }
 #else
     toml::parse_result table_parse_result = toml::parse(toml_view, source_path);
     if (!table_parse_result)
     {
-        qWarning() << QString("Could not open file %1!").arg(normalized_fname);
+        qCWarning(lcModPlatform) << QString("Could not open file %1!").arg(normalized_fname);
         std::string errorDescription(table_parse_result.error().description());
-        qWarning() << "Reason: " << QString(errorDescription.c_str());
+        qCWarning(lcModPlatform) << "Reason: " << QString(errorDescription.c_str());
         return {};
     }
     table = std::move(table_parse_result).table();
@@ -382,7 +383,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         auto download_table = table["download"].as_table();
         if (!download_table)
         {
-            qCritical() << QString(
+            qCCritical(lcModPlatform) << QString(
                 "No [download] section found on mod metadata!");
             return {};
         }
@@ -399,7 +400,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         auto update_table = table["update"];
         if (!update_table || !update_table.is_table())
         {
-            qCritical() << QString(
+            qCCritical(lcModPlatform) << QString(
                 "No [update] section found on mod metadata!");
             return {};
         }
@@ -417,7 +418,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         }
         else
         {
-            qDebug() << QString(
+            qCDebug(lcModPlatform) << QString(
                 "No [do_updates] section found in mod metadata!");
         }
 
@@ -443,7 +444,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         }
         else
         {
-            qCritical() << QString("No mod provider on mod metadata!");
+            qCCritical(lcModPlatform) << QString("No mod provider on mod metadata!");
             return {};
         }
     }

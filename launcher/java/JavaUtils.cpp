@@ -34,6 +34,7 @@
  */
 
 #include <QStringList>
+#include "Logging.h"
 #include <QString>
 #include <QDir>
 
@@ -67,7 +68,7 @@ QString stripVariableEntries(QString name, QString target, QString remove)
         bool removed = targetItems.removeOne(item);
         if (!removed)
         {
-            qWarning() << "Entry" << item
+            qCWarning(lcJava) << "Entry" << item
                        << "could not be stripped from variable" << name;
         }
     }
@@ -95,7 +96,7 @@ QProcessEnvironment CleanEnviroment()
         // filter out dangerous java crap
         if (ignored.contains(key))
         {
-            qDebug() << "Env: ignoring" << key << value;
+            qCDebug(lcJava) << "Env: ignoring" << key << value;
             continue;
         }
 
@@ -105,7 +106,7 @@ QProcessEnvironment CleanEnviroment()
         // "LD_LIBRARY_PATH"
         if (key.startsWith("LAUNCHER_"))
         {
-            qDebug() << "Env: ignoring" << key << value;
+            qCDebug(lcJava) << "Env: ignoring" << key << value;
             continue;
         }
         if (stripped.contains(key))
@@ -113,7 +114,7 @@ QProcessEnvironment CleanEnviroment()
             QString newValue = stripVariableEntries(
                 key, value, rawenv.value("LAUNCHER_" + key));
 
-            qDebug() << "Env: stripped" << key << value << "to" << newValue;
+            qCDebug(lcJava) << "Env: stripped" << key << value << "to" << newValue;
             value = newValue;
         }
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
@@ -123,7 +124,7 @@ QProcessEnvironment CleanEnviroment()
         {
             QString save = value;
             value.replace(IBUS, "");
-            qDebug() << "Env: stripped" << IBUS << "from" << save << ":"
+            qCDebug(lcJava) << "Env: stripped" << IBUS << "from" << save << ":"
                      << value;
         }
 #endif
@@ -499,7 +500,7 @@ void scanJavaDir(QList<QString>& javas, const QString& path)
 
 QList<QString> JavaUtils::FindJavaPaths()
 {
-    qDebug() << "Linux Java detection incomplete - defaulting to \"java\"";
+    qCDebug(lcJava) << "Linux Java detection incomplete - defaulting to \"java\"";
 
     QList<QString> javas;
     javas.append(this->GetDefaultJava()->path);
@@ -547,7 +548,7 @@ QList<QString> JavaUtils::FindJavaPaths()
 #else
 QList<QString> JavaUtils::FindJavaPaths()
 {
-    qDebug() << "Unknown operating system build - defaulting to \"java\"";
+    qCDebug(lcJava) << "Unknown operating system build - defaulting to \"java\"";
 
     QList<QString> javas;
     javas.append(this->GetDefaultJava()->path);

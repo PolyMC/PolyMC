@@ -1,4 +1,5 @@
 #include <QDebug>
+#include "Logging.h"
 #include <utility>
 
 #include "AuthFlow.h"
@@ -54,7 +55,7 @@ void AuthFlow::nextStep()
         return;
     }
     m_currentStep = std::move(m_steps.front());
-    qDebug() << "AuthFlow:" << m_currentStep->describe();
+    qCDebug(lcAuth) << "AuthFlow:" << m_currentStep->describe();
     m_steps.pop_front();
     connect(m_currentStep.get(), &AuthStep::finished, this,
             &AuthFlow::stepFinished);

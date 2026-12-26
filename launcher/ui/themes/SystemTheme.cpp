@@ -1,4 +1,5 @@
 #include "SystemTheme.h"
+#include "Logging.h"
 #include <QApplication>
 #include <QStyle>
 #include <QStyleFactory>
@@ -8,19 +9,19 @@
 
 SystemTheme::SystemTheme()
 {
-    qDebug() << "Determining System Theme...";
+    qCDebug(lcLauncher) << "Determining System Theme...";
     const QString style_name = QApplication::style()->name();
-    qDebug() << "System theme seems to be:" << style_name;
+    qCDebug(lcLauncher) << "System theme seems to be:" << style_name;
     if (!style_name.isEmpty() &&
         QStyleFactory::keys().contains(style_name, Qt::CaseInsensitive))
     {
         m_system_theme = style_name;
-        qDebug() << "System theme has been determined to be:" << m_system_theme;
+        qCDebug(lcLauncher) << "System theme has been determined to be:" << m_system_theme;
         return;
     }
     // fall back to fusion if we can't find the current theme.
     m_system_theme = QStringLiteral("Fusion");
-    qDebug() << "System theme not found, defaulted to Fusion";
+    qCDebug(lcLauncher) << "System theme not found, defaulted to Fusion";
 }
 
 void SystemTheme::apply(bool initial)

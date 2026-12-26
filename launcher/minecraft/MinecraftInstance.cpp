@@ -35,6 +35,7 @@
  */
 
 #include "MinecraftInstance.h"
+#include "Logging.h"
 #include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
@@ -259,7 +260,7 @@ void MinecraftInstance::loadSpecificSettings()
     m_settings->registerSetting("OverrideAccount", false);
     m_settings->registerSetting("OverrideAccountProfileId", "");
 
-    qDebug() << "Instance-type specific settings were loaded!";
+    qCDebug(lcMinecraft) << "Instance-type specific settings were loaded!";
 
     setSpecificSettingsLoaded(true);
 

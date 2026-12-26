@@ -34,6 +34,7 @@
  */
 
 #include "VisualGroup.h"
+#include "Logging.h"
 
 #include <QModelIndex>
 #include <QPainter>
@@ -120,7 +121,7 @@ QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
         }
         y++;
     }
-    qWarning() << "Item" << index.row()
+    qCWarning(lcLauncher) << "Item" << index.row()
                << index.data(Qt::DisplayRole).toString()
                << "not found in visual group" << text;
     return qMakePair(0, 0);

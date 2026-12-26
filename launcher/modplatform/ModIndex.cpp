@@ -17,6 +17,7 @@
  */
 
 #include "modplatform/ModIndex.h"
+#include "Logging.h"
 
 #include <QByteArrayView>
 #include <QCryptographicHash>
@@ -89,7 +90,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
             }
             else
             {
-                qWarning() << "Unsupported Modrinth hash type:" << type;
+                qCWarning(lcModPlatform) << "Unsupported Modrinth hash type:" << type;
                 return {};
             }
             break;
@@ -106,7 +107,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
             }
             else
             {
-                qWarning() << "Unsupported CurseForge cryptographic hash type:"
+                qCWarning(lcModPlatform) << "Unsupported CurseForge cryptographic hash type:"
                            << type;
                 return {};
             }
@@ -116,7 +117,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
 
     if (!device || !device->isOpen() || !device->isReadable())
     {
-        qCritical() << "Failed to read JAR to create hash!";
+        qCCritical(lcModPlatform) << "Failed to read JAR to create hash!";
         return {};
     }
 
@@ -129,7 +130,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     }
     if (length < 0)
     {
-        qCritical() << "Failed to read JAR to create hash!";
+        qCCritical(lcModPlatform) << "Failed to read JAR to create hash!";
         return {};
     }
 

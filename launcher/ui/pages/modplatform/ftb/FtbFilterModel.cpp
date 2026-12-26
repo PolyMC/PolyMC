@@ -15,6 +15,7 @@
  */
 
 #include "FtbFilterModel.h"
+#include "Logging.h"
 
 #include <QDebug>
 
@@ -95,7 +96,7 @@ bool FilterModel::lessThan(const QModelIndex& left,
     }
 
     // Invalid sorting set, somehow...
-    qWarning() << "Invalid sorting set!";
+    qCWarning(lcModPlatform) << "Invalid sorting set!";
     return false;
 }
 

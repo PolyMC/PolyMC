@@ -34,6 +34,7 @@
  */
 
 #include <QDir>
+#include "Logging.h"
 #include <QSet>
 #include <QString>
 #include <QDebug>
@@ -185,7 +186,7 @@ void JavaListLoadTask::executeTask()
             &JavaListLoadTask::javaCheckerFinished);
     connect(m_job.get(), &Task::progress, this, &Task::setProgress);
 
-    qDebug() << "Probing the following Java paths: ";
+    qCDebug(lcJava) << "Probing the following Java paths: ";
     int id = 0;
     QSet<QString> found;
     const auto canonical =
@@ -201,7 +202,7 @@ void JavaListLoadTask::executeTask()
         }
         found.insert(clean);
 
-        qDebug() << " " << clean;
+        qCDebug(lcJava) << " " << clean;
 
         auto candidate_checker = new JavaChecker();
         candidate_checker->m_path = clean;
@@ -219,7 +220,7 @@ void JavaListLoadTask::javaCheckerFinished()
     QList<JavaInstallPtr> candidates;
     auto results = m_job->getResults();
 
-    qDebug() << "Found the following valid Java installations:";
+    qCDebug(lcJava) << "Found the following valid Java installations:";
     for (const JavaCheckResult& result : std::as_const(results))
     {
         if (result.validity == JavaCheckResult::Validity::Valid)
@@ -231,7 +232,7 @@ void JavaListLoadTask::javaCheckerFinished()
             javaVersion->path = result.path;
             candidates.append(javaVersion);
 
-            qDebug() << " " << javaVersion->id.toString() << javaVersion->arch
+            qCDebug(lcJava) << " " << javaVersion->id.toString() << javaVersion->arch
                      << javaVersion->path;
         }
     }

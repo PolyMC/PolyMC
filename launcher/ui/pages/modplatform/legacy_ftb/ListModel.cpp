@@ -34,6 +34,7 @@
  */
 
 #include "ListModel.h"
+#include "Logging.h"
 
 #include <MMCStrings.h>
 #include <Version.h>
@@ -83,7 +84,7 @@ bool FilterModel::lessThan(const QModelIndex& left,
     }
 
     // UHM, some inavlid value set?!
-    qWarning() << "Invalid sorting set!";
+    qCWarning(lcModPlatform) << "Invalid sorting set!";
     return false;
 }
 
@@ -138,7 +139,7 @@ QString ListModel::translatePackType(PackType type) const
         case PackType::Private:
             return tr("Private Modpack");
     }
-    qWarning() << "Unknown FTB modpack type:" << int(type);
+    qCWarning(lcModPlatform) << "Unknown FTB modpack type:" << int(type);
     return QString();
 }
 
@@ -237,7 +238,7 @@ void ListModel::remove(int row)
 {
     if (row < 0 || row >= modpacks.size())
     {
-        qWarning() << "Attempt to remove FTB modpacks with invalid row" << row;
+        qCWarning(lcModPlatform) << "Attempt to remove FTB modpacks with invalid row" << row;
         return;
     }
     beginRemoveRows(QModelIndex(), row, row);

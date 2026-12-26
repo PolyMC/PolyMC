@@ -35,6 +35,7 @@
  */
 
 #include "BaseInstance.h"
+#include "Logging.h"
 
 #include <QFileInfo>
 #include <QDebug>
@@ -192,7 +193,7 @@ int BaseInstance::getConsoleMaxLines() const
     if (!conversionOk || maxLines < 1)
     {
         maxLines = lineSetting->defValue().toInt();
-        qWarning() << "ConsoleMaxLines has nonsensical value, defaulting to"
+        qCWarning(lcLauncher) << "ConsoleMaxLines has nonsensical value, defaulting to"
                    << maxLines;
     }
     return maxLines;
@@ -214,7 +215,7 @@ void BaseInstance::iconUpdated(QString key)
 void BaseInstance::invalidate()
 {
     changeStatus(Status::Gone);
-    qDebug() << "Instance" << id() << "has been invalidated.";
+    qCDebug(lcLauncher) << "Instance" << id() << "has been invalidated.";
 }
 
 void BaseInstance::changeStatus(BaseInstance::Status newStatus)

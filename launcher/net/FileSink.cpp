@@ -34,6 +34,7 @@
  */
 
 #include "FileSink.h"
+#include "Logging.h"
 
 #include "FileSystem.h"
 
@@ -74,7 +75,7 @@ Task::State FileSink::init(QNetworkRequest& request)
     {
         const QString err =
             QStringLiteral("Could not create folder for ") + m_filename;
-        qCritical() << err;
+        qCCritical(lcNet) << err;
         setLastError(err);
         return Task::State::Failed;
     }
@@ -89,7 +90,7 @@ Task::State FileSink::init(QNetworkRequest& request)
         const QString err = QStringLiteral("Could not open ") + m_filename +
                             QStringLiteral(" for writing: ") +
                             m_output_file->errorString();
-        qCritical() << err;
+        qCCritical(lcNet) << err;
         setLastError(err);
         m_output_file.reset();
         return Task::State::Failed;
@@ -110,7 +111,7 @@ Task::State FileSink::write(QByteArray& data)
         const QString err = QStringLiteral("Failed writing into ") +
                             m_filename + QStringLiteral(": ") +
                             m_output_file->errorString();
-        qCritical() << err;
+        qCCritical(lcNet) << err;
         setLastError(err);
         discardOutput();
         wroteAnyData = false;
@@ -171,7 +172,7 @@ Task::State FileSink::finalize(QNetworkReply& reply)
         {
             const QString err =
                 QStringLiteral("Failed to commit changes to ") + m_filename;
-            qCritical() << err;
+            qCCritical(lcNet) << err;
             setLastError(err);
             discardOutput();
             return Task::State::Failed;

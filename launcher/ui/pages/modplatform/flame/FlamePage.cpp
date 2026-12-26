@@ -34,6 +34,7 @@
  */
 
 #include "FlamePage.h"
+#include "Logging.h"
 #include "ui_FlamePage.h"
 
 #include <QKeyEvent>
@@ -170,7 +171,7 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
     if (current.versionsLoaded == false)
     {
-        qDebug() << "Loading flame modpack versions";
+        qCDebug(lcModPlatform) << "Loading flame modpack versions";
         m_versions_index = curr;
         m_versions_job.reset(
             new NetJob(QString("Flame::PackVersions(%1)").arg(current.name),
@@ -212,11 +213,11 @@ void FlamePage::onVersionsLoaded()
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from "
                       "CurseForge at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_versions_response;
+        qCWarning(lcModPlatform) << m_versions_response;
         return;
     }
     auto arr = Json::ensureArray(doc.object(), "data");
@@ -226,8 +227,8 @@ void FlamePage::onVersionsLoaded()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << m_versions_response;
-        qWarning() << "Error while reading flame modpack version: "
+        qCDebug(lcModPlatform) << m_versions_response;
+        qCWarning(lcModPlatform) << "Error while reading flame modpack version: "
                    << e.cause();
     }
 
@@ -249,7 +250,7 @@ void FlamePage::onVersionsLoaded()
         if (!listModel->setData(m_versions_index, current_updated,
                                 Qt::UserRole))
         {
-            qWarning() << "Failed to cache versions for the current pack!";
+            qCWarning(lcModPlatform) << "Failed to cache versions for the current pack!";
         }
     }
 

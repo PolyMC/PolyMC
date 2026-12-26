@@ -34,6 +34,7 @@
  */
 
 #include "ProfileUtils.h"
+#include "Logging.h"
 #include "minecraft/VersionFilterData.h"
 #include "minecraft/OneSixVersionFormat.h"
 #include "minecraft/Library.h"
@@ -61,14 +62,14 @@ bool readOverrideOrders(QString path, PatchOrder& order)
     QFile orderFile(path);
     if (!orderFile.exists())
     {
-        qWarning() << "Order file doesn't exist. Ignoring.";
+        qCWarning(lcMinecraft) << "Order file doesn't exist. Ignoring.";
         return false;
     }
     if (!orderFile.open(QFile::ReadOnly))
     {
-        qCritical() << "Couldn't open" << orderFile.fileName()
+        qCCritical(lcMinecraft) << "Couldn't open" << orderFile.fileName()
                     << " for reading:" << orderFile.errorString();
-        qWarning() << "Ignoring overriden order";
+        qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
     }
 
@@ -77,9 +78,9 @@ bool readOverrideOrders(QString path, PatchOrder& order)
     QJsonDocument doc = QJsonDocument::fromJson(orderFile.readAll(), &error);
     if (error.error != QJsonParseError::NoError)
     {
-        qCritical() << "Couldn't parse" << orderFile.fileName() << ":"
+        qCCritical(lcMinecraft) << "Couldn't parse" << orderFile.fileName() << ":"
                     << error.errorString();
-        qWarning() << "Ignoring overriden order";
+        qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
     }
 
@@ -103,9 +104,9 @@ bool readOverrideOrders(QString path, PatchOrder& order)
     }
     catch (const JSONValidationError&)
     {
-        qCritical() << "Couldn't parse" << orderFile.fileName()
+        qCCritical(lcMinecraft) << "Couldn't parse" << orderFile.fileName()
                     << ": bad file format";
-        qWarning() << "Ignoring overriden order";
+        qCWarning(lcMinecraft) << "Ignoring overriden order";
         order.clear();
         return false;
     }

@@ -1,4 +1,5 @@
 #include "LauncherLoginStep.h"
+#include "Logging.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -43,7 +44,7 @@ void LauncherLoginStep::perform()
     connect(requestor, &AuthRequest::finished, this,
             &LauncherLoginStep::onRequestDone);
     requestor->post(request, requestBody);
-    qDebug() << "Getting Minecraft access token...";
+    qCDebug(lcAuth) << "Getting Minecraft access token...";
 }
 
 void LauncherLoginStep::onRequestDone(
@@ -55,13 +56,13 @@ void LauncherLoginStep::onRequestDone(
     requestor->deleteLater();
 
 #ifndef NDEBUG
-    qDebug() << data;
+    qCDebug(lcAuth) << data;
 #endif
     if (error != QNetworkReply::NoError)
     {
-        qWarning() << "Reply error:" << error;
+        qCWarning(lcAuth) << "Reply error:" << error;
 #ifndef NDEBUG
-        qDebug() << data;
+        qCDebug(lcAuth) << data;
 #endif
         if (Net::isApplicationError(error))
         {
@@ -80,9 +81,9 @@ void LauncherLoginStep::onRequestDone(
 
     if (!Parsers::parseMojangResponse(data, m_data->yggdrasilToken))
     {
-        qWarning() << "Could not parse login_with_xbox response...";
+        qCWarning(lcAuth) << "Could not parse login_with_xbox response...";
 #ifndef NDEBUG
-        qDebug() << data;
+        qCDebug(lcAuth) << data;
 #endif
         emit finished(
             AccountTaskState::STATE_FAILED_SOFT,

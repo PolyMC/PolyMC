@@ -1,4 +1,5 @@
 #include "ConcurrentTask.h"
+#include "Logging.h"
 
 #include "MMCStrings.h"
 
@@ -98,7 +99,7 @@ void ConcurrentTask::addTask(Task::Ptr task)
     }
     else
     {
-        qWarning() << "Tried to add a task to a running concurrent task!";
+        qCWarning(lcTask) << "Tried to add a task to a running concurrent task!";
     }
 }
 

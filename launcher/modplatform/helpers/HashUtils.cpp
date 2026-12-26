@@ -1,4 +1,5 @@
 #include "HashUtils.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QFile>
@@ -25,7 +26,7 @@ Hasher::Ptr createHasher(QString file_path, ModPlatform::Provider provider)
         case ModPlatform::Provider::FLAME:
             return createFlameHasher(file_path);
         default:
-            qCritical() << "[Hashing]"
+            qCCritical(lcModPlatform) << "[Hashing]"
                         << "Unrecognized mod platform!";
             return nullptr;
     }
@@ -48,8 +49,8 @@ static QString hashModrinthFile(const QString& path)
     // QFile::open() doesn't throw, it reports failure through its return value
     if (!file.open(QFile::ReadOnly))
     {
-        qCritical() << QString("Failed to open JAR file in %1").arg(path);
-        qCritical() << QString("Reason: ") << file.errorString();
+        qCCritical(lcModPlatform) << QString("Failed to open JAR file in %1").arg(path);
+        qCCritical(lcModPlatform) << QString("Reason: ") << file.errorString();
         return {};
     }
 
@@ -71,7 +72,7 @@ static QString hashFlameFile(const QString& path)
                               std::ifstream::binary);
     if (!file_stream.is_open())
     {
-        qCritical() << QString("Failed to open JAR file in %1").arg(path);
+        qCCritical(lcModPlatform) << QString("Failed to open JAR file in %1").arg(path);
         return {};
     }
     return QString::number(

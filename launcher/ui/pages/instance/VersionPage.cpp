@@ -35,6 +35,7 @@
  */
 
 #include "Application.h"
+#include "Logging.h"
 
 #include <QMessageBox>
 #include <QMenu>
@@ -466,7 +467,7 @@ void VersionPage::on_actionChange_version_triggered()
         return;
     }
 
-    qDebug() << "Change" << uid << "to"
+    qCDebug(lcLauncher) << "Change" << uid << "to"
              << vselect.selectedVersion()->descriptor();
     bool important = false;
     if (uid == "net.minecraft")
@@ -650,8 +651,8 @@ void VersionPage::on_actionAdd_Empty_triggered()
     compdialog.setBlacklist(blacklist);
     if (compdialog.exec())
     {
-        qDebug() << "name:" << compdialog.name();
-        qDebug() << "uid:" << compdialog.uid();
+        qCDebug(lcLauncher) << "name:" << compdialog.name();
+        qCDebug(lcLauncher) << "uid:" << compdialog.uid();
         m_profile->installEmpty(compdialog.uid(), compdialog.name());
     }
 }
@@ -802,7 +803,7 @@ void VersionPage::on_actionEdit_triggered()
     auto filename = version->getFilename();
     if (!QFileInfo::exists(filename))
     {
-        qWarning() << "file" << filename
+        qCWarning(lcLauncher) << "file" << filename
                    << "can't be opened for editing, doesn't exist!";
         return;
     }

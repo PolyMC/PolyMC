@@ -34,6 +34,7 @@
  */
 
 #include "LaunchController.h"
+#include "Logging.h"
 #include "minecraft/auth/AccountList.h"
 #include "Application.h"
 
@@ -483,7 +484,7 @@ void LaunchController::login()
             }
             default:
             {
-                qWarning() << "Invalid AccountState enum";
+                qCWarning(lcLaunch) << "Invalid AccountState enum";
             }
         }
     }

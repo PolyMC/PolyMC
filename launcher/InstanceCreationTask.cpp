@@ -1,4 +1,5 @@
 #include "InstanceCreationTask.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QDir>
@@ -55,10 +56,10 @@ void InstanceCreationTask::finishCreation(bool succeeded)
             return;
         }
 
-        qWarning() << "Instance creation failed!";
+        qCWarning(lcLauncher) << "Instance creation failed!";
         if (!m_error_message.isEmpty())
         {
-            qWarning() << "Reason: " << m_error_message;
+            qCWarning(lcLauncher) << "Reason: " << m_error_message;
         }
         emitFailed(tr("Error while creating new instance."));
         return;
@@ -73,7 +74,7 @@ void InstanceCreationTask::finishCreation(bool succeeded)
         setStatus(tr("Removing old conflicting files"));
         setProgressFormat(QString());
         emit details(QString());
-        qDebug() << "Removing old files";
+        qCDebug(lcLauncher) << "Removing old files";
 
         // Removed mods, by mods folder, to remove their metadata too
         QMap<QString, QStringList> removed_mods;
@@ -94,10 +95,10 @@ void InstanceCreationTask::finishCreation(bool succeeded)
             {
                 continue;
             }
-            qDebug() << "Removing" << path;
+            qCDebug(lcLauncher) << "Removing" << path;
             if (!QFile::remove(path))
             {
-                qCritical() << "Couldn't remove the old conflicting files.";
+                qCCritical(lcLauncher) << "Couldn't remove the old conflicting files.";
                 emitFailed(tr("Failed to remove old conflicting files."));
                 return;
             }

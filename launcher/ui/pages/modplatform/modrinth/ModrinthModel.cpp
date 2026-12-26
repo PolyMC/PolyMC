@@ -35,6 +35,7 @@
  */
 
 #include "ModrinthModel.h"
+#include "Logging.h"
 
 #include "Application.h"
 #include "BuildConfig.h"
@@ -97,7 +98,7 @@ void ModpackListModel::fetchMore(const QModelIndex& parent)
     }
     if (nextSearchOffset == 0)
     {
-        qWarning() << "fetchMore with 0 offset is wrong...";
+        qCWarning(lcModPlatform) << "fetchMore with 0 offset is wrong...";
         return;
     }
     if (jobPtr && jobPtr->isRunning())
@@ -244,7 +245,7 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
         }
         catch (const JSONValidationError& e)
         {
-            qWarning() << "Error while loading a modpack from"
+            qCWarning(lcModPlatform) << "Error while loading a modpack from"
                        << m_parent->debugName() << ":" << e.cause();
             continue;
         }
@@ -282,10 +283,10 @@ void ModpackListModel::onSearchSucceeded()
         QJsonDocument::fromJson(m_all_response, &parse_error_all);
     if (parse_error_all.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from " << debugName()
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from " << debugName()
                    << " at " << parse_error_all.offset
                    << " reason: " << parse_error_all.errorString();
-        qWarning() << m_all_response;
+        qCWarning(lcModPlatform) << m_all_response;
         jobPtr.reset();
         searchState = Finished;
         return;
@@ -332,7 +333,7 @@ static QString sortFromIndex(int index, bool& unhandled)
             return "updated";
         default:
             unhandled = true;
-            qWarning() << QString("Unhandled case in sortFromIndex (%1)")
+            qCWarning(lcModPlatform) << QString("Unhandled case in sortFromIndex (%1)")
                               .arg(QString::number(index));
             break;
     }
@@ -404,7 +405,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
         }
         catch (const JSONValidationError& e)
         {
-            qWarning() << "Error while loading mod from "
+            qCWarning(lcModPlatform) << "Error while loading mod from "
                        << m_parent->debugName() << ": " << e.cause();
             continue;
         }
@@ -435,7 +436,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc_all)
 
 void ModpackListModel::searchRequestFailed(QString reason)
 {
-    qWarning() << QString("searchRequestFailed reason: %1").arg(reason);
+    qCWarning(lcModPlatform) << QString("searchRequestFailed reason: %1").arg(reason);
 
     bool network_error = false;
     bool api_outdated = false;

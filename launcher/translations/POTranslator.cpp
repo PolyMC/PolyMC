@@ -1,4 +1,5 @@
 #include "POTranslator.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QDebug>
@@ -44,17 +45,17 @@ public:
         bool escape = false;
         if (size() < 2)
         {
-            qDebug() << "String fragment is too short";
+            qCDebug(lcLauncher) << "String fragment is too short";
             return false;
         }
         if (!startsWith('"'))
         {
-            qDebug() << "String fragment does not start with \"";
+            qCDebug(lcLauncher) << "String fragment does not start with \"";
             return false;
         }
         if (!endsWith('"'))
         {
-            qDebug()
+            qCDebug(lcLauncher)
                 << "String fragment does not end with \", instead, there is"
                 << at(size() - 1);
             return false;
@@ -129,7 +130,7 @@ public:
                         }
                         if (i == hex_start)
                         {
-                            qDebug() << "Invalid empty hex escape sequence";
+                            qCDebug(lcLauncher) << "Invalid empty hex escape sequence";
                             return false;
                         }
                         msg += static_cast<char>(
@@ -141,7 +142,7 @@ public:
                     }
                     default:
                     {
-                        qDebug() << "Invalid escape sequence character:" << c;
+                        qCDebug(lcLauncher) << "Invalid escape sequence character:" << c;
                         return false;
                     }
                 }
@@ -158,7 +159,7 @@ public:
         }
         if (escape)
         {
-            qDebug() << "Unterminated escape sequence...";
+            qCDebug(lcLauncher) << "Unterminated escape sequence...";
             return false;
         }
         appendHere += msg;
@@ -205,7 +206,7 @@ void POTranslatorPrivate::reload()
     if (!file.open(QFile::OpenMode::enum_type::ReadOnly |
                    QFile::OpenMode::enum_type::Text))
     {
-        qDebug() << "Failed to open PO file:" << filename;
+        qCDebug(lcLauncher) << "Failed to open PO file:" << filename;
         return;
     }
 
@@ -257,7 +258,7 @@ void POTranslatorPrivate::reload()
             switch (mode)
             {
                 case Mode::First:
-                    qDebug() << "Unexpected escaped string during initial "
+                    qCDebug(lcLauncher) << "Unexpected escaped string during initial "
                                 "state... line:"
                              << lineNumber;
                     return;
@@ -273,7 +274,7 @@ void POTranslatorPrivate::reload()
             }
             if (!line.chompString(*out))
             {
-                qDebug() << "Badly formatted string on line:" << lineNumber;
+                qCDebug(lcLauncher) << "Badly formatted string on line:" << lineNumber;
                 return;
             }
         }
@@ -289,7 +290,7 @@ void POTranslatorPrivate::reload()
                     break;
                 case Mode::MessageContext:
                 case Mode::MessageId:
-                    qDebug() << "Unexpected msgctxt line:" << lineNumber;
+                    qCDebug(lcLauncher) << "Unexpected msgctxt line:" << lineNumber;
                     return;
             }
             if (line.chompString(context))
@@ -309,7 +310,7 @@ void POTranslatorPrivate::reload()
                              newMapping_disambiguation);
                     break;
                 case Mode::MessageId:
-                    qDebug() << "Unexpected msgid line:" << lineNumber;
+                    qCDebug(lcLauncher) << "Unexpected msgid line:" << lineNumber;
                     return;
             }
             if (line.chompString(id))
@@ -324,7 +325,7 @@ void POTranslatorPrivate::reload()
                 case Mode::First:
                 case Mode::MessageString:
                 case Mode::MessageContext:
-                    qDebug() << "Unexpected msgstr line:" << lineNumber;
+                    qCDebug(lcLauncher) << "Unexpected msgstr line:" << lineNumber;
                     return;
                 case Mode::MessageId:
                     break;
@@ -336,7 +337,7 @@ void POTranslatorPrivate::reload()
         }
         else
         {
-            qDebug() << "I did not understand line: " << lineNumber << ":"
+            qCDebug(lcLauncher) << "I did not understand line: " << lineNumber << ":"
                      << QString::fromUtf8(line);
         }
         lineNumber++;
@@ -371,12 +372,12 @@ QString POTranslator::translate(const char* context, const char* sourceText,
             auto& entry = *iter;
             if (entry.text.isEmpty())
             {
-                qDebug() << "Translation entry has no content:"
+                qCDebug(lcLauncher) << "Translation entry has no content:"
                          << disambiguationKey;
             }
             if (entry.fuzzy)
             {
-                qDebug() << "Translation entry is fuzzy:" << disambiguationKey
+                qCDebug(lcLauncher) << "Translation entry is fuzzy:" << disambiguationKey
                          << "->" << entry.text;
             }
             return entry.text;
@@ -389,11 +390,11 @@ QString POTranslator::translate(const char* context, const char* sourceText,
         auto& entry = *iter;
         if (entry.text.isEmpty())
         {
-            qDebug() << "Translation entry has no content:" << key;
+            qCDebug(lcLauncher) << "Translation entry has no content:" << key;
         }
         if (entry.fuzzy)
         {
-            qDebug() << "Translation entry is fuzzy:" << key << "->"
+            qCDebug(lcLauncher) << "Translation entry is fuzzy:" << key << "->"
                      << entry.text;
         }
         return entry.text;

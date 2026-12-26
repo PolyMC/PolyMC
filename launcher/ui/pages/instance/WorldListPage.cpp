@@ -35,6 +35,7 @@
  */
 
 #include "WorldListPage.h"
+#include "Logging.h"
 #include "ui/dialogs/WorldDataPacksDialog.h"
 #include "ui_WorldListPage.h"
 #include "minecraft/WorldList.h"
@@ -382,7 +383,7 @@ void WorldListPage::mceditState(LoggedProcess::State state)
             mceditError();
             return;
         default:
-            qWarning() << "Invalid MCEdit state";
+            qCWarning(lcLauncher) << "Invalid MCEdit state";
     }
 }
 

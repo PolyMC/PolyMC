@@ -34,6 +34,7 @@
  */
 
 #include "PackInstallTask.h"
+#include "Logging.h"
 
 #include <QtConcurrentRun>
 #include <QThreadPool>
@@ -278,13 +279,13 @@ void PackInstallTask::install()
 
     if (jarmodDir.exists())
     {
-        qDebug() << "Found jarmods, installing...";
+        qCDebug(lcModPlatform) << "Found jarmods, installing...";
 
         QStringList jarmods;
         for (const auto& info :
              jarmodDir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
         {
-            qDebug() << "Jarmod:" << info.fileName();
+            qCDebug(lcModPlatform) << "Jarmod:" << info.fileName();
             jarmods.push_back(info.absoluteFilePath());
         }
 

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QString>
+#include "Logging.h"
 #include <QByteArray>
 #include <QDebug>
 #include <exception>
@@ -13,7 +14,7 @@ public:
     Exception(const QString& message)
         : std::exception(), m_message(message), m_what(message.toUtf8())
     {
-        qCritical() << "Exception:" << message;
+        qCCritical(lcLauncher) << "Exception:" << message;
     }
     Exception(const Exception& other)
         : std::exception(), m_message(other.cause()), m_what(other.m_what)

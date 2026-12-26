@@ -16,6 +16,7 @@
  */
 
 #include "ArchiveExtractor.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QDir>
@@ -604,7 +605,7 @@ QString extractTarGz(const QString& archive, const QString& target,
                             : QFile::link(link.target, link.path);
         if (!ok)
         {
-            qWarning() << "Could not create link" << link.path << "->"
+            qCWarning(lcJava) << "Could not create link" << link.path << "->"
                        << link.target;
         }
     }

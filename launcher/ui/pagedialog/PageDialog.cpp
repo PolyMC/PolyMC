@@ -14,6 +14,7 @@
  */
 
 #include "PageDialog.h"
+#include "Logging.h"
 
 #include <QDialogButtonBox>
 #include <QPushButton>
@@ -69,13 +70,13 @@ void PageDialog::keyPressEvent(QKeyEvent* event)
 
 void PageDialog::closeEvent(QCloseEvent* event)
 {
-    qDebug() << "Paged dialog close requested";
+    qCDebug(lcLauncher) << "Paged dialog close requested";
     if (m_container->prepareToClose())
     {
-        qDebug() << "Paged dialog close approved";
+        qCDebug(lcLauncher) << "Paged dialog close approved";
         APPLICATION->settings()->set("PagedGeometry",
                                      saveGeometry().toBase64());
-        qDebug() << "Paged dialog geometry saved";
+        qCDebug(lcLauncher) << "Paged dialog geometry saved";
         QDialog::closeEvent(event);
     }
     else

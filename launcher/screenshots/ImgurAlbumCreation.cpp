@@ -35,6 +35,7 @@
  */
 
 #include "ImgurAlbumCreation.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QDebug>
@@ -96,14 +97,14 @@ bool ImgurAlbumCreation::handleResponse(QNetworkReply& /*reply*/,
     const QJsonDocument doc = QJsonDocument::fromJson(body, &json_error);
     if (json_error.error != QJsonParseError::NoError)
     {
-        qDebug() << json_error.errorString();
+        qCDebug(lcNet) << json_error.errorString();
         return false;
     }
 
     const QJsonObject object = doc.object();
     if (!object.value("success"_L1).toBool())
     {
-        qDebug() << doc.toJson();
+        qCDebug(lcNet) << doc.toJson();
         return false;
     }
 

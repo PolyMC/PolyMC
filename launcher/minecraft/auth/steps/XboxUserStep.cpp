@@ -1,4 +1,5 @@
 #include "XboxUserStep.h"
+#include "Logging.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -44,7 +45,7 @@ void XboxUserStep::perform()
     connect(requestor, &AuthRequest::finished, this,
             &XboxUserStep::onRequestDone);
     requestor->post(request, xbox_auth_data);
-    qDebug() << "First layer of XBox auth ... commencing.";
+    qCDebug(lcAuth) << "First layer of XBox auth ... commencing.";
 }
 
 void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
@@ -57,7 +58,7 @@ void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
 
     if (error != QNetworkReply::NoError)
     {
-        qWarning() << "Reply error:" << error;
+        qCWarning(lcAuth) << "Reply error:" << error;
         if (Net::isApplicationError(error))
         {
             emit finished(AccountTaskState::STATE_FAILED_SOFT,
@@ -76,7 +77,7 @@ void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
     Token temp;
     if (!Parsers::parseXTokenResponse(data, temp, "UToken"))
     {
-        qWarning() << "Could not parse user authentication response...";
+        qCWarning(lcAuth) << "Could not parse user authentication response...";
         emit finished(
             AccountTaskState::STATE_FAILED_SOFT,
             tr("XBox user authentication response could not be understood."));

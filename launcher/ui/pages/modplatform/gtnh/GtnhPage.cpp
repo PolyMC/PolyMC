@@ -16,6 +16,7 @@
  */
 
 #include "GtnhPage.h"
+#include "Logging.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -175,7 +176,7 @@ void GtnhPage::onVersionsLoaded()
     auto list = APPLICATION->metadataIndex()->get(META_UID);
     if (!list->isLoaded())
     {
-        qWarning() << "Failed to load the GTNH versions from the metadata"
+        qCWarning(lcModPlatform) << "Failed to load the GTNH versions from the metadata"
                    << "server";
         m_infoLabel->setText(
             tr("Could not load the versions from the metadata server."));

@@ -17,6 +17,7 @@
  */
 
 #include "ModDownloadDialog.h"
+#include "Logging.h"
 
 #include "Application.h"
 #include "ReviewMessageBox.h"
@@ -322,7 +323,7 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
     auto* prev_page = dynamic_cast<ModPage*>(previous);
     if (!prev_page)
     {
-        qCritical() << "Page '" << previous->displayName()
+        qCCritical(lcLauncher) << "Page '" << previous->displayName()
                     << "' in ModDownloadDialog is not a ModPage!";
         return;
     }
@@ -330,7 +331,7 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
     auto* selected_page = dynamic_cast<ModPage*>(selected);
     if (!selected_page)
     {
-        qCritical() << "Page '" << selected->displayName()
+        qCCritical(lcLauncher) << "Page '" << selected->displayName()
                     << "' in ModDownloadDialog is not a ModPage!";
         return;
     }

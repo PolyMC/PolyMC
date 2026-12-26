@@ -34,6 +34,7 @@
  */
 
 #include "MetaCacheSink.h"
+#include "Logging.h"
 #include <QDateTime>
 #include <QDebug>
 #include <QFile>
@@ -114,7 +115,7 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
         bool has_max_age = false;
         if (m_is_eternal)
         {
-            qDebug() << "[MetaCache] Adding eternal cache entry:"
+            qCDebug(lcNet) << "[MetaCache] Adding eternal cache entry:"
                      << m_entry->getFullPath();
             m_entry->makeEternal(true);
             has_max_age = true;

@@ -35,6 +35,7 @@
  */
 
 #include "ModrinthPage.h"
+#include "Logging.h"
 #include "ui_ModrinthPage.h"
 
 #include "ModrinthModel.h"
@@ -169,7 +170,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
     if (!current.extraInfoLoaded)
     {
-        qDebug() << "Loading modrinth modpack information";
+        qCDebug(lcModPlatform) << "Loading modrinth modpack information";
 
         m_info_index = curr;
         m_info_job.reset(new NetJob(
@@ -190,7 +191,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
 
     if (!current.versionsLoaded)
     {
-        qDebug() << "Loading modrinth modpack versions";
+        qCDebug(lcModPlatform) << "Loading modrinth modpack versions";
 
         m_versions_index = curr;
         m_versions_job.reset(
@@ -232,10 +233,10 @@ void ModrinthPage::onInfoLoaded()
     QJsonDocument doc = QJsonDocument::fromJson(m_info_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Modrinth at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from Modrinth at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_info_response;
+        qCWarning(lcModPlatform) << m_info_response;
         return;
     }
 
@@ -248,8 +249,8 @@ void ModrinthPage::onInfoLoaded()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << m_info_response;
-        qWarning() << "Error while reading modrinth modpack version: "
+        qCDebug(lcModPlatform) << m_info_response;
+        qCWarning(lcModPlatform) << "Error while reading modrinth modpack version: "
                    << e.cause();
     }
 
@@ -266,7 +267,7 @@ void ModrinthPage::onInfoLoaded()
 
         if (!m_model->setData(m_info_index, current_updated, Qt::UserRole))
         {
-            qWarning() << "Failed to cache extra info for the "
+            qCWarning(lcModPlatform) << "Failed to cache extra info for the "
                           "current pack!";
         }
     }
@@ -281,10 +282,10 @@ void ModrinthPage::onVersionsLoaded()
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Modrinth at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from Modrinth at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_versions_response;
+        qCWarning(lcModPlatform) << m_versions_response;
         return;
     }
 
@@ -294,8 +295,8 @@ void ModrinthPage::onVersionsLoaded()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << m_versions_response;
-        qWarning() << "Error while reading modrinth modpack version: "
+        qCDebug(lcModPlatform) << m_versions_response;
+        qCWarning(lcModPlatform) << "Error while reading modrinth modpack version: "
                    << e.cause();
     }
 
@@ -325,7 +326,7 @@ void ModrinthPage::onVersionsLoaded()
 
         if (!m_model->setData(m_versions_index, current_updated, Qt::UserRole))
         {
-            qWarning() << "Failed to cache versions for the current pack!";
+            qCWarning(lcModPlatform) << "Failed to cache versions for the current pack!";
         }
     }
 

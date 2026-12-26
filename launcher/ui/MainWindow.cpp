@@ -39,6 +39,7 @@
  */
 
 #include "Application.h"
+#include "Logging.h"
 #include "BuildConfig.h"
 
 #include "MainWindow.h"
@@ -1361,7 +1362,7 @@ QMenu* MainWindow::createPopupMenu()
 
 void MainWindow::konamiTriggered()
 {
-    qDebug() << "Super Secret Mode ACTIVATED!";
+    qCDebug(lcLauncher) << "Super Secret Mode ACTIVATED!";
 }
 
 void MainWindow::showInstanceContextMenu(const QPoint& pos)
@@ -1977,7 +1978,7 @@ void MainWindow::runModalTask(Task* task)
             ->show();
     }
 
-    qDebug() << "MainWindow::runModalTask: execWithTask exited properly";
+    qCDebug(lcLauncher) << "MainWindow::runModalTask: execWithTask exited properly";
 }
 
 void MainWindow::instanceFromInstanceTask(InstanceTask* rawTask)
@@ -2287,7 +2288,7 @@ void MainWindow::checkForUpdates()
     }
     else
     {
-        qWarning() << "Updater not set up. Cannot check for updates.";
+        qCWarning(lcLauncher) << "Updater not set up. Cannot check for updates.";
     }
 }
 

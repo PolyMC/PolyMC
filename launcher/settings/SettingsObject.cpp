@@ -14,6 +14,7 @@
  */
 
 #include "settings/SettingsObject.h"
+#include "Logging.h"
 #include "settings/Setting.h"
 #include "settings/OverrideSetting.h"
 #include "PassthroughSetting.h"
@@ -45,7 +46,7 @@ std::shared_ptr<Setting> SettingsObject::registerOverride(
     }
     if (contains(original->id()))
     {
-        qCritical() << QString(
+        qCCritical(lcLauncher) << QString(
                            "Failed to register setting %1. ID already exists.")
                            .arg(original->id());
         return nullptr;  // Fail
@@ -66,7 +67,7 @@ std::shared_ptr<Setting> SettingsObject::registerPassthrough(
     }
     if (contains(original->id()))
     {
-        qCritical() << QString(
+        qCCritical(lcLauncher) << QString(
                            "Failed to register setting %1. ID already exists.")
                            .arg(original->id());
         return nullptr;  // Fail
@@ -87,7 +88,7 @@ std::shared_ptr<Setting> SettingsObject::registerSetting(QStringList synonyms,
     }
     if (contains(synonyms.first()))
     {
-        qCritical() << QString(
+        qCCritical(lcLauncher) << QString(
                            "Failed to register setting %1. ID already exists.")
                            .arg(synonyms.first());
         return nullptr;  // Fail
@@ -121,7 +122,7 @@ bool SettingsObject::set(const QString& id, const QVariant& value)
     auto setting = getSetting(id);
     if (!setting)
     {
-        qCritical() << QString(
+        qCCritical(lcLauncher) << QString(
                            "Error changing setting %1. Setting doesn't exist.")
                            .arg(id);
         return false;

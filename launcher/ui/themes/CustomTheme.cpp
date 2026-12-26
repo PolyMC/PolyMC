@@ -1,4 +1,5 @@
 #include "CustomTheme.h"
+#include "Logging.h"
 #include <QDebug>
 #include <QFileInfo>
 #include <QJsonObject>
@@ -19,7 +20,7 @@ QColor readColor(const QJsonObject& colors, QString key)
         QColor color(colorValue);
         if (!color.isValid())
         {
-            qWarning() << "Color value" << colorValue << "for" << key
+            qCWarning(lcLauncher) << "Color value" << colorValue << "for" << key
                        << "was not recognized.";
             return QColor();
         }
@@ -38,7 +39,7 @@ void readAndSetColor(const QJsonObject& colors, QPalette& palette,
     }
     else
     {
-        qDebug() << "Color value for" << key << "was not present.";
+        qCDebug(lcLauncher) << "Color value for" << key << "was not present.";
     }
 }
 
@@ -98,13 +99,13 @@ static bool readThemeJson(const QString& path, QPalette& palette,
         }
         catch (const Exception& e)
         {
-            qWarning() << "Couldn't load theme json: " << e.cause();
+            qCWarning(lcLauncher) << "Couldn't load theme json: " << e.cause();
             return false;
         }
     }
     else
     {
-        qDebug() << "No theme json present.";
+        qCDebug(lcLauncher) << "No theme json present.";
         return false;
     }
     return true;
@@ -147,7 +148,7 @@ static bool writeThemeJson(const QString& path, const QPalette& palette,
     }
     catch (const Exception&)
     {
-        qWarning() << "Failed to write theme json to" << path;
+        qCWarning(lcLauncher) << "Failed to write theme json to" << path;
         return false;
     }
 }
@@ -165,12 +166,12 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
     QString path = FS::pathCombine("themes", m_id);
     QString pathResources = FS::pathCombine("themes", m_id, "resources");
 
-    qDebug() << "Loading theme" << m_id;
+    qCDebug(lcLauncher) << "Loading theme" << m_id;
 
     if (!FS::ensureFolderPathExists(path) ||
         !FS::ensureFolderPathExists(pathResources))
     {
-        qWarning() << "couldn't create folder for theme!";
+        qCWarning(lcLauncher) << "couldn't create folder for theme!";
         return;
     }
 
@@ -208,14 +209,14 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
         }
         catch (const Exception& e)
         {
-            qWarning() << "Couldn't load css:" << e.cause() << "from"
+            qCWarning(lcLauncher) << "Couldn't load css:" << e.cause() << "from"
                        << cssFilePath;
             m_styleSheet = baseTheme->appStyleSheet();
         }
     }
     else
     {
-        qDebug() << "No theme css present.";
+        qCDebug(lcLauncher) << "No theme css present.";
         m_styleSheet = baseTheme->appStyleSheet();
         try
         {
@@ -223,7 +224,7 @@ CustomTheme::CustomTheme(ITheme* baseTheme, QString folder)
         }
         catch (const Exception& e)
         {
-            qWarning() << "Couldn't write css:" << e.cause() << "to"
+            qCWarning(lcLauncher) << "Couldn't write css:" << e.cause() << "to"
                        << cssFilePath;
         }
     }

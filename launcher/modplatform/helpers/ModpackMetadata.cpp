@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ModpackMetadata.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QFileInfo>
@@ -124,7 +125,7 @@ void remove(const QDir& mods, const QStringList& files)
         auto metadata = Metadata::get(index_dir, index_file);
         if (metadata.isValid() && removed_files.contains(metadata.filename))
         {
-            qDebug() << "Removing the metadata of" << metadata.filename;
+            qCDebug(lcModPlatform) << "Removing the metadata of" << metadata.filename;
             Metadata::remove(index_dir, index_file);
         }
     }

@@ -34,6 +34,7 @@
  */
 
 #include "WorldList.h"
+#include "Logging.h"
 
 #include <FileSystem.h>
 #include <Qt>
@@ -75,7 +76,7 @@ static void installWorlds(const QList<QFileInfo>& files, const QString& destDir)
 {
     for (const QFileInfo& filename : files)
     {
-        qDebug() << "installing: " << filename.absoluteFilePath();
+        qCDebug(lcMinecraft) << "installing: " << filename.absoluteFilePath();
         World w(filename);
         if (!w.isValid())
         {
@@ -123,11 +124,11 @@ void WorldList::startWatching()
     is_watching = m_watcher->addPath(m_dir.absolutePath());
     if (is_watching)
     {
-        qDebug() << "Started watching " << m_dir.absolutePath();
+        qCDebug(lcMinecraft) << "Started watching " << m_dir.absolutePath();
     }
     else
     {
-        qDebug() << "Failed to start watching " << m_dir.absolutePath();
+        qCDebug(lcMinecraft) << "Failed to start watching " << m_dir.absolutePath();
     }
 }
 
@@ -140,11 +141,11 @@ void WorldList::stopWatching()
     is_watching = !m_watcher->removePath(m_dir.absolutePath());
     if (!is_watching)
     {
-        qDebug() << "Stopped watching " << m_dir.absolutePath();
+        qCDebug(lcMinecraft) << "Stopped watching " << m_dir.absolutePath();
     }
     else
     {
-        qDebug() << "Failed to stop watching " << m_dir.absolutePath();
+        qCDebug(lcMinecraft) << "Failed to stop watching " << m_dir.absolutePath();
     }
 }
 
@@ -444,7 +445,7 @@ Qt::DropActions WorldList::supportedDropActions() const
 
 void WorldList::installWorld(QFileInfo filename)
 {
-    qDebug() << "installing: " << filename.absoluteFilePath();
+    qCDebug(lcMinecraft) << "installing: " << filename.absoluteFilePath();
     World w(filename);
     if (!w.isValid())
     {

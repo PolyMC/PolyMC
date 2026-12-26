@@ -55,6 +55,9 @@ set(CORE_SOURCES
     FileSystem.h
     FileSystem.cpp
 
+    Logging.h
+    Logging.cpp
+
     Exception.h
 
     # RW lock protected map
@@ -1034,6 +1037,7 @@ target_precompile_headers(Launcher_logic PRIVATE
     <QJsonDocument>
     <QJsonObject>
     <QList>
+    <QLoggingCategory>
     <QMap>
     <QObject>
     <QString>

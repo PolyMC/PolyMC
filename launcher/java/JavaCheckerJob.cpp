@@ -14,6 +14,7 @@
  */
 
 #include "JavaCheckerJob.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <utility>
@@ -21,7 +22,7 @@
 void JavaCheckerJob::partFinished(const JavaCheckResult& result)
 {
     num_finished++;
-    qDebug() << m_job_name.toLocal8Bit() << "progress:" << num_finished << "/"
+    qCDebug(lcJava) << m_job_name.toLocal8Bit() << "progress:" << num_finished << "/"
              << javacheckers.size();
     setProgress(num_finished, static_cast<qint64>(javacheckers.size()));
 
@@ -38,7 +39,7 @@ void JavaCheckerJob::partFinished(const JavaCheckResult& result)
 
 void JavaCheckerJob::executeTask()
 {
-    qDebug() << m_job_name.toLocal8Bit() << " started.";
+    qCDebug(lcJava) << m_job_name.toLocal8Bit() << " started.";
     // Nothing to check means partFinished() is never called
     if (javacheckers.empty())
     {

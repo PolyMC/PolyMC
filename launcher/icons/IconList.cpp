@@ -34,6 +34,7 @@
  */
 
 #include "IconList.h"
+#include "Logging.h"
 #include <FileSystem.h>
 #include <QMap>
 #include <QFile>
@@ -109,7 +110,7 @@ IconList::IconList(const QStringList& builtinPaths, QString path,
 
 void IconList::sortIconList()
 {
-    qDebug() << "Sorting icon list...";
+    qCDebug(lcLauncher) << "Sorting icon list...";
     emit layoutAboutToBeChanged();
     const auto persistent = persistentIndexList();
     QList<QPair<QModelIndex, QString>> oldKeys;
@@ -188,7 +189,7 @@ void IconList::directoryChanged(const QString& path)
 
     for (const auto& remove : std::as_const(to_remove))
     {
-        qDebug() << "Removing " << remove;
+        qCDebug(lcLauncher) << "Removing " << remove;
         QFileInfo rmfile(remove);
         QString key = keyFromFileInfo(rmfile);
 
@@ -215,7 +216,7 @@ void IconList::directoryChanged(const QString& path)
 
     for (const auto& add : std::as_const(to_add))
     {
-        qDebug() << "Adding " << add;
+        qCDebug(lcLauncher) << "Adding " << add;
 
         QFileInfo addfile(add);
         QString key = keyFromFileInfo(addfile);
@@ -232,7 +233,7 @@ void IconList::directoryChanged(const QString& path)
 
 void IconList::fileChanged(const QString& path)
 {
-    qDebug() << "Checking " << path;
+    qCDebug(lcLauncher) << "Checking " << path;
     QFileInfo checkfile(path);
     if (!checkfile.exists())
     {
@@ -272,11 +273,11 @@ void IconList::startWatching()
     is_watching = m_watcher->addPath(abs_path);
     if (is_watching)
     {
-        qDebug() << "Started watching " << abs_path;
+        qCDebug(lcLauncher) << "Started watching " << abs_path;
     }
     else
     {
-        qDebug() << "Failed to start watching " << abs_path;
+        qCDebug(lcLauncher) << "Failed to start watching " << abs_path;
     }
 }
 
@@ -401,7 +402,7 @@ void IconList::installIcon(const QString& file, const QString& name)
     }
     if (!FS::isSafeFileName(name))
     {
-        qWarning() << "Refusing to install icon with unsafe name:" << name;
+        qCWarning(lcLauncher) << "Refusing to install icon with unsafe name:" << name;
         return;
     }
 

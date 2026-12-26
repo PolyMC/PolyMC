@@ -14,6 +14,7 @@
  */
 
 #include "BaseEntity.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -80,7 +81,7 @@ public: /* methods */
         }
         catch (const Exception& e)
         {
-            qWarning() << "Unable to parse response:" << e.cause();
+            qCWarning(lcMeta) << "Unable to parse response:" << e.cause();
             return false;
         }
     }
@@ -161,7 +162,7 @@ bool Meta::BaseEntity::loadLocalFile()
             : FS::resolvePathInside(QStringLiteral("meta"), relPath);
     if (!resolved)
     {
-        qWarning() << "Refusing to load unsafe meta path:" << relPath;
+        qCWarning(lcMeta) << "Refusing to load unsafe meta path:" << relPath;
         return false;
     }
     const QString fname = *resolved;
@@ -181,7 +182,7 @@ bool Meta::BaseEntity::loadLocalFile()
     }
     catch (const Exception& e)
     {
-        qDebug()
+        qCDebug(lcMeta)
             << QString("Unable to parse file %1: %2").arg(fname, e.cause());
         // just make sure it's gone and we never consider it again.
         QFile::remove(fname);

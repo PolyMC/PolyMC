@@ -1,4 +1,5 @@
 #include "FileResolvingTask.h"
+#include "Logging.h"
 
 #include "BuildConfig.h"
 #include "Json.h"
@@ -137,7 +138,7 @@ void Flame::FileResolvingTask::netJobFinished()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << "Flame::FileResolvingTask: Json Validation error: "
+        qCDebug(lcModPlatform) << "Flame::FileResolvingTask: Json Validation error: "
                  << e.what();
         emitFailed(e.what());
         return;
@@ -156,7 +157,7 @@ void Flame::FileResolvingTask::netJobFinished()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << "Flame::FileResolvingTask: Json Validation error: "
+        qCDebug(lcModPlatform) << "Flame::FileResolvingTask: Json Validation error: "
                  << e.what();
         emitFailed(e.what());
         return;
@@ -174,7 +175,7 @@ void Flame::FileResolvingTask::netJobFinished()
         }
         catch (const JSONValidationError&)
         {
-            qDebug() << "Blocked mod on curseforge" << out.fileName;
+            qCDebug(lcModPlatform) << "Blocked mod on curseforge" << out.fileName;
             auto hash = out.hash;
             if (!hash.isEmpty())
             {
@@ -226,7 +227,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
     }
     m_stage = 2;
     setProgress(666, 1000);
-    qDebug() << "Finished with blocked mods : " << blockedProjects.size();
+    qCDebug(lcModPlatform) << "Finished with blocked mods : " << blockedProjects.size();
 
     for (auto it = blockedProjects.keyBegin(); it != blockedProjects.keyEnd();
          it++)
@@ -251,7 +252,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
                 {
                     out->url = Json::requireUrl(fileObj, "url");
                     found_primary = !out->url.isEmpty();
-                    qDebug()
+                    qCDebug(lcModPlatform)
                         << "Found alternative on modrinth " << out->fileName;
                     break;
                 }
@@ -265,7 +266,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         {
             // Treat it like it wasn't found on Modrinth, so the user gets asked
             // to download it
-            qWarning() << "Couldn't read the Modrinth alternative of"
+            qCWarning(lcModPlatform) << "Couldn't read the Modrinth alternative of"
                        << out->fileName << ":" << e.cause();
             out->resolved = false;
         }
@@ -336,7 +337,7 @@ void Flame::FileResolvingTask::onSlugJobFinished()
         }
         catch (const JSONValidationError& e)
         {
-            qWarning() << "Couldn't get the website of blocked mod"
+            qCWarning(lcModPlatform) << "Couldn't get the website of blocked mod"
                        << mod->fileName << ":" << e.cause();
         }
     }

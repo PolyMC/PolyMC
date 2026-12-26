@@ -1,4 +1,5 @@
 #include "LocalModParseTask.h"
+#include "Logging.h"
 
 #include <quazip/quazip.h>
 #include <toml++/toml.h>
@@ -97,8 +98,8 @@ ModDetails ReadMCModInfo(QByteArray contents)
 
         if (version != 2)
         {
-            qCritical() << "BAD stuff happened to mod json:";
-            qCritical() << contents;
+            qCCritical(lcModParse) << "BAD stuff happened to mod json:";
+            qCCritical(lcModParse) << contents;
             return {};
         }
         auto arrVal = jsonDoc.object().value("modlist");
@@ -142,7 +143,7 @@ ModDetails ReadMCModTOML(QByteArray contents)
     auto tomlModsArr = tomlData["mods"].as_array();
     if (!tomlModsArr)
     {
-        qWarning() << "Corrupted mods.toml? Couldn't find [[mods]] array!";
+        qCWarning(lcModParse) << "Corrupted mods.toml? Couldn't find [[mods]] array!";
         return {};
     }
 
@@ -151,14 +152,14 @@ ModDetails ReadMCModTOML(QByteArray contents)
     auto tomlModsTable0 = tomlModsArr->get(0);
     if (!tomlModsTable0)
     {
-        qWarning() << "Corrupted mods.toml? [[mods]] didn't have an element at "
+        qCWarning(lcModParse) << "Corrupted mods.toml? [[mods]] didn't have an element at "
                       "index 0!";
         return {};
     }
     auto modsTable = tomlModsTable0->as_table();
     if (!modsTable)
     {
-        qWarning() << "Corrupted mods.toml? [[mods]] was not a table!";
+        qCWarning(lcModParse) << "Corrupted mods.toml? [[mods]] was not a table!";
         return {};
     }
 
@@ -313,7 +314,7 @@ ModDetails ReadQuiltModInfo(QByteArray contents)
     }
     catch (const Json::JsonException& e)
     {
-        qWarning() << "Failed to read quilt.mod.json:" << e.cause();
+        qCWarning(lcModParse) << "Failed to read quilt.mod.json:" << e.cause();
         return {};
     }
 }
@@ -384,7 +385,7 @@ std::optional<QByteArray> takeFile(QHash<QByteArray, QByteArray>& files,
 
 LocalModParseTask::LocalModParseTask(int token, ResourceType type,
                                      const QFileInfo& modFile)
-    : Task(nullptr, false),
+    : Task(nullptr),
       m_token(token),
       m_type(type),
       m_modFile(modFile),

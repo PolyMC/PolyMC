@@ -34,6 +34,7 @@
  */
 
 #include "settings/INIFile.h"
+#include "Logging.h"
 #include <FileSystem.h>
 #include "Exception.h"
 
@@ -134,7 +135,7 @@ bool INIFile::saveFile(QString fileName)
     }
     catch (const Exception& e)
     {
-        qCritical() << e.what();
+        qCCritical(lcLauncher) << e.what();
         return false;
     }
 

@@ -17,6 +17,7 @@
  */
 
 #include "LocalResourcePackParseTask.h"
+#include "Logging.h"
 
 #include "FileSystem.h"
 #include "Json.h"
@@ -66,7 +67,7 @@ bool process(ResourceType type, const QFileInfo& file_info, Result& out)
             ResourcePackUtils::processZIP(file_info, out);
             return true;
         default:
-            qWarning() << "Invalid type for resource pack parse task!";
+            qCWarning(lcModParse) << "Invalid type for resource pack parse task!";
             return false;
     }
 }
@@ -232,7 +233,7 @@ void processMCMeta(Result& out, QByteArray&& raw_data)
     }
     catch (Json::JsonException& e)
     {
-        qWarning() << "JsonException: " << e.what() << e.cause();
+        qCWarning(lcModParse) << "JsonException: " << e.what() << e.cause();
     }
 }
 
@@ -258,7 +259,7 @@ void processPackPNG(Result& out, QByteArray&& raw_data)
     }
     else
     {
-        qWarning() << "Failed to parse pack.png.";
+        qCWarning(lcModParse) << "Failed to parse pack.png.";
     }
 }
 
@@ -272,7 +273,7 @@ void processPackPNG(ResourcePack& pack, QByteArray&& raw_data)
 
 LocalResourcePackParseTask::LocalResourcePackParseTask(
     int token, ResourceType type, const QFileInfo& file_info)
-    : Task(nullptr, false),
+    : Task(nullptr),
       m_token(token),
       m_type(type),
       m_file_info(file_info)

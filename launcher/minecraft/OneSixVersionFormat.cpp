@@ -34,6 +34,7 @@
  */
 
 #include "OneSixVersionFormat.h"
+#include "Logging.h"
 #include <QDebug>
 #include <QJsonArray>
 #include <QList>
@@ -153,7 +154,7 @@ VersionFilePtr OneSixVersionFormat::versionFileFromJson(
         else
         {
             // FIXME: evaluate if we don't want to throw exceptions here instead
-            qCritical() << filename << "doesn't contain an order field";
+            qCCritical(lcMinecraft) << filename << "doesn't contain an order field";
         }
     }
 

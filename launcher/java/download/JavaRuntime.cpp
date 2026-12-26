@@ -16,6 +16,7 @@
  */
 
 #include "JavaRuntime.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QDir>
@@ -180,7 +181,7 @@ bool writeMetadata(const InstalledRuntime& runtime)
     }
     catch (const Exception& e)
     {
-        qWarning() << "Could not write Java runtime metadata:" << e.cause();
+        qCWarning(lcJava) << "Could not write Java runtime metadata:" << e.cause();
         return false;
     }
     return true;
@@ -199,7 +200,7 @@ static std::optional<InstalledRuntime> readMetadata(const QString& directory)
     auto doc = QJsonDocument::fromJson(file.readAll(), &error);
     if (error.error != QJsonParseError::NoError || !doc.isObject())
     {
-        qWarning() << "Invalid Java runtime metadata in" << directory
+        qCWarning(lcJava) << "Invalid Java runtime metadata in" << directory
                    << error.errorString();
         return std::nullopt;
     }
@@ -308,7 +309,7 @@ bool removeRuntime(const InstalledRuntime& runtime)
     if (!FS::isPathInside(root, dir) || canon_root.isEmpty() ||
         canon_parent != canon_root)
     {
-        qWarning() << "Refusing to delete Java runtime outside of" << root
+        qCWarning(lcJava) << "Refusing to delete Java runtime outside of" << root
                    << ":" << dir;
         return false;
     }

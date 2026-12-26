@@ -1,4 +1,5 @@
 #include "FlameAPI.h"
+#include "Logging.h"
 #include "FlameModIndex.h"
 
 #include "Application.h"
@@ -32,7 +33,7 @@ public:
 
     void log()
     {
-        qDebug() << m_body;
+        qCDebug(lcModPlatform) << m_body;
     }
 
 private:
@@ -79,10 +80,10 @@ QString FlameAPI::parseModFileChangelog(const QByteArray& response)
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning()
+        qCWarning(lcModPlatform)
             << "Error while parsing JSON response from Flame::FileChangelog at "
             << parse_error.offset << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return {};
     }
 
@@ -114,10 +115,10 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning()
+        qCWarning(lcModPlatform)
             << "Error while parsing JSON response from latest mod version at "
             << parse_error.offset << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return ver;
     }
 
@@ -168,9 +169,9 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
     }
     catch (Json::JsonException& e)
     {
-        qCritical() << "Failed to parse response from a version request.";
-        qCritical() << e.what();
-        qDebug() << doc;
+        qCCritical(lcModPlatform) << "Failed to parse response from a version request.";
+        qCCritical(lcModPlatform) << e.what();
+        qCDebug(lcModPlatform) << doc;
     }
 
     return ver;

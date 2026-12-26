@@ -14,6 +14,7 @@
  */
 
 #include "Yggdrasil.h"
+#include "Logging.h"
 #include "AccountData.h"
 
 #include <QObject>
@@ -163,7 +164,7 @@ void Yggdrasil::login(QString password)
     QJsonDocument doc(req);
 
     QUrl reqUrl(getBaseUrl() + "/authenticate");
-    qDebug() << "baseurl = " << getBaseUrl() << "requrl = " << reqUrl;
+    qCDebug(lcAuth) << "baseurl = " << getBaseUrl() << "requrl = " << reqUrl;
     QByteArray requestData = doc.toJson();
 
     sendRequest(reqUrl, requestData);
@@ -183,9 +184,9 @@ void Yggdrasil::sslErrors(QList<QSslError> errors)
     int i = 1;
     for (const auto& error : errors)
     {
-        qCritical() << "LOGIN SSL Error #" << i << " : " << error.errorString();
+        qCCritical(lcAuth) << "LOGIN SSL Error #" << i << " : " << error.errorString();
         auto cert = error.certificate();
-        qCritical() << "Certificate in question:\n" << cert.toText();
+        qCCritical(lcAuth) << "Certificate in question:\n" << cert.toText();
         i++;
     }
 }
@@ -194,7 +195,7 @@ void Yggdrasil::processResponse(QJsonObject responseData)
 {
     // Read the response data. We need to get the client token, access token,
     // and the selected profile.
-    qDebug() << "Processing authentication response.";
+    qCDebug(lcAuth) << "Processing authentication response.";
 
     // qDebug() << responseData;
     // If we already have a client token, make sure the one the server gave us
@@ -220,7 +221,7 @@ void Yggdrasil::processResponse(QJsonObject responseData)
     }
 
     // Now, we set the access token.
-    qDebug() << "Getting access token.";
+    qCDebug(lcAuth) << "Getting access token.";
     QString accessToken = responseData.value("accessToken").toString("");
     if (accessToken.isEmpty())
     {
@@ -267,7 +268,7 @@ void Yggdrasil::processResponse(QJsonObject responseData)
 
     // We've made it through the minefield of possible errors. Return true to
     // indicate that we've succeeded.
-    qDebug() << "Finished reading authentication response.";
+    qCDebug(lcAuth) << "Finished reading authentication response.";
     changeState(AccountTaskState::STATE_SUCCEEDED);
 }
 
@@ -363,7 +364,7 @@ void Yggdrasil::processReply()
                            "JSON response: %1 at offset %2.")
                             .arg(jsonError.errorString())
                             .arg(jsonError.offset));
-            qCritical() << replyData;
+            qCCritical(lcAuth) << replyData;
         }
         return;
     }
@@ -376,7 +377,7 @@ void Yggdrasil::processReply()
         // We were able to parse the server's response. Woo!
         // Call processError. If a subclass has overridden it then they'll
         // handle their stuff there.
-        qDebug() << "The request failed, but the server gave us an error "
+        qCDebug(lcAuth) << "The request failed, but the server gave us an error "
                     "message. Processing error.";
         processError(doc.object());
     }
@@ -384,7 +385,7 @@ void Yggdrasil::processReply()
     {
         // The server didn't say anything regarding the error. Give the user an
         // unknown error.
-        qDebug() << "The request failed and the server gave no error message. "
+        qCDebug(lcAuth) << "The request failed and the server gave no error message. "
                     "Unknown error.";
         changeState(AccountTaskState::STATE_FAILED_SOFT,
                     tr("An unknown error occurred when trying to communicate "

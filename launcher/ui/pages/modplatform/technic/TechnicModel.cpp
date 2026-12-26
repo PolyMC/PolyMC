@@ -34,6 +34,7 @@
  */
 
 #include "TechnicModel.h"
+#include "Logging.h"
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
@@ -187,10 +188,10 @@ void Technic::ListModel::searchRequestFinished()
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Technic at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from Technic at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
@@ -268,7 +269,7 @@ void Technic::ListModel::searchRequestFinished()
     }
     catch (const JSONValidationError& err)
     {
-        qCritical() << "Couldn't parse technic search results:" << err.cause();
+        qCCritical(lcModPlatform) << "Couldn't parse technic search results:" << err.cause();
         return;
     }
     searchState = Finished;

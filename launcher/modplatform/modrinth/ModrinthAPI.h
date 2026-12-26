@@ -19,6 +19,7 @@
 #pragma once
 
 #include "BuildConfig.h"
+#include "Logging.h"
 #include "Version.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/helpers/NetworkModAPI.h"
@@ -157,7 +158,7 @@ private:
     {
         if (args.type == Mod && !validateModLoaders(args.loaders))
         {
-            qWarning() << "Modrinth only have Forge, NeoForge and "
+            qCWarning(lcModPlatform) << "Modrinth only have Forge, NeoForge and "
                           "Fabric-compatible mods!";
             return "";
         }

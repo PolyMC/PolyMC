@@ -34,6 +34,7 @@
  */
 
 #include "MSAStep.h"
+#include "Logging.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -193,12 +194,12 @@ void MSAStep::startRefresh()
     }
     if (m_data->msaToken.refresh_token.isEmpty())
     {
-        qWarning() << "MSAStep: missing refresh token";
+        qCWarning(lcAuth) << "MSAStep: missing refresh token";
         failHard(tr("Microsoft user authentication failed."));
         return;
     }
 
-    qDebug() << "MSAStep: refreshing token ending in ..."
+    qCDebug(lcAuth) << "MSAStep: refreshing token ending in ..."
              << m_data->msaToken.refresh_token.right(7);
 
     const QByteArray payload = encodeForm(
@@ -273,7 +274,7 @@ void MSAStep::onDeviceCodeFinished()
 
     if (reply->error() != QNetworkReply::NoError)
     {
-        qWarning() << "MSAStep: device code request failed:"
+        qCWarning(lcAuth) << "MSAStep: device code request failed:"
                    << reply->errorString()
                    << obj.value("error"_L1).toString()
                    << obj.value("error_description"_L1).toString();
@@ -297,7 +298,7 @@ void MSAStep::onDeviceCodeFinished()
         !verification_uri.isValid() || verification_uri.isEmpty() ||
         !has_expires)
     {
-        qWarning() << "MSAStep: invalid device authorization response:"
+        qCWarning(lcAuth) << "MSAStep: invalid device authorization response:"
                    << obj.value("error"_L1).toString()
                    << obj.value("error_description"_L1).toString();
         failHard(tr("Microsoft user authentication failed."));
@@ -377,7 +378,7 @@ void MSAStep::onPollReplyFinished()
 
     if (!oauth_error.isEmpty())
     {
-        qWarning() << "MSAStep: device token poll failed:" << oauth_error
+        qCWarning(lcAuth) << "MSAStep: device token poll failed:" << oauth_error
                    << obj.value("error_description"_L1).toString();
         failHard(tr("Microsoft user authentication failed."));
         return;
@@ -386,7 +387,7 @@ void MSAStep::onPollReplyFinished()
     const QString access_token = obj.value("access_token"_L1).toString();
     if (net_error != QNetworkReply::NoError || access_token.isEmpty())
     {
-        qWarning() << "MSAStep: token poll failed without access token:"
+        qCWarning(lcAuth) << "MSAStep: token poll failed without access token:"
                    << reply->errorString();
         failHard(tr("Microsoft user authentication failed."));
         return;
@@ -440,7 +441,7 @@ void MSAStep::onRefreshFinished()
         // preserve existing credentials and treat as offline.
         if (access_token.isEmpty())
         {
-            qWarning()
+            qCWarning(lcAuth)
                 << "MSAStep: refresh response did not contain an access token";
             failOffline(
                 tr("Microsoft user authentication ended with a network error."));
@@ -467,7 +468,7 @@ void MSAStep::onRefreshFinished()
         return;
     }
 
-    qWarning() << "MSAStep: token refresh error:" << net_error << "-"
+    qCWarning(lcAuth) << "MSAStep: token refresh error:" << net_error << "-"
                << reply->errorString();
     switch (net_error)
     {

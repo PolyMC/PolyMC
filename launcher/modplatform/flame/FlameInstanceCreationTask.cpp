@@ -1,4 +1,5 @@
 #include "FlameInstanceCreationTask.h"
+#include "Logging.h"
 
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/PackManifest.h"
@@ -175,7 +176,7 @@ void FlameCreationTask::startUpdate()
         }
         catch (const Exception& e)
         {
-            qWarning() << "Couldn't read the manifest of the existing instance:"
+            qCWarning(lcModPlatform) << "Couldn't read the manifest of the existing instance:"
                        << e.cause();
         }
     }
@@ -198,7 +199,7 @@ void FlameCreationTask::startUpdate()
                 // We found a match, but is it a different version?
                 if (old_file->fileId == file->fileId)
                 {
-                    qDebug()
+                    qCDebug(lcModPlatform)
                         << "Removed file at" << file->targetFolder << "with id"
                         << file->fileId << "from list of downloads";
 
@@ -231,12 +232,12 @@ void FlameCreationTask::startUpdate()
                 FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
             if (!resolved)
             {
-                qWarning() << "Refusing to schedule unsafe override path for "
+                qCWarning(lcModPlatform) << "Refusing to schedule unsafe override path for "
                               "removal:"
                            << entry;
                 continue;
             }
-            qDebug() << "Scheduling" << entry << "for removal";
+            qCDebug(lcModPlatform) << "Scheduling" << entry << "for removal";
             m_files_to_remove.append(*resolved);
         }
 
@@ -288,7 +289,7 @@ void FlameCreationTask::startUpdate()
     }
 
     setOverride(true);
-    qDebug() << "Will override instance!";
+    qCDebug(lcModPlatform) << "Will override instance!";
 
     m_instance = inst;
 
@@ -321,7 +322,7 @@ void FlameCreationTask::onOldFilesJobFinished()
     }
 
     setOverride(true);
-    qDebug() << "Will override instance!";
+    qCDebug(lcModPlatform) << "Will override instance!";
     finishUpdate(false);
 }
 
@@ -334,11 +335,11 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
     auto doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from "
                       "Flame files task at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
@@ -361,7 +362,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
     }
     catch (Json::JsonException& e)
     {
-        qCritical() << e.cause() << e.what();
+        qCCritical(lcModPlatform) << e.cause() << e.what();
     }
 
     // Delete the files
@@ -374,7 +375,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
         if (!FS::isSafeRelativePath(file.fileName) ||
             !FS::isSafeRelativePath(file.targetFolder))
         {
-            qWarning() << "Refusing to schedule unsafe path for removal:"
+            qCWarning(lcModPlatform) << "Refusing to schedule unsafe path for removal:"
                        << file.targetFolder << file.fileName;
             continue;
         }
@@ -385,12 +386,12 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
             FS::resolvePathInside(dir.absolutePath(), relative_path);
         if (!resolved)
         {
-            qWarning() << "Refusing to schedule path outside instance for "
+            qCWarning(lcModPlatform) << "Refusing to schedule path outside instance for "
                           "removal:"
                        << relative_path;
             continue;
         }
-        qDebug() << "Scheduling" << relative_path << "for removal";
+        qCDebug(lcModPlatform) << "Scheduling" << relative_path << "for removal";
         m_files_to_remove.append(*resolved);
     }
 }
@@ -601,13 +602,13 @@ void FlameCreationTask::startCreation()
         if (jarmodsInfo.isDir())
         {
             // install all the jar mods
-            qDebug() << "Found jarmods:";
+            qCDebug(lcModPlatform) << "Found jarmods:";
             QDir jarmodsDir(jarmodsPath);
             QStringList jarMods;
             for (const auto& info :
                  jarmodsDir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
             {
-                qDebug() << info.fileName();
+                qCDebug(lcModPlatform) << info.fileName();
                 jarMods.push_back(info.absoluteFilePath());
             }
             auto profile = instance.getPackProfile();
@@ -669,7 +670,7 @@ void FlameCreationTask::onModIdsResolved()
         bool should_download = true;
         if (!urls.isEmpty())
         {
-            qWarning() << "Blocked mods found, displaying mod list";
+            qCWarning(lcModPlatform) << "Blocked mods found, displaying mod list";
 
             QPointer<FlameCreationTask> self(this);
             QPointer<BlockedModsDialog> message_dialog = new BlockedModsDialog(
@@ -729,7 +730,7 @@ void FlameCreationTask::setupDownloadJob()
         if (!FS::isSafeRelativePath(filename) ||
             !FS::isSafeRelativePath(result.targetFolder))
         {
-            qWarning() << "Refusing to download unsafe path:"
+            qCWarning(lcModPlatform) << "Refusing to download unsafe path:"
                        << result.targetFolder << filename;
             logWarning(tr("Skipped file with unsafe path: %1").arg(filename));
             continue;
@@ -741,7 +742,7 @@ void FlameCreationTask::setupDownloadJob()
             minecraftDir, FS::pathCombine(result.targetFolder, filename));
         if (!resolved)
         {
-            qWarning() << "Refusing to download file outside instance:"
+            qCWarning(lcModPlatform) << "Refusing to download file outside instance:"
                        << relpath;
             logWarning(tr("Skipped file outside instance directory: %1")
                            .arg(filename));
@@ -770,7 +771,7 @@ void FlameCreationTask::setupDownloadJob()
             {
                 if (!result.url.isEmpty())
                 {
-                    qDebug() << "Will download" << result.url << "to" << path;
+                    qCDebug(lcModPlatform) << "Will download" << result.url << "to" << path;
                     auto dl = Net::Download::makeFile(result.url, path);
                     if (result.fileLength > 0)
                     {
@@ -873,7 +874,7 @@ void FlameCreationTask::onMetadataFinished()
     }
     if (task && !task->wasSuccessful())
     {
-        qWarning() << "Couldn't look up the mods of the modpack:"
+        qCWarning(lcModPlatform) << "Couldn't look up the mods of the modpack:"
                    << task->failReason();
     }
 

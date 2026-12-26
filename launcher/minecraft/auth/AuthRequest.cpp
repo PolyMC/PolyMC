@@ -34,6 +34,7 @@
  */
 
 #include <QDebug>
+#include "Logging.h"
 #include <QNetworkAccessManager>
 
 #include "Application.h"
@@ -121,7 +122,7 @@ void AuthRequest::onRequestFinished()
 
 void AuthRequest::onRequestError(QNetworkReply::NetworkError error)
 {
-    qWarning() << "AuthRequest::onRequestError: Error" << (int)error;
+    qCWarning(lcAuth) << "AuthRequest::onRequestError: Error" << (int)error;
     if (status_ == Idle || !reply_)
     {
         return;
@@ -134,8 +135,8 @@ void AuthRequest::onRequestError(QNetworkReply::NetworkError error)
     httpStatus_ =
         reply_->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     error_ = error;
-    qWarning() << "AuthRequest::onRequestError: Error string: " << errorString_;
-    qWarning() << "AuthRequest::onRequestError: HTTP status" << httpStatus_
+    qCWarning(lcAuth) << "AuthRequest::onRequestError: Error string: " << errorString_;
+    qCWarning(lcAuth) << "AuthRequest::onRequestError: HTTP status" << httpStatus_
                << reply_->attribute(QNetworkRequest::HttpReasonPhraseAttribute)
                       .toString();
 }
@@ -145,9 +146,9 @@ void AuthRequest::onSslErrors(QList<QSslError> errors)
     int i = 1;
     for (const auto& error : errors)
     {
-        qCritical() << "LOGIN SSL Error #" << i << " : " << error.errorString();
+        qCCritical(lcAuth) << "LOGIN SSL Error #" << i << " : " << error.errorString();
         auto cert = error.certificate();
-        qCritical() << "Certificate in question:\n" << cert.toText();
+        qCCritical(lcAuth) << "Certificate in question:\n" << cert.toText();
         i++;
     }
 }

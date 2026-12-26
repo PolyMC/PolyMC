@@ -14,6 +14,7 @@
  */
 
 #include "ExtractNatives.h"
+#include "Logging.h"
 #include <minecraft/MinecraftInstance.h>
 #include <launch/LaunchTask.h>
 
@@ -79,7 +80,7 @@ static bool unzipNatives(QString source, QString targetFolder,
             FS::resolvePathInside(targetFolder, name, is_dir_entry);
         if (!resolved)
         {
-            qWarning() << "Skipping native" << name
+            qCWarning(lcLaunch) << "Skipping native" << name
                        << "as it tries to place itself outside of"
                        << targetFolder;
             continue;
@@ -92,12 +93,12 @@ static bool unzipNatives(QString source, QString targetFolder,
         QuaZipFileInfo64 info;
         if (!zip.getCurrentFileInfo(&info))
         {
-            qWarning() << "Failed to read zip metadata for native" << name;
+            qCWarning(lcLaunch) << "Failed to read zip metadata for native" << name;
             return false;
         }
         if (info.isSymbolicLink())
         {
-            qWarning() << "Skipping native" << name
+            qCWarning(lcLaunch) << "Skipping native" << name
                        << "as it is a symbolic link";
             continue;
         }

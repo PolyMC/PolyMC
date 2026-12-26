@@ -34,6 +34,7 @@
  */
 
 #include "PackFetchTask.h"
+#include "Logging.h"
 
 #include <QDomDocument>
 #include <QUrl>
@@ -73,14 +74,14 @@ void PackFetchTask::fetch()
 
     QUrl publicPacksUrl =
         QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/modpacks.xml");
-    qDebug() << "Downloading public version info from"
+    qCDebug(lcModPlatform) << "Downloading public version info from"
              << publicPacksUrl.toString();
     jobPtr->addNetAction(Net::Download::makeByteArray(
         publicPacksUrl, &publicModpacksXmlFileData));
 
     QUrl thirdPartyUrl =
         QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/thirdparty.xml");
-    qDebug() << "Downloading thirdparty version info from"
+    qCDebug(lcModPlatform) << "Downloading thirdparty version info from"
              << thirdPartyUrl.toString();
     jobPtr->addNetAction(Net::Download::makeByteArray(
         thirdPartyUrl, &thirdPartyModpacksXmlFileData));
@@ -201,7 +202,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
                               .arg(errorMsg)
                               .arg(errorLine)
                               .arg(errorCol);
-        qWarning() << fullErrMsg;
+        qCWarning(lcModPlatform) << fullErrMsg;
         data.clear();
         return false;
     }
@@ -227,7 +228,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
         if (modpack.oldVersions.removeAll(QString()) > 0)
         {
             modpack.bugged = true;
-            qWarning() << "Removed some empty versions from" << modpack.name;
+            qCWarning(lcModPlatform) << "Removed some empty versions from" << modpack.name;
         }
 
         if (modpack.oldVersions.size() < 1)
@@ -235,14 +236,14 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
             if (!modpack.currentVersion.isEmpty())
             {
                 modpack.oldVersions.append(modpack.currentVersion);
-                qWarning() << "Added current version to oldVersions because "
+                qCWarning(lcModPlatform) << "Added current version to oldVersions because "
                               "oldVersions was empty! (" +
                                   modpack.name + ")";
             }
             else
             {
                 modpack.broken = true;
-                qWarning() << "Broken pack:" << modpack.name
+                qCWarning(lcModPlatform) << "Broken pack:" << modpack.name
                            << " => No valid version!";
             }
         }
@@ -262,7 +263,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
 
 void PackFetchTask::fileDownloadFailed(QString reason)
 {
-    qWarning() << "Fetching FTBPacks failed:" << reason;
+    qCWarning(lcModPlatform) << "Fetching FTBPacks failed:" << reason;
     emit failed(reason);
 }
 

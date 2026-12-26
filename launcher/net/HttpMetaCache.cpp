@@ -34,6 +34,7 @@
  */
 
 #include "HttpMetaCache.h"
+#include "Logging.h"
 #include "Exception.h"
 #include "FileSystem.h"
 #include "Json.h"
@@ -97,7 +98,7 @@ MetaEntryPtr HttpMetaCache::resolveEntry(QString base, QString resource_path,
     // make sure they can't leave the base folder
     if (!FS::isSafeRelativePath(resource_path))
     {
-        qWarning()
+        qCWarning(lcNet)
             << "Cache resource path" << resource_path
             << "tries to leave its base folder, using a hashed name instead";
         resource_path =
@@ -164,7 +165,7 @@ MetaEntryPtr HttpMetaCache::resolveEntry(QString base, QString resource_path,
                                           : (file_last_changed / 1000);
         if (entry->isExpired(current_time - validated_time))
         {
-            qDebug() << "Cache entry expired, marking stale for revalidation:"
+            qCDebug(lcNet) << "Cache entry expired, marking stale for revalidation:"
                      << resource_path;
             entry->basePath = getBasePath(base);
             entry->stale = true;
@@ -189,14 +190,14 @@ bool HttpMetaCache::updateEntry(MetaEntryPtr stale_entry)
 {
     if (!m_entries.contains(stale_entry->baseId))
     {
-        qCritical() << "Cannot add entry with unknown base: "
+        qCCritical(lcNet) << "Cannot add entry with unknown base: "
                     << stale_entry->baseId.toLocal8Bit();
         return false;
     }
 
     if (stale_entry->stale)
     {
-        qCritical() << "Cannot add stale entry: "
+        qCCritical(lcNet) << "Cannot add stale entry: "
                     << stale_entry->getFullPath().toLocal8Bit();
         return false;
     }
@@ -275,7 +276,7 @@ void HttpMetaCache::Load()
     // don't use Json::requireObject() here.
     if (!json.isObject())
     {
-        qWarning() << "The cache index" << m_index_file
+        qCWarning(lcNet) << "The cache index" << m_index_file
                    << "is damaged, ignoring it";
         return;
     }
@@ -304,7 +305,7 @@ void HttpMetaCache::Load()
         const QString rel_path = Json::ensureString(element_obj, "path");
         if (!FS::isSafeRelativePath(rel_path))
         {
-            qWarning() << "Ignoring unsafe cached path in metacache index:"
+            qCWarning(lcNet) << "Ignoring unsafe cached path in metacache index:"
                        << rel_path;
             continue;
         }
@@ -349,7 +350,7 @@ void HttpMetaCache::SaveNow()
         return;
     }
 
-    qDebug() << "[HttpMetaCache]" << "Saving metacache with" << m_entries.size()
+    qCDebug(lcNet) << "[HttpMetaCache]" << "Saving metacache with" << m_entries.size()
              << "entries";
 
     QJsonObject toplevel;
@@ -399,7 +400,7 @@ void HttpMetaCache::SaveNow()
     }
     catch (const Exception& e)
     {
-        qWarning() << e.what();
+        qCWarning(lcNet) << e.what();
     }
 }
 

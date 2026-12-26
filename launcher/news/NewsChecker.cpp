@@ -34,6 +34,7 @@
  */
 
 #include "NewsChecker.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QDomDocument>
@@ -67,12 +68,12 @@ void NewsChecker::reloadNews()
     // when it's done.
     if (isLoadingNews())
     {
-        qDebug()
+        qCDebug(lcLauncher)
             << "Ignored request to reload news. Currently reloading already.";
         return;
     }
 
-    qDebug() << "Reloading news.";
+    qCDebug(lcLauncher) << "Reloading news.";
 
     newsData.clear();
     NetJob* job = new NetJob("News RSS Feed", m_network);
@@ -89,7 +90,7 @@ void NewsChecker::reloadNews()
 void NewsChecker::rssDownloadFinished()
 {
     // Parse the XML file and process the RSS feed entries.
-    qDebug() << "Finished loading RSS feed.";
+    qCDebug(lcLauncher) << "Finished loading RSS feed.";
 
     m_newsNetJob.reset();
     QDomDocument doc;
@@ -133,12 +134,12 @@ void NewsChecker::rssDownloadFinished()
         QString errorMsg = "An unknown error occurred.";
         if (NewsEntry::fromXmlElement(element, &entry, &errorMsg))
         {
-            qDebug() << "Loaded news entry" << entry.title;
+            qCDebug(lcLauncher) << "Loaded news entry" << entry.title;
             m_newsEntries.append(std::move(entry));
         }
         else
         {
-            qWarning() << "Failed to load news entry at index" << i << ":"
+            qCWarning(lcLauncher) << "Failed to load news entry at index" << i << ":"
                        << errorMsg;
         }
     }
@@ -170,7 +171,7 @@ QString NewsChecker::getLastLoadErrorMsg() const
 void NewsChecker::succeed()
 {
     m_lastLoadError = "";
-    qDebug() << "News loading succeeded.";
+    qCDebug(lcLauncher) << "News loading succeeded.";
     m_newsNetJob.reset();
     emit newsLoaded();
 }
@@ -178,7 +179,7 @@ void NewsChecker::succeed()
 void NewsChecker::fail(const QString& errorMsg)
 {
     m_lastLoadError = errorMsg;
-    qDebug() << "Failed to load news:" << errorMsg;
+    qCDebug(lcLauncher) << "Failed to load news:" << errorMsg;
     m_newsNetJob.reset();
     emit newsLoadingFailed(errorMsg);
 }

@@ -34,6 +34,7 @@
  */
 
 #include "SolderPackInstallTask.h"
+#include "Logging.h"
 
 #include <FileSystem.h>
 #include <Json.h>
@@ -151,10 +152,10 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from Solder at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from Solder at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_response;
+        qCWarning(lcModPlatform) << m_response;
         m_filesNetJob.reset();
         emitFailed(parse_error.errorString());
         return;

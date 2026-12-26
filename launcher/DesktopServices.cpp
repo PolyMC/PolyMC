@@ -33,6 +33,7 @@
  *      limitations under the License.
  */
 #include "DesktopServices.h"
+#include "Logging.h"
 #include <QDebug>
 #include <QDesktopServices>
 #include <QProcess>
@@ -42,7 +43,7 @@ namespace DesktopServices
 {
 bool openPath(const QFileInfo& path, bool ensureFolderPathExists)
 {
-    qDebug() << "Opening path" << path;
+    qCDebug(lcLauncher) << "Opening path" << path;
     if (ensureFolderPathExists)
     {
         FS::ensureFolderPathExists(path);
@@ -58,13 +59,13 @@ bool openPath(const QString& path, bool ensureFolderPathExists)
 bool run(const QString& application, const QStringList& args,
          const QString& workingDirectory, qint64* pid)
 {
-    qDebug() << "Running" << application << "with args" << args.join(' ');
+    qCDebug(lcLauncher) << "Running" << application << "with args" << args.join(' ');
     return QProcess::startDetached(application, args, workingDirectory, pid);
 }
 
 bool openUrl(const QUrl& url)
 {
-    qDebug() << "Opening URL" << url.toString();
+    qCDebug(lcLauncher) << "Opening URL" << url.toString();
     return QDesktopServices::openUrl(url);
 }
 

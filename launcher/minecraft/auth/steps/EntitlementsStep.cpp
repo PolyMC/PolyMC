@@ -1,4 +1,5 @@
 #include "EntitlementsStep.h"
+#include "Logging.h"
 
 #include <QNetworkRequest>
 #include <QUuid>
@@ -37,7 +38,7 @@ void EntitlementsStep::perform()
     connect(requestor, &AuthRequest::finished, this,
             &EntitlementsStep::onRequestDone);
     requestor->get(request);
-    qDebug() << "Getting entitlements...";
+    qCDebug(lcAuth) << "Getting entitlements...";
 }
 
 void EntitlementsStep::onRequestDone(
@@ -49,14 +50,14 @@ void EntitlementsStep::onRequestDone(
     requestor->deleteLater();
 
 #ifndef NDEBUG
-    qDebug() << data;
+    qCDebug(lcAuth) << data;
 #endif
 
     // An error response would be parsed as "doesn't own the game", so keep what
     // we knew before instead
     if (error != QNetworkReply::NoError)
     {
-        qWarning() << "Error getting entitlements:" << error
+        qCWarning(lcAuth) << "Error getting entitlements:" << error
                    << requestor->errorString_;
         emit finished(AccountTaskState::STATE_WORKING,
                       tr("Couldn't get entitlements"));

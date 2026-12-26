@@ -18,6 +18,7 @@
  */
 
 #include "LocalModUpdateTask.h"
+#include "Logging.h"
 
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
@@ -98,7 +99,7 @@ void LocalModUpdateTask::executeTask()
     }
     else
     {
-        qCritical() << "Tried to update an invalid mod!";
+        qCCritical(lcModParse) << "Tried to update an invalid mod!";
         emitFailed(tr("Invalid metadata"));
     }
 }

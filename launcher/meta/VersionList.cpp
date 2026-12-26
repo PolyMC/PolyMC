@@ -14,6 +14,7 @@
  */
 
 #include "VersionList.h"
+#include "Logging.h"
 
 #include <QDebug>
 
@@ -266,7 +267,7 @@ void VersionList::merge(const VersionListPtr& other)
     m_versionRows.reserve(other->m_versions.size());
     if (other->m_versions.isEmpty())
     {
-        qWarning() << "Empty list loaded ...";
+        qCWarning(lcMeta) << "Empty list loaded ...";
     }
     for (VersionPtr version : std::as_const(other->m_versions))
     {

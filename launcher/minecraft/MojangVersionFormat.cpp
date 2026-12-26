@@ -34,6 +34,7 @@
  */
 
 #include "MojangVersionFormat.h"
+#include "Logging.h"
 #include "AssetsUtils.h"
 #include "MojangDownloadInfo.h"
 #include "Rule.h"
@@ -419,7 +420,7 @@ LibraryPtr MojangVersionFormat::libraryFromJson(ProblemContainer& problems,
         {
             if (!it.value().isString())
             {
-                qWarning() << filename
+                qCWarning(lcMinecraft) << filename
                            << "contains an invalid native (skipping)";
                 continue;
             }

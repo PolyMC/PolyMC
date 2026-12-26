@@ -37,6 +37,7 @@
  */
 
 #include "FTBPackInstallTask.h"
+#include "Logging.h"
 
 #include "FileSystem.h"
 #include "Json.h"
@@ -101,7 +102,7 @@ bool copyFilesWorker(QMap<QString, QString> filesToCopy,
         FS::copy fileCopyOperation(from, to);
         if (!fileCopyOperation.run())
         {
-            qWarning() << "Failed to copy" << from << "to" << to;
+            qCWarning(lcModPlatform) << "Failed to copy" << from << "to" << to;
             return false;
         }
         if (progress)
@@ -208,10 +209,10 @@ void PackInstallTask::onManifestDownloadSucceeded()
     QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from FTB at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from FTB at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_response;
+        qCWarning(lcModPlatform) << m_response;
         emitFailed(parse_error.errorString());
         return;
     }
@@ -341,7 +342,7 @@ void PackInstallTask::onResolveModsSucceeded()
 
     if (anyBlocked)
     {
-        qDebug() << "Blocked files found, displaying file list";
+        qCDebug(lcModPlatform) << "Blocked files found, displaying file list";
 
         QPointer<PackInstallTask> self(this);
         QPointer<BlockedModsDialog> message_dialog = new BlockedModsDialog(
@@ -420,12 +421,12 @@ void PackInstallTask::downloadPack()
 
         if (m_files_to_copy.contains(path))
         {
-            qWarning() << "Ignoring" << file.url
+            qCWarning(lcModPlatform) << "Ignoring" << file.url
                        << "as a file of that path is already downloading.";
             continue;
         }
 
-        qDebug() << "Will download" << file.url << "to" << path;
+        qCDebug(lcModPlatform) << "Will download" << file.url << "to" << path;
         m_files_to_copy[path] = entry->getFullPath();
 
         auto dl = Net::Download::makeCached(QUrl(file.url), entry);

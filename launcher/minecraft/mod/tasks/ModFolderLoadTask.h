@@ -77,6 +77,11 @@ public:
 
     void executeTask() override;
 
+    const QLoggingCategory& logCategory() const override
+    {
+        return lcModParse();
+    }
+
 private:
     void getFromMetadata(std::map<QString, std::unique_ptr<Mod>>& mods);
 

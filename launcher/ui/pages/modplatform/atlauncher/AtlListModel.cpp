@@ -15,6 +15,7 @@
  */
 
 #include "AtlListModel.h"
+#include "Logging.h"
 
 #include <BuildConfig.h>
 #include <Application.h>
@@ -121,10 +122,10 @@ void ListModel::requestFinished()
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from ATL at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from ATL at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
@@ -143,8 +144,8 @@ void ListModel::requestFinished()
         }
         catch (const JSONValidationError& e)
         {
-            qDebug() << QString::fromUtf8(response);
-            qWarning() << "Error while reading pack manifest from ATLauncher: "
+            qCDebug(lcModPlatform) << QString::fromUtf8(response);
+            qCWarning(lcModPlatform) << "Error while reading pack manifest from ATLauncher: "
                        << e.cause();
             return;
         }

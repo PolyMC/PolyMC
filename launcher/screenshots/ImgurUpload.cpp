@@ -35,6 +35,7 @@
  */
 
 #include "ImgurUpload.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QDebug>
@@ -117,7 +118,7 @@ bool ImgurUpload::handleResponse(QNetworkReply& /*reply*/,
     const QJsonDocument doc = QJsonDocument::fromJson(body, &json_error);
     if (json_error.error != QJsonParseError::NoError)
     {
-        qDebug() << "Imgur server did not reply with JSON:"
+        qCDebug(lcNet) << "Imgur server did not reply with JSON:"
                  << json_error.errorString();
         return false;
     }
@@ -125,7 +126,7 @@ bool ImgurUpload::handleResponse(QNetworkReply& /*reply*/,
     const QJsonObject object = doc.object();
     if (!object.value("success"_L1).toBool())
     {
-        qDebug() << "Screenshot upload not successful:" << doc.toJson();
+        qCDebug(lcNet) << "Screenshot upload not successful:" << doc.toJson();
         return false;
     }
 

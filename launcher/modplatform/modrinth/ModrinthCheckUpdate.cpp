@@ -1,4 +1,5 @@
 #include "ModrinthCheckUpdate.h"
+#include "Logging.h"
 #include "ModrinthAPI.h"
 #include "ModrinthPackIndex.h"
 
@@ -315,11 +316,11 @@ QString ModrinthCheckUpdate::parseLatestVersions(
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from "
                       "ModrinthCheckUpdate at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
 
         return parse_error.errorString();
     }
@@ -354,8 +355,8 @@ QString ModrinthCheckUpdate::parseLatestVersions(
             // metadata, it means this specific version is not available
             if (project_obj.isEmpty())
             {
-                qDebug() << "Mod " << mod->name() << " got an empty response.";
-                qDebug() << "Hash: " << hash;
+                qCDebug(lcModPlatform) << "Mod " << mod->name() << " got an empty response.";
+                qCDebug(lcModPlatform) << "Hash: " << hash;
 
                 emit checkFailed(mod,
                                  tr("No valid version found for this mod. It's "
@@ -379,8 +380,8 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 project_obj, format, loader_filter);
             if (project_ver.downloadUrl.isEmpty())
             {
-                qCritical() << "Modrinth mod without download url!";
-                qCritical() << project_ver.fileName;
+                qCCritical(lcModPlatform) << "Modrinth mod without download url!";
+                qCCritical(lcModPlatform) << project_ver.fileName;
 
                 emit checkFailed(mod, tr("Mod has an empty download URL"));
 

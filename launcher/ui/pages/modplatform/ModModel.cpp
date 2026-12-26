@@ -1,4 +1,5 @@
 #include "ModModel.h"
+#include "Logging.h"
 
 #include "BuildConfig.h"
 #include "Json.h"
@@ -66,7 +67,7 @@ void ListModel::fetchMore(const QModelIndex& parent)
     }
     if (nextSearchOffset == 0)
     {
-        qWarning() << "fetchMore with 0 offset is wrong...";
+        qCWarning(lcModPlatform) << "fetchMore with 0 offset is wrong...";
         return;
     }
     if (jobPtr && jobPtr->isRunning())
@@ -304,10 +305,10 @@ void ListModel::searchRequestSucceeded()
         QJsonDocument::fromJson(m_search_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from " << debugName()
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from " << debugName()
                    << " at " << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_search_response;
+        qCWarning(lcModPlatform) << m_search_response;
         jobPtr.reset();
         searchState = Finished;
         return;
@@ -342,7 +343,7 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
         }
         catch (const JSONValidationError& e)
         {
-            qWarning() << "Error while loading mod from "
+            qCWarning(lcModPlatform) << "Error while loading mod from "
                        << m_parent->debugName() << ": " << e.cause();
             continue;
         }
@@ -463,10 +464,10 @@ void ListModel::infoRequestSucceeded()
     QJsonDocument doc = QJsonDocument::fromJson(m_info_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response for mod info at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response for mod info at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_info_response;
+        qCWarning(lcModPlatform) << m_info_response;
         return;
     }
 
@@ -476,7 +477,7 @@ void ListModel::infoRequestSucceeded()
         return;
     }
 
-    qDebug() << "Loading mod info";
+    qCDebug(lcModPlatform) << "Loading mod info";
 
     try
     {
@@ -485,8 +486,8 @@ void ListModel::infoRequestSucceeded()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << doc;
-        qWarning() << "Error while reading " << debugName()
+        qCDebug(lcModPlatform) << doc;
+        qCWarning(lcModPlatform) << "Error while reading " << debugName()
                    << " mod info: " << e.cause();
     }
 
@@ -500,7 +501,7 @@ void ListModel::infoRequestSucceeded()
         new_pack.setValue(pack);
         if (!setData(m_info_index, new_pack, Qt::UserRole))
         {
-            qWarning() << "Failed to cache mod info!";
+            qCWarning(lcModPlatform) << "Failed to cache mod info!";
         }
     }
 
@@ -516,11 +517,11 @@ void ListModel::versionRequestSucceeded()
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response for "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response for "
                       "getting versions at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << m_versions_response;
+        qCWarning(lcModPlatform) << m_versions_response;
         if (m_versions_addon == m_parent->getCurrent().addonId)
         {
             m_parent->updateModVersions();
@@ -543,8 +544,8 @@ void ListModel::versionRequestSucceeded()
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << doc;
-        qWarning() << "Error while reading " << debugName()
+        qCDebug(lcModPlatform) << doc;
+        qCWarning(lcModPlatform) << "Error while reading " << debugName()
                    << " mod version: " << e.cause();
     }
 
@@ -559,7 +560,7 @@ void ListModel::versionRequestSucceeded()
         new_pack.setValue(current);
         if (!setData(m_versions_index, new_pack, Qt::UserRole))
         {
-            qWarning() << "Failed to cache mod versions!";
+            qCWarning(lcModPlatform) << "Failed to cache mod versions!";
         }
     }
 
@@ -568,7 +569,7 @@ void ListModel::versionRequestSucceeded()
 
 void ListModel::versionRequestFailed(QString reason)
 {
-    qWarning() << "Error while fetching" << debugName()
+    qCWarning(lcModPlatform) << "Error while fetching" << debugName()
                << "mod versions:" << reason;
     m_versions_job.reset();
     if (m_versions_addon != m_parent->getCurrent().addonId)

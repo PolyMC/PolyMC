@@ -34,6 +34,7 @@
  */
 
 #include "PrivatePackManager.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QStringList>
@@ -64,7 +65,7 @@ void PrivatePackManager::load()
     catch (...)
     {
         currentPacks = {};
-        qWarning() << "Failed to read third party FTB pack codes from"
+        qCWarning(lcModPlatform) << "Failed to read third party FTB pack codes from"
                    << m_filename;
     }
 }
@@ -83,7 +84,7 @@ void PrivatePackManager::save() const
     }
     catch (...)
     {
-        qWarning() << "Failed to write third party FTB pack codes to"
+        qCWarning(lcModPlatform) << "Failed to write third party FTB pack codes to"
                    << m_filename;
     }
 }

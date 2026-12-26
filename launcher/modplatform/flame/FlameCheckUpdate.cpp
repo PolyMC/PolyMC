@@ -1,4 +1,5 @@
 #include "FlameCheckUpdate.h"
+#include "Logging.h"
 #include "FlameAPI.h"
 #include "FlameModIndex.h"
 
@@ -44,10 +45,10 @@ QJsonObject parseDataObject(const QByteArray& response)
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning()
+        qCWarning(lcModPlatform)
             << "Error while parsing JSON response from FlameCheckUpdate at "
             << parse_error.offset << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return {};
     }
 
@@ -58,8 +59,8 @@ QJsonObject parseDataObject(const QByteArray& response)
     }
     catch (Json::JsonException& e)
     {
-        qWarning() << e.cause();
-        qDebug() << doc;
+        qCWarning(lcModPlatform) << e.cause();
+        qCDebug(lcModPlatform) << doc;
         return {};
     }
 }
@@ -296,7 +297,7 @@ void FlameCheckUpdate::finishUpdates()
             }
             catch (Json::JsonException& e)
             {
-                qWarning() << e.cause();
+                qCWarning(lcModPlatform) << e.cause();
             }
         }
         auto recover_url =
@@ -336,7 +337,7 @@ void FlameCheckUpdate::finishUpdates()
             }
             catch (Json::JsonException& e)
             {
-                qWarning() << e.cause();
+                qCWarning(lcModPlatform) << e.cause();
             }
         }
 

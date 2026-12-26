@@ -1,4 +1,5 @@
 #include "ModrinthInstanceCreationTask.h"
+#include "Logging.h"
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -198,7 +199,7 @@ void ModrinthCreationTask::startUpdate()
                         old_file.hashAlgorithm == file.hashAlgorithm &&
                         old_file.hash == file.hash)
                     {
-                        qDebug() << "Removed file at" << file.path
+                        qCDebug(lcModPlatform) << "Removed file at" << file.path
                                  << "from list of downloads";
                         old_kept[idx] = true;
                         matched = true;
@@ -227,11 +228,11 @@ void ModrinthCreationTask::startUpdate()
                 old_minecraft_dir.absolutePath(), old_files[i].path);
             if (!resolved)
             {
-                qWarning() << "Refusing to schedule unsafe path for removal:"
+                qCWarning(lcModPlatform) << "Refusing to schedule unsafe path for removal:"
                            << old_files[i].path;
                 continue;
             }
-            qDebug() << "Scheduling" << old_files[i].path << "for removal";
+            qCDebug(lcModPlatform) << "Scheduling" << old_files[i].path << "for removal";
             m_files_to_remove.append(*resolved);
         }
 
@@ -252,12 +253,12 @@ void ModrinthCreationTask::startUpdate()
                 FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
             if (!resolved)
             {
-                qWarning() << "Refusing to schedule unsafe override path for "
+                qCWarning(lcModPlatform) << "Refusing to schedule unsafe override path for "
                               "removal:"
                            << entry;
                 continue;
             }
-            qDebug() << "Scheduling" << entry << "for removal";
+            qCDebug(lcModPlatform) << "Scheduling" << entry << "for removal";
             m_files_to_remove.append(*resolved);
         }
 
@@ -273,12 +274,12 @@ void ModrinthCreationTask::startUpdate()
                 FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
             if (!resolved)
             {
-                qWarning() << "Refusing to schedule unsafe client override "
+                qCWarning(lcModPlatform) << "Refusing to schedule unsafe client override "
                               "path for removal:"
                            << entry;
                 continue;
             }
-            qDebug() << "Scheduling" << entry << "for removal";
+            qCDebug(lcModPlatform) << "Scheduling" << entry << "for removal";
             m_files_to_remove.append(*resolved);
         }
     }
@@ -301,7 +302,7 @@ void ModrinthCreationTask::startUpdate()
     }
 
     setOverride(true);
-    qDebug() << "Will override instance!";
+    qCDebug(lcModPlatform) << "Will override instance!";
 
     m_instance = inst;
 
@@ -453,12 +454,12 @@ void ModrinthCreationTask::startCreation()
         const auto resolved = FS::resolvePathInside(mcPath, file.path);
         if (!resolved)
         {
-            qWarning() << "Refusing to download file outside instance:"
+            qCWarning(lcModPlatform) << "Refusing to download file outside instance:"
                        << file.path;
             continue;
         }
         const QString path = *resolved;
-        qDebug() << "Will try to download" << file.downloads.front() << "to"
+        qCDebug(lcModPlatform) << "Will try to download" << file.downloads.front() << "to"
                  << path;
         auto dl = Net::Download::makeFile(file.downloads.dequeue(), path);
         if (file.fileSize > 0)
@@ -558,7 +559,7 @@ void ModrinthCreationTask::onMetadataFinished()
     }
     if (task && !task->wasSuccessful())
     {
-        qWarning() << "Couldn't look up the mods of the modpack:"
+        qCWarning(lcModPlatform) << "Couldn't look up the mods of the modpack:"
                    << task->failReason();
     }
 
@@ -633,7 +634,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
 
                 if (!FS::isSafeRelativePath(file.path))
                 {
-                    qDebug() << "Skipped file that tries to place itself in an "
+                    qCDebug(lcModPlatform) << "Skipped file that tries to place itself in an "
                                 "absolute location or in a parent directory.";
                     continue;
                 }
@@ -706,7 +707,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
 
                     if (!download_url.isValid())
                     {
-                        qWarning() << QString(
+                        qCWarning(lcModPlatform) << QString(
                                           "Download URL (%1) for %2 is not a "
                                           "correctly formatted URL")
                                           .arg(download.toString(), file.path);
@@ -714,7 +715,7 @@ bool ModrinthCreationTask::parseManifest(const QString& index_path,
                     }
                     else if (!isAllowedDownloadUrl(download_url, source_hosts))
                     {
-                        qWarning()
+                        qCWarning(lcModPlatform)
                             << QString(
                                    "Download URL (%1) for %2 is not from a "
                                    "domain allowed by the .mrpack format")

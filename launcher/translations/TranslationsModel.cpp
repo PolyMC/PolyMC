@@ -35,6 +35,7 @@
  */
 
 #include "TranslationsModel.h"
+#include "Logging.h"
 
 #include <QCoreApplication>
 #include <QTranslator>
@@ -216,7 +217,7 @@ TranslationsModel::~TranslationsModel()
 
 void TranslationsModel::translationDirChanged(const QString& path)
 {
-    qDebug() << "Dir changed:" << path;
+    qCDebug(lcLauncher) << "Dir changed:" << path;
     if (!d->no_language_set)
     {
         reloadLocalFiles();
@@ -226,7 +227,7 @@ void TranslationsModel::translationDirChanged(const QString& path)
 
 void TranslationsModel::indexReceived()
 {
-    qDebug() << "Got translations index!";
+    qCDebug(lcLauncher) << "Got translations index!";
     d->m_index_job.reset();
 
     if (d->no_language_set)
@@ -266,7 +267,7 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
     }
     catch (const Exception&)
     {
-        qCritical() << "Translations Download Failed: index file not readable";
+        qCCritical(lcLauncher) << "Translations Download Failed: index file not readable";
         return;
     }
 
@@ -277,7 +278,7 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
         auto file_type = Json::requireString(doc, "file_type");
         if (file_type != "MMC-TRANSLATION-INDEX")
         {
-            qCritical() << "Translations Download Failed: index file is of "
+            qCCritical(lcLauncher) << "Translations Download Failed: index file is of "
                            "unknown file type"
                         << file_type;
             return;
@@ -285,7 +286,7 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
         auto version = Json::requireInteger(doc, "version");
         if (version > 2)
         {
-            qCritical() << "Translations Download Failed: index file is of "
+            qCCritical(lcLauncher) << "Translations Download Failed: index file is of "
                            "unknown format version"
                         << version;
             return;
@@ -309,7 +310,7 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
     }
     catch (Json::JsonException&)
     {
-        qCritical() << "Translations Download Failed: index file could not be "
+        qCCritical(lcLauncher) << "Translations Download Failed: index file could not be "
                        "parsed as json";
     }
 }
@@ -571,7 +572,7 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
 
     if (langIterator == d->m_languages.end())
     {
-        qWarning() << "Selected invalid language" << key << ", defaulting to"
+        qCWarning(lcLauncher) << "Selected invalid language" << key << ", defaulting to"
                    << defaultLangCode;
         langCode = defaultLangCode;
     }
@@ -612,11 +613,11 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
         {
             break;
         }
-        qDebug() << "Loading Qt Language File for"
+        qCDebug(lcLauncher) << "Loading Qt Language File for"
                  << langCode.toLocal8Bit().constData() << "...";
         if (!QCoreApplication::installTranslator(d->m_qt_translator.get()))
         {
-            qCritical() << "Loading Qt Language File failed.";
+            qCCritical(lcLauncher) << "Loading Qt Language File failed.";
             break;
         }
         successful = true;
@@ -632,18 +633,18 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
     {
         if (langIterator->localFileType == FileType::PO)
         {
-            qDebug() << "Loading Application Language File for"
+            qCDebug(lcLauncher) << "Loading Application Language File for"
                      << langCode.toLocal8Bit().constData() << "...";
             auto poTranslator = std::make_unique<POTranslator>(
                 FS::pathCombine(d->m_dir.path(), langCode + ".po"));
             if (poTranslator->isEmpty())
             {
-                qCritical() << "Loading Application Language File failed.";
+                qCCritical(lcLauncher) << "Loading Application Language File failed.";
                 break;
             }
             if (!QCoreApplication::installTranslator(poTranslator.get()))
             {
-                qCritical() << "Installing Application Language File failed.";
+                qCCritical(lcLauncher) << "Installing Application Language File failed.";
                 break;
             }
             d->m_app_translator = std::move(poTranslator);
@@ -655,11 +656,11 @@ bool TranslationsModel::selectLanguage(QString key, bool initial)
             {
                 break;
             }
-            qDebug() << "Loading Application Language File for"
+            qCDebug(lcLauncher) << "Loading Application Language File for"
                      << langCode.toLocal8Bit().constData() << "...";
             if (!QCoreApplication::installTranslator(d->m_app_translator.get()))
             {
-                qCritical() << "Installing Application Language File failed.";
+                qCCritical(lcLauncher) << "Installing Application Language File failed.";
                 break;
             }
         }
@@ -703,7 +704,7 @@ void TranslationsModel::downloadIndex()
     {
         return;
     }
-    qDebug() << "Downloading Translations Index...";
+    qCDebug(lcLauncher) << "Downloading Translations Index...";
     d->m_index_job.reset(
         new NetJob("Translations Index", APPLICATION->network()));
     MetaEntryPtr entry =
@@ -723,13 +724,13 @@ void TranslationsModel::updateLanguage(QString key)
 {
     if (key == defaultLangCode)
     {
-        qWarning() << "Cannot update builtin language" << key;
+        qCWarning(lcLauncher) << "Cannot update builtin language" << key;
         return;
     }
     auto found = findLanguage(key);
     if (found == d->m_languages.end())
     {
-        qWarning() << "Cannot update invalid language" << key;
+        qCWarning(lcLauncher) << "Cannot update invalid language" << key;
         return;
     }
     if (!found->updated)
@@ -748,12 +749,12 @@ void TranslationsModel::downloadTranslation(QString key)
     auto lang = findLanguage(key);
     if (lang == d->m_languages.end())
     {
-        qWarning() << "Will not download an unknown translation" << key;
+        qCWarning(lcLauncher) << "Will not download an unknown translation" << key;
         return;
     }
     if (lang->file_name.isEmpty())
     {
-        qWarning() << "Will not download translation with no remote file"
+        qCWarning(lcLauncher) << "Will not download translation with no remote file"
                    << key;
         return;
     }
@@ -793,14 +794,14 @@ void TranslationsModel::downloadNext()
 
 void TranslationsModel::dlFailed(QString reason)
 {
-    qCritical() << "Translations Download Failed:" << reason;
+    qCCritical(lcLauncher) << "Translations Download Failed:" << reason;
     d->m_dl_job.reset();
     downloadNext();
 }
 
 void TranslationsModel::dlGood()
 {
-    qDebug() << "Got translation:" << d->m_downloadingTranslation;
+    qCDebug(lcLauncher) << "Got translation:" << d->m_downloadingTranslation;
 
     auto lang = findLanguage(d->m_downloadingTranslation);
     if (lang != d->m_languages.end())
@@ -818,7 +819,7 @@ void TranslationsModel::dlGood()
 
 void TranslationsModel::indexFailed(QString reason)
 {
-    qCritical() << "Translations Index Download Failed:" << reason;
+    qCCritical(lcLauncher) << "Translations Index Download Failed:" << reason;
     d->m_index_job.reset();
 
     if (d->no_language_set)

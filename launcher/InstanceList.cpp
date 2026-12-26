@@ -34,6 +34,7 @@
  */
 
 #include <QByteArray>
+#include "Logging.h"
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
@@ -259,7 +260,7 @@ void InstanceList::setInstanceGroup(const InstanceId& id, const GroupId& name)
     auto inst = getInstanceById(id);
     if (!inst)
     {
-        qDebug() << "Attempt to set a null instance's group";
+        qCDebug(lcLauncher) << "Attempt to set a null instance's group";
         return;
     }
 
@@ -296,7 +297,7 @@ QStringList InstanceList::getGroups()
 void InstanceList::deleteGroup(const QString& name)
 {
     bool removed = false;
-    qDebug() << "Delete group" << name;
+    qCDebug(lcLauncher) << "Delete group" << name;
     for (int idx = 0; idx < m_instances.size(); ++idx)
     {
         const auto& instID = m_instances[idx]->id();
@@ -304,7 +305,7 @@ void InstanceList::deleteGroup(const QString& name)
         if (iter != m_instanceGroupIndex.end() && *iter == name)
         {
             m_instanceGroupIndex.erase(iter);
-            qDebug() << "Remove" << instID << "from group" << name;
+            qCDebug(lcLauncher) << "Remove" << instID << "from group" << name;
             removed = true;
             emit dataChanged(index(idx), index(idx), {GroupRole});
         }
@@ -326,19 +327,19 @@ bool InstanceList::trashInstance(const InstanceId& id)
     auto inst = getInstanceById(id);
     if (!inst)
     {
-        qDebug() << "Cannot trash instance" << id
+        qCDebug(lcLauncher) << "Cannot trash instance" << id
                  << ". No such instance is present (deleted externally?).";
         return false;
     }
 
     auto cachedGroupId = m_instanceGroupIndex.value(id);
 
-    qDebug() << "Will trash instance" << id;
+    qCDebug(lcLauncher) << "Will trash instance" << id;
     QString trashedLoc;
 
     if (!FS::trash(inst->instanceRoot(), &trashedLoc))
     {
-        qDebug() << "Trash of instance" << id
+        qCDebug(lcLauncher) << "Trash of instance" << id
                  << "has not been completely successfully...";
         return false;
     }
@@ -348,7 +349,7 @@ bool InstanceList::trashInstance(const InstanceId& id)
         saveGroupList();
     }
 
-    qDebug() << "Instance" << id << "has been trashed by the launcher.";
+    qCDebug(lcLauncher) << "Instance" << id << "has been trashed by the launcher.";
     if (!trashedLoc.isEmpty())
     {
         m_trashHistory.push(
@@ -367,14 +368,14 @@ void InstanceList::undoTrashInstance()
 {
     if (m_trashHistory.empty())
     {
-        qWarning() << "Nothing to recover from trash.";
+        qCWarning(lcLauncher) << "Nothing to recover from trash.";
         return;
     }
 
     auto top = m_trashHistory.pop();
     if (top.trashPath.isEmpty())
     {
-        qWarning() << "Cannot recover instance" << top.id
+        qCWarning(lcLauncher) << "Cannot recover instance" << top.id
                    << "from trash: trash path is unavailable.";
         return;
     }
@@ -385,7 +386,7 @@ void InstanceList::undoTrashInstance()
         top.polyPath += "1";
     }
 
-    qDebug() << "Moving" << top.trashPath << "back to" << top.polyPath;
+    qCDebug(lcLauncher) << "Moving" << top.trashPath << "back to" << top.polyPath;
     if (!QFile(top.trashPath).rename(top.polyPath))
     {
         FS::copy copier(top.trashPath, top.polyPath);
@@ -393,7 +394,7 @@ void InstanceList::undoTrashInstance()
         if (!copier.run())
         {
             FS::deletePath(top.polyPath);
-            qWarning() << "Failed to move" << top.trashPath << "back to"
+            qCWarning(lcLauncher) << "Failed to move" << top.trashPath << "back to"
                        << top.polyPath;
             return;
         }
@@ -416,15 +417,15 @@ void InstanceList::deleteInstance(const InstanceId& id)
     auto inst = getInstanceById(id);
     if (!inst)
     {
-        qDebug() << "Cannot delete instance" << id
+        qCDebug(lcLauncher) << "Cannot delete instance" << id
                  << ". No such instance is present (deleted externally?).";
         return;
     }
 
-    qDebug() << "Will delete instance" << id;
+    qCDebug(lcLauncher) << "Will delete instance" << id;
     if (!FS::deletePath(inst->instanceRoot()))
     {
-        qWarning() << "Deletion of instance" << id
+        qCWarning(lcLauncher) << "Deletion of instance" << id
                    << "has not been completely successful ...";
         return;
     }
@@ -434,7 +435,7 @@ void InstanceList::deleteInstance(const InstanceId& id)
         saveGroupList();
     }
 
-    qDebug() << "Instance" << id << "has been deleted by the launcher.";
+    qCDebug(lcLauncher) << "Instance" << id << "has been deleted by the launcher.";
 }
 
 namespace
@@ -466,7 +467,7 @@ static QMap<InstanceId, InstanceLocator> getIdMapping(
         auto id = item->id();
         if (out.contains(id))
         {
-            qWarning() << "Duplicate ID" << id << "in instance list";
+            qCWarning(lcLauncher) << "Duplicate ID" << id << "in instance list";
         }
         out[id] = std::make_pair(item, i);
         i++;
@@ -476,7 +477,7 @@ static QMap<InstanceId, InstanceLocator> getIdMapping(
 
 QList<InstanceId> InstanceList::discoverInstances()
 {
-    qDebug() << "Discovering instances in" << m_instDir;
+    qCDebug(lcLauncher) << "Discovering instances in" << m_instDir;
     QList<InstanceId> out;
     QDirIterator iter(m_instDir,
                       QDir::Dirs | QDir::NoDot | QDir::NoDotDot |
@@ -499,14 +500,14 @@ QList<InstanceId> InstanceList::discoverInstances()
                                            : dirInfo.symLinkTarget();
             if (FS::isPathInside(m_instDir, linkTarget, true))
             {
-                qDebug() << "Ignoring symlink" << subDir
+                qCDebug(lcLauncher) << "Ignoring symlink" << subDir
                          << "that leads into the instances folder";
                 continue;
             }
         }
         auto id = dirInfo.fileName();
         out.append(id);
-        qDebug() << "Found instance ID" << id;
+        qCDebug(lcLauncher) << "Found instance ID" << id;
     }
     instanceSet = QSet<QString>(out.begin(), out.end());
     m_instancesProbed = true;
@@ -524,7 +525,7 @@ InstanceList::InstListError InstanceList::loadList()
         if (existingIds.contains(id))
         {
             existingIds.remove(id);
-            qDebug() << "Should keep and soft-reload" << id;
+            qCDebug(lcLauncher) << "Should keep and soft-reload" << id;
         }
         else
         {
@@ -617,7 +618,7 @@ void InstanceList::resumeWatch()
 {
     if (m_watchLevel > 0)
     {
-        qWarning() << "Bad suspend level resume in instance list";
+        qCWarning(lcLauncher) << "Bad suspend level resume in instance list";
         return;
     }
     m_watchLevel++;
@@ -732,17 +733,17 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
         inst.reset(
             new NullInstance(m_globalSettings, instanceSettings, instanceRoot));
     }
-    qDebug() << "Loaded instance " << inst->name() << " from "
+    qCDebug(lcLauncher) << "Loaded instance " << inst->name() << " from "
              << inst->instanceRoot();
     return inst;
 }
 
 void InstanceList::saveGroupList()
 {
-    qDebug() << "Will save group list now.";
+    qCDebug(lcLauncher) << "Will save group list now.";
     if (!m_instancesProbed)
     {
-        qDebug() << "Group saving prevented because we don't know the full "
+        qCDebug(lcLauncher) << "Group saving prevented because we don't know the full "
                     "list of instances yet.";
         return;
     }
@@ -760,7 +761,7 @@ void InstanceList::saveGroupList()
         }
         if (!instanceSet.contains(id))
         {
-            qDebug() << "Skipping saving missing instance" << id
+            qCDebug(lcLauncher) << "Skipping saving missing instance" << id
                      << "to groups list.";
             continue;
         }
@@ -800,17 +801,17 @@ void InstanceList::saveGroupList()
     try
     {
         FS::write(groupFileName, doc.toJson());
-        qDebug() << "Group list saved.";
+        qCDebug(lcLauncher) << "Group list saved.";
     }
     catch (const FS::FileSystemException& e)
     {
-        qCritical() << "Failed to write instance group file :" << e.cause();
+        qCCritical(lcLauncher) << "Failed to write instance group file :" << e.cause();
     }
 }
 
 void InstanceList::loadGroupList()
 {
-    qDebug() << "Will load group list now.";
+    qCDebug(lcLauncher) << "Will load group list now.";
 
     QString groupFileName = m_instDir + "/instgroups.json";
 
@@ -827,7 +828,7 @@ void InstanceList::loadGroupList()
     }
     catch (const FS::FileSystemException& e)
     {
-        qCritical() << "Failed to read instance group file :" << e.cause();
+        qCCritical(lcLauncher) << "Failed to read instance group file :" << e.cause();
         return;
     }
 
@@ -837,7 +838,7 @@ void InstanceList::loadGroupList()
     // if the json was bad, fail
     if (error.error != QJsonParseError::NoError)
     {
-        qCritical()
+        qCCritical(lcLauncher)
             << QString("Failed to parse instance group file: %1 at offset %2")
                    .arg(error.errorString(), QString::number(error.offset))
                    .toUtf8();
@@ -847,7 +848,7 @@ void InstanceList::loadGroupList()
     // if the root of the json wasn't an object, fail
     if (!jsonDoc.isObject())
     {
-        qWarning() << "Invalid group file. Root entry should be an object.";
+        qCWarning(lcLauncher) << "Invalid group file. Root entry should be an object.";
         return;
     }
 
@@ -863,7 +864,7 @@ void InstanceList::loadGroupList()
     // Get the groups. if it's not an object, fail
     if (!rootObj.value("groups").isObject())
     {
-        qWarning() << "Invalid group list JSON: 'groups' should be an object.";
+        qCWarning(lcLauncher) << "Invalid group list JSON: 'groups' should be an object.";
         return;
     }
 
@@ -880,7 +881,7 @@ void InstanceList::loadGroupList()
         // If not an object, complain and skip to the next one.
         if (!iter.value().isObject())
         {
-            qWarning()
+            qCWarning(lcLauncher)
                 << QString("Group '%1' in the group list should be an object.")
                        .arg(groupName)
                        .toUtf8();
@@ -890,7 +891,7 @@ void InstanceList::loadGroupList()
         QJsonObject groupObj = iter.value().toObject();
         if (!groupObj.value("instances").isArray())
         {
-            qWarning() << QString(
+            qCWarning(lcLauncher) << QString(
                               "Group '%1' in the group list is invalid. It "
                               "should contain an array called 'instances'.")
                               .arg(groupName)
@@ -918,7 +919,7 @@ void InstanceList::loadGroupList()
     }
     m_groupsLoaded = true;
     m_groupNameCache.unite(groupSet);
-    qDebug() << "Group list loaded.";
+    qCDebug(lcLauncher) << "Group list loaded.";
 }
 
 void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
@@ -962,7 +963,7 @@ void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
 
 void InstanceList::on_GroupStateChanged(const QString& group, bool collapsed)
 {
-    qDebug() << "Group" << group << (collapsed ? "collapsed" : "expanded");
+    qCDebug(lcLauncher) << "Group" << group << (collapsed ? "collapsed" : "expanded");
     if (collapsed)
     {
         m_collapsedGroups.insert(group);
@@ -1060,7 +1061,7 @@ private slots:
                    "is being blocked by something."));
             return;
         }
-        qDebug() << "Failed to commit instance" << m_instance_name.name()
+        qCDebug(lcLauncher) << "Failed to commit instance" << m_instance_name.name()
                  << "Initiating backoff:" << sleepTime;
         setStatus(tr("Finalizing instance"));
         setProgressFormat(QString());
@@ -1163,7 +1164,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
         {
             if (!FS::mergeFolders(destination, path))
             {
-                qWarning() << "Failed to override" << path << "to"
+                qCWarning(lcLauncher) << "Failed to override" << path << "to"
                            << destination;
                 return false;
             }
@@ -1173,7 +1174,7 @@ bool InstanceList::commitStagedInstance(const QString& path,
         {
             if (!dir.rename(path, destination))
             {
-                qWarning() << "Failed to move" << path << "to" << destination;
+                qCWarning(lcLauncher) << "Failed to move" << path << "to" << destination;
                 return false;
             }
 

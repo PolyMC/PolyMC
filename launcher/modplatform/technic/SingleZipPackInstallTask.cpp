@@ -14,6 +14,7 @@
  */
 
 #include "SingleZipPackInstallTask.h"
+#include "Logging.h"
 
 #include <QtConcurrentRun>
 #include <QThreadPool>
@@ -112,7 +113,7 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     setProgress(0, 0);
     emit details(QString());
     QDir extractDir(FS::pathCombine(m_stagingPath, ".minecraft"));
-    qDebug() << "Attempting to create instance from" << m_archivePath;
+    qCDebug(lcModPlatform) << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
     m_packZip.reset(new QuaZip(m_archivePath));

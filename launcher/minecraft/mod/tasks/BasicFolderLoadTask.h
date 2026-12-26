@@ -39,12 +39,17 @@ public:
     {
     }
     BasicFolderLoadTask(QDir dir, CreateFunc create_function)
-        : Task(nullptr, false),
+        : Task(nullptr),
           m_dir(dir),
           m_result(new Result),
           m_create_func(create_function ? create_function : createResource),
           m_thread_to_spawn_into(thread())
     {
+    }
+
+    const QLoggingCategory& logCategory() const override
+    {
+        return lcModParse();
     }
 
     [[nodiscard]] bool canAbort() const override

@@ -34,6 +34,7 @@
  */
 
 #include "FileSystem.h"
+#include "Logging.h"
 #include "tasks/TransferProgress.h"
 
 #include <QDebug>
@@ -157,20 +158,20 @@ bool writeFile(const QString& filename, const QByteArray& data,
 {
     if (!ensureFilePathExists(filename))
     {
-        qWarning() << "Couldn't create folder for" << filename;
+        qCWarning(lcFS) << "Couldn't create folder for" << filename;
         return false;
     }
     QSaveFile file(filename);
     if (!file.open(QIODevice::WriteOnly))
     {
-        qWarning() << "Couldn't open" << filename
+        qCWarning(lcFS) << "Couldn't open" << filename
                    << "for writing:" << file.errorString();
         return false;
     }
     if (file.write(data) != data.size())
     {
         file.cancelWriting();
-        qWarning() << "Error writing data to" << filename << ":"
+        qCWarning(lcFS) << "Error writing data to" << filename << ":"
                    << file.errorString();
         return false;
     }
@@ -180,7 +181,7 @@ bool writeFile(const QString& filename, const QByteArray& data,
     }
     if (!file.commit())
     {
-        qWarning() << "Error committing data to" << filename << ":"
+        qCWarning(lcFS) << "Error committing data to" << filename << ":"
                    << file.errorString();
         return false;
     }
@@ -554,10 +555,10 @@ void testAndCopy(fs::copy_options options, std::error_code& error,
         {
             if (error)
             {
-                qWarning() << "Failed to copy files:"
+                qCWarning(lcFS) << "Failed to copy files:"
                            << QString::fromStdString(error.message());
-                qDebug() << "Source file:" << source;
-                qDebug() << "Destination file:" << target;
+                qCDebug(lcFS) << "Source file:" << source;
+                qCDebug(lcFS) << "Destination file:" << target;
             }
             return;
         }
@@ -611,10 +612,10 @@ void testAndCopy(fs::copy_options options, std::error_code& error,
 
     if (error)
     {
-        qWarning() << "Failed to copy files:"
+        qCWarning(lcFS) << "Failed to copy files:"
                    << QString::fromStdString(error.message());
-        qDebug() << "Source file:" << source;
-        qDebug() << "Destination file:" << target;
+        qCDebug(lcFS) << "Source file:" << source;
+        qCDebug(lcFS) << "Destination file:" << target;
     }
 }
 
@@ -731,7 +732,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
     constexpr int k_max_copy_depth = 128;
     if (depth > k_max_copy_depth)
     {
-        qWarning() << "Max directory depth exceeded while copying:" << src;
+        qCWarning(lcFS) << "Max directory depth exceeded while copying:" << src;
         return false;
     }
 
@@ -740,12 +741,12 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
     {
         if (ancestors.contains(src_key))
         {
-            qWarning() << "Skipping symlink cycle while copying:" << src;
+            qCWarning(lcFS) << "Skipping symlink cycle while copying:" << src;
             return true;
         }
         if (!dstkey.isEmpty() && src_key == dstkey)
         {
-            qWarning() << "Skipping destination directory while copying:"
+            qCWarning(lcFS) << "Skipping destination directory while copying:"
                        << src;
             return true;
         }
@@ -755,7 +756,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
     const bool dir_ensured = ensureFolderPathExists(dst);
     if (!dir_ensured)
     {
-        qWarning() << "Failed to create directory:" << dst;
+        qCWarning(lcFS) << "Failed to create directory:" << dst;
         ok = false;
     }
 
@@ -775,9 +776,9 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
 
         if (blacklist && blacklist->matches(relative))
         {
-            qDebug() << "Attempted to copy blacklisted file:";
-            qDebug() << "Source file:" << entry_path;
-            qDebug() << "Destination file:" << target;
+            qCDebug(lcFS) << "Attempted to copy blacklisted file:";
+            qCDebug(lcFS) << "Source file:" << entry_path;
+            qCDebug(lcFS) << "Destination file:" << target;
             continue;
         }
 
@@ -792,7 +793,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
 #endif
             if (!target_exists)
             {
-                qWarning() << "Skipping dangling link while copying:"
+                qCWarning(lcFS) << "Skipping dangling link while copying:"
                            << entry_path;
                 continue;
             }
@@ -876,7 +877,7 @@ bool copy::run(const QString& offset)
 #endif
         if (!target_exists)
         {
-            qWarning() << "Source link target does not exist:" << src;
+            qCWarning(lcFS) << "Source link target does not exist:" << src;
             return false;
         }
     }
@@ -898,9 +899,9 @@ bool copy::run(const QString& offset)
             offset.isEmpty() ? QFileInfo(src).fileName() : offset;
         if (m_blacklist && m_blacklist->matches(match_name))
         {
-            qDebug() << "Attempted to copy blacklisted file:";
-            qDebug() << "Source file:" << src;
-            qDebug() << "Destination file:" << dst;
+            qCDebug(lcFS) << "Attempted to copy blacklisted file:";
+            qCDebug(lcFS) << "Source file:" << src;
+            qCDebug(lcFS) << "Destination file:" << dst;
         }
         else
         {
@@ -1032,7 +1033,7 @@ bool removeNativeEntry(const std::wstring& path, DWORD attrs, bool surrogate,
         }
     }
 
-    qWarning() << "Failed to remove" << QString::fromStdWString(path)
+    qCWarning(lcFS) << "Failed to remove" << QString::fromStdWString(path)
                << "- error" << last_error;
     if (error && *error == ERROR_SUCCESS)
     {
@@ -1065,7 +1066,7 @@ bool deleteNativePathNoFollow(const std::wstring& path, DWORD attrs,
                 find_error != ERROR_PATH_NOT_FOUND &&
                 find_error != ERROR_NO_MORE_FILES)
             {
-                qWarning() << "Failed to enumerate"
+                qCWarning(lcFS) << "Failed to enumerate"
                            << QString::fromStdWString(path) << "- error"
                            << find_error;
                 if (error && *error == ERROR_SUCCESS)
@@ -1112,7 +1113,7 @@ bool deleteNativePathNoFollow(const std::wstring& path, DWORD attrs,
             FindClose(find);
             if (next_error != ERROR_NO_MORE_FILES)
             {
-                qWarning() << "Failed to enumerate"
+                qCWarning(lcFS) << "Failed to enumerate"
                            << QString::fromStdWString(path) << "- error"
                            << next_error;
                 if (error && *error == ERROR_SUCCESS)
@@ -1151,7 +1152,7 @@ bool deleteNativePath(const std::wstring& path, DWORD* error)
         {
             return true;
         }
-        qWarning() << "Failed to remove" << QString::fromStdWString(path)
+        qCWarning(lcFS) << "Failed to remove" << QString::fromStdWString(path)
                    << "- error" << attr_error;
         if (error)
         {
@@ -2038,7 +2039,7 @@ bool deletePathPosix(const QString& path)
     }
     if (unlink_err != EISDIR && unlink_err != EPERM)
     {
-        qWarning() << "Failed to remove files:"
+        qCWarning(lcFS) << "Failed to remove files:"
                    << QString::fromStdString(
                           std::error_code(unlink_err, std::generic_category())
                               .message());
@@ -2100,7 +2101,7 @@ bool deletePathPosix(const QString& path)
 
     if (!ok)
     {
-        qWarning() << "Failed to remove files:"
+        qCWarning(lcFS) << "Failed to remove files:"
                    << QString::fromStdString(
                           std::error_code(first_err, std::generic_category())
                               .message());
@@ -2208,7 +2209,7 @@ bool move(const QString& from, const QString& to)
     }
 #endif
 
-    qWarning() << "Could not rename" << from << "to" << to << "("
+    qCWarning(lcFS) << "Could not rename" << from << "to" << to << "("
                << QString::fromStdString(rename_ec.message())
                << "), copying instead";
     if (!copy(from, to).followSymlinks(false).run())
@@ -2971,7 +2972,7 @@ bool mergeFolders(QString dstpath, QString srcpath)
     fs::create_directories(fullDstPath, ec);
     if (ec)
     {
-        qCritical() << "Failed to create destination directory" << dstpath
+        qCCritical(lcFS) << "Failed to create destination directory" << dstpath
                     << ":" << QString::fromStdString(ec.message());
         return false;
     }
@@ -2984,7 +2985,7 @@ bool mergeFolders(QString dstpath, QString srcpath)
     }
     if (ec)
     {
-        qCritical() << "Failed to go through" << srcpath << ":"
+        qCCritical(lcFS) << "Failed to go through" << srcpath << ":"
                     << QString::fromStdString(ec.message());
         return false;
     }
@@ -3050,7 +3051,7 @@ bool mergeFolders(QString dstpath, QString srcpath)
         }
         if (entry_ec)
         {
-            qCritical() << QString(
+            qCCritical(lcFS) << QString(
                                "File copy failed with: %1. File was %2 -> %3")
                                .arg(QString::fromStdString(entry_ec.message()),
                                     toQString(entry.path()),

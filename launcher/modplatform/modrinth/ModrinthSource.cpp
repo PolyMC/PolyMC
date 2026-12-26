@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ModrinthSource.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QCoreApplication>
@@ -263,7 +264,7 @@ private:
             auto image = reader.read();
             if (image.isNull())
             {
-                qWarning() << "The icon of the Modrinth source"
+                qCWarning(lcModPlatform) << "The icon of the Modrinth source"
                            << m_source.displayName() << "isn't an image";
             }
             else

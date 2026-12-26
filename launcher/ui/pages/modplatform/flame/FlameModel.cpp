@@ -1,4 +1,5 @@
 #include "FlameModel.h"
+#include "Logging.h"
 #include <Json.h>
 #include "Application.h"
 
@@ -139,7 +140,7 @@ void ListModel::fetchMore(const QModelIndex& parent)
     }
     if (nextSearchOffset == 0)
     {
-        qWarning() << "fetchMore with 0 offset is wrong...";
+        qCWarning(lcModPlatform) << "fetchMore with 0 offset is wrong...";
         return;
     }
     if (jobPtr && jobPtr->isRunning())
@@ -229,10 +230,10 @@ void Flame::ListModel::searchRequestFinished()
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from CurseForge at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from CurseForge at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
@@ -250,7 +251,7 @@ void Flame::ListModel::searchRequestFinished()
         }
         catch (const JSONValidationError& e)
         {
-            qWarning() << "Error while loading pack from CurseForge: "
+            qCWarning(lcModPlatform) << "Error while loading pack from CurseForge: "
                        << e.cause();
             continue;
         }

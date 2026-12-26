@@ -1,4 +1,5 @@
 #include "RemoteTextBrowser.h"
+#include "Logging.h"
 
 #include "Application.h"
 #include "DesktopServices.h"
@@ -127,7 +128,7 @@ void RemoteTextBrowser::onImageDownloadFailed(const QString& reason)
     }
     const PendingJob job = it.value();
     m_pendingJobs.erase(it);
-    qDebug() << "Failed to load image from" << job.url << "at"
+    qCDebug(lcLauncher) << "Failed to load image from" << job.url << "at"
              << job.entry->getFullPath() << "because:" << reason;
 
     applyLoadedImage(job.url, QImage{});

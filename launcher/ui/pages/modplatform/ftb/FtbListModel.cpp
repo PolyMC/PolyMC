@@ -15,6 +15,7 @@
  */
 
 #include "FtbListModel.h"
+#include "Logging.h"
 
 #include "BuildConfig.h"
 #include "Application.h"
@@ -209,10 +210,10 @@ void ListModel::requestFinished()
     QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from FTB at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from FTB at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << response;
+        qCWarning(lcModPlatform) << response;
         return;
     }
 
@@ -280,10 +281,10 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
 
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qWarning() << "Error while parsing JSON response from FTB at "
+        qCWarning(lcModPlatform) << "Error while parsing JSON response from FTB at "
                    << parse_error.offset
                    << " reason: " << parse_error.errorString();
-        qWarning() << data;
+        qCWarning(lcModPlatform) << data;
         return;
     }
 
@@ -296,8 +297,8 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
     }
     catch (const JSONValidationError& e)
     {
-        qDebug() << QString::fromUtf8(data);
-        qWarning() << "Error while reading pack manifest from FTB: "
+        qCDebug(lcModPlatform) << QString::fromUtf8(data);
+        qCWarning(lcModPlatform) << "Error while reading pack manifest from FTB: "
                    << e.cause();
         return;
     }
@@ -306,7 +307,7 @@ void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
     // ignore those "dud" packs.
     if (pack.versions.empty())
     {
-        qWarning() << "FTB Pack " << pack.id
+        qCWarning(lcModPlatform) << "FTB Pack " << pack.id
                    << " ignored. reason: lacking any versions";
     }
     else

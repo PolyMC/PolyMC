@@ -34,6 +34,7 @@
  */
 
 #include "LoggedProcess.h"
+#include "Logging.h"
 #include <QByteArray>
 #include <QChar>
 #include <QDebug>
@@ -255,7 +256,7 @@ void LoggedProcess::on_stateChange(QProcess::ProcessState state)
         {
             if (m_state != LoggedProcess::NotRunning)
             {
-                qWarning() << "Wrong state change for process from state"
+                qCWarning(lcLaunch) << "Wrong state change for process from state"
                            << m_state << "to" << (int)LoggedProcess::Starting;
             }
             changeState(LoggedProcess::Starting);
@@ -265,7 +266,7 @@ void LoggedProcess::on_stateChange(QProcess::ProcessState state)
         {
             if (m_state != LoggedProcess::Starting)
             {
-                qWarning() << "Wrong state change for process from state"
+                qCWarning(lcLaunch) << "Wrong state change for process from state"
                            << m_state << "to" << (int)LoggedProcess::Running;
             }
             if (m_suspender.attach(processId()))

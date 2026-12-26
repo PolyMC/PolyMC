@@ -34,6 +34,7 @@
  */
 
 #include <QByteArray>
+#include "Logging.h"
 #include <QDir>
 #include <QFile>
 #include <QString>
@@ -159,14 +160,14 @@ std::unique_ptr<nbt::tag_compound> parseLevelDat(QByteArray data)
     }
     catch (const nbt::io::input_error& e)
     {
-        qWarning() << "Unable to parse level.dat:" << e.what();
+        qCWarning(lcMinecraft) << "Unable to parse level.dat:" << e.what();
         return nullptr;
     }
     // Anything else, like running out of memory on a broken file, would
     // otherwise take the launcher down with it
     catch (const std::exception& e)
     {
-        qWarning() << "Unable to parse level.dat:" << e.what();
+        qCWarning(lcMinecraft) << "Unable to parse level.dat:" << e.what();
         return nullptr;
     }
 }
@@ -396,7 +397,7 @@ bool World::rename(const QString& newName)
     }
     catch (const std::exception& e)
     {
-        qWarning() << "Unable to write level.dat:" << e.what();
+        qCWarning(lcMinecraft) << "Unable to write level.dat:" << e.what();
         return false;
     }
 
@@ -417,7 +418,7 @@ bool World::rename(const QString& newName)
         QFile container(m_containerFile.absoluteFilePath());
         if (!container.rename(newPath))
         {
-            qWarning() << "Failed to rename world directory"
+            qCWarning(lcMinecraft) << "Failed to rename world directory"
                        << m_containerFile.absoluteFilePath() << "to" << newPath;
             return false;
         }
@@ -451,13 +452,13 @@ optional<QString> read_string(nbt::value& parent, const char* name)
     catch (const std::out_of_range&)
     {
         // fallback for old world formats
-        qWarning() << "String NBT tag" << name << "could not be found.";
+        qCWarning(lcMinecraft) << "String NBT tag" << name << "could not be found.";
         return nullopt;
     }
     catch (const std::bad_cast&)
     {
         // type mismatch
-        qWarning() << "NBT tag" << name << "could not be converted to string.";
+        qCWarning(lcMinecraft) << "NBT tag" << name << "could not be converted to string.";
         return nullopt;
     }
 }
@@ -477,13 +478,13 @@ optional<int64_t> read_long(nbt::value& parent, const char* name)
     catch (const std::out_of_range&)
     {
         // fallback for old world formats
-        qWarning() << "Long NBT tag" << name << "could not be found.";
+        qCWarning(lcMinecraft) << "Long NBT tag" << name << "could not be found.";
         return nullopt;
     }
     catch (const std::bad_cast&)
     {
         // type mismatch
-        qWarning() << "NBT tag" << name << "could not be converted to long.";
+        qCWarning(lcMinecraft) << "NBT tag" << name << "could not be converted to long.";
         return nullopt;
     }
 }
@@ -503,13 +504,13 @@ optional<int> read_int(nbt::value& parent, const char* name)
     catch (const std::out_of_range&)
     {
         // fallback for old world formats
-        qWarning() << "Int NBT tag" << name << "could not be found.";
+        qCWarning(lcMinecraft) << "Int NBT tag" << name << "could not be found.";
         return nullopt;
     }
     catch (const std::bad_cast&)
     {
         // type mismatch
-        qWarning() << "NBT tag" << name << "could not be converted to int.";
+        qCWarning(lcMinecraft) << "NBT tag" << name << "could not be converted to int.";
         return nullopt;
     }
 }
@@ -537,7 +538,7 @@ void World::loadFromLevelDat(QByteArray data)
     }
     catch (const std::out_of_range& e)
     {
-        qWarning() << "Unable to read NBT tags from " << m_folderName << ":"
+        qCWarning(lcMinecraft) << "Unable to read NBT tags from " << m_folderName << ":"
                    << e.what();
         is_valid = false;
         return;
@@ -574,14 +575,14 @@ void World::loadFromLevelDat(QByteArray data)
     }
     m_randomSeed = randomSeed ? *randomSeed : 0;
 
-    qDebug() << "World Name:" << m_actualName;
-    qDebug() << "Last Played:" << m_lastPlayed.toString();
+    qCDebug(lcMinecraft) << "World Name:" << m_actualName;
+    qCDebug(lcMinecraft) << "Last Played:" << m_lastPlayed.toString();
     if (randomSeed)
     {
-        qDebug() << "Seed:" << *randomSeed;
+        qCDebug(lcMinecraft) << "Seed:" << *randomSeed;
     }
-    qDebug() << "Size:" << m_size;
-    qDebug() << "GameType:" << m_gameType.toLogString();
+    qCDebug(lcMinecraft) << "Size:" << m_size;
+    qCDebug(lcMinecraft) << "GameType:" << m_gameType.toLogString();
 }
 
 bool World::replace(World& with)

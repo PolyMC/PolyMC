@@ -1,4 +1,5 @@
 #include "XboxAuthorizationStep.h"
+#include "Logging.h"
 
 #include <QNetworkRequest>
 #include <QJsonArray>
@@ -55,7 +56,7 @@ void XboxAuthorizationStep::perform()
     connect(requestor, &AuthRequest::finished, this,
             &XboxAuthorizationStep::onRequestDone);
     requestor->post(request, xbox_auth_data);
-    qDebug() << "Getting authorization token for " << m_relyingParty;
+    qCDebug(lcAuth) << "Getting authorization token for " << m_relyingParty;
 }
 
 void XboxAuthorizationStep::onRequestDone(
@@ -66,11 +67,11 @@ void XboxAuthorizationStep::onRequestDone(
     requestor->deleteLater();
 
 #ifndef NDEBUG
-    qDebug() << data;
+    qCDebug(lcAuth) << data;
 #endif
     if (error != QNetworkReply::NoError)
     {
-        qWarning() << "Reply error:" << error;
+        qCWarning(lcAuth) << "Reply error:" << error;
         if (Net::isApplicationError(error))
         {
             // processSTSError() already reports the error when it knows about
@@ -129,7 +130,7 @@ bool XboxAuthorizationStep::processSTSError(
         QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
         if (jsonError.error)
         {
-            qWarning() << "Cannot parse error XSTS response as JSON: "
+            qCWarning(lcAuth) << "Cannot parse error XSTS response as JSON: "
                        << jsonError.errorString();
             emit finished(
                 AccountTaskState::STATE_FAILED_SOFT,

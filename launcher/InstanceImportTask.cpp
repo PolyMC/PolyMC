@@ -35,6 +35,7 @@
  */
 
 #include "InstanceImportTask.h"
+#include "Logging.h"
 
 #include "Application.h"
 #include "FileSystem.h"
@@ -182,7 +183,7 @@ void InstanceImportTask::processZipPack()
 {
     setStatus(tr("Extracting modpack"));
     QDir extractDir(m_stagingPath);
-    qDebug() << "Attempting to create instance from" << m_archivePath;
+    qCDebug(lcLauncher) << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
     auto packZip = std::make_shared<QuaZip>(m_archivePath);
@@ -206,13 +207,13 @@ void InstanceImportTask::processZipPack()
     if (modrinthFound)
     {
         // process as Modrinth pack
-        qDebug() << "Modrinth:" << modrinthFound;
+        qCDebug(lcLauncher) << "Modrinth:" << modrinthFound;
         m_modpackType = ModpackType::Modrinth;
     }
     else if (technicFound)
     {
         // process as Technic pack
-        qDebug() << "Technic:" << technicFound;
+        qCDebug(lcLauncher) << "Technic:" << technicFound;
         FS::ensureFolderPathExists(
             FS::pathCombine(extractDir.path(), ".minecraft"));
         extractDir.cd(".minecraft");
@@ -225,14 +226,14 @@ void InstanceImportTask::processZipPack()
         if (fileName == "manifest.json")
         {
             // process as Flame pack
-            qDebug() << "Flame:" << rootDirectory;
+            qCDebug(lcLauncher) << "Flame:" << rootDirectory;
             root = rootDirectory;
             m_modpackType = ModpackType::Flame;
         }
         else if (fileName == "instance.cfg")
         {
             // process as MultiMC instance/pack
-            qDebug() << "MultiMC:" << rootDirectory;
+            qCDebug(lcLauncher) << "MultiMC:" << rootDirectory;
             root = rootDirectory;
             m_modpackType = ModpackType::MultiMC;
         }

@@ -36,6 +36,7 @@
 #pragma once
 
 #include "Validator.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QCryptographicHash>
@@ -73,7 +74,7 @@ public:
     {
         if (m_expected.size() && m_expected != hash())
         {
-            qWarning() << "Checksum mismatch, download is bad.";
+            qCWarning(lcNet) << "Checksum mismatch, download is bad.";
             return false;
         }
         return true;

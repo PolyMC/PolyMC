@@ -14,6 +14,7 @@
  */
 
 #include "MinecraftUpdate.h"
+#include "Logging.h"
 #include "MinecraftInstance.h"
 
 #include <QDebug>
@@ -143,7 +144,7 @@ void MinecraftUpdate::next()
             }
             return;
         }
-        qDebug() << "MinecraftUpdate: Skipping finished subtask"
+        qCDebug(lcMinecraft) << "MinecraftUpdate: Skipping finished subtask"
                  << m_currentTask << ":" << task;
         next();
         return;
@@ -178,7 +179,7 @@ void MinecraftUpdate::subtaskSucceeded()
 {
     if (isFinished())
     {
-        qCritical() << "MinecraftUpdate: Subtask" << sender()
+        qCCritical(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                     << "succeeded, but work was already done!";
         return;
     }
@@ -186,7 +187,7 @@ void MinecraftUpdate::subtaskSucceeded()
     Task* currentTask = m_tasks[m_currentTask].task;
     if (senderTask != currentTask)
     {
-        qDebug() << "MinecraftUpdate: Subtask" << sender()
+        qCDebug(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                  << "succeeded out of order.";
         return;
     }
@@ -197,7 +198,7 @@ void MinecraftUpdate::subtaskFailed(QString error)
 {
     if (isFinished())
     {
-        qCritical() << "MinecraftUpdate: Subtask" << sender()
+        qCCritical(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                     << "failed, but work was already done!";
         return;
     }
@@ -205,7 +206,7 @@ void MinecraftUpdate::subtaskFailed(QString error)
     Task* currentTask = m_tasks[m_currentTask].task;
     if (senderTask != currentTask)
     {
-        qDebug() << "MinecraftUpdate: Subtask" << sender()
+        qCDebug(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
                  << "failed out of order.";
         m_failed_out_of_order = true;
         m_fail_reason = error;

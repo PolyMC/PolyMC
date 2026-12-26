@@ -1,4 +1,5 @@
 #include "MinecraftProfileStepMojang.h"
+#include "Logging.h"
 
 #include <QNetworkRequest>
 #include <QUrl>
@@ -68,7 +69,7 @@ void MinecraftProfileStepMojang::onRequestDone(
     requestor->deleteLater();
 
 #ifndef NDEBUG
-    qDebug() << data;
+    qCDebug(lcAuth) << data;
 #endif
     if (error == QNetworkReply::ContentNotFoundError)
     {
@@ -81,13 +82,13 @@ void MinecraftProfileStepMojang::onRequestDone(
     }
     if (error != QNetworkReply::NoError)
     {
-        qWarning() << "Error getting profile:";
-        qWarning() << " HTTP Status:        " << requestor->httpStatus_;
-        qWarning() << " Internal error no.: " << error;
-        qWarning() << " Error string:       " << requestor->errorString_;
+        qCWarning(lcAuth) << "Error getting profile:";
+        qCWarning(lcAuth) << " HTTP Status:        " << requestor->httpStatus_;
+        qCWarning(lcAuth) << " Internal error no.: " << error;
+        qCWarning(lcAuth) << " Error string:       " << requestor->errorString_;
 
-        qWarning() << " Response:";
-        qWarning() << QString::fromUtf8(data);
+        qCWarning(lcAuth) << " Response:";
+        qCWarning(lcAuth) << QString::fromUtf8(data);
 
         if (Net::isApplicationError(error))
         {

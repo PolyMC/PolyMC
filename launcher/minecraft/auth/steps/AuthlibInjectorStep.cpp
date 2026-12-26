@@ -1,4 +1,5 @@
 #include "AuthlibInjectorStep.h"
+#include "Logging.h"
 #include "minecraft/auth/AuthRequest.h"
 
 #include <QDebug>
@@ -57,7 +58,7 @@ void AuthlibInjectorStep::perform()
         }
         url = QUrl("https://" + base);
     }
-    qDebug() << url << url.toString() << url.isLocalFile();
+    qCDebug(lcAuth) << url << url.toString() << url.isLocalFile();
     if (!url.isValid() || url.host().isEmpty())
     {
         emit finished(AccountTaskState::STATE_FAILED_HARD,
@@ -71,7 +72,7 @@ void AuthlibInjectorStep::perform()
     connect(request, &AuthRequest::finished, this,
             &AuthlibInjectorStep::onRequestDone);
     request->get(req);
-    qDebug() << "Fetching authlib injector API URL";
+    qCDebug(lcAuth) << "Fetching authlib injector API URL";
 }
 
 void AuthlibInjectorStep::onRequestDone(
@@ -110,7 +111,7 @@ void AuthlibInjectorStep::onRequestDone(
              resolvedUrl.scheme() != "https") ||
             resolvedUrl.host().isEmpty())
         {
-            qDebug() << "Invalid Authlib Injector API URL specified by server: "
+            qCDebug(lcAuth) << "Invalid Authlib Injector API URL specified by server: "
                      << authlibInjectorApiLocationHeader;
             emit finished(AccountTaskState::STATE_FAILED_HARD,
                           tr("Invalid authlib injector API URL"));
@@ -119,7 +120,7 @@ void AuthlibInjectorStep::onRequestDone(
         {
             m_data->authlibInjectorApiLocation =
                 stripTrailingSlashes(resolvedUrl.toString());
-            qDebug() << "Authlib injector API URL: "
+            qCDebug(lcAuth) << "Authlib injector API URL: "
                      << m_data->authlibInjectorApiLocation;
             emit finished(AccountTaskState::STATE_WORKING,
                           tr("Fetched authlib injector API URL"));
@@ -127,7 +128,7 @@ void AuthlibInjectorStep::onRequestDone(
     }
     else
     {
-        qDebug() << "Authlib injector API URL not found";
+        qCDebug(lcAuth) << "Authlib injector API URL not found";
         emit finished(AccountTaskState::STATE_WORKING,
                       tr("Authlib injector API URL not found, defaulting to "
                          "the supplied base URL"));

@@ -34,6 +34,7 @@
  */
 
 #include "JavaChecker.h"
+#include "Logging.h"
 
 #include <QByteArray>
 #include <QProcess>
@@ -56,7 +57,7 @@ void JavaChecker::performCheck()
 
     if (checkerJar.isEmpty())
     {
-        qDebug() << "Java checker library could not be found. Please check "
+        qCDebug(lcJava) << "Java checker library could not be found. Please check "
                     "your installation.";
         // Still report a result, everything waiting on this check would hang
         // otherwise. Queue it, callers don't expect to get the result before
@@ -92,7 +93,7 @@ void JavaChecker::performCheck()
     process->setProgram(m_path);
     process->setProcessChannelMode(QProcess::SeparateChannels);
     process->setProcessEnvironment(CleanEnviroment());
-    qDebug() << "Running java checker:" << m_path << args.join(" ");
+    qCDebug(lcJava) << "Running java checker:" << m_path << args.join(" ");
 
     connect(process.get(), &QProcess::finished, this, &JavaChecker::finished);
     connect(process.get(), &QProcess::errorOccurred, this, &JavaChecker::error);
@@ -142,9 +143,9 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     }
     result.errorLog = m_stderr;
     result.outLog = m_stdout;
-    qDebug() << "STDOUT" << m_stdout;
-    qWarning() << "STDERR" << m_stderr;
-    qDebug() << "Java checker finished with status " << status << " exit code "
+    qCDebug(lcJava) << "STDOUT" << m_stdout;
+    qCWarning(lcJava) << "STDERR" << m_stderr;
+    qCDebug(lcJava) << "Java checker finished with status " << status << " exit code "
              << exitcode;
 
     if (status == QProcess::CrashExit || exitcode != 0)
@@ -202,7 +203,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     result.realPlatform = os_arch;
     result.javaVersion = java_version;
     result.javaVendor = java_vendor;
-    qDebug() << "Java checker succeeded.";
+    qCDebug(lcJava) << "Java checker succeeded.";
     emit checkFinished(result);
 }
 
@@ -210,11 +211,11 @@ void JavaChecker::error(QProcess::ProcessError err)
 {
     if (err == QProcess::FailedToStart)
     {
-        qDebug() << "Java checker has failed to start.";
-        qDebug() << "Process environment:";
-        qDebug() << process->environment();
-        qDebug() << "Native environment:";
-        qDebug() << QProcessEnvironment::systemEnvironment().toStringList();
+        qCDebug(lcJava) << "Java checker has failed to start.";
+        qCDebug(lcJava) << "Process environment:";
+        qCDebug(lcJava) << process->environment();
+        qCDebug(lcJava) << "Native environment:";
+        qCDebug(lcJava) << QProcessEnvironment::systemEnvironment().toStringList();
         killTimer.stop();
         JavaCheckResult result;
         {
@@ -232,7 +233,7 @@ void JavaChecker::timeout()
     // NO MERCY. NO ABUSE.
     if (process)
     {
-        qDebug() << "Java checker has been killed by timeout.";
+        qCDebug(lcJava) << "Java checker has been killed by timeout.";
         process->kill();
     }
 }

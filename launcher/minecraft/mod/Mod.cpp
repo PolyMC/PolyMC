@@ -35,6 +35,7 @@
  */
 
 #include "Mod.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QDir>
@@ -149,7 +150,7 @@ bool Mod::destroy(QDir& index_dir, bool preserve_metadata)
 {
     if (!preserve_metadata)
     {
-        qDebug()
+        qCDebug(lcMinecraft)
             << QString("Destroying metadata for '%1' on purpose").arg(name());
 
         if (metadata())

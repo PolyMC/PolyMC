@@ -1,4 +1,5 @@
 #include "ComponentUpdateTask.h"
+#include "Logging.h"
 
 #include <algorithm>
 #include <set>
@@ -61,7 +62,7 @@ ComponentUpdateTask::~ComponentUpdateTask()
 
 void ComponentUpdateTask::executeTask()
 {
-    qDebug() << "Loading components";
+    qCDebug(lcMinecraft) << "Loading components";
     setStatus(tr("Updating component metadata"));
     setProgressFormat(QString());
     setProgress(0, 0);
@@ -96,7 +97,7 @@ static LoadResult loadComponent(Component* component, Task*& loadTask,
 {
     if (component->m_loaded)
     {
-        qDebug() << component->getName() << "is already loaded";
+        qCDebug(lcMinecraft) << component->getName() << "is already loaded";
         return LoadResult::LoadedLocal;
     }
 
@@ -210,7 +211,7 @@ static LoadResult loadIndex(Task*& loadTask, Net::Mode netmode, bool refresh)
     if (APPLICATION->metadataIndex()->isLoaded() &&
         !(refresh && netmode == Net::Mode::Online))
     {
-        qDebug() << "Index is already loaded";
+        qCDebug(lcMinecraft) << "Index is already loaded";
         return LoadResult::LoadedLocal;
     }
     APPLICATION->metadataIndex()->load(netmode);
@@ -238,7 +239,7 @@ void ComponentUpdateTask::loadComponents()
         result = composeLoadResult(result, singleResult);
         if (indexLoadTask)
         {
-            qDebug() << "Remote loading is being run for metadata index";
+            qCDebug(lcMinecraft) << "Remote loading is being run for metadata index";
             RemoteLoadStatus status;
             status.type = RemoteLoadStatus::Type::Index;
             watchRemoteLoad(indexLoadTask, status);
@@ -292,7 +293,7 @@ void ComponentUpdateTask::loadComponents()
         result = composeLoadResult(result, singleResult);
         if (loadTask)
         {
-            qDebug() << "Remote loading is being run for"
+            qCDebug(lcMinecraft) << "Remote loading is being run for"
                      << component->getName();
             RemoteLoadStatus status;
             status.type = loadType;
@@ -506,7 +507,7 @@ static bool gatherRequirementsFromComponents(const ComponentContainer& input,
                 }
                 else
                 {
-                    qCritical()
+                    qCCritical(lcMinecraft)
                         << "Conflicting requirements:" << componentRequire.uid
                         << "versions:" << componentRequire.equalsVersion << ";"
                         << (*found).equalsVersion;
@@ -630,25 +631,25 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
         switch (decision)
         {
             case Decision::Undetermined:
-                qCritical() << "No decision for" << reqStr;
+                qCCritical(lcMinecraft) << "No decision for" << reqStr;
                 succeeded = false;
                 break;
             case Decision::Met:
-                qDebug() << reqStr << "Is met.";
+                qCDebug(lcMinecraft) << reqStr << "Is met.";
                 break;
             case Decision::Missing:
-                qDebug() << reqStr << "Is missing and should be added at"
+                qCDebug(lcMinecraft) << reqStr << "Is missing and should be added at"
                          << req.indexOfFirstDependee;
                 toAdd.insert(req);
                 break;
             case Decision::VersionNotSame:
-                qDebug()
+                qCDebug(lcMinecraft)
                     << reqStr
                     << "already has different version that can be changed.";
                 toChange.insert(req);
                 break;
             case Decision::LockedVersionNotSame:
-                qDebug()
+                qCDebug(lcMinecraft)
                     << reqStr
                     << "already has different version that cannot be changed.";
                 succeeded = false;
@@ -669,7 +670,7 @@ static bool isMinecraftComponent(const ComponentPtr& cmp)
 // FIXME: throw all this away and use a graph
 void ComponentUpdateTask::resolveDependencies(bool checkOnly)
 {
-    qDebug() << "Resolving dependencies";
+    qCDebug(lcMinecraft) << "Resolving dependencies";
     /*
      * this is a naive dependency resolving algorithm. all it does is check for
      * following conditions and react in simple ways:
@@ -704,10 +705,10 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
         getTrivialRemovals(components, allRequires, toRemove);
         if (!toRemove.isEmpty())
         {
-            qDebug() << "Removing obsolete components...";
+            qCDebug(lcMinecraft) << "Removing obsolete components...";
             for (auto& remove : toRemove)
             {
-                qDebug() << "Removing" << remove;
+                qCDebug(lcMinecraft) << "Removing" << remove;
                 // If this fails, the component would be found again on every
                 // iteration of this loop
                 if (!d->m_list->remove(remove))
@@ -753,7 +754,7 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
             if (!add.equalsVersion.isEmpty())
             {
                 // exact version
-                qDebug() << "Adding" << add.uid << "version"
+                qCDebug(lcMinecraft) << "Adding" << add.uid << "version"
                          << add.equalsVersion << "at position"
                          << add.indexOfFirstDependee;
                 component->m_version = add.equalsVersion;
@@ -761,7 +762,7 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
             else
             {
                 // version needs to be decided
-                qDebug() << "Adding" << add.uid << "at position"
+                qCDebug(lcMinecraft) << "Adding" << add.uid << "at position"
                          << add.indexOfFirstDependee;
                 // ############################################################################################################
                 // HACK HACK HACK HACK FIXME: this is a placeholder for deciding
@@ -809,7 +810,7 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
         for (auto& change : toChange)
         {
             // FIXME: this should not work directly with the component list
-            qDebug() << "Setting version of " << change.uid << "to"
+            qCDebug(lcMinecraft) << "Setting version of " << change.uid << "to"
                      << change.equalsVersion;
             auto component = componentIndex[change.uid];
             component->setVersion(change.equalsVersion);
@@ -847,10 +848,10 @@ void ComponentUpdateTask::remoteLoadSucceeded(size_t taskIndex)
     auto& taskSlot = d->remoteLoadStatusList[taskIndex];
     if (taskSlot.finished)
     {
-        qWarning() << "Got multiple results from remote load task" << taskIndex;
+        qCWarning(lcMinecraft) << "Got multiple results from remote load task" << taskIndex;
         return;
     }
-    qDebug() << "Remote task" << taskIndex << "succeeded";
+    qCDebug(lcMinecraft) << "Remote task" << taskIndex << "succeeded";
     taskSlot.succeeded = true;
     taskSlot.finished = true;
     d->remoteTasksInProgress--;
@@ -884,7 +885,7 @@ void ComponentUpdateTask::remoteLoadFailed(size_t taskIndex, const QString& msg,
     auto& taskSlot = d->remoteLoadStatusList[taskIndex];
     if (taskSlot.finished)
     {
-        qWarning() << "Got multiple results from remote load task" << taskIndex;
+        qCWarning(lcMinecraft) << "Got multiple results from remote load task" << taskIndex;
         return;
     }
     if (canUseLocal)
@@ -904,14 +905,14 @@ void ComponentUpdateTask::remoteLoadFailed(size_t taskIndex, const QString& msg,
         }
         if (hasLocalData)
         {
-            qWarning() << "Remote task" << taskIndex
+            qCWarning(lcMinecraft) << "Remote task" << taskIndex
                        << "failed, using the locally cached data instead:"
                        << msg;
             remoteLoadSucceeded(taskIndex);
             return;
         }
     }
-    qDebug() << "Remote task" << taskIndex << "failed: " << msg;
+    qCDebug(lcMinecraft) << "Remote task" << taskIndex << "failed: " << msg;
     d->remoteLoadSuccessful = false;
     taskSlot.succeeded = false;
     taskSlot.finished = true;

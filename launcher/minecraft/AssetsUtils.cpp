@@ -34,6 +34,7 @@
  */
 
 #include <QFileInfo>
+#include "Logging.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QCryptographicHash>
@@ -94,7 +95,7 @@ QSet<QString> collectPathsFromDir(QString dirPath)
         if (info.isFile())
         {
             out.insert(value);
-            qDebug() << value;
+            qCDebug(lcMinecraft) << value;
         }
     }
     return out;
@@ -216,7 +217,7 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
     // TODO: We should probably report this error to the user.
     if (!file.open(QIODevice::ReadOnly))
     {
-        qCritical() << "Failed to read assets index file" << path;
+        qCCritical(lcMinecraft) << "Failed to read assets index file" << path;
         return false;
     }
     index.id = assetsId;
@@ -231,7 +232,7 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
     // Fail if the JSON is invalid.
     if (parseError.error != QJsonParseError::NoError)
     {
-        qCritical() << "Failed to parse assets index file:"
+        qCCritical(lcMinecraft) << "Failed to parse assets index file:"
                     << parseError.errorString() << "at offset "
                     << QString::number(parseError.offset);
         return false;
@@ -240,7 +241,7 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
     // Make sure the root is an object.
     if (!jsonDoc.isObject())
     {
-        qCritical() << "Invalid assets index JSON: Root should be an array.";
+        qCCritical(lcMinecraft) << "Invalid assets index JSON: Root should be an array.";
         return false;
     }
 
@@ -274,7 +275,7 @@ bool loadAssetsIndexJson(const QString& assetsId, const QString& path,
         if (!hashRegex.match(object.hash).hasMatch() ||
             !FS::isSafeRelativePath(iter.key()))
         {
-            qWarning() << "Skipping invalid asset" << iter.key() << "with hash"
+            qCWarning(lcMinecraft) << "Skipping invalid asset" << iter.key() << "with hash"
                        << object.hash;
             continue;
         }
@@ -295,7 +296,7 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
 
     if (!isValidAssetsId(assetsId))
     {
-        qCritical() << "Invalid assets index ID" << assetsId
+        qCCritical(lcMinecraft) << "Invalid assets index ID" << assetsId
                     << "; can't determine assets path!";
         return virtualDir;
     }
@@ -306,7 +307,7 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
 
     if (!indexFile.exists())
     {
-        qCritical() << "No assets index file" << indexPath
+        qCCritical(lcMinecraft) << "No assets index file" << indexPath
                     << "; can't determine assets path!";
         return virtualRoot;
     }
@@ -314,7 +315,7 @@ QDir getAssetsDir(const QString& assetsId, const QString& resourcesFolder)
     AssetsIndex index;
     if (!AssetsUtils::loadAssetsIndexJson(assetsId, indexPath, index))
     {
-        qCritical() << "Failed to load asset index file" << indexPath
+        qCCritical(lcMinecraft) << "Failed to load asset index file" << indexPath
                     << "; can't determine assets path!";
         return virtualRoot;
     }
@@ -341,7 +342,7 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
 
     if (!isValidAssetsId(assetsId))
     {
-        qCritical() << "Invalid assets index ID" << assetsId
+        qCCritical(lcMinecraft) << "Invalid assets index ID" << assetsId
                     << "; can't reconstruct assets!";
         return false;
     }
@@ -352,18 +353,18 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
 
     if (!indexFile.exists())
     {
-        qCritical() << "No assets index file" << indexPath
+        qCCritical(lcMinecraft) << "No assets index file" << indexPath
                     << "; can't reconstruct assets!";
         return false;
     }
 
-    qDebug() << "reconstructAssets" << assetsDir.path() << indexDir.path()
+    qCDebug(lcMinecraft) << "reconstructAssets" << assetsDir.path() << indexDir.path()
              << objectDir.path() << virtualDir.path() << virtualRoot.path();
 
     AssetsIndex index;
     if (!AssetsUtils::loadAssetsIndexJson(assetsId, indexPath, index))
     {
-        qCritical() << "Failed to load asset index file" << indexPath
+        qCCritical(lcMinecraft) << "Failed to load asset index file" << indexPath
                     << "; can't reconstruct assets!";
         return false;
     }
@@ -374,12 +375,12 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
     {
         targetPath = virtualRoot.path();
         removeLeftovers = true;
-        qDebug() << "Reconstructing virtual assets folder at" << targetPath;
+        qCDebug(lcMinecraft) << "Reconstructing virtual assets folder at" << targetPath;
     }
     else if (index.mapToResources)
     {
         targetPath = resourcesFolder;
-        qDebug() << "Reconstructing resources folder at" << targetPath;
+        qCDebug(lcMinecraft) << "Reconstructing resources folder at" << targetPath;
     }
 
     if (!targetPath.isNull())
@@ -410,11 +411,11 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
                 QFileInfo info(target_path);
                 QDir target_dir = info.dir();
 
-                qDebug() << target_dir.path();
+                qCDebug(lcMinecraft) << target_dir.path();
                 FS::ensureFolderPathExists(target_dir.path());
 
                 bool couldCopy = original.copy(target_path);
-                qDebug() << " Copying" << original_path << "to" << target_path
+                qCDebug(lcMinecraft) << " Copying" << original_path << "to" << target_path
                          << QString::number(couldCopy);
             }
         }
@@ -424,7 +425,7 @@ bool reconstructAssets(QString assetsId, QString resourcesFolder)
         {
             for (auto& file : std::as_const(presentFiles))
             {
-                qDebug() << "Would remove" << file;
+                qCDebug(lcMinecraft) << "Would remove" << file;
             }
         }
     }

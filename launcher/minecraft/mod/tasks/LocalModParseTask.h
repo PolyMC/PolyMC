@@ -34,6 +34,11 @@ public:
     LocalModParseTask(int token, ResourceType type, const QFileInfo& modFile);
     void executeTask() override;
 
+    const QLoggingCategory& logCategory() const override
+    {
+        return lcModParse();
+    }
+
     [[nodiscard]] int token() const
     {
         return m_token;

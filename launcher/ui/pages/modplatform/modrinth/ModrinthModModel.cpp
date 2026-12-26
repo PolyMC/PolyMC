@@ -17,6 +17,7 @@
  */
 
 #include "ModrinthModModel.h"
+#include "Logging.h"
 
 #include <QDebug>
 
@@ -72,7 +73,7 @@ void ListModel::onExtraProjects(QList<QJsonObject> projects)
         }
         catch (const JSONValidationError& e)
         {
-            qWarning() << "Error while loading a project from"
+            qCWarning(lcModPlatform) << "Error while loading a project from"
                        << m_parent->debugName() << ":" << e.cause();
             continue;
         }

@@ -40,6 +40,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "Logging.h"
 #include "QObjectPtr.h"
 
 class Task : public QObject, public QRunnable
@@ -59,7 +60,7 @@ public:
     Q_ENUM(State)
 
 public:
-    explicit Task(QObject* parent = nullptr, bool show_debug_log = true);
+    explicit Task(QObject* parent = nullptr);
     virtual ~Task() = default;
 
     bool isRunning() const;
@@ -151,6 +152,7 @@ public:
 
 protected:
     void logWarning(const QString& line);
+    virtual const QLoggingCategory& logCategory() const;
 
 private:
     QString describe();
@@ -220,9 +222,6 @@ protected:
     qint64 m_progress = 0;
     qint64 m_progressTotal = 100;
     qint64 m_expected_size = 0;
-
-    // TODO: Nuke in favor of QLoggingCategory
-    bool m_show_debug = true;
 
 private:
     // Change using setAbortStatus

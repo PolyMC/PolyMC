@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "ConfigureYggdrasilAgent.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QFile>
@@ -130,7 +131,7 @@ void ConfigureYggdrasilAgent::jobSucceeded()
 void ConfigureYggdrasilAgent::sourceFailed(QString reason)
 {
     auto url = m_sources.at(m_source_index).url.toString();
-    qWarning() << "Couldn't get" << agentName() << "from" << url << ":"
+    qCWarning(lcLaunch) << "Couldn't get" << agentName() << "from" << url << ":"
                << reason;
     m_errors.append(QString("%1: %2").arg(url, reason));
     m_source_index++;
@@ -276,7 +277,7 @@ void ConfigureYggdrasilAgent::jarDownloaded()
     }
     catch (const Exception& e)
     {
-        qWarning() << "Couldn't remember the" << agentName()
+        qCWarning(lcLaunch) << "Couldn't remember the" << agentName()
                    << "jar:" << e.cause();
     }
     configure(path);
@@ -296,7 +297,7 @@ void ConfigureYggdrasilAgent::useLastJar()
     auto path = FS::pathCombine(base, filename);
     if (isSafeAgentFileName(filename) && QFileInfo(path).size() > 0)
     {
-        qWarning() << "No source of" << agentName()
+        qCWarning(lcLaunch) << "No source of" << agentName()
                    << "could be reached, using the jar of an earlier launch:"
                    << path;
         emit logLine(tr("Failed to download %1, using the copy from a "
@@ -314,7 +315,7 @@ void ConfigureYggdrasilAgent::useLastJar()
 
 void ConfigureYggdrasilAgent::configure(const QString& path)
 {
-    qDebug() << "Configured" << agentName() << "agent:" << path;
+    qCDebug(lcLaunch) << "Configured" << agentName() << "agent:" << path;
     *m_javaagent_arg = QString("%1=%2").arg(path, m_yggdrasil_base_url);
     emitSucceeded();
 }

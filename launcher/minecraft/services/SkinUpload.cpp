@@ -34,6 +34,7 @@
  */
 
 #include "SkinUpload.h"
+#include "Logging.h"
 
 #include <QDebug>
 #include <QHttpMultiPart>
@@ -57,7 +58,7 @@ QByteArray skinVariant(SkinUpload::Model model)
         case SkinUpload::ALEX:
             return "SLIM"_ba;
         default:
-            qDebug() << "Unknown skin type!";
+            qCDebug(lcAuth) << "Unknown skin type!";
             return "CLASSIC"_ba;
     }
 }

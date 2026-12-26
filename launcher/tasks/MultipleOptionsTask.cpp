@@ -1,4 +1,5 @@
 #include "MultipleOptionsTask.h"
+#include "Logging.h"
 
 #include <QDebug>
 
@@ -24,7 +25,7 @@ void MultipleOptionsTask::startNext()
     if (m_queue.isEmpty())
     {
         emitFailed(tr("All attempts have failed!"));
-        qWarning() << "All attempts have failed!";
+        qCWarning(lcTask) << "All attempts have failed!";
         return;
     }
 

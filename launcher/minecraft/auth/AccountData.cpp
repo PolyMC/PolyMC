@@ -34,6 +34,7 @@
  */
 
 #include "AccountData.h"
+#include "Logging.h"
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -188,7 +189,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         auto nameV = tokenObject.value("name");
         if (!idV.isString() || !nameV.isString())
         {
-            qWarning() << "mandatory profile attributes are missing or of "
+            qCWarning(lcAuth) << "mandatory profile attributes are missing or of "
                           "unexpected type";
             return MinecraftProfile();
         }
@@ -200,7 +201,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         auto skinV = tokenObject.value("skin");
         if (!skinV.isObject())
         {
-            qWarning() << "skin is missing";
+            qCWarning(lcAuth) << "skin is missing";
             return MinecraftProfile();
         }
         auto skinObj = skinV.toObject();
@@ -209,7 +210,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         auto variantV = skinObj.value("variant");
         if (!idV.isString() || !urlV.isString() || !variantV.isString())
         {
-            qWarning() << "mandatory skin attributes are missing or of "
+            qCWarning(lcAuth) << "mandatory skin attributes are missing or of "
                           "unexpected type";
             return MinecraftProfile();
         }
@@ -226,7 +227,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         }
         else if (!dataV.isUndefined())
         {
-            qWarning() << "skin data is something unexpected";
+            qCWarning(lcAuth) << "skin data is something unexpected";
             return MinecraftProfile();
         }
     }
@@ -235,7 +236,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         auto capesV = tokenObject.value("capes");
         if (!capesV.isArray())
         {
-            qWarning() << "capes is not an array!";
+            qCWarning(lcAuth) << "capes is not an array!";
             return MinecraftProfile();
         }
         auto capesArray = capesV.toArray();
@@ -243,7 +244,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         {
             if (!capeV.isObject())
             {
-                qWarning() << "cape is not an object!";
+                qCWarning(lcAuth) << "cape is not an object!";
                 return MinecraftProfile();
             }
             auto capeObj = capeV.toObject();
@@ -252,7 +253,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
             auto aliasV = capeObj.value("alias");
             if (!idV.isString() || !urlV.isString() || !aliasV.isString())
             {
-                qWarning() << "mandatory skin attributes are missing or of "
+                qCWarning(lcAuth) << "mandatory skin attributes are missing or of "
                               "unexpected type";
                 return MinecraftProfile();
             }
@@ -270,7 +271,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
             }
             else if (!dataV.isUndefined())
             {
-                qWarning() << "cape data is something unexpected";
+                qCWarning(lcAuth) << "cape data is something unexpected";
                 return MinecraftProfile();
             }
             out.capes[cape.id] = cape;
@@ -316,7 +317,7 @@ bool entitlementFromJSONV3(const QJsonObject& parent, MinecraftEntitlement& out)
         auto canPlayMinecraftV = entitlementObject.value("canPlayMinecraft");
         if (!ownsMinecraftV.isBool() || !canPlayMinecraftV.isBool())
         {
-            qWarning()
+            qCWarning(lcAuth)
                 << "mandatory attributes are missing or of unexpected type";
             return false;
         }
@@ -334,7 +335,7 @@ bool AccountData::resumeStateFromV3(QJsonObject data)
     auto typeV = data.value("type");
     if (!typeV.isString())
     {
-        qWarning() << "Failed to parse account data: type is missing.";
+        qCWarning(lcAuth) << "Failed to parse account data: type is missing.";
         return false;
     }
     auto typeS = typeV.toString();
@@ -352,7 +353,7 @@ bool AccountData::resumeStateFromV3(QJsonObject data)
     }
     else
     {
-        qWarning() << "Failed to parse account data: type is not recognized.";
+        qCWarning(lcAuth) << "Failed to parse account data: type is not recognized.";
         return false;
     }
 
