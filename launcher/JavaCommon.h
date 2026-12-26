@@ -12,7 +12,7 @@
  */
 namespace JavaCommon
 {
-bool checkJVMArgs(QString args, QWidget* parent);
+bool checkJVMArgs(const QString& args, QWidget* parent);
 
 // Show a dialog saying that the Java binary was usable
 void javaWasOk(QWidget* parent, const JavaCheckResult& result);
@@ -28,14 +28,14 @@ class TestCheck : public QObject
 {
     Q_OBJECT
 public:
-    TestCheck(QWidget* parent, QString path, QString args, int minMem,
-              int maxMem, int permGen)
+    TestCheck(QWidget* parent, const QString& path, const QString& args,
+              int minmem, int maxmem, int permgen)
         : m_parent(parent),
           m_path(path),
           m_args(args),
-          m_minMem(minMem),
-          m_maxMem(maxMem),
-          m_permGen(permGen)
+          m_minMem(minmem),
+          m_maxMem(maxmem),
+          m_permGen(permgen)
     {
     }
     virtual ~TestCheck() {};

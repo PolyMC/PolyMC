@@ -72,26 +72,28 @@ bool mergeZipFiles(QuaZip* into, QFileInfo from, QSet<QString>& contained,
  * \param files list of files to compress
  * \return true for success or false for failure
  */
-bool compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files);
-bool compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files,
+bool compressDirFiles(QuaZip* zip, const QString& dir, QFileInfoList files);
+bool compressDirFiles(QuaZip* zip, const QString& dir, QFileInfoList files,
                       std::shared_ptr<TransferProgress> progress);
 
 /**
  * Compress directory, by providing a list of files to compress
- * \param fileCompressed target archive file
+ * \param archive target archive file
  * \param dir directory that will be compressed (to compress with relative
  * paths)
  * \param files list of files to compress
  * \return true for success or false for failure
  */
-bool compressDirFiles(QString fileCompressed, QString dir, QFileInfoList files);
-bool compressDirFiles(QString fileCompressed, QString dir, QFileInfoList files,
+bool compressDirFiles(const QString& archive, const QString& dir,
+                      QFileInfoList files);
+bool compressDirFiles(const QString& archive, const QString& dir,
+                      QFileInfoList files,
                       std::shared_ptr<TransferProgress> progress);
 
 /**
  * take a source jar, add mods to it, resulting in target jar
  */
-bool createModdedJar(QString sourceJarPath, QString targetJarPath,
+bool createModdedJar(const QString& source, const QString& target,
                      const std::vector<Mod::Ptr>& mods);
 
 /**
@@ -125,38 +127,41 @@ bool extractRelFile(QuaZip* zip, const QString& file, const QString& target);
 /**
  * Extract a whole archive.
  *
- * \param fileCompressed The name of the archive.
+ * \param archive The name of the archive.
  * \param dir The directory to extract to, the current directory if left empty.
  * \return The list of the full paths of the files extracted, empty on failure.
  */
-std::optional<QStringList> extractDir(QString fileCompressed, QString dir);
+std::optional<QStringList> extractDir(const QString& archive,
+                                      const QString& dir);
 std::optional<QStringList> extractDir(
-    QString fileCompressed, QString dir,
+    const QString& archive, const QString& dir,
     std::shared_ptr<TransferProgress> progress);
 
 /**
  * Extract a subdirectory from an archive
  *
- * \param fileCompressed The name of the archive.
+ * \param archive The name of the archive.
  * \param subdir The directory within the archive to extract
  * \param dir The directory to extract to, the current directory if left empty.
  * \return The list of the full paths of the files extracted, empty on failure.
  */
-std::optional<QStringList> extractDir(QString fileCompressed, QString subdir,
-                                      QString dir);
+std::optional<QStringList> extractDir(const QString& archive,
+                                      const QString& subdir,
+                                      const QString& dir);
 std::optional<QStringList> extractDir(
-    QString fileCompressed, QString subdir, QString dir,
+    const QString& archive, const QString& subdir, const QString& dir,
     std::shared_ptr<TransferProgress> progress);
 
 /**
- * Extract a single file from an archive into a directory
+ * Extract a single file from an archive to a target path
  *
- * \param fileCompressed The name of the archive.
+ * \param archive The name of the archive.
  * \param file The file within the archive to extract
- * \param dir The directory to extract to, the current directory if left empty.
+ * \param target The target file path to extract to.
  * \return true for success or false for failure
  */
-bool extractFile(QString fileCompressed, QString file, QString dir);
+bool extractFile(const QString& archive, const QString& file,
+                 const QString& target);
 
 std::optional<QByteArray> readFile(QuaZip* zip, const QString& file);
 QHash<QByteArray, QByteArray> readFiles(
@@ -166,11 +171,11 @@ void initTextCodecs();
 
 /**
  * Populate a QFileInfoList with a directory tree recursively.
- * \param rootDir directory to start off
- * \param subDir subdirectory, should be empty for first invocation
+ * \param root directory to start off
+ * \param subdir subdirectory, should be empty for first invocation
  * \param files resulting list of QFileInfo
  * \return true for success or false for failure
  */
-bool collectFileListRecursively(const QString& rootDir, const QString& subDir,
+bool collectFileListRecursively(const QString& root, const QString& subdir,
                                 QFileInfoList* files);
 }  // namespace MMCZip

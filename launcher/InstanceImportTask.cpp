@@ -73,19 +73,16 @@ using namespace Qt::StringLiterals;
 namespace
 {
 std::optional<QStringList> extractModpackSubDir(
-    const std::shared_ptr<QuaZip>& packZip, const QString& root,
-    const QString& targetPath, std::shared_ptr<TransferProgress> progress)
+    const std::shared_ptr<QuaZip>& zip, const QString& root,
+    const QString& target, std::shared_ptr<TransferProgress> progress)
 {
-    return MMCZip::extractSubDir(packZip.get(), root, targetPath,
-                                 std::move(progress));
+    return MMCZip::extractSubDir(zip.get(), root, target, std::move(progress));
 }
 }  // namespace
 
-InstanceImportTask::InstanceImportTask(const QUrl sourceUrl, QWidget* parent)
-    : m_progress_reporter(this, this)
+InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent)
+    : m_sourceUrl(url), m_progress_reporter(this, this), m_parent(parent)
 {
-    m_sourceUrl = sourceUrl;
-    m_parent = parent;
 }
 
 InstanceImportTask::~InstanceImportTask()
@@ -184,59 +181,59 @@ void InstanceImportTask::downloadAborted()
 void InstanceImportTask::processZipPack()
 {
     setStatus(tr("Extracting modpack"));
-    QDir extractDir(m_stagingPath);
+    QDir extract_dir(m_stagingPath);
     qCDebug(lcLauncher) << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
-    auto packZip = std::make_shared<QuaZip>(m_archivePath);
-    if (!packZip->open(QuaZip::mdUnzip))
+    auto pack_zip = std::make_shared<QuaZip>(m_archivePath);
+    if (!pack_zip->open(QuaZip::mdUnzip))
     {
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
 
-    QuaZipDir packZipDir(packZip.get());
+    const QuaZipDir pack_zip_dir(pack_zip.get());
 
     // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
-    bool modrinthFound = packZipDir.exists(u"/modrinth.index.json"_s);
-    bool technicFound = packZipDir.exists(u"/bin/modpack.jar"_s) ||
-                        packZipDir.exists(u"/bin/version.json"_s);
+    const bool modrinth_found = pack_zip_dir.exists(u"/modrinth.index.json"_s);
+    const bool technic_found = pack_zip_dir.exists(u"/bin/modpack.jar"_s) ||
+                               pack_zip_dir.exists(u"/bin/version.json"_s);
     QString root;
 
     // NOTE: Prioritize modpack platforms that aren't searched for recursively.
     // Especially Flame has a very common filename for its manifest, which may
     // appear inside overrides for example
-    if (modrinthFound)
+    if (modrinth_found)
     {
         // process as Modrinth pack
-        qCDebug(lcLauncher) << "Modrinth:" << modrinthFound;
+        qCDebug(lcLauncher) << "Modrinth:" << modrinth_found;
         m_modpackType = ModpackType::Modrinth;
     }
-    else if (technicFound)
+    else if (technic_found)
     {
         // process as Technic pack
-        qCDebug(lcLauncher) << "Technic:" << technicFound;
+        qCDebug(lcLauncher) << "Technic:" << technic_found;
         FS::ensureFolderPathExists(
-            FS::pathCombine(extractDir.path(), u".minecraft"_s));
-        extractDir.cd(u".minecraft"_s);
+            FS::pathCombine(extract_dir.path(), u".minecraft"_s));
+        extract_dir.cd(u".minecraft"_s);
         m_modpackType = ModpackType::Technic;
     }
     else
     {
-        auto [rootDirectory, fileName] = MMCZip::findFolderOfFileInZip(
-            packZip.get(), {u"manifest.json"_s, u"instance.cfg"_s});
-        if (fileName == "manifest.json"_L1)
+        const auto [root_directory, file_name] = MMCZip::findFolderOfFileInZip(
+            pack_zip.get(), {u"manifest.json"_s, u"instance.cfg"_s});
+        if (file_name == "manifest.json"_L1)
         {
             // process as Flame pack
-            qCDebug(lcLauncher) << "Flame:" << rootDirectory;
-            root = rootDirectory;
+            qCDebug(lcLauncher) << "Flame:" << root_directory;
+            root = root_directory;
             m_modpackType = ModpackType::Flame;
         }
-        else if (fileName == "instance.cfg"_L1)
+        else if (file_name == "instance.cfg"_L1)
         {
             // process as MultiMC instance/pack
-            qCDebug(lcLauncher) << "MultiMC:" << rootDirectory;
-            root = rootDirectory;
+            qCDebug(lcLauncher) << "MultiMC:" << root_directory;
+            root = root_directory;
             m_modpackType = ModpackType::MultiMC;
         }
     }
@@ -255,10 +252,10 @@ void InstanceImportTask::processZipPack()
     m_progress_reporter.start(progress, tr("Extracting modpack"));
 
     // make sure we extract just the pack
-    QString targetPath = extractDir.absolutePath();
+    const QString target_path = extract_dir.absolutePath();
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractModpackSubDir,
-        std::move(packZip), root, targetPath, std::move(progress));
+        std::move(pack_zip), root, target_path, std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -308,10 +305,10 @@ void InstanceImportTask::extractAborted()
 
 void InstanceImportTask::onCreationTaskSucceeded()
 {
-    const bool overrideExisting =
+    const bool override_existing =
         m_creation_task ? m_creation_task->shouldOverride() : false;
     m_creation_task.reset();
-    setOverride(overrideExisting);
+    setOverride(override_existing);
     emitSucceeded();
 }
 
@@ -363,20 +360,23 @@ void InstanceImportTask::processFlame()
 
 void InstanceImportTask::processTechnic()
 {
-    auto packProcessor = makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
-    connect(packProcessor.get(), &Technic::TechnicPackProcessor::succeeded,
+    auto pack_processor =
+        makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
+    connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
             this, &InstanceImportTask::emitSucceeded);
-    connect(packProcessor.get(), &Technic::TechnicPackProcessor::failed, this,
+    connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
             &InstanceImportTask::emitFailed);
-    packProcessor->run(m_globalSettings, name(), m_instIcon, m_stagingPath);
+    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath);
 }
 
 void InstanceImportTask::processMultiMC()
 {
-    QString configPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
+    const QString config_path =
+        FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    const auto instance_settings =
+        std::make_shared<INISettingsObject>(config_path);
 
-    NullInstance instance(m_globalSettings, instanceSettings, m_stagingPath);
+    NullInstance instance(m_globalSettings, instance_settings, m_stagingPath);
 
     // reset time played on import... because packs.
     instance.resetTimePlayed();
@@ -394,17 +394,17 @@ void InstanceImportTask::processMultiMC()
     {
         m_instIcon = instance.iconKey();
 
-        auto importIconPath =
+        const QString import_icon_path =
             IconUtils::findBestIconIn(instance.instanceRoot(), m_instIcon);
-        if (QFile::exists(importIconPath))
+        if (QFile::exists(import_icon_path))
         {
             // import icon
-            auto iconList = APPLICATION->icons();
-            if (iconList->iconFileExists(m_instIcon))
+            auto* icon_list = APPLICATION->icons();
+            if (icon_list->iconFileExists(m_instIcon))
             {
-                iconList->deleteIcon(m_instIcon);
+                icon_list->deleteIcon(m_instIcon);
             }
-            iconList->installIcons({importIconPath});
+            icon_list->installIcons({import_icon_path});
         }
     }
     emitSucceeded();

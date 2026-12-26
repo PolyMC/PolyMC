@@ -51,13 +51,13 @@ using namespace Qt::StringLiterals;
 
 BaseInstance::~BaseInstance() = default;
 
-BaseInstance::BaseInstance(SettingsObjectPtr globalSettings,
-                           SettingsObjectPtr settings, const QString& rootDir)
+BaseInstance::BaseInstance(SettingsObjectPtr global,
+                           SettingsObjectPtr settings, const QString& root)
     : QObject()
 {
     m_settings = settings;
-    m_global_settings = globalSettings;
-    m_rootDir = rootDir;
+    m_global_settings = global;
+    m_rootDir = root;
     m_id = QFileInfo(m_rootDir).fileName();
 
     m_settings->registerSetting(u"name"_s, u"Unnamed Instance"_s);
@@ -69,12 +69,12 @@ BaseInstance::BaseInstance(SettingsObjectPtr globalSettings,
     m_settings->registerSetting(u"lastTimePlayed"_s, 0);
 
     // Game time override
-    auto gameTimeOverride =
+    const auto game_time_override =
         m_settings->registerSetting(u"OverrideGameTime"_s, false);
-    m_settings->registerOverride(globalSettings->getSetting(u"ShowGameTime"_s),
-                                 gameTimeOverride);
-    m_settings->registerOverride(globalSettings->getSetting(u"RecordGameTime"_s),
-                                 gameTimeOverride);
+    m_settings->registerOverride(global->getSetting(u"ShowGameTime"_s),
+                                 game_time_override);
+    m_settings->registerOverride(global->getSetting(u"RecordGameTime"_s),
+                                 game_time_override);
 
     // NOTE: Sometimees InstanceType is already registered, as it was used to
     // identify the type of a locally stored instance
@@ -84,30 +84,31 @@ BaseInstance::BaseInstance(SettingsObjectPtr globalSettings,
     }
 
     // Custom Commands
-    auto commandSetting = m_settings->registerSetting(
+    const auto command_setting = m_settings->registerSetting(
         {u"OverrideCommands"_s, u"OverrideLaunchCmd"_s}, false);
-    m_settings->registerOverride(globalSettings->getSetting(u"PreLaunchCommand"_s),
-                                 commandSetting);
-    m_settings->registerOverride(globalSettings->getSetting(u"WrapperCommand"_s),
-                                 commandSetting);
-    m_settings->registerOverride(globalSettings->getSetting(u"PostExitCommand"_s),
-                                 commandSetting);
+    m_settings->registerOverride(global->getSetting(u"PreLaunchCommand"_s),
+                                 command_setting);
+    m_settings->registerOverride(global->getSetting(u"WrapperCommand"_s),
+                                 command_setting);
+    m_settings->registerOverride(global->getSetting(u"PostExitCommand"_s),
+                                 command_setting);
 
     // Console
-    auto consoleSetting = m_settings->registerSetting(u"OverrideConsole"_s, false);
-    m_settings->registerOverride(globalSettings->getSetting(u"ShowConsole"_s),
-                                 consoleSetting);
-    m_settings->registerOverride(globalSettings->getSetting(u"AutoCloseConsole"_s),
-                                 consoleSetting);
-    m_settings->registerOverride(
-        globalSettings->getSetting(u"ShowConsoleOnError"_s), consoleSetting);
-    m_settings->registerOverride(globalSettings->getSetting(u"LogPrePostOutput"_s),
-                                 consoleSetting);
+    const auto console_setting =
+        m_settings->registerSetting(u"OverrideConsole"_s, false);
+    m_settings->registerOverride(global->getSetting(u"ShowConsole"_s),
+                                 console_setting);
+    m_settings->registerOverride(global->getSetting(u"AutoCloseConsole"_s),
+                                 console_setting);
+    m_settings->registerOverride(global->getSetting(u"ShowConsoleOnError"_s),
+                                 console_setting);
+    m_settings->registerOverride(global->getSetting(u"LogPrePostOutput"_s),
+                                 console_setting);
 
+    m_settings->registerPassthrough(global->getSetting(u"ConsoleMaxLines"_s),
+                                    nullptr);
     m_settings->registerPassthrough(
-        globalSettings->getSetting(u"ConsoleMaxLines"_s), nullptr);
-    m_settings->registerPassthrough(
-        globalSettings->getSetting(u"ConsoleOverflowStop"_s), nullptr);
+        global->getSetting(u"ConsoleOverflowStop"_s), nullptr);
 
     // Managed Packs
     m_settings->registerSetting(u"ManagedPack"_s, false);
@@ -165,7 +166,7 @@ QString BaseInstance::getManagedPackVersionName() const
 }
 
 void BaseInstance::setManagedPack(const QString& type, const QString& id,
-                                  const QString& name, const QString& versionId,
+                                  const QString& name, const QString& versionid,
                                   const QString& version)
 {
     SettingsObject::Lock lock(m_settings);
@@ -173,7 +174,7 @@ void BaseInstance::setManagedPack(const QString& type, const QString& id,
     m_settings->set(u"ManagedPackType"_s, type);
     m_settings->set(u"ManagedPackID"_s, id);
     m_settings->set(u"ManagedPackName"_s, name);
-    m_settings->set(u"ManagedPackVersionID"_s, versionId);
+    m_settings->set(u"ManagedPackVersionID"_s, versionid);
     m_settings->set(u"ManagedPackVersionName"_s, version);
 }
 
@@ -189,16 +190,17 @@ void BaseInstance::setManagedPackSource(const QString& url)
 
 int BaseInstance::getConsoleMaxLines() const
 {
-    auto lineSetting = m_settings->getSetting(u"ConsoleMaxLines"_s);
-    bool conversionOk = false;
-    int maxLines = lineSetting->get().toInt(&conversionOk);
-    if (!conversionOk || maxLines < 1)
+    const auto line_setting = m_settings->getSetting(u"ConsoleMaxLines"_s);
+    bool conversion_ok = false;
+    int max_lines = line_setting->get().toInt(&conversion_ok);
+    if (!conversion_ok || max_lines < 1)
     {
-        maxLines = lineSetting->defValue().toInt();
-        qCWarning(lcLauncher) << "ConsoleMaxLines has nonsensical value, defaulting to"
-                   << maxLines;
+        max_lines = line_setting->defValue().toInt();
+        qCWarning(lcLauncher)
+            << "ConsoleMaxLines has nonsensical value, defaulting to"
+            << max_lines;
     }
-    return maxLines;
+    return max_lines;
 }
 
 bool BaseInstance::shouldStopOnConsoleOverflow() const
@@ -220,13 +222,13 @@ void BaseInstance::invalidate()
     qCDebug(lcLauncher) << "Instance" << id() << "has been invalidated.";
 }
 
-void BaseInstance::changeStatus(BaseInstance::Status newStatus)
+void BaseInstance::changeStatus(BaseInstance::Status status)
 {
-    Status status = currentStatus();
-    if (status != newStatus)
+    const Status previous_status = currentStatus();
+    if (previous_status != status)
     {
-        m_status = newStatus;
-        Q_EMIT statusChanged(status, newStatus);
+        m_status = status;
+        Q_EMIT statusChanged(previous_status, status);
     }
 }
 
@@ -270,15 +272,16 @@ void BaseInstance::setRunning(bool running)
     }
     else
     {
-        QDateTime timeEnded = QDateTime::currentDateTime();
+        const QDateTime time_ended = QDateTime::currentDateTime();
 
-        auto s = settings();
+        const auto instance_settings = settings();
         {
-            SettingsObject::Lock lock(s);
-            qint64 current = s->get(u"totalTimePlayed"_s).toLongLong();
-            qint64 elapsed = m_timeStarted.secsTo(timeEnded);
-            s->set(u"totalTimePlayed"_s, current + elapsed);
-            s->set(u"lastTimePlayed"_s, elapsed);
+            SettingsObject::Lock lock(instance_settings);
+            const qint64 current =
+                instance_settings->get(u"totalTimePlayed"_s).toLongLong();
+            const qint64 elapsed = m_timeStarted.secsTo(time_ended);
+            instance_settings->set(u"totalTimePlayed"_s, current + elapsed);
+            instance_settings->set(u"lastTimePlayed"_s, elapsed);
         }
 
         Q_EMIT propertiesChanged(this);
@@ -287,14 +290,14 @@ void BaseInstance::setRunning(bool running)
     Q_EMIT runningStatusChanged(running);
 }
 
-void BaseInstance::setSuspendState(bool can_suspend, bool suspended)
+void BaseInstance::setSuspendState(bool suspendable, bool suspended)
 {
-    if (can_suspend == m_canSuspend && suspended == m_isSuspended)
+    if (suspendable == m_canSuspend && suspended == m_isSuspended)
     {
         return;
     }
 
-    m_canSuspend = can_suspend;
+    m_canSuspend = suspendable;
     m_isSuspended = suspended;
     Q_EMIT suspendStatusChanged();
 }
@@ -311,11 +314,11 @@ bool BaseInstance::isSuspended() const
 
 int64_t BaseInstance::totalTimePlayed() const
 {
-    qint64 current = m_settings->get(u"totalTimePlayed"_s).toLongLong();
+    const qint64 current = m_settings->get(u"totalTimePlayed"_s).toLongLong();
     if (m_isRunning)
     {
-        QDateTime timeNow = QDateTime::currentDateTime();
-        return current + m_timeStarted.secsTo(timeNow);
+        const QDateTime time_now = QDateTime::currentDateTime();
+        return current + m_timeStarted.secsTo(time_now);
     }
     return current;
 }
@@ -324,18 +327,18 @@ int64_t BaseInstance::lastTimePlayed() const
 {
     if (m_isRunning)
     {
-        QDateTime timeNow = QDateTime::currentDateTime();
-        return m_timeStarted.secsTo(timeNow);
+        const QDateTime time_now = QDateTime::currentDateTime();
+        return m_timeStarted.secsTo(time_now);
     }
     return m_settings->get(u"lastTimePlayed"_s).toLongLong();
 }
 
 void BaseInstance::resetTimePlayed()
 {
-    auto s = settings();
-    SettingsObject::Lock lock(s);
-    s->reset(u"totalTimePlayed"_s);
-    s->reset(u"lastTimePlayed"_s);
+    const auto instance_settings = settings();
+    SettingsObject::Lock lock(instance_settings);
+    instance_settings->reset(u"totalTimePlayed"_s);
+    instance_settings->reset(u"lastTimePlayed"_s);
 }
 
 QString BaseInstance::instanceType() const
@@ -379,17 +382,17 @@ qint64 BaseInstance::lastLaunch() const
     return m_settings->get(u"lastLaunchTime"_s).value<qint64>();
 }
 
-void BaseInstance::setLastLaunch(qint64 val)
+void BaseInstance::setLastLaunch(qint64 value)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
-    m_settings->set(u"lastLaunchTime"_s, val);
+    m_settings->set(u"lastLaunchTime"_s, value);
     Q_EMIT propertiesChanged(this);
 }
 
-void BaseInstance::setNotes(QString val)
+void BaseInstance::setNotes(const QString& value)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
-    m_settings->set(u"notes"_s, val);
+    m_settings->set(u"notes"_s, value);
 }
 
 QString BaseInstance::notes() const
@@ -397,10 +400,10 @@ QString BaseInstance::notes() const
     return m_settings->get(u"notes"_s).toString();
 }
 
-void BaseInstance::setIconKey(QString val)
+void BaseInstance::setIconKey(const QString& value)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
-    m_settings->set(u"iconKey"_s, val);
+    m_settings->set(u"iconKey"_s, value);
     Q_EMIT propertiesChanged(this);
 }
 
@@ -409,10 +412,10 @@ QString BaseInstance::iconKey() const
     return m_settings->get(u"iconKey"_s).toString();
 }
 
-void BaseInstance::setName(QString val)
+void BaseInstance::setName(const QString& value)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
-    m_settings->set(u"name"_s, val);
+    m_settings->set(u"name"_s, value);
     Q_EMIT propertiesChanged(this);
 }
 
@@ -423,9 +426,9 @@ QString BaseInstance::name() const
 
 QString BaseInstance::windowTitle() const
 {
-    static const QRegularExpression whitespaceRegex(u"\\s+"_s);
+    static const QRegularExpression whitespace_regex(u"\\s+"_s);
     return BuildConfig.LAUNCHER_NAME + u": "_s +
-           name().replace(whitespaceRegex, u" "_s);
+           name().replace(whitespace_regex, u" "_s);
 }
 
 // FIXME: why is this here? move it to MinecraftInstance!!!

@@ -5,7 +5,7 @@
 
 namespace
 {
-const std::array<Qt::Key, 10> konamiCode = {
+const std::array<Qt::Key, 10> g_konami_code = {
     {Qt::Key_Up, Qt::Key_Up, Qt::Key_Down, Qt::Key_Down, Qt::Key_Left,
      Qt::Key_Right, Qt::Key_Left, Qt::Key_Right, Qt::Key_B, Qt::Key_A}};
 }
@@ -18,15 +18,15 @@ void KonamiCode::input(QEvent* event)
 {
     if (event->type() == QEvent::KeyPress)
     {
-        QKeyEvent* keyEvent = static_cast<QKeyEvent*>(event);
-        auto key = Qt::Key(keyEvent->key());
-        if (key == konamiCode[m_progress])
+        const auto* key_event = static_cast<const QKeyEvent*>(event);
+        const auto key = Qt::Key(key_event->key());
+        if (key == g_konami_code[m_progress])
         {
             m_progress++;
         }
         else
         {
-            if (key == konamiCode[0])
+            if (key == g_konami_code[0])
             {
                 m_progress = (m_progress == 2) ? 2 : 1;
             }
@@ -35,7 +35,7 @@ void KonamiCode::input(QEvent* event)
                 m_progress = 0;
             }
         }
-        if (m_progress == static_cast<int>(konamiCode.size()))
+        if (m_progress == static_cast<int>(g_konami_code.size()))
         {
             m_progress = 0;
             Q_EMIT triggered();

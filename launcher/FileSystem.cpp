@@ -213,31 +213,25 @@ bool updateTimestamp(const QString& filename)
     const std::wstring filename_utf_16 = toStdString(filename);
     return (_wutime64(filename_utf_16.c_str(), nullptr) == 0);
 #else
-    QByteArray filenameBA = QFile::encodeName(filename);
-    return (utime(filenameBA.data(), nullptr) == 0);
+    const QByteArray encoded_filename = QFile::encodeName(filename);
+    return (utime(encoded_filename.constData(), nullptr) == 0);
 #endif
 }
 
-bool ensureFilePathExists(QString filenamepath)
+bool ensureFilePathExists(const QString& path)
 {
-    QFileInfo a(filenamepath);
-    QDir dir;
-    QString ensuredPath = a.path();
-    bool success = dir.mkpath(ensuredPath);
-    return success;
+    const QFileInfo file_info(path);
+    return QDir().mkpath(file_info.path());
 }
 
-bool ensureFolderPathExists(const QFileInfo folderPath)
+bool ensureFolderPathExists(const QFileInfo& path)
 {
-    QDir dir;
-    QString ensuredPath = folderPath.filePath();
-    bool success = dir.mkpath(ensuredPath);
-    return success;
+    return QDir().mkpath(path.filePath());
 }
 
-bool ensureFolderPathExists(const QString folderPathName)
+bool ensureFolderPathExists(const QString& path)
 {
-    return ensureFolderPathExists(QFileInfo(folderPathName));
+    return ensureFolderPathExists(QFileInfo(path));
 }
 
 namespace
@@ -849,8 +843,8 @@ bool copy::run(const QString& offset)
     m_followSymlinks = true;
 #endif
 
-    auto src = pathCombine(m_src.absolutePath(), offset);
-    auto dst = pathCombine(m_dst.absolutePath(), offset);
+    const QString src = pathCombine(m_src.absolutePath(), offset);
+    const QString dst = pathCombine(m_dst.absolutePath(), offset);
 
     bool ok = true;
 
@@ -2232,7 +2226,7 @@ qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
 #endif
 }
 
-bool deletePath(QString path)
+bool deletePath(const QString& path)
 {
 #if defined Q_OS_WIN32
     return deletePathNoFollow(path);
@@ -2241,9 +2235,9 @@ bool deletePath(QString path)
 #endif
 }
 
-bool trash(QString path, QString* pathInTrash = nullptr)
+bool trash(const QString& path, QString* trashed)
 {
-    return QFile::moveToTrash(path, pathInTrash);
+    return QFile::moveToTrash(path, trashed);
 }
 
 QString pathCombine(const QString& path1, const QString& path2)
@@ -2810,12 +2804,12 @@ QString resolveExecutable(QString path)
     {
         path = QStandardPaths::findExecutable(path);
     }
-    QFileInfo pathInfo(path);
-    if (!pathInfo.exists() || !pathInfo.isExecutable())
+    const QFileInfo path_info(path);
+    if (!path_info.exists() || !path_info.isExecutable())
     {
         return QString();
     }
-    return pathInfo.absoluteFilePath();
+    return path_info.absoluteFilePath();
 }
 
 /**
@@ -2824,47 +2818,50 @@ QString resolveExecutable(QString path)
  * Any paths inside the current folder will be normalized to relative paths (to
  * current) Other paths will be made absolute
  */
-QString normalizePath(QString path)
+QString normalizePath(const QString& path)
 {
-    QDir a = QDir::currentPath();
-    QString currentAbsolute = QDir::cleanPath(a.absolutePath());
+    const QDir current_dir(QDir::currentPath());
+    const QString current_absolute = QDir::cleanPath(current_dir.absolutePath());
 
-    QDir b(path);
-    QString newAbsolute = QDir::cleanPath(b.absolutePath());
+    const QDir target_dir(path);
+    const QString target_absolute = QDir::cleanPath(target_dir.absolutePath());
 
 #ifdef Q_OS_WIN
-    constexpr Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+    constexpr Qt::CaseSensitivity case_sensitivity = Qt::CaseInsensitive;
 #else
-    constexpr Qt::CaseSensitivity cs = Qt::CaseSensitive;
+    constexpr Qt::CaseSensitivity case_sensitivity = Qt::CaseSensitive;
 #endif
-    const QString currentPrefix =
-        currentAbsolute.endsWith(u'/') ? currentAbsolute : currentAbsolute + u'/';
+    const QString current_prefix = current_absolute.endsWith(u'/')
+                                       ? current_absolute
+                                       : current_absolute + u'/';
 
-    if (newAbsolute.compare(currentAbsolute, cs) == 0 ||
-        newAbsolute.startsWith(currentPrefix, cs))
+    if (target_absolute.compare(current_absolute, case_sensitivity) == 0 ||
+        target_absolute.startsWith(current_prefix, case_sensitivity))
     {
-        return a.relativeFilePath(newAbsolute);
+        return current_dir.relativeFilePath(target_absolute);
     }
-    else
-    {
-        return newAbsolute;
-    }
+    return target_absolute;
 }
 
-QString badFilenameChars = u"\"\\/?<>:;*|!+\r\n"_s;
+namespace
+{
+const QString g_bad_filename_chars = u"\"\\/?<>:;*|!+\r\n"_s;
+}  // namespace
 
-QString removeInvalidFilenameChars(QString string, QChar replaceWith)
+QString removeInvalidFilenameChars(QString string, QChar replacement)
 {
     const QChar safe_pad =
-        (replaceWith == QLatin1Char('.') || replaceWith == QLatin1Char(' ') ||
-         replaceWith.unicode() < 0x20 || badFilenameChars.contains(replaceWith))
+        (replacement == QLatin1Char('.') || replacement == QLatin1Char(' ') ||
+         replacement.unicode() < 0x20 ||
+         g_bad_filename_chars.contains(replacement))
             ? QLatin1Char('_')
-            : replaceWith;
+            : replacement;
     for (int i = 0; i < string.length(); i++)
     {
-        if (string[i].unicode() < 0x20 || badFilenameChars.contains(string[i]))
+        if (string[i].unicode() < 0x20 ||
+            g_bad_filename_chars.contains(string[i]))
         {
-            string[i] = replaceWith;
+            string[i] = replacement;
         }
     }
     while (string.endsWith(u' ') || string.endsWith(u'.'))
@@ -2883,20 +2880,20 @@ QString removeInvalidFilenameChars(QString string, QChar replaceWith)
     return string;
 }
 
-QString dirNameFromString(QString string, QString inDir)
+QString dirNameFromString(const QString& string, const QString& directory)
 {
     int num = 0;
-    QString baseName = removeInvalidFilenameChars(string, u'-');
-    QString dirName;
+    const QString base_name = removeInvalidFilenameChars(string, u'-');
+    QString dir_name;
     do
     {
         if (num == 0)
         {
-            dirName = baseName;
+            dir_name = base_name;
         }
         else
         {
-            dirName = baseName + u"("_s + QString::number(num) + u")"_s;
+            dir_name = base_name + u"("_s + QString::number(num) + u")"_s;
         }
 
         // If it's over 9000
@@ -2905,16 +2902,16 @@ QString dirNameFromString(QString string, QString inDir)
             return u""_s;
         }
         num++;
-    } while (QFileInfo(pathCombine(inDir, dirName)).exists());
-    return dirName;
+    } while (QFileInfo(pathCombine(directory, dir_name)).exists());
+    return dir_name;
 }
 
 // Does the folder path contain any '!'? If yes, return true, otherwise false.
 // (This is a problem for Java)
-bool checkProblemticPathJava(QDir folder)
+bool checkProblemticPathJava(const QDir& folder)
 {
-    QString pathfoldername = folder.absolutePath();
-    return pathfoldername.contains(u"!"_s, Qt::CaseInsensitive);
+    const QString folder_path = folder.absolutePath();
+    return folder_path.contains(u"!"_s, Qt::CaseInsensitive);
 }
 
 QString getDesktopDir()
@@ -2958,94 +2955,95 @@ void removeExistingForMerge(const fs::path& target,
 }
 }  // namespace
 
-bool mergeFolders(QString dstpath, QString srcpath)
+bool mergeFolders(const QString& destination, const QString& source)
 {
-    if (dstpath.isEmpty() || srcpath.isEmpty() ||
-        isPathInside(srcpath, dstpath, true))
+    if (destination.isEmpty() || source.isEmpty() ||
+        isPathInside(source, destination, true))
     {
         return false;
     }
 
     bool ok = true;
     std::error_code ec;
-    fs::path fullSrcPath = toStdString(srcpath);
-    fs::path fullDstPath = toStdString(dstpath);
+    const fs::path full_src_path = toStdString(source);
+    const fs::path full_dst_path = toStdString(destination);
 
-    fs::create_directories(fullDstPath, ec);
+    fs::create_directories(full_dst_path, ec);
     if (ec)
     {
-        qCCritical(lcFS) << "Failed to create destination directory" << dstpath
-                    << ":" << QString::fromStdString(ec.message());
+        qCCritical(lcFS) << "Failed to create destination directory"
+                         << destination << ":"
+                         << QString::fromStdString(ec.message());
         return false;
     }
 
     std::vector<fs::directory_entry> entries;
-    for (fs::recursive_directory_iterator it(fullSrcPath, ec), end;
+    for (fs::recursive_directory_iterator it(full_src_path, ec), end;
          !ec && it != end; it.increment(ec))
     {
         entries.push_back(*it);
     }
     if (ec)
     {
-        qCCritical(lcFS) << "Failed to go through" << srcpath << ":"
-                    << QString::fromStdString(ec.message());
+        qCCritical(lcFS) << "Failed to go through" << source << ":"
+                         << QString::fromStdString(ec.message());
         return false;
     }
 
     for (const auto& entry : entries)
     {
         std::error_code entry_ec;
-        fs::path childDst =
-            fullDstPath / entry.path().lexically_relative(fullSrcPath);
-        const auto dstStatus = fs::symlink_status(childDst, entry_ec);
-        if (dstStatus.type() == fs::file_type::not_found)
+        const fs::path child_dst =
+            full_dst_path / entry.path().lexically_relative(full_src_path);
+        const auto dst_status = fs::symlink_status(child_dst, entry_ec);
+        if (dst_status.type() == fs::file_type::not_found)
         {
             entry_ec.clear();
         }
 
         if (!entry_ec && entry.is_symlink(entry_ec))
         {
-            fs::create_directories(childDst.parent_path(), entry_ec);
+            fs::create_directories(child_dst.parent_path(), entry_ec);
             if (!entry_ec)
             {
-                removeExistingForMerge(childDst, dstStatus, entry_ec);
+                removeExistingForMerge(child_dst, dst_status, entry_ec);
             }
             if (!entry_ec)
             {
-                fs::rename(entry.path(), childDst, entry_ec);
+                fs::rename(entry.path(), child_dst, entry_ec);
                 if (entry_ec)
                 {
                     entry_ec.clear();
-                    fs::copy_symlink(entry.path(), childDst, entry_ec);
+                    fs::copy_symlink(entry.path(), child_dst, entry_ec);
                 }
             }
         }
         else if (!entry_ec && entry.is_directory(entry_ec))
         {
-            if (!entry_ec && fs::exists(dstStatus) &&
-                !fs::is_directory(dstStatus))
+            if (!entry_ec && fs::exists(dst_status) &&
+                !fs::is_directory(dst_status))
             {
-                removeExistingForMerge(childDst, dstStatus, entry_ec);
+                removeExistingForMerge(child_dst, dst_status, entry_ec);
             }
-            if (!entry_ec && !fs::is_directory(dstStatus))
+            if (!entry_ec && !fs::is_directory(dst_status))
             {
-                fs::create_directories(childDst, entry_ec);
+                fs::create_directories(child_dst, entry_ec);
             }
         }
         else if (!entry_ec && entry.is_regular_file(entry_ec))
         {
-            fs::create_directories(childDst.parent_path(), entry_ec);
+            fs::create_directories(child_dst.parent_path(), entry_ec);
             if (!entry_ec)
             {
-                removeExistingForMerge(childDst, dstStatus, entry_ec);
+                removeExistingForMerge(child_dst, dst_status, entry_ec);
             }
             if (!entry_ec)
             {
-                fs::rename(entry.path(), childDst, entry_ec);
+                fs::rename(entry.path(), child_dst, entry_ec);
                 if (entry_ec)
                 {
                     entry_ec.clear();
-                    fs::copy_file(entry.path(), childDst,
+                    fs::copy_file(entry.path(), child_dst,
                                   fs::copy_options::overwrite_existing,
                                   entry_ec);
                 }
@@ -3053,10 +3051,10 @@ bool mergeFolders(QString dstpath, QString srcpath)
         }
         if (entry_ec)
         {
-            qCCritical(lcFS) << u"File copy failed with: %1. File was %2 -> %3"_s
-                               .arg(QString::fromStdString(entry_ec.message()),
-                                    toQString(entry.path()),
-                                    toQString(childDst));
+            qCCritical(lcFS)
+                << u"File copy failed with: %1. File was %2 -> %3"_s.arg(
+                       QString::fromStdString(entry_ec.message()),
+                       toQString(entry.path()), toQString(child_dst));
             ok = false;
         }
     }

@@ -61,10 +61,10 @@ public:
 
     void setInstance(InstancePtr instance)
     {
-        m_instance = instance;
+        m_instance = std::move(instance);
     }
 
-    InstancePtr instance()
+    InstancePtr instance() const
     {
         return m_instance;
     }
@@ -89,17 +89,17 @@ public:
         m_parentWidget = widget;
     }
 
-    void setServerToJoin(MinecraftServerTargetPtr serverToJoin)
+    void setServerToJoin(MinecraftServerTargetPtr target)
     {
-        m_serverToJoin = std::move(serverToJoin);
+        m_serverToJoin = std::move(target);
     }
 
-    void setAccountToUse(MinecraftAccountPtr accountToUse)
+    void setAccountToUse(MinecraftAccountPtr account)
     {
-        m_accountToUse = std::move(accountToUse);
+        m_accountToUse = std::move(account);
     }
 
-    QString id()
+    QString id() const
     {
         return m_instance->id();
     }

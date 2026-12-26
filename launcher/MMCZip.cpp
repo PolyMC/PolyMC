@@ -59,28 +59,29 @@ using namespace Qt::StringLiterals;
 bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
                            QSet<QString>& contained, FilterFunction filter)
 {
-    QuaZip modZip(from.filePath());
-    if (!modZip.open(QuaZip::mdUnzip))
+    QuaZip mod_zip(from.filePath());
+    if (!mod_zip.open(QuaZip::mdUnzip))
     {
         qCCritical(lcFS) << "Failed to open" << from.filePath();
         return false;
     }
 
-    QuaZipFile fileInsideMod(&modZip);
-    QuaZipFile zipOutFile(into);
-    for (bool more = modZip.goToFirstFile(); more; more = modZip.goToNextFile())
+    QuaZipFile file_inside_mod(&mod_zip);
+    QuaZipFile output_file(into);
+    for (bool more = mod_zip.goToFirstFile(); more;
+         more = mod_zip.goToNextFile())
     {
-        QString filename = modZip.getCurrentFileName();
+        const QString filename = mod_zip.getCurrentFileName();
         if (filter && !filter(filename))
         {
             qCDebug(lcFS) << "Skipping file " << filename << " from "
-                     << from.fileName() << " - filtered";
+                          << from.fileName() << " - filtered";
             continue;
         }
         if (contained.contains(filename))
         {
             qCDebug(lcFS) << "Skipping already contained file " << filename
-                     << " from " << from.fileName();
+                          << " from " << from.fileName();
             continue;
         }
         contained.insert(filename);
@@ -88,49 +89,51 @@ bool MMCZip::mergeZipFiles(QuaZip* into, QFileInfo from,
         QuaZipFileInfo64 info_in;
         int method = 0;
         int level = 0;
-        if (!modZip.getCurrentFileInfo(&info_in) ||
-            !fileInsideMod.open(QIODevice::ReadOnly, &method, &level, true))
+        if (!mod_zip.getCurrentFileInfo(&info_in) ||
+            !file_inside_mod.open(QIODevice::ReadOnly, &method, &level, true))
         {
             qCCritical(lcFS) << "Failed to open " << filename << " from "
-                        << from.fileName();
+                             << from.fileName();
             return false;
         }
 
-        QuaZipNewInfo info_out(fileInsideMod.getActualFileName());
+        QuaZipNewInfo info_out(file_inside_mod.getActualFileName());
         info_out.uncompressedSize =
             static_cast<ulong>(info_in.uncompressedSize);
 
-        if (!zipOutFile.open(QIODevice::WriteOnly, info_out, nullptr,
-                             info_in.crc, method,
-                             method == Z_DEFLATED ? level : 0, true))
+        if (!output_file.open(QIODevice::WriteOnly, info_out, nullptr,
+                              info_in.crc, method,
+                              method == Z_DEFLATED ? level : 0, true))
         {
             qCCritical(lcFS) << "Failed to open " << filename << " in the jar";
-            fileInsideMod.close();
+            file_inside_mod.close();
             return false;
         }
-        if (!JlCompress::copyData(fileInsideMod, zipOutFile))
+        if (!JlCompress::copyData(file_inside_mod, output_file))
         {
-            zipOutFile.close();
-            fileInsideMod.close();
+            output_file.close();
+            file_inside_mod.close();
             qCCritical(lcFS) << "Failed to copy data of " << filename
-                        << " into the jar";
+                             << " into the jar";
             return false;
         }
-        zipOutFile.close();
-        fileInsideMod.close();
+        output_file.close();
+        file_inside_mod.close();
     }
     return true;
 }
 
-bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files)
+bool MMCZip::compressDirFiles(QuaZip* zip, const QString& dir,
+                              QFileInfoList files)
 {
-    return compressDirFiles(zip, std::move(dir), std::move(files), nullptr);
+    return compressDirFiles(zip, dir, std::move(files), nullptr);
 }
 
-bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files,
+bool MMCZip::compressDirFiles(QuaZip* zip, const QString& dir,
+                              QFileInfoList files,
                               std::shared_ptr<TransferProgress> progress)
 {
-    QDir directory(dir);
+    const QDir directory(dir);
     if (!directory.exists())
     {
         return false;
@@ -139,58 +142,60 @@ bool MMCZip::compressDirFiles(QuaZip* zip, QString dir, QFileInfoList files,
     if (progress)
     {
         int64_t total_bytes = 0;
-        for (const auto& e : std::as_const(files))
+        for (const auto& entry : std::as_const(files))
         {
-            if (e.size() > 0)
+            if (entry.size() > 0)
             {
-                total_bytes += e.size();
+                total_bytes += entry.size();
             }
         }
         progress->total_items.store(files.size(), std::memory_order_relaxed);
         progress->total_bytes.store(total_bytes, std::memory_order_relaxed);
     }
 
-    for (const auto& e : files)
+    for (const auto& entry : std::as_const(files))
     {
-        auto filePath = directory.relativeFilePath(e.absoluteFilePath());
-        if (!JlCompress::compressFile(zip, e.absoluteFilePath(), filePath))
+        const QString relative_path =
+            directory.relativeFilePath(entry.absoluteFilePath());
+        if (!JlCompress::compressFile(zip, entry.absoluteFilePath(),
+                                      relative_path))
         {
             return false;
         }
         if (progress)
         {
-            progress->addProgress(1, e.size() > 0 ? e.size() : 0);
+            progress->addProgress(1, entry.size() > 0 ? entry.size() : 0);
         }
     }
 
     return true;
 }
 
-bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
+bool MMCZip::compressDirFiles(const QString& archive, const QString& dir,
                               QFileInfoList files)
 {
-    return compressDirFiles(std::move(fileCompressed), std::move(dir),
-                            std::move(files), nullptr);
+    return compressDirFiles(archive, dir, std::move(files), nullptr);
 }
 
-bool MMCZip::compressDirFiles(QString fileCompressed, QString dir,
+bool MMCZip::compressDirFiles(const QString& archive, const QString& dir,
                               QFileInfoList files,
                               std::shared_ptr<TransferProgress> progress)
 {
-    QuaZip zip(fileCompressed);
-    FS::ensureFilePathExists(fileCompressed);
+    QuaZip zip(archive);
+    FS::ensureFilePathExists(archive);
     if (!zip.open(QuaZip::mdCreate))
     {
-        QFile::remove(fileCompressed);
+        QFile::remove(archive);
         return false;
     }
 
-    auto result = compressDirFiles(&zip, dir, files, std::move(progress));
+    const bool result =
+        compressDirFiles(&zip, dir, std::move(files), std::move(progress));
 
     zip.close();
     if (!result || zip.getZipError() != 0)
     {
-        QFile::remove(fileCompressed);
+        QFile::remove(archive);
         return false;
     }
 
@@ -206,26 +211,26 @@ bool isNotMetaInf(const QString& key)
 }
 }  // namespace
 
-bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
+bool MMCZip::createModdedJar(const QString& source, const QString& target,
                              const std::vector<Mod::Ptr>& mods)
 {
-    QuaZip zipOut(targetJarPath);
-    if (!zipOut.open(QuaZip::mdCreate))
+    QuaZip output_zip(target);
+    if (!output_zip.open(QuaZip::mdCreate))
     {
-        QFile::remove(targetJarPath);
+        QFile::remove(target);
         qCCritical(lcFS) << "Failed to open the minecraft.jar for modding";
         return false;
     }
     // Files already added to the jar.
     // These files will be skipped.
-    QSet<QString> addedFiles;
+    QSet<QString> added_files;
 
     // Modify the jar
     // This needs to be done in reverse-order to ensure we respect the loading
     // order of components
-    for (auto i = mods.crbegin(); i != mods.crend(); i++)
+    for (auto it = mods.crbegin(); it != mods.crend(); ++it)
     {
-        const auto* mod = i->get();
+        const auto* mod = it->get();
         // do not merge disabled mods.
         if (!mod->enabled())
         {
@@ -233,98 +238,99 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
         }
         if (mod->type() == ResourceType::ZIPFILE)
         {
-            if (!mergeZipFiles(&zipOut, mod->fileinfo(), addedFiles))
+            if (!mergeZipFiles(&output_zip, mod->fileinfo(), added_files))
             {
-                zipOut.close();
-                QFile::remove(targetJarPath);
+                output_zip.close();
+                QFile::remove(target);
                 qCCritical(lcFS) << "Failed to add" << mod->fileinfo().fileName()
-                            << "to the jar.";
+                                 << "to the jar.";
                 return false;
             }
         }
         else if (mod->type() == ResourceType::SINGLEFILE)
         {
-            auto filename = mod->fileinfo();
-            if (!addedFiles.contains(filename.fileName()))
+            const auto file_info = mod->fileinfo();
+            if (!added_files.contains(file_info.fileName()))
             {
-                if (!JlCompress::compressFile(&zipOut,
-                                              filename.absoluteFilePath(),
-                                              filename.fileName()))
+                if (!JlCompress::compressFile(&output_zip,
+                                              file_info.absoluteFilePath(),
+                                              file_info.fileName()))
                 {
-                    zipOut.close();
-                    QFile::remove(targetJarPath);
-                    qCCritical(lcFS) << "Failed to add" << mod->fileinfo().fileName()
-                                << "to the jar.";
+                    output_zip.close();
+                    QFile::remove(target);
+                    qCCritical(lcFS)
+                        << "Failed to add" << mod->fileinfo().fileName()
+                        << "to the jar.";
                     return false;
                 }
-                addedFiles.insert(filename.fileName());
+                added_files.insert(file_info.fileName());
             }
         }
         else if (mod->type() == ResourceType::FOLDER)
         {
-            auto filename = mod->fileinfo();
-            QString what_to_zip = filename.absoluteFilePath();
+            const auto file_info = mod->fileinfo();
+            const QString what_to_zip = file_info.absoluteFilePath();
             QDir dir(what_to_zip);
             dir.cdUp();
-            QString parent_dir = dir.absolutePath();
-            auto found = QFileInfoList();
+            const QString parent_dir_path = dir.absolutePath();
+            QFileInfoList found;
             MMCZip::collectFileListRecursively(what_to_zip, QString(), &found);
 
-            QDir parentDir(parent_dir);
-            auto files = QFileInfoList();
-            QStringList relPaths;
-            for (const auto& e : std::as_const(found))
+            const QDir parent_dir(parent_dir_path);
+            QFileInfoList files;
+            QStringList relative_paths;
+            for (const auto& entry : std::as_const(found))
             {
-                const QString relPath =
-                    parentDir.relativeFilePath(e.absoluteFilePath());
-                if (!addedFiles.contains(relPath))
+                const QString relative_path =
+                    parent_dir.relativeFilePath(entry.absoluteFilePath());
+                if (!added_files.contains(relative_path))
                 {
-                    files.append(e);
-                    relPaths.append(relPath);
+                    files.append(entry);
+                    relative_paths.append(relative_path);
                 }
             }
 
-            if (!MMCZip::compressDirFiles(&zipOut, parent_dir, files))
+            if (!MMCZip::compressDirFiles(&output_zip, parent_dir_path, files))
             {
-                zipOut.close();
-                QFile::remove(targetJarPath);
+                output_zip.close();
+                QFile::remove(target);
                 qCCritical(lcFS) << "Failed to add" << mod->fileinfo().fileName()
-                            << "to the jar.";
+                                 << "to the jar.";
                 return false;
             }
-            for (const auto& relPath : std::as_const(relPaths))
+            for (const auto& relative_path : std::as_const(relative_paths))
             {
-                addedFiles.insert(relPath);
+                added_files.insert(relative_path);
             }
-            qCDebug(lcFS) << "Adding folder " << filename.fileName() << " from "
-                     << filename.absoluteFilePath();
+            qCDebug(lcFS) << "Adding folder " << file_info.fileName()
+                          << " from " << file_info.absoluteFilePath();
         }
         else
         {
             // Make sure we do not continue launching when something is missing
             // or undefined...
-            zipOut.close();
-            QFile::remove(targetJarPath);
+            output_zip.close();
+            QFile::remove(target);
             qCCritical(lcFS) << "Failed to add unknown mod type"
-                        << mod->fileinfo().fileName() << "to the jar.";
+                             << mod->fileinfo().fileName() << "to the jar.";
             return false;
         }
     }
 
-    if (!mergeZipFiles(&zipOut, QFileInfo(sourceJarPath), addedFiles,
+    if (!mergeZipFiles(&output_zip, QFileInfo(source), added_files,
                        &isNotMetaInf))
     {
-        zipOut.close();
-        QFile::remove(targetJarPath);
+        output_zip.close();
+        QFile::remove(target);
         qCCritical(lcFS) << "Failed to insert minecraft.jar contents.";
         return false;
     }
 
     // Recompress the jar
-    zipOut.close();
-    if (zipOut.getZipError() != 0)
+    output_zip.close();
+    if (output_zip.getZipError() != 0)
     {
-        QFile::remove(targetJarPath);
+        QFile::remove(target);
         qCCritical(lcFS) << "Failed to finalize minecraft.jar!";
         return false;
     }
@@ -335,24 +341,24 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
 std::pair<QString, QString> MMCZip::findFolderOfFileInZip(
     QuaZip* zip, QSet<const QString> what, const QString& root)
 {
-    std::deque<QString> pathsToTraverse;
-    pathsToTraverse.push_back(root);
-    while (!pathsToTraverse.empty())
+    std::deque<QString> paths_to_traverse;
+    paths_to_traverse.push_back(root);
+    while (!paths_to_traverse.empty())
     {
-        QString currentPath = pathsToTraverse.front();
-        pathsToTraverse.pop_front();
-        QuaZipDir rootDir(zip, currentPath);
+        const QString current_path = paths_to_traverse.front();
+        paths_to_traverse.pop_front();
+        const QuaZipDir root_dir(zip, current_path);
 
-        for (auto fileName : rootDir.entryList(QDir::Files))
+        for (const auto& file_name : root_dir.entryList(QDir::Files))
         {
-            if (what.contains(fileName))
+            if (what.contains(file_name))
             {
-                return {currentPath, fileName};
+                return {current_path, file_name};
             }
         }
-        for (const auto& fileName : rootDir.entryList(QDir::Dirs))
+        for (const auto& file_name : root_dir.entryList(QDir::Dirs))
         {
-            pathsToTraverse.push_back(rootDir.path() + fileName);
+            paths_to_traverse.push_back(root_dir.path() + file_name);
         }
     }
     return {QString(), QString()};
@@ -362,18 +368,18 @@ std::pair<QString, QString> MMCZip::findFolderOfFileInZip(
 bool MMCZip::findFilesInZip(QuaZip* zip, const QString& what,
                             QStringList& result, const QString& root)
 {
-    QuaZipDir rootDir(zip, root);
-    for (const auto& fileName : rootDir.entryList(QDir::Files))
+    const QuaZipDir root_dir(zip, root);
+    for (const auto& file_name : root_dir.entryList(QDir::Files))
     {
-        if (fileName == what)
+        if (file_name == what)
         {
             result.append(root);
             return true;
         }
     }
-    for (const auto& fileName : rootDir.entryList(QDir::Dirs))
+    for (const auto& file_name : root_dir.entryList(QDir::Dirs))
     {
-        findFilesInZip(zip, what, result, root + fileName);
+        findFilesInZip(zip, what, result, root + file_name);
     }
     return !result.isEmpty();
 }
@@ -393,14 +399,14 @@ std::optional<QStringList> MMCZip::extractSubDir(
     QStringList extracted;
 
     qCDebug(lcFS) << "Extracting subdir" << subdir << "from" << zip->getZipName()
-             << "to" << target;
-    auto numEntries = zip->getEntriesCount();
-    if (numEntries < 0)
+                  << "to" << target;
+    const auto entry_count = zip->getEntriesCount();
+    if (entry_count < 0)
     {
         qCWarning(lcFS) << "Failed to enumerate files in archive";
         return std::nullopt;
     }
-    else if (numEntries == 0)
+    else if (entry_count == 0)
     {
         qCDebug(lcFS) << "Extracting empty archives seems odd...";
         return extracted;
@@ -413,27 +419,27 @@ std::optional<QStringList> MMCZip::extractSubDir(
 
     if (progress)
     {
-        progress->total_items.fetch_add(numEntries, std::memory_order_relaxed);
+        progress->total_items.fetch_add(entry_count, std::memory_order_relaxed);
     }
 
-    QString cleanSubdir = QDir::cleanPath(subdir);
-    if (cleanSubdir == "."_L1 || cleanSubdir == "/"_L1)
+    QString clean_subdir = QDir::cleanPath(subdir);
+    if (clean_subdir == "."_L1 || clean_subdir == "/"_L1)
     {
-        cleanSubdir.clear();
+        clean_subdir.clear();
     }
-    while (cleanSubdir.startsWith(u'/'))
+    while (clean_subdir.startsWith(u'/'))
     {
-        cleanSubdir.remove(0, 1);
+        clean_subdir.remove(0, 1);
     }
-    while (cleanSubdir.endsWith(u'/'))
+    while (clean_subdir.endsWith(u'/'))
     {
-        cleanSubdir.chop(1);
+        clean_subdir.chop(1);
     }
 
     do
     {
-        const QString rawName = zip->getCurrentFileName();
-        if (!FS::isSafeRelativePath(rawName))
+        const QString raw_name = zip->getCurrentFileName();
+        if (!FS::isSafeRelativePath(raw_name))
         {
             qCDebug(lcFS)
                 << "extractSubDir: Skipping file that tries to place itself in "
@@ -444,23 +450,23 @@ std::optional<QStringList> MMCZip::extractSubDir(
             }
             continue;
         }
-        QString normalizedRaw = rawName;
-        normalizedRaw.replace(u'\\', u'/');
-        const bool isDirEntry = normalizedRaw.endsWith(u'/');
-        const QString cleanName = QDir::cleanPath(normalizedRaw);
+        QString normalized_raw = raw_name;
+        normalized_raw.replace(u'\\', u'/');
+        const bool is_dir_entry = normalized_raw.endsWith(u'/');
+        const QString clean_name = QDir::cleanPath(normalized_raw);
 
         QString name;
-        if (cleanSubdir.isEmpty())
+        if (clean_subdir.isEmpty())
         {
-            name = (cleanName == "."_L1) ? QString() : cleanName;
+            name = (clean_name == "."_L1) ? QString() : clean_name;
         }
-        else if (cleanName == cleanSubdir)
+        else if (clean_name == clean_subdir)
         {
             name.clear();
         }
-        else if (cleanName.startsWith(cleanSubdir + u'/'))
+        else if (clean_name.startsWith(clean_subdir + u'/'))
         {
-            name = cleanName.mid(cleanSubdir.size() + 1);
+            name = clean_name.mid(clean_subdir.size() + 1);
         }
         else
         {
@@ -471,21 +477,21 @@ std::optional<QStringList> MMCZip::extractSubDir(
             continue;
         }
 
-        if (isDirEntry && !name.isEmpty() && !name.endsWith(u'/'))
+        if (is_dir_entry && !name.isEmpty() && !name.endsWith(u'/'))
         {
             name.append(u'/');
         }
-        auto original_name = name;
+        const QString original_name = name;
 
         // Verify the resolved canonical path stays inside target even if
         // subdirectories already exist as symlinks.
-        const auto resolved =
-            FS::resolvePathInside(target, name, isDirEntry || name.isEmpty());
+        const auto resolved = FS::resolvePathInside(
+            target, name, is_dir_entry || name.isEmpty());
         if (!resolved)
         {
             qCDebug(lcFS) << "extractSubDir: Skipping file that tries to place "
-                        "itself outside of the target directory:"
-                     << original_name;
+                             "itself outside of the target directory:"
+                          << original_name;
             if (progress)
             {
                 progress->addProgress(1, 0);
@@ -499,14 +505,14 @@ std::optional<QStringList> MMCZip::extractSubDir(
         if (!zip->getCurrentFileInfo(&info))
         {
             qCWarning(lcFS) << "extractSubDir: Failed to get file info for"
-                       << original_name;
+                            << original_name;
             JlCompress::removeFile(extracted);
             return std::nullopt;
         }
         if (info.isSymbolicLink())
         {
             qCDebug(lcFS) << "extractSubDir: Skipping symbolic link"
-                     << original_name;
+                          << original_name;
             if (progress)
             {
                 progress->addProgress(1, 0);
@@ -514,29 +520,29 @@ std::optional<QStringList> MMCZip::extractSubDir(
             continue;
         }
 
-        QString absFilePath = *resolved;
-        if (isDirEntry || name.isEmpty())
+        QString absolute_file_path = *resolved;
+        if (is_dir_entry || name.isEmpty())
         {
-            if (!absFilePath.endsWith(u'/'))
+            if (!absolute_file_path.endsWith(u'/'))
             {
-                absFilePath.append(u'/');
+                absolute_file_path.append(u'/');
             }
         }
         else
         {
-            FS::ensureFilePathExists(absFilePath);
+            FS::ensureFilePathExists(absolute_file_path);
         }
 
-        if (!JlCompress::extractFile(zip, u""_s, absFilePath))
+        if (!JlCompress::extractFile(zip, u""_s, absolute_file_path))
         {
-            qCWarning(lcFS) << "Failed to extract file" << original_name << "to"
-                       << absFilePath;
+            qCWarning(lcFS) << "Failed to extract file" << original_name
+                            << "to" << absolute_file_path;
             JlCompress::removeFile(extracted);
             return std::nullopt;
         }
 
-        extracted.append(absFilePath);
-        QFile::setPermissions(absFilePath,
+        extracted.append(absolute_file_path);
+        QFile::setPermissions(absolute_file_path,
                               QFileDevice::Permission::ReadUser |
                                   QFileDevice::Permission::WriteUser |
                                   QFileDevice::Permission::ExeUser);
@@ -544,11 +550,12 @@ std::optional<QStringList> MMCZip::extractSubDir(
         if (progress)
         {
             const int64_t bytes =
-                isDirEntry ? 0 : static_cast<int64_t>(info.uncompressedSize);
+                is_dir_entry ? 0 : static_cast<int64_t>(info.uncompressedSize);
             progress->addProgress(1, bytes);
         }
 
-        qCDebug(lcFS) << "Extracted file" << original_name << "to" << absFilePath;
+        qCDebug(lcFS) << "Extracted file" << original_name << "to"
+                      << absolute_file_path;
     } while (zip->goToNextFile());
     return extracted;
 }
@@ -561,69 +568,69 @@ bool MMCZip::extractRelFile(QuaZip* zip, const QString& file,
 }
 
 // ours
-std::optional<QStringList> MMCZip::extractDir(QString fileCompressed,
-                                              QString dir)
+std::optional<QStringList> MMCZip::extractDir(const QString& archive,
+                                              const QString& dir)
 {
-    return extractDir(std::move(fileCompressed), std::move(dir),
-                      std::shared_ptr<TransferProgress>{});
+    return extractDir(archive, dir, std::shared_ptr<TransferProgress>{});
 }
 
 std::optional<QStringList> MMCZip::extractDir(
-    QString fileCompressed, QString dir,
+    const QString& archive, const QString& dir,
     std::shared_ptr<TransferProgress> progress)
 {
-    QuaZip zip(fileCompressed);
+    QuaZip zip(archive);
     if (!zip.open(QuaZip::mdUnzip))
     {
         // check if this is a minimum size empty zip file...
-        QFileInfo fileInfo(fileCompressed);
-        if (fileInfo.size() == 22)
+        const QFileInfo file_info(archive);
+        if (file_info.size() == 22)
         {
             return QStringList();
         }
-        qCWarning(lcFS) << "Could not open archive for unzipping:" << fileCompressed
-                   << "Error:" << zip.getZipError();
+        qCWarning(lcFS) << "Could not open archive for unzipping:" << archive
+                        << "Error:" << zip.getZipError();
         return std::nullopt;
     }
     return MMCZip::extractSubDir(&zip, u""_s, dir, std::move(progress));
 }
 
 // ours
-std::optional<QStringList> MMCZip::extractDir(QString fileCompressed,
-                                              QString subdir, QString dir)
+std::optional<QStringList> MMCZip::extractDir(const QString& archive,
+                                              const QString& subdir,
+                                              const QString& dir)
 {
-    return extractDir(std::move(fileCompressed), std::move(subdir),
-                      std::move(dir), nullptr);
+    return extractDir(archive, subdir, dir, nullptr);
 }
 
 std::optional<QStringList> MMCZip::extractDir(
-    QString fileCompressed, QString subdir, QString dir,
+    const QString& archive, const QString& subdir, const QString& dir,
     std::shared_ptr<TransferProgress> progress)
 {
-    QuaZip zip(fileCompressed);
+    QuaZip zip(archive);
     if (!zip.open(QuaZip::mdUnzip))
     {
         // check if this is a minimum size empty zip file...
-        QFileInfo fileInfo(fileCompressed);
-        if (fileInfo.size() == 22)
+        const QFileInfo file_info(archive);
+        if (file_info.size() == 22)
         {
             return QStringList();
         }
-        qCWarning(lcFS) << "Could not open archive for unzipping:" << fileCompressed
-                   << "Error:" << zip.getZipError();
+        qCWarning(lcFS) << "Could not open archive for unzipping:" << archive
+                        << "Error:" << zip.getZipError();
         return std::nullopt;
     }
     return MMCZip::extractSubDir(&zip, subdir, dir, std::move(progress));
 }
 
 // ours
-bool MMCZip::extractFile(QString fileCompressed, QString file, QString target)
+bool MMCZip::extractFile(const QString& archive, const QString& file,
+                         const QString& target)
 {
-    QuaZip zip(fileCompressed);
+    QuaZip zip(archive);
     if (!zip.open(QuaZip::mdUnzip))
     {
-        qCWarning(lcFS) << "Could not open archive for unzipping:" << fileCompressed
-                   << "Error:" << zip.getZipError();
+        qCWarning(lcFS) << "Could not open archive for unzipping:" << archive
+                        << "Error:" << zip.getZipError();
         return false;
     }
     return MMCZip::extractRelFile(&zip, file, target);
@@ -632,27 +639,27 @@ bool MMCZip::extractFile(QString fileCompressed, QString file, QString target)
 namespace
 {
 bool collectFileListRecursivelyImpl(const QDir& directory, QFileInfoList* files,
-                                    QSet<QString>& visitedCanonicalDirs)
+                                    QSet<QString>& visited)
 {
     if (!directory.exists())
     {
         return false;  // shouldn't ever happen
     }
 
-    const QString canonicalPath = directory.canonicalPath();
-    if (canonicalPath.isEmpty() || visitedCanonicalDirs.contains(canonicalPath))
+    const QString canonical_path = directory.canonicalPath();
+    if (canonical_path.isEmpty() || visited.contains(canonical_path))
     {
         return true;
     }
-    visitedCanonicalDirs.insert(canonicalPath);
+    visited.insert(canonical_path);
 
     // recurse directories
     QFileInfoList entries = directory.entryInfoList(
         QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
-    for (const auto& e : std::as_const(entries))
+    for (const auto& entry : std::as_const(entries))
     {
-        if (!collectFileListRecursivelyImpl(QDir(e.filePath()), files,
-                                            visitedCanonicalDirs))
+        if (!collectFileListRecursivelyImpl(QDir(entry.filePath()), files,
+                                            visited))
         {
             return false;
         }
@@ -660,38 +667,30 @@ bool collectFileListRecursivelyImpl(const QDir& directory, QFileInfoList* files,
 
     // collect files
     entries = directory.entryInfoList(QDir::Files | QDir::Hidden);
-    for (const auto& e : std::as_const(entries))
+    for (const auto& entry : std::as_const(entries))
     {
         files->append(
-            e);  // we want the original paths for MMCZip::compressDirFiles
+            entry);  // we want the original paths for MMCZip::compressDirFiles
     }
     return true;
 }
 }  // namespace
 
-bool MMCZip::collectFileListRecursively(const QString& rootDir,
-                                        const QString& subDir,
+bool MMCZip::collectFileListRecursively(const QString& root,
+                                        const QString& subdir,
                                         QFileInfoList* files)
 {
-    QDir rootDirectory(rootDir);
-    if (!rootDirectory.exists())
+    const QDir root_directory(root);
+    if (!root_directory.exists())
     {
         return false;
     }
 
-    QDir directory;
-    if (subDir.isEmpty())
-    {
-        directory = rootDirectory;
-    }
-    else
-    {
-        directory = QDir(subDir);
-    }
+    const QDir directory = subdir.isEmpty() ? root_directory : QDir(subdir);
 
-    QSet<QString> visitedCanonicalDirs;
+    QSet<QString> visited_canonical_dirs;
     return collectFileListRecursivelyImpl(directory, files,
-                                          visitedCanonicalDirs);
+                                          visited_canonical_dirs);
 }
 
 void MMCZip::initTextCodecs()
@@ -710,13 +709,13 @@ std::optional<QByteArray> readCurrentZipFile(unzFile unz)
 
     QByteArray data;
     char buffer[16384];
-    int read;
-    while ((read = unzReadCurrentFile(unz, buffer, sizeof(buffer))) > 0)
+    int bytes_read = 0;
+    while ((bytes_read = unzReadCurrentFile(unz, buffer, sizeof(buffer))) > 0)
     {
-        data.append(buffer, read);
+        data.append(buffer, bytes_read);
     }
 
-    if (unzCloseCurrentFile(unz) != UNZ_OK || read < 0)
+    if (unzCloseCurrentFile(unz) != UNZ_OK || bytes_read < 0)
     {
         return std::nullopt;
     }
@@ -750,38 +749,38 @@ QHash<QByteArray, QByteArray> MMCZip::readFiles(
         return results;
     }
 
-    qsizetype maxLen = 0;
-    for (QByteArrayView name : files)
+    qsizetype max_length = 0;
+    for (const QByteArrayView name : files)
     {
-        if (name.size() > maxLen)
+        if (name.size() > max_length)
         {
-            maxLen = name.size();
+            max_length = name.size();
         }
     }
 
-    QByteArray nameBuf(maxLen + 1, '\0');
+    QByteArray name_buffer(max_length + 1, '\0');
     qsizetype remaining = static_cast<qsizetype>(files.size());
 
     for (int err = unzGoToFirstFile(unz); err == UNZ_OK && remaining > 0;
          err = unzGoToNextFile(unz))
     {
         unz_file_info64 info;
-        if (unzGetCurrentFileInfo64(unz, &info, nameBuf.data(),
-                                    static_cast<uLong>(nameBuf.size()), nullptr,
-                                    0, nullptr, 0) != UNZ_OK)
+        if (unzGetCurrentFileInfo64(unz, &info, name_buffer.data(),
+                                    static_cast<uLong>(name_buffer.size()),
+                                    nullptr, 0, nullptr, 0) != UNZ_OK)
         {
             continue;
         }
-        if (static_cast<qsizetype>(info.size_filename) > maxLen)
+        if (static_cast<qsizetype>(info.size_filename) > max_length)
         {
             continue;
         }
 
-        const QByteArrayView entryName(
-            nameBuf.constData(), static_cast<qsizetype>(info.size_filename));
-        for (QByteArrayView target : files)
+        const QByteArrayView entry_name(
+            name_buffer.constData(), static_cast<qsizetype>(info.size_filename));
+        for (const QByteArrayView target : files)
         {
-            if (entryName != target)
+            if (entry_name != target)
             {
                 continue;
             }

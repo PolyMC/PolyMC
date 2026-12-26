@@ -40,7 +40,7 @@ public:
     explicit ModDownloadTask(const ModPlatform::IndexedPack& mod,
                              const ModPlatform::IndexedVersion& version,
                              ResourceFolderModel* mods,
-                             bool is_indexed = true);
+                             bool indexed = true);
     const QString& getFilename() const
     {
         return m_mod_version.fileName;

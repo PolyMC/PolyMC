@@ -95,9 +95,9 @@ public:
         m_lookupIds.reserve(m_servers.size());
         for (qsizetype i = 0; i < m_servers.size(); ++i)
         {
-            const int lookupId = QHostInfo::lookupHost(
+            const int lookup_id = QHostInfo::lookupHost(
                 m_servers[i], this, &ResolveServersStep::onHostResolved);
-            m_lookupIds.insert(lookupId, i);
+            m_lookupIds.insert(lookup_id, i);
         }
     }
 
@@ -128,24 +128,24 @@ private:
         m_pending = 0;
     }
 
-    void onHostResolved(QHostInfo hostInfo)
+    void onHostResolved(QHostInfo info)
     {
         if (isFinished())
         {
             return;
         }
-        auto it = m_lookupIds.find(hostInfo.lookupId());
+        auto it = m_lookupIds.find(info.lookupId());
         if (it == m_lookupIds.end())
         {
             return;
         }
-        const qsizetype idx = it.value();
+        const qsizetype index = it.value();
         m_lookupIds.erase(it);
 
         QString entry;
-        entry += m_servers[idx];
+        entry += m_servers[index];
         entry += QLatin1String(" resolves to:\n    [");
-        const auto addresses = hostInfo.addresses();
+        const auto addresses = info.addresses();
         if (!addresses.isEmpty())
         {
             for (qsizetype i = 0; i < addresses.size(); ++i)
@@ -162,7 +162,7 @@ private:
             entry += QLatin1String("N/A");
         }
         entry += QLatin1String("]\n\n");
-        m_results[idx] = std::move(entry);
+        m_results[index] = std::move(entry);
 
         if (--m_pending == 0)
         {
@@ -214,12 +214,12 @@ void LaunchController::decideAccount()
     }
 
     // Find an account to use.
-    auto accounts = APPLICATION->accounts();
+    auto* accounts = APPLICATION->accounts();
     if (accounts->count() <= 0)
     {
         // Tell the user they need to log in at least one account in order to
         // play.
-        auto reply =
+        const auto reply =
             CustomMessageBox::selectable(
                 m_parentWidget, tr("No Accounts"),
                 tr("In order to play Minecraft, you must have at least one "
@@ -243,37 +243,39 @@ void LaunchController::decideAccount()
         }
     }
 
-    bool overrideAccount =
+    const bool override_account =
         m_instance->settings()->get(u"OverrideAccount"_s).toBool();
-    QString overrideAccountProfileId =
-        m_instance->settings()->get(u"OverrideAccountProfileId"_s).toString();
 
     m_accountToUse = accounts->defaultAccount();
 
-    if (overrideAccount)
+    if (override_account)
     {
-        int overrideIndex =
-            accounts->findAccountByProfileId(overrideAccountProfileId);
-        if (overrideIndex != -1)
+        const QString override_profile_id =
+            m_instance->settings()
+                ->get(u"OverrideAccountProfileId"_s)
+                .toString();
+        const int override_index =
+            accounts->findAccountByProfileId(override_profile_id);
+        if (override_index != -1)
         {
-            m_accountToUse = accounts->at(overrideIndex);
+            m_accountToUse = accounts->at(override_index);
         }
     }
 
     if (!m_accountToUse)
     {
         // If no default account is set, ask the user which one to use.
-        ProfileSelectDialog selectDialog(
+        ProfileSelectDialog select_dialog(
             tr("Which account would you like to use?"),
             ProfileSelectDialog::GlobalDefaultCheckbox, m_parentWidget);
 
-        selectDialog.exec();
+        select_dialog.exec();
 
         // Launch the instance with the selected account.
-        m_accountToUse = selectDialog.selectedAccount();
+        m_accountToUse = select_dialog.selectedAccount();
 
         // If the user said to use the account as default, do that.
-        if (selectDialog.useAsGlobalDefault() && m_accountToUse)
+        if (select_dialog.useAsGlobalDefault() && m_accountToUse)
         {
             accounts->setDefaultAccount(m_accountToUse);
         }
@@ -292,14 +294,14 @@ void LaunchController::login()
     }
 
     // we loop until the user succeeds in logging in or gives up
-    bool tryagain = true;
+    bool try_again = true;
     unsigned int tries = 0;
 
-    while (tryagain)
+    while (try_again)
     {
         if (tries > 0 && tries % 3 == 0)
         {
-            auto result = QMessageBox::question(
+            const auto result = QMessageBox::question(
                 m_parentWidget, tr("Continue launch?"),
                 tr("It looks like we couldn't launch after %1 tries. Do you "
                    "want to continue trying?")
@@ -345,28 +347,28 @@ void LaunchController::login()
                         message = tr("Choose your demo mode player name.");
                     }
 
-                    QString lastOfflinePlayerName =
+                    const QString last_offline_player_name =
                         APPLICATION->settings()
                             ->get(u"LastOfflinePlayerName"_s)
                             .toString();
-                    QString usedname = lastOfflinePlayerName.isEmpty()
-                                           ? m_session->player_name
-                                           : lastOfflinePlayerName;
-                    QString name = QInputDialog::getText(
+                    QString used_name = last_offline_player_name.isEmpty()
+                                            ? m_session->player_name
+                                            : last_offline_player_name;
+                    const QString name = QInputDialog::getText(
                         m_parentWidget, tr("Player name"), message,
-                        QLineEdit::Normal, usedname, &ok);
+                        QLineEdit::Normal, used_name, &ok);
                     if (!ok)
                     {
-                        tryagain = false;
+                        try_again = false;
                         break;
                     }
                     if (name.length())
                     {
-                        usedname = name;
+                        used_name = name;
                         APPLICATION->settings()->set(u"LastOfflinePlayerName"_s,
-                                                     usedname);
+                                                     used_name);
                     }
-                    m_session->MakeOffline(usedname);
+                    m_session->MakeOffline(used_name);
                 }
                 if (m_accountToUse->ownsMinecraft())
                 {
@@ -377,7 +379,7 @@ void LaunchController::login()
                                                   m_parentWidget);
                         if (dialog.exec() == QDialog::Accepted)
                         {
-                            tryagain = true;
+                            try_again = true;
                             continue;
                         }
                         else
@@ -403,14 +405,14 @@ void LaunchController::login()
                            "purchase the game first to play it.\n\nDo you want "
                            "to play the demo?"));
                     box.setIcon(QMessageBox::Warning);
-                    auto demoButton = box.addButton(
+                    auto* demo_button = box.addButton(
                         tr("Play Demo"), QMessageBox::ButtonRole::YesRole);
-                    auto cancelButton = box.addButton(
+                    auto* cancel_button = box.addButton(
                         tr("Cancel"), QMessageBox::ButtonRole::NoRole);
-                    box.setDefaultButton(cancelButton);
+                    box.setDefaultButton(cancel_button);
 
                     box.exec();
-                    if (box.clickedButton() == demoButton)
+                    if (box.clickedButton() == demo_button)
                     {
                         // play demo here
                         m_session->MakeDemo();
@@ -438,50 +440,50 @@ void LaunchController::login()
             {
                 // refresh is in progress, we need to wait for it to finish to
                 // proceed.
-                ProgressDialog progDialog(m_parentWidget);
+                ProgressDialog progress_dialog(m_parentWidget);
                 if (m_online)
                 {
-                    progDialog.setSkipButton(true, tr("Play Offline"));
+                    progress_dialog.setSkipButton(true, tr("Play Offline"));
                 }
                 auto* task = m_accountToUse->currentTask();
-                progDialog.execWithTask(task);
+                progress_dialog.execWithTask(task);
                 continue;
             }
             case AccountState::Expired:
             {
-                auto errorString =
+                const QString error_message =
                     tr("The account has expired and needs to be logged into "
                        "manually again.");
-                QMessageBox::warning(m_parentWidget,
-                                     tr("Account refresh failed"), errorString,
-                                     QMessageBox::StandardButton::Ok,
-                                     QMessageBox::StandardButton::Ok);
-                emitFailed(errorString);
+                QMessageBox::warning(
+                    m_parentWidget, tr("Account refresh failed"), error_message,
+                    QMessageBox::StandardButton::Ok,
+                    QMessageBox::StandardButton::Ok);
+                emitFailed(error_message);
                 return;
             }
             case AccountState::Disabled:
             {
-                auto errorString =
+                const QString error_message =
                     tr("The launcher's client identification has changed. "
                        "Please remove this account and add it again.");
                 QMessageBox::warning(
                     m_parentWidget, tr("Client identification changed"),
-                    errorString, QMessageBox::StandardButton::Ok,
+                    error_message, QMessageBox::StandardButton::Ok,
                     QMessageBox::StandardButton::Ok);
-                emitFailed(errorString);
+                emitFailed(error_message);
                 return;
             }
             case AccountState::Gone:
             {
-                auto errorString =
+                const QString error_message =
                     tr("The account no longer exists on the servers. It may "
                        "have been migrated, in which case please add the new "
                        "account you migrated this one to.");
                 QMessageBox::warning(m_parentWidget, tr("Account gone"),
-                                     errorString,
+                                     error_message,
                                      QMessageBox::StandardButton::Ok,
                                      QMessageBox::StandardButton::Ok);
-                emitFailed(errorString);
+                emitFailed(error_message);
                 return;
             }
             default:
@@ -513,9 +515,10 @@ void LaunchController::launchInstance()
         return;
     }
 
-    auto console = qobject_cast<InstanceWindow*>(m_parentWidget);
-    auto showConsole = m_instance->settings()->get(u"ShowConsole"_s).toBool();
-    if (!console && showConsole)
+    const auto* console = qobject_cast<InstanceWindow*>(m_parentWidget);
+    const bool show_console =
+        m_instance->settings()->get(u"ShowConsole"_s).toBool();
+    if (!console && show_console)
     {
         APPLICATION->showInstanceWindow(m_instance);
     }
@@ -577,14 +580,14 @@ void LaunchController::readyForLaunch()
         emitFailed(u"Profiler startup failed!"_s);
         return;
     }
-    BaseProfiler* profilerInstance =
+    BaseProfiler* profiler_instance =
         m_profiler->createProfiler(m_launcher->instance(), this);
 
-    connect(profilerInstance, &BaseProfiler::readyToLaunch, this,
+    connect(profiler_instance, &BaseProfiler::readyToLaunch, this,
             &LaunchController::onProfilerReady);
-    connect(profilerInstance, &BaseProfiler::abortLaunch, this,
+    connect(profiler_instance, &BaseProfiler::abortLaunch, this,
             &LaunchController::onProfilerAborted);
-    profilerInstance->beginProfiling(m_launcher);
+    profiler_instance->beginProfiling(m_launcher);
 }
 
 void LaunchController::onSucceeded()
@@ -603,10 +606,10 @@ void LaunchController::onFailed(QString reason)
 
 void LaunchController::onProgressRequested(Task* task)
 {
-    ProgressDialog progDialog(m_parentWidget);
-    progDialog.setSkipButton(true, tr("Abort"));
+    ProgressDialog progress_dialog(m_parentWidget);
+    progress_dialog.setSkipButton(true, tr("Abort"));
     m_launcher->proceed();
-    progDialog.execWithTask(task);
+    progress_dialog.execWithTask(task);
 }
 
 bool LaunchController::abort()
@@ -620,14 +623,15 @@ bool LaunchController::abort()
         return false;
     }
     QPointer<LaunchController> self(this);
-    auto response = CustomMessageBox::selectable(
-                        m_parentWidget, tr("Kill Minecraft?"),
-                        tr("This can cause the instance to get corrupted and "
-                           "should only be used if Minecraft "
-                           "is frozen for some reason"),
-                        QMessageBox::Question,
-                        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
-                        ->exec();
+    const auto response =
+        CustomMessageBox::selectable(
+            m_parentWidget, tr("Kill Minecraft?"),
+            tr("This can cause the instance to get corrupted and "
+               "should only be used if Minecraft "
+               "is frozen for some reason"),
+            QMessageBox::Question, QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::Yes)
+            ->exec();
     if (!self || !m_launcher)
     {
         return true;
@@ -642,17 +646,17 @@ bool LaunchController::abort()
 void LaunchController::onProfilerReady(const QString& message)
 {
     QPointer<LaunchController> self(this);
-    QMessageBox msg;
-    msg.setText(tr("The game launch is delayed until you press the "
-                   "button. This is the right time to setup the "
-                   "profiler, as the "
-                   "profiler server is running now.\n\n%1")
-                    .arg(message));
-    msg.setWindowTitle(tr("Waiting."));
-    msg.setIcon(QMessageBox::Information);
-    msg.addButton(tr("Launch"), QMessageBox::AcceptRole);
-    msg.setModal(true);
-    msg.exec();
+    QMessageBox message_box;
+    message_box.setText(tr("The game launch is delayed until you press the "
+                           "button. This is the right time to setup the "
+                           "profiler, as the "
+                           "profiler server is running now.\n\n%1")
+                            .arg(message));
+    message_box.setWindowTitle(tr("Waiting."));
+    message_box.setIcon(QMessageBox::Information);
+    message_box.addButton(tr("Launch"), QMessageBox::AcceptRole);
+    message_box.setModal(true);
+    message_box.exec();
     if (self && m_launcher)
     {
         m_launcher->proceed();
@@ -662,13 +666,13 @@ void LaunchController::onProfilerReady(const QString& message)
 void LaunchController::onProfilerAborted(const QString& message)
 {
     QPointer<LaunchController> self(this);
-    QMessageBox msg;
-    msg.setText(tr("Couldn't start the profiler: %1").arg(message));
-    msg.setWindowTitle(tr("Error"));
-    msg.setIcon(QMessageBox::Critical);
-    msg.addButton(QMessageBox::Ok);
-    msg.setModal(true);
-    msg.exec();
+    QMessageBox message_box;
+    message_box.setText(tr("Couldn't start the profiler: %1").arg(message));
+    message_box.setWindowTitle(tr("Error"));
+    message_box.setIcon(QMessageBox::Critical);
+    message_box.addButton(QMessageBox::Ok);
+    message_box.setModal(true);
+    message_box.exec();
     if (!self)
     {
         return;

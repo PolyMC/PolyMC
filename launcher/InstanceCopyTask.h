@@ -12,8 +12,7 @@ class InstanceCopyTask : public InstanceTask
 {
     Q_OBJECT
 public:
-    explicit InstanceCopyTask(InstancePtr origInstance, bool copySaves,
-                              bool keepPlaytime);
+    explicit InstanceCopyTask(InstancePtr source, bool saves, bool playtime);
 
 protected:
     //! Entry point for tasks.

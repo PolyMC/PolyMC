@@ -38,12 +38,13 @@ struct RuntimeContext
         return javaRealArchitecture;
     }
 
-    void updateFromInstanceSettings(SettingsObjectPtr instanceSettings)
+    void updateFromInstanceSettings(SettingsObjectPtr settings)
     {
-        javaArchitecture = instanceSettings->get(QStringLiteral("JavaArchitecture")).toString();
+        javaArchitecture =
+            settings->get(QStringLiteral("JavaArchitecture")).toString();
         javaRealArchitecture =
-            instanceSettings->get(QStringLiteral("JavaRealArchitecture")).toString();
-        javaPath = instanceSettings->get(QStringLiteral("JavaPath")).toString();
+            settings->get(QStringLiteral("JavaRealArchitecture")).toString();
+        javaPath = settings->get(QStringLiteral("JavaPath")).toString();
         system = currentSystem();
     }
 
@@ -56,24 +57,23 @@ struct RuntimeContext
     // two architectures
     bool isLegacyArch() const
     {
-        const QString arch = mappedJavaRealArchitecture();
-        return arch == QLatin1String("amd64") ||
-               arch == QLatin1String("x86_64") ||
-               arch == QLatin1String("i386") ||
-               arch == QLatin1String("i686") || arch == QLatin1String("x86");
+        const QString architecture = mappedJavaRealArchitecture();
+        return architecture == QLatin1String("amd64") ||
+               architecture == QLatin1String("x86_64") ||
+               architecture == QLatin1String("i386") ||
+               architecture == QLatin1String("i686") ||
+               architecture == QLatin1String("x86");
     }
 
-    bool classifierMatches(QString target) const
+    bool classifierMatches(const QString& target) const
     {
         // try to match precise classifier "[os]-[arch]"
-        bool x = target == getClassifier();
-        // try to match imprecise classifier on legacy architectures "[os]"
-        if (!x && isLegacyArch())
+        if (target == getClassifier())
         {
-            x = target == system;
+            return true;
         }
-
-        return x;
+        // try to match imprecise classifier on legacy architectures "[os]"
+        return isLegacyArch() && target == system;
     }
 
     static QString currentSystem()

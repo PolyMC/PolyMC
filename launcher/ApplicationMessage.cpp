@@ -42,29 +42,29 @@ using namespace Qt::StringLiterals;
 
 void ApplicationMessage::parse(const QByteArray& input)
 {
-    auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
-    auto root = Json::requireObject(doc, u"ApplicationMessage"_s);
+    const auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
+    const auto root = Json::requireObject(doc, u"ApplicationMessage"_s);
 
     command = root.value(u"command"_s).toString();
     args.clear();
 
-    auto parsedArgs = root.value(u"args"_s).toObject();
-    for (auto iter = parsedArgs.begin(); iter != parsedArgs.end(); iter++)
+    const auto parsed_args = root.value(u"args"_s).toObject();
+    for (auto iter = parsed_args.begin(); iter != parsed_args.end(); ++iter)
     {
         args[iter.key()] = iter.value().toString();
     }
 }
 
-QByteArray ApplicationMessage::serialize()
+QByteArray ApplicationMessage::serialize() const
 {
     QJsonObject root;
     root.insert(u"command"_s, command);
-    QJsonObject outArgs;
-    for (auto iter = args.begin(); iter != args.end(); iter++)
+    QJsonObject out_args;
+    for (auto iter = args.begin(); iter != args.end(); ++iter)
     {
-        outArgs[iter.key()] = iter.value();
+        out_args[iter.key()] = iter.value();
     }
-    root.insert(u"args"_s, outArgs);
+    root.insert(u"args"_s, out_args);
 
     return Json::toText(root);
 }

@@ -20,14 +20,14 @@ void InstanceCreationTask::executeTask()
     startUpdate();
 }
 
-void InstanceCreationTask::finishUpdate(bool updated_in_place)
+void InstanceCreationTask::finishUpdate(bool updated)
 {
     if (!isRunning())
     {
         return;
     }
 
-    if (updated_in_place)
+    if (updated)
     {
         emitSucceeded();
         return;
@@ -82,7 +82,7 @@ void InstanceCreationTask::finishCreation(bool succeeded)
         QMap<QString, QStringList> removed_mods;
         for (const auto& path : std::as_const(m_files_to_remove))
         {
-            QFileInfo file(path);
+            const QFileInfo file(path);
             if (file.dir().dirName() == "mods"_L1)
             {
                 auto name = file.fileName();
@@ -113,7 +113,6 @@ void InstanceCreationTask::finishCreation(bool succeeded)
     }
 
     emitSucceeded();
-    return;
 }
 
 #include "moc_InstanceCreationTask.cpp"

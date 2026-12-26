@@ -38,121 +38,116 @@
 #include <QByteArray>
 #include <cstring>
 
-bool GZip::unzip(const QByteArray& compressedBytes,
-                 QByteArray& uncompressedBytes)
+bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed)
 {
-    if (compressedBytes.size() == 0)
+    if (compressed.isEmpty())
     {
-        uncompressedBytes = compressedBytes;
+        uncompressed = compressed;
         return true;
     }
 
-    unsigned uncompLength = compressedBytes.size();
-    uncompressedBytes.clear();
-    uncompressedBytes.resize(uncompLength);
+    unsigned uncompressed_length = compressed.size();
+    uncompressed.clear();
+    uncompressed.resize(uncompressed_length);
 
-    z_stream strm;
-    memset(&strm, 0, sizeof(strm));
-    strm.next_in = (Bytef*)compressedBytes.data();
-    strm.avail_in = compressedBytes.size();
+    z_stream stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.next_in =
+        reinterpret_cast<Bytef*>(const_cast<char*>(compressed.data()));
+    stream.avail_in = compressed.size();
 
     bool done = false;
 
-    if (inflateInit2(&strm, (16 + MAX_WBITS)) != Z_OK)
+    if (inflateInit2(&stream, (16 + MAX_WBITS)) != Z_OK)
     {
         return false;
     }
 
-    int err = Z_OK;
-
     while (!done)
     {
         // If our output buffer is too small
-        if (strm.total_out >= uncompLength)
+        if (stream.total_out >= uncompressed_length)
         {
-            if (uncompLength > (1u << 29))
+            if (uncompressed_length > (1u << 29))
             {
-                inflateEnd(&strm);
+                inflateEnd(&stream);
                 return false;
             }
-            uncompressedBytes.resize(uncompLength * 2);
-            uncompLength *= 2;
+            uncompressed.resize(uncompressed_length * 2);
+            uncompressed_length *= 2;
         }
 
-        strm.next_out = (Bytef*)(uncompressedBytes.data() + strm.total_out);
-        strm.avail_out = uncompLength - strm.total_out;
+        stream.next_out =
+            reinterpret_cast<Bytef*>(uncompressed.data() + stream.total_out);
+        stream.avail_out = uncompressed_length - stream.total_out;
 
         // Inflate another chunk.
-        err = inflate(&strm, Z_SYNC_FLUSH);
-        if (err == Z_STREAM_END)
+        const int status = inflate(&stream, Z_SYNC_FLUSH);
+        if (status == Z_STREAM_END)
         {
             done = true;
         }
-        else if (err != Z_OK)
+        else if (status != Z_OK)
         {
             break;
         }
     }
 
-    if (inflateEnd(&strm) != Z_OK || !done)
+    if (inflateEnd(&stream) != Z_OK || !done)
     {
         return false;
     }
 
-    uncompressedBytes.resize(strm.total_out);
+    uncompressed.resize(stream.total_out);
     return true;
 }
 
-bool GZip::zip(const QByteArray& uncompressedBytes, QByteArray& compressedBytes)
+bool GZip::zip(const QByteArray& uncompressed, QByteArray& compressed)
 {
-    if (uncompressedBytes.size() == 0)
+    if (uncompressed.isEmpty())
     {
-        compressedBytes = uncompressedBytes;
+        compressed = uncompressed;
         return true;
     }
 
-    compressedBytes.clear();
+    compressed.clear();
 
-    z_stream zs;
-    memset(&zs, 0, sizeof(zs));
+    z_stream stream;
+    memset(&stream, 0, sizeof(stream));
 
-    if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, (16 + MAX_WBITS),
-                     8, Z_DEFAULT_STRATEGY) != Z_OK)
+    if (deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED,
+                     (16 + MAX_WBITS), 8, Z_DEFAULT_STRATEGY) != Z_OK)
     {
         return false;
     }
 
-    zs.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(uncompressedBytes.data()));
-    zs.avail_in = static_cast<uInt>(uncompressedBytes.size());
+    stream.next_in =
+        reinterpret_cast<Bytef*>(const_cast<char*>(uncompressed.data()));
+    stream.avail_in = static_cast<uInt>(uncompressed.size());
 
     const auto bound =
-        deflateBound(&zs, static_cast<uLong>(uncompressedBytes.size()));
-    compressedBytes.resize(static_cast<qsizetype>(bound));
+        deflateBound(&stream, static_cast<uLong>(uncompressed.size()));
+    compressed.resize(static_cast<qsizetype>(bound));
 
-    int ret;
+    int status = Z_OK;
     qsizetype offset = 0;
     do
     {
-        if (offset >= compressedBytes.size())
+        if (offset >= compressed.size())
         {
-            compressedBytes.resize(compressedBytes.size() * 2);
+            compressed.resize(compressed.size() * 2);
         }
         const auto available =
-            static_cast<uInt>(compressedBytes.size() - offset);
-        zs.next_out = reinterpret_cast<Bytef*>(compressedBytes.data() + offset);
-        zs.avail_out = available;
-        ret = deflate(&zs, Z_FINISH);
-        offset += static_cast<qsizetype>(available - zs.avail_out);
-    } while (ret == Z_OK);
+            static_cast<uInt>(compressed.size() - offset);
+        stream.next_out = reinterpret_cast<Bytef*>(compressed.data() + offset);
+        stream.avail_out = available;
+        status = deflate(&stream, Z_FINISH);
+        offset += static_cast<qsizetype>(available - stream.avail_out);
+    } while (status == Z_OK);
 
-    compressedBytes.resize(offset);
+    compressed.resize(offset);
 
-    if (deflateEnd(&zs) != Z_OK)
-    {
-        return false;
-    }
-
-    if (ret != Z_STREAM_END)
+    if (deflateEnd(&stream) != Z_OK || status != Z_STREAM_END)
     {
         return false;
     }

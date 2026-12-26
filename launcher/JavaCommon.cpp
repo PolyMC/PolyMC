@@ -41,14 +41,14 @@
 
 using namespace Qt::StringLiterals;
 
-bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
+bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
 {
-    if (jvmargs.contains(u"-XX:PermSize="_s) ||
-        jvmargs.contains(QRegularExpression(u"-Xm[sx]"_s)) ||
-        jvmargs.contains(u"-XX:MaxHeapSize"_s) ||
-        jvmargs.contains(u"-XX:InitialHeapSize"_s))
+    if (args.contains(u"-XX:PermSize="_s) ||
+        args.contains(QRegularExpression(u"-Xm[sx]"_s)) ||
+        args.contains(u"-XX:MaxHeapSize"_s) ||
+        args.contains(u"-XX:InitialHeapSize"_s))
     {
-        auto warnStr = QObject::tr(
+        const QString warning_message = QObject::tr(
             "You tried to manually set a JVM memory option (using "
             "\"-XX:PermSize\", \"-XX:MaxHeapSize\", \"-XX:InitialHeapSize\", "
             "\"-Xmx\" or \"-Xms\").\n"
@@ -58,14 +58,14 @@ bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
             "arguments.");
         CustomMessageBox::selectable(parent,
                                      QObject::tr("JVM arguments warning"),
-                                     warnStr, QMessageBox::Warning)
+                                     warning_message, QMessageBox::Warning)
             ->exec();
         return false;
     }
     // block lunacy with passing required version to the JVM
-    if (jvmargs.contains(QRegularExpression(u"-version:.*"_s)))
+    if (args.contains(QRegularExpression(u"-version:.*"_s)))
     {
-        auto warnStr = QObject::tr(
+        const QString warning_message = QObject::tr(
             "You tried to pass required Java version argument to the JVM "
             "(using \"-version:xxx\"). This is not safe and will not be "
             "allowed.\n"
@@ -73,7 +73,7 @@ bool JavaCommon::checkJVMArgs(QString jvmargs, QWidget* parent)
             "arguments.");
         CustomMessageBox::selectable(parent,
                                      QObject::tr("JVM arguments warning"),
-                                     warnStr, QMessageBox::Warning)
+                                     warning_message, QMessageBox::Warning)
             ->exec();
         return false;
     }
@@ -93,11 +93,11 @@ void JavaCommon::javaWasOk(QWidget* parent, const JavaCheckResult& result)
                  result.javaVendor.toHtmlEscaped());
     if (result.errorLog.size())
     {
-        auto htmlError = result.errorLog.toHtmlEscaped();
-        htmlError.replace(u'\n', u"<br />"_s);
+        QString html_error = result.errorLog.toHtmlEscaped();
+        html_error.replace(u'\n', u"<br />"_s);
         text +=
             QObject::tr("<br />Warnings:<br /><font color=\"orange\">%1</font>")
-                .arg(htmlError);
+                .arg(html_error);
     }
     CustomMessageBox::selectable(parent, QObject::tr("Java test success"), text,
                                  QMessageBox::Information)
@@ -106,13 +106,13 @@ void JavaCommon::javaWasOk(QWidget* parent, const JavaCheckResult& result)
 
 void JavaCommon::javaArgsWereBad(QWidget* parent, const JavaCheckResult& result)
 {
-    auto htmlError = result.errorLog.toHtmlEscaped();
+    QString html_error = result.errorLog.toHtmlEscaped();
     QString text;
-    htmlError.replace(u'\n', u"<br />"_s);
+    html_error.replace(u'\n', u"<br />"_s);
     text += QObject::tr(
         "The specified Java binary didn't work with the arguments you "
         "provided:<br />");
-    text += u"<font color=\"red\">%1</font>"_s.arg(htmlError);
+    text += u"<font color=\"red\">%1</font>"_s.arg(html_error);
     CustomMessageBox::selectable(parent, QObject::tr("Java test failure"), text,
                                  QMessageBox::Warning)
         ->show();
@@ -121,8 +121,7 @@ void JavaCommon::javaArgsWereBad(QWidget* parent, const JavaCheckResult& result)
 void JavaCommon::javaBinaryWasBad(QWidget* parent,
                                   const JavaCheckResult& /*result*/)
 {
-    QString text;
-    text += QObject::tr(
+    const QString text = QObject::tr(
         "The specified Java binary didn't work.<br />You should use the "
         "auto-detect feature, "
         "or set the path to the Java executable.<br />");
@@ -133,8 +132,7 @@ void JavaCommon::javaBinaryWasBad(QWidget* parent,
 
 void JavaCommon::javaCheckNotFound(QWidget* parent)
 {
-    QString text;
-    text += QObject::tr(
+    const QString text = QObject::tr(
         "Java checker library could not be found. Please check your "
         "installation.");
     CustomMessageBox::selectable(parent, QObject::tr("Java test failure"), text,

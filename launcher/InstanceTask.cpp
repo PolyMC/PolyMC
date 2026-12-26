@@ -7,18 +7,18 @@
 using namespace Qt::StringLiterals;
 
 InstanceNameChange askForChangingInstanceName(QWidget* parent,
-                                              const QString& old_name,
-                                              const QString& new_name)
+                                              const QString& previous,
+                                              const QString& updated)
 {
-    auto dialog = CustomMessageBox::selectable(
+    auto* dialog = CustomMessageBox::selectable(
         parent, QObject::tr("Change instance name"),
         QObject::tr("The instance's name seems to include the old version. "
                     "Would you like to update it?\n\n"
                     "Old name: %1\n"
                     "New name: %2")
-            .arg(old_name, new_name),
+            .arg(previous, updated),
         QMessageBox::Question, QMessageBox::No | QMessageBox::Yes);
-    auto result = dialog->exec();
+    const auto result = dialog->exec();
 
     if (result == QMessageBox::Yes)
     {
@@ -55,7 +55,7 @@ QString InstanceName::version() const
     return m_original_version;
 }
 
-void InstanceName::setName(InstanceName& other)
+void InstanceName::setName(const InstanceName& other)
 {
     m_original_name = other.m_original_name;
     m_original_version = other.m_original_version;

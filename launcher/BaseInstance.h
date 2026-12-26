@@ -81,8 +81,8 @@ class BaseInstance : public QObject,
     Q_OBJECT
 protected:
     /// no-touchy!
-    BaseInstance(SettingsObjectPtr globalSettings, SettingsObjectPtr settings,
-                 const QString& rootDir);
+    BaseInstance(SettingsObjectPtr global, SettingsObjectPtr settings,
+                 const QString& root);
 
 public: /* types */
     enum class Status
@@ -113,7 +113,7 @@ public:
 
     void setRunning(bool running);
     bool isRunning() const;
-    void setSuspendState(bool can_suspend, bool suspended);
+    void setSuspendState(bool suspendable, bool suspended);
     bool canSuspend() const;
     bool isSuspended() const;
     int64_t totalTimePlayed() const;
@@ -136,16 +136,16 @@ public:
     virtual QString modsRoot() const = 0;
 
     QString name() const;
-    void setName(QString val);
+    void setName(const QString& value);
 
     /// Value used for instance window titles
     QString windowTitle() const;
 
     QString iconKey() const;
-    void setIconKey(QString val);
+    void setIconKey(const QString& value);
 
     QString notes() const;
-    void setNotes(QString val);
+    void setNotes(const QString& value);
 
     QString getPreLaunchCommand();
     QString getPostExitCommand();
@@ -158,7 +158,7 @@ public:
     QString getManagedPackVersionID() const;
     QString getManagedPackVersionName() const;
     void setManagedPack(const QString& type, const QString& id,
-                        const QString& name, const QString& versionId,
+                        const QString& name, const QString& versionid,
                         const QString& version);
     // API URL of the Modrinth-compatible source a Modrinth pack came from,
     // empty for official Modrinth
@@ -182,8 +182,8 @@ public:
      * Stored in milliseconds since epoch.
      */
     qint64 lastLaunch() const;
-    /// Sets the last launched time to 'val' milliseconds since epoch
-    void setLastLaunch(qint64 val = QDateTime::currentMSecsSinceEpoch());
+    /// Sets the last launched time to 'value' milliseconds since epoch
+    void setLastLaunch(qint64 value = QDateTime::currentMSecsSinceEpoch());
 
     /*!
      * \brief Gets this instance's settings object.
@@ -224,7 +224,7 @@ public:
 
     /// returns a valid launcher (task container)
     virtual LaunchTask* createLaunchTask(
-        AuthSessionPtr account, MinecraftServerTargetPtr serverToJoin) = 0;
+        AuthSessionPtr account, MinecraftServerTargetPtr target) = 0;
 
     /// returns the current launch task (if any)
     LaunchTask* getLaunchTask() const;
@@ -311,7 +311,7 @@ public:
      * 'print' a verbose description of the instance into a QStringList
      */
     virtual QStringList verboseDescription(
-        MinecraftServerTargetPtr serverToJoin) = 0;
+        MinecraftServerTargetPtr target) = 0;
 
     Status currentStatus() const;
 
@@ -319,7 +319,7 @@ public:
     bool shouldStopOnConsoleOverflow() const;
 
 protected:
-    void changeStatus(Status newStatus);
+    void changeStatus(Status status);
 
     SettingsObjectPtr globalSettings() const
     {
@@ -340,7 +340,7 @@ Q_SIGNALS:
      * \brief Signal emitted when properties relevant to the instance view
      * change
      */
-    void propertiesChanged(BaseInstance* inst);
+    void propertiesChanged(BaseInstance* instance);
 
     void launchTaskChanged(LaunchTask*);
 

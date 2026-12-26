@@ -11,25 +11,24 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-bool runFolderCopy(FS::copy folderCopy)
+bool runFolderCopy(FS::copy copy)
 {
-    return folderCopy.run();
+    return copy.run();
 }
 }  // namespace
 
-InstanceCopyTask::InstanceCopyTask(InstancePtr origInstance, bool copySaves,
-                                   bool keepPlaytime)
-    : m_progress_reporter(this, this)
+InstanceCopyTask::InstanceCopyTask(InstancePtr source, bool saves,
+                                   bool playtime)
+    : m_origInstance(std::move(source)),
+      m_progress_reporter(this, this),
+      m_keepPlaytime(playtime)
 {
-    m_origInstance = origInstance;
-    m_keepPlaytime = keepPlaytime;
-
-    if (!copySaves)
+    if (!saves)
     {
         // FIXME: get this from the original instance type...
-        auto matcherReal = new RegexpMatcher(u"[.]?minecraft/saves"_s);
-        matcherReal->caseSensitive(false);
-        m_matcher.reset(matcherReal);
+        auto* saves_matcher = new RegexpMatcher(u"[.]?minecraft/saves"_s);
+        saves_matcher->caseSensitive(false);
+        m_matcher.reset(saves_matcher);
     }
 }
 
@@ -41,12 +40,12 @@ void InstanceCopyTask::executeTask()
     auto progress = std::make_shared<TransferProgress>();
     m_progress_reporter.start(progress, tr("Copying instance"));
 
-    FS::copy folderCopy(m_origInstance->instanceRoot(), m_stagingPath);
-    folderCopy.followSymlinks(false).blacklist(m_matcher).progress(
+    FS::copy folder_copy(m_origInstance->instanceRoot(), m_stagingPath);
+    folder_copy.followSymlinks(false).blacklist(m_matcher).progress(
         std::move(progress));
 
     m_copyFuture = QtConcurrent::run(QThreadPool::globalInstance(),
-                                     &runFolderCopy, std::move(folderCopy));
+                                     &runFolderCopy, std::move(folder_copy));
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::finished, this,
             &InstanceCopyTask::copyFinished);
     connect(&m_copyFutureWatcher, &QFutureWatcher<bool>::canceled, this,
@@ -61,23 +60,22 @@ void InstanceCopyTask::copyFinished()
     {
         return;
     }
-    auto successful = m_copyFuture.result();
-    if (!successful)
+    if (!m_copyFuture.result())
     {
         emitFailed(tr("Instance folder copy failed."));
         return;
     }
     // FIXME: shouldn't this be able to report errors?
-    auto instanceSettings = std::make_shared<INISettingsObject>(
+    const auto instance_settings = std::make_shared<INISettingsObject>(
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
 
-    InstancePtr inst(
-        new NullInstance(m_globalSettings, instanceSettings, m_stagingPath));
-    inst->setName(name());
-    inst->setIconKey(m_instIcon);
+    const InstancePtr instance(
+        new NullInstance(m_globalSettings, instance_settings, m_stagingPath));
+    instance->setName(name());
+    instance->setIconKey(m_instIcon);
     if (!m_keepPlaytime)
     {
-        inst->resetTimePlayed();
+        instance->resetTimePlayed();
     }
     emitSucceeded();
 }
@@ -86,7 +84,6 @@ void InstanceCopyTask::copyAborted()
 {
     m_progress_reporter.stop();
     emitFailed(tr("Instance folder copy has been aborted."));
-    return;
 }
 
 #include "moc_InstanceCopyTask.cpp"

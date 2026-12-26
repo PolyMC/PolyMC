@@ -20,7 +20,7 @@ public:
     }
 
     // WARNING: setting this to true may be bad for performance
-    void setWatchFiles(const bool watchFiles);
+    void setWatchFiles(const bool watch);
     bool watchFiles() const
     {
         return m_watchFiles;
@@ -55,8 +55,8 @@ private:
     QStringList m_files;
     void setFiles(const QStringList& files);
 
-    void addFilesToWatcherRecursive(const QDir& dir);
-    QStringList scanRecursive(const QDir& dir);
+    void addFilesToWatcherRecursive(const QDir& directory);
+    QStringList scanRecursive(const QDir& directory) const;
 
 private Q_SLOTS:
     void fileChange(const QString& path);

@@ -37,9 +37,9 @@ public:
     virtual int rowCount(
         const QModelIndex& parent = QModelIndex()) const override;
     virtual QModelIndex mapFromSource(
-        const QModelIndex& sourceIndex) const override;
+        const QModelIndex& source) const override;
     virtual QModelIndex mapToSource(
-        const QModelIndex& proxyIndex) const override;
+        const QModelIndex& proxy) const override;
     virtual QModelIndex index(
         int row, int column,
         const QModelIndex& parent = QModelIndex()) const override;
@@ -48,7 +48,7 @@ public:
     virtual QVariant headerData(int section, Qt::Orientation orientation,
                                 int role = Qt::DisplayRole) const override;
     virtual QModelIndex parent(const QModelIndex& child) const override;
-    virtual void setSourceModel(QAbstractItemModel* sourceModel) override;
+    virtual void setSourceModel(QAbstractItemModel* model) override;
 
     const FilterMap& filters() const;
     void setFilter(const BaseVersionList::ModelRoles column, Filter* filter);
@@ -58,8 +58,7 @@ public:
     void setCurrentVersion(const QString& version);
 private Q_SLOTS:
 
-    void sourceDataChanged(const QModelIndex& source_top_left,
-                           const QModelIndex& source_bottom_right);
+    void sourceDataChanged(const QModelIndex& first, const QModelIndex& last);
 
     void sourceAboutToBeReset();
     void sourceReset();

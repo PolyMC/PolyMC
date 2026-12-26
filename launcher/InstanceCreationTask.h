@@ -34,7 +34,7 @@ protected:
         finishCreation(false);
     }
 
-    void finishUpdate(bool updated_in_place);
+    void finishUpdate(bool updated);
     void finishCreation(bool succeeded);
 
     QString getError() const
@@ -43,10 +43,10 @@ protected:
     }
 
 protected:
-    void setError(QString message)
+    void setError(const QString& message)
     {
         m_error_message = message;
-    };
+    }
 
 protected:
     bool m_abort = false;

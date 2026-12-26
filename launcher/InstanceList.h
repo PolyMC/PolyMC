@@ -70,7 +70,7 @@ class InstanceList : public QAbstractListModel
     Q_OBJECT
 
 public:
-    explicit InstanceList(SettingsObjectPtr settings, const QString& instDir,
+    explicit InstanceList(SettingsObjectPtr settings, const QString& dir,
                           QObject* parent = nullptr);
     virtual ~InstanceList();
 
@@ -115,19 +115,19 @@ public:
     void saveNow();
 
     /* O(n) */
-    InstancePtr getInstanceById(QString id) const;
+    InstancePtr getInstanceById(const QString& id) const;
     /* O(n) */
-    InstancePtr getInstanceByManagedName(const QString& managed_name) const;
+    InstancePtr getInstanceByManagedName(const QString& name) const;
     QModelIndex getInstanceIndexById(const QString& id) const;
-    QStringList getGroups();
-    bool isGroupCollapsed(const QString& groupName);
+    QStringList getGroups() const;
+    bool isGroupCollapsed(const QString& group) const;
 
     GroupId getInstanceGroup(const InstanceId& id) const;
     void setInstanceGroup(const InstanceId& id, const GroupId& name);
 
     void deleteGroup(const GroupId& name);
     bool trashInstance(const InstanceId& id);
-    bool trashedSomething();
+    bool trashedSomething() const;
     void undoTrashInstance();
     void deleteInstance(const InstanceId& id);
 
@@ -142,21 +142,20 @@ public:
     QString getStagedInstancePath();
 
     /**
-     * Commit the staging area given by @keyPath to the provider - used when
-     * creation succeeds. Used by instance manipulation tasks. should_override
+     * Commit the staging area given by @path to the provider - used when
+     * creation succeeds. Used by instance manipulation tasks. overwrite
      * is used when another similar instance already exists, and we want to
      * override it
      * - for instance, when updating it.
      */
-    bool commitStagedInstance(const QString& keyPath,
-                              const InstanceName& instanceName,
-                              const QString& groupName, bool should_override);
+    bool commitStagedInstance(const QString& path, const InstanceName& name,
+                              const QString& group, bool overwrite);
 
     /**
-     * Destroy a previously created staging area given by @keyPath - used when
+     * Destroy a previously created staging area given by @path - used when
      * creation fails. Used by instance manipulation tasks.
      */
-    bool destroyStagingPath(const QString& keyPath);
+    bool destroyStagingPath(const QString& path);
 
     int64_t getTotalPlayTime();
 
@@ -176,7 +175,7 @@ public:
 Q_SIGNALS:
     void dataIsInvalid();
     void instancesChanged();
-    void instanceSelectRequest(QString instanceId);
+    void instanceSelectRequest(QString id);
     void groupsChanged(QSet<QString> groups);
 
 public Q_SLOTS:
@@ -189,7 +188,7 @@ private Q_SLOTS:
     void instanceDirContentsChanged(const QString& path);
 
 private:
-    int getInstIndex(BaseInstance* inst) const;
+    int getInstIndex(const BaseInstance* inst) const;
     void updateTotalPlayTime();
     void suspendWatch();
     void resumeWatch();

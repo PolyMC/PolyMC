@@ -13,7 +13,7 @@ enum class InstanceNameChange
     ShouldKeep
 };
 [[nodiscard]] InstanceNameChange askForChangingInstanceName(
-    QWidget* parent, const QString& old_name, const QString& new_name);
+    QWidget* parent, const QString& previous, const QString& updated);
 
 struct InstanceName
 {
@@ -30,11 +30,11 @@ public:
     [[nodiscard]] QString name() const;
     [[nodiscard]] QString version() const;
 
-    void setName(QString name)
+    void setName(const QString& name)
     {
         m_modified_name = name;
     }
-    void setName(InstanceName& other);
+    void setName(const InstanceName& other);
 
 protected:
     QString m_original_name;
@@ -52,12 +52,12 @@ public:
 
     void setParentSettings(SettingsObjectPtr settings)
     {
-        m_globalSettings = settings;
+        m_globalSettings = std::move(settings);
     }
 
-    void setStagingPath(const QString& stagingPath)
+    void setStagingPath(const QString& path)
     {
-        m_stagingPath = stagingPath;
+        m_stagingPath = path;
     }
 
     void setIcon(const QString& icon)

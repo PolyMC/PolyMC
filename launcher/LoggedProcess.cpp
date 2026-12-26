@@ -60,29 +60,31 @@ LoggedProcess::~LoggedProcess()
     }
 }
 
+namespace
+{
 QStringList reprocess(const QByteArray& data, QStringDecoder& decoder,
                       QString& leftover)
 {
     const QString decoded = decoder(data);
-    QString str = leftover + decoded;
-    const auto lastLineFeed = str.lastIndexOf(QChar::LineFeed);
-    if (str.size() - (lastLineFeed + 1) < 65536)
+    QString text = leftover + decoded;
+    const auto last_line_feed = text.lastIndexOf(QChar::LineFeed);
+    if (text.size() - (last_line_feed + 1) < 65536)
     {
-        leftover = str.mid(lastLineFeed + 1);
-        str.truncate(lastLineFeed + 1);
+        leftover = text.mid(last_line_feed + 1);
+        text.truncate(last_line_feed + 1);
     }
     else
     {
         leftover.clear();
     }
-    auto lines = str.remove(QChar::CarriageReturn)
-                     .split(QChar::LineFeed, Qt::SkipEmptyParts);
-    return lines;
+    return text.remove(QChar::CarriageReturn)
+        .split(QChar::LineFeed, Qt::SkipEmptyParts);
 }
+}  // namespace
 
 void LoggedProcess::on_stdErr()
 {
-    auto lines =
+    const auto lines =
         reprocess(readAllStandardError(), m_err_decoder, m_err_leftover);
     if (!lines.isEmpty())
     {
@@ -92,7 +94,7 @@ void LoggedProcess::on_stdErr()
 
 void LoggedProcess::on_stdOut()
 {
-    auto lines =
+    const auto lines =
         reprocess(readAllStandardOutput(), m_out_decoder, m_out_leftover);
     if (!lines.isEmpty())
     {
@@ -100,10 +102,10 @@ void LoggedProcess::on_stdOut()
     }
 }
 
-void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
+void LoggedProcess::on_exit(int code, QProcess::ExitStatus status)
 {
     // save the exit code
-    m_exit_code = exit_code;
+    m_exit_code = code;
 
     if (m_suspender.isAttached())
     {
@@ -130,22 +132,21 @@ void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
         if (status == QProcess::NormalExit)
         {
             //: Message displayed on instance exit
-            Q_EMIT log({tr("Process exited with code %1.").arg(exit_code)},
+            Q_EMIT log({tr("Process exited with code %1.").arg(code)},
                      MessageLevel::Launcher);
             changeState(LoggedProcess::Finished);
         }
         else
         {
             //: Message displayed on instance crashed
-            if (exit_code == -1)
+            if (code == -1)
             {
                 Q_EMIT log({tr("Process crashed.")}, MessageLevel::Launcher);
             }
             else
             {
-                Q_EMIT log(
-                    {tr("Process crashed with exitcode %1.").arg(exit_code)},
-                    MessageLevel::Launcher);
+                Q_EMIT log({tr("Process crashed with exitcode %1.").arg(code)},
+                           MessageLevel::Launcher);
             }
             changeState(LoggedProcess::Crashed);
         }
@@ -256,8 +257,9 @@ void LoggedProcess::on_stateChange(QProcess::ProcessState state)
         {
             if (m_state != LoggedProcess::NotRunning)
             {
-                qCWarning(lcLaunch) << "Wrong state change for process from state"
-                           << m_state << "to" << (int)LoggedProcess::Starting;
+                qCWarning(lcLaunch)
+                    << "Wrong state change for process from state" << m_state
+                    << "to" << static_cast<int>(LoggedProcess::Starting);
             }
             changeState(LoggedProcess::Starting);
             return;
@@ -266,8 +268,9 @@ void LoggedProcess::on_stateChange(QProcess::ProcessState state)
         {
             if (m_state != LoggedProcess::Starting)
             {
-                qCWarning(lcLaunch) << "Wrong state change for process from state"
-                           << m_state << "to" << (int)LoggedProcess::Running;
+                qCWarning(lcLaunch)
+                    << "Wrong state change for process from state" << m_state
+                    << "to" << static_cast<int>(LoggedProcess::Running);
             }
             if (m_suspender.attach(processId()))
             {

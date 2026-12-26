@@ -61,8 +61,7 @@ class InstanceImportTask : public InstanceTask
 {
     Q_OBJECT
 public:
-    explicit InstanceImportTask(const QUrl sourceUrl,
-                                QWidget* parent = nullptr);
+    explicit InstanceImportTask(const QUrl& url, QWidget* parent = nullptr);
     ~InstanceImportTask() override;
 
     bool abort() override;

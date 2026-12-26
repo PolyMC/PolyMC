@@ -67,9 +67,9 @@ private:
     QString m_string;
     struct Section
     {
-        explicit Section(const QString& fullString)
+        explicit Section(const QString& text)
         {
-            m_fullString = fullString;
+            m_fullString = text;
             int cutoff = m_fullString.size();
             for (int i = 0; i < m_fullString.size(); i++)
             {
@@ -80,19 +80,19 @@ private:
                 }
             }
 
-            auto numPart = QStringView{m_fullString}.left(cutoff);
+            const auto number_part = QStringView{m_fullString}.left(cutoff);
 
-            if (numPart.size())
+            if (number_part.size())
             {
                 bool ok = false;
-                m_numPart = numPart.toULongLong(&ok);
+                m_numPart = number_part.toULongLong(&ok);
                 numValid = ok;
             }
-            auto stringPart = QStringView{m_fullString}.mid(cutoff);
+            const auto string_part = QStringView{m_fullString}.mid(cutoff);
 
-            if (stringPart.size())
+            if (string_part.size())
             {
-                m_stringPart = stringPart.toString();
+                m_stringPart = string_part.toString();
             }
         }
         explicit Section()

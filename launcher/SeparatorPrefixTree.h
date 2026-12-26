@@ -7,7 +7,7 @@ template <char Tseparator>
 class SeparatorPrefixTree
 {
 public:
-    SeparatorPrefixTree(QStringList paths)
+    SeparatorPrefixTree(const QStringList& paths)
     {
         insert(paths);
     }
@@ -17,19 +17,19 @@ public:
         m_contained = contained;
     }
 
-    void insert(QStringList paths)
+    void insert(const QStringList& paths)
     {
-        for (auto& path : paths)
+        for (const QString& path : paths)
         {
             insert(path);
         }
     }
 
     /// insert an exact path into the tree
-    SeparatorPrefixTree& insert(QString path)
+    SeparatorPrefixTree& insert(const QString& path)
     {
-        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
-        if (sepIndex == -1)
+        const auto separator_index = path.indexOf(QChar::fromLatin1(Tseparator));
+        if (separator_index == -1)
         {
             auto& node = children[path];
             node.m_contained = true;
@@ -37,25 +37,25 @@ public:
         }
         else
         {
-            auto prefix = path.left(sepIndex);
+            const QString prefix = path.left(separator_index);
             if (!children.contains(prefix))
             {
                 children[prefix] = SeparatorPrefixTree(false);
             }
-            return children[prefix].insert(path.mid(sepIndex + 1));
+            return children[prefix].insert(path.mid(separator_index + 1));
         }
     }
 
     /// is the path fully contained in the tree?
-    bool contains(QString path) const
+    bool contains(const QString& path) const
     {
-        auto node = find(path);
+        const auto* node = find(path);
         return node != nullptr && node->contained();
     }
 
     /// does the tree cover a path? That means the prefix of the path is
     /// contained in the tree
-    bool covers(QString path) const
+    bool covers(const QString& path) const
     {
         // if we found some valid node, it's good enough. the tree covers the
         // path
@@ -63,30 +63,30 @@ public:
         {
             return true;
         }
-        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
-        if (sepIndex == -1)
+        const auto separator_index = path.indexOf(QChar::fromLatin1(Tseparator));
+        if (separator_index == -1)
         {
-            auto found = children.find(path);
+            const auto found = children.find(path);
             if (found == children.end())
             {
                 return false;
             }
-            return (*found).covers(QString());
+            return found->covers(QString());
         }
         else
         {
-            auto prefix = path.left(sepIndex);
-            auto found = children.find(prefix);
+            const QString prefix = path.left(separator_index);
+            const auto found = children.find(prefix);
             if (found == children.end())
             {
                 return false;
             }
-            return (*found).covers(path.mid(sepIndex + 1));
+            return found->covers(path.mid(separator_index + 1));
         }
     }
 
     /// return the contained path that covers the path specified
-    QString cover(QString path) const
+    QString cover(const QString& path) const
     {
         // if we found some valid node, it's good enough. the tree covers the
         // path
@@ -94,15 +94,15 @@ public:
         {
             return QStringLiteral("");
         }
-        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
-        if (sepIndex == -1)
+        const auto separator_index = path.indexOf(QChar::fromLatin1(Tseparator));
+        if (separator_index == -1)
         {
-            auto found = children.find(path);
+            const auto found = children.find(path);
             if (found == children.end())
             {
                 return QString();
             }
-            auto nested = (*found).cover(QString());
+            const QString nested = found->cover(QString());
             if (nested.isNull())
             {
                 return nested;
@@ -115,13 +115,13 @@ public:
         }
         else
         {
-            auto prefix = path.left(sepIndex);
-            auto found = children.find(prefix);
+            const QString prefix = path.left(separator_index);
+            const auto found = children.find(prefix);
             if (found == children.end())
             {
                 return QString();
             }
-            auto nested = (*found).cover(path.mid(sepIndex + 1));
+            const QString nested = found->cover(path.mid(separator_index + 1));
             if (nested.isNull())
             {
                 return nested;
@@ -136,37 +136,33 @@ public:
 
     /// Does the path-specified node exist in the tree? It does not have to be
     /// contained.
-    bool exists(QString path) const
+    bool exists(const QString& path) const
     {
-        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
-        if (sepIndex == -1)
+        const auto separator_index = path.indexOf(QChar::fromLatin1(Tseparator));
+        if (separator_index == -1)
         {
-            auto found = children.find(path);
-            if (found == children.end())
-            {
-                return false;
-            }
-            return true;
+            const auto found = children.find(path);
+            return found != children.end();
         }
         else
         {
-            auto prefix = path.left(sepIndex);
-            auto found = children.find(prefix);
+            const QString prefix = path.left(separator_index);
+            const auto found = children.find(prefix);
             if (found == children.end())
             {
                 return false;
             }
-            return (*found).exists(path.mid(sepIndex + 1));
+            return found->exists(path.mid(separator_index + 1));
         }
     }
 
     /// find a node in the tree by name
-    const SeparatorPrefixTree* find(QString path) const
+    const SeparatorPrefixTree* find(const QString& path) const
     {
-        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
-        if (sepIndex == -1)
+        const auto separator_index = path.indexOf(QChar::fromLatin1(Tseparator));
+        if (separator_index == -1)
         {
-            auto found = children.find(path);
+            const auto found = children.find(path);
             if (found == children.end())
             {
                 return nullptr;
@@ -175,13 +171,13 @@ public:
         }
         else
         {
-            auto prefix = path.left(sepIndex);
-            auto found = children.find(prefix);
+            const QString prefix = path.left(separator_index);
+            const auto found = children.find(prefix);
             if (found == children.end())
             {
                 return nullptr;
             }
-            return (*found).find(path.mid(sepIndex + 1));
+            return found->find(path.mid(separator_index + 1));
         }
     }
 
@@ -198,7 +194,7 @@ public:
     }
 
     /// Remove a path from the tree
-    bool remove(QString path)
+    bool remove(const QString& path)
     {
         return removeInternal(path) != Failed;
     }
@@ -222,7 +218,7 @@ public:
                 list[i] = iter.key() + QChar::fromLatin1(Tseparator) + list[i];
             }
             collected.append(list);
-            if ((*iter).m_contained)
+            if (iter->m_contained)
             {
                 collected.append(iter.key());
             }
@@ -238,7 +234,7 @@ private:
         Succeeded,
         HasChildren
     };
-    Removal removeInternal(QString path = QString())
+    Removal removeInternal(const QString& path = QString())
     {
         if (path.isEmpty())
         {
@@ -255,39 +251,39 @@ private:
             }
             return Succeeded;
         }
-        Removal remStatus = Failed;
-        QString childToRemove;
-        auto sepIndex = path.indexOf(QChar::fromLatin1(Tseparator));
-        if (sepIndex == -1)
+        Removal removal_status = Failed;
+        QString child_to_remove;
+        const auto separator_index = path.indexOf(QChar::fromLatin1(Tseparator));
+        if (separator_index == -1)
         {
-            childToRemove = path;
-            auto found = children.find(childToRemove);
+            child_to_remove = path;
+            const auto found = children.find(child_to_remove);
             if (found == children.end())
             {
                 return Failed;
             }
-            remStatus = (*found).removeInternal();
+            removal_status = found->removeInternal();
         }
         else
         {
-            childToRemove = path.left(sepIndex);
-            auto found = children.find(childToRemove);
+            child_to_remove = path.left(separator_index);
+            const auto found = children.find(child_to_remove);
             if (found == children.end())
             {
                 return Failed;
             }
-            remStatus = (*found).removeInternal(path.mid(sepIndex + 1));
+            removal_status = found->removeInternal(path.mid(separator_index + 1));
         }
-        switch (remStatus)
+        switch (removal_status)
         {
             case Failed:
             case HasChildren:
             {
-                return remStatus;
+                return removal_status;
             }
             case Succeeded:
             {
-                children.remove(childToRemove);
+                children.remove(child_to_remove);
                 if (m_contained)
                 {
                     return HasChildren;

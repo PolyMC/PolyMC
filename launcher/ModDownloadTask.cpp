@@ -27,21 +27,21 @@
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
     const ModPlatform::IndexedVersion& version, ResourceFolderModel* mods,
-    bool is_indexed)
+    bool indexed)
     : m_mod(mod), m_mod_version(version), mods(mods)
 {
-    auto* modFolderModel = qobject_cast<ModFolderModel*>(mods);
-    if (is_indexed && modFolderModel)
+    auto* mod_folder_model = qobject_cast<ModFolderModel*>(mods);
+    if (indexed && mod_folder_model)
     {
-        m_update_task.reset(new LocalModUpdateTask(modFolderModel->indexDir(),
+        m_update_task.reset(new LocalModUpdateTask(mod_folder_model->indexDir(),
                                                    m_mod, m_mod_version));
         connect(m_update_task.get(), &LocalModUpdateTask::hasOldMod, this,
                 &ModDownloadTask::hasOldMod);
     }
 
-    auto filesNetJob = makeUniqueQObjectPtr<NetJob>(tr("Mod download"),
-                                                    APPLICATION->network());
-    filesNetJob->setStatusSubject(tr("Downloading mod"));
+    auto files_net_job = makeUniqueQObjectPtr<NetJob>(tr("Mod download"),
+                                                      APPLICATION->network());
+    files_net_job->setStatusSubject(tr("Downloading mod"));
 
     auto download = Net::Download::makeFile(
         QUrl(m_mod_version.downloadUrl),
@@ -52,12 +52,12 @@ ModDownloadTask::ModDownloadTask(
         setExpectedSize(m_mod_version.fileSize);
     }
     m_download = download.get();
-    filesNetJob->addNetAction(std::move(download));
-    connect(filesNetJob.get(), &NetJob::succeeded, this,
+    files_net_job->addNetAction(std::move(download));
+    connect(files_net_job.get(), &NetJob::succeeded, this,
             &ModDownloadTask::downloadSucceeded);
 
     setStatusSubject(tr("Downloading mod"));
-    addTask(std::move(filesNetJob));
+    addTask(std::move(files_net_job));
 }
 
 bool ModDownloadTask::wasCacheHit() const
@@ -87,8 +87,7 @@ void ModDownloadTask::executeTask()
 
 void ModDownloadTask::downloadSucceeded()
 {
-    auto name = std::get<0>(to_delete);
-    auto filename = std::get<1>(to_delete);
+    const auto& [name, filename] = to_delete;
     if (!name.isEmpty() && filename != m_mod_version.fileName)
     {
         static_cast<ModFolderModel*>(mods)->uninstallMod(filename, true);
@@ -99,7 +98,7 @@ void ModDownloadTask::downloadSucceeded()
 // was downloaded successfully!
 void ModDownloadTask::hasOldMod(QString name, QString filename)
 {
-    to_delete = {name, filename};
+    to_delete = {std::move(name), std::move(filename)};
 }
 
 #include "moc_ModDownloadTask.cpp"

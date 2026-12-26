@@ -31,36 +31,36 @@ public:
         inst = parent;
     }
 
-    virtual ~InstancePageProvider() {};
+    virtual ~InstancePageProvider() {}
     virtual QList<BasePage*> getPages() override
     {
         QList<BasePage*> values;
         values.append(new LogPage(inst));
-        std::shared_ptr<MinecraftInstance> onesix =
+        const std::shared_ptr<MinecraftInstance> onesix =
             std::dynamic_pointer_cast<MinecraftInstance>(inst);
         if (!onesix)
         {
             return values;
         }
         values.append(new VersionPage(onesix.get()));
-        auto modsPage =
+        auto mods_page =
             new ModFolderPage(onesix.get(), onesix->loaderModList());
-        modsPage->setFilter(QStringLiteral("%1 (*.zip *.jar *.litemod)"));
-        values.append(modsPage);
+        mods_page->setFilter(QStringLiteral("%1 (*.zip *.jar *.litemod)"));
+        values.append(mods_page);
         values.append(
             new CoreModFolderPage(onesix.get(), onesix->coreModList()));
-        auto resourcePage =
+        auto resource_pack_page =
             new ResourcePackPage(onesix.get(), onesix->resourcePackList());
-        resourcePage->setFilter(QStringLiteral("%1 (*.zip)"));
-        values.append(resourcePage);
-        auto texturePage =
+        resource_pack_page->setFilter(QStringLiteral("%1 (*.zip)"));
+        values.append(resource_pack_page);
+        auto texture_pack_page =
             new TexturePackPage(onesix.get(), onesix->texturePackList());
-        texturePage->setFilter(QStringLiteral("%1 (*.zip)"));
-        values.append(texturePage);
-        auto shaderPage =
+        texture_pack_page->setFilter(QStringLiteral("%1 (*.zip)"));
+        values.append(texture_pack_page);
+        auto shader_pack_page =
             new ShaderPackPage(onesix.get(), onesix->shaderPackList());
-        shaderPage->setFilter(QStringLiteral("%1 (*.zip)"));
-        values.append(shaderPage);
+        shader_pack_page->setFilter(QStringLiteral("%1 (*.zip)"));
+        values.append(shader_pack_page);
         values.append(new NotesPage(onesix.get()));
         values.append(new WorldListPage(onesix.get(), onesix->worldList()));
         values.append(new ServersPage(onesix));

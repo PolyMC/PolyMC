@@ -41,26 +41,26 @@
 
 namespace DesktopServices
 {
-bool openPath(const QFileInfo& path, bool ensureFolderPathExists)
+bool openPath(const QFileInfo& path, bool ensure)
 {
     qCDebug(lcLauncher) << "Opening path" << path;
-    if (ensureFolderPathExists)
+    if (ensure)
     {
         FS::ensureFolderPathExists(path);
     }
     return openUrl(QUrl::fromLocalFile(path.absoluteFilePath()));
 }
 
-bool openPath(const QString& path, bool ensureFolderPathExists)
+bool openPath(const QString& path, bool ensure)
 {
-    return openPath(QFileInfo(path), ensureFolderPathExists);
+    return openPath(QFileInfo(path), ensure);
 }
 
 bool run(const QString& application, const QStringList& args,
-         const QString& workingDirectory, qint64* pid)
+         const QString& directory, qint64* pid)
 {
     qCDebug(lcLauncher) << "Running" << application << "with args" << args.join(u' ');
-    return QProcess::startDetached(application, args, workingDirectory, pid);
+    return QProcess::startDetached(application, args, directory, pid);
 }
 
 bool openUrl(const QUrl& url)

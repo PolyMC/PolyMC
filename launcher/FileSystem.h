@@ -89,19 +89,19 @@ bool updateTimestamp(const QString& filename);
  * Creates all the folders in a path for the specified path
  * last segment of the path is treated as a file name and is ignored!
  */
-bool ensureFilePathExists(QString filenamepath);
+bool ensureFilePathExists(const QString& path);
 
 /**
  * Creates all the folders in a path for the specified path
  * last segment of the path is treated as a folder name and is created!
  */
-bool ensureFolderPathExists(const QFileInfo folderPath);
+bool ensureFolderPathExists(const QFileInfo& path);
 
 /**
  * Creates all the folders in a path for the specified path
  * last segment of the path is treated as a folder name and is created!
  */
-bool ensureFolderPathExists(const QString folderPathName);
+bool ensureFolderPathExists(const QString& path);
 
 class copy
 {
@@ -178,12 +178,12 @@ qint64 directorySize(const QString& path,
 /**
  * Delete a folder recursively
  */
-bool deletePath(QString path);
+bool deletePath(const QString& path);
 
 /**
  * Trash a folder / file
  */
-bool trash(QString path, QString* pathInTrash);
+bool trash(const QString& path, QString* trashed = nullptr);
 
 QString pathCombine(const QString& path1, const QString& path2);
 QString pathCombine(const QString& path1, const QString& path2,
@@ -248,14 +248,15 @@ QString resolveExecutable(QString path);
  *
  * Returns false if the path logic somehow filed (and normalizedPath in invalid)
  */
-QString normalizePath(QString path);
+QString normalizePath(const QString& path);
 
-QString removeInvalidFilenameChars(QString string, QChar replaceWith = u'-');
+QString removeInvalidFilenameChars(QString string, QChar replacement = u'-');
 
-QString dirNameFromString(QString string, QString inDir = QStringLiteral("."));
+QString dirNameFromString(const QString& string,
+                          const QString& directory = QStringLiteral("."));
 
 /// Checks if the a given Path contains "!"
-bool checkProblemticPathJava(QDir folder);
+bool checkProblemticPathJava(const QDir& folder);
 
 // Get the Directory representing the User's Desktop
 QString getDesktopDir();
@@ -263,5 +264,5 @@ QString getDesktopDir();
 // Overrides one folder with the contents of another, preserving items exclusive
 // to the first folder Equivalent to doing QDir::rename, but allowing for
 // overrides
-bool mergeFolders(QString dstpath, QString srcpath);
+bool mergeFolders(const QString& destination, const QString& source);
 }  // namespace FS

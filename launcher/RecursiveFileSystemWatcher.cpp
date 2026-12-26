@@ -5,46 +5,44 @@
 
 namespace
 {
-void addDirToWatcherRecursive(QFileSystemWatcher* watcher, bool watchFiles,
-                              const QDir& current, bool isRootCall,
-                              QSet<QString>& watchedDirs,
-                              QSet<QString>& watchedFiles,
-                              QSet<QString>& visitedCanonicalDirs)
+void addDirToWatcherRecursive(QFileSystemWatcher* watcher, bool watch,
+                              const QDir& current, bool initial,
+                              QSet<QString>& dirs, QSet<QString>& files,
+                              QSet<QString>& visited)
 {
-    const QString canonicalPath = current.canonicalPath();
-    if (canonicalPath.isEmpty() || visitedCanonicalDirs.contains(canonicalPath))
+    const QString canonical_path = current.canonicalPath();
+    if (canonical_path.isEmpty() || visited.contains(canonical_path))
     {
         return;
     }
-    visitedCanonicalDirs.insert(canonicalPath);
+    visited.insert(canonical_path);
 
-    const QString absPath = current.absolutePath();
-    const bool alreadyWatched = watchedDirs.contains(absPath);
-    if (!alreadyWatched)
+    const QString absolute_path = current.absolutePath();
+    const bool already_watched = dirs.contains(absolute_path);
+    if (!already_watched)
     {
-        watcher->addPath(absPath);
-        watchedDirs.insert(absPath);
+        watcher->addPath(absolute_path);
+        dirs.insert(absolute_path);
     }
-    if (!alreadyWatched || isRootCall)
+    if (!already_watched || initial)
     {
-        for (const QString& directory : current.entryList(
+        for (const QString& subdirectory : current.entryList(
                  QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden))
         {
-            addDirToWatcherRecursive(watcher, watchFiles,
-                                     QDir(current.absoluteFilePath(directory)),
-                                     false, watchedDirs, watchedFiles,
-                                     visitedCanonicalDirs);
+            addDirToWatcherRecursive(
+                watcher, watch, QDir(current.absoluteFilePath(subdirectory)),
+                false, dirs, files, visited);
         }
-        if (watchFiles)
+        if (watch)
         {
             for (const QFileInfo& info :
                  current.entryInfoList(QDir::Files | QDir::Hidden))
             {
-                const QString filePath = info.absoluteFilePath();
-                if (!watchedFiles.contains(filePath))
+                const QString file_path = info.absoluteFilePath();
+                if (!files.contains(file_path))
                 {
-                    watcher->addPath(filePath);
-                    watchedFiles.insert(filePath);
+                    watcher->addPath(file_path);
+                    files.insert(file_path);
                 }
             }
         }
@@ -53,31 +51,30 @@ void addDirToWatcherRecursive(QFileSystemWatcher* watcher, bool watchFiles,
 
 void scanDirectoryRecursive(const QDir& root,
                             const std::shared_ptr<IPathMatcher>& matcher,
-                            const QDir& directory,
-                            QSet<QString>& visitedCanonicalDirs,
+                            const QDir& directory, QSet<QString>& visited,
                             QStringList& out)
 {
-    const QString canonicalPath = directory.canonicalPath();
-    if (canonicalPath.isEmpty() || visitedCanonicalDirs.contains(canonicalPath))
+    const QString canonical_path = directory.canonicalPath();
+    if (canonical_path.isEmpty() || visited.contains(canonical_path))
     {
         return;
     }
-    visitedCanonicalDirs.insert(canonicalPath);
+    visited.insert(canonical_path);
 
-    for (const QString& dir :
+    for (const QString& subdirectory :
          directory.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden))
     {
         scanDirectoryRecursive(root, matcher,
-                               QDir(directory.absoluteFilePath(dir)),
-                               visitedCanonicalDirs, out);
+                               QDir(directory.absoluteFilePath(subdirectory)),
+                               visited, out);
     }
     for (const QString& file : directory.entryList(QDir::Files | QDir::Hidden))
     {
-        auto relPath =
+        const QString relative_path =
             root.relativeFilePath(directory.absoluteFilePath(file));
-        if (matcher->matches(relPath))
+        if (matcher->matches(relative_path))
         {
-            out.append(relPath);
+            out.append(relative_path);
         }
     }
 }
@@ -94,21 +91,21 @@ RecursiveFileSystemWatcher::RecursiveFileSystemWatcher(QObject* parent)
 
 void RecursiveFileSystemWatcher::setRootDir(const QDir& root)
 {
-    bool wasEnabled = m_isEnabled;
+    const bool was_enabled = m_isEnabled;
     disable();
     m_root = root;
     setFiles(scanRecursive(m_root));
-    if (wasEnabled)
+    if (was_enabled)
     {
         enable();
     }
 }
-void RecursiveFileSystemWatcher::setWatchFiles(const bool watchFiles)
+void RecursiveFileSystemWatcher::setWatchFiles(const bool watch)
 {
-    bool wasEnabled = m_isEnabled;
+    const bool was_enabled = m_isEnabled;
     disable();
-    m_watchFiles = watchFiles;
-    if (wasEnabled)
+    m_watchFiles = watch;
+    if (was_enabled)
     {
         enable();
     }
@@ -136,10 +133,10 @@ void RecursiveFileSystemWatcher::disable()
     {
         m_watcher->removePaths(files);
     }
-    const auto dirs = m_watcher->directories();
-    if (!dirs.isEmpty())
+    const auto directories = m_watcher->directories();
+    if (!directories.isEmpty())
     {
-        m_watcher->removePaths(dirs);
+        m_watcher->removePaths(directories);
     }
 }
 
@@ -152,29 +149,32 @@ void RecursiveFileSystemWatcher::setFiles(const QStringList& files)
     }
 }
 
-void RecursiveFileSystemWatcher::addFilesToWatcherRecursive(const QDir& dir)
+void RecursiveFileSystemWatcher::addFilesToWatcherRecursive(
+    const QDir& directory)
 {
-    const auto existingDirs = m_watcher->directories();
-    QSet<QString> watchedDirs(existingDirs.begin(), existingDirs.end());
-    const auto existingFiles =
+    const auto existing_dirs = m_watcher->directories();
+    QSet<QString> watched_dirs(existing_dirs.begin(), existing_dirs.end());
+    const auto existing_files =
         m_watchFiles ? m_watcher->files() : QStringList();
-    QSet<QString> watchedFiles(existingFiles.begin(), existingFiles.end());
-    QSet<QString> visitedCanonicalDirs;
+    QSet<QString> watched_files(existing_files.begin(), existing_files.end());
+    QSet<QString> visited_canonical_dirs;
 
-    addDirToWatcherRecursive(m_watcher, m_watchFiles, dir, true, watchedDirs,
-                             watchedFiles, visitedCanonicalDirs);
+    addDirToWatcherRecursive(m_watcher, m_watchFiles, directory, true,
+                             watched_dirs, watched_files,
+                             visited_canonical_dirs);
 }
-QStringList RecursiveFileSystemWatcher::scanRecursive(const QDir& directory)
+QStringList RecursiveFileSystemWatcher::scanRecursive(
+    const QDir& directory) const
 {
-    QStringList ret;
     if (!m_matcher)
     {
         return {};
     }
-    QSet<QString> visitedCanonicalDirs;
-    scanDirectoryRecursive(m_root, m_matcher, directory, visitedCanonicalDirs,
-                           ret);
-    return ret;
+    QStringList result;
+    QSet<QString> visited_canonical_dirs;
+    scanDirectoryRecursive(m_root, m_matcher, directory, visited_canonical_dirs,
+                           result);
+    return result;
 }
 
 void RecursiveFileSystemWatcher::fileChange(const QString& path)

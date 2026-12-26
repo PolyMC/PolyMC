@@ -41,12 +41,13 @@
 #if !defined(Q_OS_WIN32) && !defined(Q_OS_HAIKU)
 static SystemInformation::KernelInfo kernelVersionFromUname()
 {
-    const QVersionNumber v = QVersionNumber::fromString(QSysInfo::kernelVersion());
+    const QVersionNumber version =
+        QVersionNumber::fromString(QSysInfo::kernelVersion());
 
     SystemInformation::KernelInfo info{};
-    info.majorVersion = static_cast<uint32_t>(v.segmentAt(0));
-    info.minorVersion = static_cast<uint32_t>(v.segmentAt(1));
-    info.patchVersion = static_cast<uint32_t>(v.segmentAt(2));
+    info.majorVersion = static_cast<uint32_t>(version.segmentAt(0));
+    info.minorVersion = static_cast<uint32_t>(version.segmentAt(1));
+    info.patchVersion = static_cast<uint32_t>(version.segmentAt(2));
     return info;
 }
 #endif
@@ -54,15 +55,15 @@ static SystemInformation::KernelInfo kernelVersionFromUname()
 #if defined(Q_OS_WIN32)
 uint64_t SystemInformation::getSystemMemoryInBytes()
 {
-    MEMORYSTATUSEX ms{};
-    ms.dwLength = sizeof(ms);
+    MEMORYSTATUSEX memory_status{};
+    memory_status.dwLength = sizeof(memory_status);
 
-    if (!GlobalMemoryStatusEx(&ms))
+    if (!GlobalMemoryStatusEx(&memory_status))
     {
         return 0ull;
     }
 
-    return static_cast<uint64_t>(ms.ullTotalPhys);
+    return static_cast<uint64_t>(memory_status.ullTotalPhys);
 }
 
 SystemInformation::KernelInfo SystemInformation::getKernelInfo()
@@ -70,24 +71,24 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
     KernelInfo info{};
 
     // Qt reads using RtlGetVersion
-    const QOperatingSystemVersion v = QOperatingSystemVersion::current();
-    info.majorVersion = static_cast<uint32_t>(v.majorVersion());
-    info.minorVersion = static_cast<uint32_t>(v.minorVersion());
-    info.buildVersion = static_cast<uint32_t>(v.microVersion());
-    
+    const QOperatingSystemVersion version = QOperatingSystemVersion::current();
+    info.majorVersion = static_cast<uint32_t>(version.majorVersion());
+    info.minorVersion = static_cast<uint32_t>(version.minorVersion());
+    info.buildVersion = static_cast<uint32_t>(version.microVersion());
+
     return info;
 }
 #elif defined(Q_OS_LINUX)
 uint64_t SystemInformation::getSystemMemoryInBytes()
 {
-    struct sysinfo si;
+    struct sysinfo system_info;
 
-    if (sysinfo(&si) == -1)
+    if (sysinfo(&system_info) == -1)
     {
         return 0ull;
     }
 
-    return static_cast<uint64_t>(si.totalram) * si.mem_unit;
+    return static_cast<uint64_t>(system_info.totalram) * system_info.mem_unit;
 }
 
 SystemInformation::KernelInfo SystemInformation::getKernelInfo()
@@ -97,13 +98,14 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
 #elif defined(Q_OS_FREEBSD)
 uint64_t SystemInformation::getSystemMemoryInBytes()
 {
-	int mib[2] = { CTL_HW, HW_PHYSMEM };
-	unsigned long result = 0;
+    int mib[2] = {CTL_HW, HW_PHYSMEM};
+    unsigned long result = 0;
 
-	size_t len = sizeof(result);
+    size_t length = sizeof(result);
 
-	if (sysctl(mib, 2, &result, &len, NULL, 0) == -1 || len != sizeof(result))
-	{
+    if (sysctl(mib, 2, &result, &length, NULL, 0) == -1 ||
+        length != sizeof(result))
+    {
         return 0ull;
     }
 
@@ -114,20 +116,22 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
 {
     KernelInfo info = kernelVersionFromUname();
 
-    info.patchVersion = QSysInfo::kernelVersion().section(QStringLiteral("-p"), 1).toUInt();
+    info.patchVersion =
+        QSysInfo::kernelVersion().section(QStringLiteral("-p"), 1).toUInt();
 
     return info;
 }
 #elif defined(Q_OS_OPENBSD)
 uint64_t SystemInformation::getSystemMemoryInBytes()
 {
-	int mib[2] = { CTL_HW, HW_PHYSMEM64 };
-	int64_t result = 0;
+    int mib[2] = {CTL_HW, HW_PHYSMEM64};
+    int64_t result = 0;
 
-    size_t len = sizeof(result);
+    size_t length = sizeof(result);
 
-	if (sysctl(mib, 2, &result, &len, NULL, 0) == -1 || len != sizeof(result))
-	{
+    if (sysctl(mib, 2, &result, &length, NULL, 0) == -1 ||
+        length != sizeof(result))
+    {
         return 0ull;
     }
 
@@ -141,10 +145,10 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
 #elif defined(Q_OS_MACOS)
 uint64_t SystemInformation::getSystemMemoryInBytes()
 {
-    uint64_t result;
-    size_t len = sizeof(result);
+    uint64_t result = 0;
+    size_t length = sizeof(result);
 
-    if (sysctlbyname("hw.memsize", &result, &len, NULL, 0))
+    if (sysctlbyname("hw.memsize", &result, &length, NULL, 0))
     {
         return 0ull;
     }
@@ -173,28 +177,29 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
 {
     KernelInfo info{};
 
-    system_info si;
-    if (get_system_info(&si) != B_OK)
+    system_info sys_info;
+    if (get_system_info(&sys_info) != B_OK)
     {
         return info;
     }
 
-    const uint64_t v = static_cast<uint64_t>(si.kernel_version);
-    info.majorVersion = static_cast<uint32_t>((v >> 16) & 0xFFFF);
-    info.minorVersion = static_cast<uint32_t>((v >> 8) & 0xFF);
-    info.patchVersion = static_cast<uint32_t>(v & 0xFF);
+    const uint64_t version = static_cast<uint64_t>(sys_info.kernel_version);
+    info.majorVersion = static_cast<uint32_t>((version >> 16) & 0xFFFF);
+    info.minorVersion = static_cast<uint32_t>((version >> 8) & 0xFF);
+    info.patchVersion = static_cast<uint32_t>(version & 0xFF);
 
     return info;
 }
 #elif defined(Q_OS_NETBSD)
 uint64_t SystemInformation::getSystemMemoryInBytes()
 {
-    int mib[2] = { CTL_HW, HW_PHYSMEM64 };
+    int mib[2] = {CTL_HW, HW_PHYSMEM64};
     uint64_t result = 0;
 
-    size_t len = sizeof(result);
+    size_t length = sizeof(result);
 
-    if (sysctl(mib, 2, &result, &len, NULL, 0) == -1 || len != sizeof(result))
+    if (sysctl(mib, 2, &result, &length, NULL, 0) == -1 ||
+        length != sizeof(result))
     {
         return 0ull;
     }
@@ -214,7 +219,7 @@ SystemInformation::KernelInfo SystemInformation::getKernelInfo()
 
 uint64_t SystemInformation::getSystemMemoryInMiB()
 {
-    constexpr uint64_t kMebibyte = 1024 * 1024;
+    constexpr uint64_t mebibyte = 1024 * 1024;
 
-    return getSystemMemoryInBytes() / kMebibyte;
+    return getSystemMemoryInBytes() / mebibyte;
 }

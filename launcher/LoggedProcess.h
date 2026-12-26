@@ -94,9 +94,9 @@ public Q_SLOTS:
 private Q_SLOTS:
     void on_stdErr();
     void on_stdOut();
-    void on_exit(int exit_code, QProcess::ExitStatus status);
+    void on_exit(int code, QProcess::ExitStatus status);
     void on_error(QProcess::ProcessError error);
-    void on_stateChange(QProcess::ProcessState);
+    void on_stateChange(QProcess::ProcessState state);
 
 private:
     void changeState(LoggedProcess::State state);

@@ -46,13 +46,13 @@ class NullInstance : public BaseInstance
 {
     Q_OBJECT
 public:
-    NullInstance(SettingsObjectPtr globalSettings, SettingsObjectPtr settings,
-                 const QString& rootDir)
-        : BaseInstance(globalSettings, settings, rootDir)
+    NullInstance(SettingsObjectPtr global, SettingsObjectPtr settings,
+                 const QString& root)
+        : BaseInstance(global, settings, root)
     {
         setVersionBroken(true);
     }
-    virtual ~NullInstance() {};
+    ~NullInstance() override = default;
     void saveNow() override
     {
     }
@@ -63,15 +63,15 @@ public:
     QString getStatusbarDescription() override
     {
         return tr("Unknown instance type");
-    };
+    }
     QSet<QString> traits() const override
     {
         return {};
-    };
+    }
     QString instanceConfigFolder() const override
     {
         return instanceRoot();
-    };
+    }
     LaunchTask* createLaunchTask(AuthSessionPtr,
                                  MinecraftServerTargetPtr) override
     {
@@ -118,11 +118,9 @@ public:
         return false;
     }
     QStringList verboseDescription(
-        MinecraftServerTargetPtr /*serverToJoin*/) override
+        MinecraftServerTargetPtr /*target*/) override
     {
-        QStringList out;
-        out << QStringLiteral("Null instance - placeholder.");
-        return out;
+        return {QStringLiteral("Null instance - placeholder.")};
     }
     QString modsRoot() const override
     {
