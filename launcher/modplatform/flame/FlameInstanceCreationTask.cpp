@@ -160,19 +160,35 @@ bool FlameCreationTask::abort()
 void FlameCreationTask::startUpdate()
 {
     auto instance_list = APPLICATION->instances();
+    const bool explicit_target = !m_target_instance_id.isEmpty();
 
-    // FIXME: How to handle situations when there's more than one install
-    // already for a given modpack?
-    auto instance = instance_list->getInstanceByManagedName(originalName());
-
-    if (!instance)
+    InstancePtr instance;
+    if (explicit_target)
     {
-        instance = instance_list->getInstanceById(originalName());
+        instance = instance_list->getInstanceById(m_target_instance_id);
+        if (!instance)
+        {
+            setError(tr("Target instance no longer exists."));
+            m_abort = true;
+            finishUpdate(false);
+            return;
+        }
+    }
+    else
+    {
+        // FIXME: How to handle situations when there's more than one install
+        // already for a given modpack?
+        instance = instance_list->getInstanceByManagedName(originalName());
 
         if (!instance)
         {
-            finishUpdate(false);
-            return;
+            instance = instance_list->getInstanceById(originalName());
+
+            if (!instance)
+            {
+                finishUpdate(false);
+                return;
+            }
         }
     }
 
@@ -185,40 +201,47 @@ void FlameCreationTask::startUpdate()
         return;
     }
 
-    const auto version_id = instance->getManagedPackVersionName();
-    const QString version_text = !version_id.isEmpty()
-                                     ? tr(" (version %1)").arg(version_id)
-                                     : QString();
-
-    auto info_dialog = CustomMessageBox::selectable(
-        m_parent, tr("Similar modpack was found!"),
-        tr("One or more of your instances are from this same modpack%1. Do you "
-           "want to create a "
-           "separate instance, or update the existing one?\n\nNOTE: Make sure "
-           "you made a backup of your important instance data before "
-           "updating, as worlds can be corrupted and some configuration may be "
-           "lost (due to pack overrides).")
-            .arg(version_text),
-        QMessageBox::Information,
-        QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
-    info_dialog->button(QMessageBox::Ok)->setText(tr("Update existing instance"));
-    info_dialog->button(QMessageBox::Abort)->setText(tr("Create new instance"));
-    info_dialog->button(QMessageBox::Reset)->setText(tr("Cancel"));
-    info_dialog->setEscapeButton(info_dialog->button(QMessageBox::Reset));
-
-    info_dialog->exec();
-
-    if (info_dialog->clickedButton() == info_dialog->button(QMessageBox::Abort))
+    if (!explicit_target)
     {
-        finishUpdate(false);
-        return;
-    }
+        const auto version_id = instance->getManagedPackVersionName();
+        const QString version_text =
+            !version_id.isEmpty() ? tr(" (version %1)").arg(version_id)
+                                  : QString();
 
-    if (info_dialog->clickedButton() == info_dialog->button(QMessageBox::Reset))
-    {
-        m_abort = true;
-        finishUpdate(false);
-        return;
+        auto info_dialog = CustomMessageBox::selectable(
+            m_parent, tr("Similar modpack was found!"),
+            tr("One or more of your instances are from this same modpack%1. Do "
+               "you want to create a "
+               "separate instance, or update the existing one?\n\nNOTE: Make "
+               "sure you made a backup of your important instance data before "
+               "updating, as worlds can be corrupted and some configuration "
+               "may be lost (due to pack overrides).")
+                .arg(version_text),
+            QMessageBox::Information,
+            QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
+        info_dialog->button(QMessageBox::Ok)
+            ->setText(tr("Update existing instance"));
+        info_dialog->button(QMessageBox::Abort)
+            ->setText(tr("Create new instance"));
+        info_dialog->button(QMessageBox::Reset)->setText(tr("Cancel"));
+        info_dialog->setEscapeButton(info_dialog->button(QMessageBox::Reset));
+
+        info_dialog->exec();
+
+        if (info_dialog->clickedButton() ==
+            info_dialog->button(QMessageBox::Abort))
+        {
+            finishUpdate(false);
+            return;
+        }
+
+        if (info_dialog->clickedButton() ==
+            info_dialog->button(QMessageBox::Reset))
+        {
+            m_abort = true;
+            finishUpdate(false);
+            return;
+        }
     }
 
     const QDir old_instance_dir(instance->instanceRoot());
@@ -527,8 +550,13 @@ void FlameCreationTask::startCreation()
             Override::createOverrides(u"overrides"_s, parent_folder,
                                       override_path);
 
-            const QString minecraft_path =
-                FS::pathCombine(m_stagingPath, u"minecraft"_s);
+            const QString game_dir_name =
+                m_instance
+                    ? QFileInfo(m_instance.value()->gameRoot()).fileName()
+                    : u"minecraft"_s;
+            const QString minecraft_path = FS::pathCombine(
+                m_stagingPath,
+                game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name);
             if (!FS::move(override_path, minecraft_path))
             {
                 setError(tr("Could not rename the overrides folder:\n") +
@@ -579,6 +607,16 @@ void FlameCreationTask::startCreation()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    if (m_instance)
+    {
+        const QString existing_config = FS::pathCombine(
+            m_instance.value()->instanceRoot(), u"instance.cfg"_s);
+        if (QFile::exists(existing_config))
+        {
+            QFile::remove(config_path);
+            QFile::copy(existing_config, config_path);
+        }
+    }
     auto instance_settings = std::make_shared<INISettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
@@ -632,29 +670,38 @@ void FlameCreationTask::startCreation()
                                             neoforge_version);
         }
 
-        if (m_instIcon != "default"_L1)
+        if (!m_instance)
         {
-            instance.setIconKey(m_instIcon);
-        }
-        else
-        {
-            if (m_pack.name.contains("Direwolf20"_L1))
+            if (m_instIcon != "default"_L1)
             {
-                instance.setIconKey(u"steve"_s);
-            }
-            else if (m_pack.name.contains("FTB"_L1) ||
-                     m_pack.name.contains("Feed The Beast"_L1))
-            {
-                instance.setIconKey(u"ftb_logo"_s);
+                instance.setIconKey(m_instIcon);
             }
             else
             {
-                instance.setIconKey(u"flame"_s);
+                if (m_pack.name.contains("Direwolf20"_L1))
+                {
+                    instance.setIconKey(u"steve"_s);
+                }
+                else if (m_pack.name.contains("FTB"_L1) ||
+                         m_pack.name.contains("Feed The Beast"_L1))
+                {
+                    instance.setIconKey(u"ftb_logo"_s);
+                }
+                else
+                {
+                    instance.setIconKey(u"flame"_s);
+                }
             }
+            instance.setName(name());
         }
 
-        const QString jar_mods_path =
-            FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s);
+        const QString game_dir_name =
+            m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
+                       : u"minecraft"_s;
+        const QString jar_mods_path = FS::pathCombine(
+            m_stagingPath,
+            game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name,
+            u"jarmods"_s);
         const QFileInfo jar_mods_info(jar_mods_path);
         if (jar_mods_info.isDir())
         {
@@ -675,7 +722,6 @@ void FlameCreationTask::startCreation()
         }
 
         instance.setManagedPack(u"flame"_s, {}, m_pack.name, {}, m_pack.version);
-        instance.setName(name());
         instance.saveNow();
     }
 
@@ -771,8 +817,12 @@ void FlameCreationTask::setupDownloadJob()
     auto files_job =
         makeUniqueQObjectPtr<NetJob>(tr("Mod download"), APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    const QString minecraft_dir =
-        FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    const QString game_dir_name =
+        m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
+                   : u"minecraft"_s;
+    const QString minecraft_dir = FS::pathCombine(
+        m_stagingPath,
+        game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name);
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
         QString filename = result.fileName;
@@ -893,8 +943,14 @@ void FlameCreationTask::onFilesJobFinished()
 
     if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
     {
+        const QString game_dir_name =
+            m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
+                       : u"minecraft"_s;
         m_current_task = ModpackMetadata::createTask(
-            QDir(FS::pathCombine(m_stagingPath, u"minecraft"_s, u"mods"_s)),
+            QDir(FS::pathCombine(
+                m_stagingPath,
+                game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name,
+                u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_current_task)
@@ -948,7 +1004,9 @@ void FlameCreationTask::finalizeCreation()
         // previous custom name is preserved, but if we're using the original
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
-        if (instance->name().contains(instance->getManagedPackVersionName()))
+        const QString old_version = instance->getManagedPackVersionName();
+        if (m_target_instance_id.isEmpty() && !old_version.isEmpty() &&
+            instance->name().contains(old_version))
         {
             if (askForChangingInstanceName(m_parent, instance->name(),
                                            name()) ==

@@ -83,6 +83,8 @@ private:
     void processTechnic();
     void processFlame();
     void processModrinth();
+    void onTechnicSucceeded();
+    void alignStagedGameDir();
     void onCreationTaskSucceeded();
     void onCreationTaskFailed(QString reason);
     void onCreationTaskAborted();

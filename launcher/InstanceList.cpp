@@ -54,6 +54,8 @@
 #include "InstanceTask.h"
 #include "WatchLock.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
+#include "net/Mode.h"
 #include "settings/INISettingsObject.h"
 
 using namespace Qt::StringLiterals;
@@ -737,10 +739,16 @@ QString InstanceList::getStagedInstancePath()
 
 bool InstanceList::commitStagedInstance(const QString& path,
                                         const InstanceName& name,
-                                        const QString& group, bool overwrite)
+                                        const QString& group, bool overwrite,
+                                        const QString& target)
 {
     QString instance_id;
-    if (overwrite)
+    if (!target.isEmpty())
+    {
+        instance_id = target;
+        overwrite = true;
+    }
+    else if (overwrite)
     {
         // This is to avoid problems when the instance folder gets manually
         // renamed
@@ -777,6 +785,14 @@ bool InstanceList::commitStagedInstance(const QString& path,
                 return false;
             }
             destroyStagingPath(path);
+            if (auto existing = getInstanceById(instance_id))
+            {
+                existing->reloadSettings();
+                if (auto* profile = existing->getPackProfile())
+                {
+                    profile->reload(Net::Mode::Offline);
+                }
+            }
         }
         else
         {

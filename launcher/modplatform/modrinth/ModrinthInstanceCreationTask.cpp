@@ -377,27 +377,43 @@ bool ModrinthCreationTask::abort()
 void ModrinthCreationTask::startUpdate()
 {
     auto* instance_list = APPLICATION->instances();
+    const bool explicit_target = !m_target_instance_id.isEmpty();
 
-    // FIXME: How to handle situations when there's more than one install
-    // already for a given modpack?
-    auto instance = instance_list->getInstanceByManagedName(originalName());
-
-    if (!instance)
+    InstancePtr instance;
+    if (explicit_target)
     {
-        instance = instance_list->getInstanceById(originalName());
-
+        instance = instance_list->getInstanceById(m_target_instance_id);
         if (!instance)
         {
+            setError(tr("Target instance no longer exists."));
+            m_abort = true;
             finishUpdate(false);
             return;
         }
     }
-
-    // A pack with the same name from another source is a different pack
-    if (instance->getManagedPackSource() != m_pack_source.api_url)
+    else
     {
-        finishUpdate(false);
-        return;
+        // FIXME: How to handle situations when there's more than one install
+        // already for a given modpack?
+        instance = instance_list->getInstanceByManagedName(originalName());
+
+        if (!instance)
+        {
+            instance = instance_list->getInstanceById(originalName());
+
+            if (!instance)
+            {
+                finishUpdate(false);
+                return;
+            }
+        }
+
+        // A pack with the same name from another source is a different pack
+        if (instance->getManagedPackSource() != m_pack_source.api_url)
+        {
+            finishUpdate(false);
+            return;
+        }
     }
 
     const QString index_path =
@@ -408,40 +424,43 @@ void ModrinthCreationTask::startUpdate()
         return;
     }
 
-    const auto version_name = instance->getManagedPackVersionName();
-    const QString version_text = !version_name.isEmpty()
-                                     ? tr(" (version %1)").arg(version_name)
-                                     : QString();
-
-    auto* info = CustomMessageBox::selectable(
-        m_parent, tr("Similar modpack was found!"),
-        tr("One or more of your instances are from this same modpack%1. Do you "
-           "want to create a "
-           "separate instance, or update the existing one?\n\nNOTE: Make sure "
-           "you made a backup of your important instance data before "
-           "updating, as worlds can be corrupted and some configuration may be "
-           "lost (due to pack overrides).")
-            .arg(version_text),
-        QMessageBox::Information,
-        QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
-    info->button(QMessageBox::Ok)->setText(tr("Create new instance"));
-    info->button(QMessageBox::Abort)->setText(tr("Update existing instance"));
-    info->button(QMessageBox::Reset)->setText(tr("Cancel"));
-    info->setEscapeButton(info->button(QMessageBox::Reset));
-
-    info->exec();
-
-    if (info->clickedButton() == info->button(QMessageBox::Ok))
+    if (!explicit_target)
     {
-        finishUpdate(false);
-        return;
-    }
+        const auto version_name = instance->getManagedPackVersionName();
+        const QString version_text =
+            !version_name.isEmpty() ? tr(" (version %1)").arg(version_name)
+                                    : QString();
 
-    if (info->clickedButton() == info->button(QMessageBox::Reset))
-    {
-        m_abort = true;
-        finishUpdate(false);
-        return;
+        auto* info = CustomMessageBox::selectable(
+            m_parent, tr("Similar modpack was found!"),
+            tr("One or more of your instances are from this same modpack%1. Do "
+               "you want to create a "
+               "separate instance, or update the existing one?\n\nNOTE: Make "
+               "sure you made a backup of your important instance data before "
+               "updating, as worlds can be corrupted and some configuration "
+               "may be lost (due to pack overrides).")
+                .arg(version_text),
+            QMessageBox::Information,
+            QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
+        info->button(QMessageBox::Ok)->setText(tr("Create new instance"));
+        info->button(QMessageBox::Abort)->setText(tr("Update existing instance"));
+        info->button(QMessageBox::Reset)->setText(tr("Cancel"));
+        info->setEscapeButton(info->button(QMessageBox::Reset));
+
+        info->exec();
+
+        if (info->clickedButton() == info->button(QMessageBox::Ok))
+        {
+            finishUpdate(false);
+            return;
+        }
+
+        if (info->clickedButton() == info->button(QMessageBox::Reset))
+        {
+            m_abort = true;
+            finishUpdate(false);
+            return;
+        }
     }
 
     // Remove repeated files, we don't need to download them!
@@ -625,8 +644,12 @@ void ModrinthCreationTask::startCreation()
     FS::ensureFilePathExists(new_index_path);
     FS::replaceFile(index_path, new_index_path);
 
-    const QString minecraft_path =
-        FS::pathCombine(m_stagingPath, u".minecraft"_s);
+    const QString game_dir_name =
+        m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
+                   : u".minecraft"_s;
+    const QString minecraft_path = FS::pathCombine(
+        m_stagingPath,
+        game_dir_name.isEmpty() ? u".minecraft"_s : game_dir_name);
 
     const QString override_path =
         FS::pathCombine(m_stagingPath, u"overrides"_s);
@@ -674,6 +697,16 @@ void ModrinthCreationTask::startCreation()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    if (m_instance)
+    {
+        const QString existing_config = FS::pathCombine(
+            m_instance.value()->instanceRoot(), u"instance.cfg"_s);
+        if (QFile::exists(existing_config))
+        {
+            QFile::remove(config_path);
+            QFile::copy(existing_config, config_path);
+        }
+    }
     auto instance_settings = std::make_shared<INISettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
@@ -704,19 +737,22 @@ void ModrinthCreationTask::startCreation()
                                             neoforgeVersion);
         }
 
-        if (m_instIcon != "default"_L1)
+        if (!m_instance)
         {
-            instance.setIconKey(m_instIcon);
-        }
-        else
-        {
-            instance.setIconKey(u"modrinth"_s);
+            if (m_instIcon != "default"_L1)
+            {
+                instance.setIconKey(m_instIcon);
+            }
+            else
+            {
+                instance.setIconKey(u"modrinth"_s);
+            }
+            instance.setName(name());
         }
 
         instance.setManagedPack(u"modrinth"_s, getManagedPackID(), m_managed_name,
                                 m_managed_version_id, version());
         instance.setManagedPackSource(m_pack_source.api_url);
-        instance.setName(name());
         instance.saveNow();
     }
 
@@ -816,8 +852,14 @@ void ModrinthCreationTask::onFilesJobFinished()
 
     if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
     {
+        const QString game_dir_name =
+            m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
+                       : u".minecraft"_s;
         m_metadata_task = ModpackMetadata::createTask(
-            QDir(FS::pathCombine(m_stagingPath, u".minecraft"_s, u"mods"_s)),
+            QDir(FS::pathCombine(
+                m_stagingPath,
+                game_dir_name.isEmpty() ? u".minecraft"_s : game_dir_name,
+                u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_metadata_task)
@@ -873,7 +915,8 @@ void ModrinthCreationTask::finalizeCreation()
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
         const auto old_version = instance->getManagedPackVersionName();
-        if (!old_version.isEmpty() && instance->name().contains(old_version))
+        if (m_target_instance_id.isEmpty() && !old_version.isEmpty() &&
+            instance->name().contains(old_version))
         {
             if (askForChangingInstanceName(m_parent, instance->name(),
                                            name()) ==

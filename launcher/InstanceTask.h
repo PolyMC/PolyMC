@@ -79,6 +79,16 @@ public:
         return m_override_existing;
     }
 
+    void setTargetInstanceId(const QString& id)
+    {
+        m_target_instance_id = id;
+    }
+
+    [[nodiscard]] QString targetInstanceId() const
+    {
+        return m_target_instance_id;
+    }
+
 protected:
     void setOverride(bool override)
     {
@@ -90,6 +100,7 @@ protected: /* data */
     QString m_instIcon;
     QString m_instGroup;
     QString m_stagingPath;
+    QString m_target_instance_id;
 
     bool m_override_existing = false;
 };

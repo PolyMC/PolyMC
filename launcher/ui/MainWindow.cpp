@@ -48,6 +48,8 @@
 #include <QUrl>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QTextStream>
 #include <QStandardPaths>
 #include <QDateTime>
@@ -80,6 +82,7 @@
 #include <QShortcut>
 
 #include <InstanceList.h>
+#include <InstanceImportTask.h>
 #include <FileSystem.h>
 #include <icons/IconList.h>
 #include <launch/LaunchTask.h>
@@ -310,6 +313,7 @@ public:
     TranslatedAction actionLaunchInstanceDemo;
     TranslatedAction actionScreenshots;
     TranslatedAction actionExportInstance;
+    TranslatedAction actionUpdateInstanceFromFile;
     QVector<TranslatedAction*> all_actions;
 
     LabeledToolButton* renameButton = nullptr;
@@ -616,6 +620,7 @@ public:
         fileMenu->addAction(actionViewSelectedInstFolder);
         fileMenu->addSeparator();
         fileMenu->addAction(actionExportInstance);
+        fileMenu->addAction(actionUpdateInstanceFromFile);
         fileMenu->addAction(actionDeleteInstance);
         fileMenu->addAction(actionCopyInstance);
         fileMenu->addSeparator();
@@ -708,6 +713,7 @@ public:
         actionConfig_Folder->setEnabled(enabled);
         actionViewSelectedInstFolder->setEnabled(enabled);
         actionExportInstance->setEnabled(enabled);
+        actionUpdateInstanceFromFile->setEnabled(enabled);
         actionDeleteInstance->setEnabled(enabled);
         actionCopyInstance->setEnabled(enabled);
     }
@@ -950,6 +956,17 @@ public:
         actionExportInstance->setShortcut(QKeySequence(tr("Ctrl+E")));
         all_actions.append(&actionExportInstance);
 
+        actionUpdateInstanceFromFile = TranslatedAction(window);
+        actionUpdateInstanceFromFile->setObjectName(
+            QStringLiteral("actionUpdateInstanceFromFile"));
+        actionUpdateInstanceFromFile.setTextId(
+            QT_TRANSLATE_NOOP("MainWindow", "&Update from File..."));
+        actionUpdateInstanceFromFile.setTooltipId(QT_TRANSLATE_NOOP(
+            "MainWindow",
+            "Update the selected instance from a local .zip or .mrpack "
+            "modpack."));
+        all_actions.append(&actionUpdateInstanceFromFile);
+
         actionDeleteInstance = TranslatedAction(window);
         actionDeleteInstance->setObjectName(
             QStringLiteral("actionDeleteInstance"));
@@ -1020,6 +1037,7 @@ public:
         instanceToolBar->addSeparator();
 
         instanceToolBar->addAction(actionExportInstance);
+        instanceToolBar->addAction(actionUpdateInstanceFromFile);
         instanceToolBar->addAction(actionDeleteInstance);
         instanceToolBar->addAction(actionCopyInstance);
 
@@ -2436,6 +2454,50 @@ void MainWindow::on_actionExportInstance_triggered()
     }
 }
 
+void MainWindow::on_actionUpdateInstanceFromFile_triggered()
+{
+    if (!m_selectedInstance || m_selectedInstance->isRunning())
+    {
+        return;
+    }
+
+    const QString filter =
+        tr("Modpacks (*.zip *.mrpack);;Zip archive (*.zip);;Modrinth pack "
+           "(*.mrpack)");
+    const QUrl url = QFileDialog::getOpenFileUrl(
+        this, tr("Choose modpack archive"), QUrl(), filter);
+    if (!url.isValid())
+    {
+        return;
+    }
+
+    const QString file_name = url.isLocalFile()
+                                  ? QFileInfo(url.toLocalFile()).fileName()
+                                  : url.fileName();
+    const auto response =
+        CustomMessageBox::selectable(
+            this, tr("Update instance from file"),
+            tr("Update '%1' from '%2'?\n\nMake sure you have backed up "
+               "important worlds and configs before updating, as pack "
+               "overrides may overwrite existing files.")
+                .arg(m_selectedInstance->name(), file_name),
+            QMessageBox::Warning, QMessageBox::Yes | QMessageBox::Cancel,
+            QMessageBox::Cancel)
+            ->exec();
+    if (response != QMessageBox::Yes)
+    {
+        return;
+    }
+
+    auto* import_task = new InstanceImportTask(url, this);
+    import_task->setName(m_selectedInstance->name());
+    import_task->setIcon(m_selectedInstance->iconKey());
+    import_task->setTargetInstanceId(m_selectedInstance->id());
+    const unique_qobject_ptr<Task> task(
+        APPLICATION->instances()->wrapInstanceTask(import_task));
+    runModalTask(task.get());
+}
+
 void MainWindow::on_actionRenameInstance_triggered()
 {
     if (m_selectedInstance)
@@ -2602,6 +2664,8 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         ui->actionResumeInstance->setEnabled(m_selectedInstance->isSuspended());
         ui->actionResumeInstance->setVisible(m_selectedInstance->isSuspended());
         ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
+        ui->actionUpdateInstanceFromFile->setEnabled(
+            !m_selectedInstance->isRunning());
         ui->renameButton->setText(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();

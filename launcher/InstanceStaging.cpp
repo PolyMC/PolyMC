@@ -145,7 +145,8 @@ void InstanceStaging::childSucceeded()
     const unsigned sleep_time = m_backoff.next();
     if (m_parent->commitStagedInstance(m_staging_path, m_instance_name,
                                        m_group_name,
-                                       m_child->shouldOverride()))
+                                       m_child->shouldOverride(),
+                                       m_child->targetInstanceId()))
     {
         emitSucceeded();
         return;

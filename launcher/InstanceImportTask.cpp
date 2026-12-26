@@ -40,6 +40,7 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
+#include "InstanceList.h"
 #include "MMCZip.h"
 #include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
@@ -352,6 +353,7 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
     m_creation_task->setName(*this);
     m_creation_task->setIcon(m_instIcon);
     m_creation_task->setGroup(m_instGroup);
+    m_creation_task->setTargetInstanceId(m_target_instance_id);
 
     connect(m_creation_task.get(), &Task::succeeded, this,
             &InstanceImportTask::onCreationTaskSucceeded);
@@ -378,12 +380,59 @@ void InstanceImportTask::processFlame()
                                           m_parent, m_trusted_source));
 }
 
+void InstanceImportTask::alignStagedGameDir()
+{
+    if (m_target_instance_id.isEmpty())
+    {
+        return;
+    }
+    const auto target =
+        APPLICATION->instances()->getInstanceById(m_target_instance_id);
+    if (!target)
+    {
+        return;
+    }
+
+    const QString target_game_dir = QFileInfo(target->gameRoot()).fileName();
+    if (target_game_dir.isEmpty())
+    {
+        return;
+    }
+
+    const QString expected_path =
+        FS::pathCombine(m_stagingPath, target_game_dir);
+    if (QFileInfo::exists(expected_path))
+    {
+        return;
+    }
+
+    const QString alternate_dir =
+        target_game_dir == ".minecraft"_L1 ? u"minecraft"_s : u".minecraft"_s;
+    const QString alternate_path =
+        FS::pathCombine(m_stagingPath, alternate_dir);
+    if (QFileInfo::exists(alternate_path))
+    {
+        FS::move(alternate_path, expected_path);
+    }
+}
+
+void InstanceImportTask::onTechnicSucceeded()
+{
+    if (!m_target_instance_id.isEmpty())
+    {
+        alignStagedGameDir();
+        QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
+        setOverride(true);
+    }
+    emitSucceeded();
+}
+
 void InstanceImportTask::processTechnic()
 {
     auto pack_processor =
         makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
     connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
-            this, &InstanceImportTask::emitSucceeded);
+            this, &InstanceImportTask::onTechnicSucceeded);
     connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
             &InstanceImportTask::emitFailed);
     pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath);
@@ -391,6 +440,15 @@ void InstanceImportTask::processTechnic()
 
 void InstanceImportTask::processMultiMC()
 {
+    if (!m_target_instance_id.isEmpty())
+    {
+        alignStagedGameDir();
+        QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
+        setOverride(true);
+        emitSucceeded();
+        return;
+    }
+
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     const auto instance_settings =

@@ -99,7 +99,8 @@ public:
     Task* wrapInstanceTask(InstanceTask* task);
     QString getStagedInstancePath();
     bool commitStagedInstance(const QString& path, const InstanceName& name,
-                              const QString& group, bool overwrite);
+                              const QString& group, bool overwrite,
+                              const QString& target = QString());
     bool destroyStagingPath(const QString& path);
 
     int64_t getTotalPlayTime();

@@ -159,6 +159,8 @@ private Q_SLOTS:
 
     void on_actionExportInstance_triggered();
 
+    void on_actionUpdateInstanceFromFile_triggered();
+
     void on_actionRenameInstance_triggered();
     void on_renameButton_clicked(bool)
     {
