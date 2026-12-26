@@ -23,8 +23,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QSet>
+#include <QStringView>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
 
@@ -210,16 +210,43 @@ bool isMojangRuntimeComponent(const QString& component)
 // "8u202", "1.8.0_51", "17.0.15" -> major version
 int majorFromVersionName(const QString& name)
 {
-    const auto parts =
-        name.split(QRegularExpression(u"[^0-9]+"_s), Qt::SkipEmptyParts);
-    if (parts.isEmpty())
+    const QStringView view(name);
+    qsizetype pos = 0;
+    const qsizetype len = view.size();
+    int first = 0;
+    bool has_first = false;
+
+    while (pos < len)
     {
-        return 0;
-    }
-    const int first = parts[0].toInt();
-    if (first == 1 && parts.size() > 1)
-    {
-        return parts[1].toInt();
+        while (pos < len &&
+               (view[pos].unicode() < u'0' || view[pos].unicode() > u'9'))
+        {
+            ++pos;
+        }
+        const qsizetype start = pos;
+        while (pos < len && view[pos].unicode() >= u'0' &&
+               view[pos].unicode() <= u'9')
+        {
+            ++pos;
+        }
+        if (start == pos)
+        {
+            break;
+        }
+        const int value = view.sliced(start, pos - start).toInt();
+        if (!has_first)
+        {
+            first = value;
+            has_first = true;
+            if (first != 1)
+            {
+                return first;
+            }
+        }
+        else
+        {
+            return value;
+        }
     }
     return first;
 }

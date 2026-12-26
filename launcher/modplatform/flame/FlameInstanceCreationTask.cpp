@@ -34,7 +34,6 @@
 #include <QList>
 #include <QMessageBox>
 #include <QPointer>
-#include <QRegularExpression>
 #include <QUrl>
 
 #include <memory>
@@ -565,7 +564,10 @@ void FlameCreationTask::startCreation()
         // Hack to correct some 'special sauce'...
         if (minecraft_version.endsWith(u'.'))
         {
-            minecraft_version.remove(QRegularExpression(u"[.]+$"_s));
+            while (minecraft_version.endsWith(u'.'))
+            {
+                minecraft_version.chop(1);
+            }
             logWarning(
                 tr("Mysterious trailing dots removed from Minecraft version "
                    "while importing pack."));

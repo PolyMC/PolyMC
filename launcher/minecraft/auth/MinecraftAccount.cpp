@@ -40,7 +40,6 @@
 
 #include <QUuid>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QDateTime>

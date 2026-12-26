@@ -37,15 +37,13 @@
 #include "java/JavaUtils.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include <QMessageBox>
-#include <QRegularExpression>
 
 using namespace Qt::StringLiterals;
 
 bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
 {
-    if (args.contains(u"-XX:PermSize="_s) ||
-        args.contains(QRegularExpression(u"-Xm[sx]"_s)) ||
-        args.contains(u"-XX:MaxHeapSize"_s) ||
+    if (args.contains(u"-XX:PermSize="_s) || args.contains(u"-Xms"_s) ||
+        args.contains(u"-Xmx"_s) || args.contains(u"-XX:MaxHeapSize"_s) ||
         args.contains(u"-XX:InitialHeapSize"_s))
     {
         const QString warning_message = QObject::tr(
@@ -63,7 +61,7 @@ bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
         return false;
     }
     // block lunacy with passing required version to the JVM
-    if (args.contains(QRegularExpression(u"-version:.*"_s)))
+    if (args.contains(u"-version:"_s))
     {
         const QString warning_message = QObject::tr(
             "You tried to pass required Java version argument to the JVM "

@@ -42,7 +42,6 @@
 #include <QObject>
 #include <QDebug>
 #include <QUuid>
-#include <QRegularExpression>
 #include <cstdint>
 
 using namespace Qt::StringLiterals;

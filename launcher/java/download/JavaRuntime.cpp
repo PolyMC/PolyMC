@@ -23,7 +23,6 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QSysInfo>
 
 #include <algorithm>
@@ -162,7 +161,18 @@ QString runtimeFolderName(Provider provider, const QString& type,
         return FS::removeInvalidFilenameChars(u"mojang-%1"_s.arg(component));
     }
     QString name = u"%1-%2-%3"_s.arg(providerId(provider), type, version);
-    name.replace(QRegularExpression(u"[^A-Za-z0-9._-]"_s), u"_"_s);
+    for (QChar& ch : name)
+    {
+        const char16_t code = ch.unicode();
+        const bool allowed =
+            (code >= u'A' && code <= u'Z') || (code >= u'a' && code <= u'z') ||
+            (code >= u'0' && code <= u'9') || code == u'.' || code == u'_' ||
+            code == u'-';
+        if (!allowed)
+        {
+            ch = u'_';
+        }
+    }
     return name;
 }
 

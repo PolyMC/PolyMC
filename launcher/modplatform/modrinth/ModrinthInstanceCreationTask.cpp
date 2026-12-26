@@ -33,7 +33,6 @@
 #include <QJsonValue>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QUrl>
 
 #include <memory>
@@ -1156,8 +1155,16 @@ QString ModrinthCreationTask::getManagedPackID() const
 
     if (!m_source_url.isEmpty())
     {
-        const QRegularExpression regex(uR"(data\/(.*)\/versions)"_s);
-        return regex.match(m_source_url).captured(1);
+        const qsizetype start = m_source_url.indexOf("data/"_L1);
+        if (start >= 0)
+        {
+            const qsizetype id_start = start + 5;
+            const qsizetype end = m_source_url.lastIndexOf("/versions"_L1);
+            if (end >= id_start)
+            {
+                return m_source_url.mid(id_start, end - id_start);
+            }
+        }
     }
 
     return {};
