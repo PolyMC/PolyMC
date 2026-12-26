@@ -313,15 +313,10 @@ void InstanceSettingsPage::applySettings()
     {
         m_settings->set(u"PreLaunchCommand"_s,
                         ui->customCommands->prelaunchCommand());
-        m_settings->set(u"WrapperCommand"_s, ui->customCommands->wrapperCommand());
+        m_settings->set(u"WrapperCommand"_s,
+                        ui->customCommands->wrapperCommand());
         m_settings->set(u"PostExitCommand"_s,
                         ui->customCommands->postexitCommand());
-    }
-    else
-    {
-        m_settings->reset(u"PreLaunchCommand"_s);
-        m_settings->reset(u"WrapperCommand"_s);
-        m_settings->reset(u"PostExitCommand"_s);
     }
 
     // Workarounds
@@ -499,9 +494,9 @@ void InstanceSettingsPage::loadSettings()
     // Custom commands
     ui->customCommands->initialize(
         true, m_settings->get(u"OverrideCommands"_s).toBool(),
-        m_settings->get(u"PreLaunchCommand"_s).toString(),
-        m_settings->get(u"WrapperCommand"_s).toString(),
-        m_settings->get(u"PostExitCommand"_s).toString());
+        m_settings->getStored(u"PreLaunchCommand"_s).toString(),
+        m_settings->getStored(u"WrapperCommand"_s).toString(),
+        m_settings->getStored(u"PostExitCommand"_s).toString());
 
     // Workarounds
     ui->nativeWorkaroundsGroupBox->setChecked(

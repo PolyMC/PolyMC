@@ -33,10 +33,11 @@ public:
     explicit OverrideSetting(std::shared_ptr<Setting> overriden,
                              std::shared_ptr<Setting> gate);
 
-    virtual QVariant defValue() const;
-    virtual QVariant get() const;
-    virtual void set(const QVariant& value);
-    virtual void reset();
+    QVariant defValue() const override;
+    QVariant get() const override;
+    [[nodiscard]] QVariant storedValue() const override;
+    void set(const QVariant& value) override;
+    void reset() override;
 
 private:
     bool isOverriding() const;

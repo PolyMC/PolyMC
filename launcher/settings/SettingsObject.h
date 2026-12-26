@@ -136,6 +136,11 @@ public:
     QVariant get(const QString& id) const;
 
     /*!
+     * \brief Gets the setting's own stored value, ignoring override gates.
+     */
+    [[nodiscard]] QVariant getStored(const QString& id) const;
+
+    /*!
      * \brief Sets the value of the setting with the given ID.
      * If no setting with the given ID exists, returns false
      * \param id The ID of the setting to change.

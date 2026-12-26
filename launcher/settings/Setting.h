@@ -76,6 +76,15 @@ public:
     virtual QVariant get() const;
 
     /*!
+     * \brief Gets this setting's stored value directly, even if an override gate
+     * is currently disabled.
+     */
+    [[nodiscard]] virtual QVariant storedValue() const
+    {
+        return get();
+    }
+
+    /*!
      * \brief Gets this setting's default value.
      * \return The default value of this setting.
      */

@@ -116,6 +116,12 @@ QVariant SettingsObject::get(const QString& id) const
     return setting ? setting->get() : QVariant();
 }
 
+QVariant SettingsObject::getStored(const QString& id) const
+{
+    const auto setting = getSetting(id);
+    return setting ? setting->storedValue() : QVariant();
+}
+
 bool SettingsObject::set(const QString& id, const QVariant& value)
 {
     const auto setting = getSetting(id);

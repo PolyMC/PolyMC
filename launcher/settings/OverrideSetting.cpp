@@ -44,6 +44,11 @@ QVariant OverrideSetting::get() const
     return m_other->get();
 }
 
+QVariant OverrideSetting::storedValue() const
+{
+    return Setting::get();
+}
+
 void OverrideSetting::reset()
 {
     Setting::reset();
