@@ -37,57 +37,56 @@ using namespace Qt::StringLiterals;
 namespace Packwiz
 {
 
-QString getRealIndexName(QDir& index_dir, QString normalized_fname,
-                         bool should_find_match)
+QString getRealIndexName(const QDir& dir, const QString& filename, bool match)
 {
-    if (!FS::isSafeFileName(normalized_fname))
+    if (!FS::isSafeFileName(filename))
     {
-        qCWarning(lcModPlatform) << "Refusing unsafe Packwiz index filename:"
-                   << normalized_fname;
+        qCWarning(lcModPlatform)
+            << "Refusing unsafe Packwiz index filename:" << filename;
         return {};
     }
-    QFile index_file(index_dir.absoluteFilePath(normalized_fname));
+    const QFile index_file(dir.absoluteFilePath(filename));
 
-    QString real_fname = normalized_fname;
+    QString real_filename = filename;
     if (!index_file.exists())
     {
         // Tries to get similar entries
-        for (auto& file_name : index_dir.entryList(QDir::Filter::Files))
+        const auto files = dir.entryList(QDir::Filter::Files);
+        for (const auto& file_name : files)
         {
-            if (!QString::compare(normalized_fname, file_name,
-                                  Qt::CaseInsensitive))
+            if (!QString::compare(filename, file_name, Qt::CaseInsensitive))
             {
-                real_fname = file_name;
+                real_filename = file_name;
                 break;
             }
         }
 
-        if (should_find_match &&
-            !QString::compare(normalized_fname, real_fname, Qt::CaseSensitive))
+        if (match &&
+            !QString::compare(filename, real_filename, Qt::CaseSensitive))
         {
-            qCCritical(lcModPlatform) << "Could not find a match for a valid metadata file!";
-            qCCritical(lcModPlatform) << "File: " << normalized_fname;
+            qCCritical(lcModPlatform)
+                << "Could not find a match for a valid metadata file!";
+            qCCritical(lcModPlatform) << "File: " << filename;
             return {};
         }
     }
 
-    return real_fname;
+    return real_filename;
 }
-
-// Helpers
-static inline QString indexFileName(QString const& mod_slug)
-{
-    if (mod_slug.endsWith(u".pw.toml"_s))
-    {
-        return mod_slug;
-    }
-    return u"%1.pw.toml"_s.arg(mod_slug);
-}
-
-static ModPlatform::ProviderCapabilities PackwizProviderCaps;
 
 namespace
 {
+
+ModPlatform::ProviderCapabilities g_provider_caps;
+
+QString indexFileName(const QString& slug)
+{
+    if (slug.endsWith(u".pw.toml"_s))
+    {
+        return slug;
+    }
+    return u"%1.pw.toml"_s.arg(slug);
+}
 
 // Values are written as TOML basic strings, so escape what would end them
 // early or break the line
@@ -101,34 +100,34 @@ QString escape(QString value)
     return value;
 }
 
-void addToStream(QTextStream& stream, QString&& key, QString value)
+void addToStream(QTextStream& stream, const QString& key, const QString& value)
 {
     stream << u"%1 = \"%2\"\n"_s.arg(key, escape(value));
 }
 
 // Helper functions for extracting data from the TOML file
-QString stringEntry(const toml::table& table, const std::string& entry_name)
+QString stringEntry(const toml::table& table, const std::string& key)
 {
-    auto node = table[entry_name];
+    const auto node = table[key];
     if (!node)
     {
-        qCCritical(lcModPlatform) << QString::fromStdString("Failed to read str property '" +
-                                              entry_name +
-                                              "' in mod metadata.");
+        qCCritical(lcModPlatform)
+            << QString::fromStdString("Failed to read str property '" + key +
+                                      "' in mod metadata.");
         return {};
     }
 
     return QString::fromStdString(node.value_or(""));
 }
 
-int intEntry(const toml::table& table, const std::string& entry_name)
+int intEntry(const toml::table& table, const std::string& key)
 {
-    auto node = table[entry_name];
+    const auto node = table[key];
     if (!node)
     {
-        qCCritical(lcModPlatform) << QString::fromStdString("Failed to read int property '" +
-                                              entry_name +
-                                              "' in mod metadata.");
+        qCCritical(lcModPlatform)
+            << QString::fromStdString("Failed to read int property '" + key +
+                                      "' in mod metadata.");
         return {};
     }
 
@@ -137,35 +136,35 @@ int intEntry(const toml::table& table, const std::string& entry_name)
 
 }  // namespace
 
-V1::Mod V1::createModFormat(QDir& /*index_dir*/,
-                            ModPlatform::IndexedPack& mod_pack,
-                            ModPlatform::IndexedVersion& mod_version)
+V1::Mod V1::createModFormat(const QDir& /*dir*/,
+                            const ModPlatform::IndexedPack& pack,
+                            const ModPlatform::IndexedVersion& version)
 {
     Mod mod;
 
-    mod.slug = mod_pack.slug;
-    mod.name = mod_pack.name;
-    mod.filename = mod_version.fileName;
+    mod.slug = pack.slug;
+    mod.name = pack.name;
+    mod.filename = version.fileName;
 
-    if (mod_pack.provider == ModPlatform::Provider::FLAME)
+    if (pack.provider == ModPlatform::Provider::FLAME)
     {
         mod.mode = u"metadata:curseforge"_s;
     }
     else
     {
         mod.mode = u"url"_s;
-        mod.url = QUrl(mod_version.downloadUrl);
+        mod.url = QUrl(version.downloadUrl);
     }
 
-    mod.hash_format = mod_version.hash_type;
-    mod.hash = mod_version.hash;
+    mod.hash_format = version.hash_type;
+    mod.hash = version.hash;
 
-    mod.provider = mod_pack.provider;
-    mod.file_id = mod_version.fileId;
-    mod.project_id = mod_pack.addonId;
-    if (mod_pack.provider == ModPlatform::Provider::MODRINTH)
+    mod.provider = pack.provider;
+    mod.file_id = version.fileId;
+    mod.project_id = pack.addonId;
+    if (pack.provider == ModPlatform::Provider::MODRINTH)
     {
-        mod.api_url = mod_pack.apiUrl;
+        mod.api_url = pack.apiUrl;
     }
 
     mod.do_updates = u"true"_s;
@@ -173,166 +172,169 @@ V1::Mod V1::createModFormat(QDir& /*index_dir*/,
     return mod;
 }
 
-V1::Mod V1::createModFormat(QDir& index_dir, ::Mod& /*internal_mod*/,
-                            QString slug)
+V1::Mod V1::createModFormat(const QDir& dir, const ::Mod& /*mod*/,
+                            const QString& slug)
 {
     // Try getting metadata if it exists
-    Mod mod{getIndexForMod(index_dir, slug)};
-    if (mod.isValid())
+    Mod metadata{getIndexForMod(dir, slug)};
+    if (metadata.isValid())
     {
-        return mod;
+        return metadata;
     }
 
-    qCWarning(lcModPlatform) << u"Tried to create mod metadata with a Mod without metadata!"_s;
+    qCWarning(lcModPlatform)
+        << u"Tried to create mod metadata with a Mod without metadata!"_s;
 
     return {};
 }
 
-void V1::updateModIndex(QDir& index_dir, Mod& mod)
+void V1::updateModIndex(const QDir& dir, const Mod& mod)
 {
     if (!mod.isValid())
     {
-        qCCritical(lcModPlatform) << u"Tried to update metadata of an invalid mod!"_s;
+        qCCritical(lcModPlatform)
+            << u"Tried to update metadata of an invalid mod!"_s;
         return;
     }
 
     // Ensure the corresponding mod's info exists, and create it if not
 
-    auto normalized_fname = indexFileName(mod.slug);
-    if (!FS::isSafeFileName(normalized_fname))
+    const QString normalized_filename = indexFileName(mod.slug);
+    if (!FS::isSafeFileName(normalized_filename))
     {
-        qCCritical(lcModPlatform) << "Refusing to write unsafe Packwiz index filename:"
-                    << normalized_fname;
+        qCCritical(lcModPlatform)
+            << "Refusing to write unsafe Packwiz index filename:"
+            << normalized_filename;
         return;
     }
-    auto real_fname = getRealIndexName(index_dir, normalized_fname);
-    auto target_path = index_dir.absoluteFilePath(normalized_fname);
+    const QString real_filename = getRealIndexName(dir, normalized_filename);
+    const QString target_path = dir.absoluteFilePath(normalized_filename);
 
     // A bare file name would be relative to the working directory, not the
     // index folder
-    if (real_fname != normalized_fname)
+    if (real_filename != normalized_filename)
     {
-        QFile old_file(index_dir.absoluteFilePath(real_fname));
+        QFile old_file(dir.absoluteFilePath(real_filename));
         if (old_file.exists() && !old_file.rename(target_path))
         {
-            qCWarning(lcModPlatform) << "Could not rename metadata file" << real_fname << "to"
-                       << normalized_fname << ":" << old_file.errorString();
+            qCWarning(lcModPlatform)
+                << "Could not rename metadata file" << real_filename << "to"
+                << normalized_filename << ":" << old_file.errorString();
         }
     }
 
     // Put TOML data into the file
     QString content;
-    QTextStream in_stream(&content);
+    QTextStream out_stream(&content);
 
+    addToStream(out_stream, u"name"_s, mod.name);
+    addToStream(out_stream, u"filename"_s, mod.filename);
+    addToStream(out_stream, u"side"_s, mod.side);
+
+    out_stream << u"\n[download]\n"_s;
+    addToStream(out_stream, u"mode"_s, mod.mode);
+    addToStream(out_stream, u"url"_s, mod.url.toString());
+    addToStream(out_stream, u"hash-format"_s, mod.hash_format);
+    addToStream(out_stream, u"hash"_s, mod.hash);
+
+    out_stream << u"\n[update]\n"_s;
+    out_stream << u"[update.%1]\n"_s.arg(g_provider_caps.name(mod.provider));
+    switch (mod.provider)
     {
-        addToStream(in_stream, u"name"_s, mod.name);
-        addToStream(in_stream, u"filename"_s, mod.filename);
-        addToStream(in_stream, u"side"_s, mod.side);
-
-        in_stream << u"\n[download]\n"_s;
-        addToStream(in_stream, u"mode"_s, mod.mode);
-        addToStream(in_stream, u"url"_s, mod.url.toString());
-        addToStream(in_stream, u"hash-format"_s, mod.hash_format);
-        addToStream(in_stream, u"hash"_s, mod.hash);
-
-        in_stream << u"\n[update]\n"_s;
-        in_stream << u"[update.%1]\n"_s
-                         .arg(PackwizProviderCaps.name(mod.provider));
-        switch (mod.provider)
-        {
-            case (ModPlatform::Provider::FLAME):
-                in_stream << u"file-id = %1\n"_s
-                                 .arg(
-                                     QString::number(mod.file_id.toLongLong()));
-                in_stream << u"project-id = %1\n"_s
-                                 .arg(QString::number(
-                                     mod.project_id.toLongLong()));
-                break;
-            case (ModPlatform::Provider::MODRINTH):
-                addToStream(in_stream, u"mod-id"_s, mod.mod_id().toString());
-                addToStream(in_stream, u"version"_s, mod.version().toString());
-                // Only written for Modrinth-compatible sources, so official
-                // Modrinth metadata stays as it was
-                if (!mod.api_url.isEmpty())
-                {
-                    addToStream(in_stream, u"api-url"_s, mod.api_url);
-                }
-                break;
-        }
-        in_stream << u"\n[update.do_updates]\n"_s;
-        addToStream(in_stream, u"do_updates"_s, mod.do_updates);
+        case (ModPlatform::Provider::FLAME):
+            out_stream << u"file-id = %1\n"_s.arg(
+                QString::number(mod.file_id.toLongLong()));
+            out_stream << u"project-id = %1\n"_s.arg(
+                QString::number(mod.project_id.toLongLong()));
+            break;
+        case (ModPlatform::Provider::MODRINTH):
+            addToStream(out_stream, u"mod-id"_s, mod.mod_id().toString());
+            addToStream(out_stream, u"version"_s, mod.version().toString());
+            // Only written for Modrinth-compatible sources, so official
+            // Modrinth metadata stays as it was
+            if (!mod.api_url.isEmpty())
+            {
+                addToStream(out_stream, u"api-url"_s, mod.api_url);
+            }
+            break;
     }
+    out_stream << u"\n[update.do_updates]\n"_s;
+    addToStream(out_stream, u"do_updates"_s, mod.do_updates);
 
-    in_stream.flush();
+    out_stream.flush();
     if (!FS::writeFile(target_path, content.toUtf8()))
     {
-        qCCritical(lcModPlatform) << u"Could not save file %1"_s.arg(normalized_fname);
+        qCCritical(lcModPlatform)
+            << u"Could not save file %1"_s.arg(normalized_filename);
     }
 }
 
-void V1::deleteModIndex(QDir& index_dir, QString& mod_slug)
+void V1::deleteModIndex(const QDir& dir, const QString& slug)
 {
-    auto normalized_fname = indexFileName(mod_slug);
-    auto real_fname = getRealIndexName(index_dir, normalized_fname);
-    if (real_fname.isEmpty())
+    const QString normalized_filename = indexFileName(slug);
+    const QString real_filename = getRealIndexName(dir, normalized_filename);
+    if (real_filename.isEmpty())
     {
         return;
     }
 
-    QFile index_file(index_dir.absoluteFilePath(real_fname));
+    QFile index_file(dir.absoluteFilePath(real_filename));
 
     if (!index_file.exists())
     {
-        qCWarning(lcModPlatform) << u"Tried to delete non-existent mod metadata for %1!"_s
-                          .arg(mod_slug);
+        qCWarning(lcModPlatform)
+            << u"Tried to delete non-existent mod metadata for %1!"_s.arg(slug);
         return;
     }
 
     if (!index_file.remove())
     {
         qCWarning(lcModPlatform)
-            << u"Failed to remove metadata for mod %1!"_s.arg(mod_slug);
+            << u"Failed to remove metadata for mod %1!"_s.arg(slug);
     }
 }
 
-void V1::deleteModIndex(QDir& index_dir, QVariant& mod_id)
+void V1::deleteModIndex(const QDir& dir, const QVariant& id)
 {
-    if (mod_id.isNull())
+    if (id.isNull())
     {
         return;
     }
 
-    for (auto& file_name :
-         index_dir.entryList({u"*.pw.toml"_s}, QDir::Filter::Files))
+    const auto index_files =
+        dir.entryList({u"*.pw.toml"_s}, QDir::Filter::Files);
+    for (const auto& file_name : index_files)
     {
-        auto mod = getIndexForMod(index_dir, file_name);
+        const auto mod = getIndexForMod(dir, file_name);
 
-        if (mod.isValid() && mod.mod_id() == mod_id)
+        if (mod.isValid() && mod.mod_id() == id)
         {
             // Index files are named after the slug, not the display name, so
             // use the file we found
-            deleteModIndex(index_dir, file_name);
+            deleteModIndex(dir, file_name);
             break;
         }
     }
 }
 
-V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
+V1::Mod V1::getIndexForMod(const QDir& dir, const QString& slug)
 {
     Mod mod;
 
-    auto normalized_fname = indexFileName(slug);
-    auto real_fname = getRealIndexName(index_dir, normalized_fname, true);
-    if (real_fname.isEmpty())
+    const QString normalized_filename = indexFileName(slug);
+    const QString real_filename =
+        getRealIndexName(dir, normalized_filename, true);
+    if (real_filename.isEmpty())
     {
         return {};
     }
 
-    QString file_path = index_dir.absoluteFilePath(real_fname);
+    const QString file_path = dir.absoluteFilePath(real_filename);
     QFile index_file(file_path);
     if (!index_file.open(QIODevice::ReadOnly))
     {
-        qCWarning(lcModPlatform) << u"Could not open file %1!"_s.arg(normalized_fname);
+        qCWarning(lcModPlatform)
+            << u"Could not open file %1!"_s.arg(normalized_filename);
         qCWarning(lcModPlatform) << "Reason: " << index_file.errorString();
         return {};
     }
@@ -347,10 +349,12 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
     {
         table = toml::parse(toml_view, source_path);
     }
-    catch (const toml::parse_error& err)
+    catch (const toml::parse_error& error)
     {
-        qCWarning(lcModPlatform) << u"Could not open file %1!"_s.arg(normalized_fname);
-        qCWarning(lcModPlatform) << "Reason: " << QString::fromUtf8(err.what());
+        qCWarning(lcModPlatform)
+            << u"Could not open file %1!"_s.arg(normalized_filename);
+        qCWarning(lcModPlatform)
+            << "Reason: " << QString::fromUtf8(error.what());
         return {};
     }
 #else
@@ -358,10 +362,11 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
     if (!table_parse_result)
     {
         qCWarning(lcModPlatform)
-            << u"Could not open file %1!"_s.arg(normalized_fname);
-        std::string errorDescription(table_parse_result.error().description());
+            << u"Could not open file %1!"_s.arg(normalized_filename);
+        const std::string error_description(
+            table_parse_result.error().description());
         qCWarning(lcModPlatform)
-            << "Reason: " << QString::fromUtf8(errorDescription.c_str());
+            << "Reason: " << QString::fromUtf8(error_description.c_str());
         return {};
     }
     table = std::move(table_parse_result).table();
@@ -369,23 +374,23 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
 
     // index_file.close();
 
-    if (slug.endsWith(u".pw.toml"_s))
-    {
-        slug.chop(8);
-    }
     mod.slug = slug;
-
-    {  // Basic info
-        mod.name = stringEntry(table, "name");
-        mod.filename = stringEntry(table, "filename");
-        mod.side = stringEntry(table, "side");
+    if (mod.slug.endsWith(u".pw.toml"_s))
+    {
+        mod.slug.chop(8);
     }
+
+    // Basic info
+    mod.name = stringEntry(table, "name");
+    mod.filename = stringEntry(table, "filename");
+    mod.side = stringEntry(table, "side");
 
     {  // [download] info
-        auto download_table = table["download"].as_table();
+        const auto* download_table = table["download"].as_table();
         if (!download_table)
         {
-            qCCritical(lcModPlatform) << u"No [download] section found on mod metadata!"_s;
+            qCCritical(lcModPlatform)
+                << u"No [download] section found on mod metadata!"_s;
             return {};
         }
 
@@ -398,15 +403,16 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
     {  // [update] info
         using Provider = ModPlatform::Provider;
 
-        auto update_table = table["update"];
+        const auto update_table = table["update"];
         if (!update_table || !update_table.is_table())
         {
-            qCCritical(lcModPlatform) << u"No [update] section found on mod metadata!"_s;
+            qCCritical(lcModPlatform)
+                << u"No [update] section found on mod metadata!"_s;
             return {};
         }
 
-        auto do_updates_table = update_table["do_updates"].as_table();
-        if (do_updates_table)
+        if (const auto* do_updates_table =
+                update_table["do_updates"].as_table())
         {
             mod.do_updates = stringEntry(*do_updates_table, "do_updates");
         }
@@ -418,28 +424,27 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         }
         else
         {
-            qCDebug(lcModPlatform) << u"No [do_updates] section found in mod metadata!"_s;
+            qCDebug(lcModPlatform)
+                << u"No [do_updates] section found in mod metadata!"_s;
         }
 
-        toml::table* mod_provider_table = nullptr;
-        if ((mod_provider_table =
-                 update_table[PackwizProviderCaps.name(Provider::FLAME)]
-                     .as_table()))
+        if (const auto* flame_table =
+                update_table[g_provider_caps.name(Provider::FLAME)].as_table())
         {
             mod.provider = Provider::FLAME;
-            mod.file_id = intEntry(*mod_provider_table, "file-id");
-            mod.project_id = intEntry(*mod_provider_table, "project-id");
+            mod.file_id = intEntry(*flame_table, "file-id");
+            mod.project_id = intEntry(*flame_table, "project-id");
         }
-        else if ((mod_provider_table =
-                      update_table[PackwizProviderCaps.name(Provider::MODRINTH)]
-                          .as_table()))
+        else if (const auto* modrinth_table =
+                     update_table[g_provider_caps.name(Provider::MODRINTH)]
+                         .as_table())
         {
             mod.provider = Provider::MODRINTH;
-            mod.mod_id() = stringEntry(*mod_provider_table, "mod-id");
-            mod.version() = stringEntry(*mod_provider_table, "version");
+            mod.mod_id() = stringEntry(*modrinth_table, "mod-id");
+            mod.version() = stringEntry(*modrinth_table, "version");
             // Optional, missing means official Modrinth
             mod.api_url = Modrinth::normalizeApiUrl(QString::fromStdString(
-                (*mod_provider_table)["api-url"].value_or("")));
+                (*modrinth_table)["api-url"].value_or("")));
         }
         else
         {
@@ -451,19 +456,20 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
     return mod;
 }
 
-V1::Mod V1::getIndexForMod(QDir& index_dir, QVariant& mod_id)
+V1::Mod V1::getIndexForMod(const QDir& dir, const QVariant& id)
 {
-    if (mod_id.isNull())
+    if (id.isNull())
     {
         return {};
     }
 
-    for (auto& file_name :
-         index_dir.entryList({u"*.pw.toml"_s}, QDir::Filter::Files))
+    const auto index_files =
+        dir.entryList({u"*.pw.toml"_s}, QDir::Filter::Files);
+    for (const auto& file_name : index_files)
     {
-        auto mod = getIndexForMod(index_dir, file_name);
+        auto mod = getIndexForMod(dir, file_name);
 
-        if (mod.isValid() && mod.mod_id() == mod_id)
+        if (mod.isValid() && mod.mod_id() == id)
         {
             return mod;
         }

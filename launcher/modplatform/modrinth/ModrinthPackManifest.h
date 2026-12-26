@@ -117,16 +117,18 @@ struct Modpack
 };
 
 // The API is the source the pack came from, official Modrinth if null
-void loadIndexedPack(Modpack&, QJsonObject&, const ModrinthAPI* = nullptr);
-void loadIndexedInfo(Modpack&, QJsonObject&, const ModrinthAPI* = nullptr);
-void loadIndexedVersions(Modpack&, QJsonDocument&);
-ModpackVersion loadIndexedVersion(QJsonObject&);
+void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
+                     const ModrinthAPI* api = nullptr);
+void loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
+                     const ModrinthAPI* api = nullptr);
+void loadIndexedVersions(Modpack& pack, const QJsonDocument& doc);
+ModpackVersion loadIndexedVersion(const QJsonObject& obj);
 
 // Whether the URL is HTTPS and on one of the domains Modrinth allows in .mrpack
 // downloads:
 // https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
-bool validateDownloadUrl(const QUrl&);
+bool validateDownloadUrl(const QUrl& url);
 // Whether the URL is served directly by Modrinth's own CDN.
-bool isModrinthCdnUrl(const QUrl&);
+bool isModrinthCdnUrl(const QUrl& url);
 
 }  // namespace Modrinth

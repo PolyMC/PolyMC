@@ -38,152 +38,154 @@
 
 #include "Json.h"
 
-#include <utility>
-
-static void loadSpecs(FTB::Specs& s, QJsonObject& obj)
+static void loadSpecs(FTB::Specs& specs, const QJsonObject& object)
 {
-    s.id = Json::requireInteger64(obj, "id");
-    s.minimum = Json::requireInteger(obj, "minimum");
-    s.recommended = Json::requireInteger(obj, "recommended");
+    specs.id = Json::requireInteger64(object, "id");
+    specs.minimum = Json::requireInteger(object, "minimum");
+    specs.recommended = Json::requireInteger(object, "recommended");
 }
 
-static void loadTag(FTB::Tag& t, QJsonObject& obj)
+static void loadTag(FTB::Tag& tag, const QJsonObject& object)
 {
-    t.id = Json::requireInteger64(obj, "id");
-    t.name = Json::requireString(obj, "name");
+    tag.id = Json::requireInteger64(object, "id");
+    tag.name = Json::requireString(object, "name");
 }
 
-static void loadArt(FTB::Art& a, QJsonObject& obj)
+static void loadArt(FTB::Art& art, const QJsonObject& object)
 {
-    a.id = Json::requireInteger64(obj, "id");
-    a.url = Json::requireString(obj, "url");
-    a.type = Json::requireString(obj, "type");
-    a.width = Json::requireInteger(obj, "width");
-    a.height = Json::requireInteger(obj, "height");
-    a.compressed = Json::requireBoolean(obj, "compressed");
-    a.sha1 = Json::requireString(obj, "sha1");
-    a.updated = Json::requireInteger64(obj, "updated");
+    art.id = Json::requireInteger64(object, "id");
+    art.url = Json::requireString(object, "url");
+    art.type = Json::requireString(object, "type");
+    art.width = Json::requireInteger(object, "width");
+    art.height = Json::requireInteger(object, "height");
+    art.compressed = Json::requireBoolean(object, "compressed");
+    art.sha1 = Json::requireString(object, "sha1");
+    art.updated = Json::requireInteger64(object, "updated");
 }
 
-static void loadAuthor(FTB::Author& a, QJsonObject& obj)
+static void loadAuthor(FTB::Author& author, const QJsonObject& object)
 {
-    a.id = Json::requireInteger64(obj, "id");
-    a.name = Json::requireString(obj, "name");
-    a.type = Json::requireString(obj, "type");
-    a.website = Json::requireString(obj, "website");
-    a.updated = Json::requireInteger64(obj, "updated");
+    author.id = Json::requireInteger64(object, "id");
+    author.name = Json::requireString(object, "name");
+    author.type = Json::requireString(object, "type");
+    author.website = Json::requireString(object, "website");
+    author.updated = Json::requireInteger64(object, "updated");
 }
 
-static void loadVersionInfo(FTB::VersionInfo& v, QJsonObject& obj)
+static void loadVersionInfo(FTB::VersionInfo& version,
+                            const QJsonObject& object)
 {
-    v.id = Json::requireInteger64(obj, "id");
-    v.name = Json::requireString(obj, "name");
-    v.type = Json::requireString(obj, "type");
-    v.updated = Json::requireInteger64(obj, "updated");
-    auto specs = Json::requireObject(obj, "specs");
-    loadSpecs(v.specs, specs);
+    version.id = Json::requireInteger64(object, "id");
+    version.name = Json::requireString(object, "name");
+    version.type = Json::requireString(object, "type");
+    version.updated = Json::requireInteger64(object, "updated");
+    const auto specs = Json::requireObject(object, "specs");
+    loadSpecs(version.specs, specs);
 }
 
-void FTB::loadModpack(FTB::Modpack& m, QJsonObject& obj)
+void FTB::loadModpack(FTB::Modpack& modpack, const QJsonObject& object)
 {
-    m.id = Json::requireInteger64(obj, "id");
-    m.name = Json::requireString(obj, "name");
-    m.synopsis = Json::requireString(obj, "synopsis");
-    m.description = Json::requireString(obj, "description");
-    m.type = Json::requireString(obj, "type");
-    m.featured = Json::requireBoolean(obj, "featured");
-    m.installs = Json::requireInteger64(obj, "installs");
-    m.plays = Json::requireInteger64(obj, "plays");
-    m.updated = Json::requireInteger64(obj, "updated");
-    auto artArr = Json::requireArray(obj, "art");
-    for (const auto& artRaw : std::as_const(artArr))
+    modpack.id = Json::requireInteger64(object, "id");
+    modpack.name = Json::requireString(object, "name");
+    modpack.synopsis = Json::requireString(object, "synopsis");
+    modpack.description = Json::requireString(object, "description");
+    modpack.type = Json::requireString(object, "type");
+    modpack.featured = Json::requireBoolean(object, "featured");
+    modpack.installs = Json::requireInteger64(object, "installs");
+    modpack.plays = Json::requireInteger64(object, "plays");
+    modpack.updated = Json::requireInteger64(object, "updated");
+    const auto art_array = Json::requireArray(object, "art");
+    for (const auto& art_raw : art_array)
     {
-        auto artObj = Json::requireObject(artRaw);
+        const auto art_object = Json::requireObject(art_raw);
         FTB::Art art;
-        loadArt(art, artObj);
-        m.art.append(art);
+        loadArt(art, art_object);
+        modpack.art.append(art);
     }
-    auto authorArr = Json::requireArray(obj, "authors");
-    for (const auto& authorRaw : std::as_const(authorArr))
+    const auto author_array = Json::requireArray(object, "authors");
+    for (const auto& author_raw : author_array)
     {
-        auto authorObj = Json::requireObject(authorRaw);
+        const auto author_object = Json::requireObject(author_raw);
         FTB::Author author;
-        loadAuthor(author, authorObj);
-        m.authors.append(author);
+        loadAuthor(author, author_object);
+        modpack.authors.append(author);
     }
-    auto versionArr = Json::requireArray(obj, "versions");
-    for (const auto& versionRaw : std::as_const(versionArr))
+    const auto version_array = Json::requireArray(object, "versions");
+    for (const auto& version_raw : version_array)
     {
-        auto versionObj = Json::requireObject(versionRaw);
+        const auto version_object = Json::requireObject(version_raw);
         FTB::VersionInfo version;
-        loadVersionInfo(version, versionObj);
-        m.versions.append(version);
+        loadVersionInfo(version, version_object);
+        modpack.versions.append(version);
     }
-    auto tagArr = Json::requireArray(obj, "tags");
-    for (const auto& tagRaw : std::as_const(tagArr))
+    const auto tag_array = Json::requireArray(object, "tags");
+    for (const auto& tag_raw : tag_array)
     {
-        auto tagObj = Json::requireObject(tagRaw);
+        const auto tag_object = Json::requireObject(tag_raw);
         FTB::Tag tag;
-        loadTag(tag, tagObj);
-        m.tags.append(tag);
+        loadTag(tag, tag_object);
+        modpack.tags.append(tag);
     }
 }
 
-static void loadVersionTarget(FTB::VersionTarget& a, QJsonObject& obj)
+static void loadVersionTarget(FTB::VersionTarget& target,
+                              const QJsonObject& object)
 {
-    a.id = Json::requireInteger64(obj, "id");
-    a.name = Json::requireString(obj, "name");
-    a.type = Json::requireString(obj, "type");
-    a.version = Json::requireString(obj, "version");
-    a.updated = Json::requireInteger64(obj, "updated");
+    target.id = Json::requireInteger64(object, "id");
+    target.name = Json::requireString(object, "name");
+    target.type = Json::requireString(object, "type");
+    target.version = Json::requireString(object, "version");
+    target.updated = Json::requireInteger64(object, "updated");
 }
 
-static void loadVersionFile(FTB::VersionFile& a, QJsonObject& obj)
+static void loadVersionFile(FTB::VersionFile& file, const QJsonObject& object)
 {
-    a.id = Json::requireInteger64(obj, "id");
-    a.type = Json::requireString(obj, "type");
-    a.path = Json::requireString(obj, "path");
-    a.name = Json::requireString(obj, "name");
-    a.version = Json::requireString(obj, "version");
-    a.url = Json::ensureString(obj, "url");  // optional
-    a.sha1 = Json::requireString(obj, "sha1");
-    a.size = Json::ensureInteger64(obj, "size", 0);
-    a.clientOnly = Json::requireBoolean(obj, "clientonly");
-    a.serverOnly = Json::requireBoolean(obj, "serveronly");
-    a.optional = Json::requireBoolean(obj, "optional");
-    a.updated = Json::requireInteger64(obj, "updated");
-    auto curseforgeObj = Json::ensureObject(obj, "curseforge");  // optional
-    a.curseforge.project_id =
-        Json::ensureString(curseforgeObj, "project").toInt();
-    a.curseforge.file_id = Json::ensureString(curseforgeObj, "file").toInt();
+    file.id = Json::requireInteger64(object, "id");
+    file.type = Json::requireString(object, "type");
+    file.path = Json::requireString(object, "path");
+    file.name = Json::requireString(object, "name");
+    file.version = Json::requireString(object, "version");
+    file.url = Json::ensureString(object, "url");  // optional
+    file.sha1 = Json::requireString(object, "sha1");
+    file.size = Json::ensureInteger64(object, "size", 0);
+    file.clientOnly = Json::requireBoolean(object, "clientonly");
+    file.serverOnly = Json::requireBoolean(object, "serveronly");
+    file.optional = Json::requireBoolean(object, "optional");
+    file.updated = Json::requireInteger64(object, "updated");
+    const auto curseforge_object =
+        Json::ensureObject(object, "curseforge");  // optional
+    file.curseforge.project_id =
+        Json::ensureString(curseforge_object, "project").toInt();
+    file.curseforge.file_id =
+        Json::ensureString(curseforge_object, "file").toInt();
 }
 
-void FTB::loadVersion(FTB::Version& m, QJsonObject& obj)
+void FTB::loadVersion(FTB::Version& version, const QJsonObject& object)
 {
-    m.id = Json::requireInteger64(obj, "id");
-    m.parent = Json::requireInteger64(obj, "parent");
-    m.name = Json::requireString(obj, "name");
-    m.type = Json::requireString(obj, "type");
-    m.installs = Json::requireInteger64(obj, "installs");
-    m.plays = Json::requireInteger64(obj, "plays");
-    m.updated = Json::requireInteger64(obj, "updated");
-    auto specs = Json::requireObject(obj, "specs");
-    loadSpecs(m.specs, specs);
-    auto targetArr = Json::requireArray(obj, "targets");
-    for (const auto& targetRaw : std::as_const(targetArr))
+    version.id = Json::requireInteger64(object, "id");
+    version.parent = Json::requireInteger64(object, "parent");
+    version.name = Json::requireString(object, "name");
+    version.type = Json::requireString(object, "type");
+    version.installs = Json::requireInteger64(object, "installs");
+    version.plays = Json::requireInteger64(object, "plays");
+    version.updated = Json::requireInteger64(object, "updated");
+    const auto specs = Json::requireObject(object, "specs");
+    loadSpecs(version.specs, specs);
+    const auto target_array = Json::requireArray(object, "targets");
+    for (const auto& target_raw : target_array)
     {
-        auto versionObj = Json::requireObject(targetRaw);
+        const auto target_object = Json::requireObject(target_raw);
         FTB::VersionTarget target;
-        loadVersionTarget(target, versionObj);
-        m.targets.append(target);
+        loadVersionTarget(target, target_object);
+        version.targets.append(target);
     }
-    auto fileArr = Json::requireArray(obj, "files");
-    for (const auto& fileRaw : std::as_const(fileArr))
+    const auto file_array = Json::requireArray(object, "files");
+    for (const auto& file_raw : file_array)
     {
-        auto fileObj = Json::requireObject(fileRaw);
+        const auto file_object = Json::requireObject(file_raw);
         FTB::VersionFile file;
-        loadVersionFile(file, fileObj);
-        m.files.append(file);
+        loadVersionFile(file, file_object);
+        version.files.append(file);
     }
 }
 

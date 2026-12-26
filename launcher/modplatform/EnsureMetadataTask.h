@@ -26,14 +26,16 @@ class EnsureMetadataTask : public Task
 
 public:
     // The source is only used with Modrinth
-    EnsureMetadataTask(Mod*, QDir,
-                       ModPlatform::Provider = ModPlatform::Provider::MODRINTH,
-                       Modrinth::Source = {});
-    EnsureMetadataTask(QList<Mod*>&, QDir,
-                       ModPlatform::Provider = ModPlatform::Provider::MODRINTH,
-                       Modrinth::Source = {});
+    EnsureMetadataTask(Mod* mod, QDir dir,
+                       ModPlatform::Provider provider =
+                           ModPlatform::Provider::MODRINTH,
+                       Modrinth::Source source = {});
+    EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
+                       ModPlatform::Provider provider =
+                           ModPlatform::Provider::MODRINTH,
+                       Modrinth::Source source = {});
 
-    ~EnsureMetadataTask();
+    ~EnsureMetadataTask() override;
 
     Task::Ptr takeHashingTask()
     {
@@ -59,12 +61,13 @@ private:
         Yes,
         No
     };
-    void emitReady(Mod*, QString key = {},
-                   RemoveFromList = RemoveFromList::Yes);
-    void emitFail(Mod*, QString key = {}, RemoveFromList = RemoveFromList::Yes);
+    void emitReady(Mod* mod, const QString& key = {},
+                   RemoveFromList remove = RemoveFromList::Yes);
+    void emitFail(Mod* mod, const QString& key = {},
+                  RemoveFromList remove = RemoveFromList::Yes);
 
     // Hashes and stuff
-    Hashing::Hasher::Ptr createNewHash(Mod*);
+    Hashing::Hasher::Ptr createNewHash(Mod* mod) const;
 
     void onHashSucceeded();
     void onHashFailed();
@@ -79,12 +82,12 @@ private:
     void onFlameProjectsReceived();
 
     void updateMetadata(ModPlatform::IndexedPack& pack,
-                        ModPlatform::IndexedVersion& ver, Mod* mod,
+                        ModPlatform::IndexedVersion& version, Mod* mod,
                         const QString& hash);
 
 Q_SIGNALS:
-    void metadataReady(Mod*);
-    void metadataFailed(Mod*);
+    void metadataReady(Mod* mod);
+    void metadataFailed(Mod* mod);
 
 private:
     QHash<QString, Mod*> m_mods;

@@ -17,43 +17,43 @@ bool isNewerFile(const Flame::IndexedVersion& a, const Flame::IndexedVersion& b)
 
 }  // namespace
 
-void Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& obj)
+void Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& object)
 {
-    pack.addonId = Json::requireInteger(obj, "id");
-    pack.name = Json::requireString(obj, "name");
-    pack.description = Json::ensureString(obj, "summary", u""_s);
+    pack.addonId = Json::requireInteger(object, "id");
+    pack.name = Json::requireString(object, "name");
+    pack.description = Json::ensureString(object, "summary", u""_s);
 
-    auto logo = Json::requireObject(obj, "logo");
+    const auto logo = Json::requireObject(object, "logo");
     pack.logoName = Json::requireString(logo, "title");
     pack.logoUrl = Json::requireString(logo, "thumbnailUrl");
 
-    auto authors = Json::requireArray(obj, "authors");
-    for (auto authorIter : std::as_const(authors))
+    const auto authors = Json::requireArray(object, "authors");
+    for (const auto& author_entry : authors)
     {
-        auto author = Json::requireObject(authorIter);
-        Flame::ModpackAuthor packAuthor;
-        packAuthor.name = Json::requireString(author, "name");
-        packAuthor.url = Json::requireString(author, "url");
-        pack.authors.append(packAuthor);
+        const auto author = Json::requireObject(author_entry);
+        Flame::ModpackAuthor pack_author;
+        pack_author.name = Json::requireString(author, "name");
+        pack_author.url = Json::requireString(author, "url");
+        pack.authors.append(pack_author);
     }
-    int defaultFileId = Json::requireInteger(obj, "mainFileId");
+    const int default_file_id = Json::requireInteger(object, "mainFileId");
 
     bool found = false;
     // check if there are some files before adding the pack
-    auto files = Json::requireArray(obj, "latestFiles");
-    for (auto fileIter : std::as_const(files))
+    const auto files = Json::requireArray(object, "latestFiles");
+    for (const auto& file_entry : files)
     {
-        auto file = Json::requireObject(fileIter);
-        int id = Json::requireInteger(file, "id");
+        const auto file = Json::requireObject(file_entry);
+        const int id = Json::requireInteger(file, "id");
 
         // NOTE: for now, ignore everything that's not the default...
-        if (id != defaultFileId)
+        if (id != default_file_id)
         {
             continue;
         }
 
-        auto versionArray = Json::requireArray(file, "gameVersions");
-        if (versionArray.size() < 1)
+        const auto version_array = Json::requireArray(file, "gameVersions");
+        if (version_array.isEmpty())
         {
             continue;
         }
@@ -67,32 +67,32 @@ void Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& obj)
             u"Pack with no good file, skipping: %1"_s.arg(pack.name));
     }
 
-    loadIndexedInfo(pack, obj);
+    loadIndexedInfo(pack, object);
 }
 
-void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& obj)
+void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& object)
 {
-    auto links_obj = Json::ensureObject(obj, "links");
+    const auto links = Json::ensureObject(object, "links");
 
-    pack.extra.websiteUrl = Json::ensureString(links_obj, "websiteUrl");
+    pack.extra.websiteUrl = Json::ensureString(links, "websiteUrl");
     if (pack.extra.websiteUrl.endsWith(u'/'))
     {
         pack.extra.websiteUrl.chop(1);
     }
 
-    pack.extra.issuesUrl = Json::ensureString(links_obj, "issuesUrl");
+    pack.extra.issuesUrl = Json::ensureString(links, "issuesUrl");
     if (pack.extra.issuesUrl.endsWith(u'/'))
     {
         pack.extra.issuesUrl.chop(1);
     }
 
-    pack.extra.sourceUrl = Json::ensureString(links_obj, "sourceUrl");
+    pack.extra.sourceUrl = Json::ensureString(links, "sourceUrl");
     if (pack.extra.sourceUrl.endsWith(u'/'))
     {
         pack.extra.sourceUrl.chop(1);
     }
 
-    pack.extra.wikiUrl = Json::ensureString(links_obj, "wikiUrl");
+    pack.extra.wikiUrl = Json::ensureString(links, "wikiUrl");
     if (pack.extra.wikiUrl.endsWith(u'/'))
     {
         pack.extra.wikiUrl.chop(1);
@@ -101,24 +101,24 @@ void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& obj)
     pack.extraInfoLoaded = true;
 }
 
-void Flame::loadIndexedPackVersions(Flame::IndexedPack& pack, QJsonArray& arr)
+void Flame::loadIndexedPackVersions(Flame::IndexedPack& pack, QJsonArray& array)
 {
-    QVector<Flame::IndexedVersion> unsortedVersions;
-    for (auto versionIter : arr)
+    QVector<Flame::IndexedVersion> unsorted_versions;
+    for (const auto& version_entry : std::as_const(array))
     {
-        auto version = Json::requireObject(versionIter);
+        const auto version = Json::requireObject(version_entry);
         Flame::IndexedVersion file;
 
         file.addonId = pack.addonId;
         file.fileId = Json::requireInteger(version, "id");
-        auto versionArray = Json::requireArray(version, "gameVersions");
-        if (versionArray.size() < 1)
+        const auto version_array = Json::requireArray(version, "gameVersions");
+        if (version_array.isEmpty())
         {
             continue;
         }
 
         // pick the latest version supported
-        file.mcVersion = versionArray[0].toString();
+        file.mcVersion = version_array[0].toString();
         file.version = Json::requireString(version, "displayName");
         file.downloadUrl = Json::ensureString(version, "downloadUrl");
 
@@ -126,11 +126,11 @@ void Flame::loadIndexedPackVersions(Flame::IndexedPack& pack, QJsonArray& arr)
         // enabled)
         if (!file.downloadUrl.isEmpty())
         {
-            unsortedVersions.append(file);
+            unsorted_versions.append(file);
         }
     }
 
-    std::sort(unsortedVersions.begin(), unsortedVersions.end(), isNewerFile);
-    pack.versions = unsortedVersions;
+    std::sort(unsorted_versions.begin(), unsorted_versions.end(), isNewerFile);
+    pack.versions = unsorted_versions;
     pack.versionsLoaded = true;
 }

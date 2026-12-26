@@ -82,9 +82,8 @@ public:
     virtual NetJob::Ptr searchMods(SearchArgs&& args, QByteArray* response,
                                    const QString& caller) const = 0;
 
-    virtual NetJob::Ptr getProject(QString addonId,
-                                   QByteArray* response) const = 0;
-    virtual NetJob::Ptr getProjects(QStringList addonIds,
+    virtual NetJob::Ptr getProject(QString id, QByteArray* response) const = 0;
+    virtual NetJob::Ptr getProjects(QStringList ids,
                                     QByteArray* response) const = 0;
 
     struct VersionSearchArgs
@@ -121,19 +120,20 @@ public:
     }
 
 protected:
-    inline QString getGameVersionsString(std::list<Version> mcVersions) const
+    inline QString getGameVersionsString(
+        const std::list<Version>& versions) const
     {
-        if (mcVersions.empty())
+        if (versions.empty())
         {
             return {};
         }
 
-        QString s;
-        for (auto& ver : mcVersions)
+        QString result;
+        for (const auto& version : versions)
         {
-            s += QStringLiteral("\"%1\",").arg(ver.toString());
+            result += QStringLiteral("\"%1\",").arg(version.toString());
         }
-        s.chop(1);  // remove last comma
-        return s;
+        result.chop(1);  // remove last comma
+        return result;
     }
 };

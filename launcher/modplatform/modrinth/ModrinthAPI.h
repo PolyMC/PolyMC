@@ -44,15 +44,16 @@ public:
     {
     }
 
-    NetJob::Ptr currentVersions(const QStringList& hashes, QString hash_format,
-                                QByteArray* response);
+    NetJob::Ptr currentVersions(const QStringList& hashes,
+                                const QString& format,
+                                QByteArray* response) const;
 
-    NetJob::Ptr latestVersions(const QStringList& hashes, QString hash_format,
-                               std::list<Version> mcVersions,
+    NetJob::Ptr latestVersions(const QStringList& hashes, const QString& format,
+                               const std::list<Version>& versions,
                                ModLoaderTypes loaders,
-                               std::shared_ptr<QByteArray> response);
+                               std::shared_ptr<QByteArray> response) const;
 
-    NetJob::Ptr getProjects(QStringList addonIds,
+    NetJob::Ptr getProjects(QStringList ids,
                             QByteArray* response) const override;
 
     NetJob::Ptr getVersion(const QString& id, QByteArray* response) const;
@@ -93,7 +94,7 @@ public:
     inline QString getAuthorURL(const QString& name) const
     {
         return websiteRoot() + QStringLiteral("/user/") + name;
-    };
+    }
 
     static inline QString getProjectType(ResourceType type)
     {
@@ -112,45 +113,41 @@ public:
 
     static const QStringList getModLoaderStrings(const ModLoaderTypes types)
     {
-        QStringList l;
+        QStringList loaders;
         for (auto loader : {Forge, NeoForge, Fabric, Quilt})
         {
             if ((types & loader) || types == Unspecified)
             {
-                l << ModAPI::getModLoaderString(loader);
+                loaders << ModAPI::getModLoaderString(loader);
             }
         }
         if ((types & Quilt) && (~types & Fabric))
         {
-            {  // Add Fabric if Quilt is in use, if Fabric
-                // isn't already there
-                l << ModAPI::getModLoaderString(Fabric);
-            }
+            // Add Fabric if Quilt is in use, if Fabric isn't already there
+            loaders << ModAPI::getModLoaderString(Fabric);
         }
-        return l;
+        return loaders;
     }
 
     static const QString getModLoaderFilters(ModLoaderTypes types)
     {
-        QStringList l;
+        QStringList filters;
         for (const auto& loader : getModLoaderStrings(types))
         {
-            l << QStringLiteral("\"categories:%1\"").arg(loader);
+            filters << QStringLiteral("\"categories:%1\"").arg(loader);
         }
-        return l.join(u',');
+        return filters.join(u',');
     }
 
     static QString getProjectTypeFacets(ResourceType type)
     {
-        const auto typeStr = getProjectType(type);
+        const auto project_type = getProjectType(type);
         if (type == DataPack)
         {
-            {
-                return QStringLiteral("[\"all_project_types:%1\"]")
-                    .arg(typeStr);
-            }
+            return QStringLiteral("[\"all_project_types:%1\"]")
+                .arg(project_type);
         }
-        return QStringLiteral("[\"project_type:%1\"]").arg(typeStr);
+        return QStringLiteral("[\"project_type:%1\"]").arg(project_type);
     }
 
 private:
@@ -163,12 +160,12 @@ private:
             return QStringLiteral("");
         }
 
-        const auto off = QString::number(args.offset);
+        const auto offset = QString::number(args.offset);
         const auto filter =
             args.type == Mod
                 ? QStringLiteral("[%1],").arg(getModLoaderFilters(args.loaders))
                 : QString();
-        const auto projType = getProjectTypeFacets(args.type);
+        const auto type_facets = getProjectTypeFacets(args.type);
         // Characters like & or # in the search would otherwise end the
         // parameter early
         const auto search =
@@ -181,16 +178,16 @@ private:
                                       "query=%2&"
                                       "index=%3&"
                                       "facets=[%4%5%6]"))
-            .arg(off, search, args.sorting, filter,
-                 getGameVersionsArray(args.versions), projType);
-    };
+            .arg(offset, search, args.sorting, filter,
+                 getGameVersionsArray(args.versions), type_facets);
+    }
 
     inline QString getModInfoURL(QString& id) const override
     {
         return apiRoot() + QStringLiteral("/project/") + id;
-    };
+    }
 
-    inline QString getMultipleModInfoURL(QStringList ids) const
+    inline QString getMultipleModInfoURL(const QStringList& ids) const
     {
         if (ids.isEmpty())
         {
@@ -198,7 +195,7 @@ private:
         }
         return apiRoot() +
                QStringLiteral("/projects?ids=[\"%1\"]").arg(ids.join(QStringLiteral("\",\"")));
-    };
+    }
 
     inline QString getVersionsURL(VersionSearchArgs& args) const override
     {
@@ -212,22 +209,22 @@ private:
                                       "game_versions=[%2]"
                                       "%3"))
             .arg(args.addonId, getGameVersionsString(args.mcVersions), loaders);
-    };
+    }
 
-    QString getGameVersionsArray(std::list<Version> mcVersions) const
+    QString getGameVersionsArray(const std::list<Version>& versions) const
     {
-        if (mcVersions.empty())
+        if (versions.empty())
         {
             return {};
         }
 
-        QString s;
-        for (auto& ver : mcVersions)
+        QString result;
+        for (const auto& version : versions)
         {
-            s += QStringLiteral("\"versions:%1\",").arg(ver.toString());
+            result += QStringLiteral("\"versions:%1\",").arg(version.toString());
         }
-        s.chop(1);  // remove last comma
-        return QStringLiteral("[%1],").arg(s);
+        result.chop(1);  // remove last comma
+        return QStringLiteral("[%1],").arg(result);
     }
 
     inline bool validateModLoaders(ModLoaderTypes loaders) const

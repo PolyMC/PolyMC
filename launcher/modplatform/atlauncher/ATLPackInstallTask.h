@@ -85,7 +85,7 @@ public:
      * version list and constrained to a given Minecraft version.
      */
     virtual QString chooseVersion(Meta::VersionListPtr vlist,
-                                  QString minecraftVersion) = 0;
+                                  QString minecraft) = 0;
 
     /**
      * Requests a user interaction to display a message.
@@ -98,9 +98,9 @@ class PackInstallTask : public InstanceTask
     Q_OBJECT
 
 public:
-    explicit PackInstallTask(UserInteractionSupport* support, QString packName,
-                             QString version,
-                             InstallMode installMode = InstallMode::Install);
+    explicit PackInstallTask(UserInteractionSupport* support,
+                             const QString& pack, const QString& version,
+                             InstallMode mode = InstallMode::Install);
     virtual ~PackInstallTask();
 
     bool canAbort() const override
@@ -121,12 +121,12 @@ private Q_SLOTS:
     void onModsExtracted();
 
 private:
-    QString getDirForModType(ModType type, QString raw);
-    QString getVersionForLoader(QString uid);
-    QString detectLibrary(const VersionLibrary& library);
+    QString getDirForModType(ModType type, const QString& raw);
+    QString getVersionForLoader(const QString& uid);
+    QString detectLibrary(const VersionLibrary& library) const;
 
-    bool createLibrariesComponent(QString instanceRoot, PackProfile* profile);
-    bool createPackComponent(QString instanceRoot, PackProfile* profile);
+    bool createLibrariesComponent(const QString& root, PackProfile* profile);
+    bool createPackComponent(const QString& root, PackProfile* profile);
 
     QString getPathForBase(const QString& base) const;
     bool shouldKeep(const VersionKeeps& keeps, const QString& candidate) const;
@@ -142,7 +142,7 @@ private:
     void deleteExistingFiles();
     void preloadMetadata();
     void waitForMetaTasks(const QList<Task*>& tasks,
-                          void (PackInstallTask::*onComplete)());
+                          void (PackInstallTask::*callback)());
     void disconnectMetaTasks();
     void onMetaTaskFinished();
     void onMetaListsLoaded();

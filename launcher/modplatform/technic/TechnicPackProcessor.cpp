@@ -36,49 +36,52 @@
 
 using namespace Qt::StringLiterals;
 
-void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
-                                        const QString& instName,
-                                        const QString& instIcon,
-                                        const QString& stagingPath,
-                                        const QString& minecraftVersion,
-                                        const bool /*isSolder*/)
+void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
+                                        const QString& name,
+                                        const QString& icon,
+                                        const QString& staging,
+                                        const QString& version,
+                                        bool /*solder*/)
 {
-    QString minecraftPath = FS::pathCombine(stagingPath, u".minecraft"_s);
-    QString configPath = FS::pathCombine(stagingPath, u"instance.cfg"_s);
-    auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
-    MinecraftInstance instance(globalSettings, instanceSettings, stagingPath);
+    const QString minecraft_path = FS::pathCombine(staging, u".minecraft"_s);
+    const QString config_path = FS::pathCombine(staging, u"instance.cfg"_s);
+    const auto instance_settings =
+        std::make_shared<INISettingsObject>(config_path);
+    MinecraftInstance instance(std::move(global), instance_settings, staging);
 
-    instance.setName(instName);
+    instance.setName(name);
 
-    if (instIcon != "default"_L1)
+    if (icon != "default"_L1)
     {
-        instance.setIconKey(instIcon);
+        instance.setIconKey(icon);
     }
 
     auto components = instance.getPackProfile();
     components->buildingFromScratch();
 
-    QByteArray data;
-
-    QString modpackJar = FS::pathCombine(minecraftPath, u"bin"_s, u"modpack.jar"_s);
-    QString versionJson = FS::pathCombine(minecraftPath, u"bin"_s, u"version.json"_s);
-    QString fmlMinecraftVersion;
-    QuaZip zipFile(modpackJar);
+    const QString modpack_jar =
+        FS::pathCombine(minecraft_path, u"bin"_s, u"modpack.jar"_s);
+    const QString version_json =
+        FS::pathCombine(minecraft_path, u"bin"_s, u"version.json"_s);
+    QuaZip zip_file(modpack_jar);
     QString error_message;
     bool processed = false;
     do
     {
-        if (QFile::exists(modpackJar))
+        QByteArray data;
+        QString fml_minecraft_version;
+
+        if (QFile::exists(modpack_jar))
         {
-            if (!zipFile.open(QuaZip::mdUnzip))
+            if (!zip_file.open(QuaZip::mdUnzip))
             {
                 error_message = tr("Unable to open \"bin/modpack.jar\" file!");
                 break;
             }
-            QuaZipDir zipFileRoot(&zipFile, u"/"_s);
-            if (!zipFileRoot.exists(u"/version.json"_s))
+            const QuaZipDir zip_file_root(&zip_file, u"/"_s);
+            if (!zip_file_root.exists(u"/version.json"_s))
             {
-                if (minecraftVersion.isEmpty())
+                if (version.isEmpty())
                 {
                     error_message =
                         tr("Could not find \"version.json\" inside "
@@ -86,18 +89,18 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                            "unknown");
                     break;
                 }
-                components->setComponentVersion(u"net.minecraft"_s,
-                                                minecraftVersion, true);
-                components->installJarMods({modpackJar});
+                components->setComponentVersion(u"net.minecraft"_s, version,
+                                                true);
+                components->installJarMods({modpack_jar});
 
                 // Forge for 1.4.7 and for 1.5.2 require extra libraries.
                 // Figure out the forge version and add it as a component
                 // (the code still comes from the jar mod installed above)
-                if (zipFileRoot.exists(u"/forgeversion.properties"_s))
+                if (zip_file_root.exists(u"/forgeversion.properties"_s))
                 {
-                    zipFile.setCurrentFile(u"forgeversion.properties"_s,
-                                           QuaZip::csSensitive);
-                    QuaZipFile file(&zipFile);
+                    zip_file.setCurrentFile(u"forgeversion.properties"_s,
+                                            QuaZip::csSensitive);
+                    QuaZipFile file(&zip_file);
                     if (!file.open(QIODevice::ReadOnly))
                     {
                         // Really shouldn't happen, but error handling shall not
@@ -106,15 +109,18 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                             tr("Unable to open \"forgeversion.properties\"");
                         break;
                     }
-                    QByteArray forgeVersionData = file.readAll();
+                    const QByteArray forge_version_data = file.readAll();
                     file.close();
-                    INIFile iniFile;
-                    iniFile.loadFile(forgeVersionData);
-                    QString major, minor, revision, build;
-                    major = iniFile[u"forge.major.number"_s].toString();
-                    minor = iniFile[u"forge.minor.number"_s].toString();
-                    revision = iniFile[u"forge.revision.number"_s].toString();
-                    build = iniFile[u"forge.build.number"_s].toString();
+                    INIFile ini_file;
+                    ini_file.loadFile(forge_version_data);
+                    const QString major =
+                        ini_file[u"forge.major.number"_s].toString();
+                    const QString minor =
+                        ini_file[u"forge.minor.number"_s].toString();
+                    const QString revision =
+                        ini_file[u"forge.revision.number"_s].toString();
+                    const QString build =
+                        ini_file[u"forge.build.number"_s].toString();
 
                     if (major.isEmpty() || minor.isEmpty() ||
                         revision.isEmpty() || build.isEmpty())
@@ -132,25 +138,26 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                 processed = true;
                 break;
             }
-            if (zipFileRoot.exists(u"/fmlversion.properties"_s))
+            if (zip_file_root.exists(u"/fmlversion.properties"_s))
             {
-                zipFile.setCurrentFile(u"fmlversion.properties"_s);
-                QuaZipFile file(&zipFile);
+                zip_file.setCurrentFile(u"fmlversion.properties"_s);
+                QuaZipFile file(&zip_file);
                 if (!file.open(QIODevice::ReadOnly))
                 {
                     error_message =
                         tr("Unable to open \"fmlversion.properties\"!");
                     break;
                 }
-                QByteArray fmlVersionData = file.readAll();
+                const QByteArray fml_version_data = file.readAll();
                 file.close();
-                INIFile iniFile;
-                iniFile.loadFile(fmlVersionData);
+                INIFile ini_file;
+                ini_file.loadFile(fml_version_data);
                 // If not present, this evaluates to a null string
-                fmlMinecraftVersion = iniFile[u"fmlbuild.mcversion"_s].toString();
+                fml_minecraft_version =
+                    ini_file[u"fmlbuild.mcversion"_s].toString();
             }
-            zipFile.setCurrentFile(u"version.json"_s, QuaZip::csSensitive);
-            QuaZipFile file(&zipFile);
+            zip_file.setCurrentFile(u"version.json"_s, QuaZip::csSensitive);
+            QuaZipFile file(&zip_file);
             if (!file.open(QIODevice::ReadOnly))
             {
                 error_message = tr("Unable to open \"version.json\"!");
@@ -159,9 +166,9 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
             data = file.readAll();
             file.close();
         }
-        else if (QFile::exists(versionJson))
+        else if (QFile::exists(version_json))
         {
-            QFile file(versionJson);
+            QFile file(version_json);
             if (!file.open(QIODevice::ReadOnly))
             {
                 error_message = tr("Unable to open \"version.json\"!");
@@ -179,41 +186,46 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
 
         try
         {
-            QJsonDocument doc = Json::requireDocument(data);
-            QJsonObject root = Json::requireObject(doc, u"version.json"_s);
-            QString jsonMinecraftVersion =
+            const QJsonDocument doc = Json::requireDocument(data);
+            const QJsonObject root =
+                Json::requireObject(doc, u"version.json"_s);
+            QString json_minecraft_version =
                 Json::ensureString(root, "inheritsFrom");
-            if (jsonMinecraftVersion.isEmpty())
+            if (json_minecraft_version.isEmpty())
             {
-                if (fmlMinecraftVersion.isEmpty())
+                if (fml_minecraft_version.isEmpty())
                 {
                     error_message = tr(
                         "Could not understand \"version.json\":\ninheritsFrom "
                         "is missing");
                     break;
                 }
-                jsonMinecraftVersion = fmlMinecraftVersion;
+                json_minecraft_version = fml_minecraft_version;
             }
             components->setComponentVersion(u"net.minecraft"_s,
-                                            jsonMinecraftVersion, true);
-            for (auto library : Json::ensureArray(root, "libraries", {}))
+                                            json_minecraft_version, true);
+            const auto libraries = Json::ensureArray(root, "libraries", {});
+            for (const auto library : libraries)
             {
                 if (!library.isObject())
                 {
                     continue;
                 }
 
-                auto libraryObject = Json::ensureObject(library);
-                auto libraryName = Json::ensureString(libraryObject, "name");
+                const QJsonObject library_object = Json::ensureObject(library);
+                const QString library_name =
+                    Json::ensureString(library_object, "name");
 
-                if (libraryName.startsWith(u"net.minecraftforge:forge:"_s) &&
-                    libraryName.contains(u'-'))
+                if (library_name.startsWith(u"net.minecraftforge:forge:"_s) &&
+                    library_name.contains(u'-'))
                 {
-                    QString libraryVersion = libraryName.section(u':', 2);
-                    if (!libraryVersion.startsWith(u"1.7.10-"_s))
+                    const QString library_version =
+                        library_name.section(u':', 2);
+                    if (!library_version.startsWith(u"1.7.10-"_s))
                     {
                         components->setComponentVersion(
-                            u"net.minecraftforge"_s, libraryName.section(u'-', 1));
+                            u"net.minecraftforge"_s,
+                            library_name.section(u'-', 1));
                     }
                     else
                     {
@@ -222,7 +234,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                         // the 10.13.4.1614 part
                         components->setComponentVersion(
                             u"net.minecraftforge"_s,
-                            libraryName.section(u'-', 1, 1));
+                            library_name.section(u'-', 1, 1));
                     }
                 }
                 else
@@ -230,7 +242,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                     // <Technic library name prefix> -> <our component name>
                     static const std::array<
                         std::pair<QLatin1String, QLatin1String>, 3>
-                        loaderMap{{
+                        loader_map{{
                             {QLatin1String(
                                  "net.minecraftforge:minecraftforge:"),
                              QLatin1String("net.minecraftforge")},
@@ -239,12 +251,12 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
                             {QLatin1String("org.quiltmc:quilt-loader:"),
                              QLatin1String("org.quiltmc.quilt-loader")},
                         }};
-                    for (const auto& [prefix, component] : loaderMap)
+                    for (const auto& [prefix, component] : loader_map)
                     {
-                        if (libraryName.startsWith(prefix))
+                        if (library_name.startsWith(prefix))
                         {
                             components->setComponentVersion(
-                                component, libraryName.section(u':', 2));
+                                component, library_name.section(u':', 2));
                             break;
                         }
                     }
@@ -259,9 +271,9 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
         }
 
         processed = true;
-    } while (0);
+    } while (false);
 
-    zipFile.close();
+    zip_file.close();
 
     if (!processed)
     {

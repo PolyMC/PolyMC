@@ -33,15 +33,16 @@ namespace Modrinth
 {
 
 // api is the source the pack came from, official Modrinth if null
-void loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj,
+void loadIndexedPack(ModPlatform::IndexedPack& pack, const QJsonObject& obj,
                      ModAPI::ResourceType type = ModAPI::Mod,
                      const ModrinthAPI* api = nullptr);
-void loadExtraPackData(ModPlatform::IndexedPack& m, QJsonObject& obj);
-void loadIndexedPackVersions(ModPlatform::IndexedPack& pack, QJsonArray& arr,
-                             BaseInstance* inst);
+void loadExtraPackData(ModPlatform::IndexedPack& pack, const QJsonObject& obj);
+void loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
+                             const QJsonArray& arr, BaseInstance* inst);
 
 ModPlatform::IndexedVersion loadIndexedPackVersion(
-    QJsonObject& obj, QString hash_type = QStringLiteral("sha512"),
-    QString filename_prefer = QStringLiteral(""));
+    const QJsonObject& obj,
+    const QString& algorithm = QStringLiteral("sha512"),
+    const QString& filename = QStringLiteral(""));
 
 }  // namespace Modrinth

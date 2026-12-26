@@ -27,9 +27,9 @@ namespace
 class ModpackMetadataTask : public ConcurrentTask
 {
 public:
-    explicit ModpackMetadataTask(QDir index_dir)
+    explicit ModpackMetadataTask(const QDir& index)
         : ConcurrentTask(nullptr, QObject::tr("Generating mod metadata"), 1),
-          m_index_dir(std::move(index_dir))
+          m_index_dir(index)
     {
     }
 
@@ -66,7 +66,7 @@ private:
 
 Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
 {
-    QDir index_dir(mods.filePath(u".index"_s));
+    const QDir index_dir(mods.filePath(u".index"_s));
 
     // One lookup per provider and Modrinth source
     QMap<QString, QList<Entry>> batches;
@@ -76,7 +76,7 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
         {
             continue;
         }
-        auto key = u"%1 %2"_s.arg(
+        const auto key = u"%1 %2"_s.arg(
             QString::number(static_cast<int>(entry.provider)),
             entry.source.api_url);
         batches[key].append(entry);
@@ -124,7 +124,7 @@ void remove(const QDir& mods, const QStringList& files)
         index_dir.entryList({u"*.pw.toml"_s}, QDir::Files | QDir::Hidden);
     for (const auto& index_file : index_files)
     {
-        auto metadata = Metadata::get(index_dir, index_file);
+        const auto metadata = Metadata::get(index_dir, index_file);
         if (metadata.isValid() && removed_files.contains(metadata.filename))
         {
             qCDebug(lcModPlatform) << "Removing the metadata of" << metadata.filename;

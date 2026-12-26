@@ -21,7 +21,7 @@ class FileResolvingTask : public Task
     Q_OBJECT
 public:
     explicit FileResolvingTask(QNetworkAccessManager* network,
-                               Flame::Manifest& toProcess);
+                               const Flame::Manifest& manifest);
     virtual ~FileResolvingTask();
 
     bool canAbort() const override

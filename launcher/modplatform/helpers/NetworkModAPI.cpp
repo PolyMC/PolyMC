@@ -10,37 +10,36 @@ using namespace Qt::StringLiterals;
 NetJob::Ptr NetworkModAPI::searchMods(SearchArgs&& args, QByteArray* response,
                                       const QString& caller) const
 {
-    auto netJob = makeUniqueQObjectPtr<NetJob>(u"%1::Search"_s.arg(caller),
-                                               APPLICATION->network());
-    auto searchUrl = getModSearchURL(args);
+    auto net_job = makeUniqueQObjectPtr<NetJob>(u"%1::Search"_s.arg(caller),
+                                                APPLICATION->network());
+    const auto search_url = getModSearchURL(args);
 
-    netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(searchUrl), response));
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(search_url), response));
 
-    return netJob;
+    return net_job;
 }
 
 NetJob::Ptr NetworkModAPI::getVersions(VersionSearchArgs&& args,
                                        QByteArray* response) const
 {
-    auto netJob = makeUniqueQObjectPtr<NetJob>(
+    auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"ModVersions(%2)"_s.arg(args.addonId), APPLICATION->network());
 
-    netJob->addNetAction(
+    net_job->addNetAction(
         Net::Download::makeByteArray(QUrl(getVersionsURL(args)), response));
 
-    return netJob;
+    return net_job;
 }
 
-NetJob::Ptr NetworkModAPI::getProject(QString addonId,
-                                      QByteArray* response) const
+NetJob::Ptr NetworkModAPI::getProject(QString id, QByteArray* response) const
 {
-    auto netJob = makeUniqueQObjectPtr<NetJob>(
-        u"%1::GetProject"_s.arg(addonId), APPLICATION->network());
-    auto searchUrl = getModInfoURL(addonId);
+    auto net_job = makeUniqueQObjectPtr<NetJob>(u"%1::GetProject"_s.arg(id),
+                                                APPLICATION->network());
+    const auto info_url = getModInfoURL(id);
 
-    netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(searchUrl), response));
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(info_url), response));
 
-    return netJob;
+    return net_job;
 }

@@ -42,12 +42,17 @@
 
 using namespace Qt::StringLiterals;
 
-const static QMap<QString, QString> forgemap = {{u"1.2.5"_s, u"3.4.9.171"_s},
-                                                {u"1.4.2"_s, u"6.0.1.355"_s},
-                                                {u"1.4.7"_s, u"6.6.2.534"_s},
-                                                {u"1.5.2"_s, u"7.8.1.737"_s}};
+namespace
+{
 
-static const FlameAPI flameInstanceApi;
+const QMap<QString, QString> g_forge_map = {{u"1.2.5"_s, u"3.4.9.171"_s},
+                                            {u"1.4.2"_s, u"6.0.1.355"_s},
+                                            {u"1.4.7"_s, u"6.6.2.534"_s},
+                                            {u"1.5.2"_s, u"7.8.1.737"_s}};
+
+const FlameAPI g_flame_api;
+
+}  // namespace
 
 FlameCreationTask::~FlameCreationTask()
 {
@@ -97,20 +102,20 @@ void FlameCreationTask::startUpdate()
 
     // FIXME: How to handle situations when there's more than one install
     // already for a given modpack?
-    auto inst = instance_list->getInstanceByManagedName(originalName());
+    auto instance = instance_list->getInstanceByManagedName(originalName());
 
-    if (!inst)
+    if (!instance)
     {
-        inst = instance_list->getInstanceById(originalName());
+        instance = instance_list->getInstanceById(originalName());
 
-        if (!inst)
+        if (!instance)
         {
             finishUpdate(false);
             return;
         }
     }
 
-    QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
+    const QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
 
     try
     {
@@ -123,12 +128,12 @@ void FlameCreationTask::startUpdate()
         return;
     }
 
-    auto version_id = inst->getManagedPackVersionName();
-    auto version_str = !version_id.isEmpty()
-                           ? tr(" (version %1)").arg(version_id)
-                           : QString();
+    const auto version_id = instance->getManagedPackVersionName();
+    const QString version_text = !version_id.isEmpty()
+                                     ? tr(" (version %1)").arg(version_id)
+                                     : QString();
 
-    auto info = CustomMessageBox::selectable(
+    auto info_dialog = CustomMessageBox::selectable(
         m_parent, tr("Similar modpack was found!"),
         tr("One or more of your instances are from this same modpack%1. Do you "
            "want to create a "
@@ -136,36 +141,37 @@ void FlameCreationTask::startUpdate()
            "you made a backup of your important instance data before "
            "updating, as worlds can be corrupted and some configuration may be "
            "lost (due to pack overrides).")
-            .arg(version_str),
+            .arg(version_text),
         QMessageBox::Information,
         QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
-    info->button(QMessageBox::Ok)->setText(tr("Update existing instance"));
-    info->button(QMessageBox::Abort)->setText(tr("Create new instance"));
-    info->button(QMessageBox::Reset)->setText(tr("Cancel"));
-    info->setEscapeButton(info->button(QMessageBox::Reset));
+    info_dialog->button(QMessageBox::Ok)->setText(tr("Update existing instance"));
+    info_dialog->button(QMessageBox::Abort)->setText(tr("Create new instance"));
+    info_dialog->button(QMessageBox::Reset)->setText(tr("Cancel"));
+    info_dialog->setEscapeButton(info_dialog->button(QMessageBox::Reset));
 
-    info->exec();
+    info_dialog->exec();
 
-    if (info->clickedButton() == info->button(QMessageBox::Abort))
+    if (info_dialog->clickedButton() == info_dialog->button(QMessageBox::Abort))
     {
         finishUpdate(false);
         return;
     }
 
-    if (info->clickedButton() == info->button(QMessageBox::Reset))
+    if (info_dialog->clickedButton() == info_dialog->button(QMessageBox::Reset))
     {
         m_abort = true;
         finishUpdate(false);
         return;
     }
 
-    QDir old_inst_dir(inst->instanceRoot());
+    const QDir old_instance_dir(instance->instanceRoot());
 
-    QString old_index_folder(
-        FS::pathCombine(old_inst_dir.absolutePath(), u"flame"_s));
-    QString old_index_path(FS::pathCombine(old_index_folder, u"manifest.json"_s));
+    const QString old_index_folder(
+        FS::pathCombine(old_instance_dir.absolutePath(), u"flame"_s));
+    const QString old_index_path(
+        FS::pathCombine(old_index_folder, u"manifest.json"_s));
 
-    QFileInfo old_index_file(old_index_path);
+    const QFileInfo old_index_file(old_index_path);
     Flame::Manifest old_pack;
     bool has_old_pack = false;
     if (old_index_file.exists())
@@ -191,41 +197,37 @@ void FlameCreationTask::startUpdate()
         auto& files = m_pack.files;
 
         // Remove repeated files, we don't need to download them!
-        auto files_iterator = files.begin();
-        while (files_iterator != files.end())
+        auto file_it = files.begin();
+        while (file_it != files.end())
         {
-            auto const& file = files_iterator;
-
-            auto old_file = old_files.find(file.key());
-            if (old_file != old_files.end())
+            const auto old_file_it = old_files.constFind(file_it.key());
+            // We found a match, but is it a different version?
+            if (old_file_it != old_files.constEnd() &&
+                old_file_it->fileId == file_it->fileId)
             {
-                // We found a match, but is it a different version?
-                if (old_file->fileId == file->fileId)
-                {
-                    qCDebug(lcModPlatform)
-                        << "Removed file at" << file->targetFolder << "with id"
-                        << file->fileId << "from list of downloads";
+                qCDebug(lcModPlatform)
+                    << "Removed file at" << file_it->targetFolder << "with id"
+                    << file_it->fileId << "from list of downloads";
 
-                    old_files.remove(file.key());
-                    // erase() already moves on to the next file
-                    files_iterator = files.erase(files_iterator);
-                    continue;
-                }
+                old_files.remove(file_it.key());
+                // erase() already moves on to the next file
+                file_it = files.erase(file_it);
+                continue;
             }
 
-            files_iterator++;
+            ++file_it;
         }
 
-        QDir old_minecraft_dir(inst->gameRoot());
+        const QDir old_minecraft_dir(instance->gameRoot());
 
         // We will remove all the previous overrides, to prevent duplicate
         // files!
         // TODO: Currently 'overrides' will always override the stuff on update.
         // How do we preserve unchanged overrides?
         // FIXME: We may want to do something about disabled mods.
-        auto old_overrides =
+        const auto old_overrides =
             Override::readOverrides(u"overrides"_s, old_index_folder);
-        for (const auto& entry : std::as_const(old_overrides))
+        for (const auto& entry : old_overrides)
         {
             if (entry.isEmpty())
             {
@@ -246,21 +248,21 @@ void FlameCreationTask::startUpdate()
 
         // Remove remaining old files (we need to do an API request to know
         // which ids are which files...)
-        QStringList fileIds;
+        QStringList file_ids;
 
-        for (auto& file : old_files)
+        for (const auto& file : std::as_const(old_files))
         {
-            fileIds.append(QString::number(file.fileId));
+            file_ids.append(QString::number(file.fileId));
         }
 
-        if (!fileIds.isEmpty())
+        if (!file_ids.isEmpty())
         {
             m_old_files = std::move(old_files);
             m_old_minecraft_dir = old_minecraft_dir;
-            m_instance = inst;
+            m_instance = instance;
             m_old_files_response = std::make_shared<QByteArray>();
             m_current_task =
-                flameInstanceApi.getFiles(fileIds, m_old_files_response);
+                g_flame_api.getFiles(file_ids, m_old_files_response);
             setStatus(tr("Checking old pack files"));
             setProgressFormat(QString());
             setProgress(0, 0);
@@ -294,7 +296,7 @@ void FlameCreationTask::startUpdate()
     setOverride(true);
     qCDebug(lcModPlatform) << "Will override instance!";
 
-    m_instance = inst;
+    m_instance = instance;
 
     // We let it go through the creation stage, just with a couple
     // modifications for updating
@@ -335,7 +337,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
 {
     // Parse the API response
     QJsonParseError parse_error{};
-    auto doc = QJsonDocument::fromJson(response, &parse_error);
+    const auto document = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from "
@@ -348,28 +350,29 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
 
     try
     {
-        auto entries = Json::requireArray(Json::requireObject(doc), "data");
+        const auto entries =
+            Json::requireArray(Json::requireObject(document), "data");
 
-        for (auto entry : std::as_const(entries))
+        for (const auto& entry : entries)
         {
-            auto entry_obj = Json::requireObject(entry);
+            const auto entry_object = Json::requireObject(entry);
 
             Flame::File file;
             // We don't care about blocked mods, we just need local
             // data to delete the file
-            file.parseFromObject(entry_obj, false);
+            file.parseFromObject(entry_object, false);
 
-            auto id = Json::requireInteger(entry_obj, "id");
+            const auto id = Json::requireInteger(entry_object, "id");
             files.insert(id, file);
         }
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& e)
     {
         qCCritical(lcModPlatform) << e.cause() << e.what();
     }
 
     // Delete the files
-    for (auto& file : files)
+    for (const auto& file : std::as_const(files))
     {
         if (file.fileName.isEmpty() || file.targetFolder.isEmpty())
         {
@@ -383,7 +386,7 @@ void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
             continue;
         }
 
-        QString relative_path(
+        const QString relative_path(
             FS::pathCombine(file.targetFolder, file.fileName));
         const auto resolved =
             FS::resolvePathInside(dir.absolutePath(), relative_path);
@@ -403,11 +406,12 @@ void FlameCreationTask::startCreation()
 {
     m_metadata_entries.clear();
 
-    QString parent_folder(FS::pathCombine(m_stagingPath, u"flame"_s));
+    const QString parent_folder(FS::pathCombine(m_stagingPath, u"flame"_s));
 
     try
     {
-        QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
+        const QString index_path(
+            FS::pathCombine(m_stagingPath, u"manifest.json"_s));
         if (!m_pack.is_loaded)
         {
             Flame::loadManifest(m_pack, index_path);
@@ -415,10 +419,10 @@ void FlameCreationTask::startCreation()
 
         // Keep index file in case we need it some other time (like when
         // changing versions)
-        QString new_index_place(
+        const QString new_index_path(
             FS::pathCombine(parent_folder, u"manifest.json"_s));
-        FS::ensureFilePathExists(new_index_place);
-        FS::replaceFile(index_path, new_index_place);
+        FS::ensureFilePathExists(new_index_path);
+        FS::replaceFile(index_path, new_index_path);
     }
     catch (const JSONValidationError& e)
     {
@@ -429,63 +433,69 @@ void FlameCreationTask::startCreation()
 
     if (!m_pack.overrides.isEmpty())
     {
-        QString overridePath = FS::pathCombine(m_stagingPath, m_pack.overrides);
+        const QString override_path =
+            FS::pathCombine(m_stagingPath, m_pack.overrides);
 
         // An override is trying to break the fourth wall, this is bad (usually)
-        const auto overrideAbsolute =
-            QDir::cleanPath(QFileInfo(overridePath).absoluteFilePath());
-        const auto stagingAbsolute =
+        const QString override_absolute =
+            QDir::cleanPath(QFileInfo(override_path).absoluteFilePath());
+        const QString staging_absolute =
             QDir::cleanPath(QFileInfo(m_stagingPath).absoluteFilePath());
-        if (!FS::isPathInside(m_stagingPath, overridePath, true))
+        if (!FS::isPathInside(m_stagingPath, override_path, true))
         {
-            auto warn = CustomMessageBox::selectable(
+            auto warning_dialog = CustomMessageBox::selectable(
                 m_parent, tr("Dangerous Path Override!"),
                 tr("This pack has an override path located outside of its "
                    "dedicated directory "
                    "(%1). This is DANGEROUS! You should only proceed if you "
                    "are 100% POSITIVE this "
                    "is safe.")
-                    .arg(overrideAbsolute),
+                    .arg(override_absolute),
                 QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No);
-            warn->button(QMessageBox::Yes)
+            warning_dialog->button(QMessageBox::Yes)
                 ->setText(tr("I know what I'm doing"));
-            warn->button(QMessageBox::No)->setText(tr("Cancel"));
+            warning_dialog->button(QMessageBox::No)->setText(tr("Cancel"));
 
-            warn->exec();
+            warning_dialog->exec();
 
-            if (warn->clickedButton() == warn->button(QMessageBox::No))
+            if (warning_dialog->clickedButton() ==
+                warning_dialog->button(QMessageBox::No))
             {
                 finishCreation(false);
                 return;
             }
 
-            auto warn2 = CustomMessageBox::selectable(
+            auto confirm_dialog = CustomMessageBox::selectable(
                 m_parent, tr("Are you really sure?!"),
                 tr("The override path (%1) is outside of its dedicated "
                    "directory (%2). "
                    "This is a security risk! Are you sure you want to "
                    "continue?")
-                    .arg(overrideAbsolute, stagingAbsolute),
+                    .arg(override_absolute, staging_absolute),
                 QMessageBox::Critical, QMessageBox::Yes | QMessageBox::No);
-            warn2->button(QMessageBox::Yes)->setText(tr("Yes, I'm sure"));
-            warn2->button(QMessageBox::No)->setText(tr("Cancel"));
+            confirm_dialog->button(QMessageBox::Yes)
+                ->setText(tr("Yes, I'm sure"));
+            confirm_dialog->button(QMessageBox::No)->setText(tr("Cancel"));
 
-            warn2->exec();
+            confirm_dialog->exec();
 
-            if (warn2->clickedButton() == warn2->button(QMessageBox::No))
+            if (confirm_dialog->clickedButton() ==
+                confirm_dialog->button(QMessageBox::No))
             {
                 finishCreation(false);
                 return;
             }
         }
 
-        if (QFile::exists(overridePath))
+        if (QFile::exists(override_path))
         {
             // Create a list of overrides in "overrides.txt" inside flame/
-            Override::createOverrides(u"overrides"_s, parent_folder, overridePath);
+            Override::createOverrides(u"overrides"_s, parent_folder,
+                                      override_path);
 
-            QString mcPath = FS::pathCombine(m_stagingPath, u"minecraft"_s);
-            if (!FS::move(overridePath, mcPath))
+            const QString minecraft_path =
+                FS::pathCombine(m_stagingPath, u"minecraft"_s);
+            if (!FS::move(override_path, minecraft_path))
             {
                 setError(tr("Could not rename the overrides folder:\n") +
                          m_pack.overrides);
@@ -501,45 +511,46 @@ void FlameCreationTask::startCreation()
         }
     }
 
-    QString forgeVersion;
-    QString fabricVersion;
-    QString neoforgeVersion;
+    QString forge_version;
+    QString fabric_version;
+    QString neoforge_version;
     // TODO: is Quilt relevant here?
-    for (auto& loader : m_pack.minecraft.modLoaders)
+    for (const auto& loader : std::as_const(m_pack.minecraft.modLoaders))
     {
         auto id = loader.id;
         if (id.startsWith(u"forge-"_s))
         {
             id.remove(u"forge-"_s);
-            forgeVersion = id;
+            forge_version = id;
             continue;
         }
         if (id.startsWith(u"fabric-"_s))
         {
             id.remove(u"fabric-"_s);
-            fabricVersion = id;
+            fabric_version = id;
             continue;
         }
         if (id.startsWith(u"neoforge-"_s))
         {
             id.remove(u"neoforge-"_s);
-            neoforgeVersion = id;
+            neoforge_version = id;
             continue;
         }
         logWarning(tr("Unknown mod loader in manifest: %1").arg(id));
     }
 
-    QString configPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    auto instanceSettings = std::make_shared<INISettingsObject>(configPath);
+    const QString config_path =
+        FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    auto instance_settings = std::make_shared<INISettingsObject>(config_path);
     {
-        MinecraftInstance instance(m_globalSettings, instanceSettings,
+        MinecraftInstance instance(m_globalSettings, instance_settings,
                                    m_stagingPath);
-        auto mcVersion = m_pack.minecraft.version;
+        auto minecraft_version = m_pack.minecraft.version;
 
         // Hack to correct some 'special sauce'...
-        if (mcVersion.endsWith(u'.'))
+        if (minecraft_version.endsWith(u'.'))
         {
-            mcVersion.remove(QRegularExpression(u"[.]+$"_s));
+            minecraft_version.remove(QRegularExpression(u"[.]+$"_s));
             logWarning(
                 tr("Mysterious trailing dots removed from Minecraft version "
                    "while importing pack."));
@@ -547,35 +558,37 @@ void FlameCreationTask::startCreation()
 
         auto components = instance.getPackProfile();
         components->buildingFromScratch();
-        components->setComponentVersion(u"net.minecraft"_s, mcVersion, true);
-        if (!forgeVersion.isEmpty())
+        components->setComponentVersion(u"net.minecraft"_s, minecraft_version,
+                                        true);
+        if (!forge_version.isEmpty())
         {
             // FIXME: dirty, nasty, hack. Proper solution requires dependency
             // resolution and knowledge of the metadata.
-            if (forgeVersion == "recommended"_L1)
+            if (forge_version == "recommended"_L1)
             {
-                if (forgemap.contains(mcVersion))
+                if (g_forge_map.contains(minecraft_version))
                 {
-                    forgeVersion = forgemap[mcVersion];
+                    forge_version = g_forge_map[minecraft_version];
                 }
                 else
                 {
                     logWarning(tr("Could not map recommended Forge version for "
                                   "Minecraft %1")
-                                   .arg(mcVersion));
+                                   .arg(minecraft_version));
                 }
             }
-            components->setComponentVersion(u"net.minecraftforge"_s, forgeVersion);
+            components->setComponentVersion(u"net.minecraftforge"_s,
+                                            forge_version);
         }
-        if (!fabricVersion.isEmpty())
+        if (!fabric_version.isEmpty())
         {
             components->setComponentVersion(u"net.fabricmc.fabric-loader"_s,
-                                            fabricVersion);
+                                            fabric_version);
         }
-        if (!neoforgeVersion.isEmpty())
+        if (!neoforge_version.isEmpty())
         {
             components->setComponentVersion(u"net.neoforged.neoforge"_s,
-                                            neoforgeVersion);
+                                            neoforge_version);
         }
 
         if (m_instIcon != "default"_L1)
@@ -599,25 +612,25 @@ void FlameCreationTask::startCreation()
             }
         }
 
-        QString jarmodsPath =
+        const QString jar_mods_path =
             FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s);
-        QFileInfo jarmodsInfo(jarmodsPath);
-        if (jarmodsInfo.isDir())
+        const QFileInfo jar_mods_info(jar_mods_path);
+        if (jar_mods_info.isDir())
         {
             // install all the jar mods
             qCDebug(lcModPlatform) << "Found jarmods:";
-            QDir jarmodsDir(jarmodsPath);
-            QStringList jarMods;
+            const QDir jar_mods_dir(jar_mods_path);
+            QStringList jar_mods;
             for (const auto& info :
-                 jarmodsDir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
+                 jar_mods_dir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
             {
                 qCDebug(lcModPlatform) << info.fileName();
-                jarMods.push_back(info.absoluteFilePath());
+                jar_mods.push_back(info.absoluteFilePath());
             }
             auto profile = instance.getPackProfile();
-            profile->installJarMods(jarMods);
+            profile->installJarMods(jar_mods);
             // nuke the original files
-            FS::deletePath(jarmodsPath);
+            FS::deletePath(jar_mods_path);
         }
 
         instance.setManagedPack(u"flame"_s, {}, m_pack.name, {}, m_pack.version);
@@ -717,7 +730,8 @@ void FlameCreationTask::setupDownloadJob()
     auto files_job =
         makeUniqueQObjectPtr<NetJob>(tr("Mod download"), APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    const QString minecraftDir = FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    const QString minecraft_dir =
+        FS::pathCombine(m_stagingPath, u"minecraft"_s);
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
         QString filename = result.fileName;
@@ -739,14 +753,14 @@ void FlameCreationTask::setupDownloadJob()
             continue;
         }
 
-        auto relpath =
+        const QString relative_path =
             FS::pathCombine(u"minecraft"_s, result.targetFolder, filename);
         const auto resolved = FS::resolvePathInside(
-            minecraftDir, FS::pathCombine(result.targetFolder, filename));
+            minecraft_dir, FS::pathCombine(result.targetFolder, filename));
         if (!resolved)
         {
             qCWarning(lcModPlatform) << "Refusing to download file outside instance:"
-                       << relpath;
+                       << relative_path;
             logWarning(tr("Skipped file outside instance directory: %1")
                            .arg(filename));
             continue;
@@ -765,8 +779,8 @@ void FlameCreationTask::setupDownloadJob()
         {
             case Flame::File::Type::Folder:
             {
-                logWarning(
-                    tr("This 'Folder' may need extracting: %1").arg(relpath));
+                logWarning(tr("This 'Folder' may need extracting: %1")
+                               .arg(relative_path));
                 [[fallthrough]];
             }
             case Flame::File::Type::SingleFile:
@@ -775,25 +789,25 @@ void FlameCreationTask::setupDownloadJob()
                 if (!result.url.isEmpty())
                 {
                     qCDebug(lcModPlatform) << "Will download" << result.url << "to" << path;
-                    auto dl = Net::Download::makeFile(result.url, path);
+                    auto download = Net::Download::makeFile(result.url, path);
                     if (result.fileLength > 0)
                     {
-                        dl->setExpectedSize(result.fileLength);
+                        download->setExpectedSize(result.fileLength);
                     }
-                    files_job->addNetAction(std::move(dl));
+                    files_job->addNetAction(std::move(download));
                 }
                 break;
             }
             case Flame::File::Type::Modpack:
                 logWarning(tr("Nesting modpacks in modpacks is not "
                               "implemented, nothing was downloaded: %1")
-                               .arg(relpath));
+                               .arg(relative_path));
                 break;
             case Flame::File::Type::Cmod2:
             case Flame::File::Type::Ctoc:
             case Flame::File::Type::Unknown:
                 logWarning(tr("Unrecognized/unhandled PackageType for: %1")
-                               .arg(relpath));
+                               .arg(relative_path));
                 break;
         }
     }
@@ -827,9 +841,7 @@ void FlameCreationTask::onFilesJobFinished()
         setError(job->failReason());
     }
 
-    bool did_succeed =
-        job && job->wasSuccessful() && getError().isEmpty() && !m_abort;
-    if (!did_succeed)
+    if (!job || !job->wasSuccessful() || !getError().isEmpty() || m_abort)
     {
         m_metadata_entries.clear();
         finishCreation(false);
@@ -889,23 +901,25 @@ void FlameCreationTask::finalizeCreation()
     // Update information of the already installed instance, if any.
     if (m_instance)
     {
-        auto inst = m_instance.value();
+        auto instance = m_instance.value();
 
         // Only change the name if it didn't use a custom name, so that the
         // previous custom name is preserved, but if we're using the original
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
-        if (inst->name().contains(inst->getManagedPackVersionName()))
+        if (instance->name().contains(instance->getManagedPackVersionName()))
         {
-            if (askForChangingInstanceName(m_parent, inst->name(), name()) ==
+            if (askForChangingInstanceName(m_parent, instance->name(),
+                                           name()) ==
                 InstanceNameChange::ShouldChange)
             {
-                inst->setName(name());
+                instance->setName(name());
             }
         }
 
-        inst->setManagedPack(u"flame"_s, {}, m_pack.name, {}, m_pack.version);
-        inst->setManagedPackSource({});
+        instance->setManagedPack(u"flame"_s, {}, m_pack.name, {},
+                                 m_pack.version);
+        instance->setManagedPackSource({});
     }
 
     finishCreation(true);

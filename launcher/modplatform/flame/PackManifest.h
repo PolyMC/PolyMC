@@ -46,8 +46,7 @@ namespace Flame
 struct File
 {
     // NOTE: throws JSONValidationError
-    bool parseFromObject(const QJsonObject& object,
-                         bool throw_on_blocked = true);
+    bool parseFromObject(const QJsonObject& object, bool strict = true);
 
     int projectId = 0;
     int fileId = 0;
@@ -103,5 +102,5 @@ struct Manifest
     bool is_loaded = false;
 };
 
-void loadManifest(Flame::Manifest& m, const QString& filepath);
+void loadManifest(Flame::Manifest& manifest, const QString& path);
 }  // namespace Flame

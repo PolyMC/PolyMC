@@ -44,5 +44,5 @@ struct IndexedPack
     QString safeName;
 };
 
-void loadIndexedPack(IndexedPack& m, QJsonObject& obj);
+void loadIndexedPack(IndexedPack& pack, const QJsonObject& object);
 }  // namespace ATLauncher

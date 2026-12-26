@@ -57,23 +57,21 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
-                                 int modCount,
+bool extractDownloadedModsWorker(QString staging, QString output, int count,
                                  std::shared_ptr<TransferProgress> progress)
 {
-    int i = 0;
-    QString extractDir = FS::pathCombine(stagingPath, u".minecraft"_s);
-    FS::ensureFolderPathExists(extractDir);
+    const QString extract_dir = FS::pathCombine(staging, u".minecraft"_s);
+    FS::ensureFolderPathExists(extract_dir);
 
     if (progress)
     {
-        progress->bar_total.store(modCount, std::memory_order_relaxed);
+        progress->bar_total.store(count, std::memory_order_relaxed);
     }
 
-    while (modCount > i)
+    for (int i = 0; i < count; ++i)
     {
-        auto path = FS::pathCombine(outputDirPath, u"%1"_s.arg(i));
-        if (!MMCZip::extractDir(path, extractDir, progress))
+        const QString path = FS::pathCombine(output, u"%1"_s.arg(i));
+        if (!MMCZip::extractDir(path, extract_dir, progress))
         {
             return false;
         }
@@ -81,7 +79,6 @@ bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
         {
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);
         }
-        i++;
     }
     return true;
 }
@@ -89,15 +86,15 @@ bool extractDownloadedModsWorker(QString stagingPath, QString outputDirPath,
 }  // namespace
 
 Technic::SolderPackInstallTask::SolderPackInstallTask(
-    QNetworkAccessManager* network, const QUrl& solderUrl, const QString& pack,
-    const QString& version, const QString& minecraftVersion)
-    : m_progress_reporter(this, this)
+    QNetworkAccessManager* network, const QUrl& solder, const QString& pack,
+    const QString& version, const QString& minecraft)
+    : m_network(network),
+      m_solderUrl(solder),
+      m_pack(pack),
+      m_version(version),
+      m_minecraftVersion(minecraft),
+      m_progress_reporter(this, this)
 {
-    m_solderUrl = solderUrl;
-    m_pack = pack;
-    m_version = version;
-    m_network = network;
-    m_minecraftVersion = minecraftVersion;
 }
 
 Technic::SolderPackInstallTask::~SolderPackInstallTask()
@@ -126,12 +123,12 @@ void Technic::SolderPackInstallTask::executeTask()
     setProgress(0, 0);
 
     m_filesNetJob.reset(new NetJob(tr("Resolving modpack files"), m_network));
-    auto sourceUrl = u"%1/modpack/%2/%3"_s
-                         .arg(m_solderUrl.toString(), m_pack, m_version);
+    const QString source_url = u"%1/modpack/%2/%3"_s.arg(
+        m_solderUrl.toString(), m_pack, m_version);
     m_filesNetJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(sourceUrl), &m_response));
+        Net::Download::makeByteArray(QUrl(source_url), &m_response));
 
-    auto job = m_filesNetJob.get();
+    auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
             &Technic::SolderPackInstallTask::fileListSucceeded);
     connect(job, &NetJob::progress, this, &Task::setProgress);
@@ -151,27 +148,28 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     setStatus(tr("Downloading mods"));
 
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const QJsonDocument document =
+        QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from Solder at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from Solder at "
+            << parse_error.offset << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << m_response;
         m_filesNetJob.reset();
         emitFailed(parse_error.errorString());
         return;
     }
-    auto obj = doc.object();
+    const QJsonObject object = document.object();
 
     TechnicSolder::PackBuild build;
     try
     {
-        TechnicSolder::loadPackBuild(build, obj);
+        TechnicSolder::loadPackBuild(build, object);
     }
-    catch (const JSONValidationError& e)
+    catch (const JSONValidationError& error)
     {
-        emitFailed(tr("Could not understand pack manifest:\n") + e.cause());
+        emitFailed(tr("Could not understand pack manifest:\n") + error.cause());
         m_filesNetJob.reset();
         return;
     }
@@ -193,37 +191,39 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     m_filesNetJob.reset(new NetJob(tr("Downloading modpack"), m_network));
     m_filesNetJob->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
-    int i = 0;
+    int index = 0;
     for (const auto& mod : std::as_const(build.mods))
     {
-        auto path = FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(i));
+        const QString path =
+            FS::pathCombine(m_outputDir.path(), u"%1"_s.arg(index));
 
-        auto dl = Net::Download::makeFile(QUrl(mod.url), path);
+        auto download = Net::Download::makeFile(QUrl(mod.url), path);
         if (!mod.md5.isEmpty())
         {
-            auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());
-            dl->addValidator(
-                new Net::ChecksumValidator(QCryptographicHash::Md5, rawMd5));
+            const QByteArray raw_md5 = QByteArray::fromHex(mod.md5.toLatin1());
+            download->addValidator(
+                new Net::ChecksumValidator(QCryptographicHash::Md5, raw_md5));
         }
-        m_filesNetJob->addNetAction(std::move(dl));
+        m_filesNetJob->addNetAction(std::move(download));
 
-        i++;
+        ++index;
     }
 
     m_modCount = build.mods.size();
 
-    connect(m_filesNetJob.get(), &NetJob::succeeded, this,
+    auto* job = m_filesNetJob.get();
+    connect(job, &NetJob::succeeded, this,
             &Technic::SolderPackInstallTask::downloadSucceeded);
-    connect(m_filesNetJob.get(), &NetJob::status, this,
+    connect(job, &NetJob::status, this,
             &Technic::SolderPackInstallTask::setStatus);
-    connect(m_filesNetJob.get(), &NetJob::progress, this,
+    connect(job, &NetJob::progress, this,
             &Technic::SolderPackInstallTask::downloadProgressChanged);
-    connect(m_filesNetJob.get(), &NetJob::progressFormat, this,
+    connect(job, &NetJob::progressFormat, this,
             &Technic::SolderPackInstallTask::setProgressFormat);
-    connect(m_filesNetJob.get(), &NetJob::details, this, &Task::details);
-    connect(m_filesNetJob.get(), &NetJob::failed, this,
+    connect(job, &NetJob::details, this, &Task::details);
+    connect(job, &NetJob::failed, this,
             &Technic::SolderPackInstallTask::downloadFailed);
-    connect(m_filesNetJob.get(), &NetJob::aborted, this,
+    connect(job, &NetJob::aborted, this,
             &Technic::SolderPackInstallTask::downloadAborted);
     m_abortable = true;
     m_filesNetJob->start();
@@ -279,13 +279,14 @@ void Technic::SolderPackInstallTask::extractFinished()
         emitFailed(tr("Failed to extract modpack"));
         return;
     }
-    auto packProcessor = makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
-    connect(packProcessor.get(), &Technic::TechnicPackProcessor::succeeded,
+    auto pack_processor =
+        makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
+    connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
             this, &Technic::SolderPackInstallTask::emitSucceeded);
-    connect(packProcessor.get(), &Technic::TechnicPackProcessor::failed, this,
+    connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
             &Technic::SolderPackInstallTask::emitFailed);
-    packProcessor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
-                       m_minecraftVersion, true);
+    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
+                        m_minecraftVersion, true);
 }
 
 void Technic::SolderPackInstallTask::extractAborted()

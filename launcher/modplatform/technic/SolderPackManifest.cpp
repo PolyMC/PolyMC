@@ -18,8 +18,6 @@
 
 #include "SolderPackManifest.h"
 
-#include <utility>
-
 #include "Json.h"
 
 using namespace Qt::StringLiterals;
@@ -27,38 +25,42 @@ using namespace Qt::StringLiterals;
 namespace TechnicSolder
 {
 
-void loadPack(Pack& v, QJsonObject& obj)
+namespace
 {
-    v.recommended = Json::requireString(obj, "recommended");
-    v.latest = Json::requireString(obj, "latest");
 
-    auto builds = Json::requireArray(obj, "builds");
-    for (const auto buildRaw : std::as_const(builds))
+void loadPackBuildMod(PackBuildMod& mod, const QJsonObject& object)
+{
+    mod.name = Json::requireString(object, "name");
+    mod.version = Json::ensureString(object, "version", u""_s);
+    mod.md5 = Json::requireString(object, "md5");
+    mod.url = Json::requireString(object, "url");
+}
+
+}  // namespace
+
+void loadPack(Pack& pack, const QJsonObject& object)
+{
+    pack.recommended = Json::requireString(object, "recommended");
+    pack.latest = Json::requireString(object, "latest");
+
+    const auto builds = Json::requireArray(object, "builds");
+    for (const auto build_raw : builds)
     {
-        auto build = Json::requireString(buildRaw);
-        v.builds.append(build);
+        pack.builds.append(Json::requireString(build_raw));
     }
 }
 
-static void loadPackBuildMod(PackBuildMod& b, QJsonObject& obj)
+void loadPackBuild(PackBuild& build, const QJsonObject& object)
 {
-    b.name = Json::requireString(obj, "name");
-    b.version = Json::ensureString(obj, "version", u""_s);
-    b.md5 = Json::requireString(obj, "md5");
-    b.url = Json::requireString(obj, "url");
-}
+    build.minecraft = Json::requireString(object, "minecraft");
 
-void loadPackBuild(PackBuild& v, QJsonObject& obj)
-{
-    v.minecraft = Json::requireString(obj, "minecraft");
-
-    auto mods = Json::requireArray(obj, "mods");
-    for (const auto modRaw : std::as_const(mods))
+    const auto mods = Json::requireArray(object, "mods");
+    for (const auto mod_raw : mods)
     {
-        auto modObj = Json::requireObject(modRaw);
+        const auto mod_object = Json::requireObject(mod_raw);
         PackBuildMod mod;
-        loadPackBuildMod(mod, modObj);
-        v.mods.append(mod);
+        loadPackBuildMod(mod, mod_object);
+        build.mods.append(mod);
     }
 }
 

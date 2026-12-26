@@ -17,34 +17,11 @@ using namespace Qt::StringLiterals;
 namespace Hashing
 {
 
-static ModPlatform::ProviderCapabilities HashProviderCaps;
-
-Hasher::Ptr createHasher(QString file_path, ModPlatform::Provider provider)
+namespace
 {
-    switch (provider)
-    {
-        case ModPlatform::Provider::MODRINTH:
-            return createModrinthHasher(file_path);
-        case ModPlatform::Provider::FLAME:
-            return createFlameHasher(file_path);
-        default:
-            qCCritical(lcModPlatform) << "[Hashing]"
-                        << "Unrecognized mod platform!";
-            return nullptr;
-    }
-}
+ModPlatform::ProviderCapabilities g_hash_provider_caps;
 
-Hasher::Ptr createModrinthHasher(QString file_path)
-{
-    return makeUniqueQObjectPtr<ModrinthHasher>(file_path);
-}
-
-Hasher::Ptr createFlameHasher(QString file_path)
-{
-    return makeUniqueQObjectPtr<FlameHasher>(file_path);
-}
-
-static QString hashModrinthFile(const QString& path)
+QString hashModrinthFile(const QString& path)
 {
     QFile file(path);
 
@@ -56,19 +33,19 @@ static QString hashModrinthFile(const QString& path)
         return {};
     }
 
-    auto hash_type =
-        HashProviderCaps.hashType(ModPlatform::Provider::MODRINTH).first();
-    return HashProviderCaps.hash(ModPlatform::Provider::MODRINTH, &file,
-                                 hash_type);
+    const auto hash_type =
+        g_hash_provider_caps.hashType(ModPlatform::Provider::MODRINTH).first();
+    return g_hash_provider_caps.hash(ModPlatform::Provider::MODRINTH, &file,
+                                     hash_type);
 }
 
 // CF-specific
-static bool shouldFilterOut(char c)
+bool shouldFilterOut(char c)
 {
     return (c == 9 || c == 10 || c == 13 || c == 32);
 }
 
-static QString hashFlameFile(const QString& path)
+QString hashFlameFile(const QString& path)
 {
     std::ifstream file_stream(QFileInfo(path).filesystemFilePath(),
                               std::ifstream::binary);
@@ -80,9 +57,35 @@ static QString hashFlameFile(const QString& path)
     return QString::number(
         MurmurHash2(std::move(file_stream), 4 * MiB, shouldFilterOut));
 }
+}  // namespace
 
-Hasher::Hasher(QString file_path, HashFunction hash_function)
-    : m_path(std::move(file_path)), m_hash_function(hash_function)
+Hasher::Ptr createHasher(const QString& path, ModPlatform::Provider provider)
+{
+    switch (provider)
+    {
+        case ModPlatform::Provider::MODRINTH:
+            return createModrinthHasher(path);
+        case ModPlatform::Provider::FLAME:
+            return createFlameHasher(path);
+        default:
+            qCCritical(lcModPlatform) << "[Hashing]"
+                        << "Unrecognized mod platform!";
+            return nullptr;
+    }
+}
+
+Hasher::Ptr createModrinthHasher(const QString& path)
+{
+    return makeUniqueQObjectPtr<ModrinthHasher>(path);
+}
+
+Hasher::Ptr createFlameHasher(const QString& path)
+{
+    return makeUniqueQObjectPtr<FlameHasher>(path);
+}
+
+Hasher::Hasher(const QString& path, HashFunction function)
+    : m_path(path), m_hash_function(function)
 {
     connect(&m_watcher, &QFutureWatcher<QString>::finished, this,
             &Hasher::onHashFinished);
@@ -110,15 +113,15 @@ void Hasher::executeTask()
     m_watcher.setFuture(QtConcurrent::run(m_hash_function, m_path));
 }
 
-FlameHasher::FlameHasher(QString file_path) : Hasher(file_path, hashFlameFile)
+FlameHasher::FlameHasher(const QString& path) : Hasher(path, hashFlameFile)
 {
-    setObjectName(u"FlameHasher: %1"_s.arg(file_path));
+    setObjectName(u"FlameHasher: %1"_s.arg(path));
 }
 
-ModrinthHasher::ModrinthHasher(QString file_path)
-    : Hasher(file_path, hashModrinthFile)
+ModrinthHasher::ModrinthHasher(const QString& path)
+    : Hasher(path, hashModrinthFile)
 {
-    setObjectName(u"ModrinthHasher: %1"_s.arg(file_path));
+    setObjectName(u"ModrinthHasher: %1"_s.arg(path));
 }
 
 }  // namespace Hashing

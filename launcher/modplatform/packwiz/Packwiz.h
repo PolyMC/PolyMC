@@ -32,8 +32,8 @@ class Mod;
 namespace Packwiz
 {
 
-QString getRealIndexName(QDir& index_dir, QString normalized_index_name,
-                         bool should_match = false);
+QString getRealIndexName(const QDir& dir, const QString& filename,
+                         bool match = false);
 
 class V1
 {
@@ -77,7 +77,15 @@ public:
         {
             return project_id;
         }
+        const QVariant& mod_id() const
+        {
+            return project_id;
+        }
         QVariant& version()
+        {
+            return file_id;
+        }
+        const QVariant& version() const
         {
             return file_id;
         }
@@ -86,41 +94,41 @@ public:
     /* Generates the object representing the information in a mod.pw.toml file
      * via its common representation in the launcher, when downloading mods.
      * */
-    static Mod createModFormat(QDir& index_dir,
-                               ModPlatform::IndexedPack& mod_pack,
-                               ModPlatform::IndexedVersion& mod_version);
+    static Mod createModFormat(const QDir& dir,
+                               const ModPlatform::IndexedPack& pack,
+                               const ModPlatform::IndexedVersion& version);
     /* Generates the object representing the information in a mod.pw.toml file
      * via its common representation in the launcher, plus a necessary slug.
      * */
-    static Mod createModFormat(QDir& index_dir, ::Mod& internal_mod,
-                               QString slug);
+    static Mod createModFormat(const QDir& dir, const ::Mod& mod,
+                               const QString& slug);
 
     /* Updates the mod index for the provided mod.
      * This creates a new index if one does not exist already
      * TODO: Ask the user if they want to override, and delete the old mod's
      * files, or keep the old one.
      * */
-    static void updateModIndex(QDir& index_dir, Mod& mod);
+    static void updateModIndex(const QDir& dir, const Mod& mod);
 
     /* Deletes the metadata for the mod with the given slug. If the metadata
      * doesn't exist, it does nothing. */
-    static void deleteModIndex(QDir& index_dir, QString& mod_slug);
+    static void deleteModIndex(const QDir& dir, const QString& slug);
 
     /* Deletes the metadata for the mod with the given id. If the metadata
      * doesn't exist, it does nothing. */
-    static void deleteModIndex(QDir& index_dir, QVariant& mod_id);
+    static void deleteModIndex(const QDir& dir, const QVariant& id);
 
     /* Gets the metadata for a mod with a particular file name.
      * If the mod doesn't have a metadata, it simply returns an empty Mod
      * object.
      * */
-    static Mod getIndexForMod(QDir& index_dir, QString slug);
+    static Mod getIndexForMod(const QDir& dir, const QString& slug);
 
     /* Gets the metadata for a mod with a particular id.
      * If the mod doesn't have a metadata, it simply returns an empty Mod
      * object.
      * */
-    static Mod getIndexForMod(QDir& index_dir, QVariant& mod_id);
+    static Mod getIndexForMod(const QDir& dir, const QVariant& id);
 };
 
 }  // namespace Packwiz

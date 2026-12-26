@@ -16,7 +16,7 @@ public:
     using Ptr = unique_qobject_ptr<Hasher>;
     using HashFunction = QString (*)(const QString&);
 
-    Hasher(QString file_path, HashFunction hash_function);
+    Hasher(const QString& path, HashFunction function);
 
     /* We can't really abort this task, but we can say we aborted and finish our
      * thing quickly :) */
@@ -24,9 +24,7 @@ public:
     {
         if (isRunning())
         {
-            {
-                emitAborted();
-            }
+            emitAborted();
         }
         return true;
     }
@@ -41,11 +39,11 @@ public:
     QString getResult() const
     {
         return m_hash;
-    };
+    }
     QString getPath() const
     {
         return m_path;
-    };
+    }
 
 protected:
     QString m_hash;
@@ -61,17 +59,17 @@ private:
 class FlameHasher : public Hasher
 {
 public:
-    FlameHasher(QString file_path);
+    FlameHasher(const QString& path);
 };
 
 class ModrinthHasher : public Hasher
 {
 public:
-    ModrinthHasher(QString file_path);
+    ModrinthHasher(const QString& path);
 };
 
-Hasher::Ptr createHasher(QString file_path, ModPlatform::Provider provider);
-Hasher::Ptr createFlameHasher(QString file_path);
-Hasher::Ptr createModrinthHasher(QString file_path);
+Hasher::Ptr createHasher(const QString& path, ModPlatform::Provider provider);
+Hasher::Ptr createFlameHasher(const QString& path);
+Hasher::Ptr createModrinthHasher(const QString& path);
 
 }  // namespace Hashing

@@ -22,7 +22,10 @@
 
 using namespace Qt::StringLiterals;
 
-static ModPlatform::ProviderCapabilities ModrinthUpdateProviderCaps;
+namespace
+{
+ModPlatform::ProviderCapabilities g_modrinth_update_provider_caps;
+}  // namespace
 
 ModrinthCheckUpdate::~ModrinthCheckUpdate()
 {
@@ -88,7 +91,7 @@ void ModrinthCheckUpdate::executeTask()
     setProgress(0, 0);
 
     m_hash_format =
-        ModrinthUpdateProviderCaps.hashType(ModPlatform::Provider::MODRINTH)
+        g_modrinth_update_provider_caps.hashType(ModPlatform::Provider::MODRINTH)
             .first();
 
     auto hashing_task = makeUniqueQObjectPtr<ConcurrentTask>(
@@ -102,8 +105,6 @@ void ModrinthCheckUpdate::executeTask()
             continue;
         }
 
-        auto hash = mod->metadata()->hash;
-
         // Sadly the API can only handle one hash type per call, so we
         // need to generate a new hash if the current one is inadequate
         // (though it will rarely happen, if at all)
@@ -116,7 +117,7 @@ void ModrinthCheckUpdate::executeTask()
         }
         else
         {
-            m_mappings.insert(hash, mod);
+            m_mappings.insert(mod->metadata()->hash, mod);
         }
     }
 
@@ -195,7 +196,7 @@ void ModrinthCheckUpdate::startSourceChecks()
     for (auto it = mappings_by_source.cbegin(); it != mappings_by_source.cend();
          ++it)
     {
-        auto source = Modrinth::findSource(it.key());
+        const auto source = Modrinth::findSource(it.key());
         if (!source)
         {
             for (auto* mod : it.value())
@@ -276,7 +277,7 @@ void ModrinthCheckUpdate::onSourceJobFinished()
     {
         return;
     }
-    auto batch = m_pending_sources.takeFirst();
+    const auto batch = m_pending_sources.takeFirst();
     if (job && job->getState() == Task::State::AbortedByUser)
     {
         emitAborted();
@@ -315,7 +316,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
     const QString& format, const Modrinth::Source& source)
 {
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from "
@@ -351,7 +352,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
         {
             const auto& hash = it.key();
             auto* mod = it.value();
-            auto project_obj = doc[hash].toObject();
+            const auto project_obj = doc[hash].toObject();
 
             // If the returned project is empty, but we have Modrinth
             // metadata, it means this specific version is not available
@@ -378,7 +379,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
             // case) Such is the pain of having arbitrary files for a
             // given version .-.
 
-            auto project_ver = Modrinth::loadIndexedPackVersion(
+            const auto project_ver = Modrinth::loadIndexedPackVersion(
                 project_obj, format, loader_filter);
             if (project_ver.downloadUrl.isEmpty())
             {
@@ -390,8 +391,8 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 continue;
             }
 
-            auto key = project_ver.hash;
-            if ((key != hash && project_ver.is_preferred) ||
+            const auto& latest_hash = project_ver.hash;
+            if ((latest_hash != hash && project_ver.is_preferred) ||
                 (mod->status() == ModStatus::NotInstalled))
             {
                 if (mod->version() == project_ver.version_number)
@@ -406,7 +407,8 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 pack.slug = mod->metadata()->slug;
                 pack.addonId = mod->metadata()->project_id;
                 pack.websiteUrl = mod->homeurl();
-                for (auto& author : mod->authors())
+                const auto authors = mod->authors();
+                for (const auto& author : authors)
                 {
                     pack.authors.append({author, u""_s});
                 }
@@ -428,9 +430,9 @@ QString ModrinthCheckUpdate::parseLatestVersions(
             }
         }
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& error)
     {
-        return e.cause() + u" : "_s + QString::fromUtf8(e.what());
+        return error.cause() + u" : "_s + QString::fromUtf8(error.what());
     }
 
     return {};

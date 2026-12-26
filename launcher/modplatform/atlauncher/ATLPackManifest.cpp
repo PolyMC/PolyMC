@@ -36,23 +36,21 @@
 
 #include "ATLPackManifest.h"
 
-#include <utility>
-
 #include "Json.h"
 
 using namespace Qt::StringLiterals;
 
-static ATLauncher::DownloadType parseDownloadType(const QString& rawType)
+static ATLauncher::DownloadType parseDownloadType(const QString& type)
 {
-    if (rawType == QLatin1String("server"))
+    if (type == QLatin1String("server"))
     {
         return ATLauncher::DownloadType::Server;
     }
-    else if (rawType == QLatin1String("browser"))
+    else if (type == QLatin1String("browser"))
     {
         return ATLauncher::DownloadType::Browser;
     }
-    else if (rawType == QLatin1String("direct"))
+    else if (type == QLatin1String("direct"))
     {
         return ATLauncher::DownloadType::Direct;
     }
@@ -60,83 +58,83 @@ static ATLauncher::DownloadType parseDownloadType(const QString& rawType)
     return ATLauncher::DownloadType::Unknown;
 }
 
-static ATLauncher::ModType parseModType(const QString& rawType)
+static ATLauncher::ModType parseModType(const QString& type)
 {
     // See https://wiki.atlauncher.com/mod_types
-    if (rawType == QLatin1String("root"))
+    if (type == QLatin1String("root"))
     {
         return ATLauncher::ModType::Root;
     }
-    else if (rawType == QLatin1String("forge"))
+    else if (type == QLatin1String("forge"))
     {
         return ATLauncher::ModType::Forge;
     }
-    else if (rawType == QLatin1String("jar"))
+    else if (type == QLatin1String("jar"))
     {
         return ATLauncher::ModType::Jar;
     }
-    else if (rawType == QLatin1String("mods"))
+    else if (type == QLatin1String("mods"))
     {
         return ATLauncher::ModType::Mods;
     }
-    else if (rawType == QLatin1String("flan"))
+    else if (type == QLatin1String("flan"))
     {
         return ATLauncher::ModType::Flan;
     }
-    else if (rawType == QLatin1String("dependency") ||
-             rawType == QLatin1String("depandency"))
+    else if (type == QLatin1String("dependency") ||
+             type == QLatin1String("depandency"))
     {
         return ATLauncher::ModType::Dependency;
     }
-    else if (rawType == QLatin1String("ic2lib"))
+    else if (type == QLatin1String("ic2lib"))
     {
         return ATLauncher::ModType::Ic2Lib;
     }
-    else if (rawType == QLatin1String("denlib"))
+    else if (type == QLatin1String("denlib"))
     {
         return ATLauncher::ModType::DenLib;
     }
-    else if (rawType == QLatin1String("coremods"))
+    else if (type == QLatin1String("coremods"))
     {
         return ATLauncher::ModType::Coremods;
     }
-    else if (rawType == QLatin1String("mcpc"))
+    else if (type == QLatin1String("mcpc"))
     {
         return ATLauncher::ModType::MCPC;
     }
-    else if (rawType == QLatin1String("plugins"))
+    else if (type == QLatin1String("plugins"))
     {
         return ATLauncher::ModType::Plugins;
     }
-    else if (rawType == QLatin1String("extract"))
+    else if (type == QLatin1String("extract"))
     {
         return ATLauncher::ModType::Extract;
     }
-    else if (rawType == QLatin1String("decomp"))
+    else if (type == QLatin1String("decomp"))
     {
         return ATLauncher::ModType::Decomp;
     }
-    else if (rawType == QLatin1String("texturepack"))
+    else if (type == QLatin1String("texturepack"))
     {
         return ATLauncher::ModType::TexturePack;
     }
-    else if (rawType == QLatin1String("resourcepack"))
+    else if (type == QLatin1String("resourcepack"))
     {
         return ATLauncher::ModType::ResourcePack;
     }
-    else if (rawType == QLatin1String("shaderpack"))
+    else if (type == QLatin1String("shaderpack"))
     {
         return ATLauncher::ModType::ShaderPack;
     }
-    else if (rawType == QLatin1String("texturepackextract"))
+    else if (type == QLatin1String("texturepackextract"))
     {
         return ATLauncher::ModType::TexturePackExtract;
     }
-    else if (rawType == QLatin1String("resourcepackextract"))
+    else if (type == QLatin1String("resourcepackextract"))
     {
         return ATLauncher::ModType::ResourcePackExtract;
     }
-    else if (rawType == QLatin1String("millenaire"))
+    else if (type == QLatin1String("millenaire"))
     {
         return ATLauncher::ModType::Millenaire;
     }
@@ -144,271 +142,284 @@ static ATLauncher::ModType parseModType(const QString& rawType)
     return ATLauncher::ModType::Unknown;
 }
 
-static void loadVersionLoader(ATLauncher::VersionLoader& p, QJsonObject& obj)
+static void loadVersionLoader(ATLauncher::VersionLoader& loader,
+                              const QJsonObject& object)
 {
-    p.type = Json::requireString(obj, "type");
-    p.choose = Json::ensureBoolean(obj, "choose", false);
+    loader.type = Json::requireString(object, "type");
+    loader.choose = Json::ensureBoolean(object, "choose", false);
 
-    auto metadata = Json::requireObject(obj, "metadata");
-    p.latest = Json::ensureBoolean(metadata, "latest", false);
-    p.recommended = Json::ensureBoolean(metadata, "recommended", false);
+    const auto metadata = Json::requireObject(object, "metadata");
+    loader.latest = Json::ensureBoolean(metadata, "latest", false);
+    loader.recommended = Json::ensureBoolean(metadata, "recommended", false);
 
     // Minecraft Forge, and NeoForge which describes its version the same way
-    if (p.type == "forge"_L1 || p.type == "neoforge"_L1)
+    if (loader.type == "forge"_L1 || loader.type == "neoforge"_L1)
     {
-        p.version = Json::ensureString(metadata, "version", u""_s);
+        loader.version = Json::ensureString(metadata, "version", u""_s);
     }
 
     // Fabric Loader
-    if (p.type == "fabric"_L1)
+    if (loader.type == "fabric"_L1)
     {
-        p.version = Json::ensureString(metadata, "loader", u""_s);
+        loader.version = Json::ensureString(metadata, "loader", u""_s);
     }
 }
 
-static void loadVersionLibrary(ATLauncher::VersionLibrary& p, QJsonObject& obj)
+static void loadVersionLibrary(ATLauncher::VersionLibrary& library,
+                               const QJsonObject& object)
 {
-    p.url = Json::requireString(obj, "url");
-    p.file = Json::requireString(obj, "file");
-    p.md5 = Json::requireString(obj, "md5");
+    library.url = Json::requireString(object, "url");
+    library.file = Json::requireString(object, "file");
+    library.md5 = Json::requireString(object, "md5");
 
-    p.download_raw = Json::requireString(obj, "download");
-    p.download = parseDownloadType(p.download_raw);
+    library.download_raw = Json::requireString(object, "download");
+    library.download = parseDownloadType(library.download_raw);
 
-    p.server = Json::ensureString(obj, "server", u""_s);
+    library.server = Json::ensureString(object, "server", u""_s);
 }
 
-static void loadVersionConfigs(ATLauncher::VersionConfigs& p, QJsonObject& obj)
+static void loadVersionConfigs(ATLauncher::VersionConfigs& configs,
+                               const QJsonObject& object)
 {
-    p.filesize = Json::requireInteger(obj, "filesize");
-    p.sha1 = Json::requireString(obj, "sha1");
+    configs.filesize = Json::requireInteger(object, "filesize");
+    configs.sha1 = Json::requireString(object, "sha1");
 }
 
-static void loadVersionMod(ATLauncher::VersionMod& p, QJsonObject& obj)
+static void loadVersionMod(ATLauncher::VersionMod& mod,
+                           const QJsonObject& object)
 {
-    p.name = Json::requireString(obj, "name");
-    p.version = Json::requireString(obj, "version");
-    p.url = Json::requireString(obj, "url");
-    p.file = Json::requireString(obj, "file");
-    p.md5 = Json::ensureString(obj, "md5", u""_s);
-    p.filesize = Json::ensureInteger64(obj, "filesize", 0);
+    mod.name = Json::requireString(object, "name");
+    mod.version = Json::requireString(object, "version");
+    mod.url = Json::requireString(object, "url");
+    mod.file = Json::requireString(object, "file");
+    mod.md5 = Json::ensureString(object, "md5", u""_s);
+    mod.filesize = Json::ensureInteger64(object, "filesize", 0);
 
-    p.download_raw = Json::requireString(obj, "download");
-    p.download = parseDownloadType(p.download_raw);
+    mod.download_raw = Json::requireString(object, "download");
+    mod.download = parseDownloadType(mod.download_raw);
 
-    p.type_raw = Json::requireString(obj, "type");
-    p.type = parseModType(p.type_raw);
+    mod.type_raw = Json::requireString(object, "type");
+    mod.type = parseModType(mod.type_raw);
 
     // This contributes to the Minecraft Forge detection, where we rely on
     // mod.type being "Forge" when the mod represents Forge. As there is little
     // difference between "Jar" and "Forge, some packs regretfully use "Jar".
     // This will correct the type to "Forge" in these cases (as best it can).
-    if (p.name == u"Minecraft Forge"_s &&
-        p.type == ATLauncher::ModType::Jar)
+    if (mod.name == u"Minecraft Forge"_s &&
+        mod.type == ATLauncher::ModType::Jar)
     {
-        p.type_raw = u"forge"_s;
-        p.type = ATLauncher::ModType::Forge;
+        mod.type_raw = u"forge"_s;
+        mod.type = ATLauncher::ModType::Forge;
     }
 
-    if (obj.contains(u"extractTo"_s))
+    if (object.contains(u"extractTo"_s))
     {
-        p.extractTo_raw = Json::requireString(obj, "extractTo");
-        p.extractTo = parseModType(p.extractTo_raw);
-        p.extractFolder =
-            Json::ensureString(obj, "extractFolder", u""_s).replace(u"%s%"_s, u"/"_s);
+        mod.extractTo_raw = Json::requireString(object, "extractTo");
+        mod.extractTo = parseModType(mod.extractTo_raw);
+        mod.extractFolder =
+            Json::ensureString(object, "extractFolder", u""_s)
+                .replace(u"%s%"_s, u"/"_s);
     }
 
-    if (obj.contains(u"decompType"_s))
+    if (object.contains(u"decompType"_s))
     {
-        p.decompType_raw = Json::requireString(obj, "decompType");
-        p.decompType = parseModType(p.decompType_raw);
-        p.decompFile = Json::requireString(obj, "decompFile");
+        mod.decompType_raw = Json::requireString(object, "decompType");
+        mod.decompType = parseModType(mod.decompType_raw);
+        mod.decompFile = Json::requireString(object, "decompFile");
     }
 
-    p.description = Json::ensureString(obj, "description", u""_s);
-    p.optional = Json::ensureBoolean(obj, "optional", false);
-    p.recommended = Json::ensureBoolean(obj, "recommended", false);
-    p.selected = Json::ensureBoolean(obj, "selected", false);
-    p.hidden = Json::ensureBoolean(obj, "hidden", false);
-    p.library = Json::ensureBoolean(obj, "library", false);
-    p.group = Json::ensureString(obj, "group", u""_s);
-    if (obj.contains(u"depends"_s))
+    mod.description = Json::ensureString(object, "description", u""_s);
+    mod.optional = Json::ensureBoolean(object, "optional", false);
+    mod.recommended = Json::ensureBoolean(object, "recommended", false);
+    mod.selected = Json::ensureBoolean(object, "selected", false);
+    mod.hidden = Json::ensureBoolean(object, "hidden", false);
+    mod.library = Json::ensureBoolean(object, "library", false);
+    mod.group = Json::ensureString(object, "group", u""_s);
+    if (object.contains(u"depends"_s))
     {
-        auto dependsArr = Json::requireArray(obj, "depends");
-        for (const auto depends : std::as_const(dependsArr))
+        const auto depends_array = Json::requireArray(object, "depends");
+        for (const auto dependency : depends_array)
         {
-            p.depends.append(Json::requireString(depends));
+            mod.depends.append(Json::requireString(dependency));
         }
     }
-    p.colour = Json::ensureString(obj, "colour", u""_s);
-    p.warning = Json::ensureString(obj, "warning", u""_s);
+    mod.colour = Json::ensureString(object, "colour", u""_s);
+    mod.warning = Json::ensureString(object, "warning", u""_s);
 
-    p.client = Json::ensureBoolean(obj, "client", false);
+    mod.client = Json::ensureBoolean(object, "client", false);
 
     // computed
-    p.effectively_hidden = p.hidden || p.library;
+    mod.effectively_hidden = mod.hidden || mod.library;
 }
 
-static void loadVersionMessages(ATLauncher::VersionMessages& m,
-                                QJsonObject& obj)
+static void loadVersionMessages(ATLauncher::VersionMessages& messages,
+                                const QJsonObject& object)
 {
-    m.install = Json::ensureString(obj, "install", u""_s);
-    m.update = Json::ensureString(obj, "update", u""_s);
+    messages.install = Json::ensureString(object, "install", u""_s);
+    messages.update = Json::ensureString(object, "update", u""_s);
 }
 
-static void loadVersionMainClass(ATLauncher::PackVersionMainClass& m,
-                                 QJsonObject& obj)
+static void loadVersionMainClass(ATLauncher::PackVersionMainClass& main,
+                                 const QJsonObject& object)
 {
-    m.mainClass = Json::ensureString(obj, "mainClass", u""_s);
-    m.depends = Json::ensureString(obj, "depends", u""_s);
+    main.mainClass = Json::ensureString(object, "mainClass", u""_s);
+    main.depends = Json::ensureString(object, "depends", u""_s);
 }
 
-static void loadVersionExtraArguments(ATLauncher::PackVersionExtraArguments& a,
-                                      QJsonObject& obj)
+static void loadVersionExtraArguments(
+    ATLauncher::PackVersionExtraArguments& arguments,
+    const QJsonObject& object)
 {
-    a.arguments = Json::ensureString(obj, "arguments", u""_s);
-    a.depends = Json::ensureString(obj, "depends", u""_s);
+    arguments.arguments = Json::ensureString(object, "arguments", u""_s);
+    arguments.depends = Json::ensureString(object, "depends", u""_s);
 }
 
-static void loadVersionKeep(ATLauncher::VersionKeep& k, QJsonObject& obj)
+static void loadVersionKeep(ATLauncher::VersionKeep& keep,
+                            const QJsonObject& object)
 {
-    k.base = Json::requireString(obj, "base");
-    k.target = Json::requireString(obj, "target");
+    keep.base = Json::requireString(object, "base");
+    keep.target = Json::requireString(object, "target");
 }
 
-static void loadVersionKeeps(ATLauncher::VersionKeeps& k, QJsonObject& obj)
+static void loadVersionKeeps(ATLauncher::VersionKeeps& keeps,
+                             const QJsonObject& object)
 {
-    if (obj.contains(u"files"_s))
+    if (object.contains(u"files"_s))
     {
-        auto files = Json::requireArray(obj, "files");
-        for (const auto keepRaw : std::as_const(files))
+        const auto files = Json::requireArray(object, "files");
+        for (const auto keep_raw : files)
         {
-            auto keepObj = Json::requireObject(keepRaw);
+            const auto keep_object = Json::requireObject(keep_raw);
             ATLauncher::VersionKeep keep;
-            loadVersionKeep(keep, keepObj);
-            k.files.append(keep);
+            loadVersionKeep(keep, keep_object);
+            keeps.files.append(keep);
         }
     }
 
-    if (obj.contains(u"folders"_s))
+    if (object.contains(u"folders"_s))
     {
-        auto folders = Json::requireArray(obj, "folders");
-        for (const auto keepRaw : std::as_const(folders))
+        const auto folders = Json::requireArray(object, "folders");
+        for (const auto keep_raw : folders)
         {
-            auto keepObj = Json::requireObject(keepRaw);
+            const auto keep_object = Json::requireObject(keep_raw);
             ATLauncher::VersionKeep keep;
-            loadVersionKeep(keep, keepObj);
-            k.folders.append(keep);
+            loadVersionKeep(keep, keep_object);
+            keeps.folders.append(keep);
         }
     }
 }
 
-static void loadVersionDelete(ATLauncher::VersionDelete& d, QJsonObject& obj)
+static void loadVersionDelete(ATLauncher::VersionDelete& deletion,
+                              const QJsonObject& object)
 {
-    d.base = Json::requireString(obj, "base");
-    d.target = Json::requireString(obj, "target");
+    deletion.base = Json::requireString(object, "base");
+    deletion.target = Json::requireString(object, "target");
 }
 
-static void loadVersionDeletes(ATLauncher::VersionDeletes& d, QJsonObject& obj)
+static void loadVersionDeletes(ATLauncher::VersionDeletes& deletes,
+                               const QJsonObject& object)
 {
-    if (obj.contains(u"files"_s))
+    if (object.contains(u"files"_s))
     {
-        auto files = Json::requireArray(obj, "files");
-        for (const auto deleteRaw : std::as_const(files))
+        const auto files = Json::requireArray(object, "files");
+        for (const auto delete_raw : files)
         {
-            auto deleteObj = Json::requireObject(deleteRaw);
-            ATLauncher::VersionDelete versionDelete;
-            loadVersionDelete(versionDelete, deleteObj);
-            d.files.append(versionDelete);
+            const auto delete_object = Json::requireObject(delete_raw);
+            ATLauncher::VersionDelete version_delete;
+            loadVersionDelete(version_delete, delete_object);
+            deletes.files.append(version_delete);
         }
     }
 
-    if (obj.contains(u"folders"_s))
+    if (object.contains(u"folders"_s))
     {
-        auto folders = Json::requireArray(obj, "folders");
-        for (const auto deleteRaw : std::as_const(folders))
+        const auto folders = Json::requireArray(object, "folders");
+        for (const auto delete_raw : folders)
         {
-            auto deleteObj = Json::requireObject(deleteRaw);
-            ATLauncher::VersionDelete versionDelete;
-            loadVersionDelete(versionDelete, deleteObj);
-            d.folders.append(versionDelete);
+            const auto delete_object = Json::requireObject(delete_raw);
+            ATLauncher::VersionDelete version_delete;
+            loadVersionDelete(version_delete, delete_object);
+            deletes.folders.append(version_delete);
         }
     }
 }
 
-void ATLauncher::loadVersion(PackVersion& v, QJsonObject& obj)
+void ATLauncher::loadVersion(PackVersion& version, QJsonObject& object)
 {
-    v.version = Json::requireString(obj, "version");
-    v.minecraft = Json::requireString(obj, "minecraft");
-    v.noConfigs = Json::ensureBoolean(obj, "noConfigs", false);
+    version.version = Json::requireString(object, "version");
+    version.minecraft = Json::requireString(object, "minecraft");
+    version.noConfigs = Json::ensureBoolean(object, "noConfigs", false);
 
-    if (obj.contains(u"mainClass"_s))
+    if (object.contains(u"mainClass"_s))
     {
-        auto main = Json::requireObject(obj, "mainClass");
-        loadVersionMainClass(v.mainClass, main);
+        const auto main = Json::requireObject(object, "mainClass");
+        loadVersionMainClass(version.mainClass, main);
     }
 
-    if (obj.contains(u"extraArguments"_s))
+    if (object.contains(u"extraArguments"_s))
     {
-        auto arguments = Json::requireObject(obj, "extraArguments");
-        loadVersionExtraArguments(v.extraArguments, arguments);
+        const auto arguments = Json::requireObject(object, "extraArguments");
+        loadVersionExtraArguments(version.extraArguments, arguments);
     }
 
-    if (obj.contains(u"loader"_s))
+    if (object.contains(u"loader"_s))
     {
-        auto loader = Json::requireObject(obj, "loader");
-        loadVersionLoader(v.loader, loader);
+        const auto loader = Json::requireObject(object, "loader");
+        loadVersionLoader(version.loader, loader);
     }
 
-    if (obj.contains(u"libraries"_s))
+    if (object.contains(u"libraries"_s))
     {
-        auto libraries = Json::requireArray(obj, "libraries");
-        for (const auto libraryRaw : std::as_const(libraries))
+        const auto libraries = Json::requireArray(object, "libraries");
+        for (const auto library_raw : libraries)
         {
-            auto libraryObj = Json::requireObject(libraryRaw);
-            ATLauncher::VersionLibrary target;
-            loadVersionLibrary(target, libraryObj);
-            v.libraries.append(target);
+            const auto library_object = Json::requireObject(library_raw);
+            ATLauncher::VersionLibrary library;
+            loadVersionLibrary(library, library_object);
+            version.libraries.append(library);
         }
     }
 
-    if (obj.contains(u"mods"_s))
+    if (object.contains(u"mods"_s))
     {
-        auto mods = Json::requireArray(obj, "mods");
-        for (const auto modRaw : std::as_const(mods))
+        const auto mods = Json::requireArray(object, "mods");
+        for (const auto mod_raw : mods)
         {
-            auto modObj = Json::requireObject(modRaw);
+            const auto mod_object = Json::requireObject(mod_raw);
             ATLauncher::VersionMod mod;
-            loadVersionMod(mod, modObj);
-            v.mods.append(mod);
+            loadVersionMod(mod, mod_object);
+            version.mods.append(mod);
         }
     }
 
-    if (obj.contains(u"configs"_s))
+    if (object.contains(u"configs"_s))
     {
-        auto configsObj = Json::requireObject(obj, "configs");
-        loadVersionConfigs(v.configs, configsObj);
+        const auto configs_object = Json::requireObject(object, "configs");
+        loadVersionConfigs(version.configs, configs_object);
     }
 
-    auto colourObj = Json::ensureObject(obj, "colours");
-    for (const auto& key : colourObj.keys())
+    const auto colour_object = Json::ensureObject(object, "colours");
+    const auto colour_keys = colour_object.keys();
+    for (const auto& key : colour_keys)
     {
-        v.colours[key] = Json::requireString(colourObj.value(key), u"colour"_s);
+        version.colours[key] =
+            Json::requireString(colour_object.value(key), u"colour"_s);
     }
 
-    auto warningsObj = Json::ensureObject(obj, "warnings");
-    for (const auto& key : warningsObj.keys())
+    const auto warnings_object = Json::ensureObject(object, "warnings");
+    const auto warning_keys = warnings_object.keys();
+    for (const auto& key : warning_keys)
     {
-        v.warnings[key] =
-            Json::requireString(warningsObj.value(key), u"warning"_s);
+        version.warnings[key] =
+            Json::requireString(warnings_object.value(key), u"warning"_s);
     }
 
-    auto messages = Json::ensureObject(obj, "messages");
-    loadVersionMessages(v.messages, messages);
+    const auto messages = Json::ensureObject(object, "messages");
+    loadVersionMessages(version.messages, messages);
 
-    auto keeps = Json::ensureObject(obj, "keeps");
-    loadVersionKeeps(v.keeps, keeps);
+    const auto keeps = Json::ensureObject(object, "keeps");
+    loadVersionKeeps(version.keeps, keeps);
 
-    auto deletes = Json::ensureObject(obj, "deletes");
-    loadVersionDeletes(v.deletes, deletes);
+    const auto deletes = Json::ensureObject(object, "deletes");
+    loadVersionDeletes(version.deletes, deletes);
 }

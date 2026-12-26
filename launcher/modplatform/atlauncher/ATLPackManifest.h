@@ -210,6 +210,6 @@ struct PackVersion
     VersionDeletes deletes;
 };
 
-void loadVersion(PackVersion& v, QJsonObject& obj);
+void loadVersion(PackVersion& version, QJsonObject& object);
 
 }  // namespace ATLauncher

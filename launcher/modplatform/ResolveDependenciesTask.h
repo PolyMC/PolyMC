@@ -105,8 +105,8 @@ private:
     void onVersionsFetched();
     void finishCurrent(const QString& error);
     void startJob(NetJob::Ptr job,
-                  void (ResolveDependenciesTask::*onFinished)());
-    bool takeSucceededJob(const QString& failureMessage);
+                  void (ResolveDependenciesTask::*callback)());
+    bool takeSucceededJob(const QString& error);
     QString activePlatform() const;
     bool isCompatible(const ModPlatform::IndexedVersion& version) const;
     void addUnresolved(const Pending& pending, const QString& reason);

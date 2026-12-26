@@ -45,41 +45,41 @@ private:
 }  // namespace
 
 NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints,
-                                        QByteArray* response)
+                                        QByteArray* response) const
 {
-    auto* netJob =
+    auto* net_job =
         new NetJob(u"Flame::MatchFingerprints"_s, APPLICATION->network());
 
-    QJsonObject body_obj;
-    QJsonArray fingerprints_arr;
-    for (auto& fp : fingerprints)
+    QJsonObject body_object;
+    QJsonArray fingerprints_array;
+    for (const auto fingerprint : fingerprints)
     {
-        fingerprints_arr.append(u"%1"_s.arg(fp));
+        fingerprints_array.append(u"%1"_s.arg(fingerprint));
     }
 
-    body_obj[u"fingerprints"_s] = fingerprints_arr;
+    body_object[u"fingerprints"_s] = fingerprints_array;
 
-    QJsonDocument body(body_obj);
-    auto body_raw = body.toJson();
+    const QJsonDocument body(body_object);
+    const auto body_raw = body.toJson();
 
-    netJob->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Upload::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/fingerprints"_s), response,
         body_raw));
 
-    return NetJob::Ptr(netJob);
+    return NetJob::Ptr(net_job);
 }
 
-QString FlameAPI::getModFileChangelogURL(int modId, int fileId) const
+QString FlameAPI::getModFileChangelogURL(int mod, int file) const
 {
     return u"https://api.curseforge.com/v1/mods/%1/files/%2/changelog"_s
-        .arg(QString::fromStdString(std::to_string(modId)),
-             QString::fromStdString(std::to_string(fileId)));
+        .arg(QString::fromStdString(std::to_string(mod)),
+             QString::fromStdString(std::to_string(file)));
 }
 
 QString FlameAPI::parseModFileChangelog(const QByteArray& response)
 {
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform)
@@ -92,65 +92,66 @@ QString FlameAPI::parseModFileChangelog(const QByteArray& response)
     return Json::ensureString(doc.object(), "data");
 }
 
-NetJob::Ptr FlameAPI::getModDescription(const QString& addonId,
+NetJob::Ptr FlameAPI::getModDescription(const QString& addon,
                                         QByteArray* response) const
 {
-    auto netJob = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDescription"_s,
-                                               APPLICATION->network());
-    netJob->addNetAction(Net::Download::makeByteArray(
+    auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDescription"_s,
+                                                APPLICATION->network());
+    net_job->addNetAction(Net::Download::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/mods/%1/description"_s
-                 .arg(addonId)),
+                 .arg(addon)),
         response));
-    return netJob;
+    return net_job;
 }
 
 ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
-    const QByteArray& response, const std::list<Version>& mcVersions)
+    const QByteArray& response, const std::list<Version>& versions)
 {
-    ModPlatform::IndexedVersion ver;
+    ModPlatform::IndexedVersion latest_version;
     if (response.isEmpty())
     {
-        return ver;
+        return latest_version;
     }
 
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform)
             << "Error while parsing JSON response from latest mod version at "
             << parse_error.offset << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << response;
-        return ver;
+        return latest_version;
     }
 
     QSet<QString> allowed_versions;
-    for (const auto& mc_ver : mcVersions)
+    for (const auto& game_version : versions)
     {
-        allowed_versions.insert(mc_ver.toString());
+        allowed_versions.insert(game_version.toString());
     }
 
     try
     {
-        auto obj = Json::requireObject(doc);
-        auto arr = Json::requireArray(obj, "data");
+        const auto obj = Json::requireObject(doc);
+        const auto data_array = Json::requireArray(obj, "data");
 
-        ModPlatform::IndexedVersion ver_tmp;
+        ModPlatform::IndexedVersion candidate_version;
 
-        for (auto file : std::as_const(arr))
+        for (const auto file : data_array)
         {
-            auto file_obj = Json::requireObject(file);
-            auto file_tmp = FlameMod::loadIndexedPackVersion(file_obj);
-            if (!file_tmp.addonId.isValid())
+            auto file_object = Json::requireObject(file);
+            const auto file_version =
+                FlameMod::loadIndexedPackVersion(file_object);
+            if (!file_version.addonId.isValid())
             {
                 continue;
             }
             if (!allowed_versions.isEmpty())
             {
                 bool matches = false;
-                for (const auto& file_mc_ver : std::as_const(file_tmp.mcVersion))
+                for (const auto& file_game_version : file_version.mcVersion)
                 {
-                    if (allowed_versions.contains(file_mc_ver))
+                    if (allowed_versions.contains(file_game_version))
                     {
                         matches = true;
                         break;
@@ -161,75 +162,75 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
                     continue;
                 }
             }
-            if (file_tmp.date > ver_tmp.date)
+            if (file_version.date > candidate_version.date)
             {
-                ver_tmp = file_tmp;
+                candidate_version = file_version;
             }
         }
 
-        ver = ver_tmp;
+        latest_version = candidate_version;
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& e)
     {
         qCCritical(lcModPlatform) << "Failed to parse response from a version request.";
         qCCritical(lcModPlatform) << e.what();
         qCDebug(lcModPlatform) << doc;
     }
 
-    return ver;
+    return latest_version;
 }
 
-NetJob::Ptr FlameAPI::getProjects(QStringList addonIds,
+NetJob::Ptr FlameAPI::getProjects(QStringList addons,
                                   QByteArray* response) const
 {
-    auto* netJob =
+    auto* net_job =
         new NetJob(u"Flame::GetProjects"_s, APPLICATION->network());
 
-    QJsonObject body_obj;
-    QJsonArray addons_arr;
-    for (auto& addonId : addonIds)
+    QJsonObject body_object;
+    QJsonArray addons_array;
+    for (const auto& addon_id : std::as_const(addons))
     {
-        addons_arr.append(addonId);
+        addons_array.append(addon_id);
     }
 
-    body_obj[u"modIds"_s] = addons_arr;
+    body_object[u"modIds"_s] = addons_array;
 
-    QJsonDocument body(body_obj);
-    auto body_raw = body.toJson();
+    const QJsonDocument body(body_object);
+    const auto body_raw = body.toJson();
 
-    netJob->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Upload::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/mods"_s), response, body_raw));
 
-    auto* logger = new RequestBodyLogger(body_raw, netJob);
-    QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);
+    auto* logger = new RequestBodyLogger(body_raw, net_job);
+    QObject::connect(net_job, &NetJob::failed, logger, &RequestBodyLogger::log);
 
-    return NetJob::Ptr(netJob);
+    return NetJob::Ptr(net_job);
 }
 
-NetJob::Ptr FlameAPI::getFiles(const QStringList& fileIds,
+NetJob::Ptr FlameAPI::getFiles(const QStringList& files,
                                std::shared_ptr<QByteArray> response) const
 {
-    auto* netJob =
+    auto* net_job =
         new NetJob(u"Flame::GetFiles"_s, APPLICATION->network());
 
-    QJsonObject body_obj;
-    QJsonArray files_arr;
-    for (auto& fileId : fileIds)
+    QJsonObject body_object;
+    QJsonArray files_array;
+    for (const auto& file_id : files)
     {
-        files_arr.append(fileId);
+        files_array.append(file_id);
     }
 
-    body_obj[u"fileIds"_s] = files_arr;
+    body_object[u"fileIds"_s] = files_array;
 
-    QJsonDocument body(body_obj);
-    auto body_raw = body.toJson();
+    const QJsonDocument body(body_object);
+    const auto body_raw = body.toJson();
 
-    netJob->addNetAction(Net::Upload::makeByteArray(
+    net_job->addNetAction(Net::Upload::makeByteArray(
         QUrl(u"https://api.curseforge.com/v1/mods/files"_s), std::move(response),
         body_raw));
 
-    auto* logger = new RequestBodyLogger(body_raw, netJob);
-    QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);
+    auto* logger = new RequestBodyLogger(body_raw, net_job);
+    QObject::connect(net_job, &NetJob::failed, logger, &RequestBodyLogger::log);
 
-    return NetJob::Ptr(netJob);
+    return NetJob::Ptr(net_job);
 }

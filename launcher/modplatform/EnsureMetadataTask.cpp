@@ -23,12 +23,11 @@
 
 using namespace Qt::StringLiterals;
 
-static ModPlatform::ProviderCapabilities MetadataProviderCaps;
-
-static FlameAPI flame_api;
-
 namespace
 {
+ModPlatform::ProviderCapabilities g_provider_capabilities;
+FlameAPI g_flame_api;
+
 // Hashing failures are already reported for each mod, so they shouldn't make
 // the whole hashing step fail
 class HashingTask : public ConcurrentTask
@@ -50,20 +49,20 @@ protected:
 }  // namespace
 
 EnsureMetadataTask::EnsureMetadataTask(Mod* mod, QDir dir,
-                                       ModPlatform::Provider prov,
+                                       ModPlatform::Provider provider,
                                        Modrinth::Source source)
     : Task(nullptr),
-      m_index_dir(dir),
-      m_provider(prov),
+      m_index_dir(std::move(dir)),
+      m_provider(provider),
       m_source(std::move(source)),
       m_hashing_task(nullptr)
 {
-    auto hash_task = createNewHash(mod);
+    const auto hash_task = createNewHash(mod);
     if (!hash_task)
     {
         return;
     }
-    auto hash = hash_task->computeHash();
+    const QString hash = hash_task->computeHash();
     if (hash.isEmpty())
     {
         m_failed_initial_mods.append(mod);
@@ -75,16 +74,16 @@ EnsureMetadataTask::EnsureMetadataTask(Mod* mod, QDir dir,
 }
 
 EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
-                                       ModPlatform::Provider prov,
+                                       ModPlatform::Provider provider,
                                        Modrinth::Source source)
     : Task(nullptr),
-      m_index_dir(dir),
-      m_provider(prov),
+      m_index_dir(std::move(dir)),
+      m_provider(provider),
       m_source(std::move(source))
 {
     m_hashing_task.reset(new HashingTask(nullptr, u"MakeHashesTask"_s, 10));
     m_hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
-    for (auto* mod : mods)
+    for (auto* mod : std::as_const(mods))
     {
         auto hash_task = createNewHash(mod);
         if (!hash_task)
@@ -111,15 +110,15 @@ EnsureMetadataTask::~EnsureMetadataTask()
 
 void EnsureMetadataTask::onHashSucceeded()
 {
-    auto* sender_obj = sender();
-    auto it = m_hash_mods.find(sender_obj);
+    auto* sender_object = sender();
+    auto it = m_hash_mods.find(sender_object);
     if (it == m_hash_mods.end())
     {
         return;
     }
     auto* mod = it.value();
     m_hash_mods.erase(it);
-    auto* hasher = static_cast<Hashing::Hasher*>(sender_obj);
+    const auto* hasher = static_cast<const Hashing::Hasher*>(sender_object);
     m_mods.insert(hasher->getResult(), mod);
 }
 
@@ -135,7 +134,7 @@ void EnsureMetadataTask::onHashFailed()
     emitFail(mod, u""_s, RemoveFromList::No);
 }
 
-Hashing::Hasher::Ptr EnsureMetadataTask::createNewHash(Mod* mod)
+Hashing::Hasher::Ptr EnsureMetadataTask::createNewHash(Mod* mod) const
 {
     if (!mod || !mod->valid() || mod->type() == ResourceType::FOLDER)
     {
@@ -245,7 +244,7 @@ void EnsureMetadataTask::executeTask()
     connect(version_task.get(), &Task::details, this, &Task::details);
 
     setStatus(tr("Requesting metadata from %1")
-                  .arg(MetadataProviderCaps.readableName(m_provider)));
+                  .arg(g_provider_capabilities.readableName(m_provider)));
 
     m_current_task = std::move(version_task);
     m_current_task->start();
@@ -253,9 +252,9 @@ void EnsureMetadataTask::executeTask()
 
 void EnsureMetadataTask::invalidateLeftover()
 {
-    for (auto mod = m_mods.constBegin(); mod != m_mods.constEnd(); mod++)
+    for (auto it = m_mods.constBegin(); it != m_mods.constEnd(); ++it)
     {
-        emitFail(mod.value(), mod.key(), RemoveFromList::No);
+        emitFail(it.value(), it.key(), RemoveFromList::No);
     }
     m_mods.clear();
 
@@ -325,12 +324,13 @@ void EnsureMetadataTask::onProjectTaskFinished()
     invalidateLeftover();
 }
 
-void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
+void EnsureMetadataTask::emitReady(Mod* mod, const QString& key,
+                                   RemoveFromList remove)
 {
-    Q_ASSERT(m != nullptr);
+    Q_ASSERT(mod != nullptr);
 
-    qCDebug(lcModPlatform) << u"Generated metadata for %1"_s.arg(m->name());
-    Q_EMIT metadataReady(m);
+    qCDebug(lcModPlatform) << u"Generated metadata for %1"_s.arg(mod->name());
+    Q_EMIT metadataReady(mod);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
@@ -338,12 +338,14 @@ void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
     }
 }
 
-void EnsureMetadataTask::emitFail(Mod* m, QString key, RemoveFromList remove)
+void EnsureMetadataTask::emitFail(Mod* mod, const QString& key,
+                                  RemoveFromList remove)
 {
-    Q_ASSERT(m != nullptr);
+    Q_ASSERT(mod != nullptr);
 
-    qCDebug(lcModPlatform) << u"Failed to generate metadata for %1"_s.arg(m->name());
-    Q_EMIT metadataFailed(m);
+    qCDebug(lcModPlatform)
+        << u"Failed to generate metadata for %1"_s.arg(mod->name());
+    Q_EMIT metadataFailed(mod);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
@@ -355,22 +357,23 @@ void EnsureMetadataTask::emitFail(Mod* m, QString key, RemoveFromList remove)
 
 NetJob::Ptr EnsureMetadataTask::modrinthVersionsTask()
 {
-    auto hash_type =
-        MetadataProviderCaps.hashType(ModPlatform::Provider::MODRINTH).first();
+    const auto hash_type =
+        g_provider_capabilities.hashType(ModPlatform::Provider::MODRINTH)
+            .first();
 
-    auto ver_task = ModrinthAPI(m_source).currentVersions(
+    auto version_task = ModrinthAPI(m_source).currentVersions(
         m_mods.keys(), hash_type, &m_response);
 
-    connect(ver_task.get(), &NetJob::succeeded, this,
+    connect(version_task.get(), &NetJob::succeeded, this,
             &EnsureMetadataTask::onModrinthVersionsReceived);
 
-    return ver_task;
+    return version_task;
 }
 
 void EnsureMetadataTask::onModrinthVersionsReceived()
 {
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from "
@@ -387,10 +390,11 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
 
     try
     {
-        auto entries = Json::requireObject(doc);
-        for (auto& hash : m_mods.keys())
+        const auto entries = Json::requireObject(doc);
+        const auto hashes = m_mods.keys();
+        for (const auto& hash : hashes)
         {
-            auto mod = m_mods.find(hash).value();
+            auto* mod = m_mods.find(hash).value();
             try
             {
                 auto entry = Json::requireObject(entries, hash);
@@ -402,7 +406,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
                 m_temp_versions.insert(hash,
                                        Modrinth::loadIndexedPackVersion(entry));
             }
-            catch (Json::JsonException& e)
+            catch (const Json::JsonException& e)
             {
                 qCDebug(lcModPlatform) << e.cause();
                 qCDebug(lcModPlatform) << entries;
@@ -411,7 +415,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
             }
         }
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& e)
     {
         qCDebug(lcModPlatform) << e.cause();
         qCDebug(lcModPlatform) << doc;
@@ -423,15 +427,15 @@ NetJob::Ptr EnsureMetadataTask::modrinthProjectsTask()
     m_addon_ids.clear();
     for (auto it = m_temp_versions.cbegin(); it != m_temp_versions.cend(); ++it)
     {
-        auto id_str = it.value().addonId.toString();
-        if (!id_str.isEmpty())
+        const auto addon_id = it.value().addonId.toString();
+        if (!addon_id.isEmpty())
         {
-            m_addon_ids.insert(id_str, it.key());
+            m_addon_ids.insert(addon_id, it.key());
         }
     }
 
-    auto unique_ids = m_addon_ids.uniqueKeys();
-    NetJob::Ptr proj_task;
+    const auto unique_ids = m_addon_ids.uniqueKeys();
+    NetJob::Ptr project_task;
 
     if (unique_ids.isEmpty())
     {
@@ -439,30 +443,31 @@ NetJob::Ptr EnsureMetadataTask::modrinthProjectsTask()
     }
     else if (unique_ids.size() == 1)
     {
-        proj_task =
+        project_task =
             ModrinthAPI(m_source).getProject(unique_ids.first(), &m_response);
     }
     else
     {
-        proj_task = ModrinthAPI(m_source).getProjects(unique_ids, &m_response);
+        project_task =
+            ModrinthAPI(m_source).getProjects(unique_ids, &m_response);
     }
 
     // Prevents unfortunate timings when aborting the task
-    if (!proj_task)
+    if (!project_task)
     {
         return {};
     }
 
-    connect(proj_task.get(), &NetJob::succeeded, this,
+    connect(project_task.get(), &NetJob::succeeded, this,
             &EnsureMetadataTask::onModrinthProjectsReceived);
 
-    return proj_task;
+    return project_task;
 }
 
 void EnsureMetadataTask::onModrinthProjectsReceived()
 {
     QJsonParseError parse_error{};
-    auto doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const auto doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from Modrinth "
@@ -485,7 +490,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
             entries = Json::requireArray(doc);
         }
 
-        for (auto entry : std::as_const(entries))
+        for (const auto entry : std::as_const(entries))
         {
             if (!isRunning())
             {
@@ -496,11 +501,12 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
             ModPlatform::IndexedPack pack;
             try
             {
-                auto entry_obj = Json::requireObject(entry);
-                ModrinthAPI api(m_source);
-                Modrinth::loadIndexedPack(pack, entry_obj, ModAPI::Mod, &api);
+                auto entry_object = Json::requireObject(entry);
+                const ModrinthAPI api(m_source);
+                Modrinth::loadIndexedPack(pack, entry_object, ModAPI::Mod,
+                                          &api);
             }
-            catch (Json::JsonException& e)
+            catch (const Json::JsonException& e)
             {
                 qCDebug(lcModPlatform) << e.cause();
                 qCDebug(lcModPlatform) << entry;
@@ -514,7 +520,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
                 continue;
             }
 
-            QPointer<EnsureMetadataTask> self(this);
+            const QPointer<EnsureMetadataTask> self(this);
             for (const auto& hash : hashes)
             {
                 if (!self || !isRunning())
@@ -522,33 +528,33 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
                     return;
                 }
 
-                auto mod_iter = m_mods.find(hash);
-                if (mod_iter == m_mods.end())
+                const auto mod_it = m_mods.constFind(hash);
+                if (mod_it == m_mods.cend())
                 {
                     qCWarning(lcModPlatform) << "Invalid project id from the API response.";
                     continue;
                 }
 
-                auto ver_iter = m_temp_versions.find(hash);
-                if (ver_iter == m_temp_versions.end())
+                auto version_it = m_temp_versions.find(hash);
+                if (version_it == m_temp_versions.end())
                 {
                     qCWarning(lcModPlatform) << "Missing version data for mod hash.";
                     continue;
                 }
 
-                auto* mod = mod_iter.value();
+                auto* mod = mod_it.value();
 
                 try
                 {
                     setStatus(tr("Parsing metadata from Modrinth"));
 
-                    updateMetadata(pack, ver_iter.value(), mod, hash);
+                    updateMetadata(pack, version_it.value(), mod, hash);
                     if (!self)
                     {
                         return;
                     }
                 }
-                catch (Json::JsonException& e)
+                catch (const Json::JsonException& e)
                 {
                     qCDebug(lcModPlatform) << e.cause();
                     qCDebug(lcModPlatform) << entries;
@@ -558,7 +564,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
             }
         }
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& e)
     {
         qCDebug(lcModPlatform) << e.cause();
         qCDebug(lcModPlatform) << doc;
@@ -569,23 +575,24 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
 NetJob::Ptr EnsureMetadataTask::flameVersionsTask()
 {
     QList<uint> fingerprints;
-    for (auto& murmur : m_mods.keys())
+    const auto hashes = m_mods.keys();
+    for (const auto& murmur : hashes)
     {
         fingerprints.push_back(murmur.toUInt());
     }
 
-    auto ver_task = flame_api.matchFingerprints(fingerprints, &m_response);
+    auto version_task = g_flame_api.matchFingerprints(fingerprints, &m_response);
 
-    connect(ver_task.get(), &Task::succeeded, this,
+    connect(version_task.get(), &Task::succeeded, this,
             &EnsureMetadataTask::onFlameVersionsReceived);
 
-    return ver_task;
+    return version_task;
 }
 
 void EnsureMetadataTask::onFlameVersionsReceived()
 {
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from "
@@ -602,33 +609,34 @@ void EnsureMetadataTask::onFlameVersionsReceived()
 
     try
     {
-        auto doc_obj = Json::requireObject(doc);
-        auto data_obj = Json::requireObject(doc_obj, "data");
-        auto data_arr = Json::requireArray(data_obj, "exactMatches");
+        const auto doc_object = Json::requireObject(doc);
+        const auto data_object = Json::requireObject(doc_object, "data");
+        const auto exact_matches =
+            Json::requireArray(data_object, "exactMatches");
 
-        if (data_arr.isEmpty())
+        if (exact_matches.isEmpty())
         {
             qCWarning(lcModPlatform) << "No matches found for fingerprint search!";
 
             return;
         }
 
-        for (auto match : std::as_const(data_arr))
+        for (const auto match : exact_matches)
         {
-            auto match_obj = Json::ensureObject(match, {});
-            auto file_obj = Json::ensureObject(match_obj, "file", {});
+            const auto match_object = Json::ensureObject(match, {});
+            auto file_object = Json::ensureObject(match_object, "file", {});
 
-            if (match_obj.isEmpty() || file_obj.isEmpty())
+            if (match_object.isEmpty() || file_object.isEmpty())
             {
                 qCWarning(lcModPlatform) << "Fingerprint match is empty!";
 
                 continue;
             }
 
-            auto fingerprint = QString::number(
-                Json::ensureVariant(file_obj, "fileFingerprint").toUInt());
-            auto mod = m_mods.find(fingerprint);
-            if (mod == m_mods.end())
+            const auto fingerprint = QString::number(
+                Json::ensureVariant(file_object, "fileFingerprint").toUInt());
+            const auto mod_it = m_mods.constFind(fingerprint);
+            if (mod_it == m_mods.cend())
             {
                 qCWarning(lcModPlatform) << "Invalid fingerprint from the API response.";
                 continue;
@@ -636,11 +644,11 @@ void EnsureMetadataTask::onFlameVersionsReceived()
 
             setStatus(tr("Parsing metadata from CurseForge"));
 
-            m_temp_versions.insert(fingerprint,
-                                   FlameMod::loadIndexedPackVersion(file_obj));
+            m_temp_versions.insert(
+                fingerprint, FlameMod::loadIndexedPackVersion(file_object));
         }
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& e)
     {
         qCDebug(lcModPlatform) << e.cause();
         qCDebug(lcModPlatform) << doc;
@@ -650,23 +658,24 @@ void EnsureMetadataTask::onFlameVersionsReceived()
 NetJob::Ptr EnsureMetadataTask::flameProjectsTask()
 {
     m_addon_ids.clear();
-    for (auto const& hash : m_mods.keys())
+    const auto hashes = m_mods.keys();
+    for (const auto& hash : hashes)
     {
-        if (m_temp_versions.contains(hash))
+        const auto version_it = m_temp_versions.constFind(hash);
+        if (version_it == m_temp_versions.cend())
         {
-            auto const& dataObj = m_temp_versions.find(hash);
-            auto const& data = dataObj.value();
+            continue;
+        }
 
-            auto id_str = data.addonId.toString();
-            if (!id_str.isEmpty())
-            {
-                m_addon_ids.insert(data.addonId.toString(), hash);
-            }
+        const auto addon_id = version_it.value().addonId.toString();
+        if (!addon_id.isEmpty())
+        {
+            m_addon_ids.insert(addon_id, hash);
         }
     }
 
-    auto unique_ids = m_addon_ids.uniqueKeys();
-    NetJob::Ptr proj_task;
+    const auto unique_ids = m_addon_ids.uniqueKeys();
+    NetJob::Ptr project_task;
 
     if (unique_ids.isEmpty())
     {
@@ -674,29 +683,29 @@ NetJob::Ptr EnsureMetadataTask::flameProjectsTask()
     }
     else if (unique_ids.size() == 1)
     {
-        proj_task = flame_api.getProject(unique_ids.first(), &m_response);
+        project_task = g_flame_api.getProject(unique_ids.first(), &m_response);
     }
     else
     {
-        proj_task = flame_api.getProjects(unique_ids, &m_response);
+        project_task = g_flame_api.getProjects(unique_ids, &m_response);
     }
 
     // Prevents unfortunate timings when aborting the task
-    if (!proj_task)
+    if (!project_task)
     {
         return {};
     }
 
-    connect(proj_task.get(), &NetJob::succeeded, this,
+    connect(project_task.get(), &NetJob::succeeded, this,
             &EnsureMetadataTask::onFlameProjectsReceived);
 
-    return proj_task;
+    return project_task;
 }
 
 void EnsureMetadataTask::onFlameProjectsReceived()
 {
     QJsonParseError parse_error{};
-    auto doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const auto doc = QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from CurseForge "
@@ -719,15 +728,16 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             entries = Json::requireArray(Json::requireObject(doc), "data");
         }
 
-        for (auto entry : std::as_const(entries))
+        for (const auto entry : std::as_const(entries))
         {
             if (!isRunning())
             {
                 return;
             }
-            auto entry_obj = Json::requireObject(entry);
+            auto entry_object = Json::requireObject(entry);
 
-            auto id = QString::number(Json::requireInteger(entry_obj, "id"));
+            const auto id =
+                QString::number(Json::requireInteger(entry_object, "id"));
             const auto hashes = m_addon_ids.values(id);
             if (hashes.isEmpty())
             {
@@ -735,7 +745,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
                 continue;
             }
 
-            QPointer<EnsureMetadataTask> self(this);
+            const QPointer<EnsureMetadataTask> self(this);
             for (const auto& hash : hashes)
             {
                 if (!self || !isRunning())
@@ -743,36 +753,36 @@ void EnsureMetadataTask::onFlameProjectsReceived()
                     return;
                 }
 
-                auto mod_iter = m_mods.find(hash);
-                if (mod_iter == m_mods.end())
+                const auto mod_it = m_mods.constFind(hash);
+                if (mod_it == m_mods.cend())
                 {
                     qCWarning(lcModPlatform) << "Invalid project id from the API response.";
                     continue;
                 }
 
-                auto ver_iter = m_temp_versions.find(hash);
-                if (ver_iter == m_temp_versions.end())
+                auto version_it = m_temp_versions.find(hash);
+                if (version_it == m_temp_versions.end())
                 {
                     qCWarning(lcModPlatform) << "Missing version data for mod hash.";
                     continue;
                 }
 
-                auto* mod = mod_iter.value();
+                auto* mod = mod_it.value();
 
                 try
                 {
                     setStatus(tr("Parsing metadata from CurseForge"));
 
                     ModPlatform::IndexedPack pack;
-                    FlameMod::loadIndexedPack(pack, entry_obj);
+                    FlameMod::loadIndexedPack(pack, entry_object);
 
-                    updateMetadata(pack, ver_iter.value(), mod, hash);
+                    updateMetadata(pack, version_it.value(), mod, hash);
                     if (!self)
                     {
                         return;
                     }
                 }
-                catch (Json::JsonException& e)
+                catch (const Json::JsonException& e)
                 {
                     qCDebug(lcModPlatform) << e.cause();
                     qCDebug(lcModPlatform) << entries;
@@ -782,7 +792,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             }
         }
     }
-    catch (Json::JsonException& e)
+    catch (const Json::JsonException& e)
     {
         qCDebug(lcModPlatform) << e.cause();
         qCDebug(lcModPlatform) << doc;
@@ -790,20 +800,20 @@ void EnsureMetadataTask::onFlameProjectsReceived()
 }
 
 void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
-                                        ModPlatform::IndexedVersion& ver,
+                                        ModPlatform::IndexedVersion& version,
                                         Mod* mod, const QString& hash)
 {
     // Prevent file name mismatch
-    ver.fileName = mod->fileinfo().fileName();
-    if (ver.fileName.endsWith(u".disabled"_s))
+    version.fileName = mod->fileinfo().fileName();
+    if (version.fileName.endsWith(u".disabled"_s))
     {
-        ver.fileName.chop(9);
+        version.fileName.chop(9);
     }
 
-    LocalModUpdateTask update_metadata(m_index_dir, pack, ver);
-    update_metadata.start();
+    LocalModUpdateTask update_task(m_index_dir, pack, version);
+    update_task.start();
 
-    auto metadata = Metadata::get(m_index_dir, pack.slug);
+    const auto metadata = Metadata::get(m_index_dir, pack.slug);
     if (!metadata.isValid())
     {
         qCCritical(lcModPlatform) << "Failed to generate metadata at last step!";

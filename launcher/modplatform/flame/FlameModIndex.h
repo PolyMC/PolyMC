@@ -15,11 +15,11 @@
 namespace FlameMod
 {
 
-void loadIndexedPack(ModPlatform::IndexedPack& m, QJsonObject& obj);
-void loadURLs(ModPlatform::IndexedPack& m, QJsonObject& obj);
-void loadBody(ModPlatform::IndexedPack& m, QJsonObject& obj);
-void loadIndexedPackVersions(ModPlatform::IndexedPack& pack, QJsonArray& arr,
-                             BaseInstance* inst);
-ModPlatform::IndexedVersion loadIndexedPackVersion(QJsonObject& obj);
+void loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& object);
+void loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object);
+void loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object);
+void loadIndexedPackVersions(ModPlatform::IndexedPack& pack, QJsonArray& array,
+                             BaseInstance* instance);
+ModPlatform::IndexedVersion loadIndexedPackVersion(QJsonObject& object);
 
 }  // namespace FlameMod

@@ -157,7 +157,7 @@ struct VersionChangelog
     int64_t updated = 0;
 };
 
-void loadModpack(Modpack& m, QJsonObject& obj);
+void loadModpack(Modpack& modpack, const QJsonObject& object);
 
-void loadVersion(Version& m, QJsonObject& obj);
+void loadVersion(Version& version, const QJsonObject& object);
 }  // namespace FTB

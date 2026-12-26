@@ -18,8 +18,6 @@
 
 #include "ATLShareCode.h"
 
-#include <utility>
-
 #include "Json.h"
 
 using namespace Qt::StringLiterals;
@@ -27,42 +25,42 @@ using namespace Qt::StringLiterals;
 namespace ATLauncher
 {
 
-static void loadShareCodeMod(ShareCodeMod& m, QJsonObject& obj)
+static void loadShareCodeMod(ShareCodeMod& mod, const QJsonObject& object)
 {
-    m.selected = Json::requireBoolean(obj, "selected");
-    m.name = Json::requireString(obj, "name");
+    mod.selected = Json::requireBoolean(object, "selected");
+    mod.name = Json::requireString(object, "name");
 }
 
-static void loadShareCode(ShareCode& c, QJsonObject& obj)
+static void loadShareCode(ShareCode& code, const QJsonObject& object)
 {
-    c.pack = Json::requireString(obj, "pack");
-    c.version = Json::requireString(obj, "version");
+    code.pack = Json::requireString(object, "pack");
+    code.version = Json::requireString(object, "version");
 
-    auto mods = Json::requireObject(obj, "mods");
-    auto optional = Json::requireArray(mods, "optional");
-    for (const auto modRaw : std::as_const(optional))
+    const auto mods = Json::requireObject(object, "mods");
+    const auto optional = Json::requireArray(mods, "optional");
+    for (const auto mod_raw : optional)
     {
-        auto modObj = Json::requireObject(modRaw);
+        const auto mod_object = Json::requireObject(mod_raw);
         ShareCodeMod mod;
-        loadShareCodeMod(mod, modObj);
-        c.mods.append(mod);
+        loadShareCodeMod(mod, mod_object);
+        code.mods.append(mod);
     }
 }
 
-void loadShareCodeResponse(ShareCodeResponse& r, QJsonObject& obj)
+void loadShareCodeResponse(ShareCodeResponse& response, QJsonObject& object)
 {
-    r.error = Json::requireBoolean(obj, "error");
-    r.code = Json::requireInteger(obj, "code");
+    response.error = Json::requireBoolean(object, "error");
+    response.code = Json::requireInteger(object, "code");
 
-    if (obj.contains(u"message"_s) && !obj.value(u"message"_s).isNull())
+    if (object.contains(u"message"_s) && !object.value(u"message"_s).isNull())
     {
-        r.message = Json::requireString(obj, "message");
+        response.message = Json::requireString(object, "message");
     }
 
-    if (!r.error)
+    if (!response.error)
     {
-        auto dataRaw = Json::requireObject(obj, "data");
-        loadShareCode(r.data, dataRaw);
+        const auto data_object = Json::requireObject(object, "data");
+        loadShareCode(response.data, data_object);
     }
 }
 

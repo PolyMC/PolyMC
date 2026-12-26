@@ -23,14 +23,16 @@ class CheckUpdateTask : public Task
     Q_OBJECT
 
 public:
-    CheckUpdateTask(const QList<Mod*>& mods, const std::list<Version>& mcVersions,
-                    ModAPI::ModLoaderTypes loaders,
-                    ResourceFolderModel* mods_folder)
+    CheckUpdateTask(const QList<Mod*>& mods,
+                    const std::list<Version>& versions,
+                    ModAPI::ModLoaderTypes loaders, ResourceFolderModel* folder)
         : Task(nullptr),
           m_mods(mods),
-          m_game_versions(mcVersions),
+          m_game_versions(versions),
           m_loaders(loaders),
-          m_mods_folder(mods_folder) {};
+          m_mods_folder(folder)
+    {
+    }
 
     ~CheckUpdateTask() override = default;
 
@@ -49,16 +51,17 @@ public:
         QString required_by;
 
     public:
-        UpdatableMod(QString name, QString old_h, QString old_v, QString new_v,
-                     QString changelog, ModPlatform::Provider p,
-                     unique_qobject_ptr<ModDownloadTask> t)
+        UpdatableMod(QString name, QString hash, QString previous,
+                     QString latest, QString changelog,
+                     ModPlatform::Provider provider,
+                     unique_qobject_ptr<ModDownloadTask> download)
             : name(std::move(name)),
-              old_hash(std::move(old_h)),
-              old_version(std::move(old_v)),
-              new_version(std::move(new_v)),
+              old_hash(std::move(hash)),
+              old_version(std::move(previous)),
+              new_version(std::move(latest)),
               changelog(std::move(changelog)),
-              provider(p),
-              download(std::move(t))
+              provider(provider),
+              download(std::move(download))
         {
         }
     };
@@ -75,7 +78,7 @@ protected Q_SLOTS:
     void executeTask() override = 0;
 
 Q_SIGNALS:
-    void checkFailed(Mod* failed, QString reason, QUrl recover_url = {});
+    void checkFailed(Mod* failed, QString reason, QUrl url = {});
 
 protected:
     QList<Mod*> m_mods;

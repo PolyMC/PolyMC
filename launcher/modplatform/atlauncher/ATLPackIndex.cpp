@@ -18,38 +18,42 @@
 #include "ATLPackIndex.h"
 
 #include <QRegularExpression>
-#include <utility>
 
 #include "Json.h"
 
 using namespace Qt::StringLiterals;
 
-static void loadIndexedVersion(ATLauncher::IndexedVersion& v, QJsonObject& obj)
+namespace
 {
-    v.version = Json::requireString(obj, "version");
-    v.minecraft = Json::requireString(obj, "minecraft");
+void loadIndexedVersion(ATLauncher::IndexedVersion& version,
+                        const QJsonObject& object)
+{
+    version.version = Json::requireString(object, "version");
+    version.minecraft = Json::requireString(object, "minecraft");
 }
+}  // namespace
 
-void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& m, QJsonObject& obj)
+void ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& pack,
+                                 const QJsonObject& object)
 {
-    m.id = Json::requireInteger(obj, "id");
-    m.position = Json::requireInteger(obj, "position");
-    m.name = Json::requireString(obj, "name");
-    m.type = Json::requireString(obj, "type") == "private"_L1
-                 ? ATLauncher::PackType::Private
-                 : ATLauncher::PackType::Public;
-    auto versionsArr = Json::requireArray(obj, "versions");
-    for (const auto versionRaw : std::as_const(versionsArr))
+    pack.id = Json::requireInteger(object, "id");
+    pack.position = Json::requireInteger(object, "position");
+    pack.name = Json::requireString(object, "name");
+    pack.type = Json::requireString(object, "type") == "private"_L1
+                    ? ATLauncher::PackType::Private
+                    : ATLauncher::PackType::Public;
+    const auto versions = Json::requireArray(object, "versions");
+    for (const auto version_value : versions)
     {
-        auto versionObj = Json::requireObject(versionRaw);
+        const auto version_object = Json::requireObject(version_value);
         ATLauncher::IndexedVersion version;
-        loadIndexedVersion(version, versionObj);
-        m.versions.append(version);
+        loadIndexedVersion(version, version_object);
+        pack.versions.append(version);
     }
-    m.system = Json::ensureBoolean(obj, "system", false);
-    m.description = Json::ensureString(obj, "description", u""_s);
+    pack.system = Json::ensureBoolean(object, "system", false);
+    pack.description = Json::ensureString(object, "description", u""_s);
 
-    static const QRegularExpression nonAlnum(u"[^A-Za-z0-9]"_s);
-    m.safeName = m.name;
-    m.safeName.remove(nonAlnum);
+    static const QRegularExpression non_alphanumeric(u"[^A-Za-z0-9]"_s);
+    pack.safeName = pack.name;
+    pack.safeName.remove(non_alphanumeric);
 }

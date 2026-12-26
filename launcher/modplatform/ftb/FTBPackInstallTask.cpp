@@ -76,33 +76,30 @@ namespace FTB
 namespace
 {
 
-bool copyFilesWorker(QMap<QString, QString> filesToCopy,
+bool copyFilesWorker(QMap<QString, QString> files,
                      std::shared_ptr<TransferProgress> progress)
 {
     if (progress)
     {
         int64_t total_bytes = 0;
-        for (auto iter = filesToCopy.constBegin();
-             iter != filesToCopy.constEnd(); ++iter)
+        for (auto it = files.constBegin(); it != files.constEnd(); ++it)
         {
-            const qint64 size = QFileInfo(iter.value()).size();
+            const qint64 size = QFileInfo(it.value()).size();
             if (size > 0)
             {
                 total_bytes += size;
             }
         }
-        progress->total_items.store(filesToCopy.size(),
-                                    std::memory_order_relaxed);
+        progress->total_items.store(files.size(), std::memory_order_relaxed);
         progress->total_bytes.store(total_bytes, std::memory_order_relaxed);
     }
 
-    for (auto iter = filesToCopy.constBegin(); iter != filesToCopy.constEnd();
-         ++iter)
+    for (auto it = files.constBegin(); it != files.constEnd(); ++it)
     {
-        const auto& to = iter.key();
-        const auto& from = iter.value();
-        FS::copy fileCopyOperation(from, to);
-        if (!fileCopyOperation.run())
+        const auto& to = it.key();
+        const auto& from = it.value();
+        FS::copy file_copy_operation(from, to);
+        if (!file_copy_operation.run())
         {
             qCWarning(lcModPlatform) << "Failed to copy" << from << "to" << to;
             return false;
@@ -178,29 +175,30 @@ void PackInstallTask::executeTask()
         return;
     }
 
-    auto version = *version_it;
+    const auto version = *version_it;
 
-    auto* netJob = new NetJob(u"FTB::VersionFetch"_s, APPLICATION->network());
+    auto* net_job = new NetJob(u"FTB::VersionFetch"_s, APPLICATION->network());
 
-    auto searchUrl = QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
-                         .arg(m_pack.id)
-                         .arg(version.id);
-    netJob->addNetAction(
-        Net::Download::makeByteArray(QUrl(searchUrl), &m_response));
+    const QString search_url =
+        QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
+            .arg(m_pack.id)
+            .arg(version.id);
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(search_url), &m_response));
 
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(net_job, &NetJob::succeeded, this,
                      &PackInstallTask::onManifestDownloadSucceeded);
-    QObject::connect(netJob, &NetJob::failed, this,
+    QObject::connect(net_job, &NetJob::failed, this,
                      &PackInstallTask::onManifestDownloadFailed);
-    QObject::connect(netJob, &NetJob::progress, this,
+    QObject::connect(net_job, &NetJob::progress, this,
                      &PackInstallTask::setProgress);
-    QObject::connect(netJob, &NetJob::progressFormat, this,
+    QObject::connect(net_job, &NetJob::progressFormat, this,
                      &PackInstallTask::setProgressFormat);
-    QObject::connect(netJob, &NetJob::details, this, &Task::details);
+    QObject::connect(net_job, &NetJob::details, this, &Task::details);
 
-    m_net_job.reset(netJob);
+    m_net_job.reset(net_job);
 
-    netJob->start();
+    net_job->start();
 }
 
 void PackInstallTask::onManifestDownloadSucceeded()
@@ -208,7 +206,8 @@ void PackInstallTask::onManifestDownloadSucceeded()
     m_net_job.reset();
 
     QJsonParseError parse_error{};
-    QJsonDocument doc = QJsonDocument::fromJson(m_response, &parse_error);
+    const QJsonDocument document =
+        QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
         qCWarning(lcModPlatform) << "Error while parsing JSON response from FTB at "
@@ -222,8 +221,8 @@ void PackInstallTask::onManifestDownloadSucceeded()
     FTB::Version version;
     try
     {
-        auto obj = Json::requireObject(doc);
-        FTB::loadVersion(version, obj);
+        auto object = Json::requireObject(document);
+        FTB::loadVersion(version, object);
     }
     catch (const JSONValidationError& e)
     {
@@ -246,7 +245,7 @@ void PackInstallTask::resolveMods()
     m_file_id_map.clear();
 
     Flame::Manifest manifest;
-    for (auto const& file : std::as_const(m_version.files))
+    for (const auto& file : std::as_const(m_version.files))
     {
         if (!file.serverOnly && file.url.isEmpty())
         {
@@ -305,18 +304,18 @@ void PackInstallTask::onResolveModsSucceeded()
 
     QString text;
     QList<QUrl> urls;
-    auto anyBlocked = false;
+    bool any_blocked = false;
 
-    Flame::Manifest results = m_mod_id_resolver_task->getResults();
-    for (int index = 0; index < m_file_id_map.size(); index++)
+    const Flame::Manifest results = m_mod_id_resolver_task->getResults();
+    for (int index = 0; index < m_file_id_map.size(); ++index)
     {
-        auto const file_id = m_file_id_map.at(index);
+        const auto file_id = m_file_id_map.at(index);
         if (file_id < 0)
         {
             continue;
         }
 
-        Flame::File results_file = results.files[file_id];
+        const Flame::File results_file = results.files.value(file_id);
         VersionFile& local_file = m_version.files[index];
 
         // First check for blocked mods
@@ -332,7 +331,7 @@ void PackInstallTask::onResolveModsSucceeded()
                     .arg(type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
                          results_file.websiteUrl.toHtmlEscaped());
             urls.append(QUrl(results_file.websiteUrl));
-            anyBlocked = true;
+            any_blocked = true;
         }
         else
         {
@@ -342,7 +341,7 @@ void PackInstallTask::onResolveModsSucceeded()
 
     m_mod_id_resolver_task.reset();
 
-    if (anyBlocked)
+    if (any_blocked)
     {
         qCDebug(lcModPlatform) << "Blocked files found, displaying file list";
 
@@ -355,7 +354,7 @@ void PackInstallTask::onResolveModsSucceeded()
                "instance."),
             text, urls);
 
-        auto result = message_dialog->exec();
+        const auto result = message_dialog->exec();
         delete message_dialog;
         if (!self)
         {
@@ -379,32 +378,32 @@ void PackInstallTask::onResolveModsSucceeded()
 
 void PackInstallTask::downloadPack()
 {
-    auto* jobPtr = new NetJob(tr("Mod download"), APPLICATION->network());
-    jobPtr->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    for (auto const& file : std::as_const(m_version.files))
+    auto* download_job = new NetJob(tr("Mod download"), APPLICATION->network());
+    download_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
+    const QString minecraft_dir =
+        FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    for (const auto& file : std::as_const(m_version.files))
     {
         if (file.serverOnly || file.url.isEmpty())
         {
             continue;
         }
 
-        QFileInfo file_info(file.name);
-        QString cacheName = file_info.completeBaseName() + u"-"_s + file.sha1 +
-                            u"."_s + file_info.suffix();
-        if (!FS::isSafeFileName(cacheName))
+        const QFileInfo file_info(file.name);
+        QString cache_name = file_info.completeBaseName() + u"-"_s + file.sha1 +
+                             u"."_s + file_info.suffix();
+        if (!FS::isSafeFileName(cache_name))
         {
-            cacheName = FS::removeInvalidFilenameChars(cacheName);
+            cache_name = FS::removeInvalidFilenameChars(cache_name);
         }
 
         auto entry =
-            APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, cacheName);
+            APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, cache_name);
         if (file.sha1.isEmpty())
         {
             entry->setStale(true);
         }
 
-        const QString minecraft_dir =
-            FS::pathCombine(m_stagingPath, u"minecraft"_s);
         const auto resolved =
             (file.path.isEmpty() || FS::isSafeRelativePath(file.path)) &&
                     FS::isSafeRelativePath(file.name)
@@ -413,7 +412,7 @@ void PackInstallTask::downloadPack()
                 : std::nullopt;
         if (!resolved)
         {
-            delete jobPtr;
+            delete download_job;
             emitFailed(
                 tr("File %1 tries to place itself outside of the instance")
                     .arg(file.name));
@@ -431,33 +430,34 @@ void PackInstallTask::downloadPack()
         qCDebug(lcModPlatform) << "Will download" << file.url << "to" << path;
         m_files_to_copy[path] = entry->getFullPath();
 
-        auto dl = Net::Download::makeCached(QUrl(file.url), entry);
+        auto download = Net::Download::makeCached(QUrl(file.url), entry);
         if (file.size > 0)
         {
-            dl->setExpectedSize(file.size);
+            download->setExpectedSize(file.size);
         }
         if (!file.sha1.isEmpty())
         {
-            auto rawSha1 = QByteArray::fromHex(file.sha1.toLatin1());
-            dl->addValidator(
-                new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
+            const auto raw_sha1 = QByteArray::fromHex(file.sha1.toLatin1());
+            download->addValidator(new Net::ChecksumValidator(
+                QCryptographicHash::Sha1, raw_sha1));
         }
 
-        jobPtr->addNetAction(std::move(dl));
+        download_job->addNetAction(std::move(download));
     }
 
-    connect(jobPtr, &NetJob::succeeded, this,
+    connect(download_job, &NetJob::succeeded, this,
             &PackInstallTask::onModDownloadSucceeded);
-    connect(jobPtr, &NetJob::failed, this,
+    connect(download_job, &NetJob::failed, this,
             &PackInstallTask::onModDownloadFailed);
-    connect(jobPtr, &NetJob::status, this, &PackInstallTask::setStatus);
-    connect(jobPtr, &NetJob::progress, this, &PackInstallTask::setProgress);
-    connect(jobPtr, &NetJob::progressFormat, this,
+    connect(download_job, &NetJob::status, this, &PackInstallTask::setStatus);
+    connect(download_job, &NetJob::progress, this,
+            &PackInstallTask::setProgress);
+    connect(download_job, &NetJob::progressFormat, this,
             &PackInstallTask::setProgressFormat);
-    connect(jobPtr, &NetJob::details, this, &Task::details);
+    connect(download_job, &NetJob::details, this, &Task::details);
 
-    m_net_job.reset(jobPtr);
-    jobPtr->start();
+    m_net_job.reset(download_job);
+    download_job->start();
 
     m_abortable = true;
 }
@@ -513,12 +513,13 @@ void PackInstallTask::finishInstall()
     setProgressFormat(QString());
     Q_EMIT details(QString());
 
-    auto instanceConfigPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    auto instanceSettings =
-        std::make_shared<INISettingsObject>(instanceConfigPath);
-    instanceSettings->suspendSave();
+    const QString instance_config_path =
+        FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    auto instance_settings =
+        std::make_shared<INISettingsObject>(instance_config_path);
+    instance_settings->suspendSave();
 
-    MinecraftInstance instance(m_globalSettings, instanceSettings,
+    MinecraftInstance instance(m_globalSettings, instance_settings,
                                m_stagingPath);
     auto components = instance.getPackProfile();
     components->buildingFromScratch();
@@ -558,18 +559,19 @@ void PackInstallTask::finishInstall()
     }
 
     // install any jar mods
-    QDir jarModsDir(FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s));
-    if (jarModsDir.exists())
+    const QDir jar_mods_dir(
+        FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s));
+    if (jar_mods_dir.exists())
     {
-        QStringList jarMods;
+        QStringList jar_mods;
 
         for (const auto& info :
-             jarModsDir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
+             jar_mods_dir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
         {
-            jarMods.push_back(info.absoluteFilePath());
+            jar_mods.push_back(info.absoluteFilePath());
         }
 
-        components->installJarMods(jarMods);
+        components->installJarMods(jar_mods);
     }
 
     components->saveNow();
@@ -578,7 +580,7 @@ void PackInstallTask::finishInstall()
     instance.setIconKey(m_instIcon);
     instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
                             QString::number(m_version.id), m_version.name);
-    instanceSettings->resumeSave();
+    instance_settings->resumeSave();
 
     emitSucceeded();
 }

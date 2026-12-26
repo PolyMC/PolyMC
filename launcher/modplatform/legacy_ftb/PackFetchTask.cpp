@@ -74,19 +74,19 @@ void PackFetchTask::fetch()
 
     jobPtr.reset(new NetJob(u"LegacyFTB::ModpackFetch"_s, m_network));
 
-    QUrl publicPacksUrl =
-        QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/modpacks.xml"_s);
+    const QUrl public_packs_url(BuildConfig.LEGACY_FTB_CDN_BASE_URL +
+                                u"static/modpacks.xml"_s);
     qCDebug(lcModPlatform) << "Downloading public version info from"
-             << publicPacksUrl.toString();
+             << public_packs_url.toString();
     jobPtr->addNetAction(Net::Download::makeByteArray(
-        publicPacksUrl, &publicModpacksXmlFileData));
+        public_packs_url, &publicModpacksXmlFileData));
 
-    QUrl thirdPartyUrl =
-        QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/thirdparty.xml"_s);
+    const QUrl third_party_url(BuildConfig.LEGACY_FTB_CDN_BASE_URL +
+                               u"static/thirdparty.xml"_s);
     qCDebug(lcModPlatform) << "Downloading thirdparty version info from"
-             << thirdPartyUrl.toString();
+             << third_party_url.toString();
     jobPtr->addNetAction(Net::Download::makeByteArray(
-        thirdPartyUrl, &thirdPartyModpacksXmlFileData));
+        third_party_url, &thirdPartyModpacksXmlFileData));
 
     QObject::connect(jobPtr.get(), &NetJob::succeeded, this,
                      &PackFetchTask::fileDownloadFinished);
@@ -98,23 +98,24 @@ void PackFetchTask::fetch()
     jobPtr->start();
 }
 
-void PackFetchTask::fetchPrivate(const QStringList& toFetch)
+void PackFetchTask::fetchPrivate(const QStringList& codes)
 {
-    QString privatePackBaseUrl =
+    const QString private_pack_base_url =
         BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/%1.xml"_s;
 
-    for (const auto& packCode : toFetch)
+    for (const auto& pack_code : codes)
     {
         auto data = std::make_shared<QByteArray>();
         auto job =
             makeUniqueQObjectPtr<NetJob>(u"Fetching private pack"_s, m_network);
-        auto dl = Net::Download::makeByteArray(
-            QUrl(privatePackBaseUrl.arg(packCode)), data);
-        job->addNetAction(std::move(dl));
+        auto download = Net::Download::makeByteArray(
+            QUrl(private_pack_base_url.arg(pack_code)), data);
+        job->addNetAction(std::move(download));
 
         auto* job_ptr = job.get();
-        m_private_jobs.emplace(job_ptr,
-                               PrivatePackJob{std::move(job), data, packCode});
+        m_private_jobs.emplace(
+            job_ptr,
+            PrivatePackJob{std::move(job), std::move(data), pack_code});
         QObject::connect(job_ptr, &NetJob::finished, this,
                          &PackFetchTask::onPrivatePackFinished);
 
@@ -136,10 +137,10 @@ void PackFetchTask::onPrivatePackFinished()
     {
         ModpackList packs;
         parseAndAddPacks(*entry.data, PackType::Private, packs);
-        for (auto& currentPack : packs)
+        for (auto& current_pack : packs)
         {
-            currentPack.packCode = entry.code;
-            Q_EMIT privateFileDownloadFinished(currentPack);
+            current_pack.packCode = entry.code;
+            Q_EMIT privateFileDownloadFinished(current_pack);
         }
     }
     else if (entry.job->getState() == Task::State::Failed)
@@ -156,24 +157,24 @@ void PackFetchTask::fileDownloadFinished()
 {
     jobPtr.reset();
 
-    QStringList failedLists;
+    QStringList failed_lists;
 
     if (!parseAndAddPacks(publicModpacksXmlFileData, PackType::Public,
                           publicPacks))
     {
-        failedLists.append(tr("Public Packs"));
+        failed_lists.append(tr("Public Packs"));
     }
 
     if (!parseAndAddPacks(thirdPartyModpacksXmlFileData, PackType::ThirdParty,
                           thirdPartyPacks))
     {
-        failedLists.append(tr("Third Party Packs"));
+        failed_lists.append(tr("Third Party Packs"));
     }
 
-    if (failedLists.size() > 0)
+    if (!failed_lists.isEmpty())
     {
         Q_EMIT failed(tr("Failed to download some pack lists: %1")
-                        .arg(failedLists.join(u"\n- "_s)));
+                          .arg(failed_lists.join(u"\n- "_s)));
     }
     else
     {
@@ -181,39 +182,40 @@ void PackFetchTask::fileDownloadFinished()
     }
 }
 
-bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
-                                     ModpackList& list)
+bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
+                                     ModpackList& list) const
 {
     QDomDocument doc;
 
-    QString errorMsg = u"Unknown error."_s;
-    int errorLine = -1;
-    int errorCol = -1;
+    QString error_message = u"Unknown error."_s;
+    int error_line = -1;
+    int error_column = -1;
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-    auto result = doc.setContent(data);
+    const auto result = doc.setContent(data);
     if (!result)
     {
-        errorMsg = result.errorMessage;
-        errorLine = static_cast<int>(result.errorLine);
-        errorCol = static_cast<int>(result.errorColumn);
+        error_message = result.errorMessage;
+        error_line = static_cast<int>(result.errorLine);
+        error_column = static_cast<int>(result.errorColumn);
 #else
-    if (!doc.setContent(data, false, &errorMsg, &errorLine, &errorCol))
+    if (!doc.setContent(data, false, &error_message, &error_line,
+                        &error_column))
     {
 #endif
-        auto fullErrMsg = u"Failed to fetch modpack data: %1 %2:%3!"_s
-                              .arg(errorMsg)
-                              .arg(errorLine)
-                              .arg(errorCol);
-        qCWarning(lcModPlatform) << fullErrMsg;
+        const QString full_error_message =
+            u"Failed to fetch modpack data: %1 %2:%3!"_s.arg(error_message)
+                .arg(error_line)
+                .arg(error_column);
+        qCWarning(lcModPlatform) << full_error_message;
         data.clear();
         return false;
     }
 
-    QDomNodeList nodes = doc.elementsByTagName(u"modpack"_s);
+    const QDomNodeList nodes = doc.elementsByTagName(u"modpack"_s);
     for (int i = 0; i < nodes.length(); i++)
     {
-        QDomElement element = nodes.at(i).toElement();
+        const QDomElement element = nodes.at(i).toElement();
 
         Modpack modpack;
         modpack.name = element.attribute(u"name"_s);
@@ -256,7 +258,7 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
         modpack.dir = element.attribute(u"dir"_s);
         modpack.file = element.attribute(u"url"_s);
 
-        modpack.type = packType;
+        modpack.type = type;
 
         list.append(modpack);
     }

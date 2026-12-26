@@ -32,9 +32,8 @@ Q_SIGNALS:
     void failed(QString reason);
 
 public:
-    void run(SettingsObjectPtr globalSettings, const QString& instName,
-             const QString& instIcon, const QString& stagingPath,
-             const QString& minecraftVersion = QString(),
-             const bool isSolder = false);
+    void run(SettingsObjectPtr global, const QString& name, const QString& icon,
+             const QString& staging, const QString& version = QString(),
+             bool solder = false);
 };
 }  // namespace Technic

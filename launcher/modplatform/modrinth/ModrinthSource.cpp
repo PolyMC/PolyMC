@@ -64,7 +64,7 @@ QString Source::websiteRoot() const
         return normalizeApiUrl(website_url);
     }
 
-    QUrl api(api_url);
+    const QUrl api(api_url);
     return api
         .adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment |
                   QUrl::RemoveUserInfo)
@@ -79,7 +79,7 @@ QString Source::key() const
     }
 
     // No dots, cache entry names are cut at the first one
-    auto hash =
+    const auto hash =
         QCryptographicHash::hash(api_url.toUtf8(), QCryptographicHash::Sha1);
     return u"modrinth-"_s + QString::fromLatin1(hash.toHex().left(12));
 }
@@ -121,7 +121,7 @@ int modrinthDefaultPort(const QUrl& url)
 // don't get its token.
 bool isUnderModrinthApiRoot(const QUrl& url, const QString& root)
 {
-    QUrl api(root);
+    const QUrl api(root);
     if (!url.isValid() || !api.isValid() || api.scheme().isEmpty() ||
         api.host().isEmpty())
     {
@@ -141,7 +141,7 @@ bool isUnderModrinthApiRoot(const QUrl& url, const QString& root)
     {
         api_path.chop(1);
     }
-    auto url_path = url.adjusted(QUrl::NormalizePathSegments).path();
+    const auto url_path = url.adjusted(QUrl::NormalizePathSegments).path();
     return api_path.isEmpty() || url_path == api_path ||
            url_path.startsWith(api_path + u'/');
 }
@@ -152,7 +152,7 @@ QString modrinthSourceIconPath(const Source& source)
                            u"modrinth_sources"_s, source.key() + u".png"_s);
 }
 
-bool loadedSourceIconsCleanupRegistered = false;
+bool g_loaded_source_icons_cleanup_registered = false;
 
 void clearLoadedSourceIcons();
 
@@ -161,9 +161,9 @@ void clearLoadedSourceIcons();
 QHash<QString, QIcon>& loadedSourceIcons()
 {
     static QHash<QString, QIcon> icons;
-    if (!loadedSourceIconsCleanupRegistered)
+    if (!g_loaded_source_icons_cleanup_registered)
     {
-        loadedSourceIconsCleanupRegistered = true;
+        g_loaded_source_icons_cleanup_registered = true;
         qAddPostRoutine(clearLoadedSourceIcons);
     }
     return icons;
@@ -172,7 +172,7 @@ QHash<QString, QIcon>& loadedSourceIcons()
 void clearLoadedSourceIcons()
 {
     loadedSourceIcons().clear();
-    loadedSourceIconsCleanupRegistered = false;
+    g_loaded_source_icons_cleanup_registered = false;
 }
 
 // Finds the icon a source's website declares and caches it as a PNG. Labrinth
@@ -233,7 +233,7 @@ private:
             return;
         }
 
-        auto url = declaredIconUrl();
+        const auto url = declaredIconUrl();
         if (!url.isValid())
         {
             deleteLater();
@@ -299,17 +299,18 @@ private:
             uR"(\bhref\s*=\s*["']([^"']*)["'])"_s,
             QRegularExpression::CaseInsensitiveOption);
 
-        QUrl page_url(m_source.websiteRoot() + u"/"_s);
+        const QUrl page_url(m_source.websiteRoot() + u"/"_s);
         QUrl best;
         int best_rank = 0;
 
         auto tags = link_tag.globalMatch(QString::fromUtf8(*m_page));
         while (tags.hasNext())
         {
-            auto tag = tags.next().captured(0);
-            auto rels = rel_attribute.match(tag).captured(1).toLower().split(
-                u' ', Qt::SkipEmptyParts);
-            auto href = href_attribute.match(tag).captured(1);
+            const auto tag = tags.next().captured(0);
+            const auto rels =
+                rel_attribute.match(tag).captured(1).toLower().split(
+                    u' ', Qt::SkipEmptyParts);
+            const auto href = href_attribute.match(tag).captured(1);
             if (href.isEmpty())
             {
                 continue;
@@ -329,8 +330,8 @@ private:
 
             if (rank > best_rank)
             {
-                auto candidate = page_url.resolved(QUrl(href));
-                auto scheme = candidate.scheme();
+                const auto candidate = page_url.resolved(QUrl(href));
+                const auto scheme = candidate.scheme();
                 if (!candidate.isValid() ||
                     (scheme.compare(u"http"_s, Qt::CaseInsensitive) != 0 &&
                      scheme.compare(u"https"_s, Qt::CaseInsensitive) != 0))
@@ -351,17 +352,16 @@ private:
     std::shared_ptr<QByteArray> m_page;
     QString m_download_path;
 };
-}  // namespace
 
-static QList<Source> parseCustomSources(const QString& json)
+QList<Source> parseCustomSources(const QString& json)
 {
     QList<Source> sources;
 
-    auto doc = QJsonDocument::fromJson(json.toUtf8());
+    const auto doc = QJsonDocument::fromJson(json.toUtf8());
     const auto array = doc.array();
     for (const auto& value : array)
     {
-        auto obj = value.toObject();
+        const auto obj = value.toObject();
 
         Source source;
         source.name = obj.value(u"name"_s).toString().trimmed();
@@ -380,6 +380,7 @@ static QList<Source> parseCustomSources(const QString& json)
 
     return sources;
 }
+}  // namespace
 
 QList<Source> customSources()
 {
@@ -389,7 +390,8 @@ QList<Source> customSources()
     static QString cached_json;
     static QList<Source> cached_sources;
 
-    auto json = APPLICATION->settings()->get(u"ModrinthSources"_s).toString();
+    const auto json =
+        APPLICATION->settings()->get(u"ModrinthSources"_s).toString();
 
     QMutexLocker locker(&mutex);
     if (cached_json.isNull() || json != cached_json)
@@ -438,7 +440,7 @@ QList<Source> allSources()
 
 std::optional<Source> findSource(const QString& url)
 {
-    auto normalized = normalizeApiUrl(url);
+    const auto normalized = normalizeApiUrl(url);
     if (isOfficialApiUrl(normalized))
     {
         return officialSource();
@@ -457,7 +459,7 @@ std::optional<Source> findSource(const QString& url)
 
 std::optional<Source> findSourceByHost(const QUrl& url)
 {
-    auto host = url.host().toLower();
+    const auto host = url.host().toLower();
     if (host.isEmpty())
     {
         return {};
@@ -498,16 +500,16 @@ QIcon sourceIcon(const Source& source)
     }
 
     auto& loaded = loadedSourceIcons();
-    auto cached = loaded.constFind(source.key());
+    const auto cached = loaded.constFind(source.key());
     if (cached != loaded.constEnd())
     {
         return *cached;
     }
 
-    auto path = modrinthSourceIconPath(source);
+    const auto path = modrinthSourceIconPath(source);
     if (QFile::exists(path))
     {
-        QIcon icon(path);
+        const QIcon icon(path);
         if (!icon.isNull())
         {
             loaded.insert(source.key(), icon);

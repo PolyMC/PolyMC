@@ -29,11 +29,11 @@
 
 using namespace Qt::StringLiterals;
 
-static ModrinthAPI modrinthIndexApi;
-static ModPlatform::ProviderCapabilities ModrinthIndexProviderCaps;
-
 namespace
 {
+
+ModrinthAPI g_modrinth_index_api;
+ModPlatform::ProviderCapabilities g_modrinth_index_provider_caps;
 
 bool isNewerModrinthVersion(const ModPlatform::IndexedVersion& a,
                             const ModPlatform::IndexedVersion& b)
@@ -44,11 +44,12 @@ bool isNewerModrinthVersion(const ModPlatform::IndexedVersion& a,
 
 }  // namespace
 
-void Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& obj,
+void Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
+                               const QJsonObject& obj,
                                ModAPI::ResourceType /*type*/,
                                const ModrinthAPI* api)
 {
-    const auto& source_api = api ? *api : modrinthIndexApi;
+    const auto& source_api = api ? *api : g_modrinth_index_api;
 
     pack.addonId = Json::ensureString(obj, "project_id");
     if (pack.addonId.toString().isEmpty())
@@ -77,18 +78,18 @@ void Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& obj,
     pack.logoUrl = Json::ensureString(obj, "icon_url", u""_s);
     pack.logoName = source_api.source().cacheName(pack.addonId.toString());
 
-    ModPlatform::ModpackAuthor modAuthor;
-    modAuthor.name =
+    ModPlatform::ModpackAuthor mod_author;
+    mod_author.name =
         Json::ensureString(obj, "author", QObject::tr("No author(s)"));
-    modAuthor.url = source_api.getAuthorURL(modAuthor.name);
-    pack.authors.append(modAuthor);
+    mod_author.url = source_api.getAuthorURL(mod_author.name);
+    pack.authors.append(mod_author);
 
     // Modrinth can have more data than what's provided by the basic search :)
     pack.extraDataLoaded = false;
 }
 
 void Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
-                                 QJsonObject& obj)
+                                 const QJsonObject& obj)
 {
     pack.extraData.issuesUrl = Json::ensureString(obj, "issues_url");
     if (pack.extraData.issuesUrl.endsWith(u'/'))
@@ -114,16 +115,16 @@ void Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
         pack.extraData.discordUrl.chop(1);
     }
 
-    auto donate_arr = Json::ensureArray(obj, "donation_urls");
-    for (auto d : std::as_const(donate_arr))
+    const auto donate_entries = Json::ensureArray(obj, "donation_urls");
+    for (const auto& entry : donate_entries)
     {
-        auto d_obj = Json::requireObject(d);
+        const auto donate_obj = Json::requireObject(entry);
 
         ModPlatform::DonationData donate;
 
-        donate.id = Json::ensureString(d_obj, "id");
-        donate.platform = Json::ensureString(d_obj, "platform");
-        donate.url = Json::ensureString(d_obj, "url");
+        donate.id = Json::ensureString(donate_obj, "id");
+        donate.platform = Json::ensureString(donate_obj, "platform");
+        donate.url = Json::ensureString(donate_obj, "url");
 
         pack.extraData.donate.append(donate);
     }
@@ -134,47 +135,47 @@ void Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
 }
 
 void Modrinth::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                       QJsonArray& arr,
+                                       const QJsonArray& arr,
                                        BaseInstance* /*inst*/)
 {
-    QVector<ModPlatform::IndexedVersion> unsortedVersions;
+    QVector<ModPlatform::IndexedVersion> unsorted_versions;
 
-    for (auto versionIter : arr)
+    for (const auto& version_value : arr)
     {
-        auto obj = versionIter.toObject();
-        auto file = loadIndexedPackVersion(obj);
+        const auto obj = version_value.toObject();
+        const auto file = loadIndexedPackVersion(obj);
 
         if (file.fileId.isValid())
         {  // Heuristic to check if the returned value
            // is valid
-            unsortedVersions.append(file);
+            unsorted_versions.append(file);
         }
     }
-    std::sort(unsortedVersions.begin(), unsortedVersions.end(),
+    std::sort(unsorted_versions.begin(), unsorted_versions.end(),
               isNewerModrinthVersion);
-    pack.versions = unsortedVersions;
+    pack.versions = std::move(unsorted_versions);
     pack.versionsLoaded = true;
 }
 
 ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
-    QJsonObject& obj, QString preferred_hash_type, QString preferred_file_name)
+    const QJsonObject& obj, const QString& algorithm, const QString& filename)
 {
     ModPlatform::IndexedVersion file;
 
     file.addonId = Json::requireString(obj, "project_id");
     file.fileId = Json::requireString(obj, "id");
     file.date = Json::requireString(obj, "date_published");
-    auto versionArray = Json::requireArray(obj, "game_versions");
-    if (versionArray.empty())
+    const auto version_array = Json::requireArray(obj, "game_versions");
+    if (version_array.empty())
     {
         return {};
     }
-    for (auto mcVer : std::as_const(versionArray))
+    for (const auto& game_version : version_array)
     {
-        file.mcVersion.append(mcVer.toString());
+        file.mcVersion.append(game_version.toString());
     }
-    auto loaders = Json::requireArray(obj, "loaders");
-    for (auto loader : std::as_const(loaders))
+    const auto loaders = Json::requireArray(obj, "loaders");
+    for (const auto& loader : loaders)
     {
         file.loaders.append(loader.toString());
     }
@@ -183,13 +184,13 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
     // Modrinth sends null for versions without a changelog
     file.changelog = Json::ensureString(obj, "changelog", u""_s);
 
-    auto dependencies = Json::ensureArray(obj, "dependencies");
-    for (const auto& value : std::as_const(dependencies))
+    const auto dependencies = Json::ensureArray(obj, "dependencies");
+    for (const auto& value : dependencies)
     {
-        auto dependency_obj = value.toObject();
+        const auto dependency_obj = value.toObject();
 
         ModPlatform::Dependency dependency;
-        auto type = Json::ensureString(dependency_obj, "dependency_type");
+        const auto type = Json::ensureString(dependency_obj, "dependency_type");
         if (type == "required"_L1)
         {
             dependency.type = ModPlatform::DependencyType::Required;
@@ -221,7 +222,7 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
             dependency_obj.value(u"external_id"_s).toVariant().toString();
         dependency.external_version =
             dependency_obj.value(u"external_version_id"_s).toVariant().toString();
-        auto external_name =
+        const auto external_name =
             Json::ensureString(dependency_obj, "external_name", u""_s);
         if (!external_name.isEmpty())
         {
@@ -232,7 +233,7 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
         file.dependencies.append(dependency);
     }
 
-    auto files = Json::requireArray(obj, "files");
+    const auto files = Json::requireArray(obj, "files");
     if (files.isEmpty())
     {
         return {};
@@ -242,15 +243,14 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
     bool matched_preferred = false;
 
     // Find correct file (needed in cases where one version may have multiple
-    // files). Prefer an explicit preferred_file_name match, then the primary
-    // file, defaulting to the last file if neither is found.
+    // files). Prefer an explicit filename match, then the primary file,
+    // defaulting to the last file if neither is found.
     for (int i = 0; i < files.count(); ++i)
     {
-        auto parent = files[i].toObject();
-        auto fileName = Json::requireString(parent, "filename");
+        const auto parent = files[i].toObject();
+        const auto entry_name = Json::requireString(parent, "filename");
 
-        if (!preferred_file_name.isEmpty() &&
-            fileName.contains(preferred_file_name))
+        if (!filename.isEmpty() && entry_name.contains(filename))
         {
             selected_index = i;
             matched_preferred = true;
@@ -269,7 +269,7 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
             (primary_index >= 0) ? primary_index : (files.count() - 1);
     }
 
-    auto parent = files[selected_index].toObject();
+    const auto parent = files[selected_index].toObject();
     if (parent.contains(u"url"_s))
     {
         file.downloadUrl = Json::requireString(parent, "url");
@@ -278,18 +278,18 @@ ModPlatform::IndexedVersion Modrinth::loadIndexedPackVersion(
         file.is_preferred = matched_preferred ||
                             Json::requireBoolean(parent, "primary") ||
                             (files.count() == 1);
-        auto hash_list = Json::requireObject(parent, "hashes");
+        const auto hash_list = Json::requireObject(parent, "hashes");
 
-        if (hash_list.contains(preferred_hash_type))
+        if (hash_list.contains(algorithm))
         {
-            file.hash = Json::requireString(hash_list, preferred_hash_type);
-            file.hash_type = preferred_hash_type;
+            file.hash = Json::requireString(hash_list, algorithm);
+            file.hash_type = algorithm;
         }
         else
         {
-            auto hash_types = ModrinthIndexProviderCaps.hashType(
+            const auto hash_types = g_modrinth_index_provider_caps.hashType(
                 ModPlatform::Provider::MODRINTH);
-            for (auto& hash_type : hash_types)
+            for (const auto& hash_type : hash_types)
             {
                 if (hash_list.contains(hash_type))
                 {

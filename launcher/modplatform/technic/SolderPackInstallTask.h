@@ -55,9 +55,9 @@ class SolderPackInstallTask : public InstanceTask
     Q_OBJECT
 public:
     explicit SolderPackInstallTask(QNetworkAccessManager* network,
-                                   const QUrl& solderUrl, const QString& pack,
+                                   const QUrl& solder, const QString& pack,
                                    const QString& version,
-                                   const QString& minecraftVersion);
+                                   const QString& minecraft);
     ~SolderPackInstallTask() override;
 
     bool canAbort() const override

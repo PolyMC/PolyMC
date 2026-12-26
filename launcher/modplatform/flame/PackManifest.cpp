@@ -3,88 +3,91 @@
 
 #include <QJsonArray>
 
-#include <utility>
-
 using namespace Qt::StringLiterals;
 
-static void loadFileV1(Flame::File& f, QJsonObject& file)
+namespace
 {
-    f.projectId = Json::requireInteger(file, "projectID");
-    f.fileId = Json::requireInteger(file, "fileID");
-    f.required = Json::ensureBoolean(file, "required", true);
+
+void loadFileV1(Flame::File& file, const QJsonObject& object)
+{
+    file.projectId = Json::requireInteger(object, "projectID");
+    file.fileId = Json::requireInteger(object, "fileID");
+    file.required = Json::ensureBoolean(object, "required", true);
 }
 
-static void loadModloaderV1(Flame::Modloader& m, QJsonObject& modLoader)
+void loadModloaderV1(Flame::Modloader& loader, const QJsonObject& object)
 {
-    m.id = Json::requireString(modLoader, "id");
-    m.primary = Json::ensureBoolean(modLoader, "primary", false);
+    loader.id = Json::requireString(object, "id");
+    loader.primary = Json::ensureBoolean(object, "primary", false);
 }
 
-static void loadMinecraftV1(Flame::Minecraft& m, QJsonObject& minecraft)
+void loadMinecraftV1(Flame::Minecraft& minecraft, const QJsonObject& object)
 {
-    m.version = Json::requireString(minecraft, "version");
+    minecraft.version = Json::requireString(object, "version");
     // extra libraries... apparently only used for a custom Minecraft launcher
     // in the 1.2.5 FTB retro pack intended use is likely hardcoded in the
     // 'Flame' client, the manifest says nothing
-    m.libraries = Json::ensureString(minecraft, "libraries", QString());
-    auto arr = Json::ensureArray(minecraft, "modLoaders", QJsonArray());
-    for (const auto& item : std::as_const(arr))
+    minecraft.libraries = Json::ensureString(object, "libraries", QString());
+    const auto loaders = Json::ensureArray(object, "modLoaders", QJsonArray());
+    for (const auto& item : loaders)
     {
-        auto obj = Json::requireObject(item);
+        const auto loader_object = Json::requireObject(item);
         Flame::Modloader loader;
-        loadModloaderV1(loader, obj);
-        m.modLoaders.append(loader);
+        loadModloaderV1(loader, loader_object);
+        minecraft.modLoaders.append(loader);
     }
 }
 
-static void loadManifestV1(Flame::Manifest& pack, QJsonObject& manifest)
+void loadManifestV1(Flame::Manifest& pack, const QJsonObject& object)
 {
-    auto mc = Json::requireObject(manifest, "minecraft");
+    const auto minecraft_object = Json::requireObject(object, "minecraft");
 
-    loadMinecraftV1(pack.minecraft, mc);
+    loadMinecraftV1(pack.minecraft, minecraft_object);
 
-    pack.name = Json::ensureString(manifest, "name", u"Unnamed"_s);
-    pack.version = Json::ensureString(manifest, "version", QString());
-    pack.author = Json::ensureString(manifest, "author", u"Anonymous"_s);
+    pack.name = Json::ensureString(object, "name", u"Unnamed"_s);
+    pack.version = Json::ensureString(object, "version", QString());
+    pack.author = Json::ensureString(object, "author", u"Anonymous"_s);
 
-    auto arr = Json::ensureArray(manifest, "files", QJsonArray());
-    for (auto item : std::as_const(arr))
+    const auto files = Json::ensureArray(object, "files", QJsonArray());
+    for (const auto& item : files)
     {
-        auto obj = Json::requireObject(item);
+        const auto file_object = Json::requireObject(item);
 
         Flame::File file;
-        loadFileV1(file, obj);
+        loadFileV1(file, file_object);
 
         pack.files.insert(file.fileId, file);
     }
 
-    pack.overrides = Json::ensureString(manifest, "overrides", u"overrides"_s);
+    pack.overrides = Json::ensureString(object, "overrides", u"overrides"_s);
 
     pack.is_loaded = true;
 }
 
-void Flame::loadManifest(Flame::Manifest& m, const QString& filepath)
+}  // namespace
+
+void Flame::loadManifest(Flame::Manifest& manifest, const QString& path)
 {
-    auto doc = Json::requireDocument(filepath);
-    auto obj = Json::requireObject(doc);
-    m.manifestType = Json::requireString(obj, "manifestType");
-    if (m.manifestType != "minecraftModpack"_L1)
+    const auto document = Json::requireDocument(path);
+    const auto object = Json::requireObject(document);
+    manifest.manifestType = Json::requireString(object, "manifestType");
+    if (manifest.manifestType != "minecraftModpack"_L1)
     {
         throw JSONValidationError(u"Not a modpack manifest!"_s);
     }
-    m.manifestVersion = Json::requireInteger(obj, "manifestVersion");
-    if (m.manifestVersion != 1)
+    manifest.manifestVersion = Json::requireInteger(object, "manifestVersion");
+    if (manifest.manifestVersion != 1)
     {
         throw JSONValidationError(
-            u"Unknown manifest version (%1)"_s.arg(m.manifestVersion));
+            u"Unknown manifest version (%1)"_s.arg(manifest.manifestVersion));
     }
-    loadManifestV1(m, obj);
+    loadManifestV1(manifest, object);
 }
 
-bool Flame::File::parseFromObject(const QJsonObject& obj, bool throw_on_blocked)
+bool Flame::File::parseFromObject(const QJsonObject& object, bool strict)
 {
-    fileName = Json::requireString(obj, "fileName");
-    fileLength = Json::ensureInteger64(obj, "fileLength", 0);
+    fileName = Json::requireString(object, "fileName");
+    fileLength = Json::ensureInteger64(object, "fileLength", 0);
     if (fileName.endsWith(u".zip"_s))
     {
         // this is probably a resource pack
@@ -99,24 +102,24 @@ bool Flame::File::parseFromObject(const QJsonObject& obj, bool throw_on_blocked)
     }
     // get the hash
     hash = QString();
-    auto hashes = Json::ensureArray(obj, "hashes");
-    for (const auto& item : std::as_const(hashes))
+    const auto hashes = Json::ensureArray(object, "hashes");
+    for (const auto& item : hashes)
     {
-        auto hobj = Json::requireObject(item);
-        auto algo = Json::requireInteger(hobj, "algo");
-        auto value = Json::requireString(hobj, "value");
-        if (algo == 1)
+        const auto hash_object = Json::requireObject(item);
+        const auto algorithm = Json::requireInteger(hash_object, "algo");
+        const auto value = Json::requireString(hash_object, "value");
+        if (algorithm == 1)
         {
             hash = value;
         }
     }
 
     // may throw, if the project is blocked
-    QString rawUrl = Json::ensureString(obj, "downloadUrl");
-    url = QUrl(rawUrl, QUrl::TolerantMode);
-    if (!url.isValid() && throw_on_blocked)
+    const QString raw_url = Json::ensureString(object, "downloadUrl");
+    url = QUrl(raw_url, QUrl::TolerantMode);
+    if (!url.isValid() && strict)
     {
-        throw JSONValidationError(u"Invalid URL: %1"_s.arg(rawUrl));
+        throw JSONValidationError(u"Invalid URL: %1"_s.arg(raw_url));
     }
 
     resolved = true;

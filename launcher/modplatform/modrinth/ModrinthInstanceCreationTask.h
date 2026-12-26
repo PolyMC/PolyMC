@@ -30,18 +30,17 @@ class ModrinthCreationTask final : public InstanceCreationTask
     Q_OBJECT
 
 public:
-    ModrinthCreationTask(QString staging_path,
-                         SettingsObjectPtr global_settings, QWidget* parent,
-                         QString source_url = {}, Modrinth::Source source = {},
-                         QString project = {})
+    ModrinthCreationTask(const QString& staging, SettingsObjectPtr settings,
+                         QWidget* parent, QString url = {},
+                         Modrinth::Source source = {}, QString project = {})
         : InstanceCreationTask(),
           m_parent(parent),
-          m_source_url(std::move(source_url)),
+          m_source_url(std::move(url)),
           m_pack_source(std::move(source)),
           m_project_id(std::move(project))
     {
-        setStagingPath(staging_path);
-        setParentSettings(global_settings);
+        setStagingPath(staging);
+        setParentSettings(std::move(settings));
     }
 
     ~ModrinthCreationTask() override;
@@ -52,9 +51,8 @@ public:
     void startCreation() override;
 
 private:
-    bool parseManifest(const QString&, std::vector<Modrinth::File>&,
-                       bool set_managed_info = true,
-                       bool show_optional_dialog = true);
+    bool parseManifest(const QString& path, std::vector<Modrinth::File>& files,
+                       bool managed = true, bool prompt = true);
     QString getManagedPackID() const;
     // Warns about files not served by cdn.modrinth.com. Returns false if the
     // user declined.
@@ -67,11 +65,9 @@ private:
     // wherever a source served the pack from
     QStringList sourceHosts() const;
     bool isSourceDownloadUrl(const QUrl& url) const;
-    bool isSourceDownloadUrl(const QUrl& url,
-                             const QStringList& source_hosts) const;
+    bool isSourceDownloadUrl(const QUrl& url, const QStringList& hosts) const;
     bool isAllowedDownloadUrl(const QUrl& url) const;
-    bool isAllowedDownloadUrl(const QUrl& url,
-                              const QStringList& source_hosts) const;
+    bool isAllowedDownloadUrl(const QUrl& url, const QStringList& hosts) const;
     // The source a mod of the pack is looked up on, by where it is
     // downloaded from. None for files that aren't on a Modrinth source.
     std::optional<Modrinth::Source> metadataSource(const QUrl& url) const;

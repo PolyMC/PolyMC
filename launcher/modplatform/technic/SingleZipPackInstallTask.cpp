@@ -42,11 +42,11 @@ std::optional<QStringList> extractSingleZipSubDir(
 }  // namespace
 
 Technic::SingleZipPackInstallTask::SingleZipPackInstallTask(
-    const QUrl& sourceUrl, const QString& minecraftVersion)
-    : m_progress_reporter(this, this)
+    const QUrl& source, const QString& version)
+    : m_sourceUrl(source),
+      m_minecraftVersion(version),
+      m_progress_reporter(this, this)
 {
-    m_sourceUrl = sourceUrl;
-    m_minecraftVersion = minecraftVersion;
 }
 
 Technic::SingleZipPackInstallTask::~SingleZipPackInstallTask()
@@ -81,7 +81,7 @@ void Technic::SingleZipPackInstallTask::executeTask()
     m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
     m_filesNetJob->addNetAction(Net::Download::makeCached(m_sourceUrl, entry));
     m_archivePath = entry->getFullPath();
-    auto job = m_filesNetJob.get();
+    auto* job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
             &Technic::SingleZipPackInstallTask::downloadSucceeded);
     connect(job, &NetJob::status, this,
@@ -114,7 +114,7 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     setProgressFormat(QString());
     setProgress(0, 0);
     Q_EMIT details(QString());
-    QDir extractDir(FS::pathCombine(m_stagingPath, u".minecraft"_s));
+    const QDir extract_dir(FS::pathCombine(m_stagingPath, u".minecraft"_s));
     qCDebug(lcModPlatform) << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
@@ -128,7 +128,7 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     m_progress_reporter.start(progress, tr("Extracting modpack"));
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractSingleZipSubDir, m_packZip.get(),
-        extractDir.absolutePath(), std::move(progress));
+        extract_dir.absolutePath(), std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &Technic::SingleZipPackInstallTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -160,13 +160,14 @@ void Technic::SingleZipPackInstallTask::extractFinished()
         emitFailed(tr("Failed to extract modpack"));
         return;
     }
-    auto packProcessor = makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
-    connect(packProcessor.get(), &Technic::TechnicPackProcessor::succeeded,
+    auto pack_processor =
+        makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
+    connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
             this, &Technic::SingleZipPackInstallTask::emitSucceeded);
-    connect(packProcessor.get(), &Technic::TechnicPackProcessor::failed, this,
+    connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
             &Technic::SingleZipPackInstallTask::emitFailed);
-    packProcessor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
-                       m_minecraftVersion);
+    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
+                        m_minecraftVersion);
 }
 
 void Technic::SingleZipPackInstallTask::extractAborted()

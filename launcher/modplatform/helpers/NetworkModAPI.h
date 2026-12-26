@@ -14,7 +14,7 @@ public:
     NetJob::Ptr getVersions(VersionSearchArgs&& args,
                             QByteArray* response) const override;
 
-    NetJob::Ptr getProject(QString addonId,
+    NetJob::Ptr getProject(QString id,
                            QByteArray* response) const override;
 
 protected:

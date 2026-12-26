@@ -10,10 +10,10 @@
 
 using namespace Qt::StringLiterals;
 
-static ModPlatform::ProviderCapabilities FlameIndexProviderCaps;
-
 namespace
 {
+
+ModPlatform::ProviderCapabilities g_flame_provider_caps;
 
 bool isNewerFlameVersion(const ModPlatform::IndexedVersion& a,
                          const ModPlatform::IndexedVersion& b)
@@ -22,53 +22,67 @@ bool isNewerFlameVersion(const ModPlatform::IndexedVersion& a,
     return a.date > b.date;
 }
 
+QString enumToString(int algorithm)
+{
+    switch (algorithm)
+    {
+        case 1:
+            return u"sha1"_s;
+        case 2:
+            return u"md5"_s;
+        default:
+            return {};
+    }
+}
+
 }  // namespace
 
-void FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack, QJsonObject& obj)
+void FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack,
+                               QJsonObject& object)
 {
-    pack.addonId = Json::requireInteger(obj, "id");
+    pack.addonId = Json::requireInteger(object, "id");
     pack.provider = ModPlatform::Provider::FLAME;
-    pack.name = Json::requireString(obj, "name");
-    pack.slug = Json::requireString(obj, "slug");
-    pack.websiteUrl =
-        Json::ensureString(Json::ensureObject(obj, "links"), "websiteUrl", u""_s);
-    pack.description = Json::ensureString(obj, "summary", u""_s);
+    pack.name = Json::requireString(object, "name");
+    pack.slug = Json::requireString(object, "slug");
+    pack.websiteUrl = Json::ensureString(Json::ensureObject(object, "links"),
+                                         "websiteUrl", u""_s);
+    pack.description = Json::ensureString(object, "summary", u""_s);
 
-    QJsonObject logo = Json::ensureObject(obj, "logo");
+    const QJsonObject logo = Json::ensureObject(object, "logo");
     pack.logoName = Json::ensureString(logo, "title");
     pack.logoUrl = Json::ensureString(logo, "thumbnailUrl");
 
-    auto authors = Json::ensureArray(obj, "authors");
-    for (auto authorIter : std::as_const(authors))
+    const auto authors = Json::ensureArray(object, "authors");
+    for (const auto& author_entry : authors)
     {
-        auto author = Json::requireObject(authorIter);
-        ModPlatform::ModpackAuthor packAuthor;
-        packAuthor.name = Json::requireString(author, "name");
-        packAuthor.url = Json::requireString(author, "url");
-        pack.authors.append(packAuthor);
+        const auto author = Json::requireObject(author_entry);
+        ModPlatform::ModpackAuthor pack_author;
+        pack_author.name = Json::requireString(author, "name");
+        pack_author.url = Json::requireString(author, "url");
+        pack.authors.append(pack_author);
     }
 
     pack.extraDataLoaded = false;
-    loadURLs(pack, obj);
+    loadURLs(pack, object);
 }
 
-void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& obj)
+void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object)
 {
-    auto links_obj = Json::ensureObject(obj, "links");
+    const auto links = Json::ensureObject(object, "links");
 
-    pack.extraData.issuesUrl = Json::ensureString(links_obj, "issuesUrl");
+    pack.extraData.issuesUrl = Json::ensureString(links, "issuesUrl");
     if (pack.extraData.issuesUrl.endsWith(u'/'))
     {
         pack.extraData.issuesUrl.chop(1);
     }
 
-    pack.extraData.sourceUrl = Json::ensureString(links_obj, "sourceUrl");
+    pack.extraData.sourceUrl = Json::ensureString(links, "sourceUrl");
     if (pack.extraData.sourceUrl.endsWith(u'/'))
     {
         pack.extraData.sourceUrl.chop(1);
     }
 
-    pack.extraData.wikiUrl = Json::ensureString(links_obj, "wikiUrl");
+    pack.extraData.wikiUrl = Json::ensureString(links, "wikiUrl");
     if (pack.extraData.wikiUrl.endsWith(u'/'))
     {
         pack.extraData.wikiUrl.chop(1);
@@ -80,36 +94,23 @@ void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& obj)
     }
 }
 
-void FlameMod::loadBody(ModPlatform::IndexedPack& pack, QJsonObject& obj)
+void FlameMod::loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object)
 {
-    pack.extraData.body = Json::ensureString(obj, "data");
+    pack.extraData.body = Json::ensureString(object, "data");
     pack.extraDataLoaded = true;
 }
 
-static QString enumToString(int hash_algorithm)
-{
-    switch (hash_algorithm)
-    {
-        case 1:
-            return u"sha1"_s;
-        case 2:
-            return u"md5"_s;
-        default:
-            return {};
-    }
-}
-
 void FlameMod::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                       QJsonArray& arr,
-                                       BaseInstance* /*inst*/)
+                                       QJsonArray& array,
+                                       BaseInstance* /*instance*/)
 {
-    QVector<ModPlatform::IndexedVersion> unsortedVersions;
+    QVector<ModPlatform::IndexedVersion> unsorted_versions;
 
-    for (auto versionIter : arr)
+    for (const auto& version_entry : std::as_const(array))
     {
-        auto obj = versionIter.toObject();
+        auto version_object = version_entry.toObject();
 
-        auto file = loadIndexedPackVersion(obj);
+        auto file = loadIndexedPackVersion(version_object);
         if (!file.addonId.isValid())
         {
             file.addonId = pack.addonId;
@@ -118,52 +119,53 @@ void FlameMod::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
         if (file.fileId.isValid())
         {  // Heuristic to check if the returned value
            // is valid
-            unsortedVersions.append(file);
+            unsorted_versions.append(file);
         }
     }
 
-    std::sort(unsortedVersions.begin(), unsortedVersions.end(),
+    std::sort(unsorted_versions.begin(), unsorted_versions.end(),
               isNewerFlameVersion);
-    pack.versions = unsortedVersions;
+    pack.versions = unsorted_versions;
     pack.versionsLoaded = true;
 }
 
-ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(QJsonObject& obj)
+ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(
+    QJsonObject& object)
 {
-    auto versionArray = Json::requireArray(obj, "gameVersions");
-    if (versionArray.isEmpty())
+    const auto version_array = Json::requireArray(object, "gameVersions");
+    if (version_array.isEmpty())
     {
         return {};
     }
 
     ModPlatform::IndexedVersion file;
-    for (auto mcVer : std::as_const(versionArray))
+    for (const auto& version_value : version_array)
     {
-        auto str = mcVer.toString();
+        const auto version_text = version_value.toString();
 
-        if (str.contains(u'.'))
+        if (version_text.contains(u'.'))
         {
-            file.mcVersion.append(str);
+            file.mcVersion.append(version_text);
         }
     }
 
-    file.addonId = Json::requireInteger(obj, "modId");
-    file.fileId = Json::requireInteger(obj, "id");
-    file.date = Json::requireString(obj, "fileDate");
-    file.version = Json::requireString(obj, "displayName");
-    file.downloadUrl = Json::ensureString(obj, "downloadUrl");
-    file.fileName = Json::requireString(obj, "fileName");
-    file.fileSize = Json::ensureInteger64(obj, "fileLength", 0);
+    file.addonId = Json::requireInteger(object, "modId");
+    file.fileId = Json::requireInteger(object, "id");
+    file.date = Json::requireString(object, "fileDate");
+    file.version = Json::requireString(object, "displayName");
+    file.downloadUrl = Json::ensureString(object, "downloadUrl");
+    file.fileName = Json::requireString(object, "fileName");
+    file.fileSize = Json::ensureInteger64(object, "fileLength", 0);
 
-    auto dependencies = Json::ensureArray(obj, "dependencies");
-    for (const auto& value : std::as_const(dependencies))
+    const auto dependencies = Json::ensureArray(object, "dependencies");
+    for (const auto& value : dependencies)
     {
-        auto dependency_obj = value.toObject();
+        const auto dependency_object = value.toObject();
 
         ModPlatform::Dependency dependency;
-        dependency.addonId = Json::ensureInteger(dependency_obj, "modId");
+        dependency.addonId = Json::ensureInteger(dependency_object, "modId");
         // https://docs.curseforge.com/rest-api/#tocS_FileRelationType
-        switch (Json::ensureInteger(dependency_obj, "relationType"))
+        switch (Json::ensureInteger(dependency_object, "relationType"))
         {
             case 1:
                 dependency.type = ModPlatform::DependencyType::Embedded;
@@ -184,18 +186,18 @@ ModPlatform::IndexedVersion FlameMod::loadIndexedPackVersion(QJsonObject& obj)
         file.dependencies.append(dependency);
     }
 
-    auto hash_list = Json::ensureArray(obj, "hashes");
-    for (auto h : std::as_const(hash_list))
+    const auto hash_list = Json::ensureArray(object, "hashes");
+    for (const auto& hash_value : hash_list)
     {
-        auto hash_entry = Json::ensureObject(h);
-        auto hash_types =
-            FlameIndexProviderCaps.hashType(ModPlatform::Provider::FLAME);
-        auto hash_algo =
+        const auto hash_entry = Json::ensureObject(hash_value);
+        const auto hash_types =
+            g_flame_provider_caps.hashType(ModPlatform::Provider::FLAME);
+        const auto hash_algorithm =
             enumToString(Json::ensureInteger(hash_entry, "algo", 1));
-        if (hash_types.contains(hash_algo))
+        if (hash_types.contains(hash_algorithm))
         {
             file.hash = Json::requireString(hash_entry, "value");
-            file.hash_type = hash_algo;
+            file.hash_type = hash_algorithm;
             break;
         }
     }

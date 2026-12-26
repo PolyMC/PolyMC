@@ -23,10 +23,10 @@ class FlameCheckUpdate : public CheckUpdateTask
 
 public:
     FlameCheckUpdate(const QList<Mod*>& mods,
-                     const std::list<Version>& mcVersions,
+                     const std::list<Version>& versions,
                      ModAPI::ModLoaderTypes loaders,
-                     ModFolderModel* mods_folder)
-        : CheckUpdateTask(mods, mcVersions, loaders, mods_folder)
+                     ModFolderModel* folder)
+        : CheckUpdateTask(mods, versions, loaders, folder)
     {
     }
 
@@ -66,7 +66,7 @@ private:
     };
 
     void clearState();
-    void startJob(NetJob::Ptr job, void (FlameCheckUpdate::*onFinished)());
+    void startJob(NetJob::Ptr job, void (FlameCheckUpdate::*callback)());
     void onVersionsFinished();
     void onDetailsFinished();
     void finishUpdates();

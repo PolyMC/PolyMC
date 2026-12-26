@@ -25,10 +25,10 @@ class ModrinthCheckUpdate : public CheckUpdateTask
 
 public:
     ModrinthCheckUpdate(const QList<Mod*>& mods,
-                        const std::list<Version>& mcVersions,
+                        const std::list<Version>& versions,
                         ModAPI::ModLoaderTypes loaders,
-                        ModFolderModel* mods_folder)
-        : CheckUpdateTask(mods, mcVersions, loaders, mods_folder)
+                        ModFolderModel* folder)
+        : CheckUpdateTask(mods, versions, loaders, folder)
     {
     }
 

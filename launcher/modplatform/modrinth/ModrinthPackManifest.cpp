@@ -46,13 +46,13 @@
 
 using namespace Qt::StringLiterals;
 
-static ModrinthAPI modrinthManifestApi;
-
 namespace Modrinth
 {
 
 namespace
 {
+
+ModrinthAPI g_modrinth_manifest_api;
 
 bool isNewerVersion(const ModpackVersion& a, const ModpackVersion& b)
 {
@@ -62,9 +62,10 @@ bool isNewerVersion(const ModpackVersion& a, const ModpackVersion& b)
 
 }  // namespace
 
-void loadIndexedPack(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
+void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
+                     const ModrinthAPI* api)
 {
-    const auto& source_api = api ? *api : modrinthManifestApi;
+    const auto& source_api = api ? *api : g_modrinth_manifest_api;
 
     pack.id = Json::ensureString(obj, "project_id");
     // Search results call it project_id, projects themselves id
@@ -75,18 +76,19 @@ void loadIndexedPack(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
 
     pack.name = Json::ensureString(obj, "title");
     pack.description = Json::ensureString(obj, "description");
-    auto temp_author_name = Json::ensureString(obj, "author");
+    const auto author_name = Json::ensureString(obj, "author");
     pack.author = std::make_tuple(
-        temp_author_name, QUrl(source_api.getAuthorURL(temp_author_name)));
+        author_name, QUrl(source_api.getAuthorURL(author_name)));
     // Official Modrinth keeps its modrinth_<slug> names
     pack.iconName = u"%1_%2"_s.arg(source_api.source().key(),
                                          Json::ensureString(obj, "slug"));
     pack.iconUrl = QUrl(Json::ensureString(obj, "icon_url"));
 }
 
-void loadIndexedInfo(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
+void loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
+                     const ModrinthAPI* api)
 {
-    const auto& source_api = api ? *api : modrinthManifestApi;
+    const auto& source_api = api ? *api : g_modrinth_manifest_api;
 
     pack.extra.body = Json::ensureString(obj, "body");
     pack.extra.projectUrl =
@@ -117,16 +119,16 @@ void loadIndexedInfo(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
         pack.extra.discordUrl.chop(1);
     }
 
-    auto donate_arr = Json::ensureArray(obj, "donation_urls");
-    for (auto d : std::as_const(donate_arr))
+    const auto donate_entries = Json::ensureArray(obj, "donation_urls");
+    for (const auto& entry : donate_entries)
     {
-        auto d_obj = Json::requireObject(d);
+        const auto donate_obj = Json::requireObject(entry);
 
         DonationData donate;
 
-        donate.id = Json::ensureString(d_obj, "id");
-        donate.platform = Json::ensureString(d_obj, "platform");
-        donate.url = Json::ensureString(d_obj, "url");
+        donate.id = Json::ensureString(donate_obj, "id");
+        donate.platform = Json::ensureString(donate_obj, "platform");
+        donate.url = Json::ensureString(donate_obj, "url");
 
         pack.extra.donate.append(donate);
     }
@@ -134,35 +136,36 @@ void loadIndexedInfo(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
     pack.extraInfoLoaded = true;
 }
 
-void loadIndexedVersions(Modpack& pack, QJsonDocument& doc)
+void loadIndexedVersions(Modpack& pack, const QJsonDocument& doc)
 {
-    QVector<ModpackVersion> unsortedVersions;
+    QVector<ModpackVersion> unsorted_versions;
 
-    auto arr = Json::requireArray(doc);
+    const auto arr = Json::requireArray(doc);
 
-    for (auto versionIter : std::as_const(arr))
+    for (const auto& version_value : arr)
     {
-        auto obj = Json::requireObject(versionIter);
-        auto file = loadIndexedVersion(obj);
+        const auto obj = Json::requireObject(version_value);
+        const auto file = loadIndexedVersion(obj);
 
         if (!file.id.isEmpty())
         {  // Heuristic to check if the returned value is
            // valid
-            unsortedVersions.append(file);
+            unsorted_versions.append(file);
         }
     }
-    std::sort(unsortedVersions.begin(), unsortedVersions.end(), isNewerVersion);
+    std::sort(unsorted_versions.begin(), unsorted_versions.end(),
+              isNewerVersion);
 
-    pack.versions.swap(unsortedVersions);
+    pack.versions.swap(unsorted_versions);
 
     pack.versionsLoaded = true;
 }
 
 bool validateDownloadUrl(const QUrl& url)
 {
-    static const QSet<QString> domainWhitelist{u"cdn.modrinth.com"_s, u"github.com"_s,
-                                               u"raw.githubusercontent.com"_s,
-                                               u"gitlab.com"_s};
+    static const QSet<QString> domain_whitelist{
+        u"cdn.modrinth.com"_s, u"github.com"_s, u"raw.githubusercontent.com"_s,
+        u"gitlab.com"_s};
 
     if (!url.isValid() ||
         url.scheme().compare(u"https"_s, Qt::CaseInsensitive) != 0)
@@ -172,7 +175,7 @@ bool validateDownloadUrl(const QUrl& url)
 
     // Hosts must match exactly; subdomains of whitelisted domains are not
     // allowed.
-    return domainWhitelist.contains(url.host().toLower());
+    return domain_whitelist.contains(url.host().toLower());
 }
 
 bool isModrinthCdnUrl(const QUrl& url)
@@ -181,7 +184,7 @@ bool isModrinthCdnUrl(const QUrl& url)
            url.host().toLower() == "cdn.modrinth.com"_L1;
 }
 
-ModpackVersion loadIndexedVersion(QJsonObject& obj)
+ModpackVersion loadIndexedVersion(const QJsonObject& obj)
 {
     ModpackVersion file;
 
@@ -193,15 +196,15 @@ ModpackVersion loadIndexedVersion(QJsonObject& obj)
 
     file.date = Json::requireString(obj, "date_published");
 
-    auto files = Json::requireArray(obj, "files");
+    const auto files = Json::requireArray(obj, "files");
 
-    for (auto file_iter : std::as_const(files))
+    for (const auto& file_value : files)
     {
-        auto parent = Json::requireObject(file_iter);
-        auto is_primary = Json::ensureBoolean(parent, "primary", false);
+        const auto parent = Json::requireObject(file_value);
+        const auto is_primary = Json::ensureBoolean(parent, "primary", false);
         if (!is_primary)
         {
-            auto filename = Json::ensureString(parent, "filename");
+            const auto filename = Json::ensureString(parent, "filename");
             // Checking suffix here is fine because it's the response from
             // Modrinth, so one would assume it will always be in English.
             if (!filename.endsWith(u"mrpack"_s) && !filename.endsWith(u"zip"_s))
@@ -210,9 +213,7 @@ ModpackVersion loadIndexedVersion(QJsonObject& obj)
             }
         }
 
-        auto url = Json::requireString(parent, "url");
-
-        file.download_url = url;
+        file.download_url = Json::requireString(parent, "url");
         if (is_primary)
         {
             break;

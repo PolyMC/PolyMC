@@ -21,11 +21,13 @@ class PackFetchTask : public QObject
 
 public:
     PackFetchTask(QNetworkAccessManager* network)
-        : QObject(nullptr), m_network(network) {};
+        : QObject(nullptr), m_network(network)
+    {
+    }
     virtual ~PackFetchTask();
 
     void fetch();
-    void fetchPrivate(const QStringList& toFetch);
+    void fetchPrivate(const QStringList& codes);
 
 private:
     struct PrivatePackJob
@@ -42,8 +44,8 @@ private:
     QByteArray publicModpacksXmlFileData;
     QByteArray thirdPartyModpacksXmlFileData;
 
-    bool parseAndAddPacks(QByteArray& data, PackType packType,
-                          ModpackList& list);
+    bool parseAndAddPacks(QByteArray& data, PackType type,
+                          ModpackList& list) const;
     void onPrivatePackFinished();
     ModpackList publicPacks;
     ModpackList thirdPartyPacks;
@@ -54,12 +56,12 @@ protected Q_SLOTS:
     void fileDownloadAborted();
 
 Q_SIGNALS:
-    void finished(ModpackList publicPacks, ModpackList thirdPartyPacks);
+    void finished(ModpackList official, ModpackList thirdparty);
     void failed(QString reason);
     void aborted();
 
     void privateFileDownloadFinished(const Modpack& modpack);
-    void privateFileDownloadFailed(QString reason, QString packCode);
+    void privateFileDownloadFailed(QString reason, QString code);
 };
 
 }  // namespace LegacyFTB

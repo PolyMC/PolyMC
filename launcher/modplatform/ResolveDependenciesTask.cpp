@@ -28,8 +28,8 @@ namespace
 {
 // Mods needing mods needing mods... stop somewhere, in case of a loop the
 // known projects don't catch
-constexpr int max_dependency_depth = 10;
-constexpr int max_dependencies = 100;
+constexpr int g_max_dependency_depth = 10;
+constexpr int g_max_dependencies = 100;
 }  // namespace
 
 ResolveDependenciesTask::ResolveDependenciesTask(QList<Selected> selected,
@@ -125,13 +125,13 @@ void ResolveDependenciesTask::executeTask()
         emitSucceeded();
         return;
     }
-    auto profile = instance->getPackProfile();
+    const auto profile = instance->getPackProfile();
     m_minecraft_version = profile->getComponentVersion(u"net.minecraft"_s);
     m_loaders = profile->getModLoaders();
 
     for (auto* mod : std::as_const(m_installed))
     {
-        auto metadata = mod->metadata();
+        const auto metadata = mod->metadata();
         if (metadata)
         {
             m_known.insert(projectKey(metadata->provider, metadata->api_url,
@@ -150,7 +150,7 @@ void ResolveDependenciesTask::executeTask()
         // to ask it
         Modrinth::Source source;
         source.api_url = selected.pack.apiUrl;
-        if (auto configured = Modrinth::findSource(selected.pack.apiUrl))
+        if (const auto configured = Modrinth::findSource(selected.pack.apiUrl))
         {
             source = *configured;
         }
@@ -265,7 +265,7 @@ void ResolveDependenciesTask::processNext()
 
         // Dependencies naming only a version only tell their project once
         // looked up
-        auto key =
+        const QString key =
             projectKey(target->provider, target->source.api_url,
                        target->project.isEmpty() ? u"version:"_s + target->version
                                                  : target->project);
@@ -275,8 +275,8 @@ void ResolveDependenciesTask::processNext()
         }
         m_known.insert(key);
 
-        if (pending.depth > max_dependency_depth ||
-            m_resolved.size() >= max_dependencies)
+        if (pending.depth > g_max_dependency_depth ||
+            m_resolved.size() >= g_max_dependencies)
         {
             addUnresolved(pending,
                           tr("Too many nested dependencies to resolve."));
@@ -297,7 +297,7 @@ void ResolveDependenciesTask::processNext()
         if (m_active_target.provider == ModPlatform::Provider::MODRINTH &&
             !m_active_target.version.isEmpty())
         {
-            ModrinthAPI api(m_active_target.source);
+            const ModrinthAPI api(m_active_target.source);
             startJob(api.getVersion(m_active_target.version, &m_response),
                      &ResolveDependenciesTask::onVersionFetched);
             return;
@@ -318,13 +318,13 @@ void ResolveDependenciesTask::fetchProject()
 {
     if (m_active_target.provider == ModPlatform::Provider::FLAME)
     {
-        FlameAPI api;
+        const FlameAPI api;
         startJob(api.getProject(m_active_target.project, &m_response),
                  &ResolveDependenciesTask::onProjectFetched);
     }
     else
     {
-        ModrinthAPI api(m_active_target.source);
+        const ModrinthAPI api(m_active_target.source);
         startJob(api.getProject(m_active_target.project, &m_response),
                  &ResolveDependenciesTask::onProjectFetched);
     }
@@ -338,13 +338,13 @@ void ResolveDependenciesTask::fetchVersions()
                                    ModAPI::Mod};
     if (m_active_target.provider == ModPlatform::Provider::FLAME)
     {
-        FlameAPI api;
+        const FlameAPI api;
         startJob(api.getVersions(std::move(args), &m_response),
                  &ResolveDependenciesTask::onVersionsFetched);
     }
     else
     {
-        ModrinthAPI api(m_active_target.source);
+        const ModrinthAPI api(m_active_target.source);
         startJob(api.getVersions(std::move(args), &m_response),
                  &ResolveDependenciesTask::onVersionsFetched);
     }
@@ -357,9 +357,9 @@ QString ResolveDependenciesTask::activePlatform() const
                : m_active_target.source.displayName();
 }
 
-bool ResolveDependenciesTask::takeSucceededJob(const QString& failureMessage)
+bool ResolveDependenciesTask::takeSucceededJob(const QString& error)
 {
-    auto job = std::move(m_current_job);
+    const auto job = std::move(m_current_job);
     if (!isRunning())
     {
         return false;
@@ -371,7 +371,7 @@ bool ResolveDependenciesTask::takeSucceededJob(const QString& failureMessage)
     }
     if (!job || !job->wasSuccessful())
     {
-        finishCurrent(failureMessage);
+        finishCurrent(error);
         return false;
     }
     return true;
@@ -388,8 +388,9 @@ void ResolveDependenciesTask::onVersionFetched()
 
     try
     {
-        auto obj = Json::requireObject(QJsonDocument::fromJson(m_response));
-        m_active_version = Modrinth::loadIndexedPackVersion(obj);
+        auto version_object =
+            Json::requireObject(QJsonDocument::fromJson(m_response));
+        m_active_version = Modrinth::loadIndexedPackVersion(version_object);
     }
     catch (const Json::JsonException& e)
     {
@@ -408,8 +409,8 @@ void ResolveDependenciesTask::onVersionFetched()
     const auto project = m_active_version.addonId.toString();
     if (m_active_target.project.isEmpty())
     {
-        auto pack_key = projectKey(m_active_target.provider,
-                                   m_active_target.source.api_url, project);
+        const auto pack_key = projectKey(
+            m_active_target.provider, m_active_target.source.api_url, project);
         if (m_known.contains(pack_key))
         {
             processNext();
@@ -434,19 +435,19 @@ void ResolveDependenciesTask::onProjectFetched()
         m_active_target.provider == ModPlatform::Provider::FLAME;
     try
     {
-        auto doc = QJsonDocument::fromJson(m_response);
+        const auto doc = QJsonDocument::fromJson(m_response);
         if (is_flame)
         {
-            auto project_obj =
+            auto project_object =
                 Json::requireObject(Json::requireObject(doc), "data");
-            FlameMod::loadIndexedPack(m_active_pack, project_obj);
+            FlameMod::loadIndexedPack(m_active_pack, project_object);
         }
         else
         {
-            ModrinthAPI api(m_active_target.source);
-            auto project_obj = Json::requireObject(doc);
-            Modrinth::loadIndexedPack(m_active_pack, project_obj, ModAPI::Mod,
-                                      &api);
+            const ModrinthAPI api(m_active_target.source);
+            auto project_object = Json::requireObject(doc);
+            Modrinth::loadIndexedPack(m_active_pack, project_object,
+                                      ModAPI::Mod, &api);
         }
     }
     catch (const Json::JsonException& e)
@@ -479,7 +480,7 @@ void ResolveDependenciesTask::onVersionsFetched()
         m_active_target.provider == ModPlatform::Provider::FLAME;
     try
     {
-        auto doc = QJsonDocument::fromJson(m_response);
+        const auto doc = QJsonDocument::fromJson(m_response);
         if (is_flame)
         {
             auto versions =
@@ -575,11 +576,11 @@ void ResolveDependenciesTask::finishCurrent(const QString& error)
 }
 
 void ResolveDependenciesTask::startJob(
-    NetJob::Ptr job, void (ResolveDependenciesTask::*onFinished)())
+    NetJob::Ptr job, void (ResolveDependenciesTask::*callback)())
 {
     m_response.clear();
     m_current_job = std::move(job);
-    connect(m_current_job.get(), &Task::finished, this, onFinished);
+    connect(m_current_job.get(), &Task::finished, this, callback);
     connect(m_current_job.get(), &Task::details, this, &Task::details);
     m_current_job->start();
 }
@@ -593,7 +594,7 @@ bool ResolveDependenciesTask::isCompatible(
         return false;
     }
 
-    auto loaders = ModrinthAPI::getModLoaderStrings(m_loaders);
+    const auto loaders = ModrinthAPI::getModLoaderStrings(m_loaders);
     for (const auto& loader : version.loaders)
     {
         if (loaders.contains(loader))

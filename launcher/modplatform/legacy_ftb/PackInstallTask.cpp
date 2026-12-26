@@ -78,11 +78,11 @@ std::optional<QStringList> extractLegacyPackWorker(
 
 PackInstallTask::PackInstallTask(QNetworkAccessManager* network,
                                  const Modpack& pack, QString version)
-    : m_progress_reporter(this, this)
+    : m_network(network),
+      m_progress_reporter(this, this),
+      m_pack(pack),
+      m_version(std::move(version))
 {
-    m_pack = pack;
-    m_version = version;
-    m_network = network;
 }
 
 PackInstallTask::~PackInstallTask()
@@ -104,10 +104,11 @@ void PackInstallTask::downloadPack()
 {
     setStatus(tr("Downloading modpack"));
 
-    auto packoffset =
+    const QString pack_offset =
         u"%1/%2/%3"_s
             .arg(m_pack.dir, m_version.replace(u"."_s, u"_"_s), m_pack.file);
-    auto entry = APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, packoffset);
+    auto entry =
+        APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, pack_offset);
     netJobContainer.reset(new NetJob(u"Download FTB Pack"_s, m_network));
     netJobContainer->setStatusSubject(tr("Downloading modpack"));
 
@@ -116,15 +117,15 @@ void PackInstallTask::downloadPack()
     if (m_pack.type == PackType::Private)
     {
         url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"privatepacks/%1"_s)
-                  .arg(packoffset);
+                  .arg(pack_offset);
     }
     else
     {
         url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"modpacks/%1"_s)
-                  .arg(packoffset);
+                  .arg(pack_offset);
     }
-    auto dl = Net::Download::makeCached(QUrl(url), entry);
-    netJobContainer->addNetAction(std::move(dl));
+    auto download = Net::Download::makeCached(QUrl(url), entry);
+    netJobContainer->addNetAction(std::move(download));
     archivePath = entry->getFullPath();
 
     connect(netJobContainer.get(), &NetJob::succeeded, this,
@@ -174,16 +175,16 @@ void PackInstallTask::unzip()
     setProgress(0, 0);
     setStatus(tr("Extracting modpack"));
     Q_EMIT details(QString());
-    QDir extractDir(m_stagingPath);
+    const QDir extract_dir(m_stagingPath);
 
     {
-        QuaZip packZip(archivePath);
-        if (!packZip.open(QuaZip::mdUnzip))
+        QuaZip pack_zip(archivePath);
+        if (!pack_zip.open(QuaZip::mdUnzip))
         {
             emitFailed(tr("Failed to open modpack file %1!").arg(archivePath));
             return;
         }
-        packZip.close();
+        pack_zip.close();
     }
 
     auto progress = std::make_shared<TransferProgress>();
@@ -191,7 +192,7 @@ void PackInstallTask::unzip()
 
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractLegacyPackWorker, archivePath,
-        FS::pathCombine(extractDir.absolutePath(), u"unzip"_s),
+        FS::pathCombine(extract_dir.absolutePath(), u"unzip"_s),
         std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onUnzipFinished);
@@ -224,8 +225,8 @@ void PackInstallTask::install()
     setProgress(0, 0);
     setStatus(tr("Installing modpack"));
     Q_EMIT details(QString());
-    QDir unzipMcDir(m_stagingPath + u"/unzip/minecraft"_s);
-    if (unzipMcDir.exists())
+    const QDir unzip_mc_dir(m_stagingPath + u"/unzip/minecraft"_s);
+    if (unzip_mc_dir.exists())
     {
         // ok, found minecraft dir, move contents to instance dir
         if (!FS::move(m_stagingPath + u"/unzip/minecraft"_s,
@@ -236,12 +237,13 @@ void PackInstallTask::install()
         }
     }
 
-    QString instanceConfigPath = FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    auto instanceSettings =
-        std::make_shared<INISettingsObject>(instanceConfigPath);
-    instanceSettings->suspendSave();
+    const QString instance_config_path =
+        FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    auto instance_settings =
+        std::make_shared<INISettingsObject>(instance_config_path);
+    instance_settings->suspendSave();
 
-    MinecraftInstance instance(m_globalSettings, instanceSettings,
+    MinecraftInstance instance(m_globalSettings, instance_settings,
                                m_stagingPath);
     auto components = instance.getPackProfile();
     components->buildingFromScratch();
@@ -250,43 +252,44 @@ void PackInstallTask::install()
     bool fallback = true;
 
     // handle different versions
-    QFile packJson(m_stagingPath + u"/.minecraft/pack.json"_s);
-    QDir jarmodDir = QDir(m_stagingPath + u"/unzip/instMods"_s);
-    if (packJson.open(QIODevice::ReadOnly | QIODevice::Text))
+    QFile pack_json(m_stagingPath + u"/.minecraft/pack.json"_s);
+    if (pack_json.open(QIODevice::ReadOnly | QIODevice::Text))
     {
-        QJsonDocument doc = QJsonDocument::fromJson(packJson.readAll());
-        packJson.close();
+        const QJsonDocument doc = QJsonDocument::fromJson(pack_json.readAll());
+        pack_json.close();
 
         // we only care about the libs
-        QJsonArray libs = doc.object().value(u"libraries"_s).toArray();
+        const QJsonArray libs = doc.object().value(u"libraries"_s).toArray();
 
-        for (const QJsonValue& value : std::as_const(libs))
+        for (const QJsonValue& value : libs)
         {
-            QString nameValue = value.toObject().value(u"name"_s).toString();
-            if (!nameValue.startsWith(u"net.minecraftforge"_s))
+            const QString name_value =
+                value.toObject().value(u"name"_s).toString();
+            if (!name_value.startsWith(u"net.minecraftforge"_s))
             {
                 continue;
             }
 
-            GradleSpecifier forgeVersion(nameValue);
+            const GradleSpecifier forge_version(name_value);
 
             components->setComponentVersion(u"net.minecraftforge"_s,
-                                            forgeVersion.version()
+                                            forge_version.version()
                                                 .replace(m_pack.mcVersion, u""_s)
                                                 .replace(u"-"_s, u""_s));
-            packJson.remove();
+            pack_json.remove();
             fallback = false;
             break;
         }
     }
 
-    if (jarmodDir.exists())
+    const QDir jarmod_dir(m_stagingPath + u"/unzip/instMods"_s);
+    if (jarmod_dir.exists())
     {
         qCDebug(lcModPlatform) << "Found jarmods, installing...";
 
         QStringList jarmods;
         for (const auto& info :
-             jarmodDir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
+             jarmod_dir.entryInfoList(QDir::NoDotAndDotDot | QDir::Files))
         {
             qCDebug(lcModPlatform) << "Jarmod:" << info.fileName();
             jarmods.push_back(info.absoluteFilePath());
@@ -316,7 +319,7 @@ void PackInstallTask::install()
         m_instIcon = u"ftb_logo"_s;
     }
     instance.setIconKey(m_instIcon);
-    instanceSettings->resumeSave();
+    instance_settings->resumeSave();
 
     emitSucceeded();
 }
