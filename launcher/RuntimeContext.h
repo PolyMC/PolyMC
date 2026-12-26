@@ -31,9 +31,23 @@ struct RuntimeContext
 
     QString mappedJavaRealArchitecture() const noexcept
     {
+        if (javaRealArchitecture == QLatin1StringView("amd64"))
+        {
+            return QStringLiteral("x86_64");
+        }
+        if (javaRealArchitecture == QLatin1StringView("i386") ||
+            javaRealArchitecture == QLatin1StringView("i686"))
+        {
+            return QStringLiteral("x86");
+        }
         if (javaRealArchitecture == QLatin1StringView("aarch64"))
         {
             return QStringLiteral("arm64");
+        }
+        if (javaRealArchitecture == QLatin1StringView("arm") ||
+            javaRealArchitecture == QLatin1StringView("armhf"))
+        {
+            return QStringLiteral("arm32");
         }
         return javaRealArchitecture;
     }
@@ -58,11 +72,8 @@ struct RuntimeContext
     bool isLegacyArch() const noexcept
     {
         const QString architecture = mappedJavaRealArchitecture();
-        return architecture == QLatin1String("amd64") ||
-               architecture == QLatin1String("x86_64") ||
-               architecture == QLatin1String("i386") ||
-               architecture == QLatin1String("i686") ||
-               architecture == QLatin1String("x86");
+        return architecture == QLatin1StringView("x86_64") ||
+               architecture == QLatin1StringView("x86");
     }
 
     bool classifierMatches(const QString& target) const

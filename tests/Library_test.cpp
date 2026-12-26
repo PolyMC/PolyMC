@@ -413,6 +413,46 @@ private Q_SLOTS:
                  "5.16/twitch-platform-5.16-natives-windows-64.jar"_s));
     }
 
+    void test_runtime_context_arch_mapping()
+    {
+        const RuntimeContext amd64_ctx =
+            dummyContext(u"linux"_s, u"64"_s, u"amd64"_s);
+        QCOMPARE(amd64_ctx.mappedJavaRealArchitecture(), u"x86_64"_s);
+        QCOMPARE(amd64_ctx.getClassifier(), u"linux-x86_64"_s);
+        QVERIFY(amd64_ctx.isLegacyArch());
+        QVERIFY(amd64_ctx.classifierMatches(u"linux-x86_64"_s));
+        QVERIFY(amd64_ctx.classifierMatches(u"linux"_s));
+
+        const RuntimeContext i386_ctx =
+            dummyContext(u"windows"_s, u"32"_s, u"i386"_s);
+        QCOMPARE(i386_ctx.mappedJavaRealArchitecture(), u"x86"_s);
+        QCOMPARE(i386_ctx.getClassifier(), u"windows-x86"_s);
+        QVERIFY(i386_ctx.isLegacyArch());
+
+        const RuntimeContext i686_ctx =
+            dummyContext(u"linux"_s, u"32"_s, u"i686"_s);
+        QCOMPARE(i686_ctx.mappedJavaRealArchitecture(), u"x86"_s);
+        QVERIFY(i686_ctx.isLegacyArch());
+
+        const RuntimeContext arm64_ctx =
+            dummyContext(u"osx"_s, u"64"_s, u"aarch64"_s);
+        QCOMPARE(arm64_ctx.mappedJavaRealArchitecture(), u"arm64"_s);
+        QCOMPARE(arm64_ctx.getClassifier(), u"osx-arm64"_s);
+        QVERIFY(!arm64_ctx.isLegacyArch());
+        QVERIFY(arm64_ctx.classifierMatches(u"osx-arm64"_s));
+        QVERIFY(!arm64_ctx.classifierMatches(u"osx"_s));
+
+        const RuntimeContext arm_ctx =
+            dummyContext(u"linux"_s, u"32"_s, u"arm"_s);
+        QCOMPARE(arm_ctx.mappedJavaRealArchitecture(), u"arm32"_s);
+        QVERIFY(!arm_ctx.isLegacyArch());
+
+        const RuntimeContext armhf_ctx =
+            dummyContext(u"linux"_s, u"32"_s, u"armhf"_s);
+        QCOMPARE(armhf_ctx.mappedJavaRealArchitecture(), u"arm32"_s);
+        QCOMPARE(armhf_ctx.getClassifier(), u"linux-arm32"_s);
+    }
+
 private:
     std::unique_ptr<HttpMetaCache> cache;
 };
