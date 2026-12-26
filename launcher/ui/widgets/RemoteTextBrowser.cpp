@@ -42,13 +42,65 @@ QImage placeholderImage()
 
 RemoteTextBrowser::RemoteTextBrowser(QWidget* parent) : QTextBrowser(parent)
 {
-    document()->setDefaultStyleSheet(
-        QStringLiteral("code { white-space: pre-wrap; }"));
-    document()->setUndoRedoEnabled(false);
+    resetDocument();
 
     setOpenLinks(false);
     connect(this, &QTextBrowser::anchorClicked, this,
             &RemoteTextBrowser::onAnchorClicked);
+}
+
+RemoteTextBrowser::~RemoteTextBrowser()
+{
+    cancelJobs();
+}
+
+void RemoteTextBrowser::cancelJobs()
+{
+    const auto jobs = std::move(m_jobs);
+    m_jobs.clear();
+    m_pendingJobs.clear();
+
+    for (const auto& job : jobs)
+    {
+        if (job)
+        {
+            disconnect(job, nullptr, this, nullptr);
+            if (job->isRunning())
+            {
+                job->abort();
+            }
+        }
+    }
+
+    m_loading.clear();
+    m_failed.clear();
+    m_pendingImages.clear();
+}
+
+void RemoteTextBrowser::resetDocument()
+{
+    QTextDocument* old_doc = document();
+    const bool owns_old_doc = old_doc && old_doc->parent() == this;
+    auto* new_doc = new QTextDocument(this);
+    if (old_doc)
+    {
+        new_doc->setDefaultFont(old_doc->defaultFont());
+        new_doc->setDocumentMargin(old_doc->documentMargin());
+    }
+    new_doc->setDefaultStyleSheet(
+        QStringLiteral("code { white-space: pre-wrap; }"));
+    new_doc->setUndoRedoEnabled(false);
+    setDocument(new_doc);
+    if (owns_old_doc)
+    {
+        delete old_doc;
+    }
+}
+
+void RemoteTextBrowser::clear()
+{
+    cancelJobs();
+    resetDocument();
 }
 
 void RemoteTextBrowser::onAnchorClicked(const QUrl& url)
@@ -207,26 +259,14 @@ QVariant RemoteTextBrowser::loadResource(int type, const QUrl& url)
 
 void RemoteTextBrowser::setHtml(const QString& text)
 {
-    // abort remaining jobs
-    const auto jobs = m_jobs;
-    m_jobs.clear();
-    m_pendingJobs.clear();
+    cancelJobs();
+    resetDocument();
 
-    for (const auto& job : jobs)
+    if (text.isEmpty())
     {
-        if (job)
-        {
-            disconnect(job, nullptr, this, nullptr);
-            if (job->isRunning())
-            {
-                job->abort();
-            }
-        }
+        return;
     }
 
-    m_loading.clear();
-    m_failed.clear();
-    m_pendingImages.clear();
     QTextBrowser::setHtml(text);
 
     auto* doc = document();
@@ -342,23 +382,32 @@ QImage RemoteTextBrowser::loadScaled(const QString& path) const
         return {};
     }
 
+    constexpr int default_max_width = 1024;
+    constexpr int max_height = 2048;
+
     const int viewport_width = viewport()->width();
-    const int max_width = viewport_width - 16;
+    const int max_width =
+        viewport_width >= 80 ? viewport_width - 16 : default_max_width;
+    const QSize max_size(max_width, max_height);
 
-    if (max_width >= 64)
+    const QSize image_size = reader.size();
+    if (image_size.isValid() && (image_size.width() > max_size.width() ||
+                                 image_size.height() > max_size.height()))
     {
-        // even scale
-        const QSize image_size = reader.size();
-
-        if (image_size.isValid() && image_size.width() > max_width)
-        {
-            const int scaled_height =
-                qMax(1, image_size.height() * max_width / image_size.width());
-            reader.setScaledSize({max_width, scaled_height});
-        }
+        const QSize scaled =
+            image_size.scaled(max_size, Qt::KeepAspectRatio).expandedTo({1, 1});
+        reader.setScaledSize(scaled);
     }
 
-    return reader.read();
+    QImage image = reader.read();
+    if (!image.isNull() && (image.width() > max_size.width() ||
+                            image.height() > max_size.height()))
+    {
+        image = image.scaled(max_size, Qt::KeepAspectRatio,
+                             Qt::SmoothTransformation);
+    }
+
+    return image;
 }
 
 QList<RemoteTextBrowser::ImageFragment> RemoteTextBrowser::collectFragments(

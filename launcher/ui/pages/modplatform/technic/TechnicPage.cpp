@@ -123,6 +123,15 @@ void TechnicPage::openedImpl()
 {
     suggestCurrent();
     triggerSearch();
+    if (ui->packView->currentIndex().isValid() && current.metadataLoaded)
+    {
+        updateDescription();
+    }
+}
+
+void TechnicPage::closedImpl()
+{
+    ui->packDescription->clear();
 }
 
 void TechnicPage::triggerSearch()
@@ -143,6 +152,7 @@ void TechnicPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     if (!first.isValid())
     {
         current = {};
+        ui->packDescription->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -261,10 +271,9 @@ void TechnicPage::onPackMetaReceived()
     metadataLoaded();
 }
 
-// expects current.metadataLoaded to be true
-void TechnicPage::metadataLoaded()
+void TechnicPage::updateDescription()
 {
-    QString text = u""_s;
+    QString text;
     const QString& name = current.name;
 
     if (current.websiteUrl.isEmpty())
@@ -285,6 +294,12 @@ void TechnicPage::metadataLoaded()
     text += u"<br><br>"_s;
 
     ui->packDescription->setHtml(text + current.description);
+}
+
+// expects current.metadataLoaded to be true
+void TechnicPage::metadataLoaded()
+{
+    updateDescription();
 
     // Strip trailing forward-slashes from Solder URL's
     if (current.isSolder)

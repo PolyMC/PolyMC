@@ -37,7 +37,6 @@
 
 #include <QWidget>
 #include <QTreeView>
-#include <QTextBrowser>
 #include <QIcon>
 #include <QModelIndex>
 #include <QString>
@@ -50,6 +49,7 @@
 #include "QObjectPtr.h"
 
 class NewInstanceDialog;
+class RemoteTextBrowser;
 
 namespace LegacyFTB
 {
@@ -87,10 +87,12 @@ public:
     }
     bool shouldDisplay() const override;
     void openedImpl() override;
+    void closedImpl() override;
     void retranslate() override;
 
 private:
     void suggestCurrent();
+    void updateDescription(const Modpack& pack);
     void onPackSelectionChanged(Modpack* pack = nullptr);
 
 private Q_SLOTS:
@@ -120,7 +122,7 @@ private Q_SLOTS:
 private:
     FilterModel* currentModel = nullptr;
     QTreeView* currentList = nullptr;
-    QTextBrowser* currentModpackInfo = nullptr;
+    RemoteTextBrowser* currentModpackInfo = nullptr;
 
     bool initialized = false;
     Modpack selected;

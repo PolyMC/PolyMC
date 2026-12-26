@@ -114,7 +114,17 @@ void AtlPage::openedImpl()
         initialized = true;
     }
 
+    if (ui->packView->currentIndex().isValid() && !selected.name.isEmpty())
+    {
+        QString description = selected.description;
+        ui->packDescription->setHtml(description.replace(u"\n"_s, u"<br>"_s));
+    }
     suggestCurrent();
+}
+
+void AtlPage::closedImpl()
+{
+    ui->packDescription->clear();
 }
 
 void AtlPage::suggestCurrent()
@@ -162,6 +172,8 @@ void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
     if (!first.isValid())
     {
+        selected = {};
+        ui->packDescription->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -172,7 +184,8 @@ void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     selected =
         filterModel->data(first, Qt::UserRole).value<ATLauncher::IndexedPack>();
 
-    ui->packDescription->setHtml(selected.description.replace(u"\n"_s, u"<br>"_s));
+    QString description = selected.description;
+    ui->packDescription->setHtml(description.replace(u"\n"_s, u"<br>"_s));
 
     for (const auto& version : std::as_const(selected.versions))
     {

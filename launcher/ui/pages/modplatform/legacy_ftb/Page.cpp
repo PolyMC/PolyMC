@@ -179,7 +179,32 @@ void Page::openedImpl()
             ftbPrivatePacks->getCurrentPackCodes().values());
         initialized = true;
     }
+    if (currentList && currentList->currentIndex().isValid() &&
+        !selected.name.isEmpty())
+    {
+        updateDescription(selected);
+    }
     suggestCurrent();
+}
+
+void Page::closedImpl()
+{
+    ui->publicPackDescription->clear();
+    ui->thirdPartyPackDescription->clear();
+    ui->privatePackDescription->clear();
+}
+
+void Page::updateDescription(const Modpack& pack)
+{
+    if (!currentModpackInfo)
+    {
+        return;
+    }
+    QString mods_list = pack.mods;
+    currentModpackInfo->setHtml(
+        u"Pack by <b>"_s + pack.author + u"</b><br>Minecraft "_s +
+        pack.mcVersion + u"<br><br>"_s + pack.description + u"<ul><li>"_s +
+        mods_list.replace(u";"_s, u"</li><li>"_s) + u"</li></ul>"_s);
 }
 
 void Page::retranslate()
@@ -323,11 +348,7 @@ void Page::onPackSelectionChanged(Modpack* pack)
         if (pack)
         {
             selected = *pack;
-            currentModpackInfo->setHtml(
-                u"Pack by <b>"_s + pack->author + u"</b>"_s + u"<br>Minecraft "_s +
-                pack->mcVersion + u"<br>"_s + u"<br>"_s + pack->description +
-                u"<ul><li>"_s + pack->mods.replace(u";"_s, u"</li><li>"_s) +
-                u"</li></ul>"_s);
+            updateDescription(selected);
             bool current_added = false;
 
             for (int i = 0; i < pack->oldVersions.size(); i++)
@@ -349,7 +370,7 @@ void Page::onPackSelectionChanged(Modpack* pack)
         {
             selected = {};
             selectedVersion.clear();
-            currentModpackInfo->setHtml(u""_s);
+            currentModpackInfo->clear();
             if (isOpened)
             {
                 dialog->setSuggestedPack();
@@ -383,6 +404,11 @@ void Page::onSortingSelectionChanged(QString text)
 
 void Page::onTabChanged(int tab)
 {
+    if (currentModpackInfo)
+    {
+        currentModpackInfo->clear();
+    }
+
     if (tab == 1)
     {
         currentModel = thirdPartyFilterModel;

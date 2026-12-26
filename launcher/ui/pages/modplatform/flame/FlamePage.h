@@ -84,6 +84,7 @@ public:
     void updateUi();
 
     void openedImpl() override;
+    void closedImpl() override;
 
     bool eventFilter(QObject* watched, QEvent* event) override;
 

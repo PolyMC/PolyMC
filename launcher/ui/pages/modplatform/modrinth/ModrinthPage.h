@@ -116,6 +116,7 @@ public:
 
     void retranslate() override;
     void openedImpl() override;
+    void closedImpl() override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private Q_SLOTS:

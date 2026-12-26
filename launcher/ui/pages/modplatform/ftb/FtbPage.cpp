@@ -128,7 +128,17 @@ void FtbPage::openedImpl()
         initialised = true;
     }
 
+    if (ui->packView->currentIndex().isValid() && !selected.name.isEmpty())
+    {
+        ui->packDescription->setHtml(
+            Markdown::toHtml(selected.description.toUtf8()));
+    }
     suggestCurrent();
+}
+
+void FtbPage::closedImpl()
+{
+    ui->packDescription->clear();
 }
 
 void FtbPage::suggestCurrent()
@@ -180,6 +190,8 @@ void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
     if (!first.isValid())
     {
+        selected = {};
+        ui->packDescription->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();

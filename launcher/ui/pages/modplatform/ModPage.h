@@ -100,6 +100,7 @@ public:
     void updateModVersions(int previous = -1);
 
     void openedImpl() override;
+    void closedImpl() override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
     MinecraftInstance* m_instance;

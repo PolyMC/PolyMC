@@ -22,6 +22,7 @@ class RemoteTextBrowser : public QTextBrowser
     Q_OBJECT
 public:
     RemoteTextBrowser(QWidget* parent = nullptr);
+    ~RemoteTextBrowser() override;
 
 protected:
     static constexpr int Marked = QTextFormat::UserProperty + 1;
@@ -31,8 +32,11 @@ protected:
 
 public Q_SLOTS:
     void setHtml(const QString& text);
+    void clear();
 
 private:
+    void cancelJobs();
+    void resetDocument();
     void rerender(QTextDocument* doc, const QUrl& url, const QSize& size);
     QSize fittedSize(const QSize& image, const QSizeF& author) const;
     QImage loadScaled(const QString& path) const;

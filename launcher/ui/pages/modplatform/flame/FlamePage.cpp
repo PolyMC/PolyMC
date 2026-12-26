@@ -147,6 +147,15 @@ void FlamePage::openedImpl()
 {
     suggestCurrent();
     triggerSearch();
+    if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
+    {
+        updateUi();
+    }
+}
+
+void FlamePage::closedImpl()
+{
+    ui->packDescription->clear();
 }
 
 void FlamePage::triggerSearch()
@@ -167,6 +176,8 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
     if (!first.isValid())
     {
+        current = {};
+        ui->packDescription->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();

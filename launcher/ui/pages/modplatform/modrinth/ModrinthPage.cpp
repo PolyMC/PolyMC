@@ -135,6 +135,15 @@ void ModrinthPage::openedImpl()
     BasePage::openedImpl();
     suggestCurrent();
     triggerSearch();
+    if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
+    {
+        updateUI();
+    }
+}
+
+void ModrinthPage::closedImpl()
+{
+    ui->packDescription->clear();
 }
 
 bool ModrinthPage::eventFilter(QObject* watched, QEvent* event)
@@ -163,6 +172,8 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
 
     if (!index.isValid())
     {
+        current = {};
+        ui->packDescription->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();

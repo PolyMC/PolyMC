@@ -255,6 +255,15 @@ void ModPage::openedImpl()
     updateSelectionButton();
     loadCategories();
     triggerSearch();
+    if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
+    {
+        updateUi();
+    }
+}
+
+void ModPage::closedImpl()
+{
+    ui->packDescription->clear();
 }
 
 bool ModPage::eventFilter(QObject* watched, QEvent* event)
@@ -356,6 +365,7 @@ void ModPage::onSelectionChanged(QModelIndex index, QModelIndex /*previous*/)
     if (!index.isValid())
     {
         current = {};
+        ui->packDescription->clear();
         updateSelectionButton();
         return;
     }

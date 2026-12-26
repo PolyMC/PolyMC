@@ -81,11 +81,13 @@ public:
     void retranslate() override;
 
     void openedImpl() override;
+    void closedImpl() override;
 
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void suggestCurrent();
+    void updateDescription();
     void metadataLoaded();
     void selectVersion();
     void onPackMetaReceived();
