@@ -39,7 +39,7 @@
 #include <QIcon>
 #include <QString>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "ui/pages/BasePage.h"
 
 namespace Ui
@@ -52,7 +52,7 @@ class NotesPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit NotesPage(BaseInstance* inst, QWidget* parent = nullptr);
+    explicit NotesPage(MinecraftInstance* inst, QWidget* parent = nullptr);
     virtual ~NotesPage();
     virtual QString displayName() const override
     {
@@ -72,5 +72,5 @@ public:
 
 private:
     Ui::NotesPage* ui;
-    BaseInstance* m_inst;
+    MinecraftInstance* m_inst;
 };

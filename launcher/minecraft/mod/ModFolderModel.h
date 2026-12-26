@@ -44,8 +44,6 @@
 #include "Mod.h"
 #include "ResourceFolderModel.h"
 
-class LegacyInstance;
-class BaseInstance;
 class QFileSystemWatcher;
 
 /**

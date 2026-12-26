@@ -17,9 +17,7 @@
 
 #include <QDialog>
 #include <QString>
-#include <BaseInstance.h>
-
-class BaseInstance;
+#include "minecraft/MinecraftInstance.h"
 
 namespace Ui
 {

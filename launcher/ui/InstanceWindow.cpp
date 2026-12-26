@@ -138,21 +138,21 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     }
 
     // set up instance and launch process recognition
-    connect(m_instance.get(), &BaseInstance::runningStatusChanged, this,
+    connect(m_instance.get(), &MinecraftInstance::runningStatusChanged, this,
             &InstanceWindow::runningStateChanged);
-    connect(m_instance.get(), &BaseInstance::suspendStatusChanged, this,
+    connect(m_instance.get(), &MinecraftInstance::suspendStatusChanged, this,
             &InstanceWindow::updateLaunchButtons);
 
     // set up instance destruction detection
-    connect(m_instance.get(), &BaseInstance::statusChanged, this,
+    connect(m_instance.get(), &MinecraftInstance::statusChanged, this,
             &InstanceWindow::on_instanceStatusChanged);
     show();
 }
 
-void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status,
-                                              BaseInstance::Status status)
+void InstanceWindow::on_instanceStatusChanged(MinecraftInstance::Status,
+                                              MinecraftInstance::Status status)
 {
-    if (status == BaseInstance::Status::Gone)
+    if (status == MinecraftInstance::Status::Gone)
     {
         m_doNotSave = true;
         close();

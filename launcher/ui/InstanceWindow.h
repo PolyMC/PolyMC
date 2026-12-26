@@ -38,8 +38,8 @@
 #include <QMainWindow>
 #include <QString>
 
-#include "BaseInstance.h"
 #include "launch/LaunchTask.h"
+#include "minecraft/MinecraftInstance.h"
 
 #include "ui/pages/BasePageContainer.h"
 
@@ -77,8 +77,8 @@ private Q_SLOTS:
     void on_btnLaunchMinecraftDemo_clicked();
 
     void runningStateChanged(bool running);
-    void on_instanceStatusChanged(BaseInstance::Status,
-                                  BaseInstance::Status status);
+    void on_instanceStatusChanged(MinecraftInstance::Status,
+                                  MinecraftInstance::Status status);
 
 protected:
     void closeEvent(QCloseEvent*) override;

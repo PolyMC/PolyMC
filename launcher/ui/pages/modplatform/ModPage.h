@@ -8,7 +8,6 @@
 
 #include <memory>
 
-#include "BaseInstance.h"
 #include "QObjectPtr.h"
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/ModAPI.h"
@@ -34,7 +33,7 @@ class ModPage : public QWidget, public BasePage
 public:
     template <typename T>
     static T* create(ModDownloadDialog* dialog, ModAPI::ResourceType type,
-                     BaseInstance* instance)
+                     MinecraftInstance* instance)
     {
         auto* page = new T(dialog, type, instance);
         addFilterWidget(page, instance);
@@ -42,7 +41,7 @@ public:
     }
 
     // Gives a new page the filter for the instance's Minecraft version
-    static void addFilterWidget(ModPage* page, BaseInstance* instance);
+    static void addFilterWidget(ModPage* page, MinecraftInstance* instance);
 
     ~ModPage() override;
 
@@ -101,11 +100,11 @@ public:
     void openedImpl() override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
-    BaseInstance* m_instance;
+    MinecraftInstance* m_instance;
 
 protected:
     ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
-            BaseInstance* instance, ModAPI* api);
+            MinecraftInstance* instance, ModAPI* api);
     void initializeListModel(ModPlatform::ListModel* model);
     void updateSelectionButton();
 

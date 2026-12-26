@@ -28,7 +28,7 @@
 #include <cstdint>
 #include <utility>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
@@ -183,12 +183,12 @@ public Q_SLOTS:
     void on_GroupStateChanged(const QString& group, bool collapsed);
 
 private Q_SLOTS:
-    void propertiesChanged(BaseInstance* inst);
+    void propertiesChanged(MinecraftInstance* inst);
     void providerUpdated();
     void instanceDirContentsChanged(const QString& path);
 
 private:
-    int getInstIndex(const BaseInstance* inst) const;
+    int getInstIndex(const MinecraftInstance* inst) const;
     void updateTotalPlayTime();
     void suspendWatch();
     void resumeWatch();

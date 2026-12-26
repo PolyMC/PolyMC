@@ -246,7 +246,7 @@ private:
     QList<Slice> m_slices;
 };
 
-StoragePage::StoragePage(BaseInstance* instance, QWidget* parent)
+StoragePage::StoragePage(MinecraftInstance* instance, QWidget* parent)
     : QWidget(parent), ui(new Ui::StoragePage), m_inst(instance)
 {
     ui->setupUi(this);

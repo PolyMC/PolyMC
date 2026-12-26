@@ -15,8 +15,7 @@
 #include <utility>
 #include <vector>
 
-#include "BaseInstance.h"
-
+#include "minecraft/MinecraftInstance.h"
 #include "modplatform/modrinth/ModrinthPackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 

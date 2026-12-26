@@ -163,7 +163,7 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
         {
             setInstanceLaunchTaskChanged(launch_task, true);
         }
-        connect(m_instance.get(), &BaseInstance::launchTaskChanged, this,
+        connect(m_instance.get(), &MinecraftInstance::launchTaskChanged, this,
                 &LogPage::onInstanceLaunchTaskChanged);
     }
 

@@ -7,7 +7,7 @@
 
 #include "settings/SettingsObject.h"
 #include "launch/LaunchTask.h"
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 
 using namespace Qt::StringLiterals;
 

@@ -79,7 +79,6 @@
 #include <QWidgetAction>
 #include <QShortcut>
 
-#include <BaseInstance.h>
 #include <InstanceList.h>
 #include <FileSystem.h>
 #include <icons/IconList.h>
@@ -2572,10 +2571,10 @@ void MainWindow::instanceChanged(const QModelIndex& current,
     if (m_selectedInstance)
     {
         disconnect(m_selectedInstance.get(),
-                   &BaseInstance::runningStatusChanged, this,
+                   &MinecraftInstance::runningStatusChanged, this,
                    &MainWindow::refreshCurrentInstance);
         disconnect(m_selectedInstance.get(),
-                   &BaseInstance::suspendStatusChanged, this,
+                   &MinecraftInstance::suspendStatusChanged, this,
                    &MainWindow::onSuspendStatusChanged);
     }
     if (!current.isValid())
@@ -2591,10 +2590,7 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         ui->instanceToolBar->setEnabled(true);
         ui->setInstanceActionsEnabled(true);
         const bool can_launch = m_selectedInstance->canLaunch();
-        auto* instance =
-            qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
-        const bool can_demo =
-            can_launch && instance && instance->supportsDemo();
+        const bool can_demo = can_launch && m_selectedInstance->supportsDemo();
 
         ui->actionLaunchInstance->setEnabled(can_launch);
         ui->actionLaunchInstanceOffline->setEnabled(can_launch);
@@ -2617,10 +2613,12 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         APPLICATION->settings()->set(u"SelectedInstance"_s,
                                      m_selectedInstance->id());
 
-        connect(m_selectedInstance.get(), &BaseInstance::runningStatusChanged,
-                this, &MainWindow::refreshCurrentInstance);
-        connect(m_selectedInstance.get(), &BaseInstance::suspendStatusChanged,
-                this, &MainWindow::onSuspendStatusChanged);
+        connect(m_selectedInstance.get(),
+                &MinecraftInstance::runningStatusChanged, this,
+                &MainWindow::refreshCurrentInstance);
+        connect(m_selectedInstance.get(),
+                &MinecraftInstance::suspendStatusChanged, this,
+                &MainWindow::onSuspendStatusChanged);
     }
     else
     {
@@ -2667,10 +2665,10 @@ void MainWindow::selectionBad()
     if (m_selectedInstance)
     {
         disconnect(m_selectedInstance.get(),
-                   &BaseInstance::runningStatusChanged, this,
+                   &MinecraftInstance::runningStatusChanged, this,
                    &MainWindow::refreshCurrentInstance);
         disconnect(m_selectedInstance.get(),
-                   &BaseInstance::suspendStatusChanged, this,
+                   &MinecraftInstance::suspendStatusChanged, this,
                    &MainWindow::onSuspendStatusChanged);
     }
     m_selectedInstance = nullptr;

@@ -21,7 +21,6 @@
 #include <memory>
 #include <vector>
 
-#include "BaseInstance.h"
 #include "ExternalResourcesPage.h"
 #include "ModDownloadTask.h"
 #include "QObjectPtr.h"
@@ -30,7 +29,7 @@ class DownloadableResourcesPage : public ExternalResourcesPage
 {
     Q_OBJECT
 public:
-    DownloadableResourcesPage(BaseInstance* instance,
+    DownloadableResourcesPage(MinecraftInstance* instance,
                               ResourceFolderModel* model,
                               QWidget* parent = nullptr);
 

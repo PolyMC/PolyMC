@@ -46,7 +46,7 @@
 #include "ui/dialogs/ModDownloadDialog.h"
 
 FlameModPage::FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
-                           BaseInstance* instance)
+                           MinecraftInstance* instance)
     : ModPage(dialog, type, instance, new FlameAPI())
 {
     // index is used to set the sorting with the flame api

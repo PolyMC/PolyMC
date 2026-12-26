@@ -4,10 +4,9 @@
 #include <QString>
 
 #include "BaseExternalTool.h"
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "settings/SettingsObject.h"
 
-class BaseInstance;
 class SettingsObject;
 class LaunchTask;
 class QProcess;

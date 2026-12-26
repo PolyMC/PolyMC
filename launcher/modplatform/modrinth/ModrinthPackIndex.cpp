@@ -152,9 +152,9 @@ Result<> Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
     return {};
 }
 
-Result<> Modrinth::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                           const QJsonArray& arr,
-                                           BaseInstance* /*inst*/) noexcept
+Result<> Modrinth::loadIndexedPackVersions(
+    ModPlatform::IndexedPack& pack, const QJsonArray& arr,
+    MinecraftInstance* /*inst*/) noexcept
 {
     QVector<ModPlatform::IndexedVersion> unsorted_versions;
 

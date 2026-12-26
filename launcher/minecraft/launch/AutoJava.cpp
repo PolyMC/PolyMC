@@ -29,8 +29,7 @@ using namespace Qt::StringLiterals;
 
 void AutoJava::executeTask()
 {
-    auto instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
+    const auto instance = m_parent->instance();
     auto settings = instance->settings();
     auto global = APPLICATION->settings();
 

@@ -23,17 +23,17 @@
 
 #include "ui/pages/BasePageProvider.h"
 
-class BaseInstance;
+class MinecraftInstance;
 
 class InstancePageProvider : public BasePageProvider
 {
 public:
-    explicit InstancePageProvider(std::shared_ptr<BaseInstance> instance);
+    explicit InstancePageProvider(std::shared_ptr<MinecraftInstance> instance);
     ~InstancePageProvider() override;
 
     QList<BasePage*> getPages() override;
     QString dialogTitle() override;
 
 private:
-    std::shared_ptr<BaseInstance> m_inst;
+    std::shared_ptr<MinecraftInstance> m_inst;
 };

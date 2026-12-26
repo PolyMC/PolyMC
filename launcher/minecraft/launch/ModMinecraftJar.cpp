@@ -49,8 +49,7 @@ using namespace Qt::StringLiterals;
 
 void ModMinecraftJar::executeTask()
 {
-    const auto minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
+    const auto minecraft_instance = m_parent->instance();
 
     const auto jar_mods = minecraft_instance->getJarMods();
     if (jar_mods.empty())
@@ -116,8 +115,7 @@ void ModMinecraftJar::finalize()
 
 bool ModMinecraftJar::removeJar()
 {
-    const auto minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
+    const auto minecraft_instance = m_parent->instance();
     const QString final_jar_path =
         QDir(minecraft_instance->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
     QFile final_jar(final_jar_path);

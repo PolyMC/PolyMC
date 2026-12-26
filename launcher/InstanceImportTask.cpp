@@ -41,7 +41,7 @@
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
 #include "MMCZip.h"
-#include "NullInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
 
 #include "net/Download.h"
@@ -392,7 +392,8 @@ void InstanceImportTask::processMultiMC()
     const auto instance_settings =
         std::make_shared<INISettingsObject>(config_path);
 
-    NullInstance instance(m_globalSettings, instance_settings, m_stagingPath);
+    MinecraftInstance instance(m_globalSettings, instance_settings,
+                               m_stagingPath, false);
 
     // reset time played on import... because packs.
     instance.resetTimePlayed();

@@ -46,7 +46,7 @@ using namespace Qt::StringLiterals;
 
 ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
                                      QWidget* parent,
-    ModAPI::ResourceType type, BaseInstance* instance)
+    ModAPI::ResourceType type, MinecraftInstance* instance)
     : QDialog(parent),
       mods(mods),
       m_verticalLayout(new QVBoxLayout(this)),

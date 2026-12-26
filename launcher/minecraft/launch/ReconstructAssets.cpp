@@ -25,9 +25,7 @@ using namespace Qt::StringLiterals;
 
 void ReconstructAssets::executeTask()
 {
-    const auto instance = m_parent->instance();
-    const std::shared_ptr<MinecraftInstance> minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(instance);
+    const auto minecraft_instance = m_parent->instance();
     const auto components = minecraft_instance->getPackProfile();
     const auto profile = components->getProfile();
     const auto assets = profile->getMinecraftAssets();

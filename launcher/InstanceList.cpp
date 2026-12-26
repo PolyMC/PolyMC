@@ -56,12 +56,10 @@
 #include <memory>
 #include <utility>
 
-#include "BaseInstance.h"
 #include "ExponentialSeries.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
 #include "InstanceTask.h"
-#include "NullInstance.h"
 #include "QObjectPtr.h"
 #include "WatchLock.h"
 #include "minecraft/MinecraftInstance.h"
@@ -167,7 +165,7 @@ QVariant InstanceList::data(const QModelIndex& index, int role) const
     {
         return QVariant();
     }
-    auto* instance = static_cast<BaseInstance*>(index.internalPointer());
+    auto* instance = static_cast<MinecraftInstance*>(index.internalPointer());
     switch (role)
     {
         case InstancePointerRole:
@@ -217,7 +215,7 @@ bool InstanceList::setData(const QModelIndex& index, const QVariant& value,
     {
         return false;
     }
-    auto* instance = static_cast<BaseInstance*>(index.internalPointer());
+    auto* instance = static_cast<MinecraftInstance*>(index.internalPointer());
     const QString new_name = value.toString();
     if (instance->name() == new_name)
     {
@@ -608,7 +606,7 @@ void InstanceList::add(const QList<InstancePtr>& list)
     m_instances.append(list);
     for (const auto& instance : list)
     {
-        connect(instance.get(), &BaseInstance::propertiesChanged, this,
+        connect(instance.get(), &MinecraftInstance::propertiesChanged, this,
                 &InstanceList::propertiesChanged);
     }
     endInsertRows();
@@ -681,7 +679,7 @@ QModelIndex InstanceList::getInstanceIndexById(const QString& id) const
     return index(getInstIndex(getInstanceById(id).get()));
 }
 
-int InstanceList::getInstIndex(const BaseInstance* inst) const
+int InstanceList::getInstIndex(const MinecraftInstance* inst) const
 {
     const int count = m_instances.count();
     for (int i = 0; i < count; i++)
@@ -694,7 +692,7 @@ int InstanceList::getInstIndex(const BaseInstance* inst) const
     return -1;
 }
 
-void InstanceList::propertiesChanged(BaseInstance* inst)
+void InstanceList::propertiesChanged(MinecraftInstance* inst)
 {
     const int row = getInstIndex(inst);
     if (row != -1)
@@ -725,13 +723,13 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
     // just bank on the probability that this is probably a OneSix instance
     if (instance_type == "OneSix"_L1 || instance_type.isEmpty())
     {
-        instance.reset(new MinecraftInstance(
-            m_globalSettings, instance_settings, instance_root));
+        instance = std::make_shared<MinecraftInstance>(
+            m_globalSettings, instance_settings, instance_root);
     }
     else
     {
-        instance.reset(new NullInstance(m_globalSettings, instance_settings,
-                                        instance_root));
+        instance = MinecraftInstance::createInvalid(
+            m_globalSettings, instance_settings, instance_root);
     }
     qCDebug(lcLauncher) << "Loaded instance " << instance->name() << " from "
              << instance->instanceRoot();

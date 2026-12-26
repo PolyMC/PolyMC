@@ -42,8 +42,8 @@
 
 #include <memory>
 
-#include "BaseInstance.h"
 #include "DownloadableResourcesPage.h"
+#include "minecraft/MinecraftInstance.h"
 #include "minecraft/mod/ModFolderModel.h"
 
 class ModFolderPage : public DownloadableResourcesPage
@@ -51,7 +51,7 @@ class ModFolderPage : public DownloadableResourcesPage
     Q_OBJECT
 
 public:
-    explicit ModFolderPage(BaseInstance* instance,
+    explicit ModFolderPage(MinecraftInstance* instance,
                            ModFolderModel* mods,
                            QWidget* parent = nullptr);
     virtual ~ModFolderPage() = default;
@@ -100,7 +100,7 @@ class CoreModFolderPage : public ModFolderPage
     Q_OBJECT
 
 public:
-    explicit CoreModFolderPage(BaseInstance* instance,
+    explicit CoreModFolderPage(MinecraftInstance* instance,
                                ModFolderModel* mods,
                                QWidget* parent = nullptr);
     virtual ~CoreModFolderPage() = default;

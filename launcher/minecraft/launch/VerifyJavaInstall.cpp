@@ -52,8 +52,7 @@ using namespace Qt::StringLiterals;
 
 void VerifyJavaInstall::executeTask()
 {
-    const auto instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
+    const auto instance = m_parent->instance();
     const auto pack_profile = instance->getPackProfile();
     const auto settings = instance->settings();
     const auto stored_version = settings->get(u"JavaVersion"_s).toString();

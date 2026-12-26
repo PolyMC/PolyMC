@@ -29,7 +29,7 @@
 #include <atomic>
 #include <memory>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "ui/pages/BasePage.h"
 #include <QMessageBox>
 
@@ -45,7 +45,8 @@ class StoragePage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit StoragePage(BaseInstance* instance, QWidget* parent = nullptr);
+    explicit StoragePage(MinecraftInstance* instance,
+                         QWidget* parent = nullptr);
     virtual ~StoragePage();
     virtual QString displayName() const override
     {
@@ -100,7 +101,7 @@ private:
     void gotoOtherLogs();
 
     Ui::StoragePage* ui;
-    BaseInstance* m_inst;
+    MinecraftInstance* m_inst;
 
     StoragePieChart* m_chart = nullptr;
 

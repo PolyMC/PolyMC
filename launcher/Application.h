@@ -46,7 +46,6 @@
 
 class AccountList;
 struct ApplicationPrivate;
-class BaseInstance;
 class BaseProfilerFactory;
 class ExternalUpdater;
 class HttpMetaCache;
@@ -58,6 +57,7 @@ class JavaInstallList;
 class MainWindow;
 class MCEditTool;
 class MinecraftAccount;
+class MinecraftInstance;
 struct MinecraftServerTarget;
 class QNetworkAccessManager;
 class QVariant;
@@ -71,7 +71,7 @@ namespace Meta
 class Index;
 }
 
-using InstancePtr = std::shared_ptr<BaseInstance>;
+using InstancePtr = std::shared_ptr<MinecraftInstance>;
 using MinecraftAccountPtr = std::shared_ptr<MinecraftAccount>;
 using MinecraftServerTargetPtr = std::shared_ptr<MinecraftServerTarget>;
 

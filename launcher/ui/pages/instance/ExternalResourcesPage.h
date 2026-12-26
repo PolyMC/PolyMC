@@ -9,7 +9,7 @@
 
 #include <memory>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "ui/pages/BasePage.h"
 
 class ResourceFolderModel;
@@ -26,7 +26,7 @@ class ExternalResourcesPage : public QMainWindow, public BasePage
     Q_OBJECT
 
 public:
-    explicit ExternalResourcesPage(BaseInstance* instance,
+    explicit ExternalResourcesPage(MinecraftInstance* instance,
                                    ResourceFolderModel* model,
                                    QWidget* parent = nullptr);
     virtual ~ExternalResourcesPage();
@@ -78,7 +78,7 @@ protected Q_SLOTS:
     void ShowContextMenu(const QPoint& pos);
 
 protected:
-    BaseInstance* m_instance = nullptr;
+    MinecraftInstance* m_instance = nullptr;
 
     Ui::ExternalResourcesPage* ui = nullptr;
     ResourceFolderModel* m_model;

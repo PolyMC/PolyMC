@@ -42,7 +42,7 @@
 #include <QStringList>
 #include <QObjectPtr.h>
 #include "LogModel.h"
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "MessageLevel.h"
 #include "LaunchStep.h"
 #include "tasks/Task.h"

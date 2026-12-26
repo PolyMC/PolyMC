@@ -165,7 +165,7 @@ VersionPage::VersionPage(MinecraftInstance* instance, QWidget* parent)
     controlsEnabled = !m_inst->isRunning();
     updateVersionControls();
     preselect(0);
-    connect(m_inst, &BaseInstance::runningStatusChanged, this,
+    connect(m_inst, &MinecraftInstance::runningStatusChanged, this,
             &VersionPage::updateRunningStatus);
     connect(ui->packageView, &ModListView::customContextMenuRequested, this,
             &VersionPage::showContextMenu);

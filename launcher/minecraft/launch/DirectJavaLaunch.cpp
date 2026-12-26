@@ -44,8 +44,7 @@ DirectJavaLaunch::DirectJavaLaunch(LaunchTask* parent) : LaunchStep(parent)
 void DirectJavaLaunch::executeTask()
 {
     const auto instance = m_parent->instance();
-    const std::shared_ptr<MinecraftInstance> minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(instance);
+    const auto& minecraft_instance = instance;
     QStringList args = minecraft_instance->javaArguments();
 
     args.append(u"-Djava.library.path="_s + minecraft_instance->getNativePath());

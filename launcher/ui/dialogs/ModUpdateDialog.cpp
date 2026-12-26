@@ -41,14 +41,13 @@ namespace
 {
 ModPlatform::ProviderCapabilities g_provider_capabilities;
 
-std::list<Version> mcVersions(BaseInstance* instance)
+std::list<Version> mcVersions(MinecraftInstance* instance)
 {
-    auto* minecraft_instance = qobject_cast<MinecraftInstance*>(instance);
-    if (!minecraft_instance)
+    if (!instance)
     {
         return {};
     }
-    auto profile = minecraft_instance->getPackProfile();
+    auto profile = instance->getPackProfile();
     if (!profile)
     {
         return {};
@@ -61,14 +60,13 @@ std::list<Version> mcVersions(BaseInstance* instance)
     return {component->getVersion()};
 }
 
-ModPlatform::ModLoaderTypes mcLoaders(BaseInstance* instance)
+ModPlatform::ModLoaderTypes mcLoaders(MinecraftInstance* instance)
 {
-    auto* minecraft_instance = qobject_cast<MinecraftInstance*>(instance);
-    if (!minecraft_instance)
+    if (!instance)
     {
         return {};
     }
-    auto profile = minecraft_instance->getPackProfile();
+    auto profile = instance->getPackProfile();
     if (!profile)
     {
         return {};
@@ -118,7 +116,8 @@ ModPlatform::Provider next(ModPlatform::Provider provider)
 
 ModUpdateDialog::ModUpdateDialog(QWidget* parent,
                                  ModPlatform::ResourceType type,
-                                 BaseInstance* instance, ModFolderModel* model,
+                                 MinecraftInstance* instance,
+                                 ModFolderModel* model,
                                  QList<Mod*>& candidates, bool update)
     : ReviewMessageBox(parent, u""_s, u""_s),
       m_parent(parent),

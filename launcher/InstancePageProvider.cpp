@@ -21,7 +21,6 @@
 
 #include <utility>
 
-#include "BaseInstance.h"
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
 #include "ui/pages/instance/InstanceSettingsPage.h"
@@ -41,7 +40,7 @@
 using namespace Qt::StringLiterals;
 
 InstancePageProvider::InstancePageProvider(
-    std::shared_ptr<BaseInstance> instance)
+    std::shared_ptr<MinecraftInstance> instance)
     : m_inst(std::move(instance))
 {
 }
@@ -53,45 +52,44 @@ QList<BasePage*> InstancePageProvider::getPages()
     QList<BasePage*> values;
     values.append(new LogPage(m_inst));
 
-    const std::shared_ptr<MinecraftInstance> onesix =
-        std::dynamic_pointer_cast<MinecraftInstance>(m_inst);
-    if (!onesix)
+    if (!m_inst || !m_inst->isValid())
     {
         return values;
     }
 
-    values.append(new VersionPage(onesix.get()));
+    MinecraftInstance* const inst = m_inst.get();
+    values.append(new VersionPage(inst));
 
-    auto* mods_page = new ModFolderPage(onesix.get(), onesix->loaderModList());
+    auto* mods_page = new ModFolderPage(inst, inst->loaderModList());
     mods_page->setFilter(u"%1 (*.zip *.jar *.litemod)"_s);
     values.append(mods_page);
 
-    values.append(new CoreModFolderPage(onesix.get(), onesix->coreModList()));
+    values.append(new CoreModFolderPage(inst, inst->coreModList()));
 
     auto* resource_pack_page =
-        new ResourcePackPage(onesix.get(), onesix->resourcePackList());
+        new ResourcePackPage(inst, inst->resourcePackList());
     resource_pack_page->setFilter(u"%1 (*.zip)"_s);
     values.append(resource_pack_page);
 
     auto* texture_pack_page =
-        new TexturePackPage(onesix.get(), onesix->texturePackList());
+        new TexturePackPage(inst, inst->texturePackList());
     texture_pack_page->setFilter(u"%1 (*.zip)"_s);
     values.append(texture_pack_page);
 
     auto* shader_pack_page =
-        new ShaderPackPage(onesix.get(), onesix->shaderPackList());
+        new ShaderPackPage(inst, inst->shaderPackList());
     shader_pack_page->setFilter(u"%1 (*.zip)"_s);
     values.append(shader_pack_page);
 
-    values.append(new NotesPage(onesix.get()));
-    values.append(new WorldListPage(onesix.get(), onesix->worldList()));
-    values.append(new ServersPage(onesix));
+    values.append(new NotesPage(inst));
+    values.append(new WorldListPage(inst, inst->worldList()));
+    values.append(new ServersPage(m_inst));
     values.append(
-        new ScreenshotsPage(FS::pathCombine(onesix->gameRoot(), u"screenshots"_s)));
-    values.append(new InstanceSettingsPage(onesix.get()));
-    values.append(new StoragePage(onesix.get()));
+        new ScreenshotsPage(FS::pathCombine(inst->gameRoot(), u"screenshots"_s)));
+    values.append(new InstanceSettingsPage(inst));
+    values.append(new StoragePage(inst));
     values.append(
-        new OtherLogsPage(m_inst->getLogFileRoot(), onesix->getLogFileMatcher()));
+        new OtherLogsPage(inst->getLogFileRoot(), inst->getLogFileMatcher()));
     return values;
 }
 

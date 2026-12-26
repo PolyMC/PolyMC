@@ -38,7 +38,7 @@
 #include <QIcon>
 #include <QString>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
 #include "ui/pages/modplatform/ModPage.h"
@@ -50,13 +50,13 @@ class FlameModPage : public ModPage
 public:
     static FlameModPage* create(ModDownloadDialog* dialog,
                                 ModAPI::ResourceType type,
-                                BaseInstance* instance)
+                                MinecraftInstance* instance)
     {
         return ModPage::create<FlameModPage>(dialog, type, instance);
     }
 
     FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
-                 BaseInstance* instance);
+                 MinecraftInstance* instance);
     ~FlameModPage() override = default;
 
     inline QString displayName() const override

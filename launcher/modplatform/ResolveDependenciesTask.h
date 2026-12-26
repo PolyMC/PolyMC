@@ -16,7 +16,7 @@
 #include "net/NetJob.h"
 #include "tasks/Task.h"
 
-class BaseInstance;
+class MinecraftInstance;
 class Mod;
 
 // Finds the required dependencies of mods about to be installed, and theirs in
@@ -50,7 +50,8 @@ public:
         QString reason;
     };
 
-    ResolveDependenciesTask(QList<Selected> selected, BaseInstance* instance,
+    ResolveDependenciesTask(QList<Selected> selected,
+                            MinecraftInstance* instance,
                             QList<Mod*> installed);
     ~ResolveDependenciesTask() override;
 
@@ -115,7 +116,7 @@ private:
                               const QString& source, const QString& project);
 
     QList<Selected> m_selected;
-    QPointer<BaseInstance> m_instance;
+    QPointer<MinecraftInstance> m_instance;
     QList<Mod*> m_installed;
 
     QString m_minecraft_version;

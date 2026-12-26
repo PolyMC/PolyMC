@@ -46,7 +46,7 @@
 
 ModrinthModPage::ModrinthModPage(ModDownloadDialog* dialog,
                                  ModAPI::ResourceType type,
-                                 BaseInstance* instance,
+                                 MinecraftInstance* instance,
                                  Modrinth::Source source)
     : ModPage(dialog, type, instance, new ModrinthAPI(source)),
       m_source(std::move(source))

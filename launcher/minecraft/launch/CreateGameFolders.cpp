@@ -12,9 +12,7 @@ CreateGameFolders::CreateGameFolders(LaunchTask* parent) : LaunchStep(parent)
 
 void CreateGameFolders::executeTask()
 {
-    const auto instance = m_parent->instance();
-    const std::shared_ptr<MinecraftInstance> minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(instance);
+    const auto minecraft_instance = m_parent->instance();
 
     if (!FS::ensureFolderPathExists(minecraft_instance->gameRoot()))
     {

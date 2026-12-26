@@ -43,7 +43,7 @@
 #include <QIcon>
 #include <QPoint>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "ui/pages/BasePage.h"
 
 namespace Ui

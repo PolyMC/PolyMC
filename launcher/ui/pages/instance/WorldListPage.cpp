@@ -113,7 +113,7 @@ public:
     }
 };
 
-WorldListPage::WorldListPage(BaseInstance* instance,
+WorldListPage::WorldListPage(MinecraftInstance* instance,
                              WorldList* worlds, QWidget* parent)
     : QMainWindow(parent),
       m_inst(instance),

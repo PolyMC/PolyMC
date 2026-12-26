@@ -136,9 +136,9 @@ void FlameMod::loadBody(ModPlatform::IndexedPack& pack,
     pack.extraDataLoaded = true;
 }
 
-Result<> FlameMod::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                           QJsonArray& array,
-                                           BaseInstance* /*instance*/) noexcept
+Result<> FlameMod::loadIndexedPackVersions(
+    ModPlatform::IndexedPack& pack, QJsonArray& array,
+    MinecraftInstance* /*instance*/) noexcept
 {
     QVector<ModPlatform::IndexedVersion> unsorted_versions;
 

@@ -2,10 +2,9 @@
 
 #include <QObject>
 #include <QString>
-#include <BaseInstance.h>
+#include "minecraft/MinecraftInstance.h"
 #include <settings/SettingsObject.h>
 
-class BaseInstance;
 class SettingsObject;
 
 class BaseExternalTool : public QObject

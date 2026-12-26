@@ -20,6 +20,7 @@
 
 #include "ArchiveReader.h"
 #include "FileSystem.h"
+#include "java/JavaVersion.h"
 #include <QDir>
 #include <QDebug>
 #include <QString>
@@ -132,9 +133,7 @@ static bool unzipNatives(const QString& source, const QString& destination,
 
 void ExtractNatives::executeTask()
 {
-    const auto instance = m_parent->instance();
-    const std::shared_ptr<MinecraftInstance> minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(instance);
+    const auto minecraft_instance = m_parent->instance();
     const auto native_jars = minecraft_instance->getNativeJars();
     if (native_jars.isEmpty())
     {

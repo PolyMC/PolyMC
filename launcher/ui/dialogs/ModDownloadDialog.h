@@ -27,13 +27,13 @@
 #include <memory>
 #include <vector>
 
-#include "BaseInstance.h"
 #include "modplatform/ModTypes.h"
 
 #include "ModDownloadTask.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "ui/pages/BasePageProvider.h"
 
+class MinecraftInstance;
 class PageContainer;
 class QDialogButtonBox;
 
@@ -44,7 +44,7 @@ class ModDownloadDialog final : public QDialog, public BasePageProvider
 public:
     explicit ModDownloadDialog(ResourceFolderModel* mods,
                                QWidget* parent, ModPlatform::ResourceType type,
-                               BaseInstance* instance);
+                               MinecraftInstance* instance);
     ~ModDownloadDialog() override = default;
 
     QString dialogTitle() override;
@@ -80,5 +80,5 @@ private:
     QHash<QString, QString> m_required_by;
     ModPlatform::ResourceType m_type;
     QString m_typeString;
-    BaseInstance* m_instance;
+    MinecraftInstance* m_instance;
 };

@@ -1,7 +1,6 @@
 #include "InstanceCopyTask.h"
 #include "settings/INISettingsObject.h"
 #include "FileSystem.h"
-#include "NullInstance.h"
 #include <QThreadPool>
 #include <QtConcurrentRun>
 #include <utility>
@@ -66,8 +65,8 @@ void InstanceCopyTask::copyFinished()
     const auto instance_settings = std::make_shared<INISettingsObject>(
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
 
-    const InstancePtr instance(
-        new NullInstance(m_globalSettings, instance_settings, m_stagingPath));
+    const InstancePtr instance = MinecraftInstance::createInvalid(
+        m_globalSettings, instance_settings, m_stagingPath);
     instance->setName(name());
     instance->setIconKey(m_instIcon);
     if (!m_keepPlaytime)

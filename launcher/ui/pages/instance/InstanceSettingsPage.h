@@ -44,7 +44,7 @@
 #include "java/JavaChecker.h"
 #include "java/JavaVersion.h"
 #include "settings/SettingsObject.h"
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include <QObjectPtr.h>
 #include "ui/pages/BasePage.h"
 #include "JavaCommon.h"
@@ -61,7 +61,7 @@ class InstanceSettingsPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit InstanceSettingsPage(BaseInstance* instance,
+    explicit InstanceSettingsPage(MinecraftInstance* instance,
                                   QWidget* parent = nullptr);
     virtual ~InstanceSettingsPage();
     virtual QString displayName() const override
@@ -105,7 +105,7 @@ private:
     void syncManagedJavaSelection();
 
     Ui::InstanceSettingsPage* ui;
-    BaseInstance* m_instance;
+    MinecraftInstance* m_instance;
     SettingsObjectPtr m_settings;
     AccountList* m_accounts = nullptr;
     unique_qobject_ptr<JavaCommon::TestCheck> checker;

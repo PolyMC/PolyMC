@@ -18,7 +18,7 @@
 #include "InstanceList.h"
 #include "InstanceView.h"
 #include "Application.h"
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include <icons/IconList.h>
 #include <settings/Setting.h>
 #include <settings/SettingsObject.h>
@@ -106,9 +106,9 @@ bool InstanceProxyModel::subSortLessThan(const QModelIndex& left,
                                          const QModelIndex& right) const
 {
     const auto* left_instance =
-        static_cast<const BaseInstance*>(left.internalPointer());
+        static_cast<const MinecraftInstance*>(left.internalPointer());
     const auto* right_instance =
-        static_cast<const BaseInstance*>(right.internalPointer());
+        static_cast<const MinecraftInstance*>(right.internalPointer());
     if (m_sortByLastLaunch)
     {
         return left_instance->lastLaunch() > right_instance->lastLaunch();

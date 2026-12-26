@@ -72,7 +72,7 @@ QIcon CoreModFolderPage::icon() const
     return APPLICATION->getThemedIcon(u"coremods"_s);
 }
 
-ModFolderPage::ModFolderPage(BaseInstance* instance,
+ModFolderPage::ModFolderPage(MinecraftInstance* instance,
                              ModFolderModel* mods,
                              QWidget* parent)
     : DownloadableResourcesPage(instance, mods, parent), m_modModel(mods)
@@ -382,7 +382,7 @@ void ModFolderPage::onDisableUpdatesChange()
     }
 }
 
-CoreModFolderPage::CoreModFolderPage(BaseInstance* instance,
+CoreModFolderPage::CoreModFolderPage(MinecraftInstance* instance,
                                      ModFolderModel* mods,
                                      QWidget* parent)
     : ModFolderPage(instance, mods, parent)
@@ -391,13 +391,12 @@ CoreModFolderPage::CoreModFolderPage(BaseInstance* instance,
 
 bool CoreModFolderPage::shouldDisplay() const
 {
-    auto* instance = qobject_cast<MinecraftInstance*>(m_instance);
-    if (!instance)
+    if (!m_instance)
     {
         return true;
     }
 
-    const auto profile = instance->getPackProfile();
+    const auto profile = m_instance->getPackProfile();
     if (!profile->getComponent(u"net.minecraftforge"_s))
     {
         return false;

@@ -39,7 +39,7 @@
 #include <QString>
 #include <QWidget>
 #include <utility>
-#include <BaseInstance.h>
+#include "minecraft/MinecraftInstance.h"
 #include <tools/BaseProfiler.h>
 
 #include "QObjectPtr.h"

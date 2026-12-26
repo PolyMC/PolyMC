@@ -71,7 +71,7 @@ QIcon InstanceSettingsPage::icon() const
     return APPLICATION->getThemedIcon(u"instance-settings"_s);
 }
 
-InstanceSettingsPage::InstanceSettingsPage(BaseInstance* instance,
+InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
                                            QWidget* parent)
     : QWidget(parent), ui(new Ui::InstanceSettingsPage), m_instance(instance)
 {

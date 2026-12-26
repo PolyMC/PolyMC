@@ -11,7 +11,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "BaseInstance.h"
 #include "ModDownloadTask.h"
 #include "QObjectPtr.h"
 #include "ReviewMessageBox.h"
@@ -22,6 +21,7 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
 
+class MinecraftInstance;
 class Mod;
 class ConcurrentTask;
 class QTreeWidgetItem;
@@ -31,7 +31,7 @@ class ModUpdateDialog final : public ReviewMessageBox
     Q_OBJECT
 public:
     explicit ModUpdateDialog(QWidget* parent, ModPlatform::ResourceType type,
-                             BaseInstance* instance, ModFolderModel* model,
+                             MinecraftInstance* instance, ModFolderModel* model,
                              QList<Mod*>& candidates, bool update = true);
     ~ModUpdateDialog() override = default;
 
@@ -84,7 +84,7 @@ private:
         m_tasks;
     ModPlatform::ResourceType m_type;
     QString m_typeString;
-    BaseInstance* m_instance;
+    MinecraftInstance* m_instance;
 
     bool m_no_updates = false;
     bool m_aborted = false;

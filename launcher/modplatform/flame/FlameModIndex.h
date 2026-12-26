@@ -6,12 +6,13 @@
 
 #include "modplatform/ModIndex.h"
 
-#include "BaseInstance.h"
 #include "QObjectPtr.h"
 #include "Result.h"
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
+
+class MinecraftInstance;
 
 namespace FlameMod
 {
@@ -20,9 +21,9 @@ namespace FlameMod
                                        QJsonObject& object) noexcept;
 void loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object) noexcept;
 void loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object) noexcept;
-[[nodiscard]] Result<> loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                               QJsonArray& array,
-                                               BaseInstance* instance) noexcept;
+[[nodiscard]] Result<> loadIndexedPackVersions(
+    ModPlatform::IndexedPack& pack, QJsonArray& array,
+    MinecraftInstance* instance) noexcept;
 [[nodiscard]] Result<ModPlatform::IndexedVersion> loadIndexedPackVersion(
     QJsonObject& object) noexcept;
 

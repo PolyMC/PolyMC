@@ -41,10 +41,9 @@
 
 void ScanModFolders::executeTask()
 {
-    auto m_inst =
-        std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
+    const auto inst = m_parent->instance();
 
-    auto* loaders = m_inst->loaderModList();
+    auto* loaders = inst->loaderModList();
     connect(loaders, &ModFolderModel::updateFinished, this,
             &ScanModFolders::modsDone, Qt::SingleShotConnection);
     if (!loaders->update())
@@ -54,7 +53,7 @@ void ScanModFolders::executeTask()
         m_modsDone = true;
     }
 
-    auto* cores = m_inst->coreModList();
+    auto* cores = inst->coreModList();
     connect(cores, &ModFolderModel::updateFinished, this,
             &ScanModFolders::coreModsDone, Qt::SingleShotConnection);
     if (!cores->update())

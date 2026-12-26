@@ -36,7 +36,7 @@
 #include "ExportInstanceDialog.h"
 #include "Logging.h"
 #include "ui_ExportInstanceDialog.h"
-#include <BaseInstance.h>
+#include "minecraft/MinecraftInstance.h"
 #include <MMCZip.h>
 #include <QFileDialog>
 #include <QFuture>

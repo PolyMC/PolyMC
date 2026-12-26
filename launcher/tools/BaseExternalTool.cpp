@@ -1,6 +1,6 @@
 #include "BaseExternalTool.h"
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 
 BaseExternalTool::BaseExternalTool(SettingsObjectPtr settings,
                                    InstancePtr instance, QObject* parent)

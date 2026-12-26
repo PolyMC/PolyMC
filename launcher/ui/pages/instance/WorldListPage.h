@@ -43,7 +43,7 @@
 
 #include <memory>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
 #include "ui/pages/BasePage.h"
 #include <LoggedProcess.h>
@@ -59,7 +59,7 @@ class WorldListPage : public QMainWindow, public BasePage
     Q_OBJECT
 
 public:
-    explicit WorldListPage(BaseInstance* instance,
+    explicit WorldListPage(MinecraftInstance* instance,
                            WorldList* worlds,
                            QWidget* parent = nullptr);
     virtual ~WorldListPage();
@@ -89,7 +89,7 @@ protected:
     QMenu* createPopupMenu() override;
 
 protected:
-    BaseInstance* m_inst;
+    MinecraftInstance* m_inst;
 
 private:
     QModelIndex getSelectedWorld() const;

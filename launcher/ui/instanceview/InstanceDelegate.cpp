@@ -55,8 +55,8 @@
 #include <QStyleOption>
 
 #include "InstanceView.h"
-#include "BaseInstance.h"
 #include "InstanceList.h"
+#include "minecraft/MinecraftInstance.h"
 #include <QIcon>
 #include <QTextEdit>
 
@@ -130,7 +130,8 @@ void drawProgressOverlay(QPainter* painter, const QStyleOptionViewItem& option,
 }
 
 void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
-                BaseInstance* instance, QIcon::Mode mode, QIcon::State state)
+                MinecraftInstance* instance, QIcon::Mode mode,
+                QIcon::State state)
 {
     QList<QString> pixmaps;
     if (instance->isRunning())
@@ -303,7 +304,7 @@ void ListViewDelegate::paint(QPainter* painter,
     }
 
     // FIXME: this really has no business of being here. Make generic.
-    auto* instance = static_cast<BaseInstance*>(
+    auto* instance = static_cast<MinecraftInstance*>(
         index.data(InstanceList::InstancePointerRole).value<void*>());
     if (instance)
     {

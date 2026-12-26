@@ -40,7 +40,7 @@
 #include <QPointer>
 #include <QString>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
 #include "launch/LaunchTask.h"
 #include "launch/LogModel.h"

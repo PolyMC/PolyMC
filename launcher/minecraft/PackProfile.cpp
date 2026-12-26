@@ -79,7 +79,7 @@ PackProfile::PackProfile(MinecraftInstance* instance) : QAbstractListModel()
     d->m_saveTimer.setSingleShot(true);
     d->m_saveTimer.setInterval(5000);
     d->interactionDisabled = instance->isRunning();
-    connect(d->m_instance, &BaseInstance::runningStatusChanged, this,
+    connect(d->m_instance, &MinecraftInstance::runningStatusChanged, this,
             &PackProfile::disableInteraction);
     connect(&d->m_saveTimer, &QTimer::timeout, this,
             &PackProfile::save_internal);

@@ -33,7 +33,7 @@ constexpr int g_max_dependencies = 100;
 }  // namespace
 
 ResolveDependenciesTask::ResolveDependenciesTask(QList<Selected> selected,
-                                                 BaseInstance* instance,
+                                                 MinecraftInstance* instance,
                                                  QList<Mod*> installed)
     : Task(nullptr),
       m_selected(std::move(selected)),

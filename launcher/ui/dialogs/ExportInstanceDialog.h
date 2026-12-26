@@ -20,9 +20,9 @@
 #include <QString>
 #include <memory>
 
-class BaseInstance;
+class MinecraftInstance;
 class PackIgnoreProxy;
-typedef std::shared_ptr<BaseInstance> InstancePtr;
+using InstancePtr = std::shared_ptr<MinecraftInstance>;
 
 namespace Ui
 {

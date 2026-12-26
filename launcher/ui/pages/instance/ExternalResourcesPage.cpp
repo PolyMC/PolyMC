@@ -22,7 +22,7 @@
 using namespace Qt::StringLiterals;
 
 ExternalResourcesPage::ExternalResourcesPage(
-    BaseInstance* instance, ResourceFolderModel* model,
+    MinecraftInstance* instance, ResourceFolderModel* model,
     QWidget* parent)
     : QMainWindow(parent),
       m_instance(instance),
@@ -72,7 +72,7 @@ ExternalResourcesPage::ExternalResourcesPage(
             &ExternalResourcesPage::current);
     connect(ui->filterEdit, &QLineEdit::textChanged, this,
             &ExternalResourcesPage::filterTextChanged);
-    connect(m_instance, &BaseInstance::runningStatusChanged, this,
+    connect(m_instance, &MinecraftInstance::runningStatusChanged, this,
             &ExternalResourcesPage::runningStateChanged);
 }
 

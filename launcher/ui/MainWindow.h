@@ -48,7 +48,7 @@
 #include <QPoint>
 #include <QModelIndex>
 
-#include "BaseInstance.h"
+#include "minecraft/MinecraftInstance.h"
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
 

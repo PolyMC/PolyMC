@@ -76,7 +76,7 @@ QString donateToStr(const ModPlatform::DonationData& donate)
 }  // namespace
 
 ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
-                 BaseInstance* instance, ModAPI* api)
+                 MinecraftInstance* instance, ModAPI* api)
     : QWidget(dialog),
       m_instance(instance),
       ui(new Ui::ModPage),
@@ -137,12 +137,11 @@ void ModPage::initializeListModel(ModPlatform::ListModel* model)
             &ModPage::onSelectionChanged);
 }
 
-void ModPage::addFilterWidget(ModPage* page, BaseInstance* instance)
+void ModPage::addFilterWidget(ModPage* page, MinecraftInstance* instance)
 {
     auto filter_widget =
-        ModFilterWidget::create(static_cast<MinecraftInstance*>(instance)
-                                    ->getPackProfile()
-                                    ->getComponentVersion(u"net.minecraft"_s),
+        ModFilterWidget::create(instance->getPackProfile()->getComponentVersion(
+                                    u"net.minecraft"_s),
                                 page);
     page->setFilterWidget(filter_widget);
 }

@@ -2,6 +2,7 @@
 /*
  *  PolyMC - Minecraft Launcher
  *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Copyright (c) 2022 Jamie Mansfield <jmansfield@cadixdev.org>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -34,151 +35,288 @@
  */
 
 #pragma once
-#include "BaseInstance.h"
-#include <java/JavaVersion.h>
-#include "minecraft/mod/Mod.h"
-#include <QProcess>
-#include <QDir>
+
+#include <QDateTime>
+#include <QMap>
+#include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
-#include <QList>
-#include <QMap>
-#include <QSet>
-#include <memory>
-#include "minecraft/launch/MinecraftServerTarget.h"
 
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "MessageLevel.h"
+#include "QObjectPtr.h"
+#include "RuntimeContext.h"
+#include "net/Mode.h"
+#include "settings/SettingsObject.h"
+#include "tasks/Task.h"
+
+struct AuthSession;
+class JavaVersion;
+class LaunchTask;
+class MinecraftInstance;
+struct MinecraftServerTarget;
+class Mod;
 class ModFolderModel;
-class ResourceFolderModel;
+class PackProfile;
+class PathMatcher;
+class QDir;
+class QProcessEnvironment;
 class ResourcePackFolderModel;
 class ShaderPackFolderModel;
 class TexturePackFolderModel;
 class WorldList;
-class LaunchStep;
-class PackProfile;
 
-class MinecraftInstance : public BaseInstance
+using AuthSessionPtr = std::shared_ptr<AuthSession>;
+using InstancePtr = std::shared_ptr<MinecraftInstance>;
+using MinecraftServerTargetPtr = std::shared_ptr<MinecraftServerTarget>;
+
+class MinecraftInstance
+    : public QObject,
+      public std::enable_shared_from_this<MinecraftInstance>
 {
     Q_OBJECT
 public:
+    enum class Status
+    {
+        Present,
+        Gone
+    };
+    Q_ENUM(Status)
+
     MinecraftInstance(SettingsObjectPtr global, SettingsObjectPtr settings,
-                      const QString& root);
+                      const QString& root, bool valid = true);
     ~MinecraftInstance() override;
-    virtual void saveNow() override;
 
-    void loadSpecificSettings() override;
+    static InstancePtr createInvalid(SettingsObjectPtr global,
+                                     SettingsObjectPtr settings,
+                                     const QString& root);
 
-    // FIXME: remove
-    QString typeName() const override;
-    // FIXME: remove
-    QSet<QString> traits() const override;
-
-    bool canEdit() const override
+    [[nodiscard]] bool isValid() const noexcept
     {
-        return true;
+        return m_valid;
     }
 
-    bool canExport() const override
-    {
-        return true;
-    }
+    void saveNow();
+    void invalidate();
 
-    ////// Directories and files //////
-    QString jarModsDir() const;
-    QString resourcePacksDir() const;
-    QString texturePacksDir() const;
-    QString shaderPacksDir() const;
-    QString modsRoot() const override;
-    QString coreModsDir() const;
-    QString modsCacheLocation() const;
-    QString libDir() const;
-    QString worldDir() const;
-    QString resourcesDir() const;
-    QDir jarmodsPath() const;
-    QDir librariesPath() const;
-    QDir versionsPath() const;
-    QString instanceConfigFolder() const override;
+    [[nodiscard]] QString id() const;
 
-    // Path to the instance's minecraft directory.
-    QString gameRoot() const override;
+    void setRunning(bool running);
+    [[nodiscard]] bool isRunning() const noexcept;
+    void setSuspendState(bool suspendable, bool suspended);
+    [[nodiscard]] bool canSuspend() const noexcept;
+    [[nodiscard]] bool isSuspended() const noexcept;
+    [[nodiscard]] int64_t totalTimePlayed() const;
+    [[nodiscard]] int64_t lastTimePlayed() const;
+    void resetTimePlayed();
 
-    // Path to the instance's minecraft bin directory.
-    QString binRoot() const;
+    [[nodiscard]] QString instanceType() const;
+    [[nodiscard]] QString typeName() const;
 
-    // where to put the natives during/before launch
-    QString getNativePath() const;
+    [[nodiscard]] QString instanceRoot() const noexcept;
+    [[nodiscard]] QString gameRoot() const;
+    [[nodiscard]] QString binRoot() const;
+    [[nodiscard]] QString getNativePath() const;
+    [[nodiscard]] QString getLocalLibraryPath() const;
 
-    // where the instance-local libraries should be
-    QString getLocalLibraryPath() const;
+    [[nodiscard]] QString jarModsDir() const;
+    [[nodiscard]] QString resourcePacksDir() const;
+    [[nodiscard]] QString texturePacksDir() const;
+    [[nodiscard]] QString shaderPacksDir() const;
+    [[nodiscard]] QString modsRoot() const;
+    [[nodiscard]] QString coreModsDir() const;
+    [[nodiscard]] QString modsCacheLocation() const;
+    [[nodiscard]] QString libDir() const;
+    [[nodiscard]] QString worldDir() const;
+    [[nodiscard]] QString resourcesDir() const;
+    [[nodiscard]] QDir jarmodsPath() const;
+    [[nodiscard]] QDir librariesPath() const;
+    [[nodiscard]] QDir versionsPath() const;
+    [[nodiscard]] QString instanceConfigFolder() const;
 
-    /** Returns whether the instance, with its version, has support for demo
-     * mode. */
+    [[nodiscard]] QString name() const;
+    void setName(const QString& value);
+    [[nodiscard]] QString windowTitle() const;
+
+    [[nodiscard]] QString iconKey() const;
+    void setIconKey(const QString& value);
+
+    [[nodiscard]] QString notes() const;
+    void setNotes(const QString& value);
+
+    [[nodiscard]] QString getPreLaunchCommand();
+    [[nodiscard]] QString getPostExitCommand();
+    [[nodiscard]] QString getWrapperCommand();
+
+    [[nodiscard]] bool isManagedPack() const;
+    [[nodiscard]] QString getManagedPackType() const;
+    [[nodiscard]] QString getManagedPackID() const;
+    [[nodiscard]] QString getManagedPackName() const;
+    [[nodiscard]] QString getManagedPackVersionID() const;
+    [[nodiscard]] QString getManagedPackVersionName() const;
+    void setManagedPack(const QString& type, const QString& id,
+                        const QString& name, const QString& versionid,
+                        const QString& version);
+    [[nodiscard]] QString getManagedPackSource() const;
+    void setManagedPackSource(const QString& url);
+
+    [[nodiscard]] QSet<QString> traits() const;
     [[nodiscard]] bool supportsDemo() const;
-
     [[nodiscard]] bool supportsQuickPlay() const;
 
-    void updateRuntimeContext() override;
+    [[nodiscard]] qint64 lastLaunch() const;
+    void setLastLaunch(qint64 value = QDateTime::currentMSecsSinceEpoch());
 
-    //////  Profile management //////
-    PackProfile* getPackProfile() const;
+    SettingsObjectPtr settings();
+    bool reloadSettings();
+    void loadSpecificSettings();
 
-    //////  Mod Lists  //////
-    ModFolderModel* loaderModList() const;
-    ModFolderModel* coreModList() const;
-    ResourcePackFolderModel* resourcePackList() const;
-    TexturePackFolderModel* texturePackList() const;
-    ShaderPackFolderModel* shaderPackList() const;
-    WorldList* worldList() const;
+    [[nodiscard]] QString javaPath();
+    void setRuntimeJavaPath(const QString& path) noexcept
+    {
+        m_runtime_java_path = path;
+    }
+    [[nodiscard]] JavaVersion getJavaVersion();
 
-    //////  Launch stuff //////
-    Task::Ptr createUpdateTask(Net::Mode mode) override;
-    LaunchTask* createLaunchTask(
-        AuthSessionPtr session, MinecraftServerTargetPtr target) override;
-    QStringList extraArguments() override;
-    QStringList verboseDescription(MinecraftServerTargetPtr target) override;
-    bool hasJarMods() const;
-    std::vector<Mod::Ptr> getJarMods() const;
-    QString createLaunchScript(AuthSessionPtr session,
-                               MinecraftServerTargetPtr target);
-    /// get arguments passed to java
-    QStringList javaArguments();
+    void updateRuntimeContext();
+    [[nodiscard]] RuntimeContext runtimeContext() const noexcept
+    {
+        return m_runtime_context;
+    }
 
-    /// get variables for launch command variable substitution/environment
-    QMap<QString, QString> getVariables() override;
+    [[nodiscard]] PackProfile* getPackProfile() const noexcept
+    {
+        return m_components.get();
+    }
 
-    /// create an environment for launching processes
-    QProcessEnvironment createEnvironment() override;
-    QProcessEnvironment createLaunchEnvironment() override;
+    [[nodiscard]] ModFolderModel* loaderModList() const;
+    [[nodiscard]] ModFolderModel* coreModList() const;
+    [[nodiscard]] ResourcePackFolderModel* resourcePackList() const;
+    [[nodiscard]] TexturePackFolderModel* texturePackList() const;
+    [[nodiscard]] ShaderPackFolderModel* shaderPackList() const;
+    [[nodiscard]] WorldList* worldList() const;
 
-    /// guess log level from a line of minecraft log
-    MessageLevel::Enum guessLevel(const QString& line,
-                                  MessageLevel::Enum level) override;
+    [[nodiscard]] Task::Ptr createUpdateTask(Net::Mode mode);
+    LaunchTask* createLaunchTask(AuthSessionPtr session,
+                                 MinecraftServerTargetPtr target);
+    [[nodiscard]] LaunchTask* getLaunchTask() const noexcept;
 
-    PathMatcher getLogFileMatcher() override;
+    [[nodiscard]] QStringList extraArguments();
+    [[nodiscard]] QStringList javaArguments();
+    [[nodiscard]] QStringList verboseDescription(
+        MinecraftServerTargetPtr target);
+    [[nodiscard]] bool hasJarMods() const;
+    [[nodiscard]] std::vector<unique_qobject_ptr<Mod>> getJarMods() const;
+    [[nodiscard]] QString createLaunchScript(AuthSessionPtr session,
+                                             MinecraftServerTargetPtr target);
+    [[nodiscard]] QMap<QString, QString> getVariables();
+    [[nodiscard]] QProcessEnvironment createEnvironment();
+    [[nodiscard]] QProcessEnvironment createLaunchEnvironment();
 
-    QString getLogFileRoot() override;
-
-    QString getStatusbarDescription() override;
-
-    // FIXME: remove
-    virtual QStringList getClassPath();
-    // FIXME: remove
-    virtual QStringList getNativeJars();
-    // FIXME: remove
-    virtual QString getMainClass() const;
-
-    // FIXME: remove
-    virtual QStringList processMinecraftArgs(
+    [[nodiscard]] QStringList getClassPath();
+    [[nodiscard]] QStringList getNativeJars();
+    [[nodiscard]] QString getMainClass() const;
+    [[nodiscard]] QStringList processMinecraftArgs(
         AuthSessionPtr session, MinecraftServerTargetPtr target) const;
 
-    virtual JavaVersion getJavaVersion();
+    [[nodiscard]] MessageLevel::Enum guessLevel(const QString& line,
+                                                MessageLevel::Enum level);
+    [[nodiscard]] PathMatcher getLogFileMatcher();
+    [[nodiscard]] QString getLogFileRoot();
+    [[nodiscard]] QString getStatusbarDescription();
 
-protected:
-    QMap<QString, QString> createCensorFilterFromSession(
-        AuthSessionPtr session) const;
-    QStringList validLaunchMethods();
-    QString launchMethod();
+    [[nodiscard]] bool hasVersionBroken() const noexcept
+    {
+        return m_has_broken_version;
+    }
+    void setVersionBroken(bool value)
+    {
+        if (m_has_broken_version != value)
+        {
+            m_has_broken_version = value;
+            Q_EMIT propertiesChanged(this);
+        }
+    }
 
-protected:  // data
+    [[nodiscard]] bool hasUpdateAvailable() const noexcept
+    {
+        return m_has_update;
+    }
+    void setUpdateAvailable(bool value)
+    {
+        if (m_has_update != value)
+        {
+            m_has_update = value;
+            Q_EMIT propertiesChanged(this);
+        }
+    }
+
+    [[nodiscard]] bool hasCrashed() const noexcept
+    {
+        return m_crashed;
+    }
+    void setCrashed(bool value)
+    {
+        if (m_crashed != value)
+        {
+            m_crashed = value;
+            Q_EMIT propertiesChanged(this);
+        }
+    }
+
+    [[nodiscard]] bool canLaunch() const noexcept;
+    [[nodiscard]] bool canEdit() const noexcept
+    {
+        return m_valid;
+    }
+    [[nodiscard]] bool canExport() const noexcept
+    {
+        return m_valid;
+    }
+
+    [[nodiscard]] Status currentStatus() const noexcept;
+    [[nodiscard]] int getConsoleMaxLines() const;
+    [[nodiscard]] bool shouldStopOnConsoleOverflow() const;
+
+Q_SIGNALS:
+    void propertiesChanged(MinecraftInstance* instance);
+    void launchTaskChanged(LaunchTask* task);
+    void runningStatusChanged(bool running);
+    void suspendStatusChanged();
+    void statusChanged(Status from, Status to);
+
+private Q_SLOTS:
+    void iconUpdated(const QString& key);
+
+private:
+    void changeStatus(Status status);
+    [[nodiscard]] SettingsObjectPtr globalSettings() const noexcept
+    {
+        return m_global_settings.lock();
+    }
+
+    QString m_root_dir;
+    QString m_id;
+    SettingsObjectPtr m_settings;
+    SettingsObjectWeakPtr m_global_settings;
+    QString m_runtime_java_path;
+    bool m_valid = true;
+    bool m_is_running = false;
+    bool m_can_suspend = false;
+    bool m_is_suspended = false;
+    bool m_crashed = false;
+    bool m_has_update = false;
+    bool m_has_broken_version = false;
+    bool m_specific_settings_loaded = false;
+    Status m_status = Status::Present;
+    unique_qobject_ptr<LaunchTask> m_launch_process;
+    QDateTime m_time_started;
+    RuntimeContext m_runtime_context;
+
     std::unique_ptr<PackProfile> m_components;
     mutable std::unique_ptr<ModFolderModel> m_loader_mod_list;
     mutable std::unique_ptr<ModFolderModel> m_core_mod_list;
@@ -188,5 +326,3 @@ protected:  // data
     mutable std::unique_ptr<WorldList> m_world_list;
     mutable QString m_yggdrasil_javaagent;
 };
-
-typedef std::shared_ptr<MinecraftInstance> MinecraftInstancePtr;

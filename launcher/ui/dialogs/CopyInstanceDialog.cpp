@@ -45,8 +45,8 @@
 #include "ui/dialogs/IconPickerDialog.h"
 
 #include "icons/IconList.h"
-#include "BaseInstance.h"
 #include "InstanceList.h"
+#include "minecraft/MinecraftInstance.h"
 
 using namespace Qt::StringLiterals;
 

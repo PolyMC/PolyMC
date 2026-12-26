@@ -37,7 +37,7 @@
 #include "Application.h"
 #include "ui_NotesPage.h"
 
-NotesPage::NotesPage(BaseInstance* inst, QWidget* parent)
+NotesPage::NotesPage(MinecraftInstance* inst, QWidget* parent)
     : QWidget(parent), ui(new Ui::NotesPage), m_inst(inst)
 {
     ui->setupUi(this);

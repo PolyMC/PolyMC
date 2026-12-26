@@ -25,7 +25,7 @@
 #include <QJsonObject>
 #include <QString>
 
-class BaseInstance;
+class MinecraftInstance;
 class ModrinthAPI;
 
 namespace Modrinth
@@ -38,9 +38,9 @@ namespace Modrinth
     const ModrinthAPI* api = nullptr) noexcept;
 [[nodiscard]] Result<> loadExtraPackData(ModPlatform::IndexedPack& pack,
                                          const QJsonObject& obj) noexcept;
-[[nodiscard]] Result<> loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
-                                               const QJsonArray& arr,
-                                               BaseInstance* inst) noexcept;
+[[nodiscard]] Result<> loadIndexedPackVersions(
+    ModPlatform::IndexedPack& pack, const QJsonArray& arr,
+    MinecraftInstance* inst) noexcept;
 
 [[nodiscard]] Result<ModPlatform::IndexedVersion> loadIndexedPackVersion(
     const QJsonObject& obj,

@@ -39,6 +39,7 @@
 #include "MessageLevel.h"
 #include "tasks/Task.h"
 
+#include <QProcessEnvironment>
 #include <QStringView>
 
 #include <algorithm>

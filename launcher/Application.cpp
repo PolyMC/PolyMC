@@ -106,10 +106,10 @@
 #include <QWindow>
 #include <QIcon>
 
-#include "BaseInstance.h"
 #include "InstanceList.h"
 #include "LaunchController.h"
 #include "QObjectPtr.h"
+#include "minecraft/MinecraftInstance.h"
 
 #include <minecraft/auth/AccountList.h>
 #include "minecraft/auth/MinecraftAccount.h"

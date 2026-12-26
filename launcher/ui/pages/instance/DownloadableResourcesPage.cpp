@@ -29,7 +29,7 @@
 #include <QPointer>
 
 DownloadableResourcesPage::DownloadableResourcesPage(
-    BaseInstance* instance, ResourceFolderModel* model,
+    MinecraftInstance* instance, ResourceFolderModel* model,
     QWidget* parent)
     : ExternalResourcesPage(instance, model, parent)
 {

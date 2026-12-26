@@ -132,8 +132,7 @@ void LauncherPartLaunch::executeTask()
     }
 
     const auto instance = m_parent->instance();
-    const std::shared_ptr<MinecraftInstance> minecraft_instance =
-        std::dynamic_pointer_cast<MinecraftInstance>(instance);
+    const auto& minecraft_instance = instance;
 
     m_launchScript =
         minecraft_instance->createLaunchScript(m_session, m_serverToJoin);

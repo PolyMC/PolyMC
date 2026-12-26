@@ -13,8 +13,8 @@
 #include <memory>
 #include <optional>
 
-#include "BaseInstance.h"
 #include "QObjectPtr.h"
+#include "minecraft/MinecraftInstance.h"
 #include "settings/SettingsObject.h"
 
 #include "modplatform/flame/FileResolvingTask.h"

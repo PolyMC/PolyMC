@@ -2,9 +2,9 @@
 
 #include <QFuture>
 #include <QFutureWatcher>
-#include "BaseInstance.h"
 #include "InstanceTask.h"
 #include "PathMatcher.h"
+#include "minecraft/MinecraftInstance.h"
 #include "tasks/TransferProgress.h"
 
 class InstanceCopyTask : public InstanceTask

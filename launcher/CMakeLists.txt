@@ -17,9 +17,6 @@ set(CORE_SOURCES
     MessageLevel.cpp
     MessageLevel.h
     BaseVersion.h
-    BaseInstance.h
-    BaseInstance.cpp
-    NullInstance.h
     ArchiveReader.h
     ArchiveReader.cpp
     MMCZip.h
@@ -257,6 +254,8 @@ set(MINECRAFT_SOURCES
     minecraft/launch/ExtractNatives.h
     minecraft/launch/LauncherPartLaunch.cpp
     minecraft/launch/LauncherPartLaunch.h
+    minecraft/launch/MinecraftLaunchBuilder.cpp
+    minecraft/launch/MinecraftLaunchBuilder.h
     minecraft/launch/MinecraftServerTarget.cpp
     minecraft/launch/MinecraftServerTarget.h
     minecraft/launch/PrintInstanceInfo.cpp
@@ -273,6 +272,8 @@ set(MINECRAFT_SOURCES
     minecraft/GradleSpecifier.h
     minecraft/MinecraftInstance.cpp
     minecraft/MinecraftInstance.h
+    minecraft/MinecraftLogParser.cpp
+    minecraft/MinecraftLogParser.h
     minecraft/LaunchProfile.cpp
     minecraft/LaunchProfile.h
     minecraft/Component.cpp
