@@ -91,11 +91,11 @@ struct Language
         QString result;
         if (key == "ja_KANJI")
         {
-            result = locale.nativeLanguageName() + u8" (漢字)";
+            result = locale.nativeLanguageName() + QStringLiteral(" (漢字)");
         }
         else if (key == "es_UY")
         {
-            result = u8"español de Latinoamérica";
+            result = QStringLiteral("español de Latinoamérica");
         }
         else
         {

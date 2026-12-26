@@ -127,7 +127,7 @@ void Technic::SolderPackInstallTask::executeTask()
     auto sourceUrl = QString("%1/modpack/%2/%3")
                          .arg(m_solderUrl.toString(), m_pack, m_version);
     m_filesNetJob->addNetAction(
-        Net::Download::makeByteArray(sourceUrl, &m_response));
+        Net::Download::makeByteArray(QUrl(sourceUrl), &m_response));
 
     auto job = m_filesNetJob.get();
     connect(job, &NetJob::succeeded, this,
@@ -196,7 +196,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     {
         auto path = FS::pathCombine(m_outputDir.path(), QString("%1").arg(i));
 
-        auto dl = Net::Download::makeFile(mod.url, path);
+        auto dl = Net::Download::makeFile(QUrl(mod.url), path);
         if (!mod.md5.isEmpty())
         {
             auto rawMd5 = QByteArray::fromHex(mod.md5.toLatin1());

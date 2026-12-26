@@ -260,8 +260,8 @@ public:
             ((QFileSystemModel*)model)->setNameFilterDisables(true);
             ((QFileSystemModel*)model)->setNameFilterDisables(false);
         }
-        return model->setData(mapToSource(index), value.toString() + ".png",
-                              role);
+        return model->setData(mapToSource(index),
+                              QString(value.toString() + ".png"), role);
     }
 
 private:

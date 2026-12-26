@@ -225,7 +225,7 @@ void ListModel::requestFinished()
     auto* netJob = new NetJob("Ftb::Packs", APPLICATION->network());
     for (auto pack : std::as_const(packs))
     {
-        auto packUrl = (BuildConfig.FTB_API_BASE_URL + "/modpack/%1")
+        auto packUrl = QString(BuildConfig.FTB_API_BASE_URL + "/modpack/%1")
                            .arg(pack.toInteger());
         auto packResponse = std::make_shared<QByteArray>();
         auto dl = Net::Download::makeByteArray(QUrl(packUrl), packResponse);

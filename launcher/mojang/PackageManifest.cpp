@@ -288,9 +288,10 @@ std::wstring toWinExtendedPath(const QString& path)
     }
     if (native.startsWith(QStringLiteral("\\\\")))
     {
-        return (QStringLiteral("\\\\?\\UNC\\") + native.mid(2)).toStdWString();
+        return QString(QStringLiteral("\\\\?\\UNC\\") + native.mid(2))
+            .toStdWString();
     }
-    return (QStringLiteral("\\\\?\\") + native).toStdWString();
+    return QString(QStringLiteral("\\\\?\\") + native).toStdWString();
 }
 
 struct WinSha1Context

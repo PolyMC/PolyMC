@@ -229,7 +229,7 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     connect(ui->closeButton, &QPushButton::clicked, this, &AboutDialog::close);
 
-    connect(ui->aboutQt, &QPushButton::clicked, &QApplication::aboutQt);
+    connect(ui->aboutQt, &QPushButton::clicked, qApp, &QApplication::aboutQt);
 }
 
 AboutDialog::~AboutDialog()

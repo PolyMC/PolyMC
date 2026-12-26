@@ -24,10 +24,10 @@ void EntitlementsStep::perform()
 {
     m_entitlementsRequestId =
         QUuid::createUuid().toString(QUuid::WithoutBraces);
-    auto url =
+    const QString url =
         "https://api.minecraftservices.com/entitlements/license?requestId=" +
         m_entitlementsRequestId;
-    QNetworkRequest request = QNetworkRequest(url);
+    QNetworkRequest request = QNetworkRequest(QUrl(url));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader(

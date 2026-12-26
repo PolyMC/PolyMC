@@ -155,15 +155,15 @@ void drawBadges(QPainter* painter, const QStyleOptionViewItem& option,
         qMax(1, qFloor(double(option.rect.width() + spacing) /
                        double(itemSide + spacing)));
     const int rows = qCeil((double)pixmaps.size() / (double)itemsPerRow);
-    QListIterator<QString> it(pixmaps);
+    int idx = 0;
     painter->save();
     painter->translate(option.rect.topLeft());
-    for (int y = 0; y < rows && it.hasNext(); ++y)
+    for (int y = 0; y < rows && idx < pixmaps.size(); ++y)
     {
-        for (int x = 0; x < itemsPerRow && it.hasNext(); ++x)
+        for (int x = 0; x < itemsPerRow && idx < pixmaps.size(); ++x)
         {
             // FIXME: inject this.
-            auto icon = QIcon::fromTheme(it.next());
+            auto icon = QIcon::fromTheme(pixmaps.at(idx++));
             QRect badgeRect(option.rect.width() - (x + 1) * itemSide -
                                 x * spacing,
                             y * (itemSide + spacing), itemSide, itemSide);

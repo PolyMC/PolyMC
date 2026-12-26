@@ -52,7 +52,7 @@ namespace
 {
 QString logoUrl(const QString& logo)
 {
-    return (BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/%1").arg(logo);
+    return QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/%1").arg(logo);
 }
 }  // namespace
 
@@ -163,7 +163,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     Modpack pack = modpacks.at(pos);
     if (role == Qt::DisplayRole)
     {
-        return pack.name + "\n" + translatePackType(pack.type);
+        return QString(pack.name + "\n" + translatePackType(pack.type));
     }
     else if (role == Qt::ToolTipRole)
     {

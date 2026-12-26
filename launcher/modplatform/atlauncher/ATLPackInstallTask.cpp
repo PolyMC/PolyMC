@@ -435,8 +435,8 @@ void PackInstallTask::executeTask()
     setProgress(0, 0);
     auto* netJob =
         new NetJob("ATLauncher::VersionFetch", APPLICATION->network());
-    auto searchUrl = (BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                      "packs/%1/versions/%2/Configs.json")
+    auto searchUrl = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                             "packs/%1/versions/%2/Configs.json")
                          .arg(m_pack_safe_name)
                          .arg(m_version_name);
     netJob->addNetAction(
@@ -1272,15 +1272,15 @@ void PackInstallTask::installConfigs()
 
     auto path =
         QString("Configs/%1/%2.zip").arg(m_pack_safe_name).arg(m_version_name);
-    auto url = (BuildConfig.ATL_DOWNLOAD_SERVER_URL +
-                "packs/%1/versions/%2/Configs.zip")
+    auto url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                       "packs/%1/versions/%2/Configs.zip")
                    .arg(m_pack_safe_name)
                    .arg(m_version_name);
     auto entry =
         APPLICATION->metacache()->resolveEntry("ATLauncherPacks", path);
     entry->setStale(true);
 
-    auto dl = Net::Download::makeCached(url, entry);
+    auto dl = Net::Download::makeCached(QUrl(url), entry);
     if (m_version.configs.filesize > 0)
     {
         dl->setExpectedSize(m_version.configs.filesize);
@@ -1445,8 +1445,8 @@ void PackInstallTask::downloadMods()
         }
 
         QFileInfo fileName(mod.file);
-        auto cacheName = fileName.completeBaseName() + "-" + mod.md5 + "." +
-                         fileName.suffix();
+        QString cacheName = fileName.completeBaseName() + "-" + mod.md5 + "." +
+                            fileName.suffix();
         if (!FS::isSafeFileName(cacheName))
         {
             cacheName = FS::removeInvalidFilenameChars(cacheName);
@@ -1475,7 +1475,7 @@ void PackInstallTask::downloadMods()
             }
             modsToExtract.insert(entry->getFullPath(), mod);
 
-            auto dl = Net::Download::makeCached(url, entry);
+            auto dl = Net::Download::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
             {
                 dl->setExpectedSize(mod.filesize);
@@ -1506,7 +1506,7 @@ void PackInstallTask::downloadMods()
             }
             modsToDecomp.insert(entry->getFullPath(), mod);
 
-            auto dl = Net::Download::makeCached(url, entry);
+            auto dl = Net::Download::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
             {
                 dl->setExpectedSize(mod.filesize);
@@ -1573,7 +1573,7 @@ void PackInstallTask::downloadMods()
                 entry->setStale(true);
             }
 
-            auto dl = Net::Download::makeCached(url, entry);
+            auto dl = Net::Download::makeCached(QUrl(url), entry);
             if (mod.filesize > 0)
             {
                 dl->setExpectedSize(mod.filesize);

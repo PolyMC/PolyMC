@@ -63,7 +63,7 @@ QStringList reprocess(const QByteArray& data, QStringDecoder& decoder,
                       QString& leftover)
 {
     const QString decoded = decoder(data);
-    auto str = leftover + decoded;
+    QString str = leftover + decoded;
     const auto lastLineFeed = str.lastIndexOf(QChar::LineFeed);
     if (str.size() - (lastLineFeed + 1) < 65536)
     {

@@ -291,7 +291,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
             auto projectId = fileInfo->projectId;
             auto url =
                 QString("https://api.curseforge.com/v1/mods/%1").arg(projectId);
-            auto dl = Net::Download::makeByteArray(url, &m_slugs[index]);
+            auto dl = Net::Download::makeByteArray(QUrl(url), &m_slugs[index]);
             m_dljob->addNetAction(dl);
             index++;
         }

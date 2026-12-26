@@ -176,8 +176,8 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
             new NetJob(QString("Flame::PackVersions(%1)").arg(current.name),
                        APPLICATION->network());
         m_versions_job->addNetAction(Net::Download::makeByteArray(
-            QString("https://api.curseforge.com/v1/mods/%1/files")
-                .arg(current.addonId),
+            QUrl(QString("https://api.curseforge.com/v1/mods/%1/files")
+                     .arg(current.addonId)),
             &m_versions_response));
 
         connect(m_versions_job.get(), &NetJob::succeeded, this,
@@ -275,8 +275,8 @@ void FlamePage::suggestCurrent()
         return;
     }
 
-    dialog->setSuggestedPack(current.name,
-                             new InstanceImportTask(selectedVersion, this));
+    dialog->setSuggestedPack(
+        current.name, new InstanceImportTask(QUrl(selectedVersion), this));
     QString editedLogoName;
     editedLogoName = "curseforge_" + current.logoName.section(".", 0, 0);
     auto path = listModel->logoPath(current.logoName, current.logoUrl);

@@ -127,8 +127,9 @@ void AtlPage::suggestCurrent()
                                  m_uiSupport, selected.name, selectedVersion));
 
     auto editedLogoName = selected.safeName;
-    auto url = (BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/images/%1.png")
-                   .arg(selected.safeName.toLower());
+    auto url =
+        QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/images/%1.png")
+            .arg(selected.safeName.toLower());
     auto path = listModel->logoPath(selected.safeName, url);
     if (!path.isEmpty())
     {

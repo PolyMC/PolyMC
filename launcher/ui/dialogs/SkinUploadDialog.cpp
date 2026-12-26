@@ -80,7 +80,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
             // it has an URL prefix -> it is an URL
             if (urlPrefixMatcher.match(input).hasMatch())
             {
-                QUrl fileURL = input;
+                QUrl fileURL(input);
                 if (!fileURL.isValid())
                 {
                     message = tr(

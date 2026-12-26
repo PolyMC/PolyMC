@@ -32,7 +32,7 @@ FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent) : Task{parent}
 
 void FetchFlameAPIKey::executeTask()
 {
-    QNetworkRequest req(BuildConfig.FLAME_API_KEY_API_URL);
+    QNetworkRequest req(QUrl(BuildConfig.FLAME_API_KEY_API_URL));
     m_reply.reset(APPLICATION->network()->get(req));
     connect(m_reply.get(), &QNetworkReply::downloadProgress, this,
             &Task::setProgress);

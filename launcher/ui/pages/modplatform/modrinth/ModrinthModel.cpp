@@ -191,13 +191,13 @@ void ModpackListModel::performPaginatedSearch()
     NetJob* netJob =
         new NetJob("Modrinth::SearchModpack", APPLICATION->network());
     auto searchAllUrl =
-        (m_parent->api().apiRoot() +
-         "/search?"
-         "offset=%1&"
-         "limit=%2&"
-         "query=%3&"
-         "index=%4&"
-         "facets=[[\"project_type:modpack\"]]")
+        QString(m_parent->api().apiRoot() +
+                "/search?"
+                "offset=%1&"
+                "limit=%2&"
+                "query=%3&"
+                "index=%4&"
+                "facets=[[\"project_type:modpack\"]]")
             // Encode the search, and fill everything in at once: with chained
             // arg() calls, something like %4 in the search would get replaced
             // by the next one

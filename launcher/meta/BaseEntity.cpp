@@ -144,11 +144,11 @@ QUrl Meta::BaseEntity::url() const
     QString metaOverride = s->get("MetaURLOverride").toString();
     if (metaOverride.isEmpty())
     {
-        return QUrl(BuildConfig.META_URL).resolved(localFilename());
+        return QUrl(BuildConfig.META_URL).resolved(QUrl(localFilename()));
     }
     else
     {
-        return QUrl(metaOverride).resolved(localFilename());
+        return QUrl(metaOverride).resolved(QUrl(localFilename()));
     }
 }
 

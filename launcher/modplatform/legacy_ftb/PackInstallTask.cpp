@@ -113,15 +113,15 @@ void PackInstallTask::downloadPack()
     QString url;
     if (m_pack.type == PackType::Private)
     {
-        url = (BuildConfig.LEGACY_FTB_CDN_BASE_URL + "privatepacks/%1")
+        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "privatepacks/%1")
                   .arg(packoffset);
     }
     else
     {
-        url = (BuildConfig.LEGACY_FTB_CDN_BASE_URL + "modpacks/%1")
+        url = QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "modpacks/%1")
                   .arg(packoffset);
     }
-    auto dl = Net::Download::makeCached(url, entry);
+    auto dl = Net::Download::makeCached(QUrl(url), entry);
     netJobContainer->addNetAction(dl);
     archivePath = entry->getFullPath();
 

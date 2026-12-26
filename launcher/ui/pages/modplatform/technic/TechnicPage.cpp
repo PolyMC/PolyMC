@@ -184,9 +184,9 @@ void TechnicPage::suggestCurrent()
         new NetJob(QString("Technic::PackMeta(%1)").arg(current.name),
                    APPLICATION->network());
     netJob->addNetAction(Net::Download::makeByteArray(
-        QString("%1modpack/%2?build=%3")
-            .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
-                 BuildConfig.TECHNIC_API_BUILD),
+        QUrl(QString("%1modpack/%2?build=%3")
+                 .arg(BuildConfig.TECHNIC_API_BASE_URL, current.slug,
+                      BuildConfig.TECHNIC_API_BUILD)),
         &response));
     QObject::connect(netJob, &NetJob::succeeded, this,
                      &TechnicPage::onPackMetaReceived);
@@ -355,14 +355,15 @@ void TechnicPage::selectVersion()
     {
         dialog->setSuggestedPack(current.name, selectedVersion,
                                  new Technic::SingleZipPackInstallTask(
-                                     current.url, current.minecraftVersion));
+                                     QUrl(current.url),
+                                     current.minecraftVersion));
     }
     else
     {
         dialog->setSuggestedPack(
             current.name, selectedVersion,
             new Technic::SolderPackInstallTask(
-                APPLICATION->network(), current.url, current.slug,
+                APPLICATION->network(), QUrl(current.url), current.slug,
                 selectedVersion, current.minecraftVersion));
     }
 }

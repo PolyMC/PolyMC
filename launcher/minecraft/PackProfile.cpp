@@ -1110,15 +1110,13 @@ ModAPI::ModLoaderTypes PackProfile::getModLoaders()
 {
     ModAPI::ModLoaderTypes result = ModAPI::Unspecified;
 
-    QMapIterator<QString, ModAPI::ModLoaderType> i(modloaderMapping);
-
-    while (i.hasNext())
+    for (auto it = modloaderMapping.cbegin(); it != modloaderMapping.cend();
+         ++it)
     {
-        i.next();
-        Component* c = getComponent(i.key());
+        Component* c = getComponent(it.key());
         if (c != nullptr && c->isEnabled())
         {
-            result |= i.value();
+            result |= it.value();
         }
     }
     return result;

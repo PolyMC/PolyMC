@@ -460,7 +460,8 @@ QStringList MinecraftInstance::extraArguments()
         }
         list.append(
             "-javaagent:" + jar[0] +
-            (agent->argument().isEmpty() ? "" : "=" + agent->argument()));
+            (agent->argument().isEmpty() ? QString()
+                                         : QString("=" + agent->argument())));
     }
     return list;
 }
@@ -811,19 +812,20 @@ void printModList(QStringList& out, const QString& label, ModFolderModel& model)
         {
             if (mod->type() == ResourceType::FOLDER)
             {
-                out << u8"  [🖿] " + mod->fileinfo().completeBaseName() +
-                           " (folder)";
+                out << QStringLiteral("  [🖿] ") +
+                           mod->fileinfo().completeBaseName() + " (folder)";
                 continue;
             }
 
             if (mod->enabled())
             {
-                out << u8"  [✔] " + mod->fileinfo().completeBaseName();
+                out << QStringLiteral("  [✔] ") +
+                           mod->fileinfo().completeBaseName();
             }
             else
             {
-                out << u8"  [✘] " + mod->fileinfo().completeBaseName() +
-                           " (disabled)";
+                out << QStringLiteral("  [✘] ") +
+                           mod->fileinfo().completeBaseName() + " (disabled)";
             }
         }
         out << "";

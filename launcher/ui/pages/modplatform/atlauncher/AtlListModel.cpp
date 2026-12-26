@@ -80,9 +80,9 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
     }
     else if (role == Qt::DecorationRole)
     {
-        auto url =
-            (BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/images/%1.png")
-                .arg(pack.safeName.toLower());
+        auto url = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
+                           "launcher/images/%1.png")
+                       .arg(pack.safeName.toLower());
         return m_logos->icon(pack.safeName, url);
     }
     else if (role == Qt::UserRole)

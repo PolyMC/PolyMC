@@ -102,7 +102,7 @@ struct GradleSpecifier
         }
         if (m_extension.isExplicit())
         {
-            retval += "@" + m_extension;
+            retval += "@" + static_cast<const QString&>(m_extension);
         }
         return retval;
     }
@@ -117,7 +117,7 @@ struct GradleSpecifier
         {
             filename += "-" + m_classifier;
         }
-        filename += "." + m_extension;
+        filename += "." + static_cast<const QString&>(m_extension);
         return filename;
     }
     QString toPath(const QString& filenameOverride = QString()) const

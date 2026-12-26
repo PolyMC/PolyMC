@@ -132,7 +132,7 @@ bool Library::addDownload(QList<NetAction::Ptr>& downloads,
     // Don't add a time limit for the libraries cache entry validity
     options |= Net::Download::Option::MakeEternal;
 
-    auto dl = Net::Download::makeCached(url, entry, options);
+    auto dl = Net::Download::makeCached(QUrl(url), entry, options);
     if (size > 0)
     {
         dl->setExpectedSize(size);

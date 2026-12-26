@@ -30,7 +30,7 @@ NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        apiRoot() + "/version_files", response, body_raw));
+        QUrl(apiRoot() + "/version_files"), response, body_raw));
 
     return netJob;
 }
@@ -62,7 +62,8 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        apiRoot() + "/version_files/update", std::move(response), body_raw));
+        QUrl(apiRoot() + "/version_files/update"), std::move(response),
+        body_raw));
 
     return netJob;
 }

@@ -103,10 +103,10 @@ std::wstring toStdString(const QString& path)
         QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
     if (abs_path.startsWith(QStringLiteral("\\\\")))
     {
-        return (QStringLiteral("\\\\?\\UNC\\") + abs_path.mid(2))
+        return QString(QStringLiteral("\\\\?\\UNC\\") + abs_path.mid(2))
             .toStdWString();
     }
-    return (QStringLiteral("\\\\?\\") + abs_path).toStdWString();
+    return QString(QStringLiteral("\\\\?\\") + abs_path).toStdWString();
 }
 
 #else

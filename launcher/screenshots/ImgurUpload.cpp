@@ -51,7 +51,7 @@
 
 ImgurUpload::ImgurUpload(ScreenShot::Ptr shot) : NetAction(), m_shot(shot)
 {
-    m_url = BuildConfig.IMGUR_BASE_URL + "upload.json";
+    m_url = QUrl(BuildConfig.IMGUR_BASE_URL + "upload.json");
     m_state = State::Inactive;
 }
 

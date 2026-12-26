@@ -157,7 +157,7 @@ void FlameCheckUpdate::executeTask()
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders};
         check.download = Net::Download::makeByteArray(
-            flameUpdateApi.getLatestVersionURL(args), check.response);
+            QUrl(flameUpdateApi.getLatestVersionURL(args)), check.response);
         versions_job->addNetAction(check.download);
         m_checks.push_back(std::move(check));
     }
@@ -214,7 +214,7 @@ void FlameCheckUpdate::onVersionsFinished()
             auto url = QString("https://api.curseforge.com/v1/mods/%1")
                            .arg(latest_ver.addonId.toString());
             blocked.download =
-                Net::Download::makeByteArray(url, blocked.response);
+                Net::Download::makeByteArray(QUrl(url), blocked.response);
             details_job->addNetAction(blocked.download);
             m_blocked.push_back(std::move(blocked));
             continue;
@@ -232,16 +232,16 @@ void FlameCheckUpdate::onVersionsFinished()
                           nullptr,
                           nullptr};
             update.changelog_download = Net::Download::makeByteArray(
-                flameUpdateApi.getModFileChangelogURL(
-                    latest_ver.addonId.toInt(), latest_ver.fileId.toInt()),
+                QUrl(flameUpdateApi.getModFileChangelogURL(
+                    latest_ver.addonId.toInt(), latest_ver.fileId.toInt())),
                 update.changelog);
             details_job->addNetAction(update.changelog_download);
             if (update.old_version.isEmpty() &&
                 mod->status() != ModStatus::NotInstalled)
             {
                 update.file_info_download = Net::Download::makeByteArray(
-                    getFileInfoURL(latest_ver.addonId.toInt(),
-                                   mod->metadata()->file_id.toInt()),
+                    QUrl(getFileInfoURL(latest_ver.addonId.toInt(),
+                                        mod->metadata()->file_id.toInt())),
                     update.file_info);
                 details_job->addNetAction(update.file_info_download);
             }
@@ -301,7 +301,7 @@ void FlameCheckUpdate::finishUpdates()
         emit checkFailed(blocked.mod,
                          tr("Mod has a new update available, but is not "
                             "downloadable using CurseForge."),
-                         recover_url);
+                         QUrl(recover_url));
     }
 
     for (auto& update : m_updates)

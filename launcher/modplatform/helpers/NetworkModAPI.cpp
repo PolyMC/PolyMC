@@ -25,7 +25,7 @@ NetJob::Ptr NetworkModAPI::getVersions(VersionSearchArgs&& args,
                              APPLICATION->network());
 
     netJob->addNetAction(
-        Net::Download::makeByteArray(getVersionsURL(args), response));
+        Net::Download::makeByteArray(QUrl(getVersionsURL(args)), response));
 
     return netJob;
 }

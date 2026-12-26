@@ -74,12 +74,12 @@ void loadIndexedPack(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)
     pack.name = Json::ensureString(obj, "title");
     pack.description = Json::ensureString(obj, "description");
     auto temp_author_name = Json::ensureString(obj, "author");
-    pack.author = std::make_tuple(temp_author_name,
-                                  source_api.getAuthorURL(temp_author_name));
+    pack.author = std::make_tuple(
+        temp_author_name, QUrl(source_api.getAuthorURL(temp_author_name)));
     // Official Modrinth keeps its modrinth_<slug> names
     pack.iconName = QString("%1_%2").arg(source_api.source().key(),
                                          Json::ensureString(obj, "slug"));
-    pack.iconUrl = Json::ensureString(obj, "icon_url");
+    pack.iconUrl = QUrl(Json::ensureString(obj, "icon_url"));
 }
 
 void loadIndexedInfo(Modpack& pack, QJsonObject& obj, const ModrinthAPI* api)

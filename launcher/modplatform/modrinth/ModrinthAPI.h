@@ -173,13 +173,13 @@ private:
         const auto search =
             QString::fromUtf8(QUrl::toPercentEncoding(args.search));
 
-        return (apiRoot() +
-                "/search?"
-                "offset=%1&"
-                "limit=25&"
-                "query=%2&"
-                "index=%3&"
-                "facets=[%4%5%6]")
+        return QString(apiRoot() +
+                       "/search?"
+                       "offset=%1&"
+                       "limit=25&"
+                       "query=%2&"
+                       "index=%3&"
+                       "facets=[%4%5%6]")
             .arg(off, search, args.sorting, filter,
                  getGameVersionsArray(args.versions), projType);
     };
@@ -206,10 +206,10 @@ private:
                 ? QStringLiteral("&loaders=[\"%1\"]")
                       .arg(getModLoaderStrings(args.loaders).join("\",\""))
                 : "";
-        return (apiRoot() +
-                "/project/%1/version?"
-                "game_versions=[%2]"
-                "%3")
+        return QString(apiRoot() +
+                       "/project/%1/version?"
+                       "game_versions=[%2]"
+                       "%3")
             .arg(args.addonId, getGameVersionsString(args.mcVersions), loaders);
     };
 

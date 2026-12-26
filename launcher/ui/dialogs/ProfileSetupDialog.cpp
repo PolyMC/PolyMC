@@ -182,7 +182,7 @@ void ProfileSetupDialog::checkName(const QString& name)
                    "https://api.minecraftservices.com/minecraft/profile/name/"
                    "%1/available")
                    .arg(currentCheck);
-    QNetworkRequest request = QNetworkRequest(url);
+    QNetworkRequest request = QNetworkRequest(QUrl(url));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Authorization",
@@ -275,7 +275,7 @@ void ProfileSetupDialog::setupProfile(const QString& profileName)
     auto token = m_accountToSetup->accessToken();
 
     auto url = QString("https://api.minecraftservices.com/minecraft/profile");
-    QNetworkRequest request = QNetworkRequest(url);
+    QNetworkRequest request = QNetworkRequest(QUrl(url));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("Accept", "application/json");
     request.setRawHeader("Authorization",

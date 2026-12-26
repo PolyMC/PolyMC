@@ -179,7 +179,7 @@ void PackInstallTask::executeTask()
 
     auto* netJob = new NetJob("FTB::VersionFetch", APPLICATION->network());
 
-    auto searchUrl = (BuildConfig.FTB_API_BASE_URL + "/modpack/%1/%2")
+    auto searchUrl = QString(BuildConfig.FTB_API_BASE_URL + "/modpack/%1/%2")
                          .arg(m_pack.id)
                          .arg(version.id);
     netJob->addNetAction(
@@ -386,8 +386,8 @@ void PackInstallTask::downloadPack()
         }
 
         QFileInfo file_info(file.name);
-        auto cacheName = file_info.completeBaseName() + "-" + file.sha1 + "." +
-                         file_info.suffix();
+        QString cacheName = file_info.completeBaseName() + "-" + file.sha1 +
+                            "." + file_info.suffix();
         if (!FS::isSafeFileName(cacheName))
         {
             cacheName = FS::removeInvalidFilenameChars(cacheName);
@@ -428,7 +428,7 @@ void PackInstallTask::downloadPack()
         qDebug() << "Will download" << file.url << "to" << path;
         m_files_to_copy[path] = entry->getFullPath();
 
-        auto dl = Net::Download::makeCached(file.url, entry);
+        auto dl = Net::Download::makeCached(QUrl(file.url), entry);
         if (file.size > 0)
         {
             dl->setExpectedSize(file.size);

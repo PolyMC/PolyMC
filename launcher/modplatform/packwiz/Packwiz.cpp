@@ -151,7 +151,7 @@ V1::Mod V1::createModFormat(QDir& /*index_dir*/,
     else
     {
         mod.mode = "url";
-        mod.url = mod_version.downloadUrl;
+        mod.url = QUrl(mod_version.downloadUrl);
     }
 
     mod.hash_format = mod_version.hash_type;
@@ -388,7 +388,7 @@ V1::Mod V1::getIndexForMod(QDir& index_dir, QString slug)
         }
 
         mod.mode = stringEntry(*download_table, "mode");
-        mod.url = stringEntry(*download_table, "url");
+        mod.url = QUrl(stringEntry(*download_table, "url"));
         mod.hash_format = stringEntry(*download_table, "hash-format");
         mod.hash = stringEntry(*download_table, "hash");
     }

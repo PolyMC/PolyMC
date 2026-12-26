@@ -105,7 +105,7 @@ void PackFetchTask::fetchPrivate(const QStringList& toFetch)
         auto data = std::make_shared<QByteArray>();
         NetJob::Ptr job = new NetJob("Fetching private pack", m_network);
         auto dl = Net::Download::makeByteArray(
-            privatePackBaseUrl.arg(packCode), data);
+            QUrl(privatePackBaseUrl.arg(packCode)), data);
         job->addNetAction(dl);
 
         m_private_jobs.insert(job.get(), {job, data, packCode});

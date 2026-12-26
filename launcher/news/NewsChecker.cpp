@@ -77,7 +77,7 @@ void NewsChecker::reloadNews()
 
     newsData = std::make_shared<QByteArray>();
     NetJob* job = new NetJob("News RSS Feed", m_network);
-    job->addNetAction(Net::Download::makeByteArray(m_feedUrl, newsData));
+    job->addNetAction(Net::Download::makeByteArray(QUrl(m_feedUrl), newsData));
     QObject::connect(job, &NetJob::succeeded, this,
                      &NewsChecker::rssDownloadFinished);
     QObject::connect(job, &NetJob::failed, this,

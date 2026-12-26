@@ -171,7 +171,7 @@ QUrl releaseListUrl(Provider provider, int major)
     switch (provider)
     {
         case Provider::Mojang:
-            return MOJANG_INDEX;
+            return QUrl(MOJANG_INDEX);
         case Provider::Adoptium:
         {
             QUrl url(QString("%1/assets/feature_releases/%2/ga")
@@ -189,7 +189,7 @@ QUrl releaseListUrl(Provider provider, int major)
         case Provider::Azul:
             return azulUrl(major);
         case Provider::Semeru:
-            return (SEMERU_RELEASES + "?per_page=20").arg(major);
+            return QUrl(QString(SEMERU_RELEASES + "?per_page=20").arg(major));
     }
     return {};
 }
@@ -657,10 +657,10 @@ void VersionListTask::fetchFromProvider()
     switch (m_provider)
     {
         case Provider::Mojang:
-            url = MOJANG_INDEX;
+            url = QUrl(MOJANG_INDEX);
             break;
         case Provider::Adoptium:
-            url = ADOPTIUM_API + "/info/available_releases";
+            url = QUrl(ADOPTIUM_API + "/info/available_releases");
             break;
         case Provider::Azul:
             url = azulUrl(std::nullopt);
@@ -1121,7 +1121,8 @@ void InstallTask::download()
     {
         setStatus(tr("Fetching file list for Java %1").arg(m_release.version));
         m_data->clear();
-        auto dl = Net::Download::makeByteArray(m_release.url, m_data.get());
+        auto dl =
+            Net::Download::makeByteArray(QUrl(m_release.url), m_data.get());
         if (!m_release.sha1.isEmpty())
         {
             dl->addValidator(new Net::ChecksumValidator(
@@ -1141,7 +1142,7 @@ void InstallTask::download()
 void InstallTask::downloadArchive()
 {
     auto archive = m_tempDir->filePath("archive");
-    auto dl = Net::Download::makeFile(m_release.url, archive);
+    auto dl = Net::Download::makeFile(QUrl(m_release.url), archive);
     if (!m_release.sha256.isEmpty())
     {
         dl->addValidator(new Net::ChecksumValidator(QCryptographicHash::Sha256,
@@ -1249,7 +1250,7 @@ void InstallTask::downloadMojangFiles()
                 return;
             }
             FS::ensureFilePathExists(path);
-            auto dl = Net::Download::makeFile(url, path);
+            auto dl = Net::Download::makeFile(QUrl(url), path);
             const qint64 raw_size = raw.value("size").toInteger(0);
             if (raw_size > 0)
             {

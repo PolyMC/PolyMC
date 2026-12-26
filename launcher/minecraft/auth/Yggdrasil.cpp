@@ -115,7 +115,7 @@ void Yggdrasil::refresh()
     req.insert("requestUser", false);
     QJsonDocument doc(req);
 
-    QUrl reqUrl = getBaseUrl() + "/refresh";
+    QUrl reqUrl(getBaseUrl() + "/refresh");
     QByteArray requestData = doc.toJson();
 
     sendRequest(reqUrl, requestData);
@@ -162,7 +162,7 @@ void Yggdrasil::login(QString password)
 
     QJsonDocument doc(req);
 
-    QUrl reqUrl = getBaseUrl() + "/authenticate";
+    QUrl reqUrl(getBaseUrl() + "/authenticate");
     qDebug() << "baseurl = " << getBaseUrl() << "requrl = " << reqUrl;
     QByteArray requestData = doc.toJson();
 

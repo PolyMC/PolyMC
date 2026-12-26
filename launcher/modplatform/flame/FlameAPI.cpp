@@ -60,7 +60,7 @@ NetJob::Ptr FlameAPI::matchFingerprints(const QList<uint>& fingerprints,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        QString("https://api.curseforge.com/v1/fingerprints"), response,
+        QUrl("https://api.curseforge.com/v1/fingerprints"), response,
         body_raw));
 
     return netJob;
@@ -95,8 +95,8 @@ NetJob::Ptr FlameAPI::getModDescription(const QString& addonId,
     auto* netJob =
         new NetJob(QString("Flame::ModDescription"), APPLICATION->network());
     netJob->addNetAction(Net::Download::makeByteArray(
-        QString("https://api.curseforge.com/v1/mods/%1/description")
-            .arg(addonId),
+        QUrl(QString("https://api.curseforge.com/v1/mods/%1/description")
+                 .arg(addonId)),
         response));
     return netJob;
 }
@@ -195,7 +195,7 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addonIds,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        QString("https://api.curseforge.com/v1/mods"), response, body_raw));
+        QUrl("https://api.curseforge.com/v1/mods"), response, body_raw));
 
     auto* logger = new RequestBodyLogger(body_raw, netJob);
     QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);
@@ -222,8 +222,8 @@ NetJob::Ptr FlameAPI::getFiles(const QStringList& fileIds,
     auto body_raw = body.toJson();
 
     netJob->addNetAction(Net::Upload::makeByteArray(
-        QString("https://api.curseforge.com/v1/mods/files"),
-        std::move(response), body_raw));
+        QUrl("https://api.curseforge.com/v1/mods/files"), std::move(response),
+        body_raw));
 
     auto* logger = new RequestBodyLogger(body_raw, netJob);
     QObject::connect(netJob, &NetJob::failed, logger, &RequestBodyLogger::log);

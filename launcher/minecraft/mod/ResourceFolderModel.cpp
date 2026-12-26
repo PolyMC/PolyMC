@@ -184,8 +184,8 @@ bool ResourceFolderModel::installResource(QString original_path)
         {
             // Remove whichever of the two exists. Removing only new_path would
             // fail when just the disabled one is there.
-            for (const auto& old_path :
-                 {new_path, new_path + QString(".disabled")})
+            for (const QString& old_path :
+                 {new_path, QString(new_path + QString(".disabled"))})
             {
                 if (!QFile::exists(old_path))
                 {

@@ -45,7 +45,7 @@ void AssetUpdateTask::executeTask()
         emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
         return;
     }
-    QUrl indexUrl = assets->url;
+    QUrl indexUrl(assets->url);
     QString localPath = assets->id + ".json";
     auto job = new NetJob(tr("Asset index for %1").arg(m_inst->name()),
                           APPLICATION->network());

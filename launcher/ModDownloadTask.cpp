@@ -43,7 +43,8 @@ ModDownloadTask::ModDownloadTask(
     m_filesNetJob->setStatusSubject(tr("Downloading mod"));
 
     m_download = Net::Download::makeFile(
-        m_mod_version.downloadUrl, mods->dir().absoluteFilePath(getFilename()));
+        QUrl(m_mod_version.downloadUrl),
+        mods->dir().absoluteFilePath(getFilename()));
     if (m_mod_version.fileSize > 0)
     {
         m_download->setExpectedSize(m_mod_version.fileSize);

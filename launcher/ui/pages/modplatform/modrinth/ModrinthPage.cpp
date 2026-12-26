@@ -176,7 +176,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
             QString("Modrinth::PackInformation(%1)").arg(current.name),
             APPLICATION->network());
         m_info_job->addNetAction(Net::Download::makeByteArray(
-            QString("%1/project/%2").arg(m_api.apiRoot(), current.id),
+            QUrl(QString("%1/project/%2").arg(m_api.apiRoot(), current.id)),
             &m_info_response));
 
         connect(m_info_job.get(), &NetJob::succeeded, this,
@@ -197,7 +197,8 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
             new NetJob(QString("Modrinth::PackVersions(%1)").arg(current.name),
                        APPLICATION->network());
         m_versions_job->addNetAction(Net::Download::makeByteArray(
-            QString("%1/project/%2/version").arg(m_api.apiRoot(), current.id),
+            QUrl(QString("%1/project/%2/version")
+                     .arg(m_api.apiRoot(), current.id)),
             &m_versions_response));
 
         connect(m_versions_job.get(), &NetJob::succeeded, this,
@@ -444,7 +445,7 @@ void ModrinthPage::suggestCurrent()
     {
         if (ver.id == selectedVersion)
         {
-            auto* task = new InstanceImportTask(ver.download_url, this);
+            auto* task = new InstanceImportTask(QUrl(ver.download_url), this);
             task->setModrinthSource(m_api.source(), current.id);
             dialog->setSuggestedPack(current.name, ver.version, task);
             auto iconName = current.iconName;
