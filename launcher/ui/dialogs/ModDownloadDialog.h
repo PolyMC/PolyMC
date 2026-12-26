@@ -28,7 +28,7 @@
 #include <vector>
 
 #include "BaseInstance.h"
-#include "modplatform/ModAPI.h"
+#include "modplatform/ModTypes.h"
 
 #include "ModDownloadTask.h"
 #include "minecraft/mod/ResourceFolderModel.h"
@@ -43,7 +43,7 @@ class ModDownloadDialog final : public QDialog, public BasePageProvider
 
 public:
     explicit ModDownloadDialog(ResourceFolderModel* mods,
-                               QWidget* parent, ModAPI::ResourceType type,
+                               QWidget* parent, ModPlatform::ResourceType type,
                                BaseInstance* instance);
     ~ModDownloadDialog() override = default;
 
@@ -78,7 +78,7 @@ private:
     std::map<QString, unique_qobject_ptr<ModDownloadTask>> modTask;
     // Dependencies added to modTask, and the mod needing them
     QHash<QString, QString> m_required_by;
-    ModAPI::ResourceType m_type;
+    ModPlatform::ResourceType m_type;
     QString m_typeString;
     BaseInstance* m_instance;
 };

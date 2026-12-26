@@ -90,6 +90,7 @@
 
 #include "WorldList.h"
 
+#include "LaunchProfile.h"
 #include "PackProfile.h"
 #include "Component.h"
 #include "AssetsUtils.h"

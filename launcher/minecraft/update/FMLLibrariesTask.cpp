@@ -10,6 +10,7 @@
 #include "FileSystem.h"
 #include "net/Download.h"
 #include "minecraft/VersionFilterData.h"
+#include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 

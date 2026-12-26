@@ -59,17 +59,17 @@
 #include "PackProfile_p.h"
 #include "ComponentUpdateTask.h"
 
-#include "modplatform/ModAPI.h"
+#include "modplatform/ModTypes.h"
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
-const QMap<QString, ModAPI::ModLoaderType> g_modloader_mapping{
-    {u"net.minecraftforge"_s, ModAPI::Forge},
-    {u"net.neoforged.neoforge"_s, ModAPI::NeoForge},
-    {u"net.fabricmc.fabric-loader"_s, ModAPI::Fabric},
-    {u"org.quiltmc.quilt-loader"_s, ModAPI::Quilt}};
+const QMap<QString, ModPlatform::ModLoaderType> g_modloader_mapping{
+    {u"net.minecraftforge"_s, ModPlatform::Forge},
+    {u"net.neoforged.neoforge"_s, ModPlatform::NeoForge},
+    {u"net.fabricmc.fabric-loader"_s, ModPlatform::Fabric},
+    {u"org.quiltmc.quilt-loader"_s, ModPlatform::Quilt}};
 }  // namespace
 
 PackProfile::PackProfile(MinecraftInstance* instance) : QAbstractListModel()
@@ -926,7 +926,7 @@ bool PackProfile::removeComponent_internal(Component* patch)
     return ok;
 }
 
-bool PackProfile::preRemoveJarMod(LibraryPtr jarmod)
+bool PackProfile::preRemoveJarMod(const std::shared_ptr<Library>& jarmod)
 {
     if (!jarmod->isLocal())
     {
@@ -1165,9 +1165,9 @@ void PackProfile::disableInteraction(bool disable)
     }
 }
 
-ModAPI::ModLoaderTypes PackProfile::getModLoaders() const
+ModPlatform::ModLoaderTypes PackProfile::getModLoaders() const
 {
-    ModAPI::ModLoaderTypes result = ModAPI::Unspecified;
+    ModPlatform::ModLoaderTypes result = ModPlatform::Unspecified;
 
     for (auto it = g_modloader_mapping.cbegin();
          it != g_modloader_mapping.cend(); ++it)

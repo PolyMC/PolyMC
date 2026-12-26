@@ -18,16 +18,14 @@
 #pragma once
 
 #include "modplatform/ModIndex.h"
-#include "modplatform/ModAPI.h"
+#include "modplatform/ModTypes.h"
 
-#include "BaseInstance.h"
-#include "QObjectPtr.h"
 #include "Result.h"
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QNetworkAccessManager>
 #include <QString>
 
+class BaseInstance;
 class ModrinthAPI;
 
 namespace Modrinth
@@ -36,7 +34,7 @@ namespace Modrinth
 // api is the source the pack came from, official Modrinth if null
 [[nodiscard]] Result<> loadIndexedPack(
     ModPlatform::IndexedPack& pack, const QJsonObject& obj,
-    ModAPI::ResourceType type = ModAPI::Mod,
+    ModPlatform::ResourceType type = ModPlatform::Mod,
     const ModrinthAPI* api = nullptr) noexcept;
 [[nodiscard]] Result<> loadExtraPackData(ModPlatform::IndexedPack& pack,
                                          const QJsonObject& obj) noexcept;

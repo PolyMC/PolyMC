@@ -10,8 +10,8 @@
 
 #include <optional>
 
-#include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
+#include "modplatform/ModTypes.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
@@ -119,7 +119,7 @@ private:
     QList<Mod*> m_installed;
 
     QString m_minecraft_version;
-    ModAPI::ModLoaderTypes m_loaders;
+    ModPlatform::ModLoaderTypes m_loaders;
 
     QList<Pending> m_pending;
     // Projects installed, picked or looked at already

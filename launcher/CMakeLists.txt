@@ -475,6 +475,7 @@ set(API_SOURCES
     modplatform/ModIndex.cpp
 
     modplatform/ModAPI.h
+    modplatform/ModTypes.h
 
     modplatform/EnsureMetadataTask.h
     modplatform/EnsureMetadataTask.cpp

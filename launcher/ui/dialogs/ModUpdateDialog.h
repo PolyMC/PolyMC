@@ -19,8 +19,8 @@
 #include "minecraft/mod/ModFolderModel.h"
 
 #include "modplatform/CheckUpdateTask.h"
-#include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
+#include "modplatform/ModTypes.h"
 
 class Mod;
 class ConcurrentTask;
@@ -30,7 +30,7 @@ class ModUpdateDialog final : public ReviewMessageBox
 {
     Q_OBJECT
 public:
-    explicit ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
+    explicit ModUpdateDialog(QWidget* parent, ModPlatform::ResourceType type,
                              BaseInstance* instance, ModFolderModel* model,
                              QList<Mod*>& candidates, bool update = true);
     ~ModUpdateDialog() override = default;
@@ -82,7 +82,7 @@ private:
 
     std::unordered_map<QTreeWidgetItem*, unique_qobject_ptr<ModDownloadTask>>
         m_tasks;
-    ModAPI::ResourceType m_type;
+    ModPlatform::ResourceType m_type;
     QString m_typeString;
     BaseInstance* m_instance;
 

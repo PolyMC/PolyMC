@@ -41,17 +41,20 @@
 #include <QStringList>
 #include <memory>
 
-#include "Library.h"
-#include "LaunchProfile.h"
-#include "Component.h"
+#include "QObjectPtr.h"
 #include "RuntimeContext.h"
+#include "modplatform/ModTypes.h"
 #include "net/Mode.h"
-#include "tasks/Task.h"
-#include "modplatform/ModAPI.h"
 
+class Component;
+class LaunchProfile;
+class Library;
 class MinecraftInstance;
+class Task;
 struct PackProfileData;
 class ComponentUpdateTask;
+
+using ComponentPtr = unique_qobject_ptr<Component>;
 
 class PackProfile : public QAbstractListModel
 {
@@ -152,7 +155,7 @@ public:
     // todo(merged): is this the best approach
     void appendComponent(ComponentPtr component);
 
-    ModAPI::ModLoaderTypes getModLoaders() const;
+    ModPlatform::ModLoaderTypes getModLoaders() const;
 
     /// drop the cached launch profile, so getProfile() applies the components
     /// again, e.g. for another runtime context
@@ -181,7 +184,7 @@ private:
     bool installJarMods_internal(const QStringList& filepaths);
     bool installCustomJar_internal(const QString& filepath);
     bool removeComponent_internal(Component* patch);
-    bool preRemoveJarMod(LibraryPtr jarmod);
+    bool preRemoveJarMod(const std::shared_ptr<Library>& jarmod);
     void updateAborted();
 
 private: /* data */

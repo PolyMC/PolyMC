@@ -42,6 +42,7 @@
 #include <list>
 
 #include <Version.h>
+#include "modplatform/ModTypes.h"
 #include "net/NetJob.h"
 
 class ModAPI
@@ -49,25 +50,11 @@ class ModAPI
 public:
     virtual ~ModAPI() = default;
 
-    enum ResourceType
-    {
-        Mod,
-        ResourcePack,
-        ShaderPack,
-        DataPack,
-    };
-
-    enum ModLoaderType
-    {
-        Unspecified = 0,
-        Forge = 1 << 0,
-        Cauldron = 1 << 1,
-        LiteLoader = 1 << 2,
-        Fabric = 1 << 3,
-        Quilt = 1 << 4,
-        NeoForge = 1 << 5
-    };
-    Q_DECLARE_FLAGS(ModLoaderTypes, ModLoaderType)
+    using ResourceType = ModPlatform::ResourceType;
+    using ModLoaderType = ModPlatform::ModLoaderType;
+    using ModLoaderTypes = ModPlatform::ModLoaderTypes;
+    using enum ModPlatform::ResourceType;
+    using enum ModPlatform::ModLoaderType;
 
     struct SearchArgs
     {

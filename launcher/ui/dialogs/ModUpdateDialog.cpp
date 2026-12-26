@@ -10,6 +10,7 @@
 #include "tasks/SequentialTask.h"
 #include "tasks/Task.h"
 
+#include "minecraft/Component.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/Mod.h"
@@ -60,7 +61,7 @@ std::list<Version> mcVersions(BaseInstance* instance)
     return {component->getVersion()};
 }
 
-ModAPI::ModLoaderTypes mcLoaders(BaseInstance* instance)
+ModPlatform::ModLoaderTypes mcLoaders(BaseInstance* instance)
 {
     auto* minecraft_instance = qobject_cast<MinecraftInstance*>(instance);
     if (!minecraft_instance)
@@ -115,7 +116,8 @@ ModPlatform::Provider next(ModPlatform::Provider provider)
 }
 }  // namespace
 
-ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
+ModUpdateDialog::ModUpdateDialog(QWidget* parent,
+                                 ModPlatform::ResourceType type,
                                  BaseInstance* instance, ModFolderModel* model,
                                  QList<Mod*>& candidates, bool update)
     : ReviewMessageBox(parent, u""_s, u""_s),
@@ -123,7 +125,7 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
       m_mod_model(model),
       m_candidates(candidates),
       m_type(type),
-      m_typeString(m_type == ModAPI::Mod ? tr("mod") : tr("pack")),
+      m_typeString(m_type == ModPlatform::Mod ? tr("mod") : tr("pack")),
       m_instance(instance),
       m_update_mods(update)
 {

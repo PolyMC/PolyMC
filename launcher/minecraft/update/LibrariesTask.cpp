@@ -4,6 +4,7 @@
 #include <QDebug>
 #include <utility>
 
+#include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 

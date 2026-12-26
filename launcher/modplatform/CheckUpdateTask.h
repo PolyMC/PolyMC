@@ -12,8 +12,8 @@
 #include "Version.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ResourceFolderModel.h"
-#include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
+#include "modplatform/ModTypes.h"
 #include "tasks/Task.h"
 
 class ModFolderModel;
@@ -25,7 +25,8 @@ class CheckUpdateTask : public Task
 public:
     CheckUpdateTask(const QList<Mod*>& mods,
                     const std::list<Version>& versions,
-                    ModAPI::ModLoaderTypes loaders, ResourceFolderModel* folder)
+                    ModPlatform::ModLoaderTypes loaders,
+                    ResourceFolderModel* folder)
         : Task(nullptr),
           m_mods(mods),
           m_game_versions(versions),
@@ -83,7 +84,7 @@ Q_SIGNALS:
 protected:
     QList<Mod*> m_mods;
     std::list<Version> m_game_versions;
-    ModAPI::ModLoaderTypes m_loaders;
+    ModPlatform::ModLoaderTypes m_loaders;
     ResourceFolderModel* m_mods_folder = nullptr;
 
     std::vector<UpdatableMod> m_updatable;

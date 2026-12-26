@@ -15,6 +15,7 @@
 
 #include "ReconstructAssets.h"
 #include <memory>
+#include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/AssetsUtils.h"

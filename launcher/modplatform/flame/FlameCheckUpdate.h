@@ -12,8 +12,8 @@
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ModFolderModel.h"
 #include "modplatform/CheckUpdateTask.h"
-#include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
+#include "modplatform/ModTypes.h"
 #include "net/Download.h"
 #include "net/NetJob.h"
 
@@ -24,7 +24,7 @@ class FlameCheckUpdate : public CheckUpdateTask
 public:
     FlameCheckUpdate(const QList<Mod*>& mods,
                      const std::list<Version>& versions,
-                     ModAPI::ModLoaderTypes loaders,
+                     ModPlatform::ModLoaderTypes loaders,
                      ModFolderModel* folder)
         : CheckUpdateTask(mods, versions, loaders, folder)
     {

@@ -1,6 +1,7 @@
 #include "AssetUpdateTask.h"
 #include "Logging.h"
 
+#include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "net/ChecksumValidator.h"
