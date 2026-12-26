@@ -217,7 +217,7 @@ static std::optional<InstalledRuntime> readMetadata(const QString& directory)
     }
     const auto obj = doc.object();
 
-    const auto provider = providerFromId(obj.value(u"provider"_s).toString());
+    const auto provider = providerFromId(obj.value("provider"_L1).toString());
     if (!provider)
     {
         return std::nullopt;
@@ -225,13 +225,13 @@ static std::optional<InstalledRuntime> readMetadata(const QString& directory)
 
     InstalledRuntime runtime;
     runtime.provider = *provider;
-    runtime.major = obj.value(u"major"_s).toInt();
-    runtime.version = obj.value(u"version"_s).toString();
-    runtime.arch = obj.value(u"arch"_s).toString();
-    runtime.type = obj.value(u"type"_s).toString();
+    runtime.major = obj.value("major"_L1).toInt();
+    runtime.version = obj.value("version"_L1).toString();
+    runtime.arch = obj.value("arch"_L1).toString();
+    runtime.type = obj.value("type"_L1).toString();
     runtime.directory = dir.absolutePath();
     const auto java_path = FS::resolvePathInside(
-        runtime.directory, obj.value(u"javaPath"_s).toString());
+        runtime.directory, obj.value("javaPath"_L1).toString());
     // the metadata must not point outside of its own runtime
     if (!java_path || !QFileInfo(*java_path).isFile())
     {

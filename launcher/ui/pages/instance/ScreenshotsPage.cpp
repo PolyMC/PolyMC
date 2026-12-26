@@ -133,7 +133,7 @@ public:
             m_resultEmitter.emitResultsFailed(m_path, false);
             return;
         }
-        if (info.suffix().compare(u"png"_s, Qt::CaseInsensitive) != 0)
+        if (info.suffix().compare("png"_L1, Qt::CaseInsensitive) != 0)
         {
             m_resultEmitter.emitResultsFailed(m_path, false);
             return;

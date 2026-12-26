@@ -72,9 +72,8 @@ static bool unzipNatives(const QString& source, const QString& destination,
         }
 
         QString name = info.m_name;
-        const auto lowercase = name.toLower();
-        if ((glfw && lowercase.contains(u"glfw"_s)) ||
-            (openal && lowercase.contains(u"openal"_s)))
+        if ((glfw && name.contains("glfw"_L1, Qt::CaseInsensitive)) ||
+            (openal && name.contains("openal"_L1, Qt::CaseInsensitive)))
         {
             if (!reader.skipEntry())
             {

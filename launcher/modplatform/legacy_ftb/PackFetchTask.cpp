@@ -199,22 +199,28 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
         const QXmlStreamAttributes attrs = xml.attributes();
 
         Modpack modpack;
-        modpack.name = attrs.value(u"name"_s).toString();
-        modpack.currentVersion = attrs.value(u"version"_s).toString();
-        modpack.mcVersion = attrs.value(u"mcVersion"_s).toString();
-        modpack.description = attrs.value(u"description"_s).toString();
-        modpack.mods = attrs.value(u"mods"_s).toString();
-        modpack.logo = attrs.value(u"logo"_s).toString();
-        modpack.oldVersions =
-            attrs.value(u"oldVersions"_s).toString().split(u";"_s);
+        modpack.name = attrs.value("name"_L1).toString();
+        modpack.currentVersion = attrs.value("version"_L1).toString();
+        modpack.mcVersion = attrs.value("mcVersion"_L1).toString();
+        modpack.description = attrs.value("description"_L1).toString();
+        modpack.mods = attrs.value("mods"_L1).toString();
+        modpack.logo = attrs.value("logo"_L1).toString();
         modpack.broken = false;
         modpack.bugged = false;
-
-        // remove empty if the xml is bugged (not while looping over the list,
-        // that isn't safe)
-        if (modpack.oldVersions.removeAll(QString()) > 0)
+        for (const QStringView old_ver :
+             attrs.value("oldVersions"_L1).tokenize(u';'))
         {
-            modpack.bugged = true;
+            if (old_ver.isEmpty())
+            {
+                modpack.bugged = true;
+            }
+            else
+            {
+                modpack.oldVersions.append(old_ver.toString());
+            }
+        }
+        if (modpack.bugged)
+        {
             qCWarning(lcModPlatform)
                 << "Removed some empty versions from" << modpack.name;
         }
@@ -237,10 +243,10 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
             }
         }
 
-        modpack.author = attrs.value(u"author"_s).toString();
+        modpack.author = attrs.value("author"_L1).toString();
 
-        modpack.dir = attrs.value(u"dir"_s).toString();
-        modpack.file = attrs.value(u"url"_s).toString();
+        modpack.dir = attrs.value("dir"_L1).toString();
+        modpack.file = attrs.value("url"_L1).toString();
 
         modpack.type = type;
 

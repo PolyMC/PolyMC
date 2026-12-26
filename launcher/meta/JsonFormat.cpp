@@ -71,7 +71,7 @@ static Result<std::shared_ptr<Index>> parseIndexInternal(const QJsonObject& obj)
     lists.reserve(packages.size());
     for (const QJsonValue& item : packages)
     {
-        auto item_obj = requireObject(item, u"'packages'"_s);
+        auto item_obj = requireObject(item, "'packages'"_L1);
         if (!item_obj)
         {
             return Unexpected(std::move(item_obj).error());
@@ -139,7 +139,7 @@ static Result<std::shared_ptr<Version>> parseVersionInternal(
     auto data_res = OneSixVersionFormat::versionFileFromJson(
         QJsonDocument(obj),
         u"%1/%2.json"_s.arg(version->uid(), version->version()),
-        obj.contains(u"order"_s));
+        obj.contains("order"_L1));
     if (!data_res)
     {
         return Unexpected(std::move(data_res).error());
@@ -169,7 +169,7 @@ static Result<std::shared_ptr<VersionList>> parseVersionListInternal(
     versions.reserve(raw_versions.size());
     for (const QJsonValue& item : raw_versions)
     {
-        auto version_obj_res = requireObject(item, u"'versions'"_s);
+        auto version_obj_res = requireObject(item, "'versions'"_L1);
         if (!version_obj_res)
         {
             return Unexpected(std::move(version_obj_res).error());
@@ -195,7 +195,7 @@ static Result<std::shared_ptr<VersionList>> parseVersionListInternal(
 MetadataVersion parseFormatVersion(const QJsonObject& obj,
                                    bool required) noexcept
 {
-    if (!obj.contains(u"formatVersion"_s))
+    if (!obj.contains("formatVersion"_L1))
     {
         if (required)
         {
@@ -203,11 +203,12 @@ MetadataVersion parseFormatVersion(const QJsonObject& obj,
         }
         return MetadataVersion::InitialRelease;
     }
-    if (!obj.value(u"formatVersion"_s).isDouble())
+    const QJsonValue format_version = obj.value("formatVersion"_L1);
+    if (!format_version.isDouble())
     {
         return MetadataVersion::Invalid;
     }
-    switch (obj.value(u"formatVersion"_s).toInt())
+    switch (format_version.toInt())
     {
         case 0:
         case 1:
@@ -315,15 +316,13 @@ Result<> parseRequires(const QJsonObject& obj, RequireSet* ptr,
             }
             const QJsonObject require_object =
                 std::move(require_object_res).value();
-            auto uid_res = requireString(require_object, u"uid"_s);
+            auto uid_res = requireString(require_object, "uid");
             if (!uid_res)
             {
                 return Unexpected(std::move(uid_res).error());
             }
-            const QString equals =
-                ensureString(require_object, u"equals"_s, QString());
-            const QString suggests =
-                ensureString(require_object, u"suggests"_s, QString());
+            const QString equals = ensureString(require_object, "equals");
+            const QString suggests = ensureString(require_object, "suggests");
             ptr->insert({std::move(uid_res).value(), equals, suggests});
         }
     }

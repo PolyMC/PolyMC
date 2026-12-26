@@ -106,23 +106,23 @@ bool parseXTokenResponse(const QByteArray& data, Token& output,
     }
 
     const auto obj = doc.object();
-    if (!getDateTime(obj.value(u"IssueInstant"_s), output.issueInstant))
+    if (!getDateTime(obj.value("IssueInstant"_L1), output.issueInstant))
     {
         qCWarning(lcAuth) << "User IssueInstant is not a timestamp";
         return false;
     }
-    if (!getDateTime(obj.value(u"NotAfter"_s), output.notAfter))
+    if (!getDateTime(obj.value("NotAfter"_L1), output.notAfter))
     {
         qCWarning(lcAuth) << "User NotAfter is not a timestamp";
         return false;
     }
-    if (!getString(obj.value(u"Token"_s), output.token))
+    if (!getString(obj.value("Token"_L1), output.token))
     {
         qCWarning(lcAuth) << "User Token is not a string";
         return false;
     }
     const auto array_value =
-        obj.value(u"DisplayClaims"_s).toObject().value(u"xui"_s);
+        obj.value("DisplayClaims"_L1).toObject().value("xui"_L1);
     if (!array_value.isArray())
     {
         qCWarning(lcAuth) << "Missing xui claims array";
@@ -137,7 +137,7 @@ bool parseXTokenResponse(const QByteArray& data, Token& output,
             continue;
         }
         const auto claim_object = item.toObject();
-        if (!claim_object.contains(u"uhs"_s))
+        if (!claim_object.contains("uhs"_L1))
         {
             continue;
         }
@@ -186,29 +186,29 @@ bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output)
     }
 
     const auto obj = doc.object();
-    if (!getString(obj.value(u"id"_s), output.id))
+    if (!getString(obj.value("id"_L1), output.id))
     {
         qCWarning(lcAuth) << "Minecraft profile id is not a string";
         return false;
     }
 
-    if (!getString(obj.value(u"name"_s), output.name))
+    if (!getString(obj.value("name"_L1), output.name))
     {
         qCWarning(lcAuth) << "Minecraft profile name is not a string";
         return false;
     }
 
-    const auto skins_array = obj.value(u"skins"_s).toArray();
+    const auto skins_array = obj.value("skins"_L1).toArray();
     for (const auto skin : skins_array)
     {
         const auto skin_object = skin.toObject();
         Skin parsed_skin;
-        if (!getString(skin_object.value(u"id"_s), parsed_skin.id))
+        if (!getString(skin_object.value("id"_L1), parsed_skin.id))
         {
             continue;
         }
         QString state;
-        if (!getString(skin_object.value(u"state"_s), state))
+        if (!getString(skin_object.value("state"_L1), state))
         {
             continue;
         }
@@ -216,11 +216,11 @@ bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output)
         {
             continue;
         }
-        if (!getString(skin_object.value(u"url"_s), parsed_skin.url))
+        if (!getString(skin_object.value("url"_L1), parsed_skin.url))
         {
             continue;
         }
-        if (!getString(skin_object.value(u"variant"_s), parsed_skin.variant))
+        if (!getString(skin_object.value("variant"_L1), parsed_skin.variant))
         {
             continue;
         }
@@ -228,19 +228,19 @@ bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output)
         output.skin = parsed_skin;
         break;
     }
-    const auto capes_array = obj.value(u"capes"_s).toArray();
+    const auto capes_array = obj.value("capes"_L1).toArray();
 
     QString current_cape;
     for (const auto cape : capes_array)
     {
         const auto cape_object = cape.toObject();
         Cape parsed_cape;
-        if (!getString(cape_object.value(u"id"_s), parsed_cape.id))
+        if (!getString(cape_object.value("id"_L1), parsed_cape.id))
         {
             continue;
         }
         QString state;
-        if (!getString(cape_object.value(u"state"_s), state))
+        if (!getString(cape_object.value("state"_L1), state))
         {
             continue;
         }
@@ -248,11 +248,11 @@ bool parseMinecraftProfile(const QByteArray& data, MinecraftProfile& output)
         {
             current_cape = parsed_cape.id;
         }
-        if (!getString(cape_object.value(u"url"_s), parsed_cape.url))
+        if (!getString(cape_object.value("url"_L1), parsed_cape.url))
         {
             continue;
         }
-        if (!getString(cape_object.value(u"alias"_s), parsed_cape.alias))
+        if (!getString(cape_object.value("alias"_L1), parsed_cape.alias))
         {
             continue;
         }
@@ -365,30 +365,30 @@ bool parseMinecraftProfileMojang(const QByteArray& data,
         return false;
     }
     const auto obj = doc.object();
-    if (!getString(obj.value(u"id"_s), output.id))
+    if (!getString(obj.value("id"_L1), output.id))
     {
         qCWarning(lcAuth) << "Minecraft profile id is not a string";
         return false;
     }
 
-    if (!getString(obj.value(u"name"_s), output.name))
+    if (!getString(obj.value("name"_L1), output.name))
     {
         qCWarning(lcAuth) << "Minecraft profile name is not a string";
         return false;
     }
 
-    const auto properties_array = obj.value(u"properties"_s).toArray();
+    const auto properties_array = obj.value("properties"_L1).toArray();
     QByteArray texture_payload;
     for (const auto property : properties_array)
     {
         const auto property_object = property.toObject();
-        const auto name = property_object.value(u"name"_s);
+        const auto name = property_object.value("name"_L1);
         if (!name.isString() || name.toString() != "textures"_L1)
         {
             continue;
         }
 
-        const auto value = property_object.value(u"value"_s);
+        const auto value = property_object.value("value"_L1);
         if (value.isString())
         {
             texture_payload =
@@ -423,7 +423,7 @@ bool parseMinecraftProfileMojang(const QByteArray& data,
         return false;
     }
     const auto payload_object = payload_doc.object();
-    const auto textures = payload_object.value(u"textures"_s);
+    const auto textures = payload_object.value("textures"_L1);
     if (!textures.isObject())
     {
         qCWarning(lcAuth) << "No textures array in response";
@@ -447,24 +447,24 @@ bool parseMinecraftProfileMojang(const QByteArray& data,
             if (it.key() == "SKIN"_L1)
             {
                 const auto skin = it->toObject();
-                if (!getString(skin.value(u"url"_s), parsed_skin.url))
+                if (!getString(skin.value("url"_L1), parsed_skin.url))
                 {
                     qCWarning(lcAuth) << "Skin url is not a string";
                     return false;
                 }
 
-                const auto metadata_it = skin.constFind(u"metadata"_s);
+                const auto metadata_it = skin.constFind("metadata"_L1);
                 if (metadata_it != skin.constEnd() && metadata_it->isObject())
                 {
                     const auto metadata = metadata_it->toObject();
                     // might not be present
-                    getString(metadata.value(u"model"_s), parsed_skin.variant);
+                    getString(metadata.value("model"_L1), parsed_skin.variant);
                 }
             }
             else if (it.key() == "CAPE"_L1)
             {
                 const auto cape = it->toObject();
-                if (!getString(cape.value(u"url"_s), parsed_cape.url))
+                if (!getString(cape.value("url"_L1), parsed_cape.url))
                 {
                     qCWarning(lcAuth) << "Cape url is not a string";
                     return false;
@@ -512,12 +512,12 @@ bool parseMinecraftEntitlements(const QByteArray& data,
     output.canPlayMinecraft = false;
     output.ownsMinecraft = false;
 
-    const auto items_array = obj.value(u"items"_s).toArray();
+    const auto items_array = obj.value("items"_L1).toArray();
     for (const auto item : items_array)
     {
         const auto item_object = item.toObject();
         QString name;
-        if (!getString(item_object.value(u"name"_s), name))
+        if (!getString(item_object.value("name"_L1), name))
         {
             continue;
         }
@@ -554,7 +554,7 @@ bool parseRolloutResponse(const QByteArray& data, bool& result)
 
     const auto obj = doc.object();
     QString feature;
-    if (!getString(obj.value(u"feature"_s), feature))
+    if (!getString(obj.value("feature"_L1), feature))
     {
         qCWarning(lcAuth) << "Rollout feature is not a string";
         return false;
@@ -567,7 +567,7 @@ bool parseRolloutResponse(const QByteArray& data, bool& result)
             << feature << "\"";
         return false;
     }
-    if (!getBool(obj.value(u"rollout"_s), result))
+    if (!getBool(obj.value("rollout"_L1), result))
     {
         qCWarning(lcAuth) << "Rollout feature is not a string";
         return false;
@@ -593,7 +593,7 @@ bool parseMojangResponse(const QByteArray& data, Token& output)
 
     const auto obj = doc.object();
     double expires_in = 0;
-    if (!getNumber(obj.value(u"expires_in"_s), expires_in))
+    if (!getNumber(obj.value("expires_in"_L1), expires_in))
     {
         qCWarning(lcAuth) << "expires_in is not a valid number";
         return false;
@@ -603,14 +603,14 @@ bool parseMojangResponse(const QByteArray& data, Token& output)
     output.notAfter = current_time.addSecs(expires_in);
 
     QString username;
-    if (!getString(obj.value(u"username"_s), username))
+    if (!getString(obj.value("username"_L1), username))
     {
         qCWarning(lcAuth) << "username is not valid";
         return false;
     }
 
     // TODO: it's a JWT... validate it?
-    if (!getString(obj.value(u"access_token"_s), output.token))
+    if (!getString(obj.value("access_token"_L1), output.token))
     {
         qCWarning(lcAuth) << "access_token is not valid";
         return false;

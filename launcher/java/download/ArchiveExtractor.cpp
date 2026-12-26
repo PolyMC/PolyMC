@@ -141,10 +141,10 @@ QString extract(const QString& archive, const QString& target,
                                    : error;
         }
 
-        QString name = info.m_name;
-        while (name.startsWith(u"./"_s))
+        QStringView name(info.m_name);
+        while (name.startsWith("./"_L1))
         {
-            name = name.mid(2);
+            name = name.sliced(2);
         }
         if (name.isEmpty() || name == "."_L1)
         {

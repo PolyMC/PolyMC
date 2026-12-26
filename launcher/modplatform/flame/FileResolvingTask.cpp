@@ -39,7 +39,8 @@ Result<QVector<std::pair<int, QJsonObject>>> parseFileEntries(
         return Unexpected(std::move(doc_res).error());
     }
 
-    auto array_res = Json::requireArray(doc_res.value().object()[u"data"_s]);
+    auto array_res =
+        Json::requireArray(doc_res.value().object().value("data"_L1));
     if (!array_res)
     {
         return Unexpected(std::move(array_res).error());
@@ -56,7 +57,7 @@ Result<QVector<std::pair<int, QJsonObject>>> parseFileEntries(
             return Unexpected(std::move(file_obj_res).error());
         }
         auto id_res =
-            Json::requireInteger(file_obj_res.value().value(u"id"_s));
+            Json::requireInteger(file_obj_res.value().value("id"_L1));
         if (!id_res)
         {
             return Unexpected(std::move(id_res).error());

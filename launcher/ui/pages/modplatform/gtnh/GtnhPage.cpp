@@ -319,16 +319,16 @@ void GtnhPage::showSelected()
     }
 
     const auto modpack = version->data()->modpack;
-    for (const auto& value : modpack.value(u"downloads"_s).toArray())
+    for (const auto& value : modpack.value("downloads"_L1).toArray())
     {
         const auto download = value.toObject();
-        const auto url = download.value(u"url"_s).toString();
+        const auto url = download.value("url"_L1).toString();
         if (url.isEmpty())
         {
             continue;
         }
-        const int min_java = download.value(u"minJavaMajor"_s).toInt();
-        const int max_java = download.value(u"maxJavaMajor"_s).toInt();
+        const int min_java = download.value("minJavaMajor"_L1).toInt();
+        const int max_java = download.value("maxJavaMajor"_L1).toInt();
         const auto label =
             max_java == min_java ? tr("Java %1").arg(min_java)
             : max_java > 0       ? tr("Java %1-%2").arg(min_java).arg(max_java)
@@ -345,12 +345,12 @@ void GtnhPage::showSelected()
     }
 
     QStringList info;
-    const auto description = modpack.value(u"description"_s).toString();
+    const auto description = modpack.value("description"_L1).toString();
     if (!description.isEmpty())
     {
         info.append(description.toHtmlEscaped());
     }
-    const auto url = modpack.value(u"url"_s).toString();
+    const auto url = modpack.value("url"_L1).toString();
     if (!url.isEmpty())
     {
         info.append(u"<a href=\"%1\">%2</a>"_s

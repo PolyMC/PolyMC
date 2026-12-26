@@ -1247,13 +1247,16 @@ bool PackInstallTask::createPackComponent(const QString& root,
     }
 
     // Parse out tweakers
-    const auto args = extra_arguments.split(u" "_s);
-    QString previous;
-    for (auto arg : args)
+    QStringView previous;
+    for (const auto arg : QStringView(extra_arguments).tokenize(u' '))
     {
-        if (arg.startsWith(u"--tweakClass="_s) || previous == "--tweakClass"_L1)
+        constexpr auto k_tweak_prefix = "--tweakClass="_L1;
+        const bool has_prefix = arg.startsWith(k_tweak_prefix);
+        if (has_prefix || previous == "--tweakClass"_L1)
         {
-            const auto tweak_class = arg.remove(u"--tweakClass="_s);
+            const QString tweak_class =
+                has_prefix ? arg.sliced(k_tweak_prefix.size()).toString()
+                           : arg.toString();
             if (tweakers.contains(tweak_class))
             {
                 continue;

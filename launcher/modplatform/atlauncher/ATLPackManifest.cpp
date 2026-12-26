@@ -285,14 +285,14 @@ static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
     // mod.type being "Forge" when the mod represents Forge. As there is little
     // difference between "Jar" and "Forge, some packs regretfully use "Jar".
     // This will correct the type to "Forge" in these cases (as best it can).
-    if (mod.name == u"Minecraft Forge"_s &&
+    if (mod.name == "Minecraft Forge"_L1 &&
         mod.type == ATLauncher::ModType::Jar)
     {
         mod.type_raw = u"forge"_s;
         mod.type = ATLauncher::ModType::Forge;
     }
 
-    if (object.contains(u"extractTo"_s))
+    if (object.contains("extractTo"_L1))
     {
         auto extract_to_res = Json::requireString(object, "extractTo");
         if (!extract_to_res)
@@ -301,12 +301,11 @@ static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
         }
         mod.extractTo_raw = std::move(extract_to_res).value();
         mod.extractTo = parseModType(mod.extractTo_raw);
-        mod.extractFolder =
-            Json::ensureString(object, "extractFolder", u""_s)
-                .replace(u"%s%"_s, u"/"_s);
+        mod.extractFolder = Json::ensureString(object, "extractFolder")
+                                .replace("%s%"_L1, "/"_L1);
     }
 
-    if (object.contains(u"decompType"_s))
+    if (object.contains("decompType"_L1))
     {
         auto decomp_type_res = Json::requireString(object, "decompType");
         if (!decomp_type_res)
@@ -331,7 +330,7 @@ static Result<> loadVersionMod(ATLauncher::VersionMod& mod,
     mod.hidden = Json::ensureBoolean(object, "hidden", false);
     mod.library = Json::ensureBoolean(object, "library", false);
     mod.group = Json::ensureString(object, "group", u""_s);
-    if (object.contains(u"depends"_s))
+    if (object.contains("depends"_L1))
     {
         auto depends_array_res = Json::requireArray(object, "depends");
         if (!depends_array_res)
@@ -403,7 +402,7 @@ static Result<> loadVersionKeep(ATLauncher::VersionKeep& keep,
 static Result<> loadVersionKeeps(ATLauncher::VersionKeeps& keeps,
                                  const QJsonObject& object)
 {
-    if (object.contains(u"files"_s))
+    if (object.contains("files"_L1))
     {
         auto files_res = Json::requireArray(object, "files");
         if (!files_res)
@@ -428,7 +427,7 @@ static Result<> loadVersionKeeps(ATLauncher::VersionKeeps& keeps,
         }
     }
 
-    if (object.contains(u"folders"_s))
+    if (object.contains("folders"_L1))
     {
         auto folders_res = Json::requireArray(object, "folders");
         if (!folders_res)
@@ -477,7 +476,7 @@ static Result<> loadVersionDelete(ATLauncher::VersionDelete& deletion,
 static Result<> loadVersionDeletes(ATLauncher::VersionDeletes& deletes,
                                    const QJsonObject& object)
 {
-    if (object.contains(u"files"_s))
+    if (object.contains("files"_L1))
     {
         auto files_res = Json::requireArray(object, "files");
         if (!files_res)
@@ -503,7 +502,7 @@ static Result<> loadVersionDeletes(ATLauncher::VersionDeletes& deletes,
         }
     }
 
-    if (object.contains(u"folders"_s))
+    if (object.contains("folders"_L1))
     {
         auto folders_res = Json::requireArray(object, "folders");
         if (!folders_res)
@@ -549,7 +548,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
     version.minecraft = std::move(minecraft_res).value();
     version.noConfigs = Json::ensureBoolean(object, "noConfigs", false);
 
-    if (object.contains(u"mainClass"_s))
+    if (object.contains("mainClass"_L1))
     {
         auto main_res = Json::requireObject(object, "mainClass");
         if (!main_res)
@@ -559,7 +558,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
         loadVersionMainClass(version.mainClass, main_res.value());
     }
 
-    if (object.contains(u"extraArguments"_s))
+    if (object.contains("extraArguments"_L1))
     {
         auto arguments_res = Json::requireObject(object, "extraArguments");
         if (!arguments_res)
@@ -570,7 +569,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
                                   arguments_res.value());
     }
 
-    if (object.contains(u"loader"_s))
+    if (object.contains("loader"_L1))
     {
         auto loader_res = Json::requireObject(object, "loader");
         if (!loader_res)
@@ -584,7 +583,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
         }
     }
 
-    if (object.contains(u"libraries"_s))
+    if (object.contains("libraries"_L1))
     {
         auto libraries_res = Json::requireArray(object, "libraries");
         if (!libraries_res)
@@ -610,7 +609,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
         }
     }
 
-    if (object.contains(u"mods"_s))
+    if (object.contains("mods"_L1))
     {
         auto mods_res = Json::requireArray(object, "mods");
         if (!mods_res)
@@ -635,7 +634,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
         }
     }
 
-    if (object.contains(u"configs"_s))
+    if (object.contains("configs"_L1))
     {
         auto configs_object_res = Json::requireObject(object, "configs");
         if (!configs_object_res)
@@ -655,7 +654,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
     for (const auto& key : colour_keys)
     {
         auto colour_res =
-            Json::requireString(colour_object.value(key), u"colour"_s);
+            Json::requireString(colour_object.value(key), "colour"_L1);
         if (!colour_res)
         {
             return Unexpected(std::move(colour_res).error());
@@ -668,7 +667,7 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
     for (const auto& key : warning_keys)
     {
         auto warning_res =
-            Json::requireString(warnings_object.value(key), u"warning"_s);
+            Json::requireString(warnings_object.value(key), "warning"_L1);
         if (!warning_res)
         {
             return Unexpected(std::move(warning_res).error());

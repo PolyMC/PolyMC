@@ -130,7 +130,7 @@ void ImportPage::updateState()
                 QMimeDatabase().mimeTypeForUrl(url).suffixes().contains(u"zip"_s);
             // mrpack is a modrinth pack
             const bool is_mrpack =
-                file_info.suffix().compare(u"mrpack"_s, Qt::CaseInsensitive) ==
+                file_info.suffix().compare("mrpack"_L1, Qt::CaseInsensitive) ==
                 0;
 
             if (file_info.exists() && file_info.isFile() &&
@@ -147,7 +147,7 @@ void ImportPage::updateState()
         }
         else
         {
-            if (input.endsWith(u"?client=y"_s))
+            if (input.endsWith("?client=y"_L1))
             {
                 input.chop(9);
                 input.append(u"/file"_s);

@@ -168,7 +168,7 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
                     return Unexpected(std::move(hash_res).error());
                 }
                 source.hash = std::move(hash_res).value();
-                const auto size_value = download_object.value(u"size"_s);
+                const auto size_value = download_object.value("size"_L1);
                 const qint64 parsed_size = size_value.toInteger(-1);
                 if (!size_value.isDouble() || parsed_size < 0)
                 {

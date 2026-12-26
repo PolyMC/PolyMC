@@ -633,7 +633,8 @@ bool AccountList::loadList()
     const QJsonObject root = json_document.object();
 
     // Make sure the format version matches.
-    const auto list_version = root.value(u"formatVersion"_s).toVariant().toInt();
+    const auto list_version =
+        root.value("formatVersion"_L1).toVariant().toInt();
     switch (list_version)
     {
         case AccountListVersion::MojangMSA:
@@ -667,7 +668,7 @@ bool AccountList::loadList()
 bool AccountList::loadV3(const QJsonObject& root)
 {
     beginResetModel();
-    const QJsonArray accounts = root.value(u"accounts"_s).toArray();
+    const QJsonArray accounts = root.value("accounts"_L1).toArray();
     for (const QJsonValue& account_value : accounts)
     {
         const QJsonObject account_object = account_value.toObject();
@@ -684,7 +685,7 @@ bool AccountList::loadV3(const QJsonObject& root)
             connect(account.get(), &MinecraftAccount::activityChanged, this,
                     &AccountList::accountActivityChanged);
             m_accounts.append(account);
-            if (account_object.value(u"active"_s).toBool(false))
+            if (account_object.value("active"_L1).toBool(false))
             {
                 m_defaultAccount = account;
             }

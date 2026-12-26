@@ -65,11 +65,9 @@ QUrl buildVerificationUrl(const QUrl& uri, const QString& code)
     QUrl result = uri;
     const QString host = result.host();
     if (!code.isEmpty() &&
-        (host.compare(QStringLiteral("www.microsoft.com"),
-                      Qt::CaseInsensitive) == 0 ||
-         host.compare(QStringLiteral("microsoft.com"), Qt::CaseInsensitive) ==
-             0) &&
-        result.path() == QStringLiteral("/link"))
+        (host.compare("www.microsoft.com"_L1, Qt::CaseInsensitive) == 0 ||
+         host.compare("microsoft.com"_L1, Qt::CaseInsensitive) == 0) &&
+        result.path() == "/link"_L1)
     {
         QUrlQuery query(result);
         if (!query.hasQueryItem(QStringLiteral("otc")))

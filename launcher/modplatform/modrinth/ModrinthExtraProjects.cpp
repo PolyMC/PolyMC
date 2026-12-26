@@ -61,7 +61,7 @@ void ModrinthExtraProjects::stop()
 
 QString ModrinthExtraProjects::statusLabel(const QJsonObject& project)
 {
-    auto status = project.value(u"status"_s).toString();
+    auto status = project.value("status"_L1).toString();
     if (status.isEmpty() || status == "approved"_L1 || status == "archived"_L1)
     {
         return {};
@@ -112,12 +112,12 @@ void ModrinthExtraProjects::search(const ModrinthAPI& api, const QString& term,
 bool ModrinthExtraProjects::matchesFilter(const QJsonObject& project) const
 {
     if (!m_filter.project_type.isEmpty() &&
-        project.value(u"project_type"_s).toString() != m_filter.project_type)
+        project.value("project_type"_L1).toString() != m_filter.project_type)
     {
         return false;
     }
     if (!m_filter.minecraft_version.isEmpty() &&
-        !jsonStrings(project.value(u"game_versions"_s))
+        !jsonStrings(project.value("game_versions"_L1))
              .contains(m_filter.minecraft_version))
     {
         return false;
@@ -127,7 +127,7 @@ bool ModrinthExtraProjects::matchesFilter(const QJsonObject& project) const
         return true;
     }
 
-    const auto loaders = jsonStrings(project.value(u"loaders"_s));
+    const auto loaders = jsonStrings(project.value("loaders"_L1));
     for (const auto& loader : loaders)
     {
         if (m_filter.loaders.contains(loader))
@@ -169,7 +169,7 @@ void ModrinthExtraProjects::onProjectLoaded()
     // filtered when picking one. Labrinth only knows the type once a version
     // is processed, until then it's "project".
     auto project = QJsonDocument::fromJson(response).object();
-    auto type = project.value(u"project_type"_s).toString();
+    auto type = project.value("project_type"_L1).toString();
     if (project.isEmpty() ||
         (!m_filter.project_type.isEmpty() && type != m_filter.project_type &&
          type != "project"_L1))
@@ -190,7 +190,7 @@ void ModrinthExtraProjects::onUserLoaded()
     }
 
     auto user = QJsonDocument::fromJson(response).object();
-    auto id = user.value(u"id"_s).toString();
+    auto id = user.value("id"_L1).toString();
     if (id.isEmpty())
     {
         return;

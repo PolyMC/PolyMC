@@ -58,12 +58,12 @@ void Library::getApplicableFiles(const RuntimeContext& context,
     const QString raw_storage = storageSuffix(context);
     if (isNative())
     {
-        if (raw_storage.contains(u"${arch}"_s))
+        if (raw_storage.contains("${arch}"_L1))
         {
             QString native32_storage = raw_storage;
-            native32_storage.replace(u"${arch}"_s, u"32"_s);
+            native32_storage.replace("${arch}"_L1, "32"_L1);
             QString native64_storage = raw_storage;
-            native64_storage.replace(u"${arch}"_s, u"64"_s);
+            native64_storage.replace("${arch}"_L1, "64"_L1);
             native32 += actualPath(local, folder, native32_storage);
             native64 += actualPath(local, folder, native64_storage);
         }
@@ -196,18 +196,18 @@ std::vector<NetAction::Ptr> Library::getDownloads(
             const QString native_classifier = getCompatibleNative(context);
             if (!native_classifier.isNull())
             {
-                if (native_classifier.contains(u"${arch}"_s))
+                if (native_classifier.contains("${arch}"_L1))
                 {
                     QString native32_classifier = native_classifier;
-                    native32_classifier.replace(u"${arch}"_s, u"32"_s);
+                    native32_classifier.replace("${arch}"_L1, "32"_L1);
                     QString native64_classifier = native_classifier;
-                    native64_classifier.replace(u"${arch}"_s, u"64"_s);
+                    native64_classifier.replace("${arch}"_L1, "64"_L1);
                     const auto* native32_info =
                         m_mojangDownloads->getDownloadInfo(native32_classifier);
                     if (native32_info)
                     {
                         QString cooked_storage = raw_storage;
-                        cooked_storage.replace(u"${arch}"_s, u"32"_s);
+                        cooked_storage.replace("${arch}"_L1, "32"_L1);
                         addDownload(out, cache, failed, folder, stale, local,
                                     cooked_storage, native32_info->url,
                                     native32_info->sha1, native32_info->size);
@@ -217,7 +217,7 @@ std::vector<NetAction::Ptr> Library::getDownloads(
                     if (native64_info)
                     {
                         QString cooked_storage = raw_storage;
-                        cooked_storage.replace(u"${arch}"_s, u"64"_s);
+                        cooked_storage.replace("${arch}"_L1, "64"_L1);
                         addDownload(out, cache, failed, folder, stale, local,
                                     cooked_storage, native64_info->url,
                                     native64_info->sha1, native64_info->size);
@@ -260,18 +260,18 @@ std::vector<NetAction::Ptr> Library::getDownloads(
     else
     {
         const QString raw_url = downloadUrl(raw_storage);
-        if (raw_storage.contains(u"${arch}"_s))
+        if (raw_storage.contains("${arch}"_L1))
         {
             QString cooked_storage = raw_storage;
             QString cooked_url = raw_url;
             addDownload(out, cache, failed, folder, stale, local,
-                        cooked_storage.replace(u"${arch}"_s, u"32"_s),
-                        cooked_url.replace(u"${arch}"_s, u"32"_s), QString());
+                        cooked_storage.replace("${arch}"_L1, "32"_L1),
+                        cooked_url.replace("${arch}"_L1, "32"_L1), QString());
             cooked_storage = raw_storage;
             cooked_url = raw_url;
             addDownload(out, cache, failed, folder, stale, local,
-                        cooked_storage.replace(u"${arch}"_s, u"64"_s),
-                        cooked_url.replace(u"${arch}"_s, u"64"_s), QString());
+                        cooked_storage.replace("${arch}"_L1, "64"_L1),
+                        cooked_url.replace("${arch}"_L1, "64"_L1), QString());
         }
         else
         {

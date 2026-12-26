@@ -191,13 +191,13 @@ void processPackTXT(Result& out, QByteArray&& data)
         json_document.isObject())
     {
         const auto root_object = json_document.object();
-        const auto description_value = root_object.value(u"description"_s);
+        const auto description_value = root_object.value("description"_L1);
         const auto description_object = description_value.isObject()
                                             ? description_value.toObject()
                                             : root_object;
-        QStringList parts = {description_object.value(u"name"_s).toString(),
-                             description_object.value(u"line1"_s).toString(),
-                             description_object.value(u"line2"_s).toString()};
+        QStringList parts = {description_object.value("name"_L1).toString(),
+                             description_object.value("line1"_L1).toString(),
+                             description_object.value("line2"_L1).toString()};
         parts.removeAll({});
         if (!parts.isEmpty())
         {

@@ -138,7 +138,7 @@ bool isSafeComponentPathPart(const QString& value)
     PackProfile* parent, const QString& /*pattern*/, const QJsonObject& obj)
 {
     // critical
-    auto uid_res = Json::requireString(obj.value(u"uid"_s));
+    auto uid_res = Json::requireString(obj.value("uid"_L1));
     if (!uid_res)
     {
         return Unexpected(std::move(uid_res).error());
@@ -150,7 +150,7 @@ bool isSafeComponentPathPart(const QString& value)
     {
         return Unexpected(QObject::tr("Invalid component uid: %1").arg(uid));
     }
-    const auto version = Json::ensureString(obj.value(u"version"_s));
+    const auto version = Json::ensureString(obj.value("version"_L1));
     if (!version.isEmpty() && !isSafeComponentPathPart(version))
     {
         return Unexpected(
@@ -159,15 +159,15 @@ bool isSafeComponentPathPart(const QString& value)
     ComponentPtr component(new Component(parent, uid));
     component->m_version = version;
     component->m_dependencyOnly =
-        Json::ensureBoolean(obj.value(u"dependencyOnly"_s), false);
+        Json::ensureBoolean(obj.value("dependencyOnly"_L1), false);
     component->m_important =
-        Json::ensureBoolean(obj.value(u"important"_s), false);
+        Json::ensureBoolean(obj.value("important"_L1), false);
 
     // cached
     // TODO @RESILIENCE: ignore invalid values/structure here?
     component->m_cachedVersion =
-        Json::ensureString(obj.value(u"cachedVersion"_s));
-    component->m_cachedName = Json::ensureString(obj.value(u"cachedName"_s));
+        Json::ensureString(obj.value("cachedVersion"_L1));
+    component->m_cachedName = Json::ensureString(obj.value("cachedName"_L1));
     if (auto res = Meta::parseRequires(obj, &component->m_cachedRequires,
                                        u"cachedRequires"_s);
         !res)
@@ -181,8 +181,8 @@ bool isSafeComponentPathPart(const QString& value)
         return Unexpected(std::move(res).error());
     }
     component->m_cachedVolatile =
-        Json::ensureBoolean(obj.value(u"cachedVolatile"_s), false);
-    const bool disabled = Json::ensureBoolean(obj.value(u"disabled"_s), false);
+        Json::ensureBoolean(obj.value("cachedVolatile"_L1), false);
+    const bool disabled = Json::ensureBoolean(obj.value("disabled"_L1), false);
     component->setEnabled(!disabled);
     return component;
 }
@@ -214,7 +214,7 @@ bool savePackProfile(const QString& filename,
         return Unexpected(std::move(obj).error());
     }
     // check order file version.
-    auto version = Json::requireInteger(obj.value().value(u"formatVersion"_s));
+    auto version = Json::requireInteger(obj.value().value("formatVersion"_L1));
     if (!version)
     {
         return Unexpected(std::move(version).error());
@@ -226,7 +226,7 @@ bool savePackProfile(const QString& filename,
                 .arg(g_current_components_file_version));
     }
     auto components_res =
-        Json::requireArray(obj.value().value(u"components"_s));
+        Json::requireArray(obj.value().value("components"_L1));
     if (!components_res)
     {
         return Unexpected(std::move(components_res).error());
@@ -235,7 +235,7 @@ bool savePackProfile(const QString& filename,
     for (const auto item : components_array)
     {
         auto component_obj =
-            Json::requireObject(item, u"Component must be an object."_s);
+            Json::requireObject(item, "Component must be an object."_L1);
         if (!component_obj)
         {
             return Unexpected(std::move(component_obj).error());

@@ -105,7 +105,7 @@ Result<> loadShareCodeResponse(ShareCodeResponse& response,
     }
     response.code = code_res.value();
 
-    if (object.contains(u"message"_s) && !object.value(u"message"_s).isNull())
+    if (object.contains("message"_L1) && !object.value("message"_L1).isNull())
     {
         auto message_res = Json::requireString(object, "message");
         if (!message_res)

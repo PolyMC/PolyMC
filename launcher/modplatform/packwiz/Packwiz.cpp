@@ -84,7 +84,7 @@ ModPlatform::ProviderCapabilities g_provider_caps;
 
 QString indexFileName(const QString& slug)
 {
-    if (slug.endsWith(u".pw.toml"_s))
+    if (slug.endsWith(".pw.toml"_L1))
     {
         return slug;
     }
@@ -356,7 +356,7 @@ V1::Mod V1::getIndexForMod(const QDir& dir, const QString& slug)
     const toml::table table = std::move(parsed).table();
 
     mod.slug = slug;
-    if (mod.slug.endsWith(u".pw.toml"_s))
+    if (mod.slug.endsWith(".pw.toml"_L1))
     {
         mod.slug.chop(8);
     }

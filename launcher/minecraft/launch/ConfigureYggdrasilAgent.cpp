@@ -154,7 +154,7 @@ void ConfigureYggdrasilAgent::indexDownloaded()
 {
     QString error;
     const auto versions =
-        parseAgentJson(readEntry(), error).value(u"versions"_s).toArray();
+        parseAgentJson(readEntry(), error).value("versions"_L1).toArray();
     if (versions.isEmpty())
     {
         sourceFailed(error.isEmpty() ? u"The index lists no versions"_s
@@ -165,16 +165,16 @@ void ConfigureYggdrasilAgent::indexDownloaded()
     for (const auto& value : versions)
     {
         const auto version = value.toObject();
-        if (version.value(u"recommended"_s).toBool())
+        if (version.value("recommended"_L1).toBool())
         {
-            m_version = version.value(u"version"_s).toString();
+            m_version = version.value("version"_L1).toString();
             break;
         }
     }
     if (m_version.isEmpty())
     {
         // Newest first
-        m_version = versions.first().toObject().value(u"version"_s).toString();
+        m_version = versions.first().toObject().value("version"_L1).toString();
     }
     if (!isSafeAgentFileName(m_version))
     {
@@ -195,7 +195,7 @@ void ConfigureYggdrasilAgent::versionDownloaded()
 {
     QString error;
     const auto agents =
-        parseAgentJson(readEntry(), error).value(u"+agents"_s).toArray();
+        parseAgentJson(readEntry(), error).value("+agents"_L1).toArray();
     if (agents.isEmpty())
     {
         sourceFailed(error.isEmpty() ? u"The version lists no agent"_s
@@ -206,15 +206,15 @@ void ConfigureYggdrasilAgent::versionDownloaded()
     // Mirrors may give the jar as a library download with a checksum
     const auto agent = agents.first().toObject();
     const auto artifact =
-        agent.value(u"downloads"_s).toObject().value(u"artifact"_s).toObject();
-    auto url = artifact.value(u"url"_s).toString();
+        agent.value("downloads"_L1).toObject().value("artifact"_L1).toObject();
+    auto url = artifact.value("url"_L1).toString();
     if (url.isEmpty())
     {
-        url = agent.value(u"MMC-absoluteUrl"_s).toString();
+        url = agent.value("MMC-absoluteUrl"_L1).toString();
     }
     if (url.isEmpty())
     {
-        url = agent.value(u"url"_s).toString();
+        url = agent.value("url"_L1).toString();
     }
     if (url.isEmpty())
     {
@@ -223,16 +223,16 @@ void ConfigureYggdrasilAgent::versionDownloaded()
     }
     downloadJar(
         QUrl(url), QCryptographicHash::Sha1,
-        QByteArray::fromHex(artifact.value(u"sha1"_s).toString().toLatin1()));
+        QByteArray::fromHex(artifact.value("sha1"_L1).toString().toLatin1()));
 }
 
 void ConfigureYggdrasilAgent::latestDownloaded()
 {
     QString error;
     const auto latest = parseAgentJson(readEntry(), error);
-    const auto url = latest.value(u"download_url"_s).toString();
+    const auto url = latest.value("download_url"_L1).toString();
     const auto sha256 =
-        latest.value(u"checksums"_s).toObject().value(u"sha256"_s).toString();
+        latest.value("checksums"_L1).toObject().value("sha256"_L1).toString();
     if (url.isEmpty() || sha256.isEmpty())
     {
         sourceFailed(error.isEmpty()

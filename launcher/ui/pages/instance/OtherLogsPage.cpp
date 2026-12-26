@@ -219,7 +219,7 @@ void OtherLogsPage::on_btnReload_clicked()
                 too_big = true;
                 break;
             }
-            if (file.fileName().endsWith(u".gz"_s))
+            if (file.fileName().endsWith(".gz"_L1))
             {
                 QByteArray uncompressed;
                 if (!GZip::unzip(file.readAll(), uncompressed))

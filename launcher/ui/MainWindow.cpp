@@ -218,7 +218,7 @@ public:
         if (m_text)
         {
             QString result = QApplication::translate("MainWindow", m_text);
-            if (result.contains(u"%1"_s))
+            if (result.contains("%1"_L1))
             {
                 result = result.arg(BuildConfig.LAUNCHER_NAME);
             }
@@ -227,7 +227,7 @@ public:
         if (m_tooltip)
         {
             QString result = QApplication::translate("MainWindow", m_tooltip);
-            if (result.contains(u"%1"_s))
+            if (result.contains("%1"_L1))
             {
                 result = result.arg(BuildConfig.LAUNCHER_NAME);
             }
@@ -2192,7 +2192,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
             .c_str());
 #else
     QString safe_instance_id = FS::removeInvalidFilenameChars(instance_id);
-    safe_instance_id.replace(QStringLiteral(".."), QStringLiteral("_"));
+    safe_instance_id.replace(".."_L1, "_"_L1);
     if (safe_instance_id.isEmpty())
     {
         safe_instance_id = safe_name;
@@ -2204,7 +2204,7 @@ void MainWindow::on_actionCreateShortcut_triggered()
     QString desktop_name = name;
     desktop_name.replace('\r', ' ').replace('\n', ' ');
     QString icon_name = BuildConfig.LAUNCHER_DESKTOPFILENAME;
-    if (icon_name.endsWith(QStringLiteral(".desktop")))
+    if (icon_name.endsWith(".desktop"_L1))
     {
         icon_name.chop(8);
     }
@@ -2715,7 +2715,7 @@ void MainWindow::checkInstancePathForProblems()
            " - close the launcher now and extract it to a real location, not a "
            "temporary folder");
     const QString absolute_path = QDir(instance_folder).absolutePath();
-    if (absolute_path.contains(u"Rar$"_s, Qt::CaseInsensitive))
+    if (absolute_path.contains("Rar$"_L1, Qt::CaseInsensitive))
     {
         QMessageBox warning(this);
         warning.setText(
@@ -2726,7 +2726,7 @@ void MainWindow::checkInstancePathForProblems()
         warning.exec();
     }
     else if (absolute_path.startsWith(QDir::tempPath()) ||
-             absolute_path.contains(u"/TempState/"_s))
+             absolute_path.contains("/TempState/"_L1))
     {
         QMessageBox warning(this);
         warning.setText(

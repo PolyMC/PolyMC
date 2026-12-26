@@ -132,7 +132,7 @@ Result<QList<Technic::Modpack>> parseTechnicSearchResults(
         return new_packs;
     }
 
-    if (root.contains(u"error"_s))
+    if (root.contains("error"_L1))
     {
         // Invalid API url
         return new_packs;
@@ -153,7 +153,7 @@ Result<QList<Technic::Modpack>> parseTechnicSearchResults(
     }
     pack.slug = std::move(slug_res).value();
 
-    if (root.contains(u"icon"_s))
+    if (root.contains("icon"_L1))
     {
         auto icon_obj_res = Json::requireObject(root, "icon");
         if (!icon_obj_res)

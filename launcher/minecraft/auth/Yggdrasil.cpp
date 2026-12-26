@@ -205,7 +205,7 @@ void Yggdrasil::processResponse(const QJsonObject& response)
     // qDebug() << response;
     // If we already have a client token, make sure the one the server gave us
     // matches our existing one.
-    const QString client_token = response.value(u"clientToken"_s).toString(u""_s);
+    const QString client_token = response.value("clientToken"_L1).toString();
     if (client_token.isEmpty())
     {
         // Fail if the server gave us an empty client token
@@ -227,7 +227,7 @@ void Yggdrasil::processResponse(const QJsonObject& response)
 
     // Now, we set the access token.
     qCDebug(lcAuth) << "Getting access token.";
-    const QString access_token = response.value(u"accessToken"_s).toString(u""_s);
+    const QString access_token = response.value("accessToken"_L1).toString();
     if (access_token.isEmpty())
     {
         // Fail if the server didn't give us an access token.
@@ -241,7 +241,7 @@ void Yggdrasil::processResponse(const QJsonObject& response)
     m_data->yggdrasilToken.issueInstant = QDateTime::currentDateTimeUtc();
 
     // Get UUID here since we need it for later
-    const auto profile = response.value(u"selectedProfile"_s);
+    const auto profile = response.value("selectedProfile"_L1);
     if (!profile.isObject())
     {
         changeState(
@@ -402,15 +402,15 @@ void Yggdrasil::processReply()
 
 void Yggdrasil::processError(QJsonObject response)
 {
-    const QJsonValue error_value = response.value(u"error"_s);
-    const QJsonValue error_message_value = response.value(u"errorMessage"_s);
-    const QJsonValue cause_value = response.value(u"cause"_s);
+    const QJsonValue error_value = response.value("error"_L1);
+    const QJsonValue error_message_value = response.value("errorMessage"_L1);
+    const QJsonValue cause_value = response.value("cause"_L1);
 
     if (error_value.isString() && error_message_value.isString())
     {
-        m_error = Error{error_value.toString(u""_s),
-                        error_message_value.toString(u""_s),
-                        cause_value.toString(u""_s)};
+        m_error = Error{error_value.toString(),
+                        error_message_value.toString(),
+                        cause_value.toString()};
         changeState(AccountTaskState::STATE_FAILED_HARD,
                     m_error->m_errorMessageVerbose);
     }

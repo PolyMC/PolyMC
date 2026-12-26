@@ -286,9 +286,10 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
         dependency.external_source =
             Json::ensureString(dependency_obj, "external_source", u""_s);
         dependency.external_id =
-            dependency_obj.value(u"external_id"_s).toVariant().toString();
-        dependency.external_version =
-            dependency_obj.value(u"external_version_id"_s).toVariant().toString();
+            dependency_obj.value("external_id"_L1).toVariant().toString();
+        dependency.external_version = dependency_obj.value("external_version_id"_L1)
+                                          .toVariant()
+                                          .toString();
         const auto external_name =
             Json::ensureString(dependency_obj, "external_name", u""_s);
         if (!external_name.isEmpty())
@@ -354,7 +355,7 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
     }
 
     const auto parent = files[selected_index].toObject();
-    if (parent.contains(u"url"_s))
+    if (parent.contains("url"_L1))
     {
         auto url_res = Json::requireString(parent, "url");
         if (!url_res)

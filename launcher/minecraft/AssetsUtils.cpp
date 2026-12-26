@@ -150,9 +150,9 @@ bool isLocalMetadataHost(const QString& host)
     }
 
     if (normalized_host == "localhost"_L1 ||
-        normalized_host.endsWith(u".localhost"_s) ||
+        normalized_host.endsWith(".localhost"_L1) ||
         normalized_host == "localhost.localdomain"_L1 ||
-        normalized_host.endsWith(u".local"_s))
+        normalized_host.endsWith(".local"_L1))
     {
         return true;
     }
@@ -250,19 +250,19 @@ bool loadAssetsIndexJson(const QString& id, const QString& path,
 
     const QJsonObject root = json_doc.object();
 
-    const QJsonValue is_virtual = root.value(u"virtual"_s);
+    const QJsonValue is_virtual = root.value("virtual"_L1);
     if (!is_virtual.isUndefined())
     {
         index.isVirtual = is_virtual.toBool(false);
     }
 
-    const QJsonValue map_to_resources = root.value(u"map_to_resources"_s);
+    const QJsonValue map_to_resources = root.value("map_to_resources"_L1);
     if (!map_to_resources.isUndefined())
     {
         index.mapToResources = map_to_resources.toBool(false);
     }
 
-    const QJsonObject objects = root.value(u"objects"_s).toObject();
+    const QJsonObject objects = root.value("objects"_L1).toObject();
     static const QRegularExpression hash_regex(
         QRegularExpression::anchoredPattern(u"[0-9a-fA-F]{40}"_s));
 
@@ -270,8 +270,8 @@ bool loadAssetsIndexJson(const QString& id, const QString& path,
     {
         const QJsonObject nested = iter.value().toObject();
         AssetObject object;
-        object.hash = nested.value(u"hash"_s).toString();
-        object.size = nested.value(u"size"_s).toInteger();
+        object.hash = nested.value("hash"_L1).toString();
+        object.size = nested.value("size"_L1).toInteger();
 
         // The hash and the name are both used to build file paths, so skip
         // anything that could point outside of the assets folders

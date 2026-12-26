@@ -184,25 +184,26 @@ Result<> loadIndexedVersions(Modpack& pack, const QJsonDocument& doc) noexcept
 
 bool validateDownloadUrl(const QUrl& url) noexcept
 {
-    static const QSet<QString> domain_whitelist{
-        u"cdn.modrinth.com"_s, u"github.com"_s, u"raw.githubusercontent.com"_s,
-        u"gitlab.com"_s};
-
     if (!url.isValid() ||
-        url.scheme().compare(u"https"_s, Qt::CaseInsensitive) != 0)
+        url.scheme().compare("https"_L1, Qt::CaseInsensitive) != 0)
     {
         return false;
     }
 
     // Hosts must match exactly; subdomains of whitelisted domains are not
     // allowed.
-    return domain_whitelist.contains(url.host().toLower());
+    const QString host = url.host();
+    return host.compare("cdn.modrinth.com"_L1, Qt::CaseInsensitive) == 0 ||
+           host.compare("github.com"_L1, Qt::CaseInsensitive) == 0 ||
+           host.compare("raw.githubusercontent.com"_L1, Qt::CaseInsensitive) ==
+               0 ||
+           host.compare("gitlab.com"_L1, Qt::CaseInsensitive) == 0;
 }
 
 bool isModrinthCdnUrl(const QUrl& url) noexcept
 {
     return validateDownloadUrl(url) &&
-           url.host().toLower() == "cdn.modrinth.com"_L1;
+           url.host().compare("cdn.modrinth.com"_L1, Qt::CaseInsensitive) == 0;
 }
 
 Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj) noexcept
@@ -265,7 +266,7 @@ Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj) noexcept
             const auto filename = Json::ensureString(parent, "filename");
             // Checking suffix here is fine because it's the response from
             // Modrinth, so one would assume it will always be in English.
-            if (!filename.endsWith(u"mrpack"_s) && !filename.endsWith(u"zip"_s))
+            if (!filename.endsWith("mrpack"_L1) && !filename.endsWith("zip"_L1))
             {
                 continue;
             }

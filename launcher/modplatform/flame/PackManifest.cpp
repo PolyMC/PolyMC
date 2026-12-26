@@ -162,7 +162,7 @@ Result<> Flame::File::parseFromObject(const QJsonObject& object,
     }
     fileName = std::move(file_name_res).value();
     fileLength = Json::ensureInteger64(object, "fileLength", 0);
-    if (fileName.endsWith(u".zip"_s))
+    if (fileName.endsWith(".zip"_L1))
     {
         // this is probably a resource pack
         type = File::Type::SingleFile;

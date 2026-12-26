@@ -56,8 +56,8 @@ using namespace Json;
 
 namespace
 {
-[[nodiscard]] Result<> readString(const QJsonObject& root, const QString& key,
-                                  QString& variable)
+[[nodiscard]] Result<> readString(const QJsonObject& root,
+                                  QLatin1StringView key, QString& variable)
 {
     if (root.contains(key))
     {
@@ -114,25 +114,26 @@ Result<LibraryPtr> OneSixVersionFormat::libraryFromJson(
         return Unexpected(std::move(out_res).error());
     }
     LibraryPtr out = std::move(out_res).value();
-    if (auto res = readString(object, u"MMC-hint"_s, out->m_hint); !res)
+    if (auto res = readString(object, "MMC-hint"_L1, out->m_hint); !res)
     {
         return Unexpected(std::move(res).error());
     }
-    if (auto res = readString(object, u"MMC-absulute_url"_s, out->m_absoluteURL);
+    if (auto res =
+            readString(object, "MMC-absulute_url"_L1, out->m_absoluteURL);
         !res)
     {
         return Unexpected(std::move(res).error());
     }
-    if (auto res = readString(object, u"MMC-absoluteUrl"_s, out->m_absoluteURL);
+    if (auto res = readString(object, "MMC-absoluteUrl"_L1, out->m_absoluteURL);
         !res)
     {
         return Unexpected(std::move(res).error());
     }
-    if (auto res = readString(object, u"MMC-filename"_s, out->m_filename); !res)
+    if (auto res = readString(object, "MMC-filename"_L1, out->m_filename); !res)
     {
         return Unexpected(std::move(res).error());
     }
-    if (auto res = readString(object, u"MMC-displayname"_s, out->m_displayname);
+    if (auto res = readString(object, "MMC-displayname"_L1, out->m_displayname);
         !res)
     {
         return Unexpected(std::move(res).error());
@@ -200,9 +201,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
 
     if (ordered)
     {
-        if (root.contains(u"order"_s))
+        if (root.contains("order"_L1))
         {
-            auto order = requireInteger(root.value(u"order"_s));
+            auto order = requireInteger(root.value("order"_L1));
             if (!order)
             {
                 return Unexpected(std::move(order).error());
@@ -216,18 +217,18 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    out->name = root.value(u"name"_s).toString();
+    out->name = root.value("name"_L1).toString();
 
-    if (root.contains(u"uid"_s))
+    if (root.contains("uid"_L1))
     {
-        out->uid = root.value(u"uid"_s).toString();
+        out->uid = root.value("uid"_L1).toString();
     }
     else
     {
-        out->uid = root.value(u"fileId"_s).toString();
+        out->uid = root.value("fileId"_L1).toString();
     }
 
-    out->version = root.value(u"version"_s).toString();
+    out->version = root.value("version"_L1).toString();
 
     if (auto res = MojangVersionFormat::readVersionProperties(root, out.get());
         !res)
@@ -236,14 +237,14 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     }
 
     // added for legacy Minecraft window embedding, TODO: remove
-    if (auto res = readString(root, u"appletClass"_s, out->appletClass); !res)
+    if (auto res = readString(root, "appletClass"_L1, out->appletClass); !res)
     {
         return Unexpected(std::move(res).error());
     }
 
-    if (root.contains(u"+tweakers"_s))
+    if (root.contains("+tweakers"_L1))
     {
-        auto tweakers_res = requireArray(root.value(u"+tweakers"_s));
+        auto tweakers_res = requireArray(root.value("+tweakers"_L1));
         if (!tweakers_res)
         {
             return Unexpected(std::move(tweakers_res).error());
@@ -260,9 +261,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    if (root.contains(u"+traits"_s))
+    if (root.contains("+traits"_L1))
     {
-        auto traits_res = requireArray(root.value(u"+traits"_s));
+        auto traits_res = requireArray(root.value("+traits"_L1));
         if (!traits_res)
         {
             return Unexpected(std::move(traits_res).error());
@@ -279,9 +280,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    if (root.contains(u"+jvmArgs"_s))
+    if (root.contains("+jvmArgs"_L1))
     {
-        auto args_res = requireArray(root.value(u"+jvmArgs"_s));
+        auto args_res = requireArray(root.value("+jvmArgs"_L1));
         if (!args_res)
         {
             return Unexpected(std::move(args_res).error());
@@ -298,9 +299,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    if (root.contains(u"runtimes"_s))
+    if (root.contains("runtimes"_L1))
     {
-        auto runtimes = requireArray(root.value(u"runtimes"_s));
+        auto runtimes = requireArray(root.value("runtimes"_L1));
         if (!runtimes)
         {
             return Unexpected(std::move(runtimes).error());
@@ -308,9 +309,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         out->runtimes = std::move(runtimes).value();
     }
 
-    if (root.contains(u"modpack"_s))
+    if (root.contains("modpack"_L1))
     {
-        auto modpack = requireObject(root.value(u"modpack"_s));
+        auto modpack = requireObject(root.value("modpack"_L1));
         if (!modpack)
         {
             return Unexpected(std::move(modpack).error());
@@ -318,9 +319,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         out->modpack = std::move(modpack).value();
     }
 
-    if (root.contains(u"jarMods"_s))
+    if (root.contains("jarMods"_L1))
     {
-        auto jar_mods_res = requireArray(root.value(u"jarMods"_s));
+        auto jar_mods_res = requireArray(root.value("jarMods"_L1));
         if (!jar_mods_res)
         {
             return Unexpected(std::move(jar_mods_res).error());
@@ -345,10 +346,10 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
     else if (root.contains(
-                 u"+jarMods"_s))  // DEPRECATED: old style '+jarMods' are only here
-                               // for backwards compatibility
+                 "+jarMods"_L1))  // DEPRECATED: old style '+jarMods' are only here
+                                  // for backwards compatibility
     {
-        auto jar_mods_res = requireArray(root.value(u"+jarMods"_s));
+        auto jar_mods_res = requireArray(root.value("+jarMods"_L1));
         if (!jar_mods_res)
         {
             return Unexpected(std::move(jar_mods_res).error());
@@ -373,9 +374,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    if (root.contains(u"mods"_s))
+    if (root.contains("mods"_L1))
     {
-        auto mods_res = requireArray(root.value(u"mods"_s));
+        auto mods_res = requireArray(root.value("mods"_L1));
         if (!mods_res)
         {
             return Unexpected(std::move(mods_res).error());
@@ -400,8 +401,8 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    const bool has_plus_libraries = root.contains(u"+libraries"_s);
-    const bool has_libraries = root.contains(u"libraries"_s);
+    const bool has_plus_libraries = root.contains("+libraries"_L1);
+    const bool has_libraries = root.contains("libraries"_L1);
     if (has_plus_libraries && has_libraries)
     {
         out->addProblem(
@@ -450,9 +451,9 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
 
-    if (root.contains(u"+agents"_s))
+    if (root.contains("+agents"_L1))
     {
-        auto agents_res = requireArray(root.value(u"+agents"_s));
+        auto agents_res = requireArray(root.value("+agents"_L1));
         if (!agents_res)
         {
             return Unexpected(std::move(agents_res).error());
@@ -471,7 +472,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
                 return Unexpected(std::move(library).error());
             }
             QString arg = u""_s;
-            if (auto res = readString(agent_obj.value(), u"argument"_s, arg);
+            if (auto res = readString(agent_obj.value(), "argument"_L1, arg);
                 !res)
             {
                 return Unexpected(std::move(res).error());
@@ -482,7 +483,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     }
 
     // if we have mainJar, just use it
-    if (root.contains(u"mainJar"_s))
+    if (root.contains("mainJar"_L1))
     {
         auto library_obj = requireObject(root, "mainJar");
         if (!library_obj)
@@ -522,7 +523,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         out->mainJar = library;
     }
 
-    if (root.contains(u"requires"_s))
+    if (root.contains("requires"_L1))
     {
         if (auto res = Meta::parseRequires(root, &out->required); !res)
         {
@@ -530,7 +531,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
         }
     }
     const QString depends_on_minecraft_version =
-        root.value(u"mcVersion"_s).toString();
+        root.value("mcVersion"_L1).toString();
     if (!depends_on_minecraft_version.isEmpty())
     {
         Meta::Require minecraft_require;
@@ -550,7 +551,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
             return Unexpected(std::move(res).error());
         }
     }
-    if (root.contains(u"volatile"_s))
+    if (root.contains("volatile"_L1))
     {
         auto is_volatile = requireBoolean(root, "volatile");
         if (!is_volatile)
@@ -561,34 +562,34 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
     }
 
     /* removed features that shouldn't be used */
-    if (root.contains(u"tweakers"_s))
+    if (root.contains("tweakers"_L1))
     {
         out->addProblem(
             ProblemSeverity::Error,
             QObject::tr(
                 "Version file contains unsupported element 'tweakers'"));
     }
-    if (root.contains(u"-libraries"_s))
+    if (root.contains("-libraries"_L1))
     {
         out->addProblem(
             ProblemSeverity::Error,
             QObject::tr(
                 "Version file contains unsupported element '-libraries'"));
     }
-    if (root.contains(u"-tweakers"_s))
+    if (root.contains("-tweakers"_L1))
     {
         out->addProblem(
             ProblemSeverity::Error,
             QObject::tr(
                 "Version file contains unsupported element '-tweakers'"));
     }
-    if (root.contains(u"-minecraftArguments"_s))
+    if (root.contains("-minecraftArguments"_L1))
     {
         out->addProblem(ProblemSeverity::Error,
                         QObject::tr("Version file contains unsupported element "
                                     "'-minecraftArguments'"));
     }
-    if (root.contains(u"+minecraftArguments"_s))
+    if (root.contains("+minecraftArguments"_L1))
     {
         out->addProblem(ProblemSeverity::Error,
                         QObject::tr("Version file contains unsupported element "
@@ -695,7 +696,7 @@ Result<LibraryPtr> OneSixVersionFormat::plusJarModFromJson(
     const QString& filename, const QString& name) noexcept
 {
     LibraryPtr out(new Library());
-    if (!object.contains(u"name"_s))
+    if (!object.contains("name"_L1))
     {
         return Unexpected(
             filename + u"contains a jarmod that doesn't have a 'name' field"_s);
@@ -706,7 +707,7 @@ Result<LibraryPtr> OneSixVersionFormat::plusJarModFromJson(
     out->setRawName(GradleSpecifier(u"org.multimc.jarmods:"_s + id + u":1"_s));
 
     // filename override is the old name
-    out->setFilename(object.value(u"name"_s).toString());
+    out->setFilename(object.value("name"_L1).toString());
 
     // it needs to be local, it is stored in the instance jarmods folder
     out->setHint(u"local"_s);
@@ -714,11 +715,11 @@ Result<LibraryPtr> OneSixVersionFormat::plusJarModFromJson(
     // read the original name if present - some versions did not set it
     // it is the original jar mod filename before it got renamed at the point of
     // addition
-    const QString display_name = object.value(u"originalName"_s).toString();
+    const QString display_name = object.value("originalName"_L1).toString();
     if (display_name.isEmpty())
     {
         QString fixed = name;
-        fixed.remove(u" (jar mod)"_s);
+        fixed.remove(" (jar mod)"_L1);
         out->setDisplayName(fixed);
     }
     else

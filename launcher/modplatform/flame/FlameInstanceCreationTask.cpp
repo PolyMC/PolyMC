@@ -532,23 +532,20 @@ void FlameCreationTask::startCreation()
     // TODO: is Quilt relevant here?
     for (const auto& loader : std::as_const(m_pack.minecraft.modLoaders))
     {
-        auto id = loader.id;
-        if (id.startsWith(u"forge-"_s))
+        const QStringView id(loader.id);
+        if (id.startsWith("forge-"_L1))
         {
-            id.remove(u"forge-"_s);
-            forge_version = id;
+            forge_version = id.sliced(6).toString();
             continue;
         }
-        if (id.startsWith(u"fabric-"_s))
+        if (id.startsWith("fabric-"_L1))
         {
-            id.remove(u"fabric-"_s);
-            fabric_version = id;
+            fabric_version = id.sliced(7).toString();
             continue;
         }
-        if (id.startsWith(u"neoforge-"_s))
+        if (id.startsWith("neoforge-"_L1))
         {
-            id.remove(u"neoforge-"_s);
-            neoforge_version = id;
+            neoforge_version = id.sliced(9).toString();
             continue;
         }
         logWarning(tr("Unknown mod loader in manifest: %1").arg(id));
@@ -615,12 +612,12 @@ void FlameCreationTask::startCreation()
         }
         else
         {
-            if (m_pack.name.contains(u"Direwolf20"_s))
+            if (m_pack.name.contains("Direwolf20"_L1))
             {
                 instance.setIconKey(u"steve"_s);
             }
-            else if (m_pack.name.contains(u"FTB"_s) ||
-                     m_pack.name.contains(u"Feed The Beast"_s))
+            else if (m_pack.name.contains("FTB"_L1) ||
+                     m_pack.name.contains("Feed The Beast"_L1))
             {
                 instance.setIconKey(u"ftb_logo"_s);
             }

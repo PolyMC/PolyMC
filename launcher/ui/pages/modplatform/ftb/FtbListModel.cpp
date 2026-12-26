@@ -220,7 +220,7 @@ void ListModel::requestFinished()
         return;
     }
 
-    const auto packs = doc.object().value(u"packs"_s).toArray();
+    const auto packs = doc.object().value("packs"_L1).toArray();
     if (packs.isEmpty())
     {
         return;

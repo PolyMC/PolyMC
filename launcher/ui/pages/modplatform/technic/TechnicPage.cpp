@@ -224,24 +224,20 @@ void TechnicPage::onPackMetaReceived()
         return;
     }
     const QJsonObject obj = doc.object();
-    if (!obj.contains(u"url"_s))
+    const auto url_it = obj.constFind("url"_L1);
+    if (url_it == obj.constEnd())
     {
         qCWarning(lcModPlatform) << "Json doesn't contain an url key";
         return;
     }
-    const QJsonValue url = obj[u"url"_s];
+    const QJsonValue url = url_it.value();
     if (url.isString())
     {
         current.url = url.toString();
     }
     else
     {
-        if (!obj.contains(u"solder"_s))
-        {
-            qCWarning(lcModPlatform) << "Json doesn't contain a valid url or solder key";
-            return;
-        }
-        const QJsonValue solder_url = obj[u"solder"_s];
+        const QJsonValue solder_url = obj.value("solder"_L1);
         if (solder_url.isString())
         {
             current.url = solder_url.toString();
@@ -249,7 +245,8 @@ void TechnicPage::onPackMetaReceived()
         }
         else
         {
-            qCWarning(lcModPlatform) << "Json doesn't contain a valid url or solder key";
+            qCWarning(lcModPlatform)
+                << "Json doesn't contain a valid url or solder key";
             return;
         }
     }

@@ -96,33 +96,33 @@ Token tokenFromJSONV3(const QJsonObject& parent, QLatin1StringView key)
     {
         return out;
     }
-    const auto issue_instant = token_object.value(u"iat"_s);
+    const auto issue_instant = token_object.value("iat"_L1);
     if (issue_instant.isDouble())
     {
         out.issueInstant =
             QDateTime::fromSecsSinceEpoch(issue_instant.toInteger());
     }
 
-    const auto not_after = token_object.value(u"exp"_s);
+    const auto not_after = token_object.value("exp"_L1);
     if (not_after.isDouble())
     {
         out.notAfter = QDateTime::fromSecsSinceEpoch(not_after.toInteger());
     }
 
-    const auto token = token_object.value(u"token"_s);
+    const auto token = token_object.value("token"_L1);
     if (token.isString())
     {
         out.token = token.toString();
         out.validity = Validity::Assumed;
     }
 
-    const auto refresh_token = token_object.value(u"refresh_token"_s);
+    const auto refresh_token = token_object.value("refresh_token"_L1);
     if (refresh_token.isString())
     {
         out.refresh_token = refresh_token.toString();
     }
 
-    const auto extra = token_object.value(u"extra"_s);
+    const auto extra = token_object.value("extra"_L1);
     if (extra.isObject())
     {
         out.extra = extra.toObject().toVariantMap();
@@ -185,8 +185,8 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         return out;
     }
     {
-        const auto id_value = profile_object.value(u"id"_s);
-        const auto name_value = profile_object.value(u"name"_s);
+        const auto id_value = profile_object.value("id"_L1);
+        const auto name_value = profile_object.value("name"_L1);
         if (!id_value.isString() || !name_value.isString())
         {
             qCWarning(lcAuth)
@@ -199,16 +199,16 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
     }
 
     {
-        const auto skin_value = profile_object.value(u"skin"_s);
+        const auto skin_value = profile_object.value("skin"_L1);
         if (!skin_value.isObject())
         {
             qCWarning(lcAuth) << "skin is missing";
             return MinecraftProfile();
         }
         const auto skin_object = skin_value.toObject();
-        const auto id_value = skin_object.value(u"id"_s);
-        const auto url_value = skin_object.value(u"url"_s);
-        const auto variant_value = skin_object.value(u"variant"_s);
+        const auto id_value = skin_object.value("id"_L1);
+        const auto url_value = skin_object.value("url"_L1);
+        const auto variant_value = skin_object.value("variant"_L1);
         if (!id_value.isString() || !url_value.isString() ||
             !variant_value.isString())
         {
@@ -222,7 +222,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
         out.skin.variant = variant_value.toString();
 
         // data for skin is optional
-        const auto data_value = skin_object.value(u"data"_s);
+        const auto data_value = skin_object.value("data"_L1);
         if (data_value.isString())
         {
             // TODO: validate base64
@@ -237,7 +237,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
     }
 
     {
-        const auto capes_value = profile_object.value(u"capes"_s);
+        const auto capes_value = profile_object.value("capes"_L1);
         if (!capes_value.isArray())
         {
             qCWarning(lcAuth) << "capes is not an array!";
@@ -252,9 +252,9 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
                 return MinecraftProfile();
             }
             const auto cape_object = cape_value.toObject();
-            const auto id_value = cape_object.value(u"id"_s);
-            const auto url_value = cape_object.value(u"url"_s);
-            const auto alias_value = cape_object.value(u"alias"_s);
+            const auto id_value = cape_object.value("id"_L1);
+            const auto url_value = cape_object.value("url"_L1);
+            const auto alias_value = cape_object.value("alias"_L1);
             if (!id_value.isString() || !url_value.isString() ||
                 !alias_value.isString())
             {
@@ -269,7 +269,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
             cape.alias = alias_value.toString();
 
             // data for cape is optional.
-            const auto data_value = cape_object.value(u"data"_s);
+            const auto data_value = cape_object.value("data"_L1);
             if (data_value.isString())
             {
                 // TODO: validate base64
@@ -286,7 +286,7 @@ MinecraftProfile profileFromJSONV3(const QJsonObject& parent,
     }
     // current cape
     {
-        const auto cape_value = profile_object.value(u"cape"_s);
+        const auto cape_value = profile_object.value("cape"_L1);
         if (cape_value.isString())
         {
             const auto current_cape = cape_value.toString();
@@ -315,15 +315,15 @@ void entitlementToJSONV3(QJsonObject& parent,
 
 bool entitlementFromJSONV3(const QJsonObject& parent, MinecraftEntitlement& out)
 {
-    const auto entitlement_object = parent.value(u"entitlement"_s).toObject();
+    const auto entitlement_object = parent.value("entitlement"_L1).toObject();
     if (entitlement_object.isEmpty())
     {
         return false;
     }
     const auto owns_minecraft_value =
-        entitlement_object.value(u"ownsMinecraft"_s);
+        entitlement_object.value("ownsMinecraft"_L1);
     const auto can_play_minecraft_value =
-        entitlement_object.value(u"canPlayMinecraft"_s);
+        entitlement_object.value("canPlayMinecraft"_L1);
     if (!owns_minecraft_value.isBool() || !can_play_minecraft_value.isBool())
     {
         qCWarning(lcAuth)
@@ -340,7 +340,7 @@ bool entitlementFromJSONV3(const QJsonObject& parent, MinecraftEntitlement& out)
 
 bool AccountData::resumeStateFromV3(const QJsonObject& data)
 {
-    const auto type_value = data.value(u"type"_s);
+    const auto type_value = data.value("type"_L1);
     if (!type_value.isString())
     {
         qCWarning(lcAuth) << "Failed to parse account data: type is missing.";
@@ -367,12 +367,12 @@ bool AccountData::resumeStateFromV3(const QJsonObject& data)
 
     if (type == AccountType::AuthlibInjector)
     {
-        authlibInjectorBaseUrl = data.value(u"authlibInjectorUrl"_s).toString();
+        authlibInjectorBaseUrl = data.value("authlibInjectorUrl"_L1).toString();
     }
 
     if (type == AccountType::MSA)
     {
-        const auto client_id_value = data.value(u"msa-client-id"_s);
+        const auto client_id_value = data.value("msa-client-id"_L1);
         if (client_id_value.isString())
         {
             msaClientID = client_id_value.toString();

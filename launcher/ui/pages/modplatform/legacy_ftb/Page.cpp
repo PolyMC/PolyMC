@@ -203,18 +203,15 @@ void Page::suggestCurrent()
     dialog->setSuggestedPack(
         selected.name, selectedVersion,
         new PackInstallTask(APPLICATION->network(), selected, selectedVersion));
-    QString edited_logo_name;
-    if (selected.logo.toLower().startsWith(u"ftb"_s))
+    QStringView logo_view(selected.logo);
+    if (const qsizetype dot = logo_view.lastIndexOf(".png"_L1); dot >= 0)
     {
-        edited_logo_name = selected.logo;
+        logo_view = logo_view.first(dot);
     }
-    else
-    {
-        edited_logo_name = u"ftb_"_s + selected.logo;
-    }
-
-    edited_logo_name =
-        edited_logo_name.left(edited_logo_name.lastIndexOf(u".png"_s));
+    const QString edited_logo_name =
+        logo_view.startsWith("ftb"_L1, Qt::CaseInsensitive)
+            ? logo_view.toString()
+            : QString("ftb_"_L1 + logo_view);
 
     ListModel* model = nullptr;
     if (selected.type == PackType::Public)

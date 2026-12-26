@@ -93,7 +93,7 @@ VersionFilePtr guardedParseJson(const QJsonDocument& doc, const QString& id,
         return Unexpected(std::move(obj).error());
     }
     // check order file version.
-    auto version = Json::requireInteger(obj.value().value(u"version"_s));
+    auto version = Json::requireInteger(obj.value().value("version"_L1));
     if (!version)
     {
         return Unexpected(std::move(version).error());
@@ -103,7 +103,7 @@ VersionFilePtr guardedParseJson(const QJsonDocument& doc, const QString& id,
         return Unexpected(QObject::tr("Invalid order file version, expected %1")
                               .arg(g_current_order_file_version));
     }
-    auto order_res = Json::requireArray(obj.value().value(u"order"_s));
+    auto order_res = Json::requireArray(obj.value().value("order"_L1));
     if (!order_res)
     {
         return Unexpected(std::move(order_res).error());

@@ -42,9 +42,9 @@ using namespace Qt::StringLiterals;
 
 bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
 {
-    if (args.contains(u"-XX:PermSize="_s) || args.contains(u"-Xms"_s) ||
-        args.contains(u"-Xmx"_s) || args.contains(u"-XX:MaxHeapSize"_s) ||
-        args.contains(u"-XX:InitialHeapSize"_s))
+    if (args.contains("-XX:PermSize="_L1) || args.contains("-Xms"_L1) ||
+        args.contains("-Xmx"_L1) || args.contains("-XX:MaxHeapSize"_L1) ||
+        args.contains("-XX:InitialHeapSize"_L1))
     {
         const QString warning_message = QObject::tr(
             "You tried to manually set a JVM memory option (using "
@@ -61,7 +61,7 @@ bool JavaCommon::checkJVMArgs(const QString& args, QWidget* parent)
         return false;
     }
     // block lunacy with passing required version to the JVM
-    if (args.contains(u"-version:"_s))
+    if (args.contains("-version:"_L1))
     {
         const QString warning_message = QObject::tr(
             "You tried to pass required Java version argument to the JVM "

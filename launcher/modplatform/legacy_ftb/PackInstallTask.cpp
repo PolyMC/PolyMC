@@ -254,13 +254,13 @@ void PackInstallTask::install()
         pack_json.close();
 
         // we only care about the libs
-        const QJsonArray libs = doc.object().value(u"libraries"_s).toArray();
+        const QJsonArray libs = doc.object().value("libraries"_L1).toArray();
 
         for (const QJsonValue& value : libs)
         {
             const QString name_value =
-                value.toObject().value(u"name"_s).toString();
-            if (!name_value.startsWith(u"net.minecraftforge"_s))
+                value.toObject().value("name"_L1).toString();
+            if (!name_value.startsWith("net.minecraftforge"_L1))
             {
                 continue;
             }

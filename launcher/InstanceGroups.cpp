@@ -235,13 +235,13 @@ void InstanceGroups::load(const QString& root)
     }
 
     const QJsonObject root_obj = json_doc.object();
-    if (root_obj.value(u"formatVersion"_s).toVariant().toInt() !=
+    if (root_obj.value("formatVersion"_L1).toVariant().toInt() !=
         k_group_file_format_version)
     {
         return;
     }
 
-    if (!root_obj.value(u"groups"_s).isObject())
+    if (!root_obj.value("groups"_L1).isObject())
     {
         qCWarning(lcLauncher)
             << "Invalid group list JSON: 'groups' should be an object.";
@@ -251,7 +251,7 @@ void InstanceGroups::load(const QString& root)
     QSet<QString> group_set;
     m_instance_groups.clear();
 
-    const QJsonObject group_mapping = root_obj.value(u"groups"_s).toObject();
+    const QJsonObject group_mapping = root_obj.value("groups"_L1).toObject();
     for (auto iter = group_mapping.constBegin();
          iter != group_mapping.constEnd(); ++iter)
     {
@@ -266,7 +266,7 @@ void InstanceGroups::load(const QString& root)
         }
 
         const QJsonObject group_obj = iter.value().toObject();
-        if (!group_obj.value(u"instances"_s).isArray())
+        if (!group_obj.value("instances"_L1).isArray())
         {
             qCWarning(lcLauncher)
                 << u"Group '%1' in the group list is invalid. It should "
@@ -276,13 +276,13 @@ void InstanceGroups::load(const QString& root)
         }
 
         group_set.insert(group_name);
-        if (group_obj.value(u"hidden"_s).toBool(false))
+        if (group_obj.value("hidden"_L1).toBool(false))
         {
             m_collapsed_groups.insert(group_name);
         }
 
         const QJsonArray instances_array =
-            group_obj.value(u"instances"_s).toArray();
+            group_obj.value("instances"_L1).toArray();
         for (const QJsonValue& instance_value : instances_array)
         {
             m_instance_groups.insert(instance_value.toString(), group_name);

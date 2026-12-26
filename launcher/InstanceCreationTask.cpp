@@ -86,7 +86,7 @@ void InstanceCreationTask::finishCreation(bool succeeded)
             if (file.dir().dirName() == "mods"_L1)
             {
                 auto name = file.fileName();
-                if (name.endsWith(u".disabled"_s))
+                if (name.endsWith(".disabled"_L1))
                 {
                     name.chop(9);
                 }

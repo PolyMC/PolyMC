@@ -143,7 +143,7 @@ bool XboxAuthorizationStep::processSTSError(
 
         int64_t error_code = -1;
         const auto obj = doc.object();
-        if (!Parsers::getNumber(obj.value(u"XErr"_s), error_code))
+        if (!Parsers::getNumber(obj.value("XErr"_L1), error_code))
         {
             Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("XErr element is missing from %1 authorization "

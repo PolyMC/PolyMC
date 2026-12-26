@@ -127,11 +127,16 @@ QVariant ModpackListModel::data(const QModelIndex& index, int role) const
             {
                 // some magic to prevent to long tooltips and replace html
                 // linebreaks
-                QString edit = pack.description.left(97);
-                edit = edit.left(edit.lastIndexOf(u"<br>"_s))
-                           .left(edit.lastIndexOf(u" "_s))
-                           .append(u"..."_s);
-                return edit;
+                QStringView edit = QStringView(pack.description).first(97);
+                if (const qsizetype br = edit.lastIndexOf("<br>"_L1); br >= 0)
+                {
+                    edit = edit.first(br);
+                }
+                if (const qsizetype space = edit.lastIndexOf(u' '); space >= 0)
+                {
+                    edit = edit.first(space);
+                }
+                return QString(edit + "..."_L1);
             }
             return pack.description;
         }
@@ -377,7 +382,7 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc)
 
     QList<Modrinth::Modpack> new_packs;
 
-    const auto packs = doc.object().value(u"hits"_s).toArray();
+    const auto packs = doc.object().value("hits"_L1).toArray();
     for (const auto pack_raw : packs)
     {
         const auto pack_object = pack_raw.toObject();

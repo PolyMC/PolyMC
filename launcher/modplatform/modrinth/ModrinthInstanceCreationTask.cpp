@@ -168,7 +168,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
                 info->exec();
             }
 
-            if (file.path.endsWith(u".jar"_s))
+            if (file.path.endsWith(".jar"_L1))
             {
                 file.path += u".disabled"_s;
             }

@@ -96,11 +96,18 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
             {
                 // some magic to prevent to long tooltips and replace html
                 // linebreaks
-                QString tooltip = pack.description.left(97);
-                tooltip = tooltip.left(tooltip.lastIndexOf(u"<br>"_s))
-                              .left(tooltip.lastIndexOf(u" "_s))
-                              .append(u"..."_s);
-                return tooltip;
+                QStringView tooltip = QStringView(pack.description).first(97);
+                if (const qsizetype br = tooltip.lastIndexOf("<br>"_L1);
+                    br >= 0)
+                {
+                    tooltip = tooltip.first(br);
+                }
+                if (const qsizetype space = tooltip.lastIndexOf(u' ');
+                    space >= 0)
+                {
+                    tooltip = tooltip.first(space);
+                }
+                return QString(tooltip + "..."_L1);
             }
             return pack.description;
         }

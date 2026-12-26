@@ -429,7 +429,7 @@ void JavaSettingsWidget::checkJavaPathOnEdit(const QString& path)
 {
     const QString real_path = FS::resolveExecutable(path);
     const QFileInfo path_info(real_path);
-    if (path_info.baseName().toLower().contains(u"java"_s))
+    if (path_info.baseName().contains("java"_L1, Qt::CaseInsensitive))
     {
         checkJavaPath(path);
     }

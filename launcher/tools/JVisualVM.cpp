@@ -120,7 +120,7 @@ bool JVisualVMFactory::check(const QString& path, QString* error)
     }
     const QFileInfo file_info(path);
     if (!file_info.isExecutable() ||
-        !file_info.fileName().contains(u"visualvm"_s))
+        !file_info.fileName().contains("visualvm"_L1))
     {
         if (error)
         {

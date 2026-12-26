@@ -146,7 +146,7 @@ void LauncherPage::on_instDirBrowseBtn_clicked()
             return;
         }
     }
-    else if (APPLICATION->isFlatpak() && raw_dir.startsWith(u"/run/user"_s))
+    else if (APPLICATION->isFlatpak() && raw_dir.startsWith("/run/user"_L1))
     {
         QMessageBox warning(this);
         warning.setText(tr(

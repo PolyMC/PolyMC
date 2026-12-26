@@ -232,7 +232,7 @@ void ProfileSetupDialog::checkFinished(
     {
         const auto doc = QJsonDocument::fromJson(data);
         const auto root = doc.object();
-        const auto status_value = root.value(u"status"_s).toString(u"INVALID"_s);
+        const auto status_value = root.value("status"_L1).toString(u"INVALID"_s);
         if (status_value == "AVAILABLE"_L1)
         {
             setNameStatus(NameStatus::Available);
@@ -310,10 +310,11 @@ struct MojangError
         const auto object = doc.object();
 
         out.fullyParsed = true;
-        out.fullyParsed &= Parsers::getString(object.value(u"path"_s), out.path);
-        out.fullyParsed &= Parsers::getString(object.value(u"error"_s), out.error);
+        out.fullyParsed &= Parsers::getString(object.value("path"_L1), out.path);
         out.fullyParsed &=
-            Parsers::getString(object.value(u"errorMessage"_s), out.errorMessage);
+            Parsers::getString(object.value("error"_L1), out.error);
+        out.fullyParsed &= Parsers::getString(object.value("errorMessage"_L1),
+                                              out.errorMessage);
 
         return out;
     }

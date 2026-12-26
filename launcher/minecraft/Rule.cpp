@@ -57,7 +57,7 @@ RuleAction RuleAction_fromString(const QString& name) noexcept
 QList<Rule> rulesFromJsonV4(const QJsonObject& object)
 {
     QList<Rule> rules;
-    const auto rules_value = object.value(u"rules"_s);
+    const auto rules_value = object.value("rules"_L1);
     if (!rules_value.isArray())
     {
         return rules;
@@ -72,7 +72,7 @@ QList<Rule> rulesFromJsonV4(const QJsonObject& object)
             continue;
         }
         const auto rule_object = rule_value.toObject();
-        const auto action_value = rule_object.value(u"action"_s);
+        const auto action_value = rule_object.value("action"_L1);
         if (!action_value.isString())
         {
             continue;
@@ -83,7 +83,7 @@ QList<Rule> rulesFromJsonV4(const QJsonObject& object)
             continue;
         }
 
-        const auto os_value = rule_object.value(u"os"_s);
+        const auto os_value = rule_object.value("os"_L1);
         if (!os_value.isObject())
         {
             // add a new implicit action rule
@@ -92,13 +92,13 @@ QList<Rule> rulesFromJsonV4(const QJsonObject& object)
         }
 
         const auto os_object = os_value.toObject();
-        const auto os_name_value = os_object.value(u"name"_s);
+        const auto os_name_value = os_object.value("name"_L1);
         if (!os_name_value.isString())
         {
             continue;
         }
         QString os_name = os_name_value.toString();
-        QString version_regex = os_object.value(u"version"_s).toString();
+        QString version_regex = os_object.value("version"_L1).toString();
         // add a new OS rule
         rules.append(Rule::createOs(action, std::move(os_name),
                                     std::move(version_regex)));

@@ -611,25 +611,28 @@ private:
                     }
                     const QJsonObject root = doc.object();
 
-                    const QJsonValue description = root[u"description"_s];
+                    const QJsonValue description =
+                        root.value("description"_L1);
                     if (description.isObject())
                     {
-                        m_motd = description.toObject()[u"text"_s].toString();
+                        m_motd =
+                            description.toObject().value("text"_L1).toString();
                     }
                     else if (description.isString())
                     {
                         m_motd = description.toString();
                     }
 
-                    const QJsonObject players = root[u"players"_s].toObject();
-                    m_currentPlayers = players[u"online"_s].toInt();
-                    m_maxPlayers = players[u"max"_s].toInt();
+                    const QJsonObject players =
+                        root.value("players"_L1).toObject();
+                    m_currentPlayers = players.value("online"_L1).toInt();
+                    m_maxPlayers = players.value("max"_L1).toInt();
 
-                    const QString favicon = root[u"favicon"_s].toString();
-                    if (favicon.startsWith(u"data:image/png;base64,"_s))
+                    const QString favicon = root.value("favicon"_L1).toString();
+                    if (favicon.startsWith("data:image/png;base64,"_L1))
                     {
-                        QByteArray decoded =
-                            QByteArray::fromBase64(favicon.mid(22).toLatin1());
+                        QByteArray decoded = QByteArray::fromBase64(
+                            QStringView(favicon).sliced(22).toLatin1());
                         if (decoded.size() <= MAX_FAVICON_SIZE)
                         {
                             QBuffer favicon_buffer(&decoded);

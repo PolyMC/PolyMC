@@ -846,7 +846,7 @@ void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
 {
     // Prevent file name mismatch
     version.fileName = mod->fileinfo().fileName();
-    if (version.fileName.endsWith(u".disabled"_s))
+    if (version.fileName.endsWith(".disabled"_L1))
     {
         version.fileName.chop(9);
     }

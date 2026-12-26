@@ -372,11 +372,11 @@ QList<Source> parseCustomSources(const QString& json)
         const auto obj = value.toObject();
 
         Source source;
-        source.name = obj.value(u"name"_s).toString().trimmed();
-        source.api_url = normalizeApiUrl(obj.value(u"api_url"_s).toString());
+        source.name = obj.value("name"_L1).toString().trimmed();
+        source.api_url = normalizeApiUrl(obj.value("api_url"_L1).toString());
         source.website_url =
-            normalizeApiUrl(obj.value(u"website_url"_s).toString());
-        source.token = obj.value(u"token"_s).toString().trimmed();
+            normalizeApiUrl(obj.value("website_url"_L1).toString());
+        source.token = obj.value("token"_L1).toString().trimmed();
 
         // Official Modrinth is always there, don't list it twice
         if (isOfficialApiUrl(source.api_url))

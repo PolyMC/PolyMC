@@ -32,30 +32,30 @@ ModDetails getInfoFromArray(const QJsonArray& array)
     }
     ModDetails details;
     const QJsonObject first_object = array.at(0).toObject();
-    details.mod_id = first_object.value(u"modid"_s).toString();
-    const QString name = first_object.value(u"name"_s).toString();
+    details.mod_id = first_object.value("modid"_L1).toString();
+    const QString name = first_object.value("name"_L1).toString();
     // NOTE: ignore stupid example mods copies where the author didn't even
     // bother to change the name
     if (name != "Example Mod"_L1)
     {
         details.name = name;
     }
-    details.version = first_object.value(u"version"_s).toString();
-    QString home_url = first_object.value(u"url"_s).toString().trimmed();
-    if (!home_url.isEmpty() && !home_url.startsWith(u"http://"_s) &&
-        !home_url.startsWith(u"https://"_s) &&
-        !home_url.startsWith(u"ftp://"_s))
+    details.version = first_object.value("version"_L1).toString();
+    QString home_url = first_object.value("url"_L1).toString().trimmed();
+    if (!home_url.isEmpty() && !home_url.startsWith("http://"_L1) &&
+        !home_url.startsWith("https://"_L1) &&
+        !home_url.startsWith("ftp://"_L1))
     {
         // fix up url.
-        home_url.prepend(u"http://"_s);
+        home_url.prepend("http://"_L1);
     }
     details.homeurl = home_url;
-    details.description = first_object.value(u"description"_s).toString();
-    QJsonArray authors = first_object.value(u"authorList"_s).toArray();
+    details.description = first_object.value("description"_L1).toString();
+    QJsonArray authors = first_object.value("authorList"_L1).toArray();
     if (authors.size() == 0)
     {
         // FIXME: what is the format of this? is there any?
-        authors = first_object.value(u"authors"_s).toArray();
+        authors = first_object.value("authors"_L1).toArray();
     }
 
     for (const auto author : std::as_const(authors))
@@ -83,10 +83,10 @@ ModDetails ReadMCModInfo(const QByteArray& contents)
     else if (json_document.isObject())
     {
         const QJsonObject root_object = json_document.object();
-        auto version_value = root_object.value(u"modinfoversion"_s);
+        auto version_value = root_object.value("modinfoversion"_L1);
         if (version_value.isUndefined())
         {
-            version_value = root_object.value(u"modListVersion"_s);
+            version_value = root_object.value("modListVersion"_L1);
         }
 
         int version = Json::ensureInteger(version_value, -1);
@@ -94,7 +94,7 @@ ModDetails ReadMCModInfo(const QByteArray& contents)
         // Some mods set the number with "", so it's a String instead
         if (version < 0)
         {
-            version = Json::ensureString(version_value, u""_s).toInt();
+            version = Json::ensureString(version_value).toInt();
         }
 
         if (version != 2)
@@ -103,10 +103,10 @@ ModDetails ReadMCModInfo(const QByteArray& contents)
             qCCritical(lcModParse) << contents;
             return {};
         }
-        auto mod_list_value = root_object.value(u"modlist"_s);
+        auto mod_list_value = root_object.value("modlist"_L1);
         if (mod_list_value.isUndefined())
         {
-            mod_list_value = root_object.value(u"modList"_s);
+            mod_list_value = root_object.value("modList"_L1);
         }
         if (mod_list_value.isArray())
         {
@@ -222,29 +222,29 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
     const QJsonDocument json_document =
         QJsonDocument::fromJson(contents, &json_error);
     const QJsonObject object = json_document.object();
-    const int schema_version = object.contains(u"schemaVersion"_s)
-                                   ? object.value(u"schemaVersion"_s).toInt(0)
+    const int schema_version = object.contains("schemaVersion"_L1)
+                                   ? object.value("schemaVersion"_L1).toInt(0)
                                    : 0;
 
     ModDetails details;
 
-    details.mod_id = object.value(u"id"_s).toString();
-    details.version = object.value(u"version"_s).toString();
+    details.mod_id = object.value("id"_L1).toString();
+    details.version = object.value("version"_L1).toString();
 
-    details.name = object.contains(u"name"_s)
-                       ? object.value(u"name"_s).toString()
+    details.name = object.contains("name"_L1)
+                       ? object.value("name"_L1).toString()
                        : details.mod_id;
-    details.description = object.value(u"description"_s).toString();
+    details.description = object.value("description"_L1).toString();
 
     if (schema_version >= 1)
     {
-        const QJsonArray authors = object.value(u"authors"_s).toArray();
+        const QJsonArray authors = object.value("authors"_L1).toArray();
         for (const auto author : authors)
         {
             if (author.isObject())
             {
                 details.authors.append(
-                    author.toObject().value(u"name"_s).toString());
+                    author.toObject().value("name"_L1).toString());
             }
             else
             {
@@ -252,13 +252,13 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
             }
         }
 
-        if (object.contains(u"contact"_s))
+        if (object.contains("contact"_L1))
         {
-            const QJsonObject contact = object.value(u"contact"_s).toObject();
+            const QJsonObject contact = object.value("contact"_L1).toObject();
 
-            if (contact.contains(u"homepage"_s))
+            if (contact.contains("homepage"_L1))
             {
-                details.homeurl = contact.value(u"homepage"_s).toString();
+                details.homeurl = contact.value("homepage"_L1).toString();
             }
         }
     }
@@ -270,14 +270,14 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
     QJsonParseError json_error;
     const QJsonDocument json_document =
         QJsonDocument::fromJson(contents, &json_error);
-    auto object_res = Json::requireObject(json_document, u"quilt.mod.json"_s);
+    auto object_res = Json::requireObject(json_document, "quilt.mod.json"_L1);
     if (!object_res)
     {
         return Unexpected(std::move(object_res).error());
     }
     const QJsonObject object = std::move(object_res).value();
     const int schema_version =
-        Json::ensureInteger(object.value(u"schema_version"_s), 0);
+        Json::ensureInteger(object.value("schema_version"_L1), 0);
 
     ModDetails details;
 
@@ -285,7 +285,7 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
     if (schema_version == 1)
     {
         auto mod_info_res = Json::requireObject(
-            object.value(u"quilt_loader"_s), u"Quilt mod info"_s);
+            object.value("quilt_loader"_L1), "Quilt mod info"_L1);
         if (!mod_info_res)
         {
             return Unexpected(std::move(mod_info_res).error());
@@ -293,15 +293,15 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
         const QJsonObject mod_info = std::move(mod_info_res).value();
 
         auto mod_id =
-            Json::requireString(mod_info.value(u"id"_s), u"Mod ID"_s);
+            Json::requireString(mod_info.value("id"_L1), "Mod ID"_L1);
         if (!mod_id)
         {
             return Unexpected(std::move(mod_id).error());
         }
         details.mod_id = std::move(mod_id).value();
 
-        auto version = Json::requireString(mod_info.value(u"version"_s),
-                                           u"Mod version"_s);
+        auto version = Json::requireString(mod_info.value("version"_L1),
+                                           "Mod version"_L1);
         if (!version)
         {
             return Unexpected(std::move(version).error());
@@ -309,26 +309,26 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
         details.version = std::move(version).value();
 
         const QJsonObject mod_metadata =
-            Json::ensureObject(mod_info.value(u"metadata"_s));
+            Json::ensureObject(mod_info.value("metadata"_L1));
 
-        details.name = Json::ensureString(mod_metadata.value(u"name"_s),
+        details.name = Json::ensureString(mod_metadata.value("name"_L1),
                                           details.mod_id);
         details.description =
-            Json::ensureString(mod_metadata.value(u"description"_s));
+            Json::ensureString(mod_metadata.value("description"_L1));
 
         const QJsonObject mod_contributors =
-            Json::ensureObject(mod_metadata.value(u"contributors"_s));
+            Json::ensureObject(mod_metadata.value("contributors"_L1));
 
         // We don't really care about the role of a contributor here
         details.authors += mod_contributors.keys();
 
         const QJsonObject mod_contact =
-            Json::ensureObject(mod_metadata.value(u"contact"_s));
+            Json::ensureObject(mod_metadata.value("contact"_L1));
 
-        if (mod_contact.contains(u"homepage"_s))
+        if (mod_contact.contains("homepage"_L1))
         {
             auto homepage =
-                Json::requireString(mod_contact.value(u"homepage"_s));
+                Json::requireString(mod_contact.value("homepage"_L1));
             if (!homepage)
             {
                 return Unexpected(std::move(homepage).error());
@@ -383,26 +383,26 @@ ModDetails ReadLiteModInfo(const QByteArray& contents)
     const QJsonDocument json_document =
         QJsonDocument::fromJson(contents, &json_error);
     const QJsonObject object = json_document.object();
-    if (object.contains(u"name"_s))
+    if (object.contains("name"_L1))
     {
-        details.mod_id = details.name = object.value(u"name"_s).toString();
+        details.mod_id = details.name = object.value("name"_L1).toString();
     }
-    if (object.contains(u"version"_s))
+    if (object.contains("version"_L1))
     {
-        details.version = object.value(u"version"_s).toString(u""_s);
+        details.version = object.value("version"_L1).toString();
     }
     else
     {
-        details.version = object.value(u"revision"_s).toString(u""_s);
+        details.version = object.value("revision"_L1).toString();
     }
-    details.mcversion = object.value(u"mcversion"_s).toString();
-    const QString author = object.value(u"author"_s).toString();
+    details.mcversion = object.value("mcversion"_L1).toString();
+    const QString author = object.value("author"_L1).toString();
     if (!author.isEmpty())
     {
         details.authors.append(author);
     }
-    details.description = object.value(u"description"_s).toString();
-    details.homeurl = object.value(u"url"_s).toString();
+    details.description = object.value("description"_L1).toString();
+    details.homeurl = object.value("url"_L1).toString();
     return details;
 }
 

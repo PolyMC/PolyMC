@@ -71,7 +71,7 @@ void removeExtractedFiles(const QStringList& paths)
 
 bool isNotMetaInf(const QString& key)
 {
-    return !key.contains(u"META-INF"_s);
+    return !key.contains("META-INF"_L1);
 }
 
 bool mergeZipFiles(Archive::ZipWriter& writer, const QFileInfo& from,

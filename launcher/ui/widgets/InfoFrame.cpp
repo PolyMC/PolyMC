@@ -415,7 +415,7 @@ void InfoFrame::setColorCodedDescription(const QString& text)
     {
         prefix = truncateMinecraftText(collapsed_text, 287, nullptr);
         QString label_text = renderColorCodes(prefix);
-        if (label_text.endsWith(QStringLiteral("</html>")))
+        if (label_text.endsWith("</html>"_L1))
         {
             label_text.chop(7);
             label_text += QStringLiteral("<a href=\"#mod_desc\">...</a></html>");

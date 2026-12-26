@@ -191,7 +191,7 @@ static QString parsePackDescription(const QJsonValue& value)
 
     if (value.isObject())
     {
-        return Json::ensureString(value.toObject().value(u"fallback"_s), u""_s);
+        return Json::ensureString(value.toObject().value("fallback"_L1));
     }
 
     return u""_s;
@@ -210,25 +210,25 @@ void processMCMeta(Result& out, QByteArray&& data)
     }
     const QJsonObject pack_object = std::move(pack_res).value();
 
-    out.description = parsePackDescription(pack_object.value(u"description"_s));
+    out.description = parsePackDescription(pack_object.value("description"_L1));
     out.has_description = true;
 
     int pack_format = 0;
     std::pair<int, int> min_format;
     std::pair<int, int> max_format;
-    if (pack_object.contains(u"pack_format"_s))
+    if (pack_object.contains("pack_format"_L1))
     {
         pack_format = Json::ensureInteger(pack_object, "pack_format", 0);
     }
-    if (pack_object.contains(u"min_format"_s))
+    if (pack_object.contains("min_format"_L1))
     {
         min_format =
-            parsePackFormatVersion(pack_object.value(u"min_format"_s));
+            parsePackFormatVersion(pack_object.value("min_format"_L1));
     }
-    if (pack_object.contains(u"max_format"_s))
+    if (pack_object.contains("max_format"_L1))
     {
         max_format =
-            parsePackFormatVersion(pack_object.value(u"max_format"_s));
+            parsePackFormatVersion(pack_object.value("max_format"_L1));
     }
 
     out.pack_format = pack_format;

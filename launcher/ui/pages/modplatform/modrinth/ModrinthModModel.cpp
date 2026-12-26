@@ -110,7 +110,7 @@ Result<> ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
 
 QJsonArray ListModel::documentToArray(QJsonDocument& obj) const
 {
-    return obj.object().value(u"hits"_s).toArray();
+    return obj.object().value("hits"_L1).toArray();
 }
 
 }  // namespace Modrinth

@@ -229,7 +229,7 @@ void ModrinthSourceDialog::onSearchFinished()
     QJsonParseError parse_error{};
     auto obj = QJsonDocument::fromJson(reply->readAll(), &parse_error).object();
     if (parse_error.error != QJsonParseError::NoError ||
-        !obj.value(u"hits"_s).isArray())
+        !obj.value("hits"_L1).isArray())
     {
         m_test_result->setText(
             tr("This doesn't look like a Modrinth API. Make sure the URL "
@@ -238,7 +238,7 @@ void ModrinthSourceDialog::onSearchFinished()
     }
 
     m_search_result = tr("Connected successfully. %n project(s) available.",
-                         nullptr, obj.value(u"total_hits"_s).toInt());
+                         nullptr, obj.value("total_hits"_L1).toInt());
     m_test_result->setText(m_search_result);
 
     if (!m_tested_source.token.isEmpty())
@@ -297,7 +297,7 @@ void ModrinthSourceDialog::onUserFinished()
 
     QJsonParseError parse_error{};
     auto doc = QJsonDocument::fromJson(reply->readAll(), &parse_error);
-    const auto username = doc.object().value(u"username"_s).toString();
+    const auto username = doc.object().value("username"_L1).toString();
     if (parse_error.error != QJsonParseError::NoError || !doc.isObject() ||
         username.isEmpty())
     {
