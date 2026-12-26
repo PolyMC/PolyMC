@@ -484,6 +484,34 @@ void WorldList::installFinished()
     }
 }
 
+bool WorldList::queueWorldInstalls(const QList<QFileInfo>& files)
+{
+    const auto existing = m_dir.entryInfoList();
+    QList<QFileInfo> to_install;
+    for (const auto& info : files)
+    {
+        if (!existing.contains(info))
+        {
+            to_install.append(info);
+        }
+    }
+    if (to_install.isEmpty())
+    {
+        return false;
+    }
+    if (is_watching)
+    {
+        m_resume_watching_after_install = true;
+        stopWatching();
+    }
+    m_pending_installs.append(to_install);
+    if (!m_install_watcher.isRunning())
+    {
+        startPendingInstalls();
+    }
+    return true;
+}
+
 bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
                              int /*row*/, int /*column*/,
                              const QModelIndex& /*parent*/)
@@ -500,7 +528,6 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
     // files dropped from outside?
     if (data->hasUrls())
     {
-        const auto existing = m_dir.entryInfoList();
         const auto urls = data->urls();
         QList<QFileInfo> to_install;
         for (const auto& url : urls)
@@ -510,25 +537,9 @@ bool WorldList::dropMimeData(const QMimeData* data, Qt::DropAction action,
             {
                 continue;
             }
-            const QFileInfo world_info(url.toLocalFile());
-            if (!existing.contains(world_info))
-            {
-                to_install.append(world_info);
-            }
+            to_install.append(QFileInfo(url.toLocalFile()));
         }
-        if (!to_install.isEmpty())
-        {
-            if (is_watching)
-            {
-                m_resume_watching_after_install = true;
-                stopWatching();
-            }
-            m_pending_installs.append(to_install);
-            if (!m_install_watcher.isRunning())
-            {
-                startPendingInstalls();
-            }
-        }
+        queueWorldInstalls(to_install);
         return true;
     }
     return false;

@@ -37,6 +37,8 @@
 
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
+#include <QUrl>
 
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
@@ -45,6 +47,10 @@
 
 #include "QObjectPtr.h"
 
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
+class QMimeData;
 class QPushButton;
 class PageContainer;
 class InstanceWindow : public QMainWindow, public BasePageContainer
@@ -79,20 +85,31 @@ private Q_SLOTS:
     void runningStateChanged(bool running);
     void on_instanceStatusChanged(MinecraftInstance::Status,
                                   MinecraftInstance::Status status);
+    void processPendingDrops();
 
 protected:
     void closeEvent(QCloseEvent*) override;
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
+    bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
     void updateLaunchButtons();
+    [[nodiscard]] bool isInternalDrag(const QDropEvent* event) const;
+    [[nodiscard]] bool canAcceptDropMime(const QMimeData* mime) const;
+    void enqueueDroppedUrls(const QList<QUrl>& urls);
 
 private:
     InstancePtr m_instance;
     bool m_doNotSave = false;
+    bool m_handling_external_drop = false;
     PageContainer* m_container = nullptr;
     QPushButton* m_closeButton = nullptr;
     QPushButton* m_killButton = nullptr;
     QPushButton* m_pauseButton = nullptr;
     QPushButton* m_launchOfflineButton = nullptr;
     QPushButton* m_launchDemoButton = nullptr;
+    QStringList m_pending_drop_paths;
 };

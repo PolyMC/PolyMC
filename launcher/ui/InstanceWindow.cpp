@@ -36,30 +36,94 @@
 #include "InstanceWindow.h"
 #include "Application.h"
 
-#include <QHBoxLayout>
-#include <QPushButton>
-#include <QSpacerItem>
-#include <QSizePolicy>
-#include <QStyle>
-#include <QCloseEvent>
 #include <QByteArray>
+#include <QCloseEvent>
+#include <QDragEnterEvent>
+#include <QDragLeaveEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QEvent>
+#include <QFileInfo>
+#include <QHBoxLayout>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPushButton>
+#include <QSizePolicy>
+#include <QSpacerItem>
 #include <QString>
+#include <QStyle>
+#include <QTimer>
 #include <memory>
 
 #include "ui/widgets/PageContainer.h"
 
+#include "FileSystem.h"
 #include "InstancePageProvider.h"
+#include "minecraft/InstanceContentClassifier.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/WorldList.h"
+#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
+#include "minecraft/mod/ResourcePackFolderModel.h"
+#include "minecraft/mod/ShaderPackFolderModel.h"
+#include "minecraft/mod/TexturePackFolderModel.h"
 #include "settings/SettingsObject.h"
 
 #include "icons/IconList.h"
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+void acceptCopyOrProposed(QDropEvent* event)
+{
+    if (event->possibleActions().testFlag(Qt::CopyAction))
+    {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    }
+    else
+    {
+        event->acceptProposedAction();
+    }
+}
+
+ResourceFolderModel* resourceModelForPageId(MinecraftInstance* instance,
+                                            QStringView page)
+{
+    if (!instance)
+    {
+        return nullptr;
+    }
+    if (page == "mods"_L1)
+    {
+        return instance->loaderModList();
+    }
+    if (page == "coremods"_L1)
+    {
+        return instance->coreModList();
+    }
+    if (page == "resourcepacks"_L1)
+    {
+        return instance->resourcePackList();
+    }
+    if (page == "texturepacks"_L1)
+    {
+        return instance->texturePackList();
+    }
+    if (page == "shaderpacks"_L1)
+    {
+        return instance->shaderPackList();
+    }
+    return nullptr;
+}
+}  // namespace
+
 InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     : QMainWindow(parent), m_instance(instance)
 {
     setAttribute(Qt::WA_DeleteOnClose);
+    setAcceptDrops(true);
 
     auto icon = APPLICATION->icons()->getIcon(m_instance->iconKey());
     const QString window_title = tr("Console window for ") + m_instance->name();
@@ -74,6 +138,13 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
         m_container->setParentContainer(this);
         setCentralWidget(m_container);
         setContentsMargins(0, 0, 0, 0);
+
+        m_container->installEventFilter(this);
+        const auto child_widgets = m_container->findChildren<QWidget*>();
+        for (auto* child : child_widgets)
+        {
+            child->installEventFilter(this);
+        }
     }
 
     // Add custom buttons to the page container layout.
@@ -318,6 +389,357 @@ bool InstanceWindow::requestClose()
         return true;
     }
     return false;
+}
+
+bool InstanceWindow::isInternalDrag(const QDropEvent* event) const
+{
+    if (!event)
+    {
+        return false;
+    }
+    const auto* source = qobject_cast<const QWidget*>(event->source());
+    return source != nullptr && (source == this || isAncestorOf(source));
+}
+
+bool InstanceWindow::canAcceptDropMime(const QMimeData* mime) const
+{
+    if (!m_instance || !m_instance->isValid() || !mime || !mime->hasUrls())
+    {
+        return false;
+    }
+
+    const auto urls = mime->urls();
+    for (const auto& url : urls)
+    {
+        if (!url.isLocalFile())
+        {
+            continue;
+        }
+        if (isCandidateInstanceDrop(QFileInfo(url.toLocalFile())))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void InstanceWindow::enqueueDroppedUrls(const QList<QUrl>& urls)
+{
+    const bool was_empty = m_pending_drop_paths.isEmpty();
+    for (const auto& url : urls)
+    {
+        if (!url.isLocalFile())
+        {
+            continue;
+        }
+        const QString local_path = url.toLocalFile();
+        if (!local_path.isEmpty() && !m_pending_drop_paths.contains(local_path))
+        {
+            m_pending_drop_paths.append(local_path);
+        }
+    }
+    if (was_empty && !m_pending_drop_paths.isEmpty())
+    {
+        QTimer::singleShot(0, this, &InstanceWindow::processPendingDrops);
+    }
+}
+
+void InstanceWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    m_handling_external_drop =
+        !isInternalDrag(event) && canAcceptDropMime(event->mimeData());
+    if (m_handling_external_drop)
+    {
+        acceptCopyOrProposed(event);
+        return;
+    }
+    QMainWindow::dragEnterEvent(event);
+}
+
+void InstanceWindow::dragMoveEvent(QDragMoveEvent* event)
+{
+    if (m_handling_external_drop && !isInternalDrag(event))
+    {
+        acceptCopyOrProposed(event);
+        return;
+    }
+    QMainWindow::dragMoveEvent(event);
+}
+
+void InstanceWindow::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    m_handling_external_drop = false;
+    QMainWindow::dragLeaveEvent(event);
+}
+
+void InstanceWindow::dropEvent(QDropEvent* event)
+{
+    m_handling_external_drop = false;
+    if (!isInternalDrag(event) && canAcceptDropMime(event->mimeData()))
+    {
+        acceptCopyOrProposed(event);
+        enqueueDroppedUrls(event->mimeData()->urls());
+        return;
+    }
+    QMainWindow::dropEvent(event);
+}
+
+bool InstanceWindow::eventFilter(QObject* object, QEvent* event)
+{
+    switch (event->type())
+    {
+        case QEvent::DragEnter:
+        {
+            auto* drag_event = static_cast<QDragEnterEvent*>(event);
+            m_handling_external_drop =
+                !isInternalDrag(drag_event) &&
+                canAcceptDropMime(drag_event->mimeData());
+            if (m_handling_external_drop)
+            {
+                acceptCopyOrProposed(drag_event);
+                return true;
+            }
+            break;
+        }
+        case QEvent::DragMove:
+        {
+            auto* move_event = static_cast<QDragMoveEvent*>(event);
+            if (m_handling_external_drop && !isInternalDrag(move_event))
+            {
+                acceptCopyOrProposed(move_event);
+                return true;
+            }
+            break;
+        }
+        case QEvent::DragLeave:
+            m_handling_external_drop = false;
+            break;
+        case QEvent::Drop:
+        {
+            m_handling_external_drop = false;
+            auto* drop_event = static_cast<QDropEvent*>(event);
+            if (!isInternalDrag(drop_event) &&
+                canAcceptDropMime(drop_event->mimeData()))
+            {
+                acceptCopyOrProposed(drop_event);
+                enqueueDroppedUrls(drop_event->mimeData()->urls());
+                return true;
+            }
+            break;
+        }
+        default:
+            break;
+    }
+    return QMainWindow::eventFilter(object, event);
+}
+
+void InstanceWindow::processPendingDrops()
+{
+    QStringList paths;
+    paths.swap(m_pending_drop_paths);
+    if (paths.isEmpty() || !m_instance || !m_instance->isValid())
+    {
+        return;
+    }
+
+    const QString current_page_id =
+        m_container && m_container->currentPage()
+            ? m_container->currentPage()->id()
+            : QString();
+    const QSet<QString> traits = m_instance->traits();
+    const bool supports_texture_packs = traits.contains("texturepacks"_L1);
+    const bool supports_resource_packs =
+        !traits.contains("no-texturepacks"_L1) && !supports_texture_packs;
+
+    int installed_count = 0;
+    QString target_page_id;
+    QList<QFileInfo> worlds_to_install;
+    QStringList notes;
+    bool saw_datapack = false;
+
+    for (const QString& path : std::as_const(paths))
+    {
+        const QFileInfo info(path);
+        const QString file_name = info.fileName();
+        const InstanceContentType content_type = classifyInstanceContent(info);
+
+        ResourceFolderModel* target_model = nullptr;
+        QString destination_page;
+        QString running_label;
+
+        switch (content_type)
+        {
+            case InstanceContentType::Mod:
+                if (current_page_id == "coremods"_L1)
+                {
+                    target_model = m_instance->coreModList();
+                    destination_page = u"coremods"_s;
+                    running_label = tr("core mods");
+                }
+                else
+                {
+                    target_model = m_instance->loaderModList();
+                    destination_page = u"mods"_s;
+                    running_label = tr("mods");
+                }
+                break;
+
+            case InstanceContentType::ResourcePack:
+                if (!supports_resource_packs)
+                {
+                    notes.append(
+                        tr("%1: this Minecraft version does not support "
+                           "resource packs.")
+                            .arg(file_name));
+                    continue;
+                }
+                target_model = m_instance->resourcePackList();
+                destination_page = u"resourcepacks"_s;
+                running_label = tr("resource packs");
+                break;
+
+            case InstanceContentType::TexturePack:
+                if (!supports_texture_packs)
+                {
+                    notes.append(
+                        tr("%1: legacy texture packs are only supported by "
+                           "older Minecraft versions.")
+                            .arg(file_name));
+                    continue;
+                }
+                target_model = m_instance->texturePackList();
+                destination_page = u"texturepacks"_s;
+                running_label = tr("texture packs");
+                break;
+
+            case InstanceContentType::ShaderPack:
+                target_model = m_instance->shaderPackList();
+                destination_page = u"shaderpacks"_s;
+                running_label = tr("shader packs");
+                break;
+
+            case InstanceContentType::World:
+                if (m_instance->isRunning())
+                {
+                    notes.append(
+                        tr("%1: cannot add worlds while the instance is "
+                           "running.")
+                            .arg(file_name));
+                    continue;
+                }
+                worlds_to_install.append(info);
+                ++installed_count;
+                if (target_page_id.isEmpty() ||
+                    current_page_id == "worlds"_L1)
+                {
+                    target_page_id = u"worlds"_s;
+                }
+                continue;
+
+            case InstanceContentType::DataPack:
+                saw_datapack = true;
+                notes.append(
+                    tr("%1: data packs are installed per world. Select a world "
+                       "on the Worlds page and click Datapacks.")
+                        .arg(file_name));
+                continue;
+
+            case InstanceContentType::Modpack:
+                notes.append(
+                    tr("%1: modpacks must be imported from the main window "
+                       "using Add Instance or Update from File.")
+                        .arg(file_name));
+                continue;
+
+            case InstanceContentType::Unknown:
+                target_model =
+                    resourceModelForPageId(m_instance.get(), current_page_id);
+                if (!target_model)
+                {
+                    notes.append(
+                        tr("%1: could not identify what kind of Minecraft file "
+                           "this is.")
+                            .arg(file_name));
+                    continue;
+                }
+                destination_page = current_page_id;
+                running_label = tr("files");
+                break;
+        }
+
+        if (!target_model)
+        {
+            continue;
+        }
+
+        if (!target_model->canInteract())
+        {
+            notes.append(
+                tr("%1: cannot add %2 while the instance is running.")
+                    .arg(file_name, running_label));
+            continue;
+        }
+
+        const QString normalized_src = FS::normalizePath(path);
+        const QString normalized_dst =
+            FS::normalizePath(target_model->dir().filePath(file_name));
+        if (normalized_src == normalized_dst)
+        {
+            notes.append(
+                tr("%1: already in this folder.").arg(file_name));
+            continue;
+        }
+
+        if (target_model->installResource(path))
+        {
+            ++installed_count;
+            if (target_page_id.isEmpty() ||
+                destination_page == current_page_id)
+            {
+                target_page_id = destination_page;
+            }
+        }
+        else
+        {
+            notes.append(tr("%1: failed to install.").arg(file_name));
+        }
+    }
+
+    if (!worlds_to_install.isEmpty())
+    {
+        m_instance->worldList()->queueWorldInstalls(worlds_to_install);
+    }
+
+    if (target_page_id.isEmpty() && saw_datapack)
+    {
+        target_page_id = u"worlds"_s;
+    }
+
+    if (!target_page_id.isEmpty() && target_page_id != current_page_id)
+    {
+        selectPage(target_page_id);
+    }
+
+    if (!notes.isEmpty())
+    {
+        constexpr qsizetype k_max_visible_notes = 10;
+        QStringList shown = notes.mid(0, k_max_visible_notes);
+        if (notes.size() > k_max_visible_notes)
+        {
+            shown.append(
+                tr("... and %1 more.")
+                    .arg(notes.size() - k_max_visible_notes));
+        }
+        const QString message = shown.join(u'\n');
+        if (installed_count > 0)
+        {
+            QMessageBox::information(this, tr("Drag and Drop"), message);
+        }
+        else
+        {
+            QMessageBox::warning(this, tr("Drag and Drop"), message);
+        }
+    }
 }
 
 #include "moc_InstanceWindow.cpp"

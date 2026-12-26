@@ -278,6 +278,8 @@ set(MINECRAFT_SOURCES
     minecraft/launch/AutoJava.h
 
     minecraft/GradleSpecifier.h
+    minecraft/InstanceContentClassifier.cpp
+    minecraft/InstanceContentClassifier.h
     minecraft/MinecraftInstance.cpp
     minecraft/MinecraftInstance.h
     minecraft/MinecraftLogParser.cpp

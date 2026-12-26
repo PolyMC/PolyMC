@@ -85,6 +85,10 @@ public:
     }
 
     virtual bool selectPage(QString id) override;
+    [[nodiscard]] BasePage* currentPage() const noexcept
+    {
+        return m_currentPage;
+    }
 
     void refreshContainer() override;
     virtual void setParentContainer(BasePageContainer* container)

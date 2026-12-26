@@ -127,6 +127,10 @@ public:
 
     QSortFilterProxyModel* createFilterProxyModel(QObject* parent = nullptr);
     [[nodiscard]] SortType columnToSortKey(size_t column) const;
+    [[nodiscard]] bool canInteract() const noexcept
+    {
+        return m_can_interact;
+    }
 
 public Q_SLOTS:
     void enableInteraction(bool enabled);

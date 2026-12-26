@@ -82,6 +82,8 @@ public:
 
     /// Install a world from location
     void installWorld(const QFileInfo& filename);
+    /// Queue one or more worlds for asynchronous installation
+    bool queueWorldInstalls(const QList<QFileInfo>& files);
 
     /// Deletes the mod at the given index.
     virtual bool deleteWorld(int index);
