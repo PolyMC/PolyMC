@@ -52,14 +52,12 @@ class Library;
 class MinecraftInstance;
 class Task;
 struct PackProfileData;
-class ComponentUpdateTask;
 
 using ComponentPtr = unique_qobject_ptr<Component>;
 
 class PackProfile : public QAbstractListModel
 {
     Q_OBJECT
-    friend ComponentUpdateTask;
 
 public:
     enum Columns
@@ -155,6 +153,9 @@ public:
     // todo(merged): is this the best approach
     void appendComponent(ComponentPtr component);
 
+    /// insert component so that its index is ideally the specified one
+    void insertComponent(size_t index, ComponentPtr component);
+
     ModPlatform::ModLoaderTypes getModLoaders() const;
 
     /// drop the cached launch profile, so getProfile() applies the components
@@ -164,10 +165,6 @@ public:
 private:
     void scheduleSave();
     bool saveIsScheduled() const;
-
-    /// insert component so that its index is ideally the specified one (returns
-    /// real index)
-    void insertComponent(size_t index, ComponentPtr component);
 
     QString componentsFilePath() const;
     QString patchesPattern() const;

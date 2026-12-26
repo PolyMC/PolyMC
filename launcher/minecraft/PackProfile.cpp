@@ -448,8 +448,7 @@ void PackProfile::resolve(Net::Mode netmode)
     {
         disconnect(d->m_updateTask.get(), nullptr, this, nullptr);
     }
-    auto* update_task = new ComponentUpdateTask(
-        ComponentUpdateTask::Mode::Resolution, netmode, this);
+    auto* update_task = new ComponentUpdateTask(netmode, this);
     d->m_updateTask.reset(update_task);
     connect(update_task, &ComponentUpdateTask::succeeded, this,
             &PackProfile::updateSucceeded);

@@ -1,32 +1,27 @@
 #pragma once
 
-#include "tasks/Task.h"
 #include "net/Mode.h"
+#include "tasks/Task.h"
 
+#include <QHash>
+#include <QPointer>
 #include <QString>
+
 #include <cstddef>
-#include <memory>
+#include <vector>
+
 class PackProfile;
-struct ComponentUpdateTaskData;
-struct RemoteLoadStatus;
 
 class ComponentUpdateTask : public Task
 {
     Q_OBJECT
 public:
-    enum class Mode
-    {
-        Launch,
-        Resolution
-    };
-
-public:
-    explicit ComponentUpdateTask(Mode mode, Net::Mode netmode,
-                                 PackProfile* list, QObject* parent = nullptr);
-    virtual ~ComponentUpdateTask();
+    explicit ComponentUpdateTask(Net::Mode netmode, PackProfile* profile,
+                                 QObject* parent = nullptr);
+    ~ComponentUpdateTask() override;
 
 protected:
-    void executeTask();
+    void executeTask() override;
 
 private Q_SLOTS:
     void onRemoteLoadSucceeded();
@@ -35,18 +30,39 @@ private Q_SLOTS:
     void onRemoteLoadProgress(qint64 current, qint64 total);
 
 private:
-    void loadComponents();
-    void resolveDependencies(bool check);
-    void watchRemoteLoad(Task* task, const RemoteLoadStatus& status);
-    void clearWatchedRemoteLoads();
+    enum class Phase
+    {
+        RefreshIndex,
+        LoadComponents,
+        Resolve
+    };
+
+    struct WatchedLoad
+    {
+        QPointer<Task> m_task;
+        QString m_uid;
+        QString m_error;
+        bool m_finished = false;
+        bool m_succeeded = false;
+    };
+
+    void advance();
+    bool startIndexRefresh();
+    bool startComponentLoads();
+    bool runResolutionStep();
+
+    void watchRemoteLoad(Task* task, const QString& uid);
+    void clearWatchedLoads();
     void updateRemoteProgress();
+    void finishWatchedLoad(size_t index, bool succeeded, const QString& error,
+                           bool fallback);
 
-    void remoteLoadSucceeded(size_t index);
-    void remoteLoadFailed(size_t index, const QString& msg,
-                          bool fallback = false);
-    void remoteLoadAborted(size_t index);
-    void checkIfAllFinished();
+    PackProfile* m_profile = nullptr;
+    Net::Mode m_netmode = Net::Mode::Offline;
+    Phase m_phase = Phase::RefreshIndex;
+    int m_resolution_rounds = 0;
 
-private:
-    std::unique_ptr<ComponentUpdateTaskData> d;
+    std::vector<WatchedLoad> m_watched;
+    QHash<const QObject*, size_t> m_task_to_watched;
+    size_t m_pending_loads = 0;
 };
