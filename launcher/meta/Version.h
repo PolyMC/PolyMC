@@ -19,28 +19,25 @@
 
 #include <QDateTime>
 #include <QJsonObject>
-#include <QObject>
 #include <QString>
 #include <memory>
 
 #include "minecraft/VersionFile.h"
 
 #include "BaseEntity.h"
-
 #include "JsonFormat.h"
 
 namespace Meta
 {
 class Version;
+class VersionList;
 using VersionPtr = std::shared_ptr<Version>;
 
-class Version : public QObject, public BaseVersion, public BaseEntity
+class Version : public BaseVersion, public BaseEntity
 {
-    Q_OBJECT
-
 public: /* con/des */
     explicit Version(const QString& uid, const QString& version);
-    virtual ~Version();
+    ~Version() override;
 
     QString descriptor() override;
     QString name() override;
@@ -86,32 +83,30 @@ public: /* con/des */
 
     QString localFilename() const override;
 
-public:  // for usage by format parsers only
+public:  // for usage by format parsers and VersionList
     void setType(const QString& type);
-    void setTime(const qint64 time);
-    void setRequires(const Meta::RequireSet& required,
-                     const Meta::RequireSet& conflicts);
-    void setVolatile(bool value);
-    void setRecommended(bool recommended);
-    void setProvidesRecommendations();
+    void setTime(qint64 time);
+    void setRequires(Meta::RequireSet required, Meta::RequireSet conflicts);
+    void setVolatile(bool value) noexcept;
     void setData(const VersionFilePtr& data);
+    void setProvidesRecommendations() noexcept;
+    void setRecommended(bool recommended) noexcept;
 
-Q_SIGNALS:
-    void typeChanged();
-    void timeChanged();
-    void requiresChanged();
+    void attachToList(VersionList* list, int row) noexcept;
+    void detachFromList(const VersionList* list) noexcept;
 
 private:
-    bool m_providesRecommendations = false;
-    bool m_recommended = false;
-    QString m_name;
     QString m_uid;
     QString m_version;
     QString m_type;
     qint64 m_time = 0;
     Meta::RequireSet m_requires;
     Meta::RequireSet m_conflicts;
-    bool m_volatile = false;
     VersionFilePtr m_data;
+    VersionList* m_parent = nullptr;
+    int m_row = -1;
+    bool m_provides_recommendations = false;
+    bool m_recommended = false;
+    bool m_volatile = false;
 };
 }  // namespace Meta

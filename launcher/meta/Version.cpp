@@ -18,45 +18,25 @@
 #include <QDateTime>
 #include <QTimeZone>
 
+#include <utility>
+
 #include "JsonFormat.h"
+#include "VersionList.h"
 
 using namespace Qt::StringLiterals;
-
-namespace
-{
-bool requireSetsEqual(const Meta::RequireSet& first,
-                      const Meta::RequireSet& second)
-{
-    if (first.size() != second.size())
-    {
-        return false;
-    }
-    auto first_it = first.cbegin();
-    auto second_it = second.cbegin();
-    for (; first_it != first.cend(); ++first_it, ++second_it)
-    {
-        if (!first_it->deepEquals(*second_it))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-}  // namespace
 
 Meta::Version::Version(const QString& uid, const QString& version)
     : BaseVersion(), m_uid(uid), m_version(version)
 {
 }
 
-Meta::Version::~Version()
-{
-}
+Meta::Version::~Version() = default;
 
 QString Meta::Version::descriptor()
 {
     return m_version;
 }
+
 QString Meta::Version::name()
 {
     if (m_data)
@@ -65,6 +45,7 @@ QString Meta::Version::name()
     }
     return m_uid;
 }
+
 QString Meta::Version::typeString() const
 {
     return m_type;
@@ -86,7 +67,7 @@ Result<> Meta::Version::parse(const QJsonObject& obj) noexcept
 
 void Meta::Version::mergeFromList(const Meta::VersionPtr& other)
 {
-    if (other->m_providesRecommendations)
+    if (other->m_provides_recommendations)
     {
         if (m_recommended != other->m_recommended)
         {
@@ -101,8 +82,8 @@ void Meta::Version::mergeFromList(const Meta::VersionPtr& other)
     {
         setTime(other->m_time);
     }
-    if (!requireSetsEqual(m_requires, other->m_requires) ||
-        !requireSetsEqual(m_conflicts, other->m_conflicts))
+    if (!m_requires.deepEquals(other->m_requires) ||
+        !m_conflicts.deepEquals(other->m_conflicts))
     {
         setRequires(other->m_requires, other->m_conflicts);
     }
@@ -111,10 +92,7 @@ void Meta::Version::mergeFromList(const Meta::VersionPtr& other)
         setVolatile(other->m_volatile);
     }
     // Only package indexes list the hash; parsed version files don't
-    if (!other->m_sha256.isEmpty())
-    {
-        m_sha256 = other->m_sha256;
-    }
+    copySha256From(*other);
 }
 
 void Meta::Version::merge(const VersionPtr& other)
@@ -134,24 +112,34 @@ QString Meta::Version::localFilename() const
 void Meta::Version::setType(const QString& type)
 {
     m_type = type;
-    Q_EMIT typeChanged();
+    if (m_parent)
+    {
+        m_parent->notifyVersionChanged(m_row, {BaseVersionList::TypeRole});
+    }
 }
 
-void Meta::Version::setTime(const qint64 time)
+void Meta::Version::setTime(qint64 time)
 {
     m_time = time;
-    Q_EMIT timeChanged();
+    if (m_parent)
+    {
+        m_parent->notifyVersionChanged(
+            m_row, {VersionList::TimeRole, BaseVersionList::SortRole});
+    }
 }
 
-void Meta::Version::setRequires(const Meta::RequireSet& required,
-                                const Meta::RequireSet& conflicts)
+void Meta::Version::setRequires(Meta::RequireSet required,
+                                Meta::RequireSet conflicts)
 {
-    m_requires = required;
-    m_conflicts = conflicts;
-    Q_EMIT requiresChanged();
+    m_requires = std::move(required);
+    m_conflicts = std::move(conflicts);
+    if (m_parent)
+    {
+        m_parent->notifyVersionChanged(m_row, {VersionList::RequiresRole});
+    }
 }
 
-void Meta::Version::setVolatile(bool value)
+void Meta::Version::setVolatile(bool value) noexcept
 {
     m_volatile = value;
 }
@@ -161,14 +149,27 @@ void Meta::Version::setData(const VersionFilePtr& data)
     m_data = data;
 }
 
-void Meta::Version::setProvidesRecommendations()
+void Meta::Version::setProvidesRecommendations() noexcept
 {
-    m_providesRecommendations = true;
+    m_provides_recommendations = true;
 }
 
-void Meta::Version::setRecommended(bool recommended)
+void Meta::Version::setRecommended(bool recommended) noexcept
 {
     m_recommended = recommended;
 }
 
-#include "moc_Version.cpp"
+void Meta::Version::attachToList(VersionList* list, int row) noexcept
+{
+    m_parent = list;
+    m_row = row;
+}
+
+void Meta::Version::detachFromList(const VersionList* list) noexcept
+{
+    if (m_parent == list)
+    {
+        m_parent = nullptr;
+        m_row = -1;
+    }
+}

@@ -15,9 +15,14 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringView>
 #include <QUrl>
+
+#include <array>
+#include <cstdint>
 #include <memory>
 
 #include "Result.h"
@@ -31,7 +36,7 @@ class BaseEntity
 {
 public: /* types */
     using Ptr = std::shared_ptr<BaseEntity>;
-    enum class LoadStatus
+    enum class LoadStatus : uint8_t
     {
         NotLoaded,
         Local,
@@ -62,24 +67,26 @@ public:
     Task* getCurrentTask() const;
 
 public: /* for parsers */
-    void setSha256(const QString& sha256) noexcept;
+    void setSha256(QStringView sha256) noexcept;
 
 protected: /* methods */
     bool loadLocalFile();
+    void copySha256From(const BaseEntity& other) noexcept;
 
 protected: /* data */
-    // The SHA-256 the parent index lists, and that of the loaded file
-    QString m_sha256;
-    QString m_fileSha256;
+    // The SHA-256 the parent index lists, and that of the loaded file (raw 32B)
+    std::array<uint8_t, 32> m_sha256{};
+    QByteArray m_file_sha256;
 
 private:
     friend class BaseEntityUpdateWatcher;
     void onUpdateTaskSucceeded(NetJob* task);
     void onUpdateTaskFinished(NetJob* task);
 
-    LoadStatus m_loadStatus = LoadStatus::NotLoaded;
-    NetJob::Ptr m_updateTask;
-    std::shared_ptr<BaseEntity*> m_entityGuard =
-        std::make_shared<BaseEntity*>(this);
+    NetJob::Ptr m_update_task;
+    // Lazily allocated only when an async download is started in load()
+    std::shared_ptr<BaseEntity*> m_entity_guard;
+    LoadStatus m_load_status = LoadStatus::NotLoaded;
+    bool m_has_sha256 = false;
 };
 }  // namespace Meta

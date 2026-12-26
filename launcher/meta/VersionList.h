@@ -41,6 +41,7 @@ class VersionList : public BaseVersionList, public BaseEntity
     Q_PROPERTY(QString name READ name NOTIFY nameChanged)
 public:
     explicit VersionList(const QString& uid, QObject* parent = nullptr);
+    ~VersionList() override;
 
     enum Roles
     {
@@ -81,11 +82,13 @@ public:
         return m_versions;
     }
 
-public:  // for usage only by parsers
+public:  // for usage only by parsers and Version
     void setName(const QString& name);
     void setVersions(const QVector<VersionPtr>& versions);
     void merge(const VersionListPtr& other);
+    void mergeParsed(const QString& name, QVector<VersionPtr>& versions);
     void mergeFromIndex(const VersionListPtr& other);
+    void notifyVersionChanged(int row, const QList<int>& roles);
     [[nodiscard]] Result<> parse(const QJsonObject& obj) noexcept override;
 
 Q_SIGNALS:
@@ -96,21 +99,14 @@ protected Q_SLOTS:
     {
     }
 
-private Q_SLOTS:
-    void versionRequiresChanged();
-    void versionTimeChanged();
-    void versionTypeChanged();
-
 private:
+    void detachAllVersions() noexcept;
+
     QVector<VersionPtr> m_versions;
     QHash<QString, VersionPtr> m_lookup;
-    QHash<const QObject*, int> m_versionRows;
     QString m_uid;
     QString m_name;
 
     VersionPtr m_recommended;
-
-    void setupAddedVersion(const int row, const VersionPtr& version);
-    int rowForSender() const;
 };
 }  // namespace Meta

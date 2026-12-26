@@ -20,7 +20,10 @@
 #include <QString>
 
 #include "Result.h"
-#include <set>
+
+#include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace Meta
 {
@@ -60,7 +63,108 @@ inline Q_DECL_PURE_FUNCTION size_t qHash(const Require& key,
     return qHash(key.uid, seed);
 }
 
-using RequireSet = std::set<Require>;
+class RequireSet
+{
+public:
+    using value_type = Require;
+    using const_iterator = std::vector<Require>::const_iterator;
+    using iterator = std::vector<Require>::const_iterator;
+
+    [[nodiscard]] bool empty() const noexcept
+    {
+        return m_items.empty();
+    }
+    [[nodiscard]] size_t size() const noexcept
+    {
+        return m_items.size();
+    }
+    void reserve(size_t count)
+    {
+        m_items.reserve(count);
+    }
+    void clear() noexcept
+    {
+        m_items.clear();
+    }
+
+    [[nodiscard]] const_iterator begin() const noexcept
+    {
+        return m_items.cbegin();
+    }
+    [[nodiscard]] const_iterator end() const noexcept
+    {
+        return m_items.cend();
+    }
+    [[nodiscard]] const_iterator cbegin() const noexcept
+    {
+        return m_items.cbegin();
+    }
+    [[nodiscard]] const_iterator cend() const noexcept
+    {
+        return m_items.cend();
+    }
+
+    [[nodiscard]] const_iterator find(const Require& key) const noexcept
+    {
+        const auto it = std::lower_bound(m_items.cbegin(), m_items.cend(), key);
+        if (it != m_items.cend() && *it == key)
+        {
+            return it;
+        }
+        return m_items.cend();
+    }
+
+    [[nodiscard]] size_t count(const Require& key) const noexcept
+    {
+        return find(key) != m_items.cend() ? 1 : 0;
+    }
+
+    bool insert(const Require& value)
+    {
+        const auto it = std::lower_bound(m_items.begin(), m_items.end(), value);
+        if (it != m_items.end() && *it == value)
+        {
+            return false;
+        }
+        m_items.insert(it, value);
+        return true;
+    }
+
+    bool insert(Require&& value)
+    {
+        const auto it = std::lower_bound(m_items.begin(), m_items.end(), value);
+        if (it != m_items.end() && *it == value)
+        {
+            return false;
+        }
+        m_items.insert(it, std::move(value));
+        return true;
+    }
+
+    [[nodiscard]] bool operator==(const RequireSet& other) const noexcept
+    {
+        return m_items == other.m_items;
+    }
+
+    [[nodiscard]] bool deepEquals(const RequireSet& other) const noexcept
+    {
+        if (m_items.size() != other.m_items.size())
+        {
+            return false;
+        }
+        for (size_t i = 0; i < m_items.size(); ++i)
+        {
+            if (!m_items[i].deepEquals(other.m_items[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+private:
+    std::vector<Require> m_items;
+};
 
 [[nodiscard]] Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept;
 [[nodiscard]] Result<> parseVersion(const QJsonObject& obj,

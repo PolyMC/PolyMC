@@ -387,28 +387,9 @@ namespace
  * By default, only uids are compared for set operations.
  * This compares all fields of the Require structs in the sets.
  */
-bool deepCompare(const std::set<Meta::Require>& a,
-                 const std::set<Meta::Require>& b)
+bool deepCompare(const Meta::RequireSet& a, const Meta::RequireSet& b)
 {
-    // NOTE: this needs to be rewritten if the type of Meta::RequireSet changes
-    if (a.size() != b.size())
-    {
-        return false;
-    }
-    for (const auto& require_a : a)
-    {
-        const auto iter = b.find(require_a);
-        if (iter == b.cend())
-        {
-            return false;
-        }
-        const auto& require_b = *iter;
-        if (!require_a.deepEquals(require_b))
-        {
-            return false;
-        }
-    }
-    return true;
+    return a.deepEquals(b);
 }
 }  // namespace
 

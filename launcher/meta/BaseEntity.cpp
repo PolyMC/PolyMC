@@ -24,6 +24,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QObject>
+#include <cstring>
 #include <utility>
 
 #include "net/Download.h"
@@ -100,10 +101,26 @@ private: /* data */
     std::shared_ptr<Meta::BaseEntity*> m_entity;
 };
 
-static QString metaFileSha256(const QByteArray& data)
+static int hexDigitValue(char16_t ch) noexcept
 {
-    return QString::fromLatin1(
-        QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
+    if (ch >= u'0' && ch <= u'9')
+    {
+        return static_cast<int>(ch - u'0');
+    }
+    if (ch >= u'a' && ch <= u'f')
+    {
+        return 10 + static_cast<int>(ch - u'a');
+    }
+    if (ch >= u'A' && ch <= u'F')
+    {
+        return 10 + static_cast<int>(ch - u'A');
+    }
+    return -1;
+}
+
+static QByteArray metaFileSha256(const QByteArray& data)
+{
+    return QCryptographicHash::hash(data, QCryptographicHash::Sha256);
 }
 
 namespace Meta
@@ -142,10 +159,13 @@ private:
 
 Meta::BaseEntity::~BaseEntity()
 {
-    *m_entityGuard = nullptr;
-    if (m_updateTask && m_updateTask->isRunning())
+    if (m_entity_guard)
     {
-        m_updateTask->abort();
+        *m_entity_guard = nullptr;
+    }
+    if (m_update_task && m_update_task->isRunning())
+    {
+        m_update_task->abort();
     }
 }
 
@@ -218,7 +238,7 @@ bool Meta::BaseEntity::loadLocalFile()
         QFile::remove(filename);
         return false;
     }
-    m_fileSha256 = metaFileSha256(data.value());
+    m_file_sha256 = metaFileSha256(data.value());
     return true;
 }
 
@@ -229,7 +249,7 @@ void Meta::BaseEntity::load(Net::Mode mode)
     {
         if (loadLocalFile())
         {
-            m_loadStatus = LoadStatus::Local;
+            m_load_status = LoadStatus::Local;
         }
     }
     // if we need remote update, run the update task
@@ -237,7 +257,11 @@ void Meta::BaseEntity::load(Net::Mode mode)
     {
         return;
     }
-    m_updateTask.reset(
+    if (!m_entity_guard)
+    {
+        m_entity_guard = std::make_shared<BaseEntity*>(this);
+    }
+    m_update_task.reset(
         new NetJob(QObject::tr("Download of meta file %1").arg(localFilename()),
                    APPLICATION->network()));
     const QUrl url = this->url();
@@ -249,33 +273,33 @@ void Meta::BaseEntity::load(Net::Mode mode)
      * The validator parses the file and loads it into the object.
      * If that fails, the file is not written to storage.
      */
-    download->addValidator(new ParsingValidator(m_entityGuard));
-    m_updateTask->addNetAction(std::move(download));
-    auto* task = m_updateTask.get();
-    auto* watcher = new BaseEntityUpdateWatcher(m_entityGuard, task);
+    download->addValidator(new ParsingValidator(m_entity_guard));
+    m_update_task->addNetAction(std::move(download));
+    auto* task = m_update_task.get();
+    auto* watcher = new BaseEntityUpdateWatcher(m_entity_guard, task);
     QObject::connect(task, &Task::succeeded, watcher,
                      &BaseEntityUpdateWatcher::onSucceeded);
     QObject::connect(task, &Task::finished, watcher,
                      &BaseEntityUpdateWatcher::onFinished);
-    m_updateTask->start();
+    m_update_task->start();
 }
 
 void Meta::BaseEntity::onUpdateTaskSucceeded(NetJob* task)
 {
-    if (m_updateTask.get() != task)
+    if (m_update_task.get() != task)
     {
         return;
     }
-    m_loadStatus = LoadStatus::Remote;
+    m_load_status = LoadStatus::Remote;
 }
 
 void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)
 {
-    if (m_updateTask.get() != task)
+    if (m_update_task.get() != task)
     {
         return;
     }
-    m_updateTask.reset();
+    m_update_task.reset();
 }
 
 Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
@@ -285,37 +309,71 @@ Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
     {
         return Unexpected(std::move(res).error());
     }
-    m_fileSha256 = metaFileSha256(data);
-    m_loadStatus = LoadStatus::Remote;
+    m_file_sha256 = metaFileSha256(data);
+    m_load_status = LoadStatus::Remote;
     return {};
 }
 
 bool Meta::BaseEntity::isLoaded() const noexcept
 {
-    return m_loadStatus > LoadStatus::NotLoaded;
+    return m_load_status > LoadStatus::NotLoaded;
 }
 
 bool Meta::BaseEntity::isUpToDate() const noexcept
 {
-    return m_sha256.isEmpty() || m_sha256 == m_fileSha256;
+    if (!m_has_sha256)
+    {
+        return true;
+    }
+    return m_file_sha256.size() == static_cast<qsizetype>(m_sha256.size()) &&
+           std::memcmp(m_sha256.data(), m_file_sha256.constData(),
+                       m_sha256.size()) == 0;
 }
 
-void Meta::BaseEntity::setSha256(const QString& sha256) noexcept
+void Meta::BaseEntity::setSha256(QStringView sha256) noexcept
 {
-    m_sha256 = sha256;
+    if (sha256.size() != 64)
+    {
+        m_has_sha256 = false;
+        return;
+    }
+    std::array<uint8_t, 32> parsed{};
+    for (size_t i = 0; i < parsed.size(); ++i)
+    {
+        const int hi = hexDigitValue(sha256[static_cast<qsizetype>(i * 2)].unicode());
+        const int lo =
+            hexDigitValue(sha256[static_cast<qsizetype>(i * 2 + 1)].unicode());
+        if (hi < 0 || lo < 0)
+        {
+            m_has_sha256 = false;
+            return;
+        }
+        parsed[i] = static_cast<uint8_t>((hi << 4) | lo);
+    }
+    m_sha256 = parsed;
+    m_has_sha256 = true;
+}
+
+void Meta::BaseEntity::copySha256From(const BaseEntity& other) noexcept
+{
+    if (other.m_has_sha256)
+    {
+        m_sha256 = other.m_sha256;
+        m_has_sha256 = true;
+    }
 }
 
 bool Meta::BaseEntity::shouldStartRemoteUpdate() const noexcept
 {
     // TODO: version-locks and offline mode?
-    return !m_updateTask || !m_updateTask->isRunning();
+    return !m_update_task || !m_update_task->isRunning();
 }
 
 Task* Meta::BaseEntity::getCurrentTask() const
 {
-    if (m_updateTask && m_updateTask->isRunning())
+    if (m_update_task && m_update_task->isRunning())
     {
-        return m_updateTask.get();
+        return m_update_task.get();
     }
     return nullptr;
 }
