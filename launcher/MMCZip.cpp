@@ -34,13 +34,11 @@
  */
 
 #include "MMCZip.h"
+#include "ArchiveReader.h"
 #include "FileSystem.h"
 #include "Logging.h"
 #include "minecraft/mod/Resource.h"
 #include "tasks/TransferProgress.h"
-
-#include <archive.h>
-#include <archive_entry.h>
 
 #include <QDebug>
 #include <QDir>
@@ -48,99 +46,13 @@
 #include <QFileDevice>
 #include <QIODevice>
 
-#include <algorithm>
-#include <cstring>
 #include <limits>
-#include <string>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
-constexpr size_t k_read_block_size = 65536;
-constexpr qint64 k_write_chunk_size = 65536;
-
-QString archiveErrorString(struct archive* handle)
-{
-    if (!handle)
-    {
-        return u"Archive is not open"_s;
-    }
-    const char* message = archive_error_string(handle);
-    if (message && *message)
-    {
-        return QString::fromUtf8(message);
-    }
-    return u"Unknown archive error"_s;
-}
-
-QString decodeEntryPath(const char* utf8, const wchar_t* wide,
-                        const char* narrow)
-{
-    if (utf8 && *utf8)
-    {
-        return QString::fromUtf8(utf8);
-    }
-    if (wide && *wide)
-    {
-        return QString::fromWCharArray(wide);
-    }
-    if (narrow && *narrow)
-    {
-        return QString::fromLocal8Bit(narrow);
-    }
-    return {};
-}
-
-uint32_t permissionsToUnixMode(QFileDevice::Permissions permissions) noexcept
-{
-    uint32_t mode = 0;
-    if (permissions.testFlag(QFileDevice::ReadOwner) ||
-        permissions.testFlag(QFileDevice::ReadUser))
-    {
-        mode |= 0400U;
-    }
-    if (permissions.testFlag(QFileDevice::WriteOwner) ||
-        permissions.testFlag(QFileDevice::WriteUser))
-    {
-        mode |= 0200U;
-    }
-    if (permissions.testFlag(QFileDevice::ExeOwner) ||
-        permissions.testFlag(QFileDevice::ExeUser))
-    {
-        mode |= 0100U;
-    }
-    if (permissions.testFlag(QFileDevice::ReadGroup))
-    {
-        mode |= 0040U;
-    }
-    if (permissions.testFlag(QFileDevice::WriteGroup))
-    {
-        mode |= 0020U;
-    }
-    if (permissions.testFlag(QFileDevice::ExeGroup))
-    {
-        mode |= 0010U;
-    }
-    if (permissions.testFlag(QFileDevice::ReadOther))
-    {
-        mode |= 0004U;
-    }
-    if (permissions.testFlag(QFileDevice::WriteOther))
-    {
-        mode |= 0002U;
-    }
-    if (permissions.testFlag(QFileDevice::ExeOther))
-    {
-        mode |= 0001U;
-    }
-    if (mode == 0)
-    {
-        mode = 0644U;
-    }
-    return mode;
-}
-
 void removeExtractedFiles(const QStringList& paths)
 {
     for (qsizetype i = paths.size(); i > 0; --i)
@@ -157,246 +69,18 @@ void removeExtractedFiles(const QStringList& paths)
     }
 }
 
-class ZipWriter
-{
-public:
-    ZipWriter() noexcept = default;
-    ~ZipWriter() noexcept
-    {
-        if (m_archive)
-        {
-            archive_write_free(m_archive);
-            m_archive = nullptr;
-        }
-    }
-
-    ZipWriter(const ZipWriter&) = delete;
-    ZipWriter& operator=(const ZipWriter&) = delete;
-
-    [[nodiscard]] bool open(const QString& path)
-    {
-        abortAndFree();
-        m_archive = archive_write_new();
-        if (!m_archive)
-        {
-            return false;
-        }
-        if (archive_write_set_format_zip(m_archive) != ARCHIVE_OK)
-        {
-            qCCritical(lcFS)
-                << "Failed to configure zip format:" << archiveErrorString(m_archive);
-            abortAndFree();
-            return false;
-        }
-        if (archive_write_set_options(m_archive, "hdrcharset=UTF-8") !=
-            ARCHIVE_OK)
-        {
-            qCWarning(lcFS) << "Failed to set UTF-8 zip option:"
-                            << archiveErrorString(m_archive);
-        }
-#ifdef Q_OS_WIN
-        const std::wstring wide_path = path.toStdWString();
-        const int open_ret =
-            archive_write_open_filename_w(m_archive, wide_path.c_str());
-#else
-        const QByteArray encoded_path = QFile::encodeName(path);
-        const int open_ret =
-            archive_write_open_filename(m_archive, encoded_path.constData());
-#endif
-        if (open_ret != ARCHIVE_OK)
-        {
-            qCCritical(lcFS) << "Failed to open archive for writing:" << path
-                             << archiveErrorString(m_archive);
-            abortAndFree();
-            return false;
-        }
-        return true;
-    }
-
-    [[nodiscard]] bool close()
-    {
-        if (!m_archive)
-        {
-            return true;
-        }
-        const int close_ret = archive_write_close(m_archive);
-        const int free_ret = archive_write_free(m_archive);
-        m_archive = nullptr;
-        return close_ret == ARCHIVE_OK && free_ret == ARCHIVE_OK;
-    }
-
-    void abortAndFree() noexcept
-    {
-        if (m_archive)
-        {
-            archive_write_free(m_archive);
-            m_archive = nullptr;
-        }
-    }
-
-    [[nodiscard]] bool addDiskFile(const QFileInfo& source,
-                                   const QString& relative)
-    {
-        QFile file(source.absoluteFilePath());
-        if (!file.open(QIODevice::ReadOnly))
-        {
-            qCCritical(lcFS) << "Failed to open file for zipping:"
-                             << source.absoluteFilePath() << file.errorString();
-            return false;
-        }
-
-        struct archive_entry* entry = archive_entry_new();
-        if (!entry)
-        {
-            return false;
-        }
-
-        const QByteArray name_utf8 = relative.toUtf8();
-        archive_entry_set_pathname_utf8(entry, name_utf8.constData());
-        archive_entry_set_filetype(entry, AE_IFREG);
-        archive_entry_set_size(entry, file.size());
-        archive_entry_set_perm(entry,
-                               permissionsToUnixMode(source.permissions()));
-        const QDateTime modified = source.lastModified();
-        if (modified.isValid())
-        {
-            archive_entry_set_mtime(entry, modified.toSecsSinceEpoch(), 0);
-        }
-
-        const int header_ret = archive_write_header(m_archive, entry);
-        archive_entry_free(entry);
-        if (header_ret < ARCHIVE_OK)
-        {
-            qCCritical(lcFS) << "Failed to write zip header for" << relative
-                             << ":" << archiveErrorString(m_archive);
-            return false;
-        }
-
-        QByteArray buffer(k_write_chunk_size, Qt::Uninitialized);
-        while (!file.atEnd())
-        {
-            const qint64 bytes_read =
-                file.read(buffer.data(), k_write_chunk_size);
-            if (bytes_read < 0)
-            {
-                qCCritical(lcFS)
-                    << "Failed reading file for zipping:"
-                    << source.absoluteFilePath() << file.errorString();
-                return false;
-            }
-            if (bytes_read == 0)
-            {
-                break;
-            }
-            if (archive_write_data(m_archive, buffer.constData(),
-                                   static_cast<size_t>(bytes_read)) < 0)
-            {
-                qCCritical(lcFS)
-                    << "Failed writing zip data for" << relative << ":"
-                    << archiveErrorString(m_archive);
-                return false;
-            }
-        }
-
-        if (archive_write_finish_entry(m_archive) < ARCHIVE_OK)
-        {
-            qCCritical(lcFS) << "Failed finishing zip entry for" << relative
-                             << ":" << archiveErrorString(m_archive);
-            return false;
-        }
-        return true;
-    }
-
-    [[nodiscard]] bool addEntryFromReader(MMCZip::ArchiveReader& reader,
-                                          const MMCZip::EntryInfo& info)
-    {
-        struct archive_entry* entry = archive_entry_new();
-        if (!entry)
-        {
-            return false;
-        }
-
-        const QByteArray name_utf8 = info.m_name.toUtf8();
-        archive_entry_set_pathname_utf8(entry, name_utf8.constData());
-        if (info.m_is_directory)
-        {
-            archive_entry_set_filetype(entry, AE_IFDIR);
-            archive_entry_set_size(entry, 0);
-            archive_entry_set_perm(entry, info.m_has_mode ? info.m_mode : 0755U);
-        }
-        else
-        {
-            archive_entry_set_filetype(entry, AE_IFREG);
-            archive_entry_set_perm(entry, info.m_has_mode ? info.m_mode : 0644U);
-        }
-        if (info.m_modified.isValid())
-        {
-            archive_entry_set_mtime(entry, info.m_modified.toSecsSinceEpoch(),
-                                    0);
-        }
-
-        QByteArray data;
-        if (!info.m_is_directory)
-        {
-            auto read_res = reader.readEntryData();
-            if (!read_res)
-            {
-                archive_entry_free(entry);
-                qCCritical(lcFS)
-                    << "Failed to read entry" << info.m_name << ":"
-                    << read_res.error();
-                return false;
-            }
-            data = *std::move(read_res);
-            archive_entry_set_size(entry, data.size());
-        }
-
-        const int header_ret = archive_write_header(m_archive, entry);
-        archive_entry_free(entry);
-        if (header_ret < ARCHIVE_OK)
-        {
-            qCCritical(lcFS) << "Failed to write header for" << info.m_name
-                             << ":" << archiveErrorString(m_archive);
-            return false;
-        }
-
-        if (!data.isEmpty())
-        {
-            if (archive_write_data(m_archive, data.constData(),
-                                   static_cast<size_t>(data.size())) < 0)
-            {
-                qCCritical(lcFS)
-                    << "Failed to write data for" << info.m_name << ":"
-                    << archiveErrorString(m_archive);
-                return false;
-            }
-        }
-
-        if (archive_write_finish_entry(m_archive) < ARCHIVE_OK)
-        {
-            qCCritical(lcFS) << "Failed to finish entry" << info.m_name << ":"
-                             << archiveErrorString(m_archive);
-            return false;
-        }
-        return true;
-    }
-
-private:
-    struct archive* m_archive = nullptr;
-};
-
 bool isNotMetaInf(const QString& key)
 {
     return !key.contains(u"META-INF"_s);
 }
 
-bool mergeZipFiles(ZipWriter& writer, const QFileInfo& from,
+bool mergeZipFiles(Archive::ZipWriter& writer, const QFileInfo& from,
                    QSet<QString>& contained,
                    MMCZip::FilterFunction filter = nullptr)
 {
-    MMCZip::ArchiveReader reader;
+    Archive::Reader reader;
     if (const auto open_res =
-            reader.open(from.filePath(), MMCZip::ReadMode::ZipOnly);
+            reader.open(from.filePath(), Archive::ReadMode::ZipOnly);
         !open_res)
     {
         qCCritical(lcFS) << "Failed to open" << from.filePath() << ":"
@@ -404,16 +88,16 @@ bool mergeZipFiles(ZipWriter& writer, const QFileInfo& from,
         return false;
     }
 
-    MMCZip::EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step == MMCZip::ArchiveReader::StepStatus::End)
+        if (step == Archive::Reader::StepStatus::End)
         {
             break;
         }
-        if (step == MMCZip::ArchiveReader::StepStatus::Error)
+        if (step == Archive::Reader::StepStatus::Error)
         {
             qCCritical(lcFS)
                 << "Failed reading" << from.filePath() << ":" << error;
@@ -459,7 +143,7 @@ bool mergeZipFiles(ZipWriter& writer, const QFileInfo& from,
     return true;
 }
 
-bool compressFilesIntoWriter(ZipWriter& writer, const QString& dir,
+bool compressFilesIntoWriter(Archive::ZipWriter& writer, const QString& dir,
                              const QFileInfoList& files,
                              std::shared_ptr<TransferProgress> progress)
 {
@@ -567,313 +251,14 @@ bool isEmptyZipFile(const QString& path)
 namespace MMCZip
 {
 
-ArchiveReader::~ArchiveReader() noexcept
-{
-    close();
-}
-
-ArchiveReader::ArchiveReader(ArchiveReader&& other) noexcept
-    : m_archive(other.m_archive), m_entry(other.m_entry)
-{
-    other.m_archive = nullptr;
-    other.m_entry = nullptr;
-}
-
-ArchiveReader& ArchiveReader::operator=(ArchiveReader&& other) noexcept
-{
-    if (this != &other)
-    {
-        close();
-        m_archive = other.m_archive;
-        m_entry = other.m_entry;
-        other.m_archive = nullptr;
-        other.m_entry = nullptr;
-    }
-    return *this;
-}
-
-Result<> ArchiveReader::open(const QString& path, ReadMode mode)
-{
-    close();
-
-    m_archive = archive_read_new();
-    if (!m_archive)
-    {
-        return std::unexpected(u"Could not allocate archive reader"_s);
-    }
-
-    archive_read_support_format_zip(m_archive);
-    if (mode == ReadMode::AllSupported)
-    {
-        archive_read_support_format_tar(m_archive);
-        archive_read_support_filter_gzip(m_archive);
-    }
-
-#ifdef Q_OS_WIN
-    const std::wstring wide_path = path.toStdWString();
-    const int ret = archive_read_open_filename_w(m_archive, wide_path.c_str(),
-                                                 k_read_block_size);
-#else
-    const QByteArray encoded_path = QFile::encodeName(path);
-    const int ret = archive_read_open_filename(
-        m_archive, encoded_path.constData(), k_read_block_size);
-#endif
-    if (ret != ARCHIVE_OK)
-    {
-        const QString err = archiveErrorString(m_archive);
-        close();
-        return std::unexpected(err);
-    }
-    return {};
-}
-
-void ArchiveReader::close() noexcept
-{
-    if (m_archive)
-    {
-        archive_read_free(m_archive);
-        m_archive = nullptr;
-    }
-    m_entry = nullptr;
-}
-
-ArchiveReader::StepStatus ArchiveReader::nextEntry(EntryInfo& info,
-                                                   QString* error)
-{
-    if (!m_archive)
-    {
-        if (error)
-        {
-            *error = u"Archive is not open"_s;
-        }
-        return StepStatus::Error;
-    }
-
-    int ret = ARCHIVE_RETRY;
-    while (ret == ARCHIVE_RETRY)
-    {
-        ret = archive_read_next_header(m_archive, &m_entry);
-    }
-
-    if (ret == ARCHIVE_EOF)
-    {
-        m_entry = nullptr;
-        return StepStatus::End;
-    }
-    if (ret < ARCHIVE_WARN)
-    {
-        if (error)
-        {
-            *error = archiveErrorString(m_archive);
-        }
-        m_entry = nullptr;
-        return StepStatus::Error;
-    }
-    if (ret == ARCHIVE_WARN)
-    {
-        qCWarning(lcFS) << "Archive warning:" << archiveErrorString(m_archive);
-    }
-
-    info = EntryInfo{};
-    info.m_name = decodeEntryPath(archive_entry_pathname_utf8(m_entry),
-                                  archive_entry_pathname_w(m_entry),
-                                  archive_entry_pathname(m_entry));
-    info.m_symlink_target = decodeEntryPath(archive_entry_symlink_utf8(m_entry),
-                                            archive_entry_symlink_w(m_entry),
-                                            archive_entry_symlink(m_entry));
-    info.m_hardlink_target = decodeEntryPath(
-        archive_entry_hardlink_utf8(m_entry), archive_entry_hardlink_w(m_entry),
-        archive_entry_hardlink(m_entry));
-
-    const auto file_type = archive_entry_filetype(m_entry) & AE_IFMT;
-    info.m_is_hardlink = !info.m_hardlink_target.isEmpty();
-    info.m_is_symlink = (file_type == AE_IFLNK);
-    info.m_is_directory =
-        (file_type == AE_IFDIR) ||
-        (!info.m_is_symlink && !info.m_is_hardlink && info.m_name.endsWith(u'/'));
-    info.m_is_regular = !info.m_is_directory && !info.m_is_symlink &&
-                        !info.m_is_hardlink &&
-                        (file_type == AE_IFREG || file_type == 0);
-
-    if (archive_entry_size_is_set(m_entry))
-    {
-        const int64_t size = archive_entry_size(m_entry);
-        info.m_size = size > 0 ? size : 0;
-    }
-    if (archive_entry_perm_is_set(m_entry))
-    {
-        info.m_mode = static_cast<uint32_t>(archive_entry_perm(m_entry));
-        info.m_has_mode = true;
-    }
-    if (archive_entry_mtime_is_set(m_entry))
-    {
-        const qint64 secs = static_cast<qint64>(archive_entry_mtime(m_entry));
-        const qint64 msec =
-            static_cast<qint64>(archive_entry_mtime_nsec(m_entry)) / 1000000;
-        info.m_modified = QDateTime::fromSecsSinceEpoch(secs).addMSecs(msec);
-    }
-
-    return StepStatus::Entry;
-}
-
-Result<QByteArray> ArchiveReader::readEntryData()
-{
-    if (!m_archive || !m_entry)
-    {
-        return std::unexpected(u"No active archive entry"_s);
-    }
-
-    QByteArray data;
-    if (archive_entry_size_is_set(m_entry))
-    {
-        const int64_t expected = archive_entry_size(m_entry);
-        if (expected > 0 &&
-            expected <= static_cast<int64_t>(std::numeric_limits<int>::max()))
-        {
-            data.reserve(static_cast<qsizetype>(expected));
-        }
-    }
-
-    const void* buffer = nullptr;
-    size_t size = 0;
-    la_int64_t offset = 0;
-    while (true)
-    {
-        const int ret =
-            archive_read_data_block(m_archive, &buffer, &size, &offset);
-        if (ret == ARCHIVE_EOF)
-        {
-            break;
-        }
-        if (ret == ARCHIVE_RETRY)
-        {
-            continue;
-        }
-        if (ret < ARCHIVE_WARN)
-        {
-            return std::unexpected(archiveErrorString(m_archive));
-        }
-        if (offset > data.size())
-        {
-            const qsizetype gap = static_cast<qsizetype>(offset - data.size());
-            data.append(gap, '\0');
-        }
-        if (size > 0)
-        {
-            data.append(static_cast<const char*>(buffer),
-                        static_cast<qsizetype>(size));
-        }
-    }
-    return data;
-}
-
-Result<int64_t> ArchiveReader::extractEntryToFile(const QString& target,
-                                                  TransferProgress* progress)
-{
-    if (!m_archive || !m_entry)
-    {
-        return std::unexpected(u"No active archive entry"_s);
-    }
-
-    FS::ensureFilePathExists(target);
-    QFile out(target);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
-    {
-        return std::unexpected(
-            u"Could not write %1: %2"_s.arg(target, out.errorString()));
-    }
-
-    int64_t total_written = 0;
-    const void* buffer = nullptr;
-    size_t size = 0;
-    la_int64_t offset = 0;
-    while (true)
-    {
-        const int ret =
-            archive_read_data_block(m_archive, &buffer, &size, &offset);
-        if (ret == ARCHIVE_EOF)
-        {
-            break;
-        }
-        if (ret == ARCHIVE_RETRY)
-        {
-            continue;
-        }
-        if (ret < ARCHIVE_WARN)
-        {
-            out.close();
-            QFile::remove(target);
-            return std::unexpected(archiveErrorString(m_archive));
-        }
-        if (offset > total_written)
-        {
-            if (!out.seek(offset))
-            {
-                out.close();
-                QFile::remove(target);
-                return std::unexpected(
-                    u"Could not seek %1: %2"_s.arg(target, out.errorString()));
-            }
-            total_written = offset;
-        }
-        if (size > 0)
-        {
-            const qint64 written = out.write(static_cast<const char*>(buffer),
-                                             static_cast<qint64>(size));
-            if (written != static_cast<qint64>(size))
-            {
-                const QString err = out.errorString();
-                out.close();
-                QFile::remove(target);
-                return std::unexpected(
-                    u"Could not write %1: %2"_s.arg(target, err));
-            }
-            total_written += written;
-            if (progress)
-            {
-                progress->done_bytes.fetch_add(written,
-                                               std::memory_order_relaxed);
-                if (progress->bar_is_bytes.load(std::memory_order_relaxed))
-                {
-                    progress->bar_current.store(compressedBytesRead(),
-                                                std::memory_order_relaxed);
-                }
-            }
-        }
-    }
-
-    out.close();
-    return total_written;
-}
-
-bool ArchiveReader::skipEntry() noexcept
-{
-    if (!m_archive || !m_entry)
-    {
-        return true;
-    }
-    return archive_read_data_skip(m_archive) >= ARCHIVE_WARN;
-}
-
-int64_t ArchiveReader::compressedBytesRead() const noexcept
-{
-    if (!m_archive)
-    {
-        return 0;
-    }
-    const int64_t bytes =
-        static_cast<int64_t>(archive_filter_bytes(m_archive, -1));
-    return bytes > 0 ? bytes : 0;
-}
-
 bool canOpenArchive(const QString& archive)
 {
     if (isEmptyZipFile(archive))
     {
         return true;
     }
-    ArchiveReader reader;
-    return reader.open(archive, ReadMode::ZipOnly).has_value();
+    Archive::Reader reader;
+    return reader.open(archive, Archive::ReadMode::ZipOnly).has_value();
 }
 
 Result<QStringList> listEntries(const QString& archive)
@@ -883,23 +268,23 @@ Result<QStringList> listEntries(const QString& archive)
         return QStringList{};
     }
 
-    ArchiveReader reader;
-    if (auto res = reader.open(archive, ReadMode::ZipOnly); !res)
+    Archive::Reader reader;
+    if (auto res = reader.open(archive, Archive::ReadMode::ZipOnly); !res)
     {
         return std::unexpected(std::move(res).error());
     }
 
     QStringList entries;
-    EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step == ArchiveReader::StepStatus::End)
+        if (step == Archive::Reader::StepStatus::End)
         {
             break;
         }
-        if (step == ArchiveReader::StepStatus::Error)
+        if (step == Archive::Reader::StepStatus::Error)
         {
             return std::unexpected(error);
         }
@@ -933,8 +318,7 @@ std::pair<QString, QString> findFolderOfFileInEntries(
         }
 
         const qsizetype slash = entry.lastIndexOf(u'/');
-        const QString file_name =
-            slash < 0 ? entry : entry.mid(slash + 1);
+        const QString file_name = slash < 0 ? entry : entry.mid(slash + 1);
         if (!targets.contains(file_name))
         {
             continue;
@@ -968,7 +352,7 @@ bool compressDirFiles(const QString& archive, const QString& dir,
                       std::shared_ptr<TransferProgress> progress)
 {
     FS::ensureFilePathExists(archive);
-    ZipWriter writer;
+    Archive::ZipWriter writer;
     if (!writer.open(archive))
     {
         QFile::remove(archive);
@@ -991,7 +375,7 @@ bool compressDirFiles(const QString& archive, const QString& dir,
 bool createModdedJar(const QString& source, const QString& target,
                      const std::vector<Mod::Ptr>& mods)
 {
-    ZipWriter writer;
+    Archive::ZipWriter writer;
     if (!writer.open(target))
     {
         QFile::remove(target);
@@ -1135,8 +519,8 @@ std::optional<QStringList> extractDir(
     qCDebug(lcFS) << "Extracting subdir" << subdir << "from" << archive << "to"
                   << dir;
 
-    ArchiveReader reader;
-    if (const auto open_res = reader.open(archive, ReadMode::ZipOnly);
+    Archive::Reader reader;
+    if (const auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
         !open_res)
     {
         qCWarning(lcFS) << "Could not open archive for unzipping:" << archive
@@ -1146,8 +530,7 @@ std::optional<QStringList> extractDir(
 
     bool own_byte_bar = false;
     const int64_t archive_file_size = QFileInfo(archive).size();
-    if (progress &&
-        progress->bar_total.load(std::memory_order_relaxed) == 0 &&
+    if (progress && progress->bar_total.load(std::memory_order_relaxed) == 0 &&
         archive_file_size > 0)
     {
         progress->bar_is_bytes.store(true, std::memory_order_relaxed);
@@ -1157,17 +540,17 @@ std::optional<QStringList> extractDir(
 
     const QString clean_subdir = normalizeSubdir(subdir);
     QStringList extracted;
-    EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
 
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step == ArchiveReader::StepStatus::End)
+        if (step == Archive::Reader::StepStatus::End)
         {
             break;
         }
-        if (step == ArchiveReader::StepStatus::Error)
+        if (step == Archive::Reader::StepStatus::Error)
         {
             qCWarning(lcFS) << "Failed reading archive" << archive << ":"
                             << error;
@@ -1317,8 +700,8 @@ std::optional<QStringList> extractDir(
 bool extractFile(const QString& archive, const QString& file,
                  const QString& target)
 {
-    ArchiveReader reader;
-    if (const auto open_res = reader.open(archive, ReadMode::ZipOnly);
+    Archive::Reader reader;
+    if (const auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
         !open_res)
     {
         qCWarning(lcFS) << "Could not open archive for unzipping:" << archive
@@ -1333,12 +716,12 @@ bool extractFile(const QString& archive, const QString& file,
         wanted.remove(0, 1);
     }
 
-    EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step != ArchiveReader::StepStatus::Entry)
+        if (step != Archive::Reader::StepStatus::Entry)
         {
             return false;
         }
@@ -1382,8 +765,9 @@ std::optional<QByteArray> readFile(const QString& archive, const QString& file)
 Result<QHash<QByteArray, QByteArray>> readFiles(
     const QString& archive, std::initializer_list<QByteArrayView> files)
 {
-    ArchiveReader reader;
-    if (auto open_res = reader.open(archive, ReadMode::ZipOnly); !open_res)
+    Archive::Reader reader;
+    if (auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
+        !open_res)
     {
         return std::unexpected(std::move(open_res).error());
     }
@@ -1395,16 +779,16 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
     }
 
     qsizetype remaining = static_cast<qsizetype>(files.size());
-    EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
     while (remaining > 0)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step == ArchiveReader::StepStatus::End)
+        if (step == Archive::Reader::StepStatus::End)
         {
             break;
         }
-        if (step == ArchiveReader::StepStatus::Error)
+        if (step == Archive::Reader::StepStatus::Error)
         {
             return std::unexpected(error);
         }

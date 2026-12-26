@@ -20,6 +20,8 @@ set(CORE_SOURCES
     BaseInstance.h
     BaseInstance.cpp
     NullInstance.h
+    ArchiveReader.h
+    ArchiveReader.cpp
     MMCZip.h
     MMCZip.cpp
     MMCStrings.h

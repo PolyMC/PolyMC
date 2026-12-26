@@ -41,6 +41,7 @@
 #include <QDebug>
 #include "World.h"
 
+#include "ArchiveReader.h"
 #include "GZip.h"
 #include "NBT.h"
 #include <FileSystem.h>
@@ -263,8 +264,8 @@ void World::readFromFS(const QFileInfo& file)
 
 void World::readFromZip(const QFileInfo& file)
 {
-    MMCZip::ArchiveReader reader;
-    if (!reader.open(file.absoluteFilePath(), MMCZip::ReadMode::ZipOnly))
+    Archive::Reader reader;
+    if (!reader.open(file.absoluteFilePath(), Archive::ReadMode::ZipOnly))
     {
         is_valid = false;
         return;
@@ -275,12 +276,12 @@ void World::readFromZip(const QFileInfo& file)
     QByteArray best_data;
     QDateTime best_time;
 
-    MMCZip::EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step != MMCZip::ArchiveReader::StepStatus::Entry)
+        if (step != Archive::Reader::StepStatus::Entry)
         {
             break;
         }

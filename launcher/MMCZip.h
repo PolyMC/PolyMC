@@ -37,14 +37,12 @@
 
 #include <QByteArray>
 #include <QByteArrayView>
-#include <QDateTime>
 #include <QFileInfo>
 #include <QHash>
 #include <QList>
 #include <QSet>
 #include <QString>
 #include <QStringList>
-#include <cstdint>
 #include <initializer_list>
 #include <memory>
 #include <optional>
@@ -55,69 +53,10 @@
 #include "minecraft/mod/Mod.h"
 
 struct TransferProgress;
-struct archive;
-struct archive_entry;
 
 namespace MMCZip
 {
 using FilterFunction = bool (*)(const QString&);
-
-enum class ReadMode
-{
-    ZipOnly,
-    AllSupported,
-};
-
-struct EntryInfo
-{
-    QString m_name;
-    QString m_symlink_target;
-    QString m_hardlink_target;
-    int64_t m_size = 0;
-    uint32_t m_mode = 0;
-    QDateTime m_modified;
-    bool m_is_directory = false;
-    bool m_is_regular = false;
-    bool m_is_symlink = false;
-    bool m_is_hardlink = false;
-    bool m_has_mode = false;
-};
-
-class ArchiveReader
-{
-public:
-    enum class StepStatus
-    {
-        Entry,
-        End,
-        Error,
-    };
-
-    ArchiveReader() noexcept = default;
-    ~ArchiveReader() noexcept;
-
-    ArchiveReader(const ArchiveReader&) = delete;
-    ArchiveReader& operator=(const ArchiveReader&) = delete;
-    ArchiveReader(ArchiveReader&& other) noexcept;
-    ArchiveReader& operator=(ArchiveReader&& other) noexcept;
-
-    [[nodiscard]] Result<> open(const QString& path,
-                                ReadMode mode = ReadMode::ZipOnly);
-    void close() noexcept;
-
-    [[nodiscard]] StepStatus nextEntry(EntryInfo& info,
-                                       QString* error = nullptr);
-    [[nodiscard]] Result<QByteArray> readEntryData();
-    [[nodiscard]] Result<int64_t> extractEntryToFile(
-        const QString& target, TransferProgress* progress = nullptr);
-    [[nodiscard]] bool skipEntry() noexcept;
-
-    [[nodiscard]] int64_t compressedBytesRead() const noexcept;
-
-private:
-    struct archive* m_archive = nullptr;
-    struct archive_entry* m_entry = nullptr;
-};
 
 /**
  * Check whether an archive can be opened for reading as a ZIP.

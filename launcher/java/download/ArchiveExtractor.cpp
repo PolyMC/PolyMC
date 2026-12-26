@@ -26,8 +26,8 @@
 #include <QList>
 #include <QObject>
 
+#include "ArchiveReader.h"
 #include "FileSystem.h"
-#include "MMCZip.h"
 #include "tasks/TransferProgress.h"
 
 using namespace Qt::StringLiterals;
@@ -103,9 +103,9 @@ QString extract(const QString& archive, const QString& target,
         return QObject::tr("Could not open %1").arg(archive);
     }
 
-    MMCZip::ArchiveReader reader;
+    Archive::Reader reader;
     if (const auto open_res =
-            reader.open(archive, MMCZip::ReadMode::AllSupported);
+            reader.open(archive, Archive::ReadMode::AllSupported);
         !open_res)
     {
         return QObject::tr("Could not open %1: %2")
@@ -125,17 +125,17 @@ QString extract(const QString& archive, const QString& target,
     }
 
     QList<DeferredLink> links;
-    MMCZip::EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
 
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step == MMCZip::ArchiveReader::StepStatus::End)
+        if (step == Archive::Reader::StepStatus::End)
         {
             break;
         }
-        if (step == MMCZip::ArchiveReader::StepStatus::Error)
+        if (step == Archive::Reader::StepStatus::Error)
         {
             return error.isEmpty() ? QObject::tr("Unexpected end of archive.")
                                    : error;

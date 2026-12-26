@@ -18,8 +18,8 @@
 #include <minecraft/MinecraftInstance.h>
 #include <launch/LaunchTask.h>
 
+#include "ArchiveReader.h"
 #include "FileSystem.h"
-#include "MMCZip.h"
 #include <QDir>
 #include <QDebug>
 #include <QString>
@@ -48,22 +48,22 @@ static QString replaceSuffix(QString target, const QString& suffix,
 static bool unzipNatives(const QString& source, const QString& destination,
                          bool jnihack, bool openal, bool glfw)
 {
-    MMCZip::ArchiveReader reader;
-    if (!reader.open(source, MMCZip::ReadMode::ZipOnly))
+    Archive::Reader reader;
+    if (!reader.open(source, Archive::ReadMode::ZipOnly))
     {
         return false;
     }
 
-    MMCZip::EntryInfo info;
+    Archive::EntryInfo info;
     QString error;
     while (true)
     {
         const auto step = reader.nextEntry(info, &error);
-        if (step == MMCZip::ArchiveReader::StepStatus::End)
+        if (step == Archive::Reader::StepStatus::End)
         {
             break;
         }
-        if (step == MMCZip::ArchiveReader::StepStatus::Error)
+        if (step == Archive::Reader::StepStatus::Error)
         {
             qCWarning(lcLaunch)
                 << "Failed reading native jar" << source << ":" << error;
