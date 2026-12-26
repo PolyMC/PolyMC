@@ -19,13 +19,16 @@
 #include "Packwiz.h"
 #include "Logging.h"
 
+#include <QByteArray>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
-#include <QTextStream>
 
+#include <cstdint>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <toml++/toml.h>
 #include "FileSystem.h"
@@ -88,50 +91,39 @@ QString indexFileName(const QString& slug)
     return u"%1.pw.toml"_s.arg(slug);
 }
 
-// Values are written as TOML basic strings, so escape what would end them
-// early or break the line
-QString escape(QString value)
+QString fromUtf8(std::string_view value)
 {
-    value.replace(u'\\', u"\\\\"_s);
-    value.replace(u'"', u"\\\""_s);
-    value.replace(u'\n', u"\\n"_s);
-    value.replace(u'\r', u"\\r"_s);
-    value.replace(u'\t', u"\\t"_s);
-    return value;
+    return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
 }
 
-void addToStream(QTextStream& stream, const QString& key, const QString& value)
+void insertString(toml::table& table, std::string_view key,
+                  const QString& value)
 {
-    stream << u"%1 = \"%2\"\n"_s.arg(key, escape(value));
+    const QByteArray utf8 = value.toUtf8();
+    table.insert(
+        key, std::string(utf8.constData(), static_cast<size_t>(utf8.size())));
 }
 
-// Helper functions for extracting data from the TOML file
-QString stringEntry(const toml::table& table, const std::string& key)
+QString stringEntry(const toml::table& table, std::string_view key)
 {
-    const auto node = table[key];
-    if (!node)
+    if (const auto value = table[key].value<std::string_view>())
     {
-        qCCritical(lcModPlatform)
-            << QString::fromStdString("Failed to read str property '" + key +
-                                      "' in mod metadata.");
-        return {};
+        return fromUtf8(*value);
     }
-
-    return QString::fromStdString(node.value_or(""));
+    qCCritical(lcModPlatform)
+        << "Failed to read str property" << fromUtf8(key) << "in mod metadata.";
+    return {};
 }
 
-int intEntry(const toml::table& table, const std::string& key)
+int intEntry(const toml::table& table, std::string_view key)
 {
-    const auto node = table[key];
-    if (!node)
+    if (const auto value = table[key].value<int>())
     {
-        qCCritical(lcModPlatform)
-            << QString::fromStdString("Failed to read int property '" + key +
-                                      "' in mod metadata.");
-        return {};
+        return *value;
     }
-
-    return node.value_or(0);
+    qCCritical(lcModPlatform)
+        << "Failed to read int property" << fromUtf8(key) << "in mod metadata.";
+    return 0;
 }
 
 }  // namespace
@@ -223,46 +215,53 @@ void V1::updateModIndex(const QDir& dir, const Mod& mod)
         }
     }
 
-    // Put TOML data into the file
-    QString content;
-    QTextStream out_stream(&content);
+    toml::table root;
+    insertString(root, "name", mod.name);
+    insertString(root, "filename", mod.filename);
+    insertString(root, "side", mod.side);
 
-    addToStream(out_stream, u"name"_s, mod.name);
-    addToStream(out_stream, u"filename"_s, mod.filename);
-    addToStream(out_stream, u"side"_s, mod.side);
+    toml::table download;
+    insertString(download, "mode", mod.mode);
+    insertString(download, "url", mod.url.toString());
+    insertString(download, "hash-format", mod.hash_format);
+    insertString(download, "hash", mod.hash);
+    root.insert("download", std::move(download));
 
-    out_stream << u"\n[download]\n"_s;
-    addToStream(out_stream, u"mode"_s, mod.mode);
-    addToStream(out_stream, u"url"_s, mod.url.toString());
-    addToStream(out_stream, u"hash-format"_s, mod.hash_format);
-    addToStream(out_stream, u"hash"_s, mod.hash);
-
-    out_stream << u"\n[update]\n"_s;
-    out_stream << u"[update.%1]\n"_s.arg(g_provider_caps.name(mod.provider));
+    toml::table provider;
     switch (mod.provider)
     {
-        case (ModPlatform::Provider::FLAME):
-            out_stream << u"file-id = %1\n"_s.arg(
-                QString::number(mod.file_id.toLongLong()));
-            out_stream << u"project-id = %1\n"_s.arg(
-                QString::number(mod.project_id.toLongLong()));
+        case ModPlatform::Provider::FLAME:
+            provider.insert("file-id",
+                            static_cast<int64_t>(mod.file_id.toLongLong()));
+            provider.insert("project-id",
+                            static_cast<int64_t>(mod.project_id.toLongLong()));
             break;
-        case (ModPlatform::Provider::MODRINTH):
-            addToStream(out_stream, u"mod-id"_s, mod.mod_id().toString());
-            addToStream(out_stream, u"version"_s, mod.version().toString());
+        case ModPlatform::Provider::MODRINTH:
+            insertString(provider, "mod-id", mod.mod_id().toString());
+            insertString(provider, "version", mod.version().toString());
             // Only written for Modrinth-compatible sources, so official
             // Modrinth metadata stays as it was
             if (!mod.api_url.isEmpty())
             {
-                addToStream(out_stream, u"api-url"_s, mod.api_url);
+                insertString(provider, "api-url", mod.api_url);
             }
             break;
     }
-    out_stream << u"\n[update.do_updates]\n"_s;
-    addToStream(out_stream, u"do_updates"_s, mod.do_updates);
 
-    out_stream.flush();
-    if (!FS::writeFile(target_path, content.toUtf8()))
+    toml::table do_updates;
+    insertString(do_updates, "do_updates", mod.do_updates);
+
+    toml::table update;
+    update.insert(g_provider_caps.name(mod.provider), std::move(provider));
+    update.insert("do_updates", std::move(do_updates));
+    root.insert("update", std::move(update));
+
+    std::ostringstream out;
+    out << toml::toml_formatter{root} << '\n';
+    const std::string serialized = std::move(out).str();
+    const QByteArray payload = QByteArray::fromRawData(
+        serialized.data(), static_cast<qsizetype>(serialized.size()));
+    if (!FS::writeFile(target_path, payload))
     {
         qCCritical(lcModPlatform)
             << u"Could not save file %1"_s.arg(normalized_filename);
@@ -330,36 +329,31 @@ V1::Mod V1::getIndexForMod(const QDir& dir, const QString& slug)
     }
 
     const QString file_path = dir.absoluteFilePath(real_filename);
-    QFile index_file(file_path);
-    if (!index_file.open(QIODevice::ReadOnly))
+    const auto raw_res = FS::read(file_path);
+    if (!raw_res)
     {
         qCWarning(lcModPlatform)
             << u"Could not open file %1!"_s.arg(normalized_filename);
-        qCWarning(lcModPlatform) << "Reason: " << index_file.errorString();
+        qCWarning(lcModPlatform) << "Reason: " << raw_res.error();
         return {};
     }
-    const QByteArray raw_data = index_file.readAll();
+    const QByteArray& raw_data = raw_res.value();
     const std::string_view toml_view(raw_data.constData(),
                                      static_cast<size_t>(raw_data.size()));
-    const std::string source_path = file_path.toStdString();
+    const QByteArray path_utf8 = file_path.toUtf8();
+    const std::string_view source_path(path_utf8.constData(),
+                                       static_cast<size_t>(path_utf8.size()));
 
-    toml::parse_result table_parse_result = toml::parse(toml_view, source_path);
-    if (!table_parse_result)
+    toml::parse_result parsed = toml::parse(toml_view, source_path);
+    if (!parsed)
     {
         qCWarning(lcModPlatform)
             << u"Could not open file %1!"_s.arg(normalized_filename);
-        const std::string_view error_description =
-            table_parse_result.error().description();
         qCWarning(lcModPlatform)
-            << "Reason: "
-            << QString::fromUtf8(error_description.data(),
-                                 static_cast<qsizetype>(
-                                     error_description.size()));
+            << "Reason: " << fromUtf8(parsed.error().description());
         return {};
     }
-    const toml::table table = std::move(table_parse_result).table();
-
-    // index_file.close();
+    const toml::table table = std::move(parsed).table();
 
     mod.slug = slug;
     if (mod.slug.endsWith(u".pw.toml"_s))
@@ -372,72 +366,68 @@ V1::Mod V1::getIndexForMod(const QDir& dir, const QString& slug)
     mod.filename = stringEntry(table, "filename");
     mod.side = stringEntry(table, "side");
 
-    {  // [download] info
-        const auto* download_table = table["download"].as_table();
-        if (!download_table)
-        {
-            qCCritical(lcModPlatform)
-                << u"No [download] section found on mod metadata!"_s;
-            return {};
-        }
+    const auto* download_table = table["download"].as_table();
+    if (!download_table)
+    {
+        qCCritical(lcModPlatform)
+            << u"No [download] section found on mod metadata!"_s;
+        return {};
+    }
+    mod.mode = stringEntry(*download_table, "mode");
+    mod.url = QUrl(stringEntry(*download_table, "url"));
+    mod.hash_format = stringEntry(*download_table, "hash-format");
+    mod.hash = stringEntry(*download_table, "hash");
 
-        mod.mode = stringEntry(*download_table, "mode");
-        mod.url = QUrl(stringEntry(*download_table, "url"));
-        mod.hash_format = stringEntry(*download_table, "hash-format");
-        mod.hash = stringEntry(*download_table, "hash");
+    using Provider = ModPlatform::Provider;
+    const auto* update_table = table["update"].as_table();
+    if (!update_table)
+    {
+        qCCritical(lcModPlatform)
+            << u"No [update] section found on mod metadata!"_s;
+        return {};
     }
 
-    {  // [update] info
-        using Provider = ModPlatform::Provider;
+    if (const auto* do_updates_table = (*update_table)["do_updates"].as_table())
+    {
+        mod.do_updates = stringEntry(*do_updates_table, "do_updates");
+    }
+    // Prism Launcher writes its own key instead, keep the mods it locked
+    // from updating locked here too
+    else if (table["x-prismlauncher-lock-update"].value_or(false))
+    {
+        mod.do_updates = u"false"_s;
+    }
+    else
+    {
+        qCDebug(lcModPlatform)
+            << u"No [do_updates] section found in mod metadata!"_s;
+    }
 
-        const auto update_table = table["update"];
-        if (!update_table || !update_table.is_table())
+    if (const auto* flame_table =
+            (*update_table)[g_provider_caps.name(Provider::FLAME)].as_table())
+    {
+        mod.provider = Provider::FLAME;
+        mod.file_id = intEntry(*flame_table, "file-id");
+        mod.project_id = intEntry(*flame_table, "project-id");
+    }
+    else if (const auto* modrinth_table =
+                 (*update_table)[g_provider_caps.name(Provider::MODRINTH)]
+                     .as_table())
+    {
+        mod.provider = Provider::MODRINTH;
+        mod.mod_id() = stringEntry(*modrinth_table, "mod-id");
+        mod.version() = stringEntry(*modrinth_table, "version");
+        // Optional, missing means official Modrinth
+        if (const auto api_url =
+                (*modrinth_table)["api-url"].value<std::string_view>())
         {
-            qCCritical(lcModPlatform)
-                << u"No [update] section found on mod metadata!"_s;
-            return {};
+            mod.api_url = Modrinth::normalizeApiUrl(fromUtf8(*api_url));
         }
-
-        if (const auto* do_updates_table =
-                update_table["do_updates"].as_table())
-        {
-            mod.do_updates = stringEntry(*do_updates_table, "do_updates");
-        }
-        // Prism Launcher writes its own key instead, keep the mods it locked
-        // from updating locked here too
-        else if (table["x-prismlauncher-lock-update"].value_or(false))
-        {
-            mod.do_updates = u"false"_s;
-        }
-        else
-        {
-            qCDebug(lcModPlatform)
-                << u"No [do_updates] section found in mod metadata!"_s;
-        }
-
-        if (const auto* flame_table =
-                update_table[g_provider_caps.name(Provider::FLAME)].as_table())
-        {
-            mod.provider = Provider::FLAME;
-            mod.file_id = intEntry(*flame_table, "file-id");
-            mod.project_id = intEntry(*flame_table, "project-id");
-        }
-        else if (const auto* modrinth_table =
-                     update_table[g_provider_caps.name(Provider::MODRINTH)]
-                         .as_table())
-        {
-            mod.provider = Provider::MODRINTH;
-            mod.mod_id() = stringEntry(*modrinth_table, "mod-id");
-            mod.version() = stringEntry(*modrinth_table, "version");
-            // Optional, missing means official Modrinth
-            mod.api_url = Modrinth::normalizeApiUrl(QString::fromStdString(
-                (*modrinth_table)["api-url"].value_or("")));
-        }
-        else
-        {
-            qCCritical(lcModPlatform) << u"No mod provider on mod metadata!"_s;
-            return {};
-        }
+    }
+    else
+    {
+        qCCritical(lcModPlatform) << u"No mod provider on mod metadata!"_s;
+        return {};
     }
 
     return mod;
