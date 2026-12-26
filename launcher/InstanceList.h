@@ -15,19 +15,19 @@
 
 #pragma once
 
-#include <QObject>
 #include <QAbstractListModel>
-#include <QSet>
+#include <QHash>
 #include <QList>
+#include <QObject>
+#include <QSet>
 #include <QStack>
-#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
 
 #include <cstdint>
-#include <utility>
 
+#include "InstanceGroups.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/Setting.h"
 #include "settings/SettingsObject.h"
@@ -37,34 +37,6 @@ class QFileSystemWatcher;
 class InstanceTask;
 struct InstanceName;
 
-using InstanceId = QString;
-using GroupId = QString;
-using InstanceLocator = std::pair<InstancePtr, int>;
-
-enum class InstCreateError
-{
-    NoCreateError = 0,
-    NoSuchVersion,
-    UnknownCreateError,
-    InstExists,
-    CantCreateDir
-};
-
-enum class GroupsState
-{
-    NotLoaded,
-    Steady,
-    Dirty
-};
-
-struct TrashHistoryItem
-{
-    QString id;
-    QString polyPath;
-    QString trashPath;
-    QString groupName;
-};
-
 class InstanceList : public QAbstractListModel
 {
     Q_OBJECT
@@ -72,103 +44,72 @@ class InstanceList : public QAbstractListModel
 public:
     explicit InstanceList(SettingsObjectPtr settings, const QString& dir,
                           QObject* parent = nullptr);
-    virtual ~InstanceList();
+    ~InstanceList() override;
 
-public:
     QModelIndex index(int row, int column = 0,
                       const QModelIndex& parent = QModelIndex()) const override;
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role) const override;
     Qt::ItemFlags flags(const QModelIndex& index) const override;
-
     bool setData(const QModelIndex& index, const QVariant& value,
                  int role) override;
 
     enum AdditionalRoles
     {
         GroupRole = Qt::UserRole,
-        InstancePointerRole = 0x34B1CB48,  ///< Return pointer to real instance
-        InstanceIDRole = 0x34B1CB49        ///< Return id if the instance
+        InstancePointerRole = 0x34B1CB48,
+        InstanceIDRole = 0x34B1CB49
     };
-    /*!
-     * \brief Error codes returned by functions in the InstanceList class.
-     * NoError Indicates that no error occurred.
-     * UnknownError indicates that an unspecified error occurred.
-     */
+
     enum InstListError
     {
         NoError = 0,
         UnknownError
     };
 
-    InstancePtr at(int i) const
+    [[nodiscard]] InstancePtr at(int i) const
     {
         return m_instances.at(i);
     }
 
-    int count() const
+    [[nodiscard]] int count() const
     {
-        return m_instances.count();
+        return static_cast<int>(m_instances.count());
     }
 
     InstListError loadList();
     void saveNow();
 
-    /* O(n) */
-    InstancePtr getInstanceById(const QString& id) const;
-    /* O(n) */
-    InstancePtr getInstanceByManagedName(const QString& name) const;
-    QModelIndex getInstanceIndexById(const QString& id) const;
-    QStringList getGroups() const;
-    bool isGroupCollapsed(const QString& group) const;
+    [[nodiscard]] InstancePtr getInstanceById(const QString& id) const;
+    [[nodiscard]] InstancePtr getInstanceByManagedName(
+        const QString& name) const;
+    [[nodiscard]] QModelIndex getInstanceIndexById(const QString& id) const;
 
-    GroupId getInstanceGroup(const InstanceId& id) const;
+    [[nodiscard]] QStringList getGroups() const;
+    [[nodiscard]] bool isGroupCollapsed(const QString& group) const;
+    [[nodiscard]] GroupId getInstanceGroup(const InstanceId& id) const;
     void setInstanceGroup(const InstanceId& id, const GroupId& name);
-
     void deleteGroup(const GroupId& name);
+
     bool trashInstance(const InstanceId& id);
-    bool trashedSomething() const;
+    [[nodiscard]] bool trashedSomething() const;
     void undoTrashInstance();
     void deleteInstance(const InstanceId& id);
 
-    // Wrap an instance creation task in some more task machinery and make it
-    // ready to be used
     Task* wrapInstanceTask(InstanceTask* task);
-
-    /**
-     * Create a new empty staging area for instance creation and @return a
-     * path/key top commit it later. Used by instance manipulation tasks.
-     */
     QString getStagedInstancePath();
-
-    /**
-     * Commit the staging area given by @path to the provider - used when
-     * creation succeeds. Used by instance manipulation tasks. overwrite
-     * is used when another similar instance already exists, and we want to
-     * override it
-     * - for instance, when updating it.
-     */
     bool commitStagedInstance(const QString& path, const InstanceName& name,
                               const QString& group, bool overwrite);
-
-    /**
-     * Destroy a previously created staging area given by @path - used when
-     * creation fails. Used by instance manipulation tasks.
-     */
     bool destroyStagingPath(const QString& path);
 
     int64_t getTotalPlayTime();
 
     Qt::DropActions supportedDragActions() const override;
-
     Qt::DropActions supportedDropActions() const override;
-
     bool canDropMimeData(const QMimeData* data, Qt::DropAction action, int row,
                          int column, const QModelIndex& parent) const override;
-
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row,
                       int column, const QModelIndex& parent) override;
-
     QStringList mimeTypes() const override;
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
 
@@ -176,11 +117,10 @@ Q_SIGNALS:
     void dataIsInvalid();
     void instancesChanged();
     void instanceSelectRequest(QString id);
-    void groupsChanged(QSet<QString> groups);
 
 public Q_SLOTS:
-    void on_InstFolderChanged(const Setting& setting, const QVariant& value);
-    void on_GroupStateChanged(const QString& group, bool collapsed);
+    void onInstFolderChanged(const Setting& setting, const QVariant& value);
+    void onGroupStateChanged(const QString& group, bool collapsed);
 
 private Q_SLOTS:
     void propertiesChanged(MinecraftInstance* inst);
@@ -188,33 +128,37 @@ private Q_SLOTS:
     void instanceDirContentsChanged(const QString& path);
 
 private:
-    int getInstIndex(const MinecraftInstance* inst) const;
+    struct TrashHistoryItem
+    {
+        QString m_id;
+        QString m_poly_path;
+        QString m_trash_path;
+        QString m_group_name;
+    };
+
+    [[nodiscard]] int getInstIndex(const MinecraftInstance* inst) const;
+    void rebuildRowIndex();
     void updateTotalPlayTime();
     void suspendWatch();
     void resumeWatch();
     void add(const QList<InstancePtr>& list);
     void removeInstanceRange(int& front, int& back, int current);
-    void loadGroupList();
     void saveGroupList();
     QList<InstanceId> discoverInstances();
     InstancePtr loadInstance(const InstanceId& id);
 
-private:
-    int m_watchLevel = 0;
-    int64_t totalPlayTime = 0;
+    int m_watch_level = 0;
+    int64_t m_total_play_time = 0;
     bool m_dirty = false;
+    bool m_instances_probed = false;
+
     QList<InstancePtr> m_instances;
-    QSet<QString> m_groupNameCache;
+    QHash<InstanceId, int> m_id_to_row;
+    QSet<InstanceId> m_discovered_ids;
 
-    SettingsObjectPtr m_globalSettings;
-    QString m_instDir;
-    QFileSystemWatcher* m_watcher;
-    // FIXME: this is so inefficient that looking at it is almost painful.
-    QSet<QString> m_collapsedGroups;
-    QMap<InstanceId, GroupId> m_instanceGroupIndex;
-    QSet<InstanceId> instanceSet;
-    bool m_groupsLoaded = false;
-    bool m_instancesProbed = false;
-
-    QStack<TrashHistoryItem> m_trashHistory;
+    SettingsObjectPtr m_global_settings;
+    QString m_inst_dir;
+    QFileSystemWatcher* m_watcher = nullptr;
+    InstanceGroups m_groups;
+    QStack<TrashHistoryItem> m_trash_history;
 };

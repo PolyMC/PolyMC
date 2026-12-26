@@ -33,55 +33,50 @@
  *      limitations under the License.
  */
 
-#include <QByteArray>
+#include "InstanceList.h"
 #include "Logging.h"
+
+#include <QByteArray>
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonParseError>
-#include <QJsonValue>
 #include <QMimeData>
-#include <QSet>
-#include <QStack>
-#include <QTimer>
-#include <QUuid>
 
 #include <algorithm>
 #include <memory>
 #include <utility>
 
-#include "ExponentialSeries.h"
 #include "FileSystem.h"
-#include "InstanceList.h"
+#include "InstanceStaging.h"
 #include "InstanceTask.h"
-#include "QObjectPtr.h"
 #include "WatchLock.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/INISettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
-#ifdef Q_OS_WIN32
-#include <windows.h>
-#endif
-
 namespace
 {
-constexpr int g_group_file_format_version = 1;
+struct RemovedRow
+{
+    InstancePtr m_instance;
+    int m_row = -1;
+};
+
+bool removedRowDescending(const RemovedRow& left, const RemovedRow& right)
+{
+    return left.m_row > right.m_row;
+}
 }  // namespace
 
 InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
                            QObject* parent)
-    : QAbstractListModel(parent), m_globalSettings(settings)
+    : QAbstractListModel(parent), m_global_settings(std::move(settings))
 {
     resumeWatch();
-    // Create and normalize path
     FS::ensureFolderPathExists(dir);
 
     connect(this, &InstanceList::instancesChanged, this,
@@ -89,16 +84,14 @@ InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
 
     // NOTE: canonicalPath requires the path to exist. Do not move this above
     // the creation block!
-    m_instDir = QDir(dir).canonicalPath();
+    m_inst_dir = QDir(dir).canonicalPath();
     m_watcher = new QFileSystemWatcher(this);
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
             &InstanceList::instanceDirContentsChanged);
-    m_watcher->addPath(m_instDir);
+    m_watcher->addPath(m_inst_dir);
 }
 
-InstanceList::~InstanceList()
-{
-}
+InstanceList::~InstanceList() = default;
 
 Qt::DropActions InstanceList::supportedDragActions() const
 {
@@ -134,7 +127,7 @@ QStringList InstanceList::mimeTypes() const
 
 QMimeData* InstanceList::mimeData(const QModelIndexList& indexes) const
 {
-    auto mime_data = QAbstractListModel::mimeData(indexes);
+    auto* mime_data = QAbstractListModel::mimeData(indexes);
     if (indexes.size() == 1)
     {
         const QString instance_id =
@@ -146,7 +139,7 @@ QMimeData* InstanceList::mimeData(const QModelIndexList& indexes) const
 
 int InstanceList::rowCount(const QModelIndex& parent) const
 {
-    return parent.isValid() ? 0 : m_instances.count();
+    return parent.isValid() ? 0 : static_cast<int>(m_instances.count());
 }
 
 QModelIndex InstanceList::index(int row, int column,
@@ -156,7 +149,7 @@ QModelIndex InstanceList::index(int row, int column,
     {
         return QModelIndex();
     }
-    return createIndex(row, column, (void*)m_instances.at(row).get());
+    return createIndex(row, column, static_cast<void*>(m_instances.at(row).get()));
 }
 
 QVariant InstanceList::data(const QModelIndex& index, int role) const
@@ -169,35 +162,20 @@ QVariant InstanceList::data(const QModelIndex& index, int role) const
     switch (role)
     {
         case InstancePointerRole:
-        {
             return QVariant::fromValue(static_cast<void*>(instance));
-        }
         case InstanceIDRole:
-        {
             return instance->id();
-        }
         case Qt::EditRole:
         case Qt::DisplayRole:
-        {
             return instance->name();
-        }
         case Qt::AccessibleTextRole:
-        {
             return tr("%1 Instance").arg(instance->name());
-        }
         case Qt::ToolTipRole:
-        {
             return instance->instanceRoot();
-        }
         case Qt::DecorationRole:
-        {
             return instance->iconKey();
-        }
-        // HACK: see InstanceView.h in gui!
         case GroupRole:
-        {
-            return m_instanceGroupIndex.value(instance->id());
-        }
+            return m_groups.groupFor(instance->id());
         default:
             break;
     }
@@ -207,11 +185,7 @@ QVariant InstanceList::data(const QModelIndex& index, int role) const
 bool InstanceList::setData(const QModelIndex& index, const QVariant& value,
                            int role)
 {
-    if (!index.isValid())
-    {
-        return false;
-    }
-    if (role != Qt::EditRole)
+    if (!index.isValid() || role != Qt::EditRole)
     {
         return false;
     }
@@ -238,48 +212,25 @@ Qt::ItemFlags InstanceList::flags(const QModelIndex& index) const
 
 GroupId InstanceList::getInstanceGroup(const InstanceId& id) const
 {
-    const auto instance = getInstanceById(id);
-    if (!instance)
+    if (!m_id_to_row.contains(id))
     {
         return GroupId();
     }
-    const auto it = m_instanceGroupIndex.find(instance->id());
-    if (it != m_instanceGroupIndex.end())
-    {
-        return *it;
-    }
-    return GroupId();
+    return m_groups.groupFor(id);
 }
 
 void InstanceList::setInstanceGroup(const InstanceId& id, const GroupId& name)
 {
-    const auto instance = getInstanceById(id);
-    if (!instance)
+    const auto row_it = m_id_to_row.constFind(id);
+    if (row_it == m_id_to_row.cend())
     {
         qCDebug(lcLauncher) << "Attempt to set a null instance's group";
         return;
     }
 
-    bool changed = false;
-    auto it = m_instanceGroupIndex.find(instance->id());
-    if (it != m_instanceGroupIndex.end())
+    if (m_groups.setGroup(id, name))
     {
-        if (*it != name)
-        {
-            *it = name;
-            changed = true;
-        }
-    }
-    else
-    {
-        changed = true;
-        m_instanceGroupIndex[id] = name;
-    }
-
-    if (changed)
-    {
-        m_groupNameCache.insert(name);
-        const int row = getInstIndex(instance.get());
+        const int row = row_it.value();
         Q_EMIT dataChanged(index(row), index(row), {GroupRole});
         saveGroupList();
     }
@@ -287,28 +238,24 @@ void InstanceList::setInstanceGroup(const InstanceId& id, const GroupId& name)
 
 QStringList InstanceList::getGroups() const
 {
-    return m_groupNameCache.values();
+    return m_groups.groupNames();
 }
 
 void InstanceList::deleteGroup(const GroupId& name)
 {
-    bool removed = false;
     qCDebug(lcLauncher) << "Delete group" << name;
-    for (int idx = 0; idx < m_instances.size(); ++idx)
+    const QList<InstanceId> affected = m_groups.removeGroup(name);
+    for (const auto& instance_id : affected)
     {
-        const auto& instance_id = m_instances[idx]->id();
-        auto it = m_instanceGroupIndex.find(instance_id);
-        if (it != m_instanceGroupIndex.end() && *it == name)
+        qCDebug(lcLauncher) << "Remove" << instance_id << "from group" << name;
+        if (const auto row_it = m_id_to_row.constFind(instance_id);
+            row_it != m_id_to_row.cend())
         {
-            m_instanceGroupIndex.erase(it);
-            qCDebug(lcLauncher) << "Remove" << instance_id << "from group"
-                                << name;
-            removed = true;
-            Q_EMIT dataChanged(index(idx), index(idx), {GroupRole});
+            const int row = row_it.value();
+            Q_EMIT dataChanged(index(row), index(row), {GroupRole});
         }
     }
-    m_groupNameCache.remove(name);
-    if (removed)
+    if (!affected.isEmpty())
     {
         saveGroupList();
     }
@@ -316,7 +263,7 @@ void InstanceList::deleteGroup(const GroupId& name)
 
 bool InstanceList::isGroupCollapsed(const QString& group) const
 {
-    return m_collapsedGroups.contains(group);
+    return m_groups.isCollapsed(group);
 }
 
 bool InstanceList::trashInstance(const InstanceId& id)
@@ -325,84 +272,84 @@ bool InstanceList::trashInstance(const InstanceId& id)
     if (!instance)
     {
         qCDebug(lcLauncher) << "Cannot trash instance" << id
-                 << ". No such instance is present (deleted externally?).";
+                            << ". No such instance is present (deleted externally?).";
         return false;
     }
 
-    const auto cached_group_id = m_instanceGroupIndex.value(id);
+    const GroupId cached_group_id = m_groups.groupFor(id);
 
     qCDebug(lcLauncher) << "Will trash instance" << id;
     QString trashed_location;
-
     if (!FS::trash(instance->instanceRoot(), &trashed_location))
     {
-        qCDebug(lcLauncher) << "Trash of instance" << id
-                 << "has not been completely successfully...";
+        qCDebug(lcLauncher)
+            << "Trash of instance" << id
+            << "has not been completely successfully...";
         return false;
     }
 
-    if (m_instanceGroupIndex.remove(id))
+    if (m_groups.removeInstance(id))
     {
         saveGroupList();
     }
 
-    qCDebug(lcLauncher) << "Instance" << id << "has been trashed by the launcher.";
+    qCDebug(lcLauncher) << "Instance" << id
+                        << "has been trashed by the launcher.";
     if (!trashed_location.isEmpty())
     {
-        m_trashHistory.push(
+        m_trash_history.push(
             {id, instance->instanceRoot(), trashed_location, cached_group_id});
     }
-
     return true;
 }
 
 bool InstanceList::trashedSomething() const
 {
-    return !m_trashHistory.empty();
+    return !m_trash_history.empty();
 }
 
 void InstanceList::undoTrashInstance()
 {
-    if (m_trashHistory.empty())
+    if (m_trash_history.empty())
     {
         qCWarning(lcLauncher) << "Nothing to recover from trash.";
         return;
     }
 
-    auto top = m_trashHistory.pop();
-    if (top.trashPath.isEmpty())
+    TrashHistoryItem top = m_trash_history.pop();
+    if (top.m_trash_path.isEmpty())
     {
-        qCWarning(lcLauncher) << "Cannot recover instance" << top.id
-                   << "from trash: trash path is unavailable.";
+        qCWarning(lcLauncher) << "Cannot recover instance" << top.m_id
+                              << "from trash: trash path is unavailable.";
         return;
     }
 
-    while (QDir(top.polyPath).exists())
+    while (QDir(top.m_poly_path).exists())
     {
-        top.id += u"1"_s;
-        top.polyPath += u"1"_s;
+        top.m_id += u"1"_s;
+        top.m_poly_path += u"1"_s;
     }
 
-    qCDebug(lcLauncher) << "Moving" << top.trashPath << "back to" << top.polyPath;
-    if (!QFile(top.trashPath).rename(top.polyPath))
+    qCDebug(lcLauncher) << "Moving" << top.m_trash_path << "back to"
+                        << top.m_poly_path;
+    if (!QFile(top.m_trash_path).rename(top.m_poly_path))
     {
-        FS::copy copier(top.trashPath, top.polyPath);
+        FS::copy copier(top.m_trash_path, top.m_poly_path);
         copier.followSymlinks(false);
         if (!copier.run())
         {
-            FS::deletePath(top.polyPath);
-            qCWarning(lcLauncher) << "Failed to move" << top.trashPath << "back to"
-                       << top.polyPath;
+            FS::deletePath(top.m_poly_path);
+            qCWarning(lcLauncher) << "Failed to move" << top.m_trash_path
+                                  << "back to" << top.m_poly_path;
             return;
         }
-        FS::deletePath(top.trashPath);
+        FS::deletePath(top.m_trash_path);
     }
 
-    instanceSet.insert(top.id);
-    if (!top.groupName.isEmpty())
+    m_discovered_ids.insert(top.m_id);
+    if (!top.m_group_name.isEmpty())
     {
-        m_instanceGroupIndex[top.id] = top.groupName;
-        m_groupNameCache.insert(top.groupName);
+        m_groups.setGroup(top.m_id, top.m_group_name);
     }
 
     saveGroupList();
@@ -415,7 +362,7 @@ void InstanceList::deleteInstance(const InstanceId& id)
     if (!instance)
     {
         qCDebug(lcLauncher) << "Cannot delete instance" << id
-                 << ". No such instance is present (deleted externally?).";
+                            << ". No such instance is present (deleted externally?).";
         return;
     }
 
@@ -423,49 +370,35 @@ void InstanceList::deleteInstance(const InstanceId& id)
     if (!FS::deletePath(instance->instanceRoot()))
     {
         qCWarning(lcLauncher) << "Deletion of instance" << id
-                   << "has not been completely successful ...";
+                              << "has not been completely successful ...";
         return;
     }
 
-    if (m_instanceGroupIndex.remove(id))
+    if (m_groups.removeInstance(id))
     {
         saveGroupList();
     }
 
-    qCDebug(lcLauncher) << "Instance" << id << "has been deleted by the launcher.";
+    qCDebug(lcLauncher) << "Instance" << id
+                        << "has been deleted by the launcher.";
 }
 
-namespace
+void InstanceList::rebuildRowIndex()
 {
-bool orderSortPredicate(const InstanceLocator& left,
-                        const InstanceLocator& right)
-{
-    return left.second > right.second;
-}
-
-QMap<InstanceId, InstanceLocator> getIdMapping(const QList<InstancePtr>& list)
-{
-    QMap<InstanceId, InstanceLocator> out;
-    int index = 0;
-    for (const auto& item : list)
+    m_id_to_row.clear();
+    m_id_to_row.reserve(m_instances.size());
+    for (int row = 0; row < m_instances.size(); ++row)
     {
-        const auto id = item->id();
-        if (out.contains(id))
-        {
-            qCWarning(lcLauncher) << "Duplicate ID" << id << "in instance list";
-        }
-        out[id] = std::make_pair(item, index);
-        index++;
+        m_id_to_row.insert(m_instances.at(row)->id(), row);
     }
-    return out;
 }
-}  // namespace
 
 void InstanceList::removeInstanceRange(int& front, int& back, int current)
 {
     beginRemoveRows(QModelIndex(), front, back);
     m_instances.erase(m_instances.begin() + front,
                       m_instances.begin() + back + 1);
+    rebuildRowIndex();
     endRemoveRows();
     front = -1;
     back = current;
@@ -473,9 +406,9 @@ void InstanceList::removeInstanceRange(int& front, int& back, int current)
 
 QList<InstanceId> InstanceList::discoverInstances()
 {
-    qCDebug(lcLauncher) << "Discovering instances in" << m_instDir;
+    qCDebug(lcLauncher) << "Discovering instances in" << m_inst_dir;
     QList<InstanceId> out;
-    QDirIterator iter(m_instDir,
+    QDirIterator iter(m_inst_dir,
                       QDir::Dirs | QDir::NoDot | QDir::NoDotDot |
                           QDir::Readable | QDir::Hidden,
                       QDirIterator::FollowSymlinks);
@@ -494,75 +427,64 @@ QList<InstanceId> InstanceList::discoverInstances()
             const QString link_target = dir_info.isJunction()
                                             ? dir_info.junctionTarget()
                                             : dir_info.symLinkTarget();
-            if (FS::isPathInside(m_instDir, link_target, true))
+            if (FS::isPathInside(m_inst_dir, link_target, true))
             {
                 qCDebug(lcLauncher) << "Ignoring symlink" << sub_dir
-                         << "that leads into the instances folder";
+                                    << "that leads into the instances folder";
                 continue;
             }
         }
-        const auto id = dir_info.fileName();
+        const InstanceId id = dir_info.fileName();
         out.append(id);
         qCDebug(lcLauncher) << "Found instance ID" << id;
     }
-    instanceSet = QSet<QString>(out.begin(), out.end());
-    m_instancesProbed = true;
+    m_discovered_ids = QSet<InstanceId>(out.begin(), out.end());
+    m_instances_probed = true;
     return out;
 }
 
 InstanceList::InstListError InstanceList::loadList()
 {
-    auto existing_ids = getIdMapping(m_instances);
-
+    QHash<InstanceId, int> remaining = m_id_to_row;
     QList<InstancePtr> new_instances;
     const auto discovered_ids = discoverInstances();
 
     for (const auto& id : discovered_ids)
     {
-        if (existing_ids.contains(id))
+        if (remaining.remove(id))
         {
-            existing_ids.remove(id);
             qCDebug(lcLauncher) << "Should keep and soft-reload" << id;
         }
-        else
+        else if (InstancePtr instance = loadInstance(id))
         {
-            if (InstancePtr instance = loadInstance(id))
-            {
-                new_instances.append(instance);
-            }
+            new_instances.append(std::move(instance));
         }
     }
 
-    // TODO: looks like a general algorithm with a few specifics inserted. Do
-    // something about it.
-    if (!existing_ids.isEmpty())
+    if (!remaining.isEmpty())
     {
-        // get the list of removed instances and sort it by their original
-        // index, from last to first
-        auto removed_instances = existing_ids.values();
-        std::sort(removed_instances.begin(), removed_instances.end(),
-                  orderSortPredicate);
-        // remove the contiguous ranges of rows
+        QList<RemovedRow> removed_rows;
+        removed_rows.reserve(remaining.size());
+        for (auto it = remaining.cbegin(); it != remaining.cend(); ++it)
+        {
+            removed_rows.append({m_instances.at(it.value()), it.value()});
+        }
+        std::sort(removed_rows.begin(), removed_rows.end(),
+                  removedRowDescending);
+
         int front_bookmark = -1;
         int back_bookmark = -1;
         int current_item = -1;
-        for (const auto& removed_item : removed_instances)
+        for (const auto& removed_item : removed_rows)
         {
-            auto instance = removed_item.first;
-            instance->invalidate();
-            current_item = removed_item.second;
+            removed_item.m_instance->invalidate();
+            current_item = removed_item.m_row;
             if (back_bookmark == -1)
             {
-                // no bookmark yet
                 back_bookmark = current_item;
             }
-            else if (current_item == front_bookmark - 1)
+            else if (current_item != front_bookmark - 1)
             {
-                // part of contiguous sequence, continue
-            }
-            else
-            {
-                // seam between previous and current item
                 removeInstanceRange(front_bookmark, back_bookmark,
                                     current_item);
             }
@@ -573,10 +495,12 @@ InstanceList::InstListError InstanceList::loadList()
             removeInstanceRange(front_bookmark, back_bookmark, current_item);
         }
     }
+
     if (!new_instances.isEmpty())
     {
         add(new_instances);
     }
+
     m_dirty = false;
     updateTotalPlayTime();
     return NoError;
@@ -584,10 +508,10 @@ InstanceList::InstListError InstanceList::loadList()
 
 void InstanceList::updateTotalPlayTime()
 {
-    totalPlayTime = 0;
+    m_total_play_time = 0;
     for (const auto& instance : std::as_const(m_instances))
     {
-        totalPlayTime += instance->totalTimePlayed();
+        m_total_play_time += instance->totalTimePlayed();
     }
 }
 
@@ -601,11 +525,14 @@ void InstanceList::saveNow()
 
 void InstanceList::add(const QList<InstancePtr>& list)
 {
-    beginInsertRows(QModelIndex(), m_instances.count(),
-                    m_instances.count() + list.size() - 1);
+    const int start_row = static_cast<int>(m_instances.count());
+    beginInsertRows(QModelIndex(), start_row,
+                    start_row + static_cast<int>(list.size()) - 1);
     m_instances.append(list);
+    int row = start_row;
     for (const auto& instance : list)
     {
+        m_id_to_row.insert(instance->id(), row++);
         connect(instance.get(), &MinecraftInstance::propertiesChanged, this,
                 &InstanceList::propertiesChanged);
     }
@@ -614,13 +541,13 @@ void InstanceList::add(const QList<InstancePtr>& list)
 
 void InstanceList::resumeWatch()
 {
-    if (m_watchLevel > 0)
+    if (m_watch_level > 0)
     {
         qCWarning(lcLauncher) << "Bad suspend level resume in instance list";
         return;
     }
-    m_watchLevel++;
-    if (m_watchLevel > 0 && m_dirty)
+    m_watch_level++;
+    if (m_watch_level > 0 && m_dirty)
     {
         loadList();
     }
@@ -628,13 +555,13 @@ void InstanceList::resumeWatch()
 
 void InstanceList::suspendWatch()
 {
-    m_watchLevel--;
+    m_watch_level--;
 }
 
 void InstanceList::providerUpdated()
 {
     m_dirty = true;
-    if (m_watchLevel == 1)
+    if (m_watch_level == 1)
     {
         loadList();
     }
@@ -644,16 +571,14 @@ InstancePtr InstanceList::getInstanceById(const QString& id) const
 {
     if (id.isEmpty())
     {
-        return InstancePtr();
+        return {};
     }
-    for (const auto& instance : m_instances)
+    const auto it = m_id_to_row.constFind(id);
+    if (it == m_id_to_row.cend())
     {
-        if (instance->id() == id)
-        {
-            return instance;
-        }
+        return {};
     }
-    return InstancePtr();
+    return m_instances.at(it.value());
 }
 
 InstancePtr InstanceList::getInstanceByManagedName(const QString& name) const
@@ -662,7 +587,6 @@ InstancePtr InstanceList::getInstanceByManagedName(const QString& name) const
     {
         return {};
     }
-
     for (const auto& instance : m_instances)
     {
         if (instance->getManagedPackName() == name)
@@ -670,24 +594,29 @@ InstancePtr InstanceList::getInstanceByManagedName(const QString& name) const
             return instance;
         }
     }
-
     return {};
 }
 
 QModelIndex InstanceList::getInstanceIndexById(const QString& id) const
 {
-    return index(getInstIndex(getInstanceById(id).get()));
+    if (id.isEmpty())
+    {
+        return {};
+    }
+    const auto it = m_id_to_row.constFind(id);
+    return it != m_id_to_row.cend() ? index(it.value()) : QModelIndex();
 }
 
 int InstanceList::getInstIndex(const MinecraftInstance* inst) const
 {
-    const int count = m_instances.count();
-    for (int i = 0; i < count; i++)
+    if (!inst)
     {
-        if (inst == m_instances[i].get())
-        {
-            return i;
-        }
+        return -1;
+    }
+    const auto it = m_id_to_row.constFind(inst->id());
+    if (it != m_id_to_row.cend() && m_instances.at(it.value()).get() == inst)
+    {
+        return it.value();
     }
     return -1;
 }
@@ -704,207 +633,49 @@ void InstanceList::propertiesChanged(MinecraftInstance* inst)
 
 InstancePtr InstanceList::loadInstance(const InstanceId& id)
 {
-    if (!m_groupsLoaded)
+    if (!m_groups.isLoaded())
     {
-        loadGroupList();
+        m_groups.load(m_inst_dir);
     }
 
-    const auto instance_root = FS::pathCombine(m_instDir, id);
+    const QString instance_root = FS::pathCombine(m_inst_dir, id);
     auto instance_settings = std::make_shared<INISettingsObject>(
         FS::pathCombine(instance_root, u"instance.cfg"_s));
-    InstancePtr instance;
-
     instance_settings->registerSetting(u"InstanceType"_s, u""_s);
 
     const QString instance_type =
         instance_settings->get(u"InstanceType"_s).toString();
 
+    InstancePtr instance;
     // NOTE: Some PolyMC versions didn't save the InstanceType properly. We will
     // just bank on the probability that this is probably a OneSix instance
     if (instance_type == "OneSix"_L1 || instance_type.isEmpty())
     {
         instance = std::make_shared<MinecraftInstance>(
-            m_globalSettings, instance_settings, instance_root);
+            m_global_settings, instance_settings, instance_root);
     }
     else
     {
         instance = MinecraftInstance::createInvalid(
-            m_globalSettings, instance_settings, instance_root);
+            m_global_settings, instance_settings, instance_root);
     }
+
     qCDebug(lcLauncher) << "Loaded instance " << instance->name() << " from "
-             << instance->instanceRoot();
+                        << instance->instanceRoot();
     return instance;
 }
 
 void InstanceList::saveGroupList()
 {
-    qCDebug(lcLauncher) << "Will save group list now.";
-    if (!m_instancesProbed)
+    if (!m_instances_probed)
     {
-        qCDebug(lcLauncher) << "Group saving prevented because we don't know the full "
-                    "list of instances yet.";
+        qCDebug(lcLauncher)
+            << "Group saving prevented because we don't know the full list of "
+               "instances yet.";
         return;
     }
-    WatchLock lock(*m_watcher, m_instDir);
-    const QString group_file_name = m_instDir + u"/instgroups.json"_s;
-    QMap<QString, QSet<QString>> reverse_group_map;
-    for (auto iter = m_instanceGroupIndex.cbegin();
-         iter != m_instanceGroupIndex.cend(); ++iter)
-    {
-        const QString& id = iter.key();
-        const QString& group = iter.value();
-        if (group.isEmpty())
-        {
-            continue;
-        }
-        if (!instanceSet.contains(id))
-        {
-            qCDebug(lcLauncher) << "Skipping saving missing instance" << id
-                     << "to groups list.";
-            continue;
-        }
-
-        reverse_group_map[group].insert(id);
-    }
-    QJsonObject toplevel;
-    toplevel.insert(u"formatVersion"_s, QJsonValue(u"1"_s));
-    QJsonObject groups_object;
-    for (auto iter = reverse_group_map.cbegin();
-         iter != reverse_group_map.cend(); ++iter)
-    {
-        const auto& instances = iter.value();
-        const auto& name = iter.key();
-        QJsonObject group_obj;
-        QJsonArray instance_array;
-        group_obj.insert(u"hidden"_s,
-                         QJsonValue(m_collapsedGroups.contains(name)));
-        for (const auto& item : instances)
-        {
-            instance_array.append(QJsonValue(item));
-        }
-        group_obj.insert(u"instances"_s, instance_array);
-        groups_object.insert(name, group_obj);
-    }
-    toplevel.insert(u"groups"_s, groups_object);
-    const QJsonDocument doc(toplevel);
-    if (const auto res = FS::write(group_file_name, doc.toJson()); !res)
-    {
-        qCCritical(lcLauncher)
-            << "Failed to write instance group file :" << res.error();
-    }
-    else
-    {
-        qCDebug(lcLauncher) << "Group list saved.";
-    }
-}
-
-void InstanceList::loadGroupList()
-{
-    qCDebug(lcLauncher) << "Will load group list now.";
-
-    const QString group_file_name = m_instDir + u"/instgroups.json"_s;
-
-    // if there's no group file, fail
-    if (!QFileInfo(group_file_name).exists())
-    {
-        return;
-    }
-
-    const auto json_data = FS::read(group_file_name);
-    if (!json_data)
-    {
-        qCCritical(lcLauncher)
-            << "Failed to read instance group file :" << json_data.error();
-        return;
-    }
-
-    QJsonParseError error;
-    const QJsonDocument json_doc =
-        QJsonDocument::fromJson(json_data.value(), &error);
-
-    // if the json was bad, fail
-    if (error.error != QJsonParseError::NoError)
-    {
-        qCCritical(lcLauncher)
-            << u"Failed to parse instance group file: %1 at offset %2"_s
-                   .arg(error.errorString(), QString::number(error.offset))
-                   .toUtf8();
-        return;
-    }
-
-    // if the root of the json wasn't an object, fail
-    if (!json_doc.isObject())
-    {
-        qCWarning(lcLauncher) << "Invalid group file. Root entry should be an object.";
-        return;
-    }
-
-    const QJsonObject root_obj = json_doc.object();
-
-    // Make sure the format version matches, otherwise fail.
-    if (root_obj.value(u"formatVersion"_s).toVariant().toInt() !=
-        g_group_file_format_version)
-    {
-        return;
-    }
-
-    // Get the groups. if it's not an object, fail
-    if (!root_obj.value(u"groups"_s).isObject())
-    {
-        qCWarning(lcLauncher) << "Invalid group list JSON: 'groups' should be an object.";
-        return;
-    }
-
-    QSet<QString> group_set;
-    m_instanceGroupIndex.clear();
-
-    // Iterate through all the groups.
-    const QJsonObject group_mapping = root_obj.value(u"groups"_s).toObject();
-    for (auto iter = group_mapping.constBegin();
-         iter != group_mapping.constEnd(); ++iter)
-    {
-        const QString group_name = iter.key();
-
-        // If not an object, complain and skip to the next one.
-        if (!iter.value().isObject())
-        {
-            qCWarning(lcLauncher)
-                << u"Group '%1' in the group list should be an object."_s
-                       .arg(group_name)
-                       .toUtf8();
-            continue;
-        }
-
-        const QJsonObject group_obj = iter.value().toObject();
-        if (!group_obj.value(u"instances"_s).isArray())
-        {
-            qCWarning(lcLauncher) << u"Group '%1' in the group list is invalid. It "
-                              "should contain an array called 'instances'."_s
-                              .arg(group_name)
-                              .toUtf8();
-            continue;
-        }
-
-        // keep a list/set of groups for choosing
-        group_set.insert(group_name);
-
-        if (group_obj.value(u"hidden"_s).toBool(false))
-        {
-            m_collapsedGroups.insert(group_name);
-        }
-
-        // Iterate through the list of instances in the group.
-        const QJsonArray instances_array =
-            group_obj.value(u"instances"_s).toArray();
-
-        for (const QJsonValue& instance_value : instances_array)
-        {
-            m_instanceGroupIndex[instance_value.toString()] = group_name;
-        }
-    }
-    m_groupsLoaded = true;
-    m_groupNameCache.unite(group_set);
-    qCDebug(lcLauncher) << "Group list loaded.";
+    WatchLock lock(*m_watcher, m_inst_dir);
+    m_groups.save(m_inst_dir, m_discovered_ids);
 }
 
 void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
@@ -912,8 +683,8 @@ void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
     Q_EMIT instancesChanged();
 }
 
-void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
-                                        const QVariant& value)
+void InstanceList::onInstFolderChanged(const Setting& /*setting*/,
+                                       const QVariant& value)
 {
     const QString target_dir = value.toString();
     FS::ensureFolderPathExists(target_dir);
@@ -923,189 +694,45 @@ void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
     {
         new_instance_dir = QDir(target_dir).absolutePath();
     }
-    if (new_instance_dir != m_instDir)
+    if (new_instance_dir != m_inst_dir)
     {
-        if (m_groupsLoaded)
+        if (m_groups.isLoaded())
         {
             saveGroupList();
         }
-        if (!m_instDir.isEmpty())
+        if (!m_inst_dir.isEmpty())
         {
-            m_watcher->removePath(m_instDir);
+            m_watcher->removePath(m_inst_dir);
         }
-        m_instDir = new_instance_dir;
-        if (!m_instDir.isEmpty())
+        m_inst_dir = new_instance_dir;
+        if (!m_inst_dir.isEmpty())
         {
-            m_watcher->addPath(m_instDir);
+            m_watcher->addPath(m_inst_dir);
         }
-        m_instanceGroupIndex.clear();
-        m_collapsedGroups.clear();
-        m_groupNameCache.clear();
-        m_groupsLoaded = false;
+        m_groups.clear();
         Q_EMIT instancesChanged();
     }
 }
 
-void InstanceList::on_GroupStateChanged(const QString& group, bool collapsed)
+void InstanceList::onGroupStateChanged(const QString& group, bool collapsed)
 {
-    qCDebug(lcLauncher) << "Group" << group << (collapsed ? "collapsed" : "expanded");
-    if (collapsed)
-    {
-        m_collapsedGroups.insert(group);
-    }
-    else
-    {
-        m_collapsedGroups.remove(group);
-    }
+    qCDebug(lcLauncher) << "Group" << group
+                        << (collapsed ? "collapsed" : "expanded");
+    m_groups.setCollapsed(group, collapsed);
     saveGroupList();
 }
 
-class InstanceStaging : public Task
-{
-    Q_OBJECT
-    const unsigned minBackoff = 1;
-    const unsigned maxBackoff = 16;
-
-public:
-    InstanceStaging(InstanceList* parent, InstanceTask* child, QString path,
-                    const InstanceName& name, QString group)
-        : m_parent(parent),
-          backoff(minBackoff, maxBackoff),
-          m_stagingPath(std::move(path)),
-          m_instance_name(name),
-          m_groupName(std::move(group))
-    {
-        m_child.reset(child);
-        connect(child, &Task::succeeded, this, &InstanceStaging::childSucceded);
-        connect(child, &Task::failed, this, &InstanceStaging::childFailed);
-        connect(child, &Task::aborted, this, &InstanceStaging::childAborted);
-        connect(child, &Task::abortStatusChanged, this,
-                &InstanceStaging::setAbortable);
-        connect(child, &Task::status, this, &InstanceStaging::setStatus);
-        connect(child, &Task::progress, this, &InstanceStaging::setProgress);
-        connect(child, &Task::progressFormat, this,
-                &InstanceStaging::setProgressFormat);
-        connect(child, &Task::details, this, &Task::details);
-        m_backoffTimer.setSingleShot(true);
-        connect(&m_backoffTimer, &QTimer::timeout, this,
-                &InstanceStaging::childSucceded);
-    }
-
-    virtual ~InstanceStaging() {}
-
-    // FIXME/TODO: add ability to abort during instance commit retries
-    bool abort() override
-    {
-        if (!canAbort())
-        {
-            return false;
-        }
-
-        return m_child->abort();
-    }
-    bool canAbort() const override
-    {
-        return m_child->canAbort();
-    }
-
-protected:
-    virtual void executeTask() override
-    {
-        if (m_stagingPath.isEmpty())
-        {
-            emitFailed(
-                tr("Failed to create a temporary folder for the instance in "
-                   "the instances folder."));
-            return;
-        }
-        m_child->start();
-    }
-    QStringList warnings() const override
-    {
-        return m_child->warnings();
-    }
-
-private Q_SLOTS:
-    void childSucceded()
-    {
-        const unsigned sleep_time = backoff.next();
-        if (m_parent->commitStagedInstance(m_stagingPath, m_instance_name,
-                                           m_groupName,
-                                           m_child->shouldOverride()))
-        {
-            emitSucceeded();
-            return;
-        }
-        // we actually failed, retry?
-        if (sleep_time == maxBackoff)
-        {
-            m_parent->destroyStagingPath(m_stagingPath);
-            emitFailed(
-                tr("Failed to commit instance, even after multiple retries. It "
-                   "is being blocked by something."));
-            return;
-        }
-        qCDebug(lcLauncher) << "Failed to commit instance" << m_instance_name.name()
-                 << "Initiating backoff:" << sleep_time;
-        setStatus(tr("Finalizing instance"));
-        setProgressFormat(QString());
-        setProgress(0, 0);
-        Q_EMIT details(QString());
-        m_backoffTimer.start(sleep_time * 500);
-    }
-    void childFailed(const QString& reason)
-    {
-        m_parent->destroyStagingPath(m_stagingPath);
-        emitFailed(reason);
-    }
-
-    void childAborted()
-    {
-        m_parent->destroyStagingPath(m_stagingPath);
-        emitAborted();
-    }
-
-private:
-    InstanceList* m_parent;
-    /*
-     * WHY: the whole reason why this uses an exponential backoff retry scheme
-     * is antivirus on Windows. Basically, it starts messing things up while the
-     * launcher is extracting/creating instances and causes that horrible
-     * failure that is NTFS to lock files in place because they are open.
-     */
-    ExponentialSeries backoff;
-    QString m_stagingPath;
-    unique_qobject_ptr<InstanceTask> m_child;
-    InstanceName m_instance_name;
-    QString m_groupName;
-    QTimer m_backoffTimer;
-};
-
 Task* InstanceList::wrapInstanceTask(InstanceTask* task)
 {
-    const auto staging_path = getStagedInstancePath();
+    const QString staging_path = getStagedInstancePath();
     task->setStagingPath(staging_path);
-    task->setParentSettings(m_globalSettings);
+    task->setParentSettings(m_global_settings);
     return new InstanceStaging(this, task, staging_path, *task, task->group());
 }
 
 QString InstanceList::getStagedInstancePath()
 {
-    const QString key = QUuid::createUuid().toString();
-    const QString temp_dir = u".LAUNCHER_TEMP/"_s;
-    const QString relative_path = FS::pathCombine(temp_dir, key);
-    const auto path = FS::pathCombine(m_instDir, relative_path);
-    if (!FS::ensureFolderPathExists(path))
-    {
-        return QString();
-    }
-#ifdef Q_OS_WIN32
-    const auto temp_path = FS::pathCombine(m_instDir, temp_dir);
-    SetFileAttributesW(
-        temp_path.toStdWString().c_str(),
-        FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
-#endif
-    return path;
+    return InstanceStaging::createStagingPath(m_inst_dir);
 }
 
 bool InstanceList::commitStagedInstance(const QString& path,
@@ -1134,19 +761,19 @@ bool InstanceList::commitStagedInstance(const QString& path,
     }
     else
     {
-        instance_id = FS::dirNameFromString(name.modifiedName(), m_instDir);
+        instance_id = FS::dirNameFromString(name.modifiedName(), m_inst_dir);
     }
 
     {
-        WatchLock lock(*m_watcher, m_instDir);
-        const QString destination = FS::pathCombine(m_instDir, instance_id);
+        WatchLock lock(*m_watcher, m_inst_dir);
+        const QString destination = FS::pathCombine(m_inst_dir, instance_id);
 
         if (overwrite)
         {
             if (!FS::mergeFolders(destination, path))
             {
-                qCWarning(lcLauncher) << "Failed to override" << path << "to"
-                           << destination;
+                qCWarning(lcLauncher)
+                    << "Failed to override" << path << "to" << destination;
                 return false;
             }
             destroyStagingPath(path);
@@ -1156,15 +783,18 @@ bool InstanceList::commitStagedInstance(const QString& path,
             QDir dir;
             if (!dir.rename(path, destination))
             {
-                qCWarning(lcLauncher) << "Failed to move" << path << "to" << destination;
+                qCWarning(lcLauncher)
+                    << "Failed to move" << path << "to" << destination;
                 return false;
             }
 
-            m_instanceGroupIndex[instance_id] = group;
-            m_groupNameCache.insert(group);
+            if (!group.isEmpty())
+            {
+                m_groups.setGroup(instance_id, group);
+            }
         }
 
-        instanceSet.insert(instance_id);
+        m_discovered_ids.insert(instance_id);
 
         Q_EMIT instancesChanged();
         Q_EMIT instanceSelectRequest(instance_id);
@@ -1176,15 +806,13 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
 bool InstanceList::destroyStagingPath(const QString& path)
 {
-    return FS::deletePath(path);
+    return InstanceStaging::destroyStagingPath(path);
 }
 
 int64_t InstanceList::getTotalPlayTime()
 {
     updateTotalPlayTime();
-    return totalPlayTime;
+    return m_total_play_time;
 }
-
-#include "InstanceList.moc"
 
 #include "moc_InstanceList.cpp"

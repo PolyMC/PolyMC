@@ -934,7 +934,7 @@ Application::Application(int& argc, char** argv)
         m_d->m_instances = std::make_unique<InstanceList>(
             m_d->m_settings, instance_dir, nullptr);
         connect(instance_dir_setting.get(), &Setting::SettingChanged,
-                m_d->m_instances.get(), &InstanceList::on_InstFolderChanged);
+                m_d->m_instances.get(), &InstanceList::onInstFolderChanged);
         qCDebug(lcLauncher) << "Loading Instances...";
         m_d->m_instances->loadList();
         qCDebug(lcLauncher) << "<> Instances loaded.";

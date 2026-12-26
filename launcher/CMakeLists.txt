@@ -6,8 +6,12 @@ set(CORE_SOURCES
     # LOGIC - Base classes and infrastructure
     BaseVersionList.h
     BaseVersionList.cpp
+    InstanceGroups.h
+    InstanceGroups.cpp
     InstanceList.h
     InstanceList.cpp
+    InstanceStaging.h
+    InstanceStaging.cpp
     InstanceTask.h
     InstanceTask.cpp
     LoggedProcess.h

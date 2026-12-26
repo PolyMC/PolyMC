@@ -1182,7 +1182,7 @@ MainWindow::MainWindow(QWidget* parent)
         view->setModel(proxymodel);
         view->setSourceOfGroupCollapseStatus(&isGroupCollapsed);
         connect(view, &InstanceView::groupStateChanged,
-                APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
+                APPLICATION->instances(), &InstanceList::onGroupStateChanged);
         ui->centralLayout->addWidget(view, 1);
     }
     // Instance search
