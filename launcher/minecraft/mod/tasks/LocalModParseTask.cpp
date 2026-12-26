@@ -1,7 +1,6 @@
 #include "LocalModParseTask.h"
 #include "Logging.h"
 
-#include <quazip/quazip.h>
 #include <toml++/toml.h>
 #include <QByteArray>
 #include <QDebug>
@@ -428,16 +427,16 @@ LocalModParseTask::LocalModParseTask(int token, ResourceType type,
 
 void LocalModParseTask::processAsZip()
 {
-    QuaZip zip(m_modFile.filePath());
-    if (!zip.open(QuaZip::mdUnzip))
+    auto files_res = MMCZip::readFiles(
+        m_modFile.filePath(),
+        {"META-INF/neoforge.mods.toml", "META-INF/mods.toml",
+         "META-INF/MANIFEST.MF", "mcmod.info", "quilt.mod.json",
+         "fabric.mod.json", "forgeversion.properties"});
+    if (!files_res)
     {
         return;
     }
-
-    auto files = MMCZip::readFiles(
-        &zip, {"META-INF/neoforge.mods.toml", "META-INF/mods.toml",
-               "META-INF/MANIFEST.MF", "mcmod.info", "quilt.mod.json",
-               "fabric.mod.json", "forgeversion.properties"});
+    auto files = *std::move(files_res);
 
     auto mods_toml = takeFile(files, "META-INF/neoforge.mods.toml");
     if (!mods_toml)
@@ -501,8 +500,6 @@ void LocalModParseTask::processAsZip()
     {
         m_result.details = ReadForgeInfo(*forge_version);
     }
-
-    zip.close();
 }
 
 void LocalModParseTask::processAsFolder()
@@ -527,18 +524,11 @@ void LocalModParseTask::processAsFolder()
 
 void LocalModParseTask::processAsLitemod()
 {
-    QuaZip zip(m_modFile.filePath());
-    if (!zip.open(QuaZip::mdUnzip))
-    {
-        return;
-    }
-
-    if (const auto litemod_json = MMCZip::readFile(&zip, u"litemod.json"_s))
+    if (const auto litemod_json =
+            MMCZip::readFile(m_modFile.filePath(), u"litemod.json"_s))
     {
         m_result.details = ReadLiteModInfo(*litemod_json);
     }
-
-    zip.close();
 }
 
 bool LocalModParseTask::abort()

@@ -18,10 +18,8 @@
 #include <minecraft/MinecraftInstance.h>
 #include <launch/LaunchTask.h>
 
-#include <quazip/quazip.h>
-#include <quazip/quazipfileinfo.h>
-#include <quazip/JlCompress.h>
 #include "FileSystem.h"
+#include "MMCZip.h"
 #include <QDir>
 #include <QDebug>
 #include <QString>
@@ -50,32 +48,44 @@ static QString replaceSuffix(QString target, const QString& suffix,
 static bool unzipNatives(const QString& source, const QString& destination,
                          bool jnihack, bool openal, bool glfw)
 {
-    QuaZip zip(source);
-    if (!zip.open(QuaZip::mdUnzip))
+    MMCZip::ArchiveReader reader;
+    if (!reader.open(source, MMCZip::ReadMode::ZipOnly))
     {
         return false;
     }
-    if (!zip.goToFirstFile())
+
+    MMCZip::EntryInfo info;
+    QString error;
+    while (true)
     {
-        return false;
-    }
-    do
-    {
-        QString name = zip.getCurrentFileName();
-        const auto lowercase = name.toLower();
-        if (glfw && lowercase.contains(u"glfw"_s))
+        const auto step = reader.nextEntry(info, &error);
+        if (step == MMCZip::ArchiveReader::StepStatus::End)
         {
-            continue;
+            break;
         }
-        if (openal && lowercase.contains(u"openal"_s))
+        if (step == MMCZip::ArchiveReader::StepStatus::Error)
         {
+            qCWarning(lcLaunch)
+                << "Failed reading native jar" << source << ":" << error;
+            return false;
+        }
+
+        QString name = info.m_name;
+        const auto lowercase = name.toLower();
+        if ((glfw && lowercase.contains(u"glfw"_s)) ||
+            (openal && lowercase.contains(u"openal"_s)))
+        {
+            if (!reader.skipEntry())
+            {
+                return false;
+            }
             continue;
         }
         if (jnihack)
         {
             name = replaceSuffix(name, u".jnilib"_s, u".dylib"_s);
         }
-        const bool is_dir_entry = name.endsWith(u'/');
+        const bool is_dir_entry = info.m_is_directory;
         const auto resolved =
             FS::resolvePathInside(destination, name, is_dir_entry);
         if (!resolved)
@@ -83,33 +93,41 @@ static bool unzipNatives(const QString& source, const QString& destination,
             qCWarning(lcLaunch) << "Skipping native" << name
                                 << "as it tries to place itself outside of"
                                 << destination;
+            if (!reader.skipEntry())
+            {
+                return false;
+            }
             continue;
         }
-        QString absolute_file_path = *resolved;
-        if (is_dir_entry && !absolute_file_path.endsWith(u'/'))
-        {
-            absolute_file_path.append(u'/');
-        }
-        QuaZipFileInfo64 info;
-        if (!zip.getCurrentFileInfo(&info))
-        {
-            qCWarning(lcLaunch)
-                << "Failed to read zip metadata for native" << name;
-            return false;
-        }
-        if (info.isSymbolicLink())
+        if (info.m_is_symlink || info.m_is_hardlink)
         {
             qCWarning(lcLaunch) << "Skipping native" << name
                                 << "as it is a symbolic link";
+            if (!reader.skipEntry())
+            {
+                return false;
+            }
             continue;
         }
-        if (!JlCompress::extractFile(&zip, u""_s, absolute_file_path))
+        QString absolute_file_path = *resolved;
+        if (is_dir_entry)
+        {
+            if (!absolute_file_path.endsWith(u'/'))
+            {
+                absolute_file_path.append(u'/');
+            }
+            if (!FS::ensureFolderPathExists(absolute_file_path) ||
+                !reader.skipEntry())
+            {
+                return false;
+            }
+        }
+        else if (!reader.extractEntryToFile(absolute_file_path))
         {
             return false;
         }
-    } while (zip.goToNextFile());
-    zip.close();
-    return zip.getZipError() == 0;
+    }
+    return true;
 }
 
 void ExtractNatives::executeTask()

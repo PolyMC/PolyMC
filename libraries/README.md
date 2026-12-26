@@ -161,12 +161,6 @@ Canonical implementation of the murmur2 hash, taken from [SMHasher](https://gith
 
 Public domain (the author disclaimed the copyright).
 
-## quazip
-
-A zip manipulation library.
-
-LGPL 2.1 with linking exception.
-
 ## rainbow
 
 Color functions extracted from [KGuiAddons](https://inqlude.org/libraries/kguiaddons.html). Used for adaptive text coloring.

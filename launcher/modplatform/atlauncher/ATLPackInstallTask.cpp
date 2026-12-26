@@ -58,8 +58,6 @@
 #include <memory>
 #include <utility>
 
-#include <quazip/quazip.h>
-
 #include "MMCZip.h"
 #include "minecraft/OneSixVersionFormat.h"
 #include "Version.h"
@@ -1387,8 +1385,7 @@ void PackInstallTask::extractConfigs()
 
     const QDir extract_dir(m_stagingPath);
 
-    QuaZip pack_zip(archivePath);
-    if (!pack_zip.open(QuaZip::mdUnzip))
+    if (!MMCZip::canOpenArchive(archivePath))
     {
         emitFailed(tr("Failed to open pack configs %1!").arg(archivePath));
         return;

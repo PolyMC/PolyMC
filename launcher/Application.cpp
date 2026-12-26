@@ -37,7 +37,6 @@
 #include "Application.h"
 #include "Logging.h"
 #include "BuildConfig.h"
-#include "MMCZip.h"
 
 #include "net/PasteUpload.h"
 #include "ui/MainWindow.h"
@@ -220,9 +219,6 @@ void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
 Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 {
     startTime.start();
-    // HACK: QuaZip ctor calls codecForLocale() which ultimately does writes
-    // to an unguarded static. QuaZip can be called on multiple workers
-    MMCZip::initTextCodecs();
 
 #if defined Q_OS_WIN32
     // attach the parent console

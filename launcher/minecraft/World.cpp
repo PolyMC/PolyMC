@@ -45,12 +45,10 @@
 #include "NBT.h"
 #include <FileSystem.h>
 #include <MMCZip.h>
-#include <quazip/quazip.h>
-#include <quazip/quazipfile.h>
-#include <quazip/quazipfileinfo.h>
 
 #include <QCoreApplication>
 
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -265,41 +263,80 @@ void World::readFromFS(const QFileInfo& file)
 
 void World::readFromZip(const QFileInfo& file)
 {
-    QuaZip zip(file.absoluteFilePath());
-    is_valid = zip.open(QuaZip::mdUnzip);
-    if (!is_valid)
+    MMCZip::ArchiveReader reader;
+    if (!reader.open(file.absoluteFilePath(), MMCZip::ReadMode::ZipOnly))
     {
+        is_valid = false;
         return;
     }
-    auto [location, _] = MMCZip::findFolderOfFileInZip(&zip, {u"level.dat"_s});
-    is_valid = !location.isEmpty();
-    if (!is_valid)
+
+    int best_depth = std::numeric_limits<int>::max();
+    QString best_location;
+    QByteArray best_data;
+    QDateTime best_time;
+
+    MMCZip::EntryInfo info;
+    QString error;
+    while (true)
     {
+        const auto step = reader.nextEntry(info, &error);
+        if (step != MMCZip::ArchiveReader::StepStatus::Entry)
+        {
+            break;
+        }
+        if (info.m_is_directory || info.m_is_symlink || info.m_is_hardlink)
+        {
+            if (!reader.skipEntry())
+            {
+                break;
+            }
+            continue;
+        }
+
+        QString entry = info.m_name;
+        entry.replace(u'\\', u'/');
+        while (entry.startsWith(u'/'))
+        {
+            entry.remove(0, 1);
+        }
+        const qsizetype slash = entry.lastIndexOf(u'/');
+        const QString file_name = slash < 0 ? entry : entry.mid(slash + 1);
+        if (file_name == "level.dat"_L1)
+        {
+            const QString folder =
+                slash < 0 ? QString() : entry.left(slash + 1);
+            const int depth = static_cast<int>(folder.count(u'/'));
+            if (depth < best_depth)
+            {
+                if (auto data = reader.readEntryData())
+                {
+                    best_depth = depth;
+                    best_location = folder;
+                    best_data = *std::move(data);
+                    best_time = info.m_modified;
+                    if (best_depth == 0)
+                    {
+                        break;
+                    }
+                    continue;
+                }
+            }
+        }
+        if (!reader.skipEntry())
+        {
+            break;
+        }
+    }
+
+    if (best_depth == std::numeric_limits<int>::max())
+    {
+        is_valid = false;
         return;
     }
-    m_containerOffsetPath = location;
-    QuaZipFile zipped_file(&zip);
-    // read the install profile
-    is_valid = zip.setCurrentFile(location + u"level.dat"_s);
-    if (!is_valid)
-    {
-        return;
-    }
-    is_valid = zipped_file.open(QIODevice::ReadOnly);
-    QuaZipFileInfo64 level_dat_info;
-    zipped_file.getFileInfo(&level_dat_info);
-    auto modified_time = level_dat_info.getNTFSmTime();
-    if (!modified_time.isValid())
-    {
-        modified_time = level_dat_info.dateTime;
-    }
-    levelDatTime = modified_time;
-    if (!is_valid)
-    {
-        return;
-    }
-    loadFromLevelDat(zipped_file.readAll());
-    zipped_file.close();
+
+    m_containerOffsetPath = best_location;
+    levelDatTime = best_time;
+    loadFromLevelDat(best_data);
 }
 
 bool World::install(const QString& to, const QString& name)
@@ -313,12 +350,8 @@ bool World::install(const QString& to, const QString& name)
     bool ok = false;
     if (m_containerFile.isFile())
     {
-        QuaZip zip(m_containerFile.absoluteFilePath());
-        if (!zip.open(QuaZip::mdUnzip))
-        {
-            return false;
-        }
-        ok = MMCZip::extractSubDir(&zip, m_containerOffsetPath, final_path)
+        ok = MMCZip::extractDir(m_containerFile.absoluteFilePath(),
+                                m_containerOffsetPath, final_path)
                  .has_value();
     }
     else if (m_containerFile.isDir())

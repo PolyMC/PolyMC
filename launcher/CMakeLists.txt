@@ -1056,7 +1056,7 @@ target_precompile_headers(Launcher_logic PRIVATE
 )
 target_link_libraries(Launcher_logic
     Launcher_murmur2
-    ${ZLIB_LIBRARIES}
+    ZLIB::ZLIB
     tomlplusplus::tomlplusplus
     BuildConfig
 )
@@ -1125,8 +1125,15 @@ target_link_libraries(Launcher_logic
     Qt6::Gui
     Qt6::Widgets
 )
+if(TARGET PkgConfig::libarchive)
+    target_link_libraries(Launcher_logic PkgConfig::libarchive)
+else()
+    target_link_libraries(Launcher_logic LibArchive::LibArchive)
+endif()
+if(WIN32 AND Launcher_LIBARCHIVE_STATIC)
+    target_compile_definitions(Launcher_logic PRIVATE LIBARCHIVE_STATIC)
+endif()
 target_link_libraries(Launcher_logic
-    QuaZip::QuaZip
     md4c
     LocalPeer
     Launcher_rainbow

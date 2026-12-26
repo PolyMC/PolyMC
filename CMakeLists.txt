@@ -172,17 +172,18 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets
 set(QT_LIBS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBS})
 set(QT_BINS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS})
 
-if(NOT Launcher_FORCE_BUNDLED_LIBS AND NOT WIN32)
-    find_package(QuaZip-Qt6 1.3 QUIET)
-endif()
+option(Launcher_LIBARCHIVE_STATIC "Define LIBARCHIVE_STATIC when linking static libarchive on Windows" OFF)
 
-if (NOT QuaZip-Qt6_FOUND)
-    set(QUAZIP_QT_MAJOR_VERSION 6)
-    set(FORCE_BUNDLED_QUAZIP 1)
+find_package(LibArchive QUIET)
+if(NOT LibArchive_FOUND)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(libarchive QUIET IMPORTED_TARGET libarchive)
+    endif()
 endif()
-
-# removes Core5Compat dep
-set(QUAZIP_ENABLE_QTEXTCODEC OFF)
+if(NOT LibArchive_FOUND AND NOT TARGET PkgConfig::libarchive)
+    find_package(LibArchive REQUIRED)
+endif()
 
 if(WIN32)
     add_compile_definitions(NOMINMAX)
@@ -279,25 +280,6 @@ add_subdirectory(libraries/gamemode)
 add_subdirectory(libraries/murmur2) # Hash for usage with the CurseForge API
 set(CMAKE_AUTOMOC ON)
 
-if (FORCE_BUNDLED_QUAZIP)
-    message(STATUS "Using bundled QuaZip")
-    set(_saved_build_shared_libs "${BUILD_SHARED_LIBS}")
-    set(_had_build_shared_libs OFF)
-    if(DEFINED BUILD_SHARED_LIBS)
-        set(_had_build_shared_libs ON)
-    endif()
-    set(BUILD_SHARED_LIBS OFF)  # link statically to avoid conflicts.
-    set(QUAZIP_INSTALL 0)
-    set(QUAZIP_BZIP2 OFF) # don't need bz2 in a minecraft launcher
-    add_subdirectory(libraries/quazip) # zip manipulation library
-    if(_had_build_shared_libs)
-        set(BUILD_SHARED_LIBS "${_saved_build_shared_libs}")
-    else()
-        unset(BUILD_SHARED_LIBS)
-    endif()
-else()
-    message(STATUS "Using system QuaZip")
-endif()
 if(NOT tomlplusplus_FOUND)
     message(STATUS "Using bundled tomlplusplus")
     add_subdirectory(libraries/tomlplusplus) # toml parser

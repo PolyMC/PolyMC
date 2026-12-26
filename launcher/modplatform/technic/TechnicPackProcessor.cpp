@@ -17,11 +17,9 @@
 
 #include <FileSystem.h>
 #include <Json.h>
+#include <MMCZip.h>
 #include <minecraft/MinecraftInstance.h>
 #include <minecraft/PackProfile.h>
-#include <quazip/quazip.h>
-#include <quazip/quazipdir.h>
-#include <quazip/quazipfile.h>
 #include <settings/INIFile.h>
 #include <settings/INISettingsObject.h>
 
@@ -63,7 +61,6 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
         FS::pathCombine(minecraft_path, u"bin"_s, u"modpack.jar"_s);
     const QString version_json =
         FS::pathCombine(minecraft_path, u"bin"_s, u"version.json"_s);
-    QuaZip zip_file(modpack_jar);
     QString error_message;
     bool processed = false;
     do
@@ -73,13 +70,17 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
 
         if (QFile::exists(modpack_jar))
         {
-            if (!zip_file.open(QuaZip::mdUnzip))
+            auto jar_files_res = MMCZip::readFiles(
+                modpack_jar,
+                {"version.json", "forgeversion.properties",
+                 "fmlversion.properties"});
+            if (!jar_files_res)
             {
                 error_message = tr("Unable to open \"bin/modpack.jar\" file!");
                 break;
             }
-            const QuaZipDir zip_file_root(&zip_file, u"/"_s);
-            if (!zip_file_root.exists(u"/version.json"_s))
+            const auto& jar_files = *jar_files_res;
+            if (!jar_files.contains("version.json"))
             {
                 if (version.isEmpty())
                 {
@@ -96,23 +97,11 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
                 // Forge for 1.4.7 and for 1.5.2 require extra libraries.
                 // Figure out the forge version and add it as a component
                 // (the code still comes from the jar mod installed above)
-                if (zip_file_root.exists(u"/forgeversion.properties"_s))
+                const auto forge_it = jar_files.constFind("forgeversion.properties");
+                if (forge_it != jar_files.constEnd())
                 {
-                    zip_file.setCurrentFile(u"forgeversion.properties"_s,
-                                            QuaZip::csSensitive);
-                    QuaZipFile file(&zip_file);
-                    if (!file.open(QIODevice::ReadOnly))
-                    {
-                        // Really shouldn't happen, but error handling shall not
-                        // be forgotten
-                        error_message =
-                            tr("Unable to open \"forgeversion.properties\"");
-                        break;
-                    }
-                    const QByteArray forge_version_data = file.readAll();
-                    file.close();
                     INIFile ini_file;
-                    ini_file.loadFile(forge_version_data);
+                    ini_file.loadFile(forge_it.value());
                     const QString major =
                         ini_file[u"forge.major.number"_s].toString();
                     const QString minor =
@@ -138,33 +127,16 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
                 processed = true;
                 break;
             }
-            if (zip_file_root.exists(u"/fmlversion.properties"_s))
+            const auto fml_it = jar_files.constFind("fmlversion.properties");
+            if (fml_it != jar_files.constEnd())
             {
-                zip_file.setCurrentFile(u"fmlversion.properties"_s);
-                QuaZipFile file(&zip_file);
-                if (!file.open(QIODevice::ReadOnly))
-                {
-                    error_message =
-                        tr("Unable to open \"fmlversion.properties\"!");
-                    break;
-                }
-                const QByteArray fml_version_data = file.readAll();
-                file.close();
                 INIFile ini_file;
-                ini_file.loadFile(fml_version_data);
+                ini_file.loadFile(fml_it.value());
                 // If not present, this evaluates to a null string
                 fml_minecraft_version =
                     ini_file[u"fmlbuild.mcversion"_s].toString();
             }
-            zip_file.setCurrentFile(u"version.json"_s, QuaZip::csSensitive);
-            QuaZipFile file(&zip_file);
-            if (!file.open(QIODevice::ReadOnly))
-            {
-                error_message = tr("Unable to open \"version.json\"!");
-                break;
-            }
-            data = file.readAll();
-            file.close();
+            data = jar_files.value("version.json");
         }
         else if (QFile::exists(version_json))
         {
@@ -273,8 +245,6 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
 
         processed = true;
     } while (false);
-
-    zip_file.close();
 
     if (!processed)
     {

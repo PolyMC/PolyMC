@@ -23,8 +23,6 @@
 #include "FileSystem.h"
 #include "MMCZip.h"
 
-#include <quazip/quazip.h>
-
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -143,19 +141,18 @@ void processFolder(TexturePack& pack)
 
 void processZIP(const QFileInfo& info, Result& out)
 {
-    QuaZip zip(info.filePath());
-    if (!zip.open(QuaZip::mdUnzip))
-    {
-        return;
-    }
-
     // some old texture packs might use other schemas, so fallback to those
     static const QByteArray candidates[] = {
         "pack.txt", "pack.json", "manifest.json", "manifest.json.txt"};
 
-    auto files = MMCZip::readFiles(
-        &zip, {"pack.txt", "pack.json", "manifest.json", "manifest.json.txt",
-               "pack.png"});
+    auto files_res = MMCZip::readFiles(
+        info.filePath(), {"pack.txt", "pack.json", "manifest.json",
+                          "manifest.json.txt", "pack.png"});
+    if (!files_res)
+    {
+        return;
+    }
+    auto files = *std::move(files_res);
 
     for (const QByteArray& candidate : candidates)
     {
@@ -173,8 +170,6 @@ void processZIP(const QFileInfo& info, Result& out)
     {
         TexturePackUtils::processPackPNG(out, std::move(it.value()));
     }
-
-    zip.close();
 }
 
 void processZIP(TexturePack& pack)

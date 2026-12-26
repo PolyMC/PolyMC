@@ -23,8 +23,6 @@
 #include "Json.h"
 #include "MMCZip.h"
 
-#include <quazip/quazip.h>
-
 #include <QDebug>
 #include <QFile>
 #include <QFileInfo>
@@ -133,13 +131,13 @@ void processFolder(ResourcePack& pack)
 
 void processZIP(const QFileInfo& info, Result& out)
 {
-    QuaZip zip(info.filePath());
-    if (!zip.open(QuaZip::mdUnzip))
+    auto files_res =
+        MMCZip::readFiles(info.filePath(), {"pack.mcmeta", "pack.png"});
+    if (!files_res)
     {
         return;
     }
-
-    auto files = MMCZip::readFiles(&zip, {"pack.mcmeta", "pack.png"});
+    auto files = *std::move(files_res);
     if (auto it = files.find("pack.mcmeta"); it != files.end())
     {
         ResourcePackUtils::processMCMeta(out, std::move(it.value()));
@@ -149,8 +147,6 @@ void processZIP(const QFileInfo& info, Result& out)
     {
         ResourcePackUtils::processPackPNG(out, std::move(it.value()));
     }
-
-    zip.close();
 }
 
 void processZIP(ResourcePack& pack)

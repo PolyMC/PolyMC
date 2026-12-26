@@ -18,7 +18,7 @@ pacman -Syu --noconfirm --overwrite "*" \
 	ninja \
 	patchelf \
 	qt6-tools \
-	qt6-charts \
+	libarchive \
 	qt6-imageformats \
 	qt6-svg \
 	scdoc \

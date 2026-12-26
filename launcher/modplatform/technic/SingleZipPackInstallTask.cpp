@@ -35,9 +35,10 @@ using namespace Qt::StringLiterals;
 namespace
 {
 std::optional<QStringList> extractSingleZipSubDir(
-    QuaZip* zip, QString target, std::shared_ptr<TransferProgress> progress)
+    QString archive, QString target, std::shared_ptr<TransferProgress> progress)
 {
-    return MMCZip::extractSubDir(zip, QString(), target, std::move(progress));
+    return MMCZip::extractDir(std::move(archive), std::move(target),
+                              std::move(progress));
 }
 }  // namespace
 
@@ -117,9 +118,8 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     const QDir extract_dir(FS::pathCombine(m_stagingPath, u".minecraft"_s));
     qCDebug(lcModPlatform) << "Attempting to create instance from" << m_archivePath;
 
-    // open the zip and find relevant files in it
-    m_packZip.reset(new QuaZip(m_archivePath));
-    if (!m_packZip->open(QuaZip::mdUnzip))
+    // verify the zip can be opened before starting extraction
+    if (!MMCZip::canOpenArchive(m_archivePath))
     {
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
@@ -127,7 +127,7 @@ void Technic::SingleZipPackInstallTask::downloadSucceeded()
     auto progress = std::make_shared<TransferProgress>();
     m_progress_reporter.start(progress, tr("Extracting modpack"));
     m_extractFuture = QtConcurrent::run(
-        QThreadPool::globalInstance(), &extractSingleZipSubDir, m_packZip.get(),
+        QThreadPool::globalInstance(), &extractSingleZipSubDir, m_archivePath,
         extract_dir.absolutePath(), std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &Technic::SingleZipPackInstallTask::extractFinished);
@@ -154,7 +154,6 @@ void Technic::SingleZipPackInstallTask::downloadProgressChanged(qint64 current,
 void Technic::SingleZipPackInstallTask::extractFinished()
 {
     m_progress_reporter.stop();
-    m_packZip.reset();
     if (!m_extractFuture.result())
     {
         emitFailed(tr("Failed to extract modpack"));

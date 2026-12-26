@@ -61,9 +61,6 @@
 #include <QThreadPool>
 #include <QtConcurrentRun>
 
-#include <quazip/quazip.h>
-#include <quazip/quazipdir.h>
-
 #include <memory>
 #include <optional>
 #include <utility>
@@ -73,10 +70,11 @@ using namespace Qt::StringLiterals;
 namespace
 {
 std::optional<QStringList> extractModpackSubDir(
-    const std::shared_ptr<QuaZip>& zip, const QString& root,
-    const QString& target, std::shared_ptr<TransferProgress> progress)
+    QString archive, QString root, QString target,
+    std::shared_ptr<TransferProgress> progress)
 {
-    return MMCZip::extractSubDir(zip.get(), root, target, std::move(progress));
+    return MMCZip::extractDir(std::move(archive), std::move(root),
+                              std::move(target), std::move(progress));
 }
 }  // namespace
 
@@ -185,19 +183,36 @@ void InstanceImportTask::processZipPack()
     qCDebug(lcLauncher) << "Attempting to create instance from" << m_archivePath;
 
     // open the zip and find relevant files in it
-    auto pack_zip = std::make_shared<QuaZip>(m_archivePath);
-    if (!pack_zip->open(QuaZip::mdUnzip))
+    const auto entries_res = MMCZip::listEntries(m_archivePath);
+    if (!entries_res)
     {
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
 
-    const QuaZipDir pack_zip_dir(pack_zip.get());
+    const QStringList& entries = *entries_res;
 
     // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
-    const bool modrinth_found = pack_zip_dir.exists(u"/modrinth.index.json"_s);
-    const bool technic_found = pack_zip_dir.exists(u"/bin/modpack.jar"_s) ||
-                               pack_zip_dir.exists(u"/bin/version.json"_s);
+    bool modrinth_found = false;
+    bool technic_found = false;
+    for (const QString& raw_entry : entries)
+    {
+        QString entry = raw_entry;
+        entry.replace(u'\\', u'/');
+        while (entry.startsWith(u'/'))
+        {
+            entry.remove(0, 1);
+        }
+        if (entry == "modrinth.index.json"_L1)
+        {
+            modrinth_found = true;
+        }
+        else if (entry == "bin/modpack.jar"_L1 ||
+                 entry == "bin/version.json"_L1)
+        {
+            technic_found = true;
+        }
+    }
     QString root;
 
     // NOTE: Prioritize modpack platforms that aren't searched for recursively.
@@ -220,8 +235,9 @@ void InstanceImportTask::processZipPack()
     }
     else
     {
-        const auto [root_directory, file_name] = MMCZip::findFolderOfFileInZip(
-            pack_zip.get(), {u"manifest.json"_s, u"instance.cfg"_s});
+        const auto [root_directory, file_name] =
+            MMCZip::findFolderOfFileInEntries(
+                entries, {u"manifest.json"_s, u"instance.cfg"_s});
         if (file_name == "manifest.json"_L1)
         {
             // process as Flame pack
@@ -254,8 +270,8 @@ void InstanceImportTask::processZipPack()
     // make sure we extract just the pack
     const QString target_path = extract_dir.absolutePath();
     m_extractFuture = QtConcurrent::run(
-        QThreadPool::globalInstance(), &extractModpackSubDir,
-        std::move(pack_zip), root, target_path, std::move(progress));
+        QThreadPool::globalInstance(), &extractModpackSubDir, m_archivePath,
+        root, target_path, std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,

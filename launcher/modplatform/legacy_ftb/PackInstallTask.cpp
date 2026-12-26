@@ -51,7 +51,6 @@
 
 #include "MMCZip.h"
 #include "FileSystem.h"
-#include <quazip/quazip.h>
 #include "net/Download.h"
 #include "settings/INISettingsObject.h"
 #include "minecraft/MinecraftInstance.h"
@@ -177,14 +176,10 @@ void PackInstallTask::unzip()
     Q_EMIT details(QString());
     const QDir extract_dir(m_stagingPath);
 
+    if (!MMCZip::canOpenArchive(archivePath))
     {
-        QuaZip pack_zip(archivePath);
-        if (!pack_zip.open(QuaZip::mdUnzip))
-        {
-            emitFailed(tr("Failed to open modpack file %1!").arg(archivePath));
-            return;
-        }
-        pack_zip.close();
+        emitFailed(tr("Failed to open modpack file %1!").arg(archivePath));
+        return;
     }
 
     auto progress = std::make_shared<TransferProgress>();

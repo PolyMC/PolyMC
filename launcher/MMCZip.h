@@ -35,54 +35,112 @@
 
 #pragma once
 
-#include <QString>
-#include <QStringList>
 #include <QByteArray>
 #include <QByteArrayView>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QHash>
 #include <QList>
-#include <QFileInfo>
 #include <QSet>
-#include "minecraft/mod/Mod.h"
+#include <QString>
+#include <QStringList>
+#include <cstdint>
 #include <initializer_list>
-
-#include <quazip/quazip.h>
 #include <memory>
 #include <optional>
-#include <vector>
 #include <utility>
+#include <vector>
+
+#include "Result.h"
+#include "minecraft/mod/Mod.h"
 
 struct TransferProgress;
+struct archive;
+struct archive_entry;
 
 namespace MMCZip
 {
 using FilterFunction = bool (*)(const QString&);
 
-/**
- * Merge two zip files, using a filter function
- */
-bool mergeZipFiles(QuaZip* into, QFileInfo from, QSet<QString>& contained,
-                   FilterFunction filter = nullptr);
+enum class ReadMode
+{
+    ZipOnly,
+    AllSupported,
+};
+
+struct EntryInfo
+{
+    QString m_name;
+    QString m_symlink_target;
+    QString m_hardlink_target;
+    int64_t m_size = 0;
+    uint32_t m_mode = 0;
+    QDateTime m_modified;
+    bool m_is_directory = false;
+    bool m_is_regular = false;
+    bool m_is_symlink = false;
+    bool m_is_hardlink = false;
+    bool m_has_mode = false;
+};
+
+class ArchiveReader
+{
+public:
+    enum class StepStatus
+    {
+        Entry,
+        End,
+        Error,
+    };
+
+    ArchiveReader() noexcept = default;
+    ~ArchiveReader() noexcept;
+
+    ArchiveReader(const ArchiveReader&) = delete;
+    ArchiveReader& operator=(const ArchiveReader&) = delete;
+    ArchiveReader(ArchiveReader&& other) noexcept;
+    ArchiveReader& operator=(ArchiveReader&& other) noexcept;
+
+    [[nodiscard]] Result<> open(const QString& path,
+                                ReadMode mode = ReadMode::ZipOnly);
+    void close() noexcept;
+
+    [[nodiscard]] StepStatus nextEntry(EntryInfo& info,
+                                       QString* error = nullptr);
+    [[nodiscard]] Result<QByteArray> readEntryData();
+    [[nodiscard]] Result<int64_t> extractEntryToFile(
+        const QString& target, TransferProgress* progress = nullptr);
+    [[nodiscard]] bool skipEntry() noexcept;
+
+    [[nodiscard]] int64_t compressedBytesRead() const noexcept;
+
+private:
+    struct archive* m_archive = nullptr;
+    struct archive_entry* m_entry = nullptr;
+};
 
 /**
- * Compress directory, by providing a list of files to compress
- * \param zip target archive
- * \param dir directory that will be compressed (to compress with relative
- * paths)
- * \param files list of files to compress
- * \return true for success or false for failure
+ * Check whether an archive can be opened for reading as a ZIP.
  */
-bool compressDirFiles(QuaZip* zip, const QString& dir, QFileInfoList files);
-bool compressDirFiles(QuaZip* zip, const QString& dir, QFileInfoList files,
-                      std::shared_ptr<TransferProgress> progress);
+bool canOpenArchive(const QString& archive);
 
 /**
- * Compress directory, by providing a list of files to compress
- * \param archive target archive file
- * \param dir directory that will be compressed (to compress with relative
- * paths)
- * \param files list of files to compress
- * \return true for success or false for failure
+ * List all entry paths contained in a ZIP archive.
+ */
+Result<QStringList> listEntries(const QString& archive);
+
+/**
+ * Breadth-first find a single file in a list of archive entry paths by file
+ * name (not full path).
+ *
+ * \return pair of {file parent directory (with trailing '/' if non-empty),
+ *         matched file name}, or empty strings if not found.
+ */
+std::pair<QString, QString> findFolderOfFileInEntries(
+    const QStringList& entries, const QSet<QString>& targets);
+
+/**
+ * Compress directory, by providing a list of files to compress.
  */
 bool compressDirFiles(const QString& archive, const QString& dir,
                       QFileInfoList files);
@@ -91,45 +149,13 @@ bool compressDirFiles(const QString& archive, const QString& dir,
                       std::shared_ptr<TransferProgress> progress);
 
 /**
- * take a source jar, add mods to it, resulting in target jar
+ * Take a source jar, add mods to it, resulting in target jar.
  */
 bool createModdedJar(const QString& source, const QString& target,
                      const std::vector<Mod::Ptr>& mods);
 
 /**
- * Breath-first find a single file in archive by a list of file names (not path)
- *
- * \return pair of {file parent directory, file name}
- */
-std::pair<QString, QString> findFolderOfFileInZip(
-    QuaZip* zip, QSet<const QString> what, const QString& root = QStringLiteral(""));
-
-/**
- * Find a multiple files of the same name in archive by file name
- * If a file is found in a path, no deeper paths are searched
- *
- * \return true if anything was found
- */
-bool findFilesInZip(QuaZip* zip, const QString& what, QStringList& result,
-                    const QString& root = QString());
-
-/**
- * Extract a subdirectory from an archive
- */
-std::optional<QStringList> extractSubDir(QuaZip* zip, const QString& subdir,
-                                         const QString& target);
-std::optional<QStringList> extractSubDir(
-    QuaZip* zip, const QString& subdir, const QString& target,
-    std::shared_ptr<TransferProgress> progress);
-
-bool extractRelFile(QuaZip* zip, const QString& file, const QString& target);
-
-/**
  * Extract a whole archive.
- *
- * \param archive The name of the archive.
- * \param dir The directory to extract to, the current directory if left empty.
- * \return The list of the full paths of the files extracted, empty on failure.
  */
 std::optional<QStringList> extractDir(const QString& archive,
                                       const QString& dir);
@@ -138,12 +164,7 @@ std::optional<QStringList> extractDir(
     std::shared_ptr<TransferProgress> progress);
 
 /**
- * Extract a subdirectory from an archive
- *
- * \param archive The name of the archive.
- * \param subdir The directory within the archive to extract
- * \param dir The directory to extract to, the current directory if left empty.
- * \return The list of the full paths of the files extracted, empty on failure.
+ * Extract a subdirectory from an archive.
  */
 std::optional<QStringList> extractDir(const QString& archive,
                                       const QString& subdir,
@@ -153,28 +174,25 @@ std::optional<QStringList> extractDir(
     std::shared_ptr<TransferProgress> progress);
 
 /**
- * Extract a single file from an archive to a target path
- *
- * \param archive The name of the archive.
- * \param file The file within the archive to extract
- * \param target The target file path to extract to.
- * \return true for success or false for failure
+ * Extract a single file from an archive to a target path.
  */
 bool extractFile(const QString& archive, const QString& file,
                  const QString& target);
 
-std::optional<QByteArray> readFile(QuaZip* zip, const QString& file);
-QHash<QByteArray, QByteArray> readFiles(
-    QuaZip* zip, std::initializer_list<QByteArrayView> files);
+/**
+ * Read a single named file from a ZIP archive into memory.
+ */
+std::optional<QByteArray> readFile(const QString& archive, const QString& file);
 
-void initTextCodecs();
+/**
+ * Read multiple named files from a ZIP archive in a single pass.
+ * Returns an unexpected error only if the archive itself fails to open.
+ */
+Result<QHash<QByteArray, QByteArray>> readFiles(
+    const QString& archive, std::initializer_list<QByteArrayView> files);
 
 /**
  * Populate a QFileInfoList with a directory tree recursively.
- * \param root directory to start off
- * \param subdir subdirectory, should be empty for first invocation
- * \param files resulting list of QFileInfo
- * \return true for success or false for failure
  */
 bool collectFileListRecursively(const QString& root, const QString& subdir,
                                 QFileInfoList* files);
