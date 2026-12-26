@@ -84,6 +84,8 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
                     return pack.toString();
                 case DateColumn:
                     return pack.dateTimeChanged();
+                case UpdateColumn:
+                    return updateCheckText(row);
                 default:
                     return {};
             }
@@ -116,10 +118,6 @@ QVariant ResourcePackFolderModel::data(const QModelIndex& index, int role) const
             {
                 return sourceIcon(row);
             }
-            if (column == UpdateColumn)
-            {
-                return updateCheckIcon(row);
-            }
             return {};
 
         case Qt::CheckStateRole:
@@ -151,8 +149,9 @@ QVariant ResourcePackFolderModel::headerData(int section,
                 case DateColumn:
                     return tr("Last changed");
                 case SourceColumn:
-                case UpdateColumn:
                     return QString();
+                case UpdateColumn:
+                    return tr("Update checks");
                 default:
                     return {};
             }

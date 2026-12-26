@@ -53,6 +53,8 @@ QVariant ShaderPackFolderModel::data(const QModelIndex& index, int role) const
                     return pack.name();
                 case DateColumn:
                     return pack.dateTimeChanged();
+                case UpdateColumn:
+                    return updateCheckText(row);
                 default:
                     return {};
             }
@@ -81,10 +83,6 @@ QVariant ShaderPackFolderModel::data(const QModelIndex& index, int role) const
             {
                 return sourceIcon(row);
             }
-            if (column == UpdateColumn)
-            {
-                return updateCheckIcon(row);
-            }
             return {};
 
         case Qt::CheckStateRole:
@@ -109,8 +107,9 @@ QVariant ShaderPackFolderModel::headerData(int section,
             {
                 case ActiveColumn:
                 case SourceColumn:
-                case UpdateColumn:
                     return QString();
+                case UpdateColumn:
+                    return tr("Update checks");
                 case NameColumn:
                     return tr("Name");
                 case DateColumn:

@@ -87,6 +87,8 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
                 }
                 case DateColumn:
                     return mod.dateTimeChanged();
+                case ModUpdateColumn:
+                    return updateCheckText(row);
                 default:
                     return QVariant();
             }
@@ -117,10 +119,6 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             {
                 return sourceIcon(row);
             }
-            if (column == ModUpdateColumn)
-            {
-                return updateCheckIcon(row);
-            }
             return QVariant();
 
         case Qt::CheckStateRole:
@@ -146,10 +144,10 @@ QVariant ModFolderModel::headerData(int section,
             switch (section)
             {
                 case ActiveColumn:
-                    return QString();
                 case SourceColumn:
-                case ModUpdateColumn:
                     return QString();
+                case ModUpdateColumn:
+                    return tr("Update checks");
                 case NameColumn:
                     return tr("Name");
                 case VersionColumn:

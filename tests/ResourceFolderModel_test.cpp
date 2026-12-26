@@ -41,9 +41,13 @@
 
 #include <FileSystem.h>
 
+#include <minecraft/mod/DataPackFolderModel.h>
+#include <minecraft/mod/MetadataHandler.h>
 #include <minecraft/mod/ModFolderModel.h>
 #include <minecraft/mod/Resource.h>
 #include <minecraft/mod/ResourceFolderModel.h>
+#include <minecraft/mod/ResourcePackFolderModel.h>
+#include <minecraft/mod/ShaderPackFolderModel.h>
 
 using namespace Qt::StringLiterals;
 
@@ -262,6 +266,76 @@ private Q_SLOTS:
                                                     : EnableAction::DISABLE));
         QVERIFY(res_2.enabled() == initial_enabled_res_2);
         QVERIFY(res_2.internal_id() == id_2);
+    }
+
+    void testUpdateCheckColumn()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+
+        ModFolderModel mod_model(tmp.path(), true);
+        QCOMPARE(mod_model.headerData(ModFolderModel::ModUpdateColumn,
+                                      Qt::Horizontal, Qt::DisplayRole)
+                     .toString(),
+                 u"Update checks"_s);
+        QCOMPARE(mod_model.headerData(ModFolderModel::ModUpdateColumn,
+                                      Qt::Horizontal, Qt::ToolTipRole)
+                     .toString(),
+                 u"Are update checks enabled?"_s);
+
+        ResourcePackFolderModel rp_model(tmp.path());
+        QCOMPARE(rp_model.headerData(ResourcePackFolderModel::UpdateColumn,
+                                     Qt::Horizontal, Qt::DisplayRole)
+                     .toString(),
+                 u"Update checks"_s);
+
+        DataPackFolderModel dp_model(tmp.path());
+        QCOMPARE(dp_model.headerData(DataPackFolderModel::UpdateColumn,
+                                     Qt::Horizontal, Qt::DisplayRole)
+                     .toString(),
+                 u"Update checks"_s);
+
+        ShaderPackFolderModel sp_model(tmp.path());
+        QCOMPARE(sp_model.headerData(ShaderPackFolderModel::UpdateColumn,
+                                     Qt::Horizontal, Qt::DisplayRole)
+                     .toString(),
+                 u"Update checks"_s);
+
+        QSignalSpy spy(&mod_model, &ResourceFolderModel::updateFinished);
+        QVERIFY(mod_model.installMod(mod_src));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(mod_model.size(), 1);
+
+        const QModelIndex update_idx =
+            mod_model.index(0, ModFolderModel::ModUpdateColumn);
+        QCOMPARE(mod_model.data(update_idx, Qt::DisplayRole).toString(),
+                 u"No"_s);
+        QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
+        QCOMPARE(mod_model.data(update_idx, Qt::ToolTipRole).toString(),
+                 u"No update metadata"_s);
+
+        auto meta = std::make_shared<Metadata::ModStruct>();
+        meta->name = u"SuperCoolMod"_s;
+        meta->filename = u"supercoolmod.jar"_s;
+        meta->do_updates = u"true"_s;
+        mod_model.at(0).setMetadata(std::move(meta));
+        QCOMPARE(mod_model.data(update_idx, Qt::DisplayRole).toString(),
+                 u"Yes"_s);
+        QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
+        QCOMPARE(mod_model.data(update_idx, Qt::ToolTipRole).toString(),
+                 u"Update checks are enabled"_s);
+
+        mod_model.at(0).metadata()->do_updates = u"false"_s;
+        QCOMPARE(mod_model.data(update_idx, Qt::DisplayRole).toString(),
+                 u"No"_s);
+        QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
+        QCOMPARE(mod_model.data(update_idx, Qt::ToolTipRole).toString(),
+                 u"Update checks are disabled"_s);
     }
 };
 

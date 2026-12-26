@@ -504,19 +504,15 @@ QString ResourceFolderModel::sourceToolTip(int row) const
     return resource.provider();
 }
 
-QVariant ResourceFolderModel::updateCheckIcon(int row) const
+QString ResourceFolderModel::updateCheckText(int row) const
 {
     const auto metadata = at(row).metadata();
     if (metadata && metadata->hasDoUpdates() &&
         metadata->do_updates == "true"_L1)
     {
-        return APPLICATION->getThemedIcon(u"checkupdate"_s);
+        return tr("Yes");
     }
-    if (!metadata)
-    {
-        return APPLICATION->getThemedIcon(u"status-bad"_s);
-    }
-    return {};
+    return tr("No");
 }
 
 QString ResourceFolderModel::updateCheckToolTip(int row) const

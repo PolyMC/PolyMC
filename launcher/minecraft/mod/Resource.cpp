@@ -151,6 +151,20 @@ std::pair<int, bool> Resource::compare(const Resource& other,
             }
             return {compare(other, SortType::NAME).first, false};
         }
+        case SortType::DO_UPDATES:
+        {
+            const bool this_updates = m_metadata &&
+                                      m_metadata->hasDoUpdates() &&
+                                      m_metadata->do_updates == "true"_L1;
+            const bool other_updates = other.m_metadata &&
+                                       other.m_metadata->hasDoUpdates() &&
+                                       other.m_metadata->do_updates == "true"_L1;
+            if (this_updates != other_updates)
+            {
+                return {this_updates ? 1 : -1, true};
+            }
+            return {compare(other, SortType::NAME).first, false};
+        }
         default:
         case SortType::ENABLED:
             if (enabled() && !other.enabled())
