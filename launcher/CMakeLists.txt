@@ -52,6 +52,10 @@ set(CORE_SOURCES
     Json.h
     Json.cpp
 
+    # NBT binary reader/writer
+    NBT.h
+    NBT.cpp
+
     FileSystem.h
     FileSystem.cpp
 
@@ -1052,7 +1056,6 @@ target_precompile_headers(Launcher_logic PRIVATE
 )
 target_link_libraries(Launcher_logic
     Launcher_murmur2
-    nbt++
     ${ZLIB_LIBRARIES}
     tomlplusplus::tomlplusplus
     BuildConfig

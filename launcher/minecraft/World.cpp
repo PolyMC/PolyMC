@@ -42,28 +42,16 @@
 #include "World.h"
 
 #include "GZip.h"
-#include <MMCZip.h>
+#include "NBT.h"
 #include <FileSystem.h>
-#include <sstream>
-#include <io/stream_reader.h>
-#include <io/stream_writer.h>
-#include <tag_compound.h>
-#include <tag_string.h>
-#include <tag_primitive.h>
-#include <value.h>
-#include <value_initializer.h>
+#include <MMCZip.h>
 #include <quazip/quazip.h>
 #include <quazip/quazipfile.h>
 #include <quazip/quazipfileinfo.h>
 
 #include <QCoreApplication>
 
-#include <exception>
-#include <memory>
 #include <optional>
-#include <stdexcept>
-#include <string>
-#include <typeinfo>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -141,46 +129,29 @@ QString GameType::toLogString() const
     return u"Undefined"_s;
 }
 
-std::unique_ptr<nbt::tag_compound> parseLevelDat(const QByteArray& data)
+std::optional<NBT::Compound> parseLevelDat(const QByteArray& data) noexcept
 {
     QByteArray output;
     if (!GZip::unzip(data, output))
     {
-        return nullptr;
+        return std::nullopt;
     }
-    std::istringstream stream(std::string(output.constData(), output.size()));
-    try
+    auto parsed = NBT::parse(output);
+    if (!parsed)
     {
-        auto pair = nbt::io::read_compound(stream);
-
-        if (pair.first != "")
-        {
-            return nullptr;
-        }
-
-        return std::move(pair.second);
+        qCWarning(lcMinecraft) << "Unable to parse level.dat:" << parsed.error();
+        return std::nullopt;
     }
-    catch (const nbt::io::input_error& e)
+    if (!parsed->m_name.isEmpty())
     {
-        qCWarning(lcMinecraft) << "Unable to parse level.dat:" << e.what();
-        return nullptr;
+        return std::nullopt;
     }
-    // Anything else, like running out of memory on a broken file, would
-    // otherwise take the launcher down with it
-    catch (const std::exception& e)
-    {
-        qCWarning(lcMinecraft) << "Unable to parse level.dat:" << e.what();
-        return nullptr;
-    }
+    return std::move(parsed->m_compound);
 }
 
-QByteArray serializeLevelDat(const nbt::tag_compound* level)
+Result<QByteArray> serializeLevelDat(const NBT::Compound& level) noexcept
 {
-    std::ostringstream stream;
-    nbt::io::write_tag("", *level, stream);
-    const std::string serialized = stream.str();
-    return QByteArray(serialized.data(),
-                      static_cast<qsizetype>(serialized.size()));
+    return NBT::serialize(level);
 }
 
 QString getLevelDatFromFS(const QFileInfo& file)
@@ -381,29 +352,25 @@ bool World::rename(const QString& to)
         return false;
     }
 
-    const auto world_data = parseLevelDat(data);
+    auto world_data = parseLevelDat(data);
     if (!world_data)
     {
         return false;
     }
-    // at() throws when there is no such key
-    if (!world_data->has_key("Data", nbt::tag_type::Compound))
+    NBT::Tag* data_tag = world_data->find("Data", NBT::TagType::Compound);
+    if (!data_tag || !data_tag->asCompound())
     {
         return false;
     }
-    auto& value = world_data->at("Data");
-    auto& data_compound = value.as<nbt::tag_compound>();
-    data_compound.put("LevelName",
-                      nbt::value_initializer(to.toUtf8().data()));
-    try
+    data_tag->asCompound()->set("LevelName", NBT::Tag::makeString(to));
+    auto serialized = serializeLevelDat(*world_data);
+    if (!serialized)
     {
-        data = serializeLevelDat(world_data.get());
-    }
-    catch (const std::exception& e)
-    {
-        qCWarning(lcMinecraft) << "Unable to write level.dat:" << e.what();
+        qCWarning(lcMinecraft)
+            << "Unable to write level.dat:" << serialized.error();
         return false;
     }
+    data = *std::move(serialized);
 
     if (!putLevelDatDataToFS(m_containerFile, data))
     {
@@ -441,76 +408,61 @@ bool World::rename(const QString& to)
 namespace
 {
 
-const nbt::value* findTag(const nbt::tag_compound& compound, const char* name)
+optional<QString> readString(const NBT::Compound& parent, const char* name)
 {
-    const std::string key(name);
-    if (!compound.has_key(key))
-    {
-        return nullptr;
-    }
-    return &compound.at(key);
-}
-
-optional<QString> readString(const nbt::tag_compound& parent, const char* name)
-{
-    const nbt::value* named_value = findTag(parent, name);
+    const NBT::Tag* named_value = parent.find(name);
     if (!named_value)
     {
         qCWarning(lcMinecraft)
             << "String NBT tag" << name << "could not be found.";
         return nullopt;
     }
-    if (named_value->get_type() != nbt::tag_type::String)
+    if (named_value->type() != NBT::TagType::String)
     {
         qCWarning(lcMinecraft)
             << "NBT tag" << name << "could not be converted to string.";
         return nullopt;
     }
-    const auto& tag_string =
-        static_cast<const nbt::tag_string&>(named_value->get());
-    return QString::fromStdString(tag_string.get());
+    return named_value->asString();
 }
 
-optional<int64_t> readLong(const nbt::tag_compound& parent, const char* name)
+optional<int64_t> readLong(const NBT::Compound& parent, const char* name)
 {
-    const nbt::value* named_value = findTag(parent, name);
+    const NBT::Tag* named_value = parent.find(name);
     if (!named_value)
     {
         qCWarning(lcMinecraft)
             << "Long NBT tag" << name << "could not be found.";
         return nullopt;
     }
-    if (named_value->get_type() != nbt::tag_type::Long)
+    if (named_value->type() != NBT::TagType::Long)
     {
         qCWarning(lcMinecraft)
             << "NBT tag" << name << "could not be converted to long.";
         return nullopt;
     }
-    const auto& tag_long =
-        static_cast<const nbt::tag_long&>(named_value->get());
-    return tag_long.get();
+    return named_value->asLong();
 }
 
-optional<int> readInt(const nbt::tag_compound& parent, const char* name)
+optional<int> readInt(const NBT::Compound& parent, const char* name)
 {
-    const nbt::value* named_value = findTag(parent, name);
+    const NBT::Tag* named_value = parent.find(name);
     if (!named_value)
     {
         qCWarning(lcMinecraft)
             << "Int NBT tag" << name << "could not be found.";
         return nullopt;
     }
-    if (named_value->get_type() != nbt::tag_type::Int)
+    if (named_value->type() != NBT::TagType::Int)
     {
         qCWarning(lcMinecraft)
             << "NBT tag" << name << "could not be converted to int.";
         return nullopt;
     }
-    const auto& tag_int = static_cast<const nbt::tag_int&>(named_value->get());
-    return tag_int.get();
+    return named_value->asInt();
 }
 
-GameType readGameType(const nbt::tag_compound& parent, const char* name)
+GameType readGameType(const NBT::Compound& parent, const char* name)
 {
     return GameType(readInt(parent, name));
 }
@@ -526,8 +478,8 @@ void World::loadFromLevelDat(const QByteArray& data)
         return;
     }
 
-    const nbt::value* value_ptr = findTag(*level_data, "Data");
-    if (!value_ptr || value_ptr->get_type() != nbt::tag_type::Compound)
+    const NBT::Tag* value_ptr = level_data->find("Data", NBT::TagType::Compound);
+    if (!value_ptr || !value_ptr->asCompound())
     {
         qCWarning(lcMinecraft)
             << "Unable to read NBT tags from " << m_folderName;
@@ -536,8 +488,7 @@ void World::loadFromLevelDat(const QByteArray& data)
     }
 
     is_valid = true;
-    const auto& compound =
-        static_cast<const nbt::tag_compound&>(value_ptr->get());
+    const NBT::Compound& compound = *value_ptr->asCompound();
 
     const auto name = readString(compound, "LevelName");
     m_actualName = name ? *name : m_folderName;
@@ -549,13 +500,11 @@ void World::loadFromLevelDat(const QByteArray& data)
     m_gameType = readGameType(compound, "GameType");
 
     optional<int64_t> random_seed;
-    const nbt::value* world_gen_value = findTag(compound, "WorldGenSettings");
-    if (world_gen_value &&
-        world_gen_value->get_type() == nbt::tag_type::Compound)
+    const NBT::Tag* world_gen_value =
+        compound.find("WorldGenSettings", NBT::TagType::Compound);
+    if (world_gen_value && world_gen_value->asCompound())
     {
-        random_seed = readLong(
-            static_cast<const nbt::tag_compound&>(world_gen_value->get()),
-            "seed");
+        random_seed = readLong(*world_gen_value->asCompound(), "seed");
     }
     if (!random_seed)
     {

@@ -274,10 +274,6 @@ endif()
 ################################ Included Libs ################################
 
 set(CMAKE_AUTOMOC OFF)
-option(NBT_BUILD_SHARED "Build NBT shared library" OFF)
-option(NBT_USE_ZLIB "Build NBT library with zlib support" OFF)
-option(NBT_BUILD_TESTS "Build NBT library tests" OFF) #FIXME: fix unit tests.
-add_subdirectory(libraries/libnbtplusplus)
 add_subdirectory(libraries/md4c) # markdown parser
 add_subdirectory(libraries/gamemode)
 add_subdirectory(libraries/murmur2) # Hash for usage with the CurseForge API
