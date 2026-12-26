@@ -30,6 +30,15 @@ class ModUpdateDialog final : public ReviewMessageBox
 {
     Q_OBJECT
 public:
+    enum class CheckStatus
+    {
+        UpdatesAvailable,
+        UpToDate,
+        NothingChecked,
+        Cancelled,
+        Aborted
+    };
+
     explicit ModUpdateDialog(QWidget* parent, ModPlatform::ResourceType type,
                              MinecraftInstance* instance,
                              ResourceFolderModel* model,
@@ -46,13 +55,13 @@ public:
         return m_mod_model->indexDir();
     }
 
-    bool noUpdates() const
+    [[nodiscard]] CheckStatus status() const noexcept
     {
-        return m_no_updates;
+        return m_status;
     }
-    bool aborted() const
+    [[nodiscard]] qsizetype checkedCount() const noexcept
     {
-        return m_aborted;
+        return m_checked_count;
     }
 
     bool ensureMetadata();
@@ -87,8 +96,8 @@ private:
     QString m_typeString;
     MinecraftInstance* m_instance;
 
-    bool m_no_updates = false;
-    bool m_aborted = false;
+    CheckStatus m_status = CheckStatus::NothingChecked;
+    qsizetype m_checked_count = 0;
 
     bool m_update_mods = true;
 };

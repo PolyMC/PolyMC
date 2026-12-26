@@ -52,10 +52,12 @@ void ChooseProviderDialog::setDescription(const QString& description)
 
 void ChooseProviderDialog::skipOne()
 {
+    m_response.m_cancelled = false;
     reject();
 }
 void ChooseProviderDialog::skipAll()
 {
+    m_response.m_cancelled = false;
     m_response.skip_all = true;
     reject();
 }
@@ -63,6 +65,7 @@ void ChooseProviderDialog::skipAll()
 void ChooseProviderDialog::confirmOne()
 {
     const auto choice = getSelectedChoice();
+    m_response.m_cancelled = false;
     m_response.chosen = choice.provider;
     m_response.source = choice.source;
     m_response.try_others = ui->tryOthersCheckbox->isChecked();
@@ -71,6 +74,7 @@ void ChooseProviderDialog::confirmOne()
 void ChooseProviderDialog::confirmAll()
 {
     const auto choice = getSelectedChoice();
+    m_response.m_cancelled = false;
     m_response.chosen = choice.provider;
     m_response.source = choice.source;
     m_response.confirm_all = true;

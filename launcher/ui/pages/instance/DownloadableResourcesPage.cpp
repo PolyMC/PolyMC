@@ -151,6 +151,15 @@ void DownloadableResourcesPage::updateResources()
     }
 
     const auto candidate_resources = resource_list;
+    if (candidate_resources.isEmpty())
+    {
+        if (was_watching)
+        {
+            m_model->startWatching();
+        }
+        return;
+    }
+
     for (auto* resource : candidate_resources)
     {
         if (resource->metadata() && resource->metadata()->hasDoUpdates() &&
@@ -160,41 +169,84 @@ void DownloadableResourcesPage::updateResources()
         }
     }
 
-    ModUpdateDialog update_dialog(this, m_resource_type, m_instance, m_model,
-                                  resource_list);
-    update_dialog.checkCandidates();
-
-    if (update_dialog.aborted())
-    {
-        CustomMessageBox::selectable(this, tr("Aborted"),
-                                     tr("The updater was aborted!"),
-                                     QMessageBox::Warning)
-            ->show();
-    }
-    else if (update_dialog.noUpdates())
+    if (resource_list.isEmpty())
     {
         QString message;
-        if (resource_list.size() == 1)
+        if (candidate_resources.size() == 1)
         {
-            message = tr("'%1' is up-to-date! :)")
-                          .arg(resource_list.front()->name());
+            message = tr("Update checks are disabled for '%1'.")
+                          .arg(candidate_resources.front()->name());
         }
         else if (use_all)
         {
-            message = tr("All %1 are up-to-date! :)")
+            message = tr("Update checks are disabled for all %1.")
                           .arg(pluralLabel(m_resource_type));
         }
         else
         {
-            message = tr("All selected %1 are up-to-date! :)")
+            message = tr("Update checks are disabled for all selected %1.")
                           .arg(pluralLabel(m_resource_type));
         }
         CustomMessageBox::selectable(this, tr("Update checker"), message)
             ->exec();
+        if (was_watching)
+        {
+            m_model->startWatching();
+        }
+        return;
     }
-    else if (update_dialog.exec())
+
+    ModUpdateDialog update_dialog(this, m_resource_type, m_instance, m_model,
+                                  resource_list);
+    update_dialog.checkCandidates();
+
+    switch (update_dialog.status())
     {
-        runTasks(update_dialog.getTasks());
+        case ModUpdateDialog::CheckStatus::Aborted:
+            CustomMessageBox::selectable(this, tr("Aborted"),
+                                         tr("The updater was aborted!"),
+                                         QMessageBox::Warning)
+                ->show();
+            break;
+
+        case ModUpdateDialog::CheckStatus::UpToDate:
+        {
+            QString message;
+            if (resource_list.size() == 1)
+            {
+                message = tr("'%1' is up-to-date! :)")
+                              .arg(resource_list.front()->name());
+            }
+            else if (update_dialog.checkedCount() < resource_list.size())
+            {
+                message = tr("All checked %1 are up-to-date! :)")
+                              .arg(pluralLabel(m_resource_type));
+            }
+            else if (use_all)
+            {
+                message = tr("All %1 are up-to-date! :)")
+                              .arg(pluralLabel(m_resource_type));
+            }
+            else
+            {
+                message = tr("All selected %1 are up-to-date! :)")
+                              .arg(pluralLabel(m_resource_type));
+            }
+            CustomMessageBox::selectable(this, tr("Update checker"), message)
+                ->exec();
+            break;
+        }
+
+        case ModUpdateDialog::CheckStatus::UpdatesAvailable:
+            if (update_dialog.exec())
+            {
+                runTasks(update_dialog.getTasks());
+            }
+            break;
+
+        case ModUpdateDialog::CheckStatus::Cancelled:
+        case ModUpdateDialog::CheckStatus::NothingChecked:
+            break;
     }
 
     if (was_watching)
@@ -236,12 +288,20 @@ void DownloadableResourcesPage::disableUpdates()
         auto* model = m_model;
         ModUpdateDialog metadata_dialog(this, m_resource_type, m_instance,
                                         m_model, missing_metadata, false);
-        metadata_dialog.ensureMetadata();
+        const bool ensured = metadata_dialog.ensureMetadata();
         if (!self)
         {
             if (was_watching)
             {
                 model->startWatching();
+            }
+            return;
+        }
+        if (!ensured)
+        {
+            if (was_watching)
+            {
+                m_model->startWatching();
             }
             return;
         }

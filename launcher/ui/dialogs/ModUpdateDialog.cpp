@@ -31,6 +31,7 @@
 #include <QFontMetrics>
 #include <QMap>
 #include <QMessageBox>
+#include <QSet>
 #include <QStringList>
 #include <QTextBrowser>
 #include <QTreeWidgetItem>
@@ -156,15 +157,21 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent,
 
 void ModUpdateDialog::checkCandidates()
 {
+    m_status = CheckStatus::NothingChecked;
+    m_checked_count = 0;
+
     // Ensure mods have valid metadata
     if (!ensureMetadata())
     {
-        m_aborted = true;
+        QMetaObject::invokeMethod(this, &QDialog::reject, Qt::QueuedConnection);
         return;
     }
 
     do
     {
+        const bool has_candidates =
+            !m_modrinth_to_update.isEmpty() || !m_flame_to_update.isEmpty();
+
         // Report failed metadata generation
         if (!m_failed_metadata.empty())
         {
@@ -179,18 +186,27 @@ void ModUpdateDialog::checkCandidates()
                                  reason.toHtmlEscaped());
             }
 
+            const QString prompt =
+                has_candidates
+                    ? tr("Could not generate metadata for the following %1s:"
+                         "<br>Do you wish to proceed without them?")
+                          .arg(m_typeString)
+                    : tr("Could not generate metadata for the following %1s:")
+                          .arg(m_typeString);
             ScrollMessageBox message_dialog(
-                m_parent, tr("Metadata generation failed"),
-                tr("Could not generate metadata for the following %1s:<br>"
-                   "Do you wish to proceed without them?")
-                    .arg(m_typeString),
-                text);
+                m_parent, tr("Metadata generation failed"), prompt, text);
             message_dialog.setModal(true);
-            if (message_dialog.exec() == QDialog::Rejected)
+            if (message_dialog.exec() == QDialog::Rejected && has_candidates)
             {
-                m_aborted = true;
+                m_status = CheckStatus::Cancelled;
                 break;
             }
+        }
+
+        if (!has_candidates)
+        {
+            m_status = CheckStatus::NothingChecked;
+            break;
         }
 
         const auto versions = mcVersions(m_instance);
@@ -246,9 +262,12 @@ void ModUpdateDialog::checkCandidates()
         // If the dialog was skipped / some download error happened
         if (result == QDialog::DialogCode::Rejected)
         {
-            m_aborted = true;
+            m_status = CheckStatus::Aborted;
             break;
         }
+
+        m_checked_count =
+            m_modrinth_to_update.size() + m_flame_to_update.size();
 
         // Add found updates for Modrinth
         if (modrinth_check_task)
@@ -281,11 +300,12 @@ void ModUpdateDialog::checkCandidates()
         // Updated mods may need mods that aren't installed yet
         if (!resolveUpdateDependencies())
         {
-            m_aborted = true;
+            m_status = CheckStatus::Cancelled;
             break;
         }
 
         // Report failed update checking
+        QSet<Resource*> failed_resources;
         if (!m_failed_check_update.empty())
         {
             QString text;
@@ -294,6 +314,7 @@ void ModUpdateDialog::checkCandidates()
                 const auto& mod = std::get<0>(failed);
                 const auto& reason = std::get<1>(failed);
                 const auto& recovery_url = std::get<2>(failed);
+                failed_resources.insert(mod);
 
                 qCDebug(lcLauncher) << mod->name() << " failed to check for updates!";
 
@@ -317,16 +338,20 @@ void ModUpdateDialog::checkCandidates()
                 text += u"<br>"_s;
             }
 
+            const bool has_updates = ui->modTreeWidget->topLevelItemCount() > 0;
+            const QString prompt =
+                has_updates
+                    ? tr("Could not check or get the following %1s for updates:"
+                         "<br>Do you wish to proceed without them?")
+                          .arg(m_typeString)
+                    : tr("Could not check or get the following %1s for updates:")
+                          .arg(m_typeString);
             ScrollMessageBox message_dialog(
-                m_parent, tr("Failed to check for updates"),
-                tr("Could not check or get the following %1s for updates:<br>"
-                   "Do you wish to proceed without them?")
-                    .arg(m_typeString),
-                text);
+                m_parent, tr("Failed to check for updates"), prompt, text);
             message_dialog.setModal(true);
-            if (message_dialog.exec() == QDialog::Rejected)
+            if (message_dialog.exec() == QDialog::Rejected && has_updates)
             {
-                m_aborted = true;
+                m_status = CheckStatus::Cancelled;
                 break;
             }
         }
@@ -334,7 +359,9 @@ void ModUpdateDialog::checkCandidates()
         // If there's no mod to be updated
         if (ui->modTreeWidget->topLevelItemCount() == 0)
         {
-            m_no_updates = true;
+            m_status = m_checked_count > failed_resources.size()
+                           ? CheckStatus::UpToDate
+                           : CheckStatus::NothingChecked;
         }
         else
         {
@@ -351,10 +378,11 @@ void ModUpdateDialog::checkCandidates()
                 item->sortChildren(0, Qt::SortOrder::DescendingOrder);
                 item = ui->modTreeWidget->topLevelItem(i);
             }
+            m_status = CheckStatus::UpdatesAvailable;
         }
     } while (0);
 
-    if (m_aborted || m_no_updates)
+    if (m_status != CheckStatus::UpdatesAvailable)
     {
         QMetaObject::invokeMethod(this, &QDialog::reject, Qt::QueuedConnection);
     }
@@ -390,6 +418,15 @@ bool ModUpdateDialog::ensureMetadata()
     ModPlatform::Provider provider_rest = ModPlatform::Provider::MODRINTH;
     Modrinth::Source source_rest;
 
+    qsizetype unindexed_count = 0;
+    for (auto* candidate : std::as_const(m_candidates))
+    {
+        if (candidate->status() == ModStatus::NoMetadata)
+        {
+            ++unindexed_count;
+        }
+    }
+
     for (auto* candidate : std::as_const(m_candidates))
     {
         if (candidate->status() != ModStatus::NoMetadata)
@@ -415,7 +452,7 @@ bool ModUpdateDialog::ensureMetadata()
             continue;
         }
 
-        ChooseProviderDialog chooser(m_parent);
+        ChooseProviderDialog chooser(m_parent, unindexed_count == 1);
         chooser.setDescription(
             tr("'%1' does not have any metadata yet. We need to generate it in "
                "order to track relevant information on how to update this %2. "
@@ -425,6 +462,11 @@ bool ModUpdateDialog::ensureMetadata()
         const bool confirmed = chooser.exec() == QDialog::DialogCode::Accepted;
 
         const auto response = chooser.getResponse();
+        if (response.m_cancelled)
+        {
+            m_status = CheckStatus::Cancelled;
+            return false;
+        }
 
         if (response.skip_all)
         {
@@ -448,6 +490,11 @@ bool ModUpdateDialog::ensureMetadata()
                                            next(response.chosen));
             }
         }
+    }
+
+    if (modrinth_batches.isEmpty() && flame_mods.isEmpty())
+    {
+        return true;
     }
 
     for (auto& batch : modrinth_batches)
@@ -489,7 +536,13 @@ bool ModUpdateDialog::ensureMetadata()
 
     m_second_try_metadata.clear();
 
-    return (metadata_result != QDialog::DialogCode::Rejected);
+    if (metadata_result == QDialog::DialogCode::Rejected)
+    {
+        m_status = CheckStatus::Aborted;
+        return false;
+    }
+
+    return true;
 }
 
 void ModUpdateDialog::onMetadataEnsured(Resource* resource)

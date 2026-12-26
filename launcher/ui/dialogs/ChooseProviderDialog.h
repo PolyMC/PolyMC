@@ -19,6 +19,7 @@ class ChooseProviderDialog : public QDialog
 
     struct Response
     {
+        bool m_cancelled = true;
         bool skip_all = false;
         bool confirm_all = false;
 
