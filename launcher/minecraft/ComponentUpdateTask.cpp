@@ -91,7 +91,7 @@ LoadResult composeLoadResult(LoadResult a, LoadResult b)
     return a;
 }
 
-static LoadResult loadComponent(ComponentPtr component, Task::Ptr& loadTask,
+static LoadResult loadComponent(Component* component, Task::Ptr& loadTask,
                                 Net::Mode netmode)
 {
     if (component->m_loaded)
@@ -257,8 +257,9 @@ void ComponentUpdateTask::loadComponents()
         }
     }
     // load all the components OR their lists...
-    for (auto component : std::as_const(d->m_list->d->components))
+    for (const auto& component_ptr : std::as_const(d->m_list->d->components))
     {
+        Component* component = component_ptr.get();
         Task::Ptr loadTask;
         LoadResult singleResult;
         RemoteLoadStatus::Type loadType;
@@ -658,7 +659,7 @@ static bool getTrivialComponentChanges(const ComponentIndex& index,
     return succeeded;
 }
 
-static bool isMinecraftComponent(ComponentPtr& cmp)
+static bool isMinecraftComponent(const ComponentPtr& cmp)
 {
     return cmp->getID() == "net.minecraft";
 }
@@ -749,7 +750,7 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
         // add stuff...
         for (auto& add : toAdd)
         {
-            ComponentPtr component = new Component(d->m_list, add.uid);
+            ComponentPtr component(new Component(d->m_list, add.uid));
             if (!add.equalsVersion.isEmpty())
             {
                 // exact version
@@ -798,8 +799,8 @@ void ComponentUpdateTask::resolveDependencies(bool checkOnly)
             }
             component->m_dependencyOnly = true;
             // FIXME: this should not work directly with the component list
-            d->m_list->insertComponent(add.indexOfFirstDependee, component);
-            componentIndex[add.uid] = component;
+            d->m_list->insertComponent(add.indexOfFirstDependee,
+                                       std::move(component));
         }
         recursionNeeded = true;
     }

@@ -180,7 +180,7 @@ private:
     bool load();
     bool installJarMods_internal(QStringList filepaths);
     bool installCustomJar_internal(QString filepath);
-    bool removeComponent_internal(ComponentPtr patch);
+    bool removeComponent_internal(Component* patch);
     bool preRemoveJarMod(LibraryPtr jarmod);
     void updateAborted();
 

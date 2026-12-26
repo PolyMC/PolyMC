@@ -53,7 +53,7 @@ class Mod : public Resource
 {
     Q_OBJECT
 public:
-    using Ptr = shared_qobject_ptr<Mod>;
+    using Ptr = unique_qobject_ptr<Mod>;
     using WeakPtr = QPointer<Mod>;
 
     Mod() = default;

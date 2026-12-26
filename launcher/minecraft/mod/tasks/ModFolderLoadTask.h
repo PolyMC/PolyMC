@@ -53,7 +53,7 @@ class ModFolderLoadTask : public Task
 public:
     struct Result
     {
-        QMap<QString, Mod::Ptr> mods;
+        std::map<QString, Mod::Ptr> mods;
     };
     using ResultPtr = std::shared_ptr<Result>;
     ResultPtr result() const

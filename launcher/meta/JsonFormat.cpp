@@ -212,7 +212,7 @@ void parseRequires(const QJsonObject& obj, RequireSet* ptr, const char* keyName)
         }
     }
 }
-void serializeRequires(QJsonObject& obj, RequireSet* ptr, const char* keyName)
+void serializeRequires(QJsonObject& obj, const RequireSet* ptr, const char* keyName)
 {
     if (!ptr || ptr->empty())
     {

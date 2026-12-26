@@ -52,7 +52,7 @@ class ResourcePack : public Resource
 {
     Q_OBJECT
 public:
-    using Ptr = shared_qobject_ptr<Resource>;
+    using Ptr = unique_qobject_ptr<Resource>;
 
     ResourcePack(QObject* parent = nullptr) : Resource(parent)
     {

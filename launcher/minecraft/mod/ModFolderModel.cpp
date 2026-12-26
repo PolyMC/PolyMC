@@ -390,8 +390,11 @@ void ModFolderModel::onUpdateSucceeded()
     auto current_list = m_resources_index.keys();
     QSet<QString> current_set(current_list.begin(), current_list.end());
 
-    auto new_list = new_mods.keys();
-    QSet<QString> new_set(new_list.begin(), new_list.end());
+    QSet<QString> new_set;
+    for (const auto& entry : new_mods)
+    {
+        new_set.insert(entry.first);
+    }
 
     applyUpdates(current_set, new_set, new_mods);
 }

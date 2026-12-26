@@ -4,14 +4,14 @@
 #include "LaunchProfile.h"
 #include "tasks/Task.h"
 #include <memory>
-#include <QTimer>
-#include <QList>
+#include <vector>
 #include <QMap>
 #include <QString>
+#include <QTimer>
 
 class MinecraftInstance;
-using ComponentContainer = QList<ComponentPtr>;
-using ComponentIndex = QMap<QString, ComponentPtr>;
+using ComponentContainer = std::vector<ComponentPtr>;
+using ComponentIndex = QMap<QString, Component*>;
 
 struct PackProfileData
 {

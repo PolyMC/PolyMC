@@ -222,7 +222,7 @@ private slots:
         QVERIFY2(waitForUpdate(spy),
                  "Timer has expired. The update never finished.");
 
-        for (auto res : model.all())
+        for (const auto& res : model.all())
         {
             qDebug() << res->name();
         }

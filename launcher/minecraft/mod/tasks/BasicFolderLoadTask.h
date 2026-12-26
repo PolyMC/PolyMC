@@ -8,6 +8,7 @@
 #include <QThread>
 
 #include <atomic>
+#include <map>
 #include <memory>
 
 #include "minecraft/mod/Resource.h"
@@ -22,7 +23,7 @@ class BasicFolderLoadTask : public Task
 public:
     struct Result
     {
-        QMap<QString, Resource::Ptr> resources;
+        std::map<QString, Resource::Ptr> resources;
     };
     using ResultPtr = std::shared_ptr<Result>;
 
@@ -66,9 +67,10 @@ public:
                 emitAborted();
                 return;
             }
-            auto resource = m_create_func(entry);
+            Resource::Ptr resource(m_create_func(entry));
             resource->moveToThread(m_thread_to_spawn_into);
-            m_result->resources.insert(resource->internal_id(), resource);
+            const QString id = resource->internal_id();
+            m_result->resources[id] = std::move(resource);
         }
 
         if (m_aborted)

@@ -401,9 +401,9 @@ void ResourceFolderModel::updateTaskFinished()
     }
 }
 
-void ResourceFolderModel::resolveResource(Resource::Ptr res)
+void ResourceFolderModel::resolveResource(Resource* res)
 {
-    if (!res->shouldResolve())
+    if (!res || !res->shouldResolve())
     {
         return;
     }
@@ -419,7 +419,7 @@ void ResourceFolderModel::resolveResource(Resource::Ptr res)
     res->setResolving(true, ticket);
     Task::Ptr task_ptr(task);
     m_active_parse_tasks.insert(ticket, task_ptr);
-    m_parse_task_info.insert(task, {ticket, res});
+    m_parse_task_info.insert(task, {ticket, res, res->internal_id()});
 
     connect(task, &Task::finished, this,
             &ResourceFolderModel::parseTaskFinished,
@@ -443,24 +443,28 @@ void ResourceFolderModel::parseTaskFinished()
     }
 
     const int ticket = info_it->ticket;
-    Resource::Ptr resource = info_it->resource;
+    QPointer<Resource> resource = info_it->resource;
+    const QString resource_id = info_it->resource_id;
     m_parse_task_info.erase(info_it);
 
     Task::Ptr task = m_active_parse_tasks.value(ticket);
     Q_ASSERT(task);
     bool succeeded = false;
-    if (task->wasSuccessful())
+    if (resource)
     {
-        succeeded = true;
-        onParseSucceeded(ticket, resource->internal_id());
-    }
-    else if (task->getState() == Task::State::Failed)
-    {
-        onParseFailed(ticket, resource->internal_id());
-    }
-    if (resource->resolutionTicket() == ticket)
-    {
-        resource->finishResolving(succeeded || resource->isResolved());
+        if (task->wasSuccessful())
+        {
+            succeeded = true;
+            onParseSucceeded(ticket, resource_id);
+        }
+        else if (task->getState() == Task::State::Failed)
+        {
+            onParseFailed(ticket, resource_id);
+        }
+        if (resource->resolutionTicket() == ticket)
+        {
+            resource->finishResolving(succeeded || resource->isResolved());
+        }
     }
     m_active_parse_tasks.remove(ticket);
 }
@@ -476,8 +480,11 @@ void ResourceFolderModel::onUpdateSucceeded()
     auto current_list = m_resources_index.keys();
     QSet<QString> current_set(current_list.begin(), current_list.end());
 
-    auto new_list = new_resources.keys();
-    QSet<QString> new_set(new_list.begin(), new_list.end());
+    QSet<QString> new_set;
+    for (const auto& entry : new_resources)
+    {
+        new_set.insert(entry.first);
+    }
 
     applyUpdates(current_set, new_set, new_resources);
 }
@@ -592,7 +599,7 @@ bool ResourceFolderModel::validateIndex(const QModelIndex& index) const
     }
 
     int row = index.row();
-    if (row < 0 || row >= m_resources.size())
+    if (row < 0 || static_cast<size_t>(row) >= m_resources.size())
     {
         return false;
     }

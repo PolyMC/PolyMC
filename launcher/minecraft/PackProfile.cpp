@@ -89,7 +89,7 @@ PackProfile::~PackProfile()
 
 static const int currentComponentsFileVersion = 1;
 
-static QJsonObject componentToJsonV1(ComponentPtr component)
+static QJsonObject componentToJsonV1(const Component* component)
 {
     QJsonObject obj;
     // critical
@@ -162,7 +162,7 @@ static ComponentPtr componentFromJsonV1(PackProfile* parent,
         Json::ensureBoolean(obj.value("cachedVolatile"), false);
     bool disabled = Json::ensureBoolean(obj.value("disabled"), false);
     component->setEnabled(!disabled);
-    return component;
+    return ComponentPtr(component);
 }
 
 // Save the given component container data to a file
@@ -174,7 +174,7 @@ static bool savePackProfile(const QString& filename,
     QJsonArray orderArray;
     for (const auto& component : container)
     {
-        orderArray.append(componentToJsonV1(component));
+        orderArray.append(componentToJsonV1(component.get()));
     }
     obj.insert("components", orderArray);
     auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
@@ -230,8 +230,9 @@ static bool loadPackProfile(PackProfile* parent, const QString& filename,
         {
             auto componentObj =
                 Json::requireObject(item, "Component must be an object.");
-            container.append(componentFromJsonV1(parent, componentJsonPattern,
-                                                 componentObj));
+            container.push_back(componentFromJsonV1(parent,
+                                                    componentJsonPattern,
+                                                    componentObj));
         }
     }
     catch (const JSONValidationError&)
@@ -342,7 +343,7 @@ bool PackProfile::load()
         }
         d->components.clear();
         d->componentIndex.clear();
-        for (const auto& component : std::as_const(newComponents))
+        for (auto& component : newComponents)
         {
             if (d->componentIndex.contains(component->m_uid))
             {
@@ -350,10 +351,11 @@ bool PackProfile::load()
                            << component->m_uid;
                 continue;
             }
-            connect(component.get(), &Component::dataChanged, this,
+            Component* raw = component.get();
+            connect(raw, &Component::dataChanged, this,
                     &PackProfile::componentDataChanged);
-            d->components.append(component);
-            d->componentIndex[component->m_uid] = component;
+            d->componentIndex[raw->m_uid] = raw;
+            d->components.push_back(std::move(component));
         }
         endResetModel();
         d->loaded = true;
@@ -433,7 +435,7 @@ void PackProfile::updateFailed(const QString& error)
 
 void PackProfile::appendComponent(ComponentPtr component)
 {
-    insertComponent(d->components.size(), component);
+    insertComponent(d->components.size(), std::move(component));
 }
 
 void PackProfile::insertComponent(size_t index, ComponentPtr component)
@@ -449,12 +451,19 @@ void PackProfile::insertComponent(size_t index, ComponentPtr component)
         qWarning() << "Attempt to add a component that is already present!";
         return;
     }
+    if (index > d->components.size())
+    {
+        index = d->components.size();
+    }
+    Component* raw = component.get();
     beginInsertRows(QModelIndex(), static_cast<int>(index),
                     static_cast<int>(index));
-    d->components.insert(index, component);
-    d->componentIndex[id] = component;
+    d->components.insert(
+        d->components.begin() + static_cast<ptrdiff_t>(index),
+        std::move(component));
+    d->componentIndex[id] = raw;
     endInsertRows();
-    connect(component.get(), &Component::dataChanged, this,
+    connect(raw, &Component::dataChanged, this,
             &PackProfile::componentDataChanged);
     scheduleSave();
 }
@@ -493,13 +502,11 @@ void PackProfile::componentDataChanged()
 
 bool PackProfile::remove(const int index)
 {
-    if (index < 0 || index >= d->components.size())
+    if (index < 0 || static_cast<size_t>(index) >= d->components.size())
     {
         return false;
     }
-    // Use the list's own shared pointer, wrapping the raw pointer would create
-    // a second owner that deletes the component
-    ComponentPtr patch = d->components[index];
+    Component* patch = d->components[static_cast<size_t>(index)].get();
     if (!patch->isRemovable())
     {
         qWarning() << "Patch" << patch->getID() << "is non-removable";
@@ -512,9 +519,10 @@ bool PackProfile::remove(const int index)
         return false;
     }
 
+    const QString patch_id = patch->getID();
     beginRemoveRows(QModelIndex(), index, index);
-    d->components.removeAt(index);
-    d->componentIndex.remove(patch->getID());
+    d->componentIndex.remove(patch_id);
+    d->components.erase(d->components.begin() + index);
     endRemoveRows();
     invalidateLaunchProfile();
     scheduleSave();
@@ -524,7 +532,7 @@ bool PackProfile::remove(const int index)
 bool PackProfile::remove(const QString id)
 {
     int i = 0;
-    for (auto patch : std::as_const(d->components))
+    for (const auto& patch : std::as_const(d->components))
     {
         if (patch->getID() == id)
         {
@@ -586,16 +594,16 @@ Component* PackProfile::getComponent(const QString& id)
     {
         return nullptr;
     }
-    return (*iter).get();
+    return *iter;
 }
 
 Component* PackProfile::getComponent(int index)
 {
-    if (index < 0 || index >= d->components.size())
+    if (index < 0 || static_cast<size_t>(index) >= d->components.size())
     {
         return nullptr;
     }
-    return d->components[index].get();
+    return d->components[static_cast<size_t>(index)].get();
 }
 
 QVariant PackProfile::data(const QModelIndex& index, int role) const
@@ -608,12 +616,12 @@ QVariant PackProfile::data(const QModelIndex& index, int role) const
     int row = index.row();
     int column = index.column();
 
-    if (row < 0 || row >= d->components.size())
+    if (row < 0 || static_cast<size_t>(row) >= d->components.size())
     {
         return QVariant();
     }
 
-    auto patch = d->components.at(row);
+    Component* patch = d->components.at(static_cast<size_t>(row)).get();
 
     switch (role)
     {
@@ -687,7 +695,8 @@ bool PackProfile::setData(const QModelIndex& index, const QVariant& /*value*/,
 
     if (role == Qt::CheckStateRole)
     {
-        auto component = d->components[index.row()];
+        Component* component =
+            d->components[static_cast<size_t>(index.row())].get();
         if (component->setEnabled(!component->isEnabled()))
         {
             return true;
@@ -729,12 +738,12 @@ Qt::ItemFlags PackProfile::flags(const QModelIndex& index) const
 
     int row = index.row();
 
-    if (row < 0 || row >= d->components.size())
+    if (row < 0 || static_cast<size_t>(row) >= d->components.size())
     {
         return Qt::NoItemFlags;
     }
 
-    auto patch = d->components.at(row);
+    Component* patch = d->components.at(static_cast<size_t>(row)).get();
     // TODO: this will need fine-tuning later...
     if (patch->canBeDisabled() && !d->interactionDisabled)
     {
@@ -745,7 +754,7 @@ Qt::ItemFlags PackProfile::flags(const QModelIndex& index) const
 
 int PackProfile::rowCount(const QModelIndex& /*parent*/) const
 {
-    return d->components.size();
+    return static_cast<int>(d->components.size());
 }
 
 int PackProfile::columnCount(const QModelIndex& /*parent*/) const
@@ -765,7 +774,7 @@ void PackProfile::move(const int index, const MoveDirection direction)
         theirIndex = index + 1;
     }
 
-    if (index < 0 || index >= d->components.size())
+    if (index < 0 || static_cast<size_t>(index) >= d->components.size())
     {
         return;
     }
@@ -794,7 +803,8 @@ void PackProfile::move(const int index, const MoveDirection direction)
     {
         return;
     }
-    d->components.swapItemsAt(index, theirIndex);
+    std::swap(d->components[static_cast<size_t>(index)],
+              d->components[static_cast<size_t>(theirIndex)]);
     endMoveRows();
     invalidateLaunchProfile();
     scheduleSave();
@@ -838,13 +848,13 @@ bool PackProfile::installEmpty(const QString& uid, const QString& name)
     file.write(OneSixVersionFormat::versionFileToJson(f).toJson());
     file.close();
 
-    appendComponent(new Component(this, f->uid, f));
+    appendComponent(ComponentPtr(new Component(this, f->uid, f)));
     scheduleSave();
     invalidateLaunchProfile();
     return true;
 }
 
-bool PackProfile::removeComponent_internal(ComponentPtr patch)
+bool PackProfile::removeComponent_internal(Component* patch)
 {
     bool ok = true;
     // first, remove the patch file. this ensures it's not used anymore
@@ -959,7 +969,7 @@ bool PackProfile::installJarMods_internal(QStringList filepaths)
             return false;
         }
 
-        appendComponent(new Component(this, f->uid, f));
+        appendComponent(ComponentPtr(new Component(this, f->uid, f)));
     }
     scheduleSave();
     invalidateLaunchProfile();
@@ -1018,18 +1028,19 @@ bool PackProfile::installCustomJar_internal(QString filepath)
         return false;
     }
 
-    for (int i = 0; i < d->components.size(); ++i)
+    for (size_t i = 0; i < d->components.size(); ++i)
     {
         if (d->components[i]->getID() == f->uid)
         {
-            beginRemoveRows(QModelIndex(), i, i);
-            d->components.removeAt(i);
+            const int row = static_cast<int>(i);
+            beginRemoveRows(QModelIndex(), row, row);
             d->componentIndex.remove(f->uid);
+            d->components.erase(d->components.begin() + static_cast<ptrdiff_t>(i));
             endRemoveRows();
             break;
         }
     }
-    appendComponent(new Component(this, f->uid, f));
+    appendComponent(ComponentPtr(new Component(this, f->uid, f)));
 
     scheduleSave();
     invalidateLaunchProfile();
@@ -1041,7 +1052,7 @@ std::shared_ptr<LaunchProfile> PackProfile::getProfile() const
     if (!d->m_profile)
     {
         auto profile = std::make_shared<LaunchProfile>();
-        for (auto file : std::as_const(d->components))
+        for (const auto& file : std::as_const(d->components))
         {
             qDebug() << "Applying" << file->getID()
                      << (file->getProblemSeverity() == ProblemSeverity::Error
@@ -1060,7 +1071,7 @@ bool PackProfile::setComponentVersion(const QString& uid,
     auto iter = d->componentIndex.find(uid);
     if (iter != d->componentIndex.end())
     {
-        ComponentPtr component = *iter;
+        Component* component = *iter;
         // set existing
         if (component->revert())
         {
@@ -1074,10 +1085,10 @@ bool PackProfile::setComponentVersion(const QString& uid,
     else
     {
         // add new
-        auto component = new Component(this, uid);
+        ComponentPtr component(new Component(this, uid));
         component->m_version = version;
         component->m_important = important;
-        appendComponent(component);
+        appendComponent(std::move(component));
         invalidateLaunchProfile();
         return true;
     }

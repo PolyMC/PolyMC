@@ -50,7 +50,7 @@ class Resource : public QObject
     Q_OBJECT
     Q_DISABLE_COPY(Resource)
 public:
-    using Ptr = shared_qobject_ptr<Resource>;
+    using Ptr = unique_qobject_ptr<Resource>;
     using WeakPtr = QPointer<Resource>;
 
     Resource(QObject* parent = nullptr);

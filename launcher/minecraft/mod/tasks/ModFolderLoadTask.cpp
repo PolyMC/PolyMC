@@ -140,7 +140,7 @@ void ModFolderLoadTask::executeTask()
     for (auto& [id, mod] : mods)
     {
         mod->moveToThread(m_thread_to_spawn_into);
-        m_result->mods.insert(id, Mod::Ptr(mod.release()));
+        m_result->mods[id] = Mod::Ptr(mod.release());
     }
 
     if (m_aborted)

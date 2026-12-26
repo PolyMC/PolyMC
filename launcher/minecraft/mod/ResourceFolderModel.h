@@ -17,7 +17,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <map>
 #include <utility>
+#include <vector>
 
 #include "Resource.h"
 
@@ -91,7 +93,7 @@ public:
     virtual bool update();
 
     /** Creates a new parse task, if needed, for 'res' and start it.*/
-    virtual void resolveResource(Resource::Ptr res);
+    virtual void resolveResource(Resource* res);
 
     [[nodiscard]] size_t size() const
     {
@@ -103,13 +105,13 @@ public:
     }
     [[nodiscard]] Resource& at(int index)
     {
-        return *m_resources.at(index);
+        return *m_resources.at(static_cast<size_t>(index));
     }
     [[nodiscard]] Resource const& at(int index) const
     {
-        return *m_resources.at(index);
+        return *m_resources.at(static_cast<size_t>(index));
     }
-    [[nodiscard]] QList<Resource::Ptr> const& all() const
+    [[nodiscard]] std::vector<Resource::Ptr> const& all() const
     {
         return m_resources;
     }
@@ -233,7 +235,7 @@ protected:
      */
     template <typename T>
     void applyUpdates(QSet<QString>& current_set, QSet<QString>& new_set,
-                      QMap<QString, T>& new_resources);
+                      std::map<QString, T>& new_resources);
 
 protected slots:
     void directoryChanged(QString);
@@ -268,7 +270,8 @@ private:
     struct PendingParseTask
     {
         int ticket = 0;
-        Resource::Ptr resource;
+        QPointer<Resource> resource;
+        QString resource_id;
     };
 
     void updateTaskFinished();
@@ -297,7 +300,7 @@ protected:
     Task::Ptr m_current_update_task = nullptr;
     bool m_scheduled_update = false;
 
-    QList<Resource::Ptr> m_resources;
+    std::vector<Resource::Ptr> m_resources;
 
     // Represents the relationship between a resource's internal ID and it's row
     // position on the model.
@@ -327,11 +330,11 @@ protected:
     }                                                                    \
     [[nodiscard]] T* first()                                             \
     {                                                                    \
-        return static_cast<T*>(m_resources.first().get());               \
+        return static_cast<T*>(m_resources.front().get());               \
     }                                                                    \
     [[nodiscard]] T* last()                                              \
     {                                                                    \
-        return static_cast<T*>(m_resources.last().get());                \
+        return static_cast<T*>(m_resources.back().get());                \
     }                                                                    \
     [[nodiscard]] T* find(QString id)                                    \
     {                                                                    \
@@ -349,7 +352,7 @@ protected:
 template <typename T>
 void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
                                        QSet<QString>& new_set,
-                                       QMap<QString, T>& new_resources)
+                                       std::map<QString, T>& new_resources)
 {
     // see if the kept resources changed in some way
     {
@@ -363,7 +366,7 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
             auto row = row_it.value();
 
             auto& new_resource = new_resources[kept];
-            auto const& current_resource = m_resources.at(row);
+            auto const& current_resource = m_resources.at(static_cast<size_t>(row));
 
             if (new_resource->dateTimeChanged() ==
                 current_resource->dateTimeChanged())
@@ -391,8 +394,8 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
                 }
             }
 
-            m_resources[row].reset(new_resource);
-            resolveResource(m_resources.at(row));
+            m_resources[static_cast<size_t>(row)] = std::move(new_resource);
+            resolveResource(m_resources.at(static_cast<size_t>(row)).get());
             emit dataChanged(index(row, 0),
                              index(row, columnCount(QModelIndex()) - 1));
         }
@@ -406,11 +409,7 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
         QList<int> removed_rows;
         for (auto& removed : removed_set)
         {
-            {
-                {
-                    removed_rows.append(m_resources_index[removed]);
-                }
-            }
+            removed_rows.append(m_resources_index[removed]);
         }
 
         std::sort(removed_rows.rbegin(), removed_rows.rend());
@@ -447,14 +446,14 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
         // will abort the application
         if (added_set.size() > 0)
         {
-            beginInsertRows(QModelIndex(), m_resources.size(),
-                            m_resources.size() + added_set.size() - 1);
+            const int first_row = static_cast<int>(m_resources.size());
+            beginInsertRows(QModelIndex(), first_row,
+                            first_row + static_cast<int>(added_set.size()) - 1);
 
             for (auto& added : added_set)
             {
-                auto res = new_resources[added];
-                m_resources.append(res);
-                resolveResource(m_resources.last());
+                m_resources.push_back(std::move(new_resources[added]));
+                resolveResource(m_resources.back().get());
             }
 
             endInsertRows();

@@ -1151,7 +1151,7 @@ bool PackInstallTask::createLibrariesComponent(QString instanceRoot,
         return false;
     }
 
-    profile->appendComponent(new Component(profile, target_id, f));
+    profile->appendComponent(ComponentPtr(new Component(profile, target_id, f)));
     return true;
 }
 
@@ -1258,7 +1258,7 @@ bool PackInstallTask::createPackComponent(QString instanceRoot,
         return false;
     }
 
-    profile->appendComponent(new Component(profile, target_id, f));
+    profile->appendComponent(ComponentPtr(new Component(profile, target_id, f)));
     return true;
 }
 

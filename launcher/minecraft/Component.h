@@ -117,4 +117,4 @@ public: /* data */
     bool m_loaded = false;
 };
 
-typedef shared_qobject_ptr<Component> ComponentPtr;
+using ComponentPtr = unique_qobject_ptr<Component>;
