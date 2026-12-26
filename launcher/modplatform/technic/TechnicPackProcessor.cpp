@@ -79,7 +79,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
                 error_message = tr("Unable to open \"bin/modpack.jar\" file!");
                 break;
             }
-            const auto& jar_files = *jar_files_res;
+            const auto& jar_files = jar_files_res.value();
             if (!jar_files.contains("version.json"))
             {
                 if (version.isEmpty())
@@ -163,14 +163,14 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
                             doc_res.error();
             break;
         }
-        auto root_res = Json::requireObject(*doc_res, u"version.json"_s);
+        auto root_res = Json::requireObject(doc_res.value(), u"version.json"_s);
         if (!root_res)
         {
             error_message = tr("Could not understand \"version.json\":\n") +
                             root_res.error();
             break;
         }
-        const QJsonObject root = *std::move(root_res);
+        const QJsonObject root = std::move(root_res).value();
         QString json_minecraft_version =
             Json::ensureString(root, "inheritsFrom");
         if (json_minecraft_version.isEmpty())

@@ -129,28 +129,25 @@ Result<> write(const QString& filename, const QByteArray& data) noexcept
     const QDir dir = QFileInfo(filename).dir();
     if (!QDir().mkpath(dir.absolutePath()))
     {
-        return std::unexpected<QString>(u"Unable to create folder "_s +
-                                        dir.dirName() + u" ("_s +
-                                        dir.absolutePath() + u")"_s);
+        return Unexpected(u"Unable to create folder "_s + dir.dirName() +
+                          u" ("_s + dir.absolutePath() + u")"_s);
     }
     QSaveFile file(filename);
     if (!file.open(QSaveFile::WriteOnly))
     {
-        return std::unexpected<QString>(u"Couldn't open "_s + filename +
-                                        u" for writing: "_s +
-                                        file.errorString());
+        return Unexpected(u"Couldn't open "_s + filename +
+                          u" for writing: "_s + file.errorString());
     }
     if (data.size() != file.write(data))
     {
         file.cancelWriting();
-        return std::unexpected<QString>(u"Error writing data to "_s + filename +
-                                        u": "_s + file.errorString());
+        return Unexpected(u"Error writing data to "_s + filename + u": "_s +
+                          file.errorString());
     }
     if (!file.commit())
     {
-        return std::unexpected<QString>(u"Error while committing data to "_s +
-                                        filename + u": "_s +
-                                        file.errorString());
+        return Unexpected(u"Error while committing data to "_s + filename +
+                          u": "_s + file.errorString());
     }
     return {};
 }
@@ -195,16 +192,14 @@ Result<QByteArray> read(const QString& filename) noexcept
     QFile file(filename);
     if (!file.open(QFile::ReadOnly))
     {
-        return std::unexpected<QString>(u"Unable to open "_s + filename +
-                                        u" for reading: "_s +
-                                        file.errorString());
+        return Unexpected(u"Unable to open "_s + filename +
+                          u" for reading: "_s + file.errorString());
     }
     QByteArray data = file.readAll();
     if (file.error() != QFileDevice::NoError)
     {
-        return std::unexpected<QString>(u"Error reading data from "_s +
-                                        filename + u": "_s +
-                                        file.errorString());
+        return Unexpected(u"Error reading data from "_s + filename + u": "_s +
+                          file.errorString());
     }
     return data;
 }

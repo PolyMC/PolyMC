@@ -384,7 +384,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
         {
             return project_ver_res.error();
         }
-        const auto project_ver = *std::move(project_ver_res);
+        const auto project_ver = std::move(project_ver_res).value();
         if (project_ver.downloadUrl.isEmpty())
         {
             qCCritical(lcModPlatform) << "Modrinth mod without download url!";

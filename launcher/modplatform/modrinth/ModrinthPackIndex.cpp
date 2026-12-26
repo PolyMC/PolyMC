@@ -57,9 +57,9 @@ Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
         auto id_res = Json::requireString(obj, "id");
         if (!id_res)
         {
-            return std::unexpected(std::move(id_res).error());
+            return Unexpected(std::move(id_res).error());
         }
-        pack.addonId = *std::move(id_res);
+        pack.addonId = std::move(id_res).value();
     }
 
     pack.provider = ModPlatform::Provider::MODRINTH;
@@ -68,9 +68,9 @@ Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
     auto title_res = Json::requireString(obj, "title");
     if (!title_res)
     {
-        return std::unexpected(std::move(title_res).error());
+        return Unexpected(std::move(title_res).error());
     }
-    pack.name = *std::move(title_res);
+    pack.name = std::move(title_res).value();
 
     pack.slug = Json::ensureString(obj, "slug", u""_s);
     if (!pack.slug.isEmpty())
@@ -133,9 +133,9 @@ Result<> Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
         auto donate_obj_res = Json::requireObject(entry);
         if (!donate_obj_res)
         {
-            return std::unexpected(std::move(donate_obj_res).error());
+            return Unexpected(std::move(donate_obj_res).error());
         }
-        const auto donate_obj = *std::move(donate_obj_res);
+        const auto donate_obj = std::move(donate_obj_res).value();
 
         ModPlatform::DonationData donate;
 
@@ -164,9 +164,9 @@ Result<> Modrinth::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
         auto file_res = loadIndexedPackVersion(obj);
         if (!file_res)
         {
-            return std::unexpected(std::move(file_res).error());
+            return Unexpected(std::move(file_res).error());
         }
-        const auto file = *std::move(file_res);
+        const auto file = std::move(file_res).value();
 
         if (file.fileId.isValid())
         {  // Heuristic to check if the returned value
@@ -190,30 +190,30 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
     auto project_id_res = Json::requireString(obj, "project_id");
     if (!project_id_res)
     {
-        return std::unexpected(std::move(project_id_res).error());
+        return Unexpected(std::move(project_id_res).error());
     }
-    file.addonId = *std::move(project_id_res);
+    file.addonId = std::move(project_id_res).value();
 
     auto id_res = Json::requireString(obj, "id");
     if (!id_res)
     {
-        return std::unexpected(std::move(id_res).error());
+        return Unexpected(std::move(id_res).error());
     }
-    file.fileId = *std::move(id_res);
+    file.fileId = std::move(id_res).value();
 
     auto date_res = Json::requireString(obj, "date_published");
     if (!date_res)
     {
-        return std::unexpected(std::move(date_res).error());
+        return Unexpected(std::move(date_res).error());
     }
-    file.date = *std::move(date_res);
+    file.date = std::move(date_res).value();
 
     auto version_array_res = Json::requireArray(obj, "game_versions");
     if (!version_array_res)
     {
-        return std::unexpected(std::move(version_array_res).error());
+        return Unexpected(std::move(version_array_res).error());
     }
-    const auto version_array = *std::move(version_array_res);
+    const auto version_array = std::move(version_array_res).value();
     if (version_array.empty())
     {
         return ModPlatform::IndexedVersion{};
@@ -226,9 +226,9 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
     auto loaders_res = Json::requireArray(obj, "loaders");
     if (!loaders_res)
     {
-        return std::unexpected(std::move(loaders_res).error());
+        return Unexpected(std::move(loaders_res).error());
     }
-    const auto loaders = *std::move(loaders_res);
+    const auto loaders = std::move(loaders_res).value();
     for (const auto& loader : loaders)
     {
         file.loaders.append(loader.toString());
@@ -237,16 +237,16 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
     auto name_res = Json::requireString(obj, "name");
     if (!name_res)
     {
-        return std::unexpected(std::move(name_res).error());
+        return Unexpected(std::move(name_res).error());
     }
-    file.version = *std::move(name_res);
+    file.version = std::move(name_res).value();
 
     auto version_number_res = Json::requireString(obj, "version_number");
     if (!version_number_res)
     {
-        return std::unexpected(std::move(version_number_res).error());
+        return Unexpected(std::move(version_number_res).error());
     }
-    file.version_number = *std::move(version_number_res);
+    file.version_number = std::move(version_number_res).value();
 
     // Modrinth sends null for versions without a changelog
     file.changelog = Json::ensureString(obj, "changelog", u""_s);
@@ -303,9 +303,9 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
     auto files_res = Json::requireArray(obj, "files");
     if (!files_res)
     {
-        return std::unexpected(std::move(files_res).error());
+        return Unexpected(std::move(files_res).error());
     }
-    const auto files = *std::move(files_res);
+    const auto files = std::move(files_res).value();
     if (files.isEmpty())
     {
         return ModPlatform::IndexedVersion{};
@@ -323,10 +323,10 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
         auto entry_name_res = Json::requireString(parent, "filename");
         if (!entry_name_res)
         {
-            return std::unexpected(std::move(entry_name_res).error());
+            return Unexpected(std::move(entry_name_res).error());
         }
 
-        if (!filename.isEmpty() && entry_name_res->contains(filename))
+        if (!filename.isEmpty() && entry_name_res.value().contains(filename))
         {
             selected_index = i;
             matched_preferred = true;
@@ -338,9 +338,9 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
             auto primary_res = Json::requireBoolean(parent, "primary");
             if (!primary_res)
             {
-                return std::unexpected(std::move(primary_res).error());
+                return Unexpected(std::move(primary_res).error());
             }
-            if (*primary_res)
+            if (primary_res.value())
             {
                 primary_index = i;
             }
@@ -359,16 +359,16 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
         auto url_res = Json::requireString(parent, "url");
         if (!url_res)
         {
-            return std::unexpected(std::move(url_res).error());
+            return Unexpected(std::move(url_res).error());
         }
-        file.downloadUrl = *std::move(url_res);
+        file.downloadUrl = std::move(url_res).value();
 
         auto file_name_res = Json::requireString(parent, "filename");
         if (!file_name_res)
         {
-            return std::unexpected(std::move(file_name_res).error());
+            return Unexpected(std::move(file_name_res).error());
         }
-        file.fileName = *std::move(file_name_res);
+        file.fileName = std::move(file_name_res).value();
 
         file.fileSize = Json::ensureInteger64(parent, "size", 0);
 
@@ -378,9 +378,9 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
             auto primary_res = Json::requireBoolean(parent, "primary");
             if (!primary_res)
             {
-                return std::unexpected(std::move(primary_res).error());
+                return Unexpected(std::move(primary_res).error());
             }
-            is_primary = *primary_res;
+            is_primary = primary_res.value();
         }
         file.is_preferred =
             matched_preferred || is_primary || (files.count() == 1);
@@ -388,18 +388,18 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
         auto hash_list_res = Json::requireObject(parent, "hashes");
         if (!hash_list_res)
         {
-            return std::unexpected(std::move(hash_list_res).error());
+            return Unexpected(std::move(hash_list_res).error());
         }
-        const auto hash_list = *std::move(hash_list_res);
+        const auto hash_list = std::move(hash_list_res).value();
 
         if (hash_list.contains(algorithm))
         {
             auto hash_res = Json::requireString(hash_list, algorithm);
             if (!hash_res)
             {
-                return std::unexpected(std::move(hash_res).error());
+                return Unexpected(std::move(hash_res).error());
             }
-            file.hash = *std::move(hash_res);
+            file.hash = std::move(hash_res).value();
             file.hash_type = algorithm;
         }
         else
@@ -413,9 +413,9 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
                     auto hash_res = Json::requireString(hash_list, hash_type);
                     if (!hash_res)
                     {
-                        return std::unexpected(std::move(hash_res).error());
+                        return Unexpected(std::move(hash_res).error());
                     }
-                    file.hash = *std::move(hash_res);
+                    file.hash = std::move(hash_res).value();
                     file.hash_type = hash_type;
                     break;
                 }

@@ -61,14 +61,14 @@ QJsonObject parseDataObject(const QByteArray& response)
         qCDebug(lcModPlatform) << doc;
         return {};
     }
-    auto data_res = Json::requireObject(*doc_object_res, "data");
+    auto data_res = Json::requireObject(doc_object_res.value(), "data");
     if (!data_res)
     {
         qCWarning(lcModPlatform) << data_res.error();
         qCDebug(lcModPlatform) << doc;
         return {};
     }
-    return *std::move(data_res);
+    return std::move(data_res).value();
 }
 
 QString getFileInfoURL(int addon, int file)
@@ -339,7 +339,7 @@ void FlameCheckUpdate::finishUpdates()
                     FlameMod::loadIndexedPackVersion(data_object);
                 version_res)
             {
-                update.old_version = std::move(version_res->version);
+                update.old_version = std::move(version_res.value().version);
             }
             else
             {

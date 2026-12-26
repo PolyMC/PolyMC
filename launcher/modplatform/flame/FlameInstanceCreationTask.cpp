@@ -57,38 +57,39 @@ Result<> parseOldFilesResponse(const QJsonDocument& document,
     auto root_res = Json::requireObject(document);
     if (!root_res)
     {
-        return std::unexpected(std::move(root_res).error());
+        return Unexpected(std::move(root_res).error());
     }
-    auto entries_res = Json::requireArray(*root_res, "data");
+    auto entries_res = Json::requireArray(root_res.value(), "data");
     if (!entries_res)
     {
-        return std::unexpected(std::move(entries_res).error());
+        return Unexpected(std::move(entries_res).error());
     }
 
-    const auto entries = *std::move(entries_res);
+    const auto entries = std::move(entries_res).value();
     for (const auto& entry : entries)
     {
         auto entry_object_res = Json::requireObject(entry);
         if (!entry_object_res)
         {
-            return std::unexpected(std::move(entry_object_res).error());
+            return Unexpected(std::move(entry_object_res).error());
         }
 
         Flame::File file;
         // We don't care about blocked mods, we just need local
         // data to delete the file
-        if (auto parse_res = file.parseFromObject(*entry_object_res, false);
+        if (auto parse_res =
+                file.parseFromObject(entry_object_res.value(), false);
             !parse_res)
         {
-            return std::unexpected(std::move(parse_res).error());
+            return Unexpected(std::move(parse_res).error());
         }
 
-        auto id_res = Json::requireInteger(*entry_object_res, "id");
+        auto id_res = Json::requireInteger(entry_object_res.value(), "id");
         if (!id_res)
         {
-            return std::unexpected(std::move(id_res).error());
+            return Unexpected(std::move(id_res).error());
         }
-        files.insert(*id_res, file);
+        files.insert(id_res.value(), file);
     }
     return {};
 }

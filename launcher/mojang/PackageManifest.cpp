@@ -101,7 +101,7 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
     std::set<Path> seen_paths;
     if (!doc.isObject())
     {
-        return std::unexpected(u"file manifest is not an object"_s);
+        return Unexpected(u"file manifest is not an object"_s);
     }
     const QJsonObject root = doc.object();
 
@@ -114,12 +114,12 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
         iter++;
         if (seen_paths.count(object_path))
         {
-            return std::unexpected(
+            return Unexpected(
                 u"duplicate path inside manifest, the manifest is invalid"_s);
         }
         if (!value.isObject())
         {
-            return std::unexpected(
+            return Unexpected(
                 u"file entry inside manifest is not an an object"_s);
         }
         seen_paths.insert(object_path);
@@ -128,9 +128,9 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
         auto type_res = Json::requireString(file_object, "type");
         if (!type_res)
         {
-            return std::unexpected(std::move(type_res).error());
+            return Unexpected(std::move(type_res).error());
         }
-        const QString type = *std::move(type_res);
+        const QString type = std::move(type_res).value();
         if (type == "directory"_L1)
         {
             out.addFolder(object_path);
@@ -146,9 +146,9 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
             auto downloads_res = Json::requireObject(file_object, "downloads");
             if (!downloads_res)
             {
-                return std::unexpected(std::move(downloads_res).error());
+                return Unexpected(std::move(downloads_res).error());
             }
-            const QJsonObject downloads = *std::move(downloads_res);
+            const QJsonObject downloads = std::move(downloads_res).value();
             for (auto download_it = downloads.begin();
                  download_it != downloads.end(); download_it++)
             {
@@ -158,31 +158,30 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
                     Json::requireObject(download_it.value());
                 if (!download_object_res)
                 {
-                    return std::unexpected(
-                        std::move(download_object_res).error());
+                    return Unexpected(std::move(download_object_res).error());
                 }
                 const QJsonObject download_object =
-                    *std::move(download_object_res);
+                    std::move(download_object_res).value();
                 auto hash_res = Json::requireString(download_object, "sha1");
                 if (!hash_res)
                 {
-                    return std::unexpected(std::move(hash_res).error());
+                    return Unexpected(std::move(hash_res).error());
                 }
-                source.hash = *std::move(hash_res);
+                source.hash = std::move(hash_res).value();
                 const auto size_value = download_object.value(u"size"_s);
                 const qint64 parsed_size = size_value.toInteger(-1);
                 if (!size_value.isDouble() || parsed_size < 0)
                 {
-                    return std::unexpected<QString>(
-                        u"Invalid size for file "_s + object_path.toString());
+                    return Unexpected(u"Invalid size for file "_s +
+                                      object_path.toString());
                 }
                 source.size = static_cast<std::uint64_t>(parsed_size);
                 auto url_res = Json::requireString(download_object, "url");
                 if (!url_res)
                 {
-                    return std::unexpected(std::move(url_res).error());
+                    return Unexpected(std::move(url_res).error());
                 }
-                source.url = *std::move(url_res);
+                source.url = std::move(url_res).value();
 
                 const auto compression = download_it.key();
                 if (compression == "raw"_L1)
@@ -204,9 +203,8 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
             }
             if (best_source.isBad() || !has_raw)
             {
-                return std::unexpected<QString>(
-                    u"No valid compression method for file "_s +
-                    object_path.toString());
+                return Unexpected(u"No valid compression method for file "_s +
+                                  object_path.toString());
             }
             out.addFile(object_path, file);
             out.sources[file.hash] = best_source;
@@ -216,14 +214,13 @@ Result<> fromJson(const QJsonDocument& doc, Package& out)
             auto target_res = Json::requireString(file_object, "target");
             if (!target_res)
             {
-                return std::unexpected(std::move(target_res).error());
+                return Unexpected(std::move(target_res).error());
             }
-            out.addLink(object_path, *target_res);
+            out.addLink(object_path, target_res.value());
         }
         else
         {
-            return std::unexpected<QString>(
-                u"Invalid item type in manifest: "_s + type);
+            return Unexpected(u"Invalid item type in manifest: "_s + type);
         }
     }
     // make sure the containing folder exists
@@ -243,7 +240,7 @@ Package Package::fromManifestContents(const QByteArray& contents)
         out.valid = false;
         return out;
     }
-    if (const auto res = fromJson(*doc, out); !res)
+    if (const auto res = fromJson(doc.value(), out); !res)
     {
         qCDebug(lcLauncher)
             << u"Unable to parse manifest: %1"_s.arg(res.error());
@@ -265,7 +262,7 @@ Package Package::fromManifestFile(const QString& filename)
         out.valid = false;
         return out;
     }
-    if (const auto res = fromJson(*doc, out); !res)
+    if (const auto res = fromJson(doc.value(), out); !res)
     {
         qCDebug(lcLauncher)
             << u"Unable to parse manifest file %1: %2"_s.arg(filename,

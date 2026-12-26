@@ -73,8 +73,8 @@ Result<QJsonDocument> requireDocument(const QByteArray& data,
     QJsonDocument doc = QJsonDocument::fromJson(data, &error);
     if (error.error != QJsonParseError::NoError)
     {
-        return std::unexpected<QString>(what + u": Error parsing JSON: "_s +
-                                        error.errorString());
+        return Unexpected(what + u": Error parsing JSON: "_s +
+                          error.errorString());
     }
     return doc;
 }
@@ -84,16 +84,16 @@ Result<QJsonDocument> requireDocument(const QString& filename,
     const auto data = FS::read(filename);
     if (!data)
     {
-        return std::unexpected(data.error());
+        return Unexpected(data.error());
     }
-    return requireDocument(*data, what);
+    return requireDocument(data.value(), what);
 }
 Result<QJsonObject> requireObject(const QJsonDocument& doc,
                                   const QString& what) noexcept
 {
     if (!doc.isObject())
     {
-        return std::unexpected<QString>(what + u" is not an object"_s);
+        return Unexpected(what + u" is not an object"_s);
     }
     return doc.object();
 }
@@ -102,7 +102,7 @@ Result<QJsonArray> requireArray(const QJsonDocument& doc,
 {
     if (!doc.isArray())
     {
-        return std::unexpected<QString>(what + u" is not an array"_s);
+        return Unexpected(what + u" is not an array"_s);
     }
     return doc.array();
 }
@@ -253,7 +253,7 @@ Result<T> require(const QJsonValue& value, const QString& what)
     const char* complaint = convert(value, out);
     if (complaint)
     {
-        return std::unexpected<QString>(what + QString::fromLatin1(complaint));
+        return Unexpected(what + QString::fromLatin1(complaint));
     }
     return out;
 }
@@ -265,15 +265,13 @@ Result<T> require(const QJsonValue& value, const QString& key,
     if (value.isUndefined())
     {
         const QString label = named(what, key);
-        return std::unexpected<QString>(label + u"s parent does not contain "_s +
-                                        label);
+        return Unexpected(label + u"s parent does not contain "_s + label);
     }
     T out{};
     const char* complaint = convert(value, out);
     if (complaint)
     {
-        return std::unexpected<QString>(named(what, key) +
-                                        QString::fromLatin1(complaint));
+        return Unexpected(named(what, key) + QString::fromLatin1(complaint));
     }
     return out;
 }

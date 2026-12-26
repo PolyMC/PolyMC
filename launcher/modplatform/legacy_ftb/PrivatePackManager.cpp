@@ -57,7 +57,7 @@ void PrivatePackManager::load()
     }
 
     const auto lines =
-        QString::fromUtf8(*data).split(u'\n', Qt::SkipEmptyParts);
+        QString::fromUtf8(data.value()).split(u'\n', Qt::SkipEmptyParts);
     for (const auto& line : lines)
     {
         const auto trimmed = line.trimmed();

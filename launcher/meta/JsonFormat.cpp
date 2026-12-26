@@ -51,9 +51,9 @@ static Result<VersionListPtr> parseIndexEntry(const QJsonObject& obj)
     auto uid = requireString(obj, "uid");
     if (!uid)
     {
-        return std::unexpected(std::move(uid).error());
+        return Unexpected(std::move(uid).error());
     }
-    VersionListPtr list = std::make_shared<VersionList>(*uid);
+    VersionListPtr list = std::make_shared<VersionList>(uid.value());
     list->setName(ensureString(obj, "name", QString()));
     list->setSha256(ensureString(obj, "sha256", QString()));
     return list;
@@ -64,9 +64,9 @@ static Result<std::shared_ptr<Index>> parseIndexInternal(const QJsonObject& obj)
     auto packages_res = requireArray(obj, "packages");
     if (!packages_res)
     {
-        return std::unexpected(std::move(packages_res).error());
+        return Unexpected(std::move(packages_res).error());
     }
-    const QJsonArray packages = *std::move(packages_res);
+    const QJsonArray packages = std::move(packages_res).value();
     QVector<VersionListPtr> lists;
     lists.reserve(packages.size());
     for (const QJsonValue& item : packages)
@@ -74,14 +74,14 @@ static Result<std::shared_ptr<Index>> parseIndexInternal(const QJsonObject& obj)
         auto item_obj = requireObject(item, u"'packages'"_s);
         if (!item_obj)
         {
-            return std::unexpected(std::move(item_obj).error());
+            return Unexpected(std::move(item_obj).error());
         }
-        auto entry = parseIndexEntry(*item_obj);
+        auto entry = parseIndexEntry(item_obj.value());
         if (!entry)
         {
-            return std::unexpected(std::move(entry).error());
+            return Unexpected(std::move(entry).error());
         }
-        lists.push_back(*std::move(entry));
+        lists.push_back(std::move(entry).value());
     }
     return std::make_shared<Index>(lists);
 }
@@ -93,17 +93,17 @@ static Result<VersionPtr> parseCommonVersion(const QString& uid,
     auto version_str = requireString(obj, "version");
     if (!version_str)
     {
-        return std::unexpected(std::move(version_str).error());
+        return Unexpected(std::move(version_str).error());
     }
     auto release_time = requireString(obj, "releaseTime");
     if (!release_time)
     {
-        return std::unexpected(std::move(release_time).error());
+        return Unexpected(std::move(release_time).error());
     }
-    VersionPtr version = std::make_shared<Version>(uid, *version_str);
-    version->setTime(
-        QDateTime::fromString(*release_time, Qt::ISODate).toMSecsSinceEpoch() /
-        1000);
+    VersionPtr version = std::make_shared<Version>(uid, version_str.value());
+    version->setTime(QDateTime::fromString(release_time.value(), Qt::ISODate)
+                         .toMSecsSinceEpoch() /
+                     1000);
     version->setType(ensureString(obj, "type", QString()));
     version->setRecommended(ensureBoolean(obj, "recommended", false));
     version->setVolatile(ensureBoolean(obj, "volatile", false));
@@ -111,11 +111,11 @@ static Result<VersionPtr> parseCommonVersion(const QString& uid,
     RequireSet conflicts;
     if (auto res = parseRequires(obj, &required, u"requires"_s); !res)
     {
-        return std::unexpected(std::move(res).error());
+        return Unexpected(std::move(res).error());
     }
     if (auto res = parseRequires(obj, &conflicts, u"conflicts"_s); !res)
     {
-        return std::unexpected(std::move(res).error());
+        return Unexpected(std::move(res).error());
     }
     version->setRequires(required, conflicts);
     return version;
@@ -127,14 +127,14 @@ static Result<std::shared_ptr<Version>> parseVersionInternal(
     auto uid = requireString(obj, "uid");
     if (!uid)
     {
-        return std::unexpected(std::move(uid).error());
+        return Unexpected(std::move(uid).error());
     }
-    auto version_res = parseCommonVersion(*uid, obj);
+    auto version_res = parseCommonVersion(uid.value(), obj);
     if (!version_res)
     {
-        return std::unexpected(std::move(version_res).error());
+        return Unexpected(std::move(version_res).error());
     }
-    VersionPtr version = *std::move(version_res);
+    VersionPtr version = std::move(version_res).value();
 
     auto data_res = OneSixVersionFormat::versionFileFromJson(
         QJsonDocument(obj),
@@ -142,9 +142,9 @@ static Result<std::shared_ptr<Version>> parseVersionInternal(
         obj.contains(u"order"_s));
     if (!data_res)
     {
-        return std::unexpected(std::move(data_res).error());
+        return Unexpected(std::move(data_res).error());
     }
-    version->setData(*std::move(data_res));
+    version->setData(std::move(data_res).value());
     return version;
 }
 
@@ -155,16 +155,16 @@ static Result<std::shared_ptr<VersionList>> parseVersionListInternal(
     auto uid_res = requireString(obj, "uid");
     if (!uid_res)
     {
-        return std::unexpected(std::move(uid_res).error());
+        return Unexpected(std::move(uid_res).error());
     }
-    const QString uid = *std::move(uid_res);
+    const QString uid = std::move(uid_res).value();
 
     auto raw_versions_res = requireArray(obj, "versions");
     if (!raw_versions_res)
     {
-        return std::unexpected(std::move(raw_versions_res).error());
+        return Unexpected(std::move(raw_versions_res).error());
     }
-    const QJsonArray raw_versions = *std::move(raw_versions_res);
+    const QJsonArray raw_versions = std::move(raw_versions_res).value();
     QVector<VersionPtr> versions;
     versions.reserve(raw_versions.size());
     for (const QJsonValue& item : raw_versions)
@@ -172,15 +172,15 @@ static Result<std::shared_ptr<VersionList>> parseVersionListInternal(
         auto version_obj_res = requireObject(item, u"'versions'"_s);
         if (!version_obj_res)
         {
-            return std::unexpected(std::move(version_obj_res).error());
+            return Unexpected(std::move(version_obj_res).error());
         }
-        const QJsonObject version_obj = *std::move(version_obj_res);
+        const QJsonObject version_obj = std::move(version_obj_res).value();
         auto version_res = parseCommonVersion(uid, version_obj);
         if (!version_res)
         {
-            return std::unexpected(std::move(version_res).error());
+            return Unexpected(std::move(version_res).error());
         }
-        VersionPtr version = *std::move(version_res);
+        VersionPtr version = std::move(version_res).value();
         version->setProvidesRecommendations();
         version->setSha256(ensureString(version_obj, "sha256", QString()));
         versions.push_back(std::move(version));
@@ -237,15 +237,15 @@ Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept
             auto parsed = parseIndexInternal(obj);
             if (!parsed)
             {
-                return std::unexpected(std::move(parsed).error());
+                return Unexpected(std::move(parsed).error());
             }
-            ptr->merge(*parsed);
+            ptr->merge(parsed.value());
             return {};
         }
         case MetadataVersion::Invalid:
-            return std::unexpected(QObject::tr("Unknown format version!"));
+            return Unexpected(QObject::tr("Unknown format version!"));
     }
-    return std::unexpected(QObject::tr("Unknown format version!"));
+    return Unexpected(QObject::tr("Unknown format version!"));
 }
 
 Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr) noexcept
@@ -258,15 +258,15 @@ Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr) noexcept
             auto parsed = parseVersionListInternal(obj);
             if (!parsed)
             {
-                return std::unexpected(std::move(parsed).error());
+                return Unexpected(std::move(parsed).error());
             }
-            ptr->merge(*parsed);
+            ptr->merge(parsed.value());
             return {};
         }
         case MetadataVersion::Invalid:
-            return std::unexpected(QObject::tr("Unknown format version!"));
+            return Unexpected(QObject::tr("Unknown format version!"));
     }
-    return std::unexpected(QObject::tr("Unknown format version!"));
+    return Unexpected(QObject::tr("Unknown format version!"));
 }
 
 Result<> parseVersion(const QJsonObject& obj, Version* ptr) noexcept
@@ -279,15 +279,15 @@ Result<> parseVersion(const QJsonObject& obj, Version* ptr) noexcept
             auto parsed = parseVersionInternal(obj);
             if (!parsed)
             {
-                return std::unexpected(std::move(parsed).error());
+                return Unexpected(std::move(parsed).error());
             }
-            ptr->merge(*parsed);
+            ptr->merge(parsed.value());
             return {};
         }
         case MetadataVersion::Invalid:
-            return std::unexpected(QObject::tr("Unknown format version!"));
+            return Unexpected(QObject::tr("Unknown format version!"));
     }
-    return std::unexpected(QObject::tr("Unknown format version!"));
+    return Unexpected(QObject::tr("Unknown format version!"));
 }
 
 /*
@@ -303,27 +303,28 @@ Result<> parseRequires(const QJsonObject& obj, RequireSet* ptr,
         auto requires_array_res = requireArray(obj, key);
         if (!requires_array_res)
         {
-            return std::unexpected(std::move(requires_array_res).error());
+            return Unexpected(std::move(requires_array_res).error());
         }
-        const QJsonArray requires_array = *std::move(requires_array_res);
+        const QJsonArray requires_array = std::move(requires_array_res).value();
         for (const QJsonValue& item : requires_array)
         {
             auto require_object_res = requireObject(item);
             if (!require_object_res)
             {
-                return std::unexpected(std::move(require_object_res).error());
+                return Unexpected(std::move(require_object_res).error());
             }
-            const QJsonObject require_object = *std::move(require_object_res);
+            const QJsonObject require_object =
+                std::move(require_object_res).value();
             auto uid_res = requireString(require_object, u"uid"_s);
             if (!uid_res)
             {
-                return std::unexpected(std::move(uid_res).error());
+                return Unexpected(std::move(uid_res).error());
             }
             const QString equals =
                 ensureString(require_object, u"equals"_s, QString());
             const QString suggests =
                 ensureString(require_object, u"suggests"_s, QString());
-            ptr->insert({*std::move(uid_res), equals, suggests});
+            ptr->insert({std::move(uid_res).value(), equals, suggests});
         }
     }
     return {};

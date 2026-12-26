@@ -30,16 +30,16 @@ static Result<> loadShareCodeMod(ShareCodeMod& mod, const QJsonObject& object)
     auto selected_res = Json::requireBoolean(object, "selected");
     if (!selected_res)
     {
-        return std::unexpected(std::move(selected_res).error());
+        return Unexpected(std::move(selected_res).error());
     }
-    mod.selected = *selected_res;
+    mod.selected = selected_res.value();
 
     auto name_res = Json::requireString(object, "name");
     if (!name_res)
     {
-        return std::unexpected(std::move(name_res).error());
+        return Unexpected(std::move(name_res).error());
     }
-    mod.name = *std::move(name_res);
+    mod.name = std::move(name_res).value();
     return {};
 }
 
@@ -48,40 +48,40 @@ static Result<> loadShareCode(ShareCode& code, const QJsonObject& object)
     auto pack_res = Json::requireString(object, "pack");
     if (!pack_res)
     {
-        return std::unexpected(std::move(pack_res).error());
+        return Unexpected(std::move(pack_res).error());
     }
-    code.pack = *std::move(pack_res);
+    code.pack = std::move(pack_res).value();
 
     auto version_res = Json::requireString(object, "version");
     if (!version_res)
     {
-        return std::unexpected(std::move(version_res).error());
+        return Unexpected(std::move(version_res).error());
     }
-    code.version = *std::move(version_res);
+    code.version = std::move(version_res).value();
 
     auto mods_res = Json::requireObject(object, "mods");
     if (!mods_res)
     {
-        return std::unexpected(std::move(mods_res).error());
+        return Unexpected(std::move(mods_res).error());
     }
-    auto optional_res = Json::requireArray(*mods_res, "optional");
+    auto optional_res = Json::requireArray(mods_res.value(), "optional");
     if (!optional_res)
     {
-        return std::unexpected(std::move(optional_res).error());
+        return Unexpected(std::move(optional_res).error());
     }
-    const auto optional = *std::move(optional_res);
+    const auto optional = std::move(optional_res).value();
     for (const auto mod_raw : optional)
     {
         auto mod_object_res = Json::requireObject(mod_raw);
         if (!mod_object_res)
         {
-            return std::unexpected(std::move(mod_object_res).error());
+            return Unexpected(std::move(mod_object_res).error());
         }
         ShareCodeMod mod;
-        auto load_res = loadShareCodeMod(mod, *mod_object_res);
+        auto load_res = loadShareCodeMod(mod, mod_object_res.value());
         if (!load_res)
         {
-            return std::unexpected(std::move(load_res).error());
+            return Unexpected(std::move(load_res).error());
         }
         code.mods.append(mod);
     }
@@ -94,25 +94,25 @@ Result<> loadShareCodeResponse(ShareCodeResponse& response,
     auto error_res = Json::requireBoolean(object, "error");
     if (!error_res)
     {
-        return std::unexpected(std::move(error_res).error());
+        return Unexpected(std::move(error_res).error());
     }
-    response.error = *error_res;
+    response.error = error_res.value();
 
     auto code_res = Json::requireInteger(object, "code");
     if (!code_res)
     {
-        return std::unexpected(std::move(code_res).error());
+        return Unexpected(std::move(code_res).error());
     }
-    response.code = *code_res;
+    response.code = code_res.value();
 
     if (object.contains(u"message"_s) && !object.value(u"message"_s).isNull())
     {
         auto message_res = Json::requireString(object, "message");
         if (!message_res)
         {
-            return std::unexpected(std::move(message_res).error());
+            return Unexpected(std::move(message_res).error());
         }
-        response.message = *std::move(message_res);
+        response.message = std::move(message_res).value();
     }
 
     if (!response.error)
@@ -120,12 +120,12 @@ Result<> loadShareCodeResponse(ShareCodeResponse& response,
         auto data_object_res = Json::requireObject(object, "data");
         if (!data_object_res)
         {
-            return std::unexpected(std::move(data_object_res).error());
+            return Unexpected(std::move(data_object_res).error());
         }
-        auto load_res = loadShareCode(response.data, *data_object_res);
+        auto load_res = loadShareCode(response.data, data_object_res.value());
         if (!load_res)
         {
-            return std::unexpected(std::move(load_res).error());
+            return Unexpected(std::move(load_res).error());
         }
     }
     return {};

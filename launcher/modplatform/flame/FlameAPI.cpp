@@ -49,30 +49,30 @@ Result<ModPlatform::IndexedVersion> parseLatestVersionDoc(
     auto obj_res = Json::requireObject(doc);
     if (!obj_res)
     {
-        return std::unexpected(std::move(obj_res).error());
+        return Unexpected(std::move(obj_res).error());
     }
-    auto data_array_res = Json::requireArray(*obj_res, "data");
+    auto data_array_res = Json::requireArray(obj_res.value(), "data");
     if (!data_array_res)
     {
-        return std::unexpected(std::move(data_array_res).error());
+        return Unexpected(std::move(data_array_res).error());
     }
 
     ModPlatform::IndexedVersion candidate_version;
-    const auto data_array = *std::move(data_array_res);
+    const auto data_array = std::move(data_array_res).value();
     for (const auto file : data_array)
     {
         auto file_object_res = Json::requireObject(file);
         if (!file_object_res)
         {
-            return std::unexpected(std::move(file_object_res).error());
+            return Unexpected(std::move(file_object_res).error());
         }
         auto file_version_res =
-            FlameMod::loadIndexedPackVersion(*file_object_res);
+            FlameMod::loadIndexedPackVersion(file_object_res.value());
         if (!file_version_res)
         {
-            return std::unexpected(std::move(file_version_res).error());
+            return Unexpected(std::move(file_version_res).error());
         }
-        const auto file_version = *std::move(file_version_res);
+        const auto file_version = std::move(file_version_res).value();
         if (!file_version.addonId.isValid())
         {
             continue;
@@ -200,7 +200,7 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
         return latest_version;
     }
 
-    return *std::move(version_res);
+    return std::move(version_res).value();
 }
 
 NetJob::Ptr FlameAPI::getProjects(QStringList addons,

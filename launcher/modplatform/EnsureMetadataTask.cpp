@@ -395,7 +395,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
         qCDebug(lcModPlatform) << doc;
         return;
     }
-    const auto entries = *std::move(entries_res);
+    const auto entries = std::move(entries_res).value();
     const auto hashes = m_mods.keys();
     for (const auto& hash : hashes)
     {
@@ -414,7 +414,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
         qCDebug(lcModPlatform) << "Getting version for" << mod->name()
                  << "from Modrinth";
 
-        auto version_res = Modrinth::loadIndexedPackVersion(*entry_res);
+        auto version_res = Modrinth::loadIndexedPackVersion(entry_res.value());
         if (!version_res)
         {
             qCDebug(lcModPlatform) << version_res.error();
@@ -424,7 +424,7 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
             continue;
         }
 
-        m_temp_versions.insert(hash, *std::move(version_res));
+        m_temp_versions.insert(hash, std::move(version_res).value());
     }
 }
 
@@ -498,7 +498,7 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
             qCDebug(lcModPlatform) << doc;
             return;
         }
-        entries = *std::move(entries_res);
+        entries = std::move(entries_res).value();
     }
 
     for (const auto entry : std::as_const(entries))
@@ -518,8 +518,8 @@ void EnsureMetadataTask::onModrinthProjectsReceived()
         }
         ModPlatform::IndexedPack pack;
         const ModrinthAPI api(m_source);
-        auto pack_res = Modrinth::loadIndexedPack(pack, *entry_object_res,
-                                                  ModAPI::Mod, &api);
+        auto pack_res = Modrinth::loadIndexedPack(
+            pack, entry_object_res.value(), ModAPI::Mod, &api);
         if (!pack_res)
         {
             qCDebug(lcModPlatform) << pack_res.error();
@@ -612,7 +612,7 @@ void EnsureMetadataTask::onFlameVersionsReceived()
         qCDebug(lcModPlatform) << doc;
         return;
     }
-    auto data_object_res = Json::requireObject(*doc_object_res, "data");
+    auto data_object_res = Json::requireObject(doc_object_res.value(), "data");
     if (!data_object_res)
     {
         qCDebug(lcModPlatform) << data_object_res.error();
@@ -620,14 +620,14 @@ void EnsureMetadataTask::onFlameVersionsReceived()
         return;
     }
     auto exact_matches_res =
-        Json::requireArray(*data_object_res, "exactMatches");
+        Json::requireArray(data_object_res.value(), "exactMatches");
     if (!exact_matches_res)
     {
         qCDebug(lcModPlatform) << exact_matches_res.error();
         qCDebug(lcModPlatform) << doc;
         return;
     }
-    const auto exact_matches = *std::move(exact_matches_res);
+    const auto exact_matches = std::move(exact_matches_res).value();
 
     if (exact_matches.isEmpty())
     {
@@ -667,7 +667,7 @@ void EnsureMetadataTask::onFlameVersionsReceived()
             return;
         }
 
-        m_temp_versions.insert(fingerprint, *std::move(version_res));
+        m_temp_versions.insert(fingerprint, std::move(version_res).value());
     }
 }
 
@@ -743,25 +743,25 @@ void EnsureMetadataTask::onFlameProjectsReceived()
     QJsonArray entries;
     if (m_addon_ids.uniqueKeys().size() == 1)
     {
-        auto data_res = Json::requireObject(*doc_object_res, "data");
+        auto data_res = Json::requireObject(doc_object_res.value(), "data");
         if (!data_res)
         {
             qCDebug(lcModPlatform) << data_res.error();
             qCDebug(lcModPlatform) << doc;
             return;
         }
-        entries = {*std::move(data_res)};
+        entries = {std::move(data_res).value()};
     }
     else
     {
-        auto data_res = Json::requireArray(*doc_object_res, "data");
+        auto data_res = Json::requireArray(doc_object_res.value(), "data");
         if (!data_res)
         {
             qCDebug(lcModPlatform) << data_res.error();
             qCDebug(lcModPlatform) << doc;
             return;
         }
-        entries = *std::move(data_res);
+        entries = std::move(data_res).value();
     }
 
     for (const auto entry : std::as_const(entries))
@@ -777,7 +777,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             qCDebug(lcModPlatform) << doc;
             return;
         }
-        auto entry_object = *std::move(entry_object_res);
+        auto entry_object = std::move(entry_object_res).value();
 
         auto id_res = Json::requireInteger(entry_object, "id");
         if (!id_res)
@@ -786,7 +786,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             qCDebug(lcModPlatform) << doc;
             return;
         }
-        const auto id = QString::number(*id_res);
+        const auto id = QString::number(id_res.value());
         const auto hashes = m_addon_ids.values(id);
         if (hashes.isEmpty())
         {

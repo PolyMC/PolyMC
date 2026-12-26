@@ -397,7 +397,8 @@ void ResolveDependenciesTask::onVersionFetched()
         return;
     }
 
-    auto version_res = Modrinth::loadIndexedPackVersion(*version_object_res);
+    auto version_res =
+        Modrinth::loadIndexedPackVersion(version_object_res.value());
     if (!version_res)
     {
         qCWarning(lcModPlatform) << "Couldn't read a dependency from"
@@ -405,7 +406,7 @@ void ResolveDependenciesTask::onVersionFetched()
         finishCurrent(tr("%1 returned an invalid response.").arg(platform));
         return;
     }
-    m_active_version = *std::move(version_res);
+    m_active_version = std::move(version_res).value();
 
     if (m_active_version.downloadUrl.isEmpty())
     {
@@ -447,21 +448,20 @@ void ResolveDependenciesTask::onProjectFetched()
         auto doc_object_res = Json::requireObject(doc);
         if (!doc_object_res)
         {
-            load_res = std::unexpected(std::move(doc_object_res).error());
+            load_res = Unexpected(std::move(doc_object_res).error());
         }
         else
         {
             auto project_object_res =
-                Json::requireObject(*doc_object_res, "data");
+                Json::requireObject(doc_object_res.value(), "data");
             if (!project_object_res)
             {
-                load_res =
-                    std::unexpected(std::move(project_object_res).error());
+                load_res = Unexpected(std::move(project_object_res).error());
             }
             else
             {
-                load_res = FlameMod::loadIndexedPack(m_active_pack,
-                                                     *project_object_res);
+                load_res = FlameMod::loadIndexedPack(
+                    m_active_pack, project_object_res.value());
             }
         }
     }
@@ -470,13 +470,13 @@ void ResolveDependenciesTask::onProjectFetched()
         auto project_object_res = Json::requireObject(doc);
         if (!project_object_res)
         {
-            load_res = std::unexpected(std::move(project_object_res).error());
+            load_res = Unexpected(std::move(project_object_res).error());
         }
         else
         {
             const ModrinthAPI api(m_active_target.source);
             load_res = Modrinth::loadIndexedPack(
-                m_active_pack, *project_object_res, ModAPI::Mod, &api);
+                m_active_pack, project_object_res.value(), ModAPI::Mod, &api);
         }
     }
     if (!load_res)
@@ -514,19 +514,20 @@ void ResolveDependenciesTask::onVersionsFetched()
         auto doc_object_res = Json::requireObject(doc);
         if (!doc_object_res)
         {
-            load_res = std::unexpected(std::move(doc_object_res).error());
+            load_res = Unexpected(std::move(doc_object_res).error());
         }
         else
         {
-            auto versions_res = Json::requireArray(*doc_object_res, "data");
+            auto versions_res =
+                Json::requireArray(doc_object_res.value(), "data");
             if (!versions_res)
             {
-                load_res = std::unexpected(std::move(versions_res).error());
+                load_res = Unexpected(std::move(versions_res).error());
             }
             else
             {
                 load_res = FlameMod::loadIndexedPackVersions(
-                    m_active_pack, *versions_res, m_instance.data());
+                    m_active_pack, versions_res.value(), m_instance.data());
             }
         }
     }
@@ -535,12 +536,12 @@ void ResolveDependenciesTask::onVersionsFetched()
         auto versions_res = Json::requireArray(doc);
         if (!versions_res)
         {
-            load_res = std::unexpected(std::move(versions_res).error());
+            load_res = Unexpected(std::move(versions_res).error());
         }
         else
         {
             load_res = Modrinth::loadIndexedPackVersions(
-                m_active_pack, *versions_res, m_instance.data());
+                m_active_pack, versions_res.value(), m_instance.data());
         }
     }
     if (!load_res)

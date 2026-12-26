@@ -255,7 +255,7 @@ void ModrinthPage::onInfoLoaded()
     else
     {
         const auto info_res =
-            Modrinth::loadIndexedInfo(current, *object_res, &m_api);
+            Modrinth::loadIndexedInfo(current, object_res.value(), &m_api);
         if (!info_res)
         {
             qCDebug(lcModPlatform) << m_info_response;

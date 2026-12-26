@@ -33,25 +33,25 @@ Result<> loadPackBuildMod(PackBuildMod& mod, const QJsonObject& object)
     auto name_res = Json::requireString(object, "name");
     if (!name_res)
     {
-        return std::unexpected(std::move(name_res).error());
+        return Unexpected(std::move(name_res).error());
     }
-    mod.name = *std::move(name_res);
+    mod.name = std::move(name_res).value();
 
     mod.version = Json::ensureString(object, "version", u""_s);
 
     auto md5_res = Json::requireString(object, "md5");
     if (!md5_res)
     {
-        return std::unexpected(std::move(md5_res).error());
+        return Unexpected(std::move(md5_res).error());
     }
-    mod.md5 = *std::move(md5_res);
+    mod.md5 = std::move(md5_res).value();
 
     auto url_res = Json::requireString(object, "url");
     if (!url_res)
     {
-        return std::unexpected(std::move(url_res).error());
+        return Unexpected(std::move(url_res).error());
     }
-    mod.url = *std::move(url_res);
+    mod.url = std::move(url_res).value();
     return {};
 }
 
@@ -62,31 +62,31 @@ Result<> loadPack(Pack& pack, const QJsonObject& object) noexcept
     auto recommended_res = Json::requireString(object, "recommended");
     if (!recommended_res)
     {
-        return std::unexpected(std::move(recommended_res).error());
+        return Unexpected(std::move(recommended_res).error());
     }
-    pack.recommended = *std::move(recommended_res);
+    pack.recommended = std::move(recommended_res).value();
 
     auto latest_res = Json::requireString(object, "latest");
     if (!latest_res)
     {
-        return std::unexpected(std::move(latest_res).error());
+        return Unexpected(std::move(latest_res).error());
     }
-    pack.latest = *std::move(latest_res);
+    pack.latest = std::move(latest_res).value();
 
     auto builds_res = Json::requireArray(object, "builds");
     if (!builds_res)
     {
-        return std::unexpected(std::move(builds_res).error());
+        return Unexpected(std::move(builds_res).error());
     }
-    const auto builds = *std::move(builds_res);
+    const auto builds = std::move(builds_res).value();
     for (const auto build_raw : builds)
     {
         auto build_res = Json::requireString(build_raw);
         if (!build_res)
         {
-            return std::unexpected(std::move(build_res).error());
+            return Unexpected(std::move(build_res).error());
         }
-        pack.builds.append(*std::move(build_res));
+        pack.builds.append(std::move(build_res).value());
     }
     return {};
 }
@@ -96,28 +96,28 @@ Result<> loadPackBuild(PackBuild& build, const QJsonObject& object) noexcept
     auto minecraft_res = Json::requireString(object, "minecraft");
     if (!minecraft_res)
     {
-        return std::unexpected(std::move(minecraft_res).error());
+        return Unexpected(std::move(minecraft_res).error());
     }
-    build.minecraft = *std::move(minecraft_res);
+    build.minecraft = std::move(minecraft_res).value();
 
     auto mods_res = Json::requireArray(object, "mods");
     if (!mods_res)
     {
-        return std::unexpected(std::move(mods_res).error());
+        return Unexpected(std::move(mods_res).error());
     }
-    const auto mods = *std::move(mods_res);
+    const auto mods = std::move(mods_res).value();
     for (const auto mod_raw : mods)
     {
         auto mod_object_res = Json::requireObject(mod_raw);
         if (!mod_object_res)
         {
-            return std::unexpected(std::move(mod_object_res).error());
+            return Unexpected(std::move(mod_object_res).error());
         }
         PackBuildMod mod;
-        auto load_res = loadPackBuildMod(mod, *mod_object_res);
+        auto load_res = loadPackBuildMod(mod, mod_object_res.value());
         if (!load_res)
         {
-            return std::unexpected(std::move(load_res).error());
+            return Unexpected(std::move(load_res).error());
         }
         build.mods.append(mod);
     }

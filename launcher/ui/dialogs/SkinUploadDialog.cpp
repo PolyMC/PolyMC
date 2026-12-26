@@ -125,7 +125,7 @@ void SkinUploadDialog::on_buttonBox_accepted()
                 break;
             }
             skin_upload.addTask(makeUniqueQObjectPtr<SkinUpload>(
-                nullptr, m_acct->accessToken(), *skin_data, model));
+                nullptr, m_acct->accessToken(), skin_data.value(), model));
         }
 
         const auto selected_cape = ui->capeCombo->currentData().toString();

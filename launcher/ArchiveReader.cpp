@@ -156,7 +156,7 @@ Result<> Reader::open(const QString& path, ReadMode mode)
     m_archive = archive_read_new();
     if (!m_archive)
     {
-        return std::unexpected(u"Could not allocate archive reader"_s);
+        return Unexpected(u"Could not allocate archive reader"_s);
     }
 
     archive_read_support_format_zip(m_archive);
@@ -179,7 +179,7 @@ Result<> Reader::open(const QString& path, ReadMode mode)
     {
         const QString err = archiveErrorString(m_archive);
         close();
-        return std::unexpected(err);
+        return Unexpected(err);
     }
     return {};
 }
@@ -276,7 +276,7 @@ Result<QByteArray> Reader::readEntryData()
 {
     if (!m_archive || !m_entry)
     {
-        return std::unexpected(u"No active archive entry"_s);
+        return Unexpected(u"No active archive entry"_s);
     }
 
     QByteArray data;
@@ -307,7 +307,7 @@ Result<QByteArray> Reader::readEntryData()
         }
         if (ret < ARCHIVE_WARN)
         {
-            return std::unexpected(archiveErrorString(m_archive));
+            return Unexpected(archiveErrorString(m_archive));
         }
         if (offset > data.size())
         {
@@ -328,14 +328,14 @@ Result<int64_t> Reader::extractEntryToFile(const QString& target,
 {
     if (!m_archive || !m_entry)
     {
-        return std::unexpected(u"No active archive entry"_s);
+        return Unexpected(u"No active archive entry"_s);
     }
 
     FS::ensureFilePathExists(target);
     QFile out(target);
     if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate))
     {
-        return std::unexpected(
+        return Unexpected(
             u"Could not write %1: %2"_s.arg(target, out.errorString()));
     }
 
@@ -359,7 +359,7 @@ Result<int64_t> Reader::extractEntryToFile(const QString& target,
         {
             out.close();
             QFile::remove(target);
-            return std::unexpected(archiveErrorString(m_archive));
+            return Unexpected(archiveErrorString(m_archive));
         }
         if (offset > total_written)
         {
@@ -367,7 +367,7 @@ Result<int64_t> Reader::extractEntryToFile(const QString& target,
             {
                 out.close();
                 QFile::remove(target);
-                return std::unexpected(
+                return Unexpected(
                     u"Could not seek %1: %2"_s.arg(target, out.errorString()));
             }
             total_written = offset;
@@ -381,7 +381,7 @@ Result<int64_t> Reader::extractEntryToFile(const QString& target,
                 const QString err = out.errorString();
                 out.close();
                 QFile::remove(target);
-                return std::unexpected(
+                return Unexpected(
                     u"Could not write %1: %2"_s.arg(target, err));
             }
             total_written += written;
@@ -610,7 +610,7 @@ bool ZipWriter::addEntryFromReader(Reader& reader, const EntryInfo& info)
                              << read_res.error();
             return false;
         }
-        data = *std::move(read_res);
+        data = std::move(read_res).value();
         archive_entry_set_size(entry, data.size());
     }
 

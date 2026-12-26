@@ -79,37 +79,38 @@ Result<QJsonObject> loadModrinthIndexRoot(const QString& path)
     auto doc_res = Json::requireDocument(path);
     if (!doc_res)
     {
-        return std::unexpected(std::move(doc_res).error());
+        return Unexpected(std::move(doc_res).error());
     }
-    auto obj_res = Json::requireObject(*doc_res, u"modrinth.index.json"_s);
+    auto obj_res =
+        Json::requireObject(doc_res.value(), u"modrinth.index.json"_s);
     if (!obj_res)
     {
-        return std::unexpected(std::move(obj_res).error());
+        return Unexpected(std::move(obj_res).error());
     }
-    auto format_version_res = Json::requireInteger(*obj_res, "formatVersion",
-                                                   u"modrinth.index.json"_s);
+    auto format_version_res = Json::requireInteger(
+        obj_res.value(), "formatVersion", u"modrinth.index.json"_s);
     if (!format_version_res)
     {
-        return std::unexpected(std::move(format_version_res).error());
+        return Unexpected(std::move(format_version_res).error());
     }
-    if (*format_version_res != 1)
+    if (format_version_res.value() != 1)
     {
-        return std::unexpected(
-            u"Unknown format version: %1"_s.arg(*format_version_res));
+        return Unexpected(
+            u"Unknown format version: %1"_s.arg(format_version_res.value()));
     }
 
     auto game_res =
-        Json::requireString(*obj_res, "game", u"modrinth.index.json"_s);
+        Json::requireString(obj_res.value(), "game", u"modrinth.index.json"_s);
     if (!game_res)
     {
-        return std::unexpected(std::move(game_res).error());
+        return Unexpected(std::move(game_res).error());
     }
-    if (*game_res != "minecraft"_L1)
+    if (game_res.value() != "minecraft"_L1)
     {
-        return std::unexpected<QString>(u"Unknown game: "_s + *game_res);
+        return Unexpected(u"Unknown game: "_s + game_res.value());
     }
 
-    return *std::move(obj_res);
+    return std::move(obj_res).value();
 }
 
 Result<std::optional<Modrinth::File>> parseManifestFileEntry(
@@ -119,17 +120,17 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     auto mod_info_res = Json::requireObject(value, u"modrinth.index.json"_s);
     if (!mod_info_res)
     {
-        return std::unexpected(std::move(mod_info_res).error());
+        return Unexpected(std::move(mod_info_res).error());
     }
-    const auto mod_info = *std::move(mod_info_res);
+    const auto mod_info = std::move(mod_info_res).value();
 
     Modrinth::File file;
     auto path_res = Json::requireString(mod_info, "path");
     if (!path_res)
     {
-        return std::unexpected(std::move(path_res).error());
+        return Unexpected(std::move(path_res).error());
     }
-    file.path = *std::move(path_res);
+    file.path = std::move(path_res).value();
     file.fileSize = Json::ensureInteger64(mod_info, "fileSize", 0);
 
     if (!FS::isSafeRelativePath(file.path))
@@ -177,9 +178,9 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     auto hashes_res = Json::requireObject(mod_info, "hashes");
     if (!hashes_res)
     {
-        return std::unexpected(std::move(hashes_res).error());
+        return Unexpected(std::move(hashes_res).error());
     }
-    const QJsonObject hashes = *std::move(hashes_res);
+    const QJsonObject hashes = std::move(hashes_res).value();
     QString hash = Json::ensureString(hashes, "sha1");
     QCryptographicHash::Algorithm hash_algorithm = QCryptographicHash::Sha1;
     if (hash.isEmpty())
@@ -192,8 +193,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
             hash_algorithm = QCryptographicHash::Sha256;
             if (hash.isEmpty())
             {
-                return std::unexpected<QString>(u"No hash found for: "_s +
-                                                file.path);
+                return Unexpected(u"No hash found for: "_s + file.path);
             }
         }
     }
@@ -237,7 +237,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     {
         if (had_rejected_url && hosts.isEmpty())
         {
-            return std::unexpected(
+            return Unexpected(
                 ModrinthCreationTask::tr(
                     "No allowed download URL found for %1. Only "
                     "HTTPS URLs from cdn.modrinth.com, github.com, "
@@ -247,7 +247,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
         }
         if (had_rejected_url)
         {
-            return std::unexpected(
+            return Unexpected(
                 ModrinthCreationTask::tr(
                     "No allowed download URL found for %1. Only "
                     "HTTPS URLs from cdn.modrinth.com, github.com, "
@@ -255,9 +255,8 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
                     "are allowed.")
                     .arg(file.path, hosts.join(u", "_s)));
         }
-        return std::unexpected(
-            ModrinthCreationTask::tr("No downloads found for %1")
-                .arg(file.path));
+        return Unexpected(ModrinthCreationTask::tr("No downloads found for %1")
+                              .arg(file.path));
     }
 
     return file;
@@ -271,9 +270,9 @@ Result<> parseManifestDependencies(const QJsonObject& obj, QString& minecraft,
         Json::requireObject(obj, "dependencies", u"modrinth.index.json"_s);
     if (!deps_res)
     {
-        return std::unexpected(std::move(deps_res).error());
+        return Unexpected(std::move(deps_res).error());
     }
-    const auto dependencies = *std::move(deps_res);
+    const auto dependencies = std::move(deps_res).value();
     for (auto it = dependencies.begin(), end = dependencies.end(); it != end;
          ++it)
     {
@@ -283,50 +282,49 @@ Result<> parseManifestDependencies(const QJsonObject& obj, QString& minecraft,
             auto ver_res = Json::requireString(*it, u"Minecraft version"_s);
             if (!ver_res)
             {
-                return std::unexpected(std::move(ver_res).error());
+                return Unexpected(std::move(ver_res).error());
             }
-            minecraft = *std::move(ver_res);
+            minecraft = std::move(ver_res).value();
         }
         else if (name == "fabric-loader"_L1)
         {
             auto ver_res = Json::requireString(*it, u"Fabric Loader version"_s);
             if (!ver_res)
             {
-                return std::unexpected(std::move(ver_res).error());
+                return Unexpected(std::move(ver_res).error());
             }
-            fabric = *std::move(ver_res);
+            fabric = std::move(ver_res).value();
         }
         else if (name == "quilt-loader"_L1)
         {
             auto ver_res = Json::requireString(*it, u"Quilt Loader version"_s);
             if (!ver_res)
             {
-                return std::unexpected(std::move(ver_res).error());
+                return Unexpected(std::move(ver_res).error());
             }
-            quilt = *std::move(ver_res);
+            quilt = std::move(ver_res).value();
         }
         else if (name == "forge"_L1)
         {
             auto ver_res = Json::requireString(*it, u"Forge version"_s);
             if (!ver_res)
             {
-                return std::unexpected(std::move(ver_res).error());
+                return Unexpected(std::move(ver_res).error());
             }
-            forge = *std::move(ver_res);
+            forge = std::move(ver_res).value();
         }
         else if (name == "neoforge"_L1)
         {
             auto ver_res = Json::requireString(*it, u"NeoForge version"_s);
             if (!ver_res)
             {
-                return std::unexpected(std::move(ver_res).error());
+                return Unexpected(std::move(ver_res).error());
             }
-            neoforge = *std::move(ver_res);
+            neoforge = std::move(ver_res).value();
         }
         else
         {
-            return std::unexpected<QString>(u"Unknown dependency type: "_s +
-                                            name);
+            return Unexpected(u"Unknown dependency type: "_s + name);
         }
     }
     return {};
@@ -896,7 +894,7 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
         setError(tr("Could not understand pack index:\n") + obj_res.error());
         return false;
     }
-    const auto obj = *std::move(obj_res);
+    const auto obj = std::move(obj_res).value();
 
     if (managed)
     {
@@ -913,7 +911,7 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
         return false;
     }
 
-    const auto json_files = *std::move(json_files_res);
+    const auto json_files = std::move(json_files_res).value();
     const auto source_hosts = sourceHosts();
     bool had_optional = false;
     for (const QJsonValue& file_value : json_files)
@@ -926,7 +924,7 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
                      file_res.error());
             return false;
         }
-        auto file_opt = *std::move(file_res);
+        auto file_opt = std::move(file_res).value();
         if (file_opt)
         {
             files.push_back(*std::move(file_opt));

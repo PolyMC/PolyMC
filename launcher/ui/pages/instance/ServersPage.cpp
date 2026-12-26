@@ -201,12 +201,12 @@ std::optional<NBT::Compound> parseServersDat(const QString& filename) noexcept
     {
         return std::nullopt;
     }
-    auto parsed = NBT::parse(*input);
-    if (!parsed || !parsed->m_name.isEmpty())
+    auto parsed = NBT::parse(input.value());
+    if (!parsed || !parsed.value().m_name.isEmpty())
     {
         return std::nullopt;
     }
-    return std::move(parsed->m_compound);
+    return std::move(parsed.value().m_compound);
 }
 
 bool serializeServerDat(const QString& filename,
@@ -223,7 +223,7 @@ bool serializeServerDat(const QString& filename,
             << "Failed to serialize servers.dat:" << bytes.error();
         return false;
     }
-    if (const auto res = FS::write(filename, *bytes); !res)
+    if (const auto res = FS::write(filename, bytes.value()); !res)
     {
         qCWarning(lcLauncher) << "Failed to write servers.dat:" << res.error();
         return false;

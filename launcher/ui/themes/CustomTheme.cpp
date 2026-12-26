@@ -57,29 +57,29 @@ Result<> parseThemeJson(const QString& path, QPalette& palette, double& amount,
     auto doc = Json::requireDocument(path, u"Theme JSON file"_s);
     if (!doc)
     {
-        return std::unexpected(std::move(doc).error());
+        return Unexpected(std::move(doc).error());
     }
-    const QJsonObject root = doc->object();
+    const QJsonObject root = doc.value().object();
     auto name_res = Json::requireString(root, "name", u"Theme name"_s);
     if (!name_res)
     {
-        return std::unexpected(std::move(name_res).error());
+        return Unexpected(std::move(name_res).error());
     }
     auto widgets_res =
         Json::requireString(root, "widgets", u"Qt widget theme"_s);
     if (!widgets_res)
     {
-        return std::unexpected(std::move(widgets_res).error());
+        return Unexpected(std::move(widgets_res).error());
     }
     auto colors_root_res =
         Json::requireObject(root, "colors", u"colors object"_s);
     if (!colors_root_res)
     {
-        return std::unexpected(std::move(colors_root_res).error());
+        return Unexpected(std::move(colors_root_res).error());
     }
-    name = *std::move(name_res);
-    widgets = *std::move(widgets_res);
-    const QJsonObject colors_root = *std::move(colors_root_res);
+    name = std::move(name_res).value();
+    widgets = std::move(widgets_res).value();
+    const QJsonObject colors_root = std::move(colors_root_res).value();
 
     // palette
     readAndSetColor(colors_root, palette, QPalette::Window, u"Window"_s);
@@ -227,7 +227,7 @@ CustomTheme::CustomTheme(ITheme* base, const QString& folder)
         if (const auto css = FS::read(css_file_path))
         {
             // TODO: validate css?
-            m_styleSheet = QString::fromUtf8(*css);
+            m_styleSheet = QString::fromUtf8(css.value());
         }
         else
         {

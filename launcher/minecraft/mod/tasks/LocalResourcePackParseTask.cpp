@@ -137,7 +137,7 @@ void processZIP(const QFileInfo& info, Result& out)
     {
         return;
     }
-    auto files = *std::move(files_res);
+    auto files = std::move(files_res).value();
     if (auto it = files.find("pack.mcmeta"); it != files.end())
     {
         ResourcePackUtils::processMCMeta(out, std::move(it.value()));
@@ -208,7 +208,7 @@ void processMCMeta(Result& out, QByteArray&& data)
             << "Failed to parse pack.mcmeta:" << pack_res.error();
         return;
     }
-    const QJsonObject pack_object = *std::move(pack_res);
+    const QJsonObject pack_object = std::move(pack_res).value();
 
     out.description = parsePackDescription(pack_object.value(u"description"_s));
     out.has_description = true;

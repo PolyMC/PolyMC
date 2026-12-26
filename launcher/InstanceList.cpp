@@ -821,7 +821,8 @@ void InstanceList::loadGroupList()
     }
 
     QJsonParseError error;
-    const QJsonDocument json_doc = QJsonDocument::fromJson(*json_data, &error);
+    const QJsonDocument json_doc =
+        QJsonDocument::fromJson(json_data.value(), &error);
 
     // if the json was bad, fail
     if (error.error != QJsonParseError::NoError)

@@ -58,23 +58,23 @@ bool FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
         emitFailed(tr("The API returned an unexpected JSON output."));
         return false;
     }
-    const auto success = Json::requireBoolean(*obj, u"ok"_s);
+    const auto success = Json::requireBoolean(obj.value(), u"ok"_s);
     if (!success)
     {
         qCCritical(lcNet) << "Output:" << body;
         emitFailed(tr("The API returned an unexpected JSON output."));
         return false;
     }
-    if (*success)
+    if (success.value())
     {
-        auto token = Json::requireString(*obj, u"token"_s);
+        auto token = Json::requireString(obj.value(), u"token"_s);
         if (!token)
         {
             qCCritical(lcNet) << "Output:" << body;
             emitFailed(tr("The API returned an unexpected JSON output."));
             return false;
         }
-        m_result = *std::move(token);
+        m_result = std::move(token).value();
         return true;
     }
     emitFailed(tr("The API returned an output indicating failure."));

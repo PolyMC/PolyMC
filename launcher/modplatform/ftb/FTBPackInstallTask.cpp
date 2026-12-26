@@ -227,7 +227,7 @@ void PackInstallTask::onManifestDownloadSucceeded()
     }
 
     FTB::Version version;
-    auto version_res = FTB::loadVersion(version, *object_res);
+    auto version_res = FTB::loadVersion(version, object_res.value());
     if (!version_res)
     {
         emitFailed(tr("Could not understand pack manifest:\n") +

@@ -45,18 +45,18 @@ Result<> ApplicationMessage::parse(const QByteArray& input) noexcept
     auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
     if (!doc)
     {
-        return std::unexpected(std::move(doc).error());
+        return Unexpected(std::move(doc).error());
     }
-    auto root = Json::requireObject(*doc, u"ApplicationMessage"_s);
+    auto root = Json::requireObject(doc.value(), u"ApplicationMessage"_s);
     if (!root)
     {
-        return std::unexpected(std::move(root).error());
+        return Unexpected(std::move(root).error());
     }
 
-    command = root->value(u"command"_s).toString();
+    command = root.value().value(u"command"_s).toString();
     args.clear();
 
-    const auto parsed_args = root->value(u"args"_s).toObject();
+    const auto parsed_args = root.value().value(u"args"_s).toObject();
     for (auto iter = parsed_args.begin(); iter != parsed_args.end(); ++iter)
     {
         args[iter.key()] = iter.value().toString();

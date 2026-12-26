@@ -81,7 +81,7 @@ VersionFilePtr guardedParseJson(const QJsonDocument& doc, const QString& id,
     {
         return createErrorVersionFile(id, filepath, res.error());
     }
-    return *std::move(res);
+    return std::move(res).value();
 }
 
 [[nodiscard]] Result<> parseOverrideOrders(const QJsonDocument& doc,
@@ -90,34 +90,33 @@ VersionFilePtr guardedParseJson(const QJsonDocument& doc, const QString& id,
     auto obj = Json::requireObject(doc);
     if (!obj)
     {
-        return std::unexpected(std::move(obj).error());
+        return Unexpected(std::move(obj).error());
     }
     // check order file version.
-    auto version = Json::requireInteger(obj->value(u"version"_s));
+    auto version = Json::requireInteger(obj.value().value(u"version"_s));
     if (!version)
     {
-        return std::unexpected(std::move(version).error());
+        return Unexpected(std::move(version).error());
     }
-    if (*version != g_current_order_file_version)
+    if (version.value() != g_current_order_file_version)
     {
-        return std::unexpected(
-            QObject::tr("Invalid order file version, expected %1")
-                .arg(g_current_order_file_version));
+        return Unexpected(QObject::tr("Invalid order file version, expected %1")
+                              .arg(g_current_order_file_version));
     }
-    auto order_res = Json::requireArray(obj->value(u"order"_s));
+    auto order_res = Json::requireArray(obj.value().value(u"order"_s));
     if (!order_res)
     {
-        return std::unexpected(std::move(order_res).error());
+        return Unexpected(std::move(order_res).error());
     }
-    const QJsonArray order_array = *std::move(order_res);
+    const QJsonArray order_array = std::move(order_res).value();
     for (const auto item : order_array)
     {
         auto item_str = Json::requireString(item);
         if (!item_str)
         {
-            return std::unexpected(std::move(item_str).error());
+            return Unexpected(std::move(item_str).error());
         }
-        order.append(*std::move(item_str));
+        order.append(std::move(item_str).value());
     }
     return {};
 }

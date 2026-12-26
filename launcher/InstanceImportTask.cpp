@@ -190,7 +190,7 @@ void InstanceImportTask::processZipPack()
         return;
     }
 
-    const QStringList& entries = *entries_res;
+    const QStringList& entries = entries_res.value();
 
     // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
     bool modrinth_found = false;

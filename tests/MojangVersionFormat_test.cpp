@@ -29,8 +29,8 @@ private Q_SLOTS:
             QFINDTESTDATA("testdata/MojangVersionFormat/1.9-simple.json"));
         auto vfile =
             MojangVersionFormat::versionFileFromJson(doc, u"1.9-simple.json"_s);
-        QVERIFY2(vfile.has_value(), vfile ? "" : qPrintable(vfile.error()));
-        auto doc2 = MojangVersionFormat::versionFileToJson(*vfile);
+        QVERIFY2(vfile.hasValue(), vfile ? "" : qPrintable(vfile.error()));
+        auto doc2 = MojangVersionFormat::versionFileToJson(vfile.value());
 
         QCOMPARE(doc.toJson(), doc2.toJson());
     }
@@ -40,8 +40,8 @@ private Q_SLOTS:
         QJsonDocument doc =
             readJson(QFINDTESTDATA("testdata/MojangVersionFormat/1.9.json"));
         auto vfile = MojangVersionFormat::versionFileFromJson(doc, u"1.9.json"_s);
-        QVERIFY2(vfile.has_value(), vfile ? "" : qPrintable(vfile.error()));
-        auto doc2 = MojangVersionFormat::versionFileToJson(*vfile);
+        QVERIFY2(vfile.hasValue(), vfile ? "" : qPrintable(vfile.error()));
+        auto doc2 = MojangVersionFormat::versionFileToJson(vfile.value());
         QCOMPARE(doc.toJson(), doc2.toJson());
     }
 };

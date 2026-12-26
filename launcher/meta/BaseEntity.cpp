@@ -80,13 +80,13 @@ public: /* methods */
                 << "Unable to parse response:" << document.error();
             return false;
         }
-        const auto object = Json::requireObject(*document, filename);
+        const auto object = Json::requireObject(document.value(), filename);
         if (!object)
         {
             qCWarning(lcMeta) << "Unable to parse response:" << object.error();
             return false;
         }
-        if (const auto res = entity->parseRemote(*object, payload); !res)
+        if (const auto res = entity->parseRemote(object.value(), payload); !res)
         {
             qCWarning(lcMeta) << "Unable to parse response:" << res.error();
             return false;
@@ -191,7 +191,7 @@ bool Meta::BaseEntity::loadLocalFile()
         QFile::remove(filename);
         return false;
     }
-    const auto document = Json::requireDocument(*data, filename);
+    const auto document = Json::requireDocument(data.value(), filename);
     if (!document)
     {
         qCDebug(lcMeta)
@@ -200,7 +200,7 @@ bool Meta::BaseEntity::loadLocalFile()
         QFile::remove(filename);
         return false;
     }
-    const auto object = Json::requireObject(*document, filename);
+    const auto object = Json::requireObject(document.value(), filename);
     if (!object)
     {
         qCDebug(lcMeta)
@@ -209,7 +209,7 @@ bool Meta::BaseEntity::loadLocalFile()
         QFile::remove(filename);
         return false;
     }
-    if (const auto res = parse(*object); !res)
+    if (const auto res = parse(object.value()); !res)
     {
         qCDebug(lcMeta)
             << u"Unable to parse file %1: %2"_s.arg(filename, res.error());
@@ -217,7 +217,7 @@ bool Meta::BaseEntity::loadLocalFile()
         QFile::remove(filename);
         return false;
     }
-    m_fileSha256 = metaFileSha256(*data);
+    m_fileSha256 = metaFileSha256(data.value());
     return true;
 }
 
@@ -282,7 +282,7 @@ Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
 {
     if (auto res = parse(obj); !res)
     {
-        return std::unexpected(std::move(res).error());
+        return Unexpected(std::move(res).error());
     }
     m_fileSha256 = metaFileSha256(data);
     m_loadStatus = LoadStatus::Remote;

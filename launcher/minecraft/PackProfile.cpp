@@ -141,20 +141,19 @@ bool isSafeComponentPathPart(const QString& value)
     auto uid_res = Json::requireString(obj.value(u"uid"_s));
     if (!uid_res)
     {
-        return std::unexpected(std::move(uid_res).error());
+        return Unexpected(std::move(uid_res).error());
     }
-    const QString uid = *std::move(uid_res);
+    const QString uid = std::move(uid_res).value();
     // The uid is used as a file name in the patches and meta folders, so it
     // must not be able to point anywhere else
     if (!isSafeComponentPathPart(uid))
     {
-        return std::unexpected(
-            QObject::tr("Invalid component uid: %1").arg(uid));
+        return Unexpected(QObject::tr("Invalid component uid: %1").arg(uid));
     }
     const auto version = Json::ensureString(obj.value(u"version"_s));
     if (!version.isEmpty() && !isSafeComponentPathPart(version))
     {
-        return std::unexpected(
+        return Unexpected(
             QObject::tr("Invalid component version: %1").arg(version));
     }
     ComponentPtr component(new Component(parent, uid));
@@ -173,13 +172,13 @@ bool isSafeComponentPathPart(const QString& value)
                                        u"cachedRequires"_s);
         !res)
     {
-        return std::unexpected(std::move(res).error());
+        return Unexpected(std::move(res).error());
     }
     if (auto res = Meta::parseRequires(obj, &component->m_cachedConflicts,
                                        u"cachedConflicts"_s);
         !res)
     {
-        return std::unexpected(std::move(res).error());
+        return Unexpected(std::move(res).error());
     }
     component->m_cachedVolatile =
         Json::ensureBoolean(obj.value(u"cachedVolatile"_s), false);
@@ -212,40 +211,42 @@ bool savePackProfile(const QString& filename,
     auto obj = Json::requireObject(doc);
     if (!obj)
     {
-        return std::unexpected(std::move(obj).error());
+        return Unexpected(std::move(obj).error());
     }
     // check order file version.
-    auto version = Json::requireInteger(obj->value(u"formatVersion"_s));
+    auto version = Json::requireInteger(obj.value().value(u"formatVersion"_s));
     if (!version)
     {
-        return std::unexpected(std::move(version).error());
+        return Unexpected(std::move(version).error());
     }
-    if (*version != g_current_components_file_version)
+    if (version.value() != g_current_components_file_version)
     {
-        return std::unexpected(
+        return Unexpected(
             QObject::tr("Invalid component file version, expected %1")
                 .arg(g_current_components_file_version));
     }
-    auto components_res = Json::requireArray(obj->value(u"components"_s));
+    auto components_res =
+        Json::requireArray(obj.value().value(u"components"_s));
     if (!components_res)
     {
-        return std::unexpected(std::move(components_res).error());
+        return Unexpected(std::move(components_res).error());
     }
-    const QJsonArray components_array = *std::move(components_res);
+    const QJsonArray components_array = std::move(components_res).value();
     for (const auto item : components_array)
     {
         auto component_obj =
             Json::requireObject(item, u"Component must be an object."_s);
         if (!component_obj)
         {
-            return std::unexpected(std::move(component_obj).error());
+            return Unexpected(std::move(component_obj).error());
         }
-        auto component = componentFromJsonV1(parent, pattern, *component_obj);
+        auto component =
+            componentFromJsonV1(parent, pattern, component_obj.value());
         if (!component)
         {
-            return std::unexpected(std::move(component).error());
+            return Unexpected(std::move(component).error());
         }
-        container.push_back(*std::move(component));
+        container.push_back(std::move(component).value());
     }
     return {};
 }

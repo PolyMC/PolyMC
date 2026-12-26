@@ -273,9 +273,9 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
     auto object_res = Json::requireObject(json_document, u"quilt.mod.json"_s);
     if (!object_res)
     {
-        return std::unexpected(std::move(object_res).error());
+        return Unexpected(std::move(object_res).error());
     }
-    const QJsonObject object = *std::move(object_res);
+    const QJsonObject object = std::move(object_res).value();
     const int schema_version =
         Json::ensureInteger(object.value(u"schema_version"_s), 0);
 
@@ -288,25 +288,25 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
             object.value(u"quilt_loader"_s), u"Quilt mod info"_s);
         if (!mod_info_res)
         {
-            return std::unexpected(std::move(mod_info_res).error());
+            return Unexpected(std::move(mod_info_res).error());
         }
-        const QJsonObject mod_info = *std::move(mod_info_res);
+        const QJsonObject mod_info = std::move(mod_info_res).value();
 
         auto mod_id =
             Json::requireString(mod_info.value(u"id"_s), u"Mod ID"_s);
         if (!mod_id)
         {
-            return std::unexpected(std::move(mod_id).error());
+            return Unexpected(std::move(mod_id).error());
         }
-        details.mod_id = *std::move(mod_id);
+        details.mod_id = std::move(mod_id).value();
 
         auto version = Json::requireString(mod_info.value(u"version"_s),
                                            u"Mod version"_s);
         if (!version)
         {
-            return std::unexpected(std::move(version).error());
+            return Unexpected(std::move(version).error());
         }
-        details.version = *std::move(version);
+        details.version = std::move(version).value();
 
         const QJsonObject mod_metadata =
             Json::ensureObject(mod_info.value(u"metadata"_s));
@@ -331,9 +331,9 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
                 Json::requireString(mod_contact.value(u"homepage"_s));
             if (!homepage)
             {
-                return std::unexpected(std::move(homepage).error());
+                return Unexpected(std::move(homepage).error());
             }
-            details.homeurl = *std::move(homepage);
+            details.homeurl = std::move(homepage).value();
         }
     }
     return details;
@@ -349,7 +349,7 @@ ModDetails ReadQuiltModInfo(const QByteArray& contents)
             << "Failed to read quilt.mod.json:" << details.error();
         return {};
     }
-    return *std::move(details);
+    return std::move(details).value();
 }
 
 ModDetails ReadForgeInfo(const QByteArray& contents)
@@ -436,7 +436,7 @@ void LocalModParseTask::processAsZip()
     {
         return;
     }
-    auto files = *std::move(files_res);
+    auto files = std::move(files_res).value();
 
     auto mods_toml = takeFile(files, "META-INF/neoforge.mods.toml");
     if (!mods_toml)

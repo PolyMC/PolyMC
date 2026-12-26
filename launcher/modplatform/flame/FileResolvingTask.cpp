@@ -36,16 +36,16 @@ Result<QVector<std::pair<int, QJsonObject>>> parseFileEntries(
     auto doc_res = Json::requireDocument(data);
     if (!doc_res)
     {
-        return std::unexpected(std::move(doc_res).error());
+        return Unexpected(std::move(doc_res).error());
     }
 
-    auto array_res = Json::requireArray(doc_res->object()[u"data"_s]);
+    auto array_res = Json::requireArray(doc_res.value().object()[u"data"_s]);
     if (!array_res)
     {
-        return std::unexpected(std::move(array_res).error());
+        return Unexpected(std::move(array_res).error());
     }
 
-    const auto array = *std::move(array_res);
+    const auto array = std::move(array_res).value();
     QVector<std::pair<int, QJsonObject>> entries;
     entries.reserve(array.size());
     for (const auto& file : array)
@@ -53,14 +53,15 @@ Result<QVector<std::pair<int, QJsonObject>>> parseFileEntries(
         auto file_obj_res = Json::requireObject(file);
         if (!file_obj_res)
         {
-            return std::unexpected(std::move(file_obj_res).error());
+            return Unexpected(std::move(file_obj_res).error());
         }
-        auto id_res = Json::requireInteger(file_obj_res->value(u"id"_s));
+        auto id_res =
+            Json::requireInteger(file_obj_res.value().value(u"id"_s));
         if (!id_res)
         {
-            return std::unexpected(std::move(id_res).error());
+            return Unexpected(std::move(id_res).error());
         }
-        entries.emplace_back(*id_res, *std::move(file_obj_res));
+        entries.emplace_back(id_res.value(), std::move(file_obj_res).value());
     }
     return entries;
 }
@@ -72,25 +73,26 @@ Result<QUrl> parseModrinthPrimaryUrl(const QByteArray& bytes)
     auto array_res = Json::requireArray(obj, "files");
     if (!array_res)
     {
-        return std::unexpected(std::move(array_res).error());
+        return Unexpected(std::move(array_res).error());
     }
 
-    const auto array = *std::move(array_res);
+    const auto array = std::move(array_res).value();
     for (const auto file : array)
     {
         auto file_object_res = Json::requireObject(file);
         if (!file_object_res)
         {
-            return std::unexpected(std::move(file_object_res).error());
+            return Unexpected(std::move(file_object_res).error());
         }
-        auto primary_res = Json::requireBoolean(*file_object_res, "primary");
+        auto primary_res =
+            Json::requireBoolean(file_object_res.value(), "primary");
         if (!primary_res)
         {
-            return std::unexpected(std::move(primary_res).error());
+            return Unexpected(std::move(primary_res).error());
         }
-        if (*primary_res)
+        if (primary_res.value())
         {
-            return Json::requireUrl(*file_object_res, "url");
+            return Json::requireUrl(file_object_res.value(), "url");
         }
     }
     return QUrl();
@@ -102,19 +104,19 @@ Result<QString> parseWebsiteUrl(const QByteArray& data)
     auto root_res = Json::requireObject(json);
     if (!root_res)
     {
-        return std::unexpected(std::move(root_res).error());
+        return Unexpected(std::move(root_res).error());
     }
-    auto data_res = Json::requireObject(*root_res, "data");
+    auto data_res = Json::requireObject(root_res.value(), "data");
     if (!data_res)
     {
-        return std::unexpected(std::move(data_res).error());
+        return Unexpected(std::move(data_res).error());
     }
-    auto links_res = Json::requireObject(*data_res, "links");
+    auto links_res = Json::requireObject(data_res.value(), "links");
     if (!links_res)
     {
-        return std::unexpected(std::move(links_res).error());
+        return Unexpected(std::move(links_res).error());
     }
-    return Json::requireString(*links_res, "websiteUrl");
+    return Json::requireString(links_res.value(), "websiteUrl");
 }
 
 }  // namespace
@@ -234,7 +236,7 @@ void Flame::FileResolvingTask::netJobFinished()
 
     // job to check modrinth for blocked projects
     m_dljob.reset(new NetJob(u"Modrinth check"_s, m_network));
-    const auto entries = *std::move(entries_res);
+    const auto entries = std::move(entries_res).value();
     for (const auto& [file_id, file_obj] : entries)
     {
         auto& out = m_toProcess.files[file_id];
@@ -313,9 +315,9 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
                 << ":" << url_res.error();
             out->resolved = false;
         }
-        else if (!url_res->isEmpty())
+        else if (!url_res.value().isEmpty())
         {
-            out->url = *std::move(url_res);
+            out->url = std::move(url_res).value();
             qCDebug(lcModPlatform)
                 << "Found alternative on modrinth " << out->fileName;
         }
@@ -381,7 +383,7 @@ void Flame::FileResolvingTask::onSlugJobFinished()
         if (base_res)
         {
             const QString link = u"%1/download/%2"_s.arg(
-                *base_res, QString::number(mod->fileId));
+                base_res.value(), QString::number(mod->fileId));
             mod->websiteUrl = link;
         }
         else

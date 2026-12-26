@@ -75,7 +75,7 @@ private:
         {
             qFatal("%s", qPrintable(res.error()));
         }
-        return *std::move(res);
+        return std::move(res).value();
     }
     // get absolute path to expected storage, assuming default cache prefix
     QStringList getStorage(QString relative)

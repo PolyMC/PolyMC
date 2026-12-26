@@ -488,7 +488,7 @@ void ListModel::infoRequestSucceeded()
     }
     else
     {
-        const auto info_res = loadExtraPackInfo(pack, *object_res);
+        const auto info_res = loadExtraPackInfo(pack, object_res.value());
         if (!info_res)
         {
             qCDebug(lcModPlatform) << doc;

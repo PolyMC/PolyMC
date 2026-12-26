@@ -1035,7 +1035,6 @@ if(ENABLE_UNITY_BUILD)
     set_target_properties(Launcher_logic PROPERTIES UNITY_BUILD ON)
 endif()
 target_precompile_headers(Launcher_logic PRIVATE
-    <expected>
     <memory>
     <utility>
     <QByteArray>

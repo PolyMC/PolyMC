@@ -141,11 +141,11 @@ std::optional<NBT::Compound> parseLevelDat(const QByteArray& data) noexcept
         qCWarning(lcMinecraft) << "Unable to parse level.dat:" << parsed.error();
         return std::nullopt;
     }
-    if (!parsed->m_name.isEmpty())
+    if (!parsed.value().m_name.isEmpty())
     {
         return std::nullopt;
     }
-    return std::move(parsed->m_compound);
+    return std::move(parsed.value().m_compound);
 }
 
 Result<QByteArray> serializeLevelDat(const NBT::Compound& level) noexcept
@@ -313,7 +313,7 @@ void World::readFromZip(const QFileInfo& file)
                 {
                     best_depth = depth;
                     best_location = folder;
-                    best_data = *std::move(data);
+                    best_data = std::move(data).value();
                     best_time = info.m_modified;
                     if (best_depth == 0)
                     {
@@ -404,7 +404,7 @@ bool World::rename(const QString& to)
             << "Unable to write level.dat:" << serialized.error();
         return false;
     }
-    data = *std::move(serialized);
+    data = std::move(serialized).value();
 
     if (!putLevelDatDataToFS(m_containerFile, data))
     {

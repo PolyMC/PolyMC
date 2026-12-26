@@ -152,7 +152,7 @@ void processZIP(const QFileInfo& info, Result& out)
     {
         return;
     }
-    auto files = *std::move(files_res);
+    auto files = std::move(files_res).value();
 
     for (const QByteArray& candidate : candidates)
     {

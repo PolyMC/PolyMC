@@ -258,7 +258,7 @@ bool canOpenArchive(const QString& archive)
         return true;
     }
     Archive::Reader reader;
-    return reader.open(archive, Archive::ReadMode::ZipOnly).has_value();
+    return reader.open(archive, Archive::ReadMode::ZipOnly).hasValue();
 }
 
 Result<QStringList> listEntries(const QString& archive)
@@ -271,7 +271,7 @@ Result<QStringList> listEntries(const QString& archive)
     Archive::Reader reader;
     if (auto res = reader.open(archive, Archive::ReadMode::ZipOnly); !res)
     {
-        return std::unexpected(std::move(res).error());
+        return Unexpected(std::move(res).error());
     }
 
     QStringList entries;
@@ -286,12 +286,12 @@ Result<QStringList> listEntries(const QString& archive)
         }
         if (step == Archive::Reader::StepStatus::Error)
         {
-            return std::unexpected(error);
+            return Unexpected(error);
         }
         entries.append(info.m_name);
         if (!reader.skipEntry())
         {
-            return std::unexpected(u"Failed to skip archive entry"_s);
+            return Unexpected(u"Failed to skip archive entry"_s);
         }
     }
     return entries;
@@ -737,7 +737,7 @@ bool extractFile(const QString& archive, const QString& file,
             {
                 return false;
             }
-            return reader.extractEntryToFile(target).has_value();
+            return reader.extractEntryToFile(target).hasValue();
         }
         if (!reader.skipEntry())
         {
@@ -754,8 +754,8 @@ std::optional<QByteArray> readFile(const QString& archive, const QString& file)
     {
         return std::nullopt;
     }
-    auto it = files->find(wanted);
-    if (it == files->end())
+    auto it = files.value().find(wanted);
+    if (it == files.value().end())
     {
         return std::nullopt;
     }
@@ -769,7 +769,7 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
     if (auto open_res = reader.open(archive, Archive::ReadMode::ZipOnly);
         !open_res)
     {
-        return std::unexpected(std::move(open_res).error());
+        return Unexpected(std::move(open_res).error());
     }
 
     QHash<QByteArray, QByteArray> results;
@@ -790,7 +790,7 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
         }
         if (step == Archive::Reader::StepStatus::Error)
         {
-            return std::unexpected(error);
+            return Unexpected(error);
         }
 
         const QByteArray entry_utf8 = info.m_name.toUtf8();
@@ -807,7 +807,7 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
             {
                 if (auto data = reader.readEntryData())
                 {
-                    results.insert(key, std::move(*data));
+                    results.insert(key, std::move(data).value());
                     --remaining;
                 }
                 matched = true;
