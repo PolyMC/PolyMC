@@ -62,13 +62,10 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     setAttribute(Qt::WA_DeleteOnClose);
 
     auto icon = APPLICATION->icons()->getIcon(m_instance->iconKey());
-    QString windowTitle = tr("Console window for ") + m_instance->name();
+    const QString window_title = tr("Console window for ") + m_instance->name();
 
-    // Set window properties
-    {
-        setWindowIcon(icon);
-        setWindowTitle(windowTitle);
-    }
+    setWindowIcon(icon);
+    setWindowTitle(window_title);
 
     // Add page container
     {
@@ -81,36 +78,36 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
 
     // Add custom buttons to the page container layout.
     {
-        auto horizontalLayout = new QHBoxLayout();
-        horizontalLayout->setObjectName(QStringLiteral("horizontalLayout"));
-        horizontalLayout->setContentsMargins(6, -1, 6, -1);
+        auto horizontal_layout = new QHBoxLayout();
+        horizontal_layout->setObjectName(QStringLiteral("horizontalLayout"));
+        horizontal_layout->setContentsMargins(6, -1, 6, -1);
 
-        auto btnHelp = new QPushButton();
-        btnHelp->setText(tr("Help"));
-        horizontalLayout->addWidget(btnHelp);
-        connect(btnHelp, &QPushButton::clicked, m_container,
+        auto help_button = new QPushButton();
+        help_button->setText(tr("Help"));
+        horizontal_layout->addWidget(help_button);
+        connect(help_button, &QPushButton::clicked, m_container,
                 &PageContainer::help);
 
         auto spacer = new QSpacerItem(40, 20, QSizePolicy::Expanding,
                                       QSizePolicy::Minimum);
-        horizontalLayout->addSpacerItem(spacer);
+        horizontal_layout->addSpacerItem(spacer);
 
         m_killButton = new QPushButton();
-        horizontalLayout->addWidget(m_killButton);
+        horizontal_layout->addWidget(m_killButton);
         connect(m_killButton, &QPushButton::clicked, this,
                 &InstanceWindow::on_btnKillMinecraft_clicked);
 
         m_pauseButton = new QPushButton();
-        horizontalLayout->addWidget(m_pauseButton);
+        horizontal_layout->addWidget(m_pauseButton);
         connect(m_pauseButton, &QPushButton::clicked, this,
                 &InstanceWindow::on_btnPauseMinecraft_clicked);
 
         m_launchOfflineButton = new QPushButton();
-        horizontalLayout->addWidget(m_launchOfflineButton);
+        horizontal_layout->addWidget(m_launchOfflineButton);
         m_launchOfflineButton->setText(tr("Launch Offline"));
 
         m_launchDemoButton = new QPushButton();
-        horizontalLayout->addWidget(m_launchDemoButton);
+        horizontal_layout->addWidget(m_launchDemoButton);
         m_launchDemoButton->setText(tr("Launch Demo"));
 
         updateLaunchButtons();
@@ -121,43 +118,41 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
 
         m_closeButton = new QPushButton();
         m_closeButton->setText(tr("Close"));
-        horizontalLayout->addWidget(m_closeButton);
+        horizontal_layout->addWidget(m_closeButton);
         connect(m_closeButton, &QPushButton::clicked, this,
                 &InstanceWindow::on_closeButton_clicked);
 
-        m_container->addButtons(horizontalLayout);
+        m_container->addButtons(horizontal_layout);
     }
 
     // restore window state
     {
-        auto base64State =
+        const auto state_base64 =
             APPLICATION->settings()->get(u"ConsoleWindowState"_s).toByteArray();
-        restoreState(QByteArray::fromBase64(base64State));
-        auto base64Geometry =
-            APPLICATION->settings()->get(u"ConsoleWindowGeometry"_s).toByteArray();
-        restoreGeometry(QByteArray::fromBase64(base64Geometry));
+        restoreState(QByteArray::fromBase64(state_base64));
+        const auto geometry_base64 =
+            APPLICATION->settings()
+                ->get(u"ConsoleWindowGeometry"_s)
+                .toByteArray();
+        restoreGeometry(QByteArray::fromBase64(geometry_base64));
     }
 
     // set up instance and launch process recognition
-    {
-        connect(m_instance.get(), &BaseInstance::runningStatusChanged, this,
-                &InstanceWindow::runningStateChanged);
-        connect(m_instance.get(), &BaseInstance::suspendStatusChanged, this,
-                &InstanceWindow::updateLaunchButtons);
-    }
+    connect(m_instance.get(), &BaseInstance::runningStatusChanged, this,
+            &InstanceWindow::runningStateChanged);
+    connect(m_instance.get(), &BaseInstance::suspendStatusChanged, this,
+            &InstanceWindow::updateLaunchButtons);
 
     // set up instance destruction detection
-    {
-        connect(m_instance.get(), &BaseInstance::statusChanged, this,
-                &InstanceWindow::on_instanceStatusChanged);
-    }
+    connect(m_instance.get(), &BaseInstance::statusChanged, this,
+            &InstanceWindow::on_instanceStatusChanged);
     show();
 }
 
 void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status,
-                                              BaseInstance::Status newStatus)
+                                              BaseInstance::Status status)
 {
-    if (newStatus == BaseInstance::Status::Gone)
+    if (status == BaseInstance::Status::Gone)
     {
         m_doNotSave = true;
         close();
@@ -268,18 +263,18 @@ bool InstanceWindow::saveAll()
 
 void InstanceWindow::on_btnPauseMinecraft_clicked()
 {
-    auto launchTask = m_instance->getLaunchTask();
-    if (!launchTask || !m_instance->canSuspend())
+    auto launch_task = m_instance->getLaunchTask();
+    if (!launch_task || !m_instance->canSuspend())
     {
         return;
     }
     if (m_instance->isSuspended())
     {
-        launchTask->resume();
+        launch_task->resume();
     }
     else
     {
-        launchTask->suspend();
+        launch_task->suspend();
     }
 }
 
@@ -300,9 +295,9 @@ QString InstanceWindow::instanceId() const
     return m_instance->id();
 }
 
-bool InstanceWindow::selectPage(QString pageId)
+bool InstanceWindow::selectPage(QString page)
 {
-    return m_container->selectPage(pageId);
+    return m_container->selectPage(page);
 }
 
 void InstanceWindow::refreshContainer()

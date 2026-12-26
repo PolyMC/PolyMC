@@ -161,8 +161,8 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-static QMutex g_log_mutex;
-static bool g_log_shutdown = false;
+QMutex g_log_mutex;
+bool g_log_shutdown = false;
 
 void appDebugOutput(QtMsgType type, const QMessageLogContext& context,
                     const QString& msg)
@@ -1569,12 +1569,12 @@ void Application::controllerFailed(const QString& /*error*/)
     }
 }
 
-void Application::ShowGlobalSettings(class QWidget* parent, QString openPage)
+void Application::ShowGlobalSettings(class QWidget* parent, const QString& page)
 {
     Q_EMIT globalSettingsAboutToOpen();
     {
         SettingsObject::Lock lock(APPLICATION->settings());
-        PageDialog dlg(m_globalSettingsProvider.get(), openPage, parent);
+        PageDialog dlg(m_globalSettingsProvider.get(), page, parent);
         dlg.exec();
     }
     Q_EMIT globalSettingsClosed();
@@ -1683,8 +1683,9 @@ void Application::on_windowClose()
     }
 }
 
-void Application::updateProxySettings(QString proxyTypeStr, QString addr,
-                                      int port, QString user, QString password)
+void Application::updateProxySettings(const QString& type, QString addr,
+                                      int port, const QString& user,
+                                      const QString& password)
 {
     // IPv6-specific:
     if (addr.startsWith(u'[') && addr.endsWith(u']'))
@@ -1695,17 +1696,17 @@ void Application::updateProxySettings(QString proxyTypeStr, QString addr,
     const quint16 proxy_port = static_cast<quint16>(port & 0xffff);
 
     // Set the application proxy settings.
-    if (proxyTypeStr == "SOCKS5"_L1)
+    if (type == "SOCKS5"_L1)
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
             QNetworkProxy::Socks5Proxy, addr, proxy_port, user, password));
     }
-    else if (proxyTypeStr == "HTTP"_L1)
+    else if (type == "HTTP"_L1)
     {
         QNetworkProxy::setApplicationProxy(QNetworkProxy(
             QNetworkProxy::HttpProxy, addr, proxy_port, user, password));
     }
-    else if (proxyTypeStr == "None"_L1)
+    else if (type == "None"_L1)
     {
         // If we have no proxy set, set no proxy and return.
         QNetworkProxy::setApplicationProxy(
@@ -1819,7 +1820,7 @@ void Application::updateCapabilities()
 #endif
 }
 
-QString Application::getJarPath(const QString jar)
+QString Application::getJarPath(const QString& jar)
 {
     QStringList directory_candidates = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
@@ -1840,7 +1841,7 @@ QString Application::getJarPath(const QString jar)
     return {};
 }
 
-QString Application::getPropertiesPath(const QString file)
+QString Application::getPropertiesPath(const QString& file)
 {
     QStringList directory_candidates = {
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)

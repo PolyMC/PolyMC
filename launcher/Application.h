@@ -181,8 +181,8 @@ public:
 
     BaseProfilerFactory* profiler(const QString& id) const;
 
-    void updateProxySettings(QString proxyTypeStr, QString addr, int port,
-                             QString user, QString password);
+    void updateProxySettings(const QString& type, QString addr, int port,
+                             const QString& user, const QString& password);
 
     QNetworkAccessManager* network();
 
@@ -196,9 +196,9 @@ public:
      * Finds and returns the full path to a jar file.
      * Returns a null-string if it could not be found.
      */
-    QString getJarPath(const QString jar);
+    QString getJarPath(const QString& jar);
 
-    QString getPropertiesPath(const QString file);
+    QString getPropertiesPath(const QString& file);
 
     QString getMSAClientID();
     QString getFlameAPIKey();
@@ -228,7 +228,7 @@ public:
     bool updatesAreAllowed();
 
     void ShowGlobalSettings(class QWidget* parent,
-                            QString open_page = QString());
+                            const QString& page = QString());
 
 Q_SIGNALS:
     void updateAllowedChanged(bool status);

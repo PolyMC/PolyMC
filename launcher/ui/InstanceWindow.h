@@ -55,7 +55,7 @@ public:
     explicit InstanceWindow(InstancePtr proc, QWidget* parent = nullptr);
     virtual ~InstanceWindow();
 
-    bool selectPage(QString pageId) override;
+    bool selectPage(QString page) override;
     void refreshContainer() override;
 
     QString instanceId() const;
@@ -78,7 +78,7 @@ private Q_SLOTS:
 
     void runningStateChanged(bool running);
     void on_instanceStatusChanged(BaseInstance::Status,
-                                  BaseInstance::Status newStatus);
+                                  BaseInstance::Status status);
 
 protected:
     void closeEvent(QCloseEvent*) override;
