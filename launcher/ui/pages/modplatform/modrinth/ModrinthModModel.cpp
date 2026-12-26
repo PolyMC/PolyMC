@@ -89,7 +89,7 @@ void ListModel::onExtraProjects(QList<QJsonObject> projects)
 }
 
 Result<> ListModel::loadIndexedPack(ModPlatform::IndexedPack& m,
-                                    QJsonObject& obj)
+                                    QJsonObject& obj) noexcept
 {
     // Modrinth list models only live on Modrinth pages
     auto* api = static_cast<const ModrinthAPI*>(m_parent->apiProvider());
@@ -97,13 +97,13 @@ Result<> ListModel::loadIndexedPack(ModPlatform::IndexedPack& m,
 }
 
 Result<> ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m,
-                                      QJsonObject& obj)
+                                      QJsonObject& obj) noexcept
 {
     return Modrinth::loadExtraPackData(m, obj);
 }
 
 Result<> ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
-                                            QJsonArray& arr)
+                                            QJsonArray& arr) noexcept
 {
     return Modrinth::loadIndexedPackVersions(m, arr, m_parent->m_instance);
 }

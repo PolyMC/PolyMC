@@ -46,5 +46,5 @@ struct IndexedPack
 };
 
 [[nodiscard]] Result<> loadIndexedPack(IndexedPack& pack,
-                                       const QJsonObject& object);
+                                       const QJsonObject& object) noexcept;
 }  // namespace ATLauncher

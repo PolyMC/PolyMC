@@ -46,43 +46,43 @@ public: /* con/des */
     QString name() override;
     QString typeString() const override;
 
-    QString uid() const
+    QString uid() const noexcept
     {
         return m_uid;
     }
-    QString version() const
+    QString version() const noexcept
     {
         return m_version;
     }
-    QString type() const
+    QString type() const noexcept
     {
         return m_type;
     }
     QDateTime time() const;
-    qint64 rawTime() const
+    qint64 rawTime() const noexcept
     {
         return m_time;
     }
-    const Meta::RequireSet& required() const
+    const Meta::RequireSet& required() const noexcept
     {
         return m_requires;
     }
-    VersionFilePtr data() const
+    VersionFilePtr data() const noexcept
     {
         return m_data;
     }
-    bool isRecommended() const
+    bool isRecommended() const noexcept
     {
         return m_recommended;
     }
-    bool isLoaded() const
+    bool isLoaded() const noexcept
     {
         return m_data != nullptr;
     }
 
     void merge(const VersionPtr& other);
     void mergeFromList(const VersionPtr& other);
-    [[nodiscard]] Result<> parse(const QJsonObject& obj) override;
+    [[nodiscard]] Result<> parse(const QJsonObject& obj) noexcept override;
 
     QString localFilename() const override;
 

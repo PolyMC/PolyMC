@@ -32,7 +32,7 @@ using namespace Qt::StringLiterals;
 namespace mojang_files
 {
 
-int Path::compare(const Path& rhs) const
+int Path::compare(const Path& rhs) const noexcept
 {
     auto left_cursor = begin();
     const auto left_end = end();

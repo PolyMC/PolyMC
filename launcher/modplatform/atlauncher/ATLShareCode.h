@@ -48,7 +48,7 @@ struct ShareCodeResponse
     ShareCode data;
 };
 
-[[nodiscard]] Result<> loadShareCodeResponse(ShareCodeResponse& response,
-                                             const QJsonObject& object);
+[[nodiscard]] Result<> loadShareCodeResponse(
+    ShareCodeResponse& response, const QJsonObject& object) noexcept;
 
 }  // namespace ATLauncher

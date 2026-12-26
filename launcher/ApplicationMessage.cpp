@@ -40,7 +40,7 @@
 
 using namespace Qt::StringLiterals;
 
-Result<> ApplicationMessage::parse(const QByteArray& input)
+Result<> ApplicationMessage::parse(const QByteArray& input) noexcept
 {
     auto doc = Json::requireDocument(input, u"ApplicationMessage"_s);
     if (!doc)
@@ -64,7 +64,7 @@ Result<> ApplicationMessage::parse(const QByteArray& input)
     return {};
 }
 
-QByteArray ApplicationMessage::serialize() const
+QByteArray ApplicationMessage::serialize() const noexcept
 {
     QJsonObject root;
     root.insert(u"command"_s, command);

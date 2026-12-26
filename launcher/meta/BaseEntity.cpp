@@ -278,7 +278,7 @@ void Meta::BaseEntity::onUpdateTaskFinished(NetJob* task)
 }
 
 Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
-                                       const QByteArray& data)
+                                       const QByteArray& data) noexcept
 {
     if (auto res = parse(obj); !res)
     {
@@ -289,22 +289,22 @@ Result<> Meta::BaseEntity::parseRemote(const QJsonObject& obj,
     return {};
 }
 
-bool Meta::BaseEntity::isLoaded() const
+bool Meta::BaseEntity::isLoaded() const noexcept
 {
     return m_loadStatus > LoadStatus::NotLoaded;
 }
 
-bool Meta::BaseEntity::isUpToDate() const
+bool Meta::BaseEntity::isUpToDate() const noexcept
 {
     return m_sha256.isEmpty() || m_sha256 == m_fileSha256;
 }
 
-void Meta::BaseEntity::setSha256(const QString& sha256)
+void Meta::BaseEntity::setSha256(const QString& sha256) noexcept
 {
     m_sha256 = sha256;
 }
 
-bool Meta::BaseEntity::shouldStartRemoteUpdate() const
+bool Meta::BaseEntity::shouldStartRemoteUpdate() const noexcept
 {
     // TODO: version-locks and offline mode?
     return !m_updateTask || !m_updateTask->isRunning();

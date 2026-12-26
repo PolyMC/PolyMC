@@ -4,6 +4,8 @@
 class GZip
 {
 public:
-    static bool unzip(const QByteArray& compressed, QByteArray& uncompressed);
-    static bool zip(const QByteArray& uncompressed, QByteArray& compressed);
+    static bool unzip(const QByteArray& compressed,
+                      QByteArray& uncompressed) noexcept;
+    static bool zip(const QByteArray& uncompressed,
+                    QByteArray& compressed) noexcept;
 };

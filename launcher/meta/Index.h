@@ -63,16 +63,16 @@ public:
     // queries
     VersionListPtr get(const QString& uid);
     VersionPtr get(const QString& uid, const QString& version);
-    bool hasUid(const QString& uid) const;
+    bool hasUid(const QString& uid) const noexcept;
 
-    QVector<VersionListPtr> lists() const
+    QVector<VersionListPtr> lists() const noexcept
     {
         return m_lists;
     }
 
 public:  // for usage by parsers only
     void merge(const std::shared_ptr<Index>& other);
-    [[nodiscard]] Result<> parse(const QJsonObject& obj) override;
+    [[nodiscard]] Result<> parse(const QJsonObject& obj) noexcept override;
 
 private Q_SLOTS:
     void versionListNameChanged();

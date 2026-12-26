@@ -105,7 +105,7 @@ namespace
 
 Result<LibraryPtr> OneSixVersionFormat::libraryFromJson(
     ProblemContainer& problems, const QJsonObject& object,
-    const QString& filename)
+    const QString& filename) noexcept
 {
     auto out_res =
         MojangVersionFormat::libraryFromJson(problems, object, filename);
@@ -160,7 +160,7 @@ Result<LibraryPtr> OneSixVersionFormat::libraryFromJson(
     return out;
 }
 
-QJsonObject OneSixVersionFormat::libraryToJson(Library* library)
+QJsonObject OneSixVersionFormat::libraryToJson(Library* library) noexcept
 {
     QJsonObject library_root = MojangVersionFormat::libraryToJson(library);
     writeString(library_root, u"MMC-absoluteUrl"_s, library->m_absoluteURL);
@@ -171,7 +171,7 @@ QJsonObject OneSixVersionFormat::libraryToJson(Library* library)
 }
 
 Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
-    const QJsonDocument& doc, const QString& filename, bool ordered)
+    const QJsonDocument& doc, const QString& filename, bool ordered) noexcept
 {
     VersionFilePtr out(new VersionFile());
     if (doc.isNull())
@@ -597,7 +597,7 @@ Result<VersionFilePtr> OneSixVersionFormat::versionFileFromJson(
 }
 
 QJsonDocument OneSixVersionFormat::versionFileToJson(
-    const VersionFilePtr& patch)
+    const VersionFilePtr& patch) noexcept
 {
     QJsonObject root;
     writeString(root, u"name"_s, patch->name);
@@ -691,7 +691,7 @@ QJsonDocument OneSixVersionFormat::versionFileToJson(
 
 Result<LibraryPtr> OneSixVersionFormat::plusJarModFromJson(
     ProblemContainer& /*problems*/, const QJsonObject& object,
-    const QString& filename, const QString& name)
+    const QString& filename, const QString& name) noexcept
 {
     LibraryPtr out(new Library());
     if (!object.contains(u"name"_s))
@@ -729,24 +729,24 @@ Result<LibraryPtr> OneSixVersionFormat::plusJarModFromJson(
 
 Result<LibraryPtr> OneSixVersionFormat::jarModFromJson(
     ProblemContainer& problems, const QJsonObject& object,
-    const QString& filename)
+    const QString& filename) noexcept
 {
     return libraryFromJson(problems, object, filename);
 }
 
-QJsonObject OneSixVersionFormat::jarModtoJson(Library* jarmod)
+QJsonObject OneSixVersionFormat::jarModtoJson(Library* jarmod) noexcept
 {
     return libraryToJson(jarmod);
 }
 
-Result<LibraryPtr> OneSixVersionFormat::modFromJson(ProblemContainer& problems,
-                                                    const QJsonObject& object,
-                                                    const QString& filename)
+Result<LibraryPtr> OneSixVersionFormat::modFromJson(
+    ProblemContainer& problems, const QJsonObject& object,
+    const QString& filename) noexcept
 {
     return libraryFromJson(problems, object, filename);
 }
 
-QJsonObject OneSixVersionFormat::modtoJson(Library* mod)
+QJsonObject OneSixVersionFormat::modtoJson(Library* mod) noexcept
 {
     return libraryToJson(mod);
 }

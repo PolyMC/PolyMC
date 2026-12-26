@@ -58,24 +58,24 @@ public:
 
     ~NetAction() override;
 
-    QUrl url() const
+    QUrl url() const noexcept
     {
         return m_url;
     }
-    int httpStatusCode() const
+    int httpStatusCode() const noexcept
     {
         return m_http_status;
     }
-    QNetworkReply::NetworkError networkError() const
+    QNetworkReply::NetworkError networkError() const noexcept
     {
         return m_network_error;
     }
-    QString errorString() const
+    QString errorString() const noexcept
     {
         return m_error_string;
     }
 
-    void setNetwork(QNetworkAccessManager* network)
+    void setNetwork(QNetworkAccessManager* network) noexcept
     {
         m_network = network;
     }
@@ -91,7 +91,7 @@ protected:
 
     void setUrl(QUrl url);
     void setSink(std::unique_ptr<Net::Sink> sink);
-    Net::Sink* sink() const
+    Net::Sink* sink() const noexcept
     {
         return m_sink.get();
     }

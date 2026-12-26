@@ -47,7 +47,7 @@ bool isNewerModrinthVersion(const ModPlatform::IndexedVersion& a,
 Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
                                    const QJsonObject& obj,
                                    ModAPI::ResourceType /*type*/,
-                                   const ModrinthAPI* api)
+                                   const ModrinthAPI* api) noexcept
 {
     const auto& source_api = api ? *api : g_modrinth_index_api;
 
@@ -101,7 +101,7 @@ Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
 }
 
 Result<> Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
-                                     const QJsonObject& obj)
+                                     const QJsonObject& obj) noexcept
 {
     pack.extraData.issuesUrl = Json::ensureString(obj, "issues_url");
     if (pack.extraData.issuesUrl.endsWith(u'/'))
@@ -154,7 +154,7 @@ Result<> Modrinth::loadExtraPackData(ModPlatform::IndexedPack& pack,
 
 Result<> Modrinth::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
                                            const QJsonArray& arr,
-                                           BaseInstance* /*inst*/)
+                                           BaseInstance* /*inst*/) noexcept
 {
     QVector<ModPlatform::IndexedVersion> unsorted_versions;
 
@@ -182,7 +182,8 @@ Result<> Modrinth::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
 }
 
 Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
-    const QJsonObject& obj, const QString& algorithm, const QString& filename)
+    const QJsonObject& obj, const QString& algorithm,
+    const QString& filename) noexcept
 {
     ModPlatform::IndexedVersion file;
 

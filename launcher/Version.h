@@ -45,18 +45,16 @@ class Version
 {
 public:
     Version(const QString& str);
-    Version()
-    {
-    }
+    Version() noexcept = default;
 
-    bool operator<(const Version& other) const;
-    bool operator<=(const Version& other) const;
-    bool operator>(const Version& other) const;
-    bool operator>=(const Version& other) const;
-    bool operator==(const Version& other) const;
-    bool operator!=(const Version& other) const;
+    bool operator<(const Version& other) const noexcept;
+    bool operator<=(const Version& other) const noexcept;
+    bool operator>(const Version& other) const noexcept;
+    bool operator>=(const Version& other) const noexcept;
+    bool operator==(const Version& other) const noexcept;
+    bool operator!=(const Version& other) const noexcept;
 
-    QString toString() const
+    QString toString() const noexcept
     {
         return m_string;
     }
@@ -95,15 +93,13 @@ private:
                 m_stringPart = string_part.toString();
             }
         }
-        explicit Section()
-        {
-        }
+        explicit Section() noexcept = default;
         bool numValid = false;
         quint64 m_numPart = 0;
         QString m_stringPart;
         QString m_fullString;
 
-        inline bool operator!=(const Section& other) const
+        inline bool operator!=(const Section& other) const noexcept
         {
             if (numValid && other.numValid)
             {
@@ -115,7 +111,7 @@ private:
                 return m_fullString != other.m_fullString;
             }
         }
-        inline bool operator<(const Section& other) const
+        inline bool operator<(const Section& other) const noexcept
         {
             if (numValid && other.numValid)
             {
@@ -135,7 +131,7 @@ private:
                 return m_fullString < other.m_fullString;
             }
         }
-        inline bool operator>(const Section& other) const
+        inline bool operator>(const Section& other) const noexcept
         {
             if (numValid && other.numValid)
             {

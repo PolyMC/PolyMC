@@ -23,7 +23,7 @@ struct TransferProgress
     std::atomic<int64_t> bar_total{0};
     std::atomic<bool> bar_is_bytes{false};
 
-    void addProgress(int64_t items, int64_t bytes)
+    void addProgress(int64_t items, int64_t bytes) noexcept
     {
         if (items > 0)
         {

@@ -136,7 +136,7 @@ void filterLwjgl(QList<LibraryPtr>& libs)
 }
 }  // namespace
 
-bool readOverrideOrders(const QString& path, PatchOrder& order)
+bool readOverrideOrders(const QString& path, PatchOrder& order) noexcept
 {
     QFile order_file(path);
     if (!order_file.exists())
@@ -177,7 +177,7 @@ bool readOverrideOrders(const QString& path, PatchOrder& order)
     return true;
 }
 
-VersionFilePtr parseJsonFile(const QFileInfo& info, bool ordered)
+VersionFilePtr parseJsonFile(const QFileInfo& info, bool ordered) noexcept
 {
     QFile file(info.absoluteFilePath());
     if (!file.open(QFile::ReadOnly))
@@ -220,12 +220,12 @@ VersionFilePtr parseJsonFile(const QFileInfo& info, bool ordered)
                             info.absoluteFilePath(), ordered);
 }
 
-bool saveJsonFile(const QJsonDocument& doc, const QString& filename)
+bool saveJsonFile(const QJsonDocument& doc, const QString& filename) noexcept
 {
     return FS::writeFile(filename, doc.toJson());
 }
 
-void removeLwjglFromPatch(VersionFilePtr patch)
+void removeLwjglFromPatch(VersionFilePtr patch) noexcept
 {
     filterLwjgl(patch->libraries);
 }

@@ -17,13 +17,13 @@ namespace FlameMod
 {
 
 [[nodiscard]] Result<> loadIndexedPack(ModPlatform::IndexedPack& pack,
-                                       QJsonObject& object);
-void loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object);
-void loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object);
+                                       QJsonObject& object) noexcept;
+void loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object) noexcept;
+void loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object) noexcept;
 [[nodiscard]] Result<> loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
                                                QJsonArray& array,
-                                               BaseInstance* instance);
+                                               BaseInstance* instance) noexcept;
 [[nodiscard]] Result<ModPlatform::IndexedVersion> loadIndexedPackVersion(
-    QJsonObject& object);
+    QJsonObject& object) noexcept;
 
 }  // namespace FlameMod

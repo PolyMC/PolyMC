@@ -50,8 +50,9 @@ struct IndexedPack
     ModpackExtra extra;
 };
 
-[[nodiscard]] Result<> loadIndexedPack(IndexedPack& pack, QJsonObject& object);
-void loadIndexedInfo(IndexedPack& pack, QJsonObject& object);
+[[nodiscard]] Result<> loadIndexedPack(IndexedPack& pack,
+                                       QJsonObject& object) noexcept;
+void loadIndexedInfo(IndexedPack& pack, QJsonObject& object) noexcept;
 [[nodiscard]] Result<> loadIndexedPackVersions(IndexedPack& pack,
-                                               QJsonArray& array);
+                                               QJsonArray& array) noexcept;
 }  // namespace Flame

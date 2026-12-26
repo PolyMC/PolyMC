@@ -29,7 +29,7 @@ struct RuntimeContext
     QString javaPath;
     QString system;
 
-    QString mappedJavaRealArchitecture() const
+    QString mappedJavaRealArchitecture() const noexcept
     {
         if (javaRealArchitecture == QLatin1StringView("aarch64"))
         {
@@ -55,7 +55,7 @@ struct RuntimeContext
 
     // "Legacy" refers to the fact that Mojang assumed that these are the only
     // two architectures
-    bool isLegacyArch() const
+    bool isLegacyArch() const noexcept
     {
         const QString architecture = mappedJavaRealArchitecture();
         return architecture == QLatin1String("amd64") ||
@@ -76,7 +76,7 @@ struct RuntimeContext
         return isLegacyArch() && target == system;
     }
 
-    static QString currentSystem()
+    static QString currentSystem() noexcept
     {
 #if defined(Q_OS_LINUX)
         return QStringLiteral("linux");

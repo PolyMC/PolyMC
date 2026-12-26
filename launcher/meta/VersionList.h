@@ -63,20 +63,20 @@ public:
 
     QString localFilename() const override;
 
-    QString uid() const
+    QString uid() const noexcept
     {
         return m_uid;
     }
-    QString name() const
+    QString name() const noexcept
     {
         return m_name;
     }
-    QString humanReadable() const;
+    QString humanReadable() const noexcept;
 
     VersionPtr getVersion(const QString& version);
-    bool hasVersion(const QString& version) const;
+    bool hasVersion(const QString& version) const noexcept;
 
-    QVector<VersionPtr> versions() const
+    QVector<VersionPtr> versions() const noexcept
     {
         return m_versions;
     }
@@ -86,7 +86,7 @@ public:  // for usage only by parsers
     void setVersions(const QVector<VersionPtr>& versions);
     void merge(const VersionListPtr& other);
     void mergeFromIndex(const VersionListPtr& other);
-    [[nodiscard]] Result<> parse(const QJsonObject& obj) override;
+    [[nodiscard]] Result<> parse(const QJsonObject& obj) noexcept override;
 
 Q_SIGNALS:
     void nameChanged(const QString& name);

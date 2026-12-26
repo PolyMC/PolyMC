@@ -45,19 +45,19 @@ namespace ProfileUtils
 typedef QStringList PatchOrder;
 
 /// Read and parse a OneSix format order file
-bool readOverrideOrders(const QString& path, PatchOrder& order);
+bool readOverrideOrders(const QString& path, PatchOrder& order) noexcept;
 
 /// Write a OneSix format order file
-bool writeOverrideOrders(const QString& path, const PatchOrder& order);
+bool writeOverrideOrders(const QString& path, const PatchOrder& order) noexcept;
 
 /// Parse a version file in JSON format
-VersionFilePtr parseJsonFile(const QFileInfo& info, bool ordered);
+VersionFilePtr parseJsonFile(const QFileInfo& info, bool ordered) noexcept;
 
 /// Save a JSON file (in any format)
-bool saveJsonFile(const QJsonDocument& doc, const QString& filename);
+bool saveJsonFile(const QJsonDocument& doc, const QString& filename) noexcept;
 
 /// Remove LWJGL from a patch file. This is applied to all Mojang-like profile
 /// files.
-void removeLwjglFromPatch(VersionFilePtr patch);
+void removeLwjglFromPatch(VersionFilePtr patch) noexcept;
 
 }  // namespace ProfileUtils

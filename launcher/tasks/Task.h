@@ -63,9 +63,9 @@ public:
     explicit Task(QObject* parent = nullptr);
     virtual ~Task() = default;
 
-    bool isRunning() const;
-    bool isFinished() const;
-    bool wasSuccessful() const;
+    bool isRunning() const noexcept;
+    bool isFinished() const noexcept;
+    bool wasSuccessful() const noexcept;
 
     /*!
      * MultiStep tasks are combinations of multiple tasks into a single logical
@@ -80,7 +80,7 @@ public:
      * Returns the string that was passed to emitFailed as the error message
      * when the task failed. If the task hasn't failed, returns an empty string.
      */
-    QString failReason() const;
+    QString failReason() const noexcept;
 
     virtual QStringList warnings() const;
 
@@ -89,12 +89,12 @@ public:
         return m_can_abort;
     }
 
-    State getState() const
+    State getState() const noexcept
     {
         return m_state;
     }
 
-    QString getStatus() const
+    QString getStatus() const noexcept
     {
         return m_status;
     }
@@ -103,11 +103,11 @@ public:
         return m_status;
     }
 
-    qint64 getProgress() const
+    qint64 getProgress() const noexcept
     {
         return m_progress;
     }
-    qint64 getTotalProgress() const
+    qint64 getTotalProgress() const noexcept
     {
         return m_progressTotal;
     }
@@ -119,7 +119,7 @@ public:
     {
         return 100;
     }
-    QString getProgressFormat() const
+    QString getProgressFormat() const noexcept
     {
         return m_progress_format;
     }
@@ -132,7 +132,7 @@ public:
     {
         return m_expected_size;
     }
-    void setExpectedSize(qint64 size)
+    void setExpectedSize(qint64 size) noexcept
     {
         m_expected_size = size > 0 ? size : 0;
         if (m_state == State::Inactive && m_expected_size > 0)

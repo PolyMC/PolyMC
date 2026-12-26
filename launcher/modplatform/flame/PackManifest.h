@@ -48,7 +48,7 @@ namespace Flame
 struct File
 {
     [[nodiscard]] Result<> parseFromObject(const QJsonObject& object,
-                                           bool strict = true);
+                                           bool strict = true) noexcept;
 
     int projectId = 0;
     int fileId = 0;
@@ -105,5 +105,5 @@ struct Manifest
 };
 
 [[nodiscard]] Result<> loadManifest(Flame::Manifest& manifest,
-                                    const QString& path);
+                                    const QString& path) noexcept;
 }  // namespace Flame

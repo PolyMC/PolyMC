@@ -38,7 +38,7 @@
 #include <QByteArray>
 #include <cstring>
 
-bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed)
+bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed) noexcept
 {
     if (compressed.isEmpty())
     {
@@ -102,7 +102,7 @@ bool GZip::unzip(const QByteArray& compressed, QByteArray& uncompressed)
     return true;
 }
 
-bool GZip::zip(const QByteArray& uncompressed, QByteArray& compressed)
+bool GZip::zip(const QByteArray& uncompressed, QByteArray& compressed) noexcept
 {
     if (uncompressed.isEmpty())
     {

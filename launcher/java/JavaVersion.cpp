@@ -47,12 +47,12 @@ JavaVersion::JavaVersion(const QString& rhs)
     operator=(rhs);
 }
 
-QString JavaVersion::toString() const
+QString JavaVersion::toString() const noexcept
 {
     return m_string;
 }
 
-bool JavaVersion::requiresPermGen() const
+bool JavaVersion::requiresPermGen() const noexcept
 {
     if (m_parseable)
     {
@@ -61,7 +61,7 @@ bool JavaVersion::requiresPermGen() const
     return true;
 }
 
-bool JavaVersion::requiresSecBypass() const
+bool JavaVersion::requiresSecBypass() const noexcept
 {
     if (m_parseable)
     {
@@ -70,7 +70,7 @@ bool JavaVersion::requiresSecBypass() const
     return true;
 }
 
-bool JavaVersion::operator<(const JavaVersion& rhs) const
+bool JavaVersion::operator<(const JavaVersion& rhs) const noexcept
 {
     if (m_parseable != rhs.m_parseable)
     {
@@ -133,7 +133,7 @@ bool JavaVersion::operator<(const JavaVersion& rhs) const
     }
 }
 
-bool JavaVersion::operator==(const JavaVersion& rhs) const
+bool JavaVersion::operator==(const JavaVersion& rhs) const noexcept
 {
     if (m_parseable != rhs.m_parseable)
     {
@@ -147,7 +147,7 @@ bool JavaVersion::operator==(const JavaVersion& rhs) const
     return m_string == rhs.m_string;
 }
 
-bool JavaVersion::operator>(const JavaVersion& rhs) const
+bool JavaVersion::operator>(const JavaVersion& rhs) const noexcept
 {
     return rhs < *this;
 }

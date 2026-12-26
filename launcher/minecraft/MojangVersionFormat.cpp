@@ -260,7 +260,7 @@ QJsonObject assetIndexToJson(const MojangAssetIndexInfo::Ptr& info)
 }  // namespace
 
 Result<> MojangVersionFormat::readVersionProperties(const QJsonObject& in,
-                                                    VersionFile* out)
+                                                    VersionFile* out) noexcept
 {
     if (auto res = Bits::readString(in, u"id"_s, out->minecraftVersion); !res)
     {
@@ -416,7 +416,7 @@ Result<> MojangVersionFormat::readVersionProperties(const QJsonObject& in,
 }
 
 Result<VersionFilePtr> MojangVersionFormat::versionFileFromJson(
-    const QJsonDocument& doc, const QString& filename)
+    const QJsonDocument& doc, const QString& filename) noexcept
 {
     VersionFilePtr out(new VersionFile());
     if (doc.isNull())
@@ -469,7 +469,7 @@ Result<VersionFilePtr> MojangVersionFormat::versionFileFromJson(
 }
 
 void MojangVersionFormat::writeVersionProperties(const VersionFile* in,
-                                                 QJsonObject& out)
+                                                 QJsonObject& out) noexcept
 {
     writeString(out, u"id"_s, in->minecraftVersion);
     writeString(out, u"mainClass"_s, in->mainClass);
@@ -515,7 +515,7 @@ void MojangVersionFormat::writeVersionProperties(const VersionFile* in,
 }
 
 QJsonDocument MojangVersionFormat::versionFileToJson(
-    const VersionFilePtr& patch)
+    const VersionFilePtr& patch) noexcept
 {
     QJsonObject root;
     writeVersionProperties(patch.get(), root);
@@ -537,7 +537,7 @@ QJsonDocument MojangVersionFormat::versionFileToJson(
 
 Result<LibraryPtr> MojangVersionFormat::libraryFromJson(
     ProblemContainer& problems, const QJsonObject& object,
-    const QString& filename)
+    const QString& filename) noexcept
 {
     LibraryPtr out(new Library());
     if (!object.contains(u"name"_s))
@@ -622,7 +622,7 @@ Result<LibraryPtr> MojangVersionFormat::libraryFromJson(
     return out;
 }
 
-QJsonObject MojangVersionFormat::libraryToJson(Library* library)
+QJsonObject MojangVersionFormat::libraryToJson(Library* library) noexcept
 {
     QJsonObject library_root;
     library_root.insert(u"name"_s, library->m_name.serialize());

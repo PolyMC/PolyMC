@@ -232,7 +232,7 @@ void BaseInstance::changeStatus(BaseInstance::Status status)
     }
 }
 
-BaseInstance::Status BaseInstance::currentStatus() const
+BaseInstance::Status BaseInstance::currentStatus() const noexcept
 {
     return m_status;
 }
@@ -242,7 +242,7 @@ QString BaseInstance::id() const
     return m_id;
 }
 
-bool BaseInstance::isRunning() const
+bool BaseInstance::isRunning() const noexcept
 {
     return m_isRunning;
 }
@@ -302,12 +302,12 @@ void BaseInstance::setSuspendState(bool suspendable, bool suspended)
     Q_EMIT suspendStatusChanged();
 }
 
-bool BaseInstance::canSuspend() const
+bool BaseInstance::canSuspend() const noexcept
 {
     return m_canSuspend;
 }
 
-bool BaseInstance::isSuspended() const
+bool BaseInstance::isSuspended() const noexcept
 {
     return m_isSuspended;
 }
@@ -346,7 +346,7 @@ QString BaseInstance::instanceType() const
     return m_settings->get(u"InstanceType"_s).toString();
 }
 
-QString BaseInstance::instanceRoot() const
+QString BaseInstance::instanceRoot() const noexcept
 {
     return m_rootDir;
 }
@@ -437,7 +437,7 @@ QStringList BaseInstance::extraArguments()
     return Commandline::splitArgs(settings()->get(u"JvmArgs"_s).toString());
 }
 
-LaunchTask* BaseInstance::getLaunchTask() const
+LaunchTask* BaseInstance::getLaunchTask() const noexcept
 {
     return m_launchProcess.get();
 }

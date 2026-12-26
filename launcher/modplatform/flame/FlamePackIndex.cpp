@@ -17,7 +17,8 @@ bool isNewerFile(const Flame::IndexedVersion& a, const Flame::IndexedVersion& b)
 
 }  // namespace
 
-Result<> Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& object)
+Result<> Flame::loadIndexedPack(Flame::IndexedPack& pack,
+                                QJsonObject& object) noexcept
 {
     auto addon_id_res = Json::requireInteger(object, "id");
     if (!addon_id_res)
@@ -141,7 +142,7 @@ Result<> Flame::loadIndexedPack(Flame::IndexedPack& pack, QJsonObject& object)
     return {};
 }
 
-void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& object)
+void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& object) noexcept
 {
     const auto links = Json::ensureObject(object, "links");
 
@@ -173,7 +174,7 @@ void Flame::loadIndexedInfo(IndexedPack& pack, QJsonObject& object)
 }
 
 Result<> Flame::loadIndexedPackVersions(Flame::IndexedPack& pack,
-                                        QJsonArray& array)
+                                        QJsonArray& array) noexcept
 {
     QVector<Flame::IndexedVersion> unsorted_versions;
     for (const auto& version_entry : std::as_const(array))

@@ -532,7 +532,7 @@ static Result<> loadVersionDeletes(ATLauncher::VersionDeletes& deletes,
 }
 
 Result<> ATLauncher::loadVersion(PackVersion& version,
-                                 const QJsonObject& object)
+                                 const QJsonObject& object) noexcept
 {
     auto version_res = Json::requireString(object, "version");
     if (!version_res)

@@ -13,7 +13,7 @@ Version::Version(const QString& str) : m_string(str)
     parse();
 }
 
-bool Version::operator<(const Version& other) const
+bool Version::operator<(const Version& other) const noexcept
 {
     if (m_era != other.m_era)
     {
@@ -37,19 +37,19 @@ bool Version::operator<(const Version& other) const
 
     return false;
 }
-bool Version::operator<=(const Version& other) const
+bool Version::operator<=(const Version& other) const noexcept
 {
     return !(other < *this);
 }
-bool Version::operator>(const Version& other) const
+bool Version::operator>(const Version& other) const noexcept
 {
     return other < *this;
 }
-bool Version::operator>=(const Version& other) const
+bool Version::operator>=(const Version& other) const noexcept
 {
     return !(*this < other);
 }
-bool Version::operator==(const Version& other) const
+bool Version::operator==(const Version& other) const noexcept
 {
     if (m_era != other.m_era)
     {
@@ -73,7 +73,7 @@ bool Version::operator==(const Version& other) const
 
     return true;
 }
-bool Version::operator!=(const Version& other) const
+bool Version::operator!=(const Version& other) const noexcept
 {
     return !operator==(other);
 }

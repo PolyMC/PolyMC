@@ -78,7 +78,7 @@ QVariant Index::headerData(int section, Qt::Orientation orientation,
     return QVariant();
 }
 
-bool Index::hasUid(const QString& uid) const
+bool Index::hasUid(const QString& uid) const noexcept
 {
     return m_uids.contains(uid);
 }
@@ -100,7 +100,7 @@ VersionPtr Index::get(const QString& uid, const QString& version)
     return list->getVersion(version);
 }
 
-Result<> Index::parse(const QJsonObject& obj)
+Result<> Index::parse(const QJsonObject& obj) noexcept
 {
     return parseIndex(obj, this);
 }

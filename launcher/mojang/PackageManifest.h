@@ -44,7 +44,7 @@ public:
         }
     }
 
-    bool has_parent_path() const
+    bool has_parent_path() const noexcept
     {
         return parts.size() > 0;
     }
@@ -58,37 +58,37 @@ public:
         return Path(parts.begin(), std::prev(parts.end()));
     }
 
-    bool empty() const
+    bool empty() const noexcept
     {
         return parts.empty();
     }
 
-    int length() const
+    int length() const noexcept
     {
         return parts.length();
     }
 
-    bool operator==(const Path& rhs) const
+    bool operator==(const Path& rhs) const noexcept
     {
         return parts == rhs.parts;
     }
 
-    bool operator!=(const Path& rhs) const
+    bool operator!=(const Path& rhs) const noexcept
     {
         return parts != rhs.parts;
     }
 
-    inline bool operator<(const Path& rhs) const
+    inline bool operator<(const Path& rhs) const noexcept
     {
         return compare(rhs) < 0;
     }
 
-    parts_type::const_iterator begin() const
+    parts_type::const_iterator begin() const noexcept
     {
         return parts.begin();
     }
 
-    parts_type::const_iterator end() const
+    parts_type::const_iterator end() const noexcept
     {
         return parts.end();
     }
@@ -109,7 +109,7 @@ private:
             cursor++;
         }
     }
-    int compare(const Path& rhs) const;
+    int compare(const Path& rhs) const noexcept;
 
     parts_type parts;
 };
@@ -134,7 +134,7 @@ struct FileSource
             *this = other;
         }
     }
-    bool isBad() const
+    bool isBad() const noexcept
     {
         return compression == Compression::Unknown;
     }
@@ -153,7 +153,7 @@ struct Package
     static Package fromManifestFile(const QString& filename);
     static Package fromManifestContents(const QByteArray& contents);
 
-    explicit operator bool() const
+    explicit operator bool() const noexcept
     {
         return valid;
     }

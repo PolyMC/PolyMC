@@ -19,11 +19,11 @@ class Usable
 public:
     virtual ~Usable() = default;
 
-    size_t useCount() const
+    size_t useCount() const noexcept
     {
         return m_useCount;
     }
-    bool isInUse() const
+    bool isInUse() const noexcept
     {
         return m_useCount > 0;
     }

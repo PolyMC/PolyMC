@@ -57,7 +57,7 @@ Result<> loadPackBuildMod(PackBuildMod& mod, const QJsonObject& object)
 
 }  // namespace
 
-Result<> loadPack(Pack& pack, const QJsonObject& object)
+Result<> loadPack(Pack& pack, const QJsonObject& object) noexcept
 {
     auto recommended_res = Json::requireString(object, "recommended");
     if (!recommended_res)
@@ -91,7 +91,7 @@ Result<> loadPack(Pack& pack, const QJsonObject& object)
     return {};
 }
 
-Result<> loadPackBuild(PackBuild& build, const QJsonObject& object)
+Result<> loadPackBuild(PackBuild& build, const QJsonObject& object) noexcept
 {
     auto minecraft_res = Json::requireString(object, "minecraft");
     if (!minecraft_res)

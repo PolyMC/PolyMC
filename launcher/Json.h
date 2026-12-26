@@ -51,45 +51,53 @@
 
 namespace Json
 {
-[[nodiscard]] Result<> write(const QJsonDocument& doc, const QString& filename);
+[[nodiscard]] Result<> write(const QJsonDocument& doc,
+                             const QString& filename) noexcept;
 [[nodiscard]] Result<> write(const QJsonObject& object,
-                             const QString& filename);
-[[nodiscard]] Result<> write(const QJsonArray& array, const QString& filename);
+                             const QString& filename) noexcept;
+[[nodiscard]] Result<> write(const QJsonArray& array,
+                             const QString& filename) noexcept;
 
-QByteArray toText(const QJsonObject& obj);
-QByteArray toText(const QJsonArray& array);
+QByteArray toText(const QJsonObject& obj) noexcept;
+QByteArray toText(const QJsonArray& array) noexcept;
 
 [[nodiscard]] Result<QJsonDocument> requireDocument(
-    const QByteArray& data, const QString& what = QStringLiteral("Document"));
+    const QByteArray& data,
+    const QString& what = QStringLiteral("Document")) noexcept;
 [[nodiscard]] Result<QJsonDocument> requireDocument(
-    const QString& filename, const QString& what = QStringLiteral("Document"));
+    const QString& filename,
+    const QString& what = QStringLiteral("Document")) noexcept;
 [[nodiscard]] Result<QJsonObject> requireObject(
-    const QJsonDocument& doc, const QString& what = QStringLiteral("Document"));
+    const QJsonDocument& doc,
+    const QString& what = QStringLiteral("Document")) noexcept;
 [[nodiscard]] Result<QJsonArray> requireArray(
-    const QJsonDocument& doc, const QString& what = QStringLiteral("Document"));
+    const QJsonDocument& doc,
+    const QString& what = QStringLiteral("Document")) noexcept;
 
 /////////////////// WRITING ////////////////////
 
-void writeString(QJsonObject& to, const QString& key, const QString& value);
+void writeString(QJsonObject& to, const QString& key,
+                 const QString& value) noexcept;
 void writeStringList(QJsonObject& to, const QString& key,
-                     const QStringList& values);
+                     const QStringList& values) noexcept;
 
 ////////////////// READING ////////////////////
 
-#define JSON_HELPERFUNCTIONS(NAME, TYPE)                                 \
-    [[nodiscard]] Result<TYPE> require##NAME(const QJsonValue& value,    \
-                                             const QString& what = {});  \
-    [[nodiscard]] Result<TYPE> require##NAME(                            \
-        const QJsonObject& parent, const QString& key,                   \
-        const QString& what = {});                                       \
-    [[nodiscard]] Result<TYPE> require##NAME(                            \
-        const QJsonObject& parent, const char* key,                      \
-        const QString& what = {});                                       \
-    TYPE ensure##NAME(const QJsonValue& value, const TYPE& fallback = {}); \
-    TYPE ensure##NAME(const QJsonObject& parent, const QString& key,     \
-                      const TYPE& fallback = {});                        \
-    TYPE ensure##NAME(const QJsonObject& parent, const char* key,        \
-                      const TYPE& fallback = {});
+#define JSON_HELPERFUNCTIONS(NAME, TYPE)                                    \
+    [[nodiscard]] Result<TYPE> require##NAME(                               \
+        const QJsonValue& value, const QString& what = {}) noexcept;        \
+    [[nodiscard]] Result<TYPE> require##NAME(                               \
+        const QJsonObject& parent, const QString& key,                      \
+        const QString& what = {}) noexcept;                                 \
+    [[nodiscard]] Result<TYPE> require##NAME(                               \
+        const QJsonObject& parent, const char* key,                         \
+        const QString& what = {}) noexcept;                                 \
+    TYPE ensure##NAME(const QJsonValue& value,                              \
+                      const TYPE& fallback = {}) noexcept;                  \
+    TYPE ensure##NAME(const QJsonObject& parent, const QString& key,        \
+                      const TYPE& fallback = {}) noexcept;                  \
+    TYPE ensure##NAME(const QJsonObject& parent, const char* key,           \
+                      const TYPE& fallback = {}) noexcept;
 
 JSON_HELPERFUNCTIONS(Array, QJsonArray)
 JSON_HELPERFUNCTIONS(Object, QJsonObject)

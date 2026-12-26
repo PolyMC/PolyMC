@@ -36,22 +36,22 @@ public:
     static QRCode encodeBytes(const QByteArray& data,
                               int level = QR_ECC_MEDIUM);
 
-    bool isValid() const
+    bool isValid() const noexcept
     {
         return m_size > 0;
     }
 
-    int version() const
+    int version() const noexcept
     {
         return m_version;
     }
 
-    int size() const
+    int size() const noexcept
     {
         return m_size;
     }
 
-    bool module(int col, int row) const;
+    bool module(int col, int row) const noexcept;
 
     QImage toImage(int scale = 6, int border = 4) const;
 

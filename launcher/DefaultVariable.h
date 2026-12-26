@@ -15,15 +15,15 @@ public:
         is_explicit = true;
         return *this;
     }
-    operator const T&() const
+    operator const T&() const noexcept
     {
         return is_default ? defaultValue : currentValue;
     }
-    bool isDefault() const
+    bool isDefault() const noexcept
     {
         return is_default;
     }
-    bool isExplicit() const
+    bool isExplicit() const noexcept
     {
         return is_explicit;
     }

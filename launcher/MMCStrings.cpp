@@ -17,7 +17,7 @@ QChar charAt(const QString& text, qsizetype index)
 }  // namespace
 
 int Strings::naturalCompare(const QString& s1, const QString& s2,
-                            Qt::CaseSensitivity cs)
+                            Qt::CaseSensitivity cs) noexcept
 {
     const qsizetype len1 = s1.size();
     const qsizetype len2 = s2.size();
@@ -118,7 +118,7 @@ int Strings::naturalCompare(const QString& s1, const QString& s2,
     return QString::compare(s1, s2, cs);
 }
 
-QString Strings::formatCount(qint64 value)
+QString Strings::formatCount(qint64 value) noexcept
 {
     if (value < 0)
     {
@@ -132,7 +132,7 @@ QString Strings::formatCount(qint64 value)
     return digits;
 }
 
-QString Strings::formatByteSize(qint64 bytes)
+QString Strings::formatByteSize(qint64 bytes) noexcept
 {
     if (bytes < 0)
     {
@@ -151,7 +151,7 @@ QString Strings::formatByteSize(qint64 bytes)
     return QStringLiteral("%1 B").arg(formatCount(bytes));
 }
 
-QString Strings::formatByteProgress(qint64 current, qint64 total)
+QString Strings::formatByteProgress(qint64 current, qint64 total) noexcept
 {
     if (total <= 0)
     {
@@ -180,7 +180,7 @@ QString Strings::formatByteProgress(qint64 current, qint64 total)
         .arg(formatCount(clamped), formatCount(total));
 }
 
-QString Strings::formatItemProgress(qint64 done, qint64 total)
+QString Strings::formatItemProgress(qint64 done, qint64 total) noexcept
 {
     if (total <= 0)
     {
@@ -191,7 +191,7 @@ QString Strings::formatItemProgress(qint64 done, qint64 total)
         .arg(formatCount(clamped), formatCount(total));
 }
 
-QString Strings::formatTransferSpeed(qint64 speed)
+QString Strings::formatTransferSpeed(qint64 speed) noexcept
 {
     if (speed <= 0)
     {
@@ -212,7 +212,7 @@ QString Strings::formatTransferSpeed(qint64 speed)
 
 QString Strings::formatTransferDetails(qint64 done, qint64 total,
                                        qint64 transferred, qint64 capacity,
-                                       qint64 speed)
+                                       qint64 speed) noexcept
 {
     QStringList parts;
     if (capacity > 0)
@@ -248,7 +248,8 @@ QString Strings::formatTransferDetails(qint64 done, qint64 total,
 
 QString Strings::formatTransferStatus(const QString& prefix, qint64 count,
                                       const QString& singular,
-                                      const QString& plural, qint64 capacity)
+                                      const QString& plural,
+                                      qint64 capacity) noexcept
 {
     QString text = prefix;
     if (count > 0 && !singular.isEmpty())

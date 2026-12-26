@@ -46,7 +46,7 @@ Result<> loadIndexedVersion(ATLauncher::IndexedVersion& version,
 }  // namespace
 
 Result<> ATLauncher::loadIndexedPack(ATLauncher::IndexedPack& pack,
-                                     const QJsonObject& object)
+                                     const QJsonObject& object) noexcept
 {
     auto id_res = Json::requireInteger(object, "id");
     if (!id_res)

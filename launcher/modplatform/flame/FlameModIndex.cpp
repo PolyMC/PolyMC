@@ -38,7 +38,7 @@ QString enumToString(int algorithm)
 }  // namespace
 
 Result<> FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack,
-                                   QJsonObject& object)
+                                   QJsonObject& object) noexcept
 {
     auto addon_id_res = Json::requireInteger(object, "id");
     if (!addon_id_res)
@@ -100,7 +100,8 @@ Result<> FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack,
     return {};
 }
 
-void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object)
+void FlameMod::loadURLs(ModPlatform::IndexedPack& pack,
+                        QJsonObject& object) noexcept
 {
     const auto links = Json::ensureObject(object, "links");
 
@@ -128,7 +129,8 @@ void FlameMod::loadURLs(ModPlatform::IndexedPack& pack, QJsonObject& object)
     }
 }
 
-void FlameMod::loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object)
+void FlameMod::loadBody(ModPlatform::IndexedPack& pack,
+                        QJsonObject& object) noexcept
 {
     pack.extraData.body = Json::ensureString(object, "data");
     pack.extraDataLoaded = true;
@@ -136,7 +138,7 @@ void FlameMod::loadBody(ModPlatform::IndexedPack& pack, QJsonObject& object)
 
 Result<> FlameMod::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
                                            QJsonArray& array,
-                                           BaseInstance* /*instance*/)
+                                           BaseInstance* /*instance*/) noexcept
 {
     QVector<ModPlatform::IndexedVersion> unsorted_versions;
 
@@ -170,7 +172,7 @@ Result<> FlameMod::loadIndexedPackVersions(ModPlatform::IndexedPack& pack,
 }
 
 Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(
-    QJsonObject& object)
+    QJsonObject& object) noexcept
 {
     auto version_array_res = Json::requireArray(object, "gameVersions");
     if (!version_array_res)

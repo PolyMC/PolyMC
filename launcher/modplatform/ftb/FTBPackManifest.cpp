@@ -224,7 +224,8 @@ static Result<> loadVersionInfo(FTB::VersionInfo& version,
     return {};
 }
 
-Result<> FTB::loadModpack(FTB::Modpack& modpack, const QJsonObject& object)
+Result<> FTB::loadModpack(FTB::Modpack& modpack,
+                          const QJsonObject& object) noexcept
 {
     auto id_res = Json::requireInteger64(object, "id");
     if (!id_res)
@@ -505,7 +506,8 @@ static Result<> loadVersionFile(FTB::VersionFile& file,
     return {};
 }
 
-Result<> FTB::loadVersion(FTB::Version& version, const QJsonObject& object)
+Result<> FTB::loadVersion(FTB::Version& version,
+                          const QJsonObject& object) noexcept
 {
     auto id_res = Json::requireInteger64(object, "id");
     if (!id_res)

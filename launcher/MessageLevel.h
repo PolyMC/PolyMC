@@ -21,8 +21,8 @@ enum Enum
     Error,    /**< Errors */
     Fatal,    /**< Fatal Errors */
 };
-MessageLevel::Enum getLevel(const QString& name);
+MessageLevel::Enum getLevel(const QString& name) noexcept;
 
 /* Get message level from a line. Line is modified if it was successful. */
-MessageLevel::Enum fromLine(QString& line);
+MessageLevel::Enum fromLine(QString& line) noexcept;
 }  // namespace MessageLevel

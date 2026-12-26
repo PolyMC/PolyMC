@@ -112,10 +112,10 @@ public:
     virtual QString id() const;
 
     void setRunning(bool running);
-    bool isRunning() const;
+    bool isRunning() const noexcept;
     void setSuspendState(bool suspendable, bool suspended);
-    bool canSuspend() const;
-    bool isSuspended() const;
+    bool canSuspend() const noexcept;
+    bool isSuspended() const noexcept;
     int64_t totalTimePlayed() const;
     int64_t lastTimePlayed() const;
     void resetTimePlayed();
@@ -124,7 +124,7 @@ public:
     QString instanceType() const;
 
     /// Path to the instance's root directory.
-    QString instanceRoot() const;
+    QString instanceRoot() const noexcept;
 
     /// Path to the instance's game root directory.
     virtual QString gameRoot() const
@@ -208,7 +208,7 @@ public:
      * \brief Makes the current launch use the given Java instead of the
      * JavaPath setting. An empty path goes back to the setting.
      */
-    void setRuntimeJavaPath(const QString& path)
+    void setRuntimeJavaPath(const QString& path) noexcept
     {
         m_runtimeJavaPath = path;
     }
@@ -227,7 +227,7 @@ public:
         AuthSessionPtr account, MinecraftServerTargetPtr target) = 0;
 
     /// returns the current launch task (if any)
-    LaunchTask* getLaunchTask() const;
+    LaunchTask* getLaunchTask() const noexcept;
 
     /*!
      * Create envrironment variables for running the instance
@@ -257,12 +257,12 @@ public:
     virtual QString typeName() const = 0;
 
     virtual void updateRuntimeContext();
-    RuntimeContext runtimeContext() const
+    RuntimeContext runtimeContext() const noexcept
     {
         return m_runtimeContext;
     }
 
-    bool hasVersionBroken() const
+    bool hasVersionBroken() const noexcept
     {
         return m_hasBrokenVersion;
     }
@@ -275,7 +275,7 @@ public:
         }
     }
 
-    bool hasUpdateAvailable() const
+    bool hasUpdateAvailable() const noexcept
     {
         return m_hasUpdate;
     }
@@ -288,7 +288,7 @@ public:
         }
     }
 
-    bool hasCrashed() const
+    bool hasCrashed() const noexcept
     {
         return m_crashed;
     }
@@ -313,7 +313,7 @@ public:
     virtual QStringList verboseDescription(
         MinecraftServerTargetPtr target) = 0;
 
-    Status currentStatus() const;
+    Status currentStatus() const noexcept;
 
     int getConsoleMaxLines() const;
     bool shouldStopOnConsoleOverflow() const;
@@ -321,16 +321,16 @@ public:
 protected:
     void changeStatus(Status status);
 
-    SettingsObjectPtr globalSettings() const
+    SettingsObjectPtr globalSettings() const noexcept
     {
         return m_global_settings.lock();
     };
 
-    bool isSpecificSettingsLoaded() const
+    bool isSpecificSettingsLoaded() const noexcept
     {
         return m_specific_settings_loaded;
     }
-    void setSpecificSettingsLoaded(bool loaded)
+    void setSpecificSettingsLoaded(bool loaded) noexcept
     {
         m_specific_settings_loaded = loaded;
     }

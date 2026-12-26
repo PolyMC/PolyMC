@@ -14,20 +14,22 @@ class MojangVersionFormat
 
 protected:
     // does not include libraries
-    [[nodiscard]] static Result<> readVersionProperties(const QJsonObject& in,
-                                                        VersionFile* out);
+    [[nodiscard]] static Result<> readVersionProperties(
+        const QJsonObject& in, VersionFile* out) noexcept;
     // does not include libraries
-    static void writeVersionProperties(const VersionFile* in, QJsonObject& out);
+    static void writeVersionProperties(const VersionFile* in,
+                                       QJsonObject& out) noexcept;
 
 public:
     // version files / profile patches
     [[nodiscard]] static Result<VersionFilePtr> versionFileFromJson(
-        const QJsonDocument& doc, const QString& filename);
-    static QJsonDocument versionFileToJson(const VersionFilePtr& patch);
+        const QJsonDocument& doc, const QString& filename) noexcept;
+    static QJsonDocument versionFileToJson(
+        const VersionFilePtr& patch) noexcept;
 
     // libraries
     [[nodiscard]] static Result<LibraryPtr> libraryFromJson(
         ProblemContainer& problems, const QJsonObject& object,
-        const QString& filename);
-    static QJsonObject libraryToJson(Library* library);
+        const QString& filename) noexcept;
+    static QJsonObject libraryToJson(Library* library) noexcept;
 };

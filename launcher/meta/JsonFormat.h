@@ -36,15 +36,15 @@ enum class MetadataVersion
 
 struct Require
 {
-    bool operator==(const Require& rhs) const
+    bool operator==(const Require& rhs) const noexcept
     {
         return uid == rhs.uid;
     }
-    bool operator<(const Require& rhs) const
+    bool operator<(const Require& rhs) const noexcept
     {
         return uid < rhs.uid;
     }
-    bool deepEquals(const Require& rhs) const
+    bool deepEquals(const Require& rhs) const noexcept
     {
         return uid == rhs.uid && equalsVersion == rhs.equalsVersion &&
                suggests == rhs.suggests;
@@ -62,20 +62,22 @@ inline Q_DECL_PURE_FUNCTION size_t qHash(const Require& key,
 
 using RequireSet = std::set<Require>;
 
-[[nodiscard]] Result<> parseIndex(const QJsonObject& obj, Index* ptr);
-[[nodiscard]] Result<> parseVersion(const QJsonObject& obj, Version* ptr);
+[[nodiscard]] Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept;
+[[nodiscard]] Result<> parseVersion(const QJsonObject& obj,
+                                    Version* ptr) noexcept;
 [[nodiscard]] Result<> parseVersionList(const QJsonObject& obj,
-                                        VersionList* ptr);
+                                        VersionList* ptr) noexcept;
 
 MetadataVersion parseFormatVersion(const QJsonObject& obj,
-                                   bool required = true);
-void serializeFormatVersion(QJsonObject& obj, MetadataVersion version);
+                                   bool required = true) noexcept;
+void serializeFormatVersion(QJsonObject& obj, MetadataVersion version) noexcept;
 
 // FIXME: this has a different shape than the others...FIX IT!?
 [[nodiscard]] Result<> parseRequires(
     const QJsonObject& obj, RequireSet* ptr,
-    const QString& key = QStringLiteral("requires"));
-void serializeRequires(QJsonObject& obj, const RequireSet* ptr,
-                       const QString& key = QStringLiteral("requires"));
-MetadataVersion currentFormatVersion();
+    const QString& key = QStringLiteral("requires")) noexcept;
+void serializeRequires(
+    QJsonObject& obj, const RequireSet* ptr,
+    const QString& key = QStringLiteral("requires")) noexcept;
+MetadataVersion currentFormatVersion() noexcept;
 }  // namespace Meta

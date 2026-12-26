@@ -148,7 +148,7 @@ QString VersionList::localFilename() const
     return m_uid + u"/index.json"_s;
 }
 
-QString VersionList::humanReadable() const
+QString VersionList::humanReadable() const noexcept
 {
     return m_name.isEmpty() ? m_uid : m_name;
 }
@@ -164,7 +164,7 @@ VersionPtr VersionList::getVersion(const QString& version)
     return out;
 }
 
-bool VersionList::hasVersion(const QString& version) const
+bool VersionList::hasVersion(const QString& version) const noexcept
 {
     for (const VersionPtr& entry : m_versions)
     {
@@ -208,7 +208,7 @@ void VersionList::setVersions(const QVector<VersionPtr>& versions)
     endResetModel();
 }
 
-Result<> VersionList::parse(const QJsonObject& obj)
+Result<> VersionList::parse(const QJsonObject& obj) noexcept
 {
     return parseVersionList(obj, this);
 }

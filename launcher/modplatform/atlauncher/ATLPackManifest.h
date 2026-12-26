@@ -213,6 +213,6 @@ struct PackVersion
 };
 
 [[nodiscard]] Result<> loadVersion(PackVersion& version,
-                                   const QJsonObject& object);
+                                   const QJsonObject& object) noexcept;
 
 }  // namespace ATLauncher

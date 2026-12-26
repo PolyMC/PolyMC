@@ -16,32 +16,32 @@ class JavaVersion
     friend class JavaVersionTest;
 
 public:
-    JavaVersion() {}
+    JavaVersion() noexcept = default;
     JavaVersion(const QString& rhs);
 
     JavaVersion& operator=(const QString& rhs);
 
-    bool operator<(const JavaVersion& rhs) const;
-    bool operator==(const JavaVersion& rhs) const;
-    bool operator>(const JavaVersion& rhs) const;
+    bool operator<(const JavaVersion& rhs) const noexcept;
+    bool operator==(const JavaVersion& rhs) const noexcept;
+    bool operator>(const JavaVersion& rhs) const noexcept;
 
-    bool requiresPermGen() const;
+    bool requiresPermGen() const noexcept;
 
     // Java 8 and below runtimes tend to have issues w/ forge,
     // and SHA1 is disabled
-    bool requiresSecBypass() const;
+    bool requiresSecBypass() const noexcept;
 
-    QString toString() const;
+    QString toString() const noexcept;
 
-    int major() const
+    int major() const noexcept
     {
         return m_major;
     }
-    int minor() const
+    int minor() const noexcept
     {
         return m_minor;
     }
-    int security() const
+    int security() const noexcept
     {
         return m_security;
     }

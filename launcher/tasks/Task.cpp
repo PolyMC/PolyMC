@@ -187,22 +187,22 @@ QString Task::describe() const
     return description;
 }
 
-bool Task::isRunning() const
+bool Task::isRunning() const noexcept
 {
     return m_state == State::Running;
 }
 
-bool Task::isFinished() const
+bool Task::isFinished() const noexcept
 {
     return m_state != State::Running && m_state != State::Inactive;
 }
 
-bool Task::wasSuccessful() const
+bool Task::wasSuccessful() const noexcept
 {
     return m_state == State::Succeeded;
 }
 
-QString Task::failReason() const
+QString Task::failReason() const noexcept
 {
     return m_failReason;
 }

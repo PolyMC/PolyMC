@@ -124,7 +124,7 @@ std::string toStdString(const QString& path)
 namespace FS
 {
 
-Result<> write(const QString& filename, const QByteArray& data)
+Result<> write(const QString& filename, const QByteArray& data) noexcept
 {
     const QDir dir = QFileInfo(filename).dir();
     if (!QDir().mkpath(dir.absolutePath()))
@@ -156,7 +156,7 @@ Result<> write(const QString& filename, const QByteArray& data)
 }
 
 bool writeFile(const QString& filename, const QByteArray& data,
-               std::optional<QFileDevice::Permissions> permissions)
+               std::optional<QFileDevice::Permissions> permissions) noexcept
 {
     if (!ensureFilePathExists(filename))
     {
@@ -190,7 +190,7 @@ bool writeFile(const QString& filename, const QByteArray& data,
     return true;
 }
 
-Result<QByteArray> read(const QString& filename)
+Result<QByteArray> read(const QString& filename) noexcept
 {
     QFile file(filename);
     if (!file.open(QFile::ReadOnly))
@@ -209,7 +209,7 @@ Result<QByteArray> read(const QString& filename)
     return data;
 }
 
-bool updateTimestamp(const QString& filename)
+bool updateTimestamp(const QString& filename) noexcept
 {
 #ifdef Q_OS_WIN32
     const std::wstring filename_utf_16 = toStdString(filename);
@@ -220,18 +220,18 @@ bool updateTimestamp(const QString& filename)
 #endif
 }
 
-bool ensureFilePathExists(const QString& path)
+bool ensureFilePathExists(const QString& path) noexcept
 {
     const QFileInfo file_info(path);
     return QDir().mkpath(file_info.path());
 }
 
-bool ensureFolderPathExists(const QFileInfo& path)
+bool ensureFolderPathExists(const QFileInfo& path) noexcept
 {
     return QDir().mkpath(path.filePath());
 }
 
-bool ensureFolderPathExists(const QString& path)
+bool ensureFolderPathExists(const QString& path) noexcept
 {
     return ensureFolderPathExists(QFileInfo(path));
 }
@@ -836,7 +836,7 @@ QString toQString(const fs::path& path)
 }
 }  // namespace
 
-bool copy::run(const QString& offset)
+bool copy::run(const QString& offset) noexcept
 {
     using copy_opts = fs::copy_options;
 
@@ -2109,7 +2109,7 @@ bool deletePathPosix(const QString& path)
 }  // namespace
 #endif
 
-bool replaceFile(const QString& from, const QString& to)
+bool replaceFile(const QString& from, const QString& to) noexcept
 {
     if (from.isEmpty() || to.isEmpty())
     {
@@ -2148,7 +2148,7 @@ bool replaceFile(const QString& from, const QString& to)
 #endif
 }
 
-bool move(const QString& from, const QString& to)
+bool move(const QString& from, const QString& to) noexcept
 {
     if (from.isEmpty() || to.isEmpty() || isPathInside(from, to, true))
     {
@@ -2219,7 +2219,8 @@ bool move(const QString& from, const QString& to)
     return true;
 }
 
-qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
+qint64 directorySize(const QString& path,
+                     const std::atomic_bool* cancelled) noexcept
 {
 #if defined Q_OS_WIN32
     return directorySizeNative(toStdString(path), cancelled, 0);
@@ -2228,7 +2229,7 @@ qint64 directorySize(const QString& path, const std::atomic_bool* cancelled)
 #endif
 }
 
-bool deletePath(const QString& path)
+bool deletePath(const QString& path) noexcept
 {
 #if defined Q_OS_WIN32
     return deletePathNoFollow(path);
@@ -2237,12 +2238,12 @@ bool deletePath(const QString& path)
 #endif
 }
 
-bool trash(const QString& path, QString* trashed)
+bool trash(const QString& path, QString* trashed) noexcept
 {
     return QFile::moveToTrash(path, trashed);
 }
 
-QString pathCombine(const QString& path1, const QString& path2)
+QString pathCombine(const QString& path1, const QString& path2) noexcept
 {
     if (path1.isEmpty())
     {
@@ -2256,18 +2257,18 @@ QString pathCombine(const QString& path1, const QString& path2)
 }
 
 QString pathCombine(const QString& path1, const QString& path2,
-                    const QString& path3)
+                    const QString& path3) noexcept
 {
     return pathCombine(pathCombine(path1, path2), path3);
 }
 
 QString pathCombine(const QString& path1, const QString& path2,
-                    const QString& path3, const QString& path4)
+                    const QString& path3, const QString& path4) noexcept
 {
     return pathCombine(pathCombine(path1, path2, path3), path4);
 }
 
-bool isSafeRelativePath(const QString& path)
+bool isSafeRelativePath(const QString& path) noexcept
 {
     if (path.isEmpty() || path.contains(QChar(u'\0')) ||
         QDir::isAbsolutePath(path))
@@ -2486,7 +2487,7 @@ QString canonicalizeExistingPrefix(const QString& path, int depth)
 }
 }  // namespace
 
-bool isSafeFileName(const QString& name)
+bool isSafeFileName(const QString& name) noexcept
 {
     if (name.isEmpty() || name.contains(u'/') || name.contains(u'\\') ||
         name.contains(u':') || name.contains(QChar(u'\0')))
@@ -2520,7 +2521,8 @@ bool isSafeFileName(const QString& name)
     return true;
 }
 
-bool isPathInside(const QString& base, const QString& target, bool allow)
+bool isPathInside(const QString& base, const QString& target,
+                  bool allow) noexcept
 {
     if (base.isEmpty() || target.isEmpty())
     {
@@ -2549,7 +2551,8 @@ bool isPathInside(const QString& base, const QString& target, bool allow)
 }
 
 std::optional<QString> resolvePathInside(const QString& base,
-                                         const QString& relative, bool allow)
+                                         const QString& relative,
+                                         bool allow) noexcept
 {
     if (base.isEmpty())
     {
@@ -2771,7 +2774,7 @@ std::optional<QString> resolvePathInside(const QString& base,
     return combined;
 }
 
-QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
+QString urlToSafeCachePath(const QUrl& url, const QString& fallback) noexcept
 {
     const QString raw_host = url.host();
     const QString safe_host = raw_host.isEmpty()
@@ -2795,7 +2798,7 @@ QString urlToSafeCachePath(const QUrl& url, const QString& fallback)
     return safe_host + u'/' + tail;
 }
 
-QString resolveExecutable(QString path)
+QString resolveExecutable(QString path) noexcept
 {
     if (path.isEmpty())
     {
@@ -2820,7 +2823,7 @@ QString resolveExecutable(QString path)
  * Any paths inside the current folder will be normalized to relative paths (to
  * current) Other paths will be made absolute
  */
-QString normalizePath(const QString& path)
+QString normalizePath(const QString& path) noexcept
 {
     const QDir current_dir(QDir::currentPath());
     const QString current_absolute = QDir::cleanPath(current_dir.absolutePath());
@@ -2850,7 +2853,7 @@ namespace
 const QString g_bad_filename_chars = u"\"\\/?<>:;*|!+\r\n"_s;
 }  // namespace
 
-QString removeInvalidFilenameChars(QString string, QChar replacement)
+QString removeInvalidFilenameChars(QString string, QChar replacement) noexcept
 {
     const QChar safe_pad =
         (replacement == QLatin1Char('.') || replacement == QLatin1Char(' ') ||
@@ -2882,7 +2885,8 @@ QString removeInvalidFilenameChars(QString string, QChar replacement)
     return string;
 }
 
-QString dirNameFromString(const QString& string, const QString& directory)
+QString dirNameFromString(const QString& string,
+                          const QString& directory) noexcept
 {
     int num = 0;
     const QString base_name = removeInvalidFilenameChars(string, u'-');
@@ -2910,13 +2914,13 @@ QString dirNameFromString(const QString& string, const QString& directory)
 
 // Does the folder path contain any '!'? If yes, return true, otherwise false.
 // (This is a problem for Java)
-bool checkProblemticPathJava(const QDir& folder)
+bool checkProblemticPathJava(const QDir& folder) noexcept
 {
     const QString folder_path = folder.absolutePath();
     return folder_path.contains(u"!"_s, Qt::CaseInsensitive);
 }
 
-QString getDesktopDir()
+QString getDesktopDir() noexcept
 {
     return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
 }
@@ -2957,7 +2961,7 @@ void removeExistingForMerge(const fs::path& target,
 }
 }  // namespace
 
-bool mergeFolders(const QString& destination, const QString& source)
+bool mergeFolders(const QString& destination, const QString& source) noexcept
 {
     if (destination.isEmpty() || source.isEmpty() ||
         isPathInside(source, destination, true))

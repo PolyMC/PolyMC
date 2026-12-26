@@ -63,7 +63,7 @@ bool isNewerVersion(const ModpackVersion& a, const ModpackVersion& b)
 }  // namespace
 
 void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
-                     const ModrinthAPI* api)
+                     const ModrinthAPI* api) noexcept
 {
     const auto& source_api = api ? *api : g_modrinth_manifest_api;
 
@@ -86,7 +86,7 @@ void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
 }
 
 Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
-                         const ModrinthAPI* api)
+                         const ModrinthAPI* api) noexcept
 {
     const auto& source_api = api ? *api : g_modrinth_manifest_api;
 
@@ -142,7 +142,7 @@ Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
     return {};
 }
 
-Result<> loadIndexedVersions(Modpack& pack, const QJsonDocument& doc)
+Result<> loadIndexedVersions(Modpack& pack, const QJsonDocument& doc) noexcept
 {
     QVector<ModpackVersion> unsorted_versions;
 
@@ -182,7 +182,7 @@ Result<> loadIndexedVersions(Modpack& pack, const QJsonDocument& doc)
     return {};
 }
 
-bool validateDownloadUrl(const QUrl& url)
+bool validateDownloadUrl(const QUrl& url) noexcept
 {
     static const QSet<QString> domain_whitelist{
         u"cdn.modrinth.com"_s, u"github.com"_s, u"raw.githubusercontent.com"_s,
@@ -199,13 +199,13 @@ bool validateDownloadUrl(const QUrl& url)
     return domain_whitelist.contains(url.host().toLower());
 }
 
-bool isModrinthCdnUrl(const QUrl& url)
+bool isModrinthCdnUrl(const QUrl& url) noexcept
 {
     return validateDownloadUrl(url) &&
            url.host().toLower() == "cdn.modrinth.com"_L1;
 }
 
-Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj)
+Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj) noexcept
 {
     ModpackVersion file;
 

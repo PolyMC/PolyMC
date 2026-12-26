@@ -120,18 +120,20 @@ struct Modpack
 
 // The API is the source the pack came from, official Modrinth if null
 void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
-                     const ModrinthAPI* api = nullptr);
-[[nodiscard]] Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,
-                                       const ModrinthAPI* api = nullptr);
+                     const ModrinthAPI* api = nullptr) noexcept;
+[[nodiscard]] Result<> loadIndexedInfo(
+    Modpack& pack, const QJsonObject& obj,
+    const ModrinthAPI* api = nullptr) noexcept;
 [[nodiscard]] Result<> loadIndexedVersions(Modpack& pack,
-                                           const QJsonDocument& doc);
-[[nodiscard]] Result<ModpackVersion> loadIndexedVersion(const QJsonObject& obj);
+                                           const QJsonDocument& doc) noexcept;
+[[nodiscard]] Result<ModpackVersion> loadIndexedVersion(
+    const QJsonObject& obj) noexcept;
 
 // Whether the URL is HTTPS and on one of the domains Modrinth allows in .mrpack
 // downloads:
 // https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
-bool validateDownloadUrl(const QUrl& url);
+bool validateDownloadUrl(const QUrl& url) noexcept;
 // Whether the URL is served directly by Modrinth's own CDN.
-bool isModrinthCdnUrl(const QUrl& url);
+bool isModrinthCdnUrl(const QUrl& url) noexcept;
 
 }  // namespace Modrinth

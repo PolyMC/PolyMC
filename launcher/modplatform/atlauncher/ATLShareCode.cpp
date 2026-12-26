@@ -89,7 +89,7 @@ static Result<> loadShareCode(ShareCode& code, const QJsonObject& object)
 }
 
 Result<> loadShareCodeResponse(ShareCodeResponse& response,
-                               const QJsonObject& object)
+                               const QJsonObject& object) noexcept
 {
     auto error_res = Json::requireBoolean(object, "error");
     if (!error_res)

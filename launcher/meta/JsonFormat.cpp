@@ -40,7 +40,7 @@ using namespace Json;
 namespace Meta
 {
 
-MetadataVersion currentFormatVersion()
+MetadataVersion currentFormatVersion() noexcept
 {
     return MetadataVersion::InitialRelease;
 }
@@ -192,7 +192,8 @@ static Result<std::shared_ptr<VersionList>> parseVersionListInternal(
     return list;
 }
 
-MetadataVersion parseFormatVersion(const QJsonObject& obj, bool required)
+MetadataVersion parseFormatVersion(const QJsonObject& obj,
+                                   bool required) noexcept
 {
     if (!obj.contains(u"formatVersion"_s))
     {
@@ -216,7 +217,8 @@ MetadataVersion parseFormatVersion(const QJsonObject& obj, bool required)
     }
 }
 
-void serializeFormatVersion(QJsonObject& obj, Meta::MetadataVersion version)
+void serializeFormatVersion(QJsonObject& obj,
+                            Meta::MetadataVersion version) noexcept
 {
     if (version == MetadataVersion::Invalid)
     {
@@ -225,7 +227,7 @@ void serializeFormatVersion(QJsonObject& obj, Meta::MetadataVersion version)
     obj.insert(u"formatVersion"_s, int(version));
 }
 
-Result<> parseIndex(const QJsonObject& obj, Index* ptr)
+Result<> parseIndex(const QJsonObject& obj, Index* ptr) noexcept
 {
     const MetadataVersion version = parseFormatVersion(obj);
     switch (version)
@@ -246,7 +248,7 @@ Result<> parseIndex(const QJsonObject& obj, Index* ptr)
     return std::unexpected(QObject::tr("Unknown format version!"));
 }
 
-Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr)
+Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr) noexcept
 {
     const MetadataVersion version = parseFormatVersion(obj);
     switch (version)
@@ -267,7 +269,7 @@ Result<> parseVersionList(const QJsonObject& obj, VersionList* ptr)
     return std::unexpected(QObject::tr("Unknown format version!"));
 }
 
-Result<> parseVersion(const QJsonObject& obj, Version* ptr)
+Result<> parseVersion(const QJsonObject& obj, Version* ptr) noexcept
 {
     const MetadataVersion version = parseFormatVersion(obj);
     switch (version)
@@ -294,7 +296,7 @@ Result<> parseVersion(const QJsonObject& obj, Version* ptr)
 ]
 */
 Result<> parseRequires(const QJsonObject& obj, RequireSet* ptr,
-                       const QString& key)
+                       const QString& key) noexcept
 {
     if (obj.contains(key))
     {
@@ -327,7 +329,7 @@ Result<> parseRequires(const QJsonObject& obj, RequireSet* ptr,
     return {};
 }
 void serializeRequires(QJsonObject& obj, const RequireSet* ptr,
-                       const QString& key)
+                       const QString& key) noexcept
 {
     if (!ptr || ptr->empty())
     {

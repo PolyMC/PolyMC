@@ -79,7 +79,7 @@ QDateTime Meta::Version::time() const
 #endif
 }
 
-Result<> Meta::Version::parse(const QJsonObject& obj)
+Result<> Meta::Version::parse(const QJsonObject& obj) noexcept
 {
     return parseVersion(obj, this);
 }

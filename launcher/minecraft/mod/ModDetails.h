@@ -80,10 +80,10 @@ struct ModDetails
     /* Metadata information, if any */
     std::shared_ptr<Metadata::ModStruct> metadata = nullptr;
 
-    ModDetails() = default;
+    ModDetails() noexcept = default;
 
     /** Metadata should be handled manually to properly set the mod status. */
-    ModDetails(const ModDetails& other)
+    ModDetails(const ModDetails& other) noexcept
         : mod_id(other.mod_id),
           name(other.name),
           version(other.version),
@@ -95,7 +95,19 @@ struct ModDetails
     {
     }
 
-    ModDetails& operator=(const ModDetails& other)
+    ModDetails(ModDetails&& other) noexcept
+        : mod_id(std::move(other.mod_id)),
+          name(std::move(other.name)),
+          version(std::move(other.version)),
+          mcversion(std::move(other.mcversion)),
+          homeurl(std::move(other.homeurl)),
+          description(std::move(other.description)),
+          authors(std::move(other.authors)),
+          status(other.status)
+    {
+    }
+
+    ModDetails& operator=(const ModDetails& other) noexcept
     {
         this->mod_id = other.mod_id;
         this->name = other.name;

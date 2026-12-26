@@ -12,7 +12,7 @@ const char* ListModel::sorts[6]{"Featured", "Popularity", "LastUpdated",
                                 "Name",     "Author",     "TotalDownloads"};
 
 Result<> ListModel::loadIndexedPack(ModPlatform::IndexedPack& m,
-                                    QJsonObject& obj)
+                                    QJsonObject& obj) noexcept
 {
     return FlameMod::loadIndexedPack(m, obj);
 }
@@ -27,14 +27,14 @@ NetJob::Ptr ListModel::createInfoJob(const ModPlatform::IndexedPack& current,
 // We already deal with the URLs when initializing the pack, due to the API
 // response's structure
 Result<> ListModel::loadExtraPackInfo(ModPlatform::IndexedPack& m,
-                                      QJsonObject& obj)
+                                      QJsonObject& obj) noexcept
 {
     FlameMod::loadBody(m, obj);
     return {};
 }
 
 Result<> ListModel::loadIndexedPackVersions(ModPlatform::IndexedPack& m,
-                                            QJsonArray& arr)
+                                            QJsonArray& arr) noexcept
 {
     return FlameMod::loadIndexedPackVersions(m, arr, m_parent->m_instance);
 }

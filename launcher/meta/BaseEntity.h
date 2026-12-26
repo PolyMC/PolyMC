@@ -46,23 +46,23 @@ public:
     BaseEntity& operator=(BaseEntity&&) = delete;
     virtual ~BaseEntity();
 
-    [[nodiscard]] virtual Result<> parse(const QJsonObject& obj) = 0;
+    [[nodiscard]] virtual Result<> parse(const QJsonObject& obj) noexcept = 0;
     [[nodiscard]] Result<> parseRemote(const QJsonObject& obj,
-                                       const QByteArray& data);
+                                       const QByteArray& data) noexcept;
 
     virtual QString localFilename() const = 0;
     virtual QUrl url() const;
 
-    bool isLoaded() const;
+    bool isLoaded() const noexcept;
     // False when the index that lists this entity expects a different file
-    bool isUpToDate() const;
-    bool shouldStartRemoteUpdate() const;
+    bool isUpToDate() const noexcept;
+    bool shouldStartRemoteUpdate() const noexcept;
 
     void load(Net::Mode mode);
     Task* getCurrentTask() const;
 
 public: /* for parsers */
-    void setSha256(const QString& sha256);
+    void setSha256(const QString& sha256) noexcept;
 
 protected: /* methods */
     bool loadLocalFile();

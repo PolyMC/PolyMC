@@ -28,11 +28,11 @@ private:
     NetJob::Ptr createInfoJob(const ModPlatform::IndexedPack& current,
                               QByteArray* response) const override;
     [[nodiscard]] Result<> loadIndexedPack(ModPlatform::IndexedPack& m,
-                                           QJsonObject& obj) override;
-    [[nodiscard]] Result<> loadExtraPackInfo(ModPlatform::IndexedPack& m,
-                                             QJsonObject& obj) override;
-    [[nodiscard]] Result<> loadIndexedPackVersions(ModPlatform::IndexedPack& m,
-                                                   QJsonArray& arr) override;
+                                           QJsonObject& obj) noexcept override;
+    [[nodiscard]] Result<> loadExtraPackInfo(
+        ModPlatform::IndexedPack& m, QJsonObject& obj) noexcept override;
+    [[nodiscard]] Result<> loadIndexedPackVersions(
+        ModPlatform::IndexedPack& m, QJsonArray& arr) noexcept override;
 
     QJsonArray documentToArray(QJsonDocument& obj) const override;
 

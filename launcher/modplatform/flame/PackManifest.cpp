@@ -111,7 +111,8 @@ Result<> loadManifestV1(Flame::Manifest& pack, const QJsonObject& object)
 
 }  // namespace
 
-Result<> Flame::loadManifest(Flame::Manifest& manifest, const QString& path)
+Result<> Flame::loadManifest(Flame::Manifest& manifest,
+                             const QString& path) noexcept
 {
     auto document_res = Json::requireDocument(path);
     if (!document_res)
@@ -148,7 +149,8 @@ Result<> Flame::loadManifest(Flame::Manifest& manifest, const QString& path)
     return loadManifestV1(manifest, *object_res);
 }
 
-Result<> Flame::File::parseFromObject(const QJsonObject& object, bool strict)
+Result<> Flame::File::parseFromObject(const QJsonObject& object,
+                                      bool strict) noexcept
 {
     auto file_name_res = Json::requireString(object, "fileName");
     if (!file_name_res)

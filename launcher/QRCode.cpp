@@ -824,7 +824,7 @@ QRCode QRCode::encodeBytes(const QByteArray& data, int level)
                   std::move(encoded.m_modules));
 }
 
-bool QRCode::module(int col, int row) const
+bool QRCode::module(int col, int row) const noexcept
 {
     if (col < 0 || col >= m_size || row < 0 || row >= m_size)
     {

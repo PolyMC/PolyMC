@@ -41,12 +41,12 @@ MessageLevel::Enum getLevelView(QStringView name)
 }
 }  // namespace
 
-MessageLevel::Enum MessageLevel::getLevel(const QString& name)
+MessageLevel::Enum MessageLevel::getLevel(const QString& name) noexcept
 {
     return getLevelView(name);
 }
 
-MessageLevel::Enum MessageLevel::fromLine(QString& line)
+MessageLevel::Enum MessageLevel::fromLine(QString& line) noexcept
 {
     // Level prefix
     if (!line.startsWith(QLatin1String("!![")))

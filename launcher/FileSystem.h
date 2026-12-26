@@ -57,43 +57,44 @@ namespace FS
 /**
  * write data to a file safely
  */
-[[nodiscard]] Result<> write(const QString& filename, const QByteArray& data);
+[[nodiscard]] Result<> write(const QString& filename,
+                             const QByteArray& data) noexcept;
 
 /**
  * Atomically write data to a file without throwing. Creates parent directories
  * if needed and optionally sets file permissions before committing.
  */
-bool writeFile(
-    const QString& filename, const QByteArray& data,
-    std::optional<QFileDevice::Permissions> permissions = std::nullopt);
+bool writeFile(const QString& filename, const QByteArray& data,
+               std::optional<QFileDevice::Permissions> permissions =
+                   std::nullopt) noexcept;
 
 /**
  * read data from a file safely
  */
-[[nodiscard]] Result<QByteArray> read(const QString& filename);
+[[nodiscard]] Result<QByteArray> read(const QString& filename) noexcept;
 
 /**
  * Update the last changed timestamp of an existing file
  */
-bool updateTimestamp(const QString& filename);
+bool updateTimestamp(const QString& filename) noexcept;
 
 /**
  * Creates all the folders in a path for the specified path
  * last segment of the path is treated as a file name and is ignored!
  */
-bool ensureFilePathExists(const QString& path);
+bool ensureFilePathExists(const QString& path) noexcept;
 
 /**
  * Creates all the folders in a path for the specified path
  * last segment of the path is treated as a folder name and is created!
  */
-bool ensureFolderPathExists(const QFileInfo& path);
+bool ensureFolderPathExists(const QFileInfo& path) noexcept;
 
 /**
  * Creates all the folders in a path for the specified path
  * last segment of the path is treated as a folder name and is created!
  */
-bool ensureFolderPathExists(const QString& path);
+bool ensureFolderPathExists(const QString& path) noexcept;
 
 class copy
 {
@@ -103,40 +104,40 @@ public:
         m_src.setPath(src);
         m_dst.setPath(dst);
     }
-    copy& followSymlinks(const bool follow)
+    copy& followSymlinks(const bool follow) noexcept
     {
         m_followSymlinks = follow;
         return *this;
     }
-    copy& overwrite(const bool overwrite)
+    copy& overwrite(const bool overwrite) noexcept
     {
         m_overwrite = overwrite;
         return *this;
     }
-    copy& blacklist(const IPathMatcher* filter)
+    copy& blacklist(const IPathMatcher* filter) noexcept
     {
         m_ownedBlacklist.reset();
         m_blacklist = filter;
         return *this;
     }
-    copy& blacklist(std::shared_ptr<const IPathMatcher> filter)
+    copy& blacklist(std::shared_ptr<const IPathMatcher> filter) noexcept
     {
         m_ownedBlacklist = std::move(filter);
         m_blacklist = m_ownedBlacklist.get();
         return *this;
     }
-    copy& progress(std::shared_ptr<TransferProgress> tracker)
+    copy& progress(std::shared_ptr<TransferProgress> tracker) noexcept
     {
         m_progress = std::move(tracker);
         return *this;
     }
-    bool run()
+    bool run() noexcept
     {
         return run(QString());
     }
 
 private:
-    bool run(const QString& offset);
+    bool run(const QString& offset) noexcept;
 
 private:
     bool m_followSymlinks = true;
@@ -151,37 +152,37 @@ private:
 /**
  * Atomically replace destination file `to` with `from` on the same filesystem.
  */
-bool replaceFile(const QString& from, const QString& to);
+bool replaceFile(const QString& from, const QString& to) noexcept;
 
 /**
  * Move a file or directory from `from` to non-existent `to`.
  * Retries transient locking errors on Windows and falls back to copy + delete
  * if renaming fails (e.g. across filesystems).
  */
-bool move(const QString& from, const QString& to);
+bool move(const QString& from, const QString& to) noexcept;
 
 /**
  * Compute the total size in bytes of regular files inside `path` without
  * following symlinks. Stops early and returns 0 if `cancelled` becomes true.
  */
 qint64 directorySize(const QString& path,
-                     const std::atomic_bool* cancelled = nullptr);
+                     const std::atomic_bool* cancelled = nullptr) noexcept;
 
 /**
  * Delete a folder recursively
  */
-bool deletePath(const QString& path);
+bool deletePath(const QString& path) noexcept;
 
 /**
  * Trash a folder / file
  */
-bool trash(const QString& path, QString* trashed = nullptr);
+bool trash(const QString& path, QString* trashed = nullptr) noexcept;
 
-QString pathCombine(const QString& path1, const QString& path2);
+QString pathCombine(const QString& path1, const QString& path2) noexcept;
 QString pathCombine(const QString& path1, const QString& path2,
-                    const QString& path3);
+                    const QString& path3) noexcept;
 QString pathCombine(const QString& path1, const QString& path2,
-                    const QString& path3, const QString& path4);
+                    const QString& path3, const QString& path4) noexcept;
 
 /**
  * Check that a relative path has no parent directory references, so it can't
@@ -189,21 +190,21 @@ QString pathCombine(const QString& path1, const QString& path2,
  * dots count as such a reference, since Windows ignores their trailing dots and
  * spaces.
  */
-bool isSafeRelativePath(const QString& path);
+bool isSafeRelativePath(const QString& path) noexcept;
 
 /**
  * Check that a string is a single safe file or directory name (no path
  * separators, drive/ADS colons, control characters, dot-only names, or Windows
  * reserved device names).
  */
-bool isSafeFileName(const QString& name);
+bool isSafeFileName(const QString& name) noexcept;
 
 /**
  * Check whether target resolves inside base, canonicalizing the deepest
  * existing ancestor of both paths so symlinks and junctions cannot escape base.
  */
 bool isPathInside(const QString& base, const QString& target,
-                  bool allow = false);
+                  bool allow = false) noexcept;
 
 /**
  * Validate relative as a safe relative path, join it onto base, and verify
@@ -212,13 +213,13 @@ bool isPathInside(const QString& base, const QString& target,
  */
 std::optional<QString> resolvePathInside(const QString& base,
                                          const QString& relative,
-                                         bool allow = false);
+                                         bool allow = false) noexcept;
 
 /**
  * Convert a URL into a safe relative cache path under a metacache base folder.
  */
-QString urlToSafeCachePath(const QUrl& url,
-                           const QString& fallback = QStringLiteral("file"));
+QString urlToSafeCachePath(
+    const QUrl& url, const QString& fallback = QStringLiteral("file")) noexcept;
 
 /**
  * Resolve an executable
@@ -230,7 +231,7 @@ QString urlToSafeCachePath(const QUrl& url,
  *
  * @return absolute path to executable or null string
  */
-QString resolveExecutable(QString path);
+QString resolveExecutable(QString path) noexcept;
 
 /**
  * Normalize path
@@ -240,21 +241,23 @@ QString resolveExecutable(QString path);
  *
  * Returns false if the path logic somehow filed (and normalizedPath in invalid)
  */
-QString normalizePath(const QString& path);
+QString normalizePath(const QString& path) noexcept;
 
-QString removeInvalidFilenameChars(QString string, QChar replacement = u'-');
+QString removeInvalidFilenameChars(QString string,
+                                   QChar replacement = u'-') noexcept;
 
-QString dirNameFromString(const QString& string,
-                          const QString& directory = QStringLiteral("."));
+QString dirNameFromString(
+    const QString& string,
+    const QString& directory = QStringLiteral(".")) noexcept;
 
 /// Checks if the a given Path contains "!"
-bool checkProblemticPathJava(const QDir& folder);
+bool checkProblemticPathJava(const QDir& folder) noexcept;
 
 // Get the Directory representing the User's Desktop
-QString getDesktopDir();
+QString getDesktopDir() noexcept;
 
 // Overrides one folder with the contents of another, preserving items exclusive
 // to the first folder Equivalent to doing QDir::rename, but allowing for
 // overrides
-bool mergeFolders(const QString& destination, const QString& source);
+bool mergeFolders(const QString& destination, const QString& source) noexcept;
 }  // namespace FS

@@ -52,7 +52,7 @@ public:
     bool setData(const QModelIndex& index, const QVariant& value,
                  int role) override;
 
-    inline NetJob* activeJob() const
+    inline NetJob* activeJob() const noexcept
     {
         return jobPtr.get();
     }
@@ -68,14 +68,14 @@ public:
     void cancelCurrentRequests();
 
     [[nodiscard]] virtual Result<> loadIndexedPack(
-        ModPlatform::IndexedPack& pack, QJsonObject& obj) = 0;
+        ModPlatform::IndexedPack& pack, QJsonObject& obj) noexcept = 0;
     [[nodiscard]] virtual Result<> loadExtraPackInfo(
-        ModPlatform::IndexedPack& /*pack*/, QJsonObject& /*obj*/)
+        ModPlatform::IndexedPack& /*pack*/, QJsonObject& /*obj*/) noexcept
     {
         return {};
     }
     [[nodiscard]] virtual Result<> loadIndexedPackVersions(
-        ModPlatform::IndexedPack& pack, QJsonArray& arr) = 0;
+        ModPlatform::IndexedPack& pack, QJsonArray& arr) noexcept = 0;
 
     inline bool canFetchMore(const QModelIndex& /*parent*/) const override
     {

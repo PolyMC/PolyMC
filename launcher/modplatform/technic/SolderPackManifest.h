@@ -34,7 +34,7 @@ struct Pack
     QVector<QString> builds;
 };
 
-[[nodiscard]] Result<> loadPack(Pack& pack, const QJsonObject& object);
+[[nodiscard]] Result<> loadPack(Pack& pack, const QJsonObject& object) noexcept;
 
 struct PackBuildMod
 {
@@ -51,6 +51,6 @@ struct PackBuild
 };
 
 [[nodiscard]] Result<> loadPackBuild(PackBuild& build,
-                                     const QJsonObject& object);
+                                     const QJsonObject& object) noexcept;
 
 }  // namespace TechnicSolder

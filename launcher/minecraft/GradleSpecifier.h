@@ -42,7 +42,7 @@
 
 struct GradleSpecifier
 {
-    GradleSpecifier()
+    GradleSpecifier() noexcept
     {
         m_valid = false;
     }
@@ -133,31 +133,31 @@ struct GradleSpecifier
         path += u'/' + m_artifactId + u'/' + m_version + u'/' + resolved_filename;
         return path;
     }
-    inline bool valid() const
+    inline bool valid() const noexcept
     {
         return m_valid;
     }
-    inline QString version() const
+    inline QString version() const noexcept
     {
         return m_version;
     }
-    inline QString groupId() const
+    inline QString groupId() const noexcept
     {
         return m_groupId;
     }
-    inline QString artifactId() const
+    inline QString artifactId() const noexcept
     {
         return m_artifactId;
     }
-    inline void setClassifier(const QString& classifier)
+    inline void setClassifier(const QString& classifier) noexcept
     {
         m_classifier = classifier;
     }
-    inline QString classifier() const
+    inline QString classifier() const noexcept
     {
         return m_classifier;
     }
-    inline QString extension() const
+    inline QString extension() const noexcept
     {
         return m_extension;
     }
@@ -165,13 +165,13 @@ struct GradleSpecifier
     {
         return m_groupId + QStringLiteral(":") + m_artifactId;
     }
-    bool matchName(const GradleSpecifier& other) const
+    bool matchName(const GradleSpecifier& other) const noexcept
     {
         return other.artifactId() == artifactId() &&
                other.groupId() == groupId() &&
                other.classifier() == classifier();
     }
-    bool operator==(const GradleSpecifier& other) const
+    bool operator==(const GradleSpecifier& other) const noexcept
     {
         if (m_valid != other.m_valid)
         {
