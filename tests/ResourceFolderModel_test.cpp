@@ -33,11 +33,13 @@
  *      limitations under the License.
  */
 
-#include <QTest>
-#include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QDebug>
 #include <QDir>
+#include <QRegularExpression>
+#include <QSignalSpy>
+#include <QSortFilterProxyModel>
+#include <QTemporaryDir>
+#include <QTest>
 
 #include <FileSystem.h>
 
@@ -336,6 +338,47 @@ private Q_SLOTS:
         QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
         QCOMPARE(mod_model.data(update_idx, Qt::ToolTipRole).toString(),
                  u"Update checks are disabled"_s);
+    }
+
+    void testFilterMatchesFilename()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+
+        ModFolderModel mod_model(tmp.path(), true);
+        QSignalSpy spy(&mod_model, &ResourceFolderModel::updateFinished);
+        QVERIFY(mod_model.installMod(mod_src));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(mod_model.size(), 1);
+
+        auto meta = std::make_shared<Metadata::ModStruct>();
+        meta->name = u"Completely Different Display Name"_s;
+        meta->filename = u"supercoolmod.jar"_s;
+        mod_model.at(0).setMetadata(std::move(meta));
+        QCOMPARE(mod_model.at(0).name(),
+                 u"Completely Different Display Name"_s);
+
+        auto* proxy = mod_model.createFilterProxyModel(&mod_model);
+        proxy->setSourceModel(&mod_model);
+        proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
+
+        proxy->setFilterRegularExpression(u"Display Name"_s);
+        QCOMPARE(proxy->rowCount(), 1);
+
+        proxy->setFilterRegularExpression(u"supercoolmod\\.jar"_s);
+        QCOMPARE(proxy->rowCount(), 1);
+
+        proxy->setFilterRegularExpression(u"unrelated_query"_s);
+        QCOMPARE(proxy->rowCount(), 0);
+
+        QVERIFY(mod_model.at(0).enable(EnableAction::DISABLE));
+        proxy->setFilterRegularExpression(u"\\.disabled"_s);
+        QCOMPARE(proxy->rowCount(), 1);
     }
 };
 

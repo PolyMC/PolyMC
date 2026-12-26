@@ -206,7 +206,8 @@ std::pair<int, bool> Resource::compare(const Resource& other,
 
 bool Resource::applyFilter(QRegularExpression filter) const
 {
-    return filter.matchView(name()).hasMatch();
+    return filter.matchView(name()).hasMatch() ||
+           filter.matchView(m_file_info.fileName()).hasMatch();
 }
 
 bool Resource::enable(EnableAction action)
