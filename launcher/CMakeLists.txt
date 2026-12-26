@@ -1010,6 +1010,7 @@ endif()
 # Add executable
 add_library(Launcher_logic STATIC
     ${LOGIC_SOURCES} ${LAUNCHER_SOURCES} ${LAUNCHER_UI} ${LAUNCHER_RESOURCES})
+launcher_configure_target_warnings(Launcher_logic)
 target_include_directories(Launcher_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(Launcher_logic PUBLIC
     QT_DISABLE_DEPRECATED_UP_TO=0x060500
@@ -1156,6 +1157,7 @@ if(APPLE)
 endif()
 
 add_executable(${Launcher_Name} MACOSX_BUNDLE WIN32 main.cpp ${LAUNCHER_RCS})
+launcher_configure_target_warnings(${Launcher_Name})
 target_link_libraries(${Launcher_Name} Launcher_logic)
 
 if(DEFINED Launcher_APP_BINARY_NAME AND NOT APPLE)

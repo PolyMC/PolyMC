@@ -15,7 +15,6 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(BUILD_TESTING "Build the testing tree." ON)
-option(ENABLE_LTO "Enable Link Time Optimization" OFF)
 option(ENABLE_UNITY_BUILD "Compile the launcher library in unity batches" OFF)
 
 ######## Set compiler flags ########
@@ -39,43 +38,8 @@ set(CMAKE_JAVA_TARGET_OUTPUT_DIR ${PROJECT_BINARY_DIR}/jars)
 
 include(GenerateExportHeader)
 
-if (MSVC)
-    add_compile_options(
-        /permissive-
-        )
-else()
-    add_compile_options(
-        -fstack-protector-strong
-        -ftrivial-auto-var-init=pattern
-        )
-endif()
-
-# Increases the stack size to 8MB for Windows, only when not building in Debug mode
-# because we don't want random users being affected by stack overflows in release builds,
-# but it's fine in debug builds for finding and fixing them
-if(WIN32)
-    if (MSVC)
-        add_link_options("$<$<NOT:$<CONFIG:Debug>>:/STACK:8388608>")
-    else()
-        add_link_options("$<$<NOT:$<CONFIG:Debug>>:-Wl,--stack,8388608>")
-    endif()
-endif()
-
-if(ENABLE_LTO)
-    if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "MinSizeRel")
-        include(CheckIPOSupported)
-        check_ipo_supported(RESULT ipo_supported OUTPUT ipo_error)
-
-        if(ipo_supported)
-            message(STATUS "IPO / LTO enabled")
-            set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
-        else()
-            message(STATUS "IPO / LTO not supported: <${ipo_error}>")
-        endif()
-    else()
-        message(STATUS "Not enabling IPO / LTO on non-release builds")
-    endif()
-endif()
+# Cross-compiler LTO, PGO, sanitizers, hardening, and warning options
+include(CompilerOptions)
 
 include(CTest)
 
@@ -287,24 +251,24 @@ else()
     message(STATUS "Using system tomlplusplus")
 endif()
 
-if (MSVC)
+if(LAUNCHER_IS_MSVC_FRONTEND)
     add_compile_options(
         /W4
-        )
-elseif((CMAKE_CXX_COMPILER_ID STREQUAL "Clang") OR (CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang"))
+    )
+elseif(LAUNCHER_IS_CLANG_GNU)
     add_compile_options(
         -Wall
         -Wpedantic
         -Wextra
-        )
+    )
 else()
     add_compile_options(
         -Wall
         -Wpedantic
         -Wextra
         -Wcast-align=strict
-        -Wuseless-cast
-        )
+        $<$<COMPILE_LANGUAGE:CXX>:-Wuseless-cast>
+    )
 endif()
 
 add_subdirectory(libraries/launcher) # java based launcher part for Minecraft
