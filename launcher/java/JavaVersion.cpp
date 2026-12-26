@@ -1,17 +1,19 @@
 #include "JavaVersion.h"
 #include <MMCStrings.h>
 
+#include <QAnyStringView>
 #include <QRegularExpression>
 #include <QString>
+#include <QStringView>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
 int getCapturedInteger(const QRegularExpressionMatch& match,
-                       const QString& what)
+                       QAnyStringView what)
 {
-    const auto captured = match.captured(what);
+    const QStringView captured = match.capturedView(what);
     if (captured.isEmpty())
     {
         return 0;
@@ -31,14 +33,14 @@ JavaVersion& JavaVersion::operator=(const QString& rhs)
         u"^(?<major>[0-9]+)([.](?<minor>[0-9]+))?([.](?<security>[0-9]+))?(-("
         "?<prerelease>[a-zA-Z0-9]+))?"_s);
     const QRegularExpression& pattern =
-        rhs.startsWith(u"1."_s) ? old_pattern : new_pattern;
+        rhs.startsWith("1."_L1) ? old_pattern : new_pattern;
 
-    const auto match = pattern.match(m_string);
+    const auto match = pattern.matchView(m_string);
     m_parseable = match.hasMatch();
-    m_major = getCapturedInteger(match, u"major"_s);
-    m_minor = getCapturedInteger(match, u"minor"_s);
-    m_security = getCapturedInteger(match, u"security"_s);
-    m_prerelease = match.captured("prerelease");
+    m_major = getCapturedInteger(match, "major"_L1);
+    m_minor = getCapturedInteger(match, "minor"_L1);
+    m_security = getCapturedInteger(match, "security"_L1);
+    m_prerelease = match.captured("prerelease"_L1);
     return *this;
 }
 

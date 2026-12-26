@@ -45,13 +45,13 @@ namespace Commandline
 {
 
 // commandline splitter
-QStringList splitArgs(QString args)
+QStringList splitArgs(QStringView args)
 {
     QStringList argv;
     QString current;
     bool escape = false;
     QChar inquotes;
-    for (int i = 0; i < args.length(); i++)
+    for (qsizetype i = 0; i < args.length(); i++)
     {
         QChar cchar = args.at(i);
 

@@ -4,6 +4,7 @@
 #include <QList>
 #include <QRegularExpression>
 #include <QString>
+#include <QStringView>
 #include <QVariant>
 #include <utility>
 #include "BaseVersionList.h"
@@ -30,7 +31,7 @@ public:
         return VersionFilter(QRegularExpression(pattern));
     }
 
-    bool accepts(const QString& value) const
+    bool accepts(QStringView value) const
     {
         switch (m_mode)
         {
@@ -39,7 +40,7 @@ public:
             case Mode::Contains:
                 return value.contains(m_pattern);
             case Mode::Regexp:
-                return m_regexp.match(value).hasMatch();
+                return m_regexp.matchView(value).hasMatch();
         }
         return false;
     }

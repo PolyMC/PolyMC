@@ -35,9 +35,9 @@
 
 #pragma once
 
-#include <QString>
-#include <QStringList>
 #include <QRegularExpression>
+#include <QString>
+#include <QStringView>
 #include "DefaultVariable.h"
 
 struct GradleSpecifier
@@ -46,11 +46,19 @@ struct GradleSpecifier
     {
         m_valid = false;
     }
-    GradleSpecifier(const QString& value)
+    GradleSpecifier(QStringView value)
     {
         operator=(value);
     }
+    GradleSpecifier(const QString& value)
+    {
+        operator=(QStringView(value));
+    }
     GradleSpecifier& operator=(const QString& value)
+    {
+        return operator=(QStringView(value));
+    }
+    GradleSpecifier& operator=(QStringView value)
     {
         /*
         org.gradle.test.classifiers : service : 1.0 : jdk15 @ jar
@@ -69,14 +77,15 @@ struct GradleSpecifier
         m_extension = DefaultVariable<QString>(QStringLiteral("jar"));
 
         static const QRegularExpression matcher(
-            QRegularExpression::anchoredPattern(QStringLiteral("([^:@]+):([^:@]+):([^:@]+)"
-                                                "(?::([^:@]+))?"
-                                                "(?:@([^:@]+))?")));
-        const QRegularExpressionMatch match = matcher.match(value);
+            QRegularExpression::anchoredPattern(
+                QStringLiteral("([^:@]+):([^:@]+):([^:@]+)"
+                               "(?::([^:@]+))?"
+                               "(?:@([^:@]+))?")));
+        const QRegularExpressionMatch match = matcher.matchView(value);
         m_valid = match.hasMatch();
         if (!m_valid)
         {
-            m_invalidValue = value;
+            m_invalidValue = value.toString();
             return *this;
         }
         m_groupId = match.captured(1);
@@ -120,17 +129,18 @@ struct GradleSpecifier
         filename += QStringLiteral(".") + static_cast<const QString&>(m_extension);
         return filename;
     }
-    QString toPath(const QString& filename = QString()) const
+    QString toPath(QStringView filename = {}) const
     {
         if (!m_valid)
         {
             return QString();
         }
-        const QString resolved_filename =
-            filename.isEmpty() ? getFileName() : filename;
+        const QString generated = filename.isEmpty() ? getFileName() : QString();
+        const QStringView resolved =
+            filename.isEmpty() ? QStringView(generated) : filename;
         QString path = m_groupId;
         path.replace(u'.', u'/');
-        path += u'/' + m_artifactId + u'/' + m_version + u'/' + resolved_filename;
+        path += u'/' + m_artifactId + u'/' + m_version + u'/' + resolved;
         return path;
     }
     inline bool valid() const noexcept

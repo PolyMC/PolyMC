@@ -1,66 +1,56 @@
 #include "MessageLevel.h"
 
-namespace
+using namespace Qt::StringLiterals;
+
+MessageLevel::Enum MessageLevel::getLevel(QStringView name) noexcept
 {
-MessageLevel::Enum getLevelView(QStringView name)
-{
-    if (name == QLatin1String("Launcher"))
+    if (name == "Launcher"_L1)
     {
         return MessageLevel::Launcher;
     }
-    else if (name == QLatin1String("Debug"))
+    if (name == "Debug"_L1)
     {
         return MessageLevel::Debug;
     }
-    else if (name == QLatin1String("Info"))
+    if (name == "Info"_L1)
     {
         return MessageLevel::Info;
     }
-    else if (name == QLatin1String("Message"))
+    if (name == "Message"_L1)
     {
         return MessageLevel::Message;
     }
-    else if (name == QLatin1String("Warning"))
+    if (name == "Warning"_L1)
     {
         return MessageLevel::Warning;
     }
-    else if (name == QLatin1String("Error"))
+    if (name == "Error"_L1)
     {
         return MessageLevel::Error;
     }
-    else if (name == QLatin1String("Fatal"))
+    if (name == "Fatal"_L1)
     {
         return MessageLevel::Fatal;
         // Skip PrePost, it's not exposed to !![]!
         // Also skip StdErr and StdOut
     }
-    else
-    {
-        return MessageLevel::Unknown;
-    }
-}
-}  // namespace
-
-MessageLevel::Enum MessageLevel::getLevel(const QString& name) noexcept
-{
-    return getLevelView(name);
+    return MessageLevel::Unknown;
 }
 
 MessageLevel::Enum MessageLevel::fromLine(QString& line) noexcept
 {
     // Level prefix
-    if (!line.startsWith(QLatin1String("!![")))
+    if (!line.startsWith("!!["_L1))
     {
         return MessageLevel::Unknown;
     }
-    const qsizetype endmark = line.indexOf(QLatin1String("]!"), 3);
+    const qsizetype endmark = line.indexOf("]!"_L1, 3);
     if (endmark != -1)
     {
-        const auto level =
-            getLevelView(QStringView(line).sliced(3, endmark - 3));
+        const auto level = getLevel(QStringView(line).sliced(3, endmark - 3));
         if (level != MessageLevel::Unknown)
         {
-            line = line.mid(endmark + 2);
+            line = line.sliced(endmark + 2);
         }
         return level;
     }

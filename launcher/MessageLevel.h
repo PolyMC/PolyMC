@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringView>
 
 /**
  * @brief the MessageLevel Enum
@@ -21,7 +22,7 @@ enum Enum
     Error,    /**< Errors */
     Fatal,    /**< Fatal Errors */
 };
-MessageLevel::Enum getLevel(const QString& name) noexcept;
+MessageLevel::Enum getLevel(QStringView name) noexcept;
 
 /* Get message level from a line. Line is modified if it was successful. */
 MessageLevel::Enum fromLine(QString& line) noexcept;

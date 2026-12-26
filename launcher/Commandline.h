@@ -17,8 +17,8 @@
 
 #pragma once
 
-#include <QString>
 #include <QStringList>
+#include <QStringView>
 
 /**
  * @file libutil/include/cmdutils.h
@@ -33,5 +33,5 @@ namespace Commandline
  * @param args the argument string
  * @return a QStringList containing all arguments
  */
-QStringList splitArgs(QString args);
+QStringList splitArgs(QStringView args);
 }  // namespace Commandline

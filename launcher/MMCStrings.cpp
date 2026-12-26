@@ -10,13 +10,13 @@ namespace
 constexpr qint64 k_kib = 1024;
 constexpr qint64 k_mib = 1024 * 1024;
 
-QChar charAt(const QString& text, qsizetype index)
+QChar charAt(QStringView text, qsizetype index) noexcept
 {
     return index < text.size() ? text.at(index) : QChar();
 }
 }  // namespace
 
-int Strings::naturalCompare(const QString& s1, const QString& s2,
+int Strings::naturalCompare(QStringView s1, QStringView s2,
                             Qt::CaseSensitivity cs) noexcept
 {
     const qsizetype len1 = s1.size();
@@ -115,7 +115,7 @@ int Strings::naturalCompare(const QString& s1, const QString& s2,
         ++i2;
     }
 
-    return QString::compare(s1, s2, cs);
+    return s1.compare(s2, cs);
 }
 
 QString Strings::formatCount(qint64 value) noexcept
@@ -246,15 +246,14 @@ QString Strings::formatTransferDetails(qint64 done, qint64 total,
     return parts.join(QStringLiteral(", "));
 }
 
-QString Strings::formatTransferStatus(const QString& prefix, qint64 count,
-                                      const QString& singular,
-                                      const QString& plural,
+QString Strings::formatTransferStatus(QStringView prefix, qint64 count,
+                                      QStringView singular, QStringView plural,
                                       qint64 capacity) noexcept
 {
-    QString text = prefix;
+    QString text = prefix.toString();
     if (count > 0 && !singular.isEmpty())
     {
-        const QString& noun =
+        const QStringView noun =
             (count == 1 || plural.isEmpty()) ? singular : plural;
         if (!text.isEmpty())
         {

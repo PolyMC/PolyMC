@@ -2,7 +2,7 @@
 #include <QString>
 #include "ParseUtils.h"
 
-QDateTime timeFromS3Time(QString str)
+QDateTime timeFromS3Time(QStringView str)
 {
     return QDateTime::fromString(str, Qt::ISODate);
 }

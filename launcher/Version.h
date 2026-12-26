@@ -65,91 +65,79 @@ private:
     QString m_string;
     struct Section
     {
-        explicit Section(const QString& text)
+        explicit Section(QStringView text) : m_full_string(text.toString())
         {
-            m_fullString = text;
-            int cutoff = m_fullString.size();
-            for (int i = 0; i < m_fullString.size(); i++)
+            qsizetype cutoff = text.size();
+            for (qsizetype i = 0; i < text.size(); i++)
             {
-                if (!m_fullString[i].isDigit())
+                if (!text[i].isDigit())
                 {
                     cutoff = i;
                     break;
                 }
             }
 
-            const auto number_part = QStringView{m_fullString}.left(cutoff);
-
-            if (number_part.size())
+            const QStringView number_part = text.first(cutoff);
+            if (!number_part.isEmpty())
             {
                 bool ok = false;
-                m_numPart = number_part.toULongLong(&ok);
-                numValid = ok;
+                m_num_part = number_part.toULongLong(&ok);
+                m_num_valid = ok;
             }
-            const auto string_part = QStringView{m_fullString}.mid(cutoff);
-
-            if (string_part.size())
+            const QStringView string_part = text.sliced(cutoff);
+            if (!string_part.isEmpty())
             {
-                m_stringPart = string_part.toString();
+                m_string_part = string_part.toString();
             }
         }
         explicit Section() noexcept = default;
-        bool numValid = false;
-        quint64 m_numPart = 0;
-        QString m_stringPart;
-        QString m_fullString;
+        bool m_num_valid = false;
+        quint64 m_num_part = 0;
+        QString m_string_part;
+        QString m_full_string;
 
         inline bool operator!=(const Section& other) const noexcept
         {
-            if (numValid && other.numValid)
+            if (m_num_valid && other.m_num_valid)
             {
-                return m_numPart != other.m_numPart ||
-                       m_stringPart != other.m_stringPart;
+                return m_num_part != other.m_num_part ||
+                       m_string_part != other.m_string_part;
             }
-            else
-            {
-                return m_fullString != other.m_fullString;
-            }
+            return m_full_string != other.m_full_string;
         }
         inline bool operator<(const Section& other) const noexcept
         {
-            if (numValid && other.numValid)
+            if (m_num_valid && other.m_num_valid)
             {
-                if (m_numPart < other.m_numPart)
+                if (m_num_part < other.m_num_part)
                 {
                     return true;
                 }
-                if (m_numPart == other.m_numPart &&
-                    m_stringPart < other.m_stringPart)
+                if (m_num_part == other.m_num_part &&
+                    m_string_part < other.m_string_part)
                 {
                     return true;
                 }
                 return false;
             }
-            else
-            {
-                return m_fullString < other.m_fullString;
-            }
+            return m_full_string < other.m_full_string;
         }
         inline bool operator>(const Section& other) const noexcept
         {
-            if (numValid && other.numValid)
+            if (m_num_valid && other.m_num_valid)
             {
-                if (m_numPart > other.m_numPart)
+                if (m_num_part > other.m_num_part)
                 {
                     return true;
                 }
-                if (m_numPart == other.m_numPart &&
-                    m_stringPart > other.m_stringPart)
+                if (m_num_part == other.m_num_part &&
+                    m_string_part > other.m_string_part)
                 {
                     return true;
                 }
                 return false;
             }
-            else
-            {
-                return m_fullString > other.m_fullString;
-            }
+            return m_full_string > other.m_full_string;
         }
     };
     int m_era = 0;
