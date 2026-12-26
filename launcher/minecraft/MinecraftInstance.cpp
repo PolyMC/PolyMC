@@ -680,7 +680,19 @@ void MinecraftInstance::loadSpecificSettings()
             global_settings->getSetting(u"UseNativeOpenAL"_s),
             native_library_workarounds_override);
         m_settings->registerOverride(
+            global_settings->getSetting(u"CustomOpenALPath"_s),
+            native_library_workarounds_override);
+        m_settings->registerOverride(
             global_settings->getSetting(u"UseNativeGLFW"_s),
+            native_library_workarounds_override);
+        m_settings->registerOverride(
+            global_settings->getSetting(u"CustomGLFWPath"_s),
+            native_library_workarounds_override);
+        m_settings->registerOverride(
+            global_settings->getSetting(u"UseNativeSDL"_s),
+            native_library_workarounds_override);
+        m_settings->registerOverride(
+            global_settings->getSetting(u"CustomSDLPath"_s),
             native_library_workarounds_override);
 
         // Performance related options

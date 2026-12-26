@@ -62,6 +62,7 @@
 #include "minecraft/auth/MinecraftAccount.h"
 
 #include "Application.h"
+#include "BuildConfig.h"
 #include "SystemInformation.h"
 
 using namespace Qt::StringLiterals;
@@ -117,6 +118,13 @@ InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
             &InstanceSettingsPage::managedJavaSelected);
     connect(ui->javaPathTextBox, &QLineEdit::textChanged, this,
             &InstanceSettingsPage::syncManagedJavaSelection);
+
+    connect(ui->useNativeGLFWCheck, &QAbstractButton::toggled,
+            ui->lineEditGLFWPath, &QWidget::setEnabled);
+    connect(ui->useNativeOpenALCheck, &QAbstractButton::toggled,
+            ui->lineEditOpenALPath, &QWidget::setEnabled);
+    connect(ui->useNativeSDLCheck, &QAbstractButton::toggled,
+            ui->lineEditSDLPath, &QWidget::setEnabled);
 
     loadSettings();
 }
@@ -323,12 +331,23 @@ void InstanceSettingsPage::applySettings()
     {
         m_settings->set(u"UseNativeOpenAL"_s,
                         ui->useNativeOpenALCheck->isChecked());
+        m_settings->set(u"CustomOpenALPath"_s,
+                        ui->lineEditOpenALPath->text().trimmed());
         m_settings->set(u"UseNativeGLFW"_s, ui->useNativeGLFWCheck->isChecked());
+        m_settings->set(u"CustomGLFWPath"_s,
+                        ui->lineEditGLFWPath->text().trimmed());
+        m_settings->set(u"UseNativeSDL"_s, ui->useNativeSDLCheck->isChecked());
+        m_settings->set(u"CustomSDLPath"_s,
+                        ui->lineEditSDLPath->text().trimmed());
     }
     else
     {
         m_settings->reset(u"UseNativeOpenAL"_s);
+        m_settings->reset(u"CustomOpenALPath"_s);
         m_settings->reset(u"UseNativeGLFW"_s);
+        m_settings->reset(u"CustomGLFWPath"_s);
+        m_settings->reset(u"UseNativeSDL"_s);
+        m_settings->reset(u"CustomSDLPath"_s);
     }
 
     // Performance
@@ -485,10 +504,39 @@ void InstanceSettingsPage::loadSettings()
     // Workarounds
     ui->nativeWorkaroundsGroupBox->setChecked(
         m_settings->get(u"OverrideNativeWorkarounds"_s).toBool());
-    ui->useNativeGLFWCheck->setChecked(
-        m_settings->get(u"UseNativeGLFW"_s).toBool());
-    ui->useNativeOpenALCheck->setChecked(
-        m_settings->get(u"UseNativeOpenAL"_s).toBool());
+
+    const bool native_glfw = m_settings->get(u"UseNativeGLFW"_s).toBool();
+    ui->useNativeGLFWCheck->setChecked(native_glfw);
+    ui->lineEditGLFWPath->setEnabled(native_glfw);
+    ui->lineEditGLFWPath->setText(
+        m_settings->get(u"CustomGLFWPath"_s).toString().trimmed());
+    const QString detected_glfw = APPLICATION->detectedGLFWPath();
+    ui->lineEditGLFWPath->setPlaceholderText(
+        detected_glfw.isEmpty()
+            ? tr("Path to %1 library file").arg(BuildConfig.GLFW_LIBRARY_NAME)
+            : detected_glfw);
+
+    const bool native_openal = m_settings->get(u"UseNativeOpenAL"_s).toBool();
+    ui->useNativeOpenALCheck->setChecked(native_openal);
+    ui->lineEditOpenALPath->setEnabled(native_openal);
+    ui->lineEditOpenALPath->setText(
+        m_settings->get(u"CustomOpenALPath"_s).toString().trimmed());
+    const QString detected_openal = APPLICATION->detectedOpenALPath();
+    ui->lineEditOpenALPath->setPlaceholderText(
+        detected_openal.isEmpty()
+            ? tr("Path to %1 library file").arg(BuildConfig.OPENAL_LIBRARY_NAME)
+            : detected_openal);
+
+    const bool native_sdl = m_settings->get(u"UseNativeSDL"_s).toBool();
+    ui->useNativeSDLCheck->setChecked(native_sdl);
+    ui->lineEditSDLPath->setEnabled(native_sdl);
+    ui->lineEditSDLPath->setText(
+        m_settings->get(u"CustomSDLPath"_s).toString().trimmed());
+    const QString detected_sdl = APPLICATION->detectedSDLPath();
+    ui->lineEditSDLPath->setPlaceholderText(
+        detected_sdl.isEmpty()
+            ? tr("Path to %1 library file").arg(BuildConfig.SDL_LIBRARY_NAME)
+            : detected_sdl);
 
     // Performance
     ui->perfomanceGroupBox->setChecked(

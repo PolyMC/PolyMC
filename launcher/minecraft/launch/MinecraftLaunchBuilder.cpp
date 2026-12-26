@@ -287,6 +287,73 @@ QStringList extraArguments(MinecraftInstance& instance)
             (agent->argument().isEmpty() ? QString()
                                          : QString(u"="_s + agent->argument())));
     }
+
+    {
+        const auto inst_settings = instance.settings();
+        QString openal_path;
+        QString glfw_path;
+        QString sdl_path;
+
+        if (inst_settings->get(u"UseNativeOpenAL"_s).toBool())
+        {
+            openal_path = APPLICATION->detectedOpenALPath();
+            const QString custom_path =
+                inst_settings->get(u"CustomOpenALPath"_s).toString().trimmed();
+            if (!custom_path.isEmpty())
+            {
+                openal_path = custom_path;
+            }
+        }
+        if (inst_settings->get(u"UseNativeGLFW"_s).toBool())
+        {
+            glfw_path = APPLICATION->detectedGLFWPath();
+            const QString custom_path =
+                inst_settings->get(u"CustomGLFWPath"_s).toString().trimmed();
+            if (!custom_path.isEmpty())
+            {
+                glfw_path = custom_path;
+            }
+        }
+        if (inst_settings->get(u"UseNativeSDL"_s).toBool())
+        {
+            sdl_path = APPLICATION->detectedSDLPath();
+            const QString custom_path =
+                inst_settings->get(u"CustomSDLPath"_s).toString().trimmed();
+            if (!custom_path.isEmpty())
+            {
+                sdl_path = custom_path;
+            }
+        }
+
+        if (!openal_path.isEmpty())
+        {
+            const QFileInfo openal_info(openal_path);
+            if (openal_info.exists())
+            {
+                list.append(u"-Dorg.lwjgl.openal.libname="_s +
+                            openal_info.absoluteFilePath());
+            }
+        }
+        if (!glfw_path.isEmpty())
+        {
+            const QFileInfo glfw_info(glfw_path);
+            if (glfw_info.exists())
+            {
+                list.append(u"-Dorg.lwjgl.glfw.libname="_s +
+                            glfw_info.absoluteFilePath());
+            }
+        }
+        if (!sdl_path.isEmpty())
+        {
+            const QFileInfo sdl_info(sdl_path);
+            if (sdl_info.exists())
+            {
+                list.append(u"-Dorg.lwjgl.sdl.libname="_s +
+                            sdl_info.absoluteFilePath());
+            }
+        }
+    }
+
     return list;
 }
 
@@ -579,7 +646,8 @@ QStringList verboseDescription(MinecraftInstance& instance,
     const bool native_openal =
         inst_settings->get(u"UseNativeOpenAL"_s).toBool();
     const bool native_glfw = inst_settings->get(u"UseNativeGLFW"_s).toBool();
-    if (native_openal || native_glfw)
+    const bool native_sdl = inst_settings->get(u"UseNativeSDL"_s).toBool();
+    if (native_openal || native_glfw || native_sdl)
     {
         if (native_openal)
         {
@@ -588,6 +656,10 @@ QStringList verboseDescription(MinecraftInstance& instance,
         if (native_glfw)
         {
             out << u"Using system GLFW."_s;
+        }
+        if (native_sdl)
+        {
+            out << u"Using system SDL."_s;
         }
         out << u""_s;
     }

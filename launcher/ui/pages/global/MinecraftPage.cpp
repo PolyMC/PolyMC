@@ -36,8 +36,9 @@
 #include "MinecraftPage.h"
 #include "ui_MinecraftPage.h"
 
-#include "settings/SettingsObject.h"
 #include "Application.h"
+#include "BuildConfig.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
@@ -45,6 +46,12 @@ MinecraftPage::MinecraftPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::MinecraftPage)
 {
     ui->setupUi(this);
+    connect(ui->useNativeGLFWCheck, &QAbstractButton::toggled,
+            ui->lineEditGLFWPath, &QWidget::setEnabled);
+    connect(ui->useNativeOpenALCheck, &QAbstractButton::toggled,
+            ui->lineEditOpenALPath, &QWidget::setEnabled);
+    connect(ui->useNativeSDLCheck, &QAbstractButton::toggled,
+            ui->lineEditSDLPath, &QWidget::setEnabled);
     loadSettings();
     updateCheckboxStuff();
 }
@@ -87,7 +94,11 @@ void MinecraftPage::applySettings()
 
     // Native library workarounds
     s->set(u"UseNativeOpenAL"_s, ui->useNativeOpenALCheck->isChecked());
+    s->set(u"CustomOpenALPath"_s, ui->lineEditOpenALPath->text().trimmed());
     s->set(u"UseNativeGLFW"_s, ui->useNativeGLFWCheck->isChecked());
+    s->set(u"CustomGLFWPath"_s, ui->lineEditGLFWPath->text().trimmed());
+    s->set(u"UseNativeSDL"_s, ui->useNativeSDLCheck->isChecked());
+    s->set(u"CustomSDLPath"_s, ui->lineEditSDLPath->text().trimmed());
 
     // Peformance related options
     s->set(u"EnableFeralGamemode"_s, ui->enableFeralGamemodeCheck->isChecked());
@@ -114,8 +125,38 @@ void MinecraftPage::loadSettings()
     ui->windowWidthSpinBox->setValue(s->get(u"MinecraftWinWidth"_s).toInt());
     ui->windowHeightSpinBox->setValue(s->get(u"MinecraftWinHeight"_s).toInt());
 
-    ui->useNativeOpenALCheck->setChecked(s->get(u"UseNativeOpenAL"_s).toBool());
-    ui->useNativeGLFWCheck->setChecked(s->get(u"UseNativeGLFW"_s).toBool());
+    const bool native_openal = s->get(u"UseNativeOpenAL"_s).toBool();
+    ui->useNativeOpenALCheck->setChecked(native_openal);
+    ui->lineEditOpenALPath->setEnabled(native_openal);
+    ui->lineEditOpenALPath->setText(
+        s->get(u"CustomOpenALPath"_s).toString().trimmed());
+    const QString detected_openal = APPLICATION->detectedOpenALPath();
+    ui->lineEditOpenALPath->setPlaceholderText(
+        detected_openal.isEmpty()
+            ? tr("Path to %1 library file").arg(BuildConfig.OPENAL_LIBRARY_NAME)
+            : detected_openal);
+
+    const bool native_glfw = s->get(u"UseNativeGLFW"_s).toBool();
+    ui->useNativeGLFWCheck->setChecked(native_glfw);
+    ui->lineEditGLFWPath->setEnabled(native_glfw);
+    ui->lineEditGLFWPath->setText(
+        s->get(u"CustomGLFWPath"_s).toString().trimmed());
+    const QString detected_glfw = APPLICATION->detectedGLFWPath();
+    ui->lineEditGLFWPath->setPlaceholderText(
+        detected_glfw.isEmpty()
+            ? tr("Path to %1 library file").arg(BuildConfig.GLFW_LIBRARY_NAME)
+            : detected_glfw);
+
+    const bool native_sdl = s->get(u"UseNativeSDL"_s).toBool();
+    ui->useNativeSDLCheck->setChecked(native_sdl);
+    ui->lineEditSDLPath->setEnabled(native_sdl);
+    ui->lineEditSDLPath->setText(
+        s->get(u"CustomSDLPath"_s).toString().trimmed());
+    const QString detected_sdl = APPLICATION->detectedSDLPath();
+    ui->lineEditSDLPath->setPlaceholderText(
+        detected_sdl.isEmpty()
+            ? tr("Path to %1 library file").arg(BuildConfig.SDL_LIBRARY_NAME)
+            : detected_sdl);
 
     ui->enableFeralGamemodeCheck->setChecked(
         s->get(u"EnableFeralGamemode"_s).toBool());

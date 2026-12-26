@@ -61,6 +61,9 @@ set(CORE_SOURCES
     FileSystem.h
     FileSystem.cpp
 
+    LibraryUtils.h
+    LibraryUtils.cpp
+
     Logging.h
     Logging.cpp
 

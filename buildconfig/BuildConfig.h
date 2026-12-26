@@ -181,6 +181,10 @@ public:
         QStringLiteral("https://staging-api.modrinth.com/v2");
     QString MODRINTH_PROD_URL = QStringLiteral("https://api.modrinth.com/v2");
 
+    QString GLFW_LIBRARY_NAME;
+    QString OPENAL_LIBRARY_NAME;
+    QString SDL_LIBRARY_NAME;
+
     QString versionString() const;
     /**
      * \brief Converts the Version to a string.

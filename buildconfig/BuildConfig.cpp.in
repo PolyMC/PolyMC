@@ -126,6 +126,10 @@ Config::Config()
     TRANSLATIONS_URL = u"@Launcher_TRANSLATIONS_URL@"_s;
     DISCORD_URL = u"@Launcher_DISCORD_URL@"_s;
     SUBREDDIT_URL = u"@Launcher_SUBREDDIT_URL@"_s;
+
+    GLFW_LIBRARY_NAME = u"@Launcher_GLFW_LIBRARY_NAME@"_s;
+    OPENAL_LIBRARY_NAME = u"@Launcher_OPENAL_LIBRARY_NAME@"_s;
+    SDL_LIBRARY_NAME = u"@Launcher_SDL_LIBRARY_NAME@"_s;
 }
 
 QString Config::versionString() const

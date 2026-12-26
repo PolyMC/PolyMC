@@ -140,6 +140,7 @@
 
 #include <FileSystem.h>
 #include <DesktopServices.h>
+#include <LibraryUtils.h>
 #include <LocalPeer.h>
 
 using namespace Qt::StringLiterals;
@@ -258,6 +259,10 @@ struct ApplicationPrivate
 
     QString m_root_path;
     QString m_chosen_mango;
+    QString m_detected_glfw_path;
+    QString m_detected_openal_path;
+    QString m_detected_sdl_path;
+    bool m_libraries_detected = false;
     Application::Status m_status = Application::StartingUp;
     Application::Capabilities m_capabilities;
 
@@ -708,7 +713,11 @@ Application::Application(int& argc, char** argv)
 
         // Native library workarounds
         settings_obj->registerSetting(u"UseNativeOpenAL"_s, false);
+        settings_obj->registerSetting(u"CustomOpenALPath"_s, u""_s);
         settings_obj->registerSetting(u"UseNativeGLFW"_s, false);
+        settings_obj->registerSetting(u"CustomGLFWPath"_s, u""_s);
+        settings_obj->registerSetting(u"UseNativeSDL"_s, false);
+        settings_obj->registerSetting(u"CustomSDLPath"_s, u""_s);
 
         // Peformance related options
         settings_obj->registerSetting(u"EnableFeralGamemode"_s, false);
@@ -1463,6 +1472,43 @@ Application::Capabilities Application::capabilities() const
 const QString& Application::chosenmango() const
 {
     return m_d->m_chosen_mango;
+}
+
+void Application::detectLibraries()
+{
+    if (m_d->m_libraries_detected)
+    {
+        return;
+    }
+    m_d->m_libraries_detected = true;
+#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+    m_d->m_detected_glfw_path = LibraryUtils::find(BuildConfig.GLFW_LIBRARY_NAME);
+    m_d->m_detected_openal_path =
+        LibraryUtils::find(BuildConfig.OPENAL_LIBRARY_NAME);
+    m_d->m_detected_sdl_path = LibraryUtils::find(BuildConfig.SDL_LIBRARY_NAME);
+    qCDebug(lcLauncher) << "Detected native libraries:"
+                        << m_d->m_detected_glfw_path
+                        << m_d->m_detected_openal_path
+                        << m_d->m_detected_sdl_path;
+#endif
+}
+
+const QString& Application::detectedGLFWPath()
+{
+    detectLibraries();
+    return m_d->m_detected_glfw_path;
+}
+
+const QString& Application::detectedOpenALPath()
+{
+    detectLibraries();
+    return m_d->m_detected_openal_path;
+}
+
+const QString& Application::detectedSDLPath()
+{
+    detectLibraries();
+    return m_d->m_detected_sdl_path;
 }
 
 BaseProfilerFactory* Application::profiler(const QString& id) const

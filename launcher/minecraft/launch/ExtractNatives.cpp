@@ -47,7 +47,7 @@ static QString replaceSuffix(QString target, const QString& suffix,
 }
 
 static bool unzipNatives(const QString& source, const QString& destination,
-                         bool jnihack, bool openal, bool glfw)
+                         bool jnihack, bool openal, bool glfw, bool sdl)
 {
     Archive::Reader reader;
     if (!reader.open(source, Archive::ReadMode::ZipOnly))
@@ -73,7 +73,8 @@ static bool unzipNatives(const QString& source, const QString& destination,
 
         QString name = info.m_name;
         if ((glfw && name.contains("glfw"_L1, Qt::CaseInsensitive)) ||
-            (openal && name.contains("openal"_L1, Qt::CaseInsensitive)))
+            (openal && name.contains("openal"_L1, Qt::CaseInsensitive)) ||
+            (sdl && name.contains("sdl"_L1, Qt::CaseInsensitive)))
         {
             if (!reader.skipEntry())
             {
@@ -142,6 +143,7 @@ void ExtractNatives::executeTask()
     const auto settings = minecraft_instance->settings();
     const bool native_openal = settings->get(u"UseNativeOpenAL"_s).toBool();
     const bool native_glfw = settings->get(u"UseNativeGLFW"_s).toBool();
+    const bool native_sdl = settings->get(u"UseNativeSDL"_s).toBool();
 
     const auto output_path = minecraft_instance->getNativePath();
     const auto java_version = minecraft_instance->getJavaVersion();
@@ -149,7 +151,7 @@ void ExtractNatives::executeTask()
     for (const auto& source : native_jars)
     {
         if (!unzipNatives(source, output_path, jni_hack_enabled, native_openal,
-                          native_glfw))
+                          native_glfw, native_sdl))
         {
             const char* reason = QT_TR_NOOP(
                 "Couldn't extract native jar '%1' to destination '%2'");

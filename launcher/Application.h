@@ -171,6 +171,9 @@ public:
     Capabilities capabilities() const;
 
     const QString& chosenmango() const;
+    const QString& detectedGLFWPath();
+    const QString& detectedOpenALPath();
+    const QString& detectedSDLPath();
 
     /*!
      * Opens a json file using either a system default editor, or, if not empty,
@@ -214,6 +217,7 @@ private Q_SLOTS:
 private:
     void onIconsDirChanged(const Setting&, const QVariant& value);
     void insertTheme(ITheme* theme);
+    void detectLibraries();
     void onAboutToQuit();
     void controllerAborted();
     bool isJavaSetupRequired();
