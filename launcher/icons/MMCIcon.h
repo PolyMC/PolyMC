@@ -14,8 +14,10 @@
  */
 
 #pragma once
-#include <QString>
+
+#include <QByteArray>
 #include <QIcon>
+#include <QString>
 
 enum IconType : unsigned
 {
@@ -26,14 +28,21 @@ enum IconType : unsigned
     ToBeDeleted
 };
 
+QByteArray sniffIconFormat(const QString& path);
+QIcon loadIconFromFile(const QString& path, const QByteArray& format);
+
 struct MMCImage
 {
-    QIcon icon;
+    mutable QIcon icon;
     QString key;
     QString filename;
+    QByteArray m_format;
+    mutable bool m_load_failed = false;
+
     bool present() const
     {
-        return !icon.isNull() || !key.isEmpty();
+        return !icon.isNull() || !key.isEmpty() ||
+               (!filename.isEmpty() && !m_load_failed);
     }
 };
 
@@ -51,6 +60,8 @@ struct MMCIcon
     void remove(IconType type);
     void replace(IconType type, const QIcon& icon,
                  const QString& path = QString());
+    void replaceFile(IconType type, const QString& path,
+                     const QByteArray& format);
     void replace(IconType type, const QString& key);
     bool isBuiltIn() const;
     QString getFilePath() const;

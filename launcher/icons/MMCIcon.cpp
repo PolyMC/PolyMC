@@ -34,7 +34,183 @@
  */
 
 #include "MMCIcon.h"
+
+#include <QByteArrayView>
+#include <QFile>
+#include <QFileInfo>
 #include <QIcon>
+#include <QImage>
+#include <QImageReader>
+#include <QPixmap>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+
+bool looksLikeSvg(QByteArrayView header) noexcept
+{
+    if (header.startsWith("\xEF\xBB\xBF"))
+    {
+        header = header.sliced(3);
+    }
+    header = header.trimmed();
+    return (header.size() >= 4 &&
+            header.first(4).compare("<svg", Qt::CaseInsensitive) == 0) ||
+           (header.size() >= 5 &&
+            header.first(5).compare("<?xml", Qt::CaseInsensitive) == 0);
+}
+
+QByteArray fallbackFormatFromSuffix(const QString& path)
+{
+    const QString suffix = QFileInfo(path).suffix();
+    if (suffix.compare("svg"_L1, Qt::CaseInsensitive) == 0 ||
+        suffix.compare("svgz"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QByteArrayLiteral("svg");
+    }
+    if (suffix.compare("tga"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QByteArrayLiteral("tga");
+    }
+    if (suffix.compare("wbmp"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QByteArrayLiteral("wbmp");
+    }
+    if (suffix.compare("xpm"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return QByteArrayLiteral("xpm");
+    }
+    return {};
+}
+
+}  // namespace
+
+QByteArray sniffIconFormat(const QString& path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        return {};
+    }
+    char buf[64]{};
+    const qint64 len = file.read(buf, sizeof(buf));
+    if (len <= 0)
+    {
+        return {};
+    }
+
+    const QByteArrayView hdr(buf, static_cast<qsizetype>(len));
+    if (hdr.startsWith("\x89PNG\r\n\x1a\n"))
+    {
+        return QByteArrayLiteral("png");
+    }
+    if (hdr.startsWith("\xFF\xD8\xFF"))
+    {
+        return QByteArrayLiteral("jpeg");
+    }
+    if (hdr.size() >= 12 && hdr.first(4) == "RIFF" &&
+        hdr.sliced(8, 4) == "WEBP")
+    {
+        return QByteArrayLiteral("webp");
+    }
+    if (hdr.startsWith("GIF87a") || hdr.startsWith("GIF89a"))
+    {
+        return QByteArrayLiteral("gif");
+    }
+    if (hdr.startsWith(QByteArrayView("\x00\x00\x01\x00", 4)))
+    {
+        return QByteArrayLiteral("ico");
+    }
+    if (hdr.startsWith("BM"))
+    {
+        return QByteArrayLiteral("bmp");
+    }
+    if (hdr.startsWith(QByteArrayView("II\x2A\x00", 4)) ||
+        hdr.startsWith(QByteArrayView("MM\x00\x2A", 4)))
+    {
+        return QByteArrayLiteral("tiff");
+    }
+    if (hdr.startsWith("icns"))
+    {
+        return QByteArrayLiteral("icns");
+    }
+    if (looksLikeSvg(hdr))
+    {
+        return QByteArrayLiteral("svg");
+    }
+    return fallbackFormatFromSuffix(path);
+}
+
+QIcon loadIconFromFile(const QString& path, const QByteArray& format)
+{
+    if (format == "svg")
+    {
+        if (path.endsWith(".svg"_L1, Qt::CaseInsensitive) ||
+            path.endsWith(".svgz"_L1, Qt::CaseInsensitive))
+        {
+            return QIcon(path);
+        }
+        QImageReader reader(path, QByteArrayLiteral("svg"));
+        QSize size = reader.size();
+        if (size.isValid() && !size.isEmpty())
+        {
+            size.scale(256, 256, Qt::KeepAspectRatio);
+            reader.setScaledSize(size);
+        }
+        else
+        {
+            reader.setScaledSize(QSize(256, 256));
+        }
+        const QImage img = reader.read();
+        if (!img.isNull())
+        {
+            return QIcon(QPixmap::fromImage(img));
+        }
+        return {};
+    }
+
+    if (!format.isEmpty())
+    {
+        QImageReader reader(path, format);
+        reader.setAutoTransform(true);
+        if (format == "ico" && reader.imageCount() > 1)
+        {
+            QIcon icon;
+            const int count = reader.imageCount();
+            for (int i = 0; i < count; ++i)
+            {
+                const QImage img = reader.read();
+                if (!img.isNull())
+                {
+                    icon.addPixmap(QPixmap::fromImage(img));
+                }
+                if (!reader.jumpToNextImage())
+                {
+                    break;
+                }
+            }
+            if (!icon.isNull())
+            {
+                return icon;
+            }
+            return {};
+        }
+        const QImage img = reader.read();
+        if (!img.isNull())
+        {
+            return QIcon(QPixmap::fromImage(img));
+        }
+        return {};
+    }
+
+    const QIcon fallback(path);
+    if (fallback.availableSizes().isEmpty())
+    {
+        return {};
+    }
+    return fallback;
+}
 
 IconType operator--(IconType& type, int)
 {
@@ -77,17 +253,31 @@ bool MMCIcon::has(IconType type) const
 
 QIcon MMCIcon::icon() const
 {
-    if (m_current_type == IconType::ToBeDeleted)
+    for (auto candidate = m_current_type; candidate != IconType::ToBeDeleted;
+         candidate--)
     {
-        return QIcon();
+        const auto& image = m_images[candidate];
+        if (!image.icon.isNull())
+        {
+            return image.icon;
+        }
+        if (!image.filename.isEmpty() && !image.m_load_failed)
+        {
+            QIcon loaded = loadIconFromFile(image.filename, image.m_format);
+            if (!loaded.isNull())
+            {
+                image.icon = std::move(loaded);
+                return image.icon;
+            }
+            image.m_load_failed = true;
+        }
+        if (!image.key.isEmpty())
+        {
+            // FIXME: inject this.
+            return QIcon::fromTheme(image.key);
+        }
     }
-    const auto& current_icon = m_images[m_current_type].icon;
-    if (!current_icon.isNull())
-    {
-        return current_icon;
-    }
-    // FIXME: inject this.
-    return QIcon::fromTheme(m_images[m_current_type].key);
+    return QIcon();
 }
 
 void MMCIcon::remove(IconType type)
@@ -99,6 +289,8 @@ void MMCIcon::remove(IconType type)
     m_images[type].filename = QString();
     m_images[type].icon = QIcon();
     m_images[type].key = QString();
+    m_images[type].m_format.clear();
+    m_images[type].m_load_failed = false;
     if (type != m_current_type)
     {
         return;
@@ -124,6 +316,22 @@ void MMCIcon::replace(IconType type, const QIcon& icon, const QString& path)
     m_images[type].icon = icon;
     m_images[type].filename = path;
     m_images[type].key = QString();
+    m_images[type].m_format.clear();
+    m_images[type].m_load_failed = false;
+}
+
+void MMCIcon::replaceFile(IconType type, const QString& path,
+                          const QByteArray& format)
+{
+    if (type > m_current_type || m_current_type == IconType::ToBeDeleted)
+    {
+        m_current_type = type;
+    }
+    m_images[type].icon = QIcon();
+    m_images[type].filename = path;
+    m_images[type].key = QString();
+    m_images[type].m_format = format;
+    m_images[type].m_load_failed = false;
 }
 
 void MMCIcon::replace(IconType type, const QString& key)
@@ -135,6 +343,8 @@ void MMCIcon::replace(IconType type, const QString& key)
     m_images[type].icon = QIcon();
     m_images[type].filename = QString();
     m_images[type].key = key;
+    m_images[type].m_format.clear();
+    m_images[type].m_load_failed = false;
 }
 
 QString MMCIcon::getFilePath() const

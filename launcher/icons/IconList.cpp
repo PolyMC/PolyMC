@@ -58,12 +58,14 @@ bool iconKeyLess(const MMCIcon& first, const MMCIcon& second)
     return first.m_key.localeAwareCompare(second.m_key) < 0;
 }
 
-bool isSupportedIconSuffix(const QString& suffix)
+bool isSupportedIconSuffix(QStringView suffix) noexcept
 {
-    const QString lower = suffix.toLower();
-    return lower == QLatin1String("jpeg") || lower == QLatin1String("png") ||
-           lower == QLatin1String("jpg") || lower == QLatin1String("ico") ||
-           lower == QLatin1String("svg") || lower == QLatin1String("gif");
+    return suffix.compare("jpeg"_L1, Qt::CaseInsensitive) == 0 ||
+           suffix.compare("png"_L1, Qt::CaseInsensitive) == 0 ||
+           suffix.compare("jpg"_L1, Qt::CaseInsensitive) == 0 ||
+           suffix.compare("ico"_L1, Qt::CaseInsensitive) == 0 ||
+           suffix.compare("svg"_L1, Qt::CaseInsensitive) == 0 ||
+           suffix.compare("gif"_L1, Qt::CaseInsensitive) == 0;
 }
 
 QString keyFromFileInfo(const QFileInfo& file)
@@ -249,13 +251,17 @@ void IconList::fileChanged(const QString& path)
     {
         return;
     }
-    const QIcon loaded_icon(path);
-    if (!loaded_icon.availableSizes().size())
+    const QByteArray format = sniffIconFormat(path);
+    const QIcon loaded_icon = loadIconFromFile(path, format);
+    if (loaded_icon.isNull())
     {
         return;
     }
 
-    icons[icon_index].m_images[IconType::FileBased].icon = loaded_icon;
+    auto& image = icons[icon_index].m_images[IconType::FileBased];
+    image.icon = loaded_icon;
+    image.m_format = format;
+    image.m_load_failed = false;
     dataChanged(index(icon_index), index(icon_index));
     Q_EMIT iconUpdated(key);
 }
@@ -482,35 +488,59 @@ bool IconList::addThemeIcon(const QString& key)
 bool IconList::addIcon(const QString& key, const QString& name,
                        const QString& path, const IconType type)
 {
-    // replace the icon even? is the input valid?
-    const QIcon new_icon(path);
-    if (new_icon.isNull())
+    // Sniff magic bytes to validate and record the format lazily without
+    // waking up QMimeDatabase or decoding icons that are never displayed.
+    const QByteArray format = sniffIconFormat(path);
+    QIcon eager_icon;
+    if (format.isEmpty())
     {
-        return false;
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() <= 0)
+        {
+            return false;
+        }
+        eager_icon = loadIconFromFile(path, format);
+        if (eager_icon.isNull())
+        {
+            return false;
+        }
     }
+
     const auto iter = name_index.constFind(key);
     if (iter != name_index.constEnd())
     {
         auto& existing_icon = icons[*iter];
-        existing_icon.replace(type, new_icon, path);
+        if (!format.isEmpty())
+        {
+            existing_icon.replaceFile(type, path, format);
+        }
+        else
+        {
+            existing_icon.replace(type, eager_icon, path);
+        }
         dataChanged(index(*iter), index(*iter));
         return true;
     }
-    else
+
+    // add a new icon
+    beginInsertRows(QModelIndex(), icons.size(), icons.size());
     {
-        // add a new icon
-        beginInsertRows(QModelIndex(), icons.size(), icons.size());
+        MMCIcon mmc_icon;
+        mmc_icon.m_name = name;
+        mmc_icon.m_key = key;
+        if (!format.isEmpty())
         {
-            MMCIcon mmc_icon;
-            mmc_icon.m_name = name;
-            mmc_icon.m_key = key;
-            mmc_icon.replace(type, new_icon, path);
-            icons.push_back(mmc_icon);
-            name_index[key] = icons.size() - 1;
+            mmc_icon.replaceFile(type, path, format);
         }
-        endInsertRows();
-        return true;
+        else
+        {
+            mmc_icon.replace(type, eager_icon, path);
+        }
+        icons.push_back(mmc_icon);
+        name_index[key] = icons.size() - 1;
     }
+    endInsertRows();
+    return true;
 }
 
 void IconList::saveIcon(const QString& key, const QString& path,
