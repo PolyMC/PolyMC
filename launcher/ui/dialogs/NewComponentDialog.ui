@@ -16,10 +16,6 @@
   <property name="windowTitle">
    <string>Add Empty Component</string>
   </property>
-  <property name="windowIcon">
-   <iconset>
-    <normaloff>:/icons/toolbar/copy</normaloff>:/icons/toolbar/copy</iconset>
-  </property>
   <property name="modal">
    <bool>true</bool>
   </property>

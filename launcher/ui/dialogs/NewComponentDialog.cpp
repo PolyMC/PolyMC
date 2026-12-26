@@ -36,6 +36,8 @@
 #include "NewComponentDialog.h"
 #include "ui_NewComponentDialog.h"
 
+#include "Application.h"
+
 #include <QPushButton>
 #include <QDialogButtonBox>
 #include <QLineEdit>
@@ -48,6 +50,7 @@ NewComponentDialog::NewComponentDialog(const QString& name,
     : QDialog(parent), ui(new Ui::NewComponentDialog)
 {
     ui->setupUi(this);
+    setWindowIcon(APPLICATION->getThemedIcon(u"copy"_s));
     resize(minimumSizeHint());
 
     ui->nameTextBox->setText(name);

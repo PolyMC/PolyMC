@@ -38,6 +38,7 @@
 #include "ui_NewInstanceDialog.h"
 
 #include <icons/IconList.h>
+#include <icons/MMCIcon.h>
 #include <InstanceList.h>
 
 #include "IconPickerDialog.h"
@@ -230,7 +231,7 @@ void NewInstanceDialog::setSuggestedIconFromFile(const QString& path,
     importIconName = name;
 
     // Hmm, for some reason they can be to small
-    ui->iconButton->setIcon(QIcon(path));
+    ui->iconButton->setIcon(loadIconFromFile(path, sniffIconFormat(path)));
 }
 
 void NewInstanceDialog::setSuggestedIcon(const QString& key)

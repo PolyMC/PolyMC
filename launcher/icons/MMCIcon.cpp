@@ -204,6 +204,11 @@ QIcon loadIconFromFile(const QString& path, const QByteArray& format)
         return {};
     }
 
+    if (QFileInfo(path).suffix().isEmpty())
+    {
+        return {};
+    }
+
     const QIcon fallback(path);
     if (fallback.availableSizes().isEmpty())
     {

@@ -20,6 +20,7 @@
 #include "BuildConfig.h"
 #include "Application.h"
 #include "Json.h"
+#include "icons/MMCIcon.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
 
@@ -27,6 +28,7 @@
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QImage>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QPainter>
@@ -49,10 +51,13 @@ QImage loadSmallLogo(QString fullpath, bool stale)
     const QString small_path = fullpath + u".small"_s;
     if (!stale && QFileInfo::exists(small_path))
     {
-        return QImage(small_path);
+        QImageReader cached_reader(small_path, QByteArrayLiteral("png"));
+        return cached_reader.read();
     }
 
-    const QImage image(fullpath);
+    QImageReader reader(fullpath, sniffIconFormat(fullpath));
+    reader.setAutoTransform(true);
+    const QImage image = reader.read();
     if (image.isNull())
     {
         return {};

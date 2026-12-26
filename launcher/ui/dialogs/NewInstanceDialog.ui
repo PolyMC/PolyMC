@@ -16,10 +16,6 @@
   <property name="windowTitle">
    <string>New Instance</string>
   </property>
-  <property name="windowIcon">
-   <iconset>
-    <normaloff>:/icons/toolbar/new</normaloff>:/icons/toolbar/new</iconset>
-  </property>
   <property name="modal">
    <bool>true</bool>
   </property>

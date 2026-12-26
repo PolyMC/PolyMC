@@ -754,7 +754,6 @@ public:
         actionChangeInstIcon = TranslatedAction(window);
         actionChangeInstIcon->setObjectName(
             QStringLiteral("actionChangeInstIcon"));
-        actionChangeInstIcon->setIcon(QIcon(u":/icons/instances/grass"_s));
         actionChangeInstIcon->setIconVisibleInMenu(true);
         actionChangeInstIcon.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "Change Icon"));

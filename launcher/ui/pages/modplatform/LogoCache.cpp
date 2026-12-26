@@ -1,6 +1,7 @@
 #include "LogoCache.h"
 
 #include "Application.h"
+#include "icons/MMCIcon.h"
 #include "net/NetJob.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
@@ -114,7 +115,9 @@ void LogoCache::onDownloaded()
     m_pending.erase(it);
 
     m_loading.remove(pending.name);
-    m_icons.insert(pending.name, QIcon(pending.file));
+    const QIcon loaded =
+        loadIconFromFile(pending.file, sniffIconFormat(pending.file));
+    m_icons.insert(pending.name, loaded);
     Q_EMIT logoLoaded(pending.name);
 }
 
