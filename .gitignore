@@ -42,11 +42,11 @@ run/
 .cache/
 
 # Nix/NixOS
-result/
+/result/
 
 # Flatpak
 .flatpak-builder
 flatbuild
 
 # Nix output
-result*
+/result*
