@@ -19,7 +19,7 @@ find "$APP" -type f -name '*.dylib' -exec \
 find "$APP/Contents/Frameworks" -maxdepth 1 -name '*.framework' -exec \
 	codesign --sign - --deep --force --options runtime {} +
 codesign --sign - --force --entitlements \
-	"$ROOTDIR/program_info/App.entitlements" --options runtime "$APP"
+	"$ROOTDIR/program_info/AdhocSignedApp.entitlements" --options runtime "$APP"
 codesign --verify --deep --strict "$APP"
 
 # TODO(crueter): Define artifact version, name, etc. separately.
