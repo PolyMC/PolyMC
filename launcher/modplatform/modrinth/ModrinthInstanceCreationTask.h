@@ -31,9 +31,11 @@ class ModrinthCreationTask final : public InstanceCreationTask
 public:
     ModrinthCreationTask(const QString& staging, SettingsObjectPtr settings,
                          QWidget* parent, QString url = {},
-                         Modrinth::Source source = {}, QString project = {})
+                         Modrinth::Source source = {}, QString project = {},
+                         bool trusted = false)
         : InstanceCreationTask(),
           m_parent(parent),
+          m_trusted_source(trusted),
           m_source_url(std::move(url)),
           m_pack_source(std::move(source)),
           m_project_id(std::move(project))
@@ -56,6 +58,9 @@ private:
     // Warns about files not served by cdn.modrinth.com. Returns false if the
     // user declined.
     bool confirmNonModrinthDownloads();
+    // Warns about untrusted external URLs or bundled mods for third-party
+    // packs. Returns false if the user declined.
+    bool promptForUntrustedMods(const QString& root);
     // The Modrinth-compatible sources the files of the pack may come from:
     // the pack's own source, or for a pack file of unknown origin, every
     // configured one
@@ -85,6 +90,7 @@ private:
     };
 
     QWidget* m_parent = nullptr;
+    bool m_trusted_source = false;
 
     QString minecraftVersion, fabricVersion, quiltVersion, forgeVersion,
         neoforgeVersion;

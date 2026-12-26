@@ -22,6 +22,7 @@
 
 #include "ui/dialogs/BlockedModsDialog.h"
 #include "ui/dialogs/CustomMessageBox.h"
+#include "ui/dialogs/UntrustedModsDialog.h"
 
 #include <QAbstractButton>
 #include <QDebug>
@@ -99,6 +100,26 @@ Result<> parseOldFilesResponse(const QJsonDocument& document,
 FlameCreationTask::~FlameCreationTask()
 {
     stopSubtasks();
+}
+
+bool FlameCreationTask::promptForUntrustedMods()
+{
+    if (m_trusted_source)
+    {
+        return true;
+    }
+
+    const QString minecraft_path =
+        FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    const QStringList untrusted_mods =
+        UntrustedModsDialog::collectBundledMods(minecraft_path);
+    if (untrusted_mods.isEmpty())
+    {
+        return true;
+    }
+
+    UntrustedModsDialog dialog(untrusted_mods, m_parent);
+    return dialog.exec() == QDialog::Accepted;
 }
 
 void FlameCreationTask::stopSubtasks()
@@ -524,6 +545,13 @@ void FlameCreationTask::startCreation()
                           "Maybe the modpack was already used before?")
                            .arg(m_pack.overrides));
         }
+    }
+
+    if (!promptForUntrustedMods())
+    {
+        m_abort = true;
+        emitAborted();
+        return;
     }
 
     QString forge_version;

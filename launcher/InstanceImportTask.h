@@ -61,7 +61,8 @@ class InstanceImportTask : public InstanceTask
 {
     Q_OBJECT
 public:
-    explicit InstanceImportTask(const QUrl& url, QWidget* parent = nullptr);
+    explicit InstanceImportTask(const QUrl& url, QWidget* parent = nullptr,
+                                bool trusted = false);
     ~InstanceImportTask() override;
 
     bool abort() override;
@@ -116,5 +117,6 @@ private: /* data */
 
     // FIXME: nuke
     QWidget* m_parent;
+    bool m_trusted_source = false;
     unique_qobject_ptr<InstanceCreationTask> m_creation_task;
 };

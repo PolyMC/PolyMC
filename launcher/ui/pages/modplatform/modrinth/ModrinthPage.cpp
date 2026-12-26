@@ -457,7 +457,7 @@ void ModrinthPage::suggestCurrent()
         if (version.id == selectedVersion)
         {
             auto* task =
-                new InstanceImportTask(QUrl(version.download_url), this);
+                new InstanceImportTask(QUrl(version.download_url), this, true);
             task->setModrinthSource(m_api.source(), current.id);
             dialog->setSuggestedPack(current.name, version.version, task);
             const QString icon_name = current.iconName;

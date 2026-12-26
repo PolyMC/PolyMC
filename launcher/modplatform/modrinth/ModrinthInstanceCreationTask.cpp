@@ -20,6 +20,7 @@
 #include "settings/INISettingsObject.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
+#include "ui/dialogs/UntrustedModsDialog.h"
 
 #include <QAbstractButton>
 #include <QCheckBox>
@@ -610,7 +611,7 @@ void ModrinthCreationTask::startCreation()
         return;
     }
 
-    if (!confirmNonModrinthDownloads())
+    if (m_trusted_source && !confirmNonModrinthDownloads())
     {
         m_abort = true;
         emitAborted();
@@ -662,6 +663,13 @@ void ModrinthCreationTask::startCreation()
             return;
         }
         FS::deletePath(client_override_path);
+    }
+
+    if (!promptForUntrustedMods(minecraft_path))
+    {
+        m_abort = true;
+        emitAborted();
+        return;
     }
 
     const QString config_path =
@@ -1034,6 +1042,46 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
     }
 
     return accepted;
+}
+
+bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
+{
+    if (m_trusted_source)
+    {
+        return true;
+    }
+
+    QStringList untrusted_mods;
+    const auto source_hosts = sourceHosts();
+    for (const auto& file : m_files)
+    {
+        for (const auto& url : file.downloads)
+        {
+            if (!Modrinth::isModrinthCdnUrl(url) &&
+                !isSourceDownloadUrl(url, source_hosts))
+            {
+                untrusted_mods.append(file.path);
+                break;
+            }
+        }
+    }
+
+    const QStringList bundled_mods = UntrustedModsDialog::collectBundledMods(root);
+    for (const QString& path : bundled_mods)
+    {
+        if (!untrusted_mods.contains(path))
+        {
+            untrusted_mods.append(path);
+        }
+    }
+
+    if (untrusted_mods.isEmpty())
+    {
+        return true;
+    }
+
+    UntrustedModsDialog dialog(untrusted_mods, m_parent);
+    return dialog.exec() == QDialog::Accepted;
 }
 
 namespace

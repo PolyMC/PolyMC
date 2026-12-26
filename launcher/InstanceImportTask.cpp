@@ -78,8 +78,12 @@ std::optional<QStringList> extractModpackSubDir(
 }
 }  // namespace
 
-InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent)
-    : m_sourceUrl(url), m_progress_reporter(this, this), m_parent(parent)
+InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent,
+                                       bool trusted)
+    : m_sourceUrl(url),
+      m_progress_reporter(this, this),
+      m_parent(parent),
+      m_trusted_source(trusted)
 {
 }
 
@@ -370,8 +374,8 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 
 void InstanceImportTask::processFlame()
 {
-    runCreationTask(
-        new FlameCreationTask(m_stagingPath, m_globalSettings, m_parent));
+    runCreationTask(new FlameCreationTask(m_stagingPath, m_globalSettings,
+                                          m_parent, m_trusted_source));
 }
 
 void InstanceImportTask::processTechnic()
@@ -431,7 +435,7 @@ void InstanceImportTask::processModrinth()
 {
     runCreationTask(new ModrinthCreationTask(
         m_stagingPath, m_globalSettings, m_parent, m_sourceUrl.toString(),
-        m_modrinth_source, m_modrinth_project));
+        m_modrinth_source, m_modrinth_project, m_trusted_source));
 }
 
 #include "moc_InstanceImportTask.cpp"

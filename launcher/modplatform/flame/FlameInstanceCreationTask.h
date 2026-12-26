@@ -28,8 +28,8 @@ class FlameCreationTask final : public InstanceCreationTask
 
 public:
     FlameCreationTask(const QString& staging, SettingsObjectPtr settings,
-                      QWidget* parent)
-        : InstanceCreationTask(), m_parent(parent)
+                      QWidget* parent, bool trusted = false)
+        : InstanceCreationTask(), m_parent(parent), m_trusted_source(trusted)
     {
         setStagingPath(staging);
         setParentSettings(settings);
@@ -44,6 +44,7 @@ public:
 
 private:
     void stopSubtasks();
+    bool promptForUntrustedMods();
     void onOldFilesJobFinished();
     void onOldFilesResolved(const QByteArray& response,
                             QMap<int, Flame::File>& files, const QDir& dir);
@@ -54,6 +55,7 @@ private:
     void finalizeCreation();
 
     QWidget* m_parent = nullptr;
+    bool m_trusted_source = false;
 
     Task::Ptr m_current_task;
     unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
