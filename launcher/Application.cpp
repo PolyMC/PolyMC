@@ -1719,10 +1719,11 @@ void Application::controllerSucceeded()
         return;
     }
     auto id = controller->id();
+    auto instance = controller->instance();
     auto& extras = m_d->m_instance_extras[id];
 
     // on success, do...
-    if (controller->instance()->settings()->get(u"AutoCloseConsole"_s).toBool())
+    if (instance && instance->settings()->get(u"AutoCloseConsole"_s).toBool())
     {
         if (extras.m_window)
         {
@@ -1733,6 +1734,10 @@ void Application::controllerSucceeded()
     {
         extras.m_controller.reset();
         subRunningInstance();
+    }
+    if (!extras.m_window && instance)
+    {
+        instance->clearLaunchTask();
     }
 
     // quit when there are no more windows.
@@ -1873,7 +1878,8 @@ void Application::on_windowClose()
         qobject_cast<InstanceWindow*>(QObject::sender());
     if (instance_window)
     {
-        auto& extras = m_d->m_instance_extras[instance_window->instanceId()];
+        const QString instance_id = instance_window->instanceId();
+        auto& extras = m_d->m_instance_extras[instance_id];
         extras.m_window = nullptr;
         if (extras.m_controller)
         {
@@ -1881,6 +1887,14 @@ void Application::on_windowClose()
                 (m_d->m_main_window && m_d->m_main_window->isVisible())
                     ? m_d->m_main_window
                     : nullptr);
+        }
+        else if (m_d->m_instances)
+        {
+            if (const auto instance =
+                    m_d->m_instances->getInstanceById(instance_id))
+            {
+                instance->clearLaunchTask();
+            }
         }
     }
     // quit when there are no more windows.

@@ -3,6 +3,7 @@ project(tests)
 set(TEST_SOURCES
     FileSystem_test.cpp
     GZip_test.cpp
+    LogModel_test.cpp
     ArchiveExtractor_test.cpp
     GradleSpecifier_test.cpp
     PackageManifest_test.cpp

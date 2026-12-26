@@ -986,6 +986,17 @@ LaunchTask* MinecraftInstance::getLaunchTask() const noexcept
     return m_launch_process.get();
 }
 
+void MinecraftInstance::clearLaunchTask()
+{
+    if (isRunning() || !m_launch_process)
+    {
+        return;
+    }
+    auto old_task = std::move(m_launch_process);
+    Q_EMIT launchTaskChanged(nullptr);
+    old_task->clearLog();
+}
+
 ModFolderModel* MinecraftInstance::loaderModList() const
 {
     if (!m_loader_mod_list)

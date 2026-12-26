@@ -115,6 +115,7 @@ public: /* methods */
     bool resume();
 
     LogModel* getLogModel();
+    void clearLog();
 
 public:
     void substituteVariables(QStringList& args) const;

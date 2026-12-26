@@ -270,6 +270,15 @@ LogModel* LaunchTask::getLogModel()
     return m_logModel.get();
 }
 
+void LaunchTask::clearLog()
+{
+    if (m_logModel)
+    {
+        m_logModel->clear();
+        m_logModel.reset();
+    }
+}
+
 void LaunchTask::onLogLines(const QStringList& lines, MessageLevel::Enum level)
 {
     for (const auto& line : lines)

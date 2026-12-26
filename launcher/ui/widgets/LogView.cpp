@@ -46,6 +46,7 @@
 
 LogView::LogView(QWidget* parent) : QPlainTextEdit(parent)
 {
+    setUndoRedoEnabled(false);
     setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     m_defaultFormat = currentCharFormat();
 }

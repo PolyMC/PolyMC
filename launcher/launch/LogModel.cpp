@@ -1,10 +1,10 @@
 #include "LogModel.h"
 
+#include <algorithm>
 #include <utility>
 
 LogModel::LogModel(QObject* parent) : QAbstractListModel(parent)
 {
-    m_content.resize(m_maxLines);
 }
 
 int LogModel::rowCount(const QModelIndex& parent) const
@@ -25,7 +25,8 @@ QVariant LogModel::data(const QModelIndex& index, int role) const
     }
 
     const int row = index.row();
-    const int real_row = (row + m_firstLine) % m_maxLines;
+    const int content_size = static_cast<int>(m_content.size());
+    const int real_row = (row + m_firstLine) % content_size;
     if (role == Qt::DisplayRole || role == Qt::EditRole)
     {
         return m_content[real_row].line;
@@ -44,7 +45,6 @@ void LogModel::append(MessageLevel::Enum level, QString line)
     {
         return;
     }
-    const int line_index = (m_firstLine + m_numLines) % m_maxLines;
     // overflow
     if (m_numLines == m_maxLines)
     {
@@ -54,6 +54,7 @@ void LogModel::append(MessageLevel::Enum level, QString line)
             return;
         }
         beginRemoveRows(QModelIndex(), 0, 0);
+        m_content[m_firstLine].line.clear();
         m_firstLine = (m_firstLine + 1) % m_maxLines;
         m_numLines--;
         endRemoveRows();
@@ -64,9 +65,24 @@ void LogModel::append(MessageLevel::Enum level, QString line)
         line = m_overflowMessage;
     }
     beginInsertRows(QModelIndex(), m_numLines, m_numLines);
+    if (m_content.size() < m_maxLines)
+    {
+        const auto current_capacity = m_content.capacity();
+        if (m_content.size() == current_capacity)
+        {
+            const qsizetype next_capacity =
+                current_capacity > 0 ? current_capacity * 2 : 64;
+            m_content.reserve(std::min<qsizetype>(next_capacity, m_maxLines));
+        }
+        m_content.push_back({level, std::move(line)});
+    }
+    else
+    {
+        const int line_index = (m_firstLine + m_numLines) % m_maxLines;
+        m_content[line_index].level = level;
+        m_content[line_index].line = std::move(line);
+    }
     m_numLines++;
-    m_content[line_index].level = level;
-    m_content[line_index].line = std::move(line);
     endInsertRows();
 }
 
@@ -83,6 +99,8 @@ bool LogModel::suspended() const
 void LogModel::clear()
 {
     beginResetModel();
+    m_content.clear();
+    m_content.squeeze();
     m_firstLine = 0;
     m_numLines = 0;
     endResetModel();
@@ -90,68 +108,80 @@ void LogModel::clear()
 
 QString LogModel::toPlainText() const
 {
-    QString out;
-    out.reserve(m_numLines * 80);
+    if (m_numLines == 0)
+    {
+        return {};
+    }
+    const int content_size = static_cast<int>(m_content.size());
+    qsizetype total_size = m_numLines;
     for (int i = 0; i < m_numLines; i++)
     {
-        const QString& line = m_content[(m_firstLine + i) % m_maxLines].line;
-        out.append(line);
-        out.append(QLatin1Char('\n'));
+        total_size += m_content[(m_firstLine + i) % content_size].line.size();
     }
-    out.squeeze();
+    QString out;
+    out.reserve(total_size);
+    for (int i = 0; i < m_numLines; i++)
+    {
+        out.append(m_content[(m_firstLine + i) % content_size].line);
+        out.append(u'\n');
+    }
     return out;
 }
 
 void LogModel::setMaxLines(int limit)
 {
-    if (limit <= 0)
+    if (limit <= 0 || limit == m_maxLines)
     {
         return;
     }
-    // no-op
-    if (limit == m_maxLines)
+    if (m_numLines == 0)
     {
-        return;
-    }
-    // if it all still fits in the buffer, and in the new size, just resize it
-    if (m_firstLine + m_numLines < m_maxLines &&
-        m_firstLine + m_numLines <= limit)
-    {
+        m_content.clear();
+        m_content.squeeze();
+        m_firstLine = 0;
         m_maxLines = limit;
-        m_content.resize(limit);
         return;
     }
-    // otherwise, we need to reorganize the data because it crosses the wrap
-    // boundary
-    QVector<entry> new_content;
-    new_content.resize(limit);
     if (m_numLines <= limit)
     {
-        // if it all fits in the new buffer, just copy it over
+        if (m_firstLine == 0 && m_content.size() == m_numLines)
+        {
+            m_maxLines = limit;
+            if (m_content.capacity() > limit)
+            {
+                m_content.squeeze();
+            }
+            return;
+        }
+        const int content_size = static_cast<int>(m_content.size());
+        QVector<entry> new_content;
+        new_content.reserve(m_numLines);
         for (int i = 0; i < m_numLines; i++)
         {
-            new_content[i] = m_content[(m_firstLine + i) % m_maxLines];
+            new_content.push_back(
+                std::move(m_content[(m_firstLine + i) % content_size]));
         }
         m_content.swap(new_content);
         m_firstLine = 0;
         m_maxLines = limit;
+        return;
     }
-    else
+    // Doesn't fit: discard the oldest log messages.
+    const int lead = m_numLines - limit;
+    const int content_size = static_cast<int>(m_content.size());
+    beginRemoveRows(QModelIndex(), 0, lead - 1);
+    QVector<entry> new_content;
+    new_content.reserve(limit);
+    for (int i = 0; i < limit; i++)
     {
-        // if it doesn't fit, part of the data needs to be thrown away (the
-        // oldest log messages)
-        const int lead = m_numLines - limit;
-        beginRemoveRows(QModelIndex(), 0, lead - 1);
-        for (int i = 0; i < limit; i++)
-        {
-            new_content[i] = m_content[(m_firstLine + lead + i) % m_maxLines];
-        }
-        m_numLines = limit;
-        m_content.swap(new_content);
-        m_firstLine = 0;
-        m_maxLines = limit;
-        endRemoveRows();
+        new_content.push_back(
+            std::move(m_content[(m_firstLine + lead + i) % content_size]));
     }
+    m_numLines = limit;
+    m_content.swap(new_content);
+    m_firstLine = 0;
+    m_maxLines = limit;
+    endRemoveRows();
 }
 
 int LogModel::getMaxLines() const

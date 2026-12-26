@@ -204,6 +204,7 @@ public:
     LaunchTask* createLaunchTask(AuthSessionPtr session,
                                  MinecraftServerTargetPtr target);
     [[nodiscard]] LaunchTask* getLaunchTask() const noexcept;
+    void clearLaunchTask();
 
     [[nodiscard]] QStringList extraArguments();
     [[nodiscard]] QStringList javaArguments();
