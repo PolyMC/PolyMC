@@ -37,48 +37,34 @@
 
 #include <QNetworkRequest>
 #include <QUrl>
-#include <QDebug>
 
-#include "Application.h"
+#include <utility>
+
+using namespace Qt::StringLiterals;
 
 SkinDelete::SkinDelete(QObject* parent, QString token)
-    : Task(parent), m_token(token)
+    : NetAction(parent), m_token(std::move(token))
 {
+    setUrl(QUrl(
+        u"https://api.minecraftservices.com/minecraft/profile/skins/active"_s));
 }
 
-void SkinDelete::executeTask()
+QString SkinDelete::initialStatus() const
 {
-    QNetworkRequest request(QUrl(
-        "https://api.minecraftservices.com/minecraft/profile/skins/active"));
-    request.setRawHeader("Authorization",
-                         QString("Bearer %1").arg(m_token).toLocal8Bit());
-    QNetworkReply* rep = APPLICATION->network()->deleteResource(request);
-    m_reply = shared_qobject_ptr<QNetworkReply>(rep);
-
-    setStatus(tr("Deleting skin"));
-    connect(rep, &QNetworkReply::uploadProgress, this, &Task::setProgress);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &SkinDelete::downloadError);
-    connect(rep, &QNetworkReply::finished, this, &SkinDelete::downloadFinished);
+    return tr("Deleting skin");
 }
 
-void SkinDelete::downloadError(QNetworkReply::NetworkError error)
+void SkinDelete::prepareRequest(QNetworkRequest& request)
 {
-    // error happened during download.
-    qCritical() << "Network error: " << error;
+    NetAction::prepareRequest(request);
+    request.setRawHeader("Authorization"_ba,
+                         QString(u"Bearer %1"_s).arg(m_token).toUtf8());
 }
 
-void SkinDelete::downloadFinished()
+QNetworkReply* SkinDelete::sendRequest(QNetworkAccessManager& network,
+                                       QNetworkRequest& request)
 {
-    auto reply = m_reply;
-    m_reply.reset();
-    // if the download failed
-    if (reply->error() != QNetworkReply::NetworkError::NoError)
-    {
-        emitFailed(QString("Network error: %1").arg(reply->errorString()));
-        return;
-    }
-    emitSucceeded();
+    return network.deleteResource(request);
 }
 
 #include "moc_SkinDelete.cpp"

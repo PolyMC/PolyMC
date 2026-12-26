@@ -36,105 +36,81 @@
 
 #include "ImgurAlbumCreation.h"
 
-#include <QNetworkRequest>
+#include <QByteArray>
+#include <QDebug>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QByteArray>
-#include <QUrl>
+#include <QNetworkRequest>
 #include <QStringList>
-#include <QDebug>
+#include <QUrl>
+
 #include <utility>
 
-#include "BuildConfig.h"
 #include "Application.h"
+#include "BuildConfig.h"
+
+using namespace Qt::StringLiterals;
 
 ImgurAlbumCreation::ImgurAlbumCreation(QList<ScreenShot::Ptr> screenshots)
-    : NetAction(), m_screenshots(screenshots)
+    : NetAction(), m_screenshots(std::move(screenshots))
 {
-    m_url = QUrl(BuildConfig.IMGUR_BASE_URL + "album.json");
-    m_state = State::Inactive;
+    setUrl(QUrl(BuildConfig.IMGUR_BASE_URL + "album.json"_L1));
 }
 
-void ImgurAlbumCreation::executeTask()
+QString ImgurAlbumCreation::initialStatus() const
 {
-    m_state = State::Running;
-    QNetworkRequest request(m_url);
+    return tr("Creating album");
+}
+
+void ImgurAlbumCreation::prepareRequest(QNetworkRequest& request)
+{
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       APPLICATION->getUserAgentUncached().toUtf8());
     request.setHeader(QNetworkRequest::ContentTypeHeader,
-                      "application/x-www-form-urlencoded");
-    request.setRawHeader("Authorization", QString("Client-ID %1")
-                                              .arg(BuildConfig.IMGUR_CLIENT_ID)
-                                              .toStdString()
-                                              .c_str());
-    request.setRawHeader("Accept", "application/json");
+                      "application/x-www-form-urlencoded"_ba);
+    request.setRawHeader(
+        "Authorization"_ba,
+        QString(u"Client-ID %1"_s).arg(BuildConfig.IMGUR_CLIENT_ID).toUtf8());
+    request.setRawHeader("Accept"_ba, "application/json"_ba);
+}
 
+QNetworkReply* ImgurAlbumCreation::sendRequest(QNetworkAccessManager& network,
+                                               QNetworkRequest& request)
+{
     QStringList hashes;
     for (const auto& shot : std::as_const(m_screenshots))
     {
         hashes.append(shot->m_imgurDeleteHash);
     }
 
-    const QByteArray data = "deletehashes=" + hashes.join(',').toUtf8() +
-                            "&title=Minecraft%20Screenshots&privacy=hidden";
+    const QByteArray data = "deletehashes="_ba + hashes.join(',').toUtf8() +
+                            "&title=Minecraft%20Screenshots&privacy=hidden"_ba;
+    return network.post(request, data);
+}
 
-    QNetworkReply* rep = APPLICATION->network()->post(request, data);
+bool ImgurAlbumCreation::handleResponse(QNetworkReply& /*reply*/,
+                                        const QByteArray& body)
+{
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &json_error);
+    if (json_error.error != QJsonParseError::NoError)
+    {
+        qDebug() << json_error.errorString();
+        return false;
+    }
 
-    m_reply.reset(rep);
-    connect(rep, &QNetworkReply::uploadProgress, this,
-            &ImgurAlbumCreation::downloadProgress);
-    connect(rep, &QNetworkReply::finished, this,
-            &ImgurAlbumCreation::downloadFinished);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &ImgurAlbumCreation::downloadError);
-}
-void ImgurAlbumCreation::downloadError(QNetworkReply::NetworkError /*error*/)
-{
-    // The failure is handled in downloadFinished(), setting the state here
-    // would make emitFailed() do nothing
-    qDebug() << m_reply->errorString();
-}
-void ImgurAlbumCreation::downloadFinished()
-{
-    m_reply->disconnect(this);
-    if (m_reply->error() == QNetworkReply::NoError)
+    const QJsonObject object = doc.object();
+    if (!object.value("success"_L1).toBool())
     {
-        QByteArray data = m_reply->readAll();
-        m_reply.reset();
-        QJsonParseError jsonError;
-        QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-        if (jsonError.error != QJsonParseError::NoError)
-        {
-            qDebug() << jsonError.errorString();
-            emitFailed();
-            return;
-        }
-        auto object = doc.object();
-        if (!object.value("success").toBool())
-        {
-            qDebug() << doc.toJson();
-            emitFailed();
-            return;
-        }
-        const QJsonObject album = object.value("data").toObject();
-        m_deleteHash = album.value("deletehash").toString();
-        m_id = album.value("id").toString();
-        emitSucceeded();
-        return;
+        qDebug() << doc.toJson();
+        return false;
     }
-    else
-    {
-        qDebug() << m_reply->readAll();
-        m_reply.reset();
-        emitFailed();
-        return;
-    }
-}
-void ImgurAlbumCreation::downloadProgress(qint64 bytesReceived,
-                                          qint64 bytesTotal)
-{
-    setProgress(bytesReceived, bytesTotal);
+
+    const QJsonObject album = object.value("data"_L1).toObject();
+    m_delete_hash = album.value("deletehash"_L1).toString();
+    m_id = album.value("id"_L1).toString();
+    return true;
 }
 
 #include "moc_ImgurAlbumCreation.cpp"

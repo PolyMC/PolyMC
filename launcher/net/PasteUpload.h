@@ -35,16 +35,18 @@
 
 #pragma once
 
-#include "QObjectPtr.h"
-#include "tasks/Task.h"
 #include <QByteArray>
-#include <QNetworkReply>
 #include <QString>
+
 #include <array>
 
-class PasteUpload : public Task
+#include "net/NetAction.h"
+
+class PasteUpload : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(PasteUpload)
+
 public:
     enum PasteType : int
     {
@@ -71,26 +73,29 @@ public:
 
     static std::array<PasteTypeInfo, 4> PasteTypes;
 
-    PasteUpload(QString text, QString url, PasteType pasteType);
-    virtual ~PasteUpload();
+    PasteUpload(QString text, QString baseurl, PasteType type);
+    ~PasteUpload() override = default;
 
-    QString pasteLink()
+    QString pasteLink() const
     {
-        return m_pasteLink;
+        return m_paste_link;
     }
 
 protected:
-    virtual void executeTask();
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
+    {
+        return true;
+    }
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+    bool handleResponse(QNetworkReply& reply, const QByteArray& body) override;
 
 private:
-    QString m_pasteLink;
-    QString m_baseUrl;
-    QString m_uploadUrl;
-    PasteType m_pasteType;
+    QString m_paste_link;
+    QString m_base_url;
+    QString m_upload_url;
+    PasteType m_paste_type;
     QByteArray m_text;
-    unique_qobject_ptr<QNetworkReply> m_reply;
-
-private slots:
-    void downloadError(QNetworkReply::NetworkError);
-    void downloadFinished();
 };

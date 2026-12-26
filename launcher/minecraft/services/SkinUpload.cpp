@@ -35,87 +35,79 @@
 
 #include "SkinUpload.h"
 
-#include <QNetworkRequest>
-#include <QHttpMultiPart>
-#include <QUrl>
-#include <QVariant>
 #include <QDebug>
+#include <QHttpMultiPart>
+#include <QHttpPart>
+#include <QNetworkRequest>
+#include <QUrl>
 
-#include "Application.h"
+#include <utility>
 
-QByteArray getVariant(SkinUpload::Model model)
+namespace
+{
+
+using namespace Qt::StringLiterals;
+
+QByteArray skinVariant(SkinUpload::Model model)
 {
     switch (model)
     {
         case SkinUpload::STEVE:
-            return "CLASSIC";
+            return "CLASSIC"_ba;
         case SkinUpload::ALEX:
-            return "SLIM";
+            return "SLIM"_ba;
         default:
             qDebug() << "Unknown skin type!";
-            return "CLASSIC";
+            return "CLASSIC"_ba;
     }
 }
+
+}  // namespace
 
 SkinUpload::SkinUpload(QObject* parent, QString token, QByteArray skin,
-                       SkinUpload::Model model)
-    : Task(parent), m_model(model), m_skin(skin), m_token(token)
+                       Model model)
+    : NetAction(parent),
+      m_model(model),
+      m_skin(std::move(skin)),
+      m_token(std::move(token))
 {
+    setUrl(QUrl(u"https://api.minecraftservices.com/minecraft/profile/skins"_s));
 }
 
-void SkinUpload::executeTask()
+QString SkinUpload::initialStatus() const
 {
-    QNetworkRequest request(
-        QUrl("https://api.minecraftservices.com/minecraft/profile/skins"));
-    request.setRawHeader("Authorization",
-                         QString("Bearer %1").arg(m_token).toLocal8Bit());
-    QHttpMultiPart* multiPart =
-        new QHttpMultiPart(QHttpMultiPart::FormDataType);
-
-    QHttpPart skin;
-    skin.setHeader(QNetworkRequest::ContentTypeHeader, QVariant("image/png"));
-    skin.setHeader(QNetworkRequest::ContentDispositionHeader,
-                   QVariant("form-data; name=\"file\"; filename=\"skin.png\""));
-    skin.setBody(m_skin);
-
-    QHttpPart model;
-    model.setHeader(QNetworkRequest::ContentDispositionHeader,
-                    QVariant("form-data; name=\"variant\""));
-    model.setBody(getVariant(m_model));
-
-    multiPart->append(skin);
-    multiPart->append(model);
-
-    QNetworkReply* rep = APPLICATION->network()->post(request, multiPart);
-    // The reply needs the data until it's done, so let it own (and later
-    // delete) it
-    multiPart->setParent(rep);
-    m_reply = shared_qobject_ptr<QNetworkReply>(rep);
-
-    setStatus(tr("Uploading skin"));
-    connect(rep, &QNetworkReply::uploadProgress, this, &Task::setProgress);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &SkinUpload::downloadError);
-    connect(rep, &QNetworkReply::finished, this, &SkinUpload::downloadFinished);
+    return tr("Uploading skin");
 }
 
-void SkinUpload::downloadError(QNetworkReply::NetworkError error)
+void SkinUpload::prepareRequest(QNetworkRequest& request)
 {
-    // error happened during download.
-    qCritical() << "Network error: " << error;
+    NetAction::prepareRequest(request);
+    request.setRawHeader("Authorization"_ba,
+                         QString(u"Bearer %1"_s).arg(m_token).toUtf8());
 }
 
-void SkinUpload::downloadFinished()
+QNetworkReply* SkinUpload::sendRequest(QNetworkAccessManager& network,
+                                       QNetworkRequest& request)
 {
-    auto reply = m_reply;
-    m_reply.reset();
-    // if the download failed
-    if (reply->error() != QNetworkReply::NetworkError::NoError)
-    {
-        emitFailed(QString("Network error: %1").arg(reply->errorString()));
-        return;
-    }
-    emitSucceeded();
+    auto* multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+
+    QHttpPart skin_part;
+    skin_part.setHeader(QNetworkRequest::ContentTypeHeader, "image/png"_ba);
+    skin_part.setHeader(QNetworkRequest::ContentDispositionHeader,
+                        "form-data; name=\"file\"; filename=\"skin.png\""_ba);
+    skin_part.setBody(m_skin);
+
+    QHttpPart model_part;
+    model_part.setHeader(QNetworkRequest::ContentDispositionHeader,
+                         "form-data; name=\"variant\""_ba);
+    model_part.setBody(skinVariant(m_model));
+
+    multipart->append(skin_part);
+    multipart->append(model_part);
+
+    QNetworkReply* reply = network.post(request, multipart);
+    multipart->setParent(reply);
+    return reply;
 }
 
 #include "moc_SkinUpload.cpp"

@@ -1,32 +1,29 @@
 #pragma once
 
 #include <QString>
-#include <QNetworkReply>
-#include "tasks/Task.h"
-#include "QObjectPtr.h"
 
-class CapeChange : public Task
+#include "net/NetAction.h"
+
+class CapeChange : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(CapeChange)
+
 public:
-    CapeChange(QObject* parent, QString token, QString capeId);
-    virtual ~CapeChange()
-    {
-    }
-
-private:
-    void setCape(QString& cape);
-    void clearCape();
-
-private:
-    QString m_capeId;
-    QString m_token;
-    shared_qobject_ptr<QNetworkReply> m_reply;
+    CapeChange(QObject* parent, QString token, QString cape);
+    ~CapeChange() override = default;
 
 protected:
-    virtual void executeTask();
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
+    {
+        return true;
+    }
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
 
-private slots:
-    void downloadError(QNetworkReply::NetworkError);
-    void downloadFinished();
+private:
+    QString m_cape_id;
+    QString m_token;
 };

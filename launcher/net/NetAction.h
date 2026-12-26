@@ -35,31 +35,44 @@
 
 #pragma once
 
+#include <QList>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QSslError>
+#include <QString>
 #include <QUrl>
 
+#include <memory>
+
 #include "QObjectPtr.h"
+#include "Sink.h"
 #include "tasks/Task.h"
 
 class NetAction : public Task
 {
     Q_OBJECT
-protected:
-    explicit NetAction() : Task() {};
+    Q_DISABLE_COPY_MOVE(NetAction)
 
 public:
     using Ptr = shared_qobject_ptr<NetAction>;
 
-    virtual ~NetAction() = default;
+    ~NetAction() override;
 
-    QUrl url()
+    QUrl url() const
     {
         return m_url;
     }
-    int index()
+    int httpStatusCode() const
     {
-        return m_index_within_job;
+        return m_http_status;
+    }
+    QNetworkReply::NetworkError networkError() const
+    {
+        return m_network_error;
+    }
+    QString errorString() const
+    {
+        return m_error_string;
     }
 
     void setNetwork(QNetworkAccessManager* network)
@@ -67,31 +80,72 @@ public:
         m_network = network;
     }
 
-protected slots:
-    virtual void downloadProgress(qint64 bytesReceived, qint64 bytesTotal) = 0;
-    virtual void downloadError(QNetworkReply::NetworkError error) = 0;
-    virtual void downloadFinished() = 0;
-    virtual void downloadReadyRead() = 0;
-
-public slots:
-    void startAction(QNetworkAccessManager* network)
+    bool canAbort() const override
     {
-        m_network = network;
-        executeTask();
+        return true;
     }
+    bool abort() override;
 
 protected:
-    void executeTask() override {};
+    explicit NetAction(QObject* parent = nullptr);
 
-public:
+    void setUrl(QUrl url);
+    void setSink(std::unique_ptr<Net::Sink> sink);
+    Net::Sink* sink() const
+    {
+        return m_sink.get();
+    }
+    QNetworkAccessManager* network() const;
+
+    static void applyApiHeaders(QNetworkRequest& request, bool forgecdn);
+
+    virtual QString initialStatus() const;
+    virtual void prepareRequest(QNetworkRequest& request);
+    virtual QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                                       QNetworkRequest& request) = 0;
+
+    virtual bool usesUploadProgress() const
+    {
+        return false;
+    }
+    virtual bool formatsByteProgress() const
+    {
+        return false;
+    }
+    virtual bool followsRedirects() const
+    {
+        return false;
+    }
+    virtual bool allowLocalFallback() const
+    {
+        return false;
+    }
+    virtual void onCacheHit();
+    virtual bool handleResponse(QNetworkReply& reply, const QByteArray& body);
+
+    void executeTask() override;
+
+private Q_SLOTS:
+    void onTransferProgress(qint64 received, qint64 total);
+    void onNetworkError(QNetworkReply::NetworkError error);
+    void onSslErrors(const QList<QSslError>& errors);
+    void onReadyRead();
+    void onFinished();
+
+private:
+    void startRequest();
+    void resetReply();
+    void snapshotReply(QNetworkReply& reply);
+    bool handleRedirect();
+
     QNetworkAccessManager* m_network = nullptr;
-
-    /// index within the parent job, FIXME: nuke
-    int m_index_within_job = 0;
-
-    /// the network reply
     unique_qobject_ptr<QNetworkReply> m_reply;
-
-    /// source URL
+    std::unique_ptr<Net::Sink> m_sink;
     QUrl m_url;
+    QUrl m_current_url;
+    State m_transfer_state = State::Inactive;
+    int m_redirect_count = 0;
+    int m_http_status = 0;
+    QNetworkReply::NetworkError m_network_error = QNetworkReply::NoError;
+    QString m_error_string;
 };

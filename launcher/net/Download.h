@@ -37,8 +37,6 @@
 #pragma once
 
 #include <QByteArray>
-#include <QList>
-#include <QSslError>
 #include <QString>
 #include <QUrl>
 
@@ -46,19 +44,19 @@
 
 #include "HttpMetaCache.h"
 #include "NetAction.h"
-#include "Sink.h"
-#include "Validator.h"
-
 #include "QObjectPtr.h"
+#include "Validator.h"
 
 namespace Net
 {
 class Download : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(Download)
 
 public:
-    using Ptr = shared_qobject_ptr<class Download>;
+    using Ptr = shared_qobject_ptr<Download>;
+
     enum class Option
     {
         NoOptions = 0,
@@ -67,10 +65,6 @@ public:
     };
     Q_DECLARE_FLAGS(Options, Option)
 
-protected:
-    explicit Download();
-
-public:
     ~Download() override = default;
 
     static Download::Ptr makeCached(QUrl url, MetaEntryPtr entry,
@@ -83,13 +77,9 @@ public:
     static Download::Ptr makeFile(QUrl url, QString path,
                                   Options options = Option::NoOptions);
 
-public:
-    void addValidator(Validator* v);
-    bool abort() override;
-    bool canAbort() const override
-    {
-        return true;
-    };
+    void addValidator(std::unique_ptr<Validator> validator);
+    void addValidator(Validator* validator);
+
     bool reportsByteProgress() const override
     {
         return true;
@@ -99,25 +89,26 @@ public:
         return m_cache_hit;
     }
 
-private:
-    bool handleRedirect();
+protected:
+    explicit Download(QUrl url, Options options);
 
-protected slots:
-    void downloadProgress(qint64 received, qint64 total) override;
-    void downloadError(QNetworkReply::NetworkError error) override;
-    void sslErrors(const QList<QSslError>& errors);
-    void downloadFinished() override;
-    void downloadReadyRead() override;
-
-public slots:
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+    bool formatsByteProgress() const override
+    {
+        return true;
+    }
+    bool followsRedirects() const override
+    {
+        return true;
+    }
+    bool allowLocalFallback() const override;
+    void onCacheHit() override;
     void executeTask() override;
 
 private:
-    std::unique_ptr<Sink> m_sink;
     Options m_options;
-    State m_downloadState = State::Inactive;
-    int m_redirectCount = 0;
-    bool m_redirecting = false;
     bool m_cache_hit = false;
 };
 }  // namespace Net

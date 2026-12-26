@@ -38,8 +38,10 @@
 #include <QByteArray>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QString>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "tasks/Task.h"
@@ -54,7 +56,6 @@ public:
     Sink() = default;
     virtual ~Sink() = default;
 
-public:
     virtual Task::State init(QNetworkRequest& request) = 0;
     virtual Task::State write(QByteArray& data) = 0;
     virtual Task::State abort() = 0;
@@ -62,18 +63,33 @@ public:
 
     virtual bool hasLocalData() = 0;
 
-    void addValidator(Validator* validator)
+    QString lastError() const
+    {
+        return m_last_error;
+    }
+
+    void addValidator(std::unique_ptr<Validator> validator)
     {
         if (validator)
         {
-            validators.push_back(std::shared_ptr<Validator>(validator));
+            m_validators.push_back(std::move(validator));
         }
     }
 
+    void addValidator(Validator* validator)
+    {
+        addValidator(std::unique_ptr<Validator>(validator));
+    }
+
 protected:
+    void setLastError(QString error)
+    {
+        m_last_error = std::move(error);
+    }
+
     bool initAllValidators(QNetworkRequest& request)
     {
-        for (auto& validator : validators)
+        for (auto& validator : m_validators)
         {
             if (!validator->init(request))
             {
@@ -84,7 +100,7 @@ protected:
     }
     bool finalizeAllValidators(QNetworkReply& reply)
     {
-        for (auto& validator : validators)
+        for (auto& validator : m_validators)
         {
             if (!validator->validate(reply))
             {
@@ -96,7 +112,7 @@ protected:
     bool failAllValidators()
     {
         bool success = true;
-        for (auto& validator : validators)
+        for (auto& validator : m_validators)
         {
             success &= validator->abort();
         }
@@ -104,7 +120,7 @@ protected:
     }
     bool writeAllValidators(QByteArray& data)
     {
-        for (auto& validator : validators)
+        for (auto& validator : m_validators)
         {
             if (!validator->write(data))
             {
@@ -114,7 +130,7 @@ protected:
         return true;
     }
 
-protected:
-    std::vector<std::shared_ptr<Validator>> validators;
+    std::vector<std::unique_ptr<Validator>> m_validators;
+    QString m_last_error;
 };
 }  // namespace Net

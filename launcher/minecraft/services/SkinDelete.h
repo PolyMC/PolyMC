@@ -1,27 +1,31 @@
 #pragma once
 
 #include <QString>
-#include <QNetworkReply>
-#include "tasks/Task.h"
+
 #include "QObjectPtr.h"
+#include "net/NetAction.h"
 
 typedef shared_qobject_ptr<class SkinDelete> SkinDeletePtr;
 
-class SkinDelete : public Task
+class SkinDelete : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(SkinDelete)
+
 public:
     SkinDelete(QObject* parent, QString token);
-    virtual ~SkinDelete() = default;
+    ~SkinDelete() override = default;
+
+protected:
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
+    {
+        return true;
+    }
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
 
 private:
     QString m_token;
-    shared_qobject_ptr<QNetworkReply> m_reply;
-
-protected:
-    virtual void executeTask();
-
-private slots:
-    void downloadError(QNetworkReply::NetworkError);
-    void downloadFinished();
 };

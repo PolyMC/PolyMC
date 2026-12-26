@@ -35,34 +35,34 @@
 
 #pragma once
 
-#include <QNetworkReply>
-
 #include "QObjectPtr.h"
-#include "net/NetAction.h"
 #include "Screenshot.h"
+#include "net/NetAction.h"
 
 class ImgurUpload : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(ImgurUpload)
+
 public:
     using Ptr = shared_qobject_ptr<ImgurUpload>;
 
     explicit ImgurUpload(ScreenShot::Ptr shot);
     static Ptr make(ScreenShot::Ptr shot)
     {
-        return Ptr(new ImgurUpload(shot));
+        return Ptr(new ImgurUpload(std::move(shot)));
     }
 
-protected slots:
-    void downloadProgress(qint64 bytesReceived, qint64 bytesTotal) override;
-    void downloadError(QNetworkReply::NetworkError error) override;
-    void downloadFinished() override;
-    void downloadReadyRead() override
+protected:
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
     {
+        return true;
     }
-
-public slots:
-    void executeTask() override;
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+    bool handleResponse(QNetworkReply& reply, const QByteArray& body) override;
 
 private:
     ScreenShot::Ptr m_shot;

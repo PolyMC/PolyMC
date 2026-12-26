@@ -1,16 +1,18 @@
 #pragma once
 
-#include <QString>
 #include <QByteArray>
-#include <QNetworkReply>
-#include "tasks/Task.h"
+#include <QString>
+
 #include "QObjectPtr.h"
+#include "net/NetAction.h"
 
 typedef shared_qobject_ptr<class SkinUpload> SkinUploadPtr;
 
-class SkinUpload : public Task
+class SkinUpload : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(SkinUpload)
+
 public:
     enum Model
     {
@@ -18,25 +20,22 @@ public:
         ALEX
     };
 
-    // Note this class takes ownership of the file.
     SkinUpload(QObject* parent, QString token, QByteArray skin,
                Model model = STEVE);
-    virtual ~SkinUpload()
+    ~SkinUpload() override = default;
+
+protected:
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
     {
+        return true;
     }
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
 
 private:
     Model m_model;
     QByteArray m_skin;
     QString m_token;
-    shared_qobject_ptr<QNetworkReply> m_reply;
-
-protected:
-    virtual void executeTask();
-
-private slots:
-
-    void downloadError(QNetworkReply::NetworkError);
-
-    void downloadFinished();
 };

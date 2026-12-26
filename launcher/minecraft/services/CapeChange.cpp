@@ -35,83 +35,51 @@
 
 #include "CapeChange.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkRequest>
 #include <QUrl>
-#include <QDebug>
 
-#include "Application.h"
+#include <utility>
+
+using namespace Qt::StringLiterals;
 
 CapeChange::CapeChange(QObject* parent, QString token, QString cape)
-    : Task(parent), m_capeId(cape), m_token(token)
+    : NetAction(parent),
+      m_cape_id(std::move(cape)),
+      m_token(std::move(token))
 {
+    setUrl(QUrl(
+        u"https://api.minecraftservices.com/minecraft/profile/capes/active"_s));
 }
 
-void CapeChange::setCape(QString& /*cape*/)
+QString CapeChange::initialStatus() const
 {
-    QNetworkRequest request(QUrl(
-        "https://api.minecraftservices.com/minecraft/profile/capes/active"));
-    auto requestString = QString("{\"capeId\":\"%1\"}").arg(m_capeId);
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    request.setRawHeader("Authorization",
-                         QString("Bearer %1").arg(m_token).toLocal8Bit());
-    QNetworkReply* rep =
-        APPLICATION->network()->put(request, requestString.toUtf8());
-
-    setStatus(tr("Equipping cape"));
-
-    m_reply = shared_qobject_ptr<QNetworkReply>(rep);
-    connect(rep, &QNetworkReply::uploadProgress, this, &Task::setProgress);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &CapeChange::downloadError);
-    connect(rep, &QNetworkReply::finished, this, &CapeChange::downloadFinished);
+    return m_cape_id.isEmpty() ? tr("Removing cape") : tr("Equipping cape");
 }
 
-void CapeChange::clearCape()
+void CapeChange::prepareRequest(QNetworkRequest& request)
 {
-    QNetworkRequest request(QUrl(
-        "https://api.minecraftservices.com/minecraft/profile/capes/active"));
-    request.setRawHeader("Authorization",
-                         QString("Bearer %1").arg(m_token).toLocal8Bit());
-    QNetworkReply* rep = APPLICATION->network()->deleteResource(request);
-
-    setStatus(tr("Removing cape"));
-
-    m_reply = shared_qobject_ptr<QNetworkReply>(rep);
-    connect(rep, &QNetworkReply::uploadProgress, this, &Task::setProgress);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &CapeChange::downloadError);
-    connect(rep, &QNetworkReply::finished, this, &CapeChange::downloadFinished);
-}
-
-void CapeChange::executeTask()
-{
-    if (m_capeId.isEmpty())
+    NetAction::prepareRequest(request);
+    request.setRawHeader("Authorization"_ba,
+                         QString(u"Bearer %1"_s).arg(m_token).toUtf8());
+    if (!m_cape_id.isEmpty())
     {
-        clearCape();
-    }
-    else
-    {
-        setCape(m_capeId);
+        request.setHeader(QNetworkRequest::ContentTypeHeader,
+                          "application/json"_ba);
     }
 }
 
-void CapeChange::downloadError(QNetworkReply::NetworkError error)
+QNetworkReply* CapeChange::sendRequest(QNetworkAccessManager& network,
+                                       QNetworkRequest& request)
 {
-    // error happened during download.
-    qCritical() << "Network error: " << error;
-}
-
-void CapeChange::downloadFinished()
-{
-    auto reply = m_reply;
-    m_reply.reset();
-    // if the download failed
-    if (reply->error() != QNetworkReply::NetworkError::NoError)
+    if (m_cape_id.isEmpty())
     {
-        emitFailed(QString("Network error: %1").arg(reply->errorString()));
-        return;
+        return network.deleteResource(request);
     }
-    emitSucceeded();
+    const QJsonObject payload{{u"capeId"_s, m_cape_id}};
+    return network.put(request, QJsonDocument(payload).toJson(
+                                    QJsonDocument::Compact));
 }
 
 #include "moc_CapeChange.cpp"

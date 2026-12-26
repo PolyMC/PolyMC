@@ -44,9 +44,8 @@ namespace Net
 class MetaCacheSink : public FileSink
 {
 public:
-    MetaCacheSink(MetaEntryPtr entry, ChecksumValidator* md5sum,
-                  bool is_eternal = false);
-    virtual ~MetaCacheSink() = default;
+    explicit MetaCacheSink(MetaEntryPtr entry, bool eternal = false);
+    ~MetaCacheSink() override = default;
 
     bool hasLocalData() override;
 
@@ -56,7 +55,7 @@ protected:
 
 private:
     MetaEntryPtr m_entry;
-    ChecksumValidator* m_md5Node;
-    bool m_is_eternal;
+    ChecksumValidator* m_md5_node = nullptr;
+    bool m_is_eternal = false;
 };
 }  // namespace Net

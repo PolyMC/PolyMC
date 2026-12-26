@@ -49,14 +49,14 @@ namespace Net
  */
 #define MAX_TIME_TO_EXPIRE 1 * 7 * 24 * 60 * 60
 
-MetaCacheSink::MetaCacheSink(MetaEntryPtr entry, ChecksumValidator* md5sum,
-                             bool is_eternal)
+MetaCacheSink::MetaCacheSink(MetaEntryPtr entry, bool eternal)
     : Net::FileSink(entry->getFullPath()),
-      m_entry(entry),
-      m_md5Node(md5sum),
-      m_is_eternal(is_eternal)
+      m_entry(std::move(entry)),
+      m_is_eternal(eternal)
 {
-    addValidator(md5sum);
+    auto md5 = std::make_unique<ChecksumValidator>(QCryptographicHash::Md5);
+    m_md5_node = md5.get();
+    addValidator(std::move(md5));
 }
 
 Task::State MetaCacheSink::initCache(QNetworkRequest& request)
@@ -92,7 +92,7 @@ Task::State MetaCacheSink::finalizeCache(QNetworkReply& reply)
 
     if (wroteAnyData)
     {
-        m_entry->setMD5Sum(m_md5Node->hash().toHex().constData());
+        m_entry->setMD5Sum(m_md5_node->hash().toHex().constData());
     }
 
     if (reply.hasRawHeader("ETag"))

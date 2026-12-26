@@ -36,247 +36,221 @@
  */
 
 #include "PasteUpload.h"
-#include "Application.h"
 
 #include <QDateTime>
 #include <QDebug>
 #include <QHttpMultiPart>
-#include <QJsonObject>
+#include <QHttpPart>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QNetworkAccessManager>
+#include <QJsonObject>
 #include <QNetworkRequest>
 #include <QUrl>
 
-std::array<PasteUpload::PasteTypeInfo, 4> PasteUpload::PasteTypes = {
-    {{"0x0.st", "https://0x0.st", ""},
-     {"hastebin", "https://hst.sh", "/documents"},
-     {"paste.gg", "https://paste.gg", "/api/v1/pastes"},
-     {"mclo.gs", "https://api.mclo.gs", "/1/log"}}};
+#include <utility>
 
-PasteUpload::PasteUpload(QString text, QString baseUrl, PasteType pasteType)
-    : m_baseUrl(baseUrl), m_pasteType(pasteType), m_text(text.toUtf8())
+#include "Application.h"
+
+using namespace Qt::StringLiterals;
+
+std::array<PasteUpload::PasteTypeInfo, 4> PasteUpload::PasteTypes = {
+    {{u"0x0.st"_s, u"https://0x0.st"_s, QString()},
+     {u"hastebin"_s, u"https://hst.sh"_s, u"/documents"_s},
+     {u"paste.gg"_s, u"https://paste.gg"_s, u"/api/v1/pastes"_s},
+     {u"mclo.gs"_s, u"https://api.mclo.gs"_s, u"/1/log"_s}}};
+
+PasteUpload::PasteUpload(QString text, QString baseurl, PasteType type)
+    : NetAction(),
+      m_base_url(std::move(baseurl)),
+      m_paste_type(type),
+      m_text(text.toUtf8())
 {
-    if (m_baseUrl.isEmpty())
+    if (m_base_url.isEmpty())
     {
-        m_baseUrl = PasteTypes.at(pasteType).defaultBase;
+        m_base_url = PasteTypes.at(type).defaultBase;
     }
 
     // HACK: Paste's docs say the standard API path is at /api/<version> but the
-    // official instance paste.gg doesn't follow that??
-    if (pasteType == PasteGG &&
-        m_baseUrl == PasteTypes.at(pasteType).defaultBase)
+    // official instance paste.gg doesn't follow that.
+    if (type == PasteGG && m_base_url == PasteTypes.at(type).defaultBase)
     {
-        m_uploadUrl = "https://api.paste.gg/v1/pastes";
+        m_upload_url = u"https://api.paste.gg/v1/pastes"_s;
     }
     else
     {
-        m_uploadUrl = m_baseUrl + PasteTypes.at(pasteType).endpointPath;
+        m_upload_url = m_base_url + PasteTypes.at(type).endpointPath;
     }
+    setUrl(QUrl(m_upload_url));
 }
 
-PasteUpload::~PasteUpload()
+QString PasteUpload::initialStatus() const
 {
+    return tr("Uploading");
 }
 
-void PasteUpload::executeTask()
+void PasteUpload::prepareRequest(QNetworkRequest& request)
 {
-    QNetworkRequest request{QUrl(m_uploadUrl)};
-    QNetworkReply* rep{};
-
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       APPLICATION->getUserAgentUncached().toUtf8());
+}
 
-    switch (m_pasteType)
+QNetworkReply* PasteUpload::sendRequest(QNetworkAccessManager& network,
+                                        QNetworkRequest& request)
+{
+    switch (m_paste_type)
     {
         case NullPointer:
         {
-            QHttpMultiPart* multiPart =
-                new QHttpMultiPart{QHttpMultiPart::FormDataType};
-
-            QHttpPart filePart;
-            filePart.setBody(m_text);
-            filePart.setHeader(QNetworkRequest::ContentTypeHeader,
-                               "text/plain");
-            filePart.setHeader(
+            auto* multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+            QHttpPart file_part;
+            file_part.setBody(m_text);
+            file_part.setHeader(QNetworkRequest::ContentTypeHeader,
+                                "text/plain"_ba);
+            file_part.setHeader(
                 QNetworkRequest::ContentDispositionHeader,
-                "form-data; name=\"file\"; filename=\"log.txt\"");
-            multiPart->append(filePart);
+                "form-data; name=\"file\"; filename=\"log.txt\""_ba);
+            multipart->append(file_part);
 
-            rep = APPLICATION->network()->post(request, multiPart);
-            multiPart->setParent(rep);
-
-            break;
+            QNetworkReply* reply = network.post(request, multipart);
+            multipart->setParent(reply);
+            return reply;
         }
         case Hastebin:
-        {
-            rep = APPLICATION->network()->post(request, m_text);
-            break;
-        }
+            return network.post(request, m_text);
         case Mclogs:
-        {
             request.setHeader(QNetworkRequest::ContentTypeHeader,
-                              "application/x-www-form-urlencoded");
-            rep = APPLICATION->network()->post(
-                request, "content=" + m_text.toPercentEncoding());
-            break;
-        }
+                              "application/x-www-form-urlencoded"_ba);
+            return network.post(request,
+                                "content="_ba + m_text.toPercentEncoding());
         case PasteGG:
         {
-            QJsonObject obj;
-            QJsonDocument doc;
             request.setHeader(QNetworkRequest::ContentTypeHeader,
-                              "application/json");
+                              "application/json"_ba);
 
-            obj.insert("expires",
+            QJsonObject obj;
+            obj.insert("expires"_L1,
                        QDateTime::currentDateTimeUtc().addDays(100).toString(
                            Qt::DateFormat::ISODate));
 
+            QJsonObject log_file_content;
+            log_file_content.insert("format"_L1, u"text"_s);
+            log_file_content.insert("value"_L1, QString::fromUtf8(m_text));
+
+            QJsonObject log_file;
+            log_file.insert("name"_L1, u"log.txt"_s);
+            log_file.insert("content"_L1, log_file_content);
+
             QJsonArray files;
-            QJsonObject logFileInfo;
-            QJsonObject logFileContentInfo;
-            logFileContentInfo.insert("format", "text");
-            logFileContentInfo.insert("value", QString::fromUtf8(m_text));
-            logFileInfo.insert("name", "log.txt");
-            logFileInfo.insert("content", logFileContentInfo);
-            files.append(logFileInfo);
+            files.append(log_file);
+            obj.insert("files"_L1, files);
 
-            obj.insert("files", files);
-
-            doc.setObject(obj);
-            rep = APPLICATION->network()->post(request, doc.toJson());
-            break;
+            return network.post(request, QJsonDocument(obj).toJson());
         }
         default:
             emitFailed(tr("Unknown paste type."));
-            return;
+            return nullptr;
     }
-
-    connect(rep, &QNetworkReply::uploadProgress, this, &Task::setProgress);
-    connect(rep, &QNetworkReply::finished, this,
-            &PasteUpload::downloadFinished);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &PasteUpload::downloadError);
-
-    m_reply.reset(rep);
-
-    setStatus(tr("Uploading"));
 }
 
-void PasteUpload::downloadError(QNetworkReply::NetworkError error)
+bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
 {
-    // error happened during upload; handled in downloadFinished().
-    qCritical() << "Network error:" << error;
-}
-
-void PasteUpload::downloadFinished()
-{
-    m_reply->disconnect(this);
-    QByteArray data = m_reply->readAll();
-    const auto error = m_reply->error();
-    const QString errorString = m_reply->errorString();
-    int statusCode =
-        m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    QString reasonPhrase =
-        m_reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute)
-            .toString();
-    m_reply.reset();
-
-    if (error != QNetworkReply::NetworkError::NoError)
+    const int status_code = httpStatusCode();
+    if (status_code != 200 && status_code != 201)
     {
-        emitFailed(tr("Network error: %1").arg(errorString));
-        return;
-    }
-    else if (statusCode != 200 && statusCode != 201)
-    {
+        const QString reason_phrase =
+            reply.attribute(QNetworkRequest::HttpReasonPhraseAttribute)
+                .toString();
         emitFailed(tr("Error: %1 returned unexpected status code %2 %3")
-                       .arg(m_uploadUrl)
-                       .arg(statusCode)
-                       .arg(reasonPhrase));
-        qCritical() << m_uploadUrl << " returned unexpected status code "
-                    << statusCode << " with body: " << data;
-        return;
+                       .arg(m_upload_url)
+                       .arg(status_code)
+                       .arg(reason_phrase));
+        qCritical() << m_upload_url << "returned unexpected status code"
+                    << status_code << "with body:" << body;
+        return false;
     }
 
     bool malformed = false;
-    switch (m_pasteType)
+    switch (m_paste_type)
     {
         case NullPointer:
-            m_pasteLink = QString::fromUtf8(data).trimmed();
+            m_paste_link = QString::fromUtf8(body).trimmed();
             break;
         case Hastebin:
         {
-            QJsonDocument jsonDoc{QJsonDocument::fromJson(data)};
-            QJsonObject jsonObj{jsonDoc.object()};
-            if (!jsonObj.contains("key") || !jsonObj["key"].isString())
+            const QJsonObject json_obj = QJsonDocument::fromJson(body).object();
+            if (!json_obj.contains("key"_L1) ||
+                !json_obj.value("key"_L1).isString())
             {
                 malformed = true;
                 break;
             }
-            QString key = jsonDoc.object()["key"].toString();
-            m_pasteLink = m_baseUrl + "/" + key;
+            m_paste_link =
+                m_base_url + u"/"_s + json_obj.value("key"_L1).toString();
             break;
         }
         case Mclogs:
         {
-            QJsonDocument jsonDoc{QJsonDocument::fromJson(data)};
-            QJsonObject jsonObj{jsonDoc.object()};
-            if (!jsonObj.contains("success") || !jsonObj["success"].isBool())
+            const QJsonObject json_obj = QJsonDocument::fromJson(body).object();
+            if (!json_obj.contains("success"_L1) ||
+                !json_obj.value("success"_L1).isBool())
             {
                 malformed = true;
                 break;
             }
-            bool success = jsonObj["success"].toBool();
-            if (!success)
+            if (!json_obj.value("success"_L1).toBool())
             {
-                QString errMsg = jsonObj["error"].toString();
+                const QString err_msg = json_obj.value("error"_L1).toString();
                 emitFailed(tr("Error: %1 returned an error: %2")
-                               .arg(m_uploadUrl, errMsg));
-                qCritical() << m_uploadUrl << " returned error: " << errMsg;
-                qCritical() << "Response body: " << data;
-                return;
+                               .arg(m_upload_url, err_msg));
+                qCritical() << m_upload_url << "returned error:" << err_msg;
+                qCritical() << "Response body:" << body;
+                return false;
             }
-            m_pasteLink = jsonObj["url"].toString();
+            m_paste_link = json_obj.value("url"_L1).toString();
             break;
         }
         case PasteGG:
-            QJsonDocument jsonDoc{QJsonDocument::fromJson(data)};
-            QJsonObject jsonObj{jsonDoc.object()};
-            if (!jsonObj.contains("status") || !jsonObj["status"].isString())
+        {
+            const QJsonObject json_obj = QJsonDocument::fromJson(body).object();
+            if (!json_obj.contains("status"_L1) ||
+                !json_obj.value("status"_L1).isString())
             {
                 malformed = true;
                 break;
             }
-            QString status = jsonObj["status"].toString();
-            if (status != "success")
+            if (json_obj.value("status"_L1).toString() != "success"_L1)
             {
-                QString errCode = jsonObj["error"].toString();
-                QString message = (jsonObj.contains("message") &&
-                                   jsonObj["message"].isString())
-                                      ? jsonObj["message"].toString()
-                                      : "none";
+                const QString err_code = json_obj.value("error"_L1).toString();
+                const QString message =
+                    json_obj.value("message"_L1).isString()
+                        ? json_obj.value("message"_L1).toString()
+                        : u"none"_s;
                 emitFailed(tr("Error: %1 returned an error code: %2\nError "
                               "message: %3")
-                               .arg(m_uploadUrl, errCode, message));
-                qCritical() << m_uploadUrl << " returned error: " << errCode;
-                qCritical() << "Error message: " << message;
-                qCritical() << "Response body: " << data;
-                return;
+                               .arg(m_upload_url, err_code, message));
+                qCritical() << m_upload_url << "returned error:" << err_code;
+                qCritical() << "Error message:" << message;
+                qCritical() << "Response body:" << body;
+                return false;
             }
-            m_pasteLink = m_baseUrl + "/p/anonymous/" +
-                          jsonObj["result"].toObject()["id"].toString();
+            m_paste_link = m_base_url + u"/p/anonymous/"_s +
+                           json_obj.value("result"_L1)
+                               .toObject()
+                               .value("id"_L1)
+                               .toString();
             break;
+        }
     }
 
     if (malformed)
     {
         emitFailed(tr("Error: %1 returned a malformed response body")
-                       .arg(m_uploadUrl));
-        qCritical() << m_uploadUrl
-                    << " returned malformed response body: " << data;
-        return;
+                       .arg(m_upload_url));
+        qCritical() << m_upload_url
+                    << "returned malformed response body:" << body;
+        return false;
     }
-    emitSucceeded();
+    return true;
 }
 
 #include "moc_PasteUpload.cpp"

@@ -41,11 +41,8 @@
 
 bool NetJob::addNetAction(NetAction::Ptr action)
 {
-    action->m_index_within_job = m_queue.size();
     m_queue.append(action);
-
     action->setNetwork(m_network);
-
     return true;
 }
 
@@ -55,7 +52,6 @@ void NetJob::addRunningAction(NetAction::Ptr action)
     {
         return;
     }
-    action->m_index_within_job = size();
     action->setNetwork(m_network);
     addRunningTask(std::move(action));
 }
@@ -174,7 +170,7 @@ QList<NetAction*> NetJob::getFailedActions()
     QList<NetAction*> failed;
     for (const auto& index : std::as_const(m_failed))
     {
-        if (auto* action = dynamic_cast<NetAction*>(index.get()))
+        if (auto* action = qobject_cast<NetAction*>(index.get()))
         {
             failed.push_back(action);
         }
@@ -187,7 +183,7 @@ QList<QString> NetJob::getFailedFiles()
     QList<QString> failed;
     for (const auto& index : std::as_const(m_failed))
     {
-        if (auto* action = dynamic_cast<NetAction*>(index.get()))
+        if (auto* action = qobject_cast<NetAction*>(index.get()))
         {
             failed.append(action->url().toString());
         }

@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *  Copyright (c) 2022 flowln <flowlnlnln@gmail.com>
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Copyright 2013-2021 MultiMC Contributors
+ *
+ *      Licensed under the Apache License, Version 2.0 (the "License");
+ *      you may not use this file except in compliance with the License.
+ *      You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *      Unless required by applicable law or agreed to in writing, software
+ *      distributed under the License is distributed on an "AS IS" BASIS,
+ *      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *      See the License for the specific language governing permissions and
+ *      limitations under the License.
+ */
+
+#include "NetAction.h"
+
+#include <QDebug>
+#include <QNetworkRequest>
+#include <QVariant>
+
+#include <algorithm>
+#include <utility>
+
+#include "Application.h"
+#include "MMCStrings.h"
+#include "modplatform/modrinth/ModrinthSource.h"
+
+namespace
+{
+
+using namespace Qt::StringLiterals;
+
+constexpr int k_transfer_timeout_ms = 60000;
+constexpr int k_max_redirects = 20;
+
+bool isRedirectStatusCode(int code)
+{
+    return code == 301 || code == 302 || code == 303 || code == 307 ||
+           code == 308;
+}
+
+}  // namespace
+
+NetAction::NetAction(QObject* parent) : Task(parent)
+{
+}
+
+NetAction::~NetAction()
+{
+    resetReply();
+}
+
+void NetAction::setUrl(QUrl url)
+{
+    m_url = std::move(url);
+}
+
+void NetAction::setSink(std::unique_ptr<Net::Sink> sink)
+{
+    m_sink = std::move(sink);
+}
+
+QNetworkAccessManager* NetAction::network() const
+{
+    return m_network != nullptr ? m_network : APPLICATION->network();
+}
+
+void NetAction::applyApiHeaders(QNetworkRequest& request, bool forgecdn)
+{
+    const QUrl url = request.url();
+    const QString host = url.host();
+    const bool is_https =
+        url.scheme().compare("https"_L1, Qt::CaseInsensitive) == 0;
+    const bool is_flame_host =
+        host.compare("api.curseforge.com"_L1, Qt::CaseInsensitive) == 0 ||
+        (forgecdn &&
+         host.compare("edge.forgecdn.net"_L1, Qt::CaseInsensitive) == 0);
+
+    if ((APPLICATION->capabilities() & Application::SupportsFlame) &&
+        is_https && is_flame_host)
+    {
+        request.setRawHeader("x-api-key"_ba,
+                             APPLICATION->getFlameAPIKey().toUtf8());
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::ManualRedirectPolicy);
+    }
+    else
+    {
+        request.setHeader(QNetworkRequest::UserAgentHeader,
+                          APPLICATION->getUserAgent().toUtf8());
+    }
+
+    const QString modrinth_token = Modrinth::tokenFor(url);
+    if (!modrinth_token.isEmpty())
+    {
+        request.setRawHeader("Authorization"_ba, modrinth_token.toUtf8());
+        // Qt would follow redirects with the token, even to other hosts.
+        // handleRedirect() issues a fresh request so the token is only sent to
+        // matching API hosts.
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::ManualRedirectPolicy);
+    }
+}
+
+QString NetAction::initialStatus() const
+{
+    return tr("Downloading");
+}
+
+void NetAction::prepareRequest(QNetworkRequest& request)
+{
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      APPLICATION->getUserAgent().toUtf8());
+    request.setTransferTimeout(k_transfer_timeout_ms);
+}
+
+void NetAction::onCacheHit()
+{
+}
+
+bool NetAction::handleResponse(QNetworkReply& /*reply*/,
+                               const QByteArray& /*body*/)
+{
+    return true;
+}
+
+void NetAction::executeTask()
+{
+    setStatus(initialStatus());
+
+    if (m_transfer_state == State::AbortedByUser)
+    {
+        qWarning() << "Attempt to start an aborted NetAction:"
+                   << m_url.toString();
+        emitAborted();
+        return;
+    }
+
+    m_redirect_count = 0;
+    m_current_url = m_url;
+    startRequest();
+}
+
+void NetAction::startRequest()
+{
+    resetReply();
+    m_http_status = 0;
+    m_network_error = QNetworkReply::NoError;
+    m_error_string.clear();
+
+    QNetworkRequest request(m_current_url);
+    if (m_sink)
+    {
+        m_transfer_state = m_sink->init(request);
+        switch (m_transfer_state)
+        {
+            case State::Succeeded:
+                qDebug() << "Transfer cache hit" << m_current_url.toString();
+                onCacheHit();
+                if (m_expected_size > 0)
+                {
+                    setProgress(m_expected_size, m_expected_size);
+                }
+                else
+                {
+                    setProgress(1, 1);
+                }
+                emitSucceeded();
+                return;
+            case State::Running:
+                qDebug() << "Transferring" << m_current_url.toString();
+                setProgress(0, m_expected_size);
+                break;
+            case State::Inactive:
+            case State::Failed:
+                emitFailed(m_sink->lastError());
+                return;
+            case State::AbortedByUser:
+                emitAborted();
+                return;
+        }
+    }
+    else
+    {
+        m_transfer_state = State::Running;
+        qDebug() << "Transferring" << m_current_url.toString();
+    }
+
+    request.setTransferTimeout(k_transfer_timeout_ms);
+    prepareRequest(request);
+
+    QNetworkAccessManager* net = network();
+    if (net == nullptr)
+    {
+        if (m_sink)
+        {
+            m_sink->abort();
+        }
+        m_transfer_state = State::Failed;
+        emitFailed(tr("No network manager available."));
+        return;
+    }
+
+    QNetworkReply* reply = sendRequest(*net, request);
+    if (reply == nullptr)
+    {
+        if (m_sink)
+        {
+            m_sink->abort();
+        }
+        if (isRunning())
+        {
+            m_transfer_state = State::Failed;
+            emitFailed();
+        }
+        return;
+    }
+
+    m_reply.reset(reply);
+    if (usesUploadProgress())
+    {
+        connect(reply, &QNetworkReply::uploadProgress, this,
+                &NetAction::onTransferProgress);
+    }
+    else
+    {
+        connect(reply, &QNetworkReply::downloadProgress, this,
+                &NetAction::onTransferProgress);
+    }
+    if (m_sink)
+    {
+        connect(reply, &QNetworkReply::readyRead, this,
+                &NetAction::onReadyRead);
+    }
+    connect(reply, &QNetworkReply::errorOccurred, this,
+            &NetAction::onNetworkError);
+    connect(reply, &QNetworkReply::sslErrors, this, &NetAction::onSslErrors);
+    connect(reply, &QNetworkReply::finished, this, &NetAction::onFinished);
+}
+
+void NetAction::resetReply()
+{
+    if (m_reply)
+    {
+        m_reply->disconnect(this);
+        m_reply.reset();
+    }
+}
+
+void NetAction::snapshotReply(QNetworkReply& reply)
+{
+    m_http_status =
+        reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    m_network_error = reply.error();
+    m_error_string = reply.errorString();
+}
+
+bool NetAction::abort()
+{
+    m_transfer_state = State::AbortedByUser;
+    if (m_reply)
+    {
+        m_reply->abort();
+    }
+    else if (isRunning())
+    {
+        if (m_sink)
+        {
+            m_sink->abort();
+        }
+        emitAborted();
+    }
+    return true;
+}
+
+void NetAction::onTransferProgress(qint64 received, qint64 total)
+{
+    if (!usesUploadProgress() && m_reply)
+    {
+        const int code =
+            m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                .toInt();
+        if (isRedirectStatusCode(code))
+        {
+            return;
+        }
+    }
+
+    const qint64 clamped = std::max<qint64>(0, received);
+    qint64 effective = total;
+    if (effective <= 0)
+    {
+        effective =
+            m_expected_size > 0 ? std::max(m_expected_size, clamped) : 0;
+    }
+    else if (clamped > effective)
+    {
+        effective = clamped;
+    }
+
+    if (clamped == m_progress && effective == m_progressTotal)
+    {
+        return;
+    }
+    if (formatsByteProgress())
+    {
+        setProgressFormat(effective > 0
+                              ? Strings::formatByteProgress(clamped, effective)
+                              : QString());
+    }
+    setProgress(clamped, effective);
+}
+
+void NetAction::onNetworkError(QNetworkReply::NetworkError error)
+{
+    if (m_reply)
+    {
+        snapshotReply(*m_reply);
+    }
+    m_network_error = error;
+
+    if (error == QNetworkReply::OperationCanceledError &&
+        m_transfer_state == State::AbortedByUser)
+    {
+        qCritical() << "Aborted" << m_current_url.toString();
+        return;
+    }
+
+    if (allowLocalFallback())
+    {
+        m_transfer_state = State::Succeeded;
+        return;
+    }
+
+    qCritical() << "Failed" << m_current_url.toString() << "with reason"
+                << error;
+    m_transfer_state = State::Failed;
+}
+
+void NetAction::onSslErrors(const QList<QSslError>& errors)
+{
+    int index = 1;
+    for (const auto& error : errors)
+    {
+        qCritical() << "NetAction" << m_current_url.toString() << "SSL Error #"
+                    << index << ":" << error.errorString();
+        const auto cert = error.certificate();
+        qCritical() << "Certificate in question:\n" << cert.toText();
+        index++;
+    }
+}
+
+void NetAction::onReadyRead()
+{
+    if (!m_sink || !m_reply)
+    {
+        return;
+    }
+    if (m_transfer_state == State::Running)
+    {
+        QByteArray data = m_reply->readAll();
+        m_transfer_state = m_sink->write(data);
+        if (m_transfer_state == State::Failed)
+        {
+            qCritical() << "Failed to process response chunk:"
+                        << m_sink->lastError();
+        }
+    }
+    else
+    {
+        qCritical() << "Cannot write transfer data in state" << m_status;
+    }
+}
+
+bool NetAction::handleRedirect()
+{
+    if (!followsRedirects() || !m_reply)
+    {
+        return false;
+    }
+
+    const int status_code =
+        m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (!isRedirectStatusCode(status_code))
+    {
+        return false;
+    }
+
+    QUrl redirect =
+        m_reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+    if (!redirect.isValid())
+    {
+        const QByteArray location = m_reply->rawHeader("Location"_ba);
+        if (location.isEmpty())
+        {
+            return false;
+        }
+        qWarning() << "Failed to parse redirect URL:"
+                   << QString::fromUtf8(location);
+        onNetworkError(QNetworkReply::ProtocolFailure);
+        return false;
+    }
+    qDebug() << "Location header:" << redirect;
+
+    if (redirect.isRelative())
+    {
+        redirect = m_reply->url().resolved(redirect);
+    }
+    if (!redirect.isValid())
+    {
+        qWarning() << "Failed to resolve redirect URL:" << redirect;
+        onNetworkError(QNetworkReply::ProtocolFailure);
+        return false;
+    }
+
+    if (m_redirect_count >= k_max_redirects)
+    {
+        qWarning() << "Too many redirects for" << m_current_url.toString();
+        onNetworkError(QNetworkReply::TooManyRedirectsError);
+        return false;
+    }
+
+    ++m_redirect_count;
+    m_current_url = redirect;
+    qDebug() << "Following redirect to" << m_current_url.toString();
+    startRequest();
+    return true;
+}
+
+void NetAction::onFinished()
+{
+    if (!m_reply)
+    {
+        return;
+    }
+
+    snapshotReply(*m_reply);
+
+    if (m_transfer_state == State::Running && handleRedirect())
+    {
+        qDebug() << "Transfer redirected:" << m_current_url.toString();
+        return;
+    }
+
+    if (m_transfer_state == State::Succeeded)
+    {
+        qDebug() << "Transfer failed but local fallback allowed:"
+                 << m_current_url.toString();
+        if (m_sink)
+        {
+            m_sink->abort();
+        }
+        resetReply();
+        emitSucceeded();
+        return;
+    }
+    if (m_transfer_state == State::Failed)
+    {
+        qDebug() << "Transfer failed in previous step:"
+                 << m_current_url.toString();
+        const QString reason = !m_error_string.isEmpty()
+                                   ? m_error_string
+                                   : (m_sink ? m_sink->lastError() : QString());
+        if (m_sink)
+        {
+            m_sink->abort();
+        }
+        resetReply();
+        emitFailed(reason);
+        return;
+    }
+    if (m_transfer_state == State::AbortedByUser)
+    {
+        qDebug() << "Transfer aborted in previous step:"
+                 << m_current_url.toString();
+        if (m_sink)
+        {
+            m_sink->abort();
+        }
+        resetReply();
+        emitAborted();
+        return;
+    }
+
+    QByteArray remaining = m_reply->readAll();
+    if (m_sink)
+    {
+        if (!remaining.isEmpty())
+        {
+            qDebug() << "Writing extra" << remaining.size() << "bytes";
+            m_transfer_state = m_sink->write(remaining);
+        }
+        if (m_transfer_state != State::Failed)
+        {
+            m_transfer_state = m_sink->finalize(*m_reply);
+        }
+        if (m_transfer_state != State::Succeeded)
+        {
+            qDebug() << "Transfer failed to finalize:"
+                     << m_current_url.toString();
+            const QString reason = m_sink->lastError();
+            m_sink->abort();
+            resetReply();
+            emitFailed(reason);
+            return;
+        }
+    }
+    else
+    {
+        unique_qobject_ptr<QNetworkReply> reply_guard = std::move(m_reply);
+        reply_guard->disconnect(this);
+        if (!handleResponse(*reply_guard, remaining))
+        {
+            if (isRunning())
+            {
+                emitFailed();
+            }
+            return;
+        }
+        if (!isRunning())
+        {
+            return;
+        }
+    }
+
+    resetReply();
+    const qint64 done =
+        m_progressTotal > 0
+            ? std::max(m_progress, m_progressTotal)
+            : (m_expected_size > 0 ? std::max(m_progress, m_expected_size)
+                                   : std::max<qint64>(m_progress, 1));
+    if (m_progress != done || m_progressTotal != done)
+    {
+        if (formatsByteProgress())
+        {
+            setProgressFormat(done > 0 ? Strings::formatByteProgress(done, done)
+                                       : QString());
+        }
+        setProgress(done, done);
+    }
+    qDebug() << "Transfer succeeded:" << m_current_url.toString();
+    emitSucceeded();
+}
+
+#include "moc_NetAction.cpp"

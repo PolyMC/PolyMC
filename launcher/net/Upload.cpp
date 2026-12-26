@@ -36,333 +36,57 @@
 
 #include "Upload.h"
 
-#include <QDebug>
 #include <QNetworkRequest>
-#include <QString>
 
-#include <algorithm>
 #include <utility>
+
 #include "ByteArraySink.h"
-#include "Application.h"
-#include "modplatform/modrinth/ModrinthSource.h"
 
 namespace Net
 {
 
-namespace
-{
-bool isRedirectStatusCode(int code)
-{
-    return code == 301 || code == 302 || code == 303 || code == 307 ||
-           code == 308;
-}
-}  // namespace
+using namespace Qt::StringLiterals;
 
-bool Upload::abort()
+Upload::Upload(QUrl url, QByteArray postdata)
+    : NetAction(), m_post_data(std::move(postdata))
 {
-    m_uploadState = State::AbortedByUser;
-    if (m_reply)
-    {
-        m_reply->abort();
-    }
-    else if (isRunning())
-    {
-        emitAborted();
-    }
-    return true;
+    setUrl(std::move(url));
 }
 
-void Upload::downloadProgress(qint64 received, qint64 total)
+QString Upload::initialStatus() const
 {
-    if (m_reply)
-    {
-        const int code =
-            m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
-                .toInt();
-        if (isRedirectStatusCode(code))
-        {
-            return;
-        }
-    }
-
-    const qint64 clamped = std::max<qint64>(0, received);
-    qint64 effective = total;
-    if (effective <= 0)
-    {
-        effective =
-            m_expected_size > 0 ? std::max(m_expected_size, clamped) : 0;
-    }
-    else if (clamped > effective)
-    {
-        effective = clamped;
-    }
-
-    if (clamped == m_progress && effective == m_progressTotal)
-    {
-        return;
-    }
-    setProgress(clamped, effective);
+    return tr("Uploading");
 }
 
-void Upload::downloadError(QNetworkReply::NetworkError error)
+void Upload::prepareRequest(QNetworkRequest& request)
 {
-    if (error == QNetworkReply::OperationCanceledError &&
-        m_uploadState == State::AbortedByUser)
-    {
-        qCritical() << "Aborted " << m_url.toString();
-    }
-    else
-    {
-        // error happened during download.
-        qCritical() << "Failed " << m_url.toString() << " with reason "
-                    << error;
-        m_uploadState = State::Failed;
-    }
+    applyApiHeaders(request, false);
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      "application/json"_ba);
 }
 
-void Upload::sslErrors(const QList<QSslError>& errors)
+QNetworkReply* Upload::sendRequest(QNetworkAccessManager& network,
+                                   QNetworkRequest& request)
 {
-    int i = 1;
-    for (const auto& error : errors)
-    {
-        qCritical() << "Upload" << m_url.toString() << "SSL Error #" << i
-                    << " : " << error.errorString();
-        auto cert = error.certificate();
-        qCritical() << "Certificate in question:\n" << cert.toText();
-        i++;
-    }
-}
-
-bool Upload::handleRedirect()
-{
-    constexpr int MaxRedirects = 20;
-    const QVariant statusCodeV =
-        m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
-    const int statusCode = statusCodeV.toInt();
-    if (!isRedirectStatusCode(statusCode))
-    {
-        return false;
-    }
-
-    QUrl redirect =
-        m_reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
-    if (!redirect.isValid())
-    {
-        const QByteArray redirect_ba = m_reply->rawHeader("Location");
-        if (redirect_ba.isEmpty())
-        {
-            // no redirect -> it's fine to continue
-            return false;
-        }
-        qWarning() << "Failed to parse redirect URL:"
-                   << QString::fromUtf8(redirect_ba);
-        downloadError(QNetworkReply::ProtocolFailure);
-        return false;
-    }
-    qDebug() << "Location header:" << redirect;
-
-    if (redirect.isRelative())
-    {
-        redirect = m_reply->url().resolved(redirect);
-    }
-    if (!redirect.isValid())
-    {
-        qWarning() << "Failed to resolve redirect URL:" << redirect;
-        downloadError(QNetworkReply::ProtocolFailure);
-        return false;
-    }
-
-    if (m_redirectCount >= MaxRedirects)
-    {
-        qWarning() << "Too many redirects for" << m_url.toString();
-        downloadError(QNetworkReply::TooManyRedirectsError);
-        return false;
-    }
-
-    ++m_redirectCount;
-    m_redirecting = true;
-    m_url = redirect;
-    qDebug() << "Following redirect to " << m_url.toString();
-    startAction(m_network);
-    return true;
-}
-
-void Upload::downloadFinished()
-{
-    // handle HTTP redirection first
-    // very unlikely for post requests, still can happen
-    if (m_uploadState == State::Running && handleRedirect())
-    {
-        qDebug() << "Upload redirected:" << m_url.toString();
-        return;
-    }
-
-    // if the upload failed before this point ...
-    if (m_uploadState == State::Failed)
-    {
-        qDebug() << "Upload failed in previous step:" << m_url.toString();
-        m_sink->abort();
-        const QString errorString = m_reply->errorString();
-        m_reply.reset();
-        emitFailed(errorString);
-        return;
-    }
-    else if (m_uploadState == State::AbortedByUser)
-    {
-        qDebug() << "Upload aborted in previous step:" << m_url.toString();
-        m_sink->abort();
-        m_reply.reset();
-        emitAborted();
-        return;
-    }
-
-    // make sure we got all the remaining data, if any
-    auto data = m_reply->readAll();
-    if (data.size())
-    {
-        qDebug() << "Writing extra" << data.size() << "bytes";
-        m_uploadState = m_sink->write(data);
-    }
-
-    // otherwise, finalize the whole graph
-    if (m_uploadState != State::Failed)
-    {
-        m_uploadState = m_sink->finalize(*m_reply.get());
-    }
-    if (m_uploadState != State::Succeeded)
-    {
-        qDebug() << "Upload failed to finalize:" << m_url.toString();
-        m_sink->abort();
-        m_reply.reset();
-        emitFailed();
-        return;
-    }
-    m_reply.reset();
-    const qint64 done =
-        m_progressTotal > 0
-            ? std::max(m_progress, m_progressTotal)
-            : (m_expected_size > 0 ? std::max(m_progress, m_expected_size)
-                                   : std::max<qint64>(m_progress, 1));
-    if (m_progress != done || m_progressTotal != done)
-    {
-        setProgress(done, done);
-    }
-    qDebug() << "Upload succeeded:" << m_url.toString();
-    emitSucceeded();
-}
-
-void Upload::downloadReadyRead()
-{
-    if (m_uploadState == State::Running)
-    {
-        auto data = m_reply->readAll();
-        m_uploadState = m_sink->write(data);
-    }
-}
-
-void Upload::executeTask()
-{
-    setStatus(tr("Uploading"));
-
-    if (!m_redirecting)
-    {
-        m_redirectCount = 0;
-    }
-    m_redirecting = false;
-
-    if (m_uploadState == State::AbortedByUser)
-    {
-        qWarning() << "Attempt to start an aborted Upload:" << m_url.toString();
-        emitAborted();
-        return;
-    }
-    QNetworkRequest request(m_url);
-    m_uploadState = m_sink->init(request);
-    switch (m_uploadState)
-    {
-        case State::Succeeded:
-            qDebug() << "Upload cache hit " << m_url.toString();
-            emitSucceeded();
-            return;
-        case State::Running:
-            qDebug() << "Uploading " << m_url.toString();
-            setProgress(0, m_expected_size);
-            break;
-        case State::Inactive:
-        case State::Failed:
-            emitFailed();
-            return;
-        case State::AbortedByUser:
-            emitAborted();
-            return;
-    }
-
-    const auto url = request.url();
-    const bool isHttps =
-        url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0;
-    if (APPLICATION->capabilities() & Application::SupportsFlame && isHttps &&
-        url.host().compare(QStringLiteral("api.curseforge.com"),
-                           Qt::CaseInsensitive) == 0)
-    {
-        request.setRawHeader("x-api-key",
-                             APPLICATION->getFlameAPIKey().toUtf8());
-        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                             QNetworkRequest::ManualRedirectPolicy);
-    }
-    else
-    {
-        request.setHeader(QNetworkRequest::UserAgentHeader,
-                          APPLICATION->getUserAgent().toUtf8());
-    }
-
-    auto modrinth_token = Modrinth::tokenFor(request.url());
-    if (!modrinth_token.isEmpty())
-    {
-        request.setRawHeader("Authorization", modrinth_token.toUtf8());
-        // Qt would follow redirects with the token, even to other hosts.
-        // handleRedirect() makes a new request instead, which only gets a
-        // token if it goes to that token's API too.
-        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                             QNetworkRequest::ManualRedirectPolicy);
-    }
-    // TODO other types of post requests ?
-    request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    QNetworkReply* rep = m_network->post(request, m_post_data);
-
-    if (m_reply)
-    {
-        m_reply->disconnect(this);
-    }
-    m_reply.reset(rep);
-    connect(rep, &QNetworkReply::downloadProgress, this,
-            &Net::Upload::downloadProgress);
-    connect(rep, &QNetworkReply::finished, this,
-            &Net::Upload::downloadFinished);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &Net::Upload::downloadError);
-    connect(rep, &QNetworkReply::sslErrors, this, &Upload::sslErrors);
-    connect(rep, &QNetworkReply::readyRead, this, &Upload::downloadReadyRead);
+    return network.post(request, m_post_data);
 }
 
 Upload::Ptr Upload::makeByteArray(QUrl url, QByteArray* output,
-                                  QByteArray m_post_data)
+                                  QByteArray postdata)
 {
-    auto* up = new Upload();
-    up->m_url = std::move(url);
-    up->m_sink.reset(new ByteArraySink(output));
-    up->m_post_data = std::move(m_post_data);
+    auto* up = new Upload(std::move(url), std::move(postdata));
+    up->setSink(std::make_unique<ByteArraySink>(output));
     return up;
 }
 
 Upload::Ptr Upload::makeByteArray(QUrl url, std::shared_ptr<QByteArray> output,
-                                  QByteArray m_post_data)
+                                  QByteArray postdata)
 {
-    auto* up = new Upload();
-    up->m_url = std::move(url);
-    up->m_sink.reset(new ByteArraySink(std::move(output)));
-    up->m_post_data = std::move(m_post_data);
+    auto* up = new Upload(std::move(url), std::move(postdata));
+    up->setSink(std::make_unique<ByteArraySink>(std::move(output)));
     return up;
 }
+
 }  // namespace Net
 
 #include "moc_Upload.cpp"

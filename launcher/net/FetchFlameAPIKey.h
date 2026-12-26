@@ -16,33 +16,25 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef FETCHFLAMEAPIKEY_H
-#define FETCHFLAMEAPIKEY_H
+#pragma once
 
-#include <QObject>
-#include <QNetworkReply>
 #include <QString>
-#include "QObjectPtr.h"
-#include <tasks/Task.h>
 
-class FetchFlameAPIKey : public Task
+#include "net/NetAction.h"
+
+class FetchFlameAPIKey : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(FetchFlameAPIKey)
+
 public:
     explicit FetchFlameAPIKey(QObject* parent = nullptr);
 
     QString m_result;
 
-private slots:
-    void downloadFinished();
-
 protected:
-    virtual void executeTask();
-
-    unique_qobject_ptr<QNetworkReply> m_reply;
-
-private:
-    void networkError(QNetworkReply::NetworkError error);
+    QString initialStatus() const override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+    bool handleResponse(QNetworkReply& reply, const QByteArray& body) override;
 };
-
-#endif  // FETCHFLAMEAPIKEY_H

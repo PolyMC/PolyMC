@@ -36,47 +36,51 @@
 #pragma once
 
 #include <QList>
-#include <QNetworkReply>
 #include <QString>
 
+#include <utility>
+
 #include "QObjectPtr.h"
-#include "net/NetAction.h"
 #include "Screenshot.h"
+#include "net/NetAction.h"
 
 typedef shared_qobject_ptr<class ImgurAlbumCreation> ImgurAlbumCreationPtr;
+
 class ImgurAlbumCreation : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(ImgurAlbumCreation)
+
 public:
     explicit ImgurAlbumCreation(QList<ScreenShot::Ptr> screenshots);
     static ImgurAlbumCreationPtr make(QList<ScreenShot::Ptr> screenshots)
     {
-        return ImgurAlbumCreationPtr(new ImgurAlbumCreation(screenshots));
+        return ImgurAlbumCreationPtr(
+            new ImgurAlbumCreation(std::move(screenshots)));
     }
 
     QString deleteHash() const
     {
-        return m_deleteHash;
+        return m_delete_hash;
     }
     QString id() const
     {
         return m_id;
     }
 
-protected slots:
-    void downloadProgress(qint64 bytesReceived, qint64 bytesTotal) override;
-    void downloadError(QNetworkReply::NetworkError error) override;
-    void downloadFinished() override;
-    void downloadReadyRead() override
+protected:
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
     {
+        return true;
     }
-
-public slots:
-    void executeTask() override;
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+    bool handleResponse(QNetworkReply& reply, const QByteArray& body) override;
 
 private:
     QList<ScreenShot::Ptr> m_screenshots;
-
-    QString m_deleteHash;
+    QString m_delete_hash;
     QString m_id;
 };

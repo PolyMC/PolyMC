@@ -35,125 +35,105 @@
  */
 
 #include "ImgurUpload.h"
-#include "BuildConfig.h"
-#include "Application.h"
 
-#include <QNetworkRequest>
+#include <QByteArray>
+#include <QDebug>
+#include <QFile>
 #include <QHttpMultiPart>
+#include <QHttpPart>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
-#include <QHttpPart>
-#include <QFile>
-#include <QByteArray>
+#include <QNetworkRequest>
 #include <QUrl>
-#include <QDebug>
 
-ImgurUpload::ImgurUpload(ScreenShot::Ptr shot) : NetAction(), m_shot(shot)
+#include <utility>
+
+#include "Application.h"
+#include "BuildConfig.h"
+
+using namespace Qt::StringLiterals;
+
+ImgurUpload::ImgurUpload(ScreenShot::Ptr shot)
+    : NetAction(), m_shot(std::move(shot))
 {
-    m_url = QUrl(BuildConfig.IMGUR_BASE_URL + "upload.json");
-    m_state = State::Inactive;
+    setUrl(QUrl(BuildConfig.IMGUR_BASE_URL + "upload.json"_L1));
 }
 
-void ImgurUpload::executeTask()
+QString ImgurUpload::initialStatus() const
 {
-    m_state = Task::State::Running;
-    QNetworkRequest request(m_url);
+    return tr("Uploading");
+}
+
+void ImgurUpload::prepareRequest(QNetworkRequest& request)
+{
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       APPLICATION->getUserAgentUncached().toUtf8());
-    request.setRawHeader("Authorization", QString("Client-ID %1")
-                                              .arg(BuildConfig.IMGUR_CLIENT_ID)
-                                              .toStdString()
-                                              .c_str());
-    request.setRawHeader("Accept", "application/json");
-
-    QFile f(m_shot->m_file.absoluteFilePath());
-    if (!f.open(QFile::ReadOnly))
-    {
-        emitFailed();
-        return;
-    }
-
-    QHttpMultiPart* multipart =
-        new QHttpMultiPart(QHttpMultiPart::FormDataType);
-    QHttpPart filePart;
-    filePart.setBody(f.readAll().toBase64());
-    filePart.setHeader(QNetworkRequest::ContentTypeHeader, "image/png");
-    filePart.setHeader(QNetworkRequest::ContentDispositionHeader,
-                       "form-data; name=\"image\"");
-    multipart->append(filePart);
-    QHttpPart typePart;
-    typePart.setHeader(QNetworkRequest::ContentDispositionHeader,
-                       "form-data; name=\"type\"");
-    typePart.setBody("base64");
-    multipart->append(typePart);
-    QHttpPart namePart;
-    namePart.setHeader(QNetworkRequest::ContentDispositionHeader,
-                       "form-data; name=\"name\"");
-    namePart.setBody(m_shot->m_file.baseName().toUtf8());
-    multipart->append(namePart);
-
-    QNetworkReply* rep = m_network->post(request, multipart);
-    // The reply needs the data until it's done, so let it own (and later
-    // delete) it
-    multipart->setParent(rep);
-
-    m_reply.reset(rep);
-    connect(rep, &QNetworkReply::uploadProgress, this,
-            &ImgurUpload::downloadProgress);
-    connect(rep, &QNetworkReply::finished, this,
-            &ImgurUpload::downloadFinished);
-    connect(rep, &QNetworkReply::errorOccurred, this,
-            &ImgurUpload::downloadError);
+    request.setRawHeader(
+        "Authorization"_ba,
+        QString(u"Client-ID %1"_s).arg(BuildConfig.IMGUR_CLIENT_ID).toUtf8());
+    request.setRawHeader("Accept"_ba, "application/json"_ba);
 }
-void ImgurUpload::downloadError(QNetworkReply::NetworkError /*error*/)
+
+QNetworkReply* ImgurUpload::sendRequest(QNetworkAccessManager& network,
+                                        QNetworkRequest& request)
 {
-    // Failure is handled in downloadFinished() after Qt finishes the reply.
-    qCritical() << "ImgurUpload failed with error" << m_reply->errorString();
+    QFile file(m_shot->m_file.absoluteFilePath());
+    if (!file.open(QFile::ReadOnly))
+    {
+        emitFailed(file.errorString());
+        return nullptr;
+    }
+
+    auto* multipart = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+    QHttpPart file_part;
+    file_part.setBody(file.readAll().toBase64());
+    file_part.setHeader(QNetworkRequest::ContentTypeHeader, "image/png"_ba);
+    file_part.setHeader(QNetworkRequest::ContentDispositionHeader,
+                        "form-data; name=\"image\""_ba);
+    multipart->append(file_part);
+
+    QHttpPart type_part;
+    type_part.setHeader(QNetworkRequest::ContentDispositionHeader,
+                        "form-data; name=\"type\""_ba);
+    type_part.setBody("base64"_ba);
+    multipart->append(type_part);
+
+    QHttpPart name_part;
+    name_part.setHeader(QNetworkRequest::ContentDispositionHeader,
+                        "form-data; name=\"name\""_ba);
+    name_part.setBody(m_shot->m_file.baseName().toUtf8());
+    multipart->append(name_part);
+
+    QNetworkReply* reply = network.post(request, multipart);
+    multipart->setParent(reply);
+    return reply;
 }
-void ImgurUpload::downloadFinished()
+
+bool ImgurUpload::handleResponse(QNetworkReply& /*reply*/,
+                                 const QByteArray& body)
 {
-    m_reply->disconnect(this);
-    const auto error = m_reply->error();
-    const QString errorString = m_reply->errorString();
-    const QByteArray data = m_reply->readAll();
-    m_reply.reset();
-
-    if (error != QNetworkReply::NoError)
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &json_error);
+    if (json_error.error != QJsonParseError::NoError)
     {
-        qCritical() << "ImgurUpload failed with error" << errorString
-                    << "Server reply:\n"
-                    << data;
-        emitFailed(errorString);
-        return;
+        qDebug() << "Imgur server did not reply with JSON:"
+                 << json_error.errorString();
+        return false;
     }
 
-    QJsonParseError jsonError;
-    QJsonDocument doc = QJsonDocument::fromJson(data, &jsonError);
-    if (jsonError.error != QJsonParseError::NoError)
-    {
-        qDebug() << "imgur server did not reply with JSON"
-                 << jsonError.errorString();
-        emitFailed();
-        return;
-    }
-    auto object = doc.object();
-    if (!object.value("success").toBool())
+    const QJsonObject object = doc.object();
+    if (!object.value("success"_L1).toBool())
     {
         qDebug() << "Screenshot upload not successful:" << doc.toJson();
-        emitFailed();
-        return;
+        return false;
     }
-    const QJsonObject uploaded = object.value("data").toObject();
-    m_shot->m_imgurId = uploaded.value("id").toString();
-    m_shot->m_url = uploaded.value("link").toString();
-    m_shot->m_imgurDeleteHash = uploaded.value("deletehash").toString();
-    emitSucceeded();
-    return;
-}
-void ImgurUpload::downloadProgress(qint64 bytesReceived, qint64 bytesTotal)
-{
-    setProgress(bytesReceived, bytesTotal);
+
+    const QJsonObject uploaded = object.value("data"_L1).toObject();
+    m_shot->m_imgurId = uploaded.value("id"_L1).toString();
+    m_shot->m_url = uploaded.value("link"_L1).toString();
+    m_shot->m_imgurDeleteHash = uploaded.value("deletehash"_L1).toString();
+    return true;
 }
 
 #include "moc_ImgurUpload.cpp"

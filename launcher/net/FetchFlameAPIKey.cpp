@@ -17,75 +17,54 @@
  */
 
 #include "FetchFlameAPIKey.h"
-#include "Application.h"
-#include <BuildConfig.h>
-#include <Json.h>
 
 #include <QDebug>
 #include <QJsonDocument>
-#include <QNetworkAccessManager>
 #include <QNetworkRequest>
+#include <QUrl>
 
-FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent) : Task{parent}
+#include <BuildConfig.h>
+#include <Json.h>
+
+using namespace Qt::StringLiterals;
+
+FetchFlameAPIKey::FetchFlameAPIKey(QObject* parent) : NetAction(parent)
 {
+    setUrl(QUrl(BuildConfig.FLAME_API_KEY_API_URL));
 }
 
-void FetchFlameAPIKey::executeTask()
+QString FetchFlameAPIKey::initialStatus() const
 {
-    QNetworkRequest req(QUrl(BuildConfig.FLAME_API_KEY_API_URL));
-    m_reply.reset(APPLICATION->network()->get(req));
-    connect(m_reply.get(), &QNetworkReply::downloadProgress, this,
-            &Task::setProgress);
-    connect(m_reply.get(), &QNetworkReply::finished, this,
-            &FetchFlameAPIKey::downloadFinished);
-    connect(m_reply.get(), &QNetworkReply::errorOccurred, this,
-            &FetchFlameAPIKey::networkError);
-
-    setStatus(tr("Fetching Curseforge core API key"));
+    return tr("Fetching Curseforge core API key");
 }
 
-void FetchFlameAPIKey::networkError(QNetworkReply::NetworkError error)
+QNetworkReply* FetchFlameAPIKey::sendRequest(QNetworkAccessManager& network,
+                                             QNetworkRequest& request)
 {
-    qCritical() << "Network error:" << error;
+    return network.get(request);
 }
 
-void FetchFlameAPIKey::downloadFinished()
+bool FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
+                                      const QByteArray& body)
 {
-    m_reply->disconnect(this);
-    const auto error = m_reply->error();
-    const QString errorString = m_reply->errorString();
-    const QByteArray res = m_reply->readAll();
-    m_reply.reset();
-
-    if (error != QNetworkReply::NoError)
-    {
-        emitFailed(errorString);
-        return;
-    }
-
-    auto doc = QJsonDocument::fromJson(res);
-
+    const QJsonDocument doc = QJsonDocument::fromJson(body);
     try
     {
-        auto obj = Json::requireObject(doc);
-
-        auto success = Json::requireBoolean(obj, "ok");
-
+        const auto obj = Json::requireObject(doc);
+        const bool success = Json::requireBoolean(obj, u"ok"_s);
         if (success)
         {
-            m_result = Json::requireString(obj, "token");
-            emitSucceeded();
+            m_result = Json::requireString(obj, u"token"_s);
+            return true;
         }
-        else
-        {
-            emitFailed("The API returned an output indicating failure.");
-        }
+        emitFailed(tr("The API returned an output indicating failure."));
     }
-    catch (Json::JsonException&)
+    catch (const Json::JsonException&)
     {
-        qCritical() << "Output: " << res;
-        emitFailed("The API returned an unexpected JSON output.");
+        qCritical() << "Output:" << body;
+        emitFailed(tr("The API returned an unexpected JSON output."));
     }
+    return false;
 }
 
 #include "moc_FetchFlameAPIKey.cpp"

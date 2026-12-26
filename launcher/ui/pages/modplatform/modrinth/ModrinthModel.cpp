@@ -445,15 +445,13 @@ void ModpackListModel::searchRequestFailed(QString reason)
         if (!failed_actions.isEmpty())
         {
             auto* failed_action = failed_actions.at(0);
-            if (!failed_action->m_reply)
-            {
-                network_error = true;
-            }
-            else if (failed_action->m_reply
-                         ->attribute(QNetworkRequest::HttpStatusCodeAttribute)
-                         .toInt() == 409)
+            if (failed_action->httpStatusCode() == 409)
             {
                 api_outdated = true;
+            }
+            else if (failed_action->httpStatusCode() == 0)
+            {
+                network_error = true;
             }
         }
     }

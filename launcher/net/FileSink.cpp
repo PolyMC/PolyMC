@@ -69,19 +69,28 @@ Task::State FileSink::init(QNetworkRequest& request)
     }
 
     // create a new save file and open it for writing
+    setLastError(QString());
     if (!FS::ensureFilePathExists(m_filename))
     {
-        qCritical() << "Could not create folder for " + m_filename;
+        const QString err =
+            QStringLiteral("Could not create folder for ") + m_filename;
+        qCritical() << err;
+        setLastError(err);
         return Task::State::Failed;
     }
 
     wroteAnyData = false;
     discardOutput();
     auto suffix = QString::number(QRandomGenerator::global()->generate(), 16);
-    m_output_file.reset(new QFile(m_filename + "." + suffix + ".part"));
+    m_output_file =
+        std::make_unique<QFile>(m_filename + "." + suffix + ".part");
     if (!m_output_file->open(QIODevice::WriteOnly | QIODevice::NewOnly))
     {
-        qCritical() << "Could not open " + m_filename + " for writing";
+        const QString err = QStringLiteral("Could not open ") + m_filename +
+                            QStringLiteral(" for writing: ") +
+                            m_output_file->errorString();
+        qCritical() << err;
+        setLastError(err);
         m_output_file.reset();
         return Task::State::Failed;
     }
@@ -98,7 +107,11 @@ Task::State FileSink::write(QByteArray& data)
 {
     if (!writeAllValidators(data) || m_output_file->write(data) != data.size())
     {
-        qCritical() << "Failed writing into " + m_filename;
+        const QString err = QStringLiteral("Failed writing into ") +
+                            m_filename + QStringLiteral(": ") +
+                            m_output_file->errorString();
+        qCritical() << err;
+        setLastError(err);
         discardOutput();
         wroteAnyData = false;
         return Task::State::Failed;
@@ -156,7 +169,10 @@ Task::State FileSink::finalize(QNetworkReply& reply)
             existed ? QFile::permissions(m_filename) : QFile::Permissions();
         if (!written || !FS::replaceFile(m_output_file->fileName(), m_filename))
         {
-            qCritical() << "Failed to commit changes to " << m_filename;
+            const QString err =
+                QStringLiteral("Failed to commit changes to ") + m_filename;
+            qCritical() << err;
+            setLastError(err);
             discardOutput();
             return Task::State::Failed;
         }

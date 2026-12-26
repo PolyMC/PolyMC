@@ -112,6 +112,7 @@ set(NET_SOURCES
     net/HttpMetaCache.h
     net/MetaCacheSink.cpp
     net/MetaCacheSink.h
+    net/NetAction.cpp
     net/NetAction.h
     net/NetJob.cpp
     net/NetJob.h

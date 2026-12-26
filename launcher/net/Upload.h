@@ -37,14 +37,11 @@
 #pragma once
 
 #include <QByteArray>
-#include <QList>
-#include <QSslError>
 #include <QUrl>
 
 #include <memory>
 
 #include "NetAction.h"
-#include "Sink.h"
 
 namespace Net
 {
@@ -52,37 +49,29 @@ namespace Net
 class Upload : public NetAction
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(Upload)
 
 public:
     static Upload::Ptr makeByteArray(QUrl url, QByteArray* output,
-                                     QByteArray m_post_data);
+                                     QByteArray postdata);
     static Upload::Ptr makeByteArray(QUrl url,
                                      std::shared_ptr<QByteArray> output,
-                                     QByteArray m_post_data);
-    bool abort() override;
-    bool canAbort() const override
+                                     QByteArray postdata);
+
+protected:
+    Upload(QUrl url, QByteArray postdata);
+
+    QString initialStatus() const override;
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+    bool followsRedirects() const override
     {
         return true;
-    };
-
-protected slots:
-    void downloadProgress(qint64 received, qint64 total) override;
-    void downloadError(QNetworkReply::NetworkError error) override;
-    void sslErrors(const QList<QSslError>& errors);
-    void downloadFinished() override;
-    void downloadReadyRead() override;
-
-public slots:
-    void executeTask() override;
+    }
 
 private:
-    std::unique_ptr<Sink> m_sink;
     QByteArray m_post_data;
-    State m_uploadState = State::Inactive;
-    int m_redirectCount = 0;
-    bool m_redirecting = false;
-
-    bool handleRedirect();
 };
 
 }  // namespace Net
