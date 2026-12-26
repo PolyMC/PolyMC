@@ -122,24 +122,14 @@ ModDetails ReadMCModTOML(const QByteArray& contents)
 {
     ModDetails details;
 
-    toml::table toml_data;
-#if TOML_EXCEPTIONS
-    try
-    {
-        toml_data = toml::parse(contents.toStdString());
-    }
-    catch (const toml::parse_error&)
-    {
-        return {};
-    }
-#else
-    toml::parse_result parse_result = toml::parse(contents.toStdString());
+    const std::string_view toml_view(contents.constData(),
+                                     static_cast<size_t>(contents.size()));
+    toml::parse_result parse_result = toml::parse(toml_view);
     if (!parse_result)
     {
         return {};
     }
-    toml_data = std::move(parse_result).table();
-#endif
+    const toml::table toml_data = std::move(parse_result).table();
 
     // array defined by [[mods]]
     const auto* mods_array = toml_data["mods"].as_array();

@@ -441,87 +441,78 @@ bool World::rename(const QString& to)
 namespace
 {
 
-optional<QString> read_string(const nbt::value& parent, const char* name)
+const nbt::value* findTag(const nbt::tag_compound& compound, const char* name)
 {
-    try
+    const std::string key(name);
+    if (!compound.has_key(key))
     {
-        const auto& named_value = parent.at(name);
-        if (named_value.get_type() != nbt::tag_type::String)
-        {
-            return nullopt;
-        }
-        const auto& tag_string = named_value.as<nbt::tag_string>();
-        return QString::fromStdString(tag_string.get());
+        return nullptr;
     }
-    catch (const std::out_of_range&)
-    {
-        // fallback for old world formats
-        qCWarning(lcMinecraft) << "String NBT tag" << name << "could not be found.";
-        return nullopt;
-    }
-    catch (const std::bad_cast&)
-    {
-        // type mismatch
-        qCWarning(lcMinecraft) << "NBT tag" << name << "could not be converted to string.";
-        return nullopt;
-    }
+    return &compound.at(key);
 }
 
-optional<int64_t> read_long(const nbt::value& parent, const char* name)
+optional<QString> readString(const nbt::tag_compound& parent, const char* name)
 {
-    try
+    const nbt::value* named_value = findTag(parent, name);
+    if (!named_value)
     {
-        const auto& named_value = parent.at(name);
-        if (named_value.get_type() != nbt::tag_type::Long)
-        {
-            return nullopt;
-        }
-        const auto& tag_long = named_value.as<nbt::tag_long>();
-        return tag_long.get();
-    }
-    catch (const std::out_of_range&)
-    {
-        // fallback for old world formats
-        qCWarning(lcMinecraft) << "Long NBT tag" << name << "could not be found.";
+        qCWarning(lcMinecraft)
+            << "String NBT tag" << name << "could not be found.";
         return nullopt;
     }
-    catch (const std::bad_cast&)
+    if (named_value->get_type() != nbt::tag_type::String)
     {
-        // type mismatch
-        qCWarning(lcMinecraft) << "NBT tag" << name << "could not be converted to long.";
+        qCWarning(lcMinecraft)
+            << "NBT tag" << name << "could not be converted to string.";
         return nullopt;
     }
+    const auto& tag_string =
+        static_cast<const nbt::tag_string&>(named_value->get());
+    return QString::fromStdString(tag_string.get());
 }
 
-optional<int> read_int(const nbt::value& parent, const char* name)
+optional<int64_t> readLong(const nbt::tag_compound& parent, const char* name)
 {
-    try
+    const nbt::value* named_value = findTag(parent, name);
+    if (!named_value)
     {
-        const auto& named_value = parent.at(name);
-        if (named_value.get_type() != nbt::tag_type::Int)
-        {
-            return nullopt;
-        }
-        const auto& tag_int = named_value.as<nbt::tag_int>();
-        return tag_int.get();
-    }
-    catch (const std::out_of_range&)
-    {
-        // fallback for old world formats
-        qCWarning(lcMinecraft) << "Int NBT tag" << name << "could not be found.";
+        qCWarning(lcMinecraft)
+            << "Long NBT tag" << name << "could not be found.";
         return nullopt;
     }
-    catch (const std::bad_cast&)
+    if (named_value->get_type() != nbt::tag_type::Long)
     {
-        // type mismatch
-        qCWarning(lcMinecraft) << "NBT tag" << name << "could not be converted to int.";
+        qCWarning(lcMinecraft)
+            << "NBT tag" << name << "could not be converted to long.";
         return nullopt;
     }
+    const auto& tag_long =
+        static_cast<const nbt::tag_long&>(named_value->get());
+    return tag_long.get();
 }
 
-GameType read_gametype(const nbt::value& parent, const char* name)
+optional<int> readInt(const nbt::tag_compound& parent, const char* name)
 {
-    return GameType(read_int(parent, name));
+    const nbt::value* named_value = findTag(parent, name);
+    if (!named_value)
+    {
+        qCWarning(lcMinecraft)
+            << "Int NBT tag" << name << "could not be found.";
+        return nullopt;
+    }
+    if (named_value->get_type() != nbt::tag_type::Int)
+    {
+        qCWarning(lcMinecraft)
+            << "NBT tag" << name << "could not be converted to int.";
+        return nullopt;
+    }
+    const auto& tag_int = static_cast<const nbt::tag_int&>(named_value->get());
+    return tag_int.get();
+}
+
+GameType readGameType(const nbt::tag_compound& parent, const char* name)
+{
+    return GameType(readInt(parent, name));
 }
 
 }  // namespace
@@ -535,47 +526,40 @@ void World::loadFromLevelDat(const QByteArray& data)
         return;
     }
 
-    const nbt::value* value_ptr = nullptr;
-    try
+    const nbt::value* value_ptr = findTag(*level_data, "Data");
+    if (!value_ptr || value_ptr->get_type() != nbt::tag_type::Compound)
     {
-        value_ptr = &level_data->at("Data");
-    }
-    catch (const std::out_of_range& e)
-    {
-        qCWarning(lcMinecraft) << "Unable to read NBT tags from " << m_folderName << ":"
-                   << e.what();
+        qCWarning(lcMinecraft)
+            << "Unable to read NBT tags from " << m_folderName;
         is_valid = false;
         return;
     }
-    const nbt::value& value = *value_ptr;
 
-    is_valid = value.get_type() == nbt::tag_type::Compound;
-    if (!is_valid)
-    {
-        return;
-    }
+    is_valid = true;
+    const auto& compound =
+        static_cast<const nbt::tag_compound&>(value_ptr->get());
 
-    const auto name = read_string(value, "LevelName");
+    const auto name = readString(compound, "LevelName");
     m_actualName = name ? *name : m_folderName;
 
-    const auto timestamp = read_long(value, "LastPlayed");
+    const auto timestamp = readLong(compound, "LastPlayed");
     m_lastPlayed =
         timestamp ? QDateTime::fromMSecsSinceEpoch(*timestamp) : levelDatTime;
 
-    m_gameType = read_gametype(value, "GameType");
+    m_gameType = readGameType(compound, "GameType");
 
     optional<int64_t> random_seed;
-    try
+    const nbt::value* world_gen_value = findTag(compound, "WorldGenSettings");
+    if (world_gen_value &&
+        world_gen_value->get_type() == nbt::tag_type::Compound)
     {
-        const auto& world_gen_value = value.at("WorldGenSettings");
-        random_seed = read_long(world_gen_value, "seed");
-    }
-    catch (const std::out_of_range&)
-    {
+        random_seed = readLong(
+            static_cast<const nbt::tag_compound&>(world_gen_value->get()),
+            "seed");
     }
     if (!random_seed)
     {
-        random_seed = read_long(value, "RandomSeed");
+        random_seed = readLong(compound, "RandomSeed");
     }
     m_randomSeed = random_seed ? *random_seed : 0;
 

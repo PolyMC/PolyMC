@@ -343,34 +343,21 @@ V1::Mod V1::getIndexForMod(const QDir& dir, const QString& slug)
                                      static_cast<size_t>(raw_data.size()));
     const std::string source_path = file_path.toStdString();
 
-    toml::table table;
-#if TOML_EXCEPTIONS
-    try
-    {
-        table = toml::parse(toml_view, source_path);
-    }
-    catch (const toml::parse_error& error)
-    {
-        qCWarning(lcModPlatform)
-            << u"Could not open file %1!"_s.arg(normalized_filename);
-        qCWarning(lcModPlatform)
-            << "Reason: " << QString::fromUtf8(error.what());
-        return {};
-    }
-#else
     toml::parse_result table_parse_result = toml::parse(toml_view, source_path);
     if (!table_parse_result)
     {
         qCWarning(lcModPlatform)
             << u"Could not open file %1!"_s.arg(normalized_filename);
-        const std::string error_description(
-            table_parse_result.error().description());
+        const std::string_view error_description =
+            table_parse_result.error().description();
         qCWarning(lcModPlatform)
-            << "Reason: " << QString::fromUtf8(error_description.c_str());
+            << "Reason: "
+            << QString::fromUtf8(error_description.data(),
+                                 static_cast<qsizetype>(
+                                     error_description.size()));
         return {};
     }
-    table = std::move(table_parse_result).table();
-#endif
+    const toml::table table = std::move(table_parse_result).table();
 
     // index_file.close();
 

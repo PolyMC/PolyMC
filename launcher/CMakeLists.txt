@@ -1023,6 +1023,7 @@ target_compile_definitions(Launcher_logic PUBLIC
     QT_USE_NODISCARD_FILE_OPEN
     QT_STRICT_QLIST_ITERATORS
     QT_USE_QSTRINGBUILDER
+    TOML_EXCEPTIONS=0
 )
 if(ENABLE_UNITY_BUILD)
     set_target_properties(Launcher_logic PROPERTIES UNITY_BUILD ON)
