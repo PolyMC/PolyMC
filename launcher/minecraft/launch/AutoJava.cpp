@@ -43,7 +43,7 @@ void AutoJava::executeTask()
     auto majors = profile->getCompatibleJavaMajors();
     if (majors.isEmpty())
     {
-        emit logLine(tr("This instance does not say which Java it needs, using "
+        Q_EMIT logLine(tr("This instance does not say which Java it needs, using "
                         "the Java from the settings.\n"),
                      MessageLevel::Launcher);
         emitSucceeded();
@@ -60,7 +60,7 @@ void AutoJava::executeTask()
         return;
     }
 
-    emit logLine(tr("No installed Java fits this instance, downloading Java %1 "
+    Q_EMIT logLine(tr("No installed Java fits this instance, downloading Java %1 "
                     "from %2.\n")
                      .arg(majors.first())
                      .arg(JavaRuntime::providerName(provider)),
@@ -70,7 +70,7 @@ void AutoJava::executeTask()
             &AutoJava::installFinished);
     connect(m_installTask.get(), &Task::progress, this, &Task::setProgress);
     connect(m_installTask.get(), &Task::status, this, &Task::setStatus);
-    emit progressReportingRequest();
+    Q_EMIT progressReportingRequest();
 }
 
 void AutoJava::proceed()
@@ -102,7 +102,7 @@ void AutoJava::installFinished()
 void AutoJava::use(const JavaRuntime::InstalledRuntime& runtime)
 {
     m_parent->instance()->setRuntimeJavaPath(runtime.javaPath);
-    emit logLine(tr("Using %1 (Java %2), selected automatically.\n")
+    Q_EMIT logLine(tr("Using %1 (Java %2), selected automatically.\n")
                      .arg(runtime.displayName())
                      .arg(runtime.major),
                  MessageLevel::Launcher);
@@ -110,18 +110,18 @@ void AutoJava::use(const JavaRuntime::InstalledRuntime& runtime)
 
 void AutoJava::fallBack(const QString& reason)
 {
-    emit logLine(reason, MessageLevel::Error);
+    Q_EMIT logLine(reason, MessageLevel::Error);
 
     auto configured = APPLICATION->settings()->get("JavaPath").toString();
     if (!configured.isEmpty() && !FS::resolveExecutable(configured).isEmpty())
     {
-        emit logLine(tr("Falling back to the Java from the settings: %1\n")
+        Q_EMIT logLine(tr("Falling back to the Java from the settings: %1\n")
                          .arg(configured),
                      MessageLevel::Warning);
         emitSucceeded();
         return;
     }
-    emit logLine(tr("Set up Java in the settings, or turn off automatic Java "
+    Q_EMIT logLine(tr("Set up Java in the settings, or turn off automatic Java "
                     "there and choose one yourself.\n"),
                  MessageLevel::Launcher);
     emitFailed(reason);

@@ -391,7 +391,7 @@ void VersionProxyModel::sourceDataChanged(
     auto topLeft = createIndex(source_top_left.row(), 0);
     auto bottomRight =
         createIndex(source_bottom_right.row(), columnCount() - 1);
-    emit dataChanged(topLeft, bottomRight);
+    Q_EMIT dataChanged(topLeft, bottomRight);
 }
 
 void VersionProxyModel::setSourceModel(QAbstractItemModel* replacingRaw)
@@ -559,7 +559,7 @@ void VersionProxyModel::sourceLayoutAboutToBeChanged(
     const QList<QPersistentModelIndex>& /*parents*/,
     QAbstractItemModel::LayoutChangeHint hint)
 {
-    emit layoutAboutToBeChanged({}, hint);
+    Q_EMIT layoutAboutToBeChanged({}, hint);
     m_layoutChangePersistentIndexes.clear();
     m_layoutChangeSourceIndexes.clear();
     const auto persistentIndexes = persistentIndexList();
@@ -597,7 +597,7 @@ void VersionProxyModel::sourceLayoutChanged(
     changePersistentIndexList(m_layoutChangePersistentIndexes, toList);
     m_layoutChangePersistentIndexes.clear();
     m_layoutChangeSourceIndexes.clear();
-    emit layoutChanged({}, hint);
+    Q_EMIT layoutChanged({}, hint);
 }
 
 void VersionProxyModel::setCurrentVersion(const QString& version)
@@ -611,7 +611,7 @@ void VersionProxyModel::setCurrentVersion(const QString& version)
     const int nameCol = static_cast<int>(m_columns.indexOf(Name));
     if (rows > 0 && nameCol >= 0)
     {
-        emit dataChanged(index(0, nameCol), index(rows - 1, nameCol),
+        Q_EMIT dataChanged(index(0, nameCol), index(rows - 1, nameCol),
                          {Qt::DisplayRole});
     }
 }

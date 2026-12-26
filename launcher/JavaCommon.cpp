@@ -144,13 +144,13 @@ void JavaCommon::TestCheck::run()
 {
     if (!JavaCommon::checkJVMArgs(m_args, m_parent))
     {
-        emit finished();
+        Q_EMIT finished();
         return;
     }
     if (JavaUtils::getJavaCheckPath().isEmpty())
     {
         javaCheckNotFound(m_parent);
-        emit finished();
+        Q_EMIT finished();
         return;
     }
     checker.reset(new JavaChecker());
@@ -169,7 +169,7 @@ void JavaCommon::TestCheck::checkFinished(const JavaCheckResult& result)
     if (result.validity != JavaCheckResult::Validity::Valid)
     {
         javaBinaryWasBad(m_parent, result);
-        emit finished();
+        Q_EMIT finished();
         return;
     }
     checker.reset(new JavaChecker());
@@ -195,11 +195,11 @@ void JavaCommon::TestCheck::checkFinishedWithArgs(const JavaCheckResult& result)
     if (result.validity == JavaCheckResult::Validity::Valid)
     {
         javaWasOk(m_parent, result);
-        emit finished();
+        Q_EMIT finished();
         return;
     }
     javaArgsWereBad(m_parent, result);
-    emit finished();
+    Q_EMIT finished();
 }
 
 #include "moc_JavaCommon.cpp"

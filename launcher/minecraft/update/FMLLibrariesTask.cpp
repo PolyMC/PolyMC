@@ -113,7 +113,7 @@ void FMLLibrariesTask::fmllibsFinished()
         setStatus(tr("Copying FML libraries, %1 total files")
                       .arg(fmlLibsToProcess.size()));
         setProgressFormat(QString());
-        emit details(QString());
+        Q_EMIT details(QString());
         auto metacache = APPLICATION->metacache();
         int index = 0;
         for (auto& lib : fmlLibsToProcess)

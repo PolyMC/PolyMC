@@ -113,7 +113,7 @@ void LogoCache::onDownloaded()
 
     m_loading.remove(pending.name);
     m_icons.insert(pending.name, QIcon(pending.file));
-    emit logoLoaded(pending.name);
+    Q_EMIT logoLoaded(pending.name);
 }
 
 void LogoCache::onFailed()

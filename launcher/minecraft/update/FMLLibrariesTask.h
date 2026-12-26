@@ -18,11 +18,11 @@ public:
 
     bool canAbort() const override;
 
-private slots:
+private Q_SLOTS:
     void fmllibsFinished();
     void fmllibsFailed(QString reason);
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
 private:

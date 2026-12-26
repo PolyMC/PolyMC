@@ -291,7 +291,7 @@ void AtlOptionalModListModel::shareCodeSuccess()
 
     if (!m_mods.isEmpty())
     {
-        emit dataChanged(
+        Q_EMIT dataChanged(
             AtlOptionalModListModel::index(0, EnabledColumn),
             AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn),
             {Qt::CheckStateRole});
@@ -324,7 +324,7 @@ void AtlOptionalModListModel::selectRecommended()
 
     if (!m_mods.isEmpty())
     {
-        emit dataChanged(
+        Q_EMIT dataChanged(
             AtlOptionalModListModel::index(0, EnabledColumn),
             AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn),
             {Qt::CheckStateRole});
@@ -341,7 +341,7 @@ void AtlOptionalModListModel::clearAll()
 
     if (!m_mods.isEmpty())
     {
-        emit dataChanged(
+        Q_EMIT dataChanged(
             AtlOptionalModListModel::index(0, EnabledColumn),
             AtlOptionalModListModel::index(m_mods.size() - 1, EnabledColumn),
             {Qt::CheckStateRole});
@@ -463,7 +463,7 @@ void AtlOptionalModListModel::setMod(const ATLauncher::VersionMod& mod,
 
     if (shouldEmit)
     {
-        emit dataChanged(AtlOptionalModListModel::index(index, EnabledColumn),
+        Q_EMIT dataChanged(AtlOptionalModListModel::index(index, EnabledColumn),
                          AtlOptionalModListModel::index(index, EnabledColumn));
     }
 }

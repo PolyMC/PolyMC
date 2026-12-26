@@ -74,12 +74,12 @@ public:
     bool canSuspend() const;
     bool isSuspended() const;
 
-signals:
+Q_SIGNALS:
     void log(QStringList lines, MessageLevel::Enum level);
     void stateChanged(LoggedProcess::State state);
     void suspendStateChanged();
 
-public slots:
+public Q_SLOTS:
     /**
      * @brief kill the process - equivalent to kill -9
      */
@@ -91,7 +91,7 @@ public slots:
     bool suspend();
     bool resume();
 
-private slots:
+private Q_SLOTS:
     void on_stdErr();
     void on_stdOut();
     void on_exit(int exit_code, QProcess::ExitStatus status);

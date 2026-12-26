@@ -211,7 +211,7 @@ void VersionSelectWidget::currentRowChanged(const QModelIndex& current,
 {
     auto variant =
         m_proxyModel->data(current, BaseVersionList::VersionPointerRole);
-    emit selectedVersionChanged(variant.value<BaseVersionPtr>());
+    Q_EMIT selectedVersionChanged(variant.value<BaseVersionPtr>());
 }
 
 void VersionSelectWidget::updateSymlinkSetting()

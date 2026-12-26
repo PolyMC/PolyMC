@@ -80,7 +80,7 @@ public:
      */
     virtual QVariant defValue() const;
 
-signals:
+Q_SIGNALS:
     /*!
      * \brief Signal emitted when this Setting object's value changes.
      * \param setting A reference to the Setting that changed.
@@ -94,7 +94,7 @@ signals:
      */
     void settingReset(const Setting& setting);
 
-public slots:
+public Q_SLOTS:
     /*!
      * \brief Changes the setting's value.
      * This is done by emitting the SettingChanged() signal which will then be

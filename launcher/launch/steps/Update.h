@@ -35,10 +35,10 @@ public:
     void executeTask() override;
     bool canAbort() const override;
     void proceed() override;
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
-private slots:
+private Q_SLOTS:
     void updateFinished();
 
 private:

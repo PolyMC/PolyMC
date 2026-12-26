@@ -136,16 +136,16 @@ void PackFetchTask::onPrivatePackFinished()
         for (auto& currentPack : packs)
         {
             currentPack.packCode = entry.code;
-            emit privateFileDownloadFinished(currentPack);
+            Q_EMIT privateFileDownloadFinished(currentPack);
         }
     }
     else if (entry.job->getState() == Task::State::Failed)
     {
-        emit privateFileDownloadFailed(entry.job->failReason(), entry.code);
+        Q_EMIT privateFileDownloadFailed(entry.job->failReason(), entry.code);
     }
     else if (entry.job->getState() == Task::State::AbortedByUser)
     {
-        emit aborted();
+        Q_EMIT aborted();
     }
 }
 
@@ -169,12 +169,12 @@ void PackFetchTask::fileDownloadFinished()
 
     if (failedLists.size() > 0)
     {
-        emit failed(tr("Failed to download some pack lists: %1")
+        Q_EMIT failed(tr("Failed to download some pack lists: %1")
                         .arg(failedLists.join("\n- ")));
     }
     else
     {
-        emit finished(publicPacks, thirdPartyPacks);
+        Q_EMIT finished(publicPacks, thirdPartyPacks);
     }
 }
 
@@ -264,12 +264,12 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType packType,
 void PackFetchTask::fileDownloadFailed(QString reason)
 {
     qCWarning(lcModPlatform) << "Fetching FTBPacks failed:" << reason;
-    emit failed(reason);
+    Q_EMIT failed(reason);
 }
 
 void PackFetchTask::fileDownloadAborted()
 {
-    emit aborted();
+    Q_EMIT aborted();
 }
 
 }  // namespace LegacyFTB

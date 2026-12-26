@@ -208,7 +208,7 @@ void BaseInstance::iconUpdated(QString key)
 {
     if (iconKey() == key)
     {
-        emit propertiesChanged(this);
+        Q_EMIT propertiesChanged(this);
     }
 }
 
@@ -224,7 +224,7 @@ void BaseInstance::changeStatus(BaseInstance::Status newStatus)
     if (status != newStatus)
     {
         m_status = newStatus;
-        emit statusChanged(status, newStatus);
+        Q_EMIT statusChanged(status, newStatus);
     }
 }
 
@@ -258,7 +258,7 @@ void BaseInstance::setRunning(bool running)
         {
             m_timeStarted = QDateTime();
         }
-        emit runningStatusChanged(running);
+        Q_EMIT runningStatusChanged(running);
         return;
     }
 
@@ -279,10 +279,10 @@ void BaseInstance::setRunning(bool running)
             s->set("lastTimePlayed", elapsed);
         }
 
-        emit propertiesChanged(this);
+        Q_EMIT propertiesChanged(this);
     }
 
-    emit runningStatusChanged(running);
+    Q_EMIT runningStatusChanged(running);
 }
 
 void BaseInstance::setSuspendState(bool can_suspend, bool suspended)
@@ -294,7 +294,7 @@ void BaseInstance::setSuspendState(bool can_suspend, bool suspended)
 
     m_canSuspend = can_suspend;
     m_isSuspended = suspended;
-    emit suspendStatusChanged();
+    Q_EMIT suspendStatusChanged();
 }
 
 bool BaseInstance::canSuspend() const
@@ -381,7 +381,7 @@ void BaseInstance::setLastLaunch(qint64 val)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
     m_settings->set("lastLaunchTime", val);
-    emit propertiesChanged(this);
+    Q_EMIT propertiesChanged(this);
 }
 
 void BaseInstance::setNotes(QString val)
@@ -399,7 +399,7 @@ void BaseInstance::setIconKey(QString val)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
     m_settings->set("iconKey", val);
-    emit propertiesChanged(this);
+    Q_EMIT propertiesChanged(this);
 }
 
 QString BaseInstance::iconKey() const
@@ -411,7 +411,7 @@ void BaseInstance::setName(QString val)
 {
     // FIXME: if no change, do not set. setting involves saving a file.
     m_settings->set("name", val);
-    emit propertiesChanged(this);
+    Q_EMIT propertiesChanged(this);
 }
 
 QString BaseInstance::name() const

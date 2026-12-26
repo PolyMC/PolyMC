@@ -19,7 +19,7 @@ public:
 
     QString describe() override;
 
-private slots:
+private Q_SLOTS:
     void onRequestDone(QNetworkReply::NetworkError error, QByteArray data,
                        QList<QNetworkReply::RawHeaderPair> headers);
 };

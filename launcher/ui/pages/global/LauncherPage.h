@@ -82,7 +82,7 @@ private:
     void applySettings();
     void loadSettings();
 
-private slots:
+private Q_SLOTS:
     void on_instDirBrowseBtn_clicked();
     void on_modsDirBrowseBtn_clicked();
     void on_iconsDirBrowseBtn_clicked();

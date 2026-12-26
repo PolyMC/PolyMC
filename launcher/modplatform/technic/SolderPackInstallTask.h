@@ -70,7 +70,7 @@ protected:
     //! Entry point for tasks.
     virtual void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void fileListSucceeded();
     void downloadSucceeded();
     void downloadFailed(QString reason);

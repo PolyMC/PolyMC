@@ -239,7 +239,7 @@ void PackInstallTask::resolveMods()
     setStatus(tr("Resolving mods"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
 
     m_file_id_map.clear();
 
@@ -471,7 +471,7 @@ void PackInstallTask::install()
     setStatus(tr("Copying modpack files"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
 
     m_abortable = false;
 
@@ -509,7 +509,7 @@ void PackInstallTask::finishInstall()
 {
     setStatus(tr("Installing modpack"));
     setProgressFormat(QString());
-    emit details(QString());
+    Q_EMIT details(QString());
 
     auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =

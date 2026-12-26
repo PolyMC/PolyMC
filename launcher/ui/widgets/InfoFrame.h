@@ -50,7 +50,7 @@ public:
 
     static QString renderColorCodes(QString input);
 
-public slots:
+public Q_SLOTS:
     void descriptionEllipsisHandler(QString link);
     void boxClosed(int result);
 

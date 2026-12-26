@@ -112,7 +112,7 @@ public:
 protected:
     virtual void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void onDownloadSucceeded();
     void onDownloadFailed(QString reason);
     void onDownloadAborted();

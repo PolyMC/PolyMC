@@ -153,7 +153,7 @@ bool SettingsObject::reload()
     for (const auto& setting : m_settings.values())
     {
         m_reloadingSetting = setting.get();
-        emit setting->SettingChanged(*setting, setting->get());
+        Q_EMIT setting->SettingChanged(*setting, setting->get());
         m_reloadingSetting = nullptr;
     }
     return true;

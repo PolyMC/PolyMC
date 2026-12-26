@@ -113,7 +113,7 @@ private:
     void onProfilerReady(const QString& message);
     void onProfilerAborted(const QString& message);
 
-private slots:
+private Q_SLOTS:
     void readyForLaunch();
 
     void onSucceeded();

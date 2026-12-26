@@ -234,7 +234,7 @@ void Technic::SolderPackInstallTask::downloadSucceeded()
     setStatus(tr("Extracting modpack"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
     m_filesNetJob.reset();
     auto progress = std::make_shared<TransferProgress>();
     m_progress_reporter.start(progress, tr("Extracting modpack"));

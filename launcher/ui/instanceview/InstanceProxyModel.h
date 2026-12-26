@@ -29,10 +29,10 @@ class InstanceProxyModel : public QSortFilterProxyModel
 public:
     InstanceProxyModel(QObject* parent = nullptr);
 
-public slots:
+public Q_SLOTS:
     void setSearchTerm(const QString& term);
 
-private slots:
+private Q_SLOTS:
     void onSortModeChanged(const Setting& setting, const QVariant& value);
 
 protected:

@@ -29,7 +29,7 @@ protected:
 
     QVariant loadResource(int type, const QUrl& name) override;
 
-public slots:
+public Q_SLOTS:
     void setHtml(const QString& text);
 
 private:

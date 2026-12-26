@@ -79,7 +79,7 @@ private:
     void applySettings();
     void loadSettings();
 
-private slots:
+private Q_SLOTS:
     void on_maximizedCheckBox_clicked(bool checked);
 
 private:

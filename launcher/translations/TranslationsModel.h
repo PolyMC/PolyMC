@@ -58,7 +58,7 @@ private:
     // hide assign op
     TranslationsModel& operator=(const TranslationsModel&) = delete;
 
-private slots:
+private Q_SLOTS:
     void indexReceived();
     void indexFailed(QString reason);
     void dlFailed(QString reason);

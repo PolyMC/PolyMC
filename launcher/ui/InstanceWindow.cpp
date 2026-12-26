@@ -255,7 +255,7 @@ void InstanceWindow::closeEvent(QCloseEvent* event)
     APPLICATION->settings()->set("ConsoleWindowState", saveState().toBase64());
     APPLICATION->settings()->set("ConsoleWindowGeometry",
                                  saveGeometry().toBase64());
-    emit isClosing();
+    Q_EMIT isClosing();
     event->accept();
 }
 

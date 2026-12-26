@@ -39,7 +39,7 @@ public:
     QString name() const;
     QString uid() const;
 
-private slots:
+private Q_SLOTS:
     void updateDialogState();
 
 private:

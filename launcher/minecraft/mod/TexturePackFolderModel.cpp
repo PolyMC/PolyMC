@@ -88,7 +88,7 @@ void TexturePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
 
     auto* pack = static_cast<TexturePack*>(m_resources[row].get());
     TexturePackUtils::applyResult(*pack, parse_task->takeResult());
-    emit dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 #include "moc_TexturePackFolderModel.cpp"

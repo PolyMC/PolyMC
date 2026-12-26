@@ -14,7 +14,7 @@ public:
                                  const QString& task_name = "");
     ~MultipleOptionsTask() override = default;
 
-private slots:
+private Q_SLOTS:
     void startNext() override;
     void updateState() override;
 };

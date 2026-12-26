@@ -230,7 +230,7 @@ public:
     void ShowGlobalSettings(class QWidget* parent,
                             QString open_page = QString());
 
-signals:
+Q_SIGNALS:
     void updateAllowedChanged(bool status);
     void globalSettingsAboutToOpen();
     void globalSettingsClosed();
@@ -239,7 +239,7 @@ signals:
     void clickedOnDock();
 #endif
 
-public slots:
+public Q_SLOTS:
     bool launch(InstancePtr instance, bool online = true, bool demo = false,
                 BaseProfilerFactory* profiler = nullptr,
                 MinecraftServerTargetPtr serverToJoin = nullptr,
@@ -247,7 +247,7 @@ public slots:
     bool kill(InstancePtr instance);
     void closeCurrentWindow();
 
-private slots:
+private Q_SLOTS:
     void on_windowClose();
     void messageReceived(const QByteArray& message);
     void controllerSucceeded();

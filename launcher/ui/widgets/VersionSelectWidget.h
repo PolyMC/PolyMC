@@ -60,13 +60,13 @@ public:
 
     void retranslate();
 
-signals:
+Q_SIGNALS:
     void selectedVersionChanged(BaseVersionPtr version);
 
 protected:
     void closeEvent(QCloseEvent*) override;
 
-private slots:
+private Q_SLOTS:
     void onTaskSucceeded();
     void onTaskFailed(const QString& reason);
     void changeProgress(qint64 current, qint64 total);

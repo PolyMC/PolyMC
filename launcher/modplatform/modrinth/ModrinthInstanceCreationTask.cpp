@@ -530,7 +530,7 @@ void ModrinthCreationTask::onFilesJobFinished()
             setStatus(tr("Generating mod metadata"));
             setProgressFormat(QString());
             setProgress(0, 0);
-            emit details(QString());
+            Q_EMIT details(QString());
             connect(m_metadata_task.get(), &Task::finished, this,
                     &ModrinthCreationTask::onMetadataFinished);
             connect(m_metadata_task.get(), &Task::progress, this,

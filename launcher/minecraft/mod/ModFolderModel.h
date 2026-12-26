@@ -115,7 +115,7 @@ private:
     QVariant sourceIcon(int row) const;
     QString sourceToolTip(int row) const;
 
-private slots:
+private Q_SLOTS:
     void onUpdateSucceeded() override;
     void onParseSucceeded(int ticket, QString resource_id) override;
 

@@ -83,7 +83,7 @@ public:
 
     void useShareCode(const QString& code);
 
-public slots:
+public Q_SLOTS:
     void shareCodeSuccess();
     void shareCodeFailure(const QString& reason);
 

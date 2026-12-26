@@ -157,7 +157,7 @@ protected:
 private:
     QString describe();
 
-signals:
+Q_SIGNALS:
     void started();
     void progress(qint64 current, qint64 total);
     void finished();
@@ -173,7 +173,7 @@ signals:
      */
     void abortStatusChanged(bool can_abort);
 
-public slots:
+public Q_SLOTS:
     // QRunnable's interface
     void run() override
     {
@@ -195,18 +195,18 @@ public slots:
     void setAbortable(bool can_abort)
     {
         m_can_abort = can_abort;
-        emit abortStatusChanged(can_abort);
+        Q_EMIT abortStatusChanged(can_abort);
     }
 
 protected:
     virtual void executeTask() = 0;
 
-protected slots:
+protected Q_SLOTS:
     virtual void emitSucceeded();
     virtual void emitAborted();
     virtual void emitFailed(QString reason = "");
 
-public slots:
+public Q_SLOTS:
     void setStatus(const QString& status);
     void setProgress(qint64 current, qint64 total);
     void setProgressFormat(const QString& format);

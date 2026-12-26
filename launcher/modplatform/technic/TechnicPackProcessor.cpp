@@ -263,12 +263,12 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr globalSettings,
 
     if (!processed)
     {
-        emit failed(error_message);
+        Q_EMIT failed(error_message);
         return;
     }
 
     components->saveNow();
-    emit succeeded();
+    Q_EMIT succeeded();
 }
 
 #include "moc_TechnicPackProcessor.cpp"

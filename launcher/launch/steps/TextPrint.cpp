@@ -17,7 +17,7 @@ TextPrint::TextPrint(LaunchTask* parent, const QString& line,
 
 void TextPrint::executeTask()
 {
-    emit logLines(m_lines, m_level);
+    Q_EMIT logLines(m_lines, m_level);
     emitSucceeded();
 }
 

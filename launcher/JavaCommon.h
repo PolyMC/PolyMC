@@ -42,10 +42,10 @@ public:
 
     void run();
 
-signals:
+Q_SIGNALS:
     void finished();
 
-private slots:
+private Q_SLOTS:
     void checkFinished(const JavaCheckResult& result);
     void checkFinishedWithArgs(const JavaCheckResult& result);
 

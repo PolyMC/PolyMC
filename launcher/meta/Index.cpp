@@ -174,7 +174,7 @@ void Index::versionListNameChanged()
     {
         if (m_lists.at(row).get() == list)
         {
-            emit dataChanged(index(row), index(row),
+            Q_EMIT dataChanged(index(row), index(row),
                              QVector<int>() << Qt::DisplayRole);
             return;
         }

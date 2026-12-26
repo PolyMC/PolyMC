@@ -86,7 +86,7 @@ public:
 private:
     void suggestCurrent();
 
-private slots:
+private Q_SLOTS:
     void triggerSearch();
 
     void onSortingSelectionChanged(QString newData);

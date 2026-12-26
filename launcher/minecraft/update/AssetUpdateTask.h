@@ -15,12 +15,12 @@ public:
 
     bool canAbort() const override;
 
-private slots:
+private Q_SLOTS:
     void assetIndexFinished();
     void assetIndexFailed(QString reason);
     void assetsFailed(QString reason);
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
 private:

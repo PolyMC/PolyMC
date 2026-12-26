@@ -1151,7 +1151,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(
             pptr, "Selected launch method \"" + method + "\" is not valid.\n",
             MessageLevel::Fatal));
         m_launchProcess = std::move(process);
-        emit launchTaskChanged(m_launchProcess.get());
+        Q_EMIT launchTaskChanged(m_launchProcess.get());
         return m_launchProcess.get();
     }
 
@@ -1308,7 +1308,7 @@ LaunchTask* MinecraftInstance::createLaunchTask(
         process->appendStep(std::move(step));
     }
     m_launchProcess = std::move(process);
-    emit launchTaskChanged(m_launchProcess.get());
+    Q_EMIT launchTaskChanged(m_launchProcess.get());
     return m_launchProcess.get();
 }
 

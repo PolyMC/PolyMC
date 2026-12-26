@@ -35,6 +35,6 @@ public:
 
     RESOURCE_HELPERS(DataPack)
 
-private slots:
+private Q_SLOTS:
     void onParseSucceeded(int ticket, QString resource_id) override;
 };

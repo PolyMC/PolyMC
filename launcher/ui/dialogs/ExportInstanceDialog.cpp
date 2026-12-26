@@ -288,7 +288,7 @@ public:
         if (changed)
         {
             // update the thing
-            emit dataChanged(index, index, {Qt::CheckStateRole});
+            Q_EMIT dataChanged(index, index, {Qt::CheckStateRole});
             // update everything above index
             QModelIndex up = index.parent();
             while (1)
@@ -297,7 +297,7 @@ public:
                 {
                     break;
                 }
-                emit dataChanged(up, up, {Qt::CheckStateRole});
+                Q_EMIT dataChanged(up, up, {Qt::CheckStateRole});
                 up = up.parent();
             }
             // and everything below the index
@@ -320,7 +320,7 @@ public:
                         continue;
                     }
                 }
-                emit dataChanged(node, node, {Qt::CheckStateRole});
+                Q_EMIT dataChanged(node, node, {Qt::CheckStateRole});
                 todo.push(node);
                 row++;
             }
@@ -483,7 +483,7 @@ protected:
         m_watcher.setFuture(m_future);
     }
 
-private slots:
+private Q_SLOTS:
     void exportFinished()
     {
         m_progress_reporter.stop();

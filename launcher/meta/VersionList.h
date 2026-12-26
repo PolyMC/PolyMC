@@ -88,15 +88,15 @@ public:  // for usage only by parsers
     void mergeFromIndex(const VersionListPtr& other);
     void parse(const QJsonObject& obj) override;
 
-signals:
+Q_SIGNALS:
     void nameChanged(const QString& name);
 
-protected slots:
+protected Q_SLOTS:
     void updateListData(QList<BaseVersionPtr>) override
     {
     }
 
-private slots:
+private Q_SLOTS:
     void versionRequiresChanged();
     void versionTimeChanged();
     void versionTypeChanged();

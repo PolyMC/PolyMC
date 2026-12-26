@@ -25,7 +25,7 @@ private:
     bool processSTSError(QNetworkReply::NetworkError error, QByteArray data,
                          QList<QNetworkReply::RawHeaderPair> headers);
 
-private slots:
+private Q_SLOTS:
     void onRequestDone(QNetworkReply::NetworkError, QByteArray,
                        QList<QNetworkReply::RawHeaderPair>);
 

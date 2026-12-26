@@ -119,7 +119,7 @@ public:
     void openedImpl() override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
-private slots:
+private Q_SLOTS:
     void onSelectionChanged(QModelIndex first, QModelIndex second);
     void onVersionSelectionChanged(QString newData);
     void triggerSearch();

@@ -42,7 +42,7 @@ private:
     Ui::IconPickerDialog* ui;
     QPersistentModelIndex m_pending_scroll_index;
 
-private slots:
+private Q_SLOTS:
     void selectionChanged(QItemSelection, QItemSelection);
     void activated(QModelIndex);
     void delayedScroll();

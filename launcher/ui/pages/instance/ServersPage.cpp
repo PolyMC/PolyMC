@@ -316,7 +316,7 @@ public:
         }
     }
 
-signals:
+Q_SIGNALS:
     void done(bool success, int currentPlayers, int maxPlayers, int pingMs,
               const QString& motd, const QByteArray& icon);
 
@@ -339,7 +339,7 @@ private:
             m_lookupId = -1;
         }
         m_socket->abort();
-        emit done(success, currentPlayers, maxPlayers, pingMs, motd, icon);
+        Q_EMIT done(success, currentPlayers, maxPlayers, pingMs, motd, icon);
         deleteLater();
     }
 
@@ -358,7 +358,7 @@ private:
         }
     }
 
-private slots:
+private Q_SLOTS:
     void onConnected()
     {
         if (m_finished)
@@ -1029,7 +1029,7 @@ public:
             return;
         }
         server->m_name = name;
-        emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
         scheduleSave();
     }
 
@@ -1045,7 +1045,7 @@ public:
             return;
         }
         server->m_address = address;
-        emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
         scheduleSave();
     }
 
@@ -1061,7 +1061,7 @@ public:
             return;
         }
         server->m_acceptsTextures = textures;
-        emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
         scheduleSave();
     }
 
@@ -1116,7 +1116,7 @@ public:
 
         m_servers[row].m_checked = false;
         m_servers[row].m_up = false;
-        emit dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(row, 0), index(row, COLUMN_COUNT - 1));
 
         QString addr = m_servers[row].m_address.trimmed();
         if (addr.isEmpty())
@@ -1147,7 +1147,7 @@ public:
         }
     }
 
-public slots:
+public Q_SLOTS:
     void dirChanged(const QString& path)
     {
         qCDebug(lcLauncher) << "Changed:" << path;
@@ -1158,7 +1158,7 @@ public slots:
         qCDebug(lcLauncher) << "Changed:" << path;
     }
 
-private slots:
+private Q_SLOTS:
     void save_internal()
     {
         cancelSave();
@@ -1248,7 +1248,7 @@ private:
                 scheduleSave();
             }
         }
-        emit dataChanged(index(r, 0), index(r, COLUMN_COUNT - 1));
+        Q_EMIT dataChanged(index(r, 0), index(r, COLUMN_COUNT - 1));
     }
 
     void onPingerDestroyed(QObject* obj)

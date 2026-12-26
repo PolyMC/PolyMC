@@ -1040,7 +1040,7 @@ bool Application::event(QEvent* event)
         if (m_prevAppState == Qt::ApplicationActive &&
             ev->applicationState() == Qt::ApplicationActive)
         {
-            emit clickedOnDock();
+            Q_EMIT clickedOnDock();
         }
         m_prevAppState = ev->applicationState();
     }
@@ -1543,7 +1543,7 @@ void Application::addRunningInstance()
     m_runningInstances++;
     if (m_runningInstances == 1)
     {
-        emit updateAllowedChanged(false);
+        Q_EMIT updateAllowedChanged(false);
     }
 }
 
@@ -1558,7 +1558,7 @@ void Application::subRunningInstance()
     m_runningInstances--;
     if (m_runningInstances == 0)
     {
-        emit updateAllowedChanged(true);
+        Q_EMIT updateAllowedChanged(true);
     }
 }
 
@@ -1636,13 +1636,13 @@ void Application::controllerFailed(const QString& /*error*/)
 
 void Application::ShowGlobalSettings(class QWidget* parent, QString open_page)
 {
-    emit globalSettingsAboutToOpen();
+    Q_EMIT globalSettingsAboutToOpen();
     {
         SettingsObject::Lock lock(APPLICATION->settings());
         PageDialog dlg(m_globalSettingsProvider.get(), open_page, parent);
         dlg.exec();
     }
-    emit globalSettingsClosed();
+    Q_EMIT globalSettingsClosed();
 }
 
 MainWindow* Application::showMainWindow()

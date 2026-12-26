@@ -27,7 +27,7 @@ private:
 
     void setUserInputsEnabled(bool enable);
 
-protected slots:
+protected Q_SLOTS:
     void accept();
 
     void onTaskFailed(const QString& reason);

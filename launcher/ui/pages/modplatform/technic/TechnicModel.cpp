@@ -317,7 +317,7 @@ void Technic::ListModel::onLogoLoaded(const QString& logo)
     {
         if (modpacks[i].logoName == logo)
         {
-            emit dataChanged(createIndex(i, 0), createIndex(i, 0),
+            Q_EMIT dataChanged(createIndex(i, 0), createIndex(i, 0),
                              {Qt::DecorationRole});
         }
     }

@@ -46,7 +46,7 @@ public:
 
     QString logoPath(const QString& logo, const QString& url);
 
-private slots:
+private Q_SLOTS:
     void requestFinished();
     void requestFailed(QString reason);
 

@@ -86,7 +86,7 @@ class FileSystemTest : public QObject
     const QString trailingSlash = "foo/";
     const QString leadingSlash = "/foo";
 
-private slots:
+private Q_SLOTS:
     void test_pathCombine()
     {
         QCOMPARE(QString("/foo/foo"), FS::pathCombine(bothSlash, bothSlash));

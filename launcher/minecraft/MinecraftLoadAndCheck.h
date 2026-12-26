@@ -33,7 +33,7 @@ public:
     virtual ~MinecraftLoadAndCheck() {};
     void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void subtaskSucceeded();
     void subtaskFailed(QString error);
 

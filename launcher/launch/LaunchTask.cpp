@@ -85,7 +85,7 @@ void LaunchTask::executeTask()
 void LaunchTask::onReadyForLaunch()
 {
     state = LaunchTask::Waiting;
-    emit readyForLaunch();
+    Q_EMIT readyForLaunch();
 }
 
 void LaunchTask::onStepFinished()
@@ -138,7 +138,7 @@ void LaunchTask::finalizeSteps(bool successful, const QString& error)
 void LaunchTask::onProgressReportingRequested()
 {
     state = LaunchTask::Waiting;
-    emit requestProgress(m_steps[currentStep].get());
+    Q_EMIT requestProgress(m_steps[currentStep].get());
 }
 
 void LaunchTask::setCensorFilter(QMap<QString, QString> filter)

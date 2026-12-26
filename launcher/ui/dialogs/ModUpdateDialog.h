@@ -57,7 +57,7 @@ public:
 
     bool ensureMetadata();
 
-private slots:
+private Q_SLOTS:
     void onMetadataEnsured(Mod*);
     void onMetadataFailed(Mod*);
     void onFirstMetadataFailed(Mod* mod);

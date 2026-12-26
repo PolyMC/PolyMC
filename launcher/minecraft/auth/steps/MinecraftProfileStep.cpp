@@ -54,7 +54,7 @@ void MinecraftProfileStep::onRequestDone(
         // NOTE: Succeed even if we do not have a profile. This is a valid
         // account state.
         m_data->minecraftProfile = MinecraftProfile();
-        emit finished(AccountTaskState::STATE_SUCCEEDED,
+        Q_EMIT finished(AccountTaskState::STATE_SUCCEEDED,
                       tr("Account has no Minecraft profile."));
         return;
     }
@@ -70,13 +70,13 @@ void MinecraftProfileStep::onRequestDone(
 
         if (Net::isApplicationError(error))
         {
-            emit finished(AccountTaskState::STATE_FAILED_SOFT,
+            Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("Minecraft Java profile acquisition failed: %1")
                               .arg(requestor->errorString_));
         }
         else
         {
-            emit finished(AccountTaskState::STATE_OFFLINE,
+            Q_EMIT finished(AccountTaskState::STATE_OFFLINE,
                           tr("Minecraft Java profile acquisition failed: %1")
                               .arg(requestor->errorString_));
         }
@@ -85,13 +85,13 @@ void MinecraftProfileStep::onRequestDone(
     if (!Parsers::parseMinecraftProfile(data, m_data->minecraftProfile))
     {
         m_data->minecraftProfile = MinecraftProfile();
-        emit finished(
+        Q_EMIT finished(
             AccountTaskState::STATE_FAILED_SOFT,
             tr("Minecraft Java profile response could not be parsed"));
         return;
     }
 
-    emit finished(AccountTaskState::STATE_WORKING,
+    Q_EMIT finished(AccountTaskState::STATE_WORKING,
                   tr("Minecraft Java profile acquisition succeeded."));
 }
 

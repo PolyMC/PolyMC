@@ -1176,7 +1176,7 @@ void InstallTask::extract()
     setStatus(prefix);
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
     setAbortable(false);
     auto archive = m_tempDir->filePath("archive");
     auto files = m_tempDir->filePath("files");
@@ -1402,7 +1402,7 @@ void InstallTask::install()
     setStatus(tr("Installing Java %1").arg(m_release.version));
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
     setAbortable(false);
     QStringList executables;
     executables.swap(m_executables);

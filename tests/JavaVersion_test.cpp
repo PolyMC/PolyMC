@@ -5,7 +5,7 @@
 class JavaVersionTest : public QObject
 {
     Q_OBJECT
-private slots:
+private Q_SLOTS:
     void test_Parse_data()
     {
         QTest::addColumn<QString>("string");

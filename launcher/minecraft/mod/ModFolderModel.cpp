@@ -422,7 +422,7 @@ void ModFolderModel::onParseSucceeded(int ticket, QString mod_id)
 
     at(row)->finishResolvingWithDetails(std::move(cast_task->result()->details));
 
-    emit dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 #include "moc_ModFolderModel.cpp"

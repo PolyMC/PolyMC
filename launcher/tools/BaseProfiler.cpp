@@ -38,7 +38,7 @@ void BaseProfiler::abortProfilingImpl()
         QTimer::singleShot(3000, process, &QProcess::kill);
         process->terminate();
     }
-    emit abortLaunch(tr("Profiler aborted"));
+    Q_EMIT abortLaunch(tr("Profiler aborted"));
 }
 
 BaseProfiler* BaseProfilerFactory::createProfiler(InstancePtr instance,

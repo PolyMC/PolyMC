@@ -197,7 +197,7 @@ AccountTask* MinecraftAccount::login(QString password)
             &MinecraftAccount::authFailed);
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
-    emit activityChanged(true);
+    Q_EMIT activityChanged(true);
     return m_currentTask.get();
 }
 
@@ -212,7 +212,7 @@ AccountTask* MinecraftAccount::loginMSA()
             &MinecraftAccount::authFailed);
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
-    emit activityChanged(true);
+    Q_EMIT activityChanged(true);
     return m_currentTask.get();
 }
 
@@ -227,7 +227,7 @@ AccountTask* MinecraftAccount::loginOffline()
             &MinecraftAccount::authFailed);
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
-    emit activityChanged(true);
+    Q_EMIT activityChanged(true);
     return m_currentTask.get();
 }
 
@@ -257,7 +257,7 @@ AccountTask* MinecraftAccount::refresh()
             &MinecraftAccount::authFailed);
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
-    emit activityChanged(true);
+    Q_EMIT activityChanged(true);
     return m_currentTask.get();
 }
 
@@ -269,8 +269,8 @@ AccountTask* MinecraftAccount::currentTask()
 void MinecraftAccount::authSucceeded()
 {
     m_currentTask.reset();
-    emit changed();
-    emit activityChanged(false);
+    Q_EMIT changed();
+    Q_EMIT activityChanged(false);
 }
 
 void MinecraftAccount::authAborted()
@@ -311,13 +311,13 @@ void MinecraftAccount::authFailed(QString /*reason*/)
                 data->yggdrasilToken.validity = Validity::None;
                 data->validity_ = Validity::None;
             }
-            emit changed();
+            Q_EMIT changed();
         }
         break;
         case AccountTaskState::STATE_FAILED_GONE:
         {
             data->validity_ = Validity::None;
-            emit changed();
+            Q_EMIT changed();
         }
         break;
         case AccountTaskState::STATE_CREATED:
@@ -328,7 +328,7 @@ void MinecraftAccount::authFailed(QString /*reason*/)
         }
     }
     m_currentTask.reset();
-    emit activityChanged(false);
+    Q_EMIT activityChanged(false);
 }
 
 bool MinecraftAccount::isActive() const
@@ -426,7 +426,7 @@ void MinecraftAccount::decrementUses()
     Usable::decrementUses();
     if (!isInUse())
     {
-        emit changed();
+        Q_EMIT changed();
         // FIXME: we now need a better way to identify accounts...
         qCWarning(lcAuth) << "Profile" << data->profileId() << "is no longer in use.";
     }
@@ -438,7 +438,7 @@ void MinecraftAccount::incrementUses()
     Usable::incrementUses();
     if (!wasInUse)
     {
-        emit changed();
+        Q_EMIT changed();
         // FIXME: we now need a better way to identify accounts...
         qCWarning(lcAuth) << "Profile" << data->profileId() << "is now in use.";
     }

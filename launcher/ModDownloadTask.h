@@ -78,6 +78,6 @@ private:
 
     std::tuple<QString, QString> to_delete{"", ""};
 
-private slots:
+private Q_SLOTS:
     void hasOldMod(QString name, QString filename);
 };

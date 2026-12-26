@@ -71,7 +71,7 @@ public:
     void startWatching();
     void stopWatching();
 
-signals:
+Q_SIGNALS:
     void iconUpdated(QString key);
 
 private:
@@ -82,10 +82,10 @@ private:
     void reindex();
     void sortIconList();
 
-public slots:
+public Q_SLOTS:
     void directoryChanged(const QString& path);
 
-protected slots:
+protected Q_SLOTS:
     void fileChanged(const QString& path);
     void SettingChanged(const Setting& setting, const QVariant& value);
 

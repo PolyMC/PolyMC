@@ -103,7 +103,7 @@ public:
      */
     virtual BaseVersionPtr getRecommended() const;
 
-protected slots:
+protected Q_SLOTS:
     /*!
      * Updates this list with the given list of versions.
      * This is done by copying each version in the given list and inserting it

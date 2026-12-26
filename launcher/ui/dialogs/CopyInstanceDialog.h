@@ -42,7 +42,7 @@ public:
     bool shouldCopySaves() const;
     bool shouldKeepPlaytime() const;
 
-private slots:
+private Q_SLOTS:
     void on_iconButton_clicked();
     void on_instNameTextBox_textChanged(const QString& arg1);
 

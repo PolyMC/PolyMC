@@ -2465,7 +2465,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
     APPLICATION->settings()->set("MainWindowGeometry",
                                  saveGeometry().toBase64());
     event->accept();
-    emit isClosing();
+    Q_EMIT isClosing();
 }
 
 void MainWindow::changeEvent(QEvent* event)

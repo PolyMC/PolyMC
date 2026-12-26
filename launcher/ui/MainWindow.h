@@ -82,13 +82,13 @@ public:
     void updatesAllowedChanged(bool allowed);
 
     void droppedURLs(QList<QUrl> urls);
-signals:
+Q_SIGNALS:
     void isClosing();
 
 protected:
     QMenu* createPopupMenu() override;
 
-private slots:
+private Q_SLOTS:
     void onCatToggled(bool);
 
     void keepInstanceToolbarVertical();

@@ -61,7 +61,7 @@ class TaskTest : public QObject
 {
     Q_OBJECT
 
-private slots:
+private Q_SLOTS:
     void test_SetStatus_NoMultiStep()
     {
         BasicTask t;

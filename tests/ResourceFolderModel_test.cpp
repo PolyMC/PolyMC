@@ -64,7 +64,7 @@ class ResourceFolderModelTest : public QObject
 {
     Q_OBJECT
 
-private slots:
+private Q_SLOTS:
     // test for GH-1178 - install a folder with files to a mod list
     void test_1178()
     {

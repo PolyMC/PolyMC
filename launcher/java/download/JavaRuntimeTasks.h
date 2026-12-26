@@ -78,7 +78,7 @@ public:
 protected:
     void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void jobSucceeded();
     void jobFailed(QString reason);
     void metaIndexLoaded();
@@ -127,7 +127,7 @@ public:
 protected:
     void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void jobSucceeded();
     void jobFailed(QString reason);
     void metaIndexLoaded();
@@ -168,7 +168,7 @@ public:
 protected:
     void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void jobSucceeded();
     void jobFailed(QString reason);
     void releaseListFinished();

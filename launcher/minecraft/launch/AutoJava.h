@@ -38,7 +38,7 @@ public:
     void proceed() override;
     bool canAbort() const override;
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
 private:

@@ -81,11 +81,11 @@ public:
     QString instGroup() const;
     QString iconKey() const;
 
-public slots:
+public Q_SLOTS:
     void accept() override;
     void reject() override;
 
-private slots:
+private Q_SLOTS:
     void on_iconButton_clicked();
     void on_instNameTextBox_textChanged(const QString& arg1);
 

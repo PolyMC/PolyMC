@@ -80,7 +80,7 @@ public:
     virtual bool shouldDisplay() const override;
     void retranslate() override;
 
-private slots:
+private Q_SLOTS:
     void on_btnPaste_clicked();
     void on_btnCopy_clicked();
     void on_btnClear_clicked();

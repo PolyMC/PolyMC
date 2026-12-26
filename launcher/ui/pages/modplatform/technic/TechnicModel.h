@@ -65,7 +65,7 @@ public:
     QString logoPath(const QString& logo, const QString& url);
     void searchWithTerm(const QString& term);
 
-private slots:
+private Q_SLOTS:
     void searchRequestFinished();
     void searchRequestFailed();
 

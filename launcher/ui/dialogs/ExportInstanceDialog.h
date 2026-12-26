@@ -50,6 +50,6 @@ private:
     InstancePtr m_instance;
     PackIgnoreProxy* proxyModel;
 
-private slots:
+private Q_SLOTS:
     void rowsInserted(QModelIndex parent, int top, int bottom);
 };

@@ -77,11 +77,11 @@ public:
     virtual bool shouldDisplay() const override;
     void runningStateChanged(bool running) override;
 
-public slots:
+public Q_SLOTS:
     bool onSelectionChanged(const QModelIndex& current,
                             const QModelIndex& previous) override;
 
-private slots:
+private Q_SLOTS:
     void removeItem() override;
 
     void installMods();

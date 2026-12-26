@@ -49,7 +49,7 @@ public:
     void executeTask() override;
     bool canAbort() const override;
 
-private slots:
+private Q_SLOTS:
     bool abort() override;
     void subtaskSucceeded();
     void subtaskFailed(QString error);

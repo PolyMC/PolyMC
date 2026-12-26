@@ -44,10 +44,10 @@ public:
     int m_maxMem = 0;
     int m_permGen = 64;
 
-signals:
+Q_SIGNALS:
     void checkFinished(const JavaCheckResult& result);
 
-private slots:
+private Q_SLOTS:
     void reportMissingChecker();
 
 private:
@@ -55,7 +55,7 @@ private:
     QTimer killTimer;
     QString m_stdout;
     QString m_stderr;
-public slots:
+public Q_SLOTS:
     void timeout();
     void finished(int exitcode, QProcess::ExitStatus);
     void error(QProcess::ProcessError);

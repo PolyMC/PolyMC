@@ -38,7 +38,7 @@ public:
 protected:
     virtual void executeTask() override;
 
-protected slots:
+protected Q_SLOTS:
     void netJobFinished();
 
 private: /* data */

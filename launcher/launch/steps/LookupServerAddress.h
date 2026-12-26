@@ -37,7 +37,7 @@ public:
     void setLookupAddress(const QString& lookupAddress);
     void setOutputAddressPtr(MinecraftServerTargetPtr output);
 
-private slots:
+private Q_SLOTS:
     void on_dnsLookupFinished();
 
 private:

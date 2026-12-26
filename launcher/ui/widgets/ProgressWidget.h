@@ -30,14 +30,14 @@ public:
      */
     void progressFormat(QString);
 
-public slots:
+public Q_SLOTS:
     /** Watch the progress of a task. */
     void watch(Task* task);
 
     /** Watch the progress of a task, and start it if needed */
     void start(Task* task);
 
-private slots:
+private Q_SLOTS:
     void handleTaskFinish();
     void handleTaskStatus(const QString& status);
     void handleTaskProgress(qint64 current, qint64 total);

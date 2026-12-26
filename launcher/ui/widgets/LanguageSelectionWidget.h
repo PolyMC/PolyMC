@@ -35,7 +35,7 @@ public:
     QString getSelectedLanguageKey() const;
     void retranslate();
 
-protected slots:
+protected Q_SLOTS:
     void languageRowChanged(const QModelIndex& current,
                             const QModelIndex& previous);
     void languageSettingChanged(const Setting&, const QVariant&);

@@ -278,7 +278,7 @@ void PageContainer::currentChanged(const QModelIndex& current)
 
     if (selected)
     {
-        emit selectedPageChanged(previous, selected);
+        Q_EMIT selectedPageChanged(previous, selected);
     }
 
     showPage(selected_index);

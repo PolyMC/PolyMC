@@ -61,13 +61,13 @@ void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
         qCWarning(lcAuth) << "Reply error:" << error;
         if (Net::isApplicationError(error))
         {
-            emit finished(AccountTaskState::STATE_FAILED_SOFT,
+            Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("XBox user authentication failed: %1")
                               .arg(requestor->errorString_));
         }
         else
         {
-            emit finished(AccountTaskState::STATE_OFFLINE,
+            Q_EMIT finished(AccountTaskState::STATE_OFFLINE,
                           tr("XBox user authentication failed: %1")
                               .arg(requestor->errorString_));
         }
@@ -78,13 +78,13 @@ void XboxUserStep::onRequestDone(QNetworkReply::NetworkError error,
     if (!Parsers::parseXTokenResponse(data, temp, "UToken"))
     {
         qCWarning(lcAuth) << "Could not parse user authentication response...";
-        emit finished(
+        Q_EMIT finished(
             AccountTaskState::STATE_FAILED_SOFT,
             tr("XBox user authentication response could not be understood."));
         return;
     }
     m_data->userToken = temp;
-    emit finished(AccountTaskState::STATE_WORKING, tr("Got Xbox user token"));
+    Q_EMIT finished(AccountTaskState::STATE_WORKING, tr("Got Xbox user token"));
 }
 
 #include "moc_XboxUserStep.cpp"

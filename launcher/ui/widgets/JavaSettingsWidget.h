@@ -59,7 +59,7 @@ public:
     int maxHeapSize() const;
     QString javaPath() const;
 
-protected slots:
+protected Q_SLOTS:
     void memoryValueChanged(int);
     void normalizeMemory();
 

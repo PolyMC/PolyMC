@@ -94,7 +94,7 @@ private:
     bool saveIsScheduled() const;
     void onPingDebounceTimeout();
 
-private slots:
+private Q_SLOTS:
     void currentChanged(const QModelIndex& current,
                         const QModelIndex& previous);
     void rowsRemoved(const QModelIndex& parent, int first, int last);

@@ -20,11 +20,11 @@ public:
 
     virtual QString describe() = 0;
 
-public slots:
+public Q_SLOTS:
     virtual void perform() = 0;
     virtual void abort();
 
-signals:
+Q_SIGNALS:
     void finished(AccountTaskState resultingState, QString message);
     void showVerificationUriAndCode(const QUrl& uri, const QString& code,
                                     int expiresIn);

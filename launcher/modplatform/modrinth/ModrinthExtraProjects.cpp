@@ -174,7 +174,7 @@ void ModrinthExtraProjects::onProjectLoaded()
     {
         return;
     }
-    emit projectsFound({project});
+    Q_EMIT projectsFound({project});
 }
 
 void ModrinthExtraProjects::onUserLoaded()
@@ -225,7 +225,7 @@ void ModrinthExtraProjects::onUserProjectsLoaded()
 
     if (!found.isEmpty())
     {
-        emit projectsFound(found);
+        Q_EMIT projectsFound(found);
     }
 }
 

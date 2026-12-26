@@ -59,7 +59,7 @@ public:
 
     QString logoPath(int64_t id, const QString& url);
 
-private slots:
+private Q_SLOTS:
     void requestFinished();
     void requestFailed(QString reason);
     void logoLoaded(int64_t id, bool stale);

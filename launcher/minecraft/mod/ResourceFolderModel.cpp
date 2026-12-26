@@ -339,7 +339,7 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
         m_resources_index.remove(old_id);
         m_resources_index[new_id] = row;
 
-        emit dataChanged(index(row, 0),
+        Q_EMIT dataChanged(index(row, 0),
                          index(row, columnCount(QModelIndex()) - 1));
     }
 
@@ -398,7 +398,7 @@ void ResourceFolderModel::updateTaskFinished()
     }
     else
     {
-        emit updateFinished();
+        Q_EMIT updateFinished();
     }
 }
 
@@ -507,7 +507,7 @@ void ResourceFolderModel::onParseSucceeded(int ticket, QString resource_id)
     }
 
     int row = row_iter.value();
-    emit dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 Task* ResourceFolderModel::createUpdateTask()
@@ -730,7 +730,7 @@ void ResourceFolderModel::enableInteraction(bool enabled)
     m_can_interact = enabled;
     if (size())
     {
-        emit dataChanged(index(0, 0),
+        Q_EMIT dataChanged(index(0, 0),
                          index(static_cast<int>(size()) - 1,
                                columnCount(QModelIndex()) - 1));
     }

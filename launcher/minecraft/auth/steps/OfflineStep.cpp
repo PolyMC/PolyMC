@@ -14,7 +14,7 @@ QString OfflineStep::describe()
 
 void OfflineStep::perform()
 {
-    emit finished(AccountTaskState::STATE_WORKING,
+    Q_EMIT finished(AccountTaskState::STATE_WORKING,
                   tr("Created offline account."));
 }
 

@@ -55,7 +55,7 @@ public:
         return javaresults;
     }
 
-private slots:
+private Q_SLOTS:
     void partFinished(const JavaCheckResult& result);
 
 protected:

@@ -42,6 +42,6 @@ public:
     void setModelData(QWidget* editor, QAbstractItemModel* model,
                       const QModelIndex& index) const override;
 
-private slots:
+private Q_SLOTS:
     void editingDone();
 };

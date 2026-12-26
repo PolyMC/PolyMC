@@ -96,16 +96,16 @@ typedef std::shared_ptr<SharedImageCache> SharedImageCachePtr;
 class ThumbnailingResult : public QObject
 {
     Q_OBJECT
-public slots:
+public Q_SLOTS:
     inline void emitResultsReady(const QString& path)
     {
-        emit resultsReady(path);
+        Q_EMIT resultsReady(path);
     }
     inline void emitResultsFailed(const QString& path, bool retryable)
     {
-        emit resultsFailed(path, retryable);
+        Q_EMIT resultsFailed(path, retryable);
     }
-signals:
+Q_SIGNALS:
     void resultsReady(const QString& path);
     void resultsFailed(const QString& path, bool retryable);
 };
@@ -280,7 +280,7 @@ private:
                 &FilterModel::thumbnailFailed);
         m_thumbnailingPool.start(runnable);
     }
-private slots:
+private Q_SLOTS:
     void thumbnailReady(QString path)
     {
         m_pending.remove(path);
@@ -299,7 +299,7 @@ private slots:
                 QModelIndex proxyIdx = mapFromSource(sourceIdx);
                 if (proxyIdx.isValid())
                 {
-                    emit dataChanged(proxyIdx, proxyIdx, {Qt::DecorationRole});
+                    Q_EMIT dataChanged(proxyIdx, proxyIdx, {Qt::DecorationRole});
                 }
             }
         }

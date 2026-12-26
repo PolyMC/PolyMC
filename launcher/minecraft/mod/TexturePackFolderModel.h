@@ -49,6 +49,6 @@ public:
     [[nodiscard]] Task* createUpdateTask() override;
     [[nodiscard]] Task* createParseTask(Resource&) override;
 
-private slots:
+private Q_SLOTS:
     void onParseSucceeded(int ticket, QString resource_id) override;
 };

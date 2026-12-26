@@ -328,7 +328,7 @@ void EnsureMetadataTask::emitReady(Mod* m, QString key, RemoveFromList remove)
     Q_ASSERT(m != nullptr);
 
     qCDebug(lcModPlatform) << QString("Generated metadata for %1").arg(m->name());
-    emit metadataReady(m);
+    Q_EMIT metadataReady(m);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
     {
@@ -341,7 +341,7 @@ void EnsureMetadataTask::emitFail(Mod* m, QString key, RemoveFromList remove)
     Q_ASSERT(m != nullptr);
 
     qCDebug(lcModPlatform) << QString("Failed to generate metadata for %1").arg(m->name());
-    emit metadataFailed(m);
+    Q_EMIT metadataFailed(m);
 
     if (remove == RemoveFromList::Yes && !key.isEmpty())
     {

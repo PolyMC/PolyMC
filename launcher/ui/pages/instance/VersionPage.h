@@ -76,7 +76,7 @@ public:
     virtual bool shouldDisplay() const override;
     void retranslate() override;
 
-private slots:
+private Q_SLOTS:
     void on_actionChange_version_triggered();
     void on_actionInstall_Forge_triggered();
     void on_actionInstall_NeoForge_triggered();
@@ -122,11 +122,11 @@ private:
     int currentIdx = 0;
     bool controlsEnabled = false;
 
-public slots:
+public Q_SLOTS:
     void versionCurrent(const QModelIndex& current,
                         const QModelIndex& previous);
 
-private slots:
+private Q_SLOTS:
     void updateRunningStatus(bool running);
     void onGameUpdateError(QString error);
     void packageCurrent(const QModelIndex& current,

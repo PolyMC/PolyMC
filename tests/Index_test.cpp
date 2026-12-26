@@ -8,7 +8,7 @@
 class IndexTest : public QObject
 {
     Q_OBJECT
-private slots:
+private Q_SLOTS:
     void test_hasUid_and_getList()
     {
         Meta::Index windex({std::make_shared<Meta::VersionList>("list1"),

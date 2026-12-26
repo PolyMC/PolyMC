@@ -300,7 +300,7 @@ void ConfigureYggdrasilAgent::useLastJar()
         qCWarning(lcLaunch) << "No source of" << agentName()
                    << "could be reached, using the jar of an earlier launch:"
                    << path;
-        emit logLine(tr("Failed to download %1, using the copy from a "
+        Q_EMIT logLine(tr("Failed to download %1, using the copy from a "
                         "previous launch.\n")
                          .arg(agentName()),
                      MessageLevel::Warning);
@@ -309,7 +309,7 @@ void ConfigureYggdrasilAgent::useLastJar()
     }
     auto reason =
         tr("Failed to download %1:\n%2").arg(agentName(), m_errors.join("\n"));
-    emit logLine(reason, MessageLevel::Error);
+    Q_EMIT logLine(reason, MessageLevel::Error);
     emitFailed(reason);
 }
 

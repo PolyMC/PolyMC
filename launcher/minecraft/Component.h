@@ -70,7 +70,7 @@ public:
 
     void updateCachedData();
 
-signals:
+Q_SIGNALS:
     void dataChanged();
 
 public: /* data */

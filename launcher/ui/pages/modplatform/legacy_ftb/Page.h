@@ -97,7 +97,7 @@ private:
     void suggestCurrent();
     void onPackSelectionChanged(Modpack* pack = nullptr);
 
-private slots:
+private Q_SLOTS:
     void ftbPackDataDownloadSuccessfully(ModpackList publicPacks,
                                          ModpackList thirdPartyPacks);
     void ftbPackDataDownloadFailed(QString reason);

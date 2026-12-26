@@ -84,7 +84,7 @@ private:
 private:
     Ui::ExternalToolsPage* ui;
 
-private slots:
+private Q_SLOTS:
     void on_jprofilerPathBtn_clicked();
     void on_jprofilerCheckBtn_clicked();
     void on_jvisualvmPathBtn_clicked();

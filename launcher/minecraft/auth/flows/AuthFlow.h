@@ -25,7 +25,7 @@ public:
     void executeTask() override;
     bool abort() override;
 
-private slots:
+private Q_SLOTS:
     void stepFinished(AccountTaskState resultingState, QString message);
 
 protected:

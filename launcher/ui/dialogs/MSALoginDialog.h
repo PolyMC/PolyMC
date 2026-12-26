@@ -45,7 +45,7 @@ public:
     void open() override;
     void done(int result) override;
 
-protected slots:
+protected Q_SLOTS:
     void startLogin();
     void onTaskFailed(const QString& reason);
     void onTaskSucceeded();

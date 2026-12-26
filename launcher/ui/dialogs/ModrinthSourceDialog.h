@@ -28,7 +28,7 @@ public:
     // The source as entered, with normalized URLs
     Modrinth::Source source() const;
 
-public slots:
+public Q_SLOTS:
     void accept() override;
 
 private:

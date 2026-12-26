@@ -132,13 +132,13 @@ QString Meta::Version::localFilename() const
 void Meta::Version::setType(const QString& type)
 {
     m_type = type;
-    emit typeChanged();
+    Q_EMIT typeChanged();
 }
 
 void Meta::Version::setTime(const qint64 time)
 {
     m_time = time;
-    emit timeChanged();
+    Q_EMIT timeChanged();
 }
 
 void Meta::Version::setRequires(const Meta::RequireSet& required,
@@ -146,7 +146,7 @@ void Meta::Version::setRequires(const Meta::RequireSet& required,
 {
     m_requires = required;
     m_conflicts = conflicts;
-    emit requiresChanged();
+    Q_EMIT requiresChanged();
 }
 
 void Meta::Version::setVolatile(bool volatile_)

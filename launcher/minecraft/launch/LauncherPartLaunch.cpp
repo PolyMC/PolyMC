@@ -124,7 +124,7 @@ void LauncherPartLaunch::executeTask()
         const char* reason = QT_TR_NOOP(
             "Launcher library could not be found. Please check your "
             "installation.");
-        emit logLine(tr(reason), MessageLevel::Fatal);
+        Q_EMIT logLine(tr(reason), MessageLevel::Fatal);
         emitFailed(tr(reason));
         return;
     }
@@ -137,7 +137,7 @@ void LauncherPartLaunch::executeTask()
         minecraftInstance->createLaunchScript(m_session, m_serverToJoin);
     QStringList args = minecraftInstance->javaArguments();
     QString allArgs = args.join(", ");
-    emit logLine(
+    Q_EMIT logLine(
         "Java Arguments:\n[" + m_parent->censorPrivateInfo(allArgs) + "]\n\n",
         MessageLevel::Launcher);
 
@@ -202,12 +202,12 @@ void LauncherPartLaunch::executeTask()
         {
             const char* reason =
                 QT_TR_NOOP("The wrapper command \"%1\" couldn't be found.");
-            emit logLine(QString(reason).arg(wrapperCommand),
+            Q_EMIT logLine(QString(reason).arg(wrapperCommand),
                          MessageLevel::Fatal);
             emitFailed(tr(reason).arg(wrapperCommand));
             return;
         }
-        emit logLine("Wrapper command is:\n" + wrapperCommandStr + "\n\n",
+        Q_EMIT logLine("Wrapper command is:\n" + wrapperCommandStr + "\n\n",
                      MessageLevel::Launcher);
         args.prepend(javaPath);
         m_process.start(wrapperCommand, wrapperArgs + args);
@@ -238,7 +238,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
         {
             //: Error message displayed if instace can't start
             const char* reason = QT_TR_NOOP("Could not launch Minecraft!");
-            emit logLine(reason, MessageLevel::Fatal);
+            Q_EMIT logLine(reason, MessageLevel::Fatal);
             emitFailed(tr(reason));
             return;
         }
@@ -278,7 +278,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             break;
         }
         case LoggedProcess::Running:
-            emit logLine(QString("Minecraft process ID: %1\n\n")
+            Q_EMIT logLine(QString("Minecraft process ID: %1\n\n")
                              .arg(m_process.processId()),
                          MessageLevel::Launcher);
             m_parent->setPid(m_process.processId());
@@ -287,7 +287,7 @@ void LauncherPartLaunch::on_state(LoggedProcess::State state)
             m_process.write(m_launchScript.toUtf8());
 
             mayProceed = true;
-            emit readyForLaunch();
+            Q_EMIT readyForLaunch();
             break;
         default:
             break;

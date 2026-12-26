@@ -171,7 +171,7 @@ void PackInstallTask::unzip()
     setProgressFormat(QString());
     setProgress(0, 0);
     setStatus(tr("Extracting modpack"));
-    emit details(QString());
+    Q_EMIT details(QString());
     QDir extractDir(m_stagingPath);
 
     {
@@ -220,7 +220,7 @@ void PackInstallTask::install()
     setProgressFormat(QString());
     setProgress(0, 0);
     setStatus(tr("Installing modpack"));
-    emit details(QString());
+    Q_EMIT details(QString());
     QDir unzipMcDir(m_stagingPath + "/unzip/minecraft");
     if (unzipMcDir.exists())
     {

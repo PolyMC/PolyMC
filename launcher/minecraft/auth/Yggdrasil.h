@@ -74,11 +74,11 @@ protected:
      */
     virtual void processError(QJsonObject responseData);
 
-protected slots:
+protected Q_SLOTS:
     void processReply();
     void sslErrors(QList<QSslError>);
 
-public slots:
+public Q_SLOTS:
     virtual bool abort() override;
 
 private:

@@ -40,11 +40,11 @@ public:
     }
     bool abort() override;
 
-protected slots:
+protected Q_SLOTS:
     //! Entry point for tasks.
     void executeTask() override;
 
-signals:
+Q_SIGNALS:
     void hasOldMod(QString name, QString filename);
 
 private:

@@ -36,10 +36,10 @@ public:
     void setEmptyErrorString(QString emptyErrorString);
     void setEmptyMode(EmptyMode mode);
 
-public slots:
+public Q_SLOTS:
     virtual void reset() override;
 
-protected slots:
+protected Q_SLOTS:
     virtual void rowsInserted(const QModelIndex& parent, int start,
                               int end) override;
 

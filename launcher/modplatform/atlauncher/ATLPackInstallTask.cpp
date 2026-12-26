@@ -581,7 +581,7 @@ void PackInstallTask::preloadMetadata()
 
     setStatus(tr("Loading metadata"));
     setProgressFormat(QString());
-    emit details(QString());
+    Q_EMIT details(QString());
     waitForMetaTasks(tasks, &PackInstallTask::onMetaListsLoaded);
 }
 
@@ -1365,7 +1365,7 @@ void PackInstallTask::extractConfigs()
     setStatus(tr("Extracting configs"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
 
     QDir extractDir(m_stagingPath);
 
@@ -1623,7 +1623,7 @@ void PackInstallTask::onModsDownloaded()
         setStatus(tr("Extracting mods"));
         setProgressFormat(QString());
         setProgress(0, 0);
-        emit details(QString());
+        Q_EMIT details(QString());
         auto progress = std::make_shared<TransferProgress>();
         m_progress_reporter.start(progress, tr("Extracting mods"));
         m_modExtractFuture =
@@ -1662,7 +1662,7 @@ void PackInstallTask::install()
     qCDebug(lcModPlatform) << "PackInstallTask::install: " << QThread::currentThreadId();
     setStatus(tr("Installing modpack"));
     setProgressFormat(QString());
-    emit details(QString());
+    Q_EMIT details(QString());
 
     auto instanceConfigPath = FS::pathCombine(m_stagingPath, "instance.cfg");
     auto instanceSettings =

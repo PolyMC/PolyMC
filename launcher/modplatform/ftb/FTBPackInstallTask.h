@@ -74,7 +74,7 @@ public:
 protected:
     void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void onManifestDownloadSucceeded();
     void onResolveModsSucceeded();
     void onModDownloadSucceeded();

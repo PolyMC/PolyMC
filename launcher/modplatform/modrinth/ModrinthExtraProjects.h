@@ -40,7 +40,7 @@ public:
     // public ones
     static QString statusLabel(const QJsonObject& project);
 
-signals:
+Q_SIGNALS:
     void projectsFound(QList<QJsonObject> projects);
 
 private:

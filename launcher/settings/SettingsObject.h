@@ -166,7 +166,7 @@ public:
 
     virtual void suspendSave() = 0;
     virtual void resumeSave() = 0;
-signals:
+Q_SIGNALS:
     /*!
      * \brief Signal emitted when one of this SettingsObject object's settings
      * changes. This is usually just connected directly to each Setting object's
@@ -184,7 +184,7 @@ signals:
      */
     void settingReset(const Setting& setting);
 
-protected slots:
+protected Q_SLOTS:
     /*!
      * \brief Changes a setting.
      * This slot is usually connected to each Setting object's
@@ -222,7 +222,7 @@ protected:
 
     friend class Setting;
 
-private slots:
+private Q_SLOTS:
     void onSettingChanged(const Setting& setting, const QVariant& value);
 
 private:

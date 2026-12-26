@@ -18,19 +18,19 @@ public:
     explicit AuthRequest(QObject* parent = nullptr);
     ~AuthRequest() override;
 
-public slots:
+public Q_SLOTS:
     void get(const QNetworkRequest& req, int timeout = 60 * 1000);
     void post(const QNetworkRequest& req, const QByteArray& data,
               int timeout = 60 * 1000);
     void abort();
 
-signals:
+Q_SIGNALS:
 
     /// Emitted when a request has been completed or failed.
     void finished(QNetworkReply::NetworkError error, QByteArray data,
                   QList<QNetworkReply::RawHeaderPair> headers);
 
-protected slots:
+protected Q_SLOTS:
 
     /// Handle request finished.
     void onRequestFinished();

@@ -60,7 +60,7 @@ void PostLaunchCommand::executeTask()
     }
     m_parent->substituteVariables(args);
 
-    emit logLine(tr("Running Post-Launch command: %1").arg(args.join(' ')),
+    Q_EMIT logLine(tr("Running Post-Launch command: %1").arg(args.join(' ')),
                  MessageLevel::Launcher);
     const QString program = args.takeFirst();
     m_process.start(program, args);
@@ -79,21 +79,21 @@ void PostLaunchCommand::on_state(LoggedProcess::State state)
         case LoggedProcess::Aborted:
         {
             auto error = tr("Post-Launch command was aborted.\n\n");
-            emit logLine(error, MessageLevel::Fatal);
+            Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::Crashed:
         {
             auto error = tr("Post-Launch command crashed.\n\n");
-            emit logLine(error, MessageLevel::Fatal);
+            Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::FailedToStart:
         {
             auto error = tr("Post-Launch command failed to start.\n\n");
-            emit logLine(error, MessageLevel::Fatal);
+            Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
@@ -102,12 +102,12 @@ void PostLaunchCommand::on_state(LoggedProcess::State state)
             if (m_process.exitCode() != 0)
             {
                 auto error = failureMessage();
-                emit logLine(error, MessageLevel::Fatal);
+                Q_EMIT logLine(error, MessageLevel::Fatal);
                 emitFailed(error);
             }
             else
             {
-                emit logLine(tr("Post-Launch command ran successfully.\n\n"),
+                Q_EMIT logLine(tr("Post-Launch command ran successfully.\n\n"),
                              MessageLevel::Launcher);
                 emitSucceeded();
             }

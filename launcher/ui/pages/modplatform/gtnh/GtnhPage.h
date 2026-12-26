@@ -63,7 +63,7 @@ public:
     void retranslate() override;
     void openedImpl() override;
 
-private slots:
+private Q_SLOTS:
     void onVersionsLoaded();
     void onVersionLoaded();
     void onJavaChanged();

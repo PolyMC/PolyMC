@@ -138,7 +138,7 @@ public:
     /// helper method, returns RuntimeContext of instance
     RuntimeContext runtimeContext();
 
-signals:
+Q_SIGNALS:
     void minecraftChanged();
 
 public:
@@ -169,7 +169,7 @@ private:
     QString componentsFilePath() const;
     QString patchesPattern() const;
 
-private slots:
+private Q_SLOTS:
     void save_internal();
     void updateSucceeded();
     void updateFailed(const QString& error);

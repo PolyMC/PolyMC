@@ -380,7 +380,7 @@ void TranslationsModel::reloadLocalFiles()
             else
             {
                 language.apply(*updatedLanguageIter);
-                emit dataChanged(index(row), index(row));
+                Q_EMIT dataChanged(index(row), index(row));
                 languages.remove(language.key);
             }
             iter++;

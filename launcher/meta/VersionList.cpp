@@ -177,7 +177,7 @@ bool VersionList::hasVersion(QString version) const
 void VersionList::setName(const QString& name)
 {
     m_name = name;
-    emit nameChanged(name);
+    Q_EMIT nameChanged(name);
 }
 
 void VersionList::setVersions(const QVector<VersionPtr>& versions)
@@ -328,7 +328,7 @@ void VersionList::versionRequiresChanged()
     {
         return;
     }
-    emit dataChanged(index(row), index(row), QVector<int>() << RequiresRole);
+    Q_EMIT dataChanged(index(row), index(row), QVector<int>() << RequiresRole);
 }
 
 void VersionList::versionTimeChanged()
@@ -338,7 +338,7 @@ void VersionList::versionTimeChanged()
     {
         return;
     }
-    emit dataChanged(index(row), index(row),
+    Q_EMIT dataChanged(index(row), index(row),
                      QVector<int>() << TimeRole << SortRole);
 }
 
@@ -349,7 +349,7 @@ void VersionList::versionTypeChanged()
     {
         return;
     }
-    emit dataChanged(index(row), index(row), QVector<int>() << TypeRole);
+    Q_EMIT dataChanged(index(row), index(row), QVector<int>() << TypeRole);
 }
 
 BaseVersionPtr VersionList::getRecommended() const

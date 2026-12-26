@@ -74,7 +74,7 @@ public:  // for usage by parsers only
     void merge(const std::shared_ptr<Index>& other);
     void parse(const QJsonObject& obj) override;
 
-private slots:
+private Q_SLOTS:
     void versionListNameChanged();
 
 private:

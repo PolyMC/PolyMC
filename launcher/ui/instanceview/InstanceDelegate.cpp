@@ -352,7 +352,7 @@ public:
             if ((key == Qt::Key_Return || key == Qt::Key_Enter) &&
                 eventType == QEvent::KeyPress)
             {
-                emit editingDone();
+                Q_EMIT editingDone();
                 return true;
             }
             if (key == Qt::Key_Tab)
@@ -362,7 +362,7 @@ public:
         }
         return QTextEdit::event(event);
     }
-signals:
+Q_SIGNALS:
     void editingDone();
 };
 
@@ -417,8 +417,8 @@ QWidget* ListViewDelegate::createEditor(QWidget* parent,
 void ListViewDelegate::editingDone()
 {
     NoReturnTextEdit* editor = qobject_cast<NoReturnTextEdit*>(sender());
-    emit commitData(editor);
-    emit closeEditor(editor);
+    Q_EMIT commitData(editor);
+    Q_EMIT closeEditor(editor);
 }
 
 #include "InstanceDelegate.moc"

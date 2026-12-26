@@ -54,7 +54,7 @@ public:
     QVariant data(const QModelIndex& index, int role) const override;
     RoleList providesRoles() const override;
 
-public slots:
+public Q_SLOTS:
     void updateListData(QList<BaseVersionPtr> versions) override;
 
 protected:
@@ -78,7 +78,7 @@ public:
     virtual ~JavaListLoadTask();
 
     void executeTask() override;
-public slots:
+public Q_SLOTS:
     void javaCheckerFinished();
 
 protected:

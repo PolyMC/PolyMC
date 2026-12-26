@@ -174,7 +174,7 @@ bool ModpackListModel::setData(const QModelIndex& index, const QVariant& value,
     }
 
     modpacks[pos] = value.value<Modrinth::Modpack>();
-    emit dataChanged(index, index, {role});
+    Q_EMIT dataChanged(index, index, {role});
 
     return true;
 }
@@ -375,7 +375,7 @@ void ModpackListModel::onLogoLoaded(const QString& logo)
     {
         if (modpacks[i].iconName == logo)
         {
-            emit dataChanged(createIndex(i, 0), createIndex(i, 0),
+            Q_EMIT dataChanged(createIndex(i, 0), createIndex(i, 0),
                              {Qt::DecorationRole});
         }
     }

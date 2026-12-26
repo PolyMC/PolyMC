@@ -107,10 +107,10 @@ public:
         return m_spacing;
     };
 
-public slots:
+public Q_SLOTS:
     virtual void updateGeometries() override;
 
-protected slots:
+protected Q_SLOTS:
     virtual void dataChanged(const QModelIndex& topLeft,
                              const QModelIndex& bottomRight,
                              const QVector<int>& roles) override;
@@ -123,7 +123,7 @@ protected slots:
     void currentChanged(const QModelIndex& current,
                         const QModelIndex& previous) override;
 
-signals:
+Q_SIGNALS:
     void droppedURLs(QList<QUrl> urls);
     void groupStateChanged(QString group, bool collapsed);
 

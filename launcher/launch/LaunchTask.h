@@ -125,7 +125,7 @@ protected: /* methods */
     virtual void emitFailed(QString reason) override;
     virtual void emitSucceeded() override;
 
-signals:
+Q_SIGNALS:
     /**
      * @brief emitted when the launch preparations are done
      */
@@ -135,7 +135,7 @@ signals:
 
     void requestLogging();
 
-public slots:
+public Q_SLOTS:
     void onLogLines(const QStringList& lines,
                     MessageLevel::Enum defaultLevel = MessageLevel::Launcher);
     void onLogLine(QString line,

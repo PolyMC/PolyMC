@@ -846,7 +846,7 @@ void FlameCreationTask::onFilesJobFinished()
             setStatus(tr("Generating mod metadata"));
             setProgressFormat(QString());
             setProgress(0, 0);
-            emit details(QString());
+            Q_EMIT details(QString());
             connect(m_current_task.get(), &Task::finished, this,
                     &FlameCreationTask::onMetadataFinished);
             connect(m_current_task.get(), &Task::progress, this,

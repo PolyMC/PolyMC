@@ -95,7 +95,7 @@ private:
     void onPackMetaReceived();
     void useFallbackVersions();
 
-private slots:
+private Q_SLOTS:
     void triggerSearch();
     void onSelectionChanged(QModelIndex first, QModelIndex second);
     void onSolderLoaded();

@@ -40,9 +40,9 @@ public:
         return std::move(m_hashing_task);
     }
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
-protected slots:
+protected Q_SLOTS:
     void executeTask() override;
 
 private:
@@ -82,7 +82,7 @@ private:
                         ModPlatform::IndexedVersion& ver, Mod* mod,
                         const QString& hash);
 
-signals:
+Q_SIGNALS:
     void metadataReady(Mod*);
     void metadataFailed(Mod*);
 

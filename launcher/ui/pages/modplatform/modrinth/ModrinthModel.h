@@ -95,12 +95,12 @@ public:
         return searchState == CanPossiblyFetchMore;
     };
 
-public slots:
+public Q_SLOTS:
     void searchRequestFinished(QJsonDocument& doc_all);
     void searchRequestFailed(QString reason);
     void searchRequestAborted();
 
-protected slots:
+protected Q_SLOTS:
     void performPaginatedSearch();
 
 private:

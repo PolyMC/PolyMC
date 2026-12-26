@@ -34,7 +34,7 @@ public: /* methods */
 private: /* methods */
     void bind(LaunchTask* parent);
 
-signals:
+Q_SIGNALS:
     void logLines(QStringList lines, MessageLevel::Enum level);
     void logLine(QString line, MessageLevel::Enum level);
     void readyForLaunch();
@@ -51,7 +51,7 @@ public:
         return false;
     }
 
-public slots:
+public Q_SLOTS:
     virtual void proceed() {};
     virtual bool suspend()
     {

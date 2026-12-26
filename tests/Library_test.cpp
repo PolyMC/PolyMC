@@ -84,7 +84,7 @@ private:
         r.system = system;
         return r;
     }
-private slots:
+private Q_SLOTS:
     void initTestCase()
     {
         cache.reset(new HttpMetaCache());

@@ -17,7 +17,7 @@ public:
         connect(this, &ActionButton::clicked, action, &QAction::trigger);
         actionChanged();
     };
-private slots:
+private Q_SLOTS:
     void actionChanged()
     {
         setEnabled(m_action->isEnabled());

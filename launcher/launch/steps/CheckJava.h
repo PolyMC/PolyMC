@@ -30,7 +30,7 @@ public:
     {
         return false;
     }
-private slots:
+private Q_SLOTS:
     void checkJavaFinished(const JavaCheckResult& result);
 
 private:

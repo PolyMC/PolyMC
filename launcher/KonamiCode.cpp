@@ -38,7 +38,7 @@ void KonamiCode::input(QEvent* event)
         if (m_progress == static_cast<int>(konamiCode.size()))
         {
             m_progress = 0;
-            emit triggered();
+            Q_EMIT triggered();
         }
     }
 }

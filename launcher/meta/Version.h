@@ -96,7 +96,7 @@ public:  // for usage by format parsers only
     void setProvidesRecommendations();
     void setData(const VersionFilePtr& data);
 
-signals:
+Q_SIGNALS:
     void typeChanged();
     void timeChanged();
     void requiresChanged();

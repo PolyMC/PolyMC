@@ -46,12 +46,12 @@ QVariant Setting::defValue() const
 
 void Setting::set(const QVariant& value)
 {
-    emit SettingChanged(*this, value);
+    Q_EMIT SettingChanged(*this, value);
 }
 
 void Setting::reset()
 {
-    emit settingReset(*this);
+    Q_EMIT settingReset(*this);
 }
 
 #include "moc_Setting.cpp"

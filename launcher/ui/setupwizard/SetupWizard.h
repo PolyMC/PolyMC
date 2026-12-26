@@ -36,7 +36,7 @@ public: /* con/destructors */
     BaseWizardPage* getBasePage(int id);
     BaseWizardPage* getCurrentBasePage();
 
-private slots:
+private Q_SLOTS:
     void pageChanged(int id);
     void onCustomButtonClicked(int which);
 

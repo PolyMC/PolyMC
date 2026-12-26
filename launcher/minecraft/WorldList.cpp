@@ -188,7 +188,7 @@ bool WorldList::deleteWorld(int index)
         beginRemoveRows(QModelIndex(), index, index);
         worlds.removeAt(index);
         endRemoveRows();
-        emit changed();
+        Q_EMIT changed();
         return true;
     }
     return false;
@@ -218,7 +218,7 @@ bool WorldList::deleteWorlds(int first, int last)
     }
     if (anyRemoved)
     {
-        emit changed();
+        Q_EMIT changed();
     }
     return allSucceeded;
 }
@@ -232,7 +232,7 @@ bool WorldList::resetIcon(int row)
     World& m = worlds[row];
     if (m.resetIcon())
     {
-        emit dataChanged(index(row), index(row), {WorldList::IconFileRole});
+        Q_EMIT dataChanged(index(row), index(row), {WorldList::IconFileRole});
         return true;
     }
     return false;

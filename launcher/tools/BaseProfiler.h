@@ -19,7 +19,7 @@ public:
     explicit BaseProfiler(SettingsObjectPtr settings, InstancePtr instance,
                           QObject* parent = nullptr);
 
-public slots:
+public Q_SLOTS:
     void beginProfiling(LaunchTask* process);
     void abortProfiling();
 
@@ -29,7 +29,7 @@ protected:
     virtual void beginProfilingImpl(LaunchTask* process) = 0;
     virtual void abortProfilingImpl();
 
-signals:
+Q_SIGNALS:
     void readyToLaunch(const QString& message);
     void abortLaunch(const QString& message);
 };

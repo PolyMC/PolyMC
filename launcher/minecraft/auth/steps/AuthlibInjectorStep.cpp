@@ -61,7 +61,7 @@ void AuthlibInjectorStep::perform()
     qCDebug(lcAuth) << url << url.toString() << url.isLocalFile();
     if (!url.isValid() || url.host().isEmpty())
     {
-        emit finished(AccountTaskState::STATE_FAILED_HARD,
+        Q_EMIT finished(AccountTaskState::STATE_FAILED_HARD,
                       tr("Invalid authlib injector API URL"));
         return;
     }
@@ -113,7 +113,7 @@ void AuthlibInjectorStep::onRequestDone(
         {
             qCDebug(lcAuth) << "Invalid Authlib Injector API URL specified by server: "
                      << authlibInjectorApiLocationHeader;
-            emit finished(AccountTaskState::STATE_FAILED_HARD,
+            Q_EMIT finished(AccountTaskState::STATE_FAILED_HARD,
                           tr("Invalid authlib injector API URL"));
         }
         else
@@ -122,14 +122,14 @@ void AuthlibInjectorStep::onRequestDone(
                 stripTrailingSlashes(resolvedUrl.toString());
             qCDebug(lcAuth) << "Authlib injector API URL: "
                      << m_data->authlibInjectorApiLocation;
-            emit finished(AccountTaskState::STATE_WORKING,
+            Q_EMIT finished(AccountTaskState::STATE_WORKING,
                           tr("Fetched authlib injector API URL"));
         }
     }
     else
     {
         qCDebug(lcAuth) << "Authlib injector API URL not found";
-        emit finished(AccountTaskState::STATE_WORKING,
+        Q_EMIT finished(AccountTaskState::STATE_WORKING,
                       tr("Authlib injector API URL not found, defaulting to "
                          "the supplied base URL"));
     }

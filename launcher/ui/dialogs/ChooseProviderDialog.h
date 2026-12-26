@@ -47,7 +47,7 @@ public:
 
     void setDescription(QString desc);
 
-private slots:
+private Q_SLOTS:
     void skipOne();
     void skipAll();
     void confirmOne();

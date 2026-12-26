@@ -56,7 +56,7 @@ public:
     QModelIndex getRecommended() const;
     QModelIndex getVersion(const QString& version) const;
     void setCurrentVersion(const QString& version);
-private slots:
+private Q_SLOTS:
 
     void sourceDataChanged(const QModelIndex& source_top_left,
                            const QModelIndex& source_bottom_right);

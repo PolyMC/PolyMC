@@ -77,7 +77,7 @@ public:
      */
     virtual void setBetaAllowed(bool allowed) = 0;
 
-signals:
+Q_SIGNALS:
     /*!
      * Emits whenever the user's ability to check for updates changes.
      *

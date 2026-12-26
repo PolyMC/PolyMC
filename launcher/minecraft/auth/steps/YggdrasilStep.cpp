@@ -44,7 +44,7 @@ void YggdrasilStep::perform()
 
 void YggdrasilStep::onAuthSucceeded()
 {
-    emit finished(AccountTaskState::STATE_WORKING,
+    Q_EMIT finished(AccountTaskState::STATE_WORKING,
                   tr("Logged in with %1").arg(m_data->authlibInjectorBaseUrl));
 }
 
@@ -77,7 +77,7 @@ void YggdrasilStep::onAuthFailed()
             }
         }
     }
-    emit finished(state, errorMessage);
+    Q_EMIT finished(state, errorMessage);
 }
 
 #include "moc_YggdrasilStep.cpp"

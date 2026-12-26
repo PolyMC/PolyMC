@@ -82,7 +82,7 @@ private:
     void refreshInstalledJava();
     std::optional<JavaRuntime::InstalledRuntime> selectedRuntime() const;
 
-private slots:
+private Q_SLOTS:
     void on_javaDetectBtn_clicked();
     void on_javaTestBtn_clicked();
     void on_javaBrowseBtn_clicked();

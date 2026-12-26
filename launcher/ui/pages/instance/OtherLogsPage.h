@@ -82,7 +82,7 @@ public:
     void openedImpl() override;
     void closedImpl() override;
 
-private slots:
+private Q_SLOTS:
     void populateSelectLogBox();
     void on_selectLogBox_currentIndexChanged(const int index);
     void on_btnReload_clicked();

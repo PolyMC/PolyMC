@@ -1008,6 +1008,7 @@ add_library(Launcher_logic STATIC
 target_include_directories(Launcher_logic PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(Launcher_logic PUBLIC
     QT_DISABLE_DEPRECATED_UP_TO=0x060500
+    QT_NO_KEYWORDS
     QT_NO_FOREACH
     QT_NO_JAVA_STYLE_ITERATORS
     QT_NO_CAST_TO_ASCII

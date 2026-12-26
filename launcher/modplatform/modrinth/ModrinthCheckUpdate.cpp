@@ -95,7 +95,7 @@ void ModrinthCheckUpdate::executeTask()
     {
         if (!mod->enabled())
         {
-            emit checkFailed(mod, tr("Disabled mods won't be updated, to "
+            Q_EMIT checkFailed(mod, tr("Disabled mods won't be updated, to "
                                      "prevent mod duplication issues!"));
             continue;
         }
@@ -170,7 +170,7 @@ void ModrinthCheckUpdate::onHashingFinished()
         }
         else if (hasher->getState() == Task::State::Failed)
         {
-            emit checkFailed(mod, tr("Failed to generate hash"));
+            Q_EMIT checkFailed(mod, tr("Failed to generate hash"));
         }
     }
     m_hashers.clear();
@@ -198,7 +198,7 @@ void ModrinthCheckUpdate::startSourceChecks()
         {
             for (auto* mod : it.value())
             {
-                emit checkFailed(
+                Q_EMIT checkFailed(
                     mod, tr("The source %1 is no longer in your Modrinth "
                             "sources.")
                              .arg(it.key()));
@@ -358,7 +358,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 qCDebug(lcModPlatform) << "Mod " << mod->name() << " got an empty response.";
                 qCDebug(lcModPlatform) << "Hash: " << hash;
 
-                emit checkFailed(mod,
+                Q_EMIT checkFailed(mod,
                                  tr("No valid version found for this mod. It's "
                                     "probably unavailable for the current game "
                                     "version / mod loader."));
@@ -383,7 +383,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 qCCritical(lcModPlatform) << "Modrinth mod without download url!";
                 qCCritical(lcModPlatform) << project_ver.fileName;
 
-                emit checkFailed(mod, tr("Mod has an empty download URL"));
+                Q_EMIT checkFailed(mod, tr("Mod has an empty download URL"));
 
                 continue;
             }

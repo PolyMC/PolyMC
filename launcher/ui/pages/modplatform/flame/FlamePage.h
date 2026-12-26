@@ -95,7 +95,7 @@ private:
     void suggestCurrent();
     void onVersionsLoaded();
 
-private slots:
+private Q_SLOTS:
     void triggerSearch();
     void onSelectionChanged(QModelIndex first, QModelIndex second);
     void onVersionSelectionChanged(QString newData);

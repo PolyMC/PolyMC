@@ -23,7 +23,7 @@ bool AuthFlow::abort()
         m_currentStep.reset();
     }
     m_steps.clear();
-    emit hideVerificationUriAndCode();
+    Q_EMIT hideVerificationUriAndCode();
     emitAborted();
     return true;
 }

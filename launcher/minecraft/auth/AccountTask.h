@@ -78,7 +78,7 @@ public:
         return m_taskState;
     }
 
-signals:
+Q_SIGNALS:
     void showVerificationUriAndCode(const QUrl& uri, const QString& code,
                                     int expiresIn);
     void hideVerificationUriAndCode();
@@ -92,7 +92,7 @@ protected:
      */
     virtual QString getStateMessage() const;
 
-protected slots:
+protected Q_SLOTS:
     // NOTE: true -> non-terminal state, false -> terminal state
     bool changeState(AccountTaskState newState, QString reason = QString());
 

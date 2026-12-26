@@ -210,7 +210,7 @@ bool Component::setEnabled(bool state)
     if (intendedDisabled != m_disabled)
     {
         m_disabled = intendedDisabled;
-        emit dataChanged();
+        Q_EMIT dataChanged();
         return true;
     }
     return false;
@@ -272,7 +272,7 @@ void Component::setImportant(bool state)
     if (m_important != state)
     {
         m_important = state;
-        emit dataChanged();
+        Q_EMIT dataChanged();
     }
 }
 
@@ -336,7 +336,7 @@ void Component::setVersion(const QString& version)
     {
         // not loaded... assume it will be sorted out later by the update task
     }
-    emit dataChanged();
+    Q_EMIT dataChanged();
 }
 
 bool Component::customize()
@@ -359,7 +359,7 @@ bool Component::customize()
     }
     m_file = vfile;
     m_metaVersion.reset();
-    emit dataChanged();
+    Q_EMIT dataChanged();
     return true;
 }
 
@@ -393,7 +393,7 @@ bool Component::revert()
             m_metaVersion.reset();
             m_loaded = false;
         }
-        emit dataChanged();
+        Q_EMIT dataChanged();
     }
     return result;
 }
@@ -460,7 +460,7 @@ void Component::updateCachedData()
         }
         if (changed)
         {
-            emit dataChanged();
+            Q_EMIT dataChanged();
         }
     }
     else
@@ -468,7 +468,7 @@ void Component::updateCachedData()
         // in case we removed all the metadata
         m_cachedRequires.clear();
         m_cachedConflicts.clear();
-        emit dataChanged();
+        Q_EMIT dataChanged();
     }
 }
 

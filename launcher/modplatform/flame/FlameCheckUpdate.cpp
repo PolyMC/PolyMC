@@ -149,7 +149,7 @@ void FlameCheckUpdate::executeTask()
     {
         if (!mod->enabled())
         {
-            emit checkFailed(mod, tr("Disabled mods won't be updated, to "
+            Q_EMIT checkFailed(mod, tr("Disabled mods won't be updated, to "
                                      "prevent mod duplication issues!"));
             continue;
         }
@@ -201,7 +201,7 @@ void FlameCheckUpdate::onVersionsFinished()
 
         if (!latest_ver.addonId.isValid())
         {
-            emit checkFailed(mod,
+            Q_EMIT checkFailed(mod,
                              tr("No valid version found for this mod. It's "
                                 "probably unavailable for the current game "
                                 "version / mod loader."));
@@ -303,7 +303,7 @@ void FlameCheckUpdate::finishUpdates()
         auto recover_url =
             QString("%1/download/%2")
                 .arg(pack.websiteUrl, blocked.version.fileId.toString());
-        emit checkFailed(blocked.mod,
+        Q_EMIT checkFailed(blocked.mod,
                          tr("Mod has a new update available, but is not "
                             "downloadable using CurseForge."),
                          QUrl(recover_url));

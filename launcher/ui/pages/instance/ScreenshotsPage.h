@@ -98,7 +98,7 @@ public:
 protected:
     QMenu* createPopupMenu() override;
 
-private slots:
+private Q_SLOTS:
     void on_actionUpload_triggered();
     void on_actionCopy_Image_triggered();
     void on_actionCopy_File_s_triggered();

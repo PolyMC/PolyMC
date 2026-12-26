@@ -205,17 +205,17 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
         existingAccountPtr->disconnect(this);
         if (wasActive)
         {
-            emit listActivityChanged();
+            Q_EMIT listActivityChanged();
             endActivity();
         }
 
-        emit dataChanged(
+        Q_EMIT dataChanged(
             index(existingAccount),
             index(existingAccount, columnCount(QModelIndex()) - 1));
         onListChanged();
         if (defaultChanged)
         {
-            emit defaultAccountChanged();
+            Q_EMIT defaultAccountChanged();
         }
         return;
     }
@@ -251,13 +251,13 @@ void AccountList::removeAccount(QModelIndex index)
 
         if (wasActive)
         {
-            emit listActivityChanged();
+            Q_EMIT listActivityChanged();
             endActivity();
         }
         onListChanged();
         if (defaultChanged)
         {
-            emit defaultAccountChanged();
+            Q_EMIT defaultAccountChanged();
         }
     }
 }
@@ -278,7 +278,7 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr newAccount)
         {
             if (account == previousDefaultAccount)
             {
-                emit dataChanged(index(idx),
+                Q_EMIT dataChanged(index(idx),
                                  index(idx, columnCount(QModelIndex()) - 1));
             }
             idx++;
@@ -310,13 +310,13 @@ void AccountList::setDefaultAccount(MinecraftAccountPtr newAccount)
             m_defaultAccount = newDefaultAccount;
             if (currentDefaultAccountIdx != -1)
             {
-                emit dataChanged(index(currentDefaultAccountIdx),
+                Q_EMIT dataChanged(index(currentDefaultAccountIdx),
                                  index(currentDefaultAccountIdx,
                                        columnCount(QModelIndex()) - 1));
             }
             if (newDefaultAccountIdx != -1)
             {
-                emit dataChanged(index(newDefaultAccountIdx),
+                Q_EMIT dataChanged(index(newDefaultAccountIdx),
                                  index(newDefaultAccountIdx,
                                        columnCount(QModelIndex()) - 1));
             }
@@ -338,12 +338,12 @@ void AccountList::accountActivityChanged(bool active)
     {
         if (at(i).get() == account)
         {
-            emit dataChanged(index(i),
+            Q_EMIT dataChanged(index(i),
                              index(i, columnCount(QModelIndex()) - 1));
             break;
         }
     }
-    emit listActivityChanged();
+    Q_EMIT listActivityChanged();
     if (active)
     {
         beginActivity();
@@ -362,7 +362,7 @@ void AccountList::onListChanged()
         saveList();
     }
 
-    emit listChanged();
+    Q_EMIT listChanged();
 }
 
 void AccountList::onDefaultAccountChanged()
@@ -372,7 +372,7 @@ void AccountList::onDefaultAccountChanged()
         saveList();
     }
 
-    emit defaultAccountChanged();
+    Q_EMIT defaultAccountChanged();
 }
 
 int AccountList::count() const
@@ -933,7 +933,7 @@ void AccountList::beginActivity()
     m_activityCount++;
     if (activating)
     {
-        emit activityChanged(true);
+        Q_EMIT activityChanged(true);
     }
 }
 
@@ -948,7 +948,7 @@ void AccountList::endActivity()
     m_activityCount--;
     if (deactivating)
     {
-        emit activityChanged(false);
+        Q_EMIT activityChanged(false);
     }
 }
 

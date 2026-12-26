@@ -66,7 +66,7 @@ public:
         m_serverToJoin = std::move(serverToJoin);
     }
 
-private slots:
+private Q_SLOTS:
     void on_state(LoggedProcess::State state);
     void closeWindowsOnLogin(QStringList lines);
 

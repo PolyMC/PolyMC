@@ -54,7 +54,7 @@ void Task::setStatus(const QString& new_status)
     if (m_status != new_status)
     {
         m_status = new_status;
-        emit status(m_status);
+        Q_EMIT status(m_status);
     }
 }
 
@@ -62,7 +62,7 @@ void Task::setProgress(qint64 current, qint64 total)
 {
     m_progress = current;
     m_progressTotal = total;
-    emit progress(m_progress, m_progressTotal);
+    Q_EMIT progress(m_progress, m_progressTotal);
 }
 
 void Task::setProgressFormat(const QString& format)
@@ -70,7 +70,7 @@ void Task::setProgressFormat(const QString& format)
     if (m_progress_format != format)
     {
         m_progress_format = format;
-        emit progressFormat(m_progress_format);
+        Q_EMIT progressFormat(m_progress_format);
     }
 }
 
@@ -114,7 +114,7 @@ void Task::start()
     }
     // NOTE: only fall thorugh to here in end states
     m_state = State::Running;
-    emit started();
+    Q_EMIT started();
     executeTask();
 }
 
@@ -131,8 +131,8 @@ void Task::emitFailed(QString reason)
     m_state = State::Failed;
     m_failReason = reason;
     qCCritical(logCategory()) << "Task" << describe() << "failed: " << reason;
-    emit failed(reason);
-    emit finished();
+    Q_EMIT failed(reason);
+    Q_EMIT finished();
 }
 
 void Task::emitAborted()
@@ -147,8 +147,8 @@ void Task::emitAborted()
     m_state = State::AbortedByUser;
     m_failReason = "Aborted.";
     qCDebug(logCategory()) << "Task" << describe() << "aborted.";
-    emit aborted();
-    emit finished();
+    Q_EMIT aborted();
+    Q_EMIT finished();
 }
 
 void Task::emitSucceeded()
@@ -162,8 +162,8 @@ void Task::emitSucceeded()
     }
     m_state = State::Succeeded;
     qCDebug(logCategory()) << "Task" << describe() << "succeeded";
-    emit succeeded();
-    emit finished();
+    Q_EMIT succeeded();
+    Q_EMIT finished();
 }
 
 QString Task::describe()

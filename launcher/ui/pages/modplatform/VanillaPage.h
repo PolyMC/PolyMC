@@ -83,11 +83,11 @@ public:
     BaseVersionPtr selectedLoaderVersion() const;
     QString selectedLoader() const;
 
-public slots:
+public Q_SLOTS:
     void setSelectedVersion(BaseVersionPtr version);
     void setSelectedLoaderVersion(BaseVersionPtr version);
 
-private slots:
+private Q_SLOTS:
     void triggerSearch();
     void filterChanged();
     void onLoaderFilterToggled(QAbstractButton* button, bool checked);

@@ -84,7 +84,7 @@ void LocalModUpdateTask::executeTask()
     }
     if (old_metadata.isValid())
     {
-        emit hasOldMod(old_metadata.name, old_metadata.filename);
+        Q_EMIT hasOldMod(old_metadata.name, old_metadata.filename);
         if (m_mod.slug.isEmpty())
         {
             m_mod.slug = old_metadata.slug;

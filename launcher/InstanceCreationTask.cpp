@@ -73,7 +73,7 @@ void InstanceCreationTask::finishCreation(bool succeeded)
         setAbortable(false);
         setStatus(tr("Removing old conflicting files"));
         setProgressFormat(QString());
-        emit details(QString());
+        Q_EMIT details(QString());
         qCDebug(lcLauncher) << "Removing old files";
 
         // Removed mods, by mods folder, to remove their metadata too

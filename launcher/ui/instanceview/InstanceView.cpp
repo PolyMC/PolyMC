@@ -378,7 +378,7 @@ void InstanceView::mousePressEvent(QMouseEvent* event)
         setSelection(rect, QItemSelectionModel::ClearAndSelect);
 
         // signal handlers may change the model
-        emit pressed(index);
+        Q_EMIT pressed(index);
     }
     else if (selectionModel())
     {
@@ -472,7 +472,7 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
         if (state() == ExpandingState)
         {
             pressedCategory->collapsed = false;
-            emit groupStateChanged(pressedCategory->text, false);
+            Q_EMIT groupStateChanged(pressedCategory->text, false);
 
             updateGeometries();
             viewport()->update();
@@ -483,7 +483,7 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
         else if (state() == CollapsingState)
         {
             pressedCategory->collapsed = true;
-            emit groupStateChanged(pressedCategory->text, true);
+            Q_EMIT groupStateChanged(pressedCategory->text, true);
 
             updateGeometries();
             viewport()->update();
@@ -501,7 +501,7 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
     {
         if (event->button() == Qt::LeftButton)
         {
-            emit clicked(index);
+            Q_EMIT clicked(index);
         }
 
         QStyleOptionViewItem option;
@@ -515,7 +515,7 @@ void InstanceView::mouseReleaseEvent(QMouseEvent* event)
             style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick,
                                &option, this))
         {
-            emit activated(index);
+            Q_EMIT activated(index);
         }
     }
 }
@@ -536,7 +536,7 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
     }
     // signal handlers may change the model
     QPersistentModelIndex persistent = index;
-    emit doubleClicked(persistent);
+    Q_EMIT doubleClicked(persistent);
 
     QStyleOptionViewItem option;
     initViewItemOption(&option);
@@ -545,7 +545,7 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
         !style()->styleHint(QStyle::SH_ItemView_ActivateItemOnSingleClick,
                             &option, this))
     {
-        emit activated(persistent);
+        Q_EMIT activated(persistent);
     }
 }
 
@@ -759,7 +759,7 @@ void InstanceView::dropEvent(QDropEvent* event)
     {
         auto urls = mimedata->urls();
         event->accept();
-        emit droppedURLs(urls);
+        Q_EMIT droppedURLs(urls);
     }
 }
 

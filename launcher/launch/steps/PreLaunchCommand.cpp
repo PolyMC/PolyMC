@@ -59,7 +59,7 @@ void PreLaunchCommand::executeTask()
     }
     m_parent->substituteVariables(args);
 
-    emit logLine(tr("Running Pre-Launch command: %1").arg(args.join(' ')),
+    Q_EMIT logLine(tr("Running Pre-Launch command: %1").arg(args.join(' ')),
                  MessageLevel::Launcher);
     const QString program = args.takeFirst();
     m_process.start(program, args);
@@ -78,21 +78,21 @@ void PreLaunchCommand::on_state(LoggedProcess::State state)
         case LoggedProcess::Aborted:
         {
             auto error = tr("Pre-Launch command was aborted.\n\n");
-            emit logLine(error, MessageLevel::Fatal);
+            Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::Crashed:
         {
             auto error = tr("Pre-Launch command crashed.\n\n");
-            emit logLine(error, MessageLevel::Fatal);
+            Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::FailedToStart:
         {
             auto error = tr("Pre-Launch command failed to start.\n\n");
-            emit logLine(error, MessageLevel::Fatal);
+            Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
@@ -101,12 +101,12 @@ void PreLaunchCommand::on_state(LoggedProcess::State state)
             if (m_process.exitCode() != 0)
             {
                 auto error = failureMessage();
-                emit logLine(error, MessageLevel::Fatal);
+                Q_EMIT logLine(error, MessageLevel::Fatal);
                 emitFailed(error);
             }
             else
             {
-                emit logLine(tr("Pre-Launch command ran successfully.\n\n"),
+                Q_EMIT logLine(tr("Pre-Launch command ran successfully.\n\n"),
                              MessageLevel::Launcher);
                 emitSucceeded();
             }

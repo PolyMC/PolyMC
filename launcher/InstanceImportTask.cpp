@@ -247,7 +247,7 @@ void InstanceImportTask::processZipPack()
     setAbortable(false);
     setProgressFormat(QString());
     setProgress(0, 0);
-    emit details(QString());
+    Q_EMIT details(QString());
 
     auto progress = std::make_shared<TransferProgress>();
     m_progress_reporter.start(progress, tr("Extracting modpack"));
@@ -328,7 +328,7 @@ void InstanceImportTask::onCreationTaskAborted()
 void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 {
     m_creation_task.reset(task);
-    emit details(QString());
+    Q_EMIT details(QString());
 
     m_creation_task->setName(*this);
     m_creation_task->setIcon(m_instIcon);

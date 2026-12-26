@@ -148,7 +148,7 @@ void RecursiveFileSystemWatcher::setFiles(const QStringList& files)
     if (files != m_files)
     {
         m_files = files;
-        emit filesChanged();
+        Q_EMIT filesChanged();
     }
 }
 
@@ -179,7 +179,7 @@ QStringList RecursiveFileSystemWatcher::scanRecursive(const QDir& directory)
 
 void RecursiveFileSystemWatcher::fileChange(const QString& path)
 {
-    emit fileChanged(path);
+    Q_EMIT fileChanged(path);
 }
 void RecursiveFileSystemWatcher::directoryChange(const QString& path)
 {

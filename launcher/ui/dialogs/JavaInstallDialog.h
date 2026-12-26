@@ -49,7 +49,7 @@ public:
     static std::optional<JavaRuntime::InstalledRuntime> pickAndInstall(
         QWidget* parent);
 
-private slots:
+private Q_SLOTS:
     void majorsLoaded();
     void releasesLoaded();
     void releaseDoubleClicked();

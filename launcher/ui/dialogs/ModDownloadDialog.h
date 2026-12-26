@@ -59,12 +59,12 @@ public:
     std::vector<unique_qobject_ptr<ModDownloadTask>> getTasks();
     ResourceFolderModel* mods;
 
-public slots:
+public Q_SLOTS:
     void confirm();
     void accept() override;
     void reject() override;
 
-private slots:
+private Q_SLOTS:
     void selectedPageChanged(BasePage* previous, BasePage* selected);
 
 private:

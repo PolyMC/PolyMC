@@ -112,7 +112,7 @@ void JavaChecker::reportMissingChecker()
     JavaCheckResult result;
     result.path = m_path;
     result.id = m_id;
-    emit checkFinished(result);
+    Q_EMIT checkFinished(result);
 }
 
 void JavaChecker::stdoutReady()
@@ -151,7 +151,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     if (status == QProcess::CrashExit || exitcode != 0)
     {
         result.validity = JavaCheckResult::Validity::Errored;
-        emit checkFinished(result);
+        Q_EMIT checkFinished(result);
         return;
     }
 
@@ -183,7 +183,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
         !results.contains("java.vendor"))
     {
         result.validity = JavaCheckResult::Validity::ReturnedInvalidData;
-        emit checkFinished(result);
+        Q_EMIT checkFinished(result);
         return;
     }
 
@@ -204,7 +204,7 @@ void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
     result.javaVersion = java_version;
     result.javaVendor = java_vendor;
     qCDebug(lcJava) << "Java checker succeeded.";
-    emit checkFinished(result);
+    Q_EMIT checkFinished(result);
 }
 
 void JavaChecker::error(QProcess::ProcessError err)
@@ -223,7 +223,7 @@ void JavaChecker::error(QProcess::ProcessError err)
             result.id = m_id;
         }
 
-        emit checkFinished(result);
+        Q_EMIT checkFinished(result);
         return;
     }
 }

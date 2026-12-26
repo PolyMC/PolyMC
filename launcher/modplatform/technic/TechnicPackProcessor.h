@@ -27,7 +27,7 @@ class TechnicPackProcessor : public QObject
 {
     Q_OBJECT
 
-signals:
+Q_SIGNALS:
     void succeeded();
     void failed(QString reason);
 

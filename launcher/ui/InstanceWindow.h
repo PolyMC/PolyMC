@@ -66,10 +66,10 @@ public:
     // request closing the window (from a page)
     bool requestClose() override;
 
-signals:
+Q_SIGNALS:
     void isClosing();
 
-private slots:
+private Q_SLOTS:
     void on_closeButton_clicked();
     void on_btnKillMinecraft_clicked();
     void on_btnPauseMinecraft_clicked();

@@ -16,7 +16,7 @@ void CreateGameFolders::executeTask()
 
     if (!FS::ensureFolderPathExists(minecraftInstance->gameRoot()))
     {
-        emit logLine("Couldn't create the main game folder",
+        Q_EMIT logLine("Couldn't create the main game folder",
                      MessageLevel::Error);
         emitFailed(tr("Couldn't create the main game folder"));
         return;
@@ -27,7 +27,7 @@ void CreateGameFolders::executeTask()
     if (!FS::ensureFolderPathExists(FS::pathCombine(
             minecraftInstance->gameRoot(), "server-resource-packs")))
     {
-        emit logLine("Couldn't create the 'server-resource-packs' folder",
+        Q_EMIT logLine("Couldn't create the 'server-resource-packs' folder",
                      MessageLevel::Error);
     }
     emitSucceeded();

@@ -16,7 +16,7 @@ void fib(int& prev, int& cur)
 class GZipTest : public QObject
 {
     Q_OBJECT
-private slots:
+private Q_SLOTS:
 
     void test_Through()
     {

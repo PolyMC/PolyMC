@@ -16,7 +16,7 @@ class PackageManifestTest : public QObject
 {
     Q_OBJECT
 
-private slots:
+private Q_SLOTS:
     void test_parse();
     void test_parse_file();
     void test_inspect();

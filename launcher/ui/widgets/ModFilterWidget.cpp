@@ -50,7 +50,7 @@ void ModFilterWidget::onVersionIndexLoaded()
         populateMajorVersions();
         if (m_filter->versions != previous_versions)
         {
-            emit filterChanged();
+            Q_EMIT filterChanged();
         }
     }
 }
@@ -172,7 +172,7 @@ void ModFilterWidget::setInstance(MinecraftInstance* instance)
 std::shared_ptr<ModFilterWidget::Filter> ModFilterWidget::getFilter()
 {
     m_last_version_id = m_version_id;
-    emit filterUnchanged();
+    Q_EMIT filterUnchanged();
     return m_filter;
 }
 
@@ -241,11 +241,11 @@ void ModFilterWidget::onVersionFilterChanged(int id)
 
     if (changed())
     {
-        emit filterChanged();
+        Q_EMIT filterChanged();
     }
     else
     {
-        emit filterUnchanged();
+        Q_EMIT filterUnchanged();
     }
 }
 

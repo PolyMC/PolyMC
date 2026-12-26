@@ -19,10 +19,10 @@ public:
 
     bool canAbort() const override;
 
-private slots:
+private Q_SLOTS:
     void jarlibFailed(QString reason);
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
 private:

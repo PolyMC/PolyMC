@@ -50,10 +50,10 @@ public:
 
     void addTask(Task::Ptr task);
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
-protected slots:
+protected Q_SLOTS:
     void executeTask() override;
 
     virtual void startNext();
@@ -79,7 +79,7 @@ protected:
     void setStepStatus(QString status)
     {
         m_step_status = status;
-        emit stepStatus(status);
+        Q_EMIT stepStatus(status);
     };
 
     virtual void updateState();
@@ -137,7 +137,7 @@ protected:
 
     Task* m_details_owner = nullptr;
 
-private slots:
+private Q_SLOTS:
     void onSubTaskSucceeded();
     void onSubTaskFailed(const QString& msg);
     void onSubTaskAborted();

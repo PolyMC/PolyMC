@@ -63,7 +63,7 @@ class VersionTest : public QObject
             << "1.42" << "1.41" << false << false;
     }
 
-private slots:
+private Q_SLOTS:
     void initTestCase()
     {
     }

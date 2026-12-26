@@ -59,7 +59,7 @@ void EntitlementsStep::onRequestDone(
     {
         qCWarning(lcAuth) << "Error getting entitlements:" << error
                    << requestor->errorString_;
-        emit finished(AccountTaskState::STATE_WORKING,
+        Q_EMIT finished(AccountTaskState::STATE_WORKING,
                       tr("Couldn't get entitlements"));
         return;
     }
@@ -68,7 +68,7 @@ void EntitlementsStep::onRequestDone(
     // TODO: validate JWTs?
     Parsers::parseMinecraftEntitlements(data, m_data->minecraftEntitlement);
 
-    emit finished(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
+    Q_EMIT finished(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
 }
 
 #include "moc_EntitlementsStep.cpp"

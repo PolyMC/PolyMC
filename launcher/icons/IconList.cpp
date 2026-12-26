@@ -111,7 +111,7 @@ IconList::IconList(const QStringList& builtinPaths, QString path,
 void IconList::sortIconList()
 {
     qCDebug(lcLauncher) << "Sorting icon list...";
-    emit layoutAboutToBeChanged();
+    Q_EMIT layoutAboutToBeChanged();
     const auto persistent = persistentIndexList();
     QList<QPair<QModelIndex, QString>> oldKeys;
     oldKeys.reserve(persistent.size());
@@ -139,7 +139,7 @@ void IconList::sortIconList()
     {
         changePersistentIndexList(from, to);
     }
-    emit layoutChanged();
+    Q_EMIT layoutChanged();
 }
 
 void IconList::directoryChanged(const QString& path)
@@ -211,7 +211,7 @@ void IconList::directoryChanged(const QString& path)
             dataChanged(index(idx), index(idx));
         }
         m_watcher->removePath(remove);
-        emit iconUpdated(key);
+        Q_EMIT iconUpdated(key);
     }
 
     for (const auto& add : std::as_const(to_add))
@@ -224,7 +224,7 @@ void IconList::directoryChanged(const QString& path)
         if (addIcon(key, QString(), addfile.filePath(), IconType::FileBased))
         {
             m_watcher->addPath(add);
-            emit iconUpdated(key);
+            Q_EMIT iconUpdated(key);
         }
     }
 
@@ -253,7 +253,7 @@ void IconList::fileChanged(const QString& path)
 
     icons[idx].m_images[IconType::FileBased].icon = icon;
     dataChanged(index(idx), index(idx));
-    emit iconUpdated(key);
+    Q_EMIT iconUpdated(key);
 }
 
 void IconList::SettingChanged(const Setting& setting, const QVariant& value)

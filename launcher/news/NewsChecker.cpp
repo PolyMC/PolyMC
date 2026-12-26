@@ -173,7 +173,7 @@ void NewsChecker::succeed()
     m_lastLoadError = "";
     qCDebug(lcLauncher) << "News loading succeeded.";
     m_newsNetJob.reset();
-    emit newsLoaded();
+    Q_EMIT newsLoaded();
 }
 
 void NewsChecker::fail(const QString& errorMsg)
@@ -181,7 +181,7 @@ void NewsChecker::fail(const QString& errorMsg)
     m_lastLoadError = errorMsg;
     qCDebug(lcLauncher) << "Failed to load news:" << errorMsg;
     m_newsNetJob.reset();
-    emit newsLoadingFailed(errorMsg);
+    Q_EMIT newsLoadingFailed(errorMsg);
 }
 
 #include "moc_NewsChecker.cpp"

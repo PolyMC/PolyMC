@@ -169,7 +169,7 @@ private:
             {
                 resolved += part;
             }
-            emit logLines({resolved}, MessageLevel::Launcher);
+            Q_EMIT logLines({resolved}, MessageLevel::Launcher);
             emitSucceeded();
         }
     }

@@ -32,7 +32,7 @@ public:
         return true;
     }
     void setWorkingDirectory(const QString& wd);
-private slots:
+private Q_SLOTS:
     void on_state(LoggedProcess::State state);
 
 private:

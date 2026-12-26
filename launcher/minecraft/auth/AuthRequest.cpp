@@ -117,7 +117,7 @@ void AuthRequest::onRequestFinished()
     reply_->disconnect(this);
     reply_->deleteLater();
     reply_ = nullptr;
-    emit finished(error_, data, headers);
+    Q_EMIT finished(error_, data, headers);
 }
 
 void AuthRequest::onRequestError(QNetworkReply::NetworkError error)

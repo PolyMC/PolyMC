@@ -199,7 +199,7 @@ public: /* queries */
         return data->lastError();
     }
 
-signals:
+Q_SIGNALS:
     /**
      * This signal is emitted when the account changes
      */
@@ -220,7 +220,7 @@ protected: /* methods */
     void incrementUses() override;
     void decrementUses() override;
 
-private slots:
+private Q_SLOTS:
     void authSucceeded();
     void authFailed(QString reason);
 

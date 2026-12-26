@@ -59,7 +59,7 @@ public:
      */
     void Q_SLOT reloadNews();
 
-signals:
+Q_SIGNALS:
     /*!
      * Signal fired after the news has finished loading.
      */
@@ -70,7 +70,7 @@ signals:
      */
     void newsLoadingFailed(QString errorMsg);
 
-protected slots:
+protected Q_SLOTS:
     void rssDownloadFinished();
     void rssDownloadFailed(QString reason);
 
@@ -94,7 +94,7 @@ protected: /* data */
 
     QNetworkAccessManager* m_network = nullptr;
 
-protected slots:
+protected Q_SLOTS:
     /// Emits newsLoaded() and sets m_lastLoadError to empty string.
     void succeed();
 

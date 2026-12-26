@@ -47,7 +47,7 @@ public:
                const QString& prefix = {});
     void stop();
 
-private slots:
+private Q_SLOTS:
     void onTick();
 
 private:

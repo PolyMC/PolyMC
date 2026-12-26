@@ -71,21 +71,21 @@ void VerifyJavaInstall::executeTask()
 
     if (ignoreCompatibility)
     {
-        emit logLine(
+        Q_EMIT logLine(
             tr("Java major version is incompatible. Things might break."),
             MessageLevel::Warning);
         emitSucceeded();
         return;
     }
 
-    emit logLine(tr("This instance is not compatible with Java version %1.\n"
+    Q_EMIT logLine(tr("This instance is not compatible with Java version %1.\n"
                     "Please switch to one of the following Java versions for "
                     "this instance:")
                      .arg(javaVersion.major()),
                  MessageLevel::Error);
     for (auto major : std::as_const(compatibleMajors))
     {
-        emit logLine(tr("Java version %1").arg(major), MessageLevel::Error);
+        Q_EMIT logLine(tr("Java version %1").arg(major), MessageLevel::Error);
     }
     emitFailed(QString("Incompatible Java major version"));
 }

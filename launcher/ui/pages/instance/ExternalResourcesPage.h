@@ -55,13 +55,13 @@ protected:
 
     void setupDownloadAction(const QString& text, const QString& tooltip);
 
-public slots:
+public Q_SLOTS:
     bool current(const QModelIndex& current, const QModelIndex& previous);
 
     virtual bool onSelectionChanged(const QModelIndex& current,
                                     const QModelIndex& previous);
 
-protected slots:
+protected Q_SLOTS:
     void itemActivated(const QModelIndex& index);
     void filterTextChanged(const QString& newContents);
     virtual void runningStateChanged(bool running);

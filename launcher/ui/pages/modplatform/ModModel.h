@@ -79,7 +79,7 @@ public:
         return searchState == CanPossiblyFetchMore;
     };
 
-public slots:
+public Q_SLOTS:
     void searchRequestSucceeded();
     void searchRequestFailed(QString reason);
     void searchRequestAborted();
@@ -89,7 +89,7 @@ public slots:
     void versionRequestSucceeded();
     void versionRequestFailed(QString reason);
 
-protected slots:
+protected Q_SLOTS:
     void performPaginatedSearch();
 
 protected:

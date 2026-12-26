@@ -53,7 +53,7 @@ void CheckJava::executeTask()
     {
         if (perInstance)
         {
-            emit logLine(
+            Q_EMIT logLine(
                 QString("The java binary \"%1\" couldn't be found. Please fix "
                         "the java path "
                         "override in the instance's settings or disable it.")
@@ -62,7 +62,7 @@ void CheckJava::executeTask()
         }
         else
         {
-            emit logLine(QString("The java binary \"%1\" couldn't be found. "
+            Q_EMIT logLine(QString("The java binary \"%1\" couldn't be found. "
                                  "Please set up java in "
                                  "the settings.")
                              .arg(m_javaPath),
@@ -73,7 +73,7 @@ void CheckJava::executeTask()
     }
     else
     {
-        emit logLine("Java path is:\n" + m_javaPath + "\n\n",
+        Q_EMIT logLine("Java path is:\n" + m_javaPath + "\n\n",
                      MessageLevel::Launcher);
     }
 
@@ -82,7 +82,7 @@ void CheckJava::executeTask()
         const char* reason = QT_TR_NOOP(
             "Java checker library could not be found. Please check your "
             "installation.");
-        emit logLine(tr(reason), MessageLevel::Fatal);
+        Q_EMIT logLine(tr(reason), MessageLevel::Fatal);
         emitFailed(tr(reason));
         return;
     }
@@ -102,7 +102,7 @@ void CheckJava::executeTask()
         storedVendor.size() == 0)
     {
         m_JavaChecker.reset(new JavaChecker());
-        emit logLine(QString("Checking Java version..."),
+        Q_EMIT logLine(QString("Checking Java version..."),
                      MessageLevel::Launcher);
         connect(m_JavaChecker.get(), &JavaChecker::checkFinished, this,
                 &CheckJava::checkJavaFinished);
@@ -125,20 +125,20 @@ void CheckJava::checkJavaFinished(const JavaCheckResult& result)
         case JavaCheckResult::Validity::Errored:
         {
             // Error message displayed if java can't start
-            emit logLine(QString("Could not start java:"), MessageLevel::Error);
-            emit logLines(result.errorLog.split('\n'), MessageLevel::Error);
-            emit logLine(QString("\nCheck your Java settings."),
+            Q_EMIT logLine(QString("Could not start java:"), MessageLevel::Error);
+            Q_EMIT logLines(result.errorLog.split('\n'), MessageLevel::Error);
+            Q_EMIT logLine(QString("\nCheck your Java settings."),
                          MessageLevel::Launcher);
             emitFailed(QString("Could not start java!"));
             return;
         }
         case JavaCheckResult::Validity::ReturnedInvalidData:
         {
-            emit logLine(QString("Java checker returned some invalid data we "
+            Q_EMIT logLine(QString("Java checker returned some invalid data we "
                                  "don't understand:"),
                          MessageLevel::Error);
-            emit logLines(result.outLog.split('\n'), MessageLevel::Warning);
-            emit logLine("\nMinecraft might not start properly.",
+            Q_EMIT logLines(result.outLog.split('\n'), MessageLevel::Warning);
+            Q_EMIT logLine("\nMinecraft might not start properly.",
                          MessageLevel::Launcher);
             emitSucceeded();
             return;
@@ -169,7 +169,7 @@ void CheckJava::printJavaInfo(const QString& version,
                               const QString& realArchitecture,
                               const QString& vendor)
 {
-    emit logLine(
+    Q_EMIT logLine(
         QString("Java is version %1, using %2 (%3) architecture, from %4.\n\n")
             .arg(version, architecture, realArchitecture, vendor),
         MessageLevel::Launcher);

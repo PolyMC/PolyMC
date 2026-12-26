@@ -97,14 +97,14 @@ private:
     void createUI();
     void retranslate();
 
-public slots:
+public Q_SLOTS:
     void help();
 
-signals:
+Q_SIGNALS:
     /** Emitted when the currently selected page is changed */
     void selectedPageChanged(BasePage* previous, BasePage* selected);
 
-private slots:
+private Q_SLOTS:
     void currentChanged(const QModelIndex& current);
     void showPage(int row);
 

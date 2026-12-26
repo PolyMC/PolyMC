@@ -48,13 +48,13 @@ public:
     void setEmptyErrorString(QString emptyErrorString);
     void setResizeOn(int column);
 
-public slots:
+public Q_SLOTS:
     void reject() override;
 
 protected:
     void closeEvent(QCloseEvent* event) override;
 
-private slots:
+private Q_SLOTS:
     void refreshList();
 
 private:

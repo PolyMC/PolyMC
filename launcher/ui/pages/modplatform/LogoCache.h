@@ -27,7 +27,7 @@ public:
     QIcon icon(const QString& name, const QString& url);
     QString path(const QString& name, const QString& url);
 
-signals:
+Q_SIGNALS:
     void logoLoaded(const QString& name);
 
 private:

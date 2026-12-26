@@ -82,7 +82,7 @@ public:
         return m_instance->traits().contains("texturepacks");
     }
 
-public slots:
+public Q_SLOTS:
     bool onSelectionChanged(const QModelIndex& current,
                             const QModelIndex& /*previous*/) override
     {
@@ -93,6 +93,6 @@ public slots:
 
         return true;
     }
-private slots:
+private Q_SLOTS:
     void installTexturePacks();
 };

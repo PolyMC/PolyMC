@@ -184,7 +184,7 @@ public:
 
     QString getBasePath(QString base);
 
-public slots:
+public Q_SLOTS:
     void SaveNow();
 
 private:

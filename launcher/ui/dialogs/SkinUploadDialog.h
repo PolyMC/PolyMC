@@ -15,7 +15,7 @@ public:
     explicit SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent = nullptr);
     ~SkinUploadDialog() override;
 
-public slots:
+public Q_SLOTS:
     void on_buttonBox_accepted();
 
     void on_buttonBox_rejected();

@@ -130,7 +130,7 @@ public:
     {
         if (!m_pages.isEmpty())
         {
-            emit dataChanged(index(0), index(m_pages.size() - 1),
+            Q_EMIT dataChanged(index(0), index(m_pages.size() - 1),
                              {Qt::DisplayRole});
         }
     }

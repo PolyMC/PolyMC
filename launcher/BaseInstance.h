@@ -271,7 +271,7 @@ public:
         if (m_hasBrokenVersion != value)
         {
             m_hasBrokenVersion = value;
-            emit propertiesChanged(this);
+            Q_EMIT propertiesChanged(this);
         }
     }
 
@@ -284,7 +284,7 @@ public:
         if (m_hasUpdate != value)
         {
             m_hasUpdate = value;
-            emit propertiesChanged(this);
+            Q_EMIT propertiesChanged(this);
         }
     }
 
@@ -297,7 +297,7 @@ public:
         if (m_crashed != value)
         {
             m_crashed = value;
-            emit propertiesChanged(this);
+            Q_EMIT propertiesChanged(this);
         }
     }
 
@@ -335,7 +335,7 @@ protected:
         m_specific_settings_loaded = loaded;
     }
 
-signals:
+Q_SIGNALS:
     /*!
      * \brief Signal emitted when properties relevant to the instance view
      * change
@@ -350,7 +350,7 @@ signals:
 
     void statusChanged(Status from, Status to);
 
-protected slots:
+protected Q_SLOTS:
     void iconUpdated(QString key);
 
 protected: /* data */

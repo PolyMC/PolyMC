@@ -81,7 +81,7 @@ public:
      */
     bool useAsInstDefault() const;
 
-public slots:
+public Q_SLOTS:
     void on_buttonBox_accepted();
 
     void on_buttonBox_rejected();

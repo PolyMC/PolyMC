@@ -68,13 +68,13 @@ public:
         return std::move(m_updatable);
     }
 
-public slots:
+public Q_SLOTS:
     bool abort() override = 0;
 
-protected slots:
+protected Q_SLOTS:
     void executeTask() override = 0;
 
-signals:
+Q_SIGNALS:
     void checkFailed(Mod* failed, QString reason, QUrl recover_url = {});
 
 protected:

@@ -5,7 +5,7 @@
 class ParseUtilsTest : public QObject
 {
     Q_OBJECT
-private slots:
+private Q_SLOTS:
     void test_Through_data()
     {
         QTest::addColumn<QString>("timestamp");

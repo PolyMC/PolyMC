@@ -66,13 +66,13 @@ void LauncherLoginStep::onRequestDone(
 #endif
         if (Net::isApplicationError(error))
         {
-            emit finished(AccountTaskState::STATE_FAILED_SOFT,
+            Q_EMIT finished(AccountTaskState::STATE_FAILED_SOFT,
                           tr("Failed to get Minecraft access token: %1")
                               .arg(requestor->errorString_));
         }
         else
         {
-            emit finished(AccountTaskState::STATE_OFFLINE,
+            Q_EMIT finished(AccountTaskState::STATE_OFFLINE,
                           tr("Failed to get Minecraft access token: %1")
                               .arg(requestor->errorString_));
         }
@@ -85,12 +85,12 @@ void LauncherLoginStep::onRequestDone(
 #ifndef NDEBUG
         qCDebug(lcAuth) << data;
 #endif
-        emit finished(
+        Q_EMIT finished(
             AccountTaskState::STATE_FAILED_SOFT,
             tr("Failed to parse the Minecraft access token response."));
         return;
     }
-    emit finished(AccountTaskState::STATE_WORKING, tr(""));
+    Q_EMIT finished(AccountTaskState::STATE_WORKING, tr(""));
 }
 
 #include "moc_LauncherLoginStep.cpp"

@@ -17,7 +17,7 @@ public:
     JVisualVM(SettingsObjectPtr settings, InstancePtr instance,
               QObject* parent = nullptr);
 
-private slots:
+private Q_SLOTS:
     void profilerStarted();
     void profilerFinished(int exit, QProcess::ExitStatus status);
     void profilerError(QProcess::ProcessError error);
@@ -34,14 +34,14 @@ JVisualVM::JVisualVM(SettingsObjectPtr settings, InstancePtr instance,
 
 void JVisualVM::profilerStarted()
 {
-    emit readyToLaunch(tr("JVisualVM started"));
+    Q_EMIT readyToLaunch(tr("JVisualVM started"));
 }
 
 void JVisualVM::profilerFinished(int /*exit*/, QProcess::ExitStatus status)
 {
     if (status == QProcess::CrashExit)
     {
-        emit abortLaunch(tr("Profiler aborted"));
+        Q_EMIT abortLaunch(tr("Profiler aborted"));
     }
     if (m_profilerProcess)
     {
@@ -61,7 +61,7 @@ void JVisualVM::profilerError(QProcess::ProcessError error)
     m_profilerProcess->disconnect(this);
     m_profilerProcess->deleteLater();
     m_profilerProcess = nullptr;
-    emit abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
+    Q_EMIT abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
 }
 
 void JVisualVM::beginProfilingImpl(LaunchTask* process)

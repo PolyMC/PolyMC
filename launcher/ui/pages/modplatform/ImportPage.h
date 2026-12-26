@@ -79,7 +79,7 @@ public:
     void setUrl(const QString& url);
     void openedImpl() override;
 
-private slots:
+private Q_SLOTS:
     void on_modpackBtn_clicked();
     void updateState();
 

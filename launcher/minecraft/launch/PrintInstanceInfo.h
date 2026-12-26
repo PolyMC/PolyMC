@@ -41,7 +41,7 @@ public:
     }
     bool abort() override;
 
-private slots:
+private Q_SLOTS:
     void onProbeFinished(int code, QProcess::ExitStatus status);
     void onProbeError(QProcess::ProcessError error);
     void onProbeTimeout();

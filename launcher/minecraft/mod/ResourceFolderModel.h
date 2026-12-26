@@ -193,14 +193,14 @@ public:
             const QModelIndex& source_right) const override;
     };
 
-public slots:
+public Q_SLOTS:
     void enableInteraction(bool enabled);
     void disableInteraction(bool disabled)
     {
         enableInteraction(!disabled);
     }
 
-signals:
+Q_SIGNALS:
     void updateFinished();
 
 protected:
@@ -237,7 +237,7 @@ protected:
     void applyUpdates(QSet<QString>& current_set, QSet<QString>& new_set,
                       std::map<QString, T>& new_resources);
 
-protected slots:
+protected Q_SLOTS:
     void directoryChanged(QString);
 
     /** Called when the update task is successful.
@@ -263,7 +263,7 @@ protected slots:
     {
     }
 
-private slots:
+private Q_SLOTS:
     void parseTaskFinished();
 
 private:
@@ -374,7 +374,7 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
                 if (updateUnchangedResource(current_resource.get(),
                                             new_resource.get()))
                 {
-                    emit dataChanged(
+                    Q_EMIT dataChanged(
                         index(row, 0),
                         index(row, columnCount(QModelIndex()) - 1));
                 }
@@ -396,7 +396,7 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
 
             m_resources[static_cast<size_t>(row)] = std::move(new_resource);
             resolveResource(m_resources.at(static_cast<size_t>(row)).get());
-            emit dataChanged(index(row, 0),
+            Q_EMIT dataChanged(index(row, 0),
                              index(row, columnCount(QModelIndex()) - 1));
         }
     }

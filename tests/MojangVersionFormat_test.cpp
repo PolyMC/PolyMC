@@ -20,7 +20,7 @@ class MojangVersionFormatTest : public QObject
         return QJsonDocument::fromJson(data);
     }
 
-private slots:
+private Q_SLOTS:
     void test_Through_Simple()
     {
         QJsonDocument doc = readJson(

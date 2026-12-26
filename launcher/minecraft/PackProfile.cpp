@@ -480,7 +480,7 @@ void PackProfile::componentDataChanged()
     }
     if (objPtr->getID() == "net.minecraft")
     {
-        emit minecraftChanged();
+        Q_EMIT minecraftChanged();
     }
     // figure out which one is it... in a seriously dumb way.
     int index = 0;
@@ -488,7 +488,7 @@ void PackProfile::componentDataChanged()
     {
         if (component.get() == objPtr)
         {
-            emit dataChanged(
+            Q_EMIT dataChanged(
                 createIndex(index, 0),
                 createIndex(index, columnCount(QModelIndex()) - 1));
             invalidateLaunchProfile();
@@ -1113,7 +1113,7 @@ void PackProfile::disableInteraction(bool disable)
         auto size = d->components.size();
         if (size)
         {
-            emit dataChanged(index(0), index(size - 1));
+            Q_EMIT dataChanged(index(0), index(size - 1));
         }
     }
 }

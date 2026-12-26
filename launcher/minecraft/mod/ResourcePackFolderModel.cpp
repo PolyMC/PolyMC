@@ -188,7 +188,7 @@ void ResourcePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
     Q_ASSERT(parse_task->token() == ticket);
 
     ResourcePackUtils::applyResult(*at(row), parse_task->takeResult());
-    emit dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
+    Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }
 
 #include "moc_ResourcePackFolderModel.cpp"

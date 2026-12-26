@@ -10,7 +10,7 @@ public:
     KonamiCode(QObject* parent = nullptr);
     void input(QEvent* event);
 
-signals:
+Q_SIGNALS:
     void triggered();
 
 private:

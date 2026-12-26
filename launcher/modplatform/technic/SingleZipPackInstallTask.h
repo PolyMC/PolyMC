@@ -51,7 +51,7 @@ public:
 protected:
     void executeTask() override;
 
-private slots:
+private Q_SLOTS:
     void downloadSucceeded();
     void downloadFailed(QString reason);
     void downloadProgressChanged(qint64 current, qint64 total);

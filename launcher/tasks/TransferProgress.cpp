@@ -170,7 +170,7 @@ void TransferProgressReporter::onTick()
     const QString text =
         Strings::formatTransferDetails(details_done, details_total, done_bytes,
                                        details_capacity, m_smoothed_speed);
-    emit m_target->details(text);
+    Q_EMIT m_target->details(text);
 }
 
 #include "moc_TransferProgress.cpp"

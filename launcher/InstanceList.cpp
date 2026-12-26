@@ -284,7 +284,7 @@ void InstanceList::setInstanceGroup(const InstanceId& id, const GroupId& name)
     {
         m_groupNameCache.insert(name);
         auto idx = getInstIndex(inst.get());
-        emit dataChanged(index(idx), index(idx), {GroupRole});
+        Q_EMIT dataChanged(index(idx), index(idx), {GroupRole});
         saveGroupList();
     }
 }
@@ -307,7 +307,7 @@ void InstanceList::deleteGroup(const QString& name)
             m_instanceGroupIndex.erase(iter);
             qCDebug(lcLauncher) << "Remove" << instID << "from group" << name;
             removed = true;
-            emit dataChanged(index(idx), index(idx), {GroupRole});
+            Q_EMIT dataChanged(index(idx), index(idx), {GroupRole});
         }
     }
     m_groupNameCache.remove(name);
@@ -409,7 +409,7 @@ void InstanceList::undoTrashInstance()
     }
 
     saveGroupList();
-    emit instancesChanged();
+    Q_EMIT instancesChanged();
 }
 
 void InstanceList::deleteInstance(const InstanceId& id)
@@ -700,7 +700,7 @@ void InstanceList::propertiesChanged(BaseInstance* inst)
     int i = getInstIndex(inst);
     if (i != -1)
     {
-        emit dataChanged(index(i), index(i));
+        Q_EMIT dataChanged(index(i), index(i));
         updateTotalPlayTime();
     }
 }
@@ -924,7 +924,7 @@ void InstanceList::loadGroupList()
 
 void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
 {
-    emit instancesChanged();
+    Q_EMIT instancesChanged();
 }
 
 void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
@@ -957,7 +957,7 @@ void InstanceList::on_InstFolderChanged(const Setting& /*setting*/,
         m_collapsedGroups.clear();
         m_groupNameCache.clear();
         m_groupsLoaded = false;
-        emit instancesChanged();
+        Q_EMIT instancesChanged();
     }
 }
 
@@ -1041,7 +1041,7 @@ protected:
         return m_child->warnings();
     }
 
-private slots:
+private Q_SLOTS:
     void childSucceded()
     {
         unsigned sleepTime = backoff.next();
@@ -1066,7 +1066,7 @@ private slots:
         setStatus(tr("Finalizing instance"));
         setProgressFormat(QString());
         setProgress(0, 0);
-        emit details(QString());
+        Q_EMIT details(QString());
         m_backoffTimer.start(sleepTime * 500);
     }
     void childFailed(const QString& reason)
@@ -1184,8 +1184,8 @@ bool InstanceList::commitStagedInstance(const QString& path,
 
         instanceSet.insert(instID);
 
-        emit instancesChanged();
-        emit instanceSelectRequest(instID);
+        Q_EMIT instancesChanged();
+        Q_EMIT instanceSelectRequest(instID);
     }
 
     saveGroupList();

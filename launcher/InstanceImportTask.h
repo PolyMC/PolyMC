@@ -88,7 +88,7 @@ private:
     void onCreationTaskAborted();
     void runCreationTask(InstanceCreationTask* task);
 
-private slots:
+private Q_SLOTS:
     void downloadSucceeded();
     void downloadFailed(QString reason);
     void downloadProgressChanged(qint64 current, qint64 total);

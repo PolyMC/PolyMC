@@ -36,11 +36,11 @@ public:
         return m_files;
     }
 
-signals:
+Q_SIGNALS:
     void filesChanged();
     void fileChanged(const QString& path);
 
-public slots:
+public Q_SLOTS:
     void enable();
     void disable();
 
@@ -58,7 +58,7 @@ private:
     void addFilesToWatcherRecursive(const QDir& dir);
     QStringList scanRecursive(const QDir& dir);
 
-private slots:
+private Q_SLOTS:
     void fileChange(const QString& path);
     void directoryChange(const QString& path);
 };

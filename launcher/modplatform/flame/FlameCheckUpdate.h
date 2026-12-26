@@ -32,10 +32,10 @@ public:
 
     ~FlameCheckUpdate() override;
 
-public slots:
+public Q_SLOTS:
     bool abort() override;
 
-protected slots:
+protected Q_SLOTS:
     void executeTask() override;
 
 private:

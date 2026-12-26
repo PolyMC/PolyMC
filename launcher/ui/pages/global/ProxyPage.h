@@ -74,7 +74,7 @@ public:
     bool apply() override;
     void retranslate() override;
 
-private slots:
+private Q_SLOTS:
     void proxyGroupChanged(QAbstractButton* button);
 
 private:

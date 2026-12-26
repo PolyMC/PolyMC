@@ -50,7 +50,7 @@ public:
     void suspendSave() override;
     void resumeSave() override;
 
-protected slots:
+protected Q_SLOTS:
     virtual void changeSetting(const Setting& setting,
                                const QVariant& value) override;
     virtual void resetSetting(const Setting& setting) override;

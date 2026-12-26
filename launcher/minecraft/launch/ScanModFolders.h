@@ -29,7 +29,7 @@ public:
     {
         return false;
     }
-private slots:
+private Q_SLOTS:
     void coreModsDone();
     void modsDone();
 

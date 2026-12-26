@@ -45,7 +45,7 @@ public:
 
     Task* getTask();
 
-public slots:
+public Q_SLOTS:
     void onTaskStarted();
     void onTaskFailed(QString failure);
     void onTaskSucceeded();
@@ -57,7 +57,7 @@ public slots:
 
     void reject() override;
 
-private slots:
+private Q_SLOTS:
     void on_skipButton_clicked(bool checked);
     void onAbortStatusChanged(bool abortable);
 

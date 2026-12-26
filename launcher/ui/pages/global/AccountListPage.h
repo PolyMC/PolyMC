@@ -83,7 +83,7 @@ public:
     }
     void retranslate() override;
 
-public slots:
+public Q_SLOTS:
     void on_actionAddAuthlibInjector_triggered();
     void on_actionAddMicrosoft_triggered();
     void on_actionAddOffline_triggered();
@@ -99,10 +99,10 @@ public slots:
     //! Updates the states of the dialog's buttons.
     void updateButtonStates();
 
-protected slots:
+protected Q_SLOTS:
     void ShowContextMenu(const QPoint& pos);
 
-private slots:
+private Q_SLOTS:
     void onMsaLoginFinished(int result);
 
 private:

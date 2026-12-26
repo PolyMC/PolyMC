@@ -48,12 +48,12 @@ private:
     ModpackList publicPacks;
     ModpackList thirdPartyPacks;
 
-protected slots:
+protected Q_SLOTS:
     void fileDownloadFinished();
     void fileDownloadFailed(QString reason);
     void fileDownloadAborted();
 
-signals:
+Q_SIGNALS:
     void finished(ModpackList publicPacks, ModpackList thirdPartyPacks);
     void failed(QString reason);
     void aborted();

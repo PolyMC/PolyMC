@@ -40,7 +40,7 @@ void Update::executeTask()
                 &Task::setProgressFormat);
         connect(m_updateTask.get(), &Task::status, this, &Task::setStatus);
         connect(m_updateTask.get(), &Task::details, this, &Task::details);
-        emit progressReportingRequest();
+        Q_EMIT progressReportingRequest();
         return;
     }
     emitSucceeded();
@@ -67,7 +67,7 @@ void Update::updateFinished()
         QString reason = tr("Instance update failed because: %1\n\n")
                              .arg(m_updateTask->failReason());
         m_updateTask.reset();
-        emit logLine(reason, MessageLevel::Fatal);
+        Q_EMIT logLine(reason, MessageLevel::Fatal);
         emitFailed(reason);
     }
 }

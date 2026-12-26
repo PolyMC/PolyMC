@@ -173,17 +173,17 @@ public:
     QStringList mimeTypes() const override;
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
 
-signals:
+Q_SIGNALS:
     void dataIsInvalid();
     void instancesChanged();
     void instanceSelectRequest(QString instanceId);
     void groupsChanged(QSet<QString> groups);
 
-public slots:
+public Q_SLOTS:
     void on_InstFolderChanged(const Setting& setting, const QVariant& value);
     void on_GroupStateChanged(const QString& group, bool collapsed);
 
-private slots:
+private Q_SLOTS:
     void propertiesChanged(BaseInstance* inst);
     void providerUpdated();
     void instanceDirContentsChanged(const QString& path);

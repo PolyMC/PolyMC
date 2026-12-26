@@ -47,7 +47,7 @@ public:
         Error
     } nameStatus = NameStatus::NotSet;
 
-private slots:
+private Q_SLOTS:
     void on_buttonBox_accepted();
     void on_buttonBox_rejected();
 

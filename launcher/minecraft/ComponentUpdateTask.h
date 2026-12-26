@@ -28,7 +28,7 @@ public:
 protected:
     void executeTask();
 
-private slots:
+private Q_SLOTS:
     void onRemoteLoadSucceeded();
     void onRemoteLoadFailed(const QString& msg);
     void onRemoteLoadAborted();

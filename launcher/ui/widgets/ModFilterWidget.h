@@ -91,11 +91,11 @@ private:
     void updateMajorVersionButton();
     void populateMajorVersions();
 
-private slots:
+private Q_SLOTS:
     void onVersionFilterChanged(int id);
 
 public:
-signals:
+Q_SIGNALS:
     void filterChanged();
     void filterUnchanged();
 

@@ -72,7 +72,7 @@ public:
     QList<NetAction*> getFailedActions();
     QList<QString> getFailedFiles();
 
-public slots:
+public Q_SLOTS:
     // Qt can't handle auto at the start for some reason?
     bool abort() override;
 

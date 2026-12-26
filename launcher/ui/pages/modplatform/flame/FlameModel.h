@@ -35,7 +35,7 @@ public:
     QString logoPath(const QString& logo, const QString& url);
     void searchWithTerm(const QString& term, const int sort);
 
-private slots:
+private Q_SLOTS:
     void performPaginatedSearch();
 
     void searchRequestFinished();

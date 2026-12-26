@@ -366,7 +366,7 @@ void ListModel::onLogoProcessed()
     {
         if (modpacks[i].id == packId)
         {
-            emit dataChanged(createIndex(i, 0), createIndex(i, 0),
+            Q_EMIT dataChanged(createIndex(i, 0), createIndex(i, 0),
                              {Qt::DecorationRole});
         }
     }

@@ -86,7 +86,7 @@ void LoggedProcess::on_stdErr()
         reprocess(readAllStandardError(), m_err_decoder, m_err_leftover);
     if (!lines.isEmpty())
     {
-        emit log(lines, MessageLevel::StdErr);
+        Q_EMIT log(lines, MessageLevel::StdErr);
     }
 }
 
@@ -96,7 +96,7 @@ void LoggedProcess::on_stdOut()
         reprocess(readAllStandardOutput(), m_out_decoder, m_out_leftover);
     if (!lines.isEmpty())
     {
-        emit log(lines, MessageLevel::StdOut);
+        Q_EMIT log(lines, MessageLevel::StdOut);
     }
 }
 
@@ -108,17 +108,17 @@ void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
     if (m_suspender.isAttached())
     {
         m_suspender.release();
-        emit suspendStateChanged();
+        Q_EMIT suspendStateChanged();
     }
 
     if (!m_out_leftover.trimmed().isEmpty())
     {
-        emit log({m_out_leftover.remove(QChar::CarriageReturn)},
+        Q_EMIT log({m_out_leftover.remove(QChar::CarriageReturn)},
                  MessageLevel::StdOut);
     }
     if (!m_err_leftover.trimmed().isEmpty())
     {
-        emit log({m_err_leftover.remove(QChar::CarriageReturn)},
+        Q_EMIT log({m_err_leftover.remove(QChar::CarriageReturn)},
                  MessageLevel::StdErr);
     }
     m_out_leftover.clear();
@@ -130,7 +130,7 @@ void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
         if (status == QProcess::NormalExit)
         {
             //: Message displayed on instance exit
-            emit log({tr("Process exited with code %1.").arg(exit_code)},
+            Q_EMIT log({tr("Process exited with code %1.").arg(exit_code)},
                      MessageLevel::Launcher);
             changeState(LoggedProcess::Finished);
         }
@@ -139,11 +139,11 @@ void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
             //: Message displayed on instance crashed
             if (exit_code == -1)
             {
-                emit log({tr("Process crashed.")}, MessageLevel::Launcher);
+                Q_EMIT log({tr("Process crashed.")}, MessageLevel::Launcher);
             }
             else
             {
-                emit log(
+                Q_EMIT log(
                     {tr("Process crashed with exitcode %1.").arg(exit_code)},
                     MessageLevel::Launcher);
             }
@@ -153,7 +153,7 @@ void LoggedProcess::on_exit(int exit_code, QProcess::ExitStatus status)
     else
     {
         //: Message displayed after the instance exits due to kill request
-        emit log({tr("Process was killed by user.")}, MessageLevel::Error);
+        Q_EMIT log({tr("Process was killed by user.")}, MessageLevel::Error);
         changeState(LoggedProcess::Aborted);
     }
 }
@@ -164,7 +164,7 @@ void LoggedProcess::on_error(QProcess::ProcessError error)
     {
         case QProcess::FailedToStart:
         {
-            emit log({tr("The process failed to start.")}, MessageLevel::Fatal);
+            Q_EMIT log({tr("The process failed to start.")}, MessageLevel::Fatal);
             changeState(LoggedProcess::FailedToStart);
             break;
         }
@@ -184,7 +184,7 @@ void LoggedProcess::kill()
     QProcess::kill();
     if (m_suspender.resume())
     {
-        emit suspendStateChanged();
+        Q_EMIT suspendStateChanged();
     }
 }
 
@@ -202,11 +202,11 @@ bool LoggedProcess::suspend()
 {
     if (!m_suspender.suspend())
     {
-        emit log({tr("Couldn't pause the process.")}, MessageLevel::Error);
+        Q_EMIT log({tr("Couldn't pause the process.")}, MessageLevel::Error);
         return false;
     }
-    emit log({tr("Process paused.")}, MessageLevel::Launcher);
-    emit suspendStateChanged();
+    Q_EMIT log({tr("Process paused.")}, MessageLevel::Launcher);
+    Q_EMIT suspendStateChanged();
     return true;
 }
 
@@ -218,11 +218,11 @@ bool LoggedProcess::resume()
     }
     if (!m_suspender.resume())
     {
-        emit log({tr("Couldn't resume the process.")}, MessageLevel::Error);
+        Q_EMIT log({tr("Couldn't resume the process.")}, MessageLevel::Error);
         return false;
     }
-    emit log({tr("Process resumed.")}, MessageLevel::Launcher);
-    emit suspendStateChanged();
+    Q_EMIT log({tr("Process resumed.")}, MessageLevel::Launcher);
+    Q_EMIT suspendStateChanged();
     return true;
 }
 
@@ -238,7 +238,7 @@ void LoggedProcess::changeState(LoggedProcess::State state)
         return;
     }
     m_state = state;
-    emit stateChanged(m_state);
+    Q_EMIT stateChanged(m_state);
 }
 
 LoggedProcess::State LoggedProcess::state() const
@@ -271,7 +271,7 @@ void LoggedProcess::on_stateChange(QProcess::ProcessState state)
             }
             if (m_suspender.attach(processId()))
             {
-                emit suspendStateChanged();
+                Q_EMIT suspendStateChanged();
             }
             changeState(LoggedProcess::Running);
             return;

@@ -109,7 +109,7 @@ protected:
     void initializeListModel(ModPlatform::ListModel* model);
     void updateSelectionButton();
 
-protected slots:
+protected Q_SLOTS:
     virtual void filterMods();
     void triggerSearch();
     void onSelectionChanged(QModelIndex first, QModelIndex second);

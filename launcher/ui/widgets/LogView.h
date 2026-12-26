@@ -16,12 +16,12 @@ public:
     virtual void setModel(QAbstractItemModel* model);
     QAbstractItemModel* model() const;
 
-public slots:
+public Q_SLOTS:
     void setWordWrap(bool wrapping);
     void findNext(const QString& what, bool reverse);
     void scrollToBottom();
 
-protected slots:
+protected Q_SLOTS:
     void repopulate();
     // note: this supports only appending
     void rowsInserted(const QModelIndex& parent, int first, int last);

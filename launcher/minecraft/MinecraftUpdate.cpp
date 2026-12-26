@@ -150,7 +150,7 @@ void MinecraftUpdate::next()
         return;
     }
     setProgressFormat(QString());
-    emit details(QString());
+    Q_EMIT details(QString());
     connect(task, &Task::succeeded, this, &MinecraftUpdate::subtaskSucceeded);
     connect(task, &Task::failed, this, &MinecraftUpdate::subtaskFailed);
     connect(task, &Task::aborted, this, &MinecraftUpdate::subtaskAborted);

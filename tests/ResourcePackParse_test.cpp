@@ -29,7 +29,7 @@ class ResourcePackParseTest : public QObject
 {
     Q_OBJECT
 
-private slots:
+private Q_SLOTS:
     void test_parseZIP()
     {
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");

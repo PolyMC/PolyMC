@@ -291,8 +291,8 @@ bool ConcurrentTask::abort()
             // Transition out of Inactive before emitting terminal signals.
             m_state = State::AbortedByUser;
             m_failReason = "Aborted.";
-            emit aborted();
-            emit finished();
+            Q_EMIT aborted();
+            Q_EMIT finished();
         }
 
         return true;
@@ -491,7 +491,7 @@ void ConcurrentTask::subTaskSucceeded(Task* task)
         m_details_owner = nullptr;
         if (!m_tracks_bytes)
         {
-            emit details(QString());
+            Q_EMIT details(QString());
         }
     }
 
@@ -514,7 +514,7 @@ void ConcurrentTask::subTaskFailed(Task* task, const QString& /*msg*/)
         m_details_owner = nullptr;
         if (!m_tracks_bytes)
         {
-            emit details(QString());
+            Q_EMIT details(QString());
         }
     }
 
@@ -539,7 +539,7 @@ void ConcurrentTask::subTaskProgressFormat(const QString& format)
         }
         else
         {
-            emit progressFormat(m_progress_format);
+            Q_EMIT progressFormat(m_progress_format);
         }
     }
 }
@@ -693,7 +693,7 @@ void ConcurrentTask::emitTransferDetails(bool force)
     const qint64 capacity = m_unknown_size_count == 0 ? m_known_total_bytes : 0;
     const QString text = Strings::formatTransferDetails(
         m_done.count(), m_total_size, transferred, capacity, m_smoothed_speed);
-    emit details(text);
+    Q_EMIT details(text);
 }
 
 void ConcurrentTask::subTaskProgress(qint64 current, qint64 total)
@@ -802,7 +802,7 @@ void ConcurrentTask::subTaskDetails(Task* task, const QString& text)
     }
 
     m_details_owner = text.isEmpty() ? nullptr : task;
-    emit this->details(text);
+    Q_EMIT this->details(text);
 }
 
 void ConcurrentTask::updateState()

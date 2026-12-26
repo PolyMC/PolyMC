@@ -139,13 +139,13 @@ protected:
 private:
     int findMatchingAccount(const MinecraftAccountPtr& account) const;
     uint32_t m_activityCount = 0;
-signals:
+Q_SIGNALS:
     void listChanged();
     void listActivityChanged();
     void defaultAccountChanged();
     void activityChanged(bool active);
 
-public slots:
+public Q_SLOTS:
     /**
      * This is called when one of the accounts changes and the list needs to be
      * updated
@@ -164,7 +164,7 @@ public slots:
      */
     void fillQueue();
 
-private slots:
+private Q_SLOTS:
     void tryNext();
 
     void authSucceeded();
