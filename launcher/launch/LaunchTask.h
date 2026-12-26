@@ -37,6 +37,7 @@
 
 #pragma once
 #include <deque>
+#include <vector>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -87,6 +88,27 @@ public: /* methods */
     qint64 pid() const
     {
         return m_pid;
+    }
+
+    void markGameLaunched() noexcept
+    {
+        m_game_launched = true;
+    }
+
+    void setExitCode(int code) noexcept
+    {
+        m_exit_code = code;
+        m_has_exit_code = true;
+    }
+
+    [[nodiscard]] bool hasExitCode() const noexcept
+    {
+        return m_has_exit_code;
+    }
+
+    [[nodiscard]] int exitCode() const noexcept
+    {
+        return m_exit_code;
     }
 
     /**
@@ -157,4 +179,11 @@ protected: /* data */
     int currentStep = -1;
     State state = NotStarted;
     qint64 m_pid = -1;
+    bool m_game_launched = false;
+    bool m_failed = false;
+    bool m_was_aborted = false;
+    bool m_has_exit_code = false;
+    int m_exit_code = 0;
+    QString m_fail_reason;
+    std::vector<int> m_started_steps;
 };

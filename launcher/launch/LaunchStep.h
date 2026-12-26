@@ -50,6 +50,10 @@ public:
     {
         return false;
     }
+    [[nodiscard]] virtual bool runAfterGameExit() const noexcept
+    {
+        return false;
+    }
 
 public Q_SLOTS:
     virtual void proceed() {};

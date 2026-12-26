@@ -37,11 +37,12 @@
 #include <launch/LaunchTask.h>
 #include <QProcess>
 
+using namespace Qt::StringLiterals;
+
 PostLaunchCommand::PostLaunchCommand(LaunchTask* parent) : LaunchStep(parent)
 {
     auto instance = m_parent->instance();
     m_command = instance->getPostExitCommand();
-    m_process.setProcessEnvironment(instance->createEnvironment());
     connect(&m_process, &LoggedProcess::log, this,
             &PostLaunchCommand::logLines);
     connect(&m_process, &LoggedProcess::stateChanged, this,
@@ -58,6 +59,13 @@ void PostLaunchCommand::executeTask()
         emitSucceeded();
         return;
     }
+
+    auto env = m_parent->instance()->createEnvironment();
+    if (m_parent->hasExitCode())
+    {
+        env.insert(u"INST_EXITCODE"_s, QString::number(m_parent->exitCode()));
+    }
+    m_process.setProcessEnvironment(env);
     m_parent->substituteVariables(args);
 
     Q_EMIT logLine(tr("Running Post-Launch command: %1").arg(args.join(u' ')),

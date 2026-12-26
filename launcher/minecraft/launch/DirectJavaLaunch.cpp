@@ -129,6 +129,8 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
         case LoggedProcess::Crashed:
         {
             m_parent->setPid(-1);
+            m_parent->setExitCode(
+                state == LoggedProcess::Aborted ? -1 : m_process.exitCode());
             emitFailed(tr("Game crashed."));
             return;
         }
@@ -137,14 +139,12 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
             m_parent->setPid(-1);
             // if the exit code wasn't 0, report this as a crash
             const auto exit_code = m_process.exitCode();
+            m_parent->setExitCode(exit_code);
             if (exit_code != 0)
             {
                 emitFailed(tr("Game crashed."));
                 return;
             }
-            // FIXME: make this work again
-            //  m_postlaunchprocess.processEnvironment().insert("INST_EXITCODE",
-            //  QString(exit_code)); run post-exit
             emitSucceeded();
             break;
         }
@@ -153,6 +153,7 @@ void DirectJavaLaunch::on_state(LoggedProcess::State state)
                              .arg(m_process.processId()),
                          MessageLevel::Launcher);
             m_parent->setPid(m_process.processId());
+            m_parent->markGameLaunched();
             m_parent->instance()->setLastLaunch();
             break;
         default:

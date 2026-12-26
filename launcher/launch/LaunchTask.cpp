@@ -75,6 +75,14 @@ void LaunchTask::prependStep(unique_qobject_ptr<LaunchStep> step)
 void LaunchTask::executeTask()
 {
     m_instance->setCrashed(false);
+    m_game_launched = false;
+    m_failed = false;
+    m_was_aborted = false;
+    m_has_exit_code = false;
+    m_exit_code = 0;
+    m_fail_reason.clear();
+    m_started_steps.clear();
+    currentStep = -1;
     if (m_steps.empty())
     {
         state = LaunchTask::Finished;
@@ -96,13 +104,20 @@ void LaunchTask::onStepFinished()
     // initial -> just start the first step
     if (currentStep == -1)
     {
-        currentStep++;
+        currentStep = 0;
+        m_started_steps.push_back(currentStep);
         m_steps[currentStep]->start();
         return;
     }
 
     auto* step = m_steps[currentStep].get();
-    if (step->wasSuccessful())
+    if (!step->wasSuccessful() && !m_failed)
+    {
+        m_failed = true;
+        m_fail_reason = step->failReason();
+    }
+
+    if (!m_failed)
     {
         // end?
         if (currentStep == static_cast<int>(m_steps.size()) - 1)
@@ -112,21 +127,40 @@ void LaunchTask::onStepFinished()
         else
         {
             currentStep++;
-            step = m_steps[currentStep].get();
-            step->start();
+            m_started_steps.push_back(currentStep);
+            m_steps[currentStep]->start();
+        }
+        return;
+    }
+
+    if (m_game_launched)
+    {
+        for (int next = currentStep + 1;
+             next < static_cast<int>(m_steps.size()); ++next)
+        {
+            if (m_steps[next]->runAfterGameExit())
+            {
+                currentStep = next;
+                state = LaunchTask::Running;
+                m_started_steps.push_back(currentStep);
+                m_steps[currentStep]->start();
+                return;
+            }
         }
     }
-    else
+
+    if (m_was_aborted)
     {
-        finalizeSteps(false, step->failReason());
+        state = LaunchTask::Aborted;
     }
+    finalizeSteps(false, m_fail_reason);
 }
 
 void LaunchTask::finalizeSteps(bool successful, const QString& error)
 {
-    for (auto step = currentStep; step >= 0; step--)
+    for (auto it = m_started_steps.rbegin(); it != m_started_steps.rend(); ++it)
     {
-        m_steps[step]->finalize();
+        m_steps[*it]->finalize();
     }
     if (successful)
     {
@@ -214,6 +248,7 @@ bool LaunchTask::abort()
             }
             if (step->abort())
             {
+                m_was_aborted = true;
                 state = LaunchTask::Aborted;
                 return true;
             }
@@ -389,7 +424,11 @@ void substituteVariablesInString(QString& str, const QProcessEnvironment& env,
 
 void LaunchTask::substituteVariables(QStringList& args) const
 {
-    const auto env = m_instance->createEnvironment();
+    auto env = m_instance->createEnvironment();
+    if (m_has_exit_code)
+    {
+        env.insert(u"INST_EXITCODE"_s, QString::number(m_exit_code));
+    }
     const QStringList keys = sortedEnvironmentKeys(env);
     for (QString& arg : args)
     {
@@ -399,7 +438,11 @@ void LaunchTask::substituteVariables(QStringList& args) const
 
 void LaunchTask::substituteVariables(QString& cmd) const
 {
-    const auto env = m_instance->createEnvironment();
+    auto env = m_instance->createEnvironment();
+    if (m_has_exit_code)
+    {
+        env.insert(u"INST_EXITCODE"_s, QString::number(m_exit_code));
+    }
     const QStringList keys = sortedEnvironmentKeys(env);
     substituteVariablesInString(cmd, env, keys);
 }

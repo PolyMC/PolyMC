@@ -25,9 +25,13 @@ public:
     explicit PostLaunchCommand(LaunchTask* parent);
     virtual ~PostLaunchCommand() {};
 
-    virtual void executeTask();
-    virtual bool abort();
-    virtual bool canAbort() const
+    void executeTask() override;
+    bool abort() override;
+    bool canAbort() const override
+    {
+        return true;
+    }
+    [[nodiscard]] bool runAfterGameExit() const noexcept override
     {
         return true;
     }
