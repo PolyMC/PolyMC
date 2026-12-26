@@ -2,10 +2,9 @@
 
 #include <QFuture>
 #include <QFutureWatcher>
-#include <memory>
 #include "BaseInstance.h"
 #include "InstanceTask.h"
-#include "pathmatcher/IPathMatcher.h"
+#include "PathMatcher.h"
 #include "tasks/TransferProgress.h"
 
 class InstanceCopyTask : public InstanceTask
@@ -25,6 +24,6 @@ private: /* data */
     QFuture<bool> m_copyFuture;
     QFutureWatcher<bool> m_copyFutureWatcher;
     TransferProgressReporter m_progress_reporter;
-    std::shared_ptr<const IPathMatcher> m_matcher;
+    PathMatcher m_matcher;
     bool m_keepPlaytime;
 };

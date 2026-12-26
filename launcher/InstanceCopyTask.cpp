@@ -2,7 +2,6 @@
 #include "settings/INISettingsObject.h"
 #include "FileSystem.h"
 #include "NullInstance.h"
-#include "pathmatcher/RegexpMatcher.h"
 #include <QThreadPool>
 #include <QtConcurrentRun>
 #include <utility>
@@ -26,9 +25,7 @@ InstanceCopyTask::InstanceCopyTask(InstancePtr source, bool saves,
     if (!saves)
     {
         // FIXME: get this from the original instance type...
-        auto* saves_matcher = new RegexpMatcher(u"[.]?minecraft/saves"_s);
-        saves_matcher->caseSensitive(false);
-        m_matcher.reset(saves_matcher);
+        m_matcher = PathMatcher(u"[.]?minecraft/saves"_s, false);
     }
 }
 

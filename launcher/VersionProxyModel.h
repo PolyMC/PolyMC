@@ -2,14 +2,71 @@
 #include <QAbstractProxyModel>
 #include <QHash>
 #include <QList>
+#include <QRegularExpression>
 #include <QString>
 #include <QVariant>
-#include <memory>
+#include <utility>
 #include "BaseVersionList.h"
 
-#include <Filter.h>
-
 class VersionFilterModel;
+
+class VersionFilter
+{
+public:
+    VersionFilter() = default;
+
+    static VersionFilter exact(QString pattern) noexcept
+    {
+        return VersionFilter(Mode::Exact, std::move(pattern));
+    }
+
+    static VersionFilter contains(QString pattern) noexcept
+    {
+        return VersionFilter(Mode::Contains, std::move(pattern));
+    }
+
+    static VersionFilter regexp(const QString& pattern)
+    {
+        return VersionFilter(QRegularExpression(pattern));
+    }
+
+    bool accepts(const QString& value) const
+    {
+        switch (m_mode)
+        {
+            case Mode::Exact:
+                return value == m_pattern;
+            case Mode::Contains:
+                return value.contains(m_pattern);
+            case Mode::Regexp:
+                return m_regexp.match(value).hasMatch();
+        }
+        return false;
+    }
+
+private:
+    enum class Mode
+    {
+        Exact,
+        Contains,
+        Regexp
+    };
+
+    VersionFilter(Mode mode, QString pattern) noexcept
+        : m_mode(mode), m_pattern(std::move(pattern))
+    {
+    }
+
+    explicit VersionFilter(QRegularExpression regexp)
+        : m_mode(Mode::Regexp), m_regexp(std::move(regexp))
+    {
+        m_regexp.optimize();
+    }
+
+    Mode m_mode = Mode::Exact;
+    QString m_pattern;
+    QRegularExpression m_regexp;
+};
 
 class VersionProxyModel : public QAbstractProxyModel
 {
@@ -25,8 +82,7 @@ public:
         Path,
         Time
     };
-    typedef QHash<BaseVersionList::ModelRoles, std::shared_ptr<Filter>>
-        FilterMap;
+    using FilterMap = QHash<BaseVersionList::ModelRoles, VersionFilter>;
 
 public:
     VersionProxyModel(QObject* parent = nullptr);
@@ -51,7 +107,8 @@ public:
     virtual void setSourceModel(QAbstractItemModel* model) override;
 
     const FilterMap& filters() const;
-    void setFilter(const BaseVersionList::ModelRoles column, Filter* filter);
+    void setFilter(const BaseVersionList::ModelRoles column,
+                   VersionFilter filter);
     void clearFilters();
     QModelIndex getRecommended() const;
     QModelIndex getVersion(const QString& version) const;

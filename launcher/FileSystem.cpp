@@ -718,7 +718,7 @@ bool executeCopyJobs(const std::vector<FileCopyJob>& jobs,
 
 bool copyDirectoryTree(const QString& src, const QString& dst,
                        const QString& prefix, const QString& dstkey,
-                       const IPathMatcher* blacklist, bool follow,
+                       const PathMatcher& blacklist, bool follow,
                        fs::copy_options options, QSet<QString>& ancestors,
                        std::vector<FileCopyJob>& jobs, int depth)
 {
@@ -767,7 +767,7 @@ bool copyDirectoryTree(const QString& src, const QString& dst,
         const QString relative = prefix.isEmpty() ? name : prefix + u'/' + name;
         const QString target = pathCombine(dst, name);
 
-        if (blacklist && blacklist->matches(relative))
+        if (blacklist.matches(relative))
         {
             qCDebug(lcFS) << "Attempted to copy blacklisted file:";
             qCDebug(lcFS) << "Source file:" << entry_path;
@@ -890,7 +890,7 @@ bool copy::run(const QString& offset) noexcept
     {  // src could be a file or a directory symlink (when not following).
         const QString match_name =
             offset.isEmpty() ? QFileInfo(src).fileName() : offset;
-        if (m_blacklist && m_blacklist->matches(match_name))
+        if (m_blacklist.matches(match_name))
         {
             qCDebug(lcFS) << "Attempted to copy blacklisted file:";
             qCDebug(lcFS) << "Source file:" << src;

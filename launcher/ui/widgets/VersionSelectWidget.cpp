@@ -8,7 +8,6 @@
 #include <limits>
 
 #include "Application.h"
-#include "Filter.h"
 #include "VersionProxyModel.h"
 #include "settings/SettingsObject.h"
 
@@ -283,19 +282,19 @@ BaseVersionPtr VersionSelectWidget::selectedVersion() const
 void VersionSelectWidget::setExactFilter(BaseVersionList::ModelRoles role,
                                          const QString& filter)
 {
-    m_proxyModel->setFilter(role, new ExactFilter(filter));
+    m_proxyModel->setFilter(role, VersionFilter::exact(filter));
 }
 
 void VersionSelectWidget::setFuzzyFilter(BaseVersionList::ModelRoles role,
                                          const QString& filter)
 {
-    m_proxyModel->setFilter(role, new ContainsFilter(filter));
+    m_proxyModel->setFilter(role, VersionFilter::contains(filter));
 }
 
-void VersionSelectWidget::setFilter(BaseVersionList::ModelRoles role,
-                                    Filter* filter)
+void VersionSelectWidget::setRegexpFilter(BaseVersionList::ModelRoles role,
+                                          const QString& filter)
 {
-    m_proxyModel->setFilter(role, filter);
+    m_proxyModel->setFilter(role, VersionFilter::regexp(filter));
 }
 
 #include "moc_VersionSelectWidget.cpp"

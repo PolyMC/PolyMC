@@ -67,7 +67,7 @@ public:
         {
             const QVariant data = sourceModel()->data(index, it.key());
             const QString match = data.toString();
-            if (!it.value()->accepts(match))
+            if (!it.value().accepts(match))
             {
                 return false;
             }
@@ -500,17 +500,10 @@ void VersionProxyModel::clearFilters()
 }
 
 void VersionProxyModel::setFilter(const BaseVersionList::ModelRoles column,
-                                  Filter* filter)
+                                  VersionFilter filter)
 {
     filterModel->filterAboutToChange();
-    if (filter)
-    {
-        m_filters[column].reset(filter);
-    }
-    else
-    {
-        m_filters.remove(column);
-    }
+    m_filters.insert(column, std::move(filter));
     filterModel->filterChanged();
 }
 

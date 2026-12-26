@@ -29,7 +29,6 @@ class VersionProxyModel;
 class VersionListView;
 class QVBoxLayout;
 class QProgressBar;
-class Filter;
 
 class VersionSelectWidget : public QWidget
 {
@@ -54,7 +53,8 @@ public:
                         const QString& filter);
     void setExactFilter(BaseVersionList::ModelRoles role,
                         const QString& filter);
-    void setFilter(BaseVersionList::ModelRoles role, Filter* filter);
+    void setRegexpFilter(BaseVersionList::ModelRoles role,
+                         const QString& filter);
     void setEmptyString(const QString& text);
     void setEmptyErrorString(const QString& text);
     void setEmptyMode(VersionListView::EmptyMode mode);

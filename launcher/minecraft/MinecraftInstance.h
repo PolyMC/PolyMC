@@ -153,7 +153,7 @@ public:
     MessageLevel::Enum guessLevel(const QString& line,
                                   MessageLevel::Enum level) override;
 
-    IPathMatcher::Ptr getLogFileMatcher() override;
+    PathMatcher getLogFileMatcher() override;
 
     QString getLogFileRoot() override;
 

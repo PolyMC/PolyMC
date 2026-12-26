@@ -93,9 +93,9 @@ public:
     {
         return QMap<QString, QString>();
     }
-    IPathMatcher::Ptr getLogFileMatcher() override
+    PathMatcher getLogFileMatcher() override
     {
-        return nullptr;
+        return {};
     }
     QString getLogFileRoot() override
     {

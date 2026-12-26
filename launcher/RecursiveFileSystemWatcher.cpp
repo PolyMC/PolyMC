@@ -49,8 +49,7 @@ void addDirToWatcherRecursive(QFileSystemWatcher* watcher, bool watch,
     }
 }
 
-void scanDirectoryRecursive(const QDir& root,
-                            const std::shared_ptr<IPathMatcher>& matcher,
+void scanDirectoryRecursive(const QDir& root, const PathMatcher& matcher,
                             const QDir& directory, QSet<QString>& visited,
                             QStringList& out)
 {
@@ -72,7 +71,7 @@ void scanDirectoryRecursive(const QDir& root,
     {
         const QString relative_path =
             root.relativeFilePath(directory.absoluteFilePath(file));
-        if (matcher->matches(relative_path))
+        if (matcher.matches(relative_path))
         {
             out.append(relative_path);
         }
@@ -166,7 +165,7 @@ void RecursiveFileSystemWatcher::addFilesToWatcherRecursive(
 QStringList RecursiveFileSystemWatcher::scanRecursive(
     const QDir& directory) const
 {
-    if (!m_matcher)
+    if (!m_matcher.isValid())
     {
         return {};
     }

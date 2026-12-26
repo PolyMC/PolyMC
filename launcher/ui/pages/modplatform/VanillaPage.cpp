@@ -46,7 +46,6 @@
 
 #include "Application.h"
 #include "BaseVersionList.h"
-#include "Filter.h"
 #include "Version.h"
 #include "meta/Index.h"
 #include "meta/VersionList.h"
@@ -143,8 +142,7 @@ void VanillaPage::filterChanged()
         filters << u"(experiment)"_s;
     }
     const QString regexp = filters.join(u'|');
-    ui->versionList->setFilter(BaseVersionList::TypeRole,
-                               new RegexpFilter(regexp, false));
+    ui->versionList->setRegexpFilter(BaseVersionList::TypeRole, regexp);
 }
 
 void VanillaPage::onLoaderFilterToggled(QAbstractButton* /*button*/,

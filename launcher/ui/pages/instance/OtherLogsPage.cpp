@@ -63,18 +63,17 @@
 
 using namespace Qt::StringLiterals;
 
-OtherLogsPage::OtherLogsPage(const QString& path, IPathMatcher::Ptr filter,
+OtherLogsPage::OtherLogsPage(const QString& path, PathMatcher filter,
                              QWidget* parent)
     : QWidget(parent),
       ui(new Ui::OtherLogsPage),
       m_path(path),
-      m_fileFilter(filter),
       m_watcher(new RecursiveFileSystemWatcher(this))
 {
     ui->setupUi(this);
     ui->tabWidget->tabBar()->hide();
 
-    m_watcher->setMatcher(filter);
+    m_watcher->setMatcher(std::move(filter));
     m_watcher->setRootDir(QDir::current().absoluteFilePath(m_path));
 
     connect(m_watcher, &RecursiveFileSystemWatcher::filesChanged, this,

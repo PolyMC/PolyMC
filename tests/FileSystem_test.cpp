@@ -5,8 +5,7 @@
 #include <QDebug>
 
 #include <FileSystem.h>
-
-#include <pathmatcher/RegexpMatcher.h>
+#include <PathMatcher.h>
 
 using namespace Qt::StringLiterals;
 
@@ -42,8 +41,7 @@ void copyWithBlacklistAndVerify(const QString& folder)
     qDebug() << tempDir.path();
     qDebug() << target_dir.path();
     FS::copy c(folder, target_dir.path());
-    RegexpMatcher matcher(u"[.]?mcmeta"_s);
-    c.blacklist(&matcher);
+    c.blacklist(PathMatcher(u"[.]?mcmeta"_s));
     c.run();
 
     for (auto entry : target_dir.entryList())

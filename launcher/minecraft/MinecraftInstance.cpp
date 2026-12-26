@@ -52,8 +52,7 @@
 #include "settings/SettingsObject.h"
 #include "Application.h"
 
-#include "pathmatcher/RegexpMatcher.h"
-#include "pathmatcher/MultiMatcher.h"
+#include "PathMatcher.h"
 #include "FileSystem.h"
 #include "java/JavaVersion.h"
 #include "MMCTime.h"
@@ -1064,16 +1063,10 @@ MessageLevel::Enum MinecraftInstance::guessLevel(const QString& line,
     return level;
 }
 
-IPathMatcher::Ptr MinecraftInstance::getLogFileMatcher()
+PathMatcher MinecraftInstance::getLogFileMatcher()
 {
-    auto combined = std::make_shared<MultiMatcher>();
-    combined->add(
-        std::make_shared<RegexpMatcher>(u".*\\.log(\\.[0-9]*)?(\\.gz)?$"_s));
-    combined->add(std::make_shared<RegexpMatcher>(u"crash-.*\\.txt"_s));
-    combined->add(std::make_shared<RegexpMatcher>(u"IDMap dump.*\\.txt$"_s));
-    combined->add(
-        std::make_shared<RegexpMatcher>(u"ModLoader\\.txt(\\..*)?$"_s));
-    return combined;
+    return PathMatcher(
+        uR"(.*\.log(\.[0-9]*)?(\.gz)?$|crash-.*\.txt|IDMap dump.*\.txt$|ModLoader\.txt(\..*)?$)"_s);
 }
 
 QString MinecraftInstance::getLogFileRoot()

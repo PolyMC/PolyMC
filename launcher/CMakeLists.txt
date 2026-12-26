@@ -46,9 +46,8 @@ set(CORE_SOURCES
     # Prefix tree where node names are strings between separators
     SeparatorPrefixTree.h
 
-    # String filters
-    Filter.h
-    Filter.cpp
+    # Path matching
+    PathMatcher.h
 
     # JSON parsing helpers
     Json.h
@@ -98,13 +97,6 @@ set(CORE_SOURCES
     # System information
     SystemInformation.h
     SystemInformation.cpp
-)
-
-set(PATHMATCHER_SOURCES
-    # Path matchers
-    pathmatcher/IPathMatcher.h
-    pathmatcher/MultiMatcher.h
-    pathmatcher/RegexpMatcher.h
 )
 
 set(NET_SOURCES
@@ -582,7 +574,6 @@ find_package(ZLIB REQUIRED)
 
 set(LOGIC_SOURCES
     ${CORE_SOURCES}
-    ${PATHMATCHER_SOURCES}
     ${NET_SOURCES}
     ${LAUNCH_SOURCES}
     ${UPDATE_SOURCES}

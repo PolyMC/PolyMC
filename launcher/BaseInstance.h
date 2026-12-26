@@ -52,7 +52,7 @@
 #include "tasks/Task.h"
 #include "minecraft/auth/AuthSession.h"
 #include "MessageLevel.h"
-#include "pathmatcher/IPathMatcher.h"
+#include "PathMatcher.h"
 
 #include "net/Mode.h"
 
@@ -239,7 +239,7 @@ public:
      * Returns a matcher that can maps relative paths within the instance to
      * whether they are 'log files'
      */
-    virtual IPathMatcher::Ptr getLogFileMatcher() = 0;
+    virtual PathMatcher getLogFileMatcher() = 0;
 
     /*!
      * Returns the root folder to use for looking up log files

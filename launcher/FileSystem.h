@@ -35,8 +35,8 @@
 
 #pragma once
 
+#include "PathMatcher.h"
 #include "Result.h"
-#include "pathmatcher/IPathMatcher.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -50,6 +50,7 @@ struct TransferProgress;
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace FS
 {
@@ -114,16 +115,9 @@ public:
         m_overwrite = overwrite;
         return *this;
     }
-    copy& blacklist(const IPathMatcher* filter) noexcept
+    copy& blacklist(PathMatcher filter) noexcept
     {
-        m_ownedBlacklist.reset();
-        m_blacklist = filter;
-        return *this;
-    }
-    copy& blacklist(std::shared_ptr<const IPathMatcher> filter) noexcept
-    {
-        m_ownedBlacklist = std::move(filter);
-        m_blacklist = m_ownedBlacklist.get();
+        m_blacklist = std::move(filter);
         return *this;
     }
     copy& progress(std::shared_ptr<TransferProgress> tracker) noexcept
@@ -142,8 +136,7 @@ private:
 private:
     bool m_followSymlinks = true;
     bool m_overwrite = false;
-    std::shared_ptr<const IPathMatcher> m_ownedBlacklist;
-    const IPathMatcher* m_blacklist = nullptr;
+    PathMatcher m_blacklist;
     std::shared_ptr<TransferProgress> m_progress;
     QDir m_src;
     QDir m_dst;

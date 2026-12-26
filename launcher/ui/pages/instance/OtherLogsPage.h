@@ -39,9 +39,9 @@
 #include <QIcon>
 #include <QString>
 
+#include "PathMatcher.h"
 #include "ui/pages/BasePage.h"
 #include <Application.h>
-#include <pathmatcher/IPathMatcher.h>
 
 class QFile;
 
@@ -57,7 +57,7 @@ class OtherLogsPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit OtherLogsPage(const QString& path, IPathMatcher::Ptr filter,
+    explicit OtherLogsPage(const QString& path, PathMatcher filter,
                            QWidget* parent = nullptr);
     ~OtherLogsPage();
 
@@ -105,6 +105,5 @@ private:
     Ui::OtherLogsPage* ui;
     QString m_path;
     QString m_currentFile;
-    IPathMatcher::Ptr m_fileFilter;
     RecursiveFileSystemWatcher* m_watcher;
 };

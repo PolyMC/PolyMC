@@ -5,7 +5,8 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include "pathmatcher/IPathMatcher.h"
+#include <utility>
+#include "PathMatcher.h"
 
 class RecursiveFileSystemWatcher : public QObject
 {
@@ -26,9 +27,9 @@ public:
         return m_watchFiles;
     }
 
-    void setMatcher(IPathMatcher::Ptr matcher)
+    void setMatcher(PathMatcher matcher) noexcept
     {
-        m_matcher = matcher;
+        m_matcher = std::move(matcher);
     }
 
     QStringList files() const
@@ -48,7 +49,7 @@ private:
     QDir m_root;
     bool m_watchFiles = false;
     bool m_isEnabled = false;
-    IPathMatcher::Ptr m_matcher;
+    PathMatcher m_matcher;
 
     QFileSystemWatcher* m_watcher;
 
