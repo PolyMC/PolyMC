@@ -35,11 +35,13 @@
 
 #pragma once
 
+#include <QAnyStringView>
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QLatin1StringView>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -63,16 +65,16 @@ QByteArray toText(const QJsonArray& array) noexcept;
 
 [[nodiscard]] Result<QJsonDocument> requireDocument(
     const QByteArray& data,
-    const QString& what = QStringLiteral("Document")) noexcept;
+    QAnyStringView what = QLatin1StringView("Document")) noexcept;
 [[nodiscard]] Result<QJsonDocument> requireDocument(
     const QString& filename,
-    const QString& what = QStringLiteral("Document")) noexcept;
+    QAnyStringView what = QLatin1StringView("Document")) noexcept;
 [[nodiscard]] Result<QJsonObject> requireObject(
     const QJsonDocument& doc,
-    const QString& what = QStringLiteral("Document")) noexcept;
+    QAnyStringView what = QLatin1StringView("Document")) noexcept;
 [[nodiscard]] Result<QJsonArray> requireArray(
     const QJsonDocument& doc,
-    const QString& what = QStringLiteral("Document")) noexcept;
+    QAnyStringView what = QLatin1StringView("Document")) noexcept;
 
 /////////////////// WRITING ////////////////////
 
@@ -85,16 +87,16 @@ void writeStringList(QJsonObject& to, const QString& key,
 
 #define JSON_HELPERFUNCTIONS(NAME, TYPE)                                    \
     [[nodiscard]] Result<TYPE> require##NAME(                               \
-        const QJsonValue& value, const QString& what = {}) noexcept;        \
+        const QJsonValue& value, QAnyStringView what = {}) noexcept;        \
     [[nodiscard]] Result<TYPE> require##NAME(                               \
-        const QJsonObject& parent, const QString& key,                      \
-        const QString& what = {}) noexcept;                                 \
+        const QJsonObject& parent, QStringView key,                         \
+        QAnyStringView what = {}) noexcept;                                 \
     [[nodiscard]] Result<TYPE> require##NAME(                               \
         const QJsonObject& parent, const char* key,                         \
-        const QString& what = {}) noexcept;                                 \
+        QAnyStringView what = {}) noexcept;                                 \
     TYPE ensure##NAME(const QJsonValue& value,                              \
                       const TYPE& fallback = {}) noexcept;                  \
-    TYPE ensure##NAME(const QJsonObject& parent, const QString& key,        \
+    TYPE ensure##NAME(const QJsonObject& parent, QStringView key,           \
                       const TYPE& fallback = {}) noexcept;                  \
     TYPE ensure##NAME(const QJsonObject& parent, const char* key,           \
                       const TYPE& fallback = {}) noexcept;
