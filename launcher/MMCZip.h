@@ -49,6 +49,7 @@
 #include <quazip/quazip.h>
 #include <memory>
 #include <optional>
+#include <vector>
 #include <utility>
 
 struct TransferProgress;
@@ -91,7 +92,7 @@ bool compressDirFiles(QString fileCompressed, QString dir, QFileInfoList files,
  * take a source jar, add mods to it, resulting in target jar
  */
 bool createModdedJar(QString sourceJarPath, QString targetJarPath,
-                     const QList<Mod*>& mods);
+                     const std::vector<Mod::Ptr>& mods);
 
 /**
  * Breath-first find a single file in archive by a list of file names (not path)

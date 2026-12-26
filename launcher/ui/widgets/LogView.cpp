@@ -118,12 +118,9 @@ void LogView::repopulate()
     rowsInserted(QModelIndex(), 0, m_model->rowCount() - 1);
 }
 
-void LogView::rowsAboutToBeInserted(const QModelIndex& parent, int first,
-                                    int last)
+void LogView::rowsAboutToBeInserted(const QModelIndex& /*parent*/,
+                                    int /*first*/, int /*last*/)
 {
-    Q_UNUSED(parent)
-    Q_UNUSED(first)
-    Q_UNUSED(last)
     QScrollBar* bar = verticalScrollBar();
     int max_bar = bar->maximum();
     int val_bar = bar->value();
@@ -189,9 +186,8 @@ void LogView::rowsInserted(const QModelIndex& parent, int first, int last)
     }
 }
 
-void LogView::rowsRemoved(const QModelIndex& parent, int first, int last)
+void LogView::rowsRemoved(const QModelIndex& /*parent*/, int first, int last)
 {
-    Q_UNUSED(parent)
     // The log model drops its oldest lines once it is full. Every row is one
     // block of the document (see rowsInserted()), so drop the same blocks,
     // otherwise the document keeps growing forever.

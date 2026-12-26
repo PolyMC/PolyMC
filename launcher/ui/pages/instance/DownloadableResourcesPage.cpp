@@ -35,16 +35,17 @@ DownloadableResourcesPage::DownloadableResourcesPage(
 {
 }
 
-void DownloadableResourcesPage::runTasks(const QList<ModDownloadTask*>& toRun)
+void DownloadableResourcesPage::runTasks(
+    std::vector<unique_qobject_ptr<ModDownloadTask>> toRun)
 {
     ConcurrentTask tasks(nullptr, tr("Downloading"));
     const bool is_mod =
         qobject_cast<ModFolderModel*>(m_model) != nullptr;
     tasks.setStatusSubject(tr("Downloading"), is_mod ? tr("mod") : tr("pack"),
                            is_mod ? tr("mods") : tr("packs"));
-    for (auto* task : toRun)
+    for (auto& task : toRun)
     {
-        tasks.addTask(Task::Ptr(task));
+        tasks.addTask(std::move(task));
     }
 
     QPointer<DownloadableResourcesPage> self(this);

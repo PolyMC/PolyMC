@@ -9,6 +9,7 @@
 #include <QSet>
 
 #include <utility>
+#include <vector>
 
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Mod.h"
@@ -35,12 +36,11 @@ public:
         {
             abort();
         }
-        qDeleteAll(m_mods);
     }
 
-    void takeMod(Mod* mod)
+    void takeMod(Mod::Ptr mod)
     {
-        m_mods.append(mod);
+        m_mods.push_back(std::move(mod));
     }
 
     void disableUpdates(Mod* mod)
@@ -57,7 +57,7 @@ public:
 
 private:
     QDir m_index_dir;
-    QList<Mod*> m_mods;
+    std::vector<Mod::Ptr> m_mods;
 };
 }  // namespace
 
@@ -90,9 +90,10 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
         QList<Mod*> batch_mods;
         for (const auto& entry : batch)
         {
-            auto* mod = new Mod(QFileInfo(mods.filePath(entry.file_name)));
-            batch_mods.append(mod);
-            sequence->takeMod(mod);
+            auto mod = makeUniqueQObjectPtr<Mod>(
+                QFileInfo(mods.filePath(entry.file_name)));
+            batch_mods.append(mod.get());
+            sequence->takeMod(std::move(mod));
         }
 
         auto task = makeUniqueQObjectPtr<EnsureMetadataTask>(

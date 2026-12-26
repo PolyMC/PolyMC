@@ -62,7 +62,7 @@ class WorldListPage : public QMainWindow, public BasePage
 public:
     explicit WorldListPage(BaseInstance* inst,
                            WorldList* worlds,
-                           QWidget* parent = 0);
+                           QWidget* parent = nullptr);
     virtual ~WorldListPage();
 
     virtual QString displayName() const override

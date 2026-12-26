@@ -325,7 +325,8 @@ void ModPage::onModSelected()
              m_resourceType == ModAPI::DataPack);
         dialog->addSelectedMod(
             current.name,
-            new ModDownloadTask(current, version, dialog->mods, is_indexed));
+            makeUniqueQObjectPtr<ModDownloadTask>(current, version,
+                                                  dialog->mods, is_indexed));
     }
 
     updateSelectionButton();

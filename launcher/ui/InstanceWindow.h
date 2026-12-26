@@ -52,7 +52,7 @@ class InstanceWindow : public QMainWindow, public BasePageContainer
     Q_OBJECT
 
 public:
-    explicit InstanceWindow(InstancePtr proc, QWidget* parent = 0);
+    explicit InstanceWindow(InstancePtr proc, QWidget* parent = nullptr);
     virtual ~InstanceWindow();
 
     bool selectPage(QString pageId) override;

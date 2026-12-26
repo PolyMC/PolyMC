@@ -61,7 +61,7 @@ class InstanceSettingsPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit InstanceSettingsPage(BaseInstance* inst, QWidget* parent = 0);
+    explicit InstanceSettingsPage(BaseInstance* inst, QWidget* parent = nullptr);
     virtual ~InstanceSettingsPage();
     virtual QString displayName() const override
     {

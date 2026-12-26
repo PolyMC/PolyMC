@@ -54,7 +54,7 @@ class ShaderPackPage : public DownloadableResourcesPage
 public:
     explicit ShaderPackPage(MinecraftInstance* instance,
                             ShaderPackFolderModel* model,
-                            QWidget* parent = 0);
+                            QWidget* parent = nullptr);
     virtual ~ShaderPackPage()
     {
     }

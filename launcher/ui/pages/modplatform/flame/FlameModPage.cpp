@@ -61,9 +61,8 @@ FlameModPage::FlameModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
 
 bool FlameModPage::validateVersion(ModPlatform::IndexedVersion& ver,
                                    QString mineVer,
-                                   ModAPI::ModLoaderTypes loaders) const
+                                   ModAPI::ModLoaderTypes /*loaders*/) const
 {
-    Q_UNUSED(loaders);
     return ver.mcVersion.contains(mineVer) && !ver.downloadUrl.isEmpty();
 }
 

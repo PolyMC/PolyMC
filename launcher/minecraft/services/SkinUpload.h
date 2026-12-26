@@ -19,6 +19,7 @@ public:
         STEVE,
         ALEX
     };
+    Q_ENUM(Model)
 
     SkinUpload(QObject* parent, QString token, QByteArray skin,
                Model model = STEVE);

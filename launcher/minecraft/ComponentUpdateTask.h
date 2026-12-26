@@ -22,7 +22,7 @@ public:
 
 public:
     explicit ComponentUpdateTask(Mode mode, Net::Mode netmode,
-                                 PackProfile* list, QObject* parent = 0);
+                                 PackProfile* list, QObject* parent = nullptr);
     virtual ~ComponentUpdateTask();
 
 protected:

@@ -23,7 +23,9 @@
 #include <QList>
 #include <QString>
 #include <QVBoxLayout>
+#include <map>
 #include <memory>
+#include <vector>
 
 #include "BaseInstance.h"
 #include "modplatform/ModAPI.h"
@@ -43,20 +45,18 @@ public:
     explicit ModDownloadDialog(ResourceFolderModel* mods,
                                QWidget* parent, ModAPI::ResourceType type,
                                BaseInstance* instance);
-    ~ModDownloadDialog() override
-    {
-        qDeleteAll(modTask);
-    }
+    ~ModDownloadDialog() override = default;
 
     QString dialogTitle() override;
     QList<BasePage*> getPages() override;
 
-    void addSelectedMod(QString name, ModDownloadTask* task);
+    void addSelectedMod(QString name,
+                        unique_qobject_ptr<ModDownloadTask> task);
     void removeSelectedMod(QString name = QString());
     bool isModSelected(QString name, QString filename) const;
     bool isModSelected(QString name) const;
 
-    const QList<ModDownloadTask*> getTasks();
+    std::vector<unique_qobject_ptr<ModDownloadTask>> getTasks();
     ResourceFolderModel* mods;
 
 public slots:
@@ -75,7 +75,7 @@ private:
     QDialogButtonBox* m_buttons = nullptr;
     QVBoxLayout* m_verticalLayout = nullptr;
 
-    QHash<QString, ModDownloadTask*> modTask;
+    std::map<QString, unique_qobject_ptr<ModDownloadTask>> modTask;
     // Dependencies added to modTask, and the mod needing them
     QHash<QString, QString> m_required_by;
     ModAPI::ResourceType m_type;

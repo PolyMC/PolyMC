@@ -15,7 +15,7 @@ class JVisualVM : public BaseProfiler
     Q_OBJECT
 public:
     JVisualVM(SettingsObjectPtr settings, InstancePtr instance,
-              QObject* parent = 0);
+              QObject* parent = nullptr);
 
 private slots:
     void profilerStarted();

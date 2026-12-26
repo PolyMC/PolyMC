@@ -47,7 +47,7 @@ class StoragePage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit StoragePage(BaseInstance* inst, QWidget* parent = 0);
+    explicit StoragePage(BaseInstance* inst, QWidget* parent = nullptr);
     virtual ~StoragePage();
     virtual QString displayName() const override
     {

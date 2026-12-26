@@ -1418,10 +1418,10 @@ bool MinecraftInstance::hasJarMods() const
     return false;
 }
 
-QList<Mod*> MinecraftInstance::getJarMods() const
+std::vector<Mod::Ptr> MinecraftInstance::getJarMods() const
 {
     auto profile = m_components->getProfile();
-    QList<Mod*> mods;
+    std::vector<Mod::Ptr> mods;
     for (const auto& jarmod : profile->getJarMods())
     {
         QStringList jar, temp1, temp2, temp3;
@@ -1435,7 +1435,7 @@ QList<Mod*> MinecraftInstance::getJarMods() const
         {
             continue;
         }
-        mods.push_back(new Mod(QFileInfo(jar[0])));
+        mods.push_back(makeUniqueQObjectPtr<Mod>(QFileInfo(jar[0])));
     }
     return mods;
 }

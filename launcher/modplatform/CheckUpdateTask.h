@@ -32,13 +32,7 @@ public:
           m_loaders(loaders),
           m_mods_folder(mods_folder) {};
 
-    ~CheckUpdateTask() override
-    {
-        for (auto& updatable : m_updatable)
-        {
-            delete updatable.download;
-        }
-    }
+    ~CheckUpdateTask() override = default;
 
     struct UpdatableMod
     {
@@ -48,7 +42,7 @@ public:
         QString new_version;
         QString changelog;
         ModPlatform::Provider provider;
-        ModDownloadTask* download;
+        unique_qobject_ptr<ModDownloadTask> download;
         // Set for Modrinth-compatible sources other than official Modrinth
         QString source_name;
         // Set for new dependencies of updates, the mod needing it
@@ -57,14 +51,14 @@ public:
     public:
         UpdatableMod(QString name, QString old_h, QString old_v, QString new_v,
                      QString changelog, ModPlatform::Provider p,
-                     ModDownloadTask* t)
+                     unique_qobject_ptr<ModDownloadTask> t)
             : name(std::move(name)),
               old_hash(std::move(old_h)),
               old_version(std::move(old_v)),
               new_version(std::move(new_v)),
               changelog(std::move(changelog)),
               provider(p),
-              download(t)
+              download(std::move(t))
         {
         }
     };

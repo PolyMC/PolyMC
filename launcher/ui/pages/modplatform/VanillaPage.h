@@ -56,7 +56,7 @@ class VanillaPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit VanillaPage(NewInstanceDialog* dialog, QWidget* parent = 0);
+    explicit VanillaPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~VanillaPage();
     virtual QString displayName() const override
     {

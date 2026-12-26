@@ -49,18 +49,8 @@ void ModMinecraftJar::executeTask()
     auto m_inst =
         std::dynamic_pointer_cast<MinecraftInstance>(m_parent->instance());
 
-    // getJarMods() gives us new objects that nobody else owns
     auto jarMods = m_inst->getJarMods();
-    struct JarModDeleter
-    {
-        QList<Mod*>& mods;
-        ~JarModDeleter()
-        {
-            qDeleteAll(mods);
-        }
-    } jarModDeleter{jarMods};
-
-    if (jarMods.isEmpty())
+    if (jarMods.empty())
     {
         emitSucceeded();
         return;

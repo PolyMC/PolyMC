@@ -43,7 +43,7 @@ public:
     };
 
     explicit MinecraftUpdate(MinecraftInstance* inst, Part part = Part::All,
-                             QObject* parent = 0);
+                             QObject* parent = nullptr);
     virtual ~MinecraftUpdate() {};
 
     void executeTask() override;

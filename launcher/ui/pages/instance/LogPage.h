@@ -58,7 +58,7 @@ class LogPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit LogPage(InstancePtr instance, QWidget* parent = 0);
+    explicit LogPage(InstancePtr instance, QWidget* parent = nullptr);
     virtual ~LogPage();
     virtual QString displayName() const override
     {

@@ -106,7 +106,7 @@ class CoreModFolderPage : public ModFolderPage
 public:
     explicit CoreModFolderPage(BaseInstance* inst,
                                ModFolderModel* mods,
-                               QWidget* parent = 0);
+                               QWidget* parent = nullptr);
     virtual ~CoreModFolderPage() = default;
 
     virtual QString displayName() const override

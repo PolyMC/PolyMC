@@ -64,6 +64,7 @@ public:
         MakeEternal = 2
     };
     Q_DECLARE_FLAGS(Options, Option)
+    Q_FLAG(Options)
 
     ~Download() override = default;
 

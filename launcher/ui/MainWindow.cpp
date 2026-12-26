@@ -1517,11 +1517,11 @@ void MainWindow::launchSelectedInstanceWithProfilerAction(bool online)
 
 void MainWindow::updateToolsMenu()
 {
-    QToolButton* launchButton = dynamic_cast<QToolButton*>(
+    QToolButton* launchButton = qobject_cast<QToolButton*>(
         ui->instanceToolBar->widgetForAction(ui->actionLaunchInstance));
 
     bool canLaunch = m_selectedInstance && m_selectedInstance->canLaunch();
-    auto instance = dynamic_cast<MinecraftInstance*>(m_selectedInstance.get());
+    auto instance = qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
     bool canDemo = canLaunch && instance && instance->supportsDemo();
 
     ui->actionLaunchInstance->setEnabled(canLaunch);
@@ -2580,7 +2580,7 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         ui->setInstanceActionsEnabled(true);
         bool canLaunch = m_selectedInstance->canLaunch();
         auto instance =
-            dynamic_cast<MinecraftInstance*>(m_selectedInstance.get());
+            qobject_cast<MinecraftInstance*>(m_selectedInstance.get());
         bool canDemo = canLaunch && instance && instance->supportsDemo();
 
         ui->actionLaunchInstance->setEnabled(canLaunch);

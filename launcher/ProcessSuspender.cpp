@@ -273,21 +273,18 @@ ProcessSuspender::Process ProcessSuspender::openProcess(qint64 pid)
     return process;
 }
 
-void ProcessSuspender::closeProcess(const Process& process)
+void ProcessSuspender::closeProcess([[maybe_unused]] const Process& process)
 {
 #if defined(Q_OS_WIN)
     CloseHandle(process.handle);
 #elif defined(Q_OS_LINUX)
     ::close(process.handle);
-#else
-    Q_UNUSED(process);
 #endif
 }
 
-bool ProcessSuspender::isOwnChild(const Process& process)
+bool ProcessSuspender::isOwnChild([[maybe_unused]] const Process& process)
 {
 #if defined(Q_OS_WIN)
-    Q_UNUSED(process);
     return true;
 #elif defined(Q_OS_LINUX)
     return parentPid(process.pid) == getpid() &&
@@ -303,12 +300,12 @@ bool ProcessSuspender::isOwnChild(const Process& process)
     return processInfo(process.pid, info) &&
            startTime(info) == process.handle && parentPid(info) == getpid();
 #else
-    Q_UNUSED(process);
     return false;
 #endif
 }
 
-bool ProcessSuspender::sendSignal(const Process& process, bool stop)
+bool ProcessSuspender::sendSignal([[maybe_unused]] const Process& process,
+                                  [[maybe_unused]] bool stop)
 {
 #if defined(Q_OS_WIN)
     return (stop ? ntSuspendProcess() : ntResumeProcess())(process.handle) >= 0;
@@ -337,8 +334,6 @@ bool ProcessSuspender::sendSignal(const Process& process, bool stop)
     return ::kill(static_cast<pid_t>(process.pid), stop ? SIGSTOP : SIGCONT) ==
            0;
 #else
-    Q_UNUSED(process);
-    Q_UNUSED(stop);
     return false;
 #endif
 }

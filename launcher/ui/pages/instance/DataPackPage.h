@@ -55,7 +55,7 @@ class DataPackPage : public DownloadableResourcesPage
 public:
     explicit DataPackPage(MinecraftInstance* instance,
                           DataPackFolderModel* model,
-                          QWidget* parent = 0);
+                          QWidget* parent = nullptr);
     virtual ~DataPackPage()
     {
     }

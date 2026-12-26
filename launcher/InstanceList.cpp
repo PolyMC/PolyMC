@@ -921,9 +921,8 @@ void InstanceList::loadGroupList()
     qDebug() << "Group list loaded.";
 }
 
-void InstanceList::instanceDirContentsChanged(const QString& path)
+void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
 {
-    Q_UNUSED(path);
     emit instancesChanged();
 }
 

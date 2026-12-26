@@ -342,14 +342,14 @@ void FlameCheckUpdate::finishUpdates()
 
         auto changelog =
             succeededData(update.changelog_download, update.changelog);
-        auto download_task =
-            new ModDownloadTask(pack, update.version, m_mods_folder);
+        auto download_task = makeUniqueQObjectPtr<ModDownloadTask>(
+            pack, update.version, m_mods_folder);
         m_updatable.emplace_back(
             pack.name, mod->metadata()->hash, update.old_version,
             update.version.version,
             changelog.isEmpty() ? QString()
                                 : FlameAPI::parseModFileChangelog(changelog),
-            ModPlatform::Provider::FLAME, download_task);
+            ModPlatform::Provider::FLAME, std::move(download_task));
     }
 
     clearState();

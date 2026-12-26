@@ -26,6 +26,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QSignalBlocker>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -198,40 +199,41 @@ void GtnhPage::populateList()
     // Keep the selection when the filters change
     const auto previous = selectedVersion();
 
-    m_versionList->blockSignals(true);
-    m_versionList->clear();
-    QTreeWidgetItem* toSelect = nullptr;
-
-    for (const auto& version : std::as_const(m_versions))
     {
-        if ((isNightly(version) && !m_showNightlies->isChecked()) ||
-            (isBeta(version) && !m_showBetas->isChecked()))
+        const QSignalBlocker blocker(m_versionList);
+        m_versionList->clear();
+        QTreeWidgetItem* toSelect = nullptr;
+
+        for (const auto& version : std::as_const(m_versions))
         {
-            continue;
+            if ((isNightly(version) && !m_showNightlies->isChecked()) ||
+                (isBeta(version) && !m_showBetas->isChecked()))
+            {
+                continue;
+            }
+
+            auto* item = new QTreeWidgetItem(m_versionList);
+            item->setText(0, version->version());
+            item->setText(1, isNightly(version) ? tr("Nightly build")
+                             : isBeta(version)  ? tr("Beta release")
+                                                : tr("Stable release"));
+            item->setText(2, version->time().toString("yyyy/MM/dd"));
+            item->setData(0, VersionRole, QVariant::fromValue(version));
+            if (version == previous)
+            {
+                toSelect = item;
+            }
         }
 
-        auto* item = new QTreeWidgetItem(m_versionList);
-        item->setText(0, version->version());
-        item->setText(1, isNightly(version) ? tr("Nightly build")
-                         : isBeta(version)  ? tr("Beta release")
-                                            : tr("Stable release"));
-        item->setText(2, version->time().toString("yyyy/MM/dd"));
-        item->setData(0, VersionRole, QVariant::fromValue(version));
-        if (version == previous)
+        if (!toSelect && m_versionList->topLevelItemCount() > 0)
         {
-            toSelect = item;
+            toSelect = m_versionList->topLevelItem(0);
+        }
+        if (toSelect)
+        {
+            m_versionList->setCurrentItem(toSelect);
         }
     }
-
-    if (!toSelect && m_versionList->topLevelItemCount() > 0)
-    {
-        toSelect = m_versionList->topLevelItem(0);
-    }
-    if (toSelect)
-    {
-        m_versionList->setCurrentItem(toSelect);
-    }
-    m_versionList->blockSignals(false);
     onSelectionChanged();
 }
 

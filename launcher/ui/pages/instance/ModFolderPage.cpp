@@ -378,7 +378,7 @@ CoreModFolderPage::CoreModFolderPage(BaseInstance* inst,
 
 bool CoreModFolderPage::shouldDisplay() const
 {
-    auto inst = dynamic_cast<MinecraftInstance*>(m_instance);
+    auto inst = qobject_cast<MinecraftInstance*>(m_instance);
     if (!inst)
     {
         return true;

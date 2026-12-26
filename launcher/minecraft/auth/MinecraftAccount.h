@@ -62,11 +62,8 @@ using MinecraftAccountPtr = std::shared_ptr<MinecraftAccount>;
 class MinecraftAccount : public QObject, public Usable
 {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(MinecraftAccount)
 public: /* construction */
-    //! Do not copy accounts. ever.
-    explicit MinecraftAccount(const MinecraftAccount& other,
-                              QObject* parent) = delete;
-
     //! Default constructor
     explicit MinecraftAccount(QObject* parent = nullptr);
     ~MinecraftAccount() override;

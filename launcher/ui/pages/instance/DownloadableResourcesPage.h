@@ -18,13 +18,13 @@
  */
 #pragma once
 
-#include <QList>
-
 #include <memory>
+#include <vector>
 
 #include "BaseInstance.h"
 #include "ExternalResourcesPage.h"
 #include "ModDownloadTask.h"
+#include "QObjectPtr.h"
 
 class DownloadableResourcesPage : public ExternalResourcesPage
 {
@@ -36,5 +36,5 @@ public:
 
 protected:
     // run the given download tasks
-    void runTasks(const QList<ModDownloadTask*>& toRun);
+    void runTasks(std::vector<unique_qobject_ptr<ModDownloadTask>> toRun);
 };

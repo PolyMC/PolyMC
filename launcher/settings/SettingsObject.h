@@ -67,7 +67,7 @@ public:
     };
 
 public:
-    explicit SettingsObject(QObject* parent = 0);
+    explicit SettingsObject(QObject* parent = nullptr);
     virtual ~SettingsObject();
     /*!
      * Registers an override setting for the given original setting in this

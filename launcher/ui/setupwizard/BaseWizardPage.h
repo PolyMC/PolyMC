@@ -5,6 +5,7 @@
 
 class BaseWizardPage : public QWizardPage
 {
+    Q_OBJECT
 public:
     explicit BaseWizardPage(QWidget* parent = nullptr) : QWizardPage(parent)
     {

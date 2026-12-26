@@ -60,7 +60,7 @@ class AtlPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit AtlPage(NewInstanceDialog* dialog, QWidget* parent = 0);
+    explicit AtlPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~AtlPage();
     virtual QString displayName() const override
     {

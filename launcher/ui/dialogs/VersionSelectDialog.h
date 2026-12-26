@@ -34,7 +34,7 @@ class VersionSelectDialog : public QDialog
 
 public:
     explicit VersionSelectDialog(BaseVersionList* vlist, QString title,
-                                 QWidget* parent = 0, bool cancelable = true);
+                                 QWidget* parent = nullptr, bool cancelable = true);
     virtual ~VersionSelectDialog() {};
 
     int exec() override;

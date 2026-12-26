@@ -56,9 +56,10 @@ public:
         Failed,
         AbortedByUser
     };
+    Q_ENUM(State)
 
 public:
-    explicit Task(QObject* parent = 0, bool show_debug_log = true);
+    explicit Task(QObject* parent = nullptr, bool show_debug_log = true);
     virtual ~Task() = default;
 
     bool isRunning() const;

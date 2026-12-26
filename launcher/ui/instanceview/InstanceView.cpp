@@ -83,7 +83,6 @@ InstanceView::InstanceView(QWidget* parent) : QAbstractItemView(parent)
 InstanceView::~InstanceView()
 {
     m_pressedCategory = nullptr;
-    qDeleteAll(m_groups);
     m_groups.clear();
 }
 
@@ -168,7 +167,7 @@ inline bool operator<(const LocaleString& lhs, const LocaleString& rhs)
 void InstanceView::updateScrollbar()
 {
     int previousScroll = verticalScrollBar()->value();
-    if (m_groups.isEmpty())
+    if (m_groups.empty())
     {
         verticalScrollBar()->setRange(0, 0);
     }
@@ -178,7 +177,7 @@ void InstanceView::updateScrollbar()
         // top margin
         totalHeight += m_categoryMargin;
         int itemScroll = 0;
-        for (auto category : std::as_const(m_groups))
+        for (const auto& category : std::as_const(m_groups))
         {
             category->m_verticalPosition = totalHeight;
             totalHeight += category->totalHeight() + m_categoryMargin;
@@ -228,31 +227,30 @@ void InstanceView::updateGeometries()
         }
     }
 
-    QList<VisualGroup*> newGroups;
-    newGroups.reserve(groupedItems.size());
+    std::vector<std::unique_ptr<VisualGroup>> newGroups;
+    newGroups.reserve(static_cast<size_t>(groupedItems.size()));
     for (auto it = groupedItems.cbegin(); it != groupedItems.cend(); ++it)
     {
         const QString& groupName = it.key();
         VisualGroup* old = this->category(groupName);
-        VisualGroup* cat = nullptr;
+        std::unique_ptr<VisualGroup> cat;
         if (old)
         {
-            cat = new VisualGroup(old);
+            cat = std::make_unique<VisualGroup>(old);
         }
         else
         {
-            cat = new VisualGroup(groupName, this);
+            cat = std::make_unique<VisualGroup>(groupName, this);
             if (fVisibility)
             {
                 cat->collapsed = fVisibility(groupName);
             }
         }
         cat->update(it.value());
-        newGroups.append(cat);
+        newGroups.push_back(std::move(cat));
     }
 
     m_pressedCategory = nullptr;
-    qDeleteAll(m_groups);
     m_groups = std::move(newGroups);
     updateScrollbar();
     viewport()->update();
@@ -278,11 +276,11 @@ VisualGroup* InstanceView::category(const QModelIndex& index) const
 
 VisualGroup* InstanceView::category(const QString& cat) const
 {
-    for (auto group : m_groups)
+    for (const auto& group : m_groups)
     {
         if (group->text == cat)
         {
-            return group;
+            return group.get();
         }
     }
     return nullptr;
@@ -291,12 +289,12 @@ VisualGroup* InstanceView::category(const QString& cat) const
 VisualGroup* InstanceView::categoryAt(const QPoint& pos,
                                       VisualGroup::HitResults& result) const
 {
-    for (auto group : m_groups)
+    for (const auto& group : m_groups)
     {
         result = group->hitScan(pos);
         if (result != VisualGroup::NoHit)
         {
-            return group;
+            return group.get();
         }
     }
     result = VisualGroup::NoHit;
@@ -566,9 +564,8 @@ void InstanceView::paintEvent(QPaintEvent* event)
 
     int wpWidth = viewport()->width();
     option.rect.setWidth(wpWidth);
-    for (int i = 0; i < m_groups.size(); ++i)
+    for (const auto& category : m_groups)
     {
-        VisualGroup* category = m_groups.at(i);
         int y = category->verticalPosition();
         y -= verticalOffset();
         QRect backup = option.rect;
@@ -988,7 +985,15 @@ QModelIndex InstanceView::moveCursor(
     {
         return current;
     }
-    int group_index = m_groups.indexOf(cat);
+    int group_index = -1;
+    for (size_t i = 0; i < m_groups.size(); ++i)
+    {
+        if (m_groups[i].get() == cat)
+        {
+            group_index = static_cast<int>(i);
+            break;
+        }
+    }
     if (group_index < 0)
     {
         return current;
@@ -1014,7 +1019,8 @@ QModelIndex InstanceView::moveCursor(
                 int prevgroupindex = group_index - 1;
                 while (prevgroupindex >= 0)
                 {
-                    auto prevgroup = m_groups[prevgroupindex];
+                    VisualGroup* prevgroup =
+                        m_groups[static_cast<size_t>(prevgroupindex)].get();
                     if (prevgroup->collapsed || prevgroup->rows.isEmpty())
                     {
                         prevgroupindex--;
@@ -1057,9 +1063,10 @@ QModelIndex InstanceView::moveCursor(
             if (row == cat->rows.size() - 1)
             {
                 int nextgroupindex = group_index + 1;
-                while (nextgroupindex < m_groups.size())
+                while (nextgroupindex < static_cast<int>(m_groups.size()))
                 {
-                    auto nextgroup = m_groups[nextgroupindex];
+                    VisualGroup* nextgroup =
+                        m_groups[static_cast<size_t>(nextgroupindex)].get();
                     if (nextgroup->collapsed || nextgroup->rows.isEmpty())
                     {
                         nextgroupindex++;

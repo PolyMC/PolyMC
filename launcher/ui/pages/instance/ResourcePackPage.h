@@ -55,7 +55,7 @@ class ResourcePackPage : public DownloadableResourcesPage
 public:
     explicit ResourcePackPage(MinecraftInstance* instance,
                               ResourcePackFolderModel* model,
-                              QWidget* parent = 0);
+                              QWidget* parent = nullptr);
     virtual ~ResourcePackPage()
     {
     }

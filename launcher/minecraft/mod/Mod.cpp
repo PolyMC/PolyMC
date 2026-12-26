@@ -76,7 +76,7 @@ void Mod::setMetadata(std::shared_ptr<Metadata::ModStruct>&& metadata)
 
 std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
 {
-    auto cast_other = dynamic_cast<Mod const*>(&other);
+    auto cast_other = qobject_cast<Mod const*>(&other);
     if (!cast_other)
     {
         return Resource::compare(other, type);

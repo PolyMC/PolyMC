@@ -411,13 +411,13 @@ QString ModrinthCheckUpdate::parseLatestVersions(
                 pack.provider = ModPlatform::Provider::MODRINTH;
                 pack.apiUrl = source.api_url;
 
-                auto download_task =
-                    new ModDownloadTask(pack, project_ver, m_mods_folder);
+                auto download_task = makeUniqueQObjectPtr<ModDownloadTask>(
+                    pack, project_ver, m_mods_folder);
 
                 m_updatable.emplace_back(
                     pack.name, hash, mod->version(), project_ver.version_number,
                     project_ver.changelog, ModPlatform::Provider::MODRINTH,
-                    download_task);
+                    std::move(download_task));
                 if (!source.isOfficial())
                 {
                     m_updatable.back().source_name = source.displayName();

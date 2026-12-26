@@ -49,7 +49,9 @@
 #include <QUrl>
 #include <QVector>
 #include "VisualGroup.h"
+#include <memory>
 #include <utility>
+#include <vector>
 
 struct InstanceViewRoles
 {
@@ -66,7 +68,7 @@ class InstanceView : public QAbstractItemView
     Q_OBJECT
 
 public:
-    InstanceView(QWidget* parent = 0);
+    InstanceView(QWidget* parent = nullptr);
     ~InstanceView();
 
     void setModel(QAbstractItemModel* model) override;
@@ -145,7 +147,7 @@ protected:
 
 private:
     friend struct VisualGroup;
-    QList<VisualGroup*> m_groups;
+    std::vector<std::unique_ptr<VisualGroup>> m_groups;
 
     visibilityFunction fVisibility = nullptr;
 

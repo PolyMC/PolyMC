@@ -35,7 +35,7 @@ class ProfileSetupDialog : public QDialog
     Q_OBJECT
 public:
     explicit ProfileSetupDialog(MinecraftAccountPtr accountToSetup,
-                                QWidget* parent = 0);
+                                QWidget* parent = nullptr);
     ~ProfileSetupDialog();
 
     enum class NameStatus

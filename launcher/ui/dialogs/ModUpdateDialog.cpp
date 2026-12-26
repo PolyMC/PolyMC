@@ -37,7 +37,7 @@ static ModPlatform::ProviderCapabilities UpdateDialogProviderCaps;
 
 static std::list<Version> mcVersions(BaseInstance* inst)
 {
-    auto* mc = dynamic_cast<MinecraftInstance*>(inst);
+    auto* mc = qobject_cast<MinecraftInstance*>(inst);
     if (!mc)
     {
         return {};
@@ -57,7 +57,7 @@ static std::list<Version> mcVersions(BaseInstance* inst)
 
 static ModAPI::ModLoaderTypes mcLoaders(BaseInstance* inst)
 {
-    auto* mc = dynamic_cast<MinecraftInstance*>(inst);
+    auto* mc = qobject_cast<MinecraftInstance*>(inst);
     if (!mc)
     {
         return {};
@@ -133,11 +133,6 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent, ModAPI::ResourceType type,
         tr("You're about to update the following %1s:").arg(m_typeString));
     ui->onlyCheckedLabel->setText(
         tr("Only %1s with a check will be updated!").arg(m_typeString));
-}
-
-ModUpdateDialog::~ModUpdateDialog()
-{
-    qDeleteAll(m_tasks);
 }
 
 void ModUpdateDialog::checkCandidates()
@@ -231,22 +226,6 @@ void ModUpdateDialog::checkCandidates()
         // If the dialog was skipped / some download error happened
         if (ret == QDialog::DialogCode::Rejected)
         {
-            if (modrinth_check_task)
-            {
-                auto modrinth_updates = modrinth_check_task->getUpdatable();
-                for (auto& updatable : modrinth_updates)
-                {
-                    delete updatable.download;
-                }
-            }
-            if (flame_check_task)
-            {
-                auto flame_updates = flame_check_task->getUpdatable();
-                for (auto& updatable : flame_updates)
-                {
-                    delete updatable.download;
-                }
-            }
             m_aborted = true;
             break;
         }
@@ -261,7 +240,7 @@ void ModUpdateDialog::checkCandidates()
                                 .arg(updatable.name);
 
                 auto* item = appendMod(updatable);
-                m_tasks.insert(item, updatable.download);
+                m_tasks.emplace(item, std::move(updatable.download));
             }
         }
 
@@ -275,7 +254,7 @@ void ModUpdateDialog::checkCandidates()
                                 .arg(updatable.name);
 
                 auto* item = appendMod(updatable);
-                m_tasks.insert(item, updatable.download);
+                m_tasks.emplace(item, std::move(updatable.download));
             }
         }
 
@@ -605,7 +584,7 @@ QTreeWidgetItem* ModUpdateDialog::appendMod(
 bool ModUpdateDialog::resolveUpdateDependencies()
 {
     QList<ResolveDependenciesTask::Selected> selected;
-    for (auto* task : std::as_const(m_tasks))
+    for (const auto& [item, task] : m_tasks)
     {
         selected.append({task->getPack(), task->getVersion()});
     }
@@ -622,9 +601,9 @@ bool ModUpdateDialog::resolveUpdateDependencies()
     for (const auto& dependency : task.resolved())
     {
         bool already_added = false;
-        for (auto it = m_tasks.cbegin(); it != m_tasks.cend(); ++it)
+        for (const auto& [item, dl] : m_tasks)
         {
-            if (it.key()->text(0) == dependency.pack.name)
+            if (item->text(0) == dependency.pack.name)
             {
                 already_added = true;
                 break;
@@ -635,14 +614,14 @@ bool ModUpdateDialog::resolveUpdateDependencies()
             continue;
         }
 
-        auto* download = new ModDownloadTask(dependency.pack,
-                                             dependency.version, m_mod_model);
+        auto download = makeUniqueQObjectPtr<ModDownloadTask>(
+            dependency.pack, dependency.version, m_mod_model);
         auto version = dependency.version.version_number.isEmpty()
                            ? dependency.version.version
                            : dependency.version.version_number;
         CheckUpdateTask::UpdatableMod info(
             dependency.pack.name, {}, {}, version, dependency.version.changelog,
-            dependency.pack.provider, download);
+            dependency.pack.provider, std::move(download));
         info.required_by = dependency.required_by;
         if (!dependency.pack.apiUrl.isEmpty())
         {
@@ -652,7 +631,7 @@ bool ModUpdateDialog::resolveUpdateDependencies()
         }
 
         auto* item = appendMod(info);
-        m_tasks.insert(item, download);
+        m_tasks.emplace(item, std::move(info.download));
     }
 
     if (task.unresolved().isEmpty())
@@ -670,9 +649,9 @@ bool ModUpdateDialog::resolveUpdateDependencies()
     return message_dialog.exec() != QDialog::Rejected;
 }
 
-const QList<ModDownloadTask*> ModUpdateDialog::getTasks()
+std::vector<unique_qobject_ptr<ModDownloadTask>> ModUpdateDialog::getTasks()
 {
-    QList<ModDownloadTask*> list;
+    std::vector<unique_qobject_ptr<ModDownloadTask>> list;
 
     auto* item = ui->modTreeWidget->topLevelItem(0);
 
@@ -680,9 +659,11 @@ const QList<ModDownloadTask*> ModUpdateDialog::getTasks()
     {
         if (item->checkState(0) == Qt::CheckState::Checked)
         {
-            if (auto* task = m_tasks.take(item))
+            auto it = m_tasks.find(item);
+            if (it != m_tasks.end())
             {
-                list.push_back(task);
+                list.push_back(std::move(it->second));
+                m_tasks.erase(it);
             }
         }
 

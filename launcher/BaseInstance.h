@@ -90,6 +90,7 @@ public: /* types */
         Present,
         Gone  // either nuked or invalidated
     };
+    Q_ENUM(Status)
 
 public:
     /// virtual destructor to make sure the destruction is COMPLETE

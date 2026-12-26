@@ -58,7 +58,7 @@ class PageContainer : public QWidget, public BasePageContainer
     Q_OBJECT
 public:
     explicit PageContainer(BasePageProvider* pageProvider,
-                           QString defaultId = QString(), QWidget* parent = 0);
+                           QString defaultId = QString(), QWidget* parent = nullptr);
     virtual ~PageContainer()
     {
     }

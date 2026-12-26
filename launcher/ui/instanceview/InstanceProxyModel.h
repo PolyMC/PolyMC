@@ -27,7 +27,7 @@ class InstanceProxyModel : public QSortFilterProxyModel
     Q_OBJECT
 
 public:
-    InstanceProxyModel(QObject* parent = 0);
+    InstanceProxyModel(QObject* parent = nullptr);
 
 public slots:
     void setSearchTerm(const QString& term);

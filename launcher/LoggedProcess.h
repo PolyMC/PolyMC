@@ -63,7 +63,7 @@ public:
     };
 
 public:
-    explicit LoggedProcess(QObject* parent = 0);
+    explicit LoggedProcess(QObject* parent = nullptr);
     virtual ~LoggedProcess();
 
     State state() const;

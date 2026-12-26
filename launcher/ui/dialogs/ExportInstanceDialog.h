@@ -34,7 +34,7 @@ class ExportInstanceDialog : public QDialog
     Q_OBJECT
 
 public:
-    explicit ExportInstanceDialog(InstancePtr instance, QWidget* parent = 0);
+    explicit ExportInstanceDialog(InstancePtr instance, QWidget* parent = nullptr);
     ~ExportInstanceDialog();
 
     virtual void done(int result);

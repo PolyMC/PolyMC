@@ -58,7 +58,7 @@ class OtherLogsPage : public QWidget, public BasePage
 
 public:
     explicit OtherLogsPage(QString path, IPathMatcher::Ptr fileFilter,
-                           QWidget* parent = 0);
+                           QWidget* parent = nullptr);
     ~OtherLogsPage();
 
     QString id() const override

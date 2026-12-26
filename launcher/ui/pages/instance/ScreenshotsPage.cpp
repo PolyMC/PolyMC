@@ -175,7 +175,7 @@ class FilterModel : public QIdentityProxyModel
 {
     Q_OBJECT
 public:
-    explicit FilterModel(QObject* parent = 0) : QIdentityProxyModel(parent)
+    explicit FilterModel(QObject* parent = nullptr) : QIdentityProxyModel(parent)
     {
         m_thumbnailingPool.setMaxThreadCount(4);
         m_thumbnailCache = std::make_shared<SharedImageCache>();
@@ -389,7 +389,7 @@ private:
 class CenteredEditingDelegate : public QStyledItemDelegate
 {
 public:
-    explicit CenteredEditingDelegate(QObject* parent = 0)
+    explicit CenteredEditingDelegate(QObject* parent = nullptr)
         : QStyledItemDelegate(parent)
     {
     }
@@ -401,7 +401,7 @@ public:
                                   const QModelIndex& index) const
     {
         auto widget = QStyledItemDelegate::createEditor(parent, option, index);
-        auto foo = dynamic_cast<QLineEdit*>(widget);
+        auto foo = qobject_cast<QLineEdit*>(widget);
         if (foo)
         {
             foo->setAlignment(Qt::AlignHCenter);

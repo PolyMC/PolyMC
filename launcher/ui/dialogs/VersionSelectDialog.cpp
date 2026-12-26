@@ -123,7 +123,7 @@ void VersionSelectDialog::setResizeOn(int column)
 
 int VersionSelectDialog::exec()
 {
-    bool isJava = dynamic_cast<JavaInstallList*>(m_vlist) != nullptr;
+    bool isJava = qobject_cast<JavaInstallList*>(m_vlist) != nullptr;
     m_versionWidget->initialize(m_vlist, isJava);
     if (resizeOnColumn != -1)
     {

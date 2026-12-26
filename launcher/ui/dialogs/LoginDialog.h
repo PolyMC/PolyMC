@@ -43,7 +43,7 @@ public:
         AccountType type = AccountType::AuthlibInjector);
 
 private:
-    explicit LoginDialog(QWidget* parent = 0,
+    explicit LoginDialog(QWidget* parent = nullptr,
                          AccountType type = AccountType::AuthlibInjector);
 
     void setUserInputsEnabled(bool enable);

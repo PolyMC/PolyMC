@@ -141,7 +141,12 @@ void ModDownloadDialog::confirm()
         return;
     }
 
-    auto keys = modTask.keys();
+    QStringList keys;
+    keys.reserve(static_cast<qsizetype>(modTask.size()));
+    for (const auto& [name, task] : modTask)
+    {
+        keys.append(name);
+    }
     keys.sort(Qt::CaseInsensitive);
 
     std::unique_ptr<ReviewMessageBox> confirm_dialog(ReviewMessageBox::create(
@@ -154,7 +159,7 @@ void ModDownloadDialog::confirm()
     for (auto& task : keys)
     {
         confirm_dialog->appendMod({task,
-                                   modTask.find(task).value()->getFilename(),
+                                   modTask.find(task)->second->getFilename(),
                                    m_required_by.value(task)});
     }
 
@@ -163,7 +168,7 @@ void ModDownloadDialog::confirm()
         auto deselected = confirm_dialog->deselectedMods();
         for (const auto& name : std::as_const(deselected))
         {
-            delete modTask.take(name);
+            modTask.erase(name);
         }
 
         this->accept();
@@ -187,7 +192,7 @@ bool ModDownloadDialog::resolveDependencies()
     m_required_by.clear();
 
     QList<ResolveDependenciesTask::Selected> selected;
-    for (auto* task : std::as_const(modTask))
+    for (const auto& [name, task] : modTask)
     {
         selected.append({task->getPack(), task->getVersion()});
     }
@@ -207,13 +212,14 @@ bool ModDownloadDialog::resolveDependencies()
         !APPLICATION->settings()->get("ModMetadataDisabled").toBool();
     for (const auto& dependency : task.resolved())
     {
-        if (modTask.contains(dependency.pack.name))
+        if (modTask.find(dependency.pack.name) != modTask.end())
         {
             continue;
         }
         addSelectedMod(dependency.pack.name,
-                       new ModDownloadTask(dependency.pack, dependency.version,
-                                           mods, is_indexed));
+                       makeUniqueQObjectPtr<ModDownloadTask>(
+                           dependency.pack, dependency.version, mods,
+                           is_indexed));
         m_required_by.insert(dependency.pack.name, dependency.required_by);
     }
 
@@ -257,23 +263,24 @@ QList<BasePage*> ModDownloadDialog::getPages()
     return pages;
 }
 
-void ModDownloadDialog::addSelectedMod(QString name, ModDownloadTask* task)
+void ModDownloadDialog::addSelectedMod(QString name,
+                                       unique_qobject_ptr<ModDownloadTask> task)
 {
     Q_ASSERT(task != nullptr);
     removeSelectedMod(name);
-    modTask.insert(name, task);
+    modTask.emplace(name, std::move(task));
     // Picked by hand, it stays picked
     m_required_by.remove(name);
 
-    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.isEmpty());
+    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.empty());
 }
 
 void ModDownloadDialog::removeSelectedMod(QString name)
 {
-    delete modTask.take(name);
+    modTask.erase(name);
     m_required_by.remove(name);
 
-    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.isEmpty());
+    m_buttons->button(QDialogButtonBox::Ok)->setEnabled(!modTask.empty());
 }
 
 bool ModDownloadDialog::isModSelected(QString name, QString filename) const
@@ -282,7 +289,7 @@ bool ModDownloadDialog::isModSelected(QString name, QString filename) const
     //        as a heuristic, other than adding such info to ModDownloadTask
     //        itself?
     auto iter = modTask.find(name);
-    return iter != modTask.end() && (iter.value()->getFilename() == filename);
+    return iter != modTask.end() && (iter->second->getFilename() == filename);
 }
 
 bool ModDownloadDialog::isModSelected(QString name) const
@@ -291,9 +298,14 @@ bool ModDownloadDialog::isModSelected(QString name) const
     return iter != modTask.end();
 }
 
-const QList<ModDownloadTask*> ModDownloadDialog::getTasks()
+std::vector<unique_qobject_ptr<ModDownloadTask>> ModDownloadDialog::getTasks()
 {
-    auto tasks = modTask.values();
+    std::vector<unique_qobject_ptr<ModDownloadTask>> tasks;
+    tasks.reserve(modTask.size());
+    for (auto& [name, task] : modTask)
+    {
+        tasks.push_back(std::move(task));
+    }
     modTask.clear();
     return tasks;
 }

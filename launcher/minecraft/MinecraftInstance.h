@@ -137,7 +137,7 @@ public:
     QStringList verboseDescription(
         MinecraftServerTargetPtr serverToJoin) override;
     bool hasJarMods() const;
-    QList<Mod*> getJarMods() const;
+    std::vector<Mod::Ptr> getJarMods() const;
     QString createLaunchScript(AuthSessionPtr session,
                                MinecraftServerTargetPtr serverToJoin);
     /// get arguments passed to java

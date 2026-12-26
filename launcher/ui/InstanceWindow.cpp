@@ -187,7 +187,7 @@ void InstanceWindow::updateLaunchButtons()
         m_launchOfflineButton->setEnabled(true);
 
         // Disable demo-mode if not available.
-        auto instance = dynamic_cast<MinecraftInstance*>(m_instance.get());
+        auto instance = qobject_cast<MinecraftInstance*>(m_instance.get());
         m_launchDemoButton->setEnabled(instance && instance->supportsDemo());
 
         m_killButton->setText(tr("Launch"));

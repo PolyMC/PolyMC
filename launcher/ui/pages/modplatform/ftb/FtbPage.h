@@ -59,7 +59,7 @@ class FtbPage : public QWidget, public BasePage
     Q_OBJECT
 
 public:
-    explicit FtbPage(NewInstanceDialog* dialog, QWidget* parent = 0);
+    explicit FtbPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~FtbPage();
     virtual QString displayName() const override
     {

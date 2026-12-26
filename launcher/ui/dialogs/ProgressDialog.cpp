@@ -59,9 +59,8 @@ void ProgressDialog::setSkipButton(bool present, QString label)
     updateSize(true);
 }
 
-void ProgressDialog::on_skipButton_clicked(bool checked)
+void ProgressDialog::on_skipButton_clicked(bool /*checked*/)
 {
-    Q_UNUSED(checked);
     if (task)
     {
         task->abort();

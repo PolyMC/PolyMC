@@ -32,7 +32,7 @@ void SetupWizard::retranslate()
 
 BaseWizardPage* SetupWizard::getBasePage(int id)
 {
-    return dynamic_cast<BaseWizardPage*>(page(id));
+    return qobject_cast<BaseWizardPage*>(page(id));
 }
 
 BaseWizardPage* SetupWizard::getCurrentBasePage()

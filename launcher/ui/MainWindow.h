@@ -70,7 +70,7 @@ class MainWindow : public QMainWindow
     class Ui;
 
 public:
-    explicit MainWindow(QWidget* parent = 0);
+    explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow();
 
     bool eventFilter(QObject* obj, QEvent* ev) override;

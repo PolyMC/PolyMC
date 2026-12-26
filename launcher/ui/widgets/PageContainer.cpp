@@ -63,7 +63,7 @@
 class PageEntryFilterModel : public QSortFilterProxyModel
 {
 public:
-    explicit PageEntryFilterModel(QObject* parent = 0)
+    explicit PageEntryFilterModel(QObject* parent = nullptr)
         : QSortFilterProxyModel(parent)
     {
     }

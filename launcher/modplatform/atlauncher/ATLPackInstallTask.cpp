@@ -551,10 +551,9 @@ void PackInstallTask::preloadMetadata()
     }
 
     QSet<QString> list_uids;
-    for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
+    for (const auto& entry : std::as_const(m_meta_versions_to_load))
     {
-        Q_UNUSED(version);
-        list_uids.insert(uid);
+        list_uids.insert(entry.first);
     }
     if (m_version.loader.recommended || m_version.loader.latest ||
         m_version.loader.choose)

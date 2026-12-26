@@ -14,7 +14,7 @@ class JProfiler : public BaseProfiler
     Q_OBJECT
 public:
     JProfiler(SettingsObjectPtr settings, InstancePtr instance,
-              QObject* parent = 0);
+              QObject* parent = nullptr);
 
 private slots:
     void profilerStarted();

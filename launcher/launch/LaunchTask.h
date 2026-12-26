@@ -64,6 +64,7 @@ public:
         Aborted,
         Finished
     };
+    Q_ENUM(State)
 
 public: /* methods */
     static unique_qobject_ptr<LaunchTask> create(InstancePtr inst);

@@ -60,7 +60,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider
 public:
     explicit NewInstanceDialog(const QString& initialGroup,
                                const QString& url = QString(),
-                               QWidget* parent = 0);
+                               QWidget* parent = nullptr);
     ~NewInstanceDialog();
 
     void updateDialogState();

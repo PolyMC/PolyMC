@@ -703,7 +703,7 @@ class ServersModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    explicit ServersModel(const QString& path, QObject* parent = 0)
+    explicit ServersModel(const QString& path, QObject* parent = nullptr)
         : QAbstractListModel(parent)
     {
         m_path = path;

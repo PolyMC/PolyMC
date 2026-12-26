@@ -29,7 +29,7 @@ public:
         FilterMap;
 
 public:
-    VersionProxyModel(QObject* parent = 0);
+    VersionProxyModel(QObject* parent = nullptr);
     virtual ~VersionProxyModel() {};
 
     virtual int columnCount(

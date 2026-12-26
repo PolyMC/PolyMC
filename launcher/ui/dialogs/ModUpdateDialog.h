@@ -8,6 +8,8 @@
 #include <QUrl>
 #include <memory>
 #include <tuple>
+#include <unordered_map>
+#include <vector>
 
 #include "BaseInstance.h"
 #include "ModDownloadTask.h"
@@ -32,13 +34,13 @@ public:
                              BaseInstance* instance,
                              ModFolderModel* mod_model,
                              QList<Mod*>& search_for, bool update_mods = true);
-    ~ModUpdateDialog() override;
+    ~ModUpdateDialog() override = default;
 
     void checkCandidates();
 
     QTreeWidgetItem* appendMod(const CheckUpdateTask::UpdatableMod& info);
 
-    const QList<ModDownloadTask*> getTasks();
+    std::vector<unique_qobject_ptr<ModDownloadTask>> getTasks();
     QDir indexDir() const
     {
         return m_mod_model->indexDir();
@@ -79,7 +81,8 @@ private:
     QList<std::tuple<Mod*, QString>> m_failed_metadata;
     QList<std::tuple<Mod*, QString, QUrl>> m_failed_check_update;
 
-    QHash<QTreeWidgetItem*, ModDownloadTask*> m_tasks;
+    std::unordered_map<QTreeWidgetItem*, unique_qobject_ptr<ModDownloadTask>>
+        m_tasks;
     ModAPI::ResourceType m_type;
     QString m_typeString;
     BaseInstance* m_instance;

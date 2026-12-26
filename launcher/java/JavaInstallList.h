@@ -41,9 +41,10 @@ class JavaInstallList : public BaseVersionList
         InProgress,
         Done
     };
+    Q_ENUM(Status)
 
 public:
-    explicit JavaInstallList(QObject* parent = 0);
+    explicit JavaInstallList(QObject* parent = nullptr);
 
     Task* getLoadTask() override;
     bool isLoaded() override;

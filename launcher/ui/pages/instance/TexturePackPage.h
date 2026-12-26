@@ -55,7 +55,7 @@ class TexturePackPage : public DownloadableResourcesPage
 public:
     explicit TexturePackPage(MinecraftInstance* instance,
                              TexturePackFolderModel* model,
-                             QWidget* parent = 0);
+                             QWidget* parent = nullptr);
     virtual ~TexturePackPage()
     {
     }

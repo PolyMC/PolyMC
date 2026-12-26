@@ -1160,11 +1160,10 @@ void InstallTask::downloadArchive()
     runJob(std::move(job), &InstallTask::extract);
 }
 
-QString InstallTask::extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
-                                    QString archive, QString files,
-                                    std::shared_ptr<TransferProgress> progress)
+QString InstallTask::extractArchive(
+    [[maybe_unused]] std::shared_ptr<QTemporaryDir> tempDir, QString archive,
+    QString files, std::shared_ptr<TransferProgress> progress)
 {
-    Q_UNUSED(tempDir);
     auto error = ArchiveExtractor::extract(archive, files, std::move(progress));
     QFile::remove(archive);
     return error;

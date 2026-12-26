@@ -12,7 +12,7 @@ class SkinUploadDialog : public QDialog
 {
     Q_OBJECT
 public:
-    explicit SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent = 0);
+    explicit SkinUploadDialog(MinecraftAccountPtr acct, QWidget* parent = nullptr);
     ~SkinUploadDialog() override;
 
 public slots:

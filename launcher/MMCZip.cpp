@@ -204,7 +204,7 @@ bool isNotMetaInf(const QString& key)
 }  // namespace
 
 bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
-                             const QList<Mod*>& mods)
+                             const std::vector<Mod::Ptr>& mods)
 {
     QuaZip zipOut(targetJarPath);
     if (!zipOut.open(QuaZip::mdCreate))
@@ -222,7 +222,7 @@ bool MMCZip::createModdedJar(QString sourceJarPath, QString targetJarPath,
     // order of components
     for (auto i = mods.crbegin(); i != mods.crend(); i++)
     {
-        const auto* mod = *i;
+        const auto* mod = i->get();
         // do not merge disabled mods.
         if (!mod->enabled())
         {

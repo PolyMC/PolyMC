@@ -71,7 +71,7 @@ class InstanceList : public QAbstractListModel
 
 public:
     explicit InstanceList(SettingsObjectPtr settings, const QString& instDir,
-                          QObject* parent = 0);
+                          QObject* parent = nullptr);
     virtual ~InstanceList();
 
 public:

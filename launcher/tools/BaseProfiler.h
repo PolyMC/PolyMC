@@ -17,7 +17,7 @@ class BaseProfiler : public BaseExternalTool
     Q_OBJECT
 public:
     explicit BaseProfiler(SettingsObjectPtr settings, InstancePtr instance,
-                          QObject* parent = 0);
+                          QObject* parent = nullptr);
 
 public slots:
     void beginProfiling(LaunchTask* process);
@@ -38,5 +38,5 @@ class BaseProfilerFactory : public BaseExternalToolFactory
 {
 public:
     virtual BaseProfiler* createProfiler(InstancePtr instance,
-                                         QObject* parent = 0);
+                                         QObject* parent = nullptr);
 };

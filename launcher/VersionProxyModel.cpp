@@ -396,7 +396,7 @@ void VersionProxyModel::sourceDataChanged(
 
 void VersionProxyModel::setSourceModel(QAbstractItemModel* replacingRaw)
 {
-    auto replacing = dynamic_cast<BaseVersionList*>(replacingRaw);
+    auto replacing = qobject_cast<BaseVersionList*>(replacingRaw);
     beginResetModel();
 
     m_columns.clear();
