@@ -1,5 +1,6 @@
 #include <cstdint>
 
+#include "BitCast.h"
 #include "WinDarkmode.h"
 
 namespace WinDarkmode
@@ -9,6 +10,12 @@ namespace
 {
 using fnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND hwnd, DWORD attribute,
                                                  LPCVOID value, DWORD size);
+
+template <typename Fn>
+Fn loadProc(HMODULE module, LPCSTR name) noexcept
+{
+    return module ? bitCast<Fn>(GetProcAddress(module, name)) : nullptr;
+}
 
 constexpr DWORD g_dwmwa_use_immersive_dark_mode = 20;
 constexpr DWORD g_dwmwa_use_immersive_dark_mode_before_20h1 = 19;
@@ -46,8 +53,7 @@ void setWindowDarkModeEnabled(HWND hwnd, bool enabled)
     if (HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll"))
     {
         auto dwm_set_window_attribute =
-            reinterpret_cast<fnDwmSetWindowAttribute>(reinterpret_cast<void*>(
-                GetProcAddress(dwmapi, "DwmSetWindowAttribute")));
+            loadProc<fnDwmSetWindowAttribute>(dwmapi, "DwmSetWindowAttribute");
         if (dwm_set_window_attribute)
         {
             if (SUCCEEDED(dwm_set_window_attribute(
@@ -69,10 +75,8 @@ void setWindowDarkModeEnabled(HWND hwnd, bool enabled)
             WCA_USEDARKMODECOLORS, &dark_enabled, sizeof(dark_enabled)};
         const HMODULE user32 = GetModuleHandleW(L"user32.dll");
         auto set_composition_attribute =
-            user32 ? reinterpret_cast<fnSetWindowCompositionAttribute>(
-                         reinterpret_cast<void*>(GetProcAddress(
-                             user32, "SetWindowCompositionAttribute")))
-                   : nullptr;
+            loadProc<fnSetWindowCompositionAttribute>(
+                user32, "SetWindowCompositionAttribute");
         if (set_composition_attribute)
         {
             set_composition_attribute(hwnd, &data);
@@ -83,17 +87,15 @@ void setWindowDarkModeEnabled(HWND hwnd, bool enabled)
     const HMODULE uxtheme = GetModuleHandleW(L"uxtheme.dll");
     if (uxtheme)
     {
-        auto allow_dark_mode =
-            reinterpret_cast<fnAllowDarkModeForWindow>(reinterpret_cast<void*>(
-                GetProcAddress(uxtheme, MAKEINTRESOURCEA(133))));
+        auto allow_dark_mode = loadProc<fnAllowDarkModeForWindow>(
+            uxtheme, MAKEINTRESOURCEA(133));
         if (allow_dark_mode)
         {
             allow_dark_mode(hwnd, dark_enabled);
         }
 
-        auto set_preferred_app_mode =
-            reinterpret_cast<fnSetPreferredAppMode>(reinterpret_cast<void*>(
-                GetProcAddress(uxtheme, MAKEINTRESOURCEA(135))));
+        auto set_preferred_app_mode = loadProc<fnSetPreferredAppMode>(
+            uxtheme, MAKEINTRESOURCEA(135));
         if (set_preferred_app_mode)
         {
             set_preferred_app_mode(enabled ? AppMode_AllowDark

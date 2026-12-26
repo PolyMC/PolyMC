@@ -35,8 +35,8 @@ const QByteArray g_empty_bytes;
 class Reader
 {
 public:
-    Reader(const uint8_t* data, size_t size) noexcept
-        : m_data(data), m_size(size)
+    explicit Reader(QByteArrayView data) noexcept
+        : m_data(data.data()), m_size(static_cast<size_t>(data.size()))
     {
     }
 
@@ -51,7 +51,7 @@ public:
         {
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
-        return m_data[m_pos++];
+        return byteAt(m_pos++);
     }
 
     [[nodiscard]] Result<uint16_t> readU16() noexcept
@@ -61,7 +61,7 @@ public:
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
         const uint16_t val = static_cast<uint16_t>(
-            (static_cast<uint16_t>(m_data[m_pos]) << 8) | m_data[m_pos + 1]);
+            (static_cast<uint16_t>(byteAt(m_pos)) << 8) | byteAt(m_pos + 1));
         m_pos += 2;
         return val;
     }
@@ -73,10 +73,10 @@ public:
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
         const uint32_t val =
-            (static_cast<uint32_t>(m_data[m_pos]) << 24) |
-            (static_cast<uint32_t>(m_data[m_pos + 1]) << 16) |
-            (static_cast<uint32_t>(m_data[m_pos + 2]) << 8) |
-            static_cast<uint32_t>(m_data[m_pos + 3]);
+            (static_cast<uint32_t>(byteAt(m_pos)) << 24) |
+            (static_cast<uint32_t>(byteAt(m_pos + 1)) << 16) |
+            (static_cast<uint32_t>(byteAt(m_pos + 2)) << 8) |
+            static_cast<uint32_t>(byteAt(m_pos + 3));
         m_pos += 4;
         return val;
     }
@@ -88,14 +88,14 @@ public:
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
         const uint64_t val =
-            (static_cast<uint64_t>(m_data[m_pos]) << 56) |
-            (static_cast<uint64_t>(m_data[m_pos + 1]) << 48) |
-            (static_cast<uint64_t>(m_data[m_pos + 2]) << 40) |
-            (static_cast<uint64_t>(m_data[m_pos + 3]) << 32) |
-            (static_cast<uint64_t>(m_data[m_pos + 4]) << 24) |
-            (static_cast<uint64_t>(m_data[m_pos + 5]) << 16) |
-            (static_cast<uint64_t>(m_data[m_pos + 6]) << 8) |
-            static_cast<uint64_t>(m_data[m_pos + 7]);
+            (static_cast<uint64_t>(byteAt(m_pos)) << 56) |
+            (static_cast<uint64_t>(byteAt(m_pos + 1)) << 48) |
+            (static_cast<uint64_t>(byteAt(m_pos + 2)) << 40) |
+            (static_cast<uint64_t>(byteAt(m_pos + 3)) << 32) |
+            (static_cast<uint64_t>(byteAt(m_pos + 4)) << 24) |
+            (static_cast<uint64_t>(byteAt(m_pos + 5)) << 16) |
+            (static_cast<uint64_t>(byteAt(m_pos + 6)) << 8) |
+            static_cast<uint64_t>(byteAt(m_pos + 7));
         m_pos += 8;
         return val;
     }
@@ -107,8 +107,7 @@ public:
         {
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
-        QByteArray out(reinterpret_cast<const char*>(m_data + m_pos),
-                       static_cast<qsizetype>(count));
+        QByteArray out(m_data + m_pos, static_cast<qsizetype>(count));
         m_pos += count;
         return out;
     }
@@ -395,7 +394,12 @@ private:
         return 1;
     }
 
-    const uint8_t* m_data = nullptr;
+    uint8_t byteAt(size_t index) const noexcept
+    {
+        return static_cast<uint8_t>(m_data[index]);
+    }
+
+    const char* m_data = nullptr;
     size_t m_size = 0;
     size_t m_pos = 0;
 };
@@ -842,8 +846,7 @@ void Compound::set(QByteArray name, Tag value) noexcept
 
 Result<Root> parse(QByteArrayView data) noexcept
 {
-    Reader reader(reinterpret_cast<const uint8_t*>(data.data()),
-                  static_cast<size_t>(data.size()));
+    Reader reader(data);
     auto root_type = reader.readU8();
     if (!root_type)
     {

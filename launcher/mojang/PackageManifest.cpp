@@ -1,4 +1,5 @@
 #include "PackageManifest.h"
+#include "BitCast.h"
 #include "Logging.h"
 #include <Json.h>
 #include <QByteArrayView>
@@ -10,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <filesystem>
 #include <stdint.h>
@@ -290,8 +292,7 @@ struct InspectHashShared
 };
 
 #if defined(Q_OS_WIN32)
-bool hashFileWithQt(const QString& abspath, std::vector<char>& buffer,
-                    QString& outhex)
+bool hashFileWithQt(const QString& abspath, QString& outhex)
 {
     QFile input(abspath);
     if (!input.open(QIODevice::ReadOnly))
@@ -300,21 +301,10 @@ bool hashFileWithQt(const QString& abspath, std::vector<char>& buffer,
         return false;
     }
     QCryptographicHash hash(QCryptographicHash::Sha1);
-    while (true)
+    if (!hash.addData(&input))
     {
-        const qint64 bytes_read =
-            input.read(buffer.data(), static_cast<qint64>(buffer.size()));
-        if (bytes_read < 0)
-        {
-            qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
-            return false;
-        }
-        if (bytes_read == 0)
-        {
-            break;
-        }
-        hash.addData(
-            QByteArrayView{buffer.data(), static_cast<qsizetype>(bytes_read)});
+        qCCritical(lcLauncher) << "Folder inspection: Failed to read file:" << abspath;
+        return false;
     }
     outhex = QString::fromLatin1(hash.result().toHex());
     return true;
@@ -346,13 +336,18 @@ struct WinSha1Context
         if (BCryptOpenAlgorithmProvider(&m_alg, BCRYPT_SHA1_ALGORITHM, nullptr,
                                         0) == 0)
         {
-            DWORD object_length = 0;
+            std::array<UCHAR, sizeof(DWORD)> object_length_bytes{};
             DWORD bytes_returned = 0;
-            if (BCryptGetProperty(m_alg, BCRYPT_OBJECT_LENGTH,
-                                  reinterpret_cast<PUCHAR>(&object_length),
-                                  sizeof(object_length), &bytes_returned,
-                                  0) == 0 &&
-                object_length > 0)
+            DWORD object_length = 0;
+            if (BCryptGetProperty(
+                    m_alg, BCRYPT_OBJECT_LENGTH, object_length_bytes.data(),
+                    static_cast<ULONG>(object_length_bytes.size()),
+                    &bytes_returned, 0) == 0 &&
+                bytes_returned == sizeof(DWORD))
+            {
+                object_length = bitCast<DWORD>(object_length_bytes);
+            }
+            if (object_length > 0)
             {
                 m_hashobj.resize(object_length);
             }
@@ -374,11 +369,11 @@ struct WinSha1Context
 };
 
 bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
-                    std::vector<char>& buffer, QString& outhex)
+                    std::vector<UCHAR>& buffer, QString& outhex)
 {
     if (ctx.m_alg == nullptr)
     {
-        return hashFileWithQt(abspath, buffer, outhex);
+        return hashFileWithQt(abspath, outhex);
     }
 
     const std::wstring native = toWinExtendedPath(abspath);
@@ -398,7 +393,7 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
                          0) != 0)
     {
         CloseHandle(handle);
-        return hashFileWithQt(abspath, buffer, outhex);
+        return hashFileWithQt(abspath, outhex);
     }
 
     bool ok = true;
@@ -416,8 +411,7 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
         {
             break;
         }
-        if (BCryptHashData(hash_handle, reinterpret_cast<PUCHAR>(buffer.data()),
-                           bytes_read, 0) != 0)
+        if (BCryptHashData(hash_handle, buffer.data(), bytes_read, 0) != 0)
         {
             qCCritical(lcLauncher) << "Folder inspection: Failed to hash file:" << abspath;
             ok = false;
@@ -439,9 +433,14 @@ bool hashFileNative(const QString& abspath, WinSha1Context& ctx,
     {
         return false;
     }
-    outhex = QString::fromLatin1(
-        QByteArray(reinterpret_cast<const char*>(digest), sizeof(digest))
-            .toHex());
+    constexpr char16_t k_hex[] = u"0123456789abcdef";
+    outhex.resize(static_cast<qsizetype>(sizeof(digest) * 2));
+    for (size_t i = 0; i < sizeof(digest); ++i)
+    {
+        outhex[static_cast<qsizetype>(i * 2)] = QChar(k_hex[digest[i] >> 4]);
+        outhex[static_cast<qsizetype>(i * 2 + 1)] =
+            QChar(k_hex[digest[i] & 0x0FU]);
+    }
     return true;
 }
 #else
@@ -485,9 +484,11 @@ bool hashFileNative(const QString& abspath, std::vector<char>& buffer,
 void inspectHashWorker(InspectHashShared* shared)
 {
     constexpr size_t k_read_buf_size = 131072;
-    std::vector<char> buffer(k_read_buf_size);
 #if defined(Q_OS_WIN32)
+    std::vector<UCHAR> buffer(k_read_buf_size);
     WinSha1Context ctx;
+#else
+    std::vector<char> buffer(k_read_buf_size);
 #endif
     while (true)
     {

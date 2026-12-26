@@ -2667,8 +2667,7 @@ std::optional<QString> resolvePathInside(const QString& base,
             cursor.push_back(L'\\');
         }
         const QStringView seg = win_parts[i];
-        cursor.append(reinterpret_cast<const wchar_t*>(seg.utf16()),
-                      static_cast<size_t>(seg.size()));
+        cursor.append(seg.utf16(), seg.utf16() + seg.size());
 
         const DWORD attrs = GetFileAttributesW(cursor.c_str());
         if (attrs == INVALID_FILE_ATTRIBUTES)

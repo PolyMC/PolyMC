@@ -34,6 +34,8 @@
  */
 
 #include "GZip.h"
+#include "BitCast.h"
+#define ZLIB_CONST
 #include <zlib.h>
 #include <QByteArray>
 #include <cstring>
@@ -52,8 +54,7 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed) noexcept
 
     z_stream stream;
     memset(&stream, 0, sizeof(stream));
-    stream.next_in =
-        reinterpret_cast<Bytef*>(const_cast<char*>(compressed.data()));
+    stream.next_in = bitCast<const Bytef*>(compressed.data());
     stream.avail_in = static_cast<uInt>(compressed.size());
 
     bool done = false;
@@ -77,8 +78,7 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed) noexcept
             uncompressed_length *= 2;
         }
 
-        stream.next_out =
-            reinterpret_cast<Bytef*>(uncompressed.data() + stream.total_out);
+        stream.next_out = bitCast<Bytef*>(uncompressed.data() + stream.total_out);
         stream.avail_out = uncompressed_length - stream.total_out;
 
         // Inflate another chunk.
@@ -121,8 +121,7 @@ bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
         return false;
     }
 
-    stream.next_in =
-        reinterpret_cast<Bytef*>(const_cast<char*>(uncompressed.data()));
+    stream.next_in = bitCast<const Bytef*>(uncompressed.data());
     stream.avail_in = static_cast<uInt>(uncompressed.size());
 
     const auto bound =
@@ -139,7 +138,7 @@ bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
         }
         const auto available =
             static_cast<uInt>(compressed.size() - offset);
-        stream.next_out = reinterpret_cast<Bytef*>(compressed.data() + offset);
+        stream.next_out = bitCast<Bytef*>(compressed.data() + offset);
         stream.avail_out = available;
         status = deflate(&stream, Z_FINISH);
         offset += static_cast<qsizetype>(available - stream.avail_out);

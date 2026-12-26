@@ -16,6 +16,7 @@
  */
 
 #include "ProcessSuspender.h"
+#include "BitCast.h"
 
 #if defined(Q_OS_WIN)
 #include <windows.h>
@@ -63,10 +64,8 @@ using NtProcessFunction = LONG(NTAPI*)(HANDLE);
 static NtProcessFunction ntProcessFunction(const char* name)
 {
     auto ntdll = GetModuleHandleW(L"ntdll.dll");
-    return ntdll
-               ? reinterpret_cast<NtProcessFunction>(
-                     reinterpret_cast<void (*)()>(GetProcAddress(ntdll, name)))
-               : nullptr;
+    return ntdll ? bitCast<NtProcessFunction>(GetProcAddress(ntdll, name))
+                 : nullptr;
 }
 
 static NtProcessFunction ntSuspendProcess()
@@ -154,7 +153,7 @@ using SignalWithAuditToken = int (*)(audit_token_t*, int);
 
 static SignalWithAuditToken signalWithAuditToken()
 {
-    static const auto function = reinterpret_cast<SignalWithAuditToken>(
+    static const auto function = bitCast<SignalWithAuditToken>(
         dlsym(RTLD_DEFAULT, "proc_signal_with_audittoken"));
     return function;
 }

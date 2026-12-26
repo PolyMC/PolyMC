@@ -64,6 +64,7 @@ set(CORE_SOURCES
     Logging.h
     Logging.cpp
 
+    BitCast.h
     Result.h
 
     # RW lock protected map
