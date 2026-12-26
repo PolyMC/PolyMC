@@ -39,6 +39,14 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
     setObjectName(QStringLiteral("WorldDataPacksDialog"));
     m_verticalLayout->setObjectName(QStringLiteral("verticalLayout"));
 
+    m_model->enableAdding(true);
+    if (instance)
+    {
+        m_model->disableInteraction(instance->isRunning());
+        connect(instance, &MinecraftInstance::runningStatusChanged,
+                m_model.get(), &DataPackFolderModel::disableInteraction);
+    }
+
     m_page->setWindowFlag(Qt::Window, false);
     m_verticalLayout->addWidget(m_page);
     m_page->show();

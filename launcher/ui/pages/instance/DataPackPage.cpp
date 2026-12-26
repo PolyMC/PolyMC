@@ -30,6 +30,7 @@ DataPackPage::DataPackPage(MinecraftInstance* instance,
     : DownloadableResourcesPage(instance, model, parent)
 {
     ui->actionViewConfigs->setVisible(false);
+    setAllowAddWhileRunning(true);
 
     setupDownloadAction(tr("Download Data Packs"),
                         tr("Download data packs from online mod platforms"));
@@ -49,7 +50,7 @@ QIcon DataPackPage::icon() const
 
 void DataPackPage::installDataPacks()
 {
-    if (!m_controlsEnabled)
+    if (!canAdd())
     {
         return;
     }

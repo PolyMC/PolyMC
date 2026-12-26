@@ -108,7 +108,7 @@ void DownloadableResourcesPage::runningStateChanged(bool running)
 void DownloadableResourcesPage::updateDisableUpdatesAction()
 {
     ui->actionDisableUpdates->setEnabled(
-        m_controlsEnabled && ui->treeView->selectionModel()->hasSelection());
+        ui->treeView->selectionModel()->hasSelection());
     onDisableUpdatesChange();
 }
 
@@ -257,11 +257,6 @@ void DownloadableResourcesPage::updateResources()
 
 void DownloadableResourcesPage::disableUpdates()
 {
-    if (!m_controlsEnabled)
-    {
-        return;
-    }
-
     const bool was_watching = m_model->stopWatching();
 
     const auto selection =

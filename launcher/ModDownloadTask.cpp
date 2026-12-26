@@ -19,10 +19,41 @@
 
 #include "ModDownloadTask.h"
 
+#include <QFile>
+
 #include "Application.h"
 #include "FileSystem.h"
+#include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/ModFolderModel.h"
 #include "net/Download.h"
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
+{
+    Metadata::ModStruct existing;
+    if (!pack.slug.isEmpty() &&
+        QFile::exists(dir.absoluteFilePath(pack.slug + u".pw.toml"_s)))
+    {
+        existing = Metadata::get(dir, pack.slug);
+    }
+    if (!existing.isValid() || existing.project_id != pack.addonId ||
+        existing.provider != pack.provider || existing.api_url != pack.apiUrl)
+    {
+        QVariant addon_id = pack.addonId;
+        existing = Metadata::get(dir, addon_id);
+        if (!existing.isValid() || existing.project_id != pack.addonId ||
+            existing.provider != pack.provider ||
+            existing.api_url != pack.apiUrl)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace
 
 ModDownloadTask::ModDownloadTask(
     const ModPlatform::IndexedPack& mod,
@@ -72,6 +103,33 @@ void ModDownloadTask::executeTask()
         emitFailed(tr("Invalid file name: %1").arg(file_name));
         return;
     }
+    if (!mods->canInteract())
+    {
+        if (!mods->canAdd())
+        {
+            emitFailed(
+                tr("Cannot modify files while the instance is running."));
+            return;
+        }
+        const QString target_path = mods->dir().absoluteFilePath(file_name);
+        if (QFile::exists(target_path) ||
+            QFile::exists(target_path + u".disabled"_s))
+        {
+            emitFailed(
+                tr("Cannot overwrite '%1' while the instance is running.")
+                    .arg(file_name));
+            return;
+        }
+        if (m_update_task &&
+            indexedPackAlreadyInstalled(mods->indexDir(), m_mod))
+        {
+            emitFailed(
+                tr("Cannot replace existing '%1' while the instance is "
+                   "running.")
+                    .arg(m_mod.name));
+            return;
+        }
+    }
     if (m_update_task)
     {
         m_update_task->start();
@@ -86,6 +144,10 @@ void ModDownloadTask::executeTask()
 
 void ModDownloadTask::downloadSucceeded()
 {
+    if (!mods->canInteract())
+    {
+        return;
+    }
     const auto& [name, filename] = to_delete;
     if (!name.isEmpty() && filename != m_mod_version.fileName)
     {

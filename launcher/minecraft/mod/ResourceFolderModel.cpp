@@ -242,7 +242,7 @@ bool ResourceFolderModel::stopWatching(const QStringList& paths)
 
 bool ResourceFolderModel::installResource(QString path)
 {
-    if (!m_can_interact)
+    if (!canAdd())
     {
         return false;
     }
@@ -284,14 +284,23 @@ bool ResourceFolderModel::installResource(QString path)
         case ResourceType::ZIPFILE:
         case ResourceType::LITEMOD:
         {
-            // Remove whichever of the two exists. Removing only new_path would
-            // fail when just the disabled one is there.
+            // When full interaction is locked (e.g. instance running), only
+            // allow adding brand-new files without deleting/overwriting
+            // existing ones that the game may have open.
             for (const QString& old_path :
                  {new_path, QString(new_path + u".disabled"_s)})
             {
                 if (!QFile::exists(old_path))
                 {
                     continue;
+                }
+                if (!m_can_interact)
+                {
+                    qCWarning(lcMinecraft)
+                        << "Refusing to overwrite existing resource while "
+                           "locked:"
+                        << old_path;
+                    return false;
                 }
                 if (!QFile::remove(old_path))
                 {
@@ -815,17 +824,17 @@ Qt::DropActions ResourceFolderModel::supportedDropActions() const
 Qt::ItemFlags ResourceFolderModel::flags(const QModelIndex& index) const
 {
     Qt::ItemFlags flags = QAbstractListModel::flags(index);
-    if (!m_can_interact)
+    if (canAdd())
     {
-        flags &= ~Qt::ItemIsDropEnabled;
+        flags |= Qt::ItemIsDropEnabled;
     }
     else
     {
-        flags |= Qt::ItemIsDropEnabled;
-        if (index.isValid())
-        {
-            flags |= Qt::ItemIsUserCheckable;
-        }
+        flags &= ~Qt::ItemIsDropEnabled;
+    }
+    if (m_can_interact && index.isValid())
+    {
+        flags |= Qt::ItemIsUserCheckable;
     }
     return flags;
 }
@@ -1006,6 +1015,11 @@ void ResourceFolderModel::enableInteraction(bool enabled)
                            index(static_cast<int>(m_resources.size()) - 1,
                                  columnCount(QModelIndex()) - 1));
     }
+}
+
+void ResourceFolderModel::enableAdding(bool enabled)
+{
+    m_can_add = enabled;
 }
 
 #include "moc_ResourceFolderModel.cpp"

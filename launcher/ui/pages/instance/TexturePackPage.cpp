@@ -30,6 +30,7 @@ TexturePackPage::TexturePackPage(MinecraftInstance* instance,
     : DownloadableResourcesPage(instance, model, parent)
 {
     ui->actionViewConfigs->setVisible(false);
+    setAllowAddWhileRunning(true);
 
     setupDownloadAction(tr("Download Texture Packs"),
                         tr("Download texture packs from online mod platforms"));
@@ -44,7 +45,7 @@ QIcon TexturePackPage::icon() const
 
 void TexturePackPage::installTexturePacks()
 {
-    if (!m_controlsEnabled)
+    if (!canAdd())
     {
         return;
     }

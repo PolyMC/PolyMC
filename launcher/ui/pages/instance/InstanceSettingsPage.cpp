@@ -125,13 +125,38 @@ InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
             ui->lineEditOpenALPath, &QWidget::setEnabled);
     connect(ui->useNativeSDLCheck, &QAbstractButton::toggled,
             ui->lineEditSDLPath, &QWidget::setEnabled);
+    connect(m_instance, &MinecraftInstance::runningStatusChanged, this,
+            &InstanceSettingsPage::runningStateChanged);
 
     loadSettings();
+    runningStateChanged(m_instance->isRunning());
 }
 
 bool InstanceSettingsPage::shouldDisplay() const
 {
-    return !m_instance->isRunning();
+    return true;
+}
+
+void InstanceSettingsPage::runningStateChanged(bool running)
+{
+    const bool editable = !running;
+    ui->javaSettingsGroupBox->setEnabled(editable);
+    ui->memoryGroupBox->setEnabled(editable);
+    ui->javaArgumentsGroupBox->setEnabled(editable);
+    ui->windowSizeGroupBox->setEnabled(editable);
+    ui->consoleSettingsBox->setEnabled(editable);
+    ui->miscellaneousSettingsBox->setEnabled(editable);
+    ui->customCommands->setEnabled(editable);
+    ui->nativeWorkaroundsGroupBox->setEnabled(editable);
+    ui->perfomanceGroupBox->setEnabled(editable);
+    ui->gameTimeGroupBox->setEnabled(editable);
+    ui->serverJoinGroupBox->setEnabled(editable);
+    ui->accountGroupBox->setEnabled(editable);
+    ui->agentGroupBox->setEnabled(editable);
+    if (editable)
+    {
+        loadSettings();
+    }
 }
 
 InstanceSettingsPage::~InstanceSettingsPage()
@@ -195,6 +220,11 @@ bool InstanceSettingsPage::apply()
 
 void InstanceSettingsPage::applySettings()
 {
+    if (m_instance->isRunning())
+    {
+        return;
+    }
+
     SettingsObject::Lock lock(m_settings);
 
     // Miscellaneous

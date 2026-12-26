@@ -94,12 +94,22 @@ void ExternalResourcesPage::setupDownloadAction(const QString& text,
     m_hasDownloadAction = true;
     ui->actionDownloadItem->setText(text);
     ui->actionDownloadItem->setToolTip(tooltip);
-    ui->actionDownloadItem->setEnabled(m_controlsEnabled);
+    ui->actionDownloadItem->setEnabled(canAdd());
     ui->actionAddItem->setText(tr("Add file"));
     ui->actionAddItem->setToolTip(tr("Add a locally downloaded file"));
 
     ui->actionsToolbar->insertActionBefore(ui->actionAddItem,
                                            ui->actionDownloadItem);
+}
+
+void ExternalResourcesPage::setAllowAddWhileRunning(bool allow)
+{
+    m_allow_add_while_running = allow;
+    ui->actionAddItem->setEnabled(canAdd());
+    if (m_hasDownloadAction)
+    {
+        ui->actionDownloadItem->setEnabled(canAdd());
+    }
 }
 
 void ExternalResourcesPage::ShowContextMenu(const QPoint& pos)
@@ -161,13 +171,13 @@ void ExternalResourcesPage::runningStateChanged(bool running)
     }
 
     m_controlsEnabled = !running;
-    ui->actionAddItem->setEnabled(m_controlsEnabled);
+    ui->actionAddItem->setEnabled(canAdd());
     ui->actionDisableItem->setEnabled(m_controlsEnabled);
     ui->actionEnableItem->setEnabled(m_controlsEnabled);
     ui->actionRemoveItem->setEnabled(m_controlsEnabled);
     if (m_hasDownloadAction)
     {
-        ui->actionDownloadItem->setEnabled(m_controlsEnabled);
+        ui->actionDownloadItem->setEnabled(canAdd());
     }
 }
 
@@ -210,7 +220,7 @@ bool ExternalResourcesPage::eventFilter(QObject* object, QEvent* event)
 
 void ExternalResourcesPage::addItem()
 {
-    if (!m_controlsEnabled)
+    if (!canAdd())
     {
         return;
     }

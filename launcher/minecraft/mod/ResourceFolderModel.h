@@ -131,6 +131,10 @@ public:
     {
         return m_can_interact;
     }
+    [[nodiscard]] bool canAdd() const noexcept
+    {
+        return m_can_interact || m_can_add;
+    }
 
 public Q_SLOTS:
     void enableInteraction(bool enabled);
@@ -138,6 +142,7 @@ public Q_SLOTS:
     {
         enableInteraction(!disabled);
     }
+    void enableAdding(bool enabled);
 
 Q_SIGNALS:
     void updateFinished();
@@ -195,6 +200,7 @@ protected:
                                           SortType::DATE};
 
     bool m_can_interact = true;
+    bool m_can_add = false;
     bool m_is_indexed = false;
     bool m_first_folder_load = true;
     QDir m_dir;

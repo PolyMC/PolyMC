@@ -30,6 +30,7 @@ ShaderPackPage::ShaderPackPage(MinecraftInstance* instance,
     : DownloadableResourcesPage(instance, model, parent)
 {
     ui->actionViewConfigs->setVisible(false);
+    setAllowAddWhileRunning(true);
 
     setupDownloadAction(tr("Download Shader Packs"),
                         tr("Download shader packs from online mod platforms"));
@@ -49,7 +50,7 @@ QIcon ShaderPackPage::icon() const
 
 void ShaderPackPage::installShaderPacks()
 {
-    if (!m_controlsEnabled)
+    if (!canAdd())
     {
         return;
     }

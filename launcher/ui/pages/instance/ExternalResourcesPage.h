@@ -55,6 +55,11 @@ protected:
     QMenu* createPopupMenu() override;
 
     void setupDownloadAction(const QString& text, const QString& tooltip);
+    void setAllowAddWhileRunning(bool allow);
+    [[nodiscard]] bool canAdd() const noexcept
+    {
+        return m_controlsEnabled || m_allow_add_while_running;
+    }
 
 public Q_SLOTS:
     bool current(const QModelIndex& current, const QModelIndex& previous);
@@ -90,4 +95,5 @@ protected:
 
     bool m_controlsEnabled = true;
     bool m_hasDownloadAction = false;
+    bool m_allow_add_while_running = false;
 };

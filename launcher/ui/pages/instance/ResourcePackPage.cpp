@@ -30,6 +30,7 @@ ResourcePackPage::ResourcePackPage(
     : DownloadableResourcesPage(instance, model, parent)
 {
     ui->actionViewConfigs->setVisible(false);
+    setAllowAddWhileRunning(true);
 
     setupDownloadAction(
         tr("Download Resource Packs"),
@@ -50,7 +51,7 @@ QIcon ResourcePackPage::icon() const
 
 void ResourcePackPage::installResourcePacks()
 {
-    if (!m_controlsEnabled)
+    if (!canAdd())
     {
         return;
     }

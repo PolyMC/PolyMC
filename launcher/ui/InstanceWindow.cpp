@@ -43,6 +43,7 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
+#include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QMessageBox>
@@ -672,7 +673,7 @@ void InstanceWindow::processPendingDrops()
             continue;
         }
 
-        if (!target_model->canInteract())
+        if (!target_model->canAdd())
         {
             notes.append(
                 tr("%1: cannot add %2 while the instance is running.")
@@ -687,6 +688,17 @@ void InstanceWindow::processPendingDrops()
         {
             notes.append(
                 tr("%1: already in this folder.").arg(file_name));
+            continue;
+        }
+
+        if (!target_model->canInteract() &&
+            (QFile::exists(normalized_dst) ||
+             QFile::exists(normalized_dst + u".disabled"_s)))
+        {
+            notes.append(
+                tr("%1: cannot overwrite an existing file while the instance "
+                   "is running.")
+                    .arg(file_name));
             continue;
         }
 

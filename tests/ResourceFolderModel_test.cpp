@@ -380,6 +380,62 @@ private Q_SLOTS:
         proxy->setFilterRegularExpression(u"\\.disabled"_s);
         QCOMPARE(proxy->rowCount(), 1);
     }
+
+    void testAdditiveModeWhileLocked()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString rp_zip = QFINDTESTDATA(
+            "testdata/ResourcePackParse/test_resource_pack_idk.zip");
+        const QString sp_zip =
+            QFINDTESTDATA("testdata/ShaderPackParse/shaderpack1.zip");
+        QVERIFY(!rp_zip.isEmpty());
+        QVERIFY(!sp_zip.isEmpty());
+
+        ResourcePackFolderModel model(tmp.path());
+        model.enableAdding(true);
+
+        // Install initial pack while unlocked
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.installResource(rp_zip));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 1);
+
+        // Lock interaction (simulating a running instance)
+        model.disableInteraction(true);
+        QVERIFY(!model.canInteract());
+        QVERIFY(model.canAdd());
+
+        const QModelIndex first = model.index(0, 0);
+        QVERIFY(model.flags(first).testFlag(Qt::ItemIsDropEnabled));
+        QVERIFY(!model.flags(first).testFlag(Qt::ItemIsUserCheckable));
+
+        // Destructive actions must be blocked while locked
+        QVERIFY(!model.setResourceEnabled({first}, EnableAction::DISABLE));
+        QVERIFY(!model.deleteResources({first}));
+        QCOMPARE(model.size(), 1);
+
+        // Overwriting an existing file must be blocked while locked
+        QVERIFY(!model.installResource(rp_zip));
+
+        // Adding a brand-new file must succeed while locked
+        spy.clear();
+        QVERIFY(model.installResource(sp_zip));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 2);
+
+        // Disabling additive mode blocks installing even brand-new files
+        model.enableAdding(false);
+        QVERIFY(!model.canAdd());
+        QVERIFY(!model.flags(first).testFlag(Qt::ItemIsDropEnabled));
+        const QString tp_zip = QFINDTESTDATA(
+            "testdata/TexturePackParse/test_texture_pack_idk.zip");
+        QVERIFY(!tp_zip.isEmpty());
+        QVERIFY(!model.installResource(tp_zip));
+    }
 };
 
 QTEST_GUILESS_MAIN(ResourceFolderModelTest)

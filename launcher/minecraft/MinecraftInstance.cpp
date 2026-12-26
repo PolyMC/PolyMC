@@ -1033,6 +1033,7 @@ ResourcePackFolderModel* MinecraftInstance::resourcePackList() const
     {
         m_resource_pack_list =
             std::make_unique<ResourcePackFolderModel>(resourcePacksDir());
+        m_resource_pack_list->enableAdding(true);
         m_resource_pack_list->enableInteraction(!isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_resource_pack_list.get(),
@@ -1047,6 +1048,7 @@ TexturePackFolderModel* MinecraftInstance::texturePackList() const
     {
         m_texture_pack_list =
             std::make_unique<TexturePackFolderModel>(texturePacksDir());
+        m_texture_pack_list->enableAdding(true);
         m_texture_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_texture_pack_list.get(),
@@ -1061,6 +1063,7 @@ ShaderPackFolderModel* MinecraftInstance::shaderPackList() const
     {
         m_shader_pack_list =
             std::make_unique<ShaderPackFolderModel>(shaderPacksDir());
+        m_shader_pack_list->enableAdding(true);
         m_shader_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_shader_pack_list.get(),

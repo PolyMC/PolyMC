@@ -98,6 +98,7 @@ private Q_SLOTS:
 
     void updateMemoryWarning();
     void normalizeMemory();
+    void runningStateChanged(bool running);
 
 private:
     void updateSecWarnVisibility(const QString& path);
