@@ -91,7 +91,7 @@ LoadResult composeLoadResult(LoadResult a, LoadResult b)
     return a;
 }
 
-static LoadResult loadComponent(Component* component, Task::Ptr& loadTask,
+static LoadResult loadComponent(Component* component, Task*& loadTask,
                                 Net::Mode netmode)
 {
     if (component->m_loaded)
@@ -203,8 +203,7 @@ Net::Mode netmode)
 }
 */
 
-static LoadResult loadIndex(Task::Ptr& loadTask, Net::Mode netmode,
-                            bool refresh)
+static LoadResult loadIndex(Task*& loadTask, Net::Mode netmode, bool refresh)
 {
     // An index loaded from the cache, for example when the instance was shown
     // offline, would hold old hashes
@@ -232,7 +231,7 @@ void ComponentUpdateTask::loadComponents()
     // load the main index (it is needed to determine if components can revert)
     {
         // FIXME: tear out as a method? or lambda?
-        Task::Ptr indexLoadTask;
+        Task* indexLoadTask = nullptr;
         auto singleResult =
             loadIndex(indexLoadTask, d->netmode, !d->indexRefreshed);
         d->indexRefreshed = true;
@@ -242,7 +241,7 @@ void ComponentUpdateTask::loadComponents()
             qDebug() << "Remote loading is being run for metadata index";
             RemoteLoadStatus status;
             status.type = RemoteLoadStatus::Type::Index;
-            watchRemoteLoad(indexLoadTask.get(), status);
+            watchRemoteLoad(indexLoadTask, status);
             if (d->netmode == Net::Mode::Online)
             {
                 // The components are checked against the hashes the new
@@ -260,7 +259,7 @@ void ComponentUpdateTask::loadComponents()
     for (const auto& component_ptr : std::as_const(d->m_list->d->components))
     {
         Component* component = component_ptr.get();
-        Task::Ptr loadTask;
+        Task* loadTask = nullptr;
         LoadResult singleResult;
         RemoteLoadStatus::Type loadType;
         // FIXME: to do this right, we need to load the lists and decide on
@@ -298,7 +297,7 @@ void ComponentUpdateTask::loadComponents()
             RemoteLoadStatus status;
             status.type = loadType;
             status.uid = component->getID();
-            watchRemoteLoad(loadTask.get(), status);
+            watchRemoteLoad(loadTask, status);
         }
     }
     d->remoteTasksInProgress = d->remoteLoadStatusList.size();

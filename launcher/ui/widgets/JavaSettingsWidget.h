@@ -106,6 +106,6 @@ private: /* data */
     int observedPermGenMemory = 0;
     QString queuedCheck;
     uint64_t m_availableMemory = 0ull;
-    shared_qobject_ptr<JavaChecker> m_checker;
+    unique_qobject_ptr<JavaChecker> m_checker;
     JavaCheckResult m_result;
 };

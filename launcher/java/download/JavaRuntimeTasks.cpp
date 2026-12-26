@@ -539,7 +539,7 @@ QList<Release> parseMeta(const QJsonArray& runtimes, Provider provider,
 
 // Loads the metadata index if it isn't yet. Returns the download to wait for,
 // null if there is nothing to wait for.
-Task::Ptr loadMetaIndex()
+Task* loadMetaIndex()
 {
     auto index = APPLICATION->metadataIndex();
     if (index->isLoaded())
@@ -573,7 +573,7 @@ bool VersionListTask::abort()
     }
     if (m_metaTask)
     {
-        disconnect(m_metaTask.get(), nullptr, this, nullptr);
+        disconnect(m_metaTask.data(), nullptr, this, nullptr);
     }
     emitAborted();
     return true;
@@ -593,7 +593,7 @@ void VersionListTask::executeTask()
     m_metaTask = loadMetaIndex();
     if (m_metaTask)
     {
-        connect(m_metaTask.get(), &Task::finished, this,
+        connect(m_metaTask.data(), &Task::finished, this,
                 &VersionListTask::metaIndexLoaded, Qt::QueuedConnection);
         return;
     }
@@ -602,7 +602,7 @@ void VersionListTask::executeTask()
 
 void VersionListTask::metaIndexLoaded()
 {
-    m_metaTask.reset();
+    m_metaTask.clear();
     auto index = APPLICATION->metadataIndex();
     auto uid = metaUid(m_provider);
     if (!index->isLoaded() || !index->hasUid(uid))
@@ -617,7 +617,7 @@ void VersionListTask::metaIndexLoaded()
     m_metaTask = list->getCurrentTask();
     if (m_metaTask)
     {
-        connect(m_metaTask.get(), &Task::finished, this,
+        connect(m_metaTask.data(), &Task::finished, this,
                 &VersionListTask::metaListLoaded, Qt::QueuedConnection);
         return;
     }
@@ -626,7 +626,7 @@ void VersionListTask::metaIndexLoaded()
 
 void VersionListTask::metaListLoaded()
 {
-    m_metaTask.reset();
+    m_metaTask.clear();
     auto list = APPLICATION->metadataIndex()->get(metaUid(m_provider));
     if (!list->isLoaded())
     {
@@ -767,7 +767,7 @@ bool ReleaseListTask::abort()
     }
     if (m_metaTask)
     {
-        disconnect(m_metaTask.get(), nullptr, this, nullptr);
+        disconnect(m_metaTask.data(), nullptr, this, nullptr);
     }
     emitAborted();
     return true;
@@ -787,7 +787,7 @@ void ReleaseListTask::executeTask()
     m_metaTask = loadMetaIndex();
     if (m_metaTask)
     {
-        connect(m_metaTask.get(), &Task::finished, this,
+        connect(m_metaTask.data(), &Task::finished, this,
                 &ReleaseListTask::metaIndexLoaded, Qt::QueuedConnection);
         return;
     }
@@ -796,7 +796,7 @@ void ReleaseListTask::executeTask()
 
 void ReleaseListTask::metaIndexLoaded()
 {
-    m_metaTask.reset();
+    m_metaTask.clear();
     auto index = APPLICATION->metadataIndex();
     auto uid = metaUid(m_provider);
     if (!index->isLoaded() || !index->hasUid(uid))
@@ -811,7 +811,7 @@ void ReleaseListTask::metaIndexLoaded()
     m_metaTask = list->getCurrentTask();
     if (m_metaTask)
     {
-        connect(m_metaTask.get(), &Task::finished, this,
+        connect(m_metaTask.data(), &Task::finished, this,
                 &ReleaseListTask::metaListLoaded, Qt::QueuedConnection);
         return;
     }
@@ -820,7 +820,7 @@ void ReleaseListTask::metaIndexLoaded()
 
 void ReleaseListTask::metaListLoaded()
 {
-    m_metaTask.reset();
+    m_metaTask.clear();
     auto uid = metaUid(m_provider);
     auto list = APPLICATION->metadataIndex()->get(uid);
     if (!list->isLoaded())
@@ -843,7 +843,7 @@ void ReleaseListTask::metaListLoaded()
     m_metaTask = version->getCurrentTask();
     if (m_metaTask)
     {
-        connect(m_metaTask.get(), &Task::finished, this,
+        connect(m_metaTask.data(), &Task::finished, this,
                 &ReleaseListTask::metaVersionLoaded, Qt::QueuedConnection);
         return;
     }
@@ -852,7 +852,7 @@ void ReleaseListTask::metaListLoaded()
 
 void ReleaseListTask::metaVersionLoaded()
 {
-    m_metaTask.reset();
+    m_metaTask.clear();
     auto version = APPLICATION->metadataIndex()->get(
         metaUid(m_provider), QString("java%1").arg(m_major));
     const auto data = version->data();
@@ -1076,8 +1076,7 @@ void InstallTask::resolveNext()
 
 void InstallTask::releaseListFinished()
 {
-    auto task = m_listTask;
-    m_listTask.reset();
+    auto task = std::move(m_listTask);
     if (m_aborted)
     {
         return;

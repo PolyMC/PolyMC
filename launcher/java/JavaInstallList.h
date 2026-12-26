@@ -45,7 +45,7 @@ class JavaInstallList : public BaseVersionList
 public:
     explicit JavaInstallList(QObject* parent = 0);
 
-    Task::Ptr getLoadTask() override;
+    Task* getLoadTask() override;
     bool isLoaded() override;
     const BaseVersionPtr at(int i) const override;
     int count() const override;
@@ -58,12 +58,12 @@ public slots:
 
 protected:
     void load();
-    Task::Ptr getCurrentTask();
+    Task* getCurrentTask();
     void sortVersions();
 
 protected:
     Status m_status = Status::NotDone;
-    shared_qobject_ptr<JavaListLoadTask> m_loadTask;
+    unique_qobject_ptr<JavaListLoadTask> m_loadTask;
     QList<BaseVersionPtr> m_vlist;
     bool prevIgnoreSymlinks;
 };
@@ -81,6 +81,6 @@ public slots:
     void javaCheckerFinished();
 
 protected:
-    shared_qobject_ptr<JavaCheckerJob> m_job;
+    unique_qobject_ptr<JavaCheckerJob> m_job;
     QPointer<JavaInstallList> m_list;
 };

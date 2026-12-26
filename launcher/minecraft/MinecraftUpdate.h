@@ -16,8 +16,9 @@
 #pragma once
 
 #include <QObject>
-#include <QList>
+#include <QPointer>
 #include <QString>
+#include <vector>
 
 #include "tasks/Task.h"
 
@@ -58,9 +59,15 @@ private:
     void next();
 
 private:
+    struct Step
+    {
+        Task::Ptr owned;
+        QPointer<Task> task;
+    };
+
     MinecraftInstance* m_inst = nullptr;
     Part m_part = Part::All;
-    QList<Task::Ptr> m_tasks;
+    std::vector<Step> m_tasks;
     QString m_preFailure;
     int m_currentTask = -1;
     bool m_abort = false;

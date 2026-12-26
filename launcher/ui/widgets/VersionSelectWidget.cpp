@@ -138,18 +138,18 @@ void VersionSelectWidget::loadList()
         return;
     }
 
-    auto newTask = m_vlist->getLoadTask();
+    auto* newTask = m_vlist->getLoadTask();
     if (!newTask)
     {
         return;
     }
 
-    if (loadTask && loadTask != newTask.get())
+    if (loadTask && loadTask != newTask)
     {
         disconnect(loadTask, nullptr, this, nullptr);
     }
 
-    loadTask = newTask.get();
+    loadTask = newTask;
     connect(loadTask, &Task::succeeded, this,
             &VersionSelectWidget::onTaskSucceeded, Qt::UniqueConnection);
     connect(loadTask, &Task::failed, this, &VersionSelectWidget::onTaskFailed,

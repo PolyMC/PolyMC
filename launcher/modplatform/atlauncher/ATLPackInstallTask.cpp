@@ -405,7 +405,10 @@ void PackInstallTask::disconnectMetaTasks()
 {
     for (const auto& task : std::as_const(m_meta_tasks))
     {
-        disconnect(task.get(), nullptr, this, nullptr);
+        if (task)
+        {
+            disconnect(task.data(), nullptr, this, nullptr);
+        }
     }
     m_meta_tasks.clear();
     m_on_meta_loaded = nullptr;
@@ -563,13 +566,13 @@ void PackInstallTask::preloadMetadata()
         }
     }
 
-    QList<Task::Ptr> tasks;
+    QList<Task*> tasks;
     for (const auto& uid : std::as_const(list_uids))
     {
         auto vlist = APPLICATION->metadataIndex()->get(uid);
         if (!vlist->isLoaded())
         {
-            if (auto task = vlist->getLoadTask())
+            if (auto* task = vlist->getLoadTask())
             {
                 tasks.append(task);
             }
@@ -582,22 +585,23 @@ void PackInstallTask::preloadMetadata()
     waitForMetaTasks(tasks, &PackInstallTask::onMetaListsLoaded);
 }
 
-void PackInstallTask::waitForMetaTasks(const QList<Task::Ptr>& tasks,
+void PackInstallTask::waitForMetaTasks(const QList<Task*>& tasks,
                                        void (PackInstallTask::*onComplete)())
 {
     disconnectMetaTasks();
     m_on_meta_loaded = onComplete;
 
-    for (const auto& task : tasks)
+    for (Task* task : tasks)
     {
-        if (!task || task->isFinished() || m_meta_tasks.contains(task))
+        QPointer<Task> guarded(task);
+        if (!guarded || guarded->isFinished() || m_meta_tasks.contains(guarded))
         {
             continue;
         }
-        m_meta_tasks.append(task);
-        connect(task.get(), &Task::finished, this,
+        m_meta_tasks.append(guarded);
+        connect(task, &Task::finished, this,
                 &PackInstallTask::onMetaTaskFinished);
-        connect(task.get(), &Task::details, this, &Task::details);
+        connect(task, &Task::details, this, &Task::details);
     }
 
     m_meta_tasks_total = m_meta_tasks.size();
@@ -619,7 +623,7 @@ void PackInstallTask::onMetaTaskFinished()
     auto* finished_task = sender();
     for (int i = 0; i < m_meta_tasks.size(); ++i)
     {
-        if (m_meta_tasks.at(i).get() == finished_task)
+        if (m_meta_tasks.at(i).data() == finished_task)
         {
             disconnect(finished_task, nullptr, this, nullptr);
             m_meta_tasks.removeAt(i);
@@ -643,7 +647,7 @@ void PackInstallTask::onMetaTaskFinished()
 
 void PackInstallTask::onMetaListsLoaded()
 {
-    QList<Task::Ptr> tasks;
+    QList<Task*> tasks;
     for (const auto& [uid, version] : std::as_const(m_meta_versions_to_load))
     {
         auto vlist = APPLICATION->metadataIndex()->get(uid);
@@ -655,7 +659,7 @@ void PackInstallTask::onMetaListsLoaded()
         if (!ver->isLoaded())
         {
             ver->load(Net::Mode::Online);
-            if (auto task = ver->getCurrentTask())
+            if (auto* task = ver->getCurrentTask())
             {
                 tasks.append(task);
             }

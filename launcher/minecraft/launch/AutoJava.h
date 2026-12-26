@@ -46,5 +46,5 @@ private:
     void use(const JavaRuntime::InstalledRuntime& runtime);
     void fallBack(const QString& reason);
 
-    shared_qobject_ptr<JavaRuntime::InstallTask> m_installTask;
+    unique_qobject_ptr<JavaRuntime::InstallTask> m_installTask;
 };

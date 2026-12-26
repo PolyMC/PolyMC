@@ -62,7 +62,15 @@ void FlameCreationTask::stopSubtasks()
             task->abort();
         }
     }
-    m_mod_id_resolver.reset();
+    if (m_mod_id_resolver)
+    {
+        auto resolver = std::move(m_mod_id_resolver);
+        disconnect(resolver.get(), nullptr, this, nullptr);
+        if (resolver->isRunning())
+        {
+            resolver->abort();
+        }
+    }
     m_old_files_response.reset();
     m_old_files.clear();
     m_metadata_entries.clear();
@@ -613,9 +621,8 @@ void FlameCreationTask::startCreation()
         instance.saveNow();
     }
 
-    m_mod_id_resolver =
-        new Flame::FileResolvingTask(APPLICATION->network(), m_pack);
-    m_current_task = m_mod_id_resolver;
+    m_mod_id_resolver.reset(
+        new Flame::FileResolvingTask(APPLICATION->network(), m_pack));
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::finished, this,
             &FlameCreationTask::onModIdsResolved);
     connect(m_mod_id_resolver.get(), &Flame::FileResolvingTask::progress, this,
@@ -632,7 +639,6 @@ void FlameCreationTask::startCreation()
 
 void FlameCreationTask::onModIdsResolved()
 {
-    auto task = std::move(m_current_task);
     auto resolver = std::move(m_mod_id_resolver);
     if (!isRunning())
     {

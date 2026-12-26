@@ -16,6 +16,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
 #include "tasks/Task.h"
@@ -40,7 +41,7 @@ private:
     void subtaskAborted();
 
     MinecraftInstance* m_inst = nullptr;
-    Task::Ptr m_task;
+    QPointer<Task> m_task;
     QString m_preFailure;
     QString m_fail_reason;
 };

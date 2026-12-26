@@ -274,11 +274,11 @@ bool Meta::BaseEntity::shouldStartRemoteUpdate() const
     return !m_updateTask || !m_updateTask->isRunning();
 }
 
-Task::Ptr Meta::BaseEntity::getCurrentTask()
+Task* Meta::BaseEntity::getCurrentTask()
 {
     if (m_updateTask && m_updateTask->isRunning())
     {
-        return m_updateTask;
+        return m_updateTask.get();
     }
     return nullptr;
 }

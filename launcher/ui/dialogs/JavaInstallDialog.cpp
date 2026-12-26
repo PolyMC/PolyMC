@@ -307,8 +307,7 @@ void JavaInstallDialog::loadMajors()
 
 void JavaInstallDialog::majorsLoaded()
 {
-    auto task = m_majorTask;
-    m_majorTask.reset();
+    auto task = std::move(m_majorTask);
     if (!task->wasSuccessful())
     {
         setPlaceholder(m_majorTree, tr("Failed to load"));
@@ -372,8 +371,7 @@ void JavaInstallDialog::loadReleases()
 
 void JavaInstallDialog::releasesLoaded()
 {
-    auto task = m_releaseTask;
-    m_releaseTask.reset();
+    auto task = std::move(m_releaseTask);
     if (!task->wasSuccessful())
     {
         setPlaceholder(m_releaseTree,

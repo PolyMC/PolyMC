@@ -88,8 +88,8 @@ private:
     QPushButton* m_refreshButton;
     QPushButton* m_cancelButton;
 
-    shared_qobject_ptr<JavaRuntime::VersionListTask> m_majorTask;
-    shared_qobject_ptr<JavaRuntime::ReleaseListTask> m_releaseTask;
+    unique_qobject_ptr<JavaRuntime::VersionListTask> m_majorTask;
+    unique_qobject_ptr<JavaRuntime::ReleaseListTask> m_releaseTask;
 
     // results are kept while the dialog is open, Refresh drops them for the
     // current provider

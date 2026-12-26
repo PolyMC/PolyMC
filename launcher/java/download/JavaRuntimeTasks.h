@@ -19,6 +19,7 @@
 
 #include <QDateTime>
 #include <QFutureWatcher>
+#include <QPointer>
 #include <QTemporaryDir>
 #include <memory>
 
@@ -91,7 +92,7 @@ private:
 
     Provider m_provider;
     NetJob::Ptr m_job;
-    Task::Ptr m_metaTask;
+    QPointer<Task> m_metaTask;
     QByteArray m_data;
     QList<int> m_majors;
 };
@@ -142,7 +143,7 @@ private:
     Provider m_provider;
     int m_major;
     NetJob::Ptr m_job;
-    Task::Ptr m_metaTask;
+    QPointer<Task> m_metaTask;
     QByteArray m_data;
     QList<Release> m_releases;
 };
@@ -209,7 +210,7 @@ private:
     QList<int> m_majors;
     int m_majorIndex = 0;
     QString m_lastError;
-    shared_qobject_ptr<ReleaseListTask> m_listTask;
+    unique_qobject_ptr<ReleaseListTask> m_listTask;
 
     Release m_release;
     NetJob::Ptr m_job;

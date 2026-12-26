@@ -5,7 +5,7 @@
 #include "QObjectPtr.h"
 #include "net/NetAction.h"
 
-typedef shared_qobject_ptr<class SkinDelete> SkinDeletePtr;
+using SkinDeletePtr = unique_qobject_ptr<class SkinDelete>;
 
 class SkinDelete : public NetAction
 {

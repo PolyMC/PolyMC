@@ -83,8 +83,7 @@ void AutoJava::proceed()
 
 void AutoJava::installFinished()
 {
-    auto task = m_installTask;
-    m_installTask.reset();
+    auto task = std::move(m_installTask);
 
     if (task->getState() == Task::State::AbortedByUser)
     {

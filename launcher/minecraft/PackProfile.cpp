@@ -384,9 +384,9 @@ void PackProfile::reload(Net::Mode netmode)
     }
 }
 
-Task::Ptr PackProfile::getCurrentTask()
+Task* PackProfile::getCurrentTask()
 {
-    return d->m_updateTask;
+    return d->m_updateTask.get();
 }
 
 void PackProfile::resolve(Net::Mode netmode)

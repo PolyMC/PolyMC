@@ -276,8 +276,8 @@ void PackInstallTask::resolveMods()
         return;
     }
 
-    m_mod_id_resolver_task =
-        new Flame::FileResolvingTask(APPLICATION->network(), manifest);
+    m_mod_id_resolver_task.reset(
+        new Flame::FileResolvingTask(APPLICATION->network(), manifest));
 
     connect(m_mod_id_resolver_task.get(), &Flame::FileResolvingTask::succeeded,
             this, &PackInstallTask::onResolveModsSucceeded);

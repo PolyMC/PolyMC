@@ -14,13 +14,13 @@ unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
 
     if (!filter_widget->versionList()->isLoaded())
     {
-        auto task = filter_widget->versionList()->getLoadTask();
+        auto* task = filter_widget->versionList()->getLoadTask();
         if (task)
         {
             // Use the widget as context, the task can outlive it
-            connect(task.get(), &Task::succeeded, filter_widget,
+            connect(task, &Task::succeeded, filter_widget,
                     &ModFilterWidget::onVersionIndexLoaded);
-            connect(task.get(), &Task::failed, filter_widget,
+            connect(task, &Task::failed, filter_widget,
                     &ModFilterWidget::onVersionIndexFailed);
 
             if (!task->isRunning())

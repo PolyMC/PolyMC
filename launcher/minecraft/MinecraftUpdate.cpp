@@ -41,7 +41,8 @@ void MinecraftUpdate::executeTask()
     // create folders
     if (with_files)
     {
-        m_tasks.append(new FoldersTask(m_inst));
+        auto* task = new FoldersTask(m_inst);
+        m_tasks.push_back({Task::Ptr(task), task});
     }
 
     // add metadata update task if necessary
@@ -49,29 +50,31 @@ void MinecraftUpdate::executeTask()
     {
         auto components = m_inst->getPackProfile();
         components->reload(Net::Mode::Online);
-        auto task = components->getCurrentTask();
-        if (task)
+        if (Task* task = components->getCurrentTask())
         {
-            m_tasks.append(task);
+            m_tasks.push_back({nullptr, task});
         }
     }
 
     // libraries download
     if (with_files)
     {
-        m_tasks.append(new LibrariesTask(m_inst));
+        auto* task = new LibrariesTask(m_inst);
+        m_tasks.push_back({Task::Ptr(task), task});
     }
 
     // FML libraries download and copy into the instance
     if (with_files)
     {
-        m_tasks.append(new FMLLibrariesTask(m_inst));
+        auto* task = new FMLLibrariesTask(m_inst);
+        m_tasks.push_back({Task::Ptr(task), task});
     }
 
     // assets update
     if (with_files)
     {
-        m_tasks.append(new AssetUpdateTask(m_inst));
+        auto* task = new AssetUpdateTask(m_inst);
+        m_tasks.push_back({Task::Ptr(task), task});
     }
 
     if (!m_preFailure.isEmpty())
@@ -97,27 +100,33 @@ void MinecraftUpdate::next()
     m_currentTask++;
     if (m_currentTask > 0)
     {
-        auto task = m_tasks[m_currentTask - 1];
-        disconnect(task.get(), &Task::succeeded, this,
-                   &MinecraftUpdate::subtaskSucceeded);
-        disconnect(task.get(), &Task::failed, this,
-                   &MinecraftUpdate::subtaskFailed);
-        disconnect(task.get(), &Task::aborted, this,
-                   &MinecraftUpdate::subtaskAborted);
-        disconnect(task.get(), &Task::progress, this,
-                   &MinecraftUpdate::setProgress);
-        disconnect(task.get(), &Task::progressFormat, this,
-                   &MinecraftUpdate::setProgressFormat);
-        disconnect(task.get(), &Task::status, this,
-                   &MinecraftUpdate::setStatus);
-        disconnect(task.get(), &Task::details, this, &Task::details);
+        if (Task* task = m_tasks[m_currentTask - 1].task)
+        {
+            disconnect(task, &Task::succeeded, this,
+                       &MinecraftUpdate::subtaskSucceeded);
+            disconnect(task, &Task::failed, this,
+                       &MinecraftUpdate::subtaskFailed);
+            disconnect(task, &Task::aborted, this,
+                       &MinecraftUpdate::subtaskAborted);
+            disconnect(task, &Task::progress, this,
+                       &MinecraftUpdate::setProgress);
+            disconnect(task, &Task::progressFormat, this,
+                       &MinecraftUpdate::setProgressFormat);
+            disconnect(task, &Task::status, this, &MinecraftUpdate::setStatus);
+            disconnect(task, &Task::details, this, &Task::details);
+        }
     }
-    if (m_currentTask == m_tasks.size())
+    if (m_currentTask == static_cast<int>(m_tasks.size()))
     {
         emitSucceeded();
         return;
     }
-    auto task = m_tasks[m_currentTask];
+    Task* task = m_tasks[m_currentTask].task;
+    if (!task)
+    {
+        next();
+        return;
+    }
     // if the task is already finished by the time we look at it, propagate
     // failure or skip on success
     if (task->isFinished())
@@ -135,21 +144,20 @@ void MinecraftUpdate::next()
             return;
         }
         qDebug() << "MinecraftUpdate: Skipping finished subtask"
-                 << m_currentTask << ":" << task.get();
+                 << m_currentTask << ":" << task;
         next();
         return;
     }
     setProgressFormat(QString());
     emit details(QString());
-    connect(task.get(), &Task::succeeded, this,
-            &MinecraftUpdate::subtaskSucceeded);
-    connect(task.get(), &Task::failed, this, &MinecraftUpdate::subtaskFailed);
-    connect(task.get(), &Task::aborted, this, &MinecraftUpdate::subtaskAborted);
-    connect(task.get(), &Task::progress, this, &MinecraftUpdate::setProgress);
-    connect(task.get(), &Task::progressFormat, this,
+    connect(task, &Task::succeeded, this, &MinecraftUpdate::subtaskSucceeded);
+    connect(task, &Task::failed, this, &MinecraftUpdate::subtaskFailed);
+    connect(task, &Task::aborted, this, &MinecraftUpdate::subtaskAborted);
+    connect(task, &Task::progress, this, &MinecraftUpdate::setProgress);
+    connect(task, &Task::progressFormat, this,
             &MinecraftUpdate::setProgressFormat);
-    connect(task.get(), &Task::status, this, &MinecraftUpdate::setStatus);
-    connect(task.get(), &Task::details, this, &Task::details);
+    connect(task, &Task::status, this, &MinecraftUpdate::setStatus);
+    connect(task, &Task::details, this, &Task::details);
     // if the task is already running, do not start it again
     if (!task->isRunning())
     {
@@ -175,7 +183,7 @@ void MinecraftUpdate::subtaskSucceeded()
         return;
     }
     auto senderTask = QObject::sender();
-    auto currentTask = m_tasks[m_currentTask].get();
+    Task* currentTask = m_tasks[m_currentTask].task;
     if (senderTask != currentTask)
     {
         qDebug() << "MinecraftUpdate: Subtask" << sender()
@@ -194,7 +202,7 @@ void MinecraftUpdate::subtaskFailed(QString error)
         return;
     }
     auto senderTask = QObject::sender();
-    auto currentTask = m_tasks[m_currentTask].get();
+    Task* currentTask = m_tasks[m_currentTask].task;
     if (senderTask != currentTask)
     {
         qDebug() << "MinecraftUpdate: Subtask" << sender()
@@ -220,10 +228,11 @@ bool MinecraftUpdate::abort()
     if (!m_abort)
     {
         m_abort = true;
-        if (m_currentTask >= 0 && m_currentTask < m_tasks.size())
+        if (m_currentTask >= 0 &&
+            m_currentTask < static_cast<int>(m_tasks.size()))
         {
-            auto task = m_tasks[m_currentTask];
-            if (task->canAbort())
+            if (Task* task = m_tasks[m_currentTask].task;
+                task && task->canAbort())
             {
                 return task->abort();
             }

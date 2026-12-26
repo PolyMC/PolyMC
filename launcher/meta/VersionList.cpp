@@ -49,7 +49,7 @@ VersionList::VersionList(const QString& uid, QObject* parent)
     setObjectName("Version list: " + uid);
 }
 
-Task::Ptr VersionList::getLoadTask()
+Task* VersionList::getLoadTask()
 {
     load(Net::Mode::Online);
     return getCurrentTask();

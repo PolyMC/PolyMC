@@ -157,9 +157,9 @@ void GtnhPage::fetchVersions()
 
     auto list = APPLICATION->metadataIndex()->get(META_UID);
     list->load(Net::Mode::Online);
-    if (auto task = list->getCurrentTask())
+    if (auto* task = list->getCurrentTask())
     {
-        connect(task.get(), &Task::finished, this, &GtnhPage::onVersionsLoaded,
+        connect(task, &Task::finished, this, &GtnhPage::onVersionsLoaded,
                 Qt::QueuedConnection);
         return;
     }
@@ -249,8 +249,8 @@ void GtnhPage::onSelectionChanged()
 {
     if (m_versionTask)
     {
-        disconnect(m_versionTask.get(), nullptr, this, nullptr);
-        m_versionTask.reset();
+        disconnect(m_versionTask.data(), nullptr, this, nullptr);
+        m_versionTask.clear();
     }
 
     m_javaBox->clear();
@@ -271,11 +271,11 @@ void GtnhPage::onSelectionChanged()
         {
             version->load(Net::Mode::Online);
         }
-        if (auto task = version->getCurrentTask())
+        if (auto* task = version->getCurrentTask())
         {
             m_versionTask = task;
             m_infoLabel->setText(tr("Loading version..."));
-            connect(m_versionTask.get(), &Task::finished, this,
+            connect(m_versionTask.data(), &Task::finished, this,
                     &GtnhPage::onVersionLoaded, Qt::QueuedConnection);
             return;
         }
@@ -285,11 +285,11 @@ void GtnhPage::onSelectionChanged()
 
 void GtnhPage::onVersionLoaded()
 {
-    if (sender() != m_versionTask.get())
+    if (sender() != m_versionTask.data())
     {
         return;
     }
-    m_versionTask.reset();
+    m_versionTask.clear();
     showSelected();
 }
 

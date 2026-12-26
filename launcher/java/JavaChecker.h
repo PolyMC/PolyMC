@@ -29,7 +29,7 @@ struct JavaCheckResult
     } validity = Validity::Errored;
 };
 
-typedef shared_qobject_ptr<JavaChecker> JavaCheckerPtr;
+using JavaCheckerPtr = unique_qobject_ptr<JavaChecker>;
 class JavaChecker : public QObject
 {
     Q_OBJECT

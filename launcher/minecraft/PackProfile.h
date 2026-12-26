@@ -115,7 +115,7 @@ public:
     void resolve(Net::Mode netmode);
 
     /// get current running task...
-    Task::Ptr getCurrentTask();
+    Task* getCurrentTask();
 
     std::shared_ptr<LaunchProfile> getProfile() const;
 

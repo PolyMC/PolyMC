@@ -141,7 +141,7 @@ private:
 
     void deleteExistingFiles();
     void preloadMetadata();
-    void waitForMetaTasks(const QList<Task::Ptr>& tasks,
+    void waitForMetaTasks(const QList<Task*>& tasks,
                           void (PackInstallTask::*onComplete)());
     void disconnectMetaTasks();
     void onMetaTaskFinished();
@@ -159,7 +159,7 @@ private:
 
     NetJob::Ptr jobPtr;
     QByteArray response;
-    QList<Task::Ptr> m_meta_tasks;
+    QList<QPointer<Task>> m_meta_tasks;
     int m_meta_tasks_total = 0;
     QList<QPair<QString, QString>> m_meta_versions_to_load;
     void (PackInstallTask::*m_on_meta_loaded)() = nullptr;

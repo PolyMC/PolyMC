@@ -94,7 +94,7 @@ private:
     bool m_abortable = true;
 
     NetJob::Ptr m_net_job = nullptr;
-    shared_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver_task =
+    unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver_task =
         nullptr;
 
     QList<int> m_file_id_map;

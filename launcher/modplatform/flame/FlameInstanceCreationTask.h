@@ -56,7 +56,7 @@ private:
     QWidget* m_parent = nullptr;
 
     Task::Ptr m_current_task;
-    shared_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
+    unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
     Flame::Manifest m_pack;
 
     std::shared_ptr<QByteArray> m_old_files_response;

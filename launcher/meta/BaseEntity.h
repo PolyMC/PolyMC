@@ -57,7 +57,7 @@ public:
     bool shouldStartRemoteUpdate() const;
 
     void load(Net::Mode loadType);
-    Task::Ptr getCurrentTask();
+    Task* getCurrentTask();
 
 public: /* for parsers */
     void setSha256(const QString& sha256);

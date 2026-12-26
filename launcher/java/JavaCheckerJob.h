@@ -17,12 +17,14 @@
 
 #include <QList>
 #include <QString>
+#include <utility>
+#include <vector>
 #include "JavaChecker.h"
 #include "tasks/Task.h"
 #include "QObjectPtr.h"
 
 class JavaCheckerJob;
-typedef shared_qobject_ptr<JavaCheckerJob> JavaCheckerJobPtr;
+using JavaCheckerJobPtr = unique_qobject_ptr<JavaCheckerJob>;
 
 // FIXME: this just seems horribly redundant
 class JavaCheckerJob : public Task
@@ -34,16 +36,17 @@ public:
 
     bool addJavaCheckerAction(JavaCheckerPtr base)
     {
-        javacheckers.append(base);
+        auto* checker = base.get();
+        javacheckers.push_back(std::move(base));
         // if this is already running, the action needs to be started right
         // away!
         if (isRunning())
         {
             javaresults.append(JavaCheckResult());
-            setProgress(num_finished, javacheckers.size());
-            connect(base.get(), &JavaChecker::checkFinished, this,
+            setProgress(num_finished, static_cast<qint64>(javacheckers.size()));
+            connect(checker, &JavaChecker::checkFinished, this,
                     &JavaCheckerJob::partFinished);
-            base->performCheck();
+            checker->performCheck();
         }
         return true;
     }
@@ -60,7 +63,7 @@ protected:
 
 private:
     QString m_job_name;
-    QList<JavaCheckerPtr> javacheckers;
+    std::vector<JavaCheckerPtr> javacheckers;
     QList<JavaCheckResult> javaresults;
     int num_finished = 0;
 };

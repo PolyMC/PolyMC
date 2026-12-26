@@ -23,14 +23,14 @@ void JavaCheckerJob::partFinished(const JavaCheckResult& result)
     num_finished++;
     qDebug() << m_job_name.toLocal8Bit() << "progress:" << num_finished << "/"
              << javacheckers.size();
-    setProgress(num_finished, javacheckers.size());
+    setProgress(num_finished, static_cast<qint64>(javacheckers.size()));
 
     if (result.id >= 0 && result.id < javaresults.size())
     {
         javaresults.replace(result.id, result);
     }
 
-    if (num_finished == javacheckers.size())
+    if (num_finished == static_cast<int>(javacheckers.size()))
     {
         emitSucceeded();
     }
@@ -40,13 +40,13 @@ void JavaCheckerJob::executeTask()
 {
     qDebug() << m_job_name.toLocal8Bit() << " started.";
     // Nothing to check means partFinished() is never called
-    if (javacheckers.isEmpty())
+    if (javacheckers.empty())
     {
         QMetaObject::invokeMethod(this, &JavaCheckerJob::emitSucceeded,
                                   Qt::QueuedConnection);
         return;
     }
-    for (auto iter : std::as_const(javacheckers))
+    for (const auto& iter : std::as_const(javacheckers))
     {
         javaresults.append(JavaCheckResult());
         connect(iter.get(), &JavaChecker::checkFinished, this,

@@ -22,15 +22,15 @@ void MinecraftLoadAndCheck::executeTask()
         emitSucceeded();
         return;
     }
-    connect(m_task.get(), &Task::succeeded, this,
+    connect(m_task.data(), &Task::succeeded, this,
             &MinecraftLoadAndCheck::subtaskSucceeded);
-    connect(m_task.get(), &Task::failed, this,
+    connect(m_task.data(), &Task::failed, this,
             &MinecraftLoadAndCheck::subtaskFailed);
-    connect(m_task.get(), &Task::aborted, this,
+    connect(m_task.data(), &Task::aborted, this,
             &MinecraftLoadAndCheck::subtaskAborted);
-    connect(m_task.get(), &Task::progress, this,
+    connect(m_task.data(), &Task::progress, this,
             &MinecraftLoadAndCheck::progress);
-    connect(m_task.get(), &Task::status, this,
+    connect(m_task.data(), &Task::status, this,
             &MinecraftLoadAndCheck::setStatus);
 }
 

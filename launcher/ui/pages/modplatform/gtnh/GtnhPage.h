@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QIcon>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 #include <QWidget>
@@ -86,7 +87,7 @@ private:
     QLabel* m_infoLabel = nullptr;
 
     QVector<Meta::VersionPtr> m_versions;
-    Task::Ptr m_versionTask;
+    QPointer<Task> m_versionTask;
     // The oldest Java of the download the user picked, kept between versions
     int m_preferredJava = 0;
     bool m_loading = false;
