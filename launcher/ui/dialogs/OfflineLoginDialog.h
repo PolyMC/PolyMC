@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QtWidgets/QDialog>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QString>
 
@@ -40,6 +41,6 @@ protected slots:
 private:
     Ui::OfflineLoginDialog* ui;
     MinecraftAccountPtr m_account;
-    Task::Ptr m_loginTask;
+    QPointer<Task> m_loginTask;
     QRegularExpression regex;
 };

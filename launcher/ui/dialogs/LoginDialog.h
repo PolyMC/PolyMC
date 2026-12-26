@@ -16,6 +16,7 @@
 #pragma once
 
 #include <QtWidgets/QDialog>
+#include <QPointer>
 #include <QString>
 
 #include "minecraft/auth/AccountData.h"
@@ -61,6 +62,6 @@ protected slots:
 private:
     Ui::LoginDialog* ui;
     MinecraftAccountPtr m_account;
-    Task::Ptr m_loginTask;
+    QPointer<Task> m_loginTask;
     AccountType m_accountType;
 };

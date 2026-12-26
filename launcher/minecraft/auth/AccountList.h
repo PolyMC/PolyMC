@@ -39,6 +39,7 @@
 #include "QObjectPtr.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QVariant>
 #include <QAbstractListModel>
 #include <QString>
@@ -174,7 +175,7 @@ protected:
     QList<QString> m_refreshQueue;
     QTimer* m_refreshTimer;
     QTimer* m_nextTimer;
-    shared_qobject_ptr<AccountTask> m_currentTask;
+    QPointer<AccountTask> m_currentTask;
     MinecraftAccountPtr m_currentAccount;
 
     /*!

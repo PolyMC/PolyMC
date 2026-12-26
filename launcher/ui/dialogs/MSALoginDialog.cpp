@@ -122,17 +122,17 @@ void MSALoginDialog::startLogin()
     // Setup the login task and start it
     m_account = MinecraftAccount::createBlankMSA();
     m_loginTask = m_account->loginMSA();
-    connect(m_loginTask.get(), &Task::failed, this,
+    connect(m_loginTask.data(), &Task::failed, this,
             &MSALoginDialog::onTaskFailed);
-    connect(m_loginTask.get(), &Task::succeeded, this,
+    connect(m_loginTask.data(), &Task::succeeded, this,
             &MSALoginDialog::onTaskSucceeded);
-    connect(m_loginTask.get(), &Task::status, this,
+    connect(m_loginTask.data(), &Task::status, this,
             &MSALoginDialog::onTaskStatus);
-    connect(m_loginTask.get(), &Task::progress, this,
+    connect(m_loginTask.data(), &Task::progress, this,
             &MSALoginDialog::onTaskProgress);
-    connect(m_loginTask.get(), &AccountTask::showVerificationUriAndCode, this,
+    connect(m_loginTask.data(), &AccountTask::showVerificationUriAndCode, this,
             &MSALoginDialog::showVerificationUriAndCode);
-    connect(m_loginTask.get(), &AccountTask::hideVerificationUriAndCode, this,
+    connect(m_loginTask.data(), &AccountTask::hideVerificationUriAndCode, this,
             &MSALoginDialog::hideVerificationUriAndCode);
     m_loginTask->start();
 }
@@ -149,12 +149,12 @@ void MSALoginDialog::stopLoginTask()
     m_externalLoginTimer.stop();
     if (m_loginTask)
     {
-        disconnect(m_loginTask.get(), nullptr, this, nullptr);
+        disconnect(m_loginTask.data(), nullptr, this, nullptr);
         if (m_loginTask->isRunning())
         {
             m_loginTask->abort();
         }
-        m_loginTask.reset();
+        m_loginTask.clear();
     }
 }
 

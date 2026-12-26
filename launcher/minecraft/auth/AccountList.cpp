@@ -862,11 +862,11 @@ void AccountList::tryNext()
                 if (m_currentTask)
                 {
                     m_currentAccount = account;
-                    connect(m_currentTask.get(), &AccountTask::succeeded, this,
+                    connect(m_currentTask.data(), &AccountTask::succeeded, this,
                             &AccountList::authSucceeded);
-                    connect(m_currentTask.get(), &AccountTask::failed, this,
+                    connect(m_currentTask.data(), &AccountTask::failed, this,
                             &AccountList::authFailed);
-                    connect(m_currentTask.get(), &AccountTask::aborted, this,
+                    connect(m_currentTask.data(), &AccountTask::aborted, this,
                             &AccountList::authAborted);
                     m_currentTask->start();
                     qDebug() << "RefreshSchedule: Processing account "
@@ -889,9 +889,9 @@ void AccountList::authSucceeded()
     qDebug() << "RefreshSchedule: Background account refresh succeeded";
     if (m_currentTask)
     {
-        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+        disconnect(m_currentTask.data(), nullptr, this, nullptr);
     }
-    m_currentTask.reset();
+    m_currentTask.clear();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
 }
@@ -902,9 +902,9 @@ void AccountList::authFailed(QString reason)
              << reason;
     if (m_currentTask)
     {
-        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+        disconnect(m_currentTask.data(), nullptr, this, nullptr);
     }
-    m_currentTask.reset();
+    m_currentTask.clear();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
 }
@@ -914,9 +914,9 @@ void AccountList::authAborted()
     qDebug() << "RefreshSchedule: Background account refresh aborted";
     if (m_currentTask)
     {
-        disconnect(m_currentTask.get(), nullptr, this, nullptr);
+        disconnect(m_currentTask.data(), nullptr, this, nullptr);
     }
-    m_currentTask.reset();
+    m_currentTask.clear();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
 }

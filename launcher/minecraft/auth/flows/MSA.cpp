@@ -12,33 +12,35 @@
 MSASilent::MSASilent(AccountDataPtr data, QObject* parent)
     : AuthFlow(std::move(data), parent)
 {
-    m_steps.append(new MSAStep(m_data, MSAStep::Action::Refresh));
-    m_steps.append(new XboxUserStep(m_data));
-    m_steps.append(new XboxAuthorizationStep(m_data, &m_data->xboxApiToken,
-                                             "http://xboxlive.com", "Xbox"));
-    m_steps.append(
-        new XboxAuthorizationStep(m_data, &m_data->mojangservicesToken,
-                                  "rp://api.minecraftservices.com/", "Mojang"));
-    m_steps.append(new LauncherLoginStep(m_data));
-    m_steps.append(new EntitlementsStep(m_data));
-    m_steps.append(new MinecraftProfileStep(m_data));
-    m_steps.append(new GetSkinStep(m_data));
+    m_steps.push_back(
+        makeUniqueQObjectPtr<MSAStep>(m_data, MSAStep::Action::Refresh));
+    m_steps.push_back(makeUniqueQObjectPtr<XboxUserStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<XboxAuthorizationStep>(
+        m_data, &m_data->xboxApiToken, "http://xboxlive.com", "Xbox"));
+    m_steps.push_back(makeUniqueQObjectPtr<XboxAuthorizationStep>(
+        m_data, &m_data->mojangservicesToken, "rp://api.minecraftservices.com/",
+        "Mojang"));
+    m_steps.push_back(makeUniqueQObjectPtr<LauncherLoginStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<EntitlementsStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<MinecraftProfileStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<GetSkinStep>(m_data));
 }
 
 MSAInteractive::MSAInteractive(AccountDataPtr data, QObject* parent)
     : AuthFlow(std::move(data), parent)
 {
-    m_steps.append(new MSAStep(m_data, MSAStep::Action::Login));
-    m_steps.append(new XboxUserStep(m_data));
-    m_steps.append(new XboxAuthorizationStep(m_data, &m_data->xboxApiToken,
-                                             "http://xboxlive.com", "Xbox"));
-    m_steps.append(
-        new XboxAuthorizationStep(m_data, &m_data->mojangservicesToken,
-                                  "rp://api.minecraftservices.com/", "Mojang"));
-    m_steps.append(new LauncherLoginStep(m_data));
-    m_steps.append(new EntitlementsStep(m_data));
-    m_steps.append(new MinecraftProfileStep(m_data));
-    m_steps.append(new GetSkinStep(m_data));
+    m_steps.push_back(
+        makeUniqueQObjectPtr<MSAStep>(m_data, MSAStep::Action::Login));
+    m_steps.push_back(makeUniqueQObjectPtr<XboxUserStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<XboxAuthorizationStep>(
+        m_data, &m_data->xboxApiToken, "http://xboxlive.com", "Xbox"));
+    m_steps.push_back(makeUniqueQObjectPtr<XboxAuthorizationStep>(
+        m_data, &m_data->mojangservicesToken, "rp://api.minecraftservices.com/",
+        "Mojang"));
+    m_steps.push_back(makeUniqueQObjectPtr<LauncherLoginStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<EntitlementsStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<MinecraftProfileStep>(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<GetSkinStep>(m_data));
 }
 
 #include "moc_MSA.cpp"

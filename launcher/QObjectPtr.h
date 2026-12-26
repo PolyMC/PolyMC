@@ -164,6 +164,24 @@ unique_qobject_ptr<T> makeUniqueQObjectPtr(Args&&... args)
     return unique_qobject_ptr<T>(new T(std::forward<Args>(args)...));
 }
 
+struct QObjectDeleteLater
+{
+    void operator()(QObject* obj) const noexcept
+    {
+        if (obj != nullptr)
+        {
+            obj->deleteLater();
+        }
+    }
+};
+
+template <typename T, typename... Args>
+std::shared_ptr<T> makeSharedQObject(Args&&... args)
+{
+    return std::shared_ptr<T>(new T(std::forward<Args>(args)...),
+                              QObjectDeleteLater{});
+}
+
 /**
  * A shared pointer class with shared pointer semantics intended for derivates
  * of QObject Calls deleteLater() instead of destroying the contained object

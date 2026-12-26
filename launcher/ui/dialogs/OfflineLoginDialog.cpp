@@ -42,13 +42,13 @@ void OfflineLoginDialog::accept()
     // Setup the login task and start it
     m_account = MinecraftAccount::createOffline(ui->userTextBox->text());
     m_loginTask = m_account->loginOffline();
-    connect(m_loginTask.get(), &Task::failed, this,
+    connect(m_loginTask.data(), &Task::failed, this,
             &OfflineLoginDialog::onTaskFailed);
-    connect(m_loginTask.get(), &Task::succeeded, this,
+    connect(m_loginTask.data(), &Task::succeeded, this,
             &OfflineLoginDialog::onTaskSucceeded);
-    connect(m_loginTask.get(), &Task::status, this,
+    connect(m_loginTask.data(), &Task::status, this,
             &OfflineLoginDialog::onTaskStatus);
-    connect(m_loginTask.get(), &Task::progress, this,
+    connect(m_loginTask.data(), &Task::progress, this,
             &OfflineLoginDialog::onTaskProgress);
     m_loginTask->start();
 }

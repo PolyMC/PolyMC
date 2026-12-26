@@ -1,8 +1,8 @@
 #pragma once
 
 #include <cstddef>
-
-#include "QObjectPtr.h"
+#include <memory>
+#include <utility>
 
 class Usable;
 
@@ -19,7 +19,7 @@ class Usable
 public:
     virtual ~Usable() = default;
 
-    std::size_t useCount() const
+    size_t useCount() const
     {
         return m_useCount;
     }
@@ -39,7 +39,7 @@ protected:
     }
 
 private:
-    std::size_t m_useCount = 0;
+    size_t m_useCount = 0;
 };
 
 /**
@@ -51,7 +51,7 @@ private:
 class UseLock
 {
 public:
-    explicit UseLock(shared_qobject_ptr<Usable> usable)
+    explicit UseLock(std::shared_ptr<Usable> usable)
         : m_usable(std::move(usable))
     {
         // this doesn't use shared pointer use count, because that wouldn't be
@@ -75,5 +75,5 @@ public:
     UseLock& operator=(UseLock&&) = delete;
 
 private:
-    shared_qobject_ptr<Usable> m_usable;
+    std::shared_ptr<Usable> m_usable;
 };

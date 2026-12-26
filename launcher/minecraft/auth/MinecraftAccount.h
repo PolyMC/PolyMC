@@ -45,11 +45,13 @@
 #include "AccountData.h"
 #include "QObjectPtr.h"
 
+#include <memory>
+
 class Task;
 class AccountTask;
 class MinecraftAccount;
 
-typedef shared_qobject_ptr<MinecraftAccount> MinecraftAccountPtr;
+using MinecraftAccountPtr = std::shared_ptr<MinecraftAccount>;
 
 /**
  * Object that stores information about a certain Mojang account.
@@ -66,7 +68,8 @@ public: /* construction */
                               QObject* parent) = delete;
 
     //! Default constructor
-    explicit MinecraftAccount(QObject* parent = 0);
+    explicit MinecraftAccount(QObject* parent = nullptr);
+    ~MinecraftAccount() override;
 
     static MinecraftAccountPtr createAuthlibInjectorFromUsername(
         const QString& username, QString baseUrl);
@@ -86,15 +89,15 @@ public: /* manipulation */
      * If the attempt fails because we already are performing some task, it
      * returns false.
      */
-    shared_qobject_ptr<AccountTask> login(QString password);
+    AccountTask* login(QString password);
 
-    shared_qobject_ptr<AccountTask> loginMSA();
+    AccountTask* loginMSA();
 
-    shared_qobject_ptr<AccountTask> loginOffline();
+    AccountTask* loginOffline();
 
-    shared_qobject_ptr<AccountTask> refresh();
+    AccountTask* refresh();
 
-    shared_qobject_ptr<AccountTask> currentTask();
+    AccountTask* currentTask();
 
 public: /* queries */
     QString internalId() const
@@ -214,7 +217,7 @@ protected: /* variables */
     AccountDataPtr data;
 
     // current task we are executing here
-    shared_qobject_ptr<AccountTask> m_currentTask;
+    unique_qobject_ptr<AccountTask> m_currentTask;
 
 protected: /* methods */
     void incrementUses() override;

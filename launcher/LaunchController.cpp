@@ -440,8 +440,8 @@ void LaunchController::login()
                 {
                     progDialog.setSkipButton(true, tr("Play Offline"));
                 }
-                auto task = m_accountToUse->currentTask();
-                progDialog.execWithTask(task.get());
+                auto* task = m_accountToUse->currentTask();
+                progDialog.execWithTask(task);
                 continue;
             }
             case AccountState::Expired:

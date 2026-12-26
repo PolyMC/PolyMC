@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QList>
+#include <deque>
 #include <QObject>
 #include <QString>
 
@@ -33,6 +33,6 @@ protected:
     void nextStep();
 
 protected:
-    QList<AuthStep::Ptr> m_steps;
+    std::deque<AuthStep::Ptr> m_steps;
     AuthStep::Ptr m_currentStep;
 };

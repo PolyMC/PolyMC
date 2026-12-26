@@ -6,13 +6,13 @@
 OfflineRefresh::OfflineRefresh(AccountDataPtr data, QObject* parent)
     : AuthFlow(std::move(data), parent)
 {
-    m_steps.append(new OfflineStep(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<OfflineStep>(m_data));
 }
 
 OfflineLogin::OfflineLogin(AccountDataPtr data, QObject* parent)
     : AuthFlow(std::move(data), parent)
 {
-    m_steps.append(new OfflineStep(m_data));
+    m_steps.push_back(makeUniqueQObjectPtr<OfflineStep>(m_data));
 }
 
 #include "moc_Offline.cpp"

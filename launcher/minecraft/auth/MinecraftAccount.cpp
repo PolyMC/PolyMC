@@ -97,9 +97,11 @@ MinecraftAccount::MinecraftAccount(QObject* parent)
     data->internalId = QUuid::createUuid().toString(QUuid::Id128);
 }
 
+MinecraftAccount::~MinecraftAccount() = default;
+
 MinecraftAccountPtr MinecraftAccount::loadFromJsonV3(const QJsonObject& json)
 {
-    MinecraftAccountPtr account(new MinecraftAccount());
+    auto account = makeSharedQObject<MinecraftAccount>();
     if (account->data->resumeStateFromV3(json))
     {
         return account;
@@ -110,7 +112,7 @@ MinecraftAccountPtr MinecraftAccount::loadFromJsonV3(const QJsonObject& json)
 MinecraftAccountPtr MinecraftAccount::createAuthlibInjectorFromUsername(
     const QString& username, QString baseUrl)
 {
-    MinecraftAccountPtr account = new MinecraftAccount();
+    auto account = makeSharedQObject<MinecraftAccount>();
     account->data->type = AccountType::AuthlibInjector;
     account->data->authlibInjectorBaseUrl = baseUrl;
     account->data->yggdrasilToken.extra["userName"] = username;
@@ -123,14 +125,14 @@ MinecraftAccountPtr MinecraftAccount::createAuthlibInjectorFromUsername(
 
 MinecraftAccountPtr MinecraftAccount::createBlankMSA()
 {
-    MinecraftAccountPtr account(new MinecraftAccount());
+    auto account = makeSharedQObject<MinecraftAccount>();
     account->data->type = AccountType::MSA;
     return account;
 }
 
 MinecraftAccountPtr MinecraftAccount::createOffline(const QString& username)
 {
-    MinecraftAccountPtr account = new MinecraftAccount();
+    auto account = makeSharedQObject<MinecraftAccount>();
     account->data->type = AccountType::Offline;
     account->data->yggdrasilToken.token = "offline";
     account->data->yggdrasilToken.validity = Validity::Certain;
@@ -176,7 +178,7 @@ QPixmap MinecraftAccount::getFace() const
     return skin.scaled(64, 64, Qt::KeepAspectRatio);
 }
 
-shared_qobject_ptr<AccountTask> MinecraftAccount::login(QString password)
+AccountTask* MinecraftAccount::login(QString password)
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
@@ -195,10 +197,10 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::login(QString password)
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
     emit activityChanged(true);
-    return m_currentTask;
+    return m_currentTask.get();
 }
 
-shared_qobject_ptr<AccountTask> MinecraftAccount::loginMSA()
+AccountTask* MinecraftAccount::loginMSA()
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
@@ -210,10 +212,10 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::loginMSA()
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
     emit activityChanged(true);
-    return m_currentTask;
+    return m_currentTask.get();
 }
 
-shared_qobject_ptr<AccountTask> MinecraftAccount::loginOffline()
+AccountTask* MinecraftAccount::loginOffline()
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
 
@@ -225,14 +227,14 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::loginOffline()
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
     emit activityChanged(true);
-    return m_currentTask;
+    return m_currentTask.get();
 }
 
-shared_qobject_ptr<AccountTask> MinecraftAccount::refresh()
+AccountTask* MinecraftAccount::refresh()
 {
     if (m_currentTask)
     {
-        return m_currentTask;
+        return m_currentTask.get();
     }
 
     switch (data->type)
@@ -255,12 +257,12 @@ shared_qobject_ptr<AccountTask> MinecraftAccount::refresh()
     connect(m_currentTask.get(), &Task::aborted, this,
             &MinecraftAccount::authAborted);
     emit activityChanged(true);
-    return m_currentTask;
+    return m_currentTask.get();
 }
 
-shared_qobject_ptr<AccountTask> MinecraftAccount::currentTask()
+AccountTask* MinecraftAccount::currentTask()
 {
-    return m_currentTask;
+    return m_currentTask.get();
 }
 
 void MinecraftAccount::authSucceeded()
@@ -330,7 +332,7 @@ void MinecraftAccount::authFailed(QString /*reason*/)
 
 bool MinecraftAccount::isActive() const
 {
-    return !m_currentTask.isNull();
+    return m_currentTask != nullptr;
 }
 
 bool MinecraftAccount::shouldRefresh() const

@@ -39,12 +39,12 @@ LoginDialog::~LoginDialog()
 {
     if (m_loginTask)
     {
-        disconnect(m_loginTask.get(), nullptr, this, nullptr);
+        disconnect(m_loginTask.data(), nullptr, this, nullptr);
         if (m_loginTask->isRunning())
         {
             m_loginTask->abort();
         }
-        m_loginTask.reset();
+        m_loginTask.clear();
     }
     delete ui;
 }
@@ -57,12 +57,12 @@ void LoginDialog::accept()
 
     if (m_loginTask)
     {
-        disconnect(m_loginTask.get(), nullptr, this, nullptr);
+        disconnect(m_loginTask.data(), nullptr, this, nullptr);
         if (m_loginTask->isRunning())
         {
             m_loginTask->abort();
         }
-        m_loginTask.reset();
+        m_loginTask.clear();
     }
 
     // Setup the login task and start it
@@ -77,11 +77,11 @@ void LoginDialog::accept()
         return;
     }
     m_loginTask = m_account->login(ui->passTextBox->text());
-    connect(m_loginTask.get(), &Task::failed, this, &LoginDialog::onTaskFailed);
-    connect(m_loginTask.get(), &Task::succeeded, this,
+    connect(m_loginTask.data(), &Task::failed, this, &LoginDialog::onTaskFailed);
+    connect(m_loginTask.data(), &Task::succeeded, this,
             &LoginDialog::onTaskSucceeded);
-    connect(m_loginTask.get(), &Task::status, this, &LoginDialog::onTaskStatus);
-    connect(m_loginTask.get(), &Task::progress, this,
+    connect(m_loginTask.data(), &Task::status, this, &LoginDialog::onTaskStatus);
+    connect(m_loginTask.data(), &Task::progress, this,
             &LoginDialog::onTaskProgress);
     m_loginTask->start();
 }

@@ -46,14 +46,14 @@ void AuthFlow::executeTask()
 
 void AuthFlow::nextStep()
 {
-    if (m_steps.size() == 0)
+    if (m_steps.empty())
     {
         // we got to the end without an incident... assume this is all.
         m_currentStep.reset();
         succeed();
         return;
     }
-    m_currentStep = m_steps.front();
+    m_currentStep = std::move(m_steps.front());
     qDebug() << "AuthFlow:" << m_currentStep->describe();
     m_steps.pop_front();
     connect(m_currentStep.get(), &AuthStep::finished, this,

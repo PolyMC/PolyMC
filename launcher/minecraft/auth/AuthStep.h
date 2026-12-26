@@ -12,7 +12,7 @@ class AuthStep : public QObject
     Q_OBJECT
 
 public:
-    using Ptr = shared_qobject_ptr<AuthStep>;
+    using Ptr = unique_qobject_ptr<AuthStep>;
 
 public:
     explicit AuthStep(AccountDataPtr data);
