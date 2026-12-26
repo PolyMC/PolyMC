@@ -23,7 +23,7 @@ private slots:
     void profilerError(QProcess::ProcessError error);
 
 protected:
-    void beginProfilingImpl(shared_qobject_ptr<LaunchTask> process);
+    void beginProfilingImpl(LaunchTask* process) override;
 };
 
 JVisualVM::JVisualVM(SettingsObjectPtr settings, InstancePtr instance,
@@ -64,7 +64,7 @@ void JVisualVM::profilerError(QProcess::ProcessError error)
     emit abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
 }
 
-void JVisualVM::beginProfilingImpl(shared_qobject_ptr<LaunchTask> process)
+void JVisualVM::beginProfilingImpl(LaunchTask* process)
 {
     QProcess* profiler = new QProcess(this);
     QStringList profilerArgs = {"--openpid", QString::number(process->pid())};

@@ -36,7 +36,7 @@
  */
 
 #pragma once
-#include <QList>
+#include <deque>
 #include <QMap>
 #include <QString>
 #include <QStringList>
@@ -66,11 +66,11 @@ public:
     };
 
 public: /* methods */
-    static shared_qobject_ptr<LaunchTask> create(InstancePtr inst);
+    static unique_qobject_ptr<LaunchTask> create(InstancePtr inst);
     virtual ~LaunchTask() {};
 
-    void appendStep(shared_qobject_ptr<LaunchStep> step);
-    void prependStep(shared_qobject_ptr<LaunchStep> step);
+    void appendStep(unique_qobject_ptr<LaunchStep> step);
+    void prependStep(unique_qobject_ptr<LaunchStep> step);
     void setCensorFilter(QMap<QString, QString> filter);
 
     InstancePtr instance()
@@ -113,7 +113,7 @@ public: /* methods */
     bool suspend();
     bool resume();
 
-    shared_qobject_ptr<LogModel> getLogModel();
+    LogModel* getLogModel();
 
 public:
     void substituteVariables(QStringList& args) const;
@@ -149,8 +149,8 @@ private: /*methods */
 
 protected: /* data */
     InstancePtr m_instance;
-    shared_qobject_ptr<LogModel> m_logModel;
-    QList<shared_qobject_ptr<LaunchStep>> m_steps;
+    unique_qobject_ptr<LogModel> m_logModel;
+    std::deque<unique_qobject_ptr<LaunchStep>> m_steps;
     QMap<QString, QString> m_censorFilter;
     int currentStep = -1;
     State state = NotStarted;

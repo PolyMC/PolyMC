@@ -1497,6 +1497,12 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
     return false;
 }
 
+Application::InstanceXtras::InstanceXtras() = default;
+Application::InstanceXtras::~InstanceXtras() = default;
+Application::InstanceXtras::InstanceXtras(InstanceXtras&&) noexcept = default;
+Application::InstanceXtras& Application::InstanceXtras::operator=(
+    InstanceXtras&&) noexcept = default;
+
 bool Application::kill(InstancePtr instance)
 {
     if (!instance->isRunning())
@@ -1506,9 +1512,7 @@ bool Application::kill(InstancePtr instance)
         return false;
     }
     auto& extras = m_instanceExtras[instance->id()];
-    // NOTE: copy of the shared pointer keeps it alive
-    auto controller = extras.controller;
-    if (controller)
+    if (auto* controller = extras.controller.get())
     {
         return controller->abort();
     }

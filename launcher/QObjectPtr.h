@@ -158,6 +158,12 @@ bool operator!=(std::nullptr_t, const unique_qobject_ptr<T>& rhs) noexcept
     return static_cast<bool>(rhs);
 }
 
+template <typename T, typename... Args>
+unique_qobject_ptr<T> makeUniqueQObjectPtr(Args&&... args)
+{
+    return unique_qobject_ptr<T>(new T(std::forward<Args>(args)...));
+}
+
 /**
  * A shared pointer class with shared pointer semantics intended for derivates
  * of QObject Calls deleteLater() instead of destroying the contained object

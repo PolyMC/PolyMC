@@ -44,6 +44,9 @@
 
 #include "Commandline.h"
 #include "BuildConfig.h"
+#include "launch/LaunchTask.h"
+
+BaseInstance::~BaseInstance() = default;
 
 BaseInstance::BaseInstance(SettingsObjectPtr globalSettings,
                            SettingsObjectPtr settings, const QString& rootDir)
@@ -428,9 +431,9 @@ QStringList BaseInstance::extraArguments()
     return Commandline::splitArgs(settings()->get("JvmArgs").toString());
 }
 
-shared_qobject_ptr<LaunchTask> BaseInstance::getLaunchTask()
+LaunchTask* BaseInstance::getLaunchTask() const
 {
-    return m_launchProcess;
+    return m_launchProcess.get();
 }
 
 void BaseInstance::updateRuntimeContext()

@@ -207,14 +207,13 @@ void LogPage::UIToModelState()
     m_model->suspend(ui->trackLogCheckbox->checkState() != Qt::Checked);
 }
 
-void LogPage::setInstanceLaunchTaskChanged(shared_qobject_ptr<LaunchTask> proc,
-                                           bool initial)
+void LogPage::setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial)
 {
     m_process = proc;
     if (m_process)
     {
         m_model = proc->getLogModel();
-        m_proxy->setSourceModel(m_model.get());
+        m_proxy->setSourceModel(m_model);
         if (initial)
         {
             modelStateToUI();
@@ -227,11 +226,11 @@ void LogPage::setInstanceLaunchTaskChanged(shared_qobject_ptr<LaunchTask> proc,
     else
     {
         m_proxy->setSourceModel(nullptr);
-        m_model.reset();
+        m_model = nullptr;
     }
 }
 
-void LogPage::onInstanceLaunchTaskChanged(shared_qobject_ptr<LaunchTask> proc)
+void LogPage::onInstanceLaunchTaskChanged(LaunchTask* proc)
 {
     setInstanceLaunchTaskChanged(proc, false);
 }
@@ -261,9 +260,9 @@ void LogPage::on_btnPaste_clicked()
             .arg(QDateTime::currentDateTime().toString(Qt::RFC2822Date),
                  BuildConfig.LAUNCHER_NAME));
     QPointer<LogPage> self(this);
-    auto model = m_model;
+    QPointer<LogModel> model = m_model;
     auto url = GuiUtil::uploadPaste(model->toPlainText(), this);
-    if (!self || m_model != model)
+    if (!self || !model || m_model != model)
     {
         return;
     }

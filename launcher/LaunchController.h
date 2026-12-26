@@ -35,6 +35,7 @@
 
 #pragma once
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
 #include <utility>
@@ -127,6 +128,6 @@ private:
     QWidget* m_parentWidget = nullptr;
     MinecraftAccountPtr m_accountToUse = nullptr;
     AuthSessionPtr m_session;
-    shared_qobject_ptr<LaunchTask> m_launcher;
+    QPointer<LaunchTask> m_launcher;
     MinecraftServerTargetPtr m_serverToJoin;
 };

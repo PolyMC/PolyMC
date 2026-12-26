@@ -1119,7 +1119,7 @@ Task::Ptr MinecraftInstance::createUpdateTask(Net::Mode mode)
     return nullptr;
 }
 
-shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
+LaunchTask* MinecraftInstance::createLaunchTask(
     AuthSessionPtr session, MinecraftServerTargetPtr serverToJoin)
 {
     updateRuntimeContext();
@@ -1136,9 +1136,9 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
 
     // print a header
     {
-        process->appendStep(
-            new TextPrint(pptr, "Minecraft folder is:\n" + gameRoot() + "\n\n",
-                          MessageLevel::Launcher));
+        process->appendStep(makeUniqueQObjectPtr<TextPrint>(
+            pptr, "Minecraft folder is:\n" + gameRoot() + "\n\n",
+            MessageLevel::Launcher));
     }
 
     // check launch method
@@ -1146,16 +1146,18 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
     QString method = launchMethod();
     if (!validMethods.contains(method))
     {
-        process->appendStep(new TextPrint(
+        process->appendStep(makeUniqueQObjectPtr<TextPrint>(
             pptr, "Selected launch method \"" + method + "\" is not valid.\n",
             MessageLevel::Fatal));
-        return process;
+        m_launchProcess = std::move(process);
+        emit launchTaskChanged(m_launchProcess.get());
+        return m_launchProcess.get();
     }
 
     // create the .minecraft folder and server-resource-packs (workaround for
     // Minecraft bug MCL-3732)
     {
-        process->appendStep(new CreateGameFolders(pptr));
+        process->appendStep(makeUniqueQObjectPtr<CreateGameFolders>(pptr));
     }
 
     if (!serverToJoin && settings()->get("JoinServerOnLaunch").toBool())
@@ -1171,18 +1173,18 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
         !QHostAddress().setAddress(serverToJoin->address))
     {
         // Resolve server address to join on launch
-        auto* step = new LookupServerAddress(pptr);
+        auto step = makeUniqueQObjectPtr<LookupServerAddress>(pptr);
         step->setLookupAddress(serverToJoin->address);
         step->setOutputAddressPtr(serverToJoin);
-        process->appendStep(step);
+        process->appendStep(std::move(step));
     }
 
     // run pre-launch command if that's needed
     if (getPreLaunchCommand().size())
     {
-        auto step = new PreLaunchCommand(pptr);
+        auto step = makeUniqueQObjectPtr<PreLaunchCommand>(pptr);
         step->setWorkingDirectory(gameRoot());
-        process->appendStep(step);
+        process->appendStep(std::move(step));
     }
 
     m_yggdrasil_javaagent = QString();
@@ -1192,13 +1194,13 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
     {
         if (m_settings->get("UseLoki").toBool() || instance_ver.isPreAuthlib())
         {
-            process->appendStep(
-                new ConfigureLoki(pptr, session->authlib_injector_base_url,
-                                  &m_yggdrasil_javaagent));
+            process->appendStep(makeUniqueQObjectPtr<ConfigureLoki>(
+                pptr, session->authlib_injector_base_url,
+                &m_yggdrasil_javaagent));
         }
         else
         {
-            process->appendStep(new ConfigureAuthlibInjector(
+            process->appendStep(makeUniqueQObjectPtr<ConfigureAuthlibInjector>(
                 pptr, session->authlib_injector_base_url,
                 &m_yggdrasil_javaagent));
         }
@@ -1210,61 +1212,64 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
     {
         if (!session->demo)
         {
-            process->appendStep(new ClaimAccount(pptr, session));
+            process->appendStep(
+                makeUniqueQObjectPtr<ClaimAccount>(pptr, session));
         }
-        process->appendStep(
-            new Update(pptr, Task::Ptr(new MinecraftUpdate(
-                                 this, MinecraftUpdate::Part::Components))));
+        process->appendStep(makeUniqueQObjectPtr<Update>(
+            pptr, Task::Ptr(new MinecraftUpdate(
+                      this, MinecraftUpdate::Part::Components))));
     }
     else
     {
-        process->appendStep(new Update(pptr, Net::Mode::Offline));
+        process->appendStep(
+            makeUniqueQObjectPtr<Update>(pptr, Net::Mode::Offline));
     }
 
     // pick or download a fitting Java, then check it. Both need the resolved
     // components from the update.
     {
-        process->appendStep(new AutoJava(pptr));
-        process->appendStep(new CheckJava(pptr));
+        process->appendStep(makeUniqueQObjectPtr<AutoJava>(pptr));
+        process->appendStep(makeUniqueQObjectPtr<CheckJava>(pptr));
     }
 
     // download libraries and assets only now: which natives they need depends
     // on the architecture of the Java that was picked
     if (online)
     {
-        process->appendStep(
-            new Update(pptr, Task::Ptr(new MinecraftUpdate(
-                                 this, MinecraftUpdate::Part::Files))));
+        process->appendStep(makeUniqueQObjectPtr<Update>(
+            pptr,
+            Task::Ptr(new MinecraftUpdate(this, MinecraftUpdate::Part::Files))));
     }
 
     // if there are any jar mods
     {
-        process->appendStep(new ModMinecraftJar(pptr));
+        process->appendStep(makeUniqueQObjectPtr<ModMinecraftJar>(pptr));
     }
 
     // Scan mods folders for mods
     {
-        process->appendStep(new ScanModFolders(pptr));
+        process->appendStep(makeUniqueQObjectPtr<ScanModFolders>(pptr));
     }
 
     // print some instance info here...
     {
-        process->appendStep(new PrintInstanceInfo(pptr, serverToJoin));
+        process->appendStep(
+            makeUniqueQObjectPtr<PrintInstanceInfo>(pptr, serverToJoin));
     }
 
     // extract native jars if needed
     {
-        process->appendStep(new ExtractNatives(pptr));
+        process->appendStep(makeUniqueQObjectPtr<ExtractNatives>(pptr));
     }
 
     // reconstruct assets if needed
     {
-        process->appendStep(new ReconstructAssets(pptr));
+        process->appendStep(makeUniqueQObjectPtr<ReconstructAssets>(pptr));
     }
 
     // verify that minimum Java requirements are met
     {
-        process->appendStep(new VerifyJavaInstall(pptr));
+        process->appendStep(makeUniqueQObjectPtr<VerifyJavaInstall>(pptr));
     }
 
     {
@@ -1272,38 +1277,38 @@ shared_qobject_ptr<LaunchTask> MinecraftInstance::createLaunchTask(
         method = launchMethod();
         if (method == "LauncherPart")
         {
-            auto step = new LauncherPartLaunch(pptr);
+            auto step = makeUniqueQObjectPtr<LauncherPartLaunch>(pptr);
             step->setWorkingDirectory(gameRoot());
             step->setAuthSession(session);
             step->setServerToJoin(serverToJoin);
-            process->appendStep(step);
+            process->appendStep(std::move(step));
         }
         else if (method == "DirectJava")
         {
-            auto step = new DirectJavaLaunch(pptr);
+            auto step = makeUniqueQObjectPtr<DirectJavaLaunch>(pptr);
             step->setWorkingDirectory(gameRoot());
             step->setAuthSession(session);
             step->setServerToJoin(serverToJoin);
-            process->appendStep(step);
+            process->appendStep(std::move(step));
         }
     }
 
     // run post-exit command if that's needed
     if (getPostExitCommand().size())
     {
-        auto step = new PostLaunchCommand(pptr);
+        auto step = makeUniqueQObjectPtr<PostLaunchCommand>(pptr);
         step->setWorkingDirectory(gameRoot());
-        process->appendStep(step);
+        process->appendStep(std::move(step));
     }
     process->setCensorFilter(createCensorFilterFromSession(session));
     if (m_settings->get("QuitAfterGameStop").toBool())
     {
-        auto step = new QuitAfterGameStop(pptr);
-        process->appendStep(step);
+        auto step = makeUniqueQObjectPtr<QuitAfterGameStop>(pptr);
+        process->appendStep(std::move(step));
     }
-    m_launchProcess = process;
-    emit launchTaskChanged(m_launchProcess);
-    return m_launchProcess;
+    m_launchProcess = std::move(process);
+    emit launchTaskChanged(m_launchProcess.get());
+    return m_launchProcess.get();
 }
 
 QString MinecraftInstance::launchMethod()

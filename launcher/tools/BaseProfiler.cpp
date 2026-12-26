@@ -1,5 +1,4 @@
 #include "BaseProfiler.h"
-#include "QObjectPtr.h"
 
 #include <QProcess>
 #include <QTimer>
@@ -10,7 +9,7 @@ BaseProfiler::BaseProfiler(SettingsObjectPtr settings, InstancePtr instance,
 {
 }
 
-void BaseProfiler::beginProfiling(shared_qobject_ptr<LaunchTask> process)
+void BaseProfiler::beginProfiling(LaunchTask* process)
 {
     beginProfilingImpl(process);
 }

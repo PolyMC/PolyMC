@@ -72,12 +72,12 @@ public:
     {
         return instanceRoot();
     };
-    shared_qobject_ptr<LaunchTask> createLaunchTask(
-        AuthSessionPtr, MinecraftServerTargetPtr) override
+    LaunchTask* createLaunchTask(AuthSessionPtr,
+                                 MinecraftServerTargetPtr) override
     {
         return nullptr;
     }
-    shared_qobject_ptr<Task> createUpdateTask(Net::Mode /*mode*/) override
+    Task::Ptr createUpdateTask(Net::Mode /*mode*/) override
     {
         return nullptr;
     }

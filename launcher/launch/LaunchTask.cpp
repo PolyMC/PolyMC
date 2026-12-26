@@ -48,9 +48,9 @@ void LaunchTask::init()
     m_instance->setRunning(true);
 }
 
-shared_qobject_ptr<LaunchTask> LaunchTask::create(InstancePtr inst)
+unique_qobject_ptr<LaunchTask> LaunchTask::create(InstancePtr inst)
 {
-    shared_qobject_ptr<LaunchTask> proc(new LaunchTask(inst));
+    unique_qobject_ptr<LaunchTask> proc(new LaunchTask(inst));
     proc->init();
     return proc;
 }
@@ -59,20 +59,20 @@ LaunchTask::LaunchTask(InstancePtr instance) : m_instance(instance)
 {
 }
 
-void LaunchTask::appendStep(shared_qobject_ptr<LaunchStep> step)
+void LaunchTask::appendStep(unique_qobject_ptr<LaunchStep> step)
 {
-    m_steps.append(step);
+    m_steps.push_back(std::move(step));
 }
 
-void LaunchTask::prependStep(shared_qobject_ptr<LaunchStep> step)
+void LaunchTask::prependStep(unique_qobject_ptr<LaunchStep> step)
 {
-    m_steps.prepend(step);
+    m_steps.push_front(std::move(step));
 }
 
 void LaunchTask::executeTask()
 {
     m_instance->setCrashed(false);
-    if (!m_steps.size())
+    if (m_steps.empty())
     {
         state = LaunchTask::Finished;
         emitSucceeded();
@@ -98,18 +98,18 @@ void LaunchTask::onStepFinished()
         return;
     }
 
-    auto step = m_steps[currentStep];
+    auto* step = m_steps[currentStep].get();
     if (step->wasSuccessful())
     {
         // end?
-        if (currentStep == m_steps.size() - 1)
+        if (currentStep == static_cast<int>(m_steps.size()) - 1)
         {
             finalizeSteps(true, QString());
         }
         else
         {
             currentStep++;
-            step = m_steps[currentStep];
+            step = m_steps[currentStep].get();
             step->start();
         }
     }
@@ -180,7 +180,7 @@ bool LaunchTask::canAbort() const
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
-            auto step = m_steps[currentStep];
+            auto* step = m_steps[currentStep].get();
             return step->canAbort();
         }
     }
@@ -204,7 +204,7 @@ bool LaunchTask::abort()
         case LaunchTask::Running:
         case LaunchTask::Waiting:
         {
-            auto step = m_steps[currentStep];
+            auto* step = m_steps[currentStep].get();
             if (!step->canAbort())
             {
                 return false;
@@ -223,7 +223,7 @@ bool LaunchTask::abort()
 
 bool LaunchTask::canSuspend() const
 {
-    return currentStep >= 0 && currentStep < m_steps.size() &&
+    return currentStep >= 0 && currentStep < static_cast<int>(m_steps.size()) &&
            m_steps[currentStep]->canSuspend();
 }
 
@@ -247,7 +247,7 @@ void LaunchTask::onSuspendStateChanged()
     m_instance->setSuspendState(canSuspend(), isSuspended());
 }
 
-shared_qobject_ptr<LogModel> LaunchTask::getLogModel()
+LogModel* LaunchTask::getLogModel()
 {
     if (!m_logModel)
     {
@@ -264,7 +264,7 @@ shared_qobject_ptr<LogModel> LaunchTask::getLogModel()
                " likely wasting harddrive space at an alarming rate!")
                 .arg(m_logModel->getMaxLines()));
     }
-    return m_logModel;
+    return m_logModel.get();
 }
 
 void LaunchTask::onLogLines(const QStringList& lines,

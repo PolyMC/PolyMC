@@ -93,7 +93,7 @@ public: /* types */
 
 public:
     /// virtual destructor to make sure the destruction is COMPLETE
-    virtual ~BaseInstance() {};
+    virtual ~BaseInstance();
 
     virtual void saveNow() = 0;
 
@@ -222,11 +222,11 @@ public:
     virtual Task::Ptr createUpdateTask(Net::Mode mode) = 0;
 
     /// returns a valid launcher (task container)
-    virtual shared_qobject_ptr<LaunchTask> createLaunchTask(
+    virtual LaunchTask* createLaunchTask(
         AuthSessionPtr account, MinecraftServerTargetPtr serverToJoin) = 0;
 
     /// returns the current launch task (if any)
-    shared_qobject_ptr<LaunchTask> getLaunchTask();
+    LaunchTask* getLaunchTask() const;
 
     /*!
      * Create envrironment variables for running the instance
@@ -341,7 +341,7 @@ signals:
      */
     void propertiesChanged(BaseInstance* inst);
 
-    void launchTaskChanged(shared_qobject_ptr<LaunchTask>);
+    void launchTaskChanged(LaunchTask*);
 
     void runningStatusChanged(bool running);
 
@@ -361,7 +361,7 @@ protected: /* data */
     bool m_isRunning = false;
     bool m_canSuspend = false;
     bool m_isSuspended = false;
-    shared_qobject_ptr<LaunchTask> m_launchProcess;
+    unique_qobject_ptr<LaunchTask> m_launchProcess;
     QDateTime m_timeStarted;
     RuntimeContext m_runtimeContext;
 

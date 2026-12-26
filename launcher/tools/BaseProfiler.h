@@ -5,7 +5,6 @@
 
 #include "BaseExternalTool.h"
 #include "BaseInstance.h"
-#include "QObjectPtr.h"
 #include "settings/SettingsObject.h"
 
 class BaseInstance;
@@ -21,13 +20,13 @@ public:
                           QObject* parent = 0);
 
 public slots:
-    void beginProfiling(shared_qobject_ptr<LaunchTask> process);
+    void beginProfiling(LaunchTask* process);
     void abortProfiling();
 
 protected:
     QProcess* m_profilerProcess = nullptr;
 
-    virtual void beginProfilingImpl(shared_qobject_ptr<LaunchTask> process) = 0;
+    virtual void beginProfilingImpl(LaunchTask* process) = 0;
     virtual void abortProfilingImpl();
 
 signals:

@@ -312,8 +312,13 @@ private:
     // FIXME: attach to instances instead.
     struct InstanceXtras
     {
+        InstanceXtras();
+        ~InstanceXtras();
+        InstanceXtras(InstanceXtras&&) noexcept;
+        InstanceXtras& operator=(InstanceXtras&&) noexcept;
+
         InstanceWindow* window = nullptr;
-        shared_qobject_ptr<LaunchController> controller;
+        unique_qobject_ptr<LaunchController> controller;
     };
     std::map<QString, InstanceXtras> m_instanceExtras;
 

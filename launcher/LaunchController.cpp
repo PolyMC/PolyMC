@@ -516,13 +516,13 @@ void LaunchController::launchInstance()
     {
         APPLICATION->showInstanceWindow(m_instance);
     }
-    connect(m_launcher.get(), &LaunchTask::readyForLaunch, this,
+    connect(m_launcher.data(), &LaunchTask::readyForLaunch, this,
             &LaunchController::readyForLaunch);
-    connect(m_launcher.get(), &LaunchTask::succeeded, this,
+    connect(m_launcher.data(), &LaunchTask::succeeded, this,
             &LaunchController::onSucceeded);
-    connect(m_launcher.get(), &LaunchTask::failed, this,
+    connect(m_launcher.data(), &LaunchTask::failed, this,
             &LaunchController::onFailed);
-    connect(m_launcher.get(), &LaunchTask::requestProgress, this,
+    connect(m_launcher.data(), &LaunchTask::requestProgress, this,
             &LaunchController::onProgressRequested);
 
     // Prepend Online and Auth Status
@@ -536,20 +536,20 @@ void LaunchController::launchInstance()
                                      "textures.minecraft.net",
                                      "api.mojang.com"};
         m_launcher->prependStep(
-            new ResolveServersStep(m_launcher.get(), servers));
+            makeUniqueQObjectPtr<ResolveServersStep>(m_launcher, servers));
     }
     else
     {
         online_mode = m_demo ? "demo" : "offline";
     }
 
-    m_launcher->prependStep(new TextPrint(
-        m_launcher.get(), "Launched instance in " + online_mode + " mode\n",
+    m_launcher->prependStep(makeUniqueQObjectPtr<TextPrint>(
+        m_launcher, "Launched instance in " + online_mode + " mode\n",
         MessageLevel::Launcher));
 
     // Prepend Version
-    m_launcher->prependStep(new TextPrint(
-        m_launcher.get(),
+    m_launcher->prependStep(makeUniqueQObjectPtr<TextPrint>(
+        m_launcher,
         BuildConfig.LAUNCHER_NAME +
             " version: " + BuildConfig.printableVersionString() + "\n\n",
         MessageLevel::Launcher));
@@ -569,7 +569,7 @@ void LaunchController::readyForLaunch()
     {
         QMessageBox::critical(m_parentWidget, tr("Error!"),
                               tr("Couldn't start profiler: %1").arg(error));
-        disconnect(m_launcher.get(), nullptr, this, nullptr);
+        disconnect(m_launcher.data(), nullptr, this, nullptr);
         m_launcher->abort();
         emitFailed("Profiler startup failed!");
         return;
@@ -616,6 +616,7 @@ bool LaunchController::abort()
     {
         return false;
     }
+    QPointer<LaunchController> self(this);
     auto response = CustomMessageBox::selectable(
                         m_parentWidget, tr("Kill Minecraft?"),
                         tr("This can cause the instance to get corrupted and "
@@ -624,6 +625,10 @@ bool LaunchController::abort()
                         QMessageBox::Question,
                         QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes)
                         ->exec();
+    if (!self || !m_launcher)
+    {
+        return true;
+    }
     if (response == QMessageBox::Yes)
     {
         return m_launcher->abort();
@@ -633,6 +638,7 @@ bool LaunchController::abort()
 
 void LaunchController::onProfilerReady(const QString& message)
 {
+    QPointer<LaunchController> self(this);
     QMessageBox msg;
     msg.setText(tr("The game launch is delayed until you press the "
                    "button. This is the right time to setup the "
@@ -644,11 +650,15 @@ void LaunchController::onProfilerReady(const QString& message)
     msg.addButton(tr("Launch"), QMessageBox::AcceptRole);
     msg.setModal(true);
     msg.exec();
-    m_launcher->proceed();
+    if (self && m_launcher)
+    {
+        m_launcher->proceed();
+    }
 }
 
 void LaunchController::onProfilerAborted(const QString& message)
 {
+    QPointer<LaunchController> self(this);
     QMessageBox msg;
     msg.setText(tr("Couldn't start the profiler: %1").arg(message));
     msg.setWindowTitle(tr("Error"));
@@ -656,8 +666,15 @@ void LaunchController::onProfilerAborted(const QString& message)
     msg.addButton(QMessageBox::Ok);
     msg.setModal(true);
     msg.exec();
-    disconnect(m_launcher.get(), nullptr, this, nullptr);
-    m_launcher->abort();
+    if (!self)
+    {
+        return;
+    }
+    if (m_launcher)
+    {
+        disconnect(m_launcher.data(), nullptr, this, nullptr);
+        m_launcher->abort();
+    }
     emitFailed("Profiler startup failed!");
 }
 

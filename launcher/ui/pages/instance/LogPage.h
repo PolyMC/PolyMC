@@ -37,6 +37,7 @@
 
 #include <QWidget>
 #include <QIcon>
+#include <QPointer>
 #include <QString>
 
 #include "BaseInstance.h"
@@ -93,19 +94,18 @@ private slots:
     void findNextActivated();
     void findPreviousActivated();
 
-    void onInstanceLaunchTaskChanged(shared_qobject_ptr<LaunchTask> proc);
+    void onInstanceLaunchTaskChanged(LaunchTask* proc);
 
 private:
     void modelStateToUI();
     void UIToModelState();
-    void setInstanceLaunchTaskChanged(shared_qobject_ptr<LaunchTask> proc,
-                                      bool initial);
+    void setInstanceLaunchTaskChanged(LaunchTask* proc, bool initial);
 
 private:
     Ui::LogPage* ui;
     InstancePtr m_instance;
-    shared_qobject_ptr<LaunchTask> m_process;
+    QPointer<LaunchTask> m_process;
 
     LogFormatProxyModel* m_proxy;
-    shared_qobject_ptr<LogModel> m_model;
+    QPointer<LogModel> m_model;
 };

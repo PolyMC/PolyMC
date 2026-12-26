@@ -22,7 +22,7 @@ private slots:
     void profilerError(QProcess::ProcessError error);
 
 protected:
-    void beginProfilingImpl(shared_qobject_ptr<LaunchTask> process);
+    void beginProfilingImpl(LaunchTask* process) override;
 
 private:
     int listeningPort = 0;
@@ -66,7 +66,7 @@ void JProfiler::profilerError(QProcess::ProcessError error)
     emit abortLaunch(tr("Profiler failed to start: %1").arg(errorString));
 }
 
-void JProfiler::beginProfilingImpl(shared_qobject_ptr<LaunchTask> process)
+void JProfiler::beginProfilingImpl(LaunchTask* process)
 {
     listeningPort = globalSettings->get("JProfilerPort").toInt();
     QProcess* profiler = new QProcess(this);
