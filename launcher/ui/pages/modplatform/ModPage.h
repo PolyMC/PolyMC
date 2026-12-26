@@ -72,7 +72,7 @@ public:
     {
         return api.get();
     }
-    const std::shared_ptr<ModFilterWidget::Filter> getFilter() const
+    const ModFilterWidget::Filter& getFilter() const noexcept
     {
         return m_filter;
     }
@@ -125,7 +125,7 @@ protected:
     ModDownloadDialog* dialog = nullptr;
 
     unique_qobject_ptr<ModFilterWidget> m_filter_widget;
-    std::shared_ptr<ModFilterWidget::Filter> m_filter;
+    ModFilterWidget::Filter m_filter;
 
     ProgressWidget m_fetch_progress;
 

@@ -48,9 +48,9 @@ void ModFilterWidget::onVersionIndexLoaded()
     }
     if (m_version_id == VersionButtonID::Major)
     {
-        const auto previous_versions = m_filter->versions;
+        const auto previous_versions = m_filter.versions;
         populateMajorVersions();
-        if (m_filter->versions != previous_versions)
+        if (m_filter.versions != previous_versions)
         {
             Q_EMIT filterChanged();
         }
@@ -104,7 +104,7 @@ void ModFilterWidget::updateMajorVersionButton()
 
 void ModFilterWidget::populateMajorVersions()
 {
-    m_filter->versions.clear();
+    m_filter.versions.clear();
     const auto version_parts = mcVersionStr().split(u"."_s);
     if (version_parts.size() < 2)
     {
@@ -126,18 +126,18 @@ void ModFilterWidget::populateMajorVersions()
         if (version_string == major_version ||
             version_string.startsWith(major_prefix))
         {
-            m_filter->versions.emplace_back(version_string);
+            m_filter.versions.emplace_back(version_string);
         }
     }
 
-    if (m_filter->versions.empty())
+    if (m_filter.versions.empty())
     {
-        m_filter->versions.push_front(mcVersion());
+        m_filter.versions.push_front(mcVersion());
     }
 }
 
 ModFilterWidget::ModFilterWidget(const Version& version, QWidget* parent)
-    : QTabWidget(parent), m_filter(new Filter()), ui(new Ui::ModFilterWidget)
+    : QTabWidget(parent), ui(new Ui::ModFilterWidget)
 {
     ui->setupUi(this);
 
@@ -153,7 +153,7 @@ ModFilterWidget::ModFilterWidget(const Version& version, QWidget* parent)
     connect(&m_mcVersion_buttons, &QButtonGroup::idClicked, this,
             &ModFilterWidget::onVersionFilterChanged);
 
-    m_filter->versions.push_front(version);
+    m_filter.versions.push_front(version);
 
     m_version_list = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
     setHidden(true);
@@ -172,7 +172,7 @@ void ModFilterWidget::setInstance(MinecraftInstance* instance)
     //     tr("Between two versions"));
 }
 
-std::shared_ptr<ModFilterWidget::Filter> ModFilterWidget::getFilter()
+const ModFilterWidget::Filter& ModFilterWidget::getFilter()
 {
     m_last_version_id = m_version_id;
     Q_EMIT filterUnchanged();
@@ -222,12 +222,12 @@ void ModFilterWidget::onVersionFilterChanged(int id)
     }
     m_version_id = button_id;
 
-    m_filter->versions.clear();
+    m_filter.versions.clear();
 
     switch (button_id)
     {
         case (VersionButtonID::Strict):
-            m_filter->versions.push_front(mcVersion());
+            m_filter.versions.push_front(mcVersion());
             break;
         case (VersionButtonID::Major):
             populateMajorVersions();

@@ -383,10 +383,10 @@ bool ModFolderModel::updateUnchangedResource(Resource* current,
 
 void ModFolderModel::onUpdateSucceeded()
 {
-    const auto update_results =
-        static_cast<ModFolderLoadTask*>(m_current_update_task.get())->result();
-
-    auto& new_mods = update_results->mods;
+    auto& new_mods =
+        static_cast<ModFolderLoadTask*>(m_current_update_task.get())
+            ->result()
+            .mods;
 
     const auto current_list = m_resources_index.keys();
     const QSet<QString> current_set(current_list.begin(), current_list.end());
@@ -421,7 +421,8 @@ void ModFolderModel::onParseSucceeded(int ticket, QString id)
 
     Q_ASSERT(parse_task->token() == ticket);
 
-    at(row)->finishResolvingWithDetails(std::move(parse_task->result()->details));
+    at(row)->finishResolvingWithDetails(
+        std::move(parse_task->result().details));
 
     Q_EMIT dataChanged(index(row), index(row, columnCount(QModelIndex()) - 1));
 }

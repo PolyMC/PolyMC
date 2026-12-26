@@ -41,7 +41,7 @@
 
 using namespace Qt::StringLiterals;
 
-RuleAction RuleAction_fromString(const QString& name)
+RuleAction RuleAction_fromString(const QString& name) noexcept
 {
     if (name == "allow"_L1)
     {
@@ -54,9 +54,9 @@ RuleAction RuleAction_fromString(const QString& name)
     return Defer;
 }
 
-QList<std::shared_ptr<Rule>> rulesFromJsonV4(const QJsonObject& object)
+QList<Rule> rulesFromJsonV4(const QJsonObject& object)
 {
-    QList<std::shared_ptr<Rule>> rules;
+    QList<Rule> rules;
     const auto rules_value = object.value(u"rules"_s);
     if (!rules_value.isArray())
     {
@@ -64,6 +64,7 @@ QList<std::shared_ptr<Rule>> rulesFromJsonV4(const QJsonObject& object)
     }
 
     const QJsonArray rule_list = rules_value.toArray();
+    rules.reserve(rule_list.size());
     for (const auto rule_value : std::as_const(rule_list))
     {
         if (!rule_value.isObject())
@@ -86,7 +87,7 @@ QList<std::shared_ptr<Rule>> rulesFromJsonV4(const QJsonObject& object)
         if (!os_value.isObject())
         {
             // add a new implicit action rule
-            rules.append(ImplicitRule::create(action));
+            rules.append(Rule::createImplicit(action));
             continue;
         }
 
@@ -96,33 +97,29 @@ QList<std::shared_ptr<Rule>> rulesFromJsonV4(const QJsonObject& object)
         {
             continue;
         }
-        const QString os_name = os_name_value.toString();
-        const QString version_regex = os_object.value(u"version"_s).toString();
+        QString os_name = os_name_value.toString();
+        QString version_regex = os_object.value(u"version"_s).toString();
         // add a new OS rule
-        rules.append(OsRule::create(action, os_name, version_regex));
+        rules.append(Rule::createOs(action, std::move(os_name),
+                                    std::move(version_regex)));
     }
     return rules;
 }
 
-QJsonObject ImplicitRule::toJson()
+QJsonObject Rule::toJson() const
 {
     QJsonObject rule_object;
     rule_object.insert(u"action"_s,
                        m_result == Allow ? u"allow"_s : u"disallow"_s);
-    return rule_object;
-}
-
-QJsonObject OsRule::toJson()
-{
-    QJsonObject rule_object;
-    rule_object.insert(u"action"_s,
-                       m_result == Allow ? u"allow"_s : u"disallow"_s);
-    QJsonObject os_object;
-    os_object.insert(u"name"_s, m_system);
-    if (!m_version_regexp.isEmpty())
+    if (m_has_os)
     {
-        os_object.insert(u"version"_s, m_version_regexp);
+        QJsonObject os_object;
+        os_object.insert(u"name"_s, m_system);
+        if (!m_version_regexp.isEmpty())
+        {
+            os_object.insert(u"version"_s, m_version_regexp);
+        }
+        rule_object.insert(u"os"_s, os_object);
     }
-    rule_object.insert(u"os"_s, os_object);
     return rule_object;
 }

@@ -654,7 +654,7 @@ QJsonObject MojangVersionFormat::libraryToJson(Library* library) noexcept
         QJsonArray all_rules;
         for (const auto& rule : std::as_const(library->m_rules))
         {
-            const QJsonObject rule_object = rule->toJson();
+            const QJsonObject rule_object = rule.toJson();
             all_rules.append(rule_object);
         }
         library_root.insert(u"rules"_s, all_rules);

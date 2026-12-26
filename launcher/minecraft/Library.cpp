@@ -290,7 +290,7 @@ bool Library::isActive(const RuntimeContext& context) const
         RuleAction rule_result = Disallow;
         for (const auto& rule : m_rules)
         {
-            const RuleAction action = rule->apply(this, context);
+            const RuleAction action = rule.apply(this, context);
             if (action != Defer)
             {
                 rule_result = action;

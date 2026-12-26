@@ -408,10 +408,9 @@ void Yggdrasil::processError(QJsonObject response)
 
     if (error_value.isString() && error_message_value.isString())
     {
-        m_error = std::shared_ptr<Error>(
-            new Error{error_value.toString(u""_s),
-                      error_message_value.toString(u""_s),
-                      cause_value.toString(u""_s)});
+        m_error = Error{error_value.toString(u""_s),
+                        error_message_value.toString(u""_s),
+                        cause_value.toString(u""_s)};
         changeState(AccountTaskState::STATE_FAILED_HARD,
                     m_error->m_errorMessageVerbose);
     }

@@ -5,7 +5,6 @@
 #include <QString>
 
 #include <list>
-#include <memory>
 
 #include "QObjectPtr.h"
 #include "Version.h"
@@ -49,8 +48,6 @@ public:
         }
     };
 
-    std::shared_ptr<Filter> m_filter;
-
 public:
     static unique_qobject_ptr<ModFilterWidget> create(
         const Version& version, QWidget* parent = nullptr);
@@ -61,7 +58,7 @@ public:
     /// By default all buttons are enabled
     void disableVersionButton(VersionButtonID id, const QString& reason = {});
 
-    std::shared_ptr<Filter> getFilter();
+    const Filter& getFilter();
     bool changed() const
     {
         return m_last_version_id != m_version_id;
@@ -101,6 +98,7 @@ Q_SIGNALS:
 
 private:
     Ui::ModFilterWidget* ui;
+    Filter m_filter;
 
     MinecraftInstance* m_instance = nullptr;
 

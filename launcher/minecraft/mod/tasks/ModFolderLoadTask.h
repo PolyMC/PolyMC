@@ -55,8 +55,11 @@ public:
     {
         std::map<QString, Mod::Ptr> mods;
     };
-    using ResultPtr = std::shared_ptr<Result>;
-    ResultPtr result() const
+    [[nodiscard]] Result& result() noexcept
+    {
+        return m_result;
+    }
+    [[nodiscard]] const Result& result() const noexcept
     {
         return m_result;
     }
@@ -88,7 +91,7 @@ private:
     QDir m_mods_dir, m_index_dir;
     bool m_is_indexed;
     bool m_clean_orphan;
-    ResultPtr m_result;
+    Result m_result;
 
     std::atomic<bool> m_aborted = false;
 

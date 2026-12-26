@@ -49,7 +49,6 @@ ModFolderLoadTask::ModFolderLoadTask(QDir mods, QDir index, bool indexed,
       m_index_dir(std::move(index)),
       m_is_indexed(indexed),
       m_clean_orphan(clean),
-      m_result(new Result()),
       m_thread_to_spawn_into(thread())
 {
 }
@@ -140,7 +139,7 @@ void ModFolderLoadTask::executeTask()
     for (auto& [id, mod] : mods)
     {
         mod->moveToThread(m_thread_to_spawn_into);
-        m_result->mods[id] = Mod::Ptr(mod.release());
+        m_result.mods[id] = Mod::Ptr(mod.release());
     }
 
     if (m_aborted)

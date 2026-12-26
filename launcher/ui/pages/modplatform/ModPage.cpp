@@ -356,7 +356,7 @@ void ModPage::updateModVersions(int previous)
     {
         auto version = current.versions[i];
         bool valid = false;
-        for (const auto& minecraft_version : m_filter->versions)
+        for (const auto& minecraft_version : m_filter.versions)
         {
             // NOTE: Flame doesn't care about loader, so passing it changes
             // nothing.
@@ -370,7 +370,7 @@ void ModPage::updateModVersions(int previous)
 
         // Only add the version if it's valid or using the 'Any' filter, but
         // never if the version is opted out
-        if ((valid || m_filter->versions.empty()) && !optedOut(version))
+        if ((valid || m_filter.versions.empty()) && !optedOut(version))
         {
             ui->versionSelectionBox->addItem(version.version, QVariant(i));
         }

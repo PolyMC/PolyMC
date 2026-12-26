@@ -9,7 +9,6 @@
 
 #include <atomic>
 #include <map>
-#include <memory>
 
 #include "minecraft/mod/Resource.h"
 
@@ -25,9 +24,12 @@ public:
     {
         std::map<QString, Resource::Ptr> resources;
     };
-    using ResultPtr = std::shared_ptr<Result>;
 
-    [[nodiscard]] ResultPtr result() const
+    [[nodiscard]] Result& result() noexcept
+    {
+        return m_result;
+    }
+    [[nodiscard]] const Result& result() const noexcept
     {
         return m_result;
     }
@@ -41,7 +43,6 @@ public:
     BasicFolderLoadTask(QDir dir, CreateFunc creator)
         : Task(nullptr),
           m_dir(dir),
-          m_result(new Result),
           m_create_func(creator ? creator : createResource),
           m_thread_to_spawn_into(thread())
     {
@@ -75,7 +76,7 @@ public:
             Resource::Ptr resource(m_create_func(entry));
             resource->moveToThread(m_thread_to_spawn_into);
             const QString id = resource->internal_id();
-            m_result->resources[id] = std::move(resource);
+            m_result.resources[id] = std::move(resource);
         }
 
         if (m_aborted)
@@ -95,7 +96,7 @@ private:
     }
 
     QDir m_dir;
-    ResultPtr m_result;
+    Result m_result;
 
     std::atomic<bool> m_aborted = false;
 

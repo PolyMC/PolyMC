@@ -4,7 +4,6 @@
 #include <QObject>
 
 #include <atomic>
-#include <memory>
 
 #include "minecraft/mod/ModDetails.h"
 #include "minecraft/mod/Resource.h"
@@ -19,8 +18,11 @@ public:
     {
         ModDetails details;
     };
-    using ResultPtr = std::shared_ptr<Result>;
-    ResultPtr result() const
+    [[nodiscard]] Result& result() noexcept
+    {
+        return m_result;
+    }
+    [[nodiscard]] const Result& result() const noexcept
     {
         return m_result;
     }
@@ -53,7 +55,7 @@ private:
     int m_token;
     ResourceType m_type;
     QFileInfo m_modFile;
-    ResultPtr m_result;
+    Result m_result;
 
     std::atomic<bool> m_aborted = false;
 };

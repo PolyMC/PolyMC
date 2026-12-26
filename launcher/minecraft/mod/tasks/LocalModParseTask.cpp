@@ -422,11 +422,7 @@ std::optional<QByteArray> takeFile(QHash<QByteArray, QByteArray>& files,
 
 LocalModParseTask::LocalModParseTask(int token, ResourceType type,
                                      const QFileInfo& file)
-    : Task(nullptr),
-      m_token(token),
-      m_type(type),
-      m_modFile(file),
-      m_result(new Result())
+    : Task(nullptr), m_token(token), m_type(type), m_modFile(file)
 {
 }
 
@@ -451,10 +447,10 @@ void LocalModParseTask::processAsZip()
 
     if (mods_toml)
     {
-        m_result->details = ReadMCModTOML(*mods_toml);
+        m_result.details = ReadMCModTOML(*mods_toml);
 
         // to replace ${file.jarVersion} with the actual version, as needed
-        if (m_result->details.version == "${file.jarVersion}"_L1)
+        if (m_result.details.version == "${file.jarVersion}"_L1)
         {
             if (const auto manifest = takeFile(files, "META-INF/MANIFEST.MF"))
             {
@@ -484,26 +480,26 @@ void LocalModParseTask::processAsZip()
                     manifest_version = u"NONE"_s;
                 }
 
-                m_result->details.version = manifest_version;
+                m_result.details.version = manifest_version;
             }
         }
     }
     else if (const auto mcmod_info = takeFile(files, "mcmod.info"))
     {
-        m_result->details = ReadMCModInfo(*mcmod_info);
+        m_result.details = ReadMCModInfo(*mcmod_info);
     }
     else if (const auto quilt_mod_json = takeFile(files, "quilt.mod.json"))
     {
-        m_result->details = ReadQuiltModInfo(*quilt_mod_json);
+        m_result.details = ReadQuiltModInfo(*quilt_mod_json);
     }
     else if (const auto fabric_mod_json = takeFile(files, "fabric.mod.json"))
     {
-        m_result->details = ReadFabricModInfo(*fabric_mod_json);
+        m_result.details = ReadFabricModInfo(*fabric_mod_json);
     }
     else if (const auto forge_version =
                  takeFile(files, "forgeversion.properties"))
     {
-        m_result->details = ReadForgeInfo(*forge_version);
+        m_result.details = ReadForgeInfo(*forge_version);
     }
 
     zip.close();
@@ -525,7 +521,7 @@ void LocalModParseTask::processAsFolder()
         {
             return;
         }
-        m_result->details = ReadMCModInfo(data);
+        m_result.details = ReadMCModInfo(data);
     }
 }
 
@@ -539,7 +535,7 @@ void LocalModParseTask::processAsLitemod()
 
     if (const auto litemod_json = MMCZip::readFile(&zip, u"litemod.json"_s))
     {
-        m_result->details = ReadLiteModInfo(*litemod_json);
+        m_result.details = ReadLiteModInfo(*litemod_json);
     }
 
     zip.close();

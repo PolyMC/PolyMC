@@ -170,9 +170,9 @@ public: /* methods */
     }
 
     /// Set the load rules
-    void setRules(QList<std::shared_ptr<Rule>> rules)
+    void setRules(QList<Rule> rules) noexcept
     {
-        m_rules = rules;
+        m_rules = std::move(rules);
     }
 
     /// Returns true if the library should be loaded (or extracted, in case of
@@ -261,7 +261,7 @@ protected: /* data */
     bool applyRules = false;
 
     /// rules associated with the library
-    QList<std::shared_ptr<Rule>> m_rules;
+    QList<Rule> m_rules;
 
     /// MOJANG: container with Mojang style download info
     MojangLibraryDownloadInfo::Ptr m_mojangDownloads;

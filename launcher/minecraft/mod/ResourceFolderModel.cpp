@@ -475,11 +475,10 @@ void ResourceFolderModel::parseTaskFinished()
 
 void ResourceFolderModel::onUpdateSucceeded()
 {
-    const auto update_results =
+    auto& new_resources =
         static_cast<BasicFolderLoadTask*>(m_current_update_task.get())
-            ->result();
-
-    auto& new_resources = update_results->resources;
+            ->result()
+            .resources;
 
     const auto current_list = m_resources_index.keys();
     const QSet<QString> current_set(current_list.begin(), current_list.end());

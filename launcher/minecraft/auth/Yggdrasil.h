@@ -24,7 +24,7 @@
 #include <QPointer>
 #include <QUrl>
 #include <QByteArray>
-#include <memory>
+#include <optional>
 
 #include "AccountData.h"
 
@@ -51,7 +51,7 @@ public:
         QString m_errorMessageVerbose;
         QString m_cause;
     };
-    std::shared_ptr<Error> m_error;
+    std::optional<Error> m_error;
 
 protected:
     void executeTask() override;

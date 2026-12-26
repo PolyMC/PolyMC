@@ -35,14 +35,14 @@
 
 #pragma once
 
-#include <QString>
-#include <QList>
 #include <QJsonObject>
-#include <memory>
+#include <QList>
+#include <QString>
+#include <QTypeInfo>
+#include <utility>
 #include "RuntimeContext.h"
 
 class Library;
-class Rule;
 
 enum RuleAction
 {
@@ -51,77 +51,57 @@ enum RuleAction
     Defer
 };
 
-QList<std::shared_ptr<Rule>> rulesFromJsonV4(const QJsonObject& object);
-
 class Rule
 {
-protected:
-    RuleAction m_result;
-    virtual bool applies(const Library* parent,
-                         const RuntimeContext& context) = 0;
-
 public:
-    Rule(RuleAction result) : m_result(result)
+    static Rule createImplicit(RuleAction result) noexcept
     {
+        return Rule(result);
     }
-    virtual ~Rule() {};
-    virtual QJsonObject toJson() = 0;
-    RuleAction apply(const Library* parent, const RuntimeContext& context)
+
+    static Rule createOs(RuleAction result, QString system,
+                         QString regexp = {}) noexcept
+    {
+        return Rule(result, std::move(system), std::move(regexp));
+    }
+
+    [[nodiscard]] RuleAction apply(const Library* parent,
+                                   const RuntimeContext& context) const
     {
         if (applies(parent, context))
         {
             return m_result;
         }
-        else
-        {
-            return Defer;
-        }
+        return Defer;
     }
-};
 
-class OsRule : public Rule
-{
+    [[nodiscard]] QJsonObject toJson() const;
+
 private:
-    // the OS
+    explicit Rule(RuleAction result) noexcept : m_result(result)
+    {
+    }
+
+    Rule(RuleAction result, QString system, QString regexp) noexcept
+        : m_result(result),
+          m_system(std::move(system)),
+          m_version_regexp(std::move(regexp)),
+          m_has_os(true)
+    {
+    }
+
+    [[nodiscard]] bool applies(const Library* /*parent*/,
+                               const RuntimeContext& context) const
+    {
+        return !m_has_os || context.classifierMatches(m_system);
+    }
+
+    RuleAction m_result = Defer;
     QString m_system;
-    // the OS version regexp
     QString m_version_regexp;
-
-protected:
-    virtual bool applies(const Library*, const RuntimeContext& context)
-    {
-        return context.classifierMatches(m_system);
-    }
-    OsRule(RuleAction result, const QString& system, const QString& regexp)
-        : Rule(result), m_system(system), m_version_regexp(regexp)
-    {
-    }
-
-public:
-    virtual QJsonObject toJson();
-    static std::shared_ptr<OsRule> create(RuleAction result,
-                                          const QString& system,
-                                          const QString& regexp)
-    {
-        return std::shared_ptr<OsRule>(new OsRule(result, system, regexp));
-    }
+    bool m_has_os = false;
 };
 
-class ImplicitRule : public Rule
-{
-protected:
-    virtual bool applies(const Library*, const RuntimeContext& /* context */)
-    {
-        return true;
-    }
-    ImplicitRule(RuleAction result) : Rule(result)
-    {
-    }
+Q_DECLARE_TYPEINFO(Rule, Q_RELOCATABLE_TYPE);
 
-public:
-    virtual QJsonObject toJson();
-    static std::shared_ptr<ImplicitRule> create(RuleAction result)
-    {
-        return std::shared_ptr<ImplicitRule>(new ImplicitRule(result));
-    }
-};
+QList<Rule> rulesFromJsonV4(const QJsonObject& object);
