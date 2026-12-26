@@ -53,6 +53,7 @@ class HttpMetaCache;
 class MetaEntry
 {
     friend class HttpMetaCache;
+    friend struct MetaCacheCodec;
 
     struct PrivateTag
     {
@@ -198,6 +199,8 @@ public Q_SLOTS:
     void SaveNow();
 
 private:
+    friend struct MetaCacheCodec;
+
     struct ColdEntry
     {
         enum Flag : uint8_t
