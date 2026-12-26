@@ -22,6 +22,7 @@ set(TEST_SOURCES
     Index_test.cpp
     Version_test.cpp
     Commandline_test.cpp
+    ModPlatform_test.cpp
 )
 
 set(TEST_NAMES "")

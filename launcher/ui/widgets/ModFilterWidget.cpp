@@ -1,23 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Prism Launcher - Minecraft Launcher
+ *      Copyright (c) 2023 Trial97 <alexandru.tripon97@gmail.com>
+ */
+
 #include "ModFilterWidget.h"
 #include "ui_ModFilterWidget.h"
 
-#include <QAbstractButton>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFont>
+#include <QIdentityProxyModel>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSortFilterProxyModel>
+#include <QVBoxLayout>
 
 #include "Application.h"
-#include "meta/Version.h"
+#include "BaseVersionList.h"
+#include "meta/Index.h"
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/PackProfile.h"
 #include "tasks/Task.h"
+#include "ui/widgets/CheckComboBox.h"
 
 using namespace Qt::StringLiterals;
 
-unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
-    const Version& version, QWidget* parent)
+namespace
 {
-    auto* filter_widget = new ModFilterWidget(version, parent);
+
+class VersionBasicModel : public QIdentityProxyModel
+{
+    Q_OBJECT
+
+public:
+    explicit VersionBasicModel(QObject* parent = nullptr)
+        : QIdentityProxyModel(parent)
+    {
+    }
+
+    QVariant data(const QModelIndex& index,
+                  int role = Qt::DisplayRole) const override
+    {
+        if (role == Qt::DisplayRole || role == Qt::UserRole)
+        {
+            return QIdentityProxyModel::data(index,
+                                             BaseVersionList::VersionIdRole);
+        }
+        return {};
+    }
+};
+
+class AllVersionProxyModel : public QSortFilterProxyModel
+{
+    Q_OBJECT
+
+public:
+    explicit AllVersionProxyModel(QObject* parent = nullptr)
+        : QSortFilterProxyModel(parent)
+    {
+    }
+
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override
+    {
+        if (parent.isValid())
+        {
+            return 0;
+        }
+        return QSortFilterProxyModel::rowCount(parent) + 1;
+    }
+
+    QVariant data(const QModelIndex& index,
+                  int role = Qt::DisplayRole) const override
+    {
+        if (!index.isValid())
+        {
+            return {};
+        }
+
+        if (index.row() == 0)
+        {
+            if (role == Qt::DisplayRole)
+            {
+                return tr("All Versions");
+            }
+            if (role == Qt::UserRole)
+            {
+                return u"all"_s;
+            }
+            return {};
+        }
+
+        const QModelIndex shifted =
+            QSortFilterProxyModel::index(index.row() - 1, index.column());
+        return QSortFilterProxyModel::data(shifted, role);
+    }
+
+    Qt::ItemFlags flags(const QModelIndex& index) const override
+    {
+        if (index.row() == 0)
+        {
+            return Qt::ItemIsSelectable | Qt::ItemIsEnabled;
+        }
+        return QSortFilterProxyModel::flags(index);
+    }
+};
+
+}  // namespace
+
+unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
+    MinecraftInstance* instance, ModAPI::ResourceType type, const ModAPI* api,
+    QWidget* parent)
+{
+    auto* filter_widget = new ModFilterWidget(instance, type, api, parent);
 
     if (!filter_widget->versionList()->isLoaded())
     {
-        auto* task = filter_widget->versionList()->getLoadTask();
-        if (task)
+        if (auto* task = filter_widget->versionList()->getLoadTask())
         {
             // Use the widget as context, the task can outlive it
             connect(task, &Task::succeeded, filter_widget,
@@ -39,216 +155,238 @@ unique_qobject_ptr<ModFilterWidget> ModFilterWidget::create(
     return unique_qobject_ptr<ModFilterWidget>(filter_widget);
 }
 
-void ModFilterWidget::onVersionIndexLoaded()
+ModFilterWidget::ModFilterWidget(MinecraftInstance* instance,
+                                 ModAPI::ResourceType type, const ModAPI* api,
+                                 QWidget* parent)
+    : QWidget(parent),
+      m_ui(new Ui::ModFilterWidget),
+      m_instance(instance),
+      m_versions_proxy(new VersionProxyModel(this)),
+      m_extended(api != nullptr && api->supportsExtendedFilters())
 {
-    m_version_index_failed = false;
-    if (m_instance)
-    {
-        updateMajorVersionButton();
-    }
-    if (m_version_id == VersionButtonID::Major)
-    {
-        const auto previous_versions = m_filter.versions;
-        populateMajorVersions();
-        if (m_filter.versions != previous_versions)
-        {
-            Q_EMIT filterChanged();
-        }
-    }
-}
+    m_ui->setupUi(this);
 
-void ModFilterWidget::onVersionIndexFailed()
-{
-    m_version_index_failed = true;
-    if (m_instance)
-    {
-        updateMajorVersionButton();
-    }
-    else if (!m_version_list->isLoaded())
-    {
-        disableVersionButton(VersionButtonID::Major,
-                             tr("failed to get version index"));
-    }
-}
+    m_ui->categoryGroup->hide();
 
-void ModFilterWidget::updateMajorVersionButton()
-{
-    // we can't do this for snapshots sadly
-    const QString version_str = mcVersionStr();
-    const qsizetype first_dot = version_str.indexOf(u'.');
-    if (first_dot < 0)
-    {
-        ui->majorVersionButton->setText(
-            tr("Major version match (unsupported)"));
-        disableVersionButton(VersionButtonID::Major);
-        return;
-    }
+    m_versions_proxy->setFilter(BaseVersionList::TypeRole,
+                                VersionFilter::exact(u"release"_s));
 
-    const QStringView view(version_str);
-    const qsizetype second_dot = view.indexOf(u'.', first_dot + 1);
-    const QStringView major_part = view.first(first_dot);
-    const QStringView minor_part =
-        second_dot < 0 ? view.sliced(first_dot + 1)
-                       : view.sliced(first_dot + 1, second_dot - first_dot - 1);
-    ui->majorVersionButton->setText(
-        tr("Major version match (= %1.%2.x)").arg(major_part, minor_part));
+    QAbstractProxyModel* proxy = new VersionBasicModel(this);
+    proxy->setSourceModel(m_versions_proxy);
 
-    if (m_version_list->isLoaded())
+    if (m_extended)
     {
-        ui->majorVersionButton->setEnabled(true);
-    }
-    else if (m_version_index_failed)
-    {
-        disableVersionButton(VersionButtonID::Major,
-                             tr("failed to get version index"));
+        m_ui->versions->setSourceModel(proxy);
+        m_ui->versions->setSeparator(u", "_s);
+        m_ui->versions->setDefaultText(tr("All Versions"));
+        m_ui->version->hide();
     }
     else
     {
-        disableVersionButton(VersionButtonID::Major, tr("loading..."));
-    }
-}
-
-void ModFilterWidget::populateMajorVersions()
-{
-    m_filter.versions.clear();
-    const QString version_str = mcVersionStr();
-    const qsizetype first_dot = version_str.indexOf(u'.');
-    if (first_dot < 0)
-    {
-        return;
+        auto* all_versions = new AllVersionProxyModel(this);
+        all_versions->setSourceModel(proxy);
+        m_ui->version->setModel(all_versions);
+        m_ui->versions->hide();
+        m_ui->showAllVersions->hide();
+        m_ui->environmentGroup->hide();
+        m_ui->openSource->hide();
     }
 
-    const QStringView view(version_str);
-    const qsizetype second_dot = view.indexOf(u'.', first_dot + 1);
-    const QStringView major_view =
-        second_dot < 0 ? view : view.first(second_dot);
-    const QString major_prefix = major_view + u'.';
+    connect(m_ui->showAllVersions, &QCheckBox::toggled, this,
+            &ModFilterWidget::onShowAllVersionsToggled);
+    connect(m_ui->versions, &CheckComboBox::checkedItemsChanged, this,
+            &ModFilterWidget::onVersionsCheckedChanged);
+    connect(m_ui->version, &QComboBox::currentTextChanged, this,
+            &ModFilterWidget::onVersionTextChanged);
 
-    const auto versions = m_version_list->versions();
-    for (const auto& version : versions)
+    if (type == ModAPI::Mod && api != nullptr)
     {
-        if (version->type() != "release"_L1)
+        if (m_instance != nullptr)
         {
-            continue;
+            const auto instance_loaders =
+                m_instance->getPackProfile()->getModLoaders();
+            for (const auto loader : ModAPI::allModLoaders())
+            {
+                if (instance_loaders.testFlag(loader) &&
+                    api->supportsModLoader(loader))
+                {
+                    m_filter.loaders |= loader;
+                }
+            }
         }
-        const QString version_string = version->version();
-        if (version_string == major_view ||
-            version_string.startsWith(major_prefix))
+
+        for (const auto loader : ModAPI::allModLoaders())
         {
-            m_filter.versions.emplace_back(version_string);
+            if (!api->supportsModLoader(loader))
+            {
+                continue;
+            }
+
+            auto* checkbox =
+                new QCheckBox(ModAPI::getModLoaderDisplayName(loader), this);
+            checkbox->setChecked(m_filter.loaders.testFlag(loader));
+
+            if (!ModAPI::isPrimaryModLoader(loader) && !checkbox->isChecked())
+            {
+                m_hidden_loader_checks.append(checkbox);
+                checkbox->hide();
+            }
+
+            m_loader_checks.insert(checkbox, loader);
+            m_ui->loadersLayout->addWidget(checkbox);
+            connect(checkbox, &QCheckBox::toggled, this,
+                    &ModFilterWidget::onLoaderToggled);
+        }
+
+        if (!m_hidden_loader_checks.isEmpty())
+        {
+            connect(m_ui->showMoreButton, &QPushButton::clicked, this,
+                    &ModFilterWidget::onShowMoreLoaders);
+        }
+        else
+        {
+            m_ui->showMoreButton->hide();
         }
     }
-
-    if (m_filter.versions.empty())
+    else
     {
-        m_filter.versions.push_front(mcVersion());
+        m_ui->loaderGroup->hide();
     }
-}
 
-ModFilterWidget::ModFilterWidget(const Version& version, QWidget* parent)
-    : QTabWidget(parent), ui(new Ui::ModFilterWidget)
-{
-    ui->setupUi(this);
+    if (m_extended)
+    {
+        connect(m_ui->clientSide, &QCheckBox::toggled, this,
+                &ModFilterWidget::onSideToggled);
+        connect(m_ui->serverSide, &QCheckBox::toggled, this,
+                &ModFilterWidget::onSideToggled);
+        connect(m_ui->openSource, &QCheckBox::toggled, this,
+                &ModFilterWidget::onOpenSourceToggled);
+    }
 
-    m_mcVersion_buttons.addButton(ui->strictVersionButton,
-                                  VersionButtonID::Strict);
-    ui->strictVersionButton->click();
-    m_mcVersion_buttons.addButton(ui->majorVersionButton,
-                                  VersionButtonID::Major);
-    m_mcVersion_buttons.addButton(ui->allVersionsButton, VersionButtonID::All);
-    // m_mcVersion_buttons.addButton(ui->betweenVersionsButton,
-    // VersionButtonID::Between);
+    connect(m_ui->hideInstalled, &QCheckBox::toggled, this,
+            &ModFilterWidget::onHideInstalledToggled);
 
-    connect(&m_mcVersion_buttons, &QButtonGroup::idClicked, this,
-            &ModFilterWidget::onVersionFilterChanged);
-
-    m_filter.versions.push_front(version);
+    connect(m_ui->releaseCb, &QCheckBox::toggled, this,
+            &ModFilterWidget::onReleaseToggled);
+    connect(m_ui->betaCb, &QCheckBox::toggled, this,
+            &ModFilterWidget::onReleaseToggled);
+    connect(m_ui->alphaCb, &QCheckBox::toggled, this,
+            &ModFilterWidget::onReleaseToggled);
+    connect(m_ui->unknownCb, &QCheckBox::toggled, this,
+            &ModFilterWidget::onReleaseToggled);
 
     m_version_list = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
+    if (m_version_list->isLoaded())
+    {
+        m_versions_proxy->setSourceModel(m_version_list.get());
+    }
+
+    selectInstanceVersion();
+    m_applied_filter = m_filter;
+
     setHidden(true);
 }
 
-void ModFilterWidget::setInstance(MinecraftInstance* instance)
+ModFilterWidget::~ModFilterWidget()
 {
-    m_instance = instance;
-
-    ui->strictVersionButton->setText(
-        tr("Strict match (= %1)").arg(mcVersionStr()));
-
-    updateMajorVersionButton();
-    ui->allVersionsButton->setText(tr("Any version"));
-    // ui->betweenVersionsButton->setText(
-    //     tr("Between two versions"));
+    delete m_ui;
 }
 
 const ModFilterWidget::Filter& ModFilterWidget::getFilter()
 {
-    m_last_version_id = m_version_id;
+    m_applied_filter = m_filter;
     Q_EMIT filterUnchanged();
     return m_filter;
 }
 
-void ModFilterWidget::disableVersionButton(VersionButtonID id,
-                                           const QString& reason)
+void ModFilterWidget::setCategories(
+    const QList<ModPlatform::Category>& categories)
 {
-    QAbstractButton* button = nullptr;
-
-    switch (id)
+    for (auto it = m_category_checks.cbegin(); it != m_category_checks.cend();
+         ++it)
     {
-        case (VersionButtonID::Strict):
-            button = ui->strictVersionButton;
-            break;
-        case (VersionButtonID::Major):
-            button = ui->majorVersionButton;
-            break;
-        case (VersionButtonID::All):
-            button = ui->allVersionsButton;
-            break;
-        case (VersionButtonID::Between):
-        default:
-            break;
+        delete it.key();
+    }
+    m_category_checks.clear();
+    m_filter.category_ids.clear();
+
+    delete m_ui->categoryGroup->layout();
+
+    if (categories.isEmpty())
+    {
+        m_ui->categoryGroup->hide();
+        return;
     }
 
-    if (button)
+    auto* layout = new QVBoxLayout(m_ui->categoryGroup);
+    for (const auto& category : categories)
     {
-        button->setEnabled(false);
-        if (!reason.isEmpty())
+        QString label = category.name;
+        label.replace(u'-', u' ');
+        label.replace(u"&"_s, u"&&"_s);
+
+        auto* checkbox = new QCheckBox(label, m_ui->categoryGroup);
+        QFont font = checkbox->font();
+        font.setCapitalization(QFont::Capitalize);
+        checkbox->setFont(font);
+
+        layout->addWidget(checkbox);
+        m_category_checks.insert(checkbox, category.id);
+        connect(checkbox, &QCheckBox::toggled, this,
+                &ModFilterWidget::onCategoryToggled);
+    }
+
+    m_ui->categoryGroup->show();
+}
+
+void ModFilterWidget::selectInstanceVersion()
+{
+    const QSignalBlocker version_block(m_ui->version);
+    const QSignalBlocker versions_block(m_ui->versions);
+
+    if (m_instance == nullptr)
+    {
+        m_filter.versions.clear();
+        m_ui->versions->setCheckedItems({});
+        m_ui->version->setCurrentIndex(0);
+        return;
+    }
+
+    const QString mc_version =
+        m_instance->getPackProfile()->getComponentVersion(u"net.minecraft"_s);
+    m_filter.versions.clear();
+    if (!mc_version.isEmpty())
+    {
+        m_filter.versions.emplace_back(mc_version);
+    }
+
+    if (m_extended)
+    {
+        if (!mc_version.isEmpty() && m_version_list->isLoaded() &&
+            m_ui->versions->findText(mc_version) < 0 &&
+            !m_ui->showAllVersions->isChecked())
         {
-            button->setText(button->text() + u" (%1)"_s.arg(reason));
+            const QSignalBlocker show_all_block(m_ui->showAllVersions);
+            m_ui->showAllVersions->setChecked(true);
+            m_versions_proxy->clearFilters();
         }
+        m_ui->versions->setCheckedItems(
+            mc_version.isEmpty() ? QStringList{} : QStringList{mc_version});
+    }
+    else
+    {
+        int idx = mc_version.isEmpty() ? 0 : m_ui->version->findText(mc_version);
+        if (idx < 0 && m_version_list->isLoaded())
+        {
+            m_versions_proxy->clearFilters();
+            idx = m_ui->version->findText(mc_version);
+        }
+        m_ui->version->setCurrentIndex(idx >= 0 ? idx : 0);
     }
 }
 
-void ModFilterWidget::onVersionFilterChanged(int id)
+void ModFilterWidget::notifyFilterState()
 {
-    // ui->lowerVersionComboBox->setEnabled(id == VersionButtonID::Between);
-    // ui->upperVersionComboBox->setEnabled(id == VersionButtonID::Between);
-
-    const auto button_id = static_cast<VersionButtonID>(id);
-    if (button_id == m_version_id)
-    {
-        return;
-    }
-    m_version_id = button_id;
-
-    m_filter.versions.clear();
-
-    switch (button_id)
-    {
-        case (VersionButtonID::Strict):
-            m_filter.versions.push_front(mcVersion());
-            break;
-        case (VersionButtonID::Major):
-            populateMajorVersions();
-            break;
-        case (VersionButtonID::All):
-            // Empty list to avoid enumerating all versions :P
-            break;
-        case (VersionButtonID::Between):
-            // TODO
-            break;
-    }
-
     if (changed())
     {
         Q_EMIT filterChanged();
@@ -259,9 +397,218 @@ void ModFilterWidget::onVersionFilterChanged(int id)
     }
 }
 
-ModFilterWidget::~ModFilterWidget()
+void ModFilterWidget::onVersionIndexLoaded()
 {
-    delete ui;
+    const QSignalBlocker version_block(m_ui->version);
+    const QSignalBlocker versions_block(m_ui->versions);
+    m_versions_proxy->setSourceModel(m_version_list.get());
+    if (m_filter == m_applied_filter)
+    {
+        selectInstanceVersion();
+        m_applied_filter = m_filter;
+    }
 }
+
+void ModFilterWidget::onVersionIndexFailed()
+{
+    m_ui->versions->setEnabled(false);
+    m_ui->version->setEnabled(false);
+    m_ui->showAllVersions->setEnabled(false);
+}
+
+void ModFilterWidget::onShowAllVersionsToggled(bool checked)
+{
+    const QSignalBlocker versions_block(m_ui->versions);
+    const QSignalBlocker version_block(m_ui->version);
+    if (checked)
+    {
+        m_versions_proxy->clearFilters();
+    }
+    else
+    {
+        m_versions_proxy->setFilter(BaseVersionList::TypeRole,
+                                    VersionFilter::exact(u"release"_s));
+    }
+}
+
+void ModFilterWidget::onVersionsCheckedChanged(const QStringList& items)
+{
+    QStringList sorted = items;
+    sorted.sort();
+
+    std::list<Version> current_list;
+    for (const auto& version : std::as_const(sorted))
+    {
+        current_list.emplace_back(version);
+    }
+
+    if (m_filter.versions == current_list)
+    {
+        return;
+    }
+
+    m_filter.versions = std::move(current_list);
+    notifyFilterState();
+}
+
+void ModFilterWidget::onVersionTextChanged(const QString& text)
+{
+    std::list<Version> current_list;
+    if (m_ui->version->currentData(Qt::UserRole) != "all"_L1 &&
+        !text.isEmpty())
+    {
+        current_list.emplace_back(text);
+    }
+
+    if (m_filter.versions == current_list)
+    {
+        return;
+    }
+
+    m_filter.versions = std::move(current_list);
+    notifyFilterState();
+}
+
+void ModFilterWidget::onLoaderToggled(bool checked)
+{
+    auto* checkbox = qobject_cast<QCheckBox*>(sender());
+    if (checkbox == nullptr)
+    {
+        return;
+    }
+    const auto it = m_loader_checks.constFind(checkbox);
+    if (it == m_loader_checks.cend())
+    {
+        return;
+    }
+
+    if (checked)
+    {
+        m_filter.loaders |= it.value();
+    }
+    else
+    {
+        m_filter.loaders &= ~it.value();
+    }
+    notifyFilterState();
+}
+
+void ModFilterWidget::onShowMoreLoaders()
+{
+    m_ui->showMoreButton->hide();
+    for (auto* checkbox : std::as_const(m_hidden_loader_checks))
+    {
+        checkbox->show();
+    }
+}
+
+void ModFilterWidget::onCategoryToggled(bool checked)
+{
+    auto* checkbox = qobject_cast<QCheckBox*>(sender());
+    if (checkbox == nullptr)
+    {
+        return;
+    }
+    const auto it = m_category_checks.constFind(checkbox);
+    if (it == m_category_checks.cend())
+    {
+        return;
+    }
+
+    const QString& id = it.value();
+    if (checked)
+    {
+        if (!m_filter.category_ids.contains(id))
+        {
+            m_filter.category_ids.append(id);
+        }
+    }
+    else
+    {
+        m_filter.category_ids.removeOne(id);
+    }
+    notifyFilterState();
+}
+
+void ModFilterWidget::onSideToggled(bool /*checked*/)
+{
+    const bool client = m_ui->clientSide->isChecked();
+    const bool server = m_ui->serverSide->isChecked();
+
+    ModPlatform::Side side = ModPlatform::Side::NoSide;
+    if (client && server)
+    {
+        side = ModPlatform::Side::UniversalSide;
+    }
+    else if (client)
+    {
+        side = ModPlatform::Side::ClientSide;
+    }
+    else if (server)
+    {
+        side = ModPlatform::Side::ServerSide;
+    }
+
+    if (m_filter.side == side)
+    {
+        return;
+    }
+
+    m_filter.side = side;
+    notifyFilterState();
+}
+
+void ModFilterWidget::onHideInstalledToggled(bool checked)
+{
+    if (m_filter.hide_installed == checked)
+    {
+        return;
+    }
+
+    m_filter.hide_installed = checked;
+    notifyFilterState();
+}
+
+void ModFilterWidget::onOpenSourceToggled(bool checked)
+{
+    if (m_filter.open_source == checked)
+    {
+        return;
+    }
+
+    m_filter.open_source = checked;
+    notifyFilterState();
+}
+
+void ModFilterWidget::onReleaseToggled(bool /*checked*/)
+{
+    ModPlatform::ReleaseTypes releases;
+    if (m_ui->releaseCb->isChecked())
+    {
+        releases |= ModPlatform::ReleaseType::Release;
+    }
+    if (m_ui->betaCb->isChecked())
+    {
+        releases |= ModPlatform::ReleaseType::Beta;
+    }
+    if (m_ui->alphaCb->isChecked())
+    {
+        releases |= ModPlatform::ReleaseType::Alpha;
+    }
+    if (m_ui->unknownCb->isChecked())
+    {
+        releases |= ModPlatform::ReleaseType::Unknown;
+    }
+
+    if (m_filter.releases == releases)
+    {
+        return;
+    }
+
+    m_filter.releases = releases;
+    notifyFilterState();
+}
+
+#include "ModFilterWidget.moc"
 
 #include "moc_ModFilterWidget.cpp"

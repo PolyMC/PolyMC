@@ -133,9 +133,16 @@ void ModFolderPage::installMods()
         static_cast<MinecraftInstance*>(m_instance)->getPackProfile();
     if (profile->getModLoaders() == ModAPI::Unspecified)
     {
-        QMessageBox::critical(this, tr("Error"),
-                              tr("Please install a mod loader first!"));
-        return;
+        const auto reply = QMessageBox::question(
+            this, tr("Missing Mod Loader"),
+            tr("No recognized mod loader was detected on this instance. "
+               "You can still browse and select a loader manually in Filter "
+               "options.\n\nDo you want to continue?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (reply != QMessageBox::Yes)
+        {
+            return;
+        }
     }
 
     ModDownloadDialog download_dialog(m_modModel, this, ModAPI::Mod,

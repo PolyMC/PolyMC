@@ -68,6 +68,8 @@ namespace
 const QMap<QString, ModPlatform::ModLoaderType> g_modloader_mapping{
     {u"net.minecraftforge"_s, ModPlatform::Forge},
     {u"net.neoforged.neoforge"_s, ModPlatform::NeoForge},
+    {u"net.neoforged"_s, ModPlatform::NeoForge},
+    {u"com.mumfrey.liteloader"_s, ModPlatform::LiteLoader},
     {u"net.fabricmc.fabric-loader"_s, ModPlatform::Fabric},
     {u"org.quiltmc.quilt-loader"_s, ModPlatform::Quilt}};
 }  // namespace

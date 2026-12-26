@@ -48,6 +48,17 @@ public:
     NetJob::Ptr getProjects(QStringList ids,
                             QByteArray* response) const override;
 
+    bool supportsExtendedFilters() const noexcept override
+    {
+        return true;
+    }
+    bool supportsModLoader(ModLoaderType type) const noexcept override;
+
+    NetJob::Ptr getCategories(ResourceType type,
+                              QByteArray* response) const override;
+    QList<ModPlatform::Category> parseCategories(
+        const QByteArray& response, ResourceType type) const override;
+
     NetJob::Ptr getVersion(const QString& id, QByteArray* response) const;
 
     // The user the token is for, needs one
@@ -72,9 +83,12 @@ public:
     QString getAuthorURL(const QString& name) const;
 
     static QString getProjectType(ResourceType type);
+    static QString mapMCVersion(const Version& version);
     static QStringList getModLoaderStrings(ModLoaderTypes types);
     static QString getModLoaderFilters(ModLoaderTypes types);
+    static QString getSideFilters(ModPlatform::Side side);
     static QString getProjectTypeFacets(ResourceType type);
+    static QString buildFacets(const SearchArgs& args);
 
 private:
     QString getModSearchURL(SearchArgs& args) const override;

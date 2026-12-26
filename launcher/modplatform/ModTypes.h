@@ -18,6 +18,10 @@
 #pragma once
 
 #include <QFlags>
+#include <QString>
+#include <QStringView>
+
+#include <cstdint>
 
 namespace ModPlatform
 {
@@ -38,10 +42,87 @@ enum ModLoaderType
     LiteLoader = 1 << 2,
     Fabric = 1 << 3,
     Quilt = 1 << 4,
-    NeoForge = 1 << 5
+    NeoForge = 1 << 5,
+    Babric = 1 << 6,
+    BTABabric = 1 << 7,
+    LegacyFabric = 1 << 8,
+    Ornithe = 1 << 9,
+    Rift = 1 << 10
 };
 Q_DECLARE_FLAGS(ModLoaderTypes, ModLoaderType)
+
+enum class Side : std::uint8_t
+{
+    NoSide = 0,
+    ClientSide = 1 << 0,
+    ServerSide = 1 << 1,
+    UniversalSide = ClientSide | ServerSide
+};
+
+enum class ReleaseType : std::uint8_t
+{
+    Unknown = 1 << 0,
+    Release = 1 << 1,
+    Beta = 1 << 2,
+    Alpha = 1 << 3
+};
+Q_DECLARE_FLAGS(ReleaseTypes, ReleaseType)
+
+struct Category
+{
+    QString name;
+    QString id;
+};
+
+inline ReleaseType releaseTypeFromString(QStringView text) noexcept
+{
+    if (text.compare(QLatin1StringView("release"), Qt::CaseInsensitive) == 0)
+    {
+        return ReleaseType::Release;
+    }
+    if (text.compare(QLatin1StringView("beta"), Qt::CaseInsensitive) == 0)
+    {
+        return ReleaseType::Beta;
+    }
+    if (text.compare(QLatin1StringView("alpha"), Qt::CaseInsensitive) == 0)
+    {
+        return ReleaseType::Alpha;
+    }
+    return ReleaseType::Unknown;
+}
+
+inline ReleaseType releaseTypeFromFlame(int value) noexcept
+{
+    switch (value)
+    {
+        case 1:
+            return ReleaseType::Release;
+        case 2:
+            return ReleaseType::Beta;
+        case 3:
+            return ReleaseType::Alpha;
+        default:
+            return ReleaseType::Unknown;
+    }
+}
+
+inline QString releaseTypeName(ReleaseType type)
+{
+    switch (type)
+    {
+        case ReleaseType::Release:
+            return QStringLiteral("Release");
+        case ReleaseType::Beta:
+            return QStringLiteral("Beta");
+        case ReleaseType::Alpha:
+            return QStringLiteral("Alpha");
+        case ReleaseType::Unknown:
+            break;
+    }
+    return {};
+}
 
 }  // namespace ModPlatform
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(ModPlatform::ModLoaderTypes)
+Q_DECLARE_OPERATORS_FOR_FLAGS(ModPlatform::ReleaseTypes)

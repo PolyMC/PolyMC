@@ -60,6 +60,7 @@ public:
     /* Ask the API for more information */
     void fetchMore(const QModelIndex& parent) override;
     void refresh();
+    bool currentTermMatches(const QString& term, int sort) const noexcept;
     void searchWithTerm(const QString& term, int sort, bool changed);
     void requestModInfo(const ModPlatform::IndexedPack& current,
                         QModelIndex index);
@@ -112,6 +113,7 @@ protected:
     inline std::list<Version> getMineVersions() const;
 
 private:
+    bool isPackInstalled(const ModPlatform::IndexedPack& pack) const;
     void onLogoLoaded(const QString& logo);
     void searchRequestFinished(QJsonDocument& doc);
 
@@ -126,6 +128,7 @@ protected:
     QString currentSearchTerm;
     int currentSort = 0;
     int nextSearchOffset = 0;
+    int m_empty_pages = 0;
     enum SearchState
     {
         None,

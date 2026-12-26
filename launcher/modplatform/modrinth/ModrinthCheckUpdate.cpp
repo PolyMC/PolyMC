@@ -337,10 +337,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
     // "forge" and one with "fabric", so we may want to filter
     // it
     QString loader_filter;
-    static constexpr ModAPI::ModLoaderType flags[] = {
-        ModAPI::ModLoaderType::Forge, ModAPI::ModLoaderType::NeoForge,
-        ModAPI::ModLoaderType::Fabric, ModAPI::ModLoaderType::Quilt};
-    for (auto flag : flags)
+    for (const auto flag : ModAPI::allModLoaders())
     {
         if (m_loaders.testFlag(flag))
         {

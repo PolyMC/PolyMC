@@ -1,114 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Prism Launcher - Minecraft Launcher
+ *      Copyright (c) 2023 Trial97 <alexandru.tripon97@gmail.com>
+ */
+
 #pragma once
 
-#include <QTabWidget>
-#include <QButtonGroup>
+#include <QHash>
+#include <QList>
 #include <QString>
+#include <QStringList>
+#include <QWidget>
 
 #include <list>
 
 #include "QObjectPtr.h"
 #include "Version.h"
-
-#include "meta/Index.h"
+#include "VersionProxyModel.h"
 #include "meta/VersionList.h"
-
-#include "minecraft/MinecraftInstance.h"
-#include "minecraft/PackProfile.h"
+#include "modplatform/ModAPI.h"
+#include "modplatform/ModTypes.h"
 
 class MinecraftInstance;
+class QCheckBox;
 
 namespace Ui
 {
 class ModFilterWidget;
 }
 
-class ModFilterWidget : public QTabWidget
+class ModFilterWidget : public QWidget
 {
     Q_OBJECT
-public:
-    enum VersionButtonID
-    {
-        Strict = 0,
-        Major = 1,
-        All = 2,
-        Between = 3
-    };
 
+public:
     struct Filter
     {
         std::list<Version> versions;
+        ModPlatform::ModLoaderTypes loaders = ModPlatform::Unspecified;
+        ModPlatform::Side side = ModPlatform::Side::NoSide;
+        ModPlatform::ReleaseTypes releases;
+        QStringList category_ids;
+        bool hide_installed = false;
+        bool open_source = false;
 
-        bool operator==(const Filter& other) const
+        bool operator==(const Filter& other) const = default;
+
+        bool hasSameSearchQuery(const Filter& other) const noexcept
         {
-            return versions == other.versions;
-        }
-        bool operator!=(const Filter& other) const
-        {
-            return !(*this == other);
+            return versions == other.versions && loaders == other.loaders &&
+                   side == other.side && category_ids == other.category_ids &&
+                   hide_installed == other.hide_installed &&
+                   open_source == other.open_source;
         }
     };
 
-public:
     static unique_qobject_ptr<ModFilterWidget> create(
-        const Version& version, QWidget* parent = nullptr);
-    ~ModFilterWidget();
-
-    void setInstance(MinecraftInstance* instance);
-
-    /// By default all buttons are enabled
-    void disableVersionButton(VersionButtonID id, const QString& reason = {});
+        MinecraftInstance* instance, ModAPI::ResourceType type,
+        const ModAPI* api, QWidget* parent = nullptr);
+    ~ModFilterWidget() override;
 
     const Filter& getFilter();
-    bool changed() const
+    bool changed() const noexcept
     {
-        return m_last_version_id != m_version_id;
+        return m_filter != m_applied_filter;
     }
+
+    void setCategories(const QList<ModPlatform::Category>& categories);
 
     Meta::VersionListPtr versionList() const
     {
         return m_version_list;
     }
 
-private:
-    ModFilterWidget(const Version& version, QWidget* parent = nullptr);
-
-    inline QString mcVersionStr() const
-    {
-        return m_instance ? m_instance->getPackProfile()->getComponentVersion(
-                                QStringLiteral("net.minecraft"))
-                          : QString();
-    }
-    inline Version mcVersion() const
-    {
-        return {mcVersionStr()};
-    }
-
-    void onVersionIndexLoaded();
-    void onVersionIndexFailed();
-    void updateMajorVersionButton();
-    void populateMajorVersions();
-
-private Q_SLOTS:
-    void onVersionFilterChanged(int id);
-
-public:
 Q_SIGNALS:
     void filterChanged();
     void filterUnchanged();
 
+private Q_SLOTS:
+    void onVersionIndexLoaded();
+    void onVersionIndexFailed();
+    void onShowAllVersionsToggled(bool checked);
+    void onVersionsCheckedChanged(const QStringList& items);
+    void onVersionTextChanged(const QString& text);
+    void onLoaderToggled(bool checked);
+    void onShowMoreLoaders();
+    void onCategoryToggled(bool checked);
+    void onSideToggled(bool checked);
+    void onHideInstalledToggled(bool checked);
+    void onOpenSourceToggled(bool checked);
+    void onReleaseToggled(bool checked);
+
 private:
-    Ui::ModFilterWidget* ui;
-    Filter m_filter;
+    ModFilterWidget(MinecraftInstance* instance, ModAPI::ResourceType type,
+                    const ModAPI* api, QWidget* parent = nullptr);
 
+    void selectInstanceVersion();
+    void notifyFilterState();
+
+    Ui::ModFilterWidget* m_ui = nullptr;
     MinecraftInstance* m_instance = nullptr;
-
-    /* Version stuff */
-    QButtonGroup m_mcVersion_buttons;
-
+    VersionProxyModel* m_versions_proxy = nullptr;
     Meta::VersionListPtr m_version_list;
 
-    /* Used to tell if the filter was changed since the last getFilter() call */
-    VersionButtonID m_last_version_id = VersionButtonID::Strict;
-    VersionButtonID m_version_id = VersionButtonID::Strict;
-    bool m_version_index_failed = false;
+    Filter m_filter;
+    Filter m_applied_filter;
+    bool m_extended = false;
+
+    QHash<QCheckBox*, ModPlatform::ModLoaderType> m_loader_checks;
+    QList<QCheckBox*> m_hidden_loader_checks;
+    QHash<QCheckBox*, QString> m_category_checks;
 };

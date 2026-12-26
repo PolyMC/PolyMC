@@ -35,10 +35,12 @@
 
 #pragma once
 
-#include <QString>
-#include <QList>
 #include <QByteArray>
+#include <QList>
+#include <QString>
 #include <QStringList>
+
+#include <array>
 #include <list>
 
 #include <Version.h>
@@ -64,6 +66,9 @@ public:
         ModLoaderTypes loaders;
         std::list<Version> versions;
         ResourceType type = Mod;
+        ModPlatform::Side side = ModPlatform::Side::NoSide;
+        QStringList category_ids;
+        bool open_source = false;
     };
 
     virtual NetJob::Ptr searchMods(SearchArgs&& args, QByteArray* response,
@@ -72,6 +77,17 @@ public:
     virtual NetJob::Ptr getProject(QString id, QByteArray* response) const = 0;
     virtual NetJob::Ptr getProjects(QStringList ids,
                                     QByteArray* response) const = 0;
+
+    virtual bool supportsExtendedFilters() const noexcept
+    {
+        return false;
+    }
+    virtual bool supportsModLoader(ModLoaderType type) const noexcept = 0;
+
+    virtual NetJob::Ptr getCategories(ResourceType type,
+                                      QByteArray* response) const = 0;
+    virtual QList<ModPlatform::Category> parseCategories(
+        const QByteArray& response, ResourceType type) const = 0;
 
     struct VersionSearchArgs
     {
@@ -84,7 +100,28 @@ public:
     virtual NetJob::Ptr getVersions(VersionSearchArgs&& args,
                                     QByteArray* response) const = 0;
 
-    static const QString getModLoaderString(ModLoaderType type)
+    static constexpr std::array<ModLoaderType, 10> allModLoaders() noexcept
+    {
+        return {NeoForge, Forge,     LiteLoader,   Fabric,  Quilt,
+                Babric,   BTABabric, LegacyFabric, Ornithe, Rift};
+    }
+
+    static constexpr bool isPrimaryModLoader(ModLoaderType type) noexcept
+    {
+        switch (type)
+        {
+            case NeoForge:
+            case Forge:
+            case LiteLoader:
+            case Fabric:
+            case Quilt:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    static QString getModLoaderString(ModLoaderType type)
     {
         switch (type)
         {
@@ -102,6 +139,48 @@ public:
                 return QStringLiteral("fabric");
             case Quilt:
                 return QStringLiteral("quilt");
+            case Babric:
+                return QStringLiteral("babric");
+            case BTABabric:
+                return QStringLiteral("bta-babric");
+            case LegacyFabric:
+                return QStringLiteral("legacy-fabric");
+            case Ornithe:
+                return QStringLiteral("ornithe");
+            case Rift:
+                return QStringLiteral("rift");
+        }
+        return QStringLiteral("");
+    }
+
+    static QString getModLoaderDisplayName(ModLoaderType type)
+    {
+        switch (type)
+        {
+            case Unspecified:
+                break;
+            case Forge:
+                return QStringLiteral("Forge");
+            case NeoForge:
+                return QStringLiteral("NeoForge");
+            case Cauldron:
+                return QStringLiteral("Cauldron");
+            case LiteLoader:
+                return QStringLiteral("LiteLoader");
+            case Fabric:
+                return QStringLiteral("Fabric");
+            case Quilt:
+                return QStringLiteral("Quilt");
+            case Babric:
+                return QStringLiteral("Babric");
+            case BTABabric:
+                return QStringLiteral("BTA (Babric)");
+            case LegacyFabric:
+                return QStringLiteral("Legacy Fabric");
+            case Ornithe:
+                return QStringLiteral("Ornithe");
+            case Rift:
+                return QStringLiteral("Rift");
         }
         return QStringLiteral("");
     }

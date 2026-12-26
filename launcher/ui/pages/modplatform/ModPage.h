@@ -1,10 +1,11 @@
 #pragma once
 
-#include <QWidget>
+#include <QByteArray>
 #include <QIcon>
 #include <QModelIndex>
 #include <QString>
 #include <QTimer>
+#include <QWidget>
 
 #include <memory>
 
@@ -12,6 +13,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
+#include "net/NetJob.h"
 #include "ui/pages/BasePage.h"
 #include "ui/pages/modplatform/ModModel.h"
 #include "ui/widgets/ModFilterWidget.h"
@@ -116,6 +118,9 @@ protected Q_SLOTS:
     void onModSelected();
 
 private:
+    void loadCategories();
+    void onCategoriesLoaded();
+    void onCategoriesFailed(QString reason);
     void markFilterChanged();
     void markFilterUnchanged();
 
@@ -123,7 +128,7 @@ protected:
     Ui::ModPage* ui = nullptr;
     ModDownloadDialog* dialog = nullptr;
 
-    unique_qobject_ptr<ModFilterWidget> m_filter_widget;
+    ModFilterWidget* m_filter_widget = nullptr;
     ModFilterWidget::Filter m_filter;
 
     ProgressWidget m_fetch_progress;
@@ -132,6 +137,10 @@ protected:
     ModPlatform::IndexedPack current;
 
     std::unique_ptr<ModAPI> api;
+
+    NetJob::Ptr m_categories_job;
+    QByteArray m_categories_response;
+    bool m_categories_loaded = false;
 
     ModAPI::ResourceType m_resourceType;
     QString m_typeString;

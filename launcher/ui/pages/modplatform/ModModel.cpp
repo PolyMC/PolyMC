@@ -160,16 +160,15 @@ bool ListModel::setData(const QModelIndex& index, const QVariant& value,
 void ListModel::requestModVersions(const ModPlatform::IndexedPack& current,
                                    QModelIndex index)
 {
-    auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
-    auto* profile = instance->getPackProfile();
+    const auto& filter = m_parent->getFilter();
 
     stopModModelJob(m_versions_job.get(), this);
 
     m_versions_addon = current.addonId;
     m_versions_index = index;
     m_versions_job = m_parent->apiProvider()->getVersions(
-        {m_versions_addon.toString(), getMineVersions(),
-         profile->getModLoaders(), m_parent->resourceType()},
+        {m_versions_addon.toString(), filter.versions, filter.loaders,
+         m_parent->resourceType()},
         &m_versions_response);
     connect(m_versions_job.get(), &NetJob::succeeded, this,
             &ListModel::versionRequestSucceeded);
@@ -180,17 +179,24 @@ void ListModel::requestModVersions(const ModPlatform::IndexedPack& current,
 
 void ListModel::performPaginatedSearch()
 {
-    auto* instance = static_cast<MinecraftInstance*>(m_parent->m_instance);
-    auto* profile = instance->getPackProfile();
+    const auto& filter = m_parent->getFilter();
 
     stopModModelJob(jobPtr.get(), this);
     searchState = None;
 
+    ModAPI::SearchArgs args;
+    args.offset = nextSearchOffset;
+    args.search = currentSearchTerm;
+    args.sorting = QString::fromLatin1(getSorts()[currentSort]);
+    args.loaders = filter.loaders;
+    args.versions = filter.versions;
+    args.type = m_parent->resourceType();
+    args.side = filter.side;
+    args.category_ids = filter.category_ids;
+    args.open_source = filter.open_source;
+
     jobPtr = m_parent->apiProvider()->searchMods(
-        {nextSearchOffset, currentSearchTerm,
-         QString::fromLatin1(getSorts()[currentSort]), profile->getModLoaders(),
-         getMineVersions(), m_parent->resourceType()},
-        &m_search_response, debugName());
+        std::move(args), &m_search_response, debugName());
     connect(jobPtr.get(), &NetJob::succeeded, this,
             &ListModel::searchRequestSucceeded);
     connect(jobPtr.get(), &NetJob::failed, this,
@@ -205,11 +211,48 @@ void ListModel::performPaginatedSearch()
     }
 }
 
+bool ListModel::isPackInstalled(const ModPlatform::IndexedPack& pack) const
+{
+    const auto* dialog = m_parent->getDialog();
+    if (dialog == nullptr || dialog->mods == nullptr)
+    {
+        return false;
+    }
+
+    const QString pack_id = pack.addonId.toString();
+    if (pack_id.isEmpty())
+    {
+        return false;
+    }
+
+    for (const auto& resource : dialog->mods->all())
+    {
+        const auto metadata = resource->metadata();
+        if (!metadata)
+        {
+            continue;
+        }
+        if (metadata->provider == pack.provider &&
+            metadata->project_id.toString() == pack_id &&
+            (pack.provider != ModPlatform::Provider::MODRINTH ||
+             metadata->api_url == pack.apiUrl))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void ListModel::addExtraPacks(const QList<ModPlatform::IndexedPack>& packs)
 {
+    const bool hide_installed = m_parent->getFilter().hide_installed;
     QList<ModPlatform::IndexedPack> new_packs;
     for (const auto& pack : packs)
     {
+        if (hide_installed && isPackInstalled(pack))
+        {
+            continue;
+        }
         const QString id = pack.addonId.toString();
         if (!m_listedIds.contains(id))
         {
@@ -275,14 +318,20 @@ void ListModel::refresh()
         searchState = None;
     }
     nextSearchOffset = 0;
+    m_empty_pages = 0;
     performPaginatedSearch();
+}
+
+bool ListModel::currentTermMatches(const QString& term,
+                                   int sort) const noexcept
+{
+    return currentSearchTerm == term &&
+           currentSearchTerm.isNull() == term.isNull() && currentSort == sort;
 }
 
 void ListModel::searchWithTerm(const QString& term, int sort, bool changed)
 {
-    if (currentSearchTerm == term &&
-        currentSearchTerm.isNull() == term.isNull() && currentSort == sort &&
-        !changed)
+    if (currentTermMatches(term, sort) && !changed)
     {
         return;
     }
@@ -332,6 +381,7 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
 
     QList<ModPlatform::IndexedPack> new_packs;
     const auto packs = documentToArray(doc);
+    const bool hide_installed = m_parent->getFilter().hide_installed;
 
     for (const auto pack_raw : std::as_const(packs))
     {
@@ -343,6 +393,11 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
         {
             qCWarning(lcModPlatform) << "Error while loading mod from "
                        << m_parent->debugName() << ": " << pack_res.error();
+            continue;
+        }
+
+        if (hide_installed && isPackInstalled(pack))
+        {
             continue;
         }
 
@@ -369,9 +424,15 @@ void ListModel::searchRequestFinished(QJsonDocument& doc)
     // abort the application
     if (new_packs.isEmpty())
     {
+        if (searchState == CanPossiblyFetchMore && m_empty_pages < 5)
+        {
+            ++m_empty_pages;
+            performPaginatedSearch();
+        }
         return;
     }
 
+    m_empty_pages = 0;
     beginInsertRows(QModelIndex(), modpacks.size(),
                     modpacks.size() + new_packs.size() - 1);
     modpacks.append(new_packs);

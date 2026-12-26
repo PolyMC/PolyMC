@@ -1,8 +1,10 @@
 #include "ModrinthAPI.h"
 
 #include <QDebug>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonParseError>
 #include <QRegularExpression>
 #include <QStringList>
 #include <QUrl>
@@ -60,12 +62,48 @@ QString ModrinthAPI::getProjectType(ResourceType type)
     }
 }
 
+QString ModrinthAPI::mapMCVersion(const Version& version)
+{
+    QString text = version.toString();
+    if (text.contains(" Pre-Release "_L1))
+    {
+        text.replace(" Pre-Release "_L1, "-pre"_L1);
+    }
+    text.replace(u' ', u'-');
+    return text;
+}
+
+bool ModrinthAPI::supportsModLoader(ModLoaderType type) const noexcept
+{
+    switch (type)
+    {
+        case NeoForge:
+        case Forge:
+        case LiteLoader:
+        case Fabric:
+        case Quilt:
+        case Babric:
+        case BTABabric:
+        case LegacyFabric:
+        case Ornithe:
+        case Rift:
+            return true;
+        default:
+            return false;
+    }
+}
+
 QStringList ModrinthAPI::getModLoaderStrings(ModLoaderTypes types)
 {
     QStringList loaders;
-    for (const auto loader : {Forge, NeoForge, Fabric, Quilt})
+    if (types == Unspecified)
     {
-        if ((types & loader) || types == Unspecified)
+        return loaders;
+    }
+
+    for (const auto loader : ModAPI::allModLoaders())
+    {
+        if (types & loader)
         {
             loaders << ModAPI::getModLoaderString(loader);
         }
@@ -88,6 +126,31 @@ QString ModrinthAPI::getModLoaderFilters(ModLoaderTypes types)
     return filters.join(u',');
 }
 
+QString ModrinthAPI::getSideFilters(ModPlatform::Side side)
+{
+    switch (side)
+    {
+        case ModPlatform::Side::ClientSide:
+            return u"\"environment:client_only\","
+                    "\"environment:client_only_server_optional\","
+                    "\"environment:singleplayer_only\","
+                    "\"environment:client_or_server\","
+                    "\"environment:client_or_server_prefers_both\""_s;
+        case ModPlatform::Side::ServerSide:
+            return u"\"environment:server_only\","
+                    "\"environment:server_only_client_optional\","
+                    "\"environment:dedicated_server_only\","
+                    "\"environment:client_or_server\","
+                    "\"environment:client_or_server_prefers_both\""_s;
+        case ModPlatform::Side::UniversalSide:
+            return u"\"environment:client_and_server\","
+                    "\"environment:client_or_server_prefers_both\""_s;
+        case ModPlatform::Side::NoSide:
+            break;
+    }
+    return {};
+}
+
 QString ModrinthAPI::getProjectTypeFacets(ResourceType type)
 {
     const auto project_type = getProjectType(type);
@@ -98,28 +161,75 @@ QString ModrinthAPI::getProjectTypeFacets(ResourceType type)
     return u"[\"project_type:%1\"]"_s.arg(project_type);
 }
 
+QString ModrinthAPI::buildFacets(const SearchArgs& args)
+{
+    QStringList facets;
+
+    if (args.type == Mod && args.loaders != Unspecified)
+    {
+        const auto loaders = getModLoaderFilters(args.loaders);
+        if (!loaders.isEmpty())
+        {
+            facets.append(u"[%1]"_s.arg(loaders));
+        }
+    }
+
+    if (!args.versions.empty())
+    {
+        QStringList version_entries;
+        version_entries.reserve(static_cast<qsizetype>(args.versions.size()));
+        for (const auto& version : args.versions)
+        {
+            version_entries.append(
+                u"\"versions:%1\""_s.arg(mapMCVersion(version)));
+        }
+        facets.append(u"[%1]"_s.arg(version_entries.join(u',')));
+    }
+
+    if (args.side != ModPlatform::Side::NoSide)
+    {
+        const auto side_filters = getSideFilters(args.side);
+        if (!side_filters.isEmpty())
+        {
+            facets.append(u"[%1]"_s.arg(side_filters));
+        }
+    }
+
+    for (const auto& category : args.category_ids)
+    {
+        if (!category.isEmpty())
+        {
+            facets.append(u"[\"categories:%1\"]"_s.arg(category));
+        }
+    }
+
+    if (args.open_source)
+    {
+        facets.append(u"[\"open_source:true\"]"_s);
+    }
+
+    facets.append(getProjectTypeFacets(args.type));
+    return u"[%1]"_s.arg(facets.join(u','));
+}
+
 QString ModrinthAPI::getModSearchURL(SearchArgs& args) const
 {
     if (args.type == Mod && !validateModLoaders(args.loaders))
     {
         qCWarning(lcModPlatform)
-            << "Modrinth only have Forge, NeoForge and Fabric-compatible mods!";
+            << "Modrinth does not support the requested mod loader!";
         return u""_s;
     }
 
     const auto offset = QString::number(args.offset);
-    const auto filter =
-        args.type == Mod ? u"[%1],"_s.arg(getModLoaderFilters(args.loaders))
-                         : QString();
-    const auto type_facets = getProjectTypeFacets(args.type);
+    const auto facets = buildFacets(args);
     // Characters like & or # in the search would otherwise end the
     // parameter early
     const auto search = QString::fromUtf8(QUrl::toPercentEncoding(args.search));
 
     return QString(apiRoot() +
-                   u"/search?offset=%1&limit=25&query=%2&index=%3&facets=[%4%5%6]"_s)
-        .arg(offset, search, args.sorting, filter,
-             getGameVersionsArray(args.versions), type_facets);
+                   u"/search?offset=%1&limit=25&query=%2&index=%3&facets=%4"_s)
+        .arg(offset, search, args.sorting, facets);
 }
 
 QString ModrinthAPI::getModInfoURL(QString& id) const
@@ -138,13 +248,33 @@ QString ModrinthAPI::getMultipleModInfoURL(const QStringList& ids) const
 
 QString ModrinthAPI::getVersionsURL(VersionSearchArgs& args) const
 {
-    const auto loaders =
-        args.type == Mod
-            ? u"&loaders=[\"%1\"]"_s.arg(
-                  getModLoaderStrings(args.loaders).join(u"\",\""_s))
-            : QString();
-    return QString(apiRoot() + u"/project/%1/version?game_versions=[%2]%3"_s)
-        .arg(args.addonId, getGameVersionsString(args.mcVersions), loaders);
+    QStringList params;
+    if (!args.mcVersions.empty())
+    {
+        QStringList mapped_versions;
+        mapped_versions.reserve(
+            static_cast<qsizetype>(args.mcVersions.size()));
+        for (const auto& version : args.mcVersions)
+        {
+            mapped_versions.append(
+                u"\"%1\""_s.arg(mapMCVersion(version)));
+        }
+        params.append(
+            u"game_versions=[%1]"_s.arg(mapped_versions.join(u',')));
+    }
+    if (args.type == Mod && args.loaders != Unspecified)
+    {
+        const auto loader_strings = getModLoaderStrings(args.loaders);
+        if (!loader_strings.isEmpty())
+        {
+            params.append(
+                u"loaders=[\"%1\"]"_s.arg(loader_strings.join(u"\",\""_s)));
+        }
+    }
+
+    const QString query =
+        params.isEmpty() ? QString() : u"?"_s + params.join(u'&');
+    return apiRoot() + u"/project/"_s + args.addonId + u"/version"_s + query;
 }
 
 QString ModrinthAPI::getGameVersionsArray(
@@ -158,7 +288,7 @@ QString ModrinthAPI::getGameVersionsArray(
     QString result;
     for (const auto& version : versions)
     {
-        result += u"\"versions:%1\","_s.arg(version.toString());
+        result += u"\"versions:%1\","_s.arg(mapMCVersion(version));
     }
     result.chop(1);  // remove last comma
     return u"[%1],"_s.arg(result);
@@ -166,8 +296,61 @@ QString ModrinthAPI::getGameVersionsArray(
 
 bool ModrinthAPI::validateModLoaders(ModLoaderTypes loaders) const
 {
-    return (loaders == Unspecified) ||
-           (loaders & (Forge | NeoForge | Fabric | Quilt));
+    if (loaders == Unspecified)
+    {
+        return true;
+    }
+    for (const auto loader : ModAPI::allModLoaders())
+    {
+        if ((loaders & loader) && supportsModLoader(loader))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+NetJob::Ptr ModrinthAPI::getCategories(ResourceType /*type*/,
+                                       QByteArray* response) const
+{
+    auto net_job = makeUniqueQObjectPtr<NetJob>(u"Modrinth::GetCategories"_s,
+                                                APPLICATION->network());
+    net_job->addNetAction(Net::Download::makeByteArray(
+        QUrl(apiRoot() + u"/tag/category"_s), response));
+    return net_job;
+}
+
+QList<ModPlatform::Category> ModrinthAPI::parseCategories(
+    const QByteArray& response, ResourceType type) const
+{
+    QList<ModPlatform::Category> categories;
+    QJsonParseError parse_error{};
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    if (parse_error.error != QJsonParseError::NoError || !doc.isArray())
+    {
+        qCWarning(lcModPlatform)
+            << "Error while parsing Modrinth categories:"
+            << parse_error.errorString();
+        return categories;
+    }
+
+    const QString target_type = getProjectType(type);
+    const auto array = doc.array();
+    for (const auto& value : array)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const auto obj = value.toObject();
+        const QString name = Json::ensureString(obj, "name");
+        const QString project_type = Json::ensureString(obj, "project_type");
+        if (!name.isEmpty() && project_type == target_type)
+        {
+            categories.append({name, name});
+        }
+    }
+    return categories;
 }
 
 NetJob::Ptr ModrinthAPI::currentVersions(const QStringList& hashes,
@@ -206,14 +389,21 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
     Json::writeStringList(body_obj, u"hashes"_s, hashes);
     Json::writeString(body_obj, u"algorithm"_s, format);
 
-    Json::writeStringList(body_obj, u"loaders"_s, getModLoaderStrings(loaders));
-
-    QStringList game_versions;
-    for (const auto& version : versions)
+    const auto loader_strings = getModLoaderStrings(loaders);
+    if (!loader_strings.isEmpty())
     {
-        game_versions.append(version.toString());
+        Json::writeStringList(body_obj, u"loaders"_s, loader_strings);
     }
-    Json::writeStringList(body_obj, u"game_versions"_s, game_versions);
+
+    if (!versions.empty())
+    {
+        QStringList game_versions;
+        for (const auto& version : versions)
+        {
+            game_versions.append(mapMCVersion(version));
+        }
+        Json::writeStringList(body_obj, u"game_versions"_s, game_versions);
+    }
 
     const QJsonDocument body(body_obj);
     const auto body_raw = body.toJson();

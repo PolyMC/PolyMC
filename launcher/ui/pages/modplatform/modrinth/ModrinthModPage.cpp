@@ -65,23 +65,32 @@ bool ModrinthModPage::validateVersion(ModPlatform::IndexedVersion& ver,
                                       QString mcversion,
                                       ModAPI::ModLoaderTypes loaders) const
 {
-    if (m_resourceType != ModAPI::Mod)
+    const bool mc_compatible =
+        mcversion.isEmpty() || ver.mcVersion.contains(mcversion);
+    if (!mc_compatible)
     {
-        return ver.mcVersion.contains(mcversion);
+        return false;
+    }
+
+    if (m_resourceType != ModAPI::Mod || loaders == ModAPI::Unspecified)
+    {
+        return true;
     }
 
     const auto loader_strings = ModrinthAPI::getModLoaderStrings(loaders);
+    if (loader_strings.isEmpty())
+    {
+        return true;
+    }
 
-    bool loader_compatible = false;
     for (const auto& remote_loader : std::as_const(ver.loaders))
     {
         if (loader_strings.contains(remote_loader))
         {
-            loader_compatible = true;
-            break;
+            return true;
         }
     }
-    return ver.mcVersion.contains(mcversion) && loader_compatible;
+    return false;
 }
 
 #include "moc_ModrinthModPage.cpp"

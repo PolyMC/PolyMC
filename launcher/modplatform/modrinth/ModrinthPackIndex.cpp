@@ -248,6 +248,9 @@ Result<ModPlatform::IndexedVersion> Modrinth::loadIndexedPackVersion(
     }
     file.version_number = std::move(version_number_res).value();
 
+    file.version_type = ModPlatform::releaseTypeFromString(
+        Json::ensureString(obj, "version_type"));
+
     // Modrinth sends null for versions without a changelog
     file.changelog = Json::ensureString(obj, "changelog", u""_s);
 

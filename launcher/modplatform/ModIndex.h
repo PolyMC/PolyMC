@@ -24,6 +24,8 @@
 #include <QVariant>
 #include <QVector>
 
+#include "modplatform/ModTypes.h"
+
 class QIODevice;
 
 namespace ModPlatform
@@ -92,6 +94,7 @@ struct IndexedVersion
     QVariant fileId;
     QString version;
     QString version_number = {};
+    ReleaseType version_type = ReleaseType::Unknown;
     QStringList mcVersion;
     QString downloadUrl;
     QString date;

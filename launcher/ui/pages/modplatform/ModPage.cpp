@@ -114,8 +114,28 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
     m_fetch_progress.setFixedHeight(24);
     m_fetch_progress.progressFormat(u""_s);
 
-    ui->gridLayout_3->addWidget(&m_fetch_progress, 1, 0, 1,
-                                ui->gridLayout_3->columnCount());
+    ui->contentLayout->insertWidget(0, &m_fetch_progress);
+    ui->splitter->setStretchFactor(0, 0);
+    ui->splitter->setStretchFactor(1, 1);
+    ui->splitter->setStretchFactor(2, 1);
+
+    switch (m_resourceType)
+    {
+        case ModAPI::Mod:
+            ui->searchEdit->setPlaceholderText(tr("Search for mods..."));
+            break;
+        case ModAPI::ResourcePack:
+            ui->searchEdit->setPlaceholderText(
+                tr("Search for resource packs..."));
+            break;
+        case ModAPI::ShaderPack:
+            ui->searchEdit->setPlaceholderText(
+                tr("Search for shader packs..."));
+            break;
+        case ModAPI::DataPack:
+            ui->searchEdit->setPlaceholderText(tr("Search for data packs..."));
+            break;
+    }
 
     ui->packView->setItemDelegate(new ProjectItemDelegate(this));
     ui->packView->installEventFilter(this);
@@ -123,6 +143,14 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
 
 ModPage::~ModPage()
 {
+    if (m_categories_job)
+    {
+        m_categories_job->disconnect(this);
+        if (m_categories_job->isRunning())
+        {
+            m_categories_job->abort();
+        }
+    }
     delete ui;
 }
 
@@ -139,37 +167,80 @@ void ModPage::initializeListModel(ModPlatform::ListModel* model)
 
 void ModPage::addFilterWidget(ModPage* page, MinecraftInstance* instance)
 {
-    auto filter_widget =
-        ModFilterWidget::create(instance->getPackProfile()->getComponentVersion(
-                                    u"net.minecraft"_s),
-                                page);
+    auto filter_widget = ModFilterWidget::create(
+        instance, page->resourceType(), page->apiProvider(), page);
     page->setFilterWidget(filter_widget);
 }
 
 void ModPage::setFilterWidget(unique_qobject_ptr<ModFilterWidget>& widget)
 {
-    if (m_filter_widget)
+    if (m_filter_widget != nullptr)
     {
-        disconnect(m_filter_widget.get(), nullptr, nullptr, nullptr);
+        disconnect(m_filter_widget, nullptr, this, nullptr);
     }
 
-    m_filter_widget.swap(widget);
+    auto* raw_widget = widget.release();
+    auto* old_widget = ui->splitter->replaceWidget(0, raw_widget);
+    if (old_widget != nullptr && old_widget != raw_widget)
+    {
+        old_widget->deleteLater();
+    }
 
-    ui->gridLayout_3->addWidget(m_filter_widget.get(), 0, 0, 1,
-                                ui->gridLayout_3->columnCount());
-
-    m_filter_widget->setInstance(static_cast<MinecraftInstance*>(m_instance));
+    m_filter_widget = raw_widget;
     m_filter = m_filter_widget->getFilter();
 
-    connect(m_filter_widget.get(), &ModFilterWidget::filterChanged, this,
+    connect(m_filter_widget, &ModFilterWidget::filterChanged, this,
             &ModPage::markFilterChanged);
-    connect(m_filter_widget.get(), &ModFilterWidget::filterUnchanged, this,
+    connect(m_filter_widget, &ModFilterWidget::filterUnchanged, this,
             &ModPage::markFilterUnchanged);
+}
+
+void ModPage::loadCategories()
+{
+    if (m_categories_loaded || m_categories_job || !api)
+    {
+        return;
+    }
+
+    m_categories_response.clear();
+    m_categories_job =
+        api->getCategories(m_resourceType, &m_categories_response);
+    if (!m_categories_job)
+    {
+        return;
+    }
+
+    connect(m_categories_job.get(), &NetJob::succeeded, this,
+            &ModPage::onCategoriesLoaded);
+    connect(m_categories_job.get(), &NetJob::failed, this,
+            &ModPage::onCategoriesFailed);
+    m_categories_job->start();
+}
+
+void ModPage::onCategoriesLoaded()
+{
+    m_categories_job.reset();
+    m_categories_loaded = true;
+    if (m_filter_widget != nullptr && api)
+    {
+        m_filter_widget->setCategories(
+            api->parseCategories(m_categories_response, m_resourceType));
+    }
+    m_categories_response.clear();
+}
+
+void ModPage::onCategoriesFailed(QString reason)
+{
+    qCWarning(lcModPlatform)
+        << "Failed to fetch" << debugName() << "categories:" << reason;
+    m_categories_job.reset();
+    m_categories_response.clear();
 }
 
 void ModPage::markFilterChanged()
 {
     ui->searchButton->setStyleSheet(u"text-decoration: underline"_s);
+    m_search_timer.start(250);
 }
 
 void ModPage::markFilterUnchanged()
@@ -182,6 +253,7 @@ void ModPage::markFilterUnchanged()
 void ModPage::openedImpl()
 {
     updateSelectionButton();
+    loadCategories();
     triggerSearch();
 }
 
@@ -233,10 +305,28 @@ void ModPage::filterMods()
 
 void ModPage::triggerSearch()
 {
-    const auto changed = m_filter_widget->changed();
+    m_search_timer.stop();
+
+    const ModFilterWidget::Filter previous_filter = m_filter;
     m_filter = m_filter_widget->getFilter();
 
-    if (changed)
+    const bool search_filter_changed =
+        !previous_filter.hasSameSearchQuery(m_filter);
+    const bool releases_changed =
+        previous_filter.releases != m_filter.releases;
+
+    if (!search_filter_changed && releases_changed &&
+        listModel->currentTermMatches(getSearchTerm(),
+                                      ui->sortByBox->currentIndex()))
+    {
+        if (current.versionsLoaded)
+        {
+            updateModVersions();
+        }
+        return;
+    }
+
+    if (search_filter_changed)
     {
         ui->packView->clearSelection();
         ui->packDescription->clear();
@@ -245,7 +335,7 @@ void ModPage::triggerSearch()
     }
 
     listModel->searchWithTerm(getSearchTerm(), ui->sortByBox->currentIndex(),
-                              changed);
+                              search_filter_changed);
     m_fetch_progress.watch(listModel->activeJob());
 }
 
@@ -324,8 +414,7 @@ void ModPage::onModSelected()
     {
         const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool() &&
-            (m_resourceType == ModAPI::Mod ||
-             m_resourceType == ModAPI::DataPack);
+            dialog->mods != nullptr && dialog->mods->isIndexed();
         dialog->addSelectedMod(
             current.name,
             makeUniqueQObjectPtr<ModDownloadTask>(current, version,
@@ -347,31 +436,48 @@ void ModPage::retranslate()
 
 void ModPage::updateModVersions(int previous)
 {
-    auto* instance = static_cast<MinecraftInstance*>(m_instance);
-    const auto pack_profile = instance->getPackProfile();
-
     ui->versionSelectionBox->clear();
     for (int i = 0; i < current.versions.size(); i++)
     {
         auto version = current.versions[i];
-        bool valid = false;
-        for (const auto& minecraft_version : m_filter.versions)
+        if (optedOut(version))
         {
-            // NOTE: Flame doesn't care about loader, so passing it changes
-            // nothing.
-            if (validateVersion(version, minecraft_version.toString(),
-                                pack_profile->getModLoaders()))
+            continue;
+        }
+        if (m_filter.releases &&
+            !m_filter.releases.testFlag(version.version_type))
+        {
+            continue;
+        }
+
+        bool valid = false;
+        if (m_filter.versions.empty())
+        {
+            valid = validateVersion(version, QString(), m_filter.loaders);
+        }
+        else
+        {
+            for (const auto& minecraft_version : m_filter.versions)
             {
-                valid = true;
-                break;
+                if (validateVersion(version, minecraft_version.toString(),
+                                    m_filter.loaders))
+                {
+                    valid = true;
+                    break;
+                }
             }
         }
 
-        // Only add the version if it's valid or using the 'Any' filter, but
-        // never if the version is opted out
-        if ((valid || m_filter.versions.empty()) && !optedOut(version))
+        if (valid)
         {
-            ui->versionSelectionBox->addItem(version.version, QVariant(i));
+            QString label = version.version;
+            const QString release_name =
+                ModPlatform::releaseTypeName(version.version_type);
+            if (!release_name.isEmpty())
+            {
+                label += u" [%1]"_s.arg(release_name);
+            }
+            ui->versionSelectionBox->addItem(label, QVariant(i));
         }
     }
     if (ui->versionSelectionBox->count() == 0 && previous != 0)

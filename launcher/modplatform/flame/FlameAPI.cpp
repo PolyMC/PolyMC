@@ -257,3 +257,192 @@ NetJob::Ptr FlameAPI::getFiles(const QStringList& files,
 
     return NetJob::Ptr(net_job);
 }
+
+int FlameAPI::getMappedModLoader(ModLoaderType loader) noexcept
+{
+    // https://docs.curseforge.com/rest-api/#tocS_ModLoaderType
+    switch (loader)
+    {
+        case Forge:
+            return 1;
+        case Fabric:
+            return 4;
+        case Quilt:
+            return 5;
+        case NeoForge:
+            return 6;
+        default:
+            return 0;
+    }
+}
+
+int FlameAPI::getMappedModLoader(ModLoaderTypes loaders) noexcept
+{
+    if (loaders & Forge)
+    {
+        return 1;
+    }
+    if (loaders & Fabric)
+    {
+        return 4;
+    }
+    if (loaders & Quilt)
+    {
+        return 5;
+    }
+    if (loaders & NeoForge)
+    {
+        return 6;
+    }
+    return 0;
+}
+
+QStringList FlameAPI::getModLoaderIds(ModLoaderTypes loaders)
+{
+    QStringList ids;
+    for (const auto loader : ModAPI::allModLoaders())
+    {
+        if (loaders & loader)
+        {
+            const int mapped = getMappedModLoader(loader);
+            if (mapped != 0)
+            {
+                ids.append(QString::number(mapped));
+            }
+        }
+    }
+    if ((loaders & Quilt) && (~loaders & Fabric))
+    {
+        // Most Fabric mods also work under Quilt
+        ids.append(QString::number(getMappedModLoader(Fabric)));
+    }
+    return ids;
+}
+
+QStringList FlameAPI::getModLoaderStrings(ModLoaderTypes loaders)
+{
+    QStringList names;
+    for (const auto loader : ModAPI::allModLoaders())
+    {
+        if ((loaders & loader) && getMappedModLoader(loader) != 0)
+        {
+            names.append(ModAPI::getModLoaderString(loader));
+        }
+    }
+    if ((loaders & Quilt) && (~loaders & Fabric))
+    {
+        names.append(ModAPI::getModLoaderString(Fabric));
+    }
+    return names;
+}
+
+bool FlameAPI::supportsModLoader(ModLoaderType type) const noexcept
+{
+    return getMappedModLoader(type) != 0;
+}
+
+QString FlameAPI::getModSearchURL(SearchArgs& args) const
+{
+    QStringList params;
+    params.append(u"gameId=432"_s);
+    params.append(u"classId=%1"_s.arg(getClassId(args.type)));
+    params.append(u"index=%1"_s.arg(args.offset));
+    params.append(u"pageSize=25"_s);
+    // Characters like & or # in the search would otherwise end the
+    // parameter early
+    params.append(u"searchFilter=%1"_s.arg(
+        QString::fromUtf8(QUrl::toPercentEncoding(args.search))));
+    params.append(u"sortField=%1"_s.arg(getSortFieldInt(args.sorting)));
+    params.append(u"sortOrder=desc"_s);
+
+    if (args.type == Mod && args.loaders != Unspecified)
+    {
+        const auto loader_ids = getModLoaderIds(args.loaders);
+        if (!loader_ids.isEmpty())
+        {
+            params.append(
+                u"modLoaderTypes=[%1]"_s.arg(loader_ids.join(u',')));
+        }
+    }
+
+    if (!args.category_ids.isEmpty())
+    {
+        params.append(
+            u"categoryIds=[%1]"_s.arg(args.category_ids.join(u',')));
+    }
+
+    if (!args.versions.empty())
+    {
+        params.append(
+            u"gameVersion=%1"_s.arg(args.versions.front().toString()));
+    }
+
+    return u"https://api.curseforge.com/v1/mods/search?"_s +
+           params.join(u'&');
+}
+
+QString FlameAPI::getVersionsURL(VersionSearchArgs& args) const
+{
+    QStringList params;
+    params.append(u"pageSize=10000"_s);
+    if (args.mcVersions.size() == 1)
+    {
+        params.append(
+            u"gameVersion=%1"_s.arg(args.mcVersions.front().toString()));
+    }
+    if (args.type == Mod && args.loaders != Unspecified)
+    {
+        const auto loader_ids = getModLoaderIds(args.loaders);
+        if (loader_ids.size() == 1)
+        {
+            params.append(u"modLoaderType=%1"_s.arg(loader_ids.first()));
+        }
+    }
+
+    return u"https://api.curseforge.com/v1/mods/%1/files?"_s.arg(args.addonId) +
+           params.join(u'&');
+}
+
+NetJob::Ptr FlameAPI::getCategories(ResourceType type,
+                                    QByteArray* response) const
+{
+    auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::GetCategories"_s,
+                                                APPLICATION->network());
+    net_job->addNetAction(Net::Download::makeByteArray(
+        QUrl(u"https://api.curseforge.com/v1/categories?gameId=432&classId=%1"_s
+                 .arg(getClassId(type))),
+        response));
+    return net_job;
+}
+
+QList<ModPlatform::Category> FlameAPI::parseCategories(
+    const QByteArray& response, ResourceType /*type*/) const
+{
+    QList<ModPlatform::Category> categories;
+    QJsonParseError parse_error{};
+    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    if (parse_error.error != QJsonParseError::NoError || !doc.isObject())
+    {
+        qCWarning(lcModPlatform)
+            << "Error while parsing CurseForge categories:"
+            << parse_error.errorString();
+        return categories;
+    }
+
+    const auto data = Json::ensureArray(doc.object(), "data");
+    for (const auto& value : data)
+    {
+        if (!value.isObject())
+        {
+            continue;
+        }
+        const auto obj = value.toObject();
+        const int id = Json::ensureInteger(obj, "id", 0);
+        const QString name = Json::ensureString(obj, "name");
+        if (id != 0 && !name.isEmpty())
+        {
+            categories.append({name, QString::number(id)});
+        }
+    }
+    return categories;
+}

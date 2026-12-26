@@ -194,7 +194,34 @@ Result<ModPlatform::IndexedVersion> FlameMod::loadIndexedPackVersion(
         {
             file.mcVersion.append(version_text);
         }
+        else if (version_text == "Forge"_L1)
+        {
+            file.loaders.append(u"forge"_s);
+        }
+        else if (version_text == "NeoForge"_L1)
+        {
+            file.loaders.append(u"neoforge"_s);
+        }
+        else if (version_text == "Fabric"_L1)
+        {
+            file.loaders.append(u"fabric"_s);
+        }
+        else if (version_text == "Quilt"_L1)
+        {
+            file.loaders.append(u"quilt"_s);
+        }
+        else if (version_text == "LiteLoader"_L1)
+        {
+            file.loaders.append(u"liteloader"_s);
+        }
+        else if (version_text == "Cauldron"_L1)
+        {
+            file.loaders.append(u"cauldron"_s);
+        }
     }
+
+    file.version_type = ModPlatform::releaseTypeFromFlame(
+        Json::ensureInteger(object, "releaseType", 0));
 
     auto addon_id_res = Json::requireInteger(object, "modId");
     if (!addon_id_res)
