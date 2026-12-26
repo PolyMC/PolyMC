@@ -116,6 +116,8 @@ private Q_SLOTS:
 
     void on_actionViewInstanceFolder_triggered();
 
+    void on_actionMods_Folder_triggered();
+
     void on_actionConfig_Folder_triggered();
 
     void on_actionViewSelectedInstFolder_triggered();

@@ -306,6 +306,7 @@ public:
     TranslatedAction actionViewSelectedInstFolder;
     TranslatedAction actionViewSelectedMCFolder;
     TranslatedAction actionDeleteInstance;
+    TranslatedAction actionMods_Folder;
     TranslatedAction actionConfig_Folder;
     TranslatedAction actionCAT;
     TranslatedAction actionCopyInstance;
@@ -616,6 +617,7 @@ public:
         fileMenu->addAction(actionChangeInstGroup);
         fileMenu->addSeparator();
         fileMenu->addAction(actionViewSelectedMCFolder);
+        fileMenu->addAction(actionMods_Folder);
         fileMenu->addAction(actionConfig_Folder);
         fileMenu->addAction(actionViewSelectedInstFolder);
         fileMenu->addSeparator();
@@ -710,6 +712,7 @@ public:
         actionScreenshots->setEnabled(enabled);
         actionChangeInstGroup->setEnabled(enabled);
         actionViewSelectedMCFolder->setEnabled(enabled);
+        actionMods_Folder->setEnabled(enabled);
         actionConfig_Folder->setEnabled(enabled);
         actionViewSelectedInstFolder->setEnabled(enabled);
         actionExportInstance->setEnabled(enabled);
@@ -923,6 +926,14 @@ public:
         actionViewSelectedMCFolder->setShortcut(QKeySequence(tr("Ctrl+M")));
         all_actions.append(&actionViewSelectedMCFolder);
 
+        actionMods_Folder = TranslatedAction(window);
+        actionMods_Folder->setObjectName(QStringLiteral("actionMods_Folder"));
+        actionMods_Folder.setTextId(
+            QT_TRANSLATE_NOOP("MainWindow", "M&ods Folder"));
+        actionMods_Folder.setTooltipId(
+            QT_TRANSLATE_NOOP("MainWindow", "Open the instance's mods folder."));
+        all_actions.append(&actionMods_Folder);
+
         actionConfig_Folder = TranslatedAction(window);
         actionConfig_Folder->setObjectName(
             QStringLiteral("actionConfig_Folder"));
@@ -1031,6 +1042,7 @@ public:
         instanceToolBar->addSeparator();
 
         instanceToolBar->addAction(actionViewSelectedMCFolder);
+        instanceToolBar->addAction(actionMods_Folder);
         instanceToolBar->addAction(actionConfig_Folder);
         instanceToolBar->addAction(actionViewSelectedInstFolder);
 
@@ -2294,6 +2306,15 @@ void MainWindow::on_actionViewCentralModsFolder_triggered()
 {
     DesktopServices::openPath(
         APPLICATION->settings()->get(u"CentralModsDir"_s).toString(), true);
+}
+
+void MainWindow::on_actionMods_Folder_triggered()
+{
+    if (m_selectedInstance)
+    {
+        const QString mods_folder = m_selectedInstance->modsRoot();
+        DesktopServices::openPath(QDir(mods_folder).absolutePath(), true);
+    }
 }
 
 void MainWindow::on_actionConfig_Folder_triggered()
