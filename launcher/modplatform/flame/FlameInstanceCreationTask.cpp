@@ -710,8 +710,8 @@ void FlameCreationTask::onModIdsResolved()
 
 void FlameCreationTask::setupDownloadJob()
 {
-    NetJob::Ptr files_job =
-        new NetJob(tr("Mod download"), APPLICATION->network());
+    auto files_job =
+        makeUniqueQObjectPtr<NetJob>(tr("Mod download"), APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString minecraftDir = FS::pathCombine(m_stagingPath, "minecraft");
     for (const auto& result : m_mod_id_resolver->getResults().files)
@@ -776,7 +776,7 @@ void FlameCreationTask::setupDownloadJob()
                     {
                         dl->setExpectedSize(result.fileLength);
                     }
-                    files_job->addNetAction(dl);
+                    files_job->addNetAction(std::move(dl));
                 }
                 break;
             }
@@ -795,16 +795,17 @@ void FlameCreationTask::setupDownloadJob()
     }
 
     m_mod_id_resolver.reset();
-    m_current_task = files_job;
-    connect(files_job.get(), &NetJob::finished, this,
+    auto* files_job_ptr = files_job.get();
+    m_current_task = std::move(files_job);
+    connect(files_job_ptr, &NetJob::finished, this,
             &FlameCreationTask::onFilesJobFinished);
-    connect(files_job.get(), &NetJob::status, this,
+    connect(files_job_ptr, &NetJob::status, this,
             &FlameCreationTask::setStatus);
-    connect(files_job.get(), &NetJob::progress, this,
+    connect(files_job_ptr, &NetJob::progress, this,
             &FlameCreationTask::setProgress);
-    connect(files_job.get(), &NetJob::progressFormat, this,
+    connect(files_job_ptr, &NetJob::progressFormat, this,
             &FlameCreationTask::setProgressFormat);
-    connect(files_job.get(), &NetJob::details, this, &Task::details);
+    connect(files_job_ptr, &NetJob::details, this, &Task::details);
 
     m_current_task->start();
 }

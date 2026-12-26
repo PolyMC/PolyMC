@@ -71,8 +71,7 @@ private:
     ModPlatform::IndexedVersion m_mod_version;
     ResourceFolderModel* mods;
 
-    NetJob::Ptr m_filesNetJob;
-    Net::Download::Ptr m_download;
+    QPointer<Net::Download> m_download;
     LocalModUpdateTask::Ptr m_update_task;
 
     void downloadSucceeded();
@@ -80,6 +79,5 @@ private:
     std::tuple<QString, QString> to_delete{"", ""};
 
 private slots:
-    void downloadFinished();
     void hasOldMod(QString name, QString filename);
 };

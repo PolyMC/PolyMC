@@ -105,7 +105,7 @@ void ListModel::request()
     auto url =
         BuildConfig.ATL_DOWNLOAD_SERVER_URL + "launcher/json/packsnew.json";
     netJob->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
-    jobPtr = netJob;
+    jobPtr.reset(netJob);
     jobPtr->start();
 
     QObject::connect(netJob, &NetJob::succeeded, this,

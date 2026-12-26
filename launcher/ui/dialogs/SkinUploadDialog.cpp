@@ -128,16 +128,15 @@ void SkinUploadDialog::on_buttonBox_accepted()
                 message = tr("Skin file could not be read!");
                 break;
             }
-            skinUpload.addTask(shared_qobject_ptr<SkinUpload>(
-                new SkinUpload(nullptr, m_acct->accessToken(), skinData,
-                               model)));
+            skinUpload.addTask(makeUniqueQObjectPtr<SkinUpload>(
+                nullptr, m_acct->accessToken(), skinData, model));
         }
 
         auto selectedCape = ui->capeCombo->currentData().toString();
         if (selectedCape != m_acct->accountData()->minecraftProfile.currentCape)
         {
-            skinUpload.addTask(shared_qobject_ptr<CapeChange>(
-                new CapeChange(nullptr, m_acct->accessToken(), selectedCape)));
+            skinUpload.addTask(makeUniqueQObjectPtr<CapeChange>(
+                nullptr, m_acct->accessToken(), selectedCape));
         }
         if (prog.execWithTask(&skinUpload) != QDialog::Accepted)
         {

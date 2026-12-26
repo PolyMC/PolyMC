@@ -40,6 +40,7 @@
 #include <QStringList>
 #include <QMap>
 #include <memory>
+#include <vector>
 
 #include "Rule.h"
 #include "GradleSpecifier.h"
@@ -186,10 +187,9 @@ public: /* methods */
     bool isAlwaysStale() const;
 
     // Get a list of downloads for this library
-    QList<NetAction::Ptr> getDownloads(const RuntimeContext& runtimeContext,
-                                       class HttpMetaCache* cache,
-                                       QStringList& failedLocalFiles,
-                                       const QString& overridePath) const;
+    std::vector<NetAction::Ptr> getDownloads(
+        const RuntimeContext& runtimeContext, class HttpMetaCache* cache,
+        QStringList& failedLocalFiles, const QString& overridePath) const;
 
     QString getCompatibleNative(const RuntimeContext& runtimeContext) const;
 
@@ -211,7 +211,7 @@ private: /* methods */
     QString actualPath(bool local, const QString& folder,
                        QString relative) const;
 
-    bool addDownload(QList<NetAction::Ptr>& downloads,
+    bool addDownload(std::vector<NetAction::Ptr>& downloads,
                      class HttpMetaCache* cache, QStringList& failed,
                      const QString& folder, bool stale, bool local,
                      QString storage, QString url, QString sha1,

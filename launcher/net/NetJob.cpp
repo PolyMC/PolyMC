@@ -41,8 +41,14 @@
 
 bool NetJob::addNetAction(NetAction::Ptr action)
 {
-    m_queue.append(action);
+    if (!action)
+    {
+        return false;
+    }
     action->setNetwork(m_network);
+    Task* raw = action.get();
+    m_tasks.push_back(std::move(action));
+    m_queue.append(raw);
     return true;
 }
 
@@ -77,9 +83,10 @@ void NetJob::startNext()
         if (!m_failed.isEmpty() && m_try < 3)
         {
             m_try += 1;
-            while (!m_failed.isEmpty())
+            const QList<Task*> failed = m_failed.values();
+            m_failed.clear();
+            for (Task* task : failed)
             {
-                auto task = m_failed.take(*m_failed.keyBegin());
                 requeueFailedTask(task);
             }
             updateState();
@@ -136,20 +143,20 @@ bool NetJob::abort()
     m_aborted = true;
 
     // fail all downloads on the queue
-    for (const auto& task : std::as_const(m_queue))
+    for (Task* task : std::as_const(m_queue))
     {
-        m_failed.insert(task.get(), task);
+        m_failed.insert(task);
     }
     m_queue.clear();
 
     // abort active downloads
     m_details_owner = nullptr;
-    auto toKill = m_doing.values();
+    const QList<Task*> toKill = m_doing.values();
     m_doing.clear();
-    for (auto part : std::as_const(toKill))
+    for (Task* part : toKill)
     {
-        disconnect(part.get(), nullptr, this, nullptr);
-        m_failed.insert(part.get(), part);
+        disconnect(part, nullptr, this, nullptr);
+        m_failed.insert(part);
         fullyAborted &= part->abort();
     }
 
@@ -168,9 +175,9 @@ bool NetJob::abort()
 QList<NetAction*> NetJob::getFailedActions()
 {
     QList<NetAction*> failed;
-    for (const auto& index : std::as_const(m_failed))
+    for (Task* index : std::as_const(m_failed))
     {
-        if (auto* action = qobject_cast<NetAction*>(index.get()))
+        if (auto* action = qobject_cast<NetAction*>(index))
         {
             failed.push_back(action);
         }
@@ -181,9 +188,9 @@ QList<NetAction*> NetJob::getFailedActions()
 QList<QString> NetJob::getFailedFiles()
 {
     QList<QString> failed;
-    for (const auto& index : std::as_const(m_failed))
+    for (Task* index : std::as_const(m_failed))
     {
-        if (auto* action = qobject_cast<NetAction*>(index.get()))
+        if (auto* action = qobject_cast<NetAction*>(index))
         {
             failed.append(action->url().toString());
         }

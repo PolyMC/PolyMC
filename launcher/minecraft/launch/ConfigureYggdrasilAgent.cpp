@@ -112,7 +112,7 @@ void ConfigureYggdrasilAgent::startDownload(
 {
     m_next = next;
     m_job = std::make_unique<NetJob>(name, APPLICATION->network());
-    m_job->addNetAction(download);
+    m_job->addNetAction(std::move(download));
     // Queued, because the next step replaces the job, which must not happen
     // while it is still emitting
     connect(m_job.get(), &NetJob::succeeded, this,
@@ -260,8 +260,8 @@ void ConfigureYggdrasilAgent::downloadJar(
     {
         download->addValidator(new Net::ChecksumValidator(algorithm, checksum));
     }
-    startDownload(QString("Download %1 java agent").arg(agentName()), download,
-                  &ConfigureYggdrasilAgent::jarDownloaded);
+    startDownload(QString("Download %1 java agent").arg(agentName()),
+                  std::move(download), &ConfigureYggdrasilAgent::jarDownloaded);
 }
 
 void ConfigureYggdrasilAgent::jarDownloaded()

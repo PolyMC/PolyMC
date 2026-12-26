@@ -104,7 +104,7 @@ bool checkLocalFile(const QString& folder, QStringList& failed, QString storage)
 }
 }  // namespace
 
-bool Library::addDownload(QList<NetAction::Ptr>& downloads,
+bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
                           class HttpMetaCache* cache, QStringList& failed,
                           const QString& folder, bool stale, bool local,
                           QString storage, QString url, QString sha1,
@@ -150,7 +150,7 @@ bool Library::addDownload(QList<NetAction::Ptr>& downloads,
         qDebug() << "Download for:" << rawName().serialize()
                  << "storage:" << storage << "url:" << url;
     }
-    downloads.append(dl);
+    downloads.push_back(std::move(dl));
     return true;
 }
 
@@ -176,11 +176,11 @@ QString Library::downloadUrl(const QString& storage) const
     }
 }
 
-QList<NetAction::Ptr> Library::getDownloads(
+std::vector<NetAction::Ptr> Library::getDownloads(
     const RuntimeContext& runtimeContext, class HttpMetaCache* cache,
     QStringList& failedLocalFiles, const QString& overridePath) const
 {
-    QList<NetAction::Ptr> out;
+    std::vector<NetAction::Ptr> out;
     bool stale = isAlwaysStale();
     bool local = isLocal();
 

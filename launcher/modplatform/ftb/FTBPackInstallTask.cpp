@@ -195,7 +195,7 @@ void PackInstallTask::executeTask()
                      &PackInstallTask::setProgressFormat);
     QObject::connect(netJob, &NetJob::details, this, &Task::details);
 
-    m_net_job = netJob;
+    m_net_job.reset(netJob);
 
     netJob->start();
 }
@@ -440,7 +440,7 @@ void PackInstallTask::downloadPack()
                 new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
         }
 
-        jobPtr->addNetAction(dl);
+        jobPtr->addNetAction(std::move(dl));
     }
 
     connect(jobPtr, &NetJob::succeeded, this,
@@ -453,7 +453,7 @@ void PackInstallTask::downloadPack()
             &PackInstallTask::setProgressFormat);
     connect(jobPtr, &NetJob::details, this, &Task::details);
 
-    m_net_job = jobPtr;
+    m_net_job.reset(jobPtr);
     jobPtr->start();
 
     m_abortable = true;

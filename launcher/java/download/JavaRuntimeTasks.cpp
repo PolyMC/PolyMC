@@ -989,15 +989,15 @@ bool InstallTask::abort()
 
 void InstallTask::runJob(NetJob::Ptr job, void (InstallTask::*next)())
 {
-    m_job = job;
+    m_job = std::move(job);
     m_afterJob = next;
-    connect(job.get(), &Task::succeeded, this, &InstallTask::jobSucceeded);
-    connect(job.get(), &Task::failed, this, &InstallTask::jobFailed);
-    connect(job.get(), &Task::status, this, &Task::setStatus);
-    connect(job.get(), &Task::progress, this, &Task::setProgress);
-    connect(job.get(), &Task::progressFormat, this, &Task::setProgressFormat);
-    connect(job.get(), &Task::details, this, &Task::details);
-    job->start();
+    connect(m_job.get(), &Task::succeeded, this, &InstallTask::jobSucceeded);
+    connect(m_job.get(), &Task::failed, this, &InstallTask::jobFailed);
+    connect(m_job.get(), &Task::status, this, &Task::setStatus);
+    connect(m_job.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_job.get(), &Task::progressFormat, this, &Task::setProgressFormat);
+    connect(m_job.get(), &Task::details, this, &Task::details);
+    m_job->start();
 }
 
 void InstallTask::jobSucceeded()
@@ -1131,8 +1131,8 @@ void InstallTask::download()
             new NetJob(tr("Java manifest"), APPLICATION->network()));
         job->setStatusSubject(
             tr("Fetching file list for Java %1").arg(m_release.version));
-        job->addNetAction(dl);
-        runJob(job, &InstallTask::downloadMojangFiles);
+        job->addNetAction(std::move(dl));
+        runJob(std::move(job), &InstallTask::downloadMojangFiles);
         return;
     }
     downloadArchive();
@@ -1156,8 +1156,8 @@ void InstallTask::downloadArchive()
     job->setStatusSubject(
         tr("Downloading %1 Java %2")
             .arg(providerName(m_provider), m_release.version));
-    job->addNetAction(dl);
-    runJob(job, &InstallTask::extract);
+    job->addNetAction(std::move(dl));
+    runJob(std::move(job), &InstallTask::extract);
 }
 
 QString InstallTask::extractArchive(std::shared_ptr<QTemporaryDir> tempDir,
@@ -1258,7 +1258,7 @@ void InstallTask::downloadMojangFiles()
             dl->addValidator(new Net::ChecksumValidator(
                 QCryptographicHash::Sha1,
                 QByteArray::fromHex(raw.value("sha1").toString().toLatin1())));
-            job->addNetAction(dl);
+            job->addNetAction(std::move(dl));
             if (entry.value("executable").toBool())
             {
                 m_executables.append(path);
@@ -1292,7 +1292,7 @@ void InstallTask::downloadMojangFiles()
     job->setStatusSubject(
         tr("Downloading Mojang Java %1").arg(m_release.version), tr("file"),
         tr("files"));
-    runJob(job, &InstallTask::finishMojangFiles);
+    runJob(std::move(job), &InstallTask::finishMojangFiles);
 }
 
 void InstallTask::finishMojangFiles()

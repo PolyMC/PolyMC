@@ -21,7 +21,7 @@ namespace
 class TaskRunner : public QRunnable
 {
 public:
-    explicit TaskRunner(Task::Ptr task) : m_task(task)
+    explicit TaskRunner(Task* task) : m_task(task)
     {
     }
 
@@ -31,7 +31,7 @@ public:
     }
 
 private:
-    Task::Ptr m_task;
+    Task* m_task;
 };
 
 }  // namespace
@@ -65,7 +65,7 @@ ResourceFolderModel::~ResourceFolderModel()
     {
         m_current_update_task->abort();
     }
-    for (const auto& task : std::as_const(m_active_parse_tasks))
+    for (const auto& [ticket, task] : m_active_parse_tasks)
     {
         task->abort();
     }
@@ -374,7 +374,7 @@ bool ResourceFolderModel::update()
             &ResourceFolderModel::updateTaskFinished,
             Qt::ConnectionType::QueuedConnection);
 
-    m_thread_pool.start(new TaskRunner(m_current_update_task));
+    m_thread_pool.start(new TaskRunner(m_current_update_task.get()));
 
     return true;
 }
@@ -417,15 +417,14 @@ void ResourceFolderModel::resolveResource(Resource* res)
     int ticket = m_next_resolution_ticket.fetch_add(1);
 
     res->setResolving(true, ticket);
-    Task::Ptr task_ptr(task);
-    m_active_parse_tasks.insert(ticket, task_ptr);
+    m_active_parse_tasks.emplace(ticket, Task::Ptr(task));
     m_parse_task_info.insert(task, {ticket, res, res->internal_id()});
 
     connect(task, &Task::finished, this,
             &ResourceFolderModel::parseTaskFinished,
             Qt::ConnectionType::QueuedConnection);
 
-    m_thread_pool.start(new TaskRunner(task_ptr));
+    m_thread_pool.start(new TaskRunner(task));
 }
 
 void ResourceFolderModel::parseTaskFinished()
@@ -447,8 +446,9 @@ void ResourceFolderModel::parseTaskFinished()
     const QString resource_id = info_it->resource_id;
     m_parse_task_info.erase(info_it);
 
-    Task::Ptr task = m_active_parse_tasks.value(ticket);
-    Q_ASSERT(task);
+    auto task_it = m_active_parse_tasks.find(ticket);
+    Q_ASSERT(task_it != m_active_parse_tasks.end());
+    Task* task = task_it->second.get();
     bool succeeded = false;
     if (resource)
     {
@@ -466,7 +466,7 @@ void ResourceFolderModel::parseTaskFinished()
             resource->finishResolving(succeeded || resource->isResolved());
         }
     }
-    m_active_parse_tasks.remove(ticket);
+    m_active_parse_tasks.erase(task_it);
 }
 
 void ResourceFolderModel::onUpdateSucceeded()
@@ -491,8 +491,8 @@ void ResourceFolderModel::onUpdateSucceeded()
 
 void ResourceFolderModel::onParseSucceeded(int ticket, QString resource_id)
 {
-    auto iter = m_active_parse_tasks.constFind(ticket);
-    if (iter == m_active_parse_tasks.constEnd())
+    auto iter = m_active_parse_tasks.find(ticket);
+    if (iter == m_active_parse_tasks.end())
     {
         return;
     }
@@ -516,7 +516,7 @@ Task* ResourceFolderModel::createUpdateTask()
 
 bool ResourceFolderModel::hasPendingParseTasks() const
 {
-    return !m_active_parse_tasks.isEmpty();
+    return !m_active_parse_tasks.empty();
 }
 
 void ResourceFolderModel::directoryChanged(QString /*path*/)

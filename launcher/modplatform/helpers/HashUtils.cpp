@@ -33,12 +33,12 @@ Hasher::Ptr createHasher(QString file_path, ModPlatform::Provider provider)
 
 Hasher::Ptr createModrinthHasher(QString file_path)
 {
-    return new ModrinthHasher(file_path);
+    return makeUniqueQObjectPtr<ModrinthHasher>(file_path);
 }
 
 Hasher::Ptr createFlameHasher(QString file_path)
 {
-    return new FlameHasher(file_path);
+    return makeUniqueQObjectPtr<FlameHasher>(file_path);
 }
 
 static QString hashModrinthFile(const QString& path)

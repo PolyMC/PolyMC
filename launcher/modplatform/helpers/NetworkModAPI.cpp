@@ -8,8 +8,8 @@
 NetJob::Ptr NetworkModAPI::searchMods(SearchArgs&& args, QByteArray* response,
                                       const QString& caller) const
 {
-    auto netJob =
-        new NetJob(QString("%1::Search").arg(caller), APPLICATION->network());
+    auto netJob = makeUniqueQObjectPtr<NetJob>(QString("%1::Search").arg(caller),
+                                               APPLICATION->network());
     auto searchUrl = getModSearchURL(args);
 
     netJob->addNetAction(
@@ -21,8 +21,8 @@ NetJob::Ptr NetworkModAPI::searchMods(SearchArgs&& args, QByteArray* response,
 NetJob::Ptr NetworkModAPI::getVersions(VersionSearchArgs&& args,
                                        QByteArray* response) const
 {
-    auto netJob = new NetJob(QString("ModVersions(%2)").arg(args.addonId),
-                             APPLICATION->network());
+    auto netJob = makeUniqueQObjectPtr<NetJob>(
+        QString("ModVersions(%2)").arg(args.addonId), APPLICATION->network());
 
     netJob->addNetAction(
         Net::Download::makeByteArray(QUrl(getVersionsURL(args)), response));
@@ -33,8 +33,8 @@ NetJob::Ptr NetworkModAPI::getVersions(VersionSearchArgs&& args,
 NetJob::Ptr NetworkModAPI::getProject(QString addonId,
                                       QByteArray* response) const
 {
-    auto netJob = new NetJob(QString("%1::GetProject").arg(addonId),
-                             APPLICATION->network());
+    auto netJob = makeUniqueQObjectPtr<NetJob>(
+        QString("%1::GetProject").arg(addonId), APPLICATION->network());
     auto searchUrl = getModInfoURL(addonId);
 
     netJob->addNetAction(

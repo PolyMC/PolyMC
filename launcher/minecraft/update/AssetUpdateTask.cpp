@@ -64,7 +64,7 @@ void AssetUpdateTask::executeTask()
     }
     dl->addValidator(
         new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
-    job->addNetAction(dl);
+    job->addNetAction(std::move(dl));
 
     downloadJob.reset(job);
 
@@ -121,7 +121,7 @@ void AssetUpdateTask::assetIndexFinished()
     if (job)
     {
         job->setStatusSubject(tr("Downloading"), tr("asset"), tr("assets"));
-        downloadJob = job;
+        downloadJob = std::move(job);
         connect(downloadJob.get(), &NetJob::succeeded, this,
                 &AssetUpdateTask::emitSucceeded);
         connect(downloadJob.get(), &NetJob::failed, this,

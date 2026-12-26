@@ -155,8 +155,7 @@ bool ModrinthExtraProjects::matchesTerm(const QJsonObject& project) const
 
 void ModrinthExtraProjects::onProjectLoaded()
 {
-    auto job = m_project_job;
-    m_project_job.reset();
+    auto job = std::move(m_project_job);
     auto response = std::move(m_project_response);
     m_project_response.clear();
     if (!job || !job->wasSuccessful())
@@ -180,8 +179,7 @@ void ModrinthExtraProjects::onProjectLoaded()
 
 void ModrinthExtraProjects::onUserLoaded()
 {
-    auto job = m_user_job;
-    m_user_job.reset();
+    auto job = std::move(m_user_job);
     auto response = std::move(m_user_response);
     m_user_response.clear();
     if (!job || !job->wasSuccessful())
@@ -204,8 +202,7 @@ void ModrinthExtraProjects::onUserLoaded()
 
 void ModrinthExtraProjects::onUserProjectsLoaded()
 {
-    auto job = m_projects_job;
-    m_projects_job.reset();
+    auto job = std::move(m_projects_job);
     auto response = std::move(m_projects_response);
     m_projects_response.clear();
     if (!job || !job->wasSuccessful())

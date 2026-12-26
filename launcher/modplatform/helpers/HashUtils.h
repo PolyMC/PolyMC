@@ -13,7 +13,7 @@ namespace Hashing
 class Hasher : public Task
 {
 public:
-    using Ptr = shared_qobject_ptr<Hasher>;
+    using Ptr = unique_qobject_ptr<Hasher>;
     using HashFunction = QString (*)(const QString&);
 
     Hasher(QString file_path, HashFunction hash_function);

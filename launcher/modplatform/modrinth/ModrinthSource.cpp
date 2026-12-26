@@ -212,7 +212,8 @@ public:
     void start()
     {
         m_page = std::make_shared<QByteArray>();
-        m_page_job = new NetJob("Modrinth source page", APPLICATION->network());
+        m_page_job.reset(
+            new NetJob("Modrinth source page", APPLICATION->network()));
         m_page_job->addNetAction(Net::Download::makeByteArray(
             QUrl(m_source.websiteRoot() + "/"), m_page));
         connect(m_page_job.get(), &NetJob::finished, this,
@@ -239,7 +240,8 @@ private:
         m_download_path = modrinthSourceIconPath(m_source) + "." +
                           QUuid::createUuid().toString(QUuid::Id128) +
                           ".download";
-        m_icon_job = new NetJob("Modrinth source icon", APPLICATION->network());
+        m_icon_job.reset(
+            new NetJob("Modrinth source icon", APPLICATION->network()));
         m_icon_job->addNetAction(Net::Download::makeFile(url, m_download_path));
         connect(m_icon_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onIconFinished);

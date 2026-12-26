@@ -306,7 +306,7 @@ protected:
     // position on the model.
     QMap<QString, int> m_resources_index;
 
-    QMap<int, Task::Ptr> m_active_parse_tasks;
+    std::map<int, Task::Ptr> m_active_parse_tasks;
     QHash<Task*, PendingParseTask> m_parse_task_info;
     std::atomic<int> m_next_resolution_ticket = 0;
 
@@ -387,10 +387,10 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
             if (current_resource->isResolving())
             {
                 auto ticket = current_resource->resolutionTicket();
-                if (m_active_parse_tasks.contains(ticket))
+                if (auto it = m_active_parse_tasks.find(ticket);
+                    it != m_active_parse_tasks.end())
                 {
-                    auto task = (*m_active_parse_tasks.find(ticket)).get();
-                    task->abort();
+                    it->second->abort();
                 }
             }
 
@@ -424,10 +424,10 @@ void ResourceFolderModel::applyUpdates(QSet<QString>& current_set,
             if ((*removed_it)->isResolving())
             {
                 auto ticket = (*removed_it)->resolutionTicket();
-                if (m_active_parse_tasks.contains(ticket))
+                if (auto it = m_active_parse_tasks.find(ticket);
+                    it != m_active_parse_tasks.end())
                 {
-                    auto task = (*m_active_parse_tasks.find(ticket)).get();
-                    task->abort();
+                    it->second->abort();
                 }
             }
 

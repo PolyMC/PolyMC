@@ -84,8 +84,7 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
         return nullptr;
     }
 
-    shared_qobject_ptr<ModpackMetadataTask> sequence(
-        new ModpackMetadataTask(index_dir));
+    auto sequence = makeUniqueQObjectPtr<ModpackMetadataTask>(index_dir);
     for (const auto& batch : std::as_const(batches))
     {
         QList<Mod*> batch_mods;
@@ -96,13 +95,13 @@ Task::Ptr createTask(const QDir& mods, const QList<Entry>& entries)
             sequence->takeMod(mod);
         }
 
-        auto* task = new EnsureMetadataTask(batch_mods, index_dir,
-                                            batch.first().provider,
-                                            batch.first().source);
-        QObject::connect(task, &EnsureMetadataTask::metadataReady,
+        auto task = makeUniqueQObjectPtr<EnsureMetadataTask>(
+            batch_mods, index_dir, batch.first().provider,
+            batch.first().source);
+        QObject::connect(task.get(), &EnsureMetadataTask::metadataReady,
                          sequence.get(), &ModpackMetadataTask::disableUpdates);
-        sequence->addTask(task->getHashingTask());
-        sequence->addTask(task);
+        sequence->addTask(task->takeHashingTask());
+        sequence->addTask(std::move(task));
     }
 
     return sequence;

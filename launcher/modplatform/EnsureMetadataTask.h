@@ -35,9 +35,9 @@ public:
 
     ~EnsureMetadataTask();
 
-    Task::Ptr getHashingTask()
+    Task::Ptr takeHashingTask()
     {
-        return m_hashing_task;
+        return std::move(m_hashing_task);
     }
 
 public slots:
@@ -95,7 +95,7 @@ private:
     Modrinth::Source m_source;
 
     QHash<QString, ModPlatform::IndexedVersion> m_temp_versions;
-    shared_qobject_ptr<ConcurrentTask> m_hashing_task;
+    unique_qobject_ptr<ConcurrentTask> m_hashing_task;
     NetJob::Ptr m_current_task;
     QByteArray m_response;
     QMultiHash<QString, QString> m_addon_ids;

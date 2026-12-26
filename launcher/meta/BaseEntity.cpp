@@ -204,9 +204,9 @@ void Meta::BaseEntity::load(Net::Mode loadType)
     {
         return;
     }
-    m_updateTask =
+    m_updateTask.reset(
         new NetJob(QObject::tr("Download of meta file %1").arg(localFilename()),
-                   APPLICATION->network());
+                   APPLICATION->network()));
     auto url = this->url();
     auto entry =
         APPLICATION->metacache()->resolveEntry("meta", localFilename());
@@ -217,7 +217,7 @@ void Meta::BaseEntity::load(Net::Mode loadType)
      * If that fails, the file is not written to storage.
      */
     dl->addValidator(new ParsingValidator(m_entityGuard));
-    m_updateTask->addNetAction(dl);
+    m_updateTask->addNetAction(std::move(dl));
     auto* taskPtr = m_updateTask.get();
     auto* watcher = new BaseEntityUpdateWatcher(m_entityGuard, taskPtr);
     QObject::connect(taskPtr, &Task::succeeded, watcher,

@@ -2,13 +2,13 @@
 
 #include "net/NetJob.h"
 #include <QByteArray>
-#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QNetworkAccessManager>
 #include <memory>
+#include <unordered_map>
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
 
@@ -37,7 +37,7 @@ private:
 
     QNetworkAccessManager* m_network = nullptr;
     NetJob::Ptr jobPtr;
-    QHash<QObject*, PrivatePackJob> m_private_jobs;
+    std::unordered_map<QObject*, PrivatePackJob> m_private_jobs;
 
     QByteArray publicModpacksXmlFileData;
     QByteArray thirdPartyModpacksXmlFileData;

@@ -96,7 +96,7 @@ ListModel::~ListModel()
     }
     m_pendingLogos.clear();
     m_pendingLogoTasks.clear();
-    for (auto& logo : m_logoMap)
+    for (auto& [id, logo] : m_logoMap)
     {
         if (logo.downloadJob && logo.downloadJob->isRunning())
         {
@@ -141,7 +141,7 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
         auto iter = m_logoMap.find(pack.id);
         if (iter != m_logoMap.end())
         {
-            auto& logo = *iter;
+            const auto& logo = iter->second;
             if (!logo.result.isNull())
             {
                 return logo.result;
@@ -171,12 +171,12 @@ QVariant ListModel::data(const QModelIndex& index, int role) const
 
 QString ListModel::logoPath(int64_t id, const QString& url)
 {
-    auto iter = m_logoMap.constFind(id);
-    if (iter != m_logoMap.constEnd())
+    auto iter = m_logoMap.find(id);
+    if (iter != m_logoMap.end())
     {
-        if (!iter->result.isNull())
+        if (!iter->second.result.isNull())
         {
-            return iter->fullpath;
+            return iter->second.fullpath;
         }
         return {};
     }
@@ -193,7 +193,7 @@ void ListModel::request()
     auto* netJob = new NetJob("Ftb::Request", APPLICATION->network());
     auto url = BuildConfig.FTB_API_BASE_URL + "/modpack/all";
     netJob->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
-    jobPtr = netJob;
+    jobPtr.reset(netJob);
     jobPtr->start();
 
     QObject::connect(netJob, &NetJob::succeeded, this,
@@ -234,9 +234,9 @@ void ListModel::requestFinished()
                          &ListModel::onPackRequestFinished);
         QObject::connect(dl.get(), &QObject::destroyed, this,
                          &ListModel::onPackDownloadDestroyed);
-        netJob->addNetAction(dl);
+        netJob->addNetAction(std::move(dl));
     }
-    jobPtr = netJob;
+    jobPtr.reset(netJob);
 
     QObject::connect(netJob, &NetJob::finished, this,
                      &ListModel::onPacksJobFinished);
@@ -324,7 +324,7 @@ void ListModel::logoLoaded(int64_t id, bool stale)
     {
         return;
     }
-    iter->downloadJob.reset();
+    iter->second.downloadJob.reset();
 
     auto* watcher = new QFutureWatcher<QImage>(this);
     m_pendingLogoTasks.insert(watcher, id);
@@ -333,7 +333,7 @@ void ListModel::logoLoaded(int64_t id, bool stale)
     QObject::connect(watcher, &QObject::destroyed, this,
                      &ListModel::onLogoTaskDestroyed);
     watcher->setFuture(QtConcurrent::run(QThreadPool::globalInstance(),
-                                         &loadSmallLogo, iter->fullpath,
+                                         &loadSmallLogo, iter->second.fullpath,
                                          stale));
 }
 
@@ -360,7 +360,7 @@ void ListModel::onLogoProcessed()
     {
         return;
     }
-    logoIt->result = QIcon(QPixmap::fromImage(image));
+    logoIt->second.result = QIcon(QPixmap::fromImage(image));
     for (int i = 0; i < modpacks.size(); i++)
     {
         if (modpacks[i].id == packId)
@@ -417,7 +417,7 @@ void ListModel::requestLogo(int64_t id, const QString& url)
                      &ListModel::onLogoJobDestroyed);
 
     auto& newLogoEntry = m_logoMap[id];
-    newLogoEntry.downloadJob = job;
+    newLogoEntry.downloadJob.reset(job);
     newLogoEntry.fullpath = fullPath;
     job->start();
 }

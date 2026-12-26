@@ -43,7 +43,7 @@ private:
     {
         Mod* mod;
         std::shared_ptr<QByteArray> response;
-        Net::Download::Ptr download;
+        Net::Download* download;
     };
 
     struct BlockedMod
@@ -51,7 +51,7 @@ private:
         Mod* mod;
         ModPlatform::IndexedVersion version;
         std::shared_ptr<QByteArray> response;
-        Net::Download::Ptr download;
+        Net::Download* download;
     };
 
     struct Update
@@ -61,8 +61,8 @@ private:
         QString old_version;
         std::shared_ptr<QByteArray> changelog;
         std::shared_ptr<QByteArray> file_info;
-        Net::Download::Ptr changelog_download;
-        Net::Download::Ptr file_info_download;
+        Net::Download* changelog_download;
+        Net::Download* file_info_download;
     };
 
     void clearState();

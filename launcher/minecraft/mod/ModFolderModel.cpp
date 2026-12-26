@@ -401,8 +401,8 @@ void ModFolderModel::onUpdateSucceeded()
 
 void ModFolderModel::onParseSucceeded(int ticket, QString mod_id)
 {
-    auto iter = m_active_parse_tasks.constFind(ticket);
-    if (iter == m_active_parse_tasks.constEnd())
+    auto iter = m_active_parse_tasks.find(ticket);
+    if (iter == m_active_parse_tasks.end())
     {
         return;
     }
@@ -416,8 +416,7 @@ void ModFolderModel::onParseSucceeded(int ticket, QString mod_id)
     }
     int row = row_iter.value();
 
-    auto parse_task = *iter;
-    auto cast_task = static_cast<LocalModParseTask*>(parse_task.get());
+    auto* cast_task = static_cast<LocalModParseTask*>(iter->second.get());
 
     Q_ASSERT(cast_task->token() == ticket);
 

@@ -69,8 +69,8 @@ Task* TexturePackFolderModel::createParseTask(Resource& resource)
 
 void TexturePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
 {
-    auto iter = m_active_parse_tasks.constFind(ticket);
-    if (iter == m_active_parse_tasks.constEnd())
+    auto iter = m_active_parse_tasks.find(ticket);
+    if (iter == m_active_parse_tasks.end())
     {
         return;
     }
@@ -82,7 +82,8 @@ void TexturePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
     }
     int row = row_iter.value();
 
-    auto* parse_task = static_cast<LocalTexturePackParseTask*>(iter->get());
+    auto* parse_task =
+        static_cast<LocalTexturePackParseTask*>(iter->second.get());
     Q_ASSERT(parse_task->token() == ticket);
 
     auto* pack = static_cast<TexturePack*>(m_resources[row].get());

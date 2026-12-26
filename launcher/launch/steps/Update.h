@@ -29,7 +29,7 @@ public:
         : LaunchStep(parent), m_mode(mode) {};
     // Runs the given task instead of the instance's whole update
     explicit Update(LaunchTask* parent, Task::Ptr task)
-        : LaunchStep(parent), m_task(task) {};
+        : LaunchStep(parent), m_task(std::move(task)) {};
     virtual ~Update() {};
 
     void executeTask() override;

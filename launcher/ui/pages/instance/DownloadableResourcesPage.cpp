@@ -44,7 +44,7 @@ void DownloadableResourcesPage::runTasks(const QList<ModDownloadTask*>& toRun)
                            is_mod ? tr("mods") : tr("packs"));
     for (auto* task : toRun)
     {
-        tasks.addTask(task);
+        tasks.addTask(Task::Ptr(task));
     }
 
     QPointer<DownloadableResourcesPage> self(this);

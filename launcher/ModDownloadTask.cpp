@@ -39,25 +39,25 @@ ModDownloadTask::ModDownloadTask(
                 &ModDownloadTask::hasOldMod);
     }
 
-    m_filesNetJob.reset(new NetJob(tr("Mod download"), APPLICATION->network()));
-    m_filesNetJob->setStatusSubject(tr("Downloading mod"));
+    auto filesNetJob = makeUniqueQObjectPtr<NetJob>(tr("Mod download"),
+                                                    APPLICATION->network());
+    filesNetJob->setStatusSubject(tr("Downloading mod"));
 
-    m_download = Net::Download::makeFile(
+    auto download = Net::Download::makeFile(
         QUrl(m_mod_version.downloadUrl),
         mods->dir().absoluteFilePath(getFilename()));
     if (m_mod_version.fileSize > 0)
     {
-        m_download->setExpectedSize(m_mod_version.fileSize);
+        download->setExpectedSize(m_mod_version.fileSize);
         setExpectedSize(m_mod_version.fileSize);
     }
-    m_filesNetJob->addNetAction(m_download);
-    connect(m_filesNetJob.get(), &NetJob::succeeded, this,
+    m_download = download.get();
+    filesNetJob->addNetAction(std::move(download));
+    connect(filesNetJob.get(), &NetJob::succeeded, this,
             &ModDownloadTask::downloadSucceeded);
-    connect(m_filesNetJob.get(), &NetJob::finished, this,
-            &ModDownloadTask::downloadFinished);
 
     setStatusSubject(tr("Downloading mod"));
-    addTask(m_filesNetJob);
+    addTask(std::move(filesNetJob));
 }
 
 bool ModDownloadTask::wasCacheHit() const
@@ -93,11 +93,6 @@ void ModDownloadTask::downloadSucceeded()
     {
         static_cast<ModFolderModel*>(mods)->uninstallMod(filename, true);
     }
-}
-
-void ModDownloadTask::downloadFinished()
-{
-    m_filesNetJob.reset();
 }
 
 // This indirection is done so that we don't delete a mod before being sure it

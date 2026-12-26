@@ -97,9 +97,9 @@ bool LibrariesTask::processArtifactPool(MinecraftInstance* inst,
         }
         auto dls =
             lib->getDownloads(inst->runtimeContext(), cache, errors, path);
-        for (const auto& dl : std::as_const(dls))
+        for (auto& dl : dls)
         {
-            downloadJob->addNetAction(dl);
+            downloadJob->addNetAction(std::move(dl));
         }
     }
     return true;

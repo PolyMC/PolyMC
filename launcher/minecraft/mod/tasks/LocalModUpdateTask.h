@@ -29,7 +29,7 @@ class LocalModUpdateTask : public Task
 {
     Q_OBJECT
 public:
-    using Ptr = shared_qobject_ptr<LocalModUpdateTask>;
+    using Ptr = unique_qobject_ptr<LocalModUpdateTask>;
 
     explicit LocalModUpdateTask(QDir index_dir, ModPlatform::IndexedPack& mod,
                                 ModPlatform::IndexedVersion& mod_version);

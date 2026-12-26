@@ -170,8 +170,8 @@ Task* ResourcePackFolderModel::createParseTask(Resource& resource)
 
 void ResourcePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
 {
-    auto iter = m_active_parse_tasks.constFind(ticket);
-    if (iter == m_active_parse_tasks.constEnd())
+    auto iter = m_active_parse_tasks.find(ticket);
+    if (iter == m_active_parse_tasks.end())
     {
         return;
     }
@@ -183,7 +183,8 @@ void ResourcePackFolderModel::onParseSucceeded(int ticket, QString resource_id)
     }
     int row = row_iter.value();
 
-    auto* parse_task = static_cast<LocalResourcePackParseTask*>(iter->get());
+    auto* parse_task =
+        static_cast<LocalResourcePackParseTask*>(iter->second.get());
     Q_ASSERT(parse_task->token() == ticket);
 
     ResourcePackUtils::applyResult(*at(row), parse_task->takeResult());

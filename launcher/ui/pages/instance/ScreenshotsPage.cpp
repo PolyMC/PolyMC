@@ -618,9 +618,10 @@ void ScreenshotsPage::on_actionUpload_triggered()
     auto albumTask =
         NetJob::Ptr(new NetJob("Imgur Album Creation", APPLICATION->network()));
     auto imgurAlbum = ImgurAlbumCreation::make(uploaded);
-    albumTask->addNetAction(imgurAlbum);
-    task.addTask(job);
-    task.addTask(albumTask);
+    auto* imgurAlbumPtr = imgurAlbum.get();
+    albumTask->addNetAction(std::move(imgurAlbum));
+    task.addTask(std::move(job));
+    task.addTask(std::move(albumTask));
     m_uploadActive = true;
     ProgressDialog prog(this);
     if (prog.execWithTask(&task) != QDialog::Accepted)
@@ -631,7 +632,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
     }
     else
     {
-        auto link = QString("https://imgur.com/a/%1").arg(imgurAlbum->id());
+        auto link = QString("https://imgur.com/a/%1").arg(imgurAlbumPtr->id());
         QClipboard* clipboard = QApplication::clipboard();
         clipboard->setText(link);
         CustomMessageBox::selectable(

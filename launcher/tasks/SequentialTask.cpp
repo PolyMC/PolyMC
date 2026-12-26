@@ -17,7 +17,7 @@ void SequentialTask::startNext()
     if (m_failed.size() > 0)
     {
         emitFailed(tr("One of the tasks failed!"));
-        qWarning() << m_failed.constBegin()->get()->failReason();
+        qWarning() << (*m_failed.constBegin())->failReason();
         return;
     }
 

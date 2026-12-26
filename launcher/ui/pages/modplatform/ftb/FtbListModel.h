@@ -25,6 +25,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <unordered_map>
 
 #include "modplatform/ftb/FTBPackManifest.h"
 #include "net/NetJob.h"
@@ -40,7 +41,7 @@ struct Logo
     QIcon result;
 };
 
-typedef QHash<int64_t, Logo> LogoMap;
+using LogoMap = std::unordered_map<int64_t, Logo>;
 
 class ListModel : public QAbstractListModel
 {

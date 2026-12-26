@@ -53,7 +53,7 @@ PackFetchTask::~PackFetchTask()
         QObject::disconnect(jobPtr.get(), nullptr, this, nullptr);
         jobPtr->abort();
     }
-    for (auto& entry : m_private_jobs)
+    for (auto& [sender_obj, entry] : m_private_jobs)
     {
         QObject::disconnect(entry.job.get(), nullptr, this, nullptr);
         if (entry.job->isRunning())
@@ -69,7 +69,7 @@ void PackFetchTask::fetch()
     publicPacks.clear();
     thirdPartyPacks.clear();
 
-    jobPtr = new NetJob("LegacyFTB::ModpackFetch", m_network);
+    jobPtr.reset(new NetJob("LegacyFTB::ModpackFetch", m_network));
 
     QUrl publicPacksUrl =
         QUrl(BuildConfig.LEGACY_FTB_CDN_BASE_URL + "static/modpacks.xml");
@@ -103,16 +103,18 @@ void PackFetchTask::fetchPrivate(const QStringList& toFetch)
     for (const auto& packCode : toFetch)
     {
         auto data = std::make_shared<QByteArray>();
-        NetJob::Ptr job = new NetJob("Fetching private pack", m_network);
+        auto job = makeUniqueQObjectPtr<NetJob>("Fetching private pack", m_network);
         auto dl = Net::Download::makeByteArray(
             QUrl(privatePackBaseUrl.arg(packCode)), data);
-        job->addNetAction(dl);
+        job->addNetAction(std::move(dl));
 
-        m_private_jobs.insert(job.get(), {job, data, packCode});
-        QObject::connect(job.get(), &NetJob::finished, this,
+        auto* job_ptr = job.get();
+        m_private_jobs.emplace(job_ptr,
+                               PrivatePackJob{std::move(job), data, packCode});
+        QObject::connect(job_ptr, &NetJob::finished, this,
                          &PackFetchTask::onPrivatePackFinished);
 
-        job->start();
+        job_ptr->start();
     }
 }
 
@@ -123,7 +125,7 @@ void PackFetchTask::onPrivatePackFinished()
     {
         return;
     }
-    auto entry = std::move(it.value());
+    auto entry = std::move(it->second);
     m_private_jobs.erase(it);
 
     if (entry.job->wasSuccessful())

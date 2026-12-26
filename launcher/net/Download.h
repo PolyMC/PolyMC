@@ -55,7 +55,7 @@ class Download : public NetAction
     Q_DISABLE_COPY_MOVE(Download)
 
 public:
-    using Ptr = shared_qobject_ptr<Download>;
+    using Ptr = unique_qobject_ptr<Download>;
 
     enum class Option
     {

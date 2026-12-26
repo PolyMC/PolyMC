@@ -6,7 +6,7 @@
 #include "QObjectPtr.h"
 #include "net/NetAction.h"
 
-typedef shared_qobject_ptr<class SkinUpload> SkinUploadPtr;
+using SkinUploadPtr = unique_qobject_ptr<class SkinUpload>;
 
 class SkinUpload : public NetAction
 {

@@ -45,7 +45,7 @@ class ImgurUpload : public NetAction
     Q_DISABLE_COPY_MOVE(ImgurUpload)
 
 public:
-    using Ptr = shared_qobject_ptr<ImgurUpload>;
+    using Ptr = unique_qobject_ptr<ImgurUpload>;
 
     explicit ImgurUpload(ScreenShot::Ptr shot);
     static Ptr make(ScreenShot::Ptr shot)

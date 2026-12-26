@@ -46,7 +46,7 @@ class Task : public QObject, public QRunnable
 {
     Q_OBJECT
 public:
-    using Ptr = shared_qobject_ptr<Task>;
+    using Ptr = unique_qobject_ptr<Task>;
 
     enum class State
     {

@@ -184,25 +184,27 @@ void ModUpdateDialog::checkCandidates()
         auto loaders = mcLoaders(m_instance);
 
         SequentialTask check_task(m_parent, tr("Checking for updates"));
-        shared_qobject_ptr<ModrinthCheckUpdate> modrinth_check_task;
-        shared_qobject_ptr<FlameCheckUpdate> flame_check_task;
+        ModrinthCheckUpdate* modrinth_check_task = nullptr;
+        FlameCheckUpdate* flame_check_task = nullptr;
 
         if (!m_modrinth_to_update.empty())
         {
-            modrinth_check_task.reset(new ModrinthCheckUpdate(
-                m_modrinth_to_update, versions, loaders, m_mod_model));
-            connect(modrinth_check_task.get(), &CheckUpdateTask::checkFailed,
-                    this, &ModUpdateDialog::onCheckFailed);
-            check_task.addTask(modrinth_check_task);
+            auto task = makeUniqueQObjectPtr<ModrinthCheckUpdate>(
+                m_modrinth_to_update, versions, loaders, m_mod_model);
+            modrinth_check_task = task.get();
+            connect(modrinth_check_task, &CheckUpdateTask::checkFailed, this,
+                    &ModUpdateDialog::onCheckFailed);
+            check_task.addTask(std::move(task));
         }
 
         if (!m_flame_to_update.empty())
         {
-            flame_check_task.reset(new FlameCheckUpdate(
-                m_flame_to_update, versions, loaders, m_mod_model));
-            connect(flame_check_task.get(), &CheckUpdateTask::checkFailed, this,
+            auto task = makeUniqueQObjectPtr<FlameCheckUpdate>(
+                m_flame_to_update, versions, loaders, m_mod_model);
+            flame_check_task = task.get();
+            connect(flame_check_task, &CheckUpdateTask::checkFailed, this,
                     &ModUpdateDialog::onCheckFailed);
-            check_task.addTask(flame_check_task);
+            check_task.addTask(std::move(task));
         }
 
         connect(&check_task, &Task::failed, this,
@@ -449,40 +451,41 @@ bool ModUpdateDialog::ensureMetadata()
 
     for (auto& batch : modrinth_tmp)
     {
-        auto* modrinth_task = new EnsureMetadataTask(
+        auto modrinth_task = makeUniqueQObjectPtr<EnsureMetadataTask>(
             batch.mods, index_dir, ModPlatform::Provider::MODRINTH,
             batch.source);
-        connect(modrinth_task, &EnsureMetadataTask::metadataReady, this,
+        connect(modrinth_task.get(), &EnsureMetadataTask::metadataReady, this,
                 &ModUpdateDialog::onMetadataEnsured);
-        connect(modrinth_task, &EnsureMetadataTask::metadataFailed, this,
+        connect(modrinth_task.get(), &EnsureMetadataTask::metadataFailed, this,
                 &ModUpdateDialog::onFirstMetadataFailed);
 
-        seq.addTask(modrinth_task->getHashingTask());
-        seq.addTask(modrinth_task);
+        seq.addTask(modrinth_task->takeHashingTask());
+        seq.addTask(std::move(modrinth_task));
     }
 
     if (!flame_tmp.empty())
     {
-        auto* flame_task = new EnsureMetadataTask(flame_tmp, index_dir,
-                                                  ModPlatform::Provider::FLAME);
-        connect(flame_task, &EnsureMetadataTask::metadataReady, this,
+        auto flame_task = makeUniqueQObjectPtr<EnsureMetadataTask>(
+            flame_tmp, index_dir, ModPlatform::Provider::FLAME);
+        connect(flame_task.get(), &EnsureMetadataTask::metadataReady, this,
                 &ModUpdateDialog::onMetadataEnsured);
-        connect(flame_task, &EnsureMetadataTask::metadataFailed, this,
+        connect(flame_task.get(), &EnsureMetadataTask::metadataFailed, this,
                 &ModUpdateDialog::onFirstMetadataFailed);
 
-        seq.addTask(flame_task->getHashingTask());
-        seq.addTask(flame_task);
+        seq.addTask(flame_task->takeHashingTask());
+        seq.addTask(std::move(flame_task));
     }
 
-    m_second_try_metadata.reset(new ConcurrentTask());
-    seq.addTask(m_second_try_metadata);
+    auto second_try = makeUniqueQObjectPtr<ConcurrentTask>();
+    m_second_try_metadata = second_try.get();
+    seq.addTask(std::move(second_try));
 
     ProgressDialog checking_dialog(m_parent);
     checking_dialog.setSkipButton(true, tr("Abort"));
     checking_dialog.setWindowTitle(tr("Generating metadata"));
     auto ret_metadata = checking_dialog.execWithTask(&seq);
 
-    m_second_try_metadata.reset();
+    m_second_try_metadata.clear();
 
     return (ret_metadata != QDialog::DialogCode::Rejected);
 }
@@ -515,13 +518,13 @@ void ModUpdateDialog::onFirstMetadataFailed(Mod* mod)
         return;
     }
 
-    auto* task = new EnsureMetadataTask(mod, indexDir(), *it);
-    connect(task, &EnsureMetadataTask::metadataReady, this,
+    auto task = makeUniqueQObjectPtr<EnsureMetadataTask>(mod, indexDir(), *it);
+    connect(task.get(), &EnsureMetadataTask::metadataReady, this,
             &ModUpdateDialog::onMetadataEnsured);
-    connect(task, &EnsureMetadataTask::metadataFailed, this,
+    connect(task.get(), &EnsureMetadataTask::metadataFailed, this,
             &ModUpdateDialog::onMetadataFailed);
 
-    m_second_try_metadata->addTask(task);
+    m_second_try_metadata->addTask(std::move(task));
 }
 
 void ModUpdateDialog::onMetadataFailed(Mod* mod)

@@ -88,8 +88,8 @@ void ModrinthCheckUpdate::executeTask()
         ModrinthUpdateProviderCaps.hashType(ModPlatform::Provider::MODRINTH)
             .first();
 
-    shared_qobject_ptr<ConcurrentTask> hashing_task(
-        new ConcurrentTask(nullptr, "MakeModrinthHashesTask", 10));
+    auto hashing_task = makeUniqueQObjectPtr<ConcurrentTask>(
+        nullptr, "MakeModrinthHashesTask", 10);
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -108,8 +108,8 @@ void ModrinthCheckUpdate::executeTask()
         {
             auto hash_task = Hashing::createModrinthHasher(
                 mod->fileinfo().absoluteFilePath());
-            m_hashers.append({mod, hash_task});
-            hashing_task->addTask(hash_task);
+            m_hashers.append({mod, hash_task.get()});
+            hashing_task->addTask(std::move(hash_task));
         }
         else
         {
@@ -121,7 +121,7 @@ void ModrinthCheckUpdate::executeTask()
     {
         m_had_hashing = true;
         hashing_task->setStatusSubject(tr("Hashing"), tr("mod"), tr("mods"));
-        m_current_task = hashing_task;
+        m_current_task = std::move(hashing_task);
         connect(m_current_task.get(), &Task::finished, this,
                 &ModrinthCheckUpdate::onHashingFinished);
         connect(m_current_task.get(), &Task::status, this,
@@ -256,7 +256,7 @@ void ModrinthCheckUpdate::checkNextSource()
     setStatus(
         tr("Waiting for API response from %1").arg(batch.source.displayName()));
 
-    m_current_task = job;
+    m_current_task = std::move(job);
     connect(m_current_task.get(), &Task::finished, this,
             &ModrinthCheckUpdate::onSourceJobFinished);
     connect(m_current_task.get(), &Task::progress, this,

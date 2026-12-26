@@ -25,7 +25,7 @@ static FlameAPI flameUpdateApi;
 namespace
 {
 
-QByteArray succeededData(const Net::Download::Ptr& download,
+QByteArray succeededData(const Net::Download* download,
                          const std::shared_ptr<QByteArray>& data)
 {
     return download && download->getState() == Task::State::Succeeded
@@ -142,8 +142,8 @@ void FlameCheckUpdate::executeTask()
     setStatus(tr("Preparing mods for CurseForge"));
     setProgressFormat(QString());
 
-    NetJob::Ptr versions_job =
-        new NetJob("Flame::CheckUpdate", APPLICATION->network());
+    auto versions_job = makeUniqueQObjectPtr<NetJob>("Flame::CheckUpdate",
+                                                     APPLICATION->network());
     for (auto* mod : std::as_const(m_mods))
     {
         if (!mod->enabled())
@@ -156,9 +156,10 @@ void FlameCheckUpdate::executeTask()
         VersionCheck check{mod, std::make_shared<QByteArray>(), nullptr};
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders};
-        check.download = Net::Download::makeByteArray(
+        auto dl = Net::Download::makeByteArray(
             QUrl(flameUpdateApi.getLatestVersionURL(args)), check.response);
-        versions_job->addNetAction(check.download);
+        check.download = dl.get();
+        versions_job->addNetAction(std::move(dl));
         m_checks.push_back(std::move(check));
     }
 
@@ -189,8 +190,8 @@ void FlameCheckUpdate::onVersionsFinished()
     setStatus(tr("Parsing update responses from CurseForge"));
     setProgressFormat(QString());
 
-    NetJob::Ptr details_job =
-        new NetJob("Flame::CheckUpdateDetails", APPLICATION->network());
+    auto details_job = makeUniqueQObjectPtr<NetJob>("Flame::CheckUpdateDetails",
+                                                    APPLICATION->network());
     for (auto& check : m_checks)
     {
         auto* mod = check.mod;
@@ -213,9 +214,10 @@ void FlameCheckUpdate::onVersionsFinished()
                                nullptr};
             auto url = QString("https://api.curseforge.com/v1/mods/%1")
                            .arg(latest_ver.addonId.toString());
-            blocked.download =
+            auto dl =
                 Net::Download::makeByteArray(QUrl(url), blocked.response);
-            details_job->addNetAction(blocked.download);
+            blocked.download = dl.get();
+            details_job->addNetAction(std::move(dl));
             m_blocked.push_back(std::move(blocked));
             continue;
         }
@@ -231,19 +233,21 @@ void FlameCheckUpdate::onVersionsFinished()
                           std::make_shared<QByteArray>(),
                           nullptr,
                           nullptr};
-            update.changelog_download = Net::Download::makeByteArray(
+            auto changelog_dl = Net::Download::makeByteArray(
                 QUrl(flameUpdateApi.getModFileChangelogURL(
                     latest_ver.addonId.toInt(), latest_ver.fileId.toInt())),
                 update.changelog);
-            details_job->addNetAction(update.changelog_download);
+            update.changelog_download = changelog_dl.get();
+            details_job->addNetAction(std::move(changelog_dl));
             if (update.old_version.isEmpty() &&
                 mod->status() != ModStatus::NotInstalled)
             {
-                update.file_info_download = Net::Download::makeByteArray(
+                auto file_info_dl = Net::Download::makeByteArray(
                     QUrl(getFileInfoURL(latest_ver.addonId.toInt(),
                                         mod->metadata()->file_id.toInt())),
                     update.file_info);
-                details_job->addNetAction(update.file_info_download);
+                update.file_info_download = file_info_dl.get();
+                details_job->addNetAction(std::move(file_info_dl));
             }
             m_updates.push_back(std::move(update));
         }

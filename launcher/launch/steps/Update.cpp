@@ -25,11 +25,11 @@ void Update::executeTask()
     }
     if (m_task)
     {
-        m_updateTask.reset(m_task);
+        m_updateTask = std::move(m_task);
     }
     else
     {
-        m_updateTask.reset(m_parent->instance()->createUpdateTask(m_mode));
+        m_updateTask = m_parent->instance()->createUpdateTask(m_mode);
     }
     if (m_updateTask)
     {

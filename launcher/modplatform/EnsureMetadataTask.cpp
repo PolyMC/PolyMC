@@ -93,7 +93,7 @@ EnsureMetadataTask::EnsureMetadataTask(QList<Mod*>& mods, QDir dir,
                 &EnsureMetadataTask::onHashSucceeded);
         connect(hash_task.get(), &Task::failed, this,
                 &EnsureMetadataTask::onHashFailed);
-        m_hashing_task->addTask(hash_task);
+        m_hashing_task->addTask(std::move(hash_task));
     }
 }
 
@@ -244,7 +244,7 @@ void EnsureMetadataTask::executeTask()
     setStatus(tr("Requesting metadata from %1")
                   .arg(MetadataProviderCaps.readableName(m_provider)));
 
-    m_current_task = version_task;
+    m_current_task = std::move(version_task);
     m_current_task->start();
 }
 
@@ -312,7 +312,7 @@ void EnsureMetadataTask::onVersionTaskFinished()
             &EnsureMetadataTask::onProjectTaskProgress);
     connect(project_task.get(), &Task::details, this, &Task::details);
 
-    m_current_task = project_task;
+    m_current_task = std::move(project_task);
     m_current_task->start();
 }
 

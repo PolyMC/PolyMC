@@ -172,9 +172,9 @@ void FlamePage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
     {
         qDebug() << "Loading flame modpack versions";
         m_versions_index = curr;
-        m_versions_job =
+        m_versions_job.reset(
             new NetJob(QString("Flame::PackVersions(%1)").arg(current.name),
-                       APPLICATION->network());
+                       APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
             QUrl(QString("https://api.curseforge.com/v1/mods/%1/files")
                      .arg(current.addonId)),

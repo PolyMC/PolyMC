@@ -54,7 +54,7 @@ class NetAction : public Task
     Q_DISABLE_COPY_MOVE(NetAction)
 
 public:
-    using Ptr = shared_qobject_ptr<NetAction>;
+    using Ptr = unique_qobject_ptr<NetAction>;
 
     ~NetAction() override;
 

@@ -216,7 +216,7 @@ void ModpackListModel::performPaginatedSearch()
     QObject::connect(netJob, &NetJob::aborted, this,
                      &ModpackListModel::searchRequestAborted);
 
-    jobPtr = netJob;
+    jobPtr.reset(netJob);
     jobPtr->start();
 
     if (nextSearchOffset == 0)

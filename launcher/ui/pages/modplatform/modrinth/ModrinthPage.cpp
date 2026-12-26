@@ -172,9 +172,9 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         qDebug() << "Loading modrinth modpack information";
 
         m_info_index = curr;
-        m_info_job = new NetJob(
+        m_info_job.reset(new NetJob(
             QString("Modrinth::PackInformation(%1)").arg(current.name),
-            APPLICATION->network());
+            APPLICATION->network()));
         m_info_job->addNetAction(Net::Download::makeByteArray(
             QUrl(QString("%1/project/%2").arg(m_api.apiRoot(), current.id)),
             &m_info_response));
@@ -193,9 +193,9 @@ void ModrinthPage::onSelectionChanged(QModelIndex curr, QModelIndex /*prev*/)
         qDebug() << "Loading modrinth modpack versions";
 
         m_versions_index = curr;
-        m_versions_job =
+        m_versions_job.reset(
             new NetJob(QString("Modrinth::PackVersions(%1)").arg(current.name),
-                       APPLICATION->network());
+                       APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
             QUrl(QString("%1/project/%2/version")
                      .arg(m_api.apiRoot(), current.id)),

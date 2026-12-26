@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 #include <memory>
@@ -74,7 +75,7 @@ private:
     QList<Mod*> m_flame_to_update;
     QHash<QString, ModPlatform::Provider> m_fallback_provider;
 
-    shared_qobject_ptr<ConcurrentTask> m_second_try_metadata;
+    QPointer<ConcurrentTask> m_second_try_metadata;
     QList<std::tuple<Mod*, QString>> m_failed_metadata;
     QList<std::tuple<Mod*, QString, QUrl>> m_failed_check_update;
 

@@ -105,7 +105,7 @@ void PackInstallTask::downloadPack()
         QString("%1/%2/%3")
             .arg(m_pack.dir, m_version.replace(".", "_"), m_pack.file);
     auto entry = APPLICATION->metacache()->resolveEntry("FTBPacks", packoffset);
-    netJobContainer = new NetJob("Download FTB Pack", m_network);
+    netJobContainer.reset(new NetJob("Download FTB Pack", m_network));
     netJobContainer->setStatusSubject(tr("Downloading modpack"));
 
     entry->setStale(true);
@@ -121,7 +121,7 @@ void PackInstallTask::downloadPack()
                   .arg(packoffset);
     }
     auto dl = Net::Download::makeCached(QUrl(url), entry);
-    netJobContainer->addNetAction(dl);
+    netJobContainer->addNetAction(std::move(dl));
     archivePath = entry->getFullPath();
 
     connect(netJobContainer.get(), &NetJob::succeeded, this,

@@ -86,9 +86,15 @@ void ConcurrentTask::setStatusSubject(const QString& action,
 
 void ConcurrentTask::addTask(Task::Ptr task)
 {
+    if (!task)
+    {
+        return;
+    }
     if (!isRunning())
     {
-        m_queue.append(task);
+        Task* raw = task.get();
+        m_tasks.push_back(std::move(task));
+        m_queue.append(raw);
     }
     else
     {
@@ -102,7 +108,9 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
     {
         return;
     }
-    m_queue.enqueue(task);
+    Task* raw = task.get();
+    m_tasks.push_back(std::move(task));
+    m_queue.enqueue(raw);
     if (!isRunning())
     {
         return;
@@ -110,9 +118,9 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
 
     ++m_total_size;
     SubtaskProgress entry;
-    const qint64 expected = task->expectedSize();
+    const qint64 expected = raw->expectedSize();
     entry.knownsize = expected > 0;
-    entry.tracksbytes = task->reportsByteProgress();
+    entry.tracksbytes = raw->reportsByteProgress();
     if (entry.tracksbytes)
     {
         m_tracks_bytes = true;
@@ -138,20 +146,20 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
             ++m_unknown_size_count;
         }
     }
-    m_subtask_progress.insert(task.get(), entry);
+    m_subtask_progress.insert(raw, entry);
     updateSummaryStatus();
     updateProgress();
 }
 
-void ConcurrentTask::requeueFailedTask(Task::Ptr task)
+void ConcurrentTask::requeueFailedTask(Task* task)
 {
     if (!task)
     {
         return;
     }
-    m_done.remove(task.get());
+    m_done.remove(task);
 
-    auto it = m_subtask_progress.find(task.get());
+    auto it = m_subtask_progress.find(task);
     if (it != m_subtask_progress.end())
     {
         SubtaskProgress& entry = it.value();
@@ -167,7 +175,7 @@ void ConcurrentTask::requeueFailedTask(Task::Ptr task)
         entry.lastbytes = 0;
     }
 
-    m_queue.enqueue(std::move(task));
+    m_queue.enqueue(task);
 }
 
 void ConcurrentTask::executeTask()
@@ -182,9 +190,9 @@ void ConcurrentTask::executeTask()
     {
         m_custom_status = m_status;
     }
-    for (const auto& task : std::as_const(m_doing))
+    for (Task* task : std::as_const(m_doing))
     {
-        disconnect(task.get(), nullptr, this, nullptr);
+        disconnect(task, nullptr, this, nullptr);
     }
     m_doing.clear();
     m_done.clear();
@@ -194,7 +202,7 @@ void ConcurrentTask::executeTask()
 
     bool all_known = m_total_size > 0;
     m_tracks_bytes = false;
-    for (const auto& task : std::as_const(m_queue))
+    for (Task* task : std::as_const(m_queue))
     {
         if (task->expectedSize() <= 0)
         {
@@ -217,7 +225,7 @@ void ConcurrentTask::executeTask()
     m_unknown_size_count = 0;
 
     m_subtask_progress.reserve(m_total_size);
-    for (const auto& task : std::as_const(m_queue))
+    for (Task* task : std::as_const(m_queue))
     {
         SubtaskProgress entry;
         const qint64 expected = task->expectedSize();
@@ -237,7 +245,7 @@ void ConcurrentTask::executeTask()
                 ++m_unknown_size_count;
             }
         }
-        m_subtask_progress.insert(task.get(), entry);
+        m_subtask_progress.insert(task, entry);
     }
 
     m_progress_timer.start();
@@ -291,11 +299,11 @@ bool ConcurrentTask::abort()
 
     bool suceedeed = true;
 
-    const QList<Task::Ptr> doing = m_doing.values();
+    const QList<Task*> doing = m_doing.values();
     m_doing.clear();
-    for (const Task::Ptr& task : doing)
+    for (Task* task : doing)
     {
-        disconnect(task.get(), nullptr, this, nullptr);
+        disconnect(task, nullptr, this, nullptr);
         suceedeed &= task->abort();
     }
 
@@ -327,7 +335,7 @@ void ConcurrentTask::startNext()
         else
         {
             QStringList reasons;
-            for (const auto& task : std::as_const(m_failed))
+            for (Task* task : std::as_const(m_failed))
             {
                 if (!task->failReason().isEmpty())
                 {
@@ -345,25 +353,20 @@ void ConcurrentTask::startNext()
         return;
     }
 
-    Task::Ptr next = m_queue.dequeue();
-    m_doing.insert(next.get(), next);
+    Task* next = m_queue.dequeue();
+    m_doing.insert(next);
 
-    connect(next.get(), &Task::succeeded, this,
-            &ConcurrentTask::onSubTaskSucceeded);
-    connect(next.get(), &Task::failed, this, &ConcurrentTask::onSubTaskFailed);
-    connect(next.get(), &Task::aborted, this,
-            &ConcurrentTask::onSubTaskAborted);
+    connect(next, &Task::succeeded, this, &ConcurrentTask::onSubTaskSucceeded);
+    connect(next, &Task::failed, this, &ConcurrentTask::onSubTaskFailed);
+    connect(next, &Task::aborted, this, &ConcurrentTask::onSubTaskAborted);
 
-    connect(next.get(), &Task::status, this, &ConcurrentTask::subTaskStatus);
-    connect(next.get(), &Task::stepStatus, this,
-            &ConcurrentTask::subTaskStatus);
+    connect(next, &Task::status, this, &ConcurrentTask::subTaskStatus);
+    connect(next, &Task::stepStatus, this, &ConcurrentTask::subTaskStatus);
 
-    connect(next.get(), &Task::progress, this,
-            &ConcurrentTask::subTaskProgress);
-    connect(next.get(), &Task::progressFormat, this,
+    connect(next, &Task::progress, this, &ConcurrentTask::subTaskProgress);
+    connect(next, &Task::progressFormat, this,
             &ConcurrentTask::subTaskProgressFormat);
-    connect(next.get(), &Task::details, this,
-            &ConcurrentTask::onSubTaskDetails);
+    connect(next, &Task::details, this, &ConcurrentTask::onSubTaskDetails);
 
     m_step_progress_format = next->isMultiStep() ? next->getStepProgressFormat()
                                                  : next->getProgressFormat();
@@ -375,7 +378,8 @@ void ConcurrentTask::startNext()
     // then
     const quint64 generation = m_runGeneration;
     QMetaObject::invokeMethod(this, &ConcurrentTask::startQueuedTask,
-                              Qt::QueuedConnection, next, generation);
+                              Qt::QueuedConnection, QPointer<Task>(next),
+                              generation);
 }
 
 void ConcurrentTask::startNextForGeneration(quint64 generation)
@@ -386,9 +390,9 @@ void ConcurrentTask::startNextForGeneration(quint64 generation)
     }
 }
 
-void ConcurrentTask::startQueuedTask(Task::Ptr task, quint64 generation)
+void ConcurrentTask::startQueuedTask(QPointer<Task> task, quint64 generation)
 {
-    if (!m_aborted && generation == m_runGeneration)
+    if (task && !m_aborted && generation == m_runGeneration)
     {
         task->start();
     }
@@ -397,34 +401,31 @@ void ConcurrentTask::startQueuedTask(Task::Ptr task, quint64 generation)
 void ConcurrentTask::onSubTaskSucceeded()
 {
     Task* taskPtr = qobject_cast<Task*>(sender());
-    Task::Ptr task = m_doing.value(taskPtr);
-    if (!task)
+    if (!taskPtr || !m_doing.contains(taskPtr))
     {
         return;
     }
-    subTaskSucceeded(task);
+    subTaskSucceeded(taskPtr);
 }
 
 void ConcurrentTask::onSubTaskFailed(const QString& msg)
 {
     Task* taskPtr = qobject_cast<Task*>(sender());
-    Task::Ptr task = m_doing.value(taskPtr);
-    if (!task)
+    if (!taskPtr || !m_doing.contains(taskPtr))
     {
         return;
     }
-    subTaskFailed(task, msg);
+    subTaskFailed(taskPtr, msg);
 }
 
 void ConcurrentTask::onSubTaskAborted()
 {
     Task* taskPtr = qobject_cast<Task*>(sender());
-    Task::Ptr task = m_doing.value(taskPtr);
-    if (!task)
+    if (!taskPtr || !m_doing.contains(taskPtr))
     {
         return;
     }
-    subTaskFailed(task, tr("Aborted"));
+    subTaskFailed(taskPtr, tr("Aborted"));
 }
 
 void ConcurrentTask::onSubTaskDetails(const QString& details)
@@ -476,15 +477,15 @@ void ConcurrentTask::finalizeSubtaskProgress(Task* task)
     }
 }
 
-void ConcurrentTask::subTaskSucceeded(Task::Ptr task)
+void ConcurrentTask::subTaskSucceeded(Task* task)
 {
-    finalizeSubtaskProgress(task.get());
+    finalizeSubtaskProgress(task);
 
-    m_done.insert(task.get(), task);
-    m_doing.remove(task.get());
+    m_done.insert(task);
+    m_doing.remove(task);
 
-    disconnect(task.get(), nullptr, this, nullptr);
-    if (m_details_owner == task.get())
+    disconnect(task, nullptr, this, nullptr);
+    if (m_details_owner == task)
     {
         m_details_owner = nullptr;
         if (!m_tracks_bytes)
@@ -498,16 +499,16 @@ void ConcurrentTask::subTaskSucceeded(Task::Ptr task)
     startNext();
 }
 
-void ConcurrentTask::subTaskFailed(Task::Ptr task, const QString& /*msg*/)
+void ConcurrentTask::subTaskFailed(Task* task, const QString& /*msg*/)
 {
-    finalizeSubtaskProgress(task.get());
+    finalizeSubtaskProgress(task);
 
-    m_done.insert(task.get(), task);
-    m_failed.insert(task.get(), task);
-    m_doing.remove(task.get());
+    m_done.insert(task);
+    m_failed.insert(task);
+    m_doing.remove(task);
 
-    disconnect(task.get(), nullptr, this, nullptr);
-    if (m_details_owner == task.get())
+    disconnect(task, nullptr, this, nullptr);
+    if (m_details_owner == task)
     {
         m_details_owner = nullptr;
         if (!m_tracks_bytes)
@@ -600,7 +601,7 @@ void ConcurrentTask::updateProgress()
     {
         if (!m_doing.isEmpty())
         {
-            const Task* active = m_doing.constBegin().key();
+            const Task* active = *m_doing.constBegin();
             const qint64 cur = active->getProgress();
             const qint64 tot = active->getTotalProgress();
             if (m_tracks_bytes && tot > 0)
@@ -616,7 +617,7 @@ void ConcurrentTask::updateProgress()
         }
         if (!m_done.isEmpty())
         {
-            const Task* finished = m_done.constBegin().key();
+            const Task* finished = *m_done.constBegin();
             const qint64 cur = finished->getProgress();
             const qint64 tot = finished->getTotalProgress();
             if (tot > 0)

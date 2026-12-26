@@ -117,7 +117,7 @@ private slots:
             test.getDownloads(r, cache.get(), failedFiles, QString());
         QCOMPARE(downloads.size(), 1);
         QCOMPARE(failedFiles, {});
-        NetAction::Ptr dl = downloads[0];
+        NetAction* dl = downloads[0].get();
         QCOMPARE(dl->url(), QUrl("file://foo/bar/test/package/testname/"
                                  "testversion/testname-testversion.jar"));
     }
@@ -178,7 +178,7 @@ private slots:
                 test.getDownloads(r, cache.get(), failedFiles, QString());
             QCOMPARE(dls.size(), 1);
             QCOMPARE(failedFiles, {});
-            auto dl = dls[0];
+            auto* dl = dls[0].get();
             QCOMPARE(dl->url(),
                      QUrl("file://foo/bar/test/package/testname/testversion/"
                           "testname-testversion-linux.jar"));

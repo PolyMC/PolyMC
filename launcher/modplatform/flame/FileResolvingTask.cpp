@@ -59,7 +59,7 @@ void Flame::FileResolvingTask::executeTask()
     setStatus(tr("Resolving mod IDs"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    m_dljob = new NetJob("Mod id resolver", m_network);
+    m_dljob.reset(new NetJob("Mod id resolver", m_network));
     result.reset(new QByteArray());
     // build json data to send
     QJsonObject object;
@@ -73,7 +73,7 @@ void Flame::FileResolvingTask::executeTask()
     QByteArray data = Json::toText(object);
     auto dl = Net::Upload::makeByteArray(
         QUrl("https://api.curseforge.com/v1/mods/files"), result.get(), data);
-    m_dljob->addNetAction(dl);
+    m_dljob->addNetAction(std::move(dl));
     connect(m_dljob.get(), &NetJob::finished, this,
             &Flame::FileResolvingTask::netJobFinished);
     connect(m_dljob.get(), &NetJob::progress, this,
@@ -163,7 +163,7 @@ void Flame::FileResolvingTask::netJobFinished()
     }
 
     // job to check modrinth for blocked projects
-    m_dljob = new NetJob("Modrinth check", m_network);
+    m_dljob.reset(new NetJob("Modrinth check", m_network));
     for (const auto& file : std::as_const(array))
     {
         auto fileid = Json::requireInteger(Json::requireObject(file)["id"]);
@@ -187,7 +187,7 @@ void Flame::FileResolvingTask::netJobFinished()
                     dl.get(), &Net::Download::succeeded, this,
                     &Flame::FileResolvingTask::onModrinthDownloadSucceeded);
 
-                m_dljob->addNetAction(dl);
+                m_dljob->addNetAction(std::move(dl));
                 blockedProjects.insert(&out, output);
             }
             else
@@ -283,7 +283,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         // blocked mods found, we need the slug for displaying.... we need
         // another job :D !
         m_slugs = QVector<QByteArray>(m_blocked.size());
-        m_dljob = new NetJob("Slug Job", m_network);
+        m_dljob.reset(new NetJob("Slug Job", m_network));
         auto index = 0;
         for (auto fileInfo : std::as_const(m_blocked))
         {
@@ -291,7 +291,7 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
             auto url =
                 QString("https://api.curseforge.com/v1/mods/%1").arg(projectId);
             auto dl = Net::Download::makeByteArray(QUrl(url), &m_slugs[index]);
-            m_dljob->addNetAction(dl);
+            m_dljob->addNetAction(std::move(dl));
             index++;
         }
         setStatus(tr("Fetching web links for blocked mods"));

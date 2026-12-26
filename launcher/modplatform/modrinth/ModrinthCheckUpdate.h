@@ -60,7 +60,7 @@ private:
                                 const Modrinth::Source& source);
 
     Task::Ptr m_current_task;
-    QList<QPair<Mod*, Hashing::Hasher::Ptr>> m_hashers;
+    QList<QPair<Mod*, Hashing::Hasher*>> m_hashers;
     QHash<QString, Mod*> m_mappings;
     QString m_hash_format;
     QList<SourceBatch> m_pending_sources;

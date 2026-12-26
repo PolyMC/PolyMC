@@ -704,13 +704,14 @@ void TranslationsModel::downloadIndex()
         return;
     }
     qDebug() << "Downloading Translations Index...";
-    d->m_index_job = new NetJob("Translations Index", APPLICATION->network());
+    d->m_index_job.reset(
+        new NetJob("Translations Index", APPLICATION->network()));
     MetaEntryPtr entry =
         APPLICATION->metacache()->resolveEntry("translations", "index_v2.json");
     entry->setStale(true);
     auto indexTask = Net::Download::makeCached(
         QUrl(BuildConfig.TRANSLATIONS_BASE_URL + "index_v2.json"), entry);
-    d->m_index_job->addNetAction(indexTask);
+    d->m_index_job->addNetAction(std::move(indexTask));
     connect(d->m_index_job.get(), &NetJob::failed, this,
             &TranslationsModel::indexFailed);
     connect(d->m_index_job.get(), &NetJob::succeeded, this,
@@ -769,8 +770,9 @@ void TranslationsModel::downloadTranslation(QString key)
         new Net::ChecksumValidator(QCryptographicHash::Sha1, rawHash));
     dl->setExpectedSize(lang->file_size);
 
-    d->m_dl_job = new NetJob("Translation for " + key, APPLICATION->network());
-    d->m_dl_job->addNetAction(dl);
+    d->m_dl_job.reset(
+        new NetJob("Translation for " + key, APPLICATION->network()));
+    d->m_dl_job->addNetAction(std::move(dl));
 
     connect(d->m_dl_job.get(), &NetJob::succeeded, this,
             &TranslationsModel::dlGood);

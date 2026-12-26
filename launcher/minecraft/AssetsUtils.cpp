@@ -604,12 +604,12 @@ NetJob::Ptr AssetsIndex::getDownloadJob()
                 job = new NetJob(QObject::tr("Assets for %1").arg(id),
                                  APPLICATION->network(), nullptr, 32);
             }
-            job->addNetAction(dl);
+            job->addNetAction(std::move(dl));
         }
     }
     if (job != nullptr && job->size() > 0)
     {
-        return job;
+        return NetJob::Ptr(job);
     }
     delete job;
     return nullptr;

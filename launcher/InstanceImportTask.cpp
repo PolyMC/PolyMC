@@ -131,8 +131,8 @@ void InstanceImportTask::executeTask()
         entry->setStale(true);
         m_archivePath = entry->getFullPath();
 
-        m_filesNetJob =
-            new NetJob(tr("Modpack download"), APPLICATION->network());
+        m_filesNetJob.reset(
+            new NetJob(tr("Modpack download"), APPLICATION->network()));
         m_filesNetJob->setStatusSubject(tr("Downloading modpack"));
         m_filesNetJob->addNetAction(
             Net::Download::makeCached(m_sourceUrl, entry));

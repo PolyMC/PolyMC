@@ -178,7 +178,7 @@ void ListModel::performPaginatedSearch()
 
     netJob->addNetAction(
         Net::Download::makeByteArray(QUrl(searchUrl), &response));
-    jobPtr = netJob;
+    jobPtr.reset(netJob);
     jobPtr->start();
     QObject::connect(netJob, &NetJob::succeeded, this,
                      &ListModel::searchRequestFinished);

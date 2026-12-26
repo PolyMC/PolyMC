@@ -3,8 +3,11 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QQueue>
+#include <QSet>
 #include <QString>
+#include <vector>
 
 #include "tasks/Task.h"
 
@@ -55,8 +58,8 @@ protected slots:
 
     virtual void startNext();
 
-    void subTaskSucceeded(Task::Ptr);
-    void subTaskFailed(Task::Ptr, const QString& msg);
+    void subTaskSucceeded(Task* task);
+    void subTaskFailed(Task* task, const QString& msg);
     void subTaskStatus(const QString& msg);
     void subTaskProgress(qint64 current, qint64 total);
     void subTaskProgressFormat(const QString& format);
@@ -83,7 +86,7 @@ protected:
     void updateProgress();
     void updateSummaryStatus();
     void emitTransferDetails(bool force);
-    void requeueFailedTask(Task::Ptr task);
+    void requeueFailedTask(Task* task);
     void addRunningTask(Task::Ptr task);
     void finalizeSubtaskProgress(Task* task);
 
@@ -97,11 +100,13 @@ protected:
     QString m_status_singular;
     QString m_status_plural;
 
-    QQueue<Task::Ptr> m_queue;
+    std::vector<Task::Ptr> m_tasks;
 
-    QHash<Task*, Task::Ptr> m_doing;
-    QHash<Task*, Task::Ptr> m_done;
-    QHash<Task*, Task::Ptr> m_failed;
+    QQueue<Task*> m_queue;
+
+    QSet<Task*> m_doing;
+    QSet<Task*> m_done;
+    QSet<Task*> m_failed;
     QHash<Task*, SubtaskProgress> m_subtask_progress;
 
     int m_total_max_size;
@@ -140,7 +145,7 @@ private slots:
 
 private:
     void startNextForGeneration(quint64 generation);
-    void startQueuedTask(Task::Ptr task, quint64 generation);
+    void startQueuedTask(QPointer<Task> task, quint64 generation);
     void updateTransferSpeed(qint64 elapsed);
 
     quint64 m_runGeneration = 0;

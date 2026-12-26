@@ -7,8 +7,8 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QPointer>
 #include <QUrl>
-#include <QWeakPointer>
 #include <QWidget>
 
 #include <optional>
@@ -86,7 +86,7 @@ private:
     {
         Modrinth::File* file;
         QString path;
-        QWeakPointer<Net::Download> action;
+        QPointer<Net::Download> action;
     };
 
     QWidget* m_parent = nullptr;

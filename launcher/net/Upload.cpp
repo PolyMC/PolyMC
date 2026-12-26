@@ -76,7 +76,7 @@ Upload::Ptr Upload::makeByteArray(QUrl url, QByteArray* output,
 {
     auto* up = new Upload(std::move(url), std::move(postdata));
     up->setSink(std::make_unique<ByteArraySink>(output));
-    return up;
+    return Upload::Ptr(up);
 }
 
 Upload::Ptr Upload::makeByteArray(QUrl url, std::shared_ptr<QByteArray> output,
@@ -84,7 +84,7 @@ Upload::Ptr Upload::makeByteArray(QUrl url, std::shared_ptr<QByteArray> output,
 {
     auto* up = new Upload(std::move(url), std::move(postdata));
     up->setSink(std::make_unique<ByteArraySink>(std::move(output)));
-    return up;
+    return Upload::Ptr(up);
 }
 
 }  // namespace Net

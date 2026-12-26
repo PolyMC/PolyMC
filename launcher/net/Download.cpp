@@ -55,7 +55,7 @@ Download::Download(QUrl url, Options options) : NetAction(), m_options(options)
 Download::Ptr Download::makeCached(QUrl url, MetaEntryPtr entry,
                                    Options options)
 {
-    auto* dl = new Download(std::move(url), options);
+    Download::Ptr dl(new Download(std::move(url), options));
     dl->setSink(std::make_unique<MetaCacheSink>(
         std::move(entry), options.testFlag(Option::MakeEternal)));
     return dl;
@@ -64,7 +64,7 @@ Download::Ptr Download::makeCached(QUrl url, MetaEntryPtr entry,
 Download::Ptr Download::makeByteArray(QUrl url, QByteArray* output,
                                       Options options)
 {
-    auto* dl = new Download(std::move(url), options);
+    Download::Ptr dl(new Download(std::move(url), options));
     dl->setSink(std::make_unique<ByteArraySink>(output));
     return dl;
 }
@@ -73,14 +73,14 @@ Download::Ptr Download::makeByteArray(QUrl url,
                                       std::shared_ptr<QByteArray> output,
                                       Options options)
 {
-    auto* dl = new Download(std::move(url), options);
+    Download::Ptr dl(new Download(std::move(url), options));
     dl->setSink(std::make_unique<ByteArraySink>(std::move(output)));
     return dl;
 }
 
 Download::Ptr Download::makeFile(QUrl url, QString path, Options options)
 {
-    auto* dl = new Download(std::move(url), options);
+    Download::Ptr dl(new Download(std::move(url), options));
     dl->setSink(std::make_unique<FileSink>(std::move(path)));
     return dl;
 }

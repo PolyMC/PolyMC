@@ -425,8 +425,8 @@ void ModrinthCreationTask::startCreation()
         instance.saveNow();
     }
 
-    m_files_job =
-        new FallbackNetJob(tr("Mod download"), APPLICATION->network());
+    m_files_job.reset(
+        new FallbackNetJob(tr("Mod download"), APPLICATION->network()));
     m_files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
     // Where the mods are looked up afterwards, decided before downloading
@@ -467,15 +467,16 @@ void ModrinthCreationTask::startCreation()
         }
         dl->addValidator(
             new Net::ChecksumValidator(file.hashAlgorithm, file.hash));
-        m_files_job->addNetAction(dl);
+        auto* dl_ptr = dl.get();
+        m_files_job->addNetAction(std::move(dl));
 
         if (!file.downloads.empty())
         {
             // FIXME: This really needs to be put into a ConcurrentTask of
             // MultipleOptionsTask's , once those exist :)
-            m_fallback_downloads.insert(dl.get(),
-                                        {&file, path, dl.toWeakRef()});
-            connect(dl.get(), &NetAction::failed, this,
+            m_fallback_downloads.insert(
+                dl_ptr, {&file, path, QPointer<Net::Download>(dl_ptr)});
+            connect(dl_ptr, &NetAction::failed, this,
                     &ModrinthCreationTask::onFileDownloadFailed);
         }
     }
@@ -1059,17 +1060,20 @@ void ModrinthCreationTask::onFileDownloadFailed()
     }
     ndl->addValidator(new Net::ChecksumValidator(fallback.file->hashAlgorithm,
                                                  fallback.file->hash));
-    static_cast<FallbackNetJob*>(m_files_job.get())->addFallbackAction(ndl);
+    auto* ndl_ptr = ndl.get();
+    static_cast<FallbackNetJob*>(m_files_job.get())
+        ->addFallbackAction(std::move(ndl));
     if (!fallback.file->downloads.isEmpty())
     {
         m_fallback_downloads.insert(
-            ndl.get(), {fallback.file, fallback.path, ndl.toWeakRef()});
-        connect(ndl.get(), &NetAction::failed, this,
+            ndl_ptr,
+            {fallback.file, fallback.path, QPointer<Net::Download>(ndl_ptr)});
+        connect(ndl_ptr, &NetAction::failed, this,
                 &ModrinthCreationTask::onFileDownloadFailed);
     }
-    if (auto shared = fallback.action.lock())
+    if (fallback.action)
     {
-        shared->succeeded();
+        fallback.action->succeeded();
     }
 }
 

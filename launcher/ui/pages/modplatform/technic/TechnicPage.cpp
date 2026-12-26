@@ -196,7 +196,7 @@ void TechnicPage::suggestCurrent()
         jobPtr->disconnect(this);
         jobPtr->abort();
     }
-    jobPtr = netJob;
+    jobPtr.reset(netJob);
     jobPtr->start();
 }
 
@@ -330,7 +330,7 @@ void TechnicPage::metadataLoaded()
                 jobPtr->disconnect(this);
                 jobPtr->abort();
             }
-            jobPtr = netJob;
+            jobPtr.reset(netJob);
             jobPtr->start();
         }
         selectedVersion = ui->versionSelectionBox->currentText();

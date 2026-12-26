@@ -436,27 +436,27 @@ void PackInstallTask::executeTask()
     setStatus(tr("Downloading pack manifest"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    auto* netJob =
-        new NetJob("ATLauncher::VersionFetch", APPLICATION->network());
+    auto netJob = makeUniqueQObjectPtr<NetJob>("ATLauncher::VersionFetch",
+                                               APPLICATION->network());
     auto searchUrl = QString(BuildConfig.ATL_DOWNLOAD_SERVER_URL +
                              "packs/%1/versions/%2/Configs.json")
                          .arg(m_pack_safe_name)
                          .arg(m_version_name);
     netJob->addNetAction(
         Net::Download::makeByteArray(QUrl(searchUrl), &response));
-    jobPtr = netJob;
+    jobPtr = std::move(netJob);
 
-    QObject::connect(netJob, &NetJob::succeeded, this,
+    QObject::connect(jobPtr.get(), &NetJob::succeeded, this,
                      &PackInstallTask::onDownloadSucceeded);
-    QObject::connect(netJob, &NetJob::failed, this,
+    QObject::connect(jobPtr.get(), &NetJob::failed, this,
                      &PackInstallTask::onDownloadFailed);
-    QObject::connect(netJob, &NetJob::aborted, this,
+    QObject::connect(jobPtr.get(), &NetJob::aborted, this,
                      &PackInstallTask::onDownloadAborted);
-    QObject::connect(netJob, &NetJob::progress, this,
+    QObject::connect(jobPtr.get(), &NetJob::progress, this,
                      &PackInstallTask::setProgress);
-    QObject::connect(netJob, &NetJob::progressFormat, this,
+    QObject::connect(jobPtr.get(), &NetJob::progressFormat, this,
                      &PackInstallTask::setProgressFormat);
-    QObject::connect(netJob, &NetJob::details, this, &Task::details);
+    QObject::connect(jobPtr.get(), &NetJob::details, this, &Task::details);
 
     abortable = true;
     jobPtr->start();
@@ -1271,7 +1271,7 @@ void PackInstallTask::installConfigs()
     qDebug() << "PackInstallTask::installConfigs: "
              << QThread::currentThreadId();
     setStatus(tr("Downloading configs"));
-    jobPtr = new NetJob(tr("Config download"), APPLICATION->network());
+    jobPtr.reset(new NetJob(tr("Config download"), APPLICATION->network()));
     jobPtr->setStatusSubject(tr("Downloading configs"));
 
     auto path =
@@ -1295,7 +1295,7 @@ void PackInstallTask::installConfigs()
         dl->addValidator(
             new Net::ChecksumValidator(QCryptographicHash::Sha1, rawSha1));
     }
-    jobPtr->addNetAction(dl);
+    jobPtr->addNetAction(std::move(dl));
     archivePath = entry->getFullPath();
 
     connect(jobPtr.get(), &NetJob::succeeded, this,
@@ -1413,7 +1413,7 @@ void PackInstallTask::downloadMods()
     setStatus(tr("Downloading mods"));
 
     jarmods.clear();
-    jobPtr = new NetJob(tr("Mod download"), APPLICATION->network());
+    jobPtr.reset(new NetJob(tr("Mod download"), APPLICATION->network()));
     jobPtr->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     for (const auto& mod : std::as_const(m_version.mods))
     {
@@ -1490,7 +1490,7 @@ void PackInstallTask::downloadMods()
                 dl->addValidator(new Net::ChecksumValidator(
                     QCryptographicHash::Md5, rawMd5));
             }
-            jobPtr->addNetAction(dl);
+            jobPtr->addNetAction(std::move(dl));
         }
         else if (mod.type == ModType::Decomp)
         {
@@ -1521,7 +1521,7 @@ void PackInstallTask::downloadMods()
                 dl->addValidator(new Net::ChecksumValidator(
                     QCryptographicHash::Md5, rawMd5));
             }
-            jobPtr->addNetAction(dl);
+            jobPtr->addNetAction(std::move(dl));
         }
         else
         {
@@ -1588,7 +1588,7 @@ void PackInstallTask::downloadMods()
                 dl->addValidator(new Net::ChecksumValidator(
                     QCryptographicHash::Md5, rawMd5));
             }
-            jobPtr->addNetAction(dl);
+            jobPtr->addNetAction(std::move(dl));
 
             qDebug() << "Will download" << url << "to" << path;
             modsToCopy[entry->getFullPath()] = path;
