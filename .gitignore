@@ -27,7 +27,7 @@ install
 /install-*
 
 # Ctags File
-tags
+/tags
 
 # YouCompleteMe config stuff.
 .ycm_extra_conf.*
