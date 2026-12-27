@@ -36,6 +36,7 @@ public:
     void setText(const QString& text);
     void setIcon(QIcon icon);
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 protected:
     void resizeEvent(QResizeEvent* event) override;

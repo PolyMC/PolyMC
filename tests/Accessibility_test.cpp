@@ -20,13 +20,17 @@
 #include <QAction>
 #include <QApplication>
 #include <QItemSelectionModel>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMainWindow>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStandardItem>
 #include <QStandardItemModel>
+#include <QStatusBar>
 #include <QTest>
+#include <QToolBar>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -191,6 +195,62 @@ private Q_SLOTS:
 
         button.setText(u"Renamed Instance"_s);
         QCOMPARE(iface->text(QAccessible::Name), u"Renamed Instance"_s);
+
+        // Long instance names must wrap instead of widening the sidebar.
+        button.setText(
+            u"All the Mods 10 - Official Modpack With An Extremely Long "
+            "Instance Name That Should Wrap Cleanly Inside The Sidebar"_s);
+        QVERIFY2(button.sizeHint().width() < 320,
+                 qPrintable(QString::number(button.sizeHint().width())));
+        QCOMPARE(button.minimumSizeHint().width(), 0);
+    }
+
+    void testMainWindowBarsAllowShrinking()
+    {
+        QMainWindow window;
+        window.setCentralWidget(new QWidget(&window));
+
+        auto* news_toolbar = new QToolBar(&window);
+        auto* news_label = new QToolButton(news_toolbar);
+        news_label->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        QSizePolicy news_policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        news_policy.setHorizontalStretch(1);
+        news_label->setSizePolicy(news_policy);
+        news_label->setText(
+            u"PolyMC Release Announcement With A Very Long Headline That Must "
+            "Not Prevent Shrinking The Main Window On Linux Or macOS"_s);
+        auto* more_news = new QAction(u"More news..."_s, &window);
+        news_toolbar->addWidget(news_label);
+        news_toolbar->addAction(more_news);
+        window.addToolBar(Qt::BottomToolBarArea, news_toolbar);
+
+        auto* instance_toolbar = new QToolBar(&window);
+        auto* rename_button = new LabeledToolButton(instance_toolbar);
+        rename_button->setText(
+            u"Super Long Modpack Instance Name That Should Never Lock Main "
+            "Window Minimum Width"_s);
+        instance_toolbar->addWidget(rename_button);
+        window.addToolBar(Qt::RightToolBarArea, instance_toolbar);
+
+        auto* status_left = new QLabel(
+            u"Minecraft 1.21.4, last played for 4h 12m 33s, total played for "
+            "123h 45m 56s, has crashed."_s,
+            &window);
+        status_left->setSizePolicy(QSizePolicy::Ignored,
+                                   QSizePolicy::Preferred);
+        auto* status_center = new QLabel(u"Total playtime: 123h 45m"_s, &window);
+        window.statusBar()->addPermanentWidget(status_left, 1);
+        window.statusBar()->addPermanentWidget(status_center, 0);
+
+        window.resize(900, 600);
+        window.show();
+        QCoreApplication::processEvents();
+
+        QVERIFY2(
+            window.minimumSizeHint().width() < 450,
+            qPrintable(QString::number(window.minimumSizeHint().width())));
+        QVERIFY2(news_label->width() > 500,
+                 qPrintable(QString::number(news_label->width())));
     }
 
     void testWideBarAccessibility()

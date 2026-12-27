@@ -72,6 +72,7 @@ void LabeledToolButton::setText(const QString& text)
 #ifndef QT_NO_ACCESSIBILITY
     setAccessibleName(text);
 #endif
+    updateGeometry();
 }
 
 void LabeledToolButton::setIcon(QIcon icon)
@@ -96,7 +97,24 @@ QSize LabeledToolButton::sizeHint() const
     initStyleOption(&option);
     const QSize label_size = m_label->sizeHint();
     int button_width = label_size.width();
-    const int button_height = label_size.height();
+    int button_height = label_size.height();
+    if (m_icon.isNull())
+    {
+        // Cap unwrapped text width so long instance names wrap instead of
+        // stretching the vertical sidebar and MainWindow minimum width.
+        const int max_text_width =
+            qMax(120, m_label->fontMetrics().averageCharWidth() * 20);
+        if (button_width > max_text_width)
+        {
+            button_width = max_text_width;
+            if (m_label->hasHeightForWidth())
+            {
+                button_height = qMax(
+                    button_height,
+                    m_label->heightForWidth(qMax(1, button_width - 8)) + 8);
+            }
+        }
+    }
 
     option.rect.setSize(QSize(
         button_width,
@@ -109,6 +127,16 @@ QSize LabeledToolButton::sizeHint() const
 
     return style()->sizeFromContents(QStyle::CT_ToolButton, &option,
                                      QSize(button_width, button_height), this);
+}
+
+QSize LabeledToolButton::minimumSizeHint() const
+{
+    const QSize hint = sizeHint();
+    if (m_icon.isNull())
+    {
+        return QSize(0, hint.height());
+    }
+    return hint;
 }
 
 void LabeledToolButton::resizeEvent(QResizeEvent* event)

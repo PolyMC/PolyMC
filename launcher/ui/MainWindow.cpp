@@ -1222,8 +1222,9 @@ MainWindow::MainWindow(QWidget* parent)
         newsLabel = new QToolButton();
         newsLabel->setObjectName(QStringLiteral("newsLabel"));
         newsLabel->setIcon(APPLICATION->getThemedIcon(u"news"_s));
-        newsLabel->setSizePolicy(QSizePolicy::Expanding,
-                                 QSizePolicy::Preferred);
+        QSizePolicy news_policy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        news_policy.setHorizontalStretch(1);
+        newsLabel->setSizePolicy(news_policy);
         newsLabel->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         newsLabel->setFocusPolicy(Qt::TabFocus);
 #ifndef QT_NO_ACCESSIBILITY
@@ -1328,6 +1329,9 @@ MainWindow::MainWindow(QWidget* parent)
 
     m_statusLeft = new QLabel(tr("No instance selected"), this);
     m_statusLeft->setObjectName(QStringLiteral("statusInstanceLabel"));
+    // Let the description shrink so a long one doesn't inflate MainWindow's
+    // minimum width.
+    m_statusLeft->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_statusCenter = new QLabel(tr("Total playtime: 0s"), this);
     m_statusCenter->setObjectName(QStringLiteral("statusPlaytimeLabel"));
     statusBar()->addPermanentWidget(m_statusLeft, 1);
