@@ -132,8 +132,8 @@ HRESULT createLink(const LPCWSTR& target, const LPCWSTR& shortcut,
 {
     IShellLinkW* shell_link = nullptr;
     HRESULT result = CoCreateInstance(CLSID_ShellLink, NULL,
-                                      CLSCTX_INPROC_SERVER,
-                                      IID_PPV_ARGS(&shell_link));
+                                      CLSCTX_INPROC_SERVER, IID_IShellLinkW,
+                                      IID_PPV_ARGS_Helper(&shell_link));
     if (SUCCEEDED(result))
     {
         IPersistFile* persist_file = nullptr;
@@ -141,7 +141,8 @@ HRESULT createLink(const LPCWSTR& target, const LPCWSTR& shortcut,
         shell_link->SetArguments(arguments);
         shell_link->SetDescription(description);
 
-        result = shell_link->QueryInterface(IID_PPV_ARGS(&persist_file));
+        result = shell_link->QueryInterface(
+            IID_IPersistFile, IID_PPV_ARGS_Helper(&persist_file));
         if (SUCCEEDED(result))
         {
             result = persist_file->Save(shortcut, TRUE);

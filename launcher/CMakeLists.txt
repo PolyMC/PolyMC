@@ -1020,7 +1020,7 @@ if(WIN32)
         ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}
     )
 
-    if(MSVC)
+    if(LAUNCHER_IS_MSVC_LINKER)
         list(APPEND LAUNCHER_RCS
             ${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}
         )
