@@ -23,6 +23,9 @@
       <layout class="QGridLayout" name="gridLayout">
        <item row="0" column="0">
         <widget class="QTreeView" name="publicPackList">
+         <property name="accessibleName">
+          <string>Public FTB modpacks</string>
+         </property>
          <property name="maximumSize">
           <size>
            <width>16777215</width>
@@ -36,6 +39,9 @@
        </item>
        <item row="0" column="1">
         <widget class="RemoteTextBrowser" name="publicPackDescription">
+         <property name="accessibleName">
+          <string>Modpack description</string>
+         </property>
         </widget>
        </item>
       </layout>
@@ -47,10 +53,16 @@
       <layout class="QGridLayout" name="gridLayout_3">
        <item row="0" column="1">
         <widget class="RemoteTextBrowser" name="thirdPartyPackDescription">
-          </widget>
+         <property name="accessibleName">
+          <string>Modpack description</string>
+         </property>
+        </widget>
        </item>
        <item row="0" column="0">
         <widget class="QTreeView" name="thirdPartyPackList">
+         <property name="accessibleName">
+          <string>3rd party FTB modpacks</string>
+         </property>
          <property name="maximumSize">
           <size>
            <width>16777215</width>
@@ -71,6 +83,9 @@
       <layout class="QGridLayout" name="gridLayout_2">
        <item row="0" column="0">
         <widget class="QTreeView" name="privatePackList">
+         <property name="accessibleName">
+          <string>Private FTB modpacks</string>
+         </property>
          <property name="maximumSize">
           <size>
            <width>16777215</width>
@@ -98,7 +113,10 @@
        </item>
        <item row="0" column="1" rowspan="3">
         <widget class="RemoteTextBrowser" name="privatePackDescription">
-          </widget>
+         <property name="accessibleName">
+          <string>Modpack description</string>
+         </property>
+        </widget>
        </item>
       </layout>
      </widget>
@@ -114,6 +132,9 @@
        <property name="alignment">
         <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
        </property>
+       <property name="buddy">
+        <cstring>versionSelectionBox</cstring>
+       </property>
       </widget>
      </item>
      <item row="0" column="2">
@@ -121,6 +142,9 @@
      </item>
      <item row="0" column="0">
       <widget class="QComboBox" name="sortByBox">
+       <property name="accessibleName">
+        <string>Sort by</string>
+       </property>
        <property name="minimumSize">
         <size>
          <width>265</width>
@@ -140,6 +164,19 @@
     <header>ui/widgets/RemoteTextBrowser.h</header>
    </customwidget>
   </customwidgets>
+  <tabstops>
+  <tabstop>tabWidget</tabstop>
+  <tabstop>publicPackList</tabstop>
+  <tabstop>publicPackDescription</tabstop>
+  <tabstop>thirdPartyPackList</tabstop>
+  <tabstop>thirdPartyPackDescription</tabstop>
+  <tabstop>privatePackList</tabstop>
+  <tabstop>addPackBtn</tabstop>
+  <tabstop>removePackBtn</tabstop>
+  <tabstop>privatePackDescription</tabstop>
+  <tabstop>sortByBox</tabstop>
+  <tabstop>versionSelectionBox</tabstop>
+ </tabstops>
   <resources/>
  <connections/>
 </ui>

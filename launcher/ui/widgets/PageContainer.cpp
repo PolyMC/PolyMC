@@ -103,7 +103,13 @@ PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
     const auto pages = provider->getPages();
     for (auto* page : pages)
     {
-        page->stackIndex = m_pageStack->addWidget(dynamic_cast<QWidget*>(page));
+        auto* page_widget = dynamic_cast<QWidget*>(page);
+        if (page_widget && page_widget->objectName().isEmpty() &&
+            !page->id().isEmpty())
+        {
+            page_widget->setObjectName(page->id() + u"Page"_s);
+        }
+        page->stackIndex = m_pageStack->addWidget(page_widget);
         page->listIndex = counter;
         page->setParentContainer(this);
         counter++;
@@ -176,10 +182,20 @@ void PageContainer::refreshContainer()
 
 void PageContainer::createUI()
 {
+    if (objectName().isEmpty())
+    {
+        setObjectName(QStringLiteral("pageContainer"));
+    }
     m_pageStack = new QStackedLayout;
     m_pageList = new PageView;
+    m_pageList->setObjectName(QStringLiteral("pageList"));
+#ifndef QT_NO_ACCESSIBILITY
+    m_pageList->setAccessibleName(tr("Pages"));
+#endif
     m_header = new QLabel();
+    m_header->setObjectName(QStringLiteral("pageHeaderLabel"));
     m_iconHeader = new IconLabel(this, QIcon(), QSize(24, 24));
+    m_iconHeader->setObjectName(QStringLiteral("pageHeaderIcon"));
 
     QFont header_label_font = m_header->font();
     header_label_font.setBold(true);
@@ -206,7 +222,9 @@ void PageContainer::createUI()
     m_header_layout->setContentsMargins(0, 6, 0, 4);
 
     m_pageStack->setContentsMargins(0, 0, 0, 0);
-    m_pageStack->addWidget(new QWidget(this));
+    auto* empty_page = new QWidget(this);
+    empty_page->setObjectName(QStringLiteral("emptyPage"));
+    m_pageStack->addWidget(empty_page);
 
     m_layout = new QGridLayout;
     m_layout->addLayout(m_header_layout, 0, 1, 1, 1);
@@ -219,6 +237,12 @@ void PageContainer::createUI()
 
 void PageContainer::retranslate()
 {
+#ifndef QT_NO_ACCESSIBILITY
+    if (m_pageList)
+    {
+        m_pageList->setAccessibleName(tr("Pages"));
+    }
+#endif
     if (m_currentPage)
     {
         m_header->setText(m_currentPage->displayName());

@@ -111,6 +111,12 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>customCommandsGroupBox</tabstop>
+  <tabstop>preLaunchCmdTextBox</tabstop>
+  <tabstop>wrapperCmdTextBox</tabstop>
+  <tabstop>postExitCmdTextBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

@@ -26,6 +26,9 @@
     </property>
     <item>
      <widget class="QListView" name="listView">
+      <property name="accessibleName">
+       <string>Screenshots</string>
+      </property>
       <property name="selectionMode">
        <enum>QAbstractItemView::ExtendedSelection</enum>
       </property>
@@ -37,6 +40,9 @@
    </layout>
   </widget>
   <widget class="WideBar" name="toolBar">
+   <property name="accessibleName">
+    <string>Screenshot Actions</string>
+   </property>
    <property name="windowTitle">
     <string>Actions</string>
    </property>

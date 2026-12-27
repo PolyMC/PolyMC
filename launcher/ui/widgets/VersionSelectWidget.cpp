@@ -26,6 +26,9 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
 
     listView = new VersionListView(this);
     listView->setObjectName(QStringLiteral("listView"));
+#ifndef QT_NO_ACCESSIBILITY
+    listView->setAccessibleName(tr("Versions"));
+#endif
     listView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     listView->setAlternatingRowColors(true);
     listView->setRootIsDecorated(false);
@@ -37,6 +40,7 @@ VersionSelectWidget::VersionSelectWidget(QWidget* parent) : QWidget(parent)
     verticalLayout->addWidget(listView);
 
     ignoreDuplicates = new QCheckBox(this);
+    ignoreDuplicates->setObjectName(QStringLiteral("ignoreDuplicates"));
     ignoreDuplicates->setHidden(true);
     ignoreDuplicates->setChecked(
         APPLICATION->settings()->get(u"IgnoreJavaSymlinks"_s).toBool());
@@ -100,6 +104,9 @@ void VersionSelectWidget::setResizeOn(int column)
 void VersionSelectWidget::retranslate()
 {
     ignoreDuplicates->setText(tr("Don't list duplicate runtimes"));
+#ifndef QT_NO_ACCESSIBILITY
+    listView->setAccessibleName(tr("Versions"));
+#endif
 }
 
 void VersionSelectWidget::initialize(BaseVersionList* list, bool java)

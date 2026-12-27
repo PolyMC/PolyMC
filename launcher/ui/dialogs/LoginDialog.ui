@@ -35,6 +35,9 @@
    </item>
    <item>
     <widget class="QLineEdit" name="authlibInjectorBaseTextBox">
+     <property name="accessibleName">
+      <string>AuthlibInjector base URL</string>
+     </property>
      <property name="placeholderText">
       <string>AuthlibInjector base URL (e.g. ely.by)</string>
      </property>
@@ -42,6 +45,9 @@
    </item>
    <item>
     <widget class="QLineEdit" name="userTextBox">
+     <property name="accessibleName">
+      <string>Email</string>
+     </property>
      <property name="placeholderText">
       <string>Email</string>
      </property>
@@ -49,6 +55,9 @@
    </item>
    <item>
     <widget class="QLineEdit" name="passTextBox">
+     <property name="accessibleName">
+      <string>Password</string>
+     </property>
      <property name="echoMode">
       <enum>QLineEdit::Password</enum>
      </property>
@@ -79,6 +88,12 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>authlibInjectorBaseTextBox</tabstop>
+  <tabstop>userTextBox</tabstop>
+  <tabstop>passTextBox</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

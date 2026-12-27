@@ -22,7 +22,11 @@
     </widget>
    </item>
    <item>
-    <widget class="QListWidget" name="modList"/>
+    <widget class="QListWidget" name="modList">
+     <property name="accessibleName">
+      <string>Untrusted mods</string>
+     </property>
+    </widget>
    </item>
    <item>
     <widget class="QLabel" name="labelBelow">
@@ -50,6 +54,11 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>modList</tabstop>
+  <tabstop>confirmCheckbox</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections>
   <connection>

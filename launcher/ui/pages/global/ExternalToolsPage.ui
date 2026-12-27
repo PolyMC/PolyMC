@@ -42,10 +42,17 @@
           <item>
            <layout class="QHBoxLayout" name="horizontalLayout_4">
             <item>
-             <widget class="QLineEdit" name="jprofilerPathEdit"/>
+             <widget class="QLineEdit" name="jprofilerPathEdit">
+              <property name="accessibleName">
+               <string>JProfiler path</string>
+              </property>
+             </widget>
             </item>
             <item>
              <widget class="QPushButton" name="jprofilerPathBtn">
+              <property name="accessibleName">
+               <string>Browse JProfiler path</string>
+              </property>
               <property name="text">
                <string notr="true">...</string>
               </property>
@@ -79,10 +86,17 @@
           <item>
            <layout class="QHBoxLayout" name="horizontalLayout_5">
             <item>
-             <widget class="QLineEdit" name="jvisualvmPathEdit"/>
+             <widget class="QLineEdit" name="jvisualvmPathEdit">
+              <property name="accessibleName">
+               <string>JVisualVM path</string>
+              </property>
+             </widget>
             </item>
             <item>
              <widget class="QPushButton" name="jvisualvmPathBtn">
+              <property name="accessibleName">
+               <string>Browse JVisualVM path</string>
+              </property>
               <property name="text">
                <string notr="true">...</string>
               </property>
@@ -116,10 +130,17 @@
           <item>
            <layout class="QHBoxLayout" name="horizontalLayout_6">
             <item>
-             <widget class="QLineEdit" name="mceditPathEdit"/>
+             <widget class="QLineEdit" name="mceditPathEdit">
+              <property name="accessibleName">
+               <string>MCEdit path</string>
+              </property>
+             </widget>
             </item>
             <item>
              <widget class="QPushButton" name="mceditPathBtn">
+              <property name="accessibleName">
+               <string>Browse MCEdit path</string>
+              </property>
               <property name="text">
                <string notr="true">...</string>
               </property>
@@ -165,6 +186,9 @@
           </item>
           <item row="0" column="2">
            <widget class="QToolButton" name="jsonEditorBrowseBtn">
+            <property name="accessibleName">
+             <string>Browse text editor</string>
+            </property>
             <property name="text">
              <string notr="true">...</string>
             </property>
@@ -192,6 +216,20 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>tabWidget</tabstop>
+  <tabstop>jprofilerPathEdit</tabstop>
+  <tabstop>jprofilerPathBtn</tabstop>
+  <tabstop>jprofilerCheckBtn</tabstop>
+  <tabstop>jvisualvmPathEdit</tabstop>
+  <tabstop>jvisualvmPathBtn</tabstop>
+  <tabstop>jvisualvmCheckBtn</tabstop>
+  <tabstop>mceditPathEdit</tabstop>
+  <tabstop>mceditPathBtn</tabstop>
+  <tabstop>mceditCheckBtn</tabstop>
+  <tabstop>jsonEditorTextBox</tabstop>
+  <tabstop>jsonEditorBrowseBtn</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

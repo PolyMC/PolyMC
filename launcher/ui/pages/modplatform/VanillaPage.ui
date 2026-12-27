@@ -270,6 +270,9 @@
        </item>
        <item row="0" column="0">
         <widget class="QLineEdit" name="searchEdit">
+         <property name="accessibleName">
+          <string>Search and filter Minecraft versions</string>
+         </property>
          <property name="placeholderText">
           <string>Search and filter...</string>
          </property>
@@ -291,6 +294,7 @@
  </customwidgets>
  <tabstops>
   <tabstop>tabWidget</tabstop>
+  <tabstop>searchEdit</tabstop>
   <tabstop>releaseFilter</tabstop>
   <tabstop>snapshotFilter</tabstop>
   <tabstop>oldSnapshotFilter</tabstop>
@@ -298,6 +302,13 @@
   <tabstop>alphaFilter</tabstop>
   <tabstop>experimentsFilter</tabstop>
   <tabstop>refreshBtn</tabstop>
+  <tabstop>noneFilter</tabstop>
+  <tabstop>forgeFilter</tabstop>
+  <tabstop>neoForgeFilter</tabstop>
+  <tabstop>fabricFilter</tabstop>
+  <tabstop>quiltFilter</tabstop>
+  <tabstop>liteLoaderFilter</tabstop>
+  <tabstop>loaderRefreshBtn</tabstop>
  </tabstops>
  <resources/>
  <connections/>

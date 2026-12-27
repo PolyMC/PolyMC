@@ -173,6 +173,35 @@ QString profileInUseFilter(const QString& profile, bool used)
         return profile;
     }
 }
+
+void configureToolBarButtons(QToolBar* toolbar)
+{
+    if (!toolbar)
+    {
+        return;
+    }
+    const auto actions = toolbar->actions();
+    for (QAction* action : actions)
+    {
+        if (!action || action->isSeparator())
+        {
+            continue;
+        }
+        QWidget* widget = toolbar->widgetForAction(action);
+        if (!widget)
+        {
+            continue;
+        }
+        if (widget->objectName().isEmpty() && !action->objectName().isEmpty())
+        {
+            widget->setObjectName(action->objectName());
+        }
+        if (auto* button = qobject_cast<QAbstractButton*>(widget))
+        {
+            button->setFocusPolicy(Qt::TabFocus);
+        }
+    }
+}
 #if !defined(WIN32) && !defined(_WIN32) && !defined(__WIN32__) && \
     !defined(__NT__)
 QString quoteDesktopExecArg(QString arg)
@@ -274,8 +303,12 @@ public:
     {
         if (m_title)
         {
-            m_contained->setWindowTitle(
-                QApplication::translate("MainWindow", m_title));
+            const QString translated =
+                QApplication::translate("MainWindow", m_title);
+            m_contained->setWindowTitle(translated);
+#ifndef QT_NO_ACCESSIBILITY
+            m_contained->setAccessibleName(translated);
+#endif
         }
     }
 
@@ -398,6 +431,7 @@ public:
         all_actions.append(&actionViewCentralModsFolder);
 
         foldersMenu = new QMenu(window);
+        foldersMenu->setObjectName(QStringLiteral("foldersMenu"));
         foldersMenu->setTitle(tr("F&olders"));
         foldersMenu->setToolTipsVisible(true);
 
@@ -405,6 +439,7 @@ public:
         foldersMenu->addAction(actionViewCentralModsFolder);
 
         foldersMenuButton = TranslatedToolButton(window);
+        foldersMenuButton->setObjectName(QStringLiteral("foldersMenuButton"));
         foldersMenuButton.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "F&olders"));
         foldersMenuButton.setTooltipId(QT_TRANSLATE_NOOP(
@@ -413,7 +448,7 @@ public:
         foldersMenuButton->setPopupMode(QToolButton::InstantPopup);
         foldersMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         foldersMenuButton->setIcon(APPLICATION->getThemedIcon(u"viewfolder"_s));
-        foldersMenuButton->setFocusPolicy(Qt::NoFocus);
+        foldersMenuButton->setFocusPolicy(Qt::TabFocus);
         all_toolbuttons.append(&foldersMenuButton);
 
         actionSettings = TranslatedAction(window);
@@ -569,6 +604,7 @@ public:
         toolbar_help_menu->addAction(actionAbout);
 
         helpMenuButton = TranslatedToolButton(window);
+        helpMenuButton->setObjectName(QStringLiteral("helpMenuButton"));
         helpMenuButton.setTextId(QT_TRANSLATE_NOOP("MainWindow", "Help"));
         helpMenuButton.setTooltipId(
             QT_TRANSLATE_NOOP("MainWindow", "Get help with %1 or Minecraft."));
@@ -576,7 +612,7 @@ public:
         helpMenuButton->setPopupMode(QToolButton::InstantPopup);
         helpMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         helpMenuButton->setIcon(APPLICATION->getThemedIcon(u"help"_s));
-        helpMenuButton->setFocusPolicy(Qt::NoFocus);
+        helpMenuButton->setFocusPolicy(Qt::TabFocus);
         all_toolbuttons.append(&helpMenuButton);
         QWidgetAction* help_button_action = new QWidgetAction(window);
         help_button_action->setDefaultWidget(helpMenuButton);
@@ -591,6 +627,8 @@ public:
 
         mainToolBar->addAction(actionCAT);
 
+        configureToolBarButtons(mainToolBar);
+
         all_toolbars.append(&mainToolBar);
         window->addToolBar(Qt::TopToolBarArea, mainToolBar);
     }
@@ -598,6 +636,7 @@ public:
     void createMenuBar(QMainWindow* window)
     {
         menuBar = new QMenuBar(window);
+        menuBar->setObjectName(QStringLiteral("menuBar"));
         menuBar->setVisible(
             APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 
@@ -753,6 +792,7 @@ public:
             "Open the development blog to read more news about %1."));
         all_actions.append(&actionMoreNews);
         newsToolBar->addAction(actionMoreNews);
+        configureToolBarButtons(newsToolBar);
 
         all_toolbars.append(&newsToolBar);
         window->addToolBar(Qt::BottomToolBarArea, newsToolBar);
@@ -1055,6 +1095,8 @@ public:
         instanceToolBar->addAction(actionDeleteInstance);
         instanceToolBar->addAction(actionCopyInstance);
 
+        configureToolBarButtons(instanceToolBar);
+
         all_toolbars.append(&instanceToolBar);
         window->addToolBar(Qt::RightToolBarArea, instanceToolBar);
     }
@@ -1128,8 +1170,13 @@ public:
         }
         changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
         renameButton->setToolTip(actionRenameInstance->toolTip());
+#ifndef QT_NO_ACCESSIBILITY
+        changeIconButton->setAccessibleName(actionChangeInstIcon->text());
+#endif
         instanceSearch->setPlaceholderText(tr("Search instances..."));
+#ifndef QT_NO_ACCESSIBILITY
         instanceSearch->setAccessibleName(tr("Search instances"));
+#endif
 
         // playtime counter
         if (window->m_statusCenter)
@@ -1173,11 +1220,15 @@ MainWindow::MainWindow(QWidget* parent)
         m_newsChecker.reset(
             new NewsChecker(APPLICATION->network(), BuildConfig.NEWS_RSS_URL));
         newsLabel = new QToolButton();
+        newsLabel->setObjectName(QStringLiteral("newsLabel"));
         newsLabel->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         newsLabel->setSizePolicy(QSizePolicy::Expanding,
                                  QSizePolicy::Preferred);
         newsLabel->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-        newsLabel->setFocusPolicy(Qt::NoFocus);
+        newsLabel->setFocusPolicy(Qt::TabFocus);
+#ifndef QT_NO_ACCESSIBILITY
+        newsLabel->setAccessibleDescription(tr("Latest news"));
+#endif
         ui->newsToolBar->insertWidget(ui->actionMoreNews, newsLabel);
         QObject::connect(newsLabel, &QAbstractButton::clicked, this,
                          &MainWindow::newsButtonClicked);
@@ -1189,6 +1240,10 @@ MainWindow::MainWindow(QWidget* parent)
     // Create the instance list widget
     {
         view = new InstanceView(ui->centralWidget);
+        view->setObjectName(QStringLiteral("instanceView"));
+#ifndef QT_NO_ACCESSIBILITY
+        view->setAccessibleName(tr("Instances"));
+#endif
 
         view->setSelectionMode(QAbstractItemView::SingleSelection);
         // FIXME: leaks ListViewDelegate
@@ -1272,25 +1327,33 @@ MainWindow::MainWindow(QWidget* parent)
             &MainWindow::onThemeOrAccentChanged);
 
     m_statusLeft = new QLabel(tr("No instance selected"), this);
+    m_statusLeft->setObjectName(QStringLiteral("statusInstanceLabel"));
     m_statusCenter = new QLabel(tr("Total playtime: 0s"), this);
+    m_statusCenter->setObjectName(QStringLiteral("statusPlaytimeLabel"));
     statusBar()->addPermanentWidget(m_statusLeft, 1);
     statusBar()->addPermanentWidget(m_statusCenter, 0);
 
     // Add "manage accounts" button, right align
     QWidget* spacer = new QWidget();
+    spacer->setObjectName(QStringLiteral("mainToolBarSpacer"));
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     ui->mainToolBar->addWidget(spacer);
 
     accountMenu = new QMenu(this);
+    accountMenu->setObjectName(QStringLiteral("accountMenu"));
     // Use undocumented property...
     // https://stackoverflow.com/questions/7121718/create-a-scrollbar-in-a-submenu-qt
     accountMenu->setStyleSheet(u"QMenu { menu-scrollable: 1; }"_s);
 
     accountMenuButton = new QToolButton(this);
+    accountMenuButton->setObjectName(QStringLiteral("accountMenuButton"));
     accountMenuButton->setMenu(accountMenu);
     accountMenuButton->setPopupMode(QToolButton::InstantPopup);
     accountMenuButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     accountMenuButton->setIcon(APPLICATION->getThemedIcon(u"noaccount"_s));
+#ifndef QT_NO_ACCESSIBILITY
+    accountMenuButton->setAccessibleDescription(tr("Manage accounts"));
+#endif
 
     QWidgetAction* account_menu_button_action = new QWidgetAction(this);
     account_menu_button_action->setDefaultWidget(accountMenuButton);
@@ -1372,6 +1435,20 @@ void MainWindow::retranslateUi()
     {
         accountMenuButton->setText(tr("Profiles"));
     }
+#ifndef QT_NO_ACCESSIBILITY
+    if (view)
+    {
+        view->setAccessibleName(tr("Instances"));
+    }
+    if (newsLabel)
+    {
+        newsLabel->setAccessibleDescription(tr("Latest news"));
+    }
+    if (accountMenuButton)
+    {
+        accountMenuButton->setAccessibleDescription(tr("Manage accounts"));
+    }
+#endif
 
     if (m_selectedInstance)
     {

@@ -22,6 +22,9 @@
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
     <widget class="QLineEdit" name="nameTextBox">
+     <property name="accessibleName">
+      <string>Component name</string>
+     </property>
      <property name="placeholderText">
       <string>Name</string>
      </property>
@@ -29,6 +32,9 @@
    </item>
    <item>
     <widget class="QLineEdit" name="uidTextBox">
+     <property name="accessibleName">
+      <string>Component UID</string>
+     </property>
      <property name="placeholderText">
       <string>uid</string>
      </property>

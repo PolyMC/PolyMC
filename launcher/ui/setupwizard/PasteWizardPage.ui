@@ -72,6 +72,10 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>defaultSettingsRadioButton</tabstop>
+  <tabstop>previousSettingsRadioButton</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
  <buttongroups>

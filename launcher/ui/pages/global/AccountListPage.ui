@@ -26,6 +26,9 @@
     </property>
     <item>
      <widget class="VersionListView" name="listView">
+      <property name="accessibleName">
+       <string>Accounts</string>
+      </property>
       <property name="alternatingRowColors">
        <bool>true</bool>
       </property>
@@ -46,6 +49,9 @@
    </layout>
   </widget>
   <widget class="WideBar" name="toolBar">
+   <property name="accessibleName">
+    <string>Account Actions</string>
+   </property>
    <attribute name="toolBarArea">
     <enum>RightToolBarArea</enum>
    </attribute>

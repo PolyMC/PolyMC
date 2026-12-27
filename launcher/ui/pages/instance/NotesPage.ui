@@ -25,6 +25,9 @@
    </property>
    <item>
     <widget class="QTextEdit" name="noteEditor">
+     <property name="accessibleName">
+      <string>Instance notes</string>
+     </property>
      <property name="verticalScrollBarPolicy">
       <enum>Qt::ScrollBarAlwaysOn</enum>
      </property>

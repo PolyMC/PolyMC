@@ -49,7 +49,11 @@
     </widget>
    </item>
    <item row="0" column="0" colspan="4">
-    <widget class="ModListView" name="treeView"/>
+    <widget class="ModListView" name="treeView">
+     <property name="accessibleName">
+      <string>Optional mods</string>
+     </property>
+    </widget>
    </item>
   </layout>
  </widget>
@@ -60,6 +64,13 @@
    <header>ui/widgets/ModListView.h</header>
   </customwidget>
  </customwidgets>
+ <tabstops>
+  <tabstop>treeView</tabstop>
+  <tabstop>shareCodeButton</tabstop>
+  <tabstop>selectRecommendedButton</tabstop>
+  <tabstop>clearAllButton</tabstop>
+  <tabstop>installButton</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

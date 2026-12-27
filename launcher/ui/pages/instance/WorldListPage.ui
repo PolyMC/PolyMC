@@ -26,6 +26,9 @@
     </property>
     <item>
      <widget class="QTreeView" name="worldTreeView">
+      <property name="accessibleName">
+       <string>Worlds</string>
+      </property>
       <property name="sizePolicy">
        <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
         <horstretch>0</horstretch>
@@ -61,6 +64,9 @@
    </layout>
   </widget>
   <widget class="WideBar" name="toolBar">
+   <property name="accessibleName">
+    <string>World Actions</string>
+   </property>
    <property name="windowTitle">
     <string>Actions</string>
    </property>

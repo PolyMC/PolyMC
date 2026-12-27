@@ -125,6 +125,7 @@ ResourceFolderModel* resourceModelForPageId(MinecraftInstance* instance,
 InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     : QMainWindow(parent), m_instance(instance)
 {
+    setObjectName(QStringLiteral("InstanceWindow"));
     setAttribute(Qt::WA_DeleteOnClose);
     setAcceptDrops(true);
 
@@ -157,6 +158,7 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
         horizontal_layout->setContentsMargins(6, -1, 6, -1);
 
         auto help_button = new QPushButton();
+        help_button->setObjectName(QStringLiteral("helpButton"));
         help_button->setText(tr("Help"));
         horizontal_layout->addWidget(help_button);
         connect(help_button, &QPushButton::clicked, m_container,
@@ -172,15 +174,19 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
                 &InstanceWindow::on_btnKillMinecraft_clicked);
 
         m_pauseButton = new QPushButton();
+        m_pauseButton->setObjectName(QStringLiteral("pauseButton"));
         horizontal_layout->addWidget(m_pauseButton);
         connect(m_pauseButton, &QPushButton::clicked, this,
                 &InstanceWindow::on_btnPauseMinecraft_clicked);
 
         m_launchOfflineButton = new QPushButton();
+        m_launchOfflineButton->setObjectName(
+            QStringLiteral("launchOfflineButton"));
         horizontal_layout->addWidget(m_launchOfflineButton);
         m_launchOfflineButton->setText(tr("Launch Offline"));
 
         m_launchDemoButton = new QPushButton();
+        m_launchDemoButton->setObjectName(QStringLiteral("launchDemoButton"));
         horizontal_layout->addWidget(m_launchDemoButton);
         m_launchDemoButton->setText(tr("Launch Demo"));
 
@@ -191,6 +197,7 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
                 &InstanceWindow::on_btnLaunchMinecraftDemo_clicked);
 
         m_closeButton = new QPushButton();
+        m_closeButton->setObjectName(QStringLiteral("closeButton"));
         m_closeButton->setText(tr("Close"));
         horizontal_layout->addWidget(m_closeButton);
         connect(m_closeButton, &QPushButton::clicked, this,

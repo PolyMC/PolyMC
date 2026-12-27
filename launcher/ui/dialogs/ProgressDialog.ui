@@ -56,6 +56,9 @@
    </item>
    <item row="4" column="0">
     <widget class="QProgressBar" name="taskProgressBar">
+     <property name="accessibleName">
+      <string>Current task progress</string>
+     </property>
      <property name="value">
       <number>24</number>
      </property>
@@ -73,6 +76,9 @@
    </item>
    <item row="1" column="0">
     <widget class="QProgressBar" name="globalProgressBar">
+     <property name="accessibleName">
+      <string>Overall progress</string>
+     </property>
      <property name="enabled">
       <bool>true</bool>
      </property>

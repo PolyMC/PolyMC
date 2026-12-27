@@ -22,6 +22,9 @@
      <layout class="QHBoxLayout" name="horizontalLayout">
       <item>
        <widget class="QLineEdit" name="skinPathTextBox">
+        <property name="accessibleName">
+         <string>Skin file</string>
+        </property>
         <property name="placeholderText">
          <string>Leave empty to keep current skin</string>
         </property>
@@ -29,6 +32,9 @@
       </item>
       <item>
        <widget class="QPushButton" name="skinBrowseBtn">
+        <property name="accessibleName">
+         <string>Browse skin file</string>
+        </property>
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -82,7 +88,11 @@
      </property>
      <layout class="QVBoxLayout" name="verticalLayout_2">
       <item>
-       <widget class="QComboBox" name="capeCombo"/>
+       <widget class="QComboBox" name="capeCombo">
+        <property name="accessibleName">
+         <string>Cape</string>
+        </property>
+       </widget>
       </item>
      </layout>
     </widget>
@@ -96,6 +106,14 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>skinPathTextBox</tabstop>
+  <tabstop>skinBrowseBtn</tabstop>
+  <tabstop>steveBtn</tabstop>
+  <tabstop>alexBtn</tabstop>
+  <tabstop>capeCombo</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

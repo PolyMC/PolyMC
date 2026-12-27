@@ -36,6 +36,9 @@
    </item>
    <item row="1" column="0">
     <widget class="QTextBrowser" name="textBrowser">
+     <property name="accessibleName">
+      <string>Message details</string>
+     </property>
      <property name="acceptRichText">
       <bool>true</bool>
      </property>
@@ -46,6 +49,10 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>textBrowser</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections>
   <connection>

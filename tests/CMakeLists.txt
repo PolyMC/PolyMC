@@ -27,6 +27,7 @@ set(TEST_SOURCES
     ModPlatform_test.cpp
     Theme_test.cpp
     AssetColorSampler_test.cpp
+    Accessibility_test.cpp
 )
 
 set(TEST_NAMES "")

@@ -28,6 +28,9 @@
      <layout class="QVBoxLayout" name="verticalLayout">
       <item>
        <widget class="ModListView" name="packageView">
+        <property name="accessibleName">
+         <string>Instance components</string>
+        </property>
         <property name="verticalScrollBarPolicy">
          <enum>Qt::ScrollBarAlwaysOn</enum>
         </property>
@@ -59,6 +62,9 @@
           <property name="text">
            <string>Filter:</string>
           </property>
+          <property name="buddy">
+           <cstring>filterEdit</cstring>
+          </property>
          </widget>
         </item>
        </layout>
@@ -78,6 +84,9 @@
    </layout>
   </widget>
   <widget class="WideBar" name="toolBar">
+   <property name="accessibleName">
+    <string>Version Actions</string>
+   </property>
    <property name="windowTitle">
     <string>Actions</string>
    </property>
@@ -298,6 +307,10 @@
    <header>ui/widgets/WideBar.h</header>
   </customwidget>
  </customwidgets>
+ <tabstops>
+  <tabstop>packageView</tabstop>
+  <tabstop>filterEdit</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

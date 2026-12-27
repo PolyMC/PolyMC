@@ -106,6 +106,9 @@
           </item>
           <item>
            <widget class="QLineEdit" name="metaURL">
+            <property name="accessibleName">
+             <string>Metadata server URL</string>
+            </property>
             <property name="placeholderText">
              <string/>
             </property>
@@ -147,7 +150,11 @@
            </widget>
           </item>
           <item>
-           <widget class="QLineEdit" name="resourceURL"/>
+           <widget class="QLineEdit" name="resourceURL">
+            <property name="accessibleName">
+             <string>Assets server URL</string>
+            </property>
+           </widget>
           </item>
          </layout>
         </widget>
@@ -186,6 +193,9 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
        </item>
        <item>
         <widget class="QTreeWidget" name="modrinthSourcesTree">
+         <property name="accessibleName">
+          <string>Modrinth sources</string>
+         </property>
          <property name="rootIsDecorated">
           <bool>false</bool>
          </property>
@@ -280,6 +290,9 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
           </item>
           <item>
            <widget class="QLineEdit" name="msaClientID">
+            <property name="accessibleName">
+             <string>Microsoft Authentication client ID</string>
+            </property>
             <property name="placeholderText">
              <string>(Default)</string>
             </property>
@@ -331,6 +344,9 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
           </item>
           <item row="1" column="0">
            <widget class="QLineEdit" name="flameKey">
+            <property name="accessibleName">
+             <string>CurseForge API key</string>
+            </property>
             <property name="enabled">
              <bool>true</bool>
             </property>
@@ -383,6 +399,9 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
           </item>
           <item>
            <widget class="QLineEdit" name="modrinthToken">
+            <property name="accessibleName">
+             <string>Modrinth personal access token</string>
+            </property>
             <property name="echoMode">
              <enum>QLineEdit::Password</enum>
             </property>
@@ -427,7 +446,11 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_7">
           <item>
-           <widget class="QLineEdit" name="userAgentLineEdit"/>
+           <widget class="QLineEdit" name="userAgentLineEdit">
+            <property name="accessibleName">
+             <string>Custom User Agent</string>
+            </property>
+           </widget>
           </item>
           <item>
            <widget class="QLabel" name="userAgentLabel">
@@ -458,6 +481,22 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>tabWidget</tabstop>
+  <tabstop>pasteTypeComboBox</tabstop>
+  <tabstop>baseURLEntry</tabstop>
+  <tabstop>metaURL</tabstop>
+  <tabstop>resourceURL</tabstop>
+  <tabstop>modrinthSourcesTree</tabstop>
+  <tabstop>addModrinthSourceButton</tabstop>
+  <tabstop>editModrinthSourceButton</tabstop>
+  <tabstop>removeModrinthSourceButton</tabstop>
+  <tabstop>msaClientID</tabstop>
+  <tabstop>flameKey</tabstop>
+  <tabstop>fetchKeyButton</tabstop>
+  <tabstop>modrinthToken</tabstop>
+  <tabstop>userAgentLineEdit</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

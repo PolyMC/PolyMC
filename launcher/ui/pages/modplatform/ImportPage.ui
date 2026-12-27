@@ -97,10 +97,17 @@
      <property name="text">
       <string>Local file or link to a direct download:</string>
      </property>
+     <property name="buddy">
+      <cstring>modpackEdit</cstring>
+     </property>
     </widget>
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>modpackEdit</tabstop>
+  <tabstop>modpackBtn</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

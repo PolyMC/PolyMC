@@ -26,6 +26,9 @@
     </property>
     <item>
      <widget class="QTreeView" name="serversView">
+      <property name="accessibleName">
+       <string>Servers</string>
+      </property>
       <property name="sizePolicy">
        <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
         <horstretch>0</horstretch>
@@ -126,6 +129,9 @@
    </layout>
   </widget>
   <widget class="WideBar" name="toolBar">
+   <property name="accessibleName">
+    <string>Server Actions</string>
+   </property>
    <property name="windowTitle">
     <string>Actions</string>
    </property>

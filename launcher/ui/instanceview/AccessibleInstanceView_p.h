@@ -2,7 +2,7 @@
 
 #include <QPointer>
 #include <QAccessible>
-#include <QAccessibleObject>
+#include <QAccessibleWidget>
 #include <QAbstractItemView>
 #include <QHash>
 #include <QList>
@@ -12,28 +12,20 @@
 #include <QStringList>
 #ifndef QT_NO_ACCESSIBILITY
 #include "InstanceView.h"
-// #include <QHeaderView>
-
-class QAccessibleTableCell;
-class QAccessibleTableHeaderCell;
 
 class AccessibleInstanceView : public QAccessibleTableInterface,
-                               public QAccessibleObject
+                               public QAccessibleSelectionInterface,
+                               public QAccessibleWidget
 {
 public:
     explicit AccessibleInstanceView(QWidget* widget);
     bool isValid() const override;
 
-    QAccessible::Role role() const override;
-    QAccessible::State state() const override;
-    QString text(QAccessible::Text type) const override;
-    QRect rect() const override;
-
     QAccessibleInterface* childAt(int x, int y) const override;
+    QAccessibleInterface* focusChild() const override;
     int childCount() const override;
     int indexOfChild(const QAccessibleInterface* iface) const override;
 
-    QAccessibleInterface* parent() const override;
     QAccessibleInterface* child(int index) const override;
 
     void* interface_cast(QAccessible::InterfaceType type) override;
@@ -47,7 +39,7 @@ public:
     int columnCount() const override;
     int rowCount() const override;
 
-    // selection
+    // table selection
     int selectedCellCount() const override;
     int selectedColumnCount() const override;
     int selectedRowCount() const override;
@@ -60,6 +52,15 @@ public:
     bool selectColumn(int column) override;
     bool unselectRow(int row) override;
     bool unselectColumn(int column) override;
+
+    // QAccessibleSelectionInterface
+    int selectedItemCount() const override;
+    QList<QAccessibleInterface*> selectedItems() const override;
+    bool isSelected(QAccessibleInterface* childItem) const override;
+    bool select(QAccessibleInterface* childItem) override;
+    bool unselect(QAccessibleInterface* childItem) override;
+    bool selectAll() override;
+    bool clear() override;
 
     QAbstractItemView* view() const;
 

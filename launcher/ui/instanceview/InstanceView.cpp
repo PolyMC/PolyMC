@@ -84,6 +84,9 @@ InstanceView::InstanceView(QWidget* parent) : QAbstractItemView(parent)
     setAutoScroll(true);
     setMouseTracking(true);
     viewport()->setMouseTracking(true);
+#ifndef QT_NO_ACCESSIBILITY
+    setAccessibleName(tr("Instances"));
+#endif
 }
 
 InstanceView::~InstanceView()
@@ -100,6 +103,8 @@ void InstanceView::setModel(QAbstractItemModel* model)
                    &InstanceView::modelReset);
         disconnect(old_model, &QAbstractItemModel::rowsRemoved, this,
                    &InstanceView::rowsRemoved);
+        disconnect(old_model, &QAbstractItemModel::layoutChanged, this,
+                   &InstanceView::modelReset);
     }
     QAbstractItemView::setModel(model);
     if (model)
@@ -108,7 +113,17 @@ void InstanceView::setModel(QAbstractItemModel* model)
                 &InstanceView::modelReset);
         connect(model, &QAbstractItemModel::rowsRemoved, this,
                 &InstanceView::rowsRemoved);
+        connect(model, &QAbstractItemModel::layoutChanged, this,
+                &InstanceView::modelReset);
     }
+#ifndef QT_NO_ACCESSIBILITY
+    if (QAccessible::isActive())
+    {
+        QAccessibleTableModelChangeEvent event(
+            this, QAccessibleTableModelChangeEvent::ModelReset);
+        QAccessible::updateAccessibility(&event);
+    }
+#endif
 }
 
 void InstanceView::dataChanged(const QModelIndex& /*topleft*/,
@@ -117,10 +132,23 @@ void InstanceView::dataChanged(const QModelIndex& /*topleft*/,
 {
     scheduleDelayedItemsLayout();
 }
-void InstanceView::rowsInserted(const QModelIndex& /*parent*/, int /*start*/,
-                                int /*end*/)
+void InstanceView::rowsInserted(const QModelIndex& /*parent*/, int start,
+                                int end)
 {
     scheduleDelayedItemsLayout();
+#ifndef QT_NO_ACCESSIBILITY
+    if (QAccessible::isActive())
+    {
+        QAccessibleTableModelChangeEvent event(
+            this, QAccessibleTableModelChangeEvent::RowsInserted);
+        event.setFirstRow(start);
+        event.setLastRow(end);
+        QAccessible::updateAccessibility(&event);
+    }
+#else
+    Q_UNUSED(start);
+    Q_UNUSED(end);
+#endif
 }
 
 void InstanceView::rowsAboutToBeRemoved(const QModelIndex& /*parent*/,
@@ -132,11 +160,27 @@ void InstanceView::rowsAboutToBeRemoved(const QModelIndex& /*parent*/,
 void InstanceView::modelReset()
 {
     scheduleDelayedItemsLayout();
+#ifndef QT_NO_ACCESSIBILITY
+    if (QAccessible::isActive())
+    {
+        QAccessibleTableModelChangeEvent event(
+            this, QAccessibleTableModelChangeEvent::ModelReset);
+        QAccessible::updateAccessibility(&event);
+    }
+#endif
 }
 
 void InstanceView::rowsRemoved()
 {
     scheduleDelayedItemsLayout();
+#ifndef QT_NO_ACCESSIBILITY
+    if (QAccessible::isActive())
+    {
+        QAccessibleTableModelChangeEvent event(
+            this, QAccessibleTableModelChangeEvent::RowsRemoved);
+        QAccessible::updateAccessibility(&event);
+    }
+#endif
 }
 
 void InstanceView::currentChanged(const QModelIndex& current,

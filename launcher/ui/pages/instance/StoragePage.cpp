@@ -29,11 +29,13 @@
 #include <QSizePolicy>
 #include <QStorageInfo>
 #include <QString>
+#include <QStringList>
 #include <QtConcurrentRun>
 #include "ui_StoragePage.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -59,7 +61,11 @@ public:
 
     explicit StoragePieChart(QWidget* parent = nullptr) : QWidget(parent)
     {
+        setObjectName(QStringLiteral("storagePieChart"));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+#ifndef QT_NO_ACCESSIBILITY
+        setAccessibleName(StoragePage::tr("Storage usage breakdown"));
+#endif
     }
 
     QSize sizeHint() const override
@@ -75,6 +81,34 @@ public:
     void setSlices(QList<Slice> slices)
     {
         m_slices = std::move(slices);
+#ifndef QT_NO_ACCESSIBILITY
+        qint64 total = 0;
+        for (const auto& slice : std::as_const(m_slices))
+        {
+            if (slice.m_value > 0)
+            {
+                total += slice.m_value;
+            }
+        }
+        if (total <= 0)
+        {
+            setAccessibleDescription(StoragePage::tr("No storage usage data."));
+        }
+        else
+        {
+            QStringList parts;
+            parts.reserve(m_slices.size());
+            for (const auto& slice : std::as_const(m_slices))
+            {
+                const double pct =
+                    100.0 * static_cast<double>(slice.m_value) /
+                    static_cast<double>(total);
+                parts.append(
+                    u"%1 %2%"_s.arg(slice.m_label).arg(pct, 0, 'f', 1));
+            }
+            setAccessibleDescription(parts.join(u", "_s));
+        }
+#endif
         update();
     }
 
@@ -337,6 +371,12 @@ void StoragePage::retranslate()
     ui->retranslateUi(this);
     m_confirmation_box->setWindowTitle(tr("Confirmation"));
     m_confirmation_box->setText(tr("Are you sure you want to proceed?"));
+#ifndef QT_NO_ACCESSIBILITY
+    if (m_chart)
+    {
+        m_chart->setAccessibleName(tr("Storage usage breakdown"));
+    }
+#endif
 }
 
 void StoragePage::clearScreenshots()

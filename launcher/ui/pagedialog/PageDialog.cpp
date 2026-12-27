@@ -36,6 +36,7 @@ PageDialog::PageDialog(BasePageProvider* provider, const QString& id,
                        QWidget* parent)
     : QDialog(parent)
 {
+    setObjectName(QStringLiteral("PageDialog"));
     setWindowTitle(provider->dialogTitle());
     m_container = new PageContainer(provider, id, this);
 
@@ -47,6 +48,11 @@ PageDialog::PageDialog(BasePageProvider* provider, const QString& id,
 
     QDialogButtonBox* buttons =
         new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Close);
+    buttons->setObjectName(QStringLiteral("buttonBox"));
+    buttons->button(QDialogButtonBox::Close)
+        ->setObjectName(QStringLiteral("closeButton"));
+    buttons->button(QDialogButtonBox::Help)
+        ->setObjectName(QStringLiteral("helpButton"));
     buttons->button(QDialogButtonBox::Close)->setDefault(true);
     buttons->setContentsMargins(6, 0, 6, 0);
     m_container->addButtons(buttons);

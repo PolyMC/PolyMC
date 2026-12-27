@@ -69,6 +69,9 @@
          <layout class="QGridLayout" name="foldersBoxLayout">
           <item row="1" column="2">
            <widget class="QToolButton" name="modsDirBrowseBtn">
+            <property name="accessibleName">
+             <string>Browse mods folder</string>
+            </property>
             <property name="text">
              <string notr="true">...</string>
             </property>
@@ -76,6 +79,9 @@
           </item>
           <item row="0" column="2">
            <widget class="QToolButton" name="instDirBrowseBtn">
+            <property name="accessibleName">
+             <string>Browse instances folder</string>
+            </property>
             <property name="text">
              <string notr="true">...</string>
             </property>
@@ -83,6 +89,9 @@
           </item>
           <item row="2" column="2">
            <widget class="QToolButton" name="iconsDirBrowseBtn">
+            <property name="accessibleName">
+             <string>Browse icons folder</string>
+            </property>
             <property name="text">
              <string notr="true">...</string>
             </property>
@@ -173,6 +182,9 @@
             </property>
             <property name="text">
              <string>Default Mod Platform:</string>
+            </property>
+            <property name="buddy">
+             <cstring>modPlatform</cstring>
             </property>
            </widget>
           </item>
@@ -381,6 +393,9 @@
             <property name="text">
              <string>Cat Position</string>
             </property>
+            <property name="buddy">
+             <cstring>themeComboBoxCatPosition</cstring>
+            </property>
            </widget>
           </item>
           <item row="5" column="1">
@@ -486,6 +501,9 @@
           </item>
           <item row="0" column="0">
            <widget class="QSpinBox" name="lineLimitSpinBox">
+            <property name="accessibleName">
+             <string>Console history line limit</string>
+            </property>
             <property name="sizePolicy">
              <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
               <horstretch>0</horstretch>
@@ -526,6 +544,9 @@
          <layout class="QGridLayout" name="gridLayout_2">
           <item row="1" column="0" colspan="2">
            <widget class="QTextEdit" name="fontPreview">
+            <property name="accessibleName">
+             <string>Console font preview</string>
+            </property>
             <property name="sizePolicy">
              <sizepolicy hsizetype="Expanding" vsizetype="MinimumExpanding">
               <horstretch>0</horstretch>
@@ -545,6 +566,9 @@
           </item>
           <item row="0" column="0">
            <widget class="QFontComboBox" name="consoleFont">
+            <property name="accessibleName">
+             <string>Console font family</string>
+            </property>
             <property name="sizePolicy">
              <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
               <horstretch>0</horstretch>
@@ -555,6 +579,9 @@
           </item>
           <item row="0" column="1">
            <widget class="QSpinBox" name="fontSizeBox">
+            <property name="accessibleName">
+             <string>Console font size</string>
+            </property>
             <property name="minimum">
              <number>5</number>
             </property>
@@ -584,10 +611,19 @@
   <tabstop>modsDirBrowseBtn</tabstop>
   <tabstop>iconsDirTextBox</tabstop>
   <tabstop>iconsDirBrowseBtn</tabstop>
+  <tabstop>metadataDisableBtn</tabstop>
+  <tabstop>warnNonModrinthDownloadsBtn</tabstop>
+  <tabstop>modPlatform</tabstop>
   <tabstop>sortLastLaunchedBtn</tabstop>
   <tabstop>sortByNameBtn</tabstop>
   <tabstop>themeComboBox</tabstop>
   <tabstop>themeComboBoxColors</tabstop>
+  <tabstop>useSystemAccentCheckBox</tabstop>
+  <tabstop>dynamicAccentCheckBox</tabstop>
+  <tabstop>themeComboBoxCat</tabstop>
+  <tabstop>themeComboBoxCatPosition</tabstop>
+  <tabstop>showCatButtonCheckBox</tabstop>
+  <tabstop>preferMenuBarCheckBox</tabstop>
   <tabstop>showConsoleCheck</tabstop>
   <tabstop>autoCloseConsoleCheck</tabstop>
   <tabstop>showConsoleErrorCheck</tabstop>

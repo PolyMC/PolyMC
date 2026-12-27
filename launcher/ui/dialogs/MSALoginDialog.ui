@@ -43,6 +43,9 @@ aaaaa</string>
    </item>
    <item>
     <widget class="QLabel" name="qrCodeLabel">
+     <property name="accessibleName">
+      <string>Sign-in QR code</string>
+     </property>
      <property name="text">
       <string/>
      </property>
@@ -84,6 +87,10 @@ aaaaa</string>
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>actionButton</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

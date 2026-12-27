@@ -38,6 +38,9 @@
         <property name="text">
          <string>Filter:</string>
         </property>
+        <property name="buddy">
+         <cstring>filterEdit</cstring>
+        </property>
        </widget>
       </item>
      </layout>
@@ -54,6 +57,9 @@
     </item>
     <item row="1" column="1" colspan="3">
      <widget class="ModListView" name="treeView">
+      <property name="accessibleName">
+       <string>Resources</string>
+      </property>
       <property name="sizePolicy">
        <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
         <horstretch>0</horstretch>
@@ -71,6 +77,9 @@
    </layout>
   </widget>
   <widget class="WideBar" name="actionsToolbar">
+   <property name="accessibleName">
+    <string>Resource Actions</string>
+   </property>
    <property name="windowTitle">
     <string>Actions</string>
    </property>

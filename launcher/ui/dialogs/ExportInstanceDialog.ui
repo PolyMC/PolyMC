@@ -16,6 +16,9 @@
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
     <widget class="QTreeView" name="treeView">
+     <property name="accessibleName">
+      <string>Instance files</string>
+     </property>
      <property name="alternatingRowColors">
       <bool>true</bool>
      </property>

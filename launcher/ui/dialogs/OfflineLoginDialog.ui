@@ -35,6 +35,9 @@
    </item>
    <item>
     <widget class="QLineEdit" name="userTextBox">
+     <property name="accessibleName">
+      <string>Username</string>
+     </property>
      <property name="maxLength">
       <number>16</number>
      </property>
@@ -76,6 +79,11 @@ Username length has to be 2 to 16 characters long. Underscores are allowed.</str
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>userTextBox</tabstop>
+  <tabstop>ignoreUsernameGuidelines</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

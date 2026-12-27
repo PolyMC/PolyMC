@@ -109,6 +109,9 @@
          <layout class="QHBoxLayout" name="horizontalLayout_2">
           <item>
            <widget class="QLineEdit" name="proxyAddrEdit">
+            <property name="accessibleName">
+             <string>Proxy address</string>
+            </property>
             <property name="placeholderText">
              <string notr="true">127.0.0.1</string>
             </property>
@@ -116,6 +119,9 @@
           </item>
           <item>
            <widget class="QSpinBox" name="proxyPortEdit">
+            <property name="accessibleName">
+             <string>Proxy port</string>
+            </property>
             <property name="alignment">
              <set>Qt::AlignRight|Qt::AlignTrailing|Qt::AlignVCenter</set>
             </property>
@@ -201,6 +207,17 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>tabWidget</tabstop>
+  <tabstop>proxyDefaultBtn</tabstop>
+  <tabstop>proxyNoneBtn</tabstop>
+  <tabstop>proxySOCKS5Btn</tabstop>
+  <tabstop>proxyHTTPBtn</tabstop>
+  <tabstop>proxyAddrEdit</tabstop>
+  <tabstop>proxyPortEdit</tabstop>
+  <tabstop>proxyUserEdit</tabstop>
+  <tabstop>proxyPassEdit</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
  <buttongroups>

@@ -105,6 +105,7 @@ NewInstanceDialog::NewInstanceDialog(const QString& group, const QString& url,
     m_buttons =
         new QDialogButtonBox(QDialogButtonBox::Help | QDialogButtonBox::Ok |
                              QDialogButtonBox::Cancel);
+    m_buttons->setObjectName(QStringLiteral("buttonBox"));
 
     m_container = new PageContainer(this);
     m_container->setSizePolicy(QSizePolicy::Policy::Preferred,
@@ -118,17 +119,20 @@ NewInstanceDialog::NewInstanceDialog(const QString& group, const QString& url,
     // the default one... See:
     // https://stackoverflow.com/questions/24556831/qbuttonbox-set-default-button
     auto* ok_button = m_buttons->button(QDialogButtonBox::Ok);
+    ok_button->setObjectName(QStringLiteral("okButton"));
     ok_button->setDefault(true);
     ok_button->setAutoDefault(true);
     connect(ok_button, &QPushButton::clicked, this, &NewInstanceDialog::accept);
 
     auto* cancel_button = m_buttons->button(QDialogButtonBox::Cancel);
+    cancel_button->setObjectName(QStringLiteral("cancelButton"));
     cancel_button->setDefault(false);
     cancel_button->setAutoDefault(false);
     connect(cancel_button, &QPushButton::clicked, this,
             &NewInstanceDialog::reject);
 
     auto* help_button = m_buttons->button(QDialogButtonBox::Help);
+    help_button->setObjectName(QStringLiteral("helpButton"));
     help_button->setDefault(false);
     help_button->setAutoDefault(false);
     connect(help_button, &QPushButton::clicked, m_container,

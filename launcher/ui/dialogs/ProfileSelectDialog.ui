@@ -19,10 +19,16 @@
      <property name="text">
       <string>Select a profile.</string>
      </property>
+     <property name="buddy">
+      <cstring>listView</cstring>
+     </property>
     </widget>
    </item>
    <item>
     <widget class="QTreeWidget" name="listView">
+     <property name="accessibleName">
+      <string>Accounts</string>
+     </property>
      <column>
       <property name="text">
        <string notr="true">1</string>
@@ -57,6 +63,12 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>listView</tabstop>
+  <tabstop>globalDefaultCheck</tabstop>
+  <tabstop>instDefaultCheck</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

@@ -84,6 +84,13 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>tryOthersCheckbox</tabstop>
+  <tabstop>skipOneButton</tabstop>
+  <tabstop>skipAllButton</tabstop>
+  <tabstop>confirmAllButton</tabstop>
+  <tabstop>confirmOneButton</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

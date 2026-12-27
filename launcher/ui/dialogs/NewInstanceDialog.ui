@@ -58,6 +58,9 @@
      </item>
      <item row="0" column="0" rowspan="2">
       <widget class="QToolButton" name="iconButton">
+       <property name="accessibleName">
+        <string>Instance icon</string>
+       </property>
        <property name="iconSize">
         <size>
          <width>80</width>

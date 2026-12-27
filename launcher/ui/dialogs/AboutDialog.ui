@@ -253,6 +253,9 @@
       <layout class="QVBoxLayout" name="verticalLayout_2">
        <item>
         <widget class="QTextBrowser" name="creditsText">
+         <property name="accessibleName">
+          <string>Credits</string>
+         </property>
          <property name="openExternalLinks">
           <bool>true</bool>
          </property>
@@ -267,6 +270,9 @@
       <layout class="QVBoxLayout" name="verticalLayout_3">
        <item>
         <widget class="QTextEdit" name="licenseText">
+         <property name="accessibleName">
+          <string>License</string>
+         </property>
          <property name="minimumSize">
           <size>
            <width>0</width>

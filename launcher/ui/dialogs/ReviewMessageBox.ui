@@ -22,6 +22,9 @@
   <layout class="QGridLayout" name="gridLayout">
    <item row="2" column="0">
     <widget class="QTreeWidget" name="modTreeWidget">
+     <property name="accessibleName">
+      <string>Selected downloads</string>
+     </property>
      <property name="alternatingRowColors">
       <bool>true</bool>
      </property>
@@ -46,6 +49,9 @@
      <property name="text">
       <string>You're about to download the following mods:</string>
      </property>
+     <property name="buddy">
+      <cstring>modTreeWidget</cstring>
+     </property>
     </widget>
    </item>
    <item row="5" column="0" rowspan="2">
@@ -68,6 +74,10 @@
    </item>
   </layout>
  </widget>
+ <tabstops>
+  <tabstop>modTreeWidget</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
  <resources/>
  <connections/>
 </ui>

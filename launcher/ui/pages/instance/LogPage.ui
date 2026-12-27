@@ -35,6 +35,9 @@
       <layout class="QGridLayout" name="gridLayout">
        <item row="1" column="0" colspan="5">
         <widget class="LogView" name="text">
+         <property name="accessibleName">
+          <string>Minecraft log</string>
+         </property>
          <property name="undoRedoEnabled">
           <bool>false</bool>
          </property>
@@ -124,6 +127,9 @@
          <property name="text">
           <string>Search:</string>
          </property>
+         <property name="buddy">
+          <cstring>searchBar</cstring>
+         </property>
         </widget>
        </item>
        <item row="2" column="2">
@@ -176,6 +182,7 @@
   <tabstop>text</tabstop>
   <tabstop>searchBar</tabstop>
   <tabstop>findButton</tabstop>
+  <tabstop>btnBottom</tabstop>
  </tabstops>
  <resources/>
  <connections/>

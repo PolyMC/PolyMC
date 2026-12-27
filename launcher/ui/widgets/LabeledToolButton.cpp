@@ -51,6 +51,7 @@
 LabeledToolButton::LabeledToolButton(QWidget* parent)
     : QToolButton(parent), m_label(new QLabel(this))
 {
+    m_label->setObjectName(QStringLiteral("label"));
     // QToolButton::setText(" ");
     m_label->setWordWrap(true);
     m_label->setMouseTracking(false);
@@ -68,6 +69,9 @@ QString LabeledToolButton::text() const
 void LabeledToolButton::setText(const QString& text)
 {
     m_label->setText(text);
+#ifndef QT_NO_ACCESSIBILITY
+    setAccessibleName(text);
+#endif
 }
 
 void LabeledToolButton::setIcon(QIcon icon)

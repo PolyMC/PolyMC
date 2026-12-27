@@ -13,6 +13,7 @@ public:
         : QToolButton(parent), m_action(action)
     {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        setFocusPolicy(Qt::TabFocus);
         connect(action, &QAction::changed, this, &ActionButton::actionChanged);
         connect(this, &ActionButton::clicked, action, &QAction::trigger);
         actionChanged();
@@ -20,6 +21,10 @@ public:
 private Q_SLOTS:
     void actionChanged()
     {
+        if (!m_action->objectName().isEmpty())
+        {
+            setObjectName(m_action->objectName());
+        }
         setEnabled(m_action->isEnabled());
         setCheckable(m_action->isCheckable());
         setChecked(m_action->isChecked());
@@ -27,7 +32,6 @@ private Q_SLOTS:
         setIcon(m_action->icon());
         setToolTip(m_action->toolTip());
         setHidden(!m_action->isVisible());
-        setFocusPolicy(Qt::NoFocus);
     }
 
 private:

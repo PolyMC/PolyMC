@@ -96,7 +96,11 @@
            </layout>
           </item>
           <item row="1" column="0" colspan="3">
-           <widget class="QLineEdit" name="javaPathTextBox"/>
+           <widget class="QLineEdit" name="javaPathTextBox">
+            <property name="accessibleName">
+             <string>Java executable path</string>
+            </property>
+           </widget>
           </item>
           <item row="2" column="0">
            <widget class="QPushButton" name="javaDetectBtn">
@@ -161,6 +165,9 @@
            <widget class="QLabel" name="labelMinMem">
             <property name="text">
              <string>Minimum memory allocation:</string>
+            </property>
+            <property name="buddy">
+             <cstring>minMemSpinBox</cstring>
             </property>
            </widget>
           </item>
@@ -235,12 +242,18 @@
             <property name="text">
              <string notr="true">PermGen:</string>
             </property>
+            <property name="buddy">
+             <cstring>permGenSpinBox</cstring>
+            </property>
            </widget>
           </item>
           <item row="1" column="0">
            <widget class="QLabel" name="labelMaxMem">
             <property name="text">
              <string>Maximum memory allocation:</string>
+            </property>
+            <property name="buddy">
+             <cstring>maxMemSpinBox</cstring>
             </property>
            </widget>
           </item>
@@ -311,7 +324,11 @@
          </property>
          <layout class="QGridLayout" name="gridLayout_5">
           <item row="1" column="1">
-           <widget class="QPlainTextEdit" name="jvmArgsTextBox"/>
+           <widget class="QPlainTextEdit" name="jvmArgsTextBox">
+            <property name="accessibleName">
+             <string>JVM arguments</string>
+            </property>
+           </widget>
           </item>
          </layout>
         </widget>
@@ -352,12 +369,18 @@
               <property name="text">
                <string>Window height:</string>
               </property>
+              <property name="buddy">
+               <cstring>windowHeightSpinBox</cstring>
+              </property>
              </widget>
             </item>
             <item row="0" column="0">
              <widget class="QLabel" name="labelWindowWidth">
               <property name="text">
                <string>Window width:</string>
+              </property>
+              <property name="buddy">
+               <cstring>windowWidthSpinBox</cstring>
               </property>
              </widget>
             </item>
@@ -773,6 +796,9 @@
               <property name="text">
                <string>Server address:</string>
               </property>
+              <property name="buddy">
+               <cstring>serverJoinAddress</cstring>
+              </property>
              </widget>
             </item>
             <item row="0" column="1">
@@ -807,6 +833,9 @@
               </property>
               <property name="text">
                <string>Game account:</string>
+              </property>
+              <property name="buddy">
+               <cstring>accountComboBox</cstring>
               </property>
              </widget>
             </item>
@@ -884,10 +913,14 @@
   <tabstop>openGlobalJavaSettingsButton</tabstop>
   <tabstop>settingsTabs</tabstop>
   <tabstop>javaSettingsGroupBox</tabstop>
+  <tabstop>managedJavaComboBox</tabstop>
+  <tabstop>installJavaBtn</tabstop>
   <tabstop>javaPathTextBox</tabstop>
   <tabstop>javaDetectBtn</tabstop>
   <tabstop>javaBrowseBtn</tabstop>
   <tabstop>javaTestBtn</tabstop>
+  <tabstop>skipCompatibilityCheckbox</tabstop>
+  <tabstop>secWarnCheckbox</tabstop>
   <tabstop>memoryGroupBox</tabstop>
   <tabstop>minMemSpinBox</tabstop>
   <tabstop>maxMemSpinBox</tabstop>
@@ -902,6 +935,9 @@
   <tabstop>showConsoleCheck</tabstop>
   <tabstop>autoCloseConsoleCheck</tabstop>
   <tabstop>showConsoleErrorCheck</tabstop>
+  <tabstop>miscellaneousSettingsBox</tabstop>
+  <tabstop>closeAfterLaunchCheck</tabstop>
+  <tabstop>quitAfterGameStopCheck</tabstop>
   <tabstop>nativeWorkaroundsGroupBox</tabstop>
   <tabstop>useNativeGLFWCheck</tabstop>
   <tabstop>lineEditGLFWPath</tabstop>
@@ -909,8 +945,20 @@
   <tabstop>lineEditOpenALPath</tabstop>
   <tabstop>useNativeSDLCheck</tabstop>
   <tabstop>lineEditSDLPath</tabstop>
+  <tabstop>perfomanceGroupBox</tabstop>
+  <tabstop>enableFeralGamemodeCheck</tabstop>
+  <tabstop>enableMangoHud</tabstop>
+  <tabstop>useDiscreteGpuCheck</tabstop>
+  <tabstop>useZink</tabstop>
+  <tabstop>gameTimeGroupBox</tabstop>
   <tabstop>showGameTime</tabstop>
   <tabstop>recordGameTime</tabstop>
+  <tabstop>serverJoinGroupBox</tabstop>
+  <tabstop>serverJoinAddress</tabstop>
+  <tabstop>accountGroupBox</tabstop>
+  <tabstop>accountComboBox</tabstop>
+  <tabstop>agentGroupBox</tabstop>
+  <tabstop>agentCheckbox</tabstop>
  </tabstops>
  <resources/>
  <connections/>

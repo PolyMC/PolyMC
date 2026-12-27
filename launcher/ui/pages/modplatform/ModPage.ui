@@ -13,6 +13,9 @@
   <layout class="QGridLayout" name="gridLayout">
    <item row="0" column="0">
     <widget class="QLineEdit" name="searchEdit">
+     <property name="accessibleName">
+      <string>Search mods</string>
+     </property>
      <property name="placeholderText">
       <string>Search for mods...</string>
      </property>
@@ -50,6 +53,9 @@
         <bool>false</bool>
        </property>
        <widget class="QListView" name="packView">
+        <property name="accessibleName">
+         <string>Search results</string>
+        </property>
         <property name="horizontalScrollBarPolicy">
          <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
         </property>
@@ -66,7 +72,11 @@
          <enum>QAbstractItemView::ScrollMode::ScrollPerPixel</enum>
         </property>
        </widget>
-       <widget class="RemoteTextBrowser" name="packDescription"/>
+       <widget class="RemoteTextBrowser" name="packDescription">
+        <property name="accessibleName">
+         <string>Description</string>
+        </property>
+       </widget>
       </widget>
      </item>
     </layout>
@@ -74,7 +84,11 @@
    <item row="2" column="0" colspan="4">
     <layout class="QGridLayout" name="gridLayout_4" columnstretch="0,0,0">
      <item row="0" column="0">
-      <widget class="QComboBox" name="sortByBox"/>
+      <widget class="QComboBox" name="sortByBox">
+       <property name="accessibleName">
+        <string>Sort by</string>
+       </property>
+      </widget>
      </item>
      <item row="0" column="1">
       <widget class="QLabel" name="label">
@@ -83,6 +97,9 @@
        </property>
        <property name="alignment">
         <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+       </property>
+       <property name="buddy">
+        <cstring>versionSelectionBox</cstring>
        </property>
       </widget>
      </item>
@@ -109,11 +126,13 @@
  </customwidgets>
  <tabstops>
   <tabstop>searchEdit</tabstop>
+  <tabstop>modFilterButton</tabstop>
   <tabstop>searchButton</tabstop>
   <tabstop>packView</tabstop>
   <tabstop>packDescription</tabstop>
   <tabstop>sortByBox</tabstop>
   <tabstop>versionSelectionBox</tabstop>
+  <tabstop>modSelectionButton</tabstop>
  </tabstops>
  <resources/>
  <connections/>
