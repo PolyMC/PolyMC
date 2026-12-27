@@ -115,6 +115,30 @@ QSize instanceCardTextSize(const QStyleOptionViewItem& option)
     return QSize(qCeil(width_used), qCeil(height));
 }
 
+void drawSquareBorder(QPainter* painter, const QRect& rect, const QColor& color,
+                      int width = 1)
+{
+    if (rect.isEmpty() || !color.isValid() || color.alpha() == 0 || width <= 0)
+    {
+        return;
+    }
+    if (rect.width() <= width * 2 || rect.height() <= width * 2)
+    {
+        painter->fillRect(rect, color);
+        return;
+    }
+    // Paint 4 non-overlapping edge strips strictly inside rect so the border
+    // is never half-clipped by opt.rect at fractional/HiDPI scales and never
+    // double-blends corners.
+    painter->fillRect(rect.left(), rect.top(), rect.width(), width, color);
+    painter->fillRect(rect.left(), rect.bottom() - width + 1, rect.width(),
+                      width, color);
+    painter->fillRect(rect.left(), rect.top() + width, width,
+                      rect.height() - 2 * width, color);
+    painter->fillRect(rect.right() - width + 1, rect.top() + width, width,
+                      rect.height() - 2 * width, color);
+}
+
 void drawInstanceCardBackground(QPainter* painter,
                                 const QStyleOptionViewItem& option,
                                 QPalette::ColorGroup group,
@@ -127,8 +151,6 @@ void drawInstanceCardBackground(QPainter* painter,
     const bool has_bg_image =
         option.widget && !option.widget->styleSheet().isEmpty();
 
-    const QRect border_rect = option.rect.adjusted(0, 0, -1, -1);
-
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing, false);
 
@@ -136,32 +158,31 @@ void drawInstanceCardBackground(QPainter* painter,
     {
         if (selected)
         {
-            painter->setBrush(option.palette.brush(group, QPalette::Highlight));
-            painter->setPen(
-                QPen(option.palette.color(group, QPalette::HighlightedText),
-                     1.0));
-            painter->drawRect(border_rect);
+            painter->fillRect(option.rect,
+                              option.palette.brush(group, QPalette::Highlight));
+            drawSquareBorder(
+                painter, option.rect,
+                option.palette.color(group, QPalette::HighlightedText));
         }
         else if (hovered)
         {
-            painter->setBrush(option.palette.brush(group, QPalette::Window));
-            painter->setPen(
-                QPen(option.palette.color(group, QPalette::Highlight), 1.0));
-            painter->drawRect(border_rect);
+            painter->fillRect(option.rect,
+                              option.palette.brush(group, QPalette::Window));
+            drawSquareBorder(painter, option.rect,
+                             option.palette.color(group, QPalette::Highlight));
         }
         else if (has_bg_image)
         {
-            painter->setBrush(option.palette.brush(group, QPalette::Base));
-            painter->setPen(
-                QPen(option.palette.color(group, QPalette::Mid), 1.0));
-            painter->drawRect(border_rect);
+            painter->fillRect(option.rect,
+                              option.palette.brush(group, QPalette::Base));
+            drawSquareBorder(painter, option.rect,
+                             option.palette.color(group, QPalette::Mid));
         }
         else if (focused)
         {
-            painter->setBrush(Qt::NoBrush);
-            painter->setPen(
-                QPen(option.palette.color(group, QPalette::Highlight), 1.5));
-            painter->drawRect(border_rect);
+            drawSquareBorder(painter, option.rect,
+                             option.palette.color(group, QPalette::Highlight),
+                             2);
         }
         painter->restore();
         return;
@@ -194,9 +215,8 @@ void drawInstanceCardBackground(QPainter* painter,
         {
             fill.setAlpha(224);
         }
-        painter->setBrush(fill);
-        painter->setPen(QPen(border, 1.0));
-        painter->drawRect(border_rect);
+        painter->fillRect(option.rect, fill);
+        drawSquareBorder(painter, option.rect, border);
     }
     else if (hovered)
     {
@@ -217,9 +237,7 @@ void drawInstanceCardBackground(QPainter* painter,
     {
         QColor focus_ring = accent;
         focus_ring.setAlpha(180);
-        painter->setBrush(Qt::NoBrush);
-        painter->setPen(QPen(focus_ring, 1.0));
-        painter->drawRect(border_rect);
+        drawSquareBorder(painter, option.rect, focus_ring);
     }
 
     painter->restore();
@@ -257,9 +275,8 @@ void drawInstanceProgressBar(QPainter* painter,
     QColor track_border = text_fg;
     track_border.setAlpha(highcontrast ? 255 : 55);
 
-    painter->setBrush(track_fill);
-    painter->setPen(QPen(track_border, 1.0));
-    painter->drawRect(track_rect.adjusted(0, 0, -1, -1));
+    painter->fillRect(track_rect, track_fill);
+    drawSquareBorder(painter, track_rect, track_border);
 
     const int fill_width = qRound(track_rect.width() * percent);
     if (fill_width > 0)

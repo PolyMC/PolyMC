@@ -312,10 +312,20 @@ void VisualGroup::drawHeader(QPainter* painter,
     {
         if (high_contrast)
         {
-            painter->setPen(
-                QPen(option.palette.color(QPalette::Highlight), 1.0));
-            painter->setBrush(option.palette.brush(QPalette::Window));
-            painter->drawRect(cluster_rect.adjusted(0, 0, -1, -1));
+            const QColor border = option.palette.color(QPalette::Highlight);
+            painter->fillRect(cluster_rect,
+                              option.palette.brush(QPalette::Window));
+            if (cluster_rect.width() > 2 && cluster_rect.height() > 2)
+            {
+                painter->fillRect(cluster_rect.left(), cluster_rect.top(),
+                                  cluster_rect.width(), 1, border);
+                painter->fillRect(cluster_rect.left(), cluster_rect.bottom(),
+                                  cluster_rect.width(), 1, border);
+                painter->fillRect(cluster_rect.left(), cluster_rect.top() + 1,
+                                  1, cluster_rect.height() - 2, border);
+                painter->fillRect(cluster_rect.right(), cluster_rect.top() + 1,
+                                  1, cluster_rect.height() - 2, border);
+            }
         }
         else
         {
