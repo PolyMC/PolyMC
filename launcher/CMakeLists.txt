@@ -673,6 +673,8 @@ SET(LAUNCHER_SOURCES
     ui/setupwizard/PasteWizardPage.h
 
     # GUI - themes
+    ui/themes/AssetColorSampler.cpp
+    ui/themes/AssetColorSampler.h
     ui/themes/FusionTheme.cpp
     ui/themes/FusionTheme.h
     ui/themes/BrightTheme.cpp
