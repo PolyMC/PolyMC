@@ -1615,8 +1615,7 @@ void Application::setApplicationTheme(const QString& name, bool initial)
                  QGuiApplication::styleHints()->colorScheme() ==
                      Qt::ColorScheme::Dark);
             WinDarkmode::setWindowDarkModeEnabled(
-                bitCast<HWND>(static_cast<uintptr_t>(m_d->m_main_window->winId())),
-                dark);
+                bitCast<HWND>(m_d->m_main_window->winId()), dark);
         }
 #endif
         m_d->m_applying_theme = false;
@@ -1693,9 +1692,7 @@ void Application::onSystemThemeChanged()
             const bool dark = QGuiApplication::styleHints()->colorScheme() ==
                               Qt::ColorScheme::Dark;
             WinDarkmode::setWindowDarkModeEnabled(
-                bitCast<HWND>(
-                    static_cast<uintptr_t>(m_d->m_main_window->winId())),
-                dark);
+                bitCast<HWND>(m_d->m_main_window->winId()), dark);
         }
 #endif
         Q_EMIT applicationThemeChanged();
@@ -2034,9 +2031,7 @@ MainWindow* Application::showMainWindow()
              QGuiApplication::styleHints()->colorScheme() ==
                  Qt::ColorScheme::Dark);
         WinDarkmode::setWindowDarkModeEnabled(
-            bitCast<HWND>(
-                static_cast<uintptr_t>(m_d->m_main_window->winId())),
-            dark);
+            bitCast<HWND>(m_d->m_main_window->winId()), dark);
 #endif
         m_d->m_main_window->show();
 

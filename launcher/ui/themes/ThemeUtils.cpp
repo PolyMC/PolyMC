@@ -34,7 +34,7 @@ namespace
 {
 qreal linearizeSrgbChannel(qreal value)
 {
-    const qreal clamped = std::clamp(value, qreal(0.0), qreal(1.0));
+    const qreal clamped = std::clamp<qreal>(value, 0.0, 1.0);
     if (clamped <= 0.04045)
     {
         return clamped / 12.92;

@@ -94,8 +94,7 @@ void applyWin11BorderTint(QWidget* widget, const QColor& color)
     {
         return;
     }
-    const HWND hwnd =
-        bitCast<HWND>(static_cast<uintptr_t>(widget->winId()));
+    const HWND hwnd = bitCast<HWND>(widget->winId());
     if (!hwnd)
     {
         return;

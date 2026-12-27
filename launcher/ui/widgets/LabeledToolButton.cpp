@@ -122,7 +122,7 @@ void LabeledToolButton::paintEvent(QPaintEvent* event)
     constexpr qreal bar_w = 3.0;
     const qreal bar_x = rtl ? (area.right() - bar_w - 1.0) : (area.left() + 1.0);
     const QRectF bar_rect(bar_x, area.top() + 4.0, bar_w,
-                          qMax(qreal(4.0), area.height() - 8.0));
+                          qMax<qreal>(4.0, area.height() - 8.0));
     painter.setBrush(bar);
     painter.drawRoundedRect(bar_rect, 1.5, 1.5);
 }
