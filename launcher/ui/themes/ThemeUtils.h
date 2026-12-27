@@ -25,6 +25,7 @@
 #include <QSize>
 
 class QWidget;
+class QWindow;
 
 namespace ThemeUtils
 {
@@ -74,6 +75,17 @@ void applySparseAccentPalette(QWidget* widget, const QColor& accent,
 
 /// Clears any sparse local palette override on widget.
 void clearSparseAccentPalette(QWidget* widget);
+
+/// Applies Windows 11 DWM titlebar caption, border, and caption text colors
+/// to a titled top-level window (no-op on non-Windows platforms or Windows <11).
+/// Invalid colors reset their corresponding DWM attribute to the OS default.
+void applyWin11WindowChrome(QWindow* window, const QColor& caption,
+                            const QColor& border, const QColor& text);
+
+/// Applies only the Windows 11 DWM window border tint for widget (and marks
+/// whether a custom per-window border color is active).
+void applyWin11BorderTint(QWidget* widget, const QColor& border,
+                          const QColor& fallback = QColor());
 
 /// Scales a raster icon image to fit targetsize, using nearest-neighbor
 /// (Qt::FastTransformation) when upscaling small pixel-art icons (<= 32px) so

@@ -687,6 +687,8 @@ SET(LAUNCHER_SOURCES
     ui/themes/DarkTheme.h
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
+    ui/themes/OledTheme.cpp
+    ui/themes/OledTheme.h
     ui/themes/SystemTheme.cpp
     ui/themes/SystemTheme.h
     ui/themes/ThemeUtils.cpp

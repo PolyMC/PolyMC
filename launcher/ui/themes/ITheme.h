@@ -18,6 +18,7 @@ public:
     virtual bool hasStyleSheet() = 0;
     virtual QString appStyleSheet() = 0;
     virtual QString qtTheme() = 0;
+    virtual QStyle* createStyle();
     virtual bool hasColorScheme() = 0;
     virtual QPalette colorScheme() = 0;
     virtual QColor fadeColor() = 0;
@@ -25,6 +26,18 @@ public:
     virtual Qt::ColorScheme themeColorScheme()
     {
         return Qt::ColorScheme::Unknown;
+    }
+    virtual QColor windowCaptionColor() const
+    {
+        return {};
+    }
+    virtual QColor windowBorderColor() const
+    {
+        return {};
+    }
+    virtual QColor windowTitleTextColor() const
+    {
+        return {};
     }
     virtual QStringList searchPaths()
     {

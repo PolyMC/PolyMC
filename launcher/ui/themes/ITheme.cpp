@@ -8,6 +8,7 @@
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
+#include <QWindow>
 #include "Application.h"
 
 #include <array>
@@ -58,6 +59,11 @@ QPalette stripAccentRole(const QPalette& source)
 #endif
 }  // namespace
 
+QStyle* ITheme::createStyle()
+{
+    return QStyleFactory::create(qtTheme());
+}
+
 void ITheme::apply(bool)
 {
     if (!hasStyleSheet() && !APPLICATION->styleSheet().isEmpty())
@@ -65,7 +71,7 @@ void ITheme::apply(bool)
         APPLICATION->setStyleSheet(QString());
     }
 
-    if (QStyle* style = QStyleFactory::create(qtTheme()))
+    if (QStyle* style = createStyle())
     {
         QApplication::setStyle(style);
     }
@@ -147,6 +153,15 @@ void ITheme::apply(bool)
         APPLICATION->setStyleSheet(QString());
     }
     QDir::setSearchPaths(u"theme"_s, searchPaths());
+
+    const QColor caption = windowCaptionColor();
+    const QColor border = windowBorderColor();
+    const QColor title_text = windowTitleTextColor();
+    const auto windows = QGuiApplication::topLevelWindows();
+    for (QWindow* window : windows)
+    {
+        ThemeUtils::applyWin11WindowChrome(window, caption, border, title_text);
+    }
 }
 
 QPalette ITheme::fadeInactive(QPalette in, qreal bias, QColor color)

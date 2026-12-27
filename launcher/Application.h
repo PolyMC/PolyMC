@@ -126,6 +126,7 @@ public:
     void notifyCatThemeChanged();
     void notifyDynamicAccentChanged();
     [[nodiscard]] bool isDynamicAccentEnabled() const;
+    [[nodiscard]] QColor activeWindowBorderColor() const;
 
     ExternalUpdater* updater() const;
 
@@ -228,8 +229,10 @@ private Q_SLOTS:
     void onContrastPreferenceChanged(Qt::ContrastPreference preference);
 #endif
     void onSystemThemeChanged();
+    void onFocusWindowChanged(QWindow* window);
 
 private:
+    void applyActiveThemeWindowChrome(QWindow* window) const;
     void onIconsDirChanged(const Setting&, const QVariant& value);
     void onIconAssetUpdated(const QString& key);
     void insertTheme(ITheme* theme);

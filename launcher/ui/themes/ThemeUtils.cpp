@@ -21,7 +21,18 @@
 
 #include <QGuiApplication>
 #include <QStyleHints>
+#include <QVariant>
 #include <QWidget>
+#include <QWindow>
+
+#ifdef Q_OS_WIN
+#include "BitCast.h"
+#include <cstdint>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
 #include <QAccessibilityHints>
@@ -254,6 +265,143 @@ void clearSparseAccentPalette(QWidget* widget)
     {
         widget->setPalette(QPalette());
     }
+}
+
+namespace
+{
+#ifdef Q_OS_WIN
+using FnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+
+FnDwmSetWindowAttribute loadDwmSetWindowAttribute()
+{
+    HMODULE dwmapi = GetModuleHandleW(L"dwmapi.dll");
+    if (!dwmapi)
+    {
+        dwmapi = LoadLibraryW(L"dwmapi.dll");
+    }
+    if (!dwmapi)
+    {
+        return nullptr;
+    }
+    return bitCast<FnDwmSetWindowAttribute>(
+        GetProcAddress(dwmapi, "DwmSetWindowAttribute"));
+}
+
+FnDwmSetWindowAttribute resolveDwmSetWindowAttribute()
+{
+    static const FnDwmSetWindowAttribute fn = loadDwmSetWindowAttribute();
+    return fn;
+}
+
+DWORD toDwmColorRef(const QColor& color)
+{
+    constexpr DWORD k_dwmwa_color_default = 0xFFFFFFFFu;
+    if (!color.isValid())
+    {
+        return k_dwmwa_color_default;
+    }
+    const QColor rgb = color.toRgb();
+    return RGB(rgb.red(), rgb.green(), rgb.blue());
+}
+
+bool isTitledTopLevelWindow(const QWindow* window)
+{
+    if (!window || !window->isTopLevel())
+    {
+        return false;
+    }
+    const Qt::WindowFlags flags = window->flags();
+    return !flags.testFlag(Qt::Popup) && !flags.testFlag(Qt::ToolTip) &&
+           !flags.testFlag(Qt::SplashScreen) &&
+           !flags.testFlag(Qt::FramelessWindowHint);
+}
+#endif
+}  // namespace
+
+void applyWin11WindowChrome(QWindow* window, const QColor& caption,
+                            const QColor& border, const QColor& text)
+{
+#ifdef Q_OS_WIN
+    if (!isTitledTopLevelWindow(window))
+    {
+        return;
+    }
+    const WId wid = window->winId();
+    if (!wid)
+    {
+        return;
+    }
+    const HWND hwnd = bitCast<HWND>(wid);
+    if (!hwnd)
+    {
+        return;
+    }
+    const auto dwm_set_attr = resolveDwmSetWindowAttribute();
+    if (!dwm_set_attr)
+    {
+        return;
+    }
+
+    constexpr DWORD k_dwmwa_border_color = 34;
+    constexpr DWORD k_dwmwa_caption_color = 35;
+    constexpr DWORD k_dwmwa_text_color = 36;
+
+    const bool high_contrast = isHighContrast();
+    const DWORD caption_ref = toDwmColorRef(high_contrast ? QColor() : caption);
+    const DWORD text_ref = toDwmColorRef(high_contrast ? QColor() : text);
+    dwm_set_attr(hwnd, k_dwmwa_caption_color, &caption_ref,
+                 sizeof(caption_ref));
+    dwm_set_attr(hwnd, k_dwmwa_text_color, &text_ref, sizeof(text_ref));
+
+    if (!window->property("polymc_custom_border_color").toBool())
+    {
+        const DWORD border_ref =
+            toDwmColorRef(high_contrast ? QColor() : border);
+        dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref,
+                     sizeof(border_ref));
+    }
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(caption);
+    Q_UNUSED(border);
+    Q_UNUSED(text);
+#endif
+}
+
+void applyWin11BorderTint(QWidget* widget, const QColor& border,
+                          const QColor& fallback)
+{
+#ifdef Q_OS_WIN
+    if (!widget || !widget->testAttribute(Qt::WA_WState_Created))
+    {
+        return;
+    }
+    QWindow* window = widget->windowHandle();
+    const bool has_custom = border.isValid() && !isHighContrast();
+    if (window)
+    {
+        window->setProperty("polymc_custom_border_color", has_custom);
+    }
+    const HWND hwnd = bitCast<HWND>(widget->winId());
+    if (!hwnd)
+    {
+        return;
+    }
+    const auto dwm_set_attr = resolveDwmSetWindowAttribute();
+    if (!dwm_set_attr)
+    {
+        return;
+    }
+    constexpr DWORD k_dwmwa_border_color = 34;
+    const QColor effective =
+        isHighContrast() ? QColor() : (has_custom ? border : fallback);
+    const DWORD border_ref = toDwmColorRef(effective);
+    dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref, sizeof(border_ref));
+#else
+    Q_UNUSED(widget);
+    Q_UNUSED(border);
+    Q_UNUSED(fallback);
+#endif
 }
 
 QImage scaleCrispIconImage(const QImage& image, const QSize& targetsize)

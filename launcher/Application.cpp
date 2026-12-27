@@ -61,6 +61,7 @@
 #include "ui/themes/DarkTheme.h"
 #include "ui/themes/BrightTheme.h"
 #include "ui/themes/CustomTheme.h"
+#include "ui/themes/OledTheme.h"
 #include "ui/themes/ThemeUtils.h"
 
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
@@ -951,6 +952,11 @@ Application::Application(int& argc, char** argv)
         insertTheme(new BrightTheme());
         auto dark_theme = new DarkTheme();
         insertTheme(dark_theme);
+        insertTheme(new OledTheme(OledTheme::Variant::Native));
+        if (OledTheme::hasNativeWin11Style())
+        {
+            insertTheme(new OledTheme(OledTheme::Variant::Fusion));
+        }
         insertTheme(new CustomTheme(dark_theme, u"custom"_s));
         qCDebug(lcLauncher) << "<> Widget themes initialized.";
     }
@@ -1076,6 +1082,8 @@ Application::Application(int& argc, char** argv)
         }
 #endif
     }
+    connect(this, &QGuiApplication::focusWindowChanged, this,
+            &Application::onFocusWindowChanged);
 
     updateCapabilities();
 
@@ -1772,6 +1780,43 @@ bool Application::isDynamicAccentEnabled() const
            !ThemeUtils::isHighContrast();
 }
 
+QColor Application::activeWindowBorderColor() const
+{
+    if (!m_d)
+    {
+        return {};
+    }
+    const auto theme_it = m_d->m_themes.find(m_d->m_active_theme_id);
+    if (theme_it == m_d->m_themes.end())
+    {
+        return {};
+    }
+    return theme_it->second->windowBorderColor();
+}
+
+void Application::applyActiveThemeWindowChrome(QWindow* window) const
+{
+    if (!m_d || !window)
+    {
+        return;
+    }
+    const auto theme_it = m_d->m_themes.find(m_d->m_active_theme_id);
+    if (theme_it == m_d->m_themes.end())
+    {
+        ThemeUtils::applyWin11WindowChrome(window, QColor(), QColor(), QColor());
+        return;
+    }
+    const ITheme* theme = theme_it->second.get();
+    ThemeUtils::applyWin11WindowChrome(window, theme->windowCaptionColor(),
+                                       theme->windowBorderColor(),
+                                       theme->windowTitleTextColor());
+}
+
+void Application::onFocusWindowChanged(QWindow* window)
+{
+    applyActiveThemeWindowChrome(window);
+}
+
 QIcon Application::getThemedIcon(const QString& name)
 {
     if (name == "logo"_L1)
@@ -2009,6 +2054,7 @@ MainWindow* Application::showMainWindow()
         m_d->m_main_window->setWindowState(m_d->m_main_window->windowState() &
                                            ~Qt::WindowMinimized);
         m_d->m_main_window->show();
+        applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
         m_d->m_main_window->raise();
         m_d->m_main_window->activateWindow();
         m_d->m_open_windows++;
@@ -2038,6 +2084,7 @@ MainWindow* Application::showMainWindow()
             bitCast<HWND>(m_d->m_main_window->winId()), dark);
 #endif
         m_d->m_main_window->show();
+        applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
 
         m_d->m_main_window->checkInstancePathForProblems();
         connect(this, &Application::updateAllowedChanged, m_d->m_main_window,

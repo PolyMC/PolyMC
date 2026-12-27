@@ -28,6 +28,7 @@
 #include <ui/themes/BrightTheme.h>
 #include <ui/themes/CustomTheme.h>
 #include <ui/themes/DarkTheme.h>
+#include <ui/themes/OledTheme.h>
 #include <ui/themes/ThemeUtils.h>
 
 using namespace Qt::StringLiterals;
@@ -70,6 +71,40 @@ private Q_SLOTS:
         QCOMPARE(bright_palette.color(QPalette::Disabled, QPalette::Accent),
                  bright_palette.color(QPalette::Disabled, QPalette::Highlight));
 #endif
+
+        OledTheme oled_native(OledTheme::Variant::Native);
+        const QPalette oled_native_palette = oled_native.colorScheme();
+        QCOMPARE(oled_native.id(), u"oled"_s);
+        QCOMPARE(oled_native.themeColorScheme(), Qt::ColorScheme::Dark);
+        QVERIFY(ThemeUtils::isDarkPalette(oled_native_palette));
+        QCOMPARE(oled_native_palette.color(QPalette::Window), QColor(0, 0, 0));
+        QCOMPARE(oled_native_palette.color(QPalette::Base), QColor(0, 0, 0));
+        QCOMPARE(oled_native.windowCaptionColor(), QColor(0, 0, 0));
+        QVERIFY(ThemeUtils::wcagContrastRatio(
+                    oled_native_palette.color(QPalette::PlaceholderText),
+                    oled_native_palette.color(QPalette::Base)) >= 4.5);
+        QVERIFY(ThemeUtils::wcagContrastRatio(
+                    oled_native_palette.color(QPalette::Link),
+                    oled_native_palette.color(QPalette::Base)) >= 4.5);
+        if (oled_native.usesNativeWin11Style())
+        {
+            QVERIFY(!oled_native_palette.isBrushSet(QPalette::Active,
+                                                    QPalette::Button));
+            QVERIFY(!oled_native_palette.isBrushSet(QPalette::Active,
+                                                    QPalette::ButtonText));
+        }
+
+        OledTheme oled_fusion(OledTheme::Variant::Fusion);
+        const QPalette oled_fusion_palette = oled_fusion.colorScheme();
+        QCOMPARE(oled_fusion.id(), u"oled_fusion"_s);
+        QCOMPARE(oled_fusion.qtTheme(), u"Fusion"_s);
+        QCOMPARE(oled_fusion.themeColorScheme(), Qt::ColorScheme::Dark);
+        QVERIFY(ThemeUtils::isDarkPalette(oled_fusion_palette));
+        QCOMPARE(oled_fusion_palette.color(QPalette::Window), QColor(0, 0, 0));
+        QCOMPARE(oled_fusion_palette.color(QPalette::Base), QColor(0, 0, 0));
+        QVERIFY(oled_fusion_palette.isBrushSet(QPalette::Active,
+                                               QPalette::Button));
+        QVERIFY(oled_fusion_palette.color(QPalette::Button) != QColor(0, 0, 0));
     }
 
     void testAccentAndContrastHelpers()

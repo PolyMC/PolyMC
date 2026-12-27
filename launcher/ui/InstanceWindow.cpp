@@ -60,15 +60,6 @@
 #include "ui/themes/ThemeUtils.h"
 #include "ui/widgets/PageContainer.h"
 
-#ifdef Q_OS_WIN
-#include "BitCast.h"
-#include <cstdint>
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
-
 #include "FileSystem.h"
 #include "InstancePageProvider.h"
 #include "minecraft/InstanceContentClassifier.h"
@@ -87,42 +78,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-#ifdef Q_OS_WIN
-void applyWin11BorderTint(QWidget* widget, const QColor& color)
-{
-    if (!widget || !widget->testAttribute(Qt::WA_WState_Created))
-    {
-        return;
-    }
-    const HWND hwnd = bitCast<HWND>(widget->winId());
-    if (!hwnd)
-    {
-        return;
-    }
-    using FnDwmSetWindowAttribute =
-        HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
-    if (HMODULE dwmapi = LoadLibraryW(L"dwmapi.dll"))
-    {
-        const auto dwm_set_attr = bitCast<FnDwmSetWindowAttribute>(
-            GetProcAddress(dwmapi, "DwmSetWindowAttribute"));
-        if (dwm_set_attr)
-        {
-            constexpr DWORD k_dwmwa_border_color = 34;
-            constexpr DWORD k_dwmwa_color_default = 0xFFFFFFFFu;
-            DWORD border_ref = k_dwmwa_color_default;
-            if (color.isValid())
-            {
-                const QColor rgb = color.toRgb();
-                border_ref = RGB(rgb.red(), rgb.green(), rgb.blue());
-            }
-            dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref,
-                         sizeof(border_ref));
-        }
-        FreeLibrary(dwmapi);
-    }
-}
-#endif
-
 void acceptCopyOrProposed(QDropEvent* event)
 {
     if (event->possibleActions().testFlag(Qt::CopyAction))
@@ -297,6 +252,7 @@ void InstanceWindow::onInstancePropertiesChanged(MinecraftInstance* instance)
 
 void InstanceWindow::updateLocalAccent()
 {
+    const QColor theme_border = APPLICATION->activeWindowBorderColor();
     if (!m_instance || !APPLICATION->isDynamicAccentEnabled())
     {
         ThemeUtils::clearSparseAccentPalette(this);
@@ -304,9 +260,7 @@ void InstanceWindow::updateLocalAccent()
         {
             m_container->setHeaderAccent(QColor());
         }
-#ifdef Q_OS_WIN
-        applyWin11BorderTint(this, QColor());
-#endif
+        ThemeUtils::applyWin11BorderTint(this, QColor(), theme_border);
         return;
     }
 
@@ -320,9 +274,7 @@ void InstanceWindow::updateLocalAccent()
         {
             m_container->setHeaderAccent(QColor());
         }
-#ifdef Q_OS_WIN
-        applyWin11BorderTint(this, QColor());
-#endif
+        ThemeUtils::applyWin11BorderTint(this, QColor(), theme_border);
         return;
     }
 
@@ -334,9 +286,7 @@ void InstanceWindow::updateLocalAccent()
     {
         m_container->setHeaderAccent(tuned.m_accent);
     }
-#ifdef Q_OS_WIN
-    applyWin11BorderTint(this, tuned.m_border);
-#endif
+    ThemeUtils::applyWin11BorderTint(this, tuned.m_border, theme_border);
 }
 
 void InstanceWindow::on_instanceStatusChanged(MinecraftInstance::Status,
