@@ -4,3 +4,6 @@
 [submodule "libraries/libarchive"]
 	path = libraries/libarchive
 	url = https://github.com/libarchive/libarchive.git
+[submodule "libraries/zlib"]
+	path = libraries/zlib
+	url = https://github.com/madler/zlib.git

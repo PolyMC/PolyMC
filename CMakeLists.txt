@@ -153,6 +153,14 @@ set(QT_BINS_DIR ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS})
 
 option(Launcher_LIBARCHIVE_STATIC "Define LIBARCHIVE_STATIC when linking static libarchive on Windows" OFF)
 
+set(_launcher_use_bundled_zlib OFF)
+if(NOT Launcher_FORCE_BUNDLED_LIBS)
+    find_package(ZLIB QUIET)
+endif()
+if(NOT ZLIB_FOUND)
+    set(_launcher_use_bundled_zlib ON)
+endif()
+
 set(_launcher_use_bundled_libarchive OFF)
 if(NOT Launcher_FORCE_BUNDLED_LIBS)
     set(_launcher_allow_system_libarchive ON)
@@ -280,11 +288,61 @@ add_subdirectory(libraries/md4c) # markdown parser
 add_subdirectory(libraries/gamemode)
 add_subdirectory(libraries/murmur2) # Hash for usage with the CurseForge API
 
+if(_launcher_use_bundled_zlib)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libraries/zlib/CMakeLists.txt")
+        message(FATAL_ERROR "System zlib was not found and bundled libraries/zlib submodule is missing. Run: git submodule update --init --recursive")
+    endif()
+    message(STATUS "Using bundled zlib")
+    block()
+        set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+        set(ZLIB_BUILD_SHARED OFF)
+        set(ZLIB_BUILD_STATIC ON)
+        set(ZLIB_BUILD_TESTING OFF)
+        set(ZLIB_INSTALL OFF)
+        add_subdirectory(libraries/zlib EXCLUDE_FROM_ALL)
+    endblock()
+
+    set_target_properties(zlibstatic PROPERTIES
+        SYSTEM ON
+        POSITION_INDEPENDENT_CODE ON
+    )
+    if(NOT TARGET ZLIB::ZLIB)
+        add_library(ZLIB::ZLIB ALIAS zlibstatic)
+    endif()
+
+    file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/zlib-config.cmake"
+        "set(ZLIB_FOUND TRUE)\n"
+        "set(ZLIB_VERSION \"1.4.0\")\n"
+        "set(ZLIB_INCLUDE_DIR \"${CMAKE_CURRENT_SOURCE_DIR}/libraries/zlib\" \"${CMAKE_CURRENT_BINARY_DIR}/libraries/zlib\")\n"
+        "set(ZLIB_INCLUDE_DIRS \"\${ZLIB_INCLUDE_DIR}\")\n"
+        "set(ZLIB_LIBRARIES ZLIB::ZLIB)\n"
+    )
+    file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/zlib-config-version.cmake"
+        "set(PACKAGE_VERSION \"1.4.0\")\n"
+        "set(PACKAGE_VERSION_COMPATIBLE TRUE)\n"
+        "set(PACKAGE_VERSION_EXACT FALSE)\n"
+    )
+else()
+    file(REMOVE
+        "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/zlib-config.cmake"
+        "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/zlib-config-version.cmake"
+    )
+    message(STATUS "Using system zlib")
+endif()
+
 if(_launcher_use_bundled_libarchive)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libraries/libarchive/CMakeLists.txt")
         message(FATAL_ERROR "System libarchive was not found and bundled libraries/libarchive submodule is missing. Run: git submodule update --init --recursive")
     endif()
     message(STATUS "Using bundled libarchive")
+    if(WIN32 AND _launcher_use_bundled_zlib)
+        set(ZLIB_WINAPI FALSE CACHE INTERNAL "")
+        set(ZLIB_WINAPI_WITH_LIB "ZLIB::ZLIB" CACHE INTERNAL "")
+        set(ZLIB_DLL FALSE CACHE INTERNAL "")
+        set(ZLIB_DLL_WITH_LIB "ZLIB::ZLIB" CACHE INTERNAL "")
+        set(WITHOUT_ZLIB_DLL TRUE CACHE INTERNAL "")
+        set(WITHOUT_ZLIB_DLL_WITH_LIB "ZLIB::ZLIB" CACHE INTERNAL "")
+    endif()
     block()
         set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
         set(BUILD_SHARED_LIBS OFF)

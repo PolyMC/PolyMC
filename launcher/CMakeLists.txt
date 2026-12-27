@@ -590,7 +590,9 @@ set(ATLAUNCHER_SOURCES
 ################################ COMPILE ################################
 
 # we need zlib
-find_package(ZLIB REQUIRED)
+if(NOT TARGET ZLIB::ZLIB)
+    find_package(ZLIB REQUIRED)
+endif()
 
 set(LOGIC_SOURCES
     ${CORE_SOURCES}
