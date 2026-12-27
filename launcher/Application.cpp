@@ -127,6 +127,7 @@
 #include "minecraft/auth/MinecraftAccount.h"
 #include "minecraft/launch/MinecraftServerTarget.h"
 #include "icons/IconList.h"
+#include "icons/ThemedIconEngine.h"
 #include "net/HttpMetaCache.h"
 
 #include "ui/GuiUtil.h"
@@ -308,6 +309,8 @@ struct ApplicationPrivate
     QUrl m_zip_to_import;
 
     QString m_active_theme_id;
+    QString m_active_icon_theme;
+    QString m_system_icon_theme;
     bool m_applying_theme = false;
     bool m_system_theme_refresh_pending = false;
 };
@@ -931,6 +934,7 @@ Application::Application(int& argc, char** argv)
     {
         // TODO: icon themes and instance icons do not mesh well together.
         // Rearrange and fix discrepancies! set icon theme search path!
+        m_d->m_system_icon_theme = QIcon::themeName();
         auto search_paths = QIcon::themeSearchPaths();
         search_paths.append(u"iconthemes"_s);
         QIcon::setThemeSearchPaths(search_paths);
@@ -1711,11 +1715,31 @@ void Application::onSystemThemeChanged()
 
 void Application::setIconTheme(const QString& name)
 {
-    if (QIcon::themeName() == name)
+    if (m_d->m_active_icon_theme == name)
     {
         return;
     }
-    QIcon::setThemeName(name);
+    m_d->m_active_icon_theme = name;
+    ThemedIconEngine::setActiveTheme(name);
+
+    if (name == "pe_adaptive"_L1)
+    {
+        QIcon::setThemeName(u"pe_dark"_s);
+    }
+    else if (name == "system"_L1)
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        QIcon::setThemeName(m_d->m_system_icon_theme);
+        QIcon::setFallbackThemeName(u"multimc"_s);
+#else
+        QIcon::setThemeName(u"pe_dark"_s);
+#endif
+    }
+    else
+    {
+        QIcon::setThemeName(name);
+    }
+
     QPixmapCache::clear();
     Q_EMIT iconThemeChanged();
     const auto windows = topLevelWidgets();
@@ -1753,7 +1777,7 @@ QIcon Application::getThemedIcon(const QString& name)
     {
         return QIcon(u":/org.polymc.PolyMC.svg"_s);
     }
-    return QIcon::fromTheme(name);
+    return ThemedIconEngine::createIcon(name);
 }
 
 bool Application::openJsonEditor(const QString& filename)

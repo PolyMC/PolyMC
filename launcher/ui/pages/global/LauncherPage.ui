@@ -268,6 +268,11 @@
             </item>
             <item>
              <property name="text">
+              <string>Simple (Adaptive Icons)</string>
+             </property>
+            </item>
+            <item>
+             <property name="text">
               <string>Simple (Light Icons)</string>
              </property>
             </item>

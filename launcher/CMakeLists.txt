@@ -179,6 +179,8 @@ set(ICONS_SOURCES
     # Icons System and related code
     icons/IconUtils.h
     icons/IconUtils.cpp
+    icons/ThemedIconEngine.h
+    icons/ThemedIconEngine.cpp
 )
 
 # Support for Minecraft instances and launch

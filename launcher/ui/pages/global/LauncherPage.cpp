@@ -82,38 +82,25 @@ enum InstSortMode
 
 namespace
 {
-constexpr std::array<QLatin1StringView, 9> k_icon_theme_ids = {
-    "pe_colored"_L1, "pe_light"_L1, "pe_dark"_L1,
-    "pe_blue"_L1,    "OSX"_L1,      "iOS"_L1,
-    "flat"_L1,       "multimc"_L1,  "custom"_L1,
+constexpr std::array<QLatin1StringView, 10> k_icon_theme_ids = {
+    "pe_colored"_L1, "pe_adaptive"_L1, "pe_light"_L1, "pe_dark"_L1,
+    "pe_blue"_L1,    "OSX"_L1,         "iOS"_L1,      "flat"_L1,
+    "multimc"_L1,    "custom"_L1,
 };
-
-QString iconThemeIdForIndex(int index)
-{
-    if (index >= 0 && static_cast<size_t>(index) < k_icon_theme_ids.size())
-    {
-        return QString(k_icon_theme_ids[static_cast<size_t>(index)]);
-    }
-    return {};
-}
-
-int iconThemeIndexForId(QStringView theme)
-{
-    for (size_t i = 0; i < k_icon_theme_ids.size(); ++i)
-    {
-        if (theme == k_icon_theme_ids[i])
-        {
-            return static_cast<int>(i);
-        }
-    }
-    return -1;
-}
 }  // namespace
 
 LauncherPage::LauncherPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::LauncherPage)
 {
     ui->setupUi(this);
+    for (size_t i = 0; i < k_icon_theme_ids.size(); ++i)
+    {
+        ui->themeComboBox->setItemData(static_cast<int>(i),
+                                       QString(k_icon_theme_ids[i]));
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    ui->themeComboBox->addItem(tr("System"), u"system"_s);
+#endif
     refreshFontColors();
 
     ui->sortingModeGroup->setId(ui->sortByNameBtn, Sort_Name);
@@ -245,7 +232,7 @@ void LauncherPage::on_metadataDisableBtn_clicked()
 
 void LauncherPage::onIconThemeChanged(int index)
 {
-    const QString new_icon_theme = iconThemeIdForIndex(index);
+    const QString new_icon_theme = ui->themeComboBox->itemData(index).toString();
     if (new_icon_theme.isEmpty())
     {
         return;
@@ -359,7 +346,7 @@ void LauncherPage::applySettings()
 
     const auto original_icon_theme = settings->get(u"IconTheme"_s).toString();
     const QString new_icon_theme =
-        iconThemeIdForIndex(ui->themeComboBox->currentIndex());
+        ui->themeComboBox->currentData().toString();
     if (!new_icon_theme.isEmpty())
     {
         settings->set(u"IconTheme"_s, new_icon_theme);
@@ -463,7 +450,8 @@ void LauncherPage::loadSettings()
     }
 
     const auto icon_theme = settings->get(u"IconTheme"_s).toString();
-    if (const int icon_index = iconThemeIndexForId(icon_theme); icon_index >= 0)
+    if (const int icon_index = ui->themeComboBox->findData(icon_theme);
+        icon_index >= 0)
     {
         ui->themeComboBox->setCurrentIndex(icon_index);
     }
@@ -652,6 +640,11 @@ void LauncherPage::refreshFontPreview()
 void LauncherPage::retranslate()
 {
     ui->retranslateUi(this);
+    if (const int sys_index = ui->themeComboBox->findData(u"system"_s);
+        sys_index >= 0)
+    {
+        ui->themeComboBox->setItemText(sys_index, tr("System"));
+    }
 }
 
 #include "moc_LauncherPage.cpp"

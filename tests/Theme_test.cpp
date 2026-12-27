@@ -24,6 +24,7 @@
 #include <QTest>
 
 #include <FileSystem.h>
+#include <icons/ThemedIconEngine.h>
 #include <ui/themes/BrightTheme.h>
 #include <ui/themes/CustomTheme.h>
 #include <ui/themes/DarkTheme.h>
@@ -206,6 +207,33 @@ private Q_SLOTS:
                 QVERIFY(pixel == Qt::white || pixel == Qt::black);
             }
         }
+    }
+
+    void testAdaptiveIconTinting()
+    {
+        // Two-tone dark monochrome icon (#000000 primary + #666666 secondary +
+        // transparent background) should adapt cleanly to both light and dark
+        // target foregrounds while preserving alpha hierarchy.
+        QImage mono(4, 2, QImage::Format_RGBA8888);
+        mono.fill(Qt::transparent);
+        mono.setPixelColor(0, 0, QColor(0, 0, 0, 255));
+        mono.setPixelColor(1, 0, QColor(0x66, 0x66, 0x66, 255));
+
+        const QColor light_fg(245, 245, 245);
+        const QImage for_dark_ui =
+            ThemedIconEngine::tintMonochromeImage(mono, light_fg, false);
+        QCOMPARE(for_dark_ui.pixelColor(2, 0).alpha(), 0);
+        QCOMPARE(for_dark_ui.pixelColor(0, 0).red(), 245);
+        QCOMPARE(for_dark_ui.pixelColor(0, 0).alpha(), 255);
+        QVERIFY(for_dark_ui.pixelColor(1, 0).alpha() <
+                for_dark_ui.pixelColor(0, 0).alpha());
+        QVERIFY(for_dark_ui.pixelColor(1, 0).alpha() > 120);
+
+        // In high-contrast mode, secondary strokes stay full alpha.
+        const QImage high_contrast =
+            ThemedIconEngine::tintMonochromeImage(mono, light_fg, true);
+        QCOMPARE(high_contrast.pixelColor(0, 0).alpha(), 255);
+        QCOMPARE(high_contrast.pixelColor(1, 0).alpha(), 255);
     }
 };
 
