@@ -75,7 +75,7 @@ void RemoteTextBrowser::paintEvent(QPaintEvent* event)
     {
         const int scroll_y =
             verticalScrollBar() ? verticalScrollBar()->value() : 0;
-        constexpr int wash_height = 88;
+        constexpr int wash_height = 64;
         const QRect wash_rect(0, -scroll_y, viewport()->width(), wash_height);
         if (wash_rect.intersects(event->rect()))
         {
@@ -83,9 +83,9 @@ void RemoteTextBrowser::paintEvent(QPaintEvent* event)
             QPainter painter(viewport());
 
             QColor top_color = m_ambient_accent;
-            top_color.setAlpha(dark ? 34 : 24);
+            top_color.setAlpha(dark ? 20 : 14);
             QColor mid_color = m_ambient_accent;
-            mid_color.setAlpha(dark ? 11 : 8);
+            mid_color.setAlpha(dark ? 6 : 4);
             QColor bottom_color = m_ambient_accent;
             bottom_color.setAlpha(0);
 
@@ -95,11 +95,6 @@ void RemoteTextBrowser::paintEvent(QPaintEvent* event)
             gradient.setColorAt(0.55, mid_color);
             gradient.setColorAt(1.0, bottom_color);
             painter.fillRect(wash_rect, gradient);
-
-            QColor bar_color = m_ambient_accent;
-            bar_color.setAlpha(dark ? 185 : 165);
-            painter.fillRect(QRect(0, -scroll_y, viewport()->width(), 2),
-                             bar_color);
         }
     }
     QTextBrowser::paintEvent(event);

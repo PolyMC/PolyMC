@@ -386,9 +386,9 @@ void PageContainer::paintEvent(QPaintEvent* event)
     const QPointF end(rtl ? strip.left() : strip.right(), strip.top());
 
     QColor strong = m_header_accent;
-    strong.setAlpha(dark ? 32 : 22);
+    strong.setAlpha(dark ? 18 : 12);
     QColor soft = m_header_accent;
-    soft.setAlpha(dark ? 10 : 7);
+    soft.setAlpha(dark ? 5 : 4);
     QColor clear = m_header_accent;
     clear.setAlpha(0);
 
@@ -401,9 +401,9 @@ void PageContainer::paintEvent(QPaintEvent* event)
     painter.fillRect(strip, wash);
 
     QColor line_start = m_header_accent;
-    line_start.setAlpha(dark ? 95 : 75);
+    line_start.setAlpha(dark ? 45 : 35);
     QColor line_end = m_header_accent;
-    line_end.setAlpha(dark ? 22 : 16);
+    line_end.setAlpha(0);
     QLinearGradient rule(start, end);
     rule.setColorAt(0.0, line_start);
     rule.setColorAt(1.0, line_end);

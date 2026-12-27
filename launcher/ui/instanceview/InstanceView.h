@@ -156,16 +156,17 @@ private:
     // geometry
     int m_leftMargin = 8;
     int m_rightMargin = 8;
-    int m_bottomMargin = 10;
-    int m_categoryMargin = 10;
-    int m_spacing = 8;
-    int m_itemWidth = 108;
+    int m_bottomMargin = 8;
+    int m_categoryMargin = 8;
+    int m_spacing = 6;
+    int m_itemWidth = 104;
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> geometryCache;
 
     // hover state
     QPersistentModelIndex m_hovered_index;
+    bool m_has_hovered_group = false;
     QString m_hovered_group;
 
     // point where the currently active mouse action started in geometry

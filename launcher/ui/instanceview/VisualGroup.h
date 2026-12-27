@@ -50,17 +50,23 @@ struct VisualGroup
 
     static constexpr int headerContentGap() noexcept
     {
-        return 6;
+        return 4;
     }
     static constexpr int rowGap() noexcept
     {
-        return 8;
+        return 6;
+    }
+
+    int effectiveHeaderGap() const noexcept
+    {
+        return m_show_header ? headerContentGap() : 0;
     }
 
     /* data */
     InstanceView* view = nullptr;
     QString text;
     bool collapsed = false;
+    bool m_show_header = true;
     QVector<VisualRow> rows;
     int firstItemIndex = 0;
     int m_verticalPosition = 0;

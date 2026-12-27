@@ -74,6 +74,15 @@ private Q_SLOTS:
             makeSolidImage(32, 32, QColor(250, 252, 250));
         QVERIFY(!AssetColorSampler::extractDominantColor(near_white).isValid());
 
+        // Low-chroma earthy stone/tan tones should be rejected rather than
+        // producing muddy khaki accents.
+        const QImage muddy_tan = makeSolidImage(32, 32, QColor(140, 124, 98));
+        QVERIFY(!AssetColorSampler::extractDominantColor(muddy_tan).isValid());
+
+        const QImage stone_brown = makeSolidImage(32, 32, QColor(112, 100, 82));
+        QVERIFY(
+            !AssetColorSampler::extractDominantColor(stone_brown).isValid());
+
         // Almost entirely neutral gray with only a 1-pixel colored speck should
         // still be rejected as neutral.
         QImage mostly_neutral = makeSolidImage(24, 24, QColor(120, 120, 120));

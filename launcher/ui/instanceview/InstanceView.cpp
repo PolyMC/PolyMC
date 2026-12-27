@@ -253,10 +253,22 @@ void InstanceView::updateGeometries()
         new_groups.push_back(std::move(group));
     }
 
+    const bool hide_single_ungrouped =
+        new_groups.size() == 1 && new_groups[0]->text.isEmpty();
+    for (auto& group : new_groups)
+    {
+        group->m_show_header = !hide_single_ungrouped;
+        if (!group->m_show_header)
+        {
+            group->collapsed = false;
+        }
+    }
+
     m_pressedCategory = nullptr;
     m_groups = std::move(new_groups);
-    if (!m_hovered_group.isEmpty() && !category(m_hovered_group))
+    if (m_has_hovered_group && !category(m_hovered_group))
     {
+        m_has_hovered_group = false;
         m_hovered_group.clear();
     }
     if (m_hovered_index.isValid() && isIndexHidden(m_hovered_index))
@@ -573,13 +585,16 @@ bool InstanceView::viewportEvent(QEvent* event)
 void InstanceView::updateHoverState(const QPoint& pos)
 {
     const QModelIndex new_index = indexAt(pos);
+    bool new_has_group = false;
     QString new_group;
     if (!new_index.isValid())
     {
         VisualGroup::HitResults hit_result = VisualGroup::NoHit;
         const VisualGroup* group = categoryAt(pos + offset(), hit_result);
-        if (group && (hit_result & VisualGroup::CheckboxHit))
+        if (group && group->m_show_header &&
+            (hit_result & VisualGroup::CheckboxHit))
         {
+            new_has_group = true;
             new_group = group->text;
         }
     }
@@ -598,18 +613,27 @@ void InstanceView::updateHoverState(const QPoint& pos)
         }
     }
 
-    if (new_group != m_hovered_group)
+    if (new_has_group != m_has_hovered_group ||
+        (new_has_group && new_group != m_hovered_group))
     {
+        const bool had_group = m_has_hovered_group;
         const QString old_group_name = m_hovered_group;
+        m_has_hovered_group = new_has_group;
         m_hovered_group = new_group;
-        if (const VisualGroup* old_group = category(old_group_name))
+        if (had_group)
         {
-            viewport()->update(old_group->headerRect().translated(-offset()));
+            if (const VisualGroup* old_group = category(old_group_name))
+            {
+                viewport()->update(old_group->headerRect().translated(-offset()));
+            }
         }
-        if (const VisualGroup* current_group = category(m_hovered_group))
+        if (m_has_hovered_group)
         {
-            viewport()->update(
-                current_group->headerRect().translated(-offset()));
+            if (const VisualGroup* current_group = category(m_hovered_group))
+            {
+                viewport()->update(
+                    current_group->headerRect().translated(-offset()));
+            }
         }
     }
 }
@@ -622,9 +646,10 @@ void InstanceView::clearHoverState()
         m_hovered_index = QModelIndex();
         viewport()->update(visualRect(old_index));
     }
-    if (!m_hovered_group.isEmpty())
+    if (m_has_hovered_group)
     {
         const QString old_group_name = m_hovered_group;
+        m_has_hovered_group = false;
         m_hovered_group.clear();
         if (const VisualGroup* old_group = category(old_group_name))
         {
@@ -655,6 +680,10 @@ void InstanceView::paintEvent(QPaintEvent* event)
     option.rect.setWidth(viewport_width);
     for (const auto& category : m_groups)
     {
+        if (!category->m_show_header)
+        {
+            continue;
+        }
         const int y = category->verticalPosition() - verticalOffset();
         QStyleOptionViewItem header_option = option;
         header_option.rect = QRect(
@@ -669,7 +698,7 @@ void InstanceView::paintEvent(QPaintEvent* event)
         {
             header_option.state &= ~QStyle::State_Open;
         }
-        if (hover_enabled && !m_hovered_group.isEmpty() &&
+        if (hover_enabled && m_has_hovered_group &&
             category->text == m_hovered_group)
         {
             header_option.state |= QStyle::State_MouseOver;
@@ -946,7 +975,7 @@ QRect InstanceView::geometryRect(const QModelIndex& index) const
 
     QRect out;
     out.setTop(group->verticalPosition() + group->headerHeight() +
-               VisualGroup::headerContentGap() + row_top);
+               group->effectiveHeaderGap() + row_top);
     out.setLeft(m_leftMargin + x * (itemWidth() + m_spacing));
     out.setSize(itemDelegate()->sizeHint(option, index));
     geometryCache.insert(row, new QRect(out));

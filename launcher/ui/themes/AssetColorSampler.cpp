@@ -214,7 +214,7 @@ QColor extractDominantColor(const QImage& image)
             const OklabColor lab =
                 rgbToOklab(red / 255.0, green / 255.0, blue / 255.0);
             const double chroma = std::hypot(lab.m_a, lab.m_b);
-            if (lab.m_l < 0.14 || lab.m_l > 0.94 || chroma < 0.045)
+            if (lab.m_l < 0.14 || lab.m_l > 0.94 || chroma < 0.08)
             {
                 continue;
             }
@@ -305,7 +305,7 @@ QColor extractDominantColor(const QImage& image)
                          total_w;
 
     const double avg_chroma = std::hypot(avg_a, avg_b);
-    if (avg_chroma < 0.04)
+    if (avg_chroma < 0.07)
     {
         return {};
     }

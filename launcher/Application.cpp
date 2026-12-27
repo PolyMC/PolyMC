@@ -630,7 +630,7 @@ Application::Application(int& argc, char** argv)
         settings_obj->registerSetting(u"IconTheme"_s, u"pe_colored"_s);
         settings_obj->registerSetting(u"ApplicationTheme"_s, u"system"_s);
         settings_obj->registerSetting(u"UseSystemAccent"_s, false);
-        settings_obj->registerSetting(u"DynamicAccentTinting"_s, true);
+        settings_obj->registerSetting(u"DynamicAccentTinting"_s, false);
 
         // Remembered state
         settings_obj->registerSetting(u"LastUsedGroupForNewInstance"_s,

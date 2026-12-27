@@ -100,7 +100,6 @@
 #include "ui/instanceview/InstanceProxyModel.h"
 #include "ui/instanceview/InstanceView.h"
 #include "ui/instanceview/InstanceDelegate.h"
-#include "ui/themes/AssetColorSampler.h"
 #include "ui/widgets/LabeledToolButton.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/dialogs/NewsDialog.h"
@@ -2143,7 +2142,6 @@ void MainWindow::iconUpdated(QString icon)
         const auto instance_icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
         ui->actionChangeInstIcon->setIcon(instance_icon);
         ui->changeIconButton->setIcon(instance_icon);
-        updateSelectedInstanceAccent();
     }
     if (view && view->viewport())
     {
@@ -2157,37 +2155,10 @@ void MainWindow::updateInstanceToolIcon(const QString& key)
     const auto icon = APPLICATION->icons()->getIcon(m_currentInstIcon);
     ui->actionChangeInstIcon->setIcon(icon);
     ui->changeIconButton->setIcon(icon);
-    updateSelectedInstanceAccent();
-}
-
-void MainWindow::updateSelectedInstanceAccent()
-{
-    if (!m_selectedInstance || !APPLICATION->isDynamicAccentEnabled())
-    {
-        ui->changeIconButton->setAccentColor(QColor());
-        ui->renameButton->setAccentColor(QColor());
-        return;
-    }
-
-    const QColor raw_color = AssetColorSampler::cachedColorForIcon(
-        u"instance:"_s + m_currentInstIcon,
-        APPLICATION->icons()->getIcon(m_currentInstIcon));
-    if (!raw_color.isValid())
-    {
-        ui->changeIconButton->setAccentColor(QColor());
-        ui->renameButton->setAccentColor(QColor());
-        return;
-    }
-
-    const auto tuned =
-        AssetColorSampler::tuneForPalette(raw_color, palette());
-    ui->changeIconButton->setAccentColor(tuned.m_accent);
-    ui->renameButton->setAccentColor(tuned.m_accent);
 }
 
 void MainWindow::onThemeOrAccentChanged()
 {
-    updateSelectedInstanceAccent();
     if (view && view->viewport())
     {
         view->viewport()->update();
