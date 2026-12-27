@@ -25,6 +25,7 @@ public:
     ~LogoCache() override;
 
     QIcon icon(const QString& name, const QString& url);
+    [[nodiscard]] QIcon cachedIcon(const QString& name) const;
     QString path(const QString& name, const QString& url);
 
 Q_SIGNALS:

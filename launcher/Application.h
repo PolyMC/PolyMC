@@ -231,6 +231,7 @@ private Q_SLOTS:
 
 private:
     void onIconsDirChanged(const Setting&, const QVariant& value);
+    void onIconAssetUpdated(const QString& key);
     void insertTheme(ITheme* theme);
     void detectLibraries();
     void onAboutToQuit();

@@ -362,6 +362,11 @@ QString ModpackListModel::logoPath(const QString& logo, const QString& url)
     return m_logos->path(logo, url);
 }
 
+QIcon ModpackListModel::cachedLogo(const QString& logo) const
+{
+    return m_logos ? m_logos->cachedIcon(logo) : QIcon();
+}
+
 /******** Request callbacks ********/
 
 void ModpackListModel::onLogoLoaded(const QString& logo)
@@ -374,6 +379,7 @@ void ModpackListModel::onLogoLoaded(const QString& logo)
                              {Qt::DecorationRole});
         }
     }
+    Q_EMIT logoLoaded(logo);
 }
 
 void ModpackListModel::searchRequestFinished(QJsonDocument& doc)

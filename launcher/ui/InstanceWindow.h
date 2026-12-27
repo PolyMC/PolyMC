@@ -85,6 +85,9 @@ private Q_SLOTS:
     void runningStateChanged(bool running);
     void on_instanceStatusChanged(MinecraftInstance::Status,
                                   MinecraftInstance::Status status);
+    void onIconUpdated(QString key);
+    void onInstancePropertiesChanged(MinecraftInstance* instance);
+    void updateLocalAccent();
     void processPendingDrops();
 
 protected:

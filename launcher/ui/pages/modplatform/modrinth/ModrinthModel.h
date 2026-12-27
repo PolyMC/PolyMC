@@ -89,11 +89,15 @@ public:
     void searchWithTerm(const QString& term, const int sort);
 
     QString logoPath(const QString& logo, const QString& url);
+    [[nodiscard]] QIcon cachedLogo(const QString& logo) const;
 
     inline bool canFetchMore(const QModelIndex& /*parent*/) const override
     {
         return searchState == CanPossiblyFetchMore;
     }
+
+Q_SIGNALS:
+    void logoLoaded(const QString& logo);
 
 public Q_SLOTS:
     void searchRequestFinished(QJsonDocument& doc);

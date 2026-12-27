@@ -51,6 +51,8 @@
 #include <QInputDialog>
 #include <QProcess>
 #include <Qt>
+#include <QApplication>
+#include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
 #include <QHeaderView>
@@ -70,6 +72,8 @@
 #include "FileSystem.h"
 
 #include "ui/GuiUtil.h"
+#include "ui/themes/AssetColorSampler.h"
+#include "ui/themes/ThemeUtils.h"
 #include "DesktopServices.h"
 
 #include "Application.h"
@@ -143,6 +147,10 @@ WorldListPage::WorldListPage(MinecraftInstance* instance,
     connect(ui->worldTreeView->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &WorldListPage::worldChanged);
+    connect(APPLICATION, &Application::applicationThemeChanged, this,
+            &WorldListPage::updateWorldAccent);
+    connect(APPLICATION, &Application::dynamicAccentChanged, this,
+            &WorldListPage::updateWorldAccent);
     worldChanged(QModelIndex(), QModelIndex());
 }
 
@@ -288,6 +296,7 @@ void WorldListPage::on_actionReset_Icon_triggered()
     if (m_worlds->resetIcon(selected_index.row()))
     {
         ui->actionReset_Icon->setEnabled(false);
+        updateWorldAccent();
     }
 }
 
@@ -410,6 +419,54 @@ void WorldListPage::worldChanged(const QModelIndex& /*current*/,
     ui->actionDatapacks->setEnabled(enable);
     const bool has_icon = !index.data(WorldList::IconFileRole).isNull();
     ui->actionReset_Icon->setEnabled(enable && has_icon);
+    updateWorldAccent();
+}
+
+void WorldListPage::updateWorldAccent()
+{
+    if (!APPLICATION->isDynamicAccentEnabled())
+    {
+        ThemeUtils::clearSparseAccentPalette(ui->worldTreeView);
+        return;
+    }
+
+    const QModelIndex index = getSelectedWorld();
+    if (!index.isValid())
+    {
+        ThemeUtils::clearSparseAccentPalette(ui->worldTreeView);
+        return;
+    }
+
+    const QString icon_file =
+        m_worlds->data(index, WorldList::IconFileRole).toString();
+    if (icon_file.isEmpty())
+    {
+        ThemeUtils::clearSparseAccentPalette(ui->worldTreeView);
+        return;
+    }
+
+    const QFileInfo icon_info(icon_file);
+    if (!icon_info.isFile())
+    {
+        ThemeUtils::clearSparseAccentPalette(ui->worldTreeView);
+        return;
+    }
+
+    const QString cache_key =
+        u"world:"_s + icon_file + u':' +
+        QString::number(icon_info.lastModified().toMSecsSinceEpoch());
+    const QColor raw_color =
+        AssetColorSampler::cachedColorForFile(cache_key, icon_file);
+    if (!raw_color.isValid())
+    {
+        ThemeUtils::clearSparseAccentPalette(ui->worldTreeView);
+        return;
+    }
+
+    const auto tuned =
+        AssetColorSampler::tuneForPalette(raw_color, QApplication::palette());
+    ThemeUtils::applySparseAccentPalette(ui->worldTreeView, tuned.m_accent,
+                                         QApplication::palette());
 }
 
 void WorldListPage::on_actionAdd_triggered()

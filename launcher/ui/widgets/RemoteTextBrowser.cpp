@@ -4,11 +4,16 @@
 #include "Application.h"
 #include "DesktopServices.h"
 #include "net/Download.h"
+#include "ui/themes/ThemeUtils.h"
 
 #include <QCryptographicHash>
 #include <QDebug>
 #include <QFile>
 #include <QImageReader>
+#include <QLinearGradient>
+#include <QPaintEvent>
+#include <QPainter>
+#include <QScrollBar>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -52,6 +57,52 @@ RemoteTextBrowser::RemoteTextBrowser(QWidget* parent) : QTextBrowser(parent)
 RemoteTextBrowser::~RemoteTextBrowser()
 {
     cancelJobs();
+}
+
+void RemoteTextBrowser::setAmbientAccent(const QColor& accent)
+{
+    if (m_ambient_accent == accent)
+    {
+        return;
+    }
+    m_ambient_accent = accent;
+    viewport()->update();
+}
+
+void RemoteTextBrowser::paintEvent(QPaintEvent* event)
+{
+    if (m_ambient_accent.isValid() && !ThemeUtils::isHighContrast())
+    {
+        const int scroll_y =
+            verticalScrollBar() ? verticalScrollBar()->value() : 0;
+        constexpr int wash_height = 88;
+        const QRect wash_rect(0, -scroll_y, viewport()->width(), wash_height);
+        if (wash_rect.intersects(event->rect()))
+        {
+            const bool dark = ThemeUtils::isDarkPalette(palette());
+            QPainter painter(viewport());
+
+            QColor top_color = m_ambient_accent;
+            top_color.setAlpha(dark ? 34 : 24);
+            QColor mid_color = m_ambient_accent;
+            mid_color.setAlpha(dark ? 11 : 8);
+            QColor bottom_color = m_ambient_accent;
+            bottom_color.setAlpha(0);
+
+            QLinearGradient gradient(wash_rect.topLeft(),
+                                     wash_rect.bottomLeft());
+            gradient.setColorAt(0.0, top_color);
+            gradient.setColorAt(0.55, mid_color);
+            gradient.setColorAt(1.0, bottom_color);
+            painter.fillRect(wash_rect, gradient);
+
+            QColor bar_color = m_ambient_accent;
+            bar_color.setAlpha(dark ? 185 : 165);
+            painter.fillRect(QRect(0, -scroll_y, viewport()->width(), 2),
+                             bar_color);
+        }
+    }
+    QTextBrowser::paintEvent(event);
 }
 
 void RemoteTextBrowser::cancelJobs()
@@ -99,6 +150,7 @@ void RemoteTextBrowser::resetDocument()
 
 void RemoteTextBrowser::clear()
 {
+    m_ambient_accent = QColor();
     cancelJobs();
     resetDocument();
 }

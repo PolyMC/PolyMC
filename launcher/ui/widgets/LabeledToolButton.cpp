@@ -34,12 +34,16 @@
  */
 
 #include <QLabel>
+#include <QPaintEvent>
+#include <QPainter>
+#include <QRectF>
 #include <QResizeEvent>
 #include <QStyleOption>
 #include <QStyle>
 #include <QRect>
 #include <QSizePolicy>
 #include "LabeledToolButton.h"
+#include "ui/themes/ThemeUtils.h"
 
 /*
  *
@@ -73,6 +77,54 @@ void LabeledToolButton::setIcon(QIcon icon)
 {
     m_icon = icon;
     resetIcon();
+}
+
+void LabeledToolButton::setAccentColor(const QColor& color)
+{
+    if (m_accent_color == color)
+    {
+        return;
+    }
+    m_accent_color = color;
+    update();
+}
+
+void LabeledToolButton::paintEvent(QPaintEvent* event)
+{
+    QToolButton::paintEvent(event);
+
+    if (!m_accent_color.isValid() || !isEnabled() ||
+        ThemeUtils::isHighContrast())
+    {
+        return;
+    }
+
+    const QRectF area = QRectF(rect()).adjusted(2.0, 2.0, -2.0, -2.0);
+    if (area.width() <= 6.0 || area.height() <= 6.0)
+    {
+        return;
+    }
+
+    const bool dark = ThemeUtils::isDarkPalette(palette());
+    const bool rtl = layoutDirection() == Qt::RightToLeft;
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    QColor wash = m_accent_color;
+    wash.setAlpha(dark ? 30 : 22);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(wash);
+    painter.drawRoundedRect(area, 6.0, 6.0);
+
+    QColor bar = m_accent_color;
+    bar.setAlpha(dark ? 210 : 190);
+    constexpr qreal bar_w = 3.0;
+    const qreal bar_x = rtl ? (area.right() - bar_w - 1.0) : (area.left() + 1.0);
+    const QRectF bar_rect(bar_x, area.top() + 4.0, bar_w,
+                          qMax(qreal(4.0), area.height() - 8.0));
+    painter.setBrush(bar);
+    painter.drawRoundedRect(bar_rect, 1.5, 1.5);
 }
 
 /*!
@@ -134,7 +186,8 @@ void LabeledToolButton::resetIcon()
         scaled_width = 160;
     }
     const QSize scaled_size(scaled_width, 80);
-    const auto pixmap = m_icon.pixmap(scaled_size);
+    const auto pixmap = ThemeUtils::renderCrispIconPixmap(
+        m_icon, scaled_size, devicePixelRatioF());
     m_label->setPixmap(pixmap);
     m_label->setMinimumHeight(80);
     m_label->setSizePolicy(QSizePolicy::MinimumExpanding,

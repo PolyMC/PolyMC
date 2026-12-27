@@ -15,12 +15,14 @@
 
 #pragma once
 
+#include <QColor>
 #include <QToolButton>
 #include <QIcon>
 #include <QString>
 #include <QSize>
 
 class QLabel;
+class QPaintEvent;
 
 class LabeledToolButton : public QToolButton
 {
@@ -28,6 +30,7 @@ class LabeledToolButton : public QToolButton
 
     QLabel* m_label;
     QIcon m_icon;
+    QColor m_accent_color;
 
 public:
     LabeledToolButton(QWidget* parent = nullptr);
@@ -35,9 +38,11 @@ public:
     QString text() const;
     void setText(const QString& text);
     void setIcon(QIcon icon);
-    virtual QSize sizeHint() const;
+    void setAccentColor(const QColor& color);
+    QSize sizeHint() const override;
 
 protected:
-    void resizeEvent(QResizeEvent* event);
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void resetIcon();
 };

@@ -46,6 +46,7 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "net/Download.h"
 
+#include "ui/themes/AssetColorSampler.h"
 #include "ui/widgets/ProjectItem.h"
 
 #include "Markdown.h"
@@ -114,6 +115,12 @@ ModrinthPage::ModrinthPage(NewInstanceDialog* dialog, Modrinth::Source source,
             &ModrinthPage::onSelectionChanged);
     connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
             &ModrinthPage::onVersionSelectionChanged);
+    connect(m_model, &Modrinth::ModpackListModel::logoLoaded, this,
+            &ModrinthPage::onLogoLoaded);
+    connect(APPLICATION, &Application::applicationThemeChanged, this,
+            &ModrinthPage::updateAmbientAccent);
+    connect(APPLICATION, &Application::dynamicAccentChanged, this,
+            &ModrinthPage::updateAmbientAccent);
 
     ui->packView->setItemDelegate(new ProjectItemDelegate(this));
 }
@@ -144,6 +151,7 @@ void ModrinthPage::openedImpl()
     if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
     {
         updateUI();
+        updateAmbientAccent();
     }
 }
 
@@ -188,6 +196,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
     }
 
     current = m_model->data(index, Qt::UserRole).value<Modrinth::Modpack>();
+    updateAmbientAccent();
 
     if (!current.extraInfoLoaded)
     {
@@ -505,6 +514,45 @@ void ModrinthPage::onVersionSelectionChanged(QString text)
     }
     selectedVersion = ui->versionSelectionBox->currentData().toString();
     suggestCurrent();
+}
+
+void ModrinthPage::onLogoLoaded(const QString& logo)
+{
+    if (!current.iconName.isEmpty() && current.iconName == logo)
+    {
+        updateAmbientAccent();
+    }
+}
+
+void ModrinthPage::updateAmbientAccent()
+{
+    if (!m_model || current.iconName.isEmpty() ||
+        !APPLICATION->isDynamicAccentEnabled())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const QIcon icon = m_model->cachedLogo(current.iconName);
+    if (icon.isNull())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const QString cache_key =
+        u"logo:"_s + metaEntryBase() + u':' + current.iconName;
+    const QColor raw_color =
+        AssetColorSampler::cachedColorForIcon(cache_key, icon);
+    if (!raw_color.isValid())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const auto tuned =
+        AssetColorSampler::tuneForPalette(raw_color, palette());
+    ui->packDescription->setAmbientAccent(tuned.m_accent);
 }
 
 #include "moc_ModrinthPage.cpp"

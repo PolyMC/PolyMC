@@ -128,6 +128,8 @@ private Q_SLOTS:
 private:
     void onInfoLoaded();
     void onVersionsLoaded();
+    void onLogoLoaded(const QString& logo);
+    void updateAmbientAccent();
 
     Ui::ModrinthPage* ui;
     NewInstanceDialog* dialog;

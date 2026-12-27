@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <QColor>
 #include <QWidget>
 #include <QModelIndex>
 #include <QString>
@@ -44,6 +45,7 @@
 #include "ui/pages/BasePageContainer.h"
 
 class QLayout;
+class QHBoxLayout;
 class IconLabel;
 class QSortFilterProxyModel;
 class PageModel;
@@ -96,7 +98,12 @@ public:
         m_container = container;
     }
 
+    void setHeaderAccent(const QColor& accent);
+
     void changeEvent(QEvent* event) override;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
 
 private:
     void createUI();
@@ -124,5 +131,7 @@ private:
     QListView* m_pageList;
     QLabel* m_header;
     IconLabel* m_iconHeader;
+    QHBoxLayout* m_header_layout = nullptr;
     QGridLayout* m_layout;
+    QColor m_header_accent;
 };

@@ -45,6 +45,7 @@ public:
     };
 
     QString debugName() const;
+    [[nodiscard]] QIcon cachedLogo(const QString& name) const;
 
     /* Retrieve information from the model at a given index with the given role
      */
@@ -82,6 +83,9 @@ public:
     {
         return searchState == CanPossiblyFetchMore;
     };
+
+Q_SIGNALS:
+    void logoLoaded(const QString& logo);
 
 public Q_SLOTS:
     void searchRequestSucceeded();

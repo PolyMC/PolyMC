@@ -125,6 +125,8 @@ private:
     void onCategoriesFailed(QString reason);
     void markFilterChanged();
     void markFilterUnchanged();
+    void onLogoLoaded(const QString& logo);
+    void updateAmbientAccent();
 
 protected:
     Ui::ModPage* ui = nullptr;

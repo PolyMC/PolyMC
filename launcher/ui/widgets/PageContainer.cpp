@@ -51,12 +51,18 @@
 #include <QStyle>
 #include <QFont>
 #include <QIcon>
+#include <QLinearGradient>
+#include <QPaintEvent>
+#include <QPainter>
+#include <QPen>
+#include <QPointF>
 #include <QSize>
 #include <QItemSelectionModel>
 #include <QEvent>
 
 #include <utility>
 
+#include "ui/themes/ThemeUtils.h"
 #include "ui/widgets/IconLabel.h"
 
 #include "DesktopServices.h"
@@ -124,6 +130,8 @@ PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
             &PageContainer::focusCurrentPageSearch);
     connect(APPLICATION, &Application::iconThemeChanged, this,
             &PageContainer::refreshIcons);
+    connect(APPLICATION, &Application::applicationThemeChanged, this,
+            &PageContainer::refreshIcons);
 }
 
 bool PageContainer::selectPage(QString id)
@@ -182,26 +190,26 @@ void PageContainer::createUI()
     }
     m_header->setFont(header_label_font);
 
-    auto* header_layout = new QHBoxLayout;
+    m_header_layout = new QHBoxLayout;
     const int left_margin =
         APPLICATION->style()->pixelMetric(QStyle::PM_LayoutLeftMargin);
-    header_layout->addSpacerItem(new QSpacerItem(
+    m_header_layout->addSpacerItem(new QSpacerItem(
         left_margin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
-    header_layout->addWidget(m_header);
-    header_layout->addSpacerItem(
+    m_header_layout->addWidget(m_header);
+    m_header_layout->addSpacerItem(
         new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Ignored));
-    header_layout->addWidget(m_iconHeader);
+    m_header_layout->addWidget(m_iconHeader);
     const int right_margin =
         APPLICATION->style()->pixelMetric(QStyle::PM_LayoutRightMargin);
-    header_layout->addSpacerItem(new QSpacerItem(
+    m_header_layout->addSpacerItem(new QSpacerItem(
         right_margin, 0, QSizePolicy::Fixed, QSizePolicy::Ignored));
-    header_layout->setContentsMargins(0, 6, 0, 0);
+    m_header_layout->setContentsMargins(0, 6, 0, 4);
 
     m_pageStack->setContentsMargins(0, 0, 0, 0);
     m_pageStack->addWidget(new QWidget(this));
 
     m_layout = new QGridLayout;
-    m_layout->addLayout(header_layout, 0, 1, 1, 1);
+    m_layout->addLayout(m_header_layout, 0, 1, 1, 1);
     m_layout->addWidget(m_pageList, 0, 0, 2, 1);
     m_layout->addLayout(m_pageStack, 1, 1, 1, 1);
     m_layout->setColumnStretch(1, 4);
@@ -338,6 +346,70 @@ bool PageContainer::saveAll()
         }
     }
     return true;
+}
+
+void PageContainer::setHeaderAccent(const QColor& accent)
+{
+    if (m_header_accent == accent)
+    {
+        return;
+    }
+    m_header_accent = accent;
+    update();
+}
+
+void PageContainer::paintEvent(QPaintEvent* event)
+{
+    QWidget::paintEvent(event);
+
+    if (!m_header_accent.isValid() || !m_header_layout ||
+        ThemeUtils::isHighContrast())
+    {
+        return;
+    }
+
+    QRect strip = m_header_layout->geometry();
+    if (strip.isEmpty())
+    {
+        return;
+    }
+    strip.setTop(0);
+    strip.setBottom(strip.bottom() + 2);
+    if (!strip.intersects(event->rect()))
+    {
+        return;
+    }
+
+    const bool dark = ThemeUtils::isDarkPalette(palette());
+    const bool rtl = layoutDirection() == Qt::RightToLeft;
+    const QPointF start(rtl ? strip.right() : strip.left(), strip.top());
+    const QPointF end(rtl ? strip.left() : strip.right(), strip.top());
+
+    QColor strong = m_header_accent;
+    strong.setAlpha(dark ? 32 : 22);
+    QColor soft = m_header_accent;
+    soft.setAlpha(dark ? 10 : 7);
+    QColor clear = m_header_accent;
+    clear.setAlpha(0);
+
+    QLinearGradient wash(start, end);
+    wash.setColorAt(0.0, strong);
+    wash.setColorAt(0.55, soft);
+    wash.setColorAt(1.0, clear);
+
+    QPainter painter(this);
+    painter.fillRect(strip, wash);
+
+    QColor line_start = m_header_accent;
+    line_start.setAlpha(dark ? 95 : 75);
+    QColor line_end = m_header_accent;
+    line_end.setAlpha(dark ? 22 : 16);
+    QLinearGradient rule(start, end);
+    rule.setColorAt(0.0, line_start);
+    rule.setColorAt(1.0, line_end);
+    painter.setPen(QPen(QBrush(rule), 1.0));
+    painter.drawLine(QPointF(strip.left(), strip.bottom()),
+                     QPointF(strip.right(), strip.bottom()));
 }
 
 void PageContainer::changeEvent(QEvent* event)

@@ -39,6 +39,7 @@
 #include "InstanceView.h"
 #include "minecraft/MinecraftInstance.h"
 #include "rainbow.h"
+#include "ui/themes/AssetColorSampler.h"
 #include "ui/themes/ThemeUtils.h"
 
 #include <QApplication>
@@ -394,8 +395,23 @@ void ListViewDelegate::paint(QPainter* painter,
     }
 
     const bool high_contrast = ThemeUtils::isHighContrast();
-    const QColor card_accent =
-        ThemeUtils::paletteAccentColor(opt.palette, color_group);
+    auto* instance = static_cast<MinecraftInstance*>(
+        index.data(InstanceList::InstancePointerRole).value<void*>());
+
+    QColor card_accent = ThemeUtils::paletteAccentColor(opt.palette, color_group);
+    if (instance && !high_contrast && APPLICATION &&
+        APPLICATION->isDynamicAccentEnabled())
+    {
+        const QString icon_key = instance->iconKey();
+        const QColor raw_color = AssetColorSampler::cachedColorForIcon(
+            u"instance:"_s + icon_key, opt.icon);
+        if (raw_color.isValid())
+        {
+            card_accent =
+                AssetColorSampler::tuneForPalette(raw_color, opt.palette)
+                    .m_accent;
+        }
+    }
 
     // Draw full-tile rounded card background, hover, selection, and focus ring
     drawInstanceCardBackground(painter, opt, color_group, card_accent,
@@ -470,8 +486,6 @@ void ListViewDelegate::paint(QPainter* painter,
         line.draw(painter, position);
     }
 
-    auto* instance = static_cast<MinecraftInstance*>(
-        index.data(InstanceList::InstancePointerRole).value<void*>());
     if (instance)
     {
         drawInstanceBadges(painter, opt, color_group, instance, icon_mode,

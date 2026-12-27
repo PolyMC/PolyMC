@@ -54,6 +54,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "ui/dialogs/ModDownloadDialog.h"
+#include "ui/themes/AssetColorSampler.h"
 #include "ui/widgets/ProjectItem.h"
 
 using namespace Qt::StringLiterals;
@@ -139,6 +140,11 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
 
     ui->packView->setItemDelegate(new ProjectItemDelegate(this));
     ui->packView->installEventFilter(this);
+
+    connect(APPLICATION, &Application::applicationThemeChanged, this,
+            &ModPage::updateAmbientAccent);
+    connect(APPLICATION, &Application::dynamicAccentChanged, this,
+            &ModPage::updateAmbientAccent);
 }
 
 ModPage::~ModPage()
@@ -163,6 +169,8 @@ void ModPage::initializeListModel(ModPlatform::ListModel* model)
     connect(ui->packView->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &ModPage::onSelectionChanged);
+    connect(listModel, &ModPlatform::ListModel::logoLoaded, this,
+            &ModPage::onLogoLoaded);
 }
 
 void ModPage::addFilterWidget(ModPage* page, MinecraftInstance* instance)
@@ -401,6 +409,46 @@ void ModPage::onSelectionChanged(QModelIndex index, QModelIndex /*previous*/)
     }
 
     updateUi();
+    updateAmbientAccent();
+}
+
+void ModPage::onLogoLoaded(const QString& logo)
+{
+    if (!current.logoName.isEmpty() && current.logoName == logo)
+    {
+        updateAmbientAccent();
+    }
+}
+
+void ModPage::updateAmbientAccent()
+{
+    if (!listModel || current.logoName.isEmpty() ||
+        !APPLICATION->isDynamicAccentEnabled())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const QIcon icon = listModel->cachedLogo(current.logoName);
+    if (icon.isNull())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const QString cache_key =
+        u"logo:"_s + metaEntryBase() + u':' + current.logoName;
+    const QColor raw_color =
+        AssetColorSampler::cachedColorForIcon(cache_key, icon);
+    if (!raw_color.isValid())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const auto tuned =
+        AssetColorSampler::tuneForPalette(raw_color, palette());
+    ui->packDescription->setAmbientAccent(tuned.m_accent);
 }
 
 void ModPage::onVersionSelectionChanged(QString text)

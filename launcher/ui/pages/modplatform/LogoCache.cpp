@@ -61,6 +61,15 @@ QIcon LogoCache::icon(const QString& name, const QString& url)
     return APPLICATION->getThemedIcon(m_placeholder);
 }
 
+QIcon LogoCache::cachedIcon(const QString& name) const
+{
+    if (auto it = m_icons.constFind(name); it != m_icons.constEnd())
+    {
+        return *it;
+    }
+    return {};
+}
+
 QString LogoCache::path(const QString& name, const QString& url)
 {
     if (m_icons.contains(name))

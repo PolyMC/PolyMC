@@ -96,6 +96,7 @@ private:
     bool isWorldSafe(const QModelIndex& index) const;
     bool worldSafetyNagQuestion(const QString& action);
     void mceditError();
+    void updateWorldAccent();
 
 private:
     Ui::WorldListPage* ui;

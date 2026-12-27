@@ -120,11 +120,17 @@ void ListModel::onLogoLoaded(const QString& logo)
                              {Qt::DecorationRole});
         }
     }
+    Q_EMIT logoLoaded(logo);
 }
 
 QString ListModel::logoPath(const QString& logo, const QString& url)
 {
     return m_logos->path(logo, url);
+}
+
+QIcon ListModel::cachedLogo(const QString& logo) const
+{
+    return m_logos ? m_logos->cachedIcon(logo) : QIcon();
 }
 
 Qt::ItemFlags ListModel::flags(const QModelIndex& index) const

@@ -55,6 +55,7 @@
 #include "ui/pages/global/APIPage.h"
 #include "ui/pages/global/CustomCommandsPage.h"
 
+#include "ui/themes/AssetColorSampler.h"
 #include "ui/themes/ITheme.h"
 #include "ui/themes/SystemTheme.h"
 #include "ui/themes/DarkTheme.h"
@@ -921,6 +922,8 @@ Application::Application(int& argc, char** argv)
             folders, icon_directory_setting->get().toString());
         connect(icon_directory_setting.get(), &Setting::SettingChanged, this,
                 &Application::onIconsDirChanged);
+        connect(m_d->m_icons.get(), &IconList::iconUpdated, this,
+                &Application::onIconAssetUpdated);
         qCDebug(lcLauncher) << "<> Instance icons intialized.";
     }
 
@@ -1078,7 +1081,13 @@ Application::Application(int& argc, char** argv)
 
 void Application::onIconsDirChanged(const Setting&, const QVariant& value)
 {
+    AssetColorSampler::clearCache();
     m_d->m_icons->directoryChanged(value.toString());
+}
+
+void Application::onIconAssetUpdated(const QString& key)
+{
+    AssetColorSampler::invalidate(u"instance:"_s + key);
 }
 
 void Application::insertTheme(ITheme* theme)

@@ -56,6 +56,7 @@
 #include "Json.h"
 #include "net/Download.h"
 #include "ui/dialogs/NewInstanceDialog.h"
+#include "ui/themes/AssetColorSampler.h"
 
 using namespace Qt::StringLiterals;
 
@@ -105,6 +106,12 @@ FlamePage::FlamePage(NewInstanceDialog* dialog, QWidget* parent)
             &FlamePage::onSelectionChanged);
     connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
             &FlamePage::onVersionSelectionChanged);
+    connect(listModel, &Flame::ListModel::logoLoaded, this,
+            &FlamePage::onLogoLoaded);
+    connect(APPLICATION, &Application::applicationThemeChanged, this,
+            &FlamePage::updateAmbientAccent);
+    connect(APPLICATION, &Application::dynamicAccentChanged, this,
+            &FlamePage::updateAmbientAccent);
 }
 
 FlamePage::~FlamePage()
@@ -156,6 +163,7 @@ void FlamePage::openedImpl()
     if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
     {
         updateUi();
+        updateAmbientAccent();
     }
 }
 
@@ -228,6 +236,45 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     }
 
     updateUi();
+    updateAmbientAccent();
+}
+
+void FlamePage::onLogoLoaded(const QString& logo)
+{
+    if (!current.logoName.isEmpty() && current.logoName == logo)
+    {
+        updateAmbientAccent();
+    }
+}
+
+void FlamePage::updateAmbientAccent()
+{
+    if (!listModel || current.logoName.isEmpty() ||
+        !APPLICATION->isDynamicAccentEnabled())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const QIcon icon = listModel->cachedLogo(current.logoName);
+    if (icon.isNull())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const QString cache_key = u"logo:FlamePacks:"_s + current.logoName;
+    const QColor raw_color =
+        AssetColorSampler::cachedColorForIcon(cache_key, icon);
+    if (!raw_color.isValid())
+    {
+        ui->packDescription->setAmbientAccent(QColor());
+        return;
+    }
+
+    const auto tuned =
+        AssetColorSampler::tuneForPalette(raw_color, palette());
+    ui->packDescription->setAmbientAccent(tuned.m_accent);
 }
 
 void FlamePage::onVersionsLoaded()

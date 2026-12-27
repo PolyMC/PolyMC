@@ -59,6 +59,11 @@ QString ListModel::debugName() const
     return m_parent->debugName();
 }
 
+QIcon ListModel::cachedLogo(const QString& name) const
+{
+    return m_logos ? m_logos->cachedIcon(name) : QIcon();
+}
+
 /******** Make data requests ********/
 
 void ListModel::fetchMore(const QModelIndex& parent)
@@ -354,6 +359,7 @@ void ListModel::onLogoLoaded(const QString& logo)
                              {Qt::DecorationRole});
         }
     }
+    Q_EMIT logoLoaded(logo);
 }
 
 void ListModel::searchRequestSucceeded()

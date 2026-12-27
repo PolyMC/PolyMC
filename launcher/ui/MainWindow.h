@@ -211,6 +211,7 @@ private Q_SLOTS:
     void updateNewsLabel();
 
     void updateCat();
+    void onThemeOrAccentChanged();
 
     void konamiTriggered();
 
@@ -229,6 +230,7 @@ private:
     void activateInstance(InstancePtr instance);
     void setCatBackground(bool enabled);
     void updateInstanceToolIcon(const QString& key);
+    void updateSelectedInstanceAccent();
     void setSelectedInstanceById(const QString& id);
     void updateStatusCenter();
 

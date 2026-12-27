@@ -92,6 +92,8 @@ public:
 private:
     void suggestCurrent();
     void onVersionsLoaded();
+    void onLogoLoaded(const QString& logo);
+    void updateAmbientAccent();
 
 private Q_SLOTS:
     void triggerSearch();

@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QByteArray>
+#include <QIcon>
 #include <QList>
 #include <QString>
 #include <QVariant>
@@ -33,7 +34,11 @@ public:
     void fetchMore(const QModelIndex& parent) override;
 
     QString logoPath(const QString& logo, const QString& url);
+    [[nodiscard]] QIcon cachedLogo(const QString& logo) const;
     void searchWithTerm(const QString& term, int sort);
+
+Q_SIGNALS:
+    void logoLoaded(const QString& logo);
 
 private Q_SLOTS:
     void performPaginatedSearch();

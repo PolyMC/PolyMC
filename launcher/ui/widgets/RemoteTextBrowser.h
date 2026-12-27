@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QHash>
 #include <QImage>
 #include <QList>
@@ -24,11 +25,14 @@ public:
     RemoteTextBrowser(QWidget* parent = nullptr);
     ~RemoteTextBrowser() override;
 
+    void setAmbientAccent(const QColor& accent);
+
 protected:
     static constexpr int Marked = QTextFormat::UserProperty + 1;
     static constexpr int AuthorSize = QTextFormat::UserProperty + 2;
 
     QVariant loadResource(int type, const QUrl& url) override;
+    void paintEvent(QPaintEvent* event) override;
 
 public Q_SLOTS:
     void setHtml(const QString& text);
@@ -78,4 +82,5 @@ private:
     QHash<QObject*, PendingJob> m_pendingJobs;
 
     QList<QPointer<NetJob>> m_jobs;
+    QColor m_ambient_accent;
 };
