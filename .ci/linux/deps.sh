@@ -21,6 +21,7 @@ pacman -Syu --noconfirm --overwrite "*" \
 	libarchive \
 	qt6-imageformats \
 	qt6-svg \
+	qt6-wayland \
 	scdoc \
 	strace \
 	unzip \
