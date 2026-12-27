@@ -122,7 +122,10 @@ public:
     std::vector<ITheme*> getValidApplicationThemes();
 
     void setApplicationTheme(const QString& name, bool initial);
+    void reapplyApplicationTheme();
     void notifyCatThemeChanged();
+    void notifyDynamicAccentChanged();
+    [[nodiscard]] bool isDynamicAccentEnabled() const;
 
     ExternalUpdater* updater() const;
 
@@ -200,6 +203,7 @@ Q_SIGNALS:
     void iconThemeChanged();
     void applicationThemeChanged();
     void catThemeChanged();
+    void dynamicAccentChanged();
 
 #ifdef Q_OS_MACOS
     void clickedOnDock();
@@ -219,6 +223,11 @@ private Q_SLOTS:
     void controllerSucceeded();
     void controllerFailed(const QString& error);
     void setupWizardFinished(int status);
+    void onSystemColorSchemeChanged(Qt::ColorScheme scheme);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    void onContrastPreferenceChanged(Qt::ContrastPreference preference);
+#endif
+    void onSystemThemeChanged();
 
 private:
     void onIconsDirChanged(const Setting&, const QVariant& value);

@@ -331,7 +331,27 @@
             </property>
            </widget>
           </item>
-          <item row="2" column="0">
+          <item row="2" column="1">
+           <widget class="QCheckBox" name="useSystemAccentCheckBox">
+            <property name="toolTip">
+             <string>Use the operating system's accent color for application themes.</string>
+            </property>
+            <property name="text">
+             <string>Use system accent color</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QCheckBox" name="dynamicAccentCheckBox">
+            <property name="toolTip">
+             <string>Subtly tint instance cards, instance windows, and pack details using their artwork colors.</string>
+            </property>
+            <property name="text">
+             <string>Dynamic accent tinting from artwork</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0">
            <widget class="QLabel" name="themeCatLabel">
             <property name="text">
              <string>&amp;Cat Type</string>
@@ -341,7 +361,7 @@
             </property>
            </widget>
           </item>
-          <item row="2" column="1">
+          <item row="4" column="1">
            <widget class="QComboBox" name="themeComboBoxCat">
             <property name="focusPolicy">
              <enum>Qt::FocusPolicy::StrongFocus</enum>
@@ -351,14 +371,14 @@
             </property>
            </widget>
           </item>
-          <item row="3" column="0">
+          <item row="5" column="0">
            <widget class="QLabel" name="themeCatPositionLabel">
             <property name="text">
              <string>Cat Position</string>
             </property>
            </widget>
           </item>
-          <item row="3" column="1">
+          <item row="5" column="1">
            <widget class="QComboBox" name="themeComboBoxCatPosition"/>
           </item>
          </layout>

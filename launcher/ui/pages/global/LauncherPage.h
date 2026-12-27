@@ -89,6 +89,8 @@ private Q_SLOTS:
     void on_metadataDisableBtn_clicked();
     void onIconThemeChanged(int index);
     void onApplicationThemeChanged(int index);
+    void onUseSystemAccentToggled(bool checked);
+    void onDynamicAccentToggled(bool checked);
     void onCatSettingsChanged();
 
     /*!

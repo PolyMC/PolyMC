@@ -34,7 +34,11 @@ QPalette BrightTheme::colorScheme()
     bright_palette.setColor(QPalette::BrightText, Qt::red);
     bright_palette.setColor(QPalette::Link, QColor(37, 137, 164));
     bright_palette.setColor(QPalette::Highlight, QColor(137, 207, 84));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    bright_palette.setColor(QPalette::Accent, QColor(137, 207, 84));
+#endif
     bright_palette.setColor(QPalette::HighlightedText, Qt::black);
+    bright_palette.setColor(QPalette::PlaceholderText, QColor(115, 115, 115));
     return fadeInactive(bright_palette, fadeAmount(), fadeColor());
 }
 

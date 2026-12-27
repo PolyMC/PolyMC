@@ -60,9 +60,12 @@
 #include "ui/themes/DarkTheme.h"
 #include "ui/themes/BrightTheme.h"
 #include "ui/themes/CustomTheme.h"
+#include "ui/themes/ThemeUtils.h"
 
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+#include "BitCast.h"
 #include "ui/WinDarkmode.h"
+#include <cstdint>
 #endif
 
 #include "ui/setupwizard/SetupWizard.h"
@@ -101,13 +104,18 @@
 #include <QStringList>
 #include <QDebug>
 #include <QMutex>
+#include <QStyleHints>
 #include <QTextStream>
+#include <QTimer>
 #include <QUrl>
 #include <QVariant>
 #include <QWindow>
 #include <QIcon>
 #include <QPixmapCache>
 #include <QWidget>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+#include <QAccessibilityHints>
+#endif
 
 #include "InstanceList.h"
 #include "LaunchController.h"
@@ -297,6 +305,10 @@ struct ApplicationPrivate
     QString m_server_to_join;
     QString m_profile_to_use;
     QUrl m_zip_to_import;
+
+    QString m_active_theme_id;
+    bool m_applying_theme = false;
+    bool m_system_theme_refresh_pending = false;
 };
 
 Application::Application(int& argc, char** argv)
@@ -613,6 +625,8 @@ Application::Application(int& argc, char** argv)
         // Theming
         settings_obj->registerSetting(u"IconTheme"_s, u"pe_colored"_s);
         settings_obj->registerSetting(u"ApplicationTheme"_s, u"system"_s);
+        settings_obj->registerSetting(u"UseSystemAccent"_s, false);
+        settings_obj->registerSetting(u"DynamicAccentTinting"_s, true);
 
         // Remembered state
         settings_obj->registerSetting(u"LastUsedGroupForNewInstance"_s,
@@ -1038,6 +1052,20 @@ Application::Application(int& argc, char** argv)
         qCDebug(lcLauncher) << "<> Application theme set.";
     }
 
+    if (const QStyleHints* hints = QGuiApplication::styleHints())
+    {
+        connect(hints, &QStyleHints::colorSchemeChanged, this,
+                &Application::onSystemColorSchemeChanged);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+        if (const QAccessibilityHints* accessibility = hints->accessibility())
+        {
+            connect(accessibility,
+                    &QAccessibilityHints::contrastPreferenceChanged, this,
+                    &Application::onContrastPreferenceChanged);
+        }
+#endif
+    }
+
     updateCapabilities();
 
     if (createSetupWizard())
@@ -1155,6 +1183,12 @@ bool Application::createSetupWizard()
 
 bool Application::event(QEvent* event)
 {
+    if (event->type() == QEvent::ThemeChange && m_d && !m_d->m_applying_theme &&
+        !m_d->m_system_theme_refresh_pending)
+    {
+        m_d->m_system_theme_refresh_pending = true;
+        QTimer::singleShot(0, this, &Application::onSystemThemeChanged);
+    }
 #ifdef Q_OS_MACOS
     if (event->type() == QEvent::ApplicationStateChange)
     {
@@ -1555,15 +1589,24 @@ void Application::setApplicationTheme(const QString& name, bool initial)
     if (theme_it != m_d->m_themes.end())
     {
         auto& theme = theme_it->second;
+        m_d->m_active_theme_id = name;
+        m_d->m_applying_theme = true;
         theme->apply(initial);
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
         if (m_d->m_main_window)
         {
+            const Qt::ColorScheme scheme = theme->themeColorScheme();
+            const bool dark =
+                scheme == Qt::ColorScheme::Dark ||
+                (scheme == Qt::ColorScheme::Unknown &&
+                 QGuiApplication::styleHints()->colorScheme() ==
+                     Qt::ColorScheme::Dark);
             WinDarkmode::setWindowDarkModeEnabled(
-                (HWND)m_d->m_main_window->winId(),
-                theme->themeColorScheme() == Qt::ColorScheme::Dark);
+                bitCast<HWND>(static_cast<uintptr_t>(m_d->m_main_window->winId())),
+                dark);
         }
 #endif
+        m_d->m_applying_theme = false;
         if (!initial)
         {
             Q_EMIT applicationThemeChanged();
@@ -1573,6 +1616,88 @@ void Application::setApplicationTheme(const QString& name, bool initial)
     {
         qCWarning(lcLauncher) << "Tried to set invalid theme:" << name;
     }
+}
+
+void Application::reapplyApplicationTheme()
+{
+    if (!m_d || !m_d->m_settings)
+    {
+        return;
+    }
+    const QString theme_id =
+        m_d->m_settings->get(u"ApplicationTheme"_s).toString();
+    setApplicationTheme(theme_id, false);
+}
+
+void Application::onSystemColorSchemeChanged(Qt::ColorScheme /*scheme*/)
+{
+    if (!m_d || m_d->m_applying_theme || m_d->m_system_theme_refresh_pending)
+    {
+        return;
+    }
+    m_d->m_system_theme_refresh_pending = true;
+    QTimer::singleShot(0, this, &Application::onSystemThemeChanged);
+}
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+void Application::onContrastPreferenceChanged(
+    Qt::ContrastPreference /*preference*/)
+{
+    if (!m_d || m_d->m_applying_theme || m_d->m_system_theme_refresh_pending)
+    {
+        return;
+    }
+    m_d->m_system_theme_refresh_pending = true;
+    QTimer::singleShot(0, this, &Application::onSystemThemeChanged);
+}
+#endif
+
+void Application::onSystemThemeChanged()
+{
+    if (!m_d)
+    {
+        return;
+    }
+    m_d->m_system_theme_refresh_pending = false;
+    if (m_d->m_applying_theme || !m_d->m_settings)
+    {
+        return;
+    }
+
+    const auto theme_it = m_d->m_themes.find(m_d->m_active_theme_id);
+    if (theme_it == m_d->m_themes.end())
+    {
+        Q_EMIT applicationThemeChanged();
+        return;
+    }
+
+    auto& theme = theme_it->second;
+    if (!theme->hasColorScheme())
+    {
+#if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+        if (m_d->m_main_window)
+        {
+            const bool dark = QGuiApplication::styleHints()->colorScheme() ==
+                              Qt::ColorScheme::Dark;
+            WinDarkmode::setWindowDarkModeEnabled(
+                bitCast<HWND>(
+                    static_cast<uintptr_t>(m_d->m_main_window->winId())),
+                dark);
+        }
+#endif
+        Q_EMIT applicationThemeChanged();
+        return;
+    }
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    if (m_d->m_settings->get(u"UseSystemAccent"_s).toBool())
+    {
+        reapplyApplicationTheme();
+        return;
+    }
+#endif
+
+    Q_EMIT applicationThemeChanged();
 }
 
 void Application::setIconTheme(const QString& name)
@@ -1599,6 +1724,18 @@ void Application::setIconTheme(const QString& name)
 void Application::notifyCatThemeChanged()
 {
     Q_EMIT catThemeChanged();
+}
+
+void Application::notifyDynamicAccentChanged()
+{
+    Q_EMIT dynamicAccentChanged();
+}
+
+bool Application::isDynamicAccentEnabled() const
+{
+    return m_d && m_d->m_settings &&
+           m_d->m_settings->get(u"DynamicAccentTinting"_s).toBool() &&
+           !ThemeUtils::isHighContrast();
 }
 
 QIcon Application::getThemedIcon(const QString& name)
@@ -1852,13 +1989,21 @@ MainWindow* Application::showMainWindow()
                 ->get(u"MainWindowGeometry"_s)
                 .toByteArray()));
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
-        auto theme_iter =
-            m_d->m_themes.find(settings()->get("ApplicationTheme").toString());
+        auto theme_iter = m_d->m_themes.find(
+            settings()->get(u"ApplicationTheme"_s).toString());
+        const Qt::ColorScheme scheme =
+            theme_iter != m_d->m_themes.end()
+                ? theme_iter->second->themeColorScheme()
+                : Qt::ColorScheme::Unknown;
         const bool dark =
-            theme_iter != m_d->m_themes.end() &&
-            theme_iter->second->themeColorScheme() == Qt::ColorScheme::Dark;
-        WinDarkmode::setWindowDarkModeEnabled((HWND)m_d->m_main_window->winId(),
-                                              dark);
+            scheme == Qt::ColorScheme::Dark ||
+            (scheme == Qt::ColorScheme::Unknown &&
+             QGuiApplication::styleHints()->colorScheme() ==
+                 Qt::ColorScheme::Dark);
+        WinDarkmode::setWindowDarkModeEnabled(
+            bitCast<HWND>(
+                static_cast<uintptr_t>(m_d->m_main_window->winId())),
+            dark);
 #endif
         m_d->m_main_window->show();
 

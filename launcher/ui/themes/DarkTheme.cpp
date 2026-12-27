@@ -34,8 +34,11 @@ QPalette DarkTheme::colorScheme()
     dark_palette.setColor(QPalette::BrightText, Qt::red);
     dark_palette.setColor(QPalette::Link, QColor(47, 163, 198));
     dark_palette.setColor(QPalette::Highlight, QColor(145, 205, 92));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    dark_palette.setColor(QPalette::Accent, QColor(145, 205, 92));
+#endif
     dark_palette.setColor(QPalette::HighlightedText, Qt::black);
-    dark_palette.setColor(QPalette::PlaceholderText, Qt::darkGray);
+    dark_palette.setColor(QPalette::PlaceholderText, QColor(154, 154, 154));
     return fadeInactive(dark_palette, fadeAmount(), fadeColor());
 }
 

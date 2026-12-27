@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <QColor>
+#include <QDir>
+#include <QFile>
+#include <QImage>
+#include <QPalette>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <FileSystem.h>
+#include <ui/themes/BrightTheme.h>
+#include <ui/themes/CustomTheme.h>
+#include <ui/themes/DarkTheme.h>
+#include <ui/themes/ThemeUtils.h>
+
+using namespace Qt::StringLiterals;
+
+class ThemeTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void testBuiltinPalettes()
+    {
+        DarkTheme dark;
+        const QPalette dark_palette = dark.colorScheme();
+        QVERIFY(ThemeUtils::isDarkPalette(dark_palette));
+        QCOMPARE(dark.themeColorScheme(), Qt::ColorScheme::Dark);
+        QVERIFY(dark_palette.isBrushSet(QPalette::Active,
+                                        QPalette::PlaceholderText));
+        QVERIFY(ThemeUtils::wcagContrastRatio(
+                    dark_palette.color(QPalette::PlaceholderText),
+                    dark_palette.color(QPalette::Base)) >= 4.5);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        QCOMPARE(dark_palette.color(QPalette::Active, QPalette::Accent),
+                 dark_palette.color(QPalette::Active, QPalette::Highlight));
+        QCOMPARE(dark_palette.color(QPalette::Disabled, QPalette::Accent),
+                 dark_palette.color(QPalette::Disabled, QPalette::Highlight));
+#endif
+
+        BrightTheme bright;
+        const QPalette bright_palette = bright.colorScheme();
+        QVERIFY(!ThemeUtils::isDarkPalette(bright_palette));
+        QCOMPARE(bright.themeColorScheme(), Qt::ColorScheme::Light);
+        QVERIFY(bright_palette.isBrushSet(QPalette::Active,
+                                          QPalette::PlaceholderText));
+        QVERIFY(ThemeUtils::wcagContrastRatio(
+                    bright_palette.color(QPalette::PlaceholderText),
+                    bright_palette.color(QPalette::Base)) >= 4.5);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        QCOMPARE(bright_palette.color(QPalette::Active, QPalette::Accent),
+                 bright_palette.color(QPalette::Active, QPalette::Highlight));
+        QCOMPARE(bright_palette.color(QPalette::Disabled, QPalette::Accent),
+                 bright_palette.color(QPalette::Disabled, QPalette::Highlight));
+#endif
+    }
+
+    void testAccentAndContrastHelpers()
+    {
+        DarkTheme dark;
+        BrightTheme bright;
+
+        const QList<QColor> accents = {
+            QColor(0x28, 0x78, 0xF0), QColor(0xE0, 0x38, 0x38),
+            QColor(0x91, 0xCD, 0x5C), QColor(0xF5, 0xB8, 0x20),
+            QColor(0x88, 0x44, 0xCC), QColor(0x18, 0x30, 0x58),
+        };
+
+        for (const QColor& accent : accents)
+        {
+            QPalette dark_palette = dark.colorScheme();
+            ThemeUtils::applyAccentToPalette(dark_palette, accent,
+                                             dark.fadeAmount(),
+                                             dark.fadeColor());
+            QCOMPARE(dark_palette.color(QPalette::Active, QPalette::Highlight),
+                     accent);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+            QCOMPARE(dark_palette.color(QPalette::Active, QPalette::Accent),
+                     accent);
+#endif
+            QVERIFY(ThemeUtils::effectiveContrastRatio(
+                        dark_palette.color(QPalette::HighlightedText),
+                        accent) >= 4.5);
+            QVERIFY(ThemeUtils::effectiveContrastRatio(
+                        dark_palette.color(QPalette::Link),
+                        dark_palette.color(QPalette::Base)) >= 4.5);
+            QVERIFY(ThemeUtils::effectiveContrastRatio(
+                        dark_palette.color(QPalette::Link),
+                        dark_palette.color(QPalette::Window)) >= 4.5);
+
+            QPalette bright_palette = bright.colorScheme();
+            ThemeUtils::applyAccentToPalette(bright_palette, accent,
+                                             bright.fadeAmount(),
+                                             bright.fadeColor());
+            QCOMPARE(
+                bright_palette.color(QPalette::Active, QPalette::Highlight),
+                accent);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+            QCOMPARE(bright_palette.color(QPalette::Active, QPalette::Accent),
+                     accent);
+#endif
+            QVERIFY(ThemeUtils::effectiveContrastRatio(
+                        bright_palette.color(QPalette::HighlightedText),
+                        accent) >= 4.5);
+            QVERIFY(ThemeUtils::effectiveContrastRatio(
+                        bright_palette.color(QPalette::Link),
+                        bright_palette.color(QPalette::Base)) >= 4.5);
+            QVERIFY(ThemeUtils::effectiveContrastRatio(
+                        bright_palette.color(QPalette::Link),
+                        bright_palette.color(QPalette::Window)) >= 4.5);
+        }
+    }
+
+    void testCustomThemeAccentAndPlaceholder()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString old_cwd = QDir::currentPath();
+        QVERIFY(QDir::setCurrent(temp.path()));
+
+        const QString theme_dir =
+            FS::pathCombine(temp.path(), u"themes"_s, u"custom_test"_s);
+        QVERIFY(FS::ensureFolderPathExists(theme_dir));
+        const QString json_path = FS::pathCombine(theme_dir, u"theme.json"_s);
+
+        // Legacy theme.json omitting Accent and PlaceholderText should derive
+        // both cleanly from Highlight and Text/Base.
+        const QByteArray legacy_json = R"({
+            "name": "LegacyCustom",
+            "widgets": "Fusion",
+            "colors": {
+                "Window": "#f8f8f8",
+                "WindowText": "#181818",
+                "Base": "#ffffff",
+                "AlternateBase": "#efefef",
+                "ToolTipBase": "#181818",
+                "ToolTipText": "#ffffff",
+                "Text": "#181818",
+                "Button": "#f0f0f0",
+                "ButtonText": "#181818",
+                "BrightText": "#ff0000",
+                "Link": "#1c6fa8",
+                "Highlight": "#3b82f6",
+                "HighlightedText": "#ffffff",
+                "fadeColor": "#f8f8f8",
+                "fadeAmount": 0.5
+            }
+        })";
+        QVERIFY(FS::writeFile(json_path, legacy_json));
+
+        DarkTheme base_dark;
+        CustomTheme loaded(&base_dark, u"custom_test"_s);
+        const QPalette loaded_palette = loaded.colorScheme();
+        QCOMPARE(loaded.name(), u"LegacyCustom"_s);
+        QCOMPARE(loaded.themeColorScheme(), Qt::ColorScheme::Light);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        QCOMPARE(loaded_palette.color(QPalette::Active, QPalette::Accent),
+                 QColor(u"#3b82f6"_s));
+#endif
+        // PlaceholderText should be derived from the light Text/Base, not left
+        // as DarkTheme's placeholder color.
+        QVERIFY(loaded_palette.color(QPalette::PlaceholderText).lightness() <
+                160);
+
+        QVERIFY(QDir::setCurrent(old_cwd));
+    }
+
+    void testCrispPixelArtUpscaling()
+    {
+        // 16x16 pixel-art checkerboard should upscale cleanly with hard edges
+        // (nearest-neighbor), producing only pure black/white pixels.
+        QImage pixel_art(16, 16, QImage::Format_ARGB32);
+        for (int y = 0; y < 16; ++y)
+        {
+            for (int x = 0; x < 16; ++x)
+            {
+                pixel_art.setPixelColor(
+                    x, y, ((x + y) % 2 == 0) ? Qt::white : Qt::black);
+            }
+        }
+
+        const QImage upscaled =
+            ThemeUtils::scaleCrispIconImage(pixel_art, QSize(48, 48));
+        QCOMPARE(upscaled.size(), QSize(48, 48));
+        for (int y = 0; y < upscaled.height(); ++y)
+        {
+            for (int x = 0; x < upscaled.width(); ++x)
+            {
+                const QColor pixel = upscaled.pixelColor(x, y);
+                QVERIFY(pixel == Qt::white || pixel == Qt::black);
+            }
+        }
+    }
+};
+
+QTEST_GUILESS_MAIN(ThemeTest)
+
+#include "Theme_test.moc"

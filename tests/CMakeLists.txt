@@ -25,6 +25,7 @@ set(TEST_SOURCES
     Version_test.cpp
     Commandline_test.cpp
     ModPlatform_test.cpp
+    Theme_test.cpp
 )
 
 set(TEST_NAMES "")

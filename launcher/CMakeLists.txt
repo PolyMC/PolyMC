@@ -685,6 +685,8 @@ SET(LAUNCHER_SOURCES
     ui/themes/ITheme.h
     ui/themes/SystemTheme.cpp
     ui/themes/SystemTheme.h
+    ui/themes/ThemeUtils.cpp
+    ui/themes/ThemeUtils.h
 
     # Processes
     LaunchController.h

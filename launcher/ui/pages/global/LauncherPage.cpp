@@ -135,6 +135,14 @@ LauncherPage::LauncherPage(QWidget* parent)
             &LauncherPage::onIconThemeChanged);
     connect(ui->themeComboBoxColors, &QComboBox::currentIndexChanged, this,
             &LauncherPage::onApplicationThemeChanged);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    connect(ui->useSystemAccentCheckBox, &QCheckBox::toggled, this,
+            &LauncherPage::onUseSystemAccentToggled);
+#else
+    ui->useSystemAccentCheckBox->setVisible(false);
+#endif
+    connect(ui->dynamicAccentCheckBox, &QCheckBox::toggled, this,
+            &LauncherPage::onDynamicAccentToggled);
     connect(ui->themeComboBoxCat, &QComboBox::currentIndexChanged, this,
             &LauncherPage::onCatSettingsChanged);
     connect(ui->themeComboBoxCatPosition, &QComboBox::currentIndexChanged, this,
@@ -272,6 +280,30 @@ void LauncherPage::onApplicationThemeChanged(int index)
     refreshFontPreview();
 }
 
+void LauncherPage::onUseSystemAccentToggled(bool checked)
+{
+    const auto settings = APPLICATION->settings();
+    if (settings->get(u"UseSystemAccent"_s).toBool() == checked)
+    {
+        return;
+    }
+    settings->set(u"UseSystemAccent"_s, checked);
+    APPLICATION->reapplyApplicationTheme();
+    refreshFontColors();
+    refreshFontPreview();
+}
+
+void LauncherPage::onDynamicAccentToggled(bool checked)
+{
+    const auto settings = APPLICATION->settings();
+    if (settings->get(u"DynamicAccentTinting"_s).toBool() == checked)
+    {
+        return;
+    }
+    settings->set(u"DynamicAccentTinting"_s, checked);
+    APPLICATION->notifyDynamicAccentChanged();
+}
+
 void LauncherPage::onCatSettingsChanged()
 {
     const auto settings = APPLICATION->settings();
@@ -355,10 +387,25 @@ void LauncherPage::applySettings()
     const auto original_app_theme =
         settings->get(u"ApplicationTheme"_s).toString();
     const auto new_app_theme = ui->themeComboBoxColors->currentData().toString();
-    if (original_app_theme != new_app_theme)
+    const bool original_system_accent =
+        settings->get(u"UseSystemAccent"_s).toBool();
+    const bool new_system_accent = ui->useSystemAccentCheckBox->isChecked();
+    settings->set(u"UseSystemAccent"_s, new_system_accent);
+
+    const bool original_dynamic_accent =
+        settings->get(u"DynamicAccentTinting"_s).toBool();
+    const bool new_dynamic_accent = ui->dynamicAccentCheckBox->isChecked();
+    settings->set(u"DynamicAccentTinting"_s, new_dynamic_accent);
+
+    if (original_app_theme != new_app_theme ||
+        original_system_accent != new_system_accent)
     {
         settings->set(u"ApplicationTheme"_s, new_app_theme);
         APPLICATION->setApplicationTheme(new_app_theme, false);
+    }
+    if (original_dynamic_accent != new_dynamic_accent)
+    {
+        APPLICATION->notifyDynamicAccentChanged();
     }
 
     settings->set(u"MenuBarInsteadOfToolBar"_s,
@@ -436,6 +483,11 @@ void LauncherPage::loadSettings()
             }
             index++;
         }
+
+        ui->useSystemAccentCheckBox->setChecked(
+            settings->get(u"UseSystemAccent"_s).toBool());
+        ui->dynamicAccentCheckBox->setChecked(
+            settings->get(u"DynamicAccentTinting"_s).toBool());
 
         // TODO: Don't make it hardcoded via strings
         const auto current_cat_style = settings->get(u"CatStyle"_s).toString();

@@ -24,9 +24,9 @@ public:
 
 private: /* data */
     QPalette m_palette;
-    QColor m_fadeColor;
-    double m_fadeAmount = 0.0;
-    QString m_styleSheet;
+    QColor m_fade_color;
+    double m_fade_amount = 0.0;
+    QString m_style_sheet;
     QString m_name;
     QString m_id;
     QString m_widgets;
