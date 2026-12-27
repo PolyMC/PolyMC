@@ -18,6 +18,7 @@
 #include "ModFilterDialog.h"
 
 #include <QAbstractListModel>
+#include <QApplication>
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -37,6 +38,7 @@
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStringView>
+#include <QStyle>
 #include <QStyledItemDelegate>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -403,11 +405,13 @@ public:
                    const QModelIndex& index) const override
     {
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        const int min_height = option.fontMetrics.height() + 8;
-        if (size.height() < min_height)
-        {
-            size.setHeight(min_height);
-        }
+        const QStyle* style =
+            option.widget ? option.widget->style() : QApplication::style();
+        const int indicator_h = style ? style->pixelMetric(
+                                            QStyle::PM_IndicatorHeight, &option,
+                                            option.widget)
+                                      : 16;
+        size.setHeight(qMax(option.fontMetrics.height(), indicator_h) + 6);
         return size;
     }
 
@@ -731,13 +735,13 @@ ModFilterDialog::ModFilterDialog(
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(12, 12, 12, 12);
-    root->setSpacing(10);
+    root->setSpacing(8);
 
     // Section A: Compact flag grid (no stacked QGroupBox chrome)
     auto* options_grid = new QGridLayout();
     options_grid->setContentsMargins(0, 0, 0, 0);
     options_grid->setHorizontalSpacing(12);
-    options_grid->setVerticalSpacing(6);
+    options_grid->setVerticalSpacing(2);
     options_grid->setColumnStretch(1, 1);
 
     int grid_row = 0;
@@ -745,11 +749,7 @@ ModFilterDialog::ModFilterDialog(
     if (m_type == ModAPI::Mod && m_api != nullptr)
     {
         options_grid->addWidget(createModFilterSectionLabel(tr("Loaders"), this),
-                                grid_row, 0, Qt::AlignLeft | Qt::AlignTop);
-
-        auto* loaders_col = new QVBoxLayout();
-        loaders_col->setContentsMargins(0, 0, 0, 0);
-        loaders_col->setSpacing(4);
+                                grid_row, 0, Qt::AlignLeft | Qt::AlignVCenter);
 
         auto* primary_row = new QHBoxLayout();
         primary_row->setContentsMargins(0, 0, 0, 0);
@@ -757,9 +757,9 @@ ModFilterDialog::ModFilterDialog(
 
         m_extra_loaders_widget = new QWidget(this);
         auto* extra_grid = new QGridLayout(m_extra_loaders_widget);
-        extra_grid->setContentsMargins(0, 2, 0, 0);
+        extra_grid->setContentsMargins(0, 0, 0, 0);
         extra_grid->setHorizontalSpacing(12);
-        extra_grid->setVerticalSpacing(4);
+        extra_grid->setVerticalSpacing(2);
 
         int extra_count = 0;
         bool has_checked_extra = false;
@@ -786,8 +786,8 @@ ModFilterDialog::ModFilterDialog(
             }
             else
             {
-                extra_grid->addWidget(checkbox, extra_count / 3,
-                                      extra_count % 3);
+                extra_grid->addWidget(checkbox, extra_count / 5,
+                                      extra_count % 5);
                 ++extra_count;
                 if (checked)
                 {
@@ -804,7 +804,7 @@ ModFilterDialog::ModFilterDialog(
             connect(m_more_loaders_button, &QToolButton::clicked, this,
                     &ModFilterDialog::onToggleMoreLoaders);
             primary_row->addWidget(m_more_loaders_button);
-            extra_grid->setColumnStretch(3, 1);
+            extra_grid->setColumnStretch(5, 1);
             m_extra_loaders_widget->setVisible(m_show_more_loaders);
         }
         else
@@ -813,14 +813,14 @@ ModFilterDialog::ModFilterDialog(
         }
 
         primary_row->addStretch(1);
-        loaders_col->addLayout(primary_row);
+        options_grid->addLayout(primary_row, grid_row, 1);
+        ++grid_row;
+
         if (extra_count > 0)
         {
-            loaders_col->addWidget(m_extra_loaders_widget);
+            options_grid->addWidget(m_extra_loaders_widget, grid_row, 1);
+            ++grid_row;
         }
-
-        options_grid->addLayout(loaders_col, grid_row, 1);
-        ++grid_row;
     }
 
     // Release type row
@@ -929,14 +929,15 @@ ModFilterDialog::ModFilterDialog(
         header_row->setContentsMargins(0, 0, 0, 0);
         header_row->setSpacing(6);
         header_row->addWidget(
-            createModFilterSectionLabel(tr("Minecraft versions"), this));
+            createModFilterSectionLabel(tr("Minecraft versions"), this), 0,
+            Qt::AlignVCenter);
         m_versions_status = createModFilterMutedLabel(this);
-        header_row->addWidget(m_versions_status);
+        header_row->addWidget(m_versions_status, 0, Qt::AlignVCenter);
         header_row->addStretch(1);
         m_versions_clear = createModFilterLinkButton(tr("Clear"), this);
         connect(m_versions_clear, &QToolButton::clicked, this,
                 &ModFilterDialog::onClearVersions);
-        header_row->addWidget(m_versions_clear);
+        header_row->addWidget(m_versions_clear, 0, Qt::AlignVCenter);
         versions_col->addLayout(header_row);
 
         m_versions_search = new QLineEdit(this);
@@ -961,7 +962,7 @@ ModFilterDialog::ModFilterDialog(
         m_versions_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_versions_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
         m_versions_view->setSelectionMode(QAbstractItemView::SingleSelection);
-        m_versions_view->setMinimumHeight(180);
+        m_versions_view->setMinimumHeight(140);
         versions_col->addWidget(m_versions_view, 1);
 
         m_show_all_versions =
@@ -984,15 +985,16 @@ ModFilterDialog::ModFilterDialog(
         header_row->setContentsMargins(0, 0, 0, 0);
         header_row->setSpacing(6);
         header_row->addWidget(
-            createModFilterSectionLabel(tr("Categories"), m_categories_pane));
+            createModFilterSectionLabel(tr("Categories"), m_categories_pane), 0,
+            Qt::AlignVCenter);
         m_categories_status = createModFilterMutedLabel(m_categories_pane);
-        header_row->addWidget(m_categories_status);
+        header_row->addWidget(m_categories_status, 0, Qt::AlignVCenter);
         header_row->addStretch(1);
         m_categories_clear =
             createModFilterLinkButton(tr("Clear"), m_categories_pane);
         connect(m_categories_clear, &QToolButton::clicked, this,
                 &ModFilterDialog::onClearCategories);
-        header_row->addWidget(m_categories_clear);
+        header_row->addWidget(m_categories_clear, 0, Qt::AlignVCenter);
         categories_col->addLayout(header_row);
 
         m_categories_search = new QLineEdit(m_categories_pane);
@@ -1016,10 +1018,13 @@ ModFilterDialog::ModFilterDialog(
         m_categories_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_categories_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
         m_categories_view->setSelectionMode(QAbstractItemView::SingleSelection);
-        m_categories_view->setMinimumHeight(180);
+        m_categories_view->setMinimumHeight(140);
         categories_col->addWidget(m_categories_view, 1);
 
         m_categories_footer = createModFilterMutedLabel(m_categories_pane);
+        m_categories_footer->setMinimumHeight(
+            m_show_all_versions->sizeHint().height());
+        m_categories_footer->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         categories_col->addWidget(m_categories_footer);
 
         lists_row->addWidget(m_categories_pane, 1);
@@ -1089,8 +1094,15 @@ ModFilterDialog::ModFilterDialog(
         m_categories_loading || !m_categories.isEmpty();
     m_categories_pane->setVisible(show_categories);
 
-    setMinimumSize(show_categories ? 520 : 340, 380);
-    resize(show_categories ? 640 : 400, 450);
+    // Let the layout enforce the true non-overlapping minimum size rather than
+    // hardcoding a smaller setMinimumSize that clips/overlaps children.
+    root->activate();
+    const QSize hint = sizeHint();
+    const QSize min_hint = minimumSizeHint();
+    const int target_w = qMax(show_categories ? 660 : 420,
+                              qMax(hint.width(), min_hint.width()));
+    const int target_h = qMax(500, qMax(hint.height(), min_hint.height()));
+    resize(target_w, target_h);
 }
 
 void ModFilterDialog::setCategories(
@@ -1101,6 +1113,16 @@ void ModFilterDialog::setCategories(
     populateCategories(true);
     const bool show_categories = !m_categories.isEmpty();
     m_categories_pane->setVisible(show_categories);
+    if (layout() != nullptr)
+    {
+        layout()->activate();
+    }
+    const QSize min_size = minimumSizeHint();
+    if (width() < min_size.width() || height() < min_size.height())
+    {
+        resize(qMax(width(), min_size.width()),
+               qMax(height(), min_size.height()));
+    }
 }
 
 bool ModFilterDialog::eventFilter(QObject* watched, QEvent* event)
@@ -1466,6 +1488,16 @@ void ModFilterDialog::onToggleMoreLoaders()
     {
         m_more_loaders_button->setText(m_show_more_loaders ? tr("Fewer")
                                                            : tr("More..."));
+    }
+    if (layout() != nullptr)
+    {
+        layout()->activate();
+    }
+    const QSize min_size = minimumSizeHint();
+    if (width() < min_size.width() || height() < min_size.height())
+    {
+        resize(qMax(width(), min_size.width()),
+               qMax(height(), min_size.height()));
     }
 }
 
