@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
@@ -35,6 +36,8 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <ui/dialogs/MSALoginDialog.h>
+#include <ui/dialogs/ModrinthSourceDialog.h>
 #include <ui/dialogs/UntrustedModsDialog.h>
 #include <ui/instanceview/AccessibleInstanceView.h>
 #include <ui/instanceview/InstanceDelegate.h>
@@ -332,6 +335,41 @@ private Q_SLOTS:
             QAccessible::queryAccessibleInterface(mod_list);
         QVERIFY(mod_list_iface != nullptr);
         QVERIFY(!mod_list_iface->text(QAccessible::Name).isEmpty());
+    }
+
+    void testDialogsAllowShrinking()
+    {
+        UntrustedModsDialog untrusted({u"example.jar"_s});
+        untrusted.ensurePolished();
+        auto* label_above = untrusted.findChild<QLabel*>(u"labelAbove"_s);
+        auto* label_below = untrusted.findChild<QLabel*>(u"labelBelow"_s);
+        QVERIFY(label_above != nullptr);
+        QVERIFY(label_below != nullptr);
+        QVERIFY(label_above->wordWrap());
+        QVERIFY(label_below->wordWrap());
+        QVERIFY2(label_below->minimumSizeHint().width() <
+                     label_below->sizeHint().width(),
+                 qPrintable(QString::number(
+                     label_below->minimumSizeHint().width())));
+
+        MSALoginDialog msa_dialog;
+        msa_dialog.ensurePolished();
+        QVERIFY(msa_dialog.layout() != nullptr);
+        QVERIFY(msa_dialog.layout()->sizeConstraint() !=
+                QLayout::SetFixedSize);
+        QCOMPARE(msa_dialog.minimumWidth(), 0);
+        QVERIFY2(msa_dialog.minimumSizeHint().width() < 420,
+                 qPrintable(QString::number(
+                     msa_dialog.minimumSizeHint().width())));
+
+        ModrinthSourceDialog source_dialog(nullptr, {}, {});
+        source_dialog.ensurePolished();
+        QCOMPARE(source_dialog.minimumWidth(), 0);
+        QVERIFY2(source_dialog.minimumSizeHint().width() < 520,
+                 qPrintable(QString::number(
+                     source_dialog.minimumSizeHint().width())));
+        QVERIFY2(source_dialog.width() >= 520,
+                 qPrintable(QString::number(source_dialog.width())));
     }
 };
 

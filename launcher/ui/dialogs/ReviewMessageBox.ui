@@ -49,6 +49,9 @@
      <property name="text">
       <string>You're about to download the following mods:</string>
      </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
      <property name="buddy">
       <cstring>modTreeWidget</cstring>
      </property>
@@ -60,6 +63,9 @@
       <widget class="QLabel" name="onlyCheckedLabel">
        <property name="text">
         <string>Only mods with a check will be downloaded!</string>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
        </property>
       </widget>
      </item>

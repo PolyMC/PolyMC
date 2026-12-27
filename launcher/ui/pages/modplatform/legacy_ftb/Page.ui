@@ -145,12 +145,6 @@
        <property name="accessibleName">
         <string>Sort by</string>
        </property>
-       <property name="minimumSize">
-        <size>
-         <width>265</width>
-         <height>0</height>
-        </size>
-       </property>
       </widget>
      </item>
     </layout>

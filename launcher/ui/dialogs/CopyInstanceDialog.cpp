@@ -55,8 +55,6 @@ CopyInstanceDialog::CopyInstanceDialog(InstancePtr original, QWidget* parent)
 {
     ui->setupUi(this);
     setWindowIcon(APPLICATION->getThemedIcon(u"copy"_s));
-    resize(minimumSizeHint());
-    layout()->setSizeConstraint(QLayout::SetFixedSize);
 
     InstIconKey = original->iconKey();
     ui->iconButton->setIcon(APPLICATION->icons()->getIcon(InstIconKey));

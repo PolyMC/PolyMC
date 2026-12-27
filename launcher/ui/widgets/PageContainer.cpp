@@ -56,6 +56,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPointF>
+#include <QScrollArea>
 #include <QSize>
 #include <QItemSelectionModel>
 #include <QEvent>
@@ -69,6 +70,53 @@
 #include "Application.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+class PageScrollArea : public QScrollArea
+{
+public:
+    explicit PageScrollArea(QWidget* page, QWidget* parent = nullptr)
+        : QScrollArea(parent)
+    {
+        setFrameShape(QFrame::NoFrame);
+        setWidgetResizable(true);
+        setFocusPolicy(Qt::NoFocus);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+        setWidget(page);
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        const QWidget* content = widget();
+        if (!content)
+        {
+            return QScrollArea::minimumSizeHint();
+        }
+        const QSize content_min = content->minimumSizeHint();
+        const int min_w =
+            content_min.width() > 0 ? qMin(content_min.width(), 120) : 120;
+        const int min_h =
+            content_min.height() > 0 ? qMin(content_min.height(), 120) : 120;
+        return QSize(min_w, min_h);
+    }
+
+    QSize sizeHint() const override
+    {
+        if (const QWidget* content = widget())
+        {
+            const QSize hint = content->sizeHint();
+            if (hint.isValid())
+            {
+                const int line_h = qMax(14, fontMetrics().height());
+                return hint.boundedTo(QSize(44 * line_h, 34 * line_h));
+            }
+        }
+        return QScrollArea::sizeHint();
+    }
+};
+}  // namespace
 
 class PageEntryFilterModel : public QSortFilterProxyModel
 {
@@ -109,7 +157,12 @@ PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
         {
             page_widget->setObjectName(page->id() + u"Page"_s);
         }
-        page->stackIndex = m_pageStack->addWidget(page_widget);
+        QWidget* stack_widget = nullptr;
+        if (page_widget)
+        {
+            stack_widget = new PageScrollArea(page_widget, this);
+        }
+        page->stackIndex = m_pageStack->addWidget(stack_widget);
         page->listIndex = counter;
         page->setParentContainer(this);
         counter++;

@@ -85,7 +85,6 @@ MSALoginDialog::MSALoginDialog(QWidget* parent)
     : QDialog(parent), ui(new Ui::MSALoginDialog)
 {
     ui->setupUi(this);
-    ui->verticalLayout->setSizeConstraint(QLayout::SetFixedSize);
     ui->qrCodeLabel->setVisible(false);
     ui->progressBar->setVisible(false);
     ui->actionButton->setVisible(false);
@@ -231,6 +230,7 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
     m_verification_uri = login_url;
     m_verification_code = code;
     ui->actionButton->setVisible(true);
+    adjustSize();
 }
 
 void MSALoginDialog::hideVerificationUriAndCode()

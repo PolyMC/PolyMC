@@ -66,7 +66,6 @@ ModrinthSourceDialog::ModrinthSourceDialog(QWidget* parent,
 {
     setWindowTitle(source.api_url.isEmpty() ? tr("Add Modrinth source")
                                             : tr("Edit Modrinth source"));
-    setMinimumWidth(520);
 
     m_api_url->setPlaceholderText(u"https://example.org/_labrinth/v2"_s);
     m_website->setPlaceholderText(tr("Defaults to the API URL's host"));
@@ -107,6 +106,7 @@ ModrinthSourceDialog::ModrinthSourceDialog(QWidget* parent,
     layout->addWidget(m_test_result);
     layout->addStretch();
     layout->addWidget(buttons);
+    resize(520, sizeHint().height());
 }
 
 ModrinthSourceDialog::~ModrinthSourceDialog()

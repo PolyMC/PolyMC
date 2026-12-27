@@ -457,6 +457,9 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
             <property name="text">
              <string>Enter a custom User Agent here. The special string $LAUNCHER_VER will be replaced with the version of the launcher.</string>
             </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
            </widget>
           </item>
          </layout>

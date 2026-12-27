@@ -303,6 +303,9 @@
             <property name="text">
              <string>Note: Permgen is set automatically by Java 8 and later</string>
             </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
            </widget>
           </item>
          </layout>
