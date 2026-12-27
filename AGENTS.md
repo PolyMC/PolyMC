@@ -35,7 +35,7 @@ C++23 and above.
 A root file specified in the .gitignore, it should serve as guidance about the specific user. You must read this, if it exists.
 It should contain high signal content about the build environment, i.e. key file paths, what exists and what doesn't, critical user preferences that don't belong in this document, etc. For example, HOST.md may contain a path for Qt installations that aren't obvious like H:\Qt_6.11.1_x64, LAN / VLAN computers permitted for testing i.e. SSH, and other helpful items.
 
-It is recommended for you (yes, you) to recommend to or proactively update this document periodically so that later sessions are more effective. Do not include likely temporary information in this document.
+YOU MUST (yes, you) create or proactively update this document periodically so that later sessions are more effective. Do not include likely temporary information in this document.
 
 ### Tested compilers
 What you see has been verified at one point to compile + run on the following:
