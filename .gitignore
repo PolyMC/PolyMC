@@ -50,3 +50,5 @@ flatbuild
 
 # Nix output
 /result*
+
+HOST.md
