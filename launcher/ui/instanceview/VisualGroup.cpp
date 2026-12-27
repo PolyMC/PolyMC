@@ -45,7 +45,6 @@
 #include <QModelIndex>
 #include <QPainter>
 #include <QPointF>
-#include <QRectF>
 #include <QSize>
 #include <QSizeF>
 #include <QStyle>
@@ -267,7 +266,7 @@ void VisualGroup::drawHeader(QPainter* painter,
     }
 
     painter->save();
-    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setRenderHint(QPainter::Antialiasing, false);
 
     const QRect header_rect(option.rect.left(), option.rect.top(),
                             option.rect.width(), headerHeight());
@@ -311,22 +310,20 @@ void VisualGroup::drawHeader(QPainter* painter,
     // Subtle hover backdrop on the clickable header label
     if (hovered)
     {
-        const QRectF hover_rect =
-            QRectF(cluster_rect).adjusted(0.5, 0.5, -0.5, -0.5);
         if (high_contrast)
         {
-            painter->setPen(QPen(option.palette.color(QPalette::Highlight), 1.0));
+            painter->setPen(
+                QPen(option.palette.color(QPalette::Highlight), 1.0));
             painter->setBrush(option.palette.brush(QPalette::Window));
+            painter->drawRect(cluster_rect.adjusted(0, 0, -1, -1));
         }
         else
         {
             QColor hover_fill = text_color;
             hover_fill.setAlpha(ThemeUtils::isDarkPalette(option.palette) ? 16
                                                                           : 12);
-            painter->setPen(Qt::NoPen);
-            painter->setBrush(hover_fill);
+            painter->fillRect(cluster_rect, hover_fill);
         }
-        painter->drawRoundedRect(hover_rect, 4.0, 4.0);
     }
 
     // Native style disclosure chevron
@@ -406,7 +403,6 @@ void VisualGroup::drawHeader(QPainter* painter,
             rule_color.setAlpha(ThemeUtils::isDarkPalette(option.palette) ? 26
                                                                           : 20);
         }
-        painter->setRenderHint(QPainter::Antialiasing, false);
         painter->setPen(QPen(rule_color, 1.0));
         painter->drawLine(QPointF(rule_start, mid_y), QPointF(rule_end, mid_y));
     }

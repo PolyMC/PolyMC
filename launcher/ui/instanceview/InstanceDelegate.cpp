@@ -77,7 +77,6 @@ constexpr int k_instance_card_top_pad = 8;
 constexpr int k_instance_card_icon_text_gap = 5;
 constexpr int k_instance_card_h_pad = 6;
 constexpr int k_instance_card_bottom_pad = 6;
-constexpr qreal k_instance_card_radius = 4.0;
 
 // Origin: Qt
 void instanceCardTextLayout(QTextLayout& layout, int linewidth, qreal& height,
@@ -128,11 +127,10 @@ void drawInstanceCardBackground(QPainter* painter,
     const bool has_bg_image =
         option.widget && !option.widget->styleSheet().isEmpty();
 
-    const QRectF card_rect =
-        QRectF(option.rect).adjusted(0.5, 0.5, -0.5, -0.5);
+    const QRect border_rect = option.rect.adjusted(0, 0, -1, -1);
 
     painter->save();
-    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setRenderHint(QPainter::Antialiasing, false);
 
     if (highcontrast)
     {
@@ -142,31 +140,28 @@ void drawInstanceCardBackground(QPainter* painter,
             painter->setPen(
                 QPen(option.palette.color(group, QPalette::HighlightedText),
                      1.0));
-            painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                     k_instance_card_radius);
+            painter->drawRect(border_rect);
         }
         else if (hovered)
         {
             painter->setBrush(option.palette.brush(group, QPalette::Window));
             painter->setPen(
                 QPen(option.palette.color(group, QPalette::Highlight), 1.0));
-            painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                     k_instance_card_radius);
+            painter->drawRect(border_rect);
         }
         else if (has_bg_image)
         {
             painter->setBrush(option.palette.brush(group, QPalette::Base));
-            painter->setPen(QPen(option.palette.color(group, QPalette::Mid), 1.0));
-            painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                     k_instance_card_radius);
+            painter->setPen(
+                QPen(option.palette.color(group, QPalette::Mid), 1.0));
+            painter->drawRect(border_rect);
         }
         else if (focused)
         {
             painter->setBrush(Qt::NoBrush);
             painter->setPen(
                 QPen(option.palette.color(group, QPalette::Highlight), 1.5));
-            painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                     k_instance_card_radius);
+            painter->drawRect(border_rect);
         }
         painter->restore();
         return;
@@ -201,8 +196,7 @@ void drawInstanceCardBackground(QPainter* painter,
         }
         painter->setBrush(fill);
         painter->setPen(QPen(border, 1.0));
-        painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                 k_instance_card_radius);
+        painter->drawRect(border_rect);
     }
     else if (hovered)
     {
@@ -210,19 +204,13 @@ void drawInstanceCardBackground(QPainter* painter,
                           ? Rainbow::mix(base_bg, text_fg, dark ? 0.08 : 0.06)
                           : text_fg;
         fill.setAlpha(has_bg_image ? 200 : (dark ? 16 : 12));
-        painter->setBrush(fill);
-        painter->setPen(Qt::NoPen);
-        painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                 k_instance_card_radius);
+        painter->fillRect(option.rect, fill);
     }
     else if (has_bg_image)
     {
         QColor scrim = base_bg;
         scrim.setAlpha(168);
-        painter->setBrush(scrim);
-        painter->setPen(Qt::NoPen);
-        painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                 k_instance_card_radius);
+        painter->fillRect(option.rect, scrim);
     }
 
     if (!selected && focused)
@@ -231,8 +219,7 @@ void drawInstanceCardBackground(QPainter* painter,
         focus_ring.setAlpha(180);
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(focus_ring, 1.0));
-        painter->drawRoundedRect(card_rect, k_instance_card_radius,
-                                 k_instance_card_radius);
+        painter->drawRect(border_rect);
     }
 
     painter->restore();
@@ -251,15 +238,13 @@ void drawInstanceProgressBar(QPainter* painter,
     const qreal percent = std::clamp<qreal>(
         static_cast<qreal>(value) / static_cast<qreal>(maximum), 0.0, 1.0);
 
-    constexpr qreal bar_height = 4.0;
-    constexpr qreal bar_radius = 2.0;
-    const QRectF track_rect(option.rect.left() + 10.0,
-                            iconrect.bottom() - bar_height + 2.0,
-                            qMax<qreal>(12.0, option.rect.width() - 20.0),
-                            bar_height);
+    constexpr int bar_height = 4;
+    const QRect track_rect(option.rect.left() + 10,
+                           iconrect.bottom() - bar_height + 2,
+                           qMax(12, option.rect.width() - 20), bar_height);
 
     painter->save();
-    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setRenderHint(QPainter::Antialiasing, false);
 
     const QColor base_bg = option.palette.color(QPalette::Base);
     const QColor text_fg = option.palette.color(QPalette::Text);
@@ -273,22 +258,19 @@ void drawInstanceProgressBar(QPainter* painter,
     track_border.setAlpha(highcontrast ? 255 : 55);
 
     painter->setBrush(track_fill);
-    painter->setPen(QPen(track_border, 0.75));
-    painter->drawRoundedRect(track_rect, bar_radius, bar_radius);
+    painter->setPen(QPen(track_border, 1.0));
+    painter->drawRect(track_rect.adjusted(0, 0, -1, -1));
 
-    const qreal fill_width = track_rect.width() * percent;
-    if (fill_width > 1.0)
+    const int fill_width = qRound(track_rect.width() * percent);
+    if (fill_width > 0)
     {
-        const qreal clamped_w = qMax(fill_width, bar_height);
-        const qreal clamped_final = qMin(clamped_w, track_rect.width());
-        const qreal fill_x = option.direction == Qt::RightToLeft
-                                 ? (track_rect.right() - clamped_final)
-                                 : track_rect.left();
-        const QRectF fill_rect(fill_x, track_rect.top(), clamped_final,
-                               bar_height);
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(accent);
-        painter->drawRoundedRect(fill_rect, bar_radius, bar_radius);
+        const int clamped_final = qMin(fill_width, track_rect.width());
+        const int fill_x = option.direction == Qt::RightToLeft
+                               ? (track_rect.right() - clamped_final + 1)
+                               : track_rect.left();
+        const QRect fill_rect(fill_x, track_rect.top(), clamped_final,
+                              bar_height);
+        painter->fillRect(fill_rect, accent);
     }
 
     painter->restore();
