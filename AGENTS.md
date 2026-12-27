@@ -22,6 +22,7 @@ C++23 and above.
 * Avoid writing useless one line helper functions.
 * Avoid writing high cyclomatic complexity code.
 * Test compilation with ENABLE_UNITY_BUILD=ON periodically; this will expose symbol and header issues. CI already has this enabled.
+* When doing work, priorities are in this order: Correctness, safety, performance and simplicity.
 * Qt 6.5 floor. Usage of newer Qt APIs and features is fine, however must version gate.
 * GCC strictness. Obey -Wuseless-cast, -Wcast-align=strict.
 * No warnings. Unless they are errata, there's probably a way to solve them.
@@ -51,7 +52,7 @@ What you see has been verified at one point to compile + run on the following:
 ### Ergonomics for YOU, the agent
 Do not attempt to do large shell invocations. No, really - you think you can write a few hundred character one liner of Bash, PowerShell, inline Python, etc. without getting at least one or two mistakes? The correct action is to create temporary files and run them instead.
 
-You should have a copy of the Qt source when working. If you don't, warn loudly once. Many bugs are caught with it in hand versus without. For example, if you don't already have some version of Qt, Qt 6.12 may be found here - and other versions have a similar folder structure: https://download.qt.io/archive/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz. If you are not equipped with the source, offer to download and check disk space first. A typical download, build and install may use upwards of 65GB - with WebView/WebEngine modules disabled.
+You should have a copy of the Qt source when working. If you don't, warn loudly once. Many bugs are caught with it in hand versus without. For example, if you don't already have some version of Qt, Qt 6.12 may be found here - and other versions have a similar folder structure: https://download.qt.io/archive/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz. If you are not equipped with the source, offer to download and check disk space first. A typical download, build and install may use upwards of 65GB - with WebView/WebEngine modules disabled. Once the build artifacts are deleted, the install should sit at 7GB tops.
 
 ### Rules for YOU, the agent
 Adding onto something that seems like it could use a refactor? Maybe you think something has bugs while you're doing something? See something, say something.
