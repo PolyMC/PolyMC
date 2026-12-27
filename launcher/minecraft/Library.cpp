@@ -36,6 +36,7 @@
 #include "Library.h"
 #include "Logging.h"
 
+#include <QFile>
 #include <QFileInfo>
 #include <QDebug>
 #include <QByteArray>
@@ -106,6 +107,21 @@ bool checkLocalFile(const QString& folder, QStringList& failed,
     }
     return true;
 }
+
+bool localFileMatchesSha1(const QString& path, const QByteArray& expected)
+{
+    if (expected.isEmpty() || !QFileInfo(path).isFile())
+    {
+        return false;
+    }
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    return hash.addData(&file) && hash.result() == expected;
+}
 }  // namespace
 
 bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
@@ -127,6 +143,13 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
     {
         return true;
     }
+    const QByteArray raw_sha1 =
+        sha1.isEmpty() ? QByteArray() : QByteArray::fromHex(sha1.toLatin1());
+    if (!stale && !raw_sha1.isEmpty() &&
+        localFileMatchesSha1(entry->getFullPath(), raw_sha1))
+    {
+        return true;
+    }
     Net::Download::Options options;
     if (stale)
     {
@@ -141,9 +164,8 @@ bool Library::addDownload(std::vector<NetAction::Ptr>& downloads,
     {
         download->setExpectedSize(size);
     }
-    if (sha1.size())
+    if (!raw_sha1.isEmpty())
     {
-        const QByteArray raw_sha1 = QByteArray::fromHex(sha1.toLatin1());
         download->addValidator(
             new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
         qCDebug(lcMinecraft) << "Checksummed Download for:" << rawName().serialize()

@@ -29,4 +29,6 @@ struct PackProfileData
     Task::Ptr m_updateTask;
     bool loaded = false;
     bool interactionDisabled = true;
+    bool m_last_update_succeeded = true;
+    QString m_last_update_error;
 };

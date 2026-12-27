@@ -65,6 +65,7 @@
 #include "minecraft/AssetsUtils.h"
 #include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/MinecraftLoadAndCheck.h"
 #include "minecraft/MinecraftUpdate.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/auth/AuthSession.h"
@@ -880,23 +881,29 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
         }
     }
 
-    // if we aren't in offline mode
+    // Claim the account only for online non-demo sessions so offline/demo
+    // launches don't mark an online profile as in use.
     const bool online = session->status != AuthSession::PlayableOffline;
-    if (online)
+    if (online && !session->demo)
     {
-        if (!session->demo)
-        {
-            process->appendStep(
-                makeUniqueQObjectPtr<ClaimAccount>(process_ptr, session));
-        }
+        process->appendStep(
+            makeUniqueQObjectPtr<ClaimAccount>(process_ptr, session));
+    }
+
+    // Online and demo launches refresh component metadata online (falling back
+    // to local cache on network error). Offline launches check cached metadata
+    // first and fall back to online only if metadata/dependencies are missing.
+    if (online || session->demo)
+    {
         process->appendStep(makeUniqueQObjectPtr<Update>(
             process_ptr, Task::Ptr(new MinecraftUpdate(
                              &instance, MinecraftUpdate::Part::Components))));
     }
     else
     {
-        process->appendStep(
-            makeUniqueQObjectPtr<Update>(process_ptr, Net::Mode::Offline));
+        process->appendStep(makeUniqueQObjectPtr<Update>(
+            process_ptr,
+            Task::Ptr(new MinecraftLoadAndCheck(&instance, true))));
     }
 
     // pick or download a fitting Java, then check it. Both need the resolved
@@ -904,14 +911,12 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     process->appendStep(makeUniqueQObjectPtr<AutoJava>(process_ptr));
     process->appendStep(makeUniqueQObjectPtr<CheckJava>(process_ptr));
 
-    // download libraries and assets only now: which natives they need depends
-    // on the architecture of the Java that was picked
-    if (online)
-    {
-        process->appendStep(makeUniqueQObjectPtr<Update>(
-            process_ptr, Task::Ptr(new MinecraftUpdate(
-                             &instance, MinecraftUpdate::Part::Files))));
-    }
+    // Download missing libraries, natives, FML libs, and assets even for
+    // offline and demo launches. Cached eternal libraries and intact local
+    // assets are skipped without network requests.
+    process->appendStep(makeUniqueQObjectPtr<Update>(
+        process_ptr, Task::Ptr(new MinecraftUpdate(
+                         &instance, MinecraftUpdate::Part::Files))));
 
     // if there are any jar mods
     process->appendStep(makeUniqueQObjectPtr<ModMinecraftJar>(process_ptr));

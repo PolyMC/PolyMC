@@ -34,12 +34,14 @@
  */
 
 #include <QTest>
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QUrl>
 
 #include <memory>
@@ -451,6 +453,65 @@ private Q_SLOTS:
             dummyContext(u"linux"_s, u"32"_s, u"armhf"_s);
         QCOMPARE(armhf_ctx.mappedJavaRealArchitecture(), u"arm32"_s);
         QCOMPARE(armhf_ctx.getClassifier(), u"linux-arm32"_s);
+    }
+
+    void test_local_sha1_skip_without_metacache()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        HttpMetaCache local_cache;
+        local_cache.addBase(u"libraries"_s, tmp.path());
+
+        const QByteArray payload = QByteArrayLiteral("valid-library-jar-bytes");
+        const QString expected_sha1 = QString::fromLatin1(
+            QCryptographicHash::hash(payload, QCryptographicHash::Sha1).toHex());
+
+        auto dl_info = std::make_shared<MojangDownloadInfo>();
+        dl_info->url =
+            u"https://libraries.minecraft.net/com/example/offline/1.0/offline-1.0.jar"_s;
+        dl_info->sha1 = expected_sha1;
+        dl_info->size = payload.size();
+
+        auto lib_info = std::make_shared<MojangLibraryDownloadInfo>(dl_info);
+        Library lib(u"com.example:offline:1.0"_s);
+        lib.setMojangDownloadInfo(lib_info);
+
+        const RuntimeContext ctx = dummyContext();
+        QStringList failed_files;
+
+        // Missing file -> must schedule download.
+        auto missing_dls =
+            lib.getDownloads(ctx, &local_cache, failed_files, QString());
+        QCOMPARE(missing_dls.size(), 1);
+        QVERIFY(failed_files.isEmpty());
+
+        const QString lib_path = FS::pathCombine(
+            tmp.path(), u"com/example/offline/1.0/offline-1.0.jar"_s);
+        QVERIFY(FS::ensureFilePathExists(lib_path));
+
+        // Corrupted file on disk -> must still schedule download.
+        {
+            QFile bad_file(lib_path);
+            QVERIFY(bad_file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            bad_file.write("corrupted-bytes");
+        }
+        auto bad_dls =
+            lib.getDownloads(ctx, &local_cache, failed_files, QString());
+        QCOMPARE(bad_dls.size(), 1);
+        QVERIFY(failed_files.isEmpty());
+
+        // Intact file matching SHA-1 without a metacache entry -> must skip
+        // downloading so air-gapped offline launches keep working.
+        {
+            QFile good_file(lib_path);
+            QVERIFY(good_file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            good_file.write(payload);
+        }
+        auto good_dls =
+            lib.getDownloads(ctx, &local_cache, failed_files, QString());
+        QCOMPARE(good_dls.size(), 0);
+        QVERIFY(failed_files.isEmpty());
     }
 
 private:

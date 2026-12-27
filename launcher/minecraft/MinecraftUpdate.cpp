@@ -55,6 +55,10 @@ void MinecraftUpdate::executeTask()
         {
             m_tasks.push_back({nullptr, task});
         }
+        else if (!components->lastUpdateSucceeded())
+        {
+            m_preFailure = components->lastUpdateError();
+        }
     }
 
     // libraries download

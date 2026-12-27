@@ -434,11 +434,28 @@ void PackProfile::reload(Net::Mode netmode)
     {
         resolve(netmode);
     }
+    else
+    {
+        d->m_last_update_succeeded = false;
+        d->m_last_update_error =
+            tr("Failed to load the component config for instance %1.")
+                .arg(d->m_instance->name());
+    }
 }
 
 Task* PackProfile::getCurrentTask() const
 {
     return d->m_updateTask.get();
+}
+
+bool PackProfile::lastUpdateSucceeded() const noexcept
+{
+    return d->m_last_update_succeeded;
+}
+
+QString PackProfile::lastUpdateError() const
+{
+    return d->m_last_update_error;
 }
 
 void PackProfile::resolve(Net::Mode netmode)
@@ -450,6 +467,8 @@ void PackProfile::resolve(Net::Mode netmode)
     {
         disconnect(d->m_updateTask.get(), nullptr, this, nullptr);
     }
+    d->m_last_update_succeeded = false;
+    d->m_last_update_error.clear();
     auto* update_task = new ComponentUpdateTask(netmode, this);
     d->m_updateTask.reset(update_task);
     connect(update_task, &ComponentUpdateTask::succeeded, this,
@@ -465,6 +484,8 @@ void PackProfile::updateSucceeded()
 {
     qCDebug(lcMinecraft) << "Component list update/resolve task succeeded for"
              << d->m_instance->name();
+    d->m_last_update_succeeded = true;
+    d->m_last_update_error.clear();
     d->m_updateTask.reset();
     invalidateLaunchProfile();
 }
@@ -478,6 +499,8 @@ void PackProfile::updateFailed(const QString& error)
 {
     qCDebug(lcMinecraft) << "Component list update/resolve task failed for"
              << d->m_instance->name() << "Reason:" << error;
+    d->m_last_update_succeeded = false;
+    d->m_last_update_error = error;
     d->m_updateTask.reset();
     invalidateLaunchProfile();
 }

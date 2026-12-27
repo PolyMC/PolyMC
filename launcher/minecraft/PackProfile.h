@@ -118,6 +118,9 @@ public:
     /// get current running task...
     Task* getCurrentTask() const;
 
+    [[nodiscard]] bool lastUpdateSucceeded() const noexcept;
+    [[nodiscard]] QString lastUpdateError() const;
+
     std::shared_ptr<LaunchProfile> getProfile() const;
 
     // NOTE: used ONLY by MinecraftInstance to provide legacy version mappings

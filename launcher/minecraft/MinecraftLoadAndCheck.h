@@ -19,6 +19,7 @@
 #include <QPointer>
 #include <QString>
 
+#include "net/Mode.h"
 #include "tasks/Task.h"
 
 class MinecraftVersion;
@@ -29,19 +30,25 @@ class MinecraftLoadAndCheck : public Task
     Q_OBJECT
 public:
     explicit MinecraftLoadAndCheck(MinecraftInstance* inst,
+                                   bool fallback = false,
                                    QObject* parent = nullptr);
     virtual ~MinecraftLoadAndCheck() {};
     void executeTask() override;
+    bool canAbort() const override;
 
 private Q_SLOTS:
+    bool abort() override;
     void subtaskSucceeded();
     void subtaskFailed(QString error);
 
 private:
+    void startReload(Net::Mode mode);
+    void handleReloadFailure(const QString& error);
     void subtaskAborted();
 
     MinecraftInstance* m_inst = nullptr;
     QPointer<Task> m_task;
-    QString m_preFailure;
-    QString m_fail_reason;
+    bool m_allow_online_fallback = false;
+    bool m_tried_online_fallback = false;
+    bool m_abort = false;
 };
