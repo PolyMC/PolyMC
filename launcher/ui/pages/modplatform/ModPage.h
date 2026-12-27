@@ -2,21 +2,23 @@
 
 #include <QByteArray>
 #include <QIcon>
+#include <QList>
 #include <QModelIndex>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 #include <QWidget>
 
 #include <memory>
 
-#include "QObjectPtr.h"
+#include "meta/VersionList.h"
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModIndex.h"
 #include "net/NetJob.h"
+#include "ui/dialogs/ModFilterDialog.h"
 #include "ui/pages/BasePage.h"
 #include "ui/pages/modplatform/ModModel.h"
-#include "ui/widgets/ModFilterWidget.h"
 #include "ui/widgets/ProgressWidget.h"
 
 class ModDownloadDialog;
@@ -37,13 +39,8 @@ public:
     static T* create(ModDownloadDialog* dialog, ModAPI::ResourceType type,
                      MinecraftInstance* instance)
     {
-        auto* page = new T(dialog, type, instance);
-        addFilterWidget(page, instance);
-        return page;
+        return new T(dialog, type, instance);
     }
-
-    // Gives a new page the filter for the instance's Minecraft version
-    static void addFilterWidget(ModPage* page, MinecraftInstance* instance);
 
     ~ModPage() override;
 
@@ -74,7 +71,7 @@ public:
     {
         return api.get();
     }
-    const ModFilterWidget::Filter& getFilter() const noexcept
+    const ModFilterDialog::Filter& getFilter() const noexcept
     {
         return m_filter;
     }
@@ -91,8 +88,6 @@ public:
     QString getSearchTerm() const;
     /** Programatically set the term in the search bar. */
     void setSearchTerm(const QString& term);
-
-    void setFilterWidget(unique_qobject_ptr<ModFilterWidget>& widget);
 
     ModPlatform::IndexedPack& getCurrent()
     {
@@ -123,8 +118,8 @@ private:
     void loadCategories();
     void onCategoriesLoaded();
     void onCategoriesFailed(QString reason);
-    void markFilterChanged();
-    void markFilterUnchanged();
+    void updateFilterButton();
+    void applyFilterChange(const ModFilterDialog::Filter& previous);
     void onLogoLoaded(const QString& logo);
     void updateAmbientAccent();
 
@@ -132,8 +127,11 @@ protected:
     Ui::ModPage* ui = nullptr;
     ModDownloadDialog* dialog = nullptr;
 
-    ModFilterWidget* m_filter_widget = nullptr;
-    ModFilterWidget::Filter m_filter;
+    ModFilterDialog::Filter m_filter;
+    ModFilterDialog::Filter m_default_filter;
+    Meta::VersionListPtr m_version_list;
+    QList<ModPlatform::Category> m_categories;
+    QPointer<ModFilterDialog> m_active_filter_dialog;
 
     ProgressWidget m_fetch_progress;
 

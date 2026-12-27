@@ -50,6 +50,8 @@
 
 #include "Markdown.h"
 #include "ModDownloadTask.h"
+#include "meta/Index.h"
+#include "tasks/Task.h"
 
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -116,9 +118,14 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
     m_fetch_progress.progressFormat(u""_s);
 
     ui->contentLayout->insertWidget(0, &m_fetch_progress);
-    ui->splitter->setStretchFactor(0, 0);
+    ui->splitter->setStretchFactor(0, 1);
     ui->splitter->setStretchFactor(1, 1);
-    ui->splitter->setStretchFactor(2, 1);
+
+    m_version_list = APPLICATION->metadataIndex()->get(u"net.minecraft"_s);
+    m_default_filter = ModFilterDialog::defaultFilterForInstance(
+        m_instance, m_resourceType, this->api.get());
+    m_filter = m_default_filter;
+    updateFilterButton();
 
     switch (m_resourceType)
     {
@@ -173,36 +180,6 @@ void ModPage::initializeListModel(ModPlatform::ListModel* model)
             &ModPage::onLogoLoaded);
 }
 
-void ModPage::addFilterWidget(ModPage* page, MinecraftInstance* instance)
-{
-    auto filter_widget = ModFilterWidget::create(
-        instance, page->resourceType(), page->apiProvider(), page);
-    page->setFilterWidget(filter_widget);
-}
-
-void ModPage::setFilterWidget(unique_qobject_ptr<ModFilterWidget>& widget)
-{
-    if (m_filter_widget != nullptr)
-    {
-        disconnect(m_filter_widget, nullptr, this, nullptr);
-    }
-
-    auto* raw_widget = widget.release();
-    auto* old_widget = ui->splitter->replaceWidget(0, raw_widget);
-    if (old_widget != nullptr && old_widget != raw_widget)
-    {
-        old_widget->deleteLater();
-    }
-
-    m_filter_widget = raw_widget;
-    m_filter = m_filter_widget->getFilter();
-
-    connect(m_filter_widget, &ModFilterWidget::filterChanged, this,
-            &ModPage::markFilterChanged);
-    connect(m_filter_widget, &ModFilterWidget::filterUnchanged, this,
-            &ModPage::markFilterUnchanged);
-}
-
 void ModPage::loadCategories()
 {
     if (m_categories_loaded || m_categories_job || !api)
@@ -229,12 +206,17 @@ void ModPage::onCategoriesLoaded()
 {
     m_categories_job.reset();
     m_categories_loaded = true;
-    if (m_filter_widget != nullptr && api)
+    if (api)
     {
-        m_filter_widget->setCategories(
-            api->parseCategories(m_categories_response, m_resourceType));
+        m_categories =
+            api->parseCategories(m_categories_response, m_resourceType);
     }
     m_categories_response.clear();
+    if (m_active_filter_dialog != nullptr)
+    {
+        m_active_filter_dialog->setCategories(m_categories);
+    }
+    updateFilterButton();
 }
 
 void ModPage::onCategoriesFailed(QString reason)
@@ -243,17 +225,26 @@ void ModPage::onCategoriesFailed(QString reason)
         << "Failed to fetch" << debugName() << "categories:" << reason;
     m_categories_job.reset();
     m_categories_response.clear();
+    if (m_active_filter_dialog != nullptr)
+    {
+        m_active_filter_dialog->setCategories({});
+    }
 }
 
-void ModPage::markFilterChanged()
+void ModPage::updateFilterButton()
 {
-    ui->searchButton->setStyleSheet(u"text-decoration: underline"_s);
-    m_search_timer.start(250);
-}
-
-void ModPage::markFilterUnchanged()
-{
-    ui->searchButton->setStyleSheet(u"text-decoration: none"_s);
+    const int custom_count =
+        ModFilterDialog::activeCustomizationCount(m_filter, m_default_filter);
+    if (custom_count > 0)
+    {
+        ui->modFilterButton->setText(tr("Filter options (%1)").arg(custom_count));
+    }
+    else
+    {
+        ui->modFilterButton->setText(tr("Filter options"));
+    }
+    ui->modFilterButton->setToolTip(
+        ModFilterDialog::formatSummary(m_filter, m_categories));
 }
 
 /******** Qt things ********/
@@ -261,6 +252,17 @@ void ModPage::markFilterUnchanged()
 void ModPage::openedImpl()
 {
     updateSelectionButton();
+    updateFilterButton();
+    if (m_version_list && !m_version_list->isLoaded())
+    {
+        if (auto* task = m_version_list->getLoadTask())
+        {
+            if (!task->isRunning())
+            {
+                task->start();
+            }
+        }
+    }
     loadCategories();
     triggerSearch();
     if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
@@ -317,24 +319,37 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
 
 void ModPage::filterMods()
 {
-    m_filter_widget->setHidden(!m_filter_widget->isHidden());
+    ModFilterDialog filter_dialog(
+        m_filter, m_default_filter, m_instance, m_resourceType, api.get(),
+        m_categories, m_categories_job != nullptr, m_version_list, this);
+    m_active_filter_dialog = &filter_dialog;
+    const int result = filter_dialog.exec();
+    m_active_filter_dialog = nullptr;
+    if (result != QDialog::Accepted)
+    {
+        return;
+    }
+
+    const ModFilterDialog::Filter next_filter = filter_dialog.filter();
+    if (next_filter == m_filter)
+    {
+        return;
+    }
+
+    const ModFilterDialog::Filter previous_filter = m_filter;
+    m_filter = next_filter;
+    updateFilterButton();
+    applyFilterChange(previous_filter);
 }
 
-void ModPage::triggerSearch()
+void ModPage::applyFilterChange(const ModFilterDialog::Filter& previous)
 {
     m_search_timer.stop();
 
-    const ModFilterWidget::Filter previous_filter = m_filter;
-    m_filter = m_filter_widget->getFilter();
+    const bool search_filter_changed = !previous.hasSameSearchQuery(m_filter);
+    const bool releases_changed = previous.releases != m_filter.releases;
 
-    const bool search_filter_changed =
-        !previous_filter.hasSameSearchQuery(m_filter);
-    const bool releases_changed =
-        previous_filter.releases != m_filter.releases;
-
-    if (!search_filter_changed && releases_changed &&
-        listModel->currentTermMatches(getSearchTerm(),
-                                      ui->sortByBox->currentIndex()))
+    if (!search_filter_changed && releases_changed)
     {
         if (current.versionsLoaded)
         {
@@ -353,6 +368,14 @@ void ModPage::triggerSearch()
 
     listModel->searchWithTerm(getSearchTerm(), ui->sortByBox->currentIndex(),
                               search_filter_changed);
+    m_fetch_progress.watch(listModel->activeJob());
+}
+
+void ModPage::triggerSearch()
+{
+    m_search_timer.stop();
+    listModel->searchWithTerm(getSearchTerm(), ui->sortByBox->currentIndex(),
+                              false);
     m_fetch_progress.watch(listModel->activeJob());
 }
 
@@ -496,6 +519,7 @@ void ModPage::onModSelected()
 void ModPage::retranslate()
 {
     ui->retranslateUi(this);
+    updateFilterButton();
 }
 
 void ModPage::updateModVersions(int previous)

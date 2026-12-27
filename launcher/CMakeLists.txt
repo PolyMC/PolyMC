@@ -870,6 +870,8 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/SkinUploadDialog.h
     ui/dialogs/ModDownloadDialog.cpp
     ui/dialogs/ModDownloadDialog.h
+    ui/dialogs/ModFilterDialog.cpp
+    ui/dialogs/ModFilterDialog.h
     ui/dialogs/ModrinthSourceDialog.cpp
     ui/dialogs/ModrinthSourceDialog.h
     ui/dialogs/ScrollMessageBox.cpp
@@ -886,8 +888,6 @@ SET(LAUNCHER_SOURCES
     ui/dialogs/WorldDataPacksDialog.cpp
 
     # GUI - widgets
-    ui/widgets/CheckComboBox.cpp
-    ui/widgets/CheckComboBox.h
     ui/widgets/Common.cpp
     ui/widgets/Common.h
     ui/widgets/CustomCommands.cpp
@@ -904,8 +904,6 @@ SET(LAUNCHER_SOURCES
     ui/widgets/LogView.h
     ui/widgets/InfoFrame.cpp
     ui/widgets/InfoFrame.h
-    ui/widgets/ModFilterWidget.cpp
-    ui/widgets/ModFilterWidget.h
     ui/widgets/ModListView.cpp
     ui/widgets/ModListView.h
     ui/widgets/PageContainer.cpp
@@ -979,7 +977,6 @@ qt_wrap_ui(LAUNCHER_UI
     ui/pages/modplatform/technic/TechnicPage.ui
     ui/widgets/CustomCommands.ui
     ui/widgets/InfoFrame.ui
-    ui/widgets/ModFilterWidget.ui
     ui/dialogs/CopyInstanceDialog.ui
     ui/dialogs/ProfileSetupDialog.ui
     ui/dialogs/ProgressDialog.ui

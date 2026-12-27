@@ -55,10 +55,7 @@ public:
                                    MinecraftInstance* instance,
                                    Modrinth::Source source = {})
     {
-        auto* page =
-            new ModrinthModPage(dialog, type, instance, std::move(source));
-        addFilterWidget(page, instance);
-        return page;
+        return new ModrinthModPage(dialog, type, instance, std::move(source));
     }
 
     ModrinthModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
