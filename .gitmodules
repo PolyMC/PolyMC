@@ -1,3 +1,6 @@
 [submodule "libraries/tomlplusplus"]
 	path = libraries/tomlplusplus
 	url = https://github.com/marzer/tomlplusplus.git
+[submodule "libraries/libarchive"]
+	path = libraries/libarchive
+	url = https://github.com/libarchive/libarchive.git

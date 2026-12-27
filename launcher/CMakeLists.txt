@@ -1150,12 +1150,14 @@ target_link_libraries(Launcher_logic
     Qt6::Gui
     Qt6::Widgets
 )
-if(TARGET PkgConfig::libarchive)
+if(TARGET archive_static)
+    target_link_libraries(Launcher_logic archive_static)
+elseif(TARGET PkgConfig::libarchive)
     target_link_libraries(Launcher_logic PkgConfig::libarchive)
 else()
     target_link_libraries(Launcher_logic LibArchive::LibArchive)
 endif()
-if(WIN32 AND Launcher_LIBARCHIVE_STATIC)
+if(WIN32 AND Launcher_LIBARCHIVE_STATIC AND NOT TARGET archive_static)
     target_compile_definitions(Launcher_logic PRIVATE LIBARCHIVE_STATIC)
 endif()
 target_link_libraries(Launcher_logic
