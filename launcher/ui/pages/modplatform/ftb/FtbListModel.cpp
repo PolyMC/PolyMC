@@ -48,36 +48,51 @@ namespace
 {
 QImage loadSmallLogo(QString fullpath, bool stale)
 {
+    constexpr int k_ftb_logo_dim = 96;
     const QString small_path = fullpath + u".small"_s;
     if (!stale && QFileInfo::exists(small_path))
     {
         QImageReader cached_reader(small_path, QByteArrayLiteral("png"));
+        const QSize cached_size = cached_reader.size();
+        if (cached_size.isValid() && (cached_size.width() > k_ftb_logo_dim ||
+                                      cached_size.height() > k_ftb_logo_dim))
+        {
+            cached_reader.setScaledSize(
+                cached_size
+                    .scaled(QSize(k_ftb_logo_dim, k_ftb_logo_dim),
+                            Qt::KeepAspectRatio)
+                    .expandedTo(QSize(1, 1)));
+        }
         return cached_reader.read();
     }
 
     QImageReader reader(fullpath, sniffIconFormat(fullpath));
     reader.setAutoTransform(true);
+    const QSize native_size = reader.size();
+    if (native_size.isValid() && (native_size.width() > k_ftb_logo_dim ||
+                                  native_size.height() > k_ftb_logo_dim))
+    {
+        reader.setScaledSize(
+            native_size
+                .scaled(QSize(k_ftb_logo_dim, k_ftb_logo_dim),
+                        Qt::KeepAspectRatio)
+                .expandedTo(QSize(1, 1)));
+    }
     const QImage image = reader.read();
     if (image.isNull())
     {
         return {};
     }
 
-    QImage scaled;
-    if (image.width() > image.height())
-    {
-        scaled = image.scaledToWidth(512).scaledToWidth(
-            256, Qt::SmoothTransformation);
-    }
-    else
-    {
-        scaled = image.scaledToHeight(512).scaledToHeight(
-            256, Qt::SmoothTransformation);
-    }
+    const QImage scaled =
+        (image.width() > k_ftb_logo_dim || image.height() > k_ftb_logo_dim)
+            ? image.scaled(k_ftb_logo_dim, k_ftb_logo_dim, Qt::KeepAspectRatio,
+                           Qt::SmoothTransformation)
+            : image;
 
-    const QPoint offset((256 - scaled.width()) / 2,
-                        (256 - scaled.height()) / 2);
-    QImage square(QSize(256, 256), QImage::Format_ARGB32);
+    const QPoint offset((k_ftb_logo_dim - scaled.width()) / 2,
+                        (k_ftb_logo_dim - scaled.height()) / 2);
+    QImage square(QSize(k_ftb_logo_dim, k_ftb_logo_dim), QImage::Format_ARGB32);
     square.fill(Qt::transparent);
 
     QPainter painter(&square);

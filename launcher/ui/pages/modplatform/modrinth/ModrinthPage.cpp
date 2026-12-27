@@ -482,8 +482,10 @@ void ModrinthPage::suggestCurrent()
     {
         if (version.id == selectedVersion)
         {
-            auto* task =
-                new InstanceImportTask(QUrl(version.download_url), this, true);
+            QWidget* task_parent =
+                dialog->parentWidget() ? dialog->parentWidget() : dialog;
+            auto* task = new InstanceImportTask(QUrl(version.download_url),
+                                                task_parent, true);
             task->setModrinthSource(m_api.source(), current.id);
             dialog->setSuggestedPack(current.name, version.version, task);
             const QString icon_name = current.iconName;

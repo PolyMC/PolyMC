@@ -616,6 +616,10 @@ Application::Application(int& argc, char** argv)
         qCDebug(lcLauncher) << "<> Paths set.";
     }
 
+    // Cap the global pixmap cache (Qt defaults to 10 MB) so transient dialog
+    // and SVG icon renders do not hoard memory indefinitely.
+    QPixmapCache::setCacheLimit(2048);
+
     // Initialize application settings
     {
         m_d->m_settings.reset(

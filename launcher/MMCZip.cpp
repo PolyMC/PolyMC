@@ -519,13 +519,14 @@ std::optional<QStringList> extractDir(const QString& archive,
     return extractDir(archive, subdir, dir, nullptr);
 }
 
-std::optional<QStringList> extractDir(
-    const QString& archive, const QString& subdir, const QString& dir,
-    std::shared_ptr<TransferProgress> progress)
+bool extractDirImpl(const QString& archive, const QString& subdir,
+                    const QString& dir,
+                    std::shared_ptr<TransferProgress> progress,
+                    QStringList* extracted)
 {
     if (isEmptyZipFile(archive))
     {
-        return QStringList{};
+        return true;
     }
 
     qCDebug(lcFS) << "Extracting subdir" << subdir << "from" << archive << "to"
@@ -537,7 +538,7 @@ std::optional<QStringList> extractDir(
     {
         qCWarning(lcFS) << "Could not open archive for unzipping:" << archive
                         << "Error:" << open_res.error();
-        return std::nullopt;
+        return false;
     }
 
     bool own_byte_bar = false;
@@ -551,9 +552,9 @@ std::optional<QStringList> extractDir(
     }
 
     const QString clean_subdir = normalizeSubdir(subdir);
-    QStringList extracted;
     Archive::EntryInfo info;
     QString error;
+    int64_t extracted_count = 0;
 
     while (true)
     {
@@ -566,8 +567,11 @@ std::optional<QStringList> extractDir(
         {
             qCWarning(lcFS) << "Failed reading archive" << archive << ":"
                             << error;
-            removeExtractedFiles(extracted);
-            return std::nullopt;
+            if (extracted)
+            {
+                removeExtractedFiles(*extracted);
+            }
+            return false;
         }
 
         if (!FS::isSafeRelativePath(info.m_name))
@@ -578,8 +582,11 @@ std::optional<QStringList> extractDir(
                 << info.m_name;
             if (!reader.skipEntry())
             {
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
             continue;
         }
@@ -608,8 +615,11 @@ std::optional<QStringList> extractDir(
         {
             if (!reader.skipEntry())
             {
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
             continue;
         }
@@ -629,8 +639,11 @@ std::optional<QStringList> extractDir(
                           << original_name;
             if (!reader.skipEntry())
             {
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
             continue;
         }
@@ -642,8 +655,11 @@ std::optional<QStringList> extractDir(
             qCDebug(lcFS) << "extractDir: Skipping link" << original_name;
             if (!reader.skipEntry())
             {
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
             continue;
         }
@@ -659,15 +675,24 @@ std::optional<QStringList> extractDir(
             {
                 qCWarning(lcFS)
                     << "Failed to create directory" << absolute_file_path;
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
             if (!reader.skipEntry())
             {
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
-            extracted.append(absolute_file_path);
+            if (extracted)
+            {
+                extracted->append(absolute_file_path);
+            }
         }
         else
         {
@@ -678,16 +703,23 @@ std::optional<QStringList> extractDir(
                 qCWarning(lcFS)
                     << "Failed to extract file" << original_name << "to"
                     << absolute_file_path << ":" << write_res.error();
-                removeExtractedFiles(extracted);
-                return std::nullopt;
+                if (extracted)
+                {
+                    removeExtractedFiles(*extracted);
+                }
+                return false;
             }
-            extracted.append(absolute_file_path);
+            if (extracted)
+            {
+                extracted->append(absolute_file_path);
+            }
             QFile::setPermissions(absolute_file_path,
                                   QFileDevice::Permission::ReadUser |
                                       QFileDevice::Permission::WriteUser |
                                       QFileDevice::Permission::ExeUser);
         }
 
+        ++extracted_count;
         if (progress)
         {
             progress->done_items.fetch_add(1, std::memory_order_relaxed);
@@ -697,9 +729,6 @@ std::optional<QStringList> extractDir(
                                             std::memory_order_relaxed);
             }
         }
-
-        qCDebug(lcFS) << "Extracted file" << original_name << "to"
-                      << absolute_file_path;
     }
 
     if (progress && own_byte_bar)
@@ -708,7 +737,35 @@ std::optional<QStringList> extractDir(
                                     std::memory_order_relaxed);
     }
 
+    qCDebug(lcFS) << "Extracted" << extracted_count << "entries from" << archive
+                  << "to" << dir;
+    return true;
+}
+
+std::optional<QStringList> extractDir(
+    const QString& archive, const QString& subdir, const QString& dir,
+    std::shared_ptr<TransferProgress> progress)
+{
+    QStringList extracted;
+    if (!extractDirImpl(archive, subdir, dir, std::move(progress), &extracted))
+    {
+        return std::nullopt;
+    }
     return extracted;
+}
+
+bool extractDirToStaging(const QString& archive, const QString& dir,
+                         std::shared_ptr<TransferProgress> progress)
+{
+    return extractDirImpl(archive, QString(), dir, std::move(progress),
+                          nullptr);
+}
+
+bool extractDirToStaging(const QString& archive, const QString& subdir,
+                         const QString& dir,
+                         std::shared_ptr<TransferProgress> progress)
+{
+    return extractDirImpl(archive, subdir, dir, std::move(progress), nullptr);
 }
 
 bool extractFile(const QString& archive, QStringView file,

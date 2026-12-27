@@ -38,6 +38,7 @@
 #include "Logging.h"
 
 #include "Application.h"
+#include "ArchiveReader.h"
 #include "FileSystem.h"
 #include "InstanceCreationTask.h"
 #include "InstanceList.h"
@@ -62,20 +63,111 @@
 #include <QThreadPool>
 #include <QtConcurrentRun>
 
+#include <limits>
 #include <memory>
-#include <optional>
 #include <utility>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
-std::optional<QStringList> extractModpackSubDir(
-    QString archive, QString root, QString target,
-    std::shared_ptr<TransferProgress> progress)
+bool extractModpackSubDir(QString archive, QString root, QString target,
+                          std::shared_ptr<TransferProgress> progress)
 {
-    return MMCZip::extractDir(std::move(archive), std::move(root),
-                              std::move(target), std::move(progress));
+    return MMCZip::extractDirToStaging(std::move(archive), std::move(root),
+                                       std::move(target), std::move(progress));
+}
+
+struct ModpackProbeResult
+{
+    bool m_ok = false;
+    bool m_modrinth_found = false;
+    bool m_technic_found = false;
+    QString m_root_directory;
+    QString m_manifest_name;
+};
+
+ModpackProbeResult probeModpackArchive(const QString& archive)
+{
+    ModpackProbeResult result;
+    Archive::Reader reader;
+    if (!reader.open(archive, Archive::ReadMode::ZipOnly))
+    {
+        return result;
+    }
+
+    int best_depth = std::numeric_limits<int>::max();
+    Archive::EntryInfo info;
+    QString error;
+    while (true)
+    {
+        const auto step = reader.nextEntry(info, &error);
+        if (step == Archive::Reader::StepStatus::End)
+        {
+            break;
+        }
+        if (step == Archive::Reader::StepStatus::Error)
+        {
+            return result;
+        }
+
+        QString normalized;
+        QStringView entry;
+        if (info.m_name.contains(u'\\'))
+        {
+            normalized = info.m_name;
+            normalized.replace(u'\\', u'/');
+            entry = normalized;
+        }
+        else
+        {
+            entry = info.m_name;
+        }
+        while (entry.startsWith(u'/'))
+        {
+            entry = entry.sliced(1);
+        }
+
+        if (!entry.isEmpty() && !entry.endsWith(u'/'))
+        {
+            if (entry == "modrinth.index.json"_L1)
+            {
+                result.m_modrinth_found = true;
+            }
+            else if (entry == "bin/modpack.jar"_L1 ||
+                     entry == "bin/version.json"_L1)
+            {
+                result.m_technic_found = true;
+            }
+            else
+            {
+                const qsizetype slash = entry.lastIndexOf(u'/');
+                const QStringView file_view =
+                    slash < 0 ? entry : entry.sliced(slash + 1);
+                if (file_view == "manifest.json"_L1 ||
+                    file_view == "instance.cfg"_L1)
+                {
+                    const QStringView folder =
+                        slash < 0 ? QStringView() : entry.first(slash + 1);
+                    const int depth = static_cast<int>(folder.count(u'/'));
+                    if (depth < best_depth)
+                    {
+                        best_depth = depth;
+                        result.m_root_directory = folder.toString();
+                        result.m_manifest_name = file_view.toString();
+                    }
+                }
+            }
+        }
+
+        if (!reader.skipEntry())
+        {
+            return result;
+        }
+    }
+
+    result.m_ok = true;
+    return result;
 }
 }  // namespace
 
@@ -187,76 +279,47 @@ void InstanceImportTask::processZipPack()
     QDir extract_dir(m_stagingPath);
     qCDebug(lcLauncher) << "Attempting to create instance from" << m_archivePath;
 
-    // open the zip and find relevant files in it
-    const auto entries_res = MMCZip::listEntries(m_archivePath);
-    if (!entries_res)
+    // Stream archive entry names in O(1) memory to detect the modpack format
+    const ModpackProbeResult probe = probeModpackArchive(m_archivePath);
+    if (!probe.m_ok)
     {
         emitFailed(tr("Unable to open supplied modpack zip file."));
         return;
     }
 
-    const QStringList& entries = entries_res.value();
-
-    // https://docs.modrinth.com/docs/modpacks/format_definition/#storage
-    bool modrinth_found = false;
-    bool technic_found = false;
-    for (const QString& raw_entry : entries)
-    {
-        QString entry = raw_entry;
-        entry.replace(u'\\', u'/');
-        while (entry.startsWith(u'/'))
-        {
-            entry.remove(0, 1);
-        }
-        if (entry == "modrinth.index.json"_L1)
-        {
-            modrinth_found = true;
-        }
-        else if (entry == "bin/modpack.jar"_L1 ||
-                 entry == "bin/version.json"_L1)
-        {
-            technic_found = true;
-        }
-    }
     QString root;
 
     // NOTE: Prioritize modpack platforms that aren't searched for recursively.
     // Especially Flame has a very common filename for its manifest, which may
     // appear inside overrides for example
-    if (modrinth_found)
+    if (probe.m_modrinth_found)
     {
         // process as Modrinth pack
-        qCDebug(lcLauncher) << "Modrinth:" << modrinth_found;
+        qCDebug(lcLauncher) << "Modrinth:" << probe.m_modrinth_found;
         m_modpackType = ModpackType::Modrinth;
     }
-    else if (technic_found)
+    else if (probe.m_technic_found)
     {
         // process as Technic pack
-        qCDebug(lcLauncher) << "Technic:" << technic_found;
+        qCDebug(lcLauncher) << "Technic:" << probe.m_technic_found;
         FS::ensureFolderPathExists(
             FS::pathCombine(extract_dir.path(), u".minecraft"_s));
         extract_dir.cd(u".minecraft"_s);
         m_modpackType = ModpackType::Technic;
     }
-    else
+    else if (probe.m_manifest_name == "manifest.json"_L1)
     {
-        const auto [root_directory, file_name] =
-            MMCZip::findFolderOfFileInEntries(
-                entries, {u"manifest.json"_s, u"instance.cfg"_s});
-        if (file_name == "manifest.json"_L1)
-        {
-            // process as Flame pack
-            qCDebug(lcLauncher) << "Flame:" << root_directory;
-            root = root_directory;
-            m_modpackType = ModpackType::Flame;
-        }
-        else if (file_name == "instance.cfg"_L1)
-        {
-            // process as MultiMC instance/pack
-            qCDebug(lcLauncher) << "MultiMC:" << root_directory;
-            root = root_directory;
-            m_modpackType = ModpackType::MultiMC;
-        }
+        // process as Flame pack
+        qCDebug(lcLauncher) << "Flame:" << probe.m_root_directory;
+        root = probe.m_root_directory;
+        m_modpackType = ModpackType::Flame;
+    }
+    else if (probe.m_manifest_name == "instance.cfg"_L1)
+    {
+        // process as MultiMC instance/pack
+        qCDebug(lcLauncher) << "MultiMC:" << probe.m_root_directory;
+        root = probe.m_root_directory;
+        m_modpackType = ModpackType::MultiMC;
     }
     if (m_modpackType == ModpackType::Unknown)
     {
@@ -290,9 +353,12 @@ void InstanceImportTask::extractFinished()
     setAbortable(true);
     if (m_extractFuture.isCanceled())
     {
+        m_extractFuture = {};
         return;
     }
-    if (!m_extractFuture.result())
+    const bool extracted = m_extractFuture.result();
+    m_extractFuture = {};
+    if (!extracted)
     {
         emitFailed(tr("Failed to extract modpack"));
         return;

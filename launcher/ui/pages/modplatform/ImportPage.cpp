@@ -41,7 +41,6 @@
 #include <QValidator>
 #include <QFile>
 #include <QFileInfo>
-#include <QMimeDatabase>
 #include <QLineEdit>
 
 #include "ui/dialogs/NewInstanceDialog.h"
@@ -127,7 +126,7 @@ void ImportPage::updateState()
 
             // Allow non-latin people to use ZIP files!
             const bool is_zip =
-                QMimeDatabase().mimeTypeForUrl(url).suffixes().contains(u"zip"_s);
+                file_info.suffix().compare("zip"_L1, Qt::CaseInsensitive) == 0;
             // mrpack is a modrinth pack
             const bool is_mrpack =
                 file_info.suffix().compare("mrpack"_L1, Qt::CaseInsensitive) ==
@@ -136,8 +135,11 @@ void ImportPage::updateState()
             if (file_info.exists() && file_info.isFile() &&
                 (is_zip || is_mrpack))
             {
-                dialog->setSuggestedPack(file_info.completeBaseName(),
-                                         new InstanceImportTask(url, this));
+                QWidget* task_parent =
+                    dialog->parentWidget() ? dialog->parentWidget() : dialog;
+                dialog->setSuggestedPack(
+                    file_info.completeBaseName(),
+                    new InstanceImportTask(url, task_parent));
                 dialog->setSuggestedIcon(u"default"_s);
             }
             else
@@ -155,7 +157,9 @@ void ImportPage::updateState()
             }
             // hook, line and sinker.
             const QFileInfo file_info(url.fileName());
-            auto* task = new InstanceImportTask(url, this);
+            QWidget* task_parent =
+                dialog->parentWidget() ? dialog->parentWidget() : dialog;
+            auto* task = new InstanceImportTask(url, task_parent);
             // A pack linked from a Modrinth-compatible source downloads its
             // files from that source
             if (const auto source = Modrinth::findSourceByHost(url))
@@ -180,10 +184,10 @@ void ImportPage::setUrl(const QString& url)
 
 void ImportPage::on_modpackBtn_clicked()
 {
-    QString filter =
-        QMimeDatabase().mimeTypeForName(u"application/zip"_s).filterString();
-    //: Option for filtering for *.mrpack files when importing
-    filter += u";;"_s + tr("Modrinth pack") + u" (*.mrpack)"_s;
+    const QString filter = tr("Modpacks") + u" (*.zip *.mrpack);;"_s +
+                           tr("ZIP archive") + u" (*.zip);;"_s +
+                           //: Option for filtering for *.mrpack files when importing
+                           tr("Modrinth pack") + u" (*.mrpack)"_s;
     const QUrl url = QFileDialog::getOpenFileUrl(this, tr("Choose modpack"),
                                                  modpackUrl(), filter);
     if (url.isValid())

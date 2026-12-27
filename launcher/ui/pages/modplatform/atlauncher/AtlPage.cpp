@@ -63,9 +63,6 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
 
     filterModel = new Atl::FilterModel(this);
     listModel = new Atl::ListModel(this);
-    QWidget* dialog_parent =
-        dialog->parentWidget() ? dialog->parentWidget() : this;
-    m_uiSupport = new AtlUserInteractionSupportImpl(dialog_parent, this);
     filterModel->setSourceModel(listModel);
     ui->packView->setModel(filterModel);
     ui->packView->setSortingEnabled(true);
@@ -146,9 +143,13 @@ void AtlPage::suggestCurrent()
         return;
     }
 
-    dialog->setSuggestedPack(selected.name, selectedVersion,
-                             new ATLauncher::PackInstallTask(
-                                 m_uiSupport, selected.name, selectedVersion));
+    QWidget* dialog_parent =
+        dialog->parentWidget() ? dialog->parentWidget() : dialog;
+    auto* support = new AtlUserInteractionSupportImpl(dialog_parent);
+    auto* task = new ATLauncher::PackInstallTask(support, selected.name,
+                                                 selectedVersion);
+    support->setParent(task);
+    dialog->setSuggestedPack(selected.name, selectedVersion, task);
 
     const QString logo_name = selected.safeName;
     const QString url =

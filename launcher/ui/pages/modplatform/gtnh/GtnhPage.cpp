@@ -383,9 +383,11 @@ void GtnhPage::suggestCurrent()
         name += u" (Java 8)"_s;
     }
 
+    QWidget* task_parent =
+        m_dialog->parentWidget() ? m_dialog->parentWidget() : m_dialog;
     // The (name, version, task) overload appends the version to the name,
     // so use the plain one; the name already contains the version.
-    m_dialog->setSuggestedPack(name, new InstanceImportTask(url, this));
+    m_dialog->setSuggestedPack(name, new InstanceImportTask(url, task_parent));
     m_dialog->setSuggestedIconFromFile(g_gtnh_icon_path, u"gtnh"_s);
 }
 

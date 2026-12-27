@@ -346,9 +346,11 @@ void FlamePage::suggestCurrent()
         return;
     }
 
+    QWidget* task_parent =
+        dialog->parentWidget() ? dialog->parentWidget() : dialog;
     dialog->setSuggestedPack(
         current.name,
-        new InstanceImportTask(QUrl(selectedVersion), this, true));
+        new InstanceImportTask(QUrl(selectedVersion), task_parent, true));
     const QString edited_logo_name =
         u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
     const QString path = listModel->logoPath(current.logoName, current.logoUrl);

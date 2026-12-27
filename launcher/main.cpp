@@ -44,6 +44,18 @@
 
 int main(int argc, char* argv[])
 {
+#ifdef Q_OS_WIN
+    // Qt 6's DirectWrite font database populates every installed system font
+    // face on first fallback (e.g. an emoji in a modpack description or
+    // opening Settings), pinning ~18-20 MB of permanent DirectWrite arenas.
+    // The GDI font database still uses DirectWrite for HiDPI and color emoji
+    // rendering while keeping font enumeration lightweight.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+    {
+        qputenv("QT_QPA_PLATFORM", "windows:fontengine=gdi");
+    }
+#endif
+
     // initialize Qt
     Application app(argc, argv);
 

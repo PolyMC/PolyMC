@@ -34,11 +34,11 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-std::optional<QStringList> extractSingleZipSubDir(
-    QString archive, QString target, std::shared_ptr<TransferProgress> progress)
+bool extractSingleZipSubDir(QString archive, QString target,
+                            std::shared_ptr<TransferProgress> progress)
 {
-    return MMCZip::extractDir(std::move(archive), std::move(target),
-                              std::move(progress));
+    return MMCZip::extractDirToStaging(std::move(archive), std::move(target),
+                                       std::move(progress));
 }
 }  // namespace
 
@@ -154,7 +154,9 @@ void Technic::SingleZipPackInstallTask::downloadProgressChanged(qint64 current,
 void Technic::SingleZipPackInstallTask::extractFinished()
 {
     m_progress_reporter.stop();
-    if (!m_extractFuture.result())
+    const bool extracted = m_extractFuture.result();
+    m_extractFuture = {};
+    if (!extracted)
     {
         emitFailed(tr("Failed to extract modpack"));
         return;

@@ -327,6 +327,14 @@ void ThemedIconEngine::paint(QPainter* painter, const QRect& rect,
         return;
     }
 
+    const QString theme = activeTheme();
+    if (theme != "pe_adaptive"_L1 && theme != "system"_L1)
+    {
+        resolveFallbackIcon().paint(painter, rect, Qt::AlignCenter, mode,
+                                    state);
+        return;
+    }
+
     const qreal dpr =
         painter->device() ? painter->device()->devicePixelRatio() : 1.0;
     const QPixmap pm = scaledPixmap(rect.size(), mode, state, dpr);

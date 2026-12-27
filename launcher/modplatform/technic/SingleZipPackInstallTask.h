@@ -64,8 +64,8 @@ private:
     QString m_minecraftVersion;
     QString m_archivePath;
     NetJob::Ptr m_filesNetJob;
-    QFuture<std::optional<QStringList>> m_extractFuture;
-    QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
+    QFuture<bool> m_extractFuture;
+    QFutureWatcher<bool> m_extractFutureWatcher;
     TransferProgressReporter m_progress_reporter;
 };
 

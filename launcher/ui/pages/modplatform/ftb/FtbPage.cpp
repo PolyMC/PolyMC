@@ -160,9 +160,11 @@ void FtbPage::suggestCurrent()
         return;
     }
 
+    QWidget* task_parent =
+        dialog->parentWidget() ? dialog->parentWidget() : dialog;
     dialog->setSuggestedPack(
         selected.name, selectedVersion,
-        new FTB::PackInstallTask(selected, selectedVersion, this));
+        new FTB::PackInstallTask(selected, selectedVersion, task_parent));
     for (const auto& art : std::as_const(selected.art))
     {
         if (art.type == "square"_L1)

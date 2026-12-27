@@ -62,6 +62,7 @@
 #include <QAction>
 #include <QKeySequence>
 #include <QIcon>
+#include <QPixmapCache>
 #include <QSize>
 
 #include <QApplication>
@@ -2067,19 +2068,27 @@ void MainWindow::addInstance(const QString& url)
                          .toString();
     }
 
-    NewInstanceDialog new_instance_dialog(group_name, url, this);
-    if (!new_instance_dialog.exec())
+    InstanceTask* creation_task = nullptr;
     {
-        return;
+        // Destroy NewInstanceDialog (and all loaded modpack browser pages and
+        // logo caches) before running the download/extraction task so transient
+        // browser memory is released before new instance objects are allocated.
+        NewInstanceDialog new_instance_dialog(group_name, url, this);
+        if (!new_instance_dialog.exec())
+        {
+            QPixmapCache::clear();
+            return;
+        }
+
+        APPLICATION->settings()->set(u"LastUsedGroupForNewInstance"_s,
+                                     new_instance_dialog.instGroup());
+        creation_task = new_instance_dialog.extractTask();
     }
-
-    APPLICATION->settings()->set(u"LastUsedGroupForNewInstance"_s,
-                                 new_instance_dialog.instGroup());
-
-    InstanceTask* creation_task = new_instance_dialog.extractTask();
+    QPixmapCache::clear();
     if (creation_task)
     {
         instanceFromInstanceTask(creation_task);
+        QPixmapCache::clear();
     }
 }
 

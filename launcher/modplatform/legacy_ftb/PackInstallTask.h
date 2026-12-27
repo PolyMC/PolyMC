@@ -53,8 +53,8 @@ private Q_SLOTS:
 private: /* data */
     QNetworkAccessManager* m_network = nullptr;
     bool abortable = false;
-    QFuture<std::optional<QStringList>> m_extractFuture;
-    QFutureWatcher<std::optional<QStringList>> m_extractFutureWatcher;
+    QFuture<bool> m_extractFuture;
+    QFutureWatcher<bool> m_extractFutureWatcher;
     TransferProgressReporter m_progress_reporter;
     NetJob::Ptr netJobContainer;
     QString archivePath;
