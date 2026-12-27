@@ -51,7 +51,9 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QMap>
+#include <QGuiApplication>
 #include <QStyle>
+#include <QStyleHints>
 #include <QStyleOption>
 
 #include "VisualGroup.h"
@@ -80,6 +82,8 @@ InstanceView::InstanceView(QWidget* parent) : QAbstractItemView(parent)
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setAcceptDrops(true);
     setAutoScroll(true);
+    setMouseTracking(true);
+    viewport()->setMouseTracking(true);
 }
 
 InstanceView::~InstanceView()
@@ -251,6 +255,14 @@ void InstanceView::updateGeometries()
 
     m_pressedCategory = nullptr;
     m_groups = std::move(new_groups);
+    if (!m_hovered_group.isEmpty() && !category(m_hovered_group))
+    {
+        m_hovered_group.clear();
+    }
+    if (m_hovered_index.isValid() && isIndexHidden(m_hovered_index))
+    {
+        m_hovered_index = QModelIndex();
+    }
     updateScrollbar();
     viewport()->update();
 }
@@ -347,7 +359,8 @@ void InstanceView::mousePressEvent(QMouseEvent* event)
 
     VisualGroup::HitResults hit_result;
     m_pressedCategory = categoryAt(geometry_pos, hit_result);
-    if (m_pressedCategory && hit_result & VisualGroup::CheckboxHit)
+    if (event->button() == Qt::LeftButton && m_pressedCategory &&
+        (hit_result & VisualGroup::CheckboxHit))
     {
         setState(m_pressedCategory->collapsed ? ExpandingState
                                               : CollapsingState);
@@ -418,6 +431,12 @@ void InstanceView::mouseMoveEvent(QMouseEvent* event)
         (event->buttons() != Qt::NoButton) && !selectedIndexes().isEmpty())
     {
         setState(DraggingState);
+        return;
+    }
+
+    if (event->buttons() == Qt::NoButton && state() == NoState)
+    {
+        updateHoverState(visual_pos);
         return;
     }
 
@@ -536,6 +555,84 @@ void InstanceView::mouseDoubleClickEvent(QMouseEvent* event)
     }
 }
 
+void InstanceView::leaveEvent(QEvent* event)
+{
+    clearHoverState();
+    QAbstractItemView::leaveEvent(event);
+}
+
+bool InstanceView::viewportEvent(QEvent* event)
+{
+    if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave)
+    {
+        clearHoverState();
+    }
+    return QAbstractItemView::viewportEvent(event);
+}
+
+void InstanceView::updateHoverState(const QPoint& pos)
+{
+    const QModelIndex new_index = indexAt(pos);
+    QString new_group;
+    if (!new_index.isValid())
+    {
+        VisualGroup::HitResults hit_result = VisualGroup::NoHit;
+        const VisualGroup* group = categoryAt(pos + offset(), hit_result);
+        if (group && (hit_result & VisualGroup::CheckboxHit))
+        {
+            new_group = group->text;
+        }
+    }
+
+    if (new_index != m_hovered_index)
+    {
+        const QModelIndex old_index = m_hovered_index;
+        m_hovered_index = new_index;
+        if (old_index.isValid())
+        {
+            viewport()->update(visualRect(old_index));
+        }
+        if (m_hovered_index.isValid())
+        {
+            viewport()->update(visualRect(m_hovered_index));
+        }
+    }
+
+    if (new_group != m_hovered_group)
+    {
+        const QString old_group_name = m_hovered_group;
+        m_hovered_group = new_group;
+        if (const VisualGroup* old_group = category(old_group_name))
+        {
+            viewport()->update(old_group->headerRect().translated(-offset()));
+        }
+        if (const VisualGroup* current_group = category(m_hovered_group))
+        {
+            viewport()->update(
+                current_group->headerRect().translated(-offset()));
+        }
+    }
+}
+
+void InstanceView::clearHoverState()
+{
+    if (m_hovered_index.isValid())
+    {
+        const QModelIndex old_index = m_hovered_index;
+        m_hovered_index = QModelIndex();
+        viewport()->update(visualRect(old_index));
+    }
+    if (!m_hovered_group.isEmpty())
+    {
+        const QString old_group_name = m_hovered_group;
+        m_hovered_group.clear();
+        if (const VisualGroup* old_group = category(old_group_name))
+        {
+            viewport()->update(old_group->headerRect().translated(-offset()));
+        }
+    }
+}
+
 void InstanceView::paintEvent(QPaintEvent* event)
 {
     executeDelayedItemsLayout();
@@ -549,22 +646,42 @@ void InstanceView::paintEvent(QPaintEvent* event)
 
     option.widget = this;
 
+    const bool hover_enabled =
+        !QGuiApplication::styleHints() ||
+        QGuiApplication::styleHints()->useHoverEffects();
+    const bool view_has_focus = hasFocus();
+
     const int viewport_width = viewport()->width();
     option.rect.setWidth(viewport_width);
     for (const auto& category : m_groups)
     {
         const int y = category->verticalPosition() - verticalOffset();
-        const QRect backup = option.rect;
-        const int height = category->totalHeight();
-        option.rect.setTop(y);
-        option.rect.setHeight(height);
-        option.rect.setLeft(m_leftMargin);
-        option.rect.setRight(viewport_width - m_rightMargin);
-        if (paint_rect.intersects(option.rect))
+        QStyleOptionViewItem header_option = option;
+        header_option.rect = QRect(
+            m_leftMargin, y,
+            qMax(0, viewport_width - m_leftMargin - m_rightMargin),
+            category->headerHeight());
+        if (!category->collapsed)
         {
-            category->drawHeader(&painter, option);
+            header_option.state |= QStyle::State_Open;
         }
-        option.rect = backup;
+        else
+        {
+            header_option.state &= ~QStyle::State_Open;
+        }
+        if (hover_enabled && !m_hovered_group.isEmpty() &&
+            category->text == m_hovered_group)
+        {
+            header_option.state |= QStyle::State_MouseOver;
+        }
+        else
+        {
+            header_option.state &= ~QStyle::State_MouseOver;
+        }
+        if (paint_rect.intersects(header_option.rect))
+        {
+            category->drawHeader(&painter, header_option);
+        }
     }
 
     if (!model())
@@ -597,13 +714,21 @@ void InstanceView::paintEvent(QPaintEvent* event)
         {
             item_option.state &= ~QStyle::State_Selected;
         }
-        if (index == currentIndex())
+        if (view_has_focus && index == currentIndex())
         {
             item_option.state |= QStyle::State_HasFocus;
         }
         else
         {
             item_option.state &= ~QStyle::State_HasFocus;
+        }
+        if (hover_enabled && index == m_hovered_index)
+        {
+            item_option.state |= QStyle::State_MouseOver;
+        }
+        else
+        {
+            item_option.state &= ~QStyle::State_MouseOver;
         }
         if (!(flags & Qt::ItemIsEnabled))
         {
@@ -820,8 +945,9 @@ QRect InstanceView::geometryRect(const QModelIndex& index) const
     initViewItemOption(&option);
 
     QRect out;
-    out.setTop(group->verticalPosition() + group->headerHeight() + 5 + row_top);
-    out.setLeft(m_spacing + x * (itemWidth() + m_spacing));
+    out.setTop(group->verticalPosition() + group->headerHeight() +
+               VisualGroup::headerContentGap() + row_top);
+    out.setLeft(m_leftMargin + x * (itemWidth() + m_spacing));
     out.setSize(itemDelegate()->sizeHint(option, index));
     geometryCache.insert(row, new QRect(out));
     return out;

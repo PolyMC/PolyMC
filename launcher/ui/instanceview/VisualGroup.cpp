@@ -36,22 +36,54 @@
 #include "VisualGroup.h"
 #include "Logging.h"
 
-#include <QModelIndex>
-#include <QPainter>
-#include <QtMath>
 #include <QApplication>
-#include <QDebug>
 #include <QColor>
+#include <QDebug>
 #include <QFont>
 #include <QFontMetrics>
-#include <QLinearGradient>
+#include <QModelIndex>
+#include <QPainter>
 #include <QPointF>
 #include <QRectF>
 #include <QSize>
 #include <QSizeF>
+#include <QStyle>
+#include <QtMath>
 #include <utility>
 
 #include "InstanceView.h"
+#include "ui/themes/ThemeUtils.h"
+
+namespace
+{
+constexpr int k_group_chevron_box = 16;
+constexpr int k_group_h_pad = 6;
+constexpr int k_group_chevron_text_gap = 6;
+constexpr int k_group_text_count_gap = 8;
+constexpr int k_group_count_h_pad = 6;
+constexpr int k_group_rule_gap = 10;
+
+int groupHeaderPillWidth(const QString& title, int count, const QFont& font)
+{
+    const QFontMetrics title_metrics(font);
+    QFont count_font(font);
+    count_font.setBold(false);
+    if (count_font.pointSize() > 2)
+    {
+        count_font.setPointSize(count_font.pointSize() - 1);
+    }
+    const QFontMetrics count_metrics(count_font);
+
+    const int title_width = title_metrics.horizontalAdvance(title);
+    const int count_width =
+        count > 0 ? (k_group_text_count_gap +
+                     count_metrics.horizontalAdvance(QString::number(count)) +
+                     k_group_count_h_pad * 2)
+                  : 0;
+    return k_group_h_pad + k_group_chevron_box + k_group_chevron_text_gap +
+           title_width + count_width + k_group_h_pad;
+}
+}  // namespace
 
 VisualGroup::VisualGroup(const QString& text, InstanceView* view)
     : view(view), text(text), collapsed(false)
@@ -59,7 +91,10 @@ VisualGroup::VisualGroup(const QString& text, InstanceView* view)
 }
 
 VisualGroup::VisualGroup(const VisualGroup* other)
-    : view(other->view), text(other->text), collapsed(other->collapsed)
+    : view(other->view),
+      text(other->text),
+      collapsed(other->collapsed),
+      m_item_count(other->m_item_count)
 {
 }
 
@@ -70,10 +105,12 @@ void VisualGroup::update()
 
 void VisualGroup::update(const QList<QModelIndex>& indices)
 {
+    m_item_count = static_cast<int>(indices.size());
     const int items_per_row = qMax(1, view->itemsPerRow());
 
     const int row_count =
-        qMax(1, qCeil((qreal)indices.size() / (qreal)items_per_row));
+        qMax(1, qCeil(static_cast<qreal>(indices.size()) /
+                      static_cast<qreal>(items_per_row)));
     rows = QVector<VisualRow>(row_count);
 
     QStyleOptionViewItem view_item_option;
@@ -90,7 +127,7 @@ void VisualGroup::update(const QList<QModelIndex>& indices)
             rows[current_row].height = max_row_height;
             rows[current_row].top = offset_from_top;
             current_row++;
-            offset_from_top += max_row_height + 5;
+            offset_from_top += max_row_height + rowGap();
             position_in_row = 0;
             max_row_height = 0;
         }
@@ -123,8 +160,8 @@ QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
         y++;
     }
     qCWarning(lcLauncher) << "Item" << index.row()
-               << index.data(Qt::DisplayRole).toString()
-               << "not found in visual group" << text;
+                          << index.data(Qt::DisplayRole).toString()
+                          << "not found in visual group" << text;
     return qMakePair(0, 0);
 }
 
@@ -148,15 +185,26 @@ int VisualGroup::rowHeightOf(const QModelIndex& index) const
     return rows[position.second].height;
 }
 
+QRect VisualGroup::headerRect() const
+{
+    const int width = qMax(0, view->viewport()->width() - view->m_leftMargin -
+                                  view->m_rightMargin);
+    return QRect(view->m_leftMargin, verticalPosition(), width, headerHeight());
+}
+
+int VisualGroup::itemCount() const
+{
+    return m_item_count;
+}
+
 VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
 {
     VisualGroup::HitResults results = VisualGroup::NoHit;
     const int y_start = verticalPosition();
     const int body_start = y_start + headerHeight();
     const int body_end =
-        body_start + contentHeight() + 5;  // FIXME: wtf is this 5?
+        body_start + contentHeight() + headerContentGap();
     const int y = pos.y();
-    // int x = pos.x();
     if (y < y_start)
     {
         results = VisualGroup::NoHit;
@@ -164,12 +212,17 @@ VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
     else if (y < body_start)
     {
         results = VisualGroup::HeaderHit;
-        const int collapse_size = headerHeight() - 4;
-
-        // the icon
-        const QRect icon_rect(view->m_leftMargin + 2, 2 + y_start,
-                              collapse_size, collapse_size);
-        if (icon_rect.contains(pos))
+        QFont title_font(view ? view->font() : QApplication::font());
+        title_font.setBold(true);
+        const QRect hdr = headerRect();
+        const int pill_w =
+            qMin(hdr.width(), groupHeaderPillWidth(text, m_item_count, title_font));
+        const QRect toggle_rect =
+            (view && view->layoutDirection() == Qt::RightToLeft)
+                ? QRect(hdr.right() - pill_w + 1, hdr.top(), pill_w,
+                        hdr.height())
+                : QRect(hdr.left(), hdr.top(), pill_w, hdr.height());
+        if (toggle_rect.contains(pos))
         {
             results |= VisualGroup::CheckboxHit;
         }
@@ -184,158 +237,195 @@ VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
 void VisualGroup::drawHeader(QPainter* painter,
                              const QStyleOptionViewItem& option) const
 {
-    painter->setRenderHint(QPainter::Antialiasing);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
 
-    const QRect option_rect = option.rect;
-    QFont font(QApplication::font());
-    font.setBold(true);
-    const QFontMetrics font_metrics(font);
+    const QRect header_rect(option.rect.left(), option.rect.top(),
+                            option.rect.width(), headerHeight());
+    const bool rtl = option.direction == Qt::RightToLeft;
+    const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+    const bool high_contrast = ThemeUtils::isHighContrast();
+    const QStyle* style =
+        option.widget ? option.widget->style() : QApplication::style();
 
-    QColor outline_color = option.palette.text().color();
-    outline_color.setAlphaF(0.35f);
+    QFont title_font(option.font);
+    title_font.setBold(true);
+    const QFontMetrics title_metrics(title_font);
 
-    // BEGIN: top left corner
+    QFont count_font(option.font);
+    count_font.setBold(false);
+    if (count_font.pointSize() > 2)
     {
-        painter->save();
-        painter->setPen(outline_color);
-        const QPointF top_left(option_rect.topLeft());
-        QRectF arc(top_left, QSizeF(4, 4));
-        arc.translate(0.5, 0.5);
-        painter->drawArc(arc, 1440, 1440);
-        painter->restore();
+        count_font.setPointSize(count_font.pointSize() - 1);
     }
-    // END: top left corner
+    const QFontMetrics count_metrics(count_font);
 
-    // BEGIN: left vertical line
+    const QString count_text =
+        m_item_count > 0 ? QString::number(m_item_count) : QString();
+    const int count_pill_w =
+        count_text.isEmpty()
+            ? 0
+            : (count_metrics.horizontalAdvance(count_text) +
+               k_group_count_h_pad * 2);
+    const int max_title_w = qMax(
+        0, header_rect.width() - k_group_h_pad * 2 - k_group_chevron_box -
+               k_group_chevron_text_gap -
+               (count_pill_w > 0 ? (k_group_text_count_gap + count_pill_w) : 0));
+    const QString elided_title =
+        title_metrics.elidedText(text, Qt::ElideRight, max_title_w);
+    const int title_w = title_metrics.horizontalAdvance(elided_title);
+
+    const int pill_w = qMin(
+        header_rect.width(),
+        k_group_h_pad + k_group_chevron_box + k_group_chevron_text_gap +
+            title_w +
+            (count_pill_w > 0 ? (k_group_text_count_gap + count_pill_w) : 0) +
+            k_group_h_pad);
+
+    const QRect pill_rect =
+        rtl ? QRect(header_rect.right() - pill_w + 1, header_rect.top() + 2,
+                    pill_w, header_rect.height() - 4)
+            : QRect(header_rect.left(), header_rect.top() + 2, pill_w,
+                    header_rect.height() - 4);
+
+    const QColor text_color = option.palette.color(QPalette::Text);
+
+    // Subtle hover backdrop on the interactive header cluster
+    if (hovered)
     {
-        QPoint start(option_rect.topLeft());
-        start.ry() += 3;
-        QPoint vertical_grad_bottom(option_rect.topLeft());
-        vertical_grad_bottom.ry() += font_metrics.height() + 5;
-        QLinearGradient gradient(start, vertical_grad_bottom);
-        gradient.setColorAt(0, outline_color);
-        gradient.setColorAt(1, Qt::transparent);
-        painter->fillRect(QRect(start, QSize(1, font_metrics.height() + 5)),
-                          gradient);
-    }
-    // END: left vertical line
-
-    // BEGIN: horizontal line
-    {
-        QPoint start(option_rect.topLeft());
-        start.rx() += 3;
-        painter->fillRect(QRect(start, QSize(option_rect.width() - 6, 1)),
-                          outline_color);
-    }
-    // END: horizontal line
-
-    // BEGIN: top right corner
-    {
-        painter->save();
-        painter->setPen(outline_color);
-        QPointF top_right(option_rect.topRight());
-        top_right.rx() -= 4;
-        QRectF arc(top_right, QSizeF(4, 4));
-        arc.translate(0.5, 0.5);
-        painter->drawArc(arc, 0, 1440);
-        painter->restore();
-    }
-    // END: top right corner
-
-    // BEGIN: right vertical line
-    {
-        QPoint start(option_rect.topRight());
-        start.ry() += 3;
-        QPoint vertical_grad_bottom(option_rect.topRight());
-        vertical_grad_bottom.ry() += font_metrics.height() + 5;
-        QLinearGradient gradient(start, vertical_grad_bottom);
-        gradient.setColorAt(0, outline_color);
-        gradient.setColorAt(1, Qt::transparent);
-        painter->fillRect(QRect(start, QSize(1, font_metrics.height() + 5)),
-                          gradient);
-    }
-    // END: right vertical line
-
-    // BEGIN: checkboxy thing
-    {
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing, false);
-        painter->setFont(font);
-        QColor pen_color(option.palette.text().color());
-        pen_color.setAlphaF(0.6f);
-        painter->setPen(pen_color);
-        QRect icon_sub_rect(option.rect);
-        icon_sub_rect.setTop(icon_sub_rect.top() + 7);
-        icon_sub_rect.setLeft(icon_sub_rect.left() + 7);
-
-        const int sizing = font_metrics.height();
-        const int even = ((sizing - 1) % 2);
-
-        icon_sub_rect.setHeight(sizing - even);
-        icon_sub_rect.setWidth(sizing - even);
-        painter->drawRect(icon_sub_rect);
-
-        /*
-        if(collapsed)
-            painter->drawText(icon_sub_rect, Qt::AlignHCenter | Qt::AlignVCenter,
-        "+"); else painter->drawText(icon_sub_rect, Qt::AlignHCenter |
-        Qt::AlignVCenter, "-");
-        */
-        painter->setBrush(option.palette.text());
-        painter->fillRect(icon_sub_rect.x(),
-                          icon_sub_rect.y() + icon_sub_rect.height() / 2,
-                          icon_sub_rect.width(), 2, pen_color);
-        if (collapsed)
+        const QRectF hover_rect = QRectF(pill_rect).adjusted(0.5, 0.5, -0.5, -0.5);
+        if (high_contrast)
         {
-            painter->fillRect(icon_sub_rect.x() + icon_sub_rect.width() / 2,
-                              icon_sub_rect.y(), 2, icon_sub_rect.height(),
-                              pen_color);
+            painter->setPen(QPen(option.palette.color(QPalette::Highlight), 1.5));
+            painter->setBrush(option.palette.brush(QPalette::Window));
         }
-
-        painter->restore();
+        else
+        {
+            QColor hover_fill = text_color;
+            hover_fill.setAlpha(ThemeUtils::isDarkPalette(option.palette) ? 22 : 16);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(hover_fill);
+        }
+        painter->drawRoundedRect(hover_rect, 6.0, 6.0);
     }
-    // END: checkboxy thing
 
-    // BEGIN: text
+    // Native style disclosure chevron
+    const int chevron_x =
+        rtl ? (pill_rect.right() - k_group_h_pad - k_group_chevron_box + 1)
+            : (pill_rect.left() + k_group_h_pad);
+    const int chevron_y =
+        pill_rect.top() + (pill_rect.height() - k_group_chevron_box) / 2;
+    const QRect chevron_rect(chevron_x, chevron_y, k_group_chevron_box,
+                             k_group_chevron_box);
+
+    QStyleOption arrow_opt;
+    arrow_opt.rect = chevron_rect.adjusted(3, 3, -3, -3);
+    arrow_opt.palette = option.palette;
+    arrow_opt.state = option.state | QStyle::State_Enabled;
+    if (!high_contrast && !hovered)
     {
-        QRect text_rect(option.rect);
-        text_rect.setTop(text_rect.top() + 7);
-        text_rect.setLeft(text_rect.left() + 7 + font_metrics.height() + 7);
-        text_rect.setHeight(font_metrics.height());
-        text_rect.setRight(text_rect.right() - 7);
-
-        painter->save();
-        painter->setFont(font);
-        QColor pen_color(option.palette.text().color());
-        pen_color.setAlphaF(0.6f);
-        painter->setPen(pen_color);
-        painter->drawText(text_rect, Qt::AlignLeft | Qt::AlignVCenter, text);
-        painter->restore();
+        QColor muted_arrow = text_color;
+        muted_arrow.setAlpha(185);
+        arrow_opt.palette.setColor(QPalette::ButtonText, muted_arrow);
+        arrow_opt.palette.setColor(QPalette::WindowText, muted_arrow);
+        arrow_opt.palette.setColor(QPalette::Text, muted_arrow);
     }
-    // END: text
+    const QStyle::PrimitiveElement arrow_element =
+        collapsed ? (rtl ? QStyle::PE_IndicatorArrowLeft
+                         : QStyle::PE_IndicatorArrowRight)
+                  : QStyle::PE_IndicatorArrowDown;
+    style->drawPrimitive(arrow_element, &arrow_opt, painter, option.widget);
+
+    // Group title
+    const int title_x =
+        rtl ? (chevron_rect.left() - k_group_chevron_text_gap - title_w)
+            : (chevron_rect.right() + 1 + k_group_chevron_text_gap);
+    const QRect title_rect(title_x, pill_rect.top(), title_w,
+                           pill_rect.height());
+    QColor title_pen = text_color;
+    if (!high_contrast && !hovered)
+    {
+        title_pen.setAlpha(220);
+    }
+    painter->setFont(title_font);
+    painter->setPen(title_pen);
+    painter->drawText(title_rect, Qt::AlignVCenter | Qt::AlignLeft,
+                      elided_title);
+
+    // Subtle item count pill
+    if (!count_text.isEmpty() && count_pill_w > 0)
+    {
+        const int count_h = qMin(pill_rect.height() - 4,
+                                 count_metrics.height() + 4);
+        const int count_y = pill_rect.top() + (pill_rect.height() - count_h) / 2;
+        const int count_x =
+            rtl ? (title_rect.left() - k_group_text_count_gap - count_pill_w)
+                : (title_rect.right() + 1 + k_group_text_count_gap);
+        const QRect count_rect(count_x, count_y, count_pill_w, count_h);
+
+        if (high_contrast)
+        {
+            painter->setPen(QPen(text_color, 1.0));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(
+                QRectF(count_rect).adjusted(0.5, 0.5, -0.5, -0.5),
+                count_h * 0.5, count_h * 0.5);
+            painter->setPen(text_color);
+        }
+        else
+        {
+            QColor badge_bg = text_color;
+            badge_bg.setAlpha(ThemeUtils::isDarkPalette(option.palette) ? 26 : 18);
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(badge_bg);
+            painter->drawRoundedRect(QRectF(count_rect), count_h * 0.5,
+                                     count_h * 0.5);
+
+            QColor badge_fg = text_color;
+            badge_fg.setAlpha(170);
+            painter->setPen(badge_fg);
+        }
+        painter->setFont(count_font);
+        painter->drawText(count_rect, Qt::AlignCenter, count_text);
+    }
+
+    // Clean 1px horizontal hairline rule
+    const int rule_start = rtl ? header_rect.left()
+                               : (pill_rect.right() + 1 + k_group_rule_gap);
+    const int rule_end = rtl ? (pill_rect.left() - k_group_rule_gap)
+                             : header_rect.right();
+    if (rule_end > rule_start + 8)
+    {
+        const qreal mid_y = header_rect.top() + header_rect.height() * 0.5;
+        QColor rule_color = high_contrast ? option.palette.color(QPalette::Mid)
+                                          : text_color;
+        if (!high_contrast)
+        {
+            rule_color.setAlpha(ThemeUtils::isDarkPalette(option.palette) ? 38 : 30);
+        }
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        painter->setPen(QPen(rule_color, 1.0));
+        painter->drawLine(QPointF(rule_start, mid_y), QPointF(rule_end, mid_y));
+    }
+
+    painter->restore();
 }
 
 int VisualGroup::totalHeight() const
 {
-    return headerHeight() + 5 + contentHeight();  // FIXME: wtf is that '5'?
+    if (collapsed)
+    {
+        return headerHeight();
+    }
+    return headerHeight() + headerContentGap() + contentHeight();
 }
 
 int VisualGroup::headerHeight() const
 {
-    QFont font(QApplication::font());
+    QFont font(view ? view->font() : QApplication::font());
     font.setBold(true);
     const QFontMetrics font_metrics(font);
-
-    const int height = font_metrics.height() + 1 /* 1 pixel-width gradient */
-                       + 11 /* top and bottom separation */;
-    return height;
-    /*
-    int raw = view->viewport()->fontMetrics().height() + 4;
-    // add english. maybe. depends on font height.
-    if (raw % 2 == 0)
-        raw++;
-    return std::min(raw, 25);
-    */
+    return qMax(28, font_metrics.height() + 12);
 }
 
 int VisualGroup::contentHeight() const

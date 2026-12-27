@@ -133,6 +133,8 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
@@ -152,15 +154,19 @@ private:
     visibilityFunction fVisibility = nullptr;
 
     // geometry
-    int m_leftMargin = 5;
-    int m_rightMargin = 5;
-    int m_bottomMargin = 5;
-    int m_categoryMargin = 5;
-    int m_spacing = 5;
-    int m_itemWidth = 100;
+    int m_leftMargin = 8;
+    int m_rightMargin = 8;
+    int m_bottomMargin = 10;
+    int m_categoryMargin = 10;
+    int m_spacing = 8;
+    int m_itemWidth = 108;
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> geometryCache;
+
+    // hover state
+    QPersistentModelIndex m_hovered_index;
+    QString m_hovered_group;
 
     // point where the currently active mouse action started in geometry
     // coordinates
@@ -196,6 +202,9 @@ private: /* methods */
 
     std::pair<VisualGroup*, VisualGroup::HitResults> rowDropPos(
         const QPoint& pos) const;
+
+    void updateHoverState(const QPoint& pos);
+    void clearHoverState();
 
     QPoint offset() const;
 };

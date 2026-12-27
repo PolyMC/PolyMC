@@ -48,6 +48,15 @@ struct VisualGroup
     VisualGroup(const QString& text, InstanceView* view);
     VisualGroup(const VisualGroup* other);
 
+    static constexpr int headerContentGap() noexcept
+    {
+        return 6;
+    }
+    static constexpr int rowGap() noexcept
+    {
+        return 8;
+    }
+
     /* data */
     InstanceView* view = nullptr;
     QString text;
@@ -55,6 +64,7 @@ struct VisualGroup
     QVector<VisualRow> rows;
     int firstItemIndex = 0;
     int m_verticalPosition = 0;
+    int m_item_count = 0;
 
     /* logic */
     /// update the internal list of items and flow them into the rows.
@@ -70,6 +80,12 @@ struct VisualGroup
 
     /// height of the group header, in pixels
     int headerHeight() const;
+
+    /// header rectangle in geometry coordinates
+    QRect headerRect() const;
+
+    /// total number of items in this group
+    int itemCount() const;
 
     /// height of the group content, in pixels
     int contentHeight() const;
