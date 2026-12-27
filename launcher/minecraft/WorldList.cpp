@@ -124,6 +124,7 @@ void WorldList::startWatching()
     {
         return;
     }
+    FS::ensureFolderPathExists(m_dir.absolutePath());
     update();
     is_watching = m_watcher->addPath(m_dir.absolutePath());
     if (is_watching)

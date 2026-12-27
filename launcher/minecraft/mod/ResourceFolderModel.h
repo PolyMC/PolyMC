@@ -194,6 +194,7 @@ private:
 
     void applyUpdates(std::map<QString, Resource::Ptr>& resources);
     void abortParseTaskFor(const Resource& resource);
+    void watchIndexDirIfPresent();
 
 protected:
     QList<SortType> m_column_sort_keys = {SortType::ENABLED, SortType::NAME,

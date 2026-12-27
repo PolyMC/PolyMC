@@ -35,6 +35,7 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QSortFilterProxyModel>
@@ -435,6 +436,54 @@ private Q_SLOTS:
             "testdata/TexturePackParse/test_texture_pack_idk.zip");
         QVERIFY(!tp_zip.isEmpty());
         QVERIFY(!model.installResource(tp_zip));
+    }
+
+    void testWatchMissingAndLazilyCreatedIndexDir()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        ModFolderModel model(mods_dir, true);
+        QVERIFY(!model.indexDir().exists());
+
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.startWatching());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        // Watching must not eagerly create an empty .index directory.
+        QVERIFY(!model.indexDir().exists());
+
+        // Creating .index while watching must attach the watcher dynamically.
+        spy.clear();
+        QVERIFY(QDir().mkpath(model.indexDir().absolutePath()));
+        QVERIFY2(waitForUpdate(spy),
+                 "Creating .index did not trigger an update.");
+
+        // Writing a metadata file inside the newly watched .index directory
+        // must trigger another update.
+        spy.clear();
+        QFile meta_file(
+            FS::pathCombine(model.indexDir().absolutePath(), u"sample.pw.toml"_s));
+        QVERIFY(meta_file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        meta_file.write("filename = 'sample.jar'\n");
+        meta_file.close();
+        QVERIFY2(waitForUpdate(spy),
+                 "Writing inside lazily created .index did not trigger update.");
+
+        QVERIFY(model.stopWatching());
+
+        // Deleting the base directory before restarting watching must recover
+        // cleanly by ensuring the directory exists again.
+        QVERIFY(QDir(mods_dir).removeRecursively());
+        QVERIFY(!QDir(mods_dir).exists());
+
+        spy.clear();
+        QVERIFY(model.startWatching());
+        QVERIFY(QDir(mods_dir).exists());
+        QVERIFY2(waitForUpdate(spy),
+                 "Restarting watching after deletion did not finish update.");
+        QVERIFY(model.stopWatching());
     }
 };
 

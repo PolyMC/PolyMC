@@ -155,12 +155,18 @@ ResourceFolderModel::~ResourceFolderModel()
 
 bool ResourceFolderModel::startWatching()
 {
+    FS::ensureFolderPathExists(m_dir.absolutePath());
+    QStringList paths = {m_dir.absolutePath()};
     if (m_is_indexed)
     {
         m_first_folder_load = true;
-        return startWatching({m_dir.absolutePath(), indexDir().absolutePath()});
+        const QDir index_dir = indexDir();
+        if (index_dir.exists())
+        {
+            paths.append(index_dir.absolutePath());
+        }
     }
-    return startWatching({m_dir.absolutePath()});
+    return startWatching(paths);
 }
 
 bool ResourceFolderModel::stopWatching()
@@ -589,6 +595,8 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
 
 bool ResourceFolderModel::update()
 {
+    watchIndexDirIfPresent();
+
     if (m_current_update_task)
     {
         m_scheduled_update = true;
@@ -810,8 +818,33 @@ std::map<QString, Resource::Ptr>& ResourceFolderModel::updateTaskResults(
     return static_cast<BasicFolderLoadTask&>(task).result().resources;
 }
 
+void ResourceFolderModel::watchIndexDirIfPresent()
+{
+    if (!m_is_watching || !m_is_indexed)
+    {
+        return;
+    }
+
+    const QString index_path = indexDir().absolutePath();
+    if (!QDir(index_path).exists() ||
+        m_watcher->directories().contains(index_path))
+    {
+        return;
+    }
+
+    if (m_watcher->addPath(index_path))
+    {
+        qCDebug(lcMinecraft) << "Started watching " << index_path;
+    }
+    else
+    {
+        qCDebug(lcMinecraft) << "Failed to start watching " << index_path;
+    }
+}
+
 void ResourceFolderModel::directoryChanged(const QString& /*path*/)
 {
+    watchIndexDirIfPresent();
     m_watcher_update_timer->start();
 }
 
