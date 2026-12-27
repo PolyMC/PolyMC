@@ -263,8 +263,8 @@ void ConcurrentTask::executeTask()
         std::max(1, std::min(m_total_max_size, m_total_size));
     for (int i = 0; i < start_count; i++)
     {
-        QMetaObject::invokeMethod(this, &ConcurrentTask::startNextForGeneration,
-                                  Qt::QueuedConnection, generation);
+        QMetaObject::invokeMethod(this, StartNextCall{this, generation},
+                                  Qt::QueuedConnection);
     }
 }
 
@@ -381,9 +381,9 @@ void ConcurrentTask::startNext()
     // We may have been aborted before this gets to run, don't start anything
     // then
     const quint64 generation = m_runGeneration;
-    QMetaObject::invokeMethod(this, &ConcurrentTask::startQueuedTask,
-                              Qt::QueuedConnection, QPointer<Task>(next),
-                              generation);
+    QMetaObject::invokeMethod(
+        this, StartQueuedTaskCall{this, QPointer<Task>(next), generation},
+        Qt::QueuedConnection);
 }
 
 void ConcurrentTask::startNextForGeneration(quint64 generation)

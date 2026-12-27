@@ -32,7 +32,7 @@ MessageLevel::Enum guessLevel(QStringView line, MessageLevel::Enum level)
     if (match.hasMatch())
     {
         // New style logs from log4j
-        const QStringView level_name = match.capturedView("level"_L1);
+        const QStringView level_name = match.capturedView(u"level");
         if (level_name == "INFO"_L1)
         {
             level = MessageLevel::Message;

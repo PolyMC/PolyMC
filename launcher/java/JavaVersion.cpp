@@ -1,7 +1,6 @@
 #include "JavaVersion.h"
 #include <MMCStrings.h>
 
-#include <QAnyStringView>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringView>
@@ -10,8 +9,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-int getCapturedInteger(const QRegularExpressionMatch& match,
-                       QAnyStringView what)
+int getCapturedInteger(const QRegularExpressionMatch& match, QStringView what)
 {
     const QStringView captured = match.capturedView(what);
     if (captured.isEmpty())
@@ -37,10 +35,10 @@ JavaVersion& JavaVersion::operator=(const QString& rhs)
 
     const auto match = pattern.matchView(m_string);
     m_parseable = match.hasMatch();
-    m_major = getCapturedInteger(match, "major"_L1);
-    m_minor = getCapturedInteger(match, "minor"_L1);
-    m_security = getCapturedInteger(match, "security"_L1);
-    m_prerelease = match.captured("prerelease"_L1);
+    m_major = getCapturedInteger(match, u"major");
+    m_minor = getCapturedInteger(match, u"minor");
+    m_security = getCapturedInteger(match, u"security");
+    m_prerelease = match.captured(u"prerelease");
     return *this;
 }
 

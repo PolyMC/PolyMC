@@ -1180,7 +1180,7 @@ void PackProfile::disableInteraction(bool disable)
         const auto size = d->components.size();
         if (size)
         {
-            Q_EMIT dataChanged(index(0), index(size - 1));
+            Q_EMIT dataChanged(index(0), index(static_cast<int>(size - 1)));
         }
     }
 }

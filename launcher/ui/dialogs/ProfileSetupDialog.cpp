@@ -196,7 +196,7 @@ void ProfileSetupDialog::checkName(const QString& name)
 }
 
 void ProfileSetupDialog::checkFinished(
-    QNetworkReply::NetworkError error, QByteArray data,
+    QNetworkReply::NetworkError error, QByteArray payload,
     QList<QNetworkReply::RawHeaderPair> /*headers*/
 )
 {
@@ -230,7 +230,7 @@ void ProfileSetupDialog::checkFinished(
 
     if (error == QNetworkReply::NoError)
     {
-        const auto doc = QJsonDocument::fromJson(data);
+        const auto doc = QJsonDocument::fromJson(payload);
         const auto root = doc.object();
         const auto status_value = root.value("status"_L1).toString(u"INVALID"_s);
         if (status_value == "AVAILABLE"_L1)
@@ -330,7 +330,7 @@ struct MojangError
 }  // namespace
 
 void ProfileSetupDialog::setupProfileFinished(
-    QNetworkReply::NetworkError error, QByteArray data,
+    QNetworkReply::NetworkError error, QByteArray payload,
     QList<QNetworkReply::RawHeaderPair> /*headers*/
 )
 {
@@ -352,7 +352,7 @@ void ProfileSetupDialog::setupProfileFinished(
     }
     else
     {
-        const auto parsed_error = MojangError::fromJSON(data);
+        const auto parsed_error = MojangError::fromJSON(payload);
         QString error_detail;
         if (!parsed_error.errorMessage.isEmpty())
         {

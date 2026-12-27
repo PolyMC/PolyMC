@@ -52,12 +52,12 @@ private Q_SLOTS:
     void on_buttonBox_rejected();
 
     void nameEdited(const QString& name);
-    void checkFinished(QNetworkReply::NetworkError error, QByteArray data,
+    void checkFinished(QNetworkReply::NetworkError error, QByteArray payload,
                        QList<QNetworkReply::RawHeaderPair> headers);
     void startCheck();
 
     void setupProfileFinished(QNetworkReply::NetworkError error,
-                              QByteArray data,
+                              QByteArray payload,
                               QList<QNetworkReply::RawHeaderPair> headers);
 
 protected:

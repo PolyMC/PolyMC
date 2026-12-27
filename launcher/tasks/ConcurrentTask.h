@@ -145,6 +145,27 @@ private Q_SLOTS:
     void onSubTaskDetails(const QString& details);
 
 private:
+    struct StartNextCall
+    {
+        ConcurrentTask* m_self;
+        quint64 m_generation;
+        void operator()() const
+        {
+            m_self->startNextForGeneration(m_generation);
+        }
+    };
+
+    struct StartQueuedTaskCall
+    {
+        ConcurrentTask* m_self;
+        QPointer<Task> m_task;
+        quint64 m_generation;
+        void operator()() const
+        {
+            m_self->startQueuedTask(m_task, m_generation);
+        }
+    };
+
     void startNextForGeneration(quint64 generation);
     void startQueuedTask(QPointer<Task> task, quint64 generation);
     void updateTransferSpeed(qint64 elapsed);
