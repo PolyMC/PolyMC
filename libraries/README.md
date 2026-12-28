@@ -2,14 +2,6 @@
 
 This folder has third-party or otherwise external libraries needed for other parts to work.
 
-## filesystem
-
-Gulrak's implementation of C++17 std::filesystem for C++11 /C++14/C++17/C++20 on Windows, macOS, Linux and FreeBSD.
-
-See [github repo](https://github.com/gulrak/filesystem).
-
-MIT licensed.
-
 ## gamemode
 
 A performance optimization daemon.
@@ -23,14 +15,6 @@ BSD-3-Clause licensed
 Simple Java tool that prints the JVM details - version and platform bitness.
 
 Do what you want with it. It is so trivial that noone cares.
-
-## Katabasis
-
-Oauth2 library customized for Microsoft authentication.
-
-This is a fork of the [O2 library](https://github.com/pipacs/o2).
-
-MIT licensed.
 
 ## launcher
 
@@ -131,13 +115,13 @@ launcher onesix
 
 Available under `GPL-3.0-only` (with classpath exception), sublicensed from its original `Apache-2.0` codebase
 
-## libnbtplusplus
+## libarchive
 
-libnbt++ is a free C++ library for Minecraft's file format Named Binary Tag (NBT). It can read and write compressed and uncompressed NBT files and provides a code interface for working with NBT data.
+Multi-format archive and compression library, used as a fallback when a system libarchive is unavailable.
 
-See [github repo](https://github.com/ljfa-ag/libnbtplusplus).
+See [github repo](https://github.com/libarchive/libarchive).
 
-Available either under LGPL version 3 or later.
+BSD-2-Clause licensed (with some files under other permissive licenses; see `COPYING`).
 
 ## LocalPeer
 
@@ -174,3 +158,11 @@ A TOML language parser. Used by Forge 1.14+ to store mod metadata.
 See [github repo](https://github.com/marzer/tomlplusplus).
 
 Licenced under the MIT licence.
+
+## zlib
+
+General-purpose data compression library, used as a fallback when system zlib is unavailable.
+
+See [github repo](https://github.com/madler/zlib).
+
+zlib licensed.
