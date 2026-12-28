@@ -45,7 +45,7 @@ public:
     }
 
     /** Gets the description of the texture pack. */
-    [[nodiscard]] QString description() const
+    [[nodiscard]] QString description() const override
     {
         QMutexLocker locker(&m_data_lock);
         return m_description;
@@ -53,7 +53,11 @@ public:
 
     /** Gets the image of the texture pack, converted to a QPixmap for drawing,
      * and scaled to size. */
-    [[nodiscard]] QPixmap image(QSize size);
+    [[nodiscard]] QPixmap image(QSize size) override;
+    [[nodiscard]] bool usesColorCodedMetadata() const noexcept override
+    {
+        return true;
+    }
 
     /** Thread-safe. */
     void setDescription(const QString& description);

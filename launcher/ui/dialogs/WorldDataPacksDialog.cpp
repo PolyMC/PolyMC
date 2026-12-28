@@ -18,7 +18,7 @@
  */
 
 #include "WorldDataPacksDialog.h"
-#include "ui/pages/instance/DataPackPage.h"
+#include "ui/pages/instance/ExternalResourcesPage.h"
 
 #include <QKeySequence>
 #include <QShortcut>
@@ -34,7 +34,8 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
     : QDialog(parent),
       m_model(std::make_unique<DataPackFolderModel>(directory)),
       m_verticalLayout(new QVBoxLayout(this)),
-      m_page(new DataPackPage(instance, m_model.get(), this))
+      m_page(new ExternalResourcesPage(instance, m_model.get(),
+                                       ResourcePageSpec::dataPacks(), this))
 {
     setObjectName(QStringLiteral("WorldDataPacksDialog"));
     m_verticalLayout->setObjectName(QStringLiteral("verticalLayout"));
@@ -64,7 +65,6 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
     setWindowTitle(tr("Datapacks - %1").arg(world));
     setWindowModality(Qt::WindowModal);
 
-    m_page->setFilter(u"%1 (*.zip)"_s);
     m_page->openedImpl();
 
     auto* find_shortcut = new QShortcut(QKeySequence::Find, this);

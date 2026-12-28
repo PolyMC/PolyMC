@@ -70,6 +70,10 @@ public:
     QString homeurl() const override;
     QString description() const override;
     QStringList authors() const override;
+    bool hidesFolderInfo() const noexcept override
+    {
+        return true;
+    }
 
     [[nodiscard]] std::pair<int, bool> compare(const Resource& other,
                                                SortType type) const override;

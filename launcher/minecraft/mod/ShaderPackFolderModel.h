@@ -21,7 +21,6 @@
 #include <QVariant>
 
 #include "ResourceFolderModel.h"
-#include "ShaderPack.h"
 
 class ShaderPackFolderModel : public ResourceFolderModel
 {
@@ -46,10 +45,4 @@ public:
         int section, Qt::Orientation orientation,
         int role = Qt::DisplayRole) const override;
     [[nodiscard]] int columnCount(const QModelIndex& parent) const override;
-
-    [[nodiscard]] Task* createParseTask(Resource& resource,
-                                        int ticket) override;
-
-protected:
-    void applyParseResult(Resource& resource, Task& task) override;
 };

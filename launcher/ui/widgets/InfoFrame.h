@@ -16,13 +16,10 @@
 #pragma once
 
 #include <QFrame>
-#include <QString>
 #include <QPixmap>
+#include <QString>
 
-#include "minecraft/mod/Mod.h"
-#include "minecraft/mod/Resource.h"
-#include "minecraft/mod/ResourcePack.h"
-#include "minecraft/mod/TexturePack.h"
+class Resource;
 
 namespace Ui
 {
@@ -43,10 +40,7 @@ public:
 
     void clear();
 
-    void updateWithMod(const Mod& mod);
-    void updateWithResource(const Resource& resource);
-    void updateWithResourcePack(ResourcePack& pack);
-    void updateWithTexturePack(TexturePack& pack);
+    void updateWithResource(Resource& resource);
 
     static QString renderColorCodes(const QString& input);
 
@@ -56,7 +50,7 @@ public Q_SLOTS:
 
 private:
     void updateHiddenState();
-    void setColorCodedDescription(const QString& text);
+    void setDescriptionImpl(const QString& text, bool colorcoded);
 
 private:
     Ui::InfoFrame* ui;

@@ -20,14 +20,13 @@
 #include <QDir>
 
 #include "Application.h"
-#include "minecraft/mod/tasks/LocalShaderPackParseTask.h"
+#include "minecraft/mod/Resource.h"
 
 using namespace Qt::StringLiterals;
 
 ShaderPackFolderModel::ShaderPackFolderModel(const QString& dir)
     : ResourceFolderModel(QDir(dir), true)
 {
-    m_resource_creator = &createResource<ShaderPack>;
     m_column_sort_keys = {SortType::ENABLED, SortType::NAME, SortType::DATE,
                           SortType::PROVIDER, SortType::DO_UPDATES};
 }
@@ -41,7 +40,7 @@ QVariant ShaderPackFolderModel::data(const QModelIndex& index, int role) const
 
     const int row = index.row();
     const int column = index.column();
-    const ShaderPack& pack = resourceAt<ShaderPack>(row);
+    const Resource& pack = at(row);
 
     switch (role)
     {
@@ -143,18 +142,6 @@ QVariant ShaderPackFolderModel::headerData(int section,
 int ShaderPackFolderModel::columnCount(const QModelIndex& /*parent*/) const
 {
     return NUM_COLUMNS;
-}
-
-Task* ShaderPackFolderModel::createParseTask(Resource& resource, int ticket)
-{
-    return new LocalShaderPackParseTask(ticket, resource.type(),
-                                        resource.fileinfo());
-}
-
-void ShaderPackFolderModel::applyParseResult(Resource& resource, Task& task)
-{
-    const auto& parse_task = static_cast<const LocalShaderPackParseTask&>(task);
-    static_cast<ShaderPack&>(resource).setPackFormat(parse_task.result());
 }
 
 #include "moc_ShaderPackFolderModel.cpp"

@@ -53,6 +53,7 @@ class ScreenshotsPage;
 }
 
 struct ScreenShot;
+class Task;
 
 class ScreenshotsPage : public QMainWindow, public BasePage
 {

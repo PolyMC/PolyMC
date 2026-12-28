@@ -132,7 +132,6 @@ set(LAUNCHER_SOURCES
     minecraft/mod/ResourceFolderModel.cpp
     minecraft/mod/ResourcePack.cpp
     minecraft/mod/ResourcePackFolderModel.cpp
-    minecraft/mod/ShaderPack.cpp
     minecraft/mod/ShaderPackFolderModel.cpp
     minecraft/mod/TexturePack.cpp
     minecraft/mod/TexturePackFolderModel.cpp
@@ -141,7 +140,6 @@ set(LAUNCHER_SOURCES
     minecraft/mod/tasks/LocalModParseTask.cpp
     minecraft/mod/tasks/LocalModUpdateTask.cpp
     minecraft/mod/tasks/LocalResourcePackParseTask.cpp
-    minecraft/mod/tasks/LocalShaderPackParseTask.cpp
     minecraft/mod/tasks/LocalTexturePackParseTask.cpp
     minecraft/services/CapeChange.cpp
     minecraft/services/SkinDelete.cpp
@@ -261,20 +259,14 @@ set(LAUNCHER_SOURCES
     ui/pages/global/LauncherPage.cpp
     ui/pages/global/MinecraftPage.cpp
     ui/pages/global/ProxyPage.cpp
-    ui/pages/instance/DataPackPage.cpp
-    ui/pages/instance/DownloadableResourcesPage.cpp
     ui/pages/instance/ExternalResourcesPage.cpp
     ui/pages/instance/InstanceSettingsPage.cpp
     ui/pages/instance/LogPage.cpp
-    ui/pages/instance/ModFolderPage.cpp
     ui/pages/instance/NotesPage.cpp
     ui/pages/instance/OtherLogsPage.cpp
-    ui/pages/instance/ResourcePackPage.cpp
     ui/pages/instance/ScreenshotsPage.cpp
     ui/pages/instance/ServersPage.cpp
-    ui/pages/instance/ShaderPackPage.cpp
     ui/pages/instance/StoragePage.cpp
-    ui/pages/instance/TexturePackPage.cpp
     ui/pages/instance/VersionPage.cpp
     ui/pages/instance/WorldListPage.cpp
     ui/pages/modplatform/ImportPage.cpp

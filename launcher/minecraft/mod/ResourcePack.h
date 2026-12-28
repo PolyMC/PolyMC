@@ -85,7 +85,11 @@ public:
     /** Gets the image of the resource pack, converted to a QPixmap for drawing,
      * and scaled to size.
      */
-    [[nodiscard]] QPixmap image(QSize size);
+    [[nodiscard]] QPixmap image(QSize size) override;
+    [[nodiscard]] bool usesColorCodedMetadata() const noexcept override
+    {
+        return true;
+    }
 
     /** Thread-safe. */
     void setPackFormat(int format, std::pair<int, int> min,

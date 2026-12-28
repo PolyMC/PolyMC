@@ -28,7 +28,7 @@
 #include "minecraft/mod/DataPackFolderModel.h"
 
 class MinecraftInstance;
-class DataPackPage;
+class ExternalResourcesPage;
 
 class WorldDataPacksDialog : public QDialog
 {
@@ -45,5 +45,5 @@ private Q_SLOTS:
 private:
     std::unique_ptr<DataPackFolderModel> m_model;
     QVBoxLayout* m_verticalLayout;
-    DataPackPage* m_page;
+    ExternalResourcesPage* m_page;
 };

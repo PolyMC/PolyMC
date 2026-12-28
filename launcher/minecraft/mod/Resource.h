@@ -4,8 +4,10 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QObject>
+#include <QPixmap>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QStringView>
@@ -111,6 +113,18 @@ public:
     [[nodiscard]] virtual QStringList authors() const
     {
         return {};
+    }
+    [[nodiscard]] virtual QPixmap image(QSize /*size*/)
+    {
+        return {};
+    }
+    [[nodiscard]] virtual bool usesColorCodedMetadata() const noexcept
+    {
+        return false;
+    }
+    [[nodiscard]] virtual bool hidesFolderInfo() const noexcept
+    {
+        return false;
     }
     [[nodiscard]] virtual bool valid() const
     {
