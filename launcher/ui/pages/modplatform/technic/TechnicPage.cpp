@@ -51,7 +51,7 @@
 
 #include "BuildConfig.h"
 #include "TechnicModel.h"
-#include "modplatform/technic/SingleZipPackInstallTask.h"
+#include "InstanceImportTask.h"
 #include "modplatform/technic/SolderPackInstallTask.h"
 #include "Json.h"
 #include "net/Download.h"
@@ -381,10 +381,9 @@ void TechnicPage::selectVersion()
 
     if (!current.isSolder)
     {
-        dialog->setSuggestedPack(current.name, selectedVersion,
-                                 new Technic::SingleZipPackInstallTask(
-                                     QUrl(current.url),
-                                     current.minecraftVersion));
+        auto* task = new InstanceImportTask(QUrl(current.url));
+        task->setTechnicSingleZip(current.minecraftVersion);
+        dialog->setSuggestedPack(current.name, selectedVersion, task);
     }
     else
     {

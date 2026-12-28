@@ -35,7 +35,6 @@
 
 #pragma once
 
-#include "FtbFilterModel.h"
 #include "FtbListModel.h"
 
 #include <QIcon>
@@ -45,6 +44,7 @@
 
 #include "modplatform/ftb/FTBPackManifest.h"
 #include "ui/pages/BasePage.h"
+#include "ui/pages/modplatform/PackFilterProxyModel.h"
 
 namespace Ui
 {
@@ -88,7 +88,7 @@ private:
 private Q_SLOTS:
     void triggerSearch();
 
-    void onSortingSelectionChanged(QString text);
+    void onSortingSelectionChanged(int index);
     void onSelectionChanged(QModelIndex first, QModelIndex second);
     void onVersionSelectionChanged(QString version);
 
@@ -96,7 +96,7 @@ private:
     Ui::FtbPage* ui = nullptr;
     NewInstanceDialog* dialog = nullptr;
     Ftb::ListModel* listModel = nullptr;
-    Ftb::FilterModel* filterModel = nullptr;
+    PackFilterProxyModel* filterModel = nullptr;
 
     FTB::Modpack selected;
     QString selectedVersion;

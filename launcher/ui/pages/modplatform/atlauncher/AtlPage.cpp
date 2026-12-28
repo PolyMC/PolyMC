@@ -39,6 +39,8 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "MMCStrings.h"
+#include "Version.h"
 
 #include "AtlUserInteractionSupportImpl.h"
 #include "modplatform/atlauncher/ATLPackInstallTask.h"
@@ -51,6 +53,40 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+bool atlPackMatches(const QModelIndex& index, const QString& term)
+{
+    const auto pack =
+        index.data(Qt::UserRole).value<ATLauncher::IndexedPack>();
+    return pack.name.contains(term, Qt::CaseInsensitive);
+}
+
+bool atlSortByPopularity(const QModelIndex& left, const QModelIndex& right)
+{
+    return left.data(Qt::UserRole).value<ATLauncher::IndexedPack>().position >
+           right.data(Qt::UserRole).value<ATLauncher::IndexedPack>().position;
+}
+
+bool atlSortByGameVersion(const QModelIndex& left, const QModelIndex& right)
+{
+    const auto left_pack =
+        left.data(Qt::UserRole).value<ATLauncher::IndexedPack>();
+    const auto right_pack =
+        right.data(Qt::UserRole).value<ATLauncher::IndexedPack>();
+    return Version(left_pack.versions.at(0).minecraft) <
+           Version(right_pack.versions.at(0).minecraft);
+}
+
+bool atlSortByName(const QModelIndex& left, const QModelIndex& right)
+{
+    return Strings::naturalCompare(
+               left.data(Qt::UserRole).value<ATLauncher::IndexedPack>().name,
+               right.data(Qt::UserRole).value<ATLauncher::IndexedPack>().name,
+               Qt::CaseSensitive) > 0;
+}
+}  // namespace
+
 QIcon AtlPage::icon() const
 {
     return APPLICATION->getThemedIcon(u"atlauncher"_s);
@@ -61,7 +97,13 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
 {
     ui->setupUi(this);
 
-    filterModel = new Atl::FilterModel(this);
+    filterModel = new PackFilterProxyModel(
+        {
+            {tr("Sort by Popularity"), &atlSortByPopularity},
+            {tr("Sort by Game Version"), &atlSortByGameVersion},
+            {tr("Sort by Name"), &atlSortByName},
+        },
+        &atlPackMatches, this);
     listModel = new Atl::ListModel(this);
     filterModel->setSourceModel(listModel);
     ui->packView->setModel(filterModel);
@@ -74,12 +116,12 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
         Qt::ScrollBarAsNeeded);
     ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
 
-    ui->sortByBox->addItems(filterModel->getAvailableSortings().keys());
-    ui->sortByBox->setCurrentText(filterModel->translateCurrentSorting());
+    ui->sortByBox->addItems(filterModel->sortLabels());
+    ui->sortByBox->setCurrentIndex(filterModel->currentSorting());
 
     connect(ui->searchEdit, &QLineEdit::textChanged, this,
             &AtlPage::triggerSearch);
-    connect(ui->sortByBox, &QComboBox::currentTextChanged, this,
+    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
             &AtlPage::onSortingSelectionChanged);
     connect(ui->packView->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
@@ -167,10 +209,9 @@ void AtlPage::triggerSearch()
     filterModel->setSearchTerm(ui->searchEdit->text());
 }
 
-void AtlPage::onSortingSelectionChanged(QString sorting)
+void AtlPage::onSortingSelectionChanged(int index)
 {
-    const auto sort_mode = filterModel->getAvailableSortings().value(sorting);
-    filterModel->setSorting(sort_mode);
+    filterModel->setSorting(index);
 }
 
 void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)

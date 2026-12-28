@@ -49,6 +49,7 @@
 #include "QObjectPtr.h"
 
 class NewInstanceDialog;
+class PackFilterProxyModel;
 class RemoteTextBrowser;
 
 namespace LegacyFTB
@@ -60,9 +61,6 @@ class Page;
 }
 
 class ListModel;
-class FilterModel;
-class PrivatePackListModel;
-class PrivatePackFilterModel;
 class PrivatePackManager;
 
 class Page : public QWidget, public BasePage
@@ -104,15 +102,9 @@ private Q_SLOTS:
     void ftbPrivatePackDataDownloadSuccessfully(const Modpack& pack);
     void ftbPrivatePackDataDownloadFailed(QString reason, QString code);
 
-    void onSortingSelectionChanged(QString text);
+    void onSortingSelectionChanged(int index);
     void onVersionSelectionItemChanged(QString version);
-
-    void onPublicPackSelectionChanged(QModelIndex current,
-                                      QModelIndex previous);
-    void onThirdPartyPackSelectionChanged(QModelIndex current,
-                                          QModelIndex previous);
-    void onPrivatePackSelectionChanged(QModelIndex current,
-                                       QModelIndex previous);
+    void onCurrentPackChanged(QModelIndex current, QModelIndex previous);
 
     void onTabChanged(int tab);
 
@@ -120,7 +112,7 @@ private Q_SLOTS:
     void onRemovePackClicked();
 
 private:
-    FilterModel* currentModel = nullptr;
+    PackFilterProxyModel* currentModel = nullptr;
     QTreeView* currentList = nullptr;
     RemoteTextBrowser* currentModpackInfo = nullptr;
 
@@ -129,13 +121,13 @@ private:
     QString selectedVersion;
 
     ListModel* publicListModel = nullptr;
-    FilterModel* publicFilterModel = nullptr;
+    PackFilterProxyModel* publicFilterModel = nullptr;
 
     ListModel* thirdPartyModel = nullptr;
-    FilterModel* thirdPartyFilterModel = nullptr;
+    PackFilterProxyModel* thirdPartyFilterModel = nullptr;
 
     ListModel* privateListModel = nullptr;
-    FilterModel* privateFilterModel = nullptr;
+    PackFilterProxyModel* privateFilterModel = nullptr;
 
     unique_qobject_ptr<PackFetchTask> ftbFetchTask;
     std::unique_ptr<PrivatePackManager> ftbPrivatePacks;

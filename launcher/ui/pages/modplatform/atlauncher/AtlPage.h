@@ -35,16 +35,16 @@
 
 #pragma once
 
-#include "AtlFilterModel.h"
 #include "AtlListModel.h"
 
-#include <QWidget>
 #include <QIcon>
 #include <QModelIndex>
 #include <QString>
+#include <QWidget>
 #include <modplatform/atlauncher/ATLPackIndex.h>
 
 #include "ui/pages/BasePage.h"
+#include "ui/pages/modplatform/PackFilterProxyModel.h"
 
 namespace Ui
 {
@@ -87,7 +87,7 @@ private:
 private Q_SLOTS:
     void triggerSearch();
 
-    void onSortingSelectionChanged(QString sorting);
+    void onSortingSelectionChanged(int index);
 
     void onSelectionChanged(QModelIndex first, QModelIndex second);
     void onVersionSelectionChanged(QString version);
@@ -96,7 +96,7 @@ private:
     Ui::AtlPage* ui = nullptr;
     NewInstanceDialog* dialog = nullptr;
     Atl::ListModel* listModel = nullptr;
-    Atl::FilterModel* filterModel = nullptr;
+    PackFilterProxyModel* filterModel = nullptr;
 
     ATLauncher::IndexedPack selected;
     QString selectedVersion;

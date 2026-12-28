@@ -46,9 +46,12 @@
 #include <QSize>
 
 #include "Application.h"
+#include "MMCStrings.h"
+#include "Version.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/NewInstanceDialog.h"
+#include "ui/pages/modplatform/PackFilterProxyModel.h"
 
 #include "modplatform/legacy_ftb/PackFetchTask.h"
 #include "modplatform/legacy_ftb/PackInstallTask.h"
@@ -59,6 +62,35 @@ using namespace Qt::StringLiterals;
 
 namespace LegacyFTB
 {
+
+namespace
+{
+bool legacyFtbSortByGameVersion(const QModelIndex& left,
+                                const QModelIndex& right)
+{
+    const auto left_pack = left.data(Qt::UserRole).value<Modpack>();
+    const auto right_pack = right.data(Qt::UserRole).value<Modpack>();
+    return Version(left_pack.mcVersion) < Version(right_pack.mcVersion);
+}
+
+bool legacyFtbSortByName(const QModelIndex& left, const QModelIndex& right)
+{
+    return Strings::naturalCompare(
+               left.data(Qt::UserRole).value<Modpack>().name,
+               right.data(Qt::UserRole).value<Modpack>().name,
+               Qt::CaseSensitive) > 0;
+}
+
+PackFilterProxyModel* createLegacyFtbFilterModel(QObject* parent)
+{
+    return new PackFilterProxyModel(
+        {
+            {Page::tr("Sort by Game Version"), &legacyFtbSortByGameVersion},
+            {Page::tr("Sort by Name"), &legacyFtbSortByName},
+        },
+        nullptr, parent);
+}
+}  // namespace
 
 QIcon Page::icon() const
 {
@@ -73,7 +105,7 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
 
     ui->setupUi(this);
 
-    publicFilterModel = new FilterModel(this);
+    publicFilterModel = createLegacyFtbFilterModel(this);
     publicListModel = new ListModel(this);
     publicFilterModel->setSourceModel(publicListModel);
 
@@ -83,11 +115,10 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
     ui->publicPackList->setIndentation(0);
     ui->publicPackList->setIconSize(QSize(42, 42));
 
-    ui->sortByBox->addItems(publicFilterModel->getAvailableSortings().keys());
+    ui->sortByBox->addItems(publicFilterModel->sortLabels());
+    ui->sortByBox->setCurrentIndex(publicFilterModel->currentSorting());
 
-    ui->sortByBox->setCurrentText(publicFilterModel->translateCurrentSorting());
-
-    thirdPartyFilterModel = new FilterModel(this);
+    thirdPartyFilterModel = createLegacyFtbFilterModel(this);
     thirdPartyModel = new ListModel(this);
     thirdPartyFilterModel->setSourceModel(thirdPartyModel);
 
@@ -97,9 +128,7 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
     ui->thirdPartyPackList->setIndentation(0);
     ui->thirdPartyPackList->setIconSize(QSize(42, 42));
 
-    thirdPartyFilterModel->setSorting(publicFilterModel->getCurrentSorting());
-
-    privateFilterModel = new FilterModel(this);
+    privateFilterModel = createLegacyFtbFilterModel(this);
     privateListModel = new ListModel(this);
     privateFilterModel->setSourceModel(privateListModel);
 
@@ -109,26 +138,24 @@ Page::Page(NewInstanceDialog* dialog, QWidget* parent)
     ui->privatePackList->setIndentation(0);
     ui->privatePackList->setIconSize(QSize(42, 42));
 
-    privateFilterModel->setSorting(publicFilterModel->getCurrentSorting());
-
     ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
         Qt::ScrollBarAsNeeded);
     ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
 
-    connect(ui->sortByBox, &QComboBox::currentTextChanged, this,
+    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
             &Page::onSortingSelectionChanged);
     connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
             &Page::onVersionSelectionItemChanged);
 
     connect(ui->publicPackList->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
-            &Page::onPublicPackSelectionChanged);
+            &Page::onCurrentPackChanged);
     connect(ui->thirdPartyPackList->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
-            &Page::onThirdPartyPackSelectionChanged);
+            &Page::onCurrentPackChanged);
     connect(ui->privatePackList->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
-            &Page::onPrivatePackSelectionChanged);
+            &Page::onCurrentPackChanged);
 
     connect(ui->addPackBtn, &QPushButton::clicked, this,
             &Page::onAddPackClicked);
@@ -301,42 +328,14 @@ void Page::ftbPrivatePackDataDownloadFailed(QString /*reason*/, QString code)
     }
 }
 
-void Page::onPublicPackSelectionChanged(QModelIndex current,
-                                        QModelIndex /*previous*/)
+void Page::onCurrentPackChanged(QModelIndex current, QModelIndex /*previous*/)
 {
     if (!current.isValid())
     {
         onPackSelectionChanged();
         return;
     }
-    Modpack selected_pack =
-        publicFilterModel->data(current, Qt::UserRole).value<Modpack>();
-    onPackSelectionChanged(&selected_pack);
-}
-
-void Page::onThirdPartyPackSelectionChanged(QModelIndex current,
-                                            QModelIndex /*previous*/)
-{
-    if (!current.isValid())
-    {
-        onPackSelectionChanged();
-        return;
-    }
-    Modpack selected_pack =
-        thirdPartyFilterModel->data(current, Qt::UserRole).value<Modpack>();
-    onPackSelectionChanged(&selected_pack);
-}
-
-void Page::onPrivatePackSelectionChanged(QModelIndex current,
-                                         QModelIndex /*previous*/)
-{
-    if (!current.isValid())
-    {
-        onPackSelectionChanged();
-        return;
-    }
-    Modpack selected_pack =
-        privateFilterModel->data(current, Qt::UserRole).value<Modpack>();
+    Modpack selected_pack = current.data(Qt::UserRole).value<Modpack>();
     onPackSelectionChanged(&selected_pack);
 }
 
@@ -393,13 +392,11 @@ void Page::onVersionSelectionItemChanged(QString version)
     suggestCurrent();
 }
 
-void Page::onSortingSelectionChanged(QString text)
+void Page::onSortingSelectionChanged(int index)
 {
-    const FilterModel::Sorting sorting =
-        publicFilterModel->getAvailableSortings().value(text);
-    publicFilterModel->setSorting(sorting);
-    thirdPartyFilterModel->setSorting(sorting);
-    privateFilterModel->setSorting(sorting);
+    publicFilterModel->setSorting(index);
+    thirdPartyFilterModel->setSorting(index);
+    privateFilterModel->setSorting(index);
 }
 
 void Page::onTabChanged(int tab)

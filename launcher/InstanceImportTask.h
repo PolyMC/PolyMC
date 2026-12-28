@@ -92,6 +92,14 @@ public:
                              std::move(version_id), std::move(source)};
     }
 
+    // Force treating the archive as a single-zip Technic pack with a known
+    // Minecraft version instead of probing the archive for other formats.
+    void setTechnicSingleZip(QString mcversion)
+    {
+        m_force_technic = true;
+        m_technic_minecraft_version = std::move(mcversion);
+    }
+
 protected:
     //! Entry point for tasks.
     virtual void executeTask() override;
@@ -150,5 +158,7 @@ private: /* data */
     // FIXME: nuke
     QWidget* m_parent;
     bool m_trusted_source = false;
+    bool m_force_technic = false;
+    QString m_technic_minecraft_version;
     unique_qobject_ptr<InstanceCreationTask> m_creation_task;
 };

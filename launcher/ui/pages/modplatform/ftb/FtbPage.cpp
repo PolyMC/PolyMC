@@ -44,12 +44,41 @@
 #include <utility>
 
 #include "Application.h"
-#include "ui/dialogs/NewInstanceDialog.h"
-#include "modplatform/ftb/FTBPackInstallTask.h"
-
+#include "MMCStrings.h"
 #include "Markdown.h"
+#include "modplatform/ftb/FTBPackInstallTask.h"
+#include "ui/dialogs/NewInstanceDialog.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+bool ftbPackMatches(const QModelIndex& index, const QString& term)
+{
+    const auto pack = index.data(Qt::UserRole).value<FTB::Modpack>();
+    return pack.name.contains(term, Qt::CaseInsensitive);
+}
+
+bool ftbSortByPlays(const QModelIndex& left, const QModelIndex& right)
+{
+    return left.data(Qt::UserRole).value<FTB::Modpack>().plays <
+           right.data(Qt::UserRole).value<FTB::Modpack>().plays;
+}
+
+bool ftbSortByInstalls(const QModelIndex& left, const QModelIndex& right)
+{
+    return left.data(Qt::UserRole).value<FTB::Modpack>().installs <
+           right.data(Qt::UserRole).value<FTB::Modpack>().installs;
+}
+
+bool ftbSortByName(const QModelIndex& left, const QModelIndex& right)
+{
+    return Strings::naturalCompare(
+               left.data(Qt::UserRole).value<FTB::Modpack>().name,
+               right.data(Qt::UserRole).value<FTB::Modpack>().name,
+               Qt::CaseSensitive) > 0;
+}
+}  // namespace
 
 QIcon FtbPage::icon() const
 {
@@ -61,7 +90,13 @@ FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
 {
     ui->setupUi(this);
 
-    filterModel = new Ftb::FilterModel(this);
+    filterModel = new PackFilterProxyModel(
+        {
+            {tr("Sort by Plays"), &ftbSortByPlays},
+            {tr("Sort by Installs"), &ftbSortByInstalls},
+            {tr("Sort by Name"), &ftbSortByName},
+        },
+        &ftbPackMatches, this);
     listModel = new Ftb::ListModel(this);
     filterModel->setSourceModel(listModel);
     ui->packView->setModel(filterModel);
@@ -75,12 +110,12 @@ FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
         Qt::ScrollBarAsNeeded);
     ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
 
-    ui->sortByBox->addItems(filterModel->getAvailableSortings().keys());
-    ui->sortByBox->setCurrentText(filterModel->translateCurrentSorting());
+    ui->sortByBox->addItems(filterModel->sortLabels());
+    ui->sortByBox->setCurrentIndex(filterModel->currentSorting());
 
     connect(ui->searchEdit, &QLineEdit::textChanged, this,
             &FtbPage::triggerSearch);
-    connect(ui->sortByBox, &QComboBox::currentTextChanged, this,
+    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
             &FtbPage::onSortingSelectionChanged);
     connect(ui->packView->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
@@ -186,10 +221,9 @@ void FtbPage::triggerSearch()
     filterModel->setSearchTerm(ui->searchEdit->text());
 }
 
-void FtbPage::onSortingSelectionChanged(QString text)
+void FtbPage::onSortingSelectionChanged(int index)
 {
-    const auto sorting = filterModel->getAvailableSortings().value(text);
-    filterModel->setSorting(sorting);
+    filterModel->setSorting(index);
 }
 
 void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)

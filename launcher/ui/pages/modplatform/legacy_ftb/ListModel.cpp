@@ -36,9 +36,6 @@
 #include "ListModel.h"
 #include "Logging.h"
 
-#include <MMCStrings.h>
-#include <Version.h>
-
 #include <QColor>
 #include <QDebug>
 
@@ -58,66 +55,6 @@ QString logoUrl(const QString& logo)
     return QString(BuildConfig.LEGACY_FTB_CDN_BASE_URL + u"static/%1"_s).arg(logo);
 }
 }  // namespace
-
-FilterModel::FilterModel(QObject* parent) : QSortFilterProxyModel(parent)
-{
-    currentSorting = Sorting::ByGameVersion;
-    sortings.insert(tr("Sort by Name"), Sorting::ByName);
-    sortings.insert(tr("Sort by Game Version"), Sorting::ByGameVersion);
-}
-
-bool FilterModel::lessThan(const QModelIndex& left,
-                           const QModelIndex& right) const
-{
-    const Modpack left_pack =
-        sourceModel()->data(left, Qt::UserRole).value<Modpack>();
-    const Modpack right_pack =
-        sourceModel()->data(right, Qt::UserRole).value<Modpack>();
-
-    if (currentSorting == Sorting::ByGameVersion)
-    {
-        const Version left_version(left_pack.mcVersion);
-        const Version right_version(right_pack.mcVersion);
-        return left_version < right_version;
-    }
-    else if (currentSorting == Sorting::ByName)
-    {
-        return Strings::naturalCompare(left_pack.name, right_pack.name,
-                                       Qt::CaseSensitive) > 0;
-    }
-
-    // UHM, some inavlid value set?!
-    qCWarning(lcModPlatform) << "Invalid sorting set!";
-    return false;
-}
-
-bool FilterModel::filterAcceptsRow(int /*row*/,
-                                   const QModelIndex& /*parent*/) const
-{
-    return true;
-}
-
-const QMap<QString, FilterModel::Sorting> FilterModel::getAvailableSortings()
-    const
-{
-    return sortings;
-}
-
-QString FilterModel::translateCurrentSorting() const
-{
-    return sortings.key(currentSorting);
-}
-
-void FilterModel::setSorting(Sorting sorting)
-{
-    currentSorting = sorting;
-    invalidate();
-}
-
-FilterModel::Sorting FilterModel::getCurrentSorting() const
-{
-    return currentSorting;
-}
 
 ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),

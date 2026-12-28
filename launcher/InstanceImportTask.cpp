@@ -184,6 +184,11 @@ InstanceImportTask::InstanceImportTask(const QUrl& url, QWidget* parent,
 InstanceImportTask::~InstanceImportTask()
 {
     m_progress_reporter.stop();
+    disconnect(&m_extractFutureWatcher, nullptr, this, nullptr);
+    if (m_extractFuture.isRunning())
+    {
+        m_extractFuture.waitForFinished();
+    }
 }
 
 bool InstanceImportTask::abort()
@@ -280,52 +285,63 @@ void InstanceImportTask::processZipPack()
     QDir extract_dir(m_stagingPath);
     qCDebug(lcLauncher) << "Attempting to create instance from" << m_archivePath;
 
-    // Stream archive entry names in O(1) memory to detect the modpack format
-    const ModpackProbeResult probe = probeModpackArchive(m_archivePath);
-    if (!probe.m_ok)
-    {
-        emitFailed(tr("Unable to open supplied modpack zip file."));
-        return;
-    }
-
     QString root;
-
-    // NOTE: Prioritize modpack platforms that aren't searched for recursively.
-    // Especially Flame has a very common filename for its manifest, which may
-    // appear inside overrides for example
-    if (probe.m_modrinth_found)
+    if (m_force_technic)
     {
-        // process as Modrinth pack
-        qCDebug(lcLauncher) << "Modrinth:" << probe.m_modrinth_found;
-        m_modpackType = ModpackType::Modrinth;
-    }
-    else if (probe.m_technic_found)
-    {
-        // process as Technic pack
-        qCDebug(lcLauncher) << "Technic:" << probe.m_technic_found;
+        if (!MMCZip::canOpenArchive(m_archivePath))
+        {
+            emitFailed(tr("Unable to open supplied modpack zip file."));
+            return;
+        }
         FS::ensureFolderPathExists(
             FS::pathCombine(extract_dir.path(), u".minecraft"_s));
         extract_dir.cd(u".minecraft"_s);
         m_modpackType = ModpackType::Technic;
     }
-    else if (probe.m_manifest_name == "manifest.json"_L1)
+    else
     {
-        // process as Flame pack
-        qCDebug(lcLauncher) << "Flame:" << probe.m_root_directory;
-        root = probe.m_root_directory;
-        m_modpackType = ModpackType::Flame;
-    }
-    else if (probe.m_manifest_name == "instance.cfg"_L1)
-    {
-        // process as MultiMC instance/pack
-        qCDebug(lcLauncher) << "MultiMC:" << probe.m_root_directory;
-        root = probe.m_root_directory;
-        m_modpackType = ModpackType::MultiMC;
-    }
-    if (m_modpackType == ModpackType::Unknown)
-    {
-        emitFailed(tr("Archive does not contain a recognized modpack type."));
-        return;
+        // Stream archive entry names in O(1) memory to detect the modpack format
+        const ModpackProbeResult probe = probeModpackArchive(m_archivePath);
+        if (!probe.m_ok)
+        {
+            emitFailed(tr("Unable to open supplied modpack zip file."));
+            return;
+        }
+
+        // NOTE: Prioritize modpack platforms that aren't searched for
+        // recursively. Especially Flame has a very common filename for its
+        // manifest, which may appear inside overrides for example
+        if (probe.m_modrinth_found)
+        {
+            qCDebug(lcLauncher) << "Modrinth:" << probe.m_modrinth_found;
+            m_modpackType = ModpackType::Modrinth;
+        }
+        else if (probe.m_technic_found)
+        {
+            qCDebug(lcLauncher) << "Technic:" << probe.m_technic_found;
+            FS::ensureFolderPathExists(
+                FS::pathCombine(extract_dir.path(), u".minecraft"_s));
+            extract_dir.cd(u".minecraft"_s);
+            m_modpackType = ModpackType::Technic;
+        }
+        else if (probe.m_manifest_name == "manifest.json"_L1)
+        {
+            qCDebug(lcLauncher) << "Flame:" << probe.m_root_directory;
+            root = probe.m_root_directory;
+            m_modpackType = ModpackType::Flame;
+        }
+        else if (probe.m_manifest_name == "instance.cfg"_L1)
+        {
+            qCDebug(lcLauncher) << "MultiMC:" << probe.m_root_directory;
+            root = probe.m_root_directory;
+            m_modpackType = ModpackType::MultiMC;
+        }
+        if (m_modpackType == ModpackType::Unknown)
+        {
+            emitFailed(
+                tr("Archive does not contain a recognized modpack type."));
+            return;
+        }
     }
 
     setAbortable(false);
@@ -509,7 +525,8 @@ void InstanceImportTask::processTechnic()
             this, &InstanceImportTask::onTechnicSucceeded);
     connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
             &InstanceImportTask::emitFailed);
-    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath);
+    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
+                        m_technic_minecraft_version);
 }
 
 void InstanceImportTask::processMultiMC()

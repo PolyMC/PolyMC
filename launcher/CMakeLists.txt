@@ -136,7 +136,6 @@ set(LAUNCHER_SOURCES
     modplatform/modrinth/ModrinthPackManifest.cpp
     modplatform/modrinth/ModrinthSource.cpp
     modplatform/packwiz/Packwiz.cpp
-    modplatform/technic/SingleZipPackInstallTask.cpp
     modplatform/technic/SolderPackInstallTask.cpp
     modplatform/technic/SolderPackManifest.cpp
     modplatform/technic/TechnicPackProcessor.cpp
@@ -221,8 +220,8 @@ set(LAUNCHER_SOURCES
     ui/pages/modplatform/LogoCache.cpp
     ui/pages/modplatform/ModModel.cpp
     ui/pages/modplatform/ModPage.cpp
+    ui/pages/modplatform/PackFilterProxyModel.cpp
     ui/pages/modplatform/VanillaPage.cpp
-    ui/pages/modplatform/atlauncher/AtlFilterModel.cpp
     ui/pages/modplatform/atlauncher/AtlListModel.cpp
     ui/pages/modplatform/atlauncher/AtlOptionalModDialog.cpp
     ui/pages/modplatform/atlauncher/AtlPage.cpp
@@ -231,7 +230,6 @@ set(LAUNCHER_SOURCES
     ui/pages/modplatform/flame/FlameModPage.cpp
     ui/pages/modplatform/flame/FlameModel.cpp
     ui/pages/modplatform/flame/FlamePage.cpp
-    ui/pages/modplatform/ftb/FtbFilterModel.cpp
     ui/pages/modplatform/ftb/FtbListModel.cpp
     ui/pages/modplatform/ftb/FtbPage.cpp
     ui/pages/modplatform/gtnh/GtnhPage.cpp
