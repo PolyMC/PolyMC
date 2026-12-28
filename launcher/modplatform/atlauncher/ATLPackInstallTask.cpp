@@ -72,7 +72,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/VersionFile.h"
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 #include "meta/Index.h"
 #include "meta/JsonFormat.h"
 #include "meta/Version.h"
@@ -1754,7 +1754,7 @@ void PackInstallTask::install()
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     InstanceTask::copyInstanceConfig(m_target_instance.get(), m_stagingPath);
     auto instance_settings =
-        std::make_shared<INISettingsObject>(instance_config_path);
+        std::make_shared<SettingsObject>(instance_config_path);
     instance_settings->suspendSave();
 
     MinecraftInstance instance(m_globalSettings, instance_settings,

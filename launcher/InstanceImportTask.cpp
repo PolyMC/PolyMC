@@ -56,7 +56,7 @@
 #include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
 #include "modplatform/flame/FlameInstanceCreationTask.h"
 
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 
 #include <QDebug>
 #include <QDir>
@@ -569,7 +569,7 @@ void InstanceImportTask::processMultiMC()
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     const auto instance_settings =
-        std::make_shared<INISettingsObject>(config_path);
+        std::make_shared<SettingsObject>(config_path);
 
     MinecraftInstance instance(m_globalSettings, instance_settings,
                                m_stagingPath, false);

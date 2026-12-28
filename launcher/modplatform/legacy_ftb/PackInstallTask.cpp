@@ -52,7 +52,7 @@
 #include "MMCZip.h"
 #include "FileSystem.h"
 #include "net/Download.h"
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/GradleSpecifier.h"
@@ -237,7 +237,7 @@ void PackInstallTask::install()
     const QString instance_config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     auto instance_settings =
-        std::make_shared<INISettingsObject>(instance_config_path);
+        std::make_shared<SettingsObject>(instance_config_path);
     instance_settings->suspendSave();
 
     MinecraftInstance instance(m_globalSettings, instance_settings,

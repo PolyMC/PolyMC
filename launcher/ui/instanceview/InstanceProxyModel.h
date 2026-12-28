@@ -20,8 +20,6 @@
 #include <QString>
 #include <QVariant>
 
-class Setting;
-
 class InstanceProxyModel : public QSortFilterProxyModel
 {
     Q_OBJECT
@@ -33,7 +31,7 @@ public Q_SLOTS:
     void setSearchTerm(const QString& term);
 
 private Q_SLOTS:
-    void onSortModeChanged(const Setting& setting, const QVariant& value);
+    void onSettingChanged(const QString& id, const QVariant& value);
 
 protected:
     QVariant data(const QModelIndex& index, int role) const override;

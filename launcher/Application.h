@@ -233,7 +233,7 @@ private Q_SLOTS:
 
 private:
     void applyActiveThemeWindowChrome(QWindow* window) const;
-    void onIconsDirChanged(const Setting&, const QVariant& value);
+    void onSettingChanged(const QString& id, const QVariant& value);
     void onIconAssetUpdated(const QString& key);
     void insertTheme(Theme theme);
     void detectLibraries();

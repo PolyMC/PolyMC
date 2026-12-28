@@ -47,7 +47,7 @@
 #include "modplatform/flame/PackManifest.h"
 #include "net/ChecksumValidator.h"
 #include "net/Download.h"
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 
 #include "Application.h"
 #include "BuildConfig.h"
@@ -710,7 +710,7 @@ void PackInstallTask::finishInstall()
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     InstanceTask::copyInstanceConfig(m_target_instance.get(), m_stagingPath);
     auto instance_settings =
-        std::make_shared<INISettingsObject>(instance_config_path);
+        std::make_shared<SettingsObject>(instance_config_path);
     instance_settings->suspendSave();
 
     MinecraftInstance instance(m_globalSettings, instance_settings,

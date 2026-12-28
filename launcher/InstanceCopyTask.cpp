@@ -1,5 +1,5 @@
 #include "InstanceCopyTask.h"
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 #include "FileSystem.h"
 #include <QThreadPool>
 #include <QtConcurrentRun>
@@ -62,7 +62,7 @@ void InstanceCopyTask::copyFinished()
         return;
     }
     // FIXME: shouldn't this be able to report errors?
-    const auto instance_settings = std::make_shared<INISettingsObject>(
+    const auto instance_settings = std::make_shared<SettingsObject>(
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
 
     const InstancePtr instance = MinecraftInstance::createInvalid(

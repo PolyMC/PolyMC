@@ -20,7 +20,6 @@
 #include "Application.h"
 #include "minecraft/MinecraftInstance.h"
 #include <icons/IconList.h>
-#include <settings/Setting.h>
 #include <settings/SettingsObject.h>
 
 #include <QLocale>
@@ -36,19 +35,21 @@ InstanceProxyModel::InstanceProxyModel(QObject* parent)
     // FIXME: use loaded translation as source of locale instead, hook this up
     // to translation changes
     m_naturalSort.setLocale(QLocale::system());
-    if (auto setting = APPLICATION->settings()->getSetting(u"InstSortMode"_s))
-    {
-        m_sortByLastLaunch = (setting->get().toString() == "LastLaunch"_L1);
-        connect(setting.get(), &Setting::SettingChanged, this,
-                &InstanceProxyModel::onSortModeChanged);
-    }
+    m_sortByLastLaunch =
+        (APPLICATION->settings()->get(u"InstSortMode"_s).toString() ==
+         "LastLaunch"_L1);
+    connect(APPLICATION->settings().get(), &SettingsObject::settingChanged,
+            this, &InstanceProxyModel::onSettingChanged);
     setDynamicSortFilter(true);
 }
 
-void InstanceProxyModel::onSortModeChanged(const Setting& /*setting*/,
-                                           const QVariant& value)
+void InstanceProxyModel::onSettingChanged(const QString& id,
+                                          const QVariant& value)
 {
-    m_sortByLastLaunch = (value.toString() == "LastLaunch"_L1);
+    if (id == "InstSortMode"_L1)
+    {
+        m_sortByLastLaunch = (value.toString() == "LastLaunch"_L1);
+    }
 }
 
 void InstanceProxyModel::setSearchTerm(const QString& term)

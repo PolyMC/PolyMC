@@ -65,37 +65,9 @@
 #include "minecraft/launch/MinecraftLaunchBuilder.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ResourceFolderModel.h"
-#include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
-
-// Keeps deprecated old settings compatible: resolves to true if either setting
-// is true.
-class OrSetting : public Setting
-{
-    Q_OBJECT
-public:
-    OrSetting(const QString& id, std::shared_ptr<Setting> a,
-              std::shared_ptr<Setting> b)
-        : Setting({id}, false), m_a(std::move(a)), m_b(std::move(b))
-    {
-    }
-    QVariant get() const override
-    {
-        return m_a->get().toBool() || m_b->get().toBool();
-    }
-    void reset() override
-    {
-    }
-    void set(const QVariant& /*value*/) override
-    {
-    }
-
-private:
-    std::shared_ptr<Setting> m_a;
-    std::shared_ptr<Setting> m_b;
-};
 
 InstancePtr MinecraftInstance::createInvalid(SettingsObjectPtr global,
                                              SettingsObjectPtr settings,
@@ -126,44 +98,40 @@ MinecraftInstance::MinecraftInstance(SettingsObjectPtr global,
     m_settings->registerSetting(u"lastTimePlayed"_s, 0);
 
     // Game time override
-    const auto game_time_override =
-        m_settings->registerSetting(u"OverrideGameTime"_s, false);
-    m_settings->registerOverride(global->getSetting(u"ShowGameTime"_s),
-                                 game_time_override);
-    m_settings->registerOverride(global->getSetting(u"RecordGameTime"_s),
-                                 game_time_override);
+    m_settings->registerSetting(u"OverrideGameTime"_s, false);
+    m_settings->registerOverride(global, u"ShowGameTime"_s,
+                                 u"OverrideGameTime"_s);
+    m_settings->registerOverride(global, u"RecordGameTime"_s,
+                                 u"OverrideGameTime"_s);
 
-    if (!m_settings->getSetting(u"InstanceType"_s))
+    if (!m_settings->contains(u"InstanceType"_s))
     {
         m_settings->registerSetting(u"InstanceType"_s, u""_s);
     }
 
     // Custom Commands
-    const auto command_setting = m_settings->registerSetting(
-        {u"OverrideCommands"_s, u"OverrideLaunchCmd"_s}, false);
-    m_settings->registerOverride(global->getSetting(u"PreLaunchCommand"_s),
-                                 command_setting);
-    m_settings->registerOverride(global->getSetting(u"WrapperCommand"_s),
-                                 command_setting);
-    m_settings->registerOverride(global->getSetting(u"PostExitCommand"_s),
-                                 command_setting);
+    m_settings->registerSetting({u"OverrideCommands"_s, u"OverrideLaunchCmd"_s},
+                                false);
+    m_settings->registerOverride(global, u"PreLaunchCommand"_s,
+                                 u"OverrideCommands"_s);
+    m_settings->registerOverride(global, u"WrapperCommand"_s,
+                                 u"OverrideCommands"_s);
+    m_settings->registerOverride(global, u"PostExitCommand"_s,
+                                 u"OverrideCommands"_s);
 
     // Console
-    const auto console_setting =
-        m_settings->registerSetting(u"OverrideConsole"_s, false);
-    m_settings->registerOverride(global->getSetting(u"ShowConsole"_s),
-                                 console_setting);
-    m_settings->registerOverride(global->getSetting(u"AutoCloseConsole"_s),
-                                 console_setting);
-    m_settings->registerOverride(global->getSetting(u"ShowConsoleOnError"_s),
-                                 console_setting);
-    m_settings->registerOverride(global->getSetting(u"LogPrePostOutput"_s),
-                                 console_setting);
+    m_settings->registerSetting(u"OverrideConsole"_s, false);
+    m_settings->registerOverride(global, u"ShowConsole"_s,
+                                 u"OverrideConsole"_s);
+    m_settings->registerOverride(global, u"AutoCloseConsole"_s,
+                                 u"OverrideConsole"_s);
+    m_settings->registerOverride(global, u"ShowConsoleOnError"_s,
+                                 u"OverrideConsole"_s);
+    m_settings->registerOverride(global, u"LogPrePostOutput"_s,
+                                 u"OverrideConsole"_s);
 
-    m_settings->registerPassthrough(global->getSetting(u"ConsoleMaxLines"_s),
-                                    nullptr);
-    m_settings->registerPassthrough(
-        global->getSetting(u"ConsoleOverflowStop"_s), nullptr);
+    m_settings->registerPassthrough(global, u"ConsoleMaxLines"_s);
+    m_settings->registerPassthrough(global, u"ConsoleOverflowStop"_s);
 
     // Managed Packs
     m_settings->registerSetting(u"ManagedPack"_s, false);
@@ -601,126 +569,96 @@ void MinecraftInstance::loadSpecificSettings()
     }
 
     // Java Settings
-    const auto java_override =
-        m_settings->registerSetting(u"OverrideJava"_s, false);
-    const auto location_override =
-        m_settings->registerSetting(u"OverrideJavaLocation"_s, false);
-    const auto args_override =
-        m_settings->registerSetting(u"OverrideJavaArgs"_s, false);
+    m_settings->registerSetting(u"OverrideJava"_s, false);
+    m_settings->registerSetting(u"OverrideJavaLocation"_s, false);
+    m_settings->registerSetting(u"OverrideJavaArgs"_s, false);
 
-    // combinations
-    const auto java_or_location = std::make_shared<OrSetting>(
-        u"JavaOrLocationOverride"_s, java_override, location_override);
-    const auto java_or_args = std::make_shared<OrSetting>(
-        u"JavaOrArgsOverride"_s, java_override, args_override);
+    const QStringList java_or_location = {u"OverrideJava"_s,
+                                          u"OverrideJavaLocation"_s};
+    const QStringList java_or_args = {u"OverrideJava"_s, u"OverrideJavaArgs"_s};
 
     if (const auto global_settings = globalSettings())
     {
-        m_settings->registerOverride(global_settings->getSetting(u"JavaPath"_s),
+        m_settings->registerOverride(global_settings, u"JavaPath"_s,
                                      java_or_location);
-        m_settings->registerOverride(global_settings->getSetting(u"JvmArgs"_s),
+        m_settings->registerOverride(global_settings, u"JvmArgs"_s,
                                      java_or_args);
         m_settings->registerOverride(
-            global_settings->getSetting(u"IgnoreJavaCompatibility"_s),
-            java_or_location);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"IgnoreJavaSecWarn"_s),
-            java_or_location);
+            global_settings, u"IgnoreJavaCompatibility"_s, java_or_location);
+        m_settings->registerOverride(global_settings, u"IgnoreJavaSecWarn"_s,
+                                     java_or_location);
 
+        m_settings->registerPassthrough(global_settings, u"JavaTimestamp"_s,
+                                        java_or_location);
+        m_settings->registerPassthrough(global_settings, u"JavaVersion"_s,
+                                        java_or_location);
+        m_settings->registerPassthrough(global_settings, u"JavaArchitecture"_s,
+                                        java_or_location);
         m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaTimestamp"_s), java_or_location);
-        m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaVersion"_s), java_or_location);
-        m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaArchitecture"_s),
-            java_or_location);
-        m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaRealArchitecture"_s),
-            java_or_location);
-        m_settings->registerPassthrough(
-            global_settings->getSetting(u"JavaVendor"_s), java_or_location);
+            global_settings, u"JavaRealArchitecture"_s, java_or_location);
+        m_settings->registerPassthrough(global_settings, u"JavaVendor"_s,
+                                        java_or_location);
 
         // Window Size
-        const auto window_setting =
-            m_settings->registerSetting(u"OverrideWindow"_s, false);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"LaunchMaximized"_s), window_setting);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"MinecraftWinWidth"_s),
-            window_setting);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"MinecraftWinHeight"_s),
-            window_setting);
+        m_settings->registerSetting(u"OverrideWindow"_s, false);
+        m_settings->registerOverride(global_settings, u"LaunchMaximized"_s,
+                                     u"OverrideWindow"_s);
+        m_settings->registerOverride(global_settings, u"MinecraftWinWidth"_s,
+                                     u"OverrideWindow"_s);
+        m_settings->registerOverride(global_settings, u"MinecraftWinHeight"_s,
+                                     u"OverrideWindow"_s);
 
         // Memory
-        const auto memory_setting =
-            m_settings->registerSetting(u"OverrideMemory"_s, false);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"MinMemAlloc"_s), memory_setting);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"MaxMemAlloc"_s), memory_setting);
-        m_settings->registerOverride(global_settings->getSetting(u"PermGen"_s),
-                                     memory_setting);
+        m_settings->registerSetting(u"OverrideMemory"_s, false);
+        m_settings->registerOverride(global_settings, u"MinMemAlloc"_s,
+                                     u"OverrideMemory"_s);
+        m_settings->registerOverride(global_settings, u"MaxMemAlloc"_s,
+                                     u"OverrideMemory"_s);
+        m_settings->registerOverride(global_settings, u"PermGen"_s,
+                                     u"OverrideMemory"_s);
 
         // Minecraft launch method
-        const auto launch_method_override =
-            m_settings->registerSetting(u"OverrideMCLaunchMethod"_s, false);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"MCLaunchMethod"_s),
-            launch_method_override);
+        m_settings->registerSetting(u"OverrideMCLaunchMethod"_s, false);
+        m_settings->registerOverride(global_settings, u"MCLaunchMethod"_s,
+                                     u"OverrideMCLaunchMethod"_s);
 
         // Native library workarounds
-        const auto native_library_workarounds_override =
-            m_settings->registerSetting(u"OverrideNativeWorkarounds"_s, false);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"UseNativeOpenAL"_s),
-            native_library_workarounds_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"CustomOpenALPath"_s),
-            native_library_workarounds_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"UseNativeGLFW"_s),
-            native_library_workarounds_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"CustomGLFWPath"_s),
-            native_library_workarounds_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"UseNativeSDL"_s),
-            native_library_workarounds_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"CustomSDLPath"_s),
-            native_library_workarounds_override);
+        m_settings->registerSetting(u"OverrideNativeWorkarounds"_s, false);
+        m_settings->registerOverride(global_settings, u"UseNativeOpenAL"_s,
+                                     u"OverrideNativeWorkarounds"_s);
+        m_settings->registerOverride(global_settings, u"CustomOpenALPath"_s,
+                                     u"OverrideNativeWorkarounds"_s);
+        m_settings->registerOverride(global_settings, u"UseNativeGLFW"_s,
+                                     u"OverrideNativeWorkarounds"_s);
+        m_settings->registerOverride(global_settings, u"CustomGLFWPath"_s,
+                                     u"OverrideNativeWorkarounds"_s);
+        m_settings->registerOverride(global_settings, u"UseNativeSDL"_s,
+                                     u"OverrideNativeWorkarounds"_s);
+        m_settings->registerOverride(global_settings, u"CustomSDLPath"_s,
+                                     u"OverrideNativeWorkarounds"_s);
 
         // Performance related options
-        const auto performance_override =
-            m_settings->registerSetting(u"OverridePerformance"_s, false);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"EnableFeralGamemode"_s),
-            performance_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"EnableMangoHud"_s),
-            performance_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"UseDiscreteGpu"_s),
-            performance_override);
-        m_settings->registerOverride(global_settings->getSetting(u"UseZink"_s),
-                                     performance_override);
+        m_settings->registerSetting(u"OverridePerformance"_s, false);
+        m_settings->registerOverride(global_settings, u"EnableFeralGamemode"_s,
+                                     u"OverridePerformance"_s);
+        m_settings->registerOverride(global_settings, u"EnableMangoHud"_s,
+                                     u"OverridePerformance"_s);
+        m_settings->registerOverride(global_settings, u"UseDiscreteGpu"_s,
+                                     u"OverridePerformance"_s);
+        m_settings->registerOverride(global_settings, u"UseZink"_s,
+                                     u"OverridePerformance"_s);
 
         // Miscellaneous
-        const auto miscellaneous_override =
-            m_settings->registerSetting(u"OverrideMiscellaneous"_s, false);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"CloseAfterLaunch"_s),
-            miscellaneous_override);
-        m_settings->registerOverride(
-            global_settings->getSetting(u"QuitAfterGameStop"_s),
-            miscellaneous_override);
+        m_settings->registerSetting(u"OverrideMiscellaneous"_s, false);
+        m_settings->registerOverride(global_settings, u"CloseAfterLaunch"_s,
+                                     u"OverrideMiscellaneous"_s);
+        m_settings->registerOverride(global_settings, u"QuitAfterGameStop"_s,
+                                     u"OverrideMiscellaneous"_s);
 
         // Alternative Yggdrasil agent
-        const auto agent_override =
-            m_settings->registerSetting(u"OverrideAgent"_s, false);
-        m_settings->registerOverride(global_settings->getSetting(u"UseLoki"_s),
-                                     agent_override);
+        m_settings->registerSetting(u"OverrideAgent"_s, false);
+        m_settings->registerOverride(global_settings, u"UseLoki"_s,
+                                     u"OverrideAgent"_s);
 
         m_settings->set(u"InstanceType"_s, u"OneSix"_s);
     }
@@ -772,12 +710,11 @@ bool MinecraftInstance::canLaunch() const noexcept
 
 int MinecraftInstance::getConsoleMaxLines() const
 {
-    const auto line_setting = m_settings->getSetting(u"ConsoleMaxLines"_s);
     bool conversion_ok = false;
-    int max_lines = line_setting->get().toInt(&conversion_ok);
+    int max_lines = m_settings->get(u"ConsoleMaxLines"_s).toInt(&conversion_ok);
     if (!conversion_ok || max_lines < 1)
     {
-        max_lines = line_setting->defValue().toInt();
+        max_lines = m_settings->defaultValue(u"ConsoleMaxLines"_s).toInt();
         qCWarning(lcLauncher)
             << "ConsoleMaxLines has nonsensical value, defaulting to"
             << max_lines;
@@ -1128,7 +1065,5 @@ std::vector<unique_qobject_ptr<Mod>> MinecraftInstance::getJarMods() const
     }
     return mods;
 }
-
-#include "MinecraftInstance.moc"
 
 #include "moc_MinecraftInstance.cpp"

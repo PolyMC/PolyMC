@@ -1,53 +1,62 @@
-/* Copyright 2013-2021 MultiMC Contributors
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Copyright 2013-2021 MultiMC Contributors
+ *
+ *      Licensed under the Apache License, Version 2.0 (the "License");
+ *      you may not use this file except in compliance with the License.
+ *      You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *      Unless required by applicable law or agreed to in writing, software
+ *      distributed under the License is distributed on an "AS IS" BASIS,
+ *      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *      See the License for the specific language governing permissions and
+ *      limitations under the License.
  */
 
 #pragma once
 
+#include <QHash>
 #include <QObject>
-#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
 #include <memory>
+#include <utility>
 
-class Setting;
+#include "settings/INIFile.h"
+
 class SettingsObject;
 
-typedef std::shared_ptr<SettingsObject> SettingsObjectPtr;
-typedef std::weak_ptr<SettingsObject> SettingsObjectWeakPtr;
+using SettingsObjectPtr = std::shared_ptr<SettingsObject>;
+using SettingsObjectWeakPtr = std::weak_ptr<SettingsObject>;
 
-/*!
- * \brief The SettingsObject handles communicating settings between the
- * application and a settings file. The class keeps a list of Setting objects.
- * Each Setting object represents one of the application's settings. These
- * Setting objects are registered with a SettingsObject and can be managed
- * similarly to the way a list works.
- *
- * \author Andrew Okin
- * \date 2/22/2013
- *
- * \sa Setting
- */
-class SettingsObject : public QObject
+class SettingsObject final : public QObject
 {
     Q_OBJECT
 public:
     class Lock
     {
     public:
-        Lock(SettingsObjectPtr locked) : m_locked(locked)
+        explicit Lock(SettingsObjectPtr locked) : m_locked(std::move(locked))
         {
             if (m_locked)
             {
@@ -66,175 +75,76 @@ public:
         SettingsObjectPtr m_locked;
     };
 
-public:
-    explicit SettingsObject(QObject* parent = nullptr);
-    virtual ~SettingsObject();
-    /*!
-     * Registers an override setting for the given original setting in this
-     * settings object gate decides if the passthrough (true) or the original
-     * (false) is used for value
-     *
-     * This will fail if there is already a setting with the same ID as
-     * the one that is being registered.
-     * \return A valid Setting shared pointer if successful.
-     */
-    std::shared_ptr<Setting> registerOverride(std::shared_ptr<Setting> original,
-                                              std::shared_ptr<Setting> gate);
+    explicit SettingsObject(const QString& path, QObject* parent = nullptr);
+    ~SettingsObject() override = default;
 
-    /*!
-     * Registers a passthorugh setting for the given original setting in this
-     * settings object gate decides if the passthrough (true) or the original
-     * (false) is used for value
-     *
-     * This will fail if there is already a setting with the same ID as
-     * the one that is being registered.
-     * \return A valid Setting shared pointer if successful.
-     */
-    std::shared_ptr<Setting> registerPassthrough(
-        std::shared_ptr<Setting> original, std::shared_ptr<Setting> gate);
-
-    /*!
-     * Registers the given setting with this SettingsObject and connects the
-     * necessary  signals.
-     *
-     * This will fail if there is already a setting with the same ID as
-     * the one that is being registered.
-     * \return A valid Setting shared pointer if successful.
-     */
-    std::shared_ptr<Setting> registerSetting(
-        QStringList synonyms, const QVariant& fallback = QVariant());
-
-    /*!
-     * Registers the given setting with this SettingsObject and connects the
-     * necessary signals.
-     *
-     * This will fail if there is already a setting with the same ID as
-     * the one that is being registered.
-     * \return A valid Setting shared pointer if successful.
-     */
-    std::shared_ptr<Setting> registerSetting(
-        const QString& id, const QVariant& fallback = QVariant())
+    [[nodiscard]] QString filePath() const
     {
-        return registerSetting(QStringList(id), fallback);
+        return m_file_path;
+    }
+    void setFilePath(const QString& path)
+    {
+        m_file_path = path;
     }
 
-    /*!
-     * \brief Gets the setting with the given ID.
-     * \param id The ID of the setting to get.
-     * \return A pointer to the setting with the given ID.
-     * Returns null if there is no setting with the given ID.
-     * \sa operator []()
-     */
-    std::shared_ptr<Setting> getSetting(const QString& id) const;
+    void registerSetting(QStringList synonyms, const QVariant& fallback = {});
+    void registerSetting(const QString& id, const QVariant& fallback = {})
+    {
+        registerSetting(QStringList(id), fallback);
+    }
 
-    /*!
-     * \brief Gets the value of the setting with the given ID.
-     * \param id The ID of the setting to get.
-     * \return The setting's value as a QVariant.
-     * If no setting with the given ID exists, returns an invalid QVariant.
-     */
-    QVariant get(const QString& id) const;
+    void registerOverride(SettingsObjectPtr parent, const QString& id,
+                          QStringList gates);
+    void registerOverride(SettingsObjectPtr parent, const QString& id,
+                          const QString& gate)
+    {
+        registerOverride(std::move(parent), id, QStringList(gate));
+    }
 
-    /*!
-     * \brief Gets the setting's own stored value, ignoring override gates.
-     */
+    void registerPassthrough(SettingsObjectPtr parent, const QString& id,
+                             QStringList gates = {});
+
+    [[nodiscard]] QVariant get(const QString& id) const;
     [[nodiscard]] QVariant getStored(const QString& id) const;
-
-    /*!
-     * \brief Sets the value of the setting with the given ID.
-     * If no setting with the given ID exists, returns false
-     * \param id The ID of the setting to change.
-     * \param value The new value of the setting.
-     * \return True if successful, false if it failed.
-     */
+    [[nodiscard]] QVariant defaultValue(const QString& id) const;
     bool set(const QString& id, const QVariant& value);
+    void reset(const QString& id);
+    [[nodiscard]] bool contains(const QString& id) const;
 
-    /*!
-     * \brief Reverts the setting with the given ID to default.
-     * \param id The ID of the setting to reset.
-     */
-    void reset(const QString& id) const;
+    bool reload();
+    void suspendSave();
+    void resumeSave();
 
-    /*!
-     * \brief Checks if this SettingsObject contains a setting with the given
-     * ID.
-     * \param id The ID to check for.
-     * \return True if the SettingsObject has a setting with the given ID.
-     */
-    bool contains(const QString& id) const;
-
-    /*!
-     * \brief Reloads the settings and emit signals for changed settings
-     * \return True if reloading was successful
-     */
-    virtual bool reload();
-
-    virtual void suspendSave() = 0;
-    virtual void resumeSave() = 0;
 Q_SIGNALS:
-    /*!
-     * \brief Signal emitted when one of this SettingsObject object's settings
-     * changes. This is usually just connected directly to each Setting object's
-     * SettingChanged() signals.
-     * \param setting A reference to the Setting object that changed.
-     * \param value The Setting object's new value.
-     */
-    void SettingChanged(const Setting& setting, const QVariant& value);
-
-    /*!
-     * \brief Signal emitted when one of this SettingsObject object's settings
-     * resets. This is usually just connected directly to each Setting object's
-     * settingReset() signals.
-     * \param setting A reference to the Setting object that changed.
-     */
-    void settingReset(const Setting& setting);
-
-protected Q_SLOTS:
-    /*!
-     * \brief Changes a setting.
-     * This slot is usually connected to each Setting object's
-     * SettingChanged() signal. The signal is emitted, causing this slot
-     * to update the setting's value in the config file.
-     * \param setting A reference to the Setting object that changed.
-     * \param value The setting's new value.
-     */
-    virtual void changeSetting(const Setting& setting,
-                               const QVariant& value) = 0;
-
-    /*!
-     * \brief Resets a setting.
-     * This slot is usually connected to each Setting object's
-     * settingReset() signal. The signal is emitted, causing this slot
-     * to update the setting's value in the config file.
-     * \param setting A reference to the Setting object that changed.
-     */
-    virtual void resetSetting(const Setting& setting) = 0;
-
-protected:
-    /*!
-     * \brief Connects the necessary signals to the given Setting.
-     * \param setting The setting to connect.
-     */
-    void connectSignals(const Setting& setting);
-
-    /*!
-     * \brief Function used by Setting objects to get their values from the
-     * SettingsObject.
-     * \param setting The
-     * \return
-     */
-    virtual QVariant retrieveValue(const Setting& setting) = 0;
-
-    friend class Setting;
-
-private Q_SLOTS:
-    void onSettingChanged(const Setting& setting, const QVariant& value);
+    void settingChanged(const QString& id, const QVariant& value);
+    void settingReset(const QString& id);
 
 private:
-    QMap<QString, std::shared_ptr<Setting>> m_settings;
-    const Setting* m_reloadingSetting = nullptr;
+    enum class Mode
+    {
+        Plain,
+        Override,
+        Passthrough,
+    };
 
-protected:
-    int m_suspendSaveCount = 0;
-    bool m_doSave = false;
+    struct Entry
+    {
+        Mode m_mode = Mode::Plain;
+        QStringList m_keys;
+        QVariant m_default;
+        SettingsObjectPtr m_parent;
+        QStringList m_gates;
+    };
+
+    [[nodiscard]] bool isGateOpen(const Entry& entry) const;
+    [[nodiscard]] QVariant retrieveOwnValue(const Entry& entry) const;
+    void writeOwnValue(const Entry& entry, const QVariant& value);
+    void removeOwnKeys(const Entry& entry);
+    void doSave();
+
+    INIFile m_ini;
+    QString m_file_path;
+    QHash<QString, Entry> m_entries;
+    int m_suspend_save_count = 0;
+    bool m_do_save = false;
 };

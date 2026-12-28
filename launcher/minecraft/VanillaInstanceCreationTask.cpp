@@ -6,7 +6,7 @@
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
@@ -24,7 +24,7 @@ void VanillaCreationTask::startCreation()
 {
     setStatus(tr("Creating instance from version %1").arg(m_version->name()));
 
-    const auto instance_settings = std::make_shared<INISettingsObject>(
+    const auto instance_settings = std::make_shared<SettingsObject>(
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     instance_settings->suspendSave();
     {

@@ -23,7 +23,6 @@
 class QVBoxLayout;
 class QTreeView;
 class QLabel;
-class Setting;
 
 class LanguageSelectionWidget : public QWidget
 {
@@ -38,7 +37,7 @@ public:
 protected Q_SLOTS:
     void languageRowChanged(const QModelIndex& current,
                             const QModelIndex& previous);
-    void languageSettingChanged(const Setting&, const QVariant&);
+    void languageSettingChanged(const QString& id, const QVariant& value);
 
 private:
     QVBoxLayout* verticalLayout = nullptr;

@@ -31,7 +31,7 @@
 
 #include "InstanceGroups.h"
 #include "minecraft/MinecraftInstance.h"
-#include "settings/Setting.h"
+#include "settings/SettingsObject.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
 
@@ -124,7 +124,7 @@ Q_SIGNALS:
     void deleteInstanceFailed(QString id, QString name);
 
 public Q_SLOTS:
-    void onInstFolderChanged(const Setting& setting, const QVariant& value);
+    void onSettingChanged(const QString& id, const QVariant& value);
     void onGroupStateChanged(const QString& group, bool collapsed);
 
 private Q_SLOTS:

@@ -1,185 +1,317 @@
-/* Copyright 2013-2021 MultiMC Contributors
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
  *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Copyright 2013-2021 MultiMC Contributors
+ *
+ *      Licensed under the Apache License, Version 2.0 (the "License");
+ *      you may not use this file except in compliance with the License.
+ *      You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *      Unless required by applicable law or agreed to in writing, software
+ *      distributed under the License is distributed on an "AS IS" BASIS,
+ *      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *      See the License for the specific language governing permissions and
+ *      limitations under the License.
  */
 
 #include "settings/SettingsObject.h"
 #include "Logging.h"
-#include "settings/Setting.h"
-#include "settings/OverrideSetting.h"
-#include "PassthroughSetting.h"
+
 #include <QDebug>
 #include <utility>
 
 using namespace Qt::StringLiterals;
 
-SettingsObject::SettingsObject(QObject* parent) : QObject(parent)
+SettingsObject::SettingsObject(const QString& path, QObject* parent)
+    : QObject(parent), m_file_path(path)
 {
+    m_ini.loadFile(path);
 }
 
-SettingsObject::~SettingsObject()
+void SettingsObject::registerSetting(QStringList synonyms,
+                                     const QVariant& fallback)
 {
-    for (const auto& setting : std::as_const(m_settings))
+    if (synonyms.isEmpty())
     {
-        if (setting->m_storage == this)
+        return;
+    }
+    const QString id = synonyms.first();
+    if (m_entries.contains(id))
+    {
+        qCCritical(lcLauncher)
+            << u"Failed to register setting %1. ID already exists."_s.arg(id);
+        return;
+    }
+    Entry entry;
+    entry.m_mode = Mode::Plain;
+    entry.m_keys = std::move(synonyms);
+    entry.m_default = fallback;
+    m_entries.insert(id, std::move(entry));
+}
+
+void SettingsObject::registerOverride(SettingsObjectPtr parent,
+                                      const QString& id, QStringList gates)
+{
+    if (!parent || gates.isEmpty())
+    {
+        return;
+    }
+    const auto parent_it = parent->m_entries.constFind(id);
+    if (parent_it == parent->m_entries.constEnd())
+    {
+        return;
+    }
+    if (m_entries.contains(id))
+    {
+        qCCritical(lcLauncher)
+            << u"Failed to register setting %1. ID already exists."_s.arg(id);
+        return;
+    }
+    Entry entry;
+    entry.m_mode = Mode::Override;
+    entry.m_keys = parent_it->m_keys;
+    entry.m_parent = std::move(parent);
+    entry.m_gates = std::move(gates);
+    m_entries.insert(id, std::move(entry));
+}
+
+void SettingsObject::registerPassthrough(SettingsObjectPtr parent,
+                                         const QString& id, QStringList gates)
+{
+    if (!parent)
+    {
+        return;
+    }
+    const auto parent_it = parent->m_entries.constFind(id);
+    if (parent_it == parent->m_entries.constEnd())
+    {
+        return;
+    }
+    if (m_entries.contains(id))
+    {
+        qCCritical(lcLauncher)
+            << u"Failed to register setting %1. ID already exists."_s.arg(id);
+        return;
+    }
+    Entry entry;
+    entry.m_mode = Mode::Passthrough;
+    entry.m_keys = parent_it->m_keys;
+    entry.m_parent = std::move(parent);
+    entry.m_gates = std::move(gates);
+    m_entries.insert(id, std::move(entry));
+}
+
+bool SettingsObject::isGateOpen(const Entry& entry) const
+{
+    for (const QString& gate : entry.m_gates)
+    {
+        if (get(gate).toBool())
         {
-            setting->m_storage = nullptr;
+            return true;
         }
     }
-    m_settings.clear();
+    return false;
 }
 
-std::shared_ptr<Setting> SettingsObject::registerOverride(
-    std::shared_ptr<Setting> original, std::shared_ptr<Setting> gate)
+QVariant SettingsObject::retrieveOwnValue(const Entry& entry) const
 {
-    if (!original || !gate)
+    for (const QString& key : entry.m_keys)
     {
-        return nullptr;
+        if (m_ini.contains(key))
+        {
+            return m_ini[key];
+        }
     }
-    if (contains(original->id()))
-    {
-        qCCritical(lcLauncher) << u"Failed to register setting %1. ID already exists."_s
-                           .arg(original->id());
-        return nullptr;  // Fail
-    }
-    auto override_setting = std::make_shared<OverrideSetting>(original, gate);
-    override_setting->m_storage = this;
-    connectSignals(*override_setting);
-    m_settings.insert(override_setting->id(), override_setting);
-    return override_setting;
+    return {};
 }
 
-std::shared_ptr<Setting> SettingsObject::registerPassthrough(
-    std::shared_ptr<Setting> original, std::shared_ptr<Setting> gate)
+void SettingsObject::writeOwnValue(const Entry& entry, const QVariant& value)
 {
-    if (!original)
+    if (value.isValid())
     {
-        return nullptr;
+        m_ini.set(entry.m_keys.first(), value);
+        for (qsizetype i = 1; i < entry.m_keys.size(); ++i)
+        {
+            m_ini.remove(entry.m_keys.at(i));
+        }
     }
-    if (contains(original->id()))
+    else
     {
-        qCCritical(lcLauncher) << u"Failed to register setting %1. ID already exists."_s
-                           .arg(original->id());
-        return nullptr;  // Fail
+        removeOwnKeys(entry);
+        return;
     }
-    auto passthrough = std::make_shared<PassthroughSetting>(original, gate);
-    passthrough->m_storage = this;
-    connectSignals(*passthrough);
-    m_settings.insert(passthrough->id(), passthrough);
-    return passthrough;
+    doSave();
 }
 
-std::shared_ptr<Setting> SettingsObject::registerSetting(
-    QStringList synonyms, const QVariant& fallback)
+void SettingsObject::removeOwnKeys(const Entry& entry)
 {
-    if (synonyms.empty())
+    for (const QString& key : entry.m_keys)
     {
-        return nullptr;
+        m_ini.remove(key);
     }
-    if (contains(synonyms.first()))
-    {
-        qCCritical(lcLauncher) << u"Failed to register setting %1. ID already exists."_s
-                           .arg(synonyms.first());
-        return nullptr;  // Fail
-    }
-    auto setting = std::make_shared<Setting>(synonyms, fallback);
-    setting->m_storage = this;
-    connectSignals(*setting);
-    m_settings.insert(setting->id(), setting);
-    return setting;
+    doSave();
 }
 
-std::shared_ptr<Setting> SettingsObject::getSetting(const QString& id) const
+void SettingsObject::doSave()
 {
-    // Make sure there is a setting with the given ID.
-    if (!m_settings.contains(id))
+    if (m_suspend_save_count > 0)
     {
-        return nullptr;
+        m_do_save = true;
     }
-
-    return m_settings[id];
+    else
+    {
+        m_ini.saveFile(m_file_path);
+    }
 }
 
 QVariant SettingsObject::get(const QString& id) const
 {
-    const auto setting = getSetting(id);
-    return setting ? setting->get() : QVariant();
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
+    {
+        return {};
+    }
+    const Entry& entry = it.value();
+    if (entry.m_mode == Mode::Plain)
+    {
+        const QVariant value = retrieveOwnValue(entry);
+        return value.isValid() ? value : entry.m_default;
+    }
+    if (isGateOpen(entry))
+    {
+        const QVariant value = retrieveOwnValue(entry);
+        if (value.isValid())
+        {
+            return value;
+        }
+    }
+    return entry.m_parent->get(id);
 }
 
 QVariant SettingsObject::getStored(const QString& id) const
 {
-    const auto setting = getSetting(id);
-    return setting ? setting->storedValue() : QVariant();
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
+    {
+        return {};
+    }
+    const Entry& entry = it.value();
+    if (entry.m_mode == Mode::Override)
+    {
+        const QVariant value = retrieveOwnValue(entry);
+        return value.isValid() ? value : entry.m_parent->get(id);
+    }
+    return get(id);
+}
+
+QVariant SettingsObject::defaultValue(const QString& id) const
+{
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
+    {
+        return {};
+    }
+    const Entry& entry = it.value();
+    if (entry.m_mode == Mode::Plain)
+    {
+        return entry.m_default;
+    }
+    if (entry.m_mode == Mode::Override || isGateOpen(entry))
+    {
+        return entry.m_parent->get(id);
+    }
+    return entry.m_parent->defaultValue(id);
 }
 
 bool SettingsObject::set(const QString& id, const QVariant& value)
 {
-    const auto setting = getSetting(id);
-    if (!setting)
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
     {
-        qCCritical(lcLauncher) << u"Error changing setting %1. Setting doesn't exist."_s
-                           .arg(id);
+        qCCritical(lcLauncher)
+            << u"Error changing setting %1. Setting doesn't exist."_s.arg(id);
         return false;
     }
-    setting->set(value);
+    const Entry& entry = it.value();
+    if (entry.m_mode == Mode::Passthrough && !isGateOpen(entry))
+    {
+        return entry.m_parent->set(id, value);
+    }
+    writeOwnValue(entry, value);
+    Q_EMIT settingChanged(id, value);
     return true;
 }
 
-void SettingsObject::reset(const QString& id) const
+void SettingsObject::reset(const QString& id)
 {
-    const auto setting = getSetting(id);
-    if (setting)
+    const auto it = m_entries.constFind(id);
+    if (it == m_entries.constEnd())
     {
-        setting->reset();
+        return;
     }
+    const Entry& entry = it.value();
+    if (entry.m_mode == Mode::Passthrough && !isGateOpen(entry))
+    {
+        entry.m_parent->reset(id);
+        return;
+    }
+    removeOwnKeys(entry);
+    Q_EMIT settingReset(id);
 }
 
 bool SettingsObject::contains(const QString& id) const
 {
-    return m_settings.contains(id);
+    return m_entries.contains(id);
 }
 
 bool SettingsObject::reload()
 {
-    for (const auto& setting : m_settings.values())
+    if (!m_ini.loadFile(m_file_path))
     {
-        m_reloadingSetting = setting.get();
-        Q_EMIT setting->SettingChanged(*setting, setting->get());
-        m_reloadingSetting = nullptr;
+        return false;
+    }
+    const QStringList keys = m_entries.keys();
+    for (const QString& key : keys)
+    {
+        Q_EMIT settingChanged(key, get(key));
     }
     return true;
 }
 
-void SettingsObject::onSettingChanged(const Setting& setting,
-                                      const QVariant& value)
+void SettingsObject::suspendSave()
 {
-    if (m_reloadingSetting != &setting)
-    {
-        changeSetting(setting, value);
-    }
+    ++m_suspend_save_count;
 }
 
-void SettingsObject::connectSignals(const Setting& setting)
+void SettingsObject::resumeSave()
 {
-    connect(&setting, &Setting::SettingChanged, this,
-            &SettingsObject::onSettingChanged);
-    connect(&setting, &Setting::SettingChanged, this,
-            &SettingsObject::SettingChanged);
-
-    connect(&setting, &Setting::settingReset, this,
-            &SettingsObject::resetSetting);
-    connect(&setting, &Setting::settingReset, this,
-            &SettingsObject::settingReset);
+    if (m_suspend_save_count > 0)
+    {
+        --m_suspend_save_count;
+    }
+    if (m_suspend_save_count == 0 && m_do_save)
+    {
+        m_do_save = false;
+        m_ini.saveFile(m_file_path);
+    }
 }
 
 #include "moc_SettingsObject.cpp"

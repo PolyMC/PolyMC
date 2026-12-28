@@ -59,7 +59,7 @@
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 #include "net/Mode.h"
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
@@ -786,7 +786,7 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
     }
 
     const QString instance_root = FS::pathCombine(m_inst_dir, id);
-    auto instance_settings = std::make_shared<INISettingsObject>(
+    auto instance_settings = std::make_shared<SettingsObject>(
         FS::pathCombine(instance_root, u"instance.cfg"_s));
     instance_settings->registerSetting(u"InstanceType"_s, u""_s);
 
@@ -830,9 +830,12 @@ void InstanceList::instanceDirContentsChanged(const QString& /*path*/)
     Q_EMIT instancesChanged();
 }
 
-void InstanceList::onInstFolderChanged(const Setting& /*setting*/,
-                                       const QVariant& value)
+void InstanceList::onSettingChanged(const QString& id, const QVariant& value)
 {
+    if (id != "InstanceDir"_L1)
+    {
+        return;
+    }
     const QString target_dir = value.toString();
     FS::ensureFolderPathExists(target_dir);
 

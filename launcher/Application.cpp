@@ -138,8 +138,7 @@
 #include "tools/BaseProfiler.h"
 #include "tools/MCEditTool.h"
 
-#include "settings/INISettingsObject.h"
-#include "settings/Setting.h"
+#include "settings/SettingsObject.h"
 #include "settings/SettingsObject.h"
 
 #include "translations/TranslationsModel.h"
@@ -617,7 +616,7 @@ Application::Application(int& argc, char** argv)
     // Initialize application settings
     {
         m_d->m_settings.reset(
-            new INISettingsObject(BuildConfig.LAUNCHER_CONFIGFILE, this));
+            new SettingsObject(BuildConfig.LAUNCHER_CONFIGFILE, this));
         auto& settings_obj = m_d->m_settings;
         // Updates
         // Multiple channels are separated by spaces
@@ -914,15 +913,14 @@ Application::Application(int& argc, char** argv)
 
     // Instance icons
     {
-        auto icon_directory_setting = APPLICATION->settings()->getSetting(u"IconsDir"_s);
         const QStringList folders = {u":/icons/multimc/32x32/instances/"_s,
-                                   u":/icons/multimc/50x50/instances/"_s,
-                                   u":/icons/multimc/128x128/instances/"_s,
-                                   u":/icons/multimc/scalable/instances/"_s};
+                                     u":/icons/multimc/50x50/instances/"_s,
+                                     u":/icons/multimc/128x128/instances/"_s,
+                                     u":/icons/multimc/scalable/instances/"_s};
         m_d->m_icons = std::make_unique<IconList>(
-            folders, icon_directory_setting->get().toString());
-        connect(icon_directory_setting.get(), &Setting::SettingChanged, this,
-                &Application::onIconsDirChanged);
+            folders, m_d->m_settings->get(u"IconsDir"_s).toString());
+        connect(m_d->m_settings.get(), &SettingsObject::settingChanged, this,
+                &Application::onSettingChanged);
         connect(m_d->m_icons.get(), &IconList::iconUpdated, this,
                 &Application::onIconAssetUpdated);
         qCDebug(lcLauncher) << "<> Instance icons intialized.";
@@ -956,12 +954,7 @@ Application::Application(int& argc, char** argv)
 
     // initialize and load all instances
     {
-        auto instance_dir_setting =
-            m_d->m_settings->getSetting(u"InstanceDir"_s);
-        // instance path: check for problems with '!' in instance path and warn
-        // the user in the log and remember that we have to show him a dialog
-        // when the gui starts (if it does so)
-        QString instance_dir = instance_dir_setting->get().toString();
+        QString instance_dir = m_d->m_settings->get(u"InstanceDir"_s).toString();
         qCDebug(lcLauncher) << "Instance path              : " << instance_dir;
         if (FS::checkProblemticPathJava(QDir(instance_dir)))
         {
@@ -970,8 +963,8 @@ Application::Application(int& argc, char** argv)
         }
         m_d->m_instances = std::make_unique<InstanceList>(
             m_d->m_settings, instance_dir, nullptr);
-        connect(instance_dir_setting.get(), &Setting::SettingChanged,
-                m_d->m_instances.get(), &InstanceList::onInstFolderChanged);
+        connect(m_d->m_settings.get(), &SettingsObject::settingChanged,
+                m_d->m_instances.get(), &InstanceList::onSettingChanged);
         qCDebug(lcLauncher) << "Loading Instances...";
         m_d->m_instances->loadList();
         qCDebug(lcLauncher) << "<> Instances loaded.";
@@ -1088,10 +1081,13 @@ Application::Application(int& argc, char** argv)
     performMainStartupAction();
 }
 
-void Application::onIconsDirChanged(const Setting&, const QVariant& value)
+void Application::onSettingChanged(const QString& id, const QVariant& value)
 {
-    AssetColorSampler::clearCache();
-    m_d->m_icons->directoryChanged(value.toString());
+    if (id == "IconsDir"_L1)
+    {
+        AssetColorSampler::clearCache();
+        m_d->m_icons->directoryChanged(value.toString());
+    }
 }
 
 void Application::onIconAssetUpdated(const QString& key)

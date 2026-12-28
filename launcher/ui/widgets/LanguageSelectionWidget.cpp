@@ -8,7 +8,6 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "translations/TranslationsModel.h"
-#include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
@@ -46,9 +45,8 @@ LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent)
             &LanguageSelectionWidget::languageRowChanged);
     verticalLayout->setContentsMargins(0, 0, 0, 0);
 
-    auto language_setting = APPLICATION->settings()->getSetting(u"Language"_s);
-    connect(language_setting.get(), &Setting::SettingChanged, this,
-            &LanguageSelectionWidget::languageSettingChanged);
+    connect(APPLICATION->settings().get(), &SettingsObject::settingChanged,
+            this, &LanguageSelectionWidget::languageSettingChanged);
 }
 
 QString LanguageSelectionWidget::getSelectedLanguageKey() const
@@ -79,9 +77,13 @@ void LanguageSelectionWidget::languageRowChanged(const QModelIndex& current,
     translations->updateLanguage(key);
 }
 
-void LanguageSelectionWidget::languageSettingChanged(const Setting&,
+void LanguageSelectionWidget::languageSettingChanged(const QString& id,
                                                      const QVariant&)
 {
+    if (id != "Language"_L1)
+    {
+        return;
+    }
     auto translations = APPLICATION->translations();
     auto index = translations->selectedIndex();
     languageView->setCurrentIndex(index);

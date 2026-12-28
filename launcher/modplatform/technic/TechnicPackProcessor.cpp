@@ -21,7 +21,7 @@
 #include <minecraft/MinecraftInstance.h>
 #include <minecraft/PackProfile.h>
 #include <settings/INIFile.h>
-#include <settings/INISettingsObject.h>
+#include <settings/SettingsObject.h>
 
 #include <QByteArray>
 #include <QFile>
@@ -44,7 +44,7 @@ void Technic::TechnicPackProcessor::run(SettingsObjectPtr global,
     const QString minecraft_path = FS::pathCombine(staging, u".minecraft"_s);
     const QString config_path = FS::pathCombine(staging, u"instance.cfg"_s);
     const auto instance_settings =
-        std::make_shared<INISettingsObject>(config_path);
+        std::make_shared<SettingsObject>(config_path);
     MinecraftInstance instance(std::move(global), instance_settings, staging);
 
     instance.setName(name);

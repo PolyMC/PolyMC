@@ -18,7 +18,7 @@
 #include "net/ChecksumValidator.h"
 #include "net/NetAction.h"
 
-#include "settings/INISettingsObject.h"
+#include "settings/SettingsObject.h"
 
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/UntrustedModsDialog.h"
@@ -664,7 +664,7 @@ void ModrinthCreationTask::startCreation()
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
     InstanceTask::copyInstanceConfig(m_instance ? m_instance->get() : nullptr,
                                      m_stagingPath);
-    auto instance_settings = std::make_shared<INISettingsObject>(config_path);
+    auto instance_settings = std::make_shared<SettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
                                    m_stagingPath);

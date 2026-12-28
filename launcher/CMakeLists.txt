@@ -157,10 +157,6 @@ set(LAUNCHER_SOURCES
     screenshots/ImgurAlbumCreation.cpp
     screenshots/ImgurUpload.cpp
     settings/INIFile.cpp
-    settings/INISettingsObject.cpp
-    settings/OverrideSetting.cpp
-    settings/PassthroughSetting.cpp
-    settings/Setting.cpp
     settings/SettingsObject.cpp
     tasks/ConcurrentTask.cpp
     tasks/SequentialTask.cpp
