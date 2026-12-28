@@ -1,1137 +1,824 @@
+#include "AccessibleInstanceView.h"
 #include "InstanceView.h"
 #include "Logging.h"
-#include "AccessibleInstanceView.h"
-#include "AccessibleInstanceView_p.h"
 
-#include <QVariant>
-#include <QAccessible>
 #include <QAbstractItemModel>
-#include <QDebug>
+#include <QAbstractItemView>
+#include <QAccessible>
+#include <QAccessibleWidget>
+#include <QHash>
 #include <QItemSelectionModel>
+#include <QList>
+#include <QPersistentModelIndex>
 #include <QPoint>
+#include <QPointer>
+#include <QRect>
+#include <QString>
+#include <QStringList>
+#include <QVariant>
 #include <QWidget>
 #include <utility>
 
 #ifndef QT_NO_ACCESSIBILITY
 
-QAccessibleInterface* groupViewAccessibleFactory(const QString& classname,
-                                                 QObject* object)
+namespace
 {
-    QAccessibleInterface* iface = 0;
-    if (!object || !object->isWidgetType())
+
+class AccessibleInstanceViewItem final : public QAccessibleInterface,
+                                         public QAccessibleTableCellInterface,
+                                         public QAccessibleActionInterface
+{
+public:
+    AccessibleInstanceViewItem(QAbstractItemView* view,
+                               const QModelIndex& index)
+        : m_view(view), m_index(index)
     {
+        if (Q_UNLIKELY(!index.isValid()))
+        {
+            qCWarning(lcLauncher)
+                << "AccessibleInstanceViewItem created with invalid index:"
+                << index;
+        }
+    }
+
+    void* interface_cast(QAccessible::InterfaceType type) override
+    {
+        if (type == QAccessible::TableCellInterface)
+        {
+            return static_cast<QAccessibleTableCellInterface*>(this);
+        }
+        if (type == QAccessible::ActionInterface)
+        {
+            return static_cast<QAccessibleActionInterface*>(this);
+        }
+        return nullptr;
+    }
+
+    QObject* object() const override
+    {
+        return nullptr;
+    }
+
+    QAccessible::Role role() const override
+    {
+        return QAccessible::ListItem;
+    }
+
+    QAccessible::State state() const override
+    {
+        QAccessible::State item_state;
+        if (!isValid())
+        {
+            return item_state;
+        }
+
+        const QRect item_rect = rect();
+        if (item_rect.isEmpty() || !m_view->isVisible())
+        {
+            item_state.invisible = true;
+        }
+        else
+        {
+            QRect viewport_global = m_view->viewport()->rect();
+            viewport_global.translate(
+                m_view->viewport()->mapToGlobal(QPoint(0, 0)));
+            if (!viewport_global.intersects(item_rect))
+            {
+                item_state.offscreen = true;
+            }
+        }
+
+        if (const QItemSelectionModel* selection_model =
+                m_view->selectionModel())
+        {
+            if (selection_model->isSelected(m_index))
+            {
+                item_state.selected = true;
+            }
+            if (selection_model->currentIndex() == m_index)
+            {
+                item_state.focused = true;
+            }
+        }
+        if (m_index.model()->data(m_index, Qt::CheckStateRole).toInt() ==
+            Qt::Checked)
+        {
+            item_state.checked = true;
+        }
+
+        const Qt::ItemFlags flags = m_index.flags();
+        if (!(flags & Qt::ItemIsEnabled))
+        {
+            item_state.disabled = true;
+        }
+        if (flags & Qt::ItemIsSelectable)
+        {
+            item_state.selectable = true;
+            item_state.focusable = true;
+            if (m_view->selectionMode() == QAbstractItemView::MultiSelection)
+            {
+                item_state.multiSelectable = true;
+            }
+            if (m_view->selectionMode() == QAbstractItemView::ExtendedSelection)
+            {
+                item_state.extSelectable = true;
+            }
+        }
+        return item_state;
+    }
+
+    QRect rect() const override
+    {
+        if (!isValid())
+        {
+            return {};
+        }
+        QRect item_rect = m_view->visualRect(m_index);
+        if (!item_rect.isNull())
+        {
+            item_rect.translate(m_view->viewport()->mapTo(m_view, QPoint(0, 0)));
+            item_rect.translate(m_view->mapToGlobal(QPoint(0, 0)));
+        }
+        return item_rect;
+    }
+
+    bool isValid() const override
+    {
+        return m_view && m_view->model() && m_index.isValid();
+    }
+
+    QAccessibleInterface* childAt(int, int) const override
+    {
+        return nullptr;
+    }
+
+    int childCount() const override
+    {
+        return 0;
+    }
+
+    int indexOfChild(const QAccessibleInterface*) const override
+    {
+        return -1;
+    }
+
+    QAccessibleInterface* child(int) const override
+    {
+        return nullptr;
+    }
+
+    QAccessibleInterface* parent() const override
+    {
+        return QAccessible::queryAccessibleInterface(m_view);
+    }
+
+    QString text(QAccessible::Text type) const override
+    {
+        if (!isValid())
+        {
+            return {};
+        }
+        const QAbstractItemModel* model = m_view->model();
+        switch (type)
+        {
+            case QAccessible::Name:
+            {
+                QString name =
+                    model->data(m_index, Qt::AccessibleTextRole).toString();
+                if (name.isEmpty())
+                {
+                    name = model->data(m_index, Qt::DisplayRole).toString();
+                }
+                return name;
+            }
+            case QAccessible::Description:
+                return model->data(m_index, Qt::AccessibleDescriptionRole)
+                    .toString();
+            default:
+                return {};
+        }
+    }
+
+    void setText(QAccessible::Text, const QString& text) override
+    {
+        if (!isValid() || !(m_index.flags() & Qt::ItemIsEditable))
+        {
+            return;
+        }
+        m_view->model()->setData(m_index, text);
+    }
+
+    int columnExtent() const override
+    {
+        return 1;
+    }
+
+    int rowExtent() const override
+    {
+        return 1;
+    }
+
+    QList<QAccessibleInterface*> columnHeaderCells() const override
+    {
+        return {};
+    }
+
+    QList<QAccessibleInterface*> rowHeaderCells() const override
+    {
+        return {};
+    }
+
+    int columnIndex() const override
+    {
+        return isValid() ? m_index.column() : -1;
+    }
+
+    int rowIndex() const override
+    {
+        return isValid() ? m_index.row() : -1;
+    }
+
+    bool isSelected() const override
+    {
+        return isValid() && m_view->selectionModel() &&
+               m_view->selectionModel()->isSelected(m_index);
+    }
+
+    QAccessibleInterface* table() const override
+    {
+        return parent();
+    }
+
+    QStringList actionNames() const override
+    {
+        return {pressAction(), toggleAction(), setFocusAction()};
+    }
+
+    QStringList keyBindingsForAction(const QString&) const override
+    {
+        return {};
+    }
+
+    void doAction(const QString& action) override
+    {
+        if (!isValid())
+        {
+            return;
+        }
+        if (action == pressAction())
+        {
+            if (QAccessibleInterface* parent_iface = table())
+            {
+                if (QAccessibleTableInterface* table_iface =
+                        parent_iface->tableInterface())
+                {
+                    table_iface->selectRow(m_index.row());
+                }
+            }
+            m_view->setFocus();
+            Q_EMIT m_view->activated(m_index);
+        }
+        else if (action == toggleAction())
+        {
+            if (QAccessibleInterface* parent_iface = table())
+            {
+                if (QAccessibleTableInterface* table_iface =
+                        parent_iface->tableInterface())
+                {
+                    if (isSelected())
+                    {
+                        table_iface->unselectRow(m_index.row());
+                    }
+                    else
+                    {
+                        table_iface->selectRow(m_index.row());
+                    }
+                }
+            }
+        }
+        else if (action == setFocusAction())
+        {
+            m_view->scrollTo(m_index);
+            if (m_view->selectionModel())
+            {
+                m_view->selectionModel()->setCurrentIndex(
+                    m_index, QItemSelectionModel::NoUpdate);
+            }
+            m_view->setFocus();
+        }
+    }
+
+    const QPersistentModelIndex& modelIndex() const
+    {
+        return m_index;
+    }
+
+private:
+    QPointer<QAbstractItemView> m_view;
+    QPersistentModelIndex m_index;
+};
+
+class AccessibleInstanceView final : public QAccessibleTableInterface,
+                                     public QAccessibleSelectionInterface,
+                                     public QAccessibleWidget
+{
+public:
+    explicit AccessibleInstanceView(QWidget* widget)
+        : QAccessibleWidget(widget, QAccessible::List)
+    {
+        Q_ASSERT(view());
+    }
+
+    ~AccessibleInstanceView() override
+    {
+        clearChildCache();
+    }
+
+    bool isValid() const override
+    {
+        return QAccessibleWidget::isValid() && view() != nullptr;
+    }
+
+    void* interface_cast(QAccessible::InterfaceType type) override
+    {
+        if (type == QAccessible::SelectionInterface)
+        {
+            return static_cast<QAccessibleSelectionInterface*>(this);
+        }
+        if (type == QAccessible::TableInterface)
+        {
+            return static_cast<QAccessibleTableInterface*>(this);
+        }
+        return QAccessibleWidget::interface_cast(type);
+    }
+
+    QAccessibleInterface* childAt(int x, int y) const override
+    {
+        QAbstractItemView* item_view = view();
+        if (!item_view)
+        {
+            return nullptr;
+        }
+        const QPoint viewport_offset =
+            item_view->viewport()->mapTo(item_view, QPoint(0, 0));
+        const QPoint index_position =
+            item_view->mapFromGlobal(QPoint(x, y) - viewport_offset);
+        return child(logicalIndex(item_view->indexAt(index_position)));
+    }
+
+    QAccessibleInterface* focusChild() const override
+    {
+        QAbstractItemView* item_view = view();
+        if (!item_view)
+        {
+            return nullptr;
+        }
+        const QModelIndex current = item_view->currentIndex();
+        if (!current.isValid())
+        {
+            return QAccessibleWidget::focusChild();
+        }
+        return child(logicalIndex(current));
+    }
+
+    int childCount() const override
+    {
+        return columnCount() > 0 ? rowCount() : 0;
+    }
+
+    int indexOfChild(const QAccessibleInterface* iface) const override
+    {
+        const AccessibleInstanceViewItem* item = asItem(iface);
+        if (!item)
+        {
+            return -1;
+        }
+        return logicalIndex(item->modelIndex());
+    }
+
+    QAccessibleInterface* child(int index) const override
+    {
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model() || index < 0 ||
+            index >= childCount())
+        {
+            return nullptr;
+        }
+
+        const auto iter = m_child_to_id.constFind(index);
+        if (iter != m_child_to_id.constEnd())
+        {
+            QAccessibleInterface* cached =
+                QAccessible::accessibleInterface(iter.value());
+            if (cached && cached->isValid() && indexOfChild(cached) == index)
+            {
+                return cached;
+            }
+            QAccessible::deleteAccessibleInterface(iter.value());
+            m_child_to_id.remove(index);
+        }
+
+        const QModelIndex model_index =
+            item_view->model()->index(index, 0, item_view->rootIndex());
+        if (Q_UNLIKELY(!model_index.isValid()))
+        {
+            qCWarning(lcLauncher,
+                      "AccessibleInstanceView::child: Invalid index at: %d",
+                      index);
+            return nullptr;
+        }
+        QAccessibleInterface* iface =
+            new AccessibleInstanceViewItem(item_view, model_index);
+        QAccessible::registerAccessibleInterface(iface);
+        m_child_to_id.insert(index, QAccessible::uniqueId(iface));
         return iface;
     }
 
-    QWidget* widget = static_cast<QWidget*>(object);
-
-    if (classname == QLatin1String("InstanceView"))
+    QAccessibleInterface* cellAt(int row, int column) const override
     {
-        iface = new AccessibleInstanceView(widget);
-    }
-    return iface;
-}
-
-QAbstractItemView* AccessibleInstanceView::view() const
-{
-    return qobject_cast<QAbstractItemView*>(object());
-}
-
-int AccessibleInstanceView::logicalIndex(const QModelIndex& index) const
-{
-    if (!view() || !view()->model() || !index.isValid() || index.column() != 0)
-    {
-        return -1;
-    }
-    return index.row();
-}
-
-AccessibleInstanceView::AccessibleInstanceView(QWidget* widget)
-    : QAccessibleWidget(widget, QAccessible::List)
-{
-    Q_ASSERT(view());
-}
-
-bool AccessibleInstanceView::isValid() const
-{
-    return QAccessibleWidget::isValid() && view() != nullptr;
-}
-
-AccessibleInstanceView::~AccessibleInstanceView()
-{
-    for (QAccessible::Id id : std::as_const(childToId))
-    {
-        QAccessible::deleteAccessibleInterface(id);
-    }
-}
-
-QAccessibleInterface* AccessibleInstanceView::cellAt(int row, int column) const
-{
-    if (!view() || !view()->model())
-    {
-        return 0;
+        return column == 0 ? child(row) : nullptr;
     }
 
-    const QModelIndex index =
-        view()->model()->index(row, column, view()->rootIndex());
-    if (Q_UNLIKELY(!index.isValid()))
+    QAccessibleInterface* caption() const override
     {
-        qCWarning(lcLauncher) << "AccessibleInstanceView::cellAt: invalid index: " << index
-                   << " for " << view();
-        return 0;
+        return nullptr;
     }
 
-    return child(logicalIndex(index));
-}
-
-QAccessibleInterface* AccessibleInstanceView::caption() const
-{
-    return 0;
-}
-
-QString AccessibleInstanceView::columnDescription(int column) const
-{
-    if (!view() || !view()->model())
+    QAccessibleInterface* summary() const override
     {
-        return QString();
+        return nullptr;
     }
 
-    return view()->model()->headerData(column, Qt::Horizontal).toString();
-}
-
-int AccessibleInstanceView::columnCount() const
-{
-    if (!view() || !view()->model())
+    QString columnDescription(int column) const override
     {
-        return 0;
+        QAbstractItemView* item_view = view();
+        if (column != 0 || !item_view || !item_view->model())
+        {
+            return {};
+        }
+        return item_view->model()->headerData(0, Qt::Horizontal).toString();
     }
-    return qMin(1, view()->model()->columnCount(view()->rootIndex()));
-}
 
-int AccessibleInstanceView::rowCount() const
-{
-    if (!view() || !view()->model())
+    QString rowDescription(int row) const override
     {
-        return 0;
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model())
+        {
+            return {};
+        }
+        return item_view->model()->headerData(row, Qt::Vertical).toString();
     }
-    return view()->model()->rowCount(view()->rootIndex());
-}
 
-int AccessibleInstanceView::selectedCellCount() const
-{
-    if (!view() || !view()->selectionModel())
+    int columnCount() const override
     {
-        return 0;
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model())
+        {
+            return 0;
+        }
+        return item_view->model()->columnCount(item_view->rootIndex()) > 0 ? 1
+                                                                           : 0;
     }
-    return view()->selectionModel()->selectedIndexes().count();
-}
 
-int AccessibleInstanceView::selectedColumnCount() const
-{
-    if (!view() || !view()->selectionModel())
+    int rowCount() const override
     {
-        return 0;
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model())
+        {
+            return 0;
+        }
+        return item_view->model()->rowCount(item_view->rootIndex());
     }
-    return view()->selectionModel()->selectedColumns().count();
-}
 
-int AccessibleInstanceView::selectedRowCount() const
-{
-    if (!view() || !view()->selectionModel())
+    int selectedCellCount() const override
     {
-        return 0;
+        return selectedRowCount();
     }
-    return view()->selectionModel()->selectedRows().count();
-}
 
-QString AccessibleInstanceView::rowDescription(int row) const
-{
-    if (!view() || !view()->model())
+    int selectedColumnCount() const override
     {
-        return QString();
+        return isColumnSelected(0) ? 1 : 0;
     }
-    return view()->model()->headerData(row, Qt::Vertical).toString();
-}
 
-QList<QAccessibleInterface*> AccessibleInstanceView::selectedCells() const
-{
-    QList<QAccessibleInterface*> cells;
-    if (!view() || !view()->selectionModel())
+    int selectedRowCount() const override
     {
+        return static_cast<int>(selectedRows().size());
+    }
+
+    QList<QAccessibleInterface*> selectedCells() const override
+    {
+        const QList<int> rows = selectedRows();
+        QList<QAccessibleInterface*> cells;
+        cells.reserve(rows.size());
+        for (const int row : rows)
+        {
+            if (QAccessibleInterface* cell = child(row))
+            {
+                cells.append(cell);
+            }
+        }
         return cells;
     }
-    const QModelIndexList selected_indexes =
-        view()->selectionModel()->selectedIndexes();
-    cells.reserve(selected_indexes.size());
-    for (const QModelIndex& index : selected_indexes)
+
+    QList<int> selectedColumns() const override
     {
-        if (QAccessibleInterface* cell = child(logicalIndex(index)))
+        return isColumnSelected(0) ? QList<int>{0} : QList<int>{};
+    }
+
+    QList<int> selectedRows() const override
+    {
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->selectionModel())
         {
-            cells.append(cell);
+            return {};
         }
-    }
-    return cells;
-}
-
-QList<int> AccessibleInstanceView::selectedColumns() const
-{
-    if (!view() || !view()->selectionModel())
-    {
-        return QList<int>();
-    }
-
-    const QModelIndexList selected_columns =
-        view()->selectionModel()->selectedColumns();
-
-    QList<int> columns;
-    columns.reserve(selected_columns.size());
-    for (const QModelIndex& index : selected_columns)
-    {
-        columns.append(index.column());
+        const QModelIndexList indexes =
+            item_view->selectionModel()->selectedIndexes();
+        QList<int> rows;
+        rows.reserve(indexes.size());
+        for (const QModelIndex& index : indexes)
+        {
+            const int row = logicalIndex(index);
+            if (row >= 0)
+            {
+                rows.append(row);
+            }
+        }
+        return rows;
     }
 
-    return columns;
-}
-
-QList<int> AccessibleInstanceView::selectedRows() const
-{
-    if (!view() || !view()->selectionModel())
+    bool isColumnSelected(int column) const override
     {
-        return QList<int>();
+        QAbstractItemView* item_view = view();
+        return column == 0 && item_view && item_view->selectionModel() &&
+               item_view->selectionModel()->isColumnSelected(
+                   0, item_view->rootIndex());
     }
 
-    QList<int> rows;
-
-    const QModelIndexList selected_rows =
-        view()->selectionModel()->selectedRows();
-
-    rows.reserve(selected_rows.size());
-    for (const QModelIndex& index : selected_rows)
+    bool isRowSelected(int row) const override
     {
-        rows.append(index.row());
-    }
-
-    return rows;
-}
-
-QAccessibleInterface* AccessibleInstanceView::summary() const
-{
-    return 0;
-}
-
-bool AccessibleInstanceView::isColumnSelected(int column) const
-{
-    if (!view() || !view()->selectionModel())
-    {
-        return false;
-    }
-
-    return view()->selectionModel()->isColumnSelected(column, QModelIndex());
-}
-
-bool AccessibleInstanceView::isRowSelected(int row) const
-{
-    if (!view() || !view()->selectionModel())
-    {
-        return false;
-    }
-
-    return view()->selectionModel()->isRowSelected(row, QModelIndex());
-}
-
-bool AccessibleInstanceView::selectRow(int row)
-{
-    if (!view() || !view()->model() || !view()->selectionModel())
-    {
-        return false;
-    }
-    const QModelIndex index =
-        view()->model()->index(row, 0, view()->rootIndex());
-
-    if (!index.isValid() ||
-        view()->selectionBehavior() == QAbstractItemView::SelectColumns)
-    {
-        return false;
-    }
-
-    QItemSelectionModel::SelectionFlags selection_flags =
-        QItemSelectionModel::Select | QItemSelectionModel::Rows;
-    switch (view()->selectionMode())
-    {
-        case QAbstractItemView::NoSelection:
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model() || !item_view->selectionModel())
         {
             return false;
         }
-        case QAbstractItemView::SingleSelection:
-        {
-            if (view()->selectionBehavior() != QAbstractItemView::SelectRows &&
-                columnCount() > 1)
-            {
-                return false;
-            }
-            selection_flags |= QItemSelectionModel::Clear;
-            break;
-        }
-        case QAbstractItemView::ContiguousSelection:
-        {
-            if ((!row || !view()->selectionModel()->isRowSelected(
-                             row - 1, view()->rootIndex())) &&
-                !view()->selectionModel()->isRowSelected(row + 1,
-                                                         view()->rootIndex()))
-            {
-                view()->clearSelection();
-            }
-            break;
-        }
-        case QAbstractItemView::MultiSelection:
-        case QAbstractItemView::ExtendedSelection:
-            break;
+        const QModelIndex index =
+            item_view->model()->index(row, 0, item_view->rootIndex());
+        return index.isValid() && item_view->selectionModel()->isSelected(index);
     }
 
-    view()->selectionModel()->setCurrentIndex(index, selection_flags);
-    view()->scrollTo(index);
-    return true;
-}
-
-bool AccessibleInstanceView::selectColumn(int column)
-{
-    if (!view() || !view()->model() || !view()->selectionModel())
+    bool selectRow(int row) override
     {
-        return false;
-    }
-    const QModelIndex index =
-        view()->model()->index(0, column, view()->rootIndex());
-
-    if (!index.isValid() ||
-        view()->selectionBehavior() == QAbstractItemView::SelectRows)
-    {
-        return false;
-    }
-
-    switch (view()->selectionMode())
-    {
-        case QAbstractItemView::NoSelection:
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model() || !item_view->selectionModel())
         {
             return false;
         }
-        case QAbstractItemView::SingleSelection:
+        const QModelIndex index =
+            item_view->model()->index(row, 0, item_view->rootIndex());
+        const auto mode = item_view->selectionMode();
+        if (!index.isValid() || mode == QAbstractItemView::NoSelection)
         {
-            if (view()->selectionBehavior() !=
-                    QAbstractItemView::SelectColumns &&
-                rowCount() > 1)
-            {
-                return false;
-            }
-            [[fallthrough]];
+            return false;
         }
-        case QAbstractItemView::ContiguousSelection:
+
+        QItemSelectionModel::SelectionFlags flags =
+            QItemSelectionModel::Select | QItemSelectionModel::Rows;
+        if (mode == QAbstractItemView::SingleSelection)
         {
-            if ((!column || !view()->selectionModel()->isColumnSelected(
-                                column - 1, view()->rootIndex())) &&
-                !view()->selectionModel()->isColumnSelected(
-                    column + 1, view()->rootIndex()))
-            {
-                view()->clearSelection();
-            }
-            break;
+            flags |= QItemSelectionModel::Clear;
         }
-        default:
+        else if (mode == QAbstractItemView::ContiguousSelection &&
+                 (row == 0 || !isRowSelected(row - 1)) &&
+                 !isRowSelected(row + 1))
         {
-            break;
+            item_view->clearSelection();
         }
-    }
 
-    view()->selectionModel()->select(
-        index, QItemSelectionModel::Select | QItemSelectionModel::Columns);
-    return true;
-}
-
-bool AccessibleInstanceView::unselectRow(int row)
-{
-    if (!view() || !view()->model() || !view()->selectionModel())
-    {
-        return false;
-    }
-
-    const QModelIndex index =
-        view()->model()->index(row, 0, view()->rootIndex());
-    if (!index.isValid())
-    {
-        return false;
-    }
-
-    QItemSelection selection(index, index);
-    auto* selection_model = view()->selectionModel();
-
-    switch (const auto selection_type = view()->selectionMode())
-    {
-        case QAbstractItemView::SingleSelection:
-            // no unselect
-            if (selectedRowCount() == 1)
-            {
-                return false;
-            }
-            break;
-        case QAbstractItemView::ContiguousSelection:
-        {
-            // no unselect
-            if (selectedRowCount() == 1)
-            {
-                return false;
-            }
-
-            if ((!row ||
-                 selection_model->isRowSelected(row - 1, view()->rootIndex())) &&
-                selection_model->isRowSelected(row + 1, view()->rootIndex()))
-            {
-                // If there are rows selected both up the current row and down
-                // the current rown, the ones which are down the current row
-                // will be deselected
-                selection = QItemSelection(
-                    index, view()->model()->index(rowCount() - 1, 0,
-                                                  view()->rootIndex()));
-            }
-            break;
-        }
-        case QAbstractItemView::NoSelection:
-            break;
-        default:
-        {
-            // FIXME: See if MultiSelection / ExtendedSelection need to be
-            // handled
-            qCWarning(lcLauncher) << "Unhandled QAbstractItemView selection type!"
-                       << selection_type;
-            break;
-        }
-    }
-
-    selection_model->select(
-        selection, QItemSelectionModel::Deselect | QItemSelectionModel::Rows);
-    return true;
-}
-
-bool AccessibleInstanceView::unselectColumn(int column)
-{
-    if (!view())
-    {
-        return false;
-    }
-    auto* model = view()->model();
-    if (!model || !view()->selectionModel())
-    {
-        return false;
-    }
-
-    const QModelIndex index = model->index(0, column, view()->rootIndex());
-    if (!index.isValid())
-    {
-        return false;
-    }
-
-    QItemSelection selection(index, index);
-
-    switch (view()->selectionMode())
-    {
-        case QAbstractItemView::SingleSelection:
-        {
-            // In SingleSelection and ContiguousSelection once an item
-            // is selected, there's no way for the user to unselect all items
-            if (selectedColumnCount() == 1)
-            {
-                return false;
-            }
-            break;
-        }
-        case QAbstractItemView::ContiguousSelection:
-            if (selectedColumnCount() == 1)
-            {
-                return false;
-            }
-
-            if ((!column || view()->selectionModel()->isColumnSelected(
-                                column - 1, view()->rootIndex())) &&
-                view()->selectionModel()->isColumnSelected(column + 1,
-                                                           view()->rootIndex()))
-            {
-                // If there are columns selected both at the left of the current
-                // row and at the right of the current row, the ones which are
-                // at the right will be deselected
-                selection = QItemSelection(
-                    index,
-                    model->index(0, columnCount() - 1, view()->rootIndex()));
-            }
-            break;
-        default:
-            break;
-    }
-
-    view()->selectionModel()->select(
-        selection,
-        QItemSelectionModel::Deselect | QItemSelectionModel::Columns);
-    return true;
-}
-
-int AccessibleInstanceView::selectedItemCount() const
-{
-    return selectedCellCount();
-}
-
-QList<QAccessibleInterface*> AccessibleInstanceView::selectedItems() const
-{
-    return selectedCells();
-}
-
-bool AccessibleInstanceView::isSelected(QAccessibleInterface* childItem) const
-{
-    if (!childItem || childItem->parent() != this)
-    {
-        return false;
-    }
-    if (const QAccessibleTableCellInterface* cell =
-            childItem->tableCellInterface())
-    {
-        return cell->isSelected();
-    }
-    return false;
-}
-
-bool AccessibleInstanceView::select(QAccessibleInterface* childItem)
-{
-    if (!childItem || childItem->parent() != this ||
-        !childItem->tableCellInterface())
-    {
-        return false;
-    }
-    if (childItem->role() == QAccessible::Cell ||
-        childItem->role() == QAccessible::ListItem)
-    {
-        auto* cell = static_cast<AccessibleInstanceViewItem*>(
-            childItem->tableCellInterface());
-        cell->selectCell();
+        item_view->selectionModel()->setCurrentIndex(index, flags);
+        item_view->scrollTo(index);
         return true;
     }
-    return false;
-}
 
-bool AccessibleInstanceView::unselect(QAccessibleInterface* childItem)
-{
-    if (!childItem || childItem->parent() != this ||
-        !childItem->tableCellInterface())
+    bool selectColumn(int column) override
     {
-        return false;
+        QAbstractItemView* item_view = view();
+        if (column != 0 || !item_view || !item_view->model() ||
+            !item_view->selectionModel())
+        {
+            return false;
+        }
+        if (rowCount() == 1)
+        {
+            return selectRow(0);
+        }
+        const auto mode = item_view->selectionMode();
+        if (mode == QAbstractItemView::NoSelection ||
+            mode == QAbstractItemView::SingleSelection)
+        {
+            return false;
+        }
+        return selectAll();
     }
-    if (childItem->role() == QAccessible::Cell ||
-        childItem->role() == QAccessible::ListItem)
+
+    bool unselectRow(int row) override
     {
-        auto* cell = static_cast<AccessibleInstanceViewItem*>(
-            childItem->tableCellInterface());
-        cell->unselectCell();
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model() || !item_view->selectionModel())
+        {
+            return false;
+        }
+        const QModelIndex index =
+            item_view->model()->index(row, 0, item_view->rootIndex());
+        const auto mode = item_view->selectionMode();
+        if (!index.isValid() || mode == QAbstractItemView::NoSelection)
+        {
+            return false;
+        }
+        if ((mode == QAbstractItemView::SingleSelection ||
+             mode == QAbstractItemView::ContiguousSelection) &&
+            selectedRowCount() <= 1)
+        {
+            return false;
+        }
+
+        item_view->selectionModel()->select(
+            index, QItemSelectionModel::Deselect | QItemSelectionModel::Rows);
         return true;
     }
-    return false;
-}
 
-bool AccessibleInstanceView::selectAll()
-{
-    if (!view())
+    bool unselectColumn(int column) override
     {
-        return false;
-    }
-    view()->selectAll();
-    return true;
-}
-
-bool AccessibleInstanceView::clear()
-{
-    if (!view() || !view()->selectionModel())
-    {
-        return false;
-    }
-    view()->selectionModel()->clearSelection();
-    return true;
-}
-
-QAccessibleInterface* AccessibleInstanceView::childAt(int x, int y) const
-{
-    if (!view())
-    {
-        return nullptr;
-    }
-    const QPoint viewport_offset =
-        view()->viewport()->mapTo(view(), QPoint(0, 0));
-    const QPoint index_position =
-        view()->mapFromGlobal(QPoint(x, y) - viewport_offset);
-
-    const QModelIndex index = view()->indexAt(index_position);
-    if (index.isValid())
-    {
-        return child(logicalIndex(index));
-    }
-    return nullptr;
-}
-
-QAccessibleInterface* AccessibleInstanceView::focusChild() const
-{
-    if (!view())
-    {
-        return nullptr;
-    }
-    const QModelIndex current = view()->currentIndex();
-    if (!current.isValid())
-    {
-        return QAccessibleWidget::focusChild();
-    }
-    return child(logicalIndex(current));
-}
-
-int AccessibleInstanceView::childCount() const
-{
-    if (!view() || !view()->model() || columnCount() <= 0)
-    {
-        return 0;
-    }
-    return rowCount();
-}
-
-int AccessibleInstanceView::indexOfChild(
-    const QAccessibleInterface* iface) const
-{
-    if (!view() || !view()->model() || !iface)
-    {
-        return -1;
-    }
-    const QAccessibleInterface* parent = iface->parent();
-    if (!parent || parent->object() != view())
-    {
-        return -1;
-    }
-
-    Q_ASSERT(iface->role() !=
-             QAccessible::TreeItem);  // should be handled by tree class
-    if (iface->role() == QAccessible::Cell ||
-        iface->role() == QAccessible::ListItem)
-    {
-        const AccessibleInstanceViewItem* cell =
-            static_cast<const AccessibleInstanceViewItem*>(iface);
-        return logicalIndex(cell->m_index);
-    }
-    else
-    {
-        qCWarning(lcLauncher) << "AccessibleInstanceView::indexOfChild has a child with "
-                      "unknown role..."
-                   << iface->role() << iface->text(QAccessible::Name);
-    }
-    // FIXME: we are in denial of our children. this should stop.
-    return -1;
-}
-
-QAccessibleInterface* AccessibleInstanceView::child(int index) const
-{
-    if (!view() || !view()->model() || index < 0 || index >= childCount())
-    {
-        return nullptr;
-    }
-
-    const auto id = childToId.constFind(index);
-    if (id != childToId.constEnd())
-    {
-        QAccessibleInterface* cached =
-            QAccessible::accessibleInterface(id.value());
-        if (cached && cached->isValid() && indexOfChild(cached) == index)
+        QAbstractItemView* item_view = view();
+        if (column != 0 || !item_view || !item_view->selectionModel())
         {
-            return cached;
+            return false;
         }
-        QAccessible::deleteAccessibleInterface(id.value());
-        childToId.remove(index);
-    }
-
-    const QModelIndex model_index =
-        view()->model()->index(index, 0, view()->rootIndex());
-    if (Q_UNLIKELY(!model_index.isValid()))
-    {
-        qCWarning(lcLauncher,
-                  "AccessibleInstanceView::child: Invalid index at: %d", index);
-        return nullptr;
-    }
-    QAccessibleInterface* iface =
-        new AccessibleInstanceViewItem(view(), model_index);
-
-    QAccessible::registerAccessibleInterface(iface);
-    childToId.insert(index, QAccessible::uniqueId(iface));
-    return iface;
-}
-
-void* AccessibleInstanceView::interface_cast(QAccessible::InterfaceType type)
-{
-    if (type == QAccessible::SelectionInterface)
-    {
-        return static_cast<QAccessibleSelectionInterface*>(this);
-    }
-    if (type == QAccessible::TableInterface)
-    {
-        return static_cast<QAccessibleTableInterface*>(this);
-    }
-    return QAccessibleWidget::interface_cast(type);
-}
-
-void AccessibleInstanceView::modelChange(
-    QAccessibleTableModelChangeEvent* event)
-{
-    // if there is no cache yet, we don't update anything
-    if (childToId.isEmpty())
-    {
-        return;
-    }
-
-    switch (event->modelChangeType())
-    {
-        case QAccessibleTableModelChangeEvent::ModelReset:
-            for (QAccessible::Id id : std::as_const(childToId))
-            {
-                QAccessible::deleteAccessibleInterface(id);
-            }
-            childToId.clear();
-            break;
-
-        // rows are inserted: move every row after that
-        case QAccessibleTableModelChangeEvent::RowsInserted:
-        case QAccessibleTableModelChangeEvent::ColumnsInserted:
+        const auto mode = item_view->selectionMode();
+        if (mode == QAbstractItemView::NoSelection)
         {
-            ChildCache new_cache;
-            ChildCache::ConstIterator iter = childToId.constBegin();
+            return false;
+        }
+        if ((mode == QAbstractItemView::SingleSelection ||
+             mode == QAbstractItemView::ContiguousSelection) &&
+            selectedRowCount() <= 1)
+        {
+            return false;
+        }
+        return clear();
+    }
 
-            while (iter != childToId.constEnd())
-            {
-                const QAccessible::Id id = iter.value();
-                const QAccessibleInterface* iface =
-                    QAccessible::accessibleInterface(id);
-                if (!iface)
-                {
-                    ++iter;
-                    continue;
-                }
-                const int child_index = indexOfChild(iface);
-                if (child_index >= 0)
-                {
-                    new_cache.insert(child_index, id);
-                }
-                else
-                {
-                    QAccessible::deleteAccessibleInterface(id);
-                }
-                ++iter;
-            }
-            childToId = new_cache;
-            break;
+    int selectedItemCount() const override
+    {
+        return selectedRowCount();
+    }
+
+    QList<QAccessibleInterface*> selectedItems() const override
+    {
+        return selectedCells();
+    }
+
+    bool isSelected(QAccessibleInterface* child) const override
+    {
+        const AccessibleInstanceViewItem* item = asItem(child);
+        return item && item->isSelected();
+    }
+
+    bool select(QAccessibleInterface* child) override
+    {
+        const AccessibleInstanceViewItem* item = asItem(child);
+        return item && selectRow(item->rowIndex());
+    }
+
+    bool unselect(QAccessibleInterface* child) override
+    {
+        const AccessibleInstanceViewItem* item = asItem(child);
+        return item && unselectRow(item->rowIndex());
+    }
+
+    bool selectAll() override
+    {
+        QAbstractItemView* item_view = view();
+        if (!item_view)
+        {
+            return false;
+        }
+        item_view->selectAll();
+        return true;
+    }
+
+    bool clear() override
+    {
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->selectionModel())
+        {
+            return false;
+        }
+        item_view->selectionModel()->clearSelection();
+        return true;
+    }
+
+    void modelChange(QAccessibleTableModelChangeEvent* event) override
+    {
+        if (m_child_to_id.isEmpty())
+        {
+            return;
         }
 
-        case QAccessibleTableModelChangeEvent::ColumnsRemoved:
-        case QAccessibleTableModelChangeEvent::RowsRemoved:
+        switch (event->modelChangeType())
         {
-            ChildCache new_cache;
-            ChildCache::ConstIterator iter = childToId.constBegin();
-            while (iter != childToId.constEnd())
+            case QAccessibleTableModelChangeEvent::ModelReset:
+                clearChildCache();
+                break;
+
+            case QAccessibleTableModelChangeEvent::RowsInserted:
+            case QAccessibleTableModelChangeEvent::ColumnsInserted:
+            case QAccessibleTableModelChangeEvent::RowsRemoved:
+            case QAccessibleTableModelChangeEvent::ColumnsRemoved:
             {
-                const QAccessible::Id id = iter.value();
-                QAccessibleInterface* iface =
-                    QAccessible::accessibleInterface(id);
-                if (!iface)
+                ChildCache rebuilt;
+                for (const QAccessible::Id id : std::as_const(m_child_to_id))
                 {
-                    ++iter;
-                    continue;
-                }
-                if (iface->role() == QAccessible::Cell ||
-                    iface->role() == QAccessible::ListItem)
-                {
-                    Q_ASSERT(iface->tableCellInterface());
-                    AccessibleInstanceViewItem* cell =
-                        static_cast<AccessibleInstanceViewItem*>(
-                            iface->tableCellInterface());
-                    // Since it is a QPersistentModelIndex, we only need to
-                    // check if it is valid
-                    if (cell->m_index.isValid())
+                    const QAccessibleInterface* iface =
+                        QAccessible::accessibleInterface(id);
+                    if (!iface)
                     {
-                        const int child_index = indexOfChild(cell);
-                        if (child_index >= 0)
-                        {
-                            new_cache.insert(child_index, id);
-                        }
-                        else
-                        {
-                            QAccessible::deleteAccessibleInterface(id);
-                        }
+                        continue;
+                    }
+                    const int row = indexOfChild(iface);
+                    if (row >= 0)
+                    {
+                        rebuilt.insert(row, id);
                     }
                     else
                     {
                         QAccessible::deleteAccessibleInterface(id);
                     }
                 }
-                ++iter;
+                m_child_to_id = std::move(rebuilt);
+                break;
             }
-            childToId = new_cache;
-            break;
+
+            case QAccessibleTableModelChangeEvent::DataChanged:
+                break;
         }
-
-        case QAccessibleTableModelChangeEvent::DataChanged:
-            // nothing to do in this case
-            break;
-    }
-}
-
-// TABLE CELL
-
-AccessibleInstanceViewItem::AccessibleInstanceViewItem(
-    QAbstractItemView* itemview, const QModelIndex& index)
-    : view(itemview), m_index(index)
-{
-    if (Q_UNLIKELY(!index.isValid()))
-    {
-        qCWarning(lcLauncher) << "AccessibleInstanceViewItem::AccessibleInstanceViewItem "
-                      "with invalid index: "
-                   << index;
-    }
-}
-
-void* AccessibleInstanceViewItem::interface_cast(
-    QAccessible::InterfaceType type)
-{
-    if (type == QAccessible::TableCellInterface)
-    {
-        return static_cast<QAccessibleTableCellInterface*>(this);
-    }
-    if (type == QAccessible::ActionInterface)
-    {
-        return static_cast<QAccessibleActionInterface*>(this);
-    }
-    return 0;
-}
-
-int AccessibleInstanceViewItem::columnExtent() const
-{
-    return 1;
-}
-int AccessibleInstanceViewItem::rowExtent() const
-{
-    return 1;
-}
-
-QList<QAccessibleInterface*> AccessibleInstanceViewItem::rowHeaderCells() const
-{
-    return {};
-}
-
-QList<QAccessibleInterface*> AccessibleInstanceViewItem::columnHeaderCells()
-    const
-{
-    return {};
-}
-
-int AccessibleInstanceViewItem::columnIndex() const
-{
-    if (!isValid())
-    {
-        return -1;
     }
 
-    return m_index.column();
-}
+private:
+    using ChildCache = QHash<int, QAccessible::Id>;
+    mutable ChildCache m_child_to_id;
 
-int AccessibleInstanceViewItem::rowIndex() const
-{
-    if (!isValid())
+    QAbstractItemView* view() const
     {
-        return -1;
+        return qobject_cast<QAbstractItemView*>(object());
     }
 
-    return m_index.row();
-}
-
-bool AccessibleInstanceViewItem::isSelected() const
-{
-    if (!isValid() || !view->selectionModel())
+    int logicalIndex(const QModelIndex& index) const
     {
-        return false;
-    }
-
-    return view->selectionModel()->isSelected(m_index);
-}
-
-QStringList AccessibleInstanceViewItem::actionNames() const
-{
-    QStringList names;
-    names << pressAction() << toggleAction() << setFocusAction();
-    return names;
-}
-
-void AccessibleInstanceViewItem::doAction(const QString& action)
-{
-    if (!isValid())
-    {
-        return;
-    }
-    if (action == pressAction())
-    {
-        selectCell();
-        view->setFocus();
-        Q_EMIT view->activated(m_index);
-    }
-    else if (action == toggleAction())
-    {
-        if (isSelected())
+        QAbstractItemView* item_view = view();
+        if (!item_view || !item_view->model() || !index.isValid() ||
+            index.column() != 0)
         {
-            unselectCell();
+            return -1;
         }
-        else
+        return index.row();
+    }
+
+    const AccessibleInstanceViewItem* asItem(
+        const QAccessibleInterface* child) const
+    {
+        if (!child || child->parent() != this ||
+            child->role() != QAccessible::ListItem)
         {
-            selectCell();
+            return nullptr;
         }
+        return static_cast<const AccessibleInstanceViewItem*>(child);
     }
-    else if (action == setFocusAction())
+
+    void clearChildCache()
     {
-        view->scrollTo(m_index);
-        if (view->selectionModel())
+        for (const QAccessible::Id id : std::as_const(m_child_to_id))
         {
-            view->selectionModel()->setCurrentIndex(
-                m_index, QItemSelectionModel::NoUpdate);
+            QAccessible::deleteAccessibleInterface(id);
         }
-        view->setFocus();
+        m_child_to_id.clear();
     }
-}
+};
 
-QStringList AccessibleInstanceViewItem::keyBindingsForAction(
-    const QString&) const
+}  // namespace
+
+QAccessibleInterface* groupViewAccessibleFactory(const QString& classname,
+                                                 QObject* object)
 {
-    return QStringList();
-}
-
-void AccessibleInstanceViewItem::selectCell()
-{
-    if (!isValid() || !view->selectionModel())
+    if (!object || !object->isWidgetType())
     {
-        return;
+        return nullptr;
     }
-    const QAbstractItemView::SelectionMode selection_mode =
-        view->selectionMode();
-    if (selection_mode == QAbstractItemView::NoSelection)
+    if (classname == QLatin1String("InstanceView"))
     {
-        return;
+        return new AccessibleInstanceView(static_cast<QWidget*>(object));
     }
-
-    QAccessibleInterface* table_iface = table();
-    QAccessibleTableInterface* cell_table =
-        table_iface ? table_iface->tableInterface() : nullptr;
-
-    switch (view->selectionBehavior())
-    {
-        case QAbstractItemView::SelectItems:
-            break;
-        case QAbstractItemView::SelectColumns:
-            if (cell_table)
-            {
-                cell_table->selectColumn(m_index.column());
-            }
-            return;
-        case QAbstractItemView::SelectRows:
-            if (cell_table)
-            {
-                cell_table->selectRow(m_index.row());
-            }
-            return;
-    }
-
-    const QItemSelectionModel::SelectionFlags selection_flags =
-        selection_mode == QAbstractItemView::SingleSelection
-            ? QItemSelectionModel::ClearAndSelect
-            : QItemSelectionModel::Select;
-    view->selectionModel()->setCurrentIndex(m_index, selection_flags);
-    view->scrollTo(m_index);
-}
-
-void AccessibleInstanceViewItem::unselectCell()
-{
-    if (!isValid() || !view->selectionModel())
-    {
-        return;
-    }
-    const QAbstractItemView::SelectionMode selection_mode =
-        view->selectionMode();
-    if (selection_mode == QAbstractItemView::NoSelection)
-    {
-        return;
-    }
-
-    QAccessibleInterface* table_iface = table();
-    QAccessibleTableInterface* cell_table =
-        table_iface ? table_iface->tableInterface() : nullptr;
-
-    switch (view->selectionBehavior())
-    {
-        case QAbstractItemView::SelectItems:
-            break;
-        case QAbstractItemView::SelectColumns:
-            if (cell_table)
-            {
-                cell_table->unselectColumn(m_index.column());
-            }
-            return;
-        case QAbstractItemView::SelectRows:
-            if (cell_table)
-            {
-                cell_table->unselectRow(m_index.row());
-            }
-            return;
-    }
-
-    // If the mode is not MultiSelection or ExtendedSelection and only
-    // one cell is selected it cannot be unselected by the user
-    if ((selection_mode != QAbstractItemView::MultiSelection) &&
-        (selection_mode != QAbstractItemView::ExtendedSelection) &&
-        (view->selectionModel()->selectedIndexes().count() <= 1))
-    {
-        return;
-    }
-
-    view->selectionModel()->select(m_index, QItemSelectionModel::Deselect);
-}
-
-QAccessibleInterface* AccessibleInstanceViewItem::table() const
-{
-    return QAccessible::queryAccessibleInterface(view);
-}
-
-QAccessible::Role AccessibleInstanceViewItem::role() const
-{
-    return QAccessible::ListItem;
-}
-
-QAccessible::State AccessibleInstanceViewItem::state() const
-{
-    QAccessible::State item_state;
-    if (!isValid())
-    {
-        return item_state;
-    }
-
-    const QRect item_rect = rect();
-    if (item_rect.isEmpty() || !view->isVisible())
-    {
-        item_state.invisible = true;
-    }
-    else
-    {
-        QRect viewport_global = view->viewport()->rect();
-        viewport_global.translate(view->viewport()->mapToGlobal(QPoint(0, 0)));
-        if (!viewport_global.intersects(item_rect))
-        {
-            item_state.offscreen = true;
-        }
-    }
-
-    if (const QItemSelectionModel* selection_model = view->selectionModel())
-    {
-        if (selection_model->isSelected(m_index))
-        {
-            item_state.selected = true;
-        }
-        if (selection_model->currentIndex() == m_index)
-        {
-            item_state.focused = true;
-        }
-    }
-    if (m_index.model()->data(m_index, Qt::CheckStateRole).toInt() ==
-        Qt::Checked)
-    {
-        item_state.checked = true;
-    }
-
-    const Qt::ItemFlags flags = m_index.flags();
-    if (!(flags & Qt::ItemIsEnabled))
-    {
-        item_state.disabled = true;
-    }
-    if (flags & Qt::ItemIsSelectable)
-    {
-        item_state.selectable = true;
-        item_state.focusable = true;
-        if (view->selectionMode() == QAbstractItemView::MultiSelection)
-        {
-            item_state.multiSelectable = true;
-        }
-        if (view->selectionMode() == QAbstractItemView::ExtendedSelection)
-        {
-            item_state.extSelectable = true;
-        }
-    }
-    return item_state;
-}
-
-QRect AccessibleInstanceViewItem::rect() const
-{
-    QRect item_rect;
-    if (!isValid())
-    {
-        return item_rect;
-    }
-    item_rect = view->visualRect(m_index);
-
-    if (!item_rect.isNull())
-    {
-        item_rect.translate(view->viewport()->mapTo(view, QPoint(0, 0)));
-        item_rect.translate(view->mapToGlobal(QPoint(0, 0)));
-    }
-    return item_rect;
-}
-
-QString AccessibleInstanceViewItem::text(QAccessible::Text type) const
-{
-    QString value;
-    if (!isValid())
-    {
-        return value;
-    }
-    const QAbstractItemModel* model = view->model();
-    switch (type)
-    {
-        case QAccessible::Name:
-            value = model->data(m_index, Qt::AccessibleTextRole).toString();
-            if (value.isEmpty())
-            {
-                value = model->data(m_index, Qt::DisplayRole).toString();
-            }
-            break;
-        case QAccessible::Description:
-            value =
-                model->data(m_index, Qt::AccessibleDescriptionRole).toString();
-            break;
-        default:
-            break;
-    }
-    return value;
-}
-
-void AccessibleInstanceViewItem::setText(QAccessible::Text /*type*/,
-                                         const QString& text)
-{
-    if (!isValid() || !(m_index.flags() & Qt::ItemIsEditable))
-    {
-        return;
-    }
-    view->model()->setData(m_index, text);
-}
-
-bool AccessibleInstanceViewItem::isValid() const
-{
-    return view && view->model() && m_index.isValid();
-}
-
-QAccessibleInterface* AccessibleInstanceViewItem::parent() const
-{
-    return QAccessible::queryAccessibleInterface(view);
-}
-
-QAccessibleInterface* AccessibleInstanceViewItem::child(int) const
-{
-    return 0;
+    return nullptr;
 }
 
 #endif /* !QT_NO_ACCESSIBILITY */
