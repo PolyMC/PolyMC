@@ -21,9 +21,8 @@
 
 #include <FileSystem.h>
 
-#include <minecraft/mod/DataPack.h>
 #include <minecraft/mod/ResourcePack.h>
-#include <minecraft/mod/tasks/LocalResourcePackParseTask.h>
+#include <minecraft/mod/tasks/LocalResourceParseTask.h>
 
 using namespace Qt::StringLiterals;
 
@@ -98,7 +97,7 @@ private Q_SLOTS:
         pack.setPackFormat(0, {4, 0}, {9999, 0});
         QCOMPARE(pack.toString(), u"4 - 9999 (1.13 - 26.4-snap3)"_s);
 
-        DataPack data;
+        ResourcePack data(ResourcePack::Kind::Data);
 
         data.setPackFormat(3, {0, 0}, {0, 0});
         QCOMPARE(data.toString(), u"3"_s);

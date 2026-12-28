@@ -3,7 +3,6 @@
 #include <QString>
 #include <QVariant>
 
-#include "DataPack.h"
 #include "ResourcePackFolderModel.h"
 
 class DataPackFolderModel : public ResourcePackFolderModel

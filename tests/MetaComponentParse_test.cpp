@@ -22,7 +22,7 @@
 
 #include <FileSystem.h>
 #include <Json.h>
-#include <minecraft/mod/tasks/LocalDataPackParseTask.h>
+#include <minecraft/mod/tasks/LocalResourceParseTask.h>
 
 using namespace Qt::StringLiterals;
 
@@ -47,7 +47,7 @@ class MetaComponentParseTest : public QObject
 
         const QString expected = expected_json.toString();
         const QString processed =
-            DataPackUtils::processComponent(description_json);
+            ResourcePackUtils::processComponent(description_json);
 
         QCOMPARE(processed, expected);
     }

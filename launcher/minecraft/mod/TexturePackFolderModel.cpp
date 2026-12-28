@@ -38,26 +38,33 @@
 
 #include <QDir>
 
-#include "minecraft/mod/TexturePack.h"
-#include "minecraft/mod/tasks/LocalTexturePackParseTask.h"
+#include "minecraft/mod/ResourcePack.h"
+#include "minecraft/mod/tasks/LocalResourceParseTask.h"
+
+namespace
+{
+Resource* createTexturePack(const QFileInfo& entry)
+{
+    return new ResourcePack(entry, ResourcePack::Kind::Texture);
+}
+}  // namespace
 
 TexturePackFolderModel::TexturePackFolderModel(const QString& dir)
     : ResourceFolderModel(QDir(dir))
 {
-    m_resource_creator = &createResource<TexturePack>;
+    m_resource_creator = &createTexturePack;
 }
 
-Task* TexturePackFolderModel::createParseTask(Resource& resource, int ticket)
+Task* TexturePackFolderModel::createParseTask(Resource& resource,
+                                              int /*ticket*/)
 {
-    return new LocalTexturePackParseTask(ticket, resource.type(),
-                                         resource.fileinfo());
+    return new LocalResourceParseTask(LocalResourceParseTask::Mode::TexturePack,
+                                      resource.type(), resource.fileinfo());
 }
 
 void TexturePackFolderModel::applyParseResult(Resource& resource, Task& task)
 {
-    auto& parse_task = static_cast<LocalTexturePackParseTask&>(task);
-    TexturePackUtils::applyResult(static_cast<TexturePack&>(resource),
-                                  parse_task.takeResult());
+    static_cast<LocalResourceParseTask&>(task).applyTo(resource);
 }
 
 #include "moc_TexturePackFolderModel.cpp"

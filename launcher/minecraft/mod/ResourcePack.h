@@ -1,3 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *  Copyright (c) 2022 flowln <flowlnlnln@gmail.com>
+ *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Copyright (c) 2026 crueter <crueter@crueter.xyz>
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 #pragma once
 
 #include "Resource.h"
@@ -43,22 +63,31 @@ constexpr bool packFormatsAscend(const PackFormatVersions* rows,
     return ascending;
 }
 
-/* TODO:
- *
- * Store localized descriptions
- * */
-
 class ResourcePack : public Resource
 {
     Q_OBJECT
 public:
+    enum class Kind
+    {
+        Resource,
+        Data,
+        Texture,
+    };
+
     using Ptr = unique_qobject_ptr<Resource>;
 
-    ResourcePack(QObject* parent = nullptr) : Resource(parent)
+    explicit ResourcePack(Kind kind = Kind::Resource, QObject* parent = nullptr)
+        : Resource(parent), m_kind(kind)
     {
     }
-    ResourcePack(const QFileInfo& file) : Resource(file)
+    explicit ResourcePack(const QFileInfo& file, Kind kind = Kind::Resource)
+        : Resource(file), m_kind(kind)
     {
+    }
+
+    [[nodiscard]] Kind kind() const noexcept
+    {
+        return m_kind;
     }
 
     /** Gets the numerical ID of the pack format. */
@@ -68,23 +97,18 @@ public:
         return m_pack_format;
     }
 
-    /** Get a human-readable display of the pack format */
-    QString toString() const;
+    /** Get a human-readable display of the pack format. */
+    [[nodiscard]] QString toString() const;
 
-    /** Gets, respectively, the lower and upper versions supported by the set
-     * pack format. */
+    /** Gets the lower and upper versions supported by the pack format. */
     [[nodiscard]] std::pair<Version, Version> compatibleVersions() const;
 
-    /** Gets the description of the resource pack. */
     [[nodiscard]] QString description() const override
     {
         QMutexLocker locker(&m_data_lock);
         return m_description;
     }
 
-    /** Gets the image of the resource pack, converted to a QPixmap for drawing,
-     * and scaled to size.
-     */
     [[nodiscard]] QPixmap image(QSize size) override;
     [[nodiscard]] bool usesColorCodedMetadata() const noexcept override
     {
@@ -105,25 +129,17 @@ public:
                                                SortType type) const override;
     [[nodiscard]] bool applyFilter(QRegularExpression filter) const override;
 
-protected:
+private:
+    [[nodiscard]] PackFormatTable versionTable() const;
+
+    Kind m_kind = Kind::Resource;
     mutable QMutex m_data_lock;
 
-    virtual PackFormatTable versionTable() const;
-
-    /* The 'version' of a resource pack, as defined in the pack.mcmeta file.
-     * See
-     * https://minecraft.wiki/w/Tutorials/Creating_a_resource_pack#Formatting_pack.mcmeta
-     */
     int m_pack_format = 0;
+    std::pair<int, int> m_min_format = {0, 0};
+    std::pair<int, int> m_max_format = {0, 0};
 
-    // {major, minor}
-    std::pair<int, int> m_minFormat;
-    std::pair<int, int> m_maxFormat;
-
-    /** The resource pack's description, as defined in the pack.mcmeta file.
-     */
     QString m_description;
-
     QImage m_pack_image;
     QPixmapCache::Key m_pack_image_cache_key;
 };

@@ -35,10 +35,18 @@
 
 #include "DataPackFolderModel.h"
 
+namespace
+{
+Resource* createDataPack(const QFileInfo& entry)
+{
+    return new ResourcePack(entry, ResourcePack::Kind::Data);
+}
+}  // namespace
+
 DataPackFolderModel::DataPackFolderModel(const QString& dir)
     : ResourcePackFolderModel(dir)
 {
-    m_resource_creator = &createResource<DataPack>;
+    m_resource_creator = &createDataPack;
 }
 
 QString DataPackFolderModel::packFormatToolTip() const

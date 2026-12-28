@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  PolyMC - Minecraft Launcher
- *  Copyright (c) 2026 crueter <crueter@crueter.xyz>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -14,24 +13,16 @@
  *
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
- *
  */
 
 #pragma once
 
-#include "ResourcePack.h"
+#include <QFileInfo>
 
-class DataPack : public ResourcePack
+#include "minecraft/mod/ModDetails.h"
+#include "minecraft/mod/Resource.h"
+
+namespace ModParse
 {
-    Q_OBJECT
-public:
-    DataPack(QObject* parent = nullptr) : ResourcePack(parent)
-    {
-    }
-    DataPack(const QFileInfo& file) : ResourcePack(file)
-    {
-    }
-
-protected:
-    PackFormatTable versionTable() const override;
-};
+[[nodiscard]] ModDetails parse(ResourceType type, const QFileInfo& file);
+}  // namespace ModParse

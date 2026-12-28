@@ -1,9 +1,25 @@
-#include "LocalModParseTask.h"
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "ModParse.h"
 #include "Logging.h"
 
 #include <toml++/toml.h>
 #include <QByteArray>
-#include <QDebug>
 #include <QFile>
 #include <QHash>
 #include <QJsonArray>
@@ -24,6 +40,17 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
+QString normalizeHomeUrl(QString url)
+{
+    url = url.trimmed();
+    if (!url.isEmpty() && !url.startsWith("http://"_L1) &&
+        !url.startsWith("https://"_L1) && !url.startsWith("ftp://"_L1))
+    {
+        url.prepend(u"http://"_s);
+    }
+    return url;
+}
+
 ModDetails getInfoFromArray(const QJsonArray& array)
 {
     if (!array.at(0).isObject())
@@ -34,27 +61,17 @@ ModDetails getInfoFromArray(const QJsonArray& array)
     const QJsonObject first_object = array.at(0).toObject();
     details.mod_id = first_object.value("modid"_L1).toString();
     const QString name = first_object.value("name"_L1).toString();
-    // NOTE: ignore stupid example mods copies where the author didn't even
-    // bother to change the name
+    // Ignore example mod copies where the author didn't change the name
     if (name != "Example Mod"_L1)
     {
         details.name = name;
     }
     details.version = first_object.value("version"_L1).toString();
-    QString home_url = first_object.value("url"_L1).toString().trimmed();
-    if (!home_url.isEmpty() && !home_url.startsWith("http://"_L1) &&
-        !home_url.startsWith("https://"_L1) &&
-        !home_url.startsWith("ftp://"_L1))
-    {
-        // fix up url.
-        home_url.prepend("http://"_L1);
-    }
-    details.homeurl = home_url;
+    details.homeurl = normalizeHomeUrl(first_object.value("url"_L1).toString());
     details.description = first_object.value("description"_L1).toString();
     QJsonArray authors = first_object.value("authorList"_L1).toArray();
-    if (authors.size() == 0)
+    if (authors.isEmpty())
     {
-        // FIXME: what is the format of this? is there any?
         authors = first_object.value("authors"_L1).toArray();
     }
 
@@ -65,22 +82,16 @@ ModDetails getInfoFromArray(const QJsonArray& array)
     return details;
 }
 
-// NEW format
-// https://github.com/MinecraftForge/FML/wiki/FML-mod-information-file/6f62b37cea040daf350dc253eae6326dd9c822c3
-
-// OLD format:
-// https://github.com/MinecraftForge/FML/wiki/FML-mod-information-file/5bf6a2d05145ec79387acc0d45c958642fb049fc
-ModDetails ReadMCModInfo(const QByteArray& contents)
+ModDetails readMCModInfo(const QByteArray& contents)
 {
     QJsonParseError json_error;
     const QJsonDocument json_document =
         QJsonDocument::fromJson(contents, &json_error);
-    // this is the very old format that had just the array
     if (json_document.isArray())
     {
         return getInfoFromArray(json_document.array());
     }
-    else if (json_document.isObject())
+    if (json_document.isObject())
     {
         const QJsonObject root_object = json_document.object();
         auto version_value = root_object.value("modinfoversion"_L1);
@@ -90,8 +101,6 @@ ModDetails ReadMCModInfo(const QByteArray& contents)
         }
 
         int version = Json::ensureInteger(version_value, -1);
-
-        // Some mods set the number with "", so it's a String instead
         if (version < 0)
         {
             version = Json::ensureString(version_value).toInt();
@@ -116,8 +125,7 @@ ModDetails ReadMCModInfo(const QByteArray& contents)
     return {};
 }
 
-// https://github.com/MinecraftForge/Documentation/blob/5ab4ba6cf9abc0ac4c0abd96ad187461aefd72af/docs/gettingstarted/structuring.md
-ModDetails ReadMCModTOML(QByteArrayView contents)
+ModDetails readMCModTOML(QByteArrayView contents)
 {
     ModDetails details;
 
@@ -130,7 +138,6 @@ ModDetails ReadMCModTOML(QByteArrayView contents)
     }
     const toml::table toml_data = std::move(parse_result).table();
 
-    // array defined by [[mods]]
     const auto* mods_array = toml_data["mods"].as_array();
     if (!mods_array)
     {
@@ -139,8 +146,6 @@ ModDetails ReadMCModTOML(QByteArrayView contents)
         return {};
     }
 
-    // we only really care about the first element, since multiple mods in one
-    // file is not supported by us at the moment
     const auto* first_mod_entry = mods_array->get(0);
     if (!first_mod_entry)
     {
@@ -157,7 +162,6 @@ ModDetails ReadMCModTOML(QByteArrayView contents)
         return {};
     }
 
-    // mandatory properties - always in [[mods]]
     if (const auto* mod_id_value = (*mod_table)["modId"].as_string())
     {
         details.mod_id = QString::fromStdString(mod_id_value->get());
@@ -177,8 +181,7 @@ ModDetails ReadMCModTOML(QByteArrayView contents)
         details.description = QString::fromStdString(description_value->get());
     }
 
-    // optional properties - can be in the root table or [[mods]]
-    QString authors = u""_s;
+    QString authors;
     if (const auto* authors_value = toml_data["authors"].as_string())
     {
         authors = QString::fromStdString(authors_value->get());
@@ -193,7 +196,7 @@ ModDetails ReadMCModTOML(QByteArrayView contents)
         details.authors.append(authors);
     }
 
-    QString home_url = u""_s;
+    QString home_url;
     if (const auto* home_url_value = toml_data["displayURL"].as_string())
     {
         home_url = QString::fromStdString(home_url_value->get());
@@ -203,20 +206,12 @@ ModDetails ReadMCModTOML(QByteArrayView contents)
     {
         home_url = QString::fromStdString(mod_home_url_value->get());
     }
-    // fix up url.
-    if (!home_url.isEmpty() && !home_url.startsWith("http://"_L1) &&
-        !home_url.startsWith("https://"_L1) &&
-        !home_url.startsWith("ftp://"_L1))
-    {
-        home_url.prepend(u"http://"_s);
-    }
-    details.homeurl = home_url;
+    details.homeurl = normalizeHomeUrl(std::move(home_url));
 
     return details;
 }
 
-// https://fabricmc.net/wiki/documentation:fabric_mod_json
-ModDetails ReadFabricModInfo(const QByteArray& contents)
+ModDetails readFabricModInfo(const QByteArray& contents)
 {
     QJsonParseError json_error;
     const QJsonDocument json_document =
@@ -227,10 +222,8 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
                                    : 0;
 
     ModDetails details;
-
     details.mod_id = object.value("id"_L1).toString();
     details.version = object.value("version"_L1).toString();
-
     details.name = object.contains("name"_L1)
                        ? object.value("name"_L1).toString()
                        : details.mod_id;
@@ -255,7 +248,6 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
         if (object.contains("contact"_L1))
         {
             const QJsonObject contact = object.value("contact"_L1).toObject();
-
             if (contact.contains("homepage"_L1))
             {
                 details.homeurl = contact.value("homepage"_L1).toString();
@@ -280,8 +272,6 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
         Json::ensureInteger(object.value("schema_version"_L1), 0);
 
     ModDetails details;
-
-    // https://github.com/QuiltMC/rfcs/blob/be6ba280d785395fefa90a43db48e5bfc1d15eb4/specification/0002-quilt.mod.json.md
     if (schema_version == 1)
     {
         auto mod_info_res = Json::requireObject(
@@ -318,13 +308,10 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
 
         const QJsonObject mod_contributors =
             Json::ensureObject(mod_metadata.value("contributors"_L1));
-
-        // We don't really care about the role of a contributor here
         details.authors += mod_contributors.keys();
 
         const QJsonObject mod_contact =
             Json::ensureObject(mod_metadata.value("contact"_L1));
-
         if (mod_contact.contains("homepage"_L1))
         {
             auto homepage =
@@ -339,8 +326,7 @@ ModDetails ReadFabricModInfo(const QByteArray& contents)
     return details;
 }
 
-// https://github.com/QuiltMC/rfcs/blob/master/specification/0002-quilt.mod.json.md
-ModDetails ReadQuiltModInfo(const QByteArray& contents)
+ModDetails readQuiltModInfo(const QByteArray& contents)
 {
     auto details = parseQuiltModInfo(contents);
     if (!details)
@@ -352,10 +338,9 @@ ModDetails ReadQuiltModInfo(const QByteArray& contents)
     return std::move(details).value();
 }
 
-ModDetails ReadForgeInfo(const QByteArray& contents)
+ModDetails readForgeInfo(const QByteArray& contents)
 {
     ModDetails details;
-    // Read the data
     details.name = u"Minecraft Forge"_s;
     details.mod_id = u"Forge"_s;
     details.homeurl = u"http://www.minecraftforge.net/forum/"_s;
@@ -376,7 +361,7 @@ ModDetails ReadForgeInfo(const QByteArray& contents)
     return details;
 }
 
-ModDetails ReadLiteModInfo(const QByteArray& contents)
+ModDetails readLiteModInfo(const QByteArray& contents)
 {
     ModDetails details;
     QJsonParseError json_error;
@@ -406,8 +391,8 @@ ModDetails ReadLiteModInfo(const QByteArray& contents)
     return details;
 }
 
-std::optional<QByteArray> takeFile(QHash<QByteArray, QByteArray>& files,
-                                   const QByteArray& name)
+std::optional<QByteArray> takeModFile(QHash<QByteArray, QByteArray>& files,
+                                      const QByteArray& name)
 {
     auto it = files.find(name);
     if (it == files.end())
@@ -417,43 +402,33 @@ std::optional<QByteArray> takeFile(QHash<QByteArray, QByteArray>& files,
     return std::move(it.value());
 }
 
-}  // namespace
-
-LocalModParseTask::LocalModParseTask(int token, ResourceType type,
-                                     const QFileInfo& file)
-    : Task(nullptr), m_token(token), m_type(type), m_modFile(file)
-{
-}
-
-void LocalModParseTask::processAsZip()
+ModDetails parseModZip(const QFileInfo& file)
 {
     auto files_res = MMCZip::readFiles(
-        m_modFile.filePath(),
+        file.filePath(),
         {"META-INF/neoforge.mods.toml", "META-INF/mods.toml",
          "META-INF/MANIFEST.MF", "mcmod.info", "quilt.mod.json",
          "fabric.mod.json", "forgeversion.properties"});
     if (!files_res)
     {
-        return;
+        return {};
     }
     auto files = std::move(files_res).value();
 
-    auto mods_toml = takeFile(files, "META-INF/neoforge.mods.toml");
+    auto mods_toml = takeModFile(files, "META-INF/neoforge.mods.toml");
     if (!mods_toml)
     {
-        mods_toml = takeFile(files, "META-INF/mods.toml");
+        mods_toml = takeModFile(files, "META-INF/mods.toml");
     }
 
     if (mods_toml)
     {
-        m_result.details = ReadMCModTOML(*mods_toml);
-
-        // to replace ${file.jarVersion} with the actual version, as needed
-        if (m_result.details.version == "${file.jarVersion}"_L1)
+        ModDetails details = readMCModTOML(*mods_toml);
+        if (details.version == "${file.jarVersion}"_L1)
         {
-            if (const auto manifest = takeFile(files, "META-INF/MANIFEST.MF"))
+            if (const auto manifest =
+                    takeModFile(files, "META-INF/MANIFEST.MF"))
             {
-                // quick and dirty line-by-line parser
                 constexpr QByteArrayView prefix("Implementation-Version: ");
                 QByteArrayView remaining(*manifest);
                 QString manifest_version;
@@ -462,9 +437,8 @@ void LocalModParseTask::processAsZip()
                     const qsizetype newline = remaining.indexOf('\n');
                     const QByteArrayView line =
                         newline < 0 ? remaining : remaining.first(newline);
-                    remaining =
-                        newline < 0 ? QByteArrayView()
-                                    : remaining.sliced(newline + 1);
+                    remaining = newline < 0 ? QByteArrayView()
+                                            : remaining.sliced(newline + 1);
                     if (line.startsWith(prefix))
                     {
                         manifest_version = QString::fromUtf8(
@@ -473,106 +447,80 @@ void LocalModParseTask::processAsZip()
                     }
                 }
 
-                // some mods use ${projectversion} in their build.gradle,
-                // causing this mess to show up in MANIFEST.MF also keep with
-                // forge's behavior of setting the version to "NONE" if none is
-                // found
                 if (manifest_version.contains(
                         "task ':jar' property 'archiveVersion'"_L1) ||
                     manifest_version.isEmpty())
                 {
                     manifest_version = u"NONE"_s;
                 }
-
-                m_result.details.version = manifest_version;
+                details.version = manifest_version;
             }
         }
+        return details;
     }
-    else if (const auto mcmod_info = takeFile(files, "mcmod.info"))
+    if (const auto mcmod_info = takeModFile(files, "mcmod.info"))
     {
-        m_result.details = ReadMCModInfo(*mcmod_info);
+        return readMCModInfo(*mcmod_info);
     }
-    else if (const auto quilt_mod_json = takeFile(files, "quilt.mod.json"))
+    if (const auto quilt_mod_json = takeModFile(files, "quilt.mod.json"))
     {
-        m_result.details = ReadQuiltModInfo(*quilt_mod_json);
+        return readQuiltModInfo(*quilt_mod_json);
     }
-    else if (const auto fabric_mod_json = takeFile(files, "fabric.mod.json"))
+    if (const auto fabric_mod_json = takeModFile(files, "fabric.mod.json"))
     {
-        m_result.details = ReadFabricModInfo(*fabric_mod_json);
+        return readFabricModInfo(*fabric_mod_json);
     }
-    else if (const auto forge_version =
-                 takeFile(files, "forgeversion.properties"))
+    if (const auto forge_version =
+            takeModFile(files, "forgeversion.properties"))
     {
-        m_result.details = ReadForgeInfo(*forge_version);
+        return readForgeInfo(*forge_version);
     }
+    return {};
 }
 
-void LocalModParseTask::processAsFolder()
+ModDetails parseModFolder(const QFileInfo& file)
 {
     const QFileInfo mcmod_info(
-        FS::pathCombine(m_modFile.filePath(), u"mcmod.info"_s));
-    if (mcmod_info.isFile())
+        FS::pathCombine(file.filePath(), u"mcmod.info"_s));
+    if (!mcmod_info.isFile())
     {
-        QFile mcmod(mcmod_info.filePath());
-        if (!mcmod.open(QIODevice::ReadOnly))
-        {
-            return;
-        }
-        const QByteArray data = mcmod.readAll();
-        if (data.isEmpty())
-        {
-            return;
-        }
-        m_result.details = ReadMCModInfo(data);
+        return {};
     }
+    QFile mcmod(mcmod_info.filePath());
+    if (!mcmod.open(QIODevice::ReadOnly))
+    {
+        return {};
+    }
+    const QByteArray data = mcmod.readAll();
+    return data.isEmpty() ? ModDetails{} : readMCModInfo(data);
 }
 
-void LocalModParseTask::processAsLitemod()
+ModDetails parseLitemod(const QFileInfo& file)
 {
     if (const auto litemod_json =
-            MMCZip::readFile(m_modFile.filePath(), u"litemod.json"_s))
+            MMCZip::readFile(file.filePath(), u"litemod.json"_s))
     {
-        m_result.details = ReadLiteModInfo(*litemod_json);
+        return readLiteModInfo(*litemod_json);
     }
+    return {};
 }
 
-bool LocalModParseTask::abort()
-{
-    m_aborted.store(true);
-    return true;
-}
+}  // namespace
 
-void LocalModParseTask::executeTask()
+namespace ModParse
 {
-    if (m_aborted)
-    {
-        emitAborted();
-        return;
-    }
-
-    switch (m_type)
+ModDetails parse(ResourceType type, const QFileInfo& file)
+{
+    switch (type)
     {
         case ResourceType::ZIPFILE:
-            processAsZip();
-            break;
+            return parseModZip(file);
         case ResourceType::FOLDER:
-            processAsFolder();
-            break;
+            return parseModFolder(file);
         case ResourceType::LITEMOD:
-            processAsLitemod();
-            break;
+            return parseLitemod(file);
         default:
-            break;
-    }
-
-    if (m_aborted)
-    {
-        emitAborted();
-    }
-    else
-    {
-        emitSucceeded();
+            return {};
     }
 }
-
-#include "moc_LocalModParseTask.cpp"
+}  // namespace ModParse

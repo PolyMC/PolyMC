@@ -39,7 +39,7 @@
 #include <QDir>
 
 #include "Application.h"
-#include "minecraft/mod/tasks/LocalResourcePackParseTask.h"
+#include "minecraft/mod/tasks/LocalResourceParseTask.h"
 
 using namespace Qt::StringLiterals;
 
@@ -186,17 +186,17 @@ int ResourcePackFolderModel::columnCount(const QModelIndex& /*parent*/) const
     return NUM_COLUMNS;
 }
 
-Task* ResourcePackFolderModel::createParseTask(Resource& resource, int ticket)
+Task* ResourcePackFolderModel::createParseTask(Resource& resource,
+                                               int /*ticket*/)
 {
-    return new LocalResourcePackParseTask(ticket, resource.type(),
-                                          resource.fileinfo());
+    return new LocalResourceParseTask(
+        LocalResourceParseTask::Mode::ResourcePack, resource.type(),
+        resource.fileinfo());
 }
 
 void ResourcePackFolderModel::applyParseResult(Resource& resource, Task& task)
 {
-    auto& parse_task = static_cast<LocalResourcePackParseTask&>(task);
-    ResourcePackUtils::applyResult(static_cast<ResourcePack&>(resource),
-                                   parse_task.takeResult());
+    static_cast<LocalResourceParseTask&>(task).applyTo(resource);
 }
 
 #include "moc_ResourcePackFolderModel.cpp"

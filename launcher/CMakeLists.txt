@@ -123,7 +123,6 @@ set(LAUNCHER_SOURCES
     minecraft/launch/ReconstructAssets.cpp
     minecraft/launch/ScanModFolders.cpp
     minecraft/launch/VerifyJavaInstall.cpp
-    minecraft/mod/DataPack.cpp
     minecraft/mod/DataPackFolderModel.cpp
     minecraft/mod/Mod.cpp
     minecraft/mod/ModFolderModel.cpp
@@ -132,14 +131,11 @@ set(LAUNCHER_SOURCES
     minecraft/mod/ResourcePack.cpp
     minecraft/mod/ResourcePackFolderModel.cpp
     minecraft/mod/ShaderPackFolderModel.cpp
-    minecraft/mod/TexturePack.cpp
     minecraft/mod/TexturePackFolderModel.cpp
     minecraft/mod/tasks/BasicFolderLoadTask.h
-    minecraft/mod/tasks/LocalDataPackParseTask.cpp
-    minecraft/mod/tasks/LocalModParseTask.cpp
     minecraft/mod/tasks/LocalModUpdateTask.cpp
-    minecraft/mod/tasks/LocalResourcePackParseTask.cpp
-    minecraft/mod/tasks/LocalTexturePackParseTask.cpp
+    minecraft/mod/tasks/LocalResourceParseTask.cpp
+    minecraft/mod/tasks/ModParse.cpp
     minecraft/services/CapeChange.cpp
     minecraft/services/SkinDelete.cpp
     minecraft/services/SkinUpload.cpp

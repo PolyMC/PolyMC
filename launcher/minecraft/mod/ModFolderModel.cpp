@@ -41,7 +41,7 @@
 #include <utility>
 
 #include "Application.h"
-#include "minecraft/mod/tasks/LocalModParseTask.h"
+#include "minecraft/mod/tasks/LocalResourceParseTask.h"
 
 using namespace Qt::StringLiterals;
 
@@ -188,9 +188,10 @@ int ModFolderModel::columnCount(const QModelIndex& /*parent*/) const
     return NUM_COLUMNS;
 }
 
-Task* ModFolderModel::createParseTask(Resource& resource, int ticket)
+Task* ModFolderModel::createParseTask(Resource& resource, int /*ticket*/)
 {
-    return new LocalModParseTask(ticket, resource.type(), resource.fileinfo());
+    return new LocalResourceParseTask(LocalResourceParseTask::Mode::Mod,
+                                      resource.type(), resource.fileinfo());
 }
 
 bool ModFolderModel::isValid() const
@@ -227,9 +228,7 @@ QList<Mod*> ModFolderModel::allMods()
 
 void ModFolderModel::applyParseResult(Resource& resource, Task& task)
 {
-    auto& parse_task = static_cast<LocalModParseTask&>(task);
-    static_cast<Mod&>(resource).finishResolvingWithDetails(
-        std::move(parse_task.result().details));
+    static_cast<LocalResourceParseTask&>(task).applyTo(resource);
 }
 
 #include "moc_ModFolderModel.cpp"

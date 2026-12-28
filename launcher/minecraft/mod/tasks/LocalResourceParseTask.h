@@ -15,6 +15,12 @@
  *
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Prism Launcher - Minecraft Launcher
+ *      Copyright (C) 2022 Rachel Powers <508861+Ryex@users.noreply.github.com>
  */
 
 #pragma once
@@ -22,56 +28,63 @@
 #include <QByteArray>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonValue>
 #include <QObject>
 #include <QString>
 
 #include <atomic>
 #include <utility>
+#include <variant>
 
-#include "minecraft/mod/TexturePack.h"
-
+#include "minecraft/mod/ModDetails.h"
+#include "minecraft/mod/ResourcePack.h"
 #include "tasks/Task.h"
 
-namespace TexturePackUtils
+namespace ResourcePackUtils
 {
 struct Result
 {
+    int pack_format = 0;
+    std::pair<int, int> min_format = {0, 0};
+    std::pair<int, int> max_format = {0, 0};
+    bool has_pack_format = false;
+
     QString description;
     bool has_description = false;
 
     QImage image;
 };
 
-void applyResult(TexturePack& pack, Result&& result);
+QString processComponent(const QJsonValue& value, bool strikethrough = false,
+                         bool underline = false);
 
-bool process(ResourceType type, const QFileInfo& info, Result& out);
-void processZIP(const QFileInfo& info, Result& out);
-void processFolder(const QFileInfo& info, Result& out);
-void processPackTXT(Result& out, QByteArray&& data);
-void processPackPNG(Result& out, QByteArray&& data);
+void applyResult(ResourcePack& pack, Result&& result);
 
-bool process(TexturePack& pack);
+bool process(ResourcePack::Kind kind, ResourceType type, const QFileInfo& info,
+             Result& out);
+bool process(ResourcePack& pack);
+bool processZIP(ResourcePack& pack);
+bool processFolder(ResourcePack& pack);
+}  // namespace ResourcePackUtils
 
-void processZIP(TexturePack& pack);
-void processFolder(TexturePack& pack);
-
-void processPackTXT(TexturePack& pack, QByteArray&& data);
-void processPackPNG(TexturePack& pack, QByteArray&& data);
-}  // namespace TexturePackUtils
-
-class LocalTexturePackParseTask : public Task
+class LocalResourceParseTask : public Task
 {
     Q_OBJECT
 public:
-    LocalTexturePackParseTask(int token, ResourceType type,
-                              const QFileInfo& info);
+    enum class Mode
+    {
+        Mod,
+        ResourcePack,
+        TexturePack,
+    };
+
+    LocalResourceParseTask(Mode mode, ResourceType type, const QFileInfo& file);
 
     [[nodiscard]] bool canAbort() const override
     {
         return true;
     }
     bool abort() override;
-
     void executeTask() override;
 
     const QLoggingCategory& logCategory() const override
@@ -79,22 +92,12 @@ public:
         return lcModParse();
     }
 
-    [[nodiscard]] int token() const
-    {
-        return m_token;
-    }
-
-    TexturePackUtils::Result takeResult()
-    {
-        return std::move(m_result);
-    }
+    void applyTo(Resource& resource);
 
 private:
-    int m_token;
-
+    Mode m_mode;
     ResourceType m_type;
     QFileInfo m_file_info;
-    TexturePackUtils::Result m_result;
-
+    std::variant<ModDetails, ResourcePackUtils::Result> m_result;
     std::atomic<bool> m_aborted = false;
 };

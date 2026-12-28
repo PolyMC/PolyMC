@@ -25,8 +25,8 @@
 #include <QTest>
 
 #include <FileSystem.h>
-#include <minecraft/mod/DataPack.h>
-#include <minecraft/mod/tasks/LocalDataPackParseTask.h>
+#include <minecraft/mod/ResourcePack.h>
+#include <minecraft/mod/tasks/LocalResourceParseTask.h>
 
 using namespace Qt::StringLiterals;
 
@@ -40,9 +40,9 @@ private Q_SLOTS:
         const QString source = QFINDTESTDATA("testdata/DataPackParse");
         const QString zip_dp =
             FS::pathCombine(source, u"test_data_pack_boogaloo.zip"_s);
-        DataPack pack{QFileInfo(zip_dp)};
+        ResourcePack pack{QFileInfo(zip_dp), ResourcePack::Kind::Data};
 
-        const bool valid = DataPackUtils::processZIP(&pack);
+        const bool valid = ResourcePackUtils::processZIP(pack);
 
         QCOMPARE(pack.packFormat(), 4);
         QCOMPARE(pack.description(), u"Some data pack 2 boobgaloo"_s);
@@ -53,9 +53,9 @@ private Q_SLOTS:
     {
         const QString source = QFINDTESTDATA("testdata/DataPackParse");
         const QString folder_dp = FS::pathCombine(source, u"test_folder"_s);
-        DataPack pack{QFileInfo(folder_dp)};
+        ResourcePack pack{QFileInfo(folder_dp), ResourcePack::Kind::Data};
 
-        const bool valid = DataPackUtils::processFolder(&pack);
+        const bool valid = ResourcePackUtils::processFolder(pack);
 
         QCOMPARE(pack.packFormat(), 10);
         QCOMPARE(pack.description(), u"Some data pack, maybe"_s);
@@ -67,9 +67,9 @@ private Q_SLOTS:
         const QString source = QFINDTESTDATA("testdata/DataPackParse");
         const QString folder_dp =
             FS::pathCombine(source, u"another_test_folder"_s);
-        DataPack pack{QFileInfo(folder_dp)};
+        ResourcePack pack{QFileInfo(folder_dp), ResourcePack::Kind::Data};
 
-        const bool valid = DataPackUtils::process(&pack);
+        const bool valid = ResourcePackUtils::process(pack);
 
         QCOMPARE(pack.packFormat(), 6);
         QCOMPARE(pack.description(),
