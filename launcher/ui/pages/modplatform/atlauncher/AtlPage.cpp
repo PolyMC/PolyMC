@@ -35,7 +35,6 @@
  */
 
 #include "AtlPage.h"
-#include "ui_AtlPage.h"
 
 #include "Application.h"
 #include "BuildConfig.h"
@@ -45,7 +44,10 @@
 #include "AtlUserInteractionSupportImpl.h"
 #include "modplatform/atlauncher/ATLPackInstallTask.h"
 #include "ui/dialogs/NewInstanceDialog.h"
+#include "ui/pages/modplatform/ModpackBrowserUi.h"
+#include "ui/widgets/RemoteTextBrowser.h"
 
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QItemSelectionModel>
 #include <QLineEdit>
@@ -93,9 +95,14 @@ QIcon AtlPage::icon() const
 }
 
 AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), ui(new Ui::AtlPage), dialog(dialog)
+    : QWidget(parent), dialog(dialog)
 {
-    ui->setupUi(this);
+    ModpackBrowserUi::Config config;
+    config.m_view_kind = ModpackBrowserUi::ViewKind::Tree;
+    config.m_notice_placement = ModpackBrowserUi::NoticePlacement::BelowSearch;
+    config.m_clear_button_enabled = true;
+    config.m_icon_size = QSize(96, 48);
+    m_ui = new ModpackBrowserUi(this, config);
 
     filterModel = new PackFilterProxyModel(
         {
@@ -106,33 +113,24 @@ AtlPage::AtlPage(NewInstanceDialog* dialog, QWidget* parent)
         &atlPackMatches, this);
     listModel = new Atl::ListModel(this);
     filterModel->setSourceModel(listModel);
-    ui->packView->setModel(filterModel);
-    ui->packView->setSortingEnabled(true);
+    m_ui->m_pack_view->setModel(filterModel);
 
-    ui->packView->header()->hide();
-    ui->packView->setIndentation(0);
+    m_ui->m_sort_by_box->addItems(filterModel->sortLabels());
+    m_ui->m_sort_by_box->setCurrentIndex(filterModel->currentSorting());
 
-    ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
-        Qt::ScrollBarAsNeeded);
-    ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
-
-    ui->sortByBox->addItems(filterModel->sortLabels());
-    ui->sortByBox->setCurrentIndex(filterModel->currentSorting());
-
-    connect(ui->searchEdit, &QLineEdit::textChanged, this,
+    connect(m_ui->m_search_edit, &QLineEdit::textChanged, this,
             &AtlPage::triggerSearch);
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
+    connect(m_ui, &ModpackBrowserUi::searchSubmitted, this,
+            &AtlPage::triggerSearch);
+    connect(m_ui->m_sort_by_box, &QComboBox::currentIndexChanged, this,
             &AtlPage::onSortingSelectionChanged);
-    connect(ui->packView->selectionModel(),
+    connect(m_ui->m_pack_view->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &AtlPage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+    connect(m_ui->m_version_selection_box, &QComboBox::currentTextChanged, this,
             &AtlPage::onVersionSelectionChanged);
-}
 
-AtlPage::~AtlPage()
-{
-    delete ui;
+    retranslate();
 }
 
 bool AtlPage::shouldDisplay() const
@@ -142,13 +140,15 @@ bool AtlPage::shouldDisplay() const
 
 void AtlPage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_ui->setTexts(
+        tr("Search and filter modpacks"), tr("ATLauncher modpacks"),
+        tr("Warning: This is still a work in progress. If you run into issues "
+           "with the imported modpack, it may be a bug."));
 }
 
 void AtlPage::focusSearch()
 {
-    ui->searchEdit->setFocus();
-    ui->searchEdit->selectAll();
+    m_ui->focusSearch();
 }
 
 void AtlPage::openedImpl()
@@ -159,17 +159,18 @@ void AtlPage::openedImpl()
         initialized = true;
     }
 
-    if (ui->packView->currentIndex().isValid() && !selected.name.isEmpty())
+    if (m_ui->m_pack_view->currentIndex().isValid() && !selected.name.isEmpty())
     {
         QString description = selected.description;
-        ui->packDescription->setHtml(description.replace(u"\n"_s, u"<br>"_s));
+        m_ui->m_pack_description->setHtml(
+            description.replace(u"\n"_s, u"<br>"_s));
     }
     suggestCurrent();
 }
 
 void AtlPage::closedImpl()
 {
-    ui->packDescription->clear();
+    m_ui->m_pack_description->clear();
 }
 
 void AtlPage::suggestCurrent()
@@ -206,7 +207,7 @@ void AtlPage::suggestCurrent()
 
 void AtlPage::triggerSearch()
 {
-    filterModel->setSearchTerm(ui->searchEdit->text());
+    filterModel->setSearchTerm(m_ui->m_search_edit->text());
 }
 
 void AtlPage::onSortingSelectionChanged(int index)
@@ -216,12 +217,12 @@ void AtlPage::onSortingSelectionChanged(int index)
 
 void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 {
-    ui->versionSelectionBox->clear();
+    m_ui->m_version_selection_box->clear();
 
     if (!first.isValid())
     {
         selected = {};
-        ui->packDescription->clear();
+        m_ui->m_pack_description->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -233,11 +234,11 @@ void AtlPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
         filterModel->data(first, Qt::UserRole).value<ATLauncher::IndexedPack>();
 
     QString description = selected.description;
-    ui->packDescription->setHtml(description.replace(u"\n"_s, u"<br>"_s));
+    m_ui->m_pack_description->setHtml(description.replace(u"\n"_s, u"<br>"_s));
 
     for (const auto& version : std::as_const(selected.versions))
     {
-        ui->versionSelectionBox->addItem(version.version);
+        m_ui->m_version_selection_box->addItem(version.version);
     }
 
     suggestCurrent();

@@ -46,11 +46,7 @@
 #include "net/NetJob.h"
 #include <modplatform/flame/FlamePackIndex.h>
 
-namespace Ui
-{
-class FlamePage;
-}
-
+class ModpackBrowserUi;
 class NewInstanceDialog;
 
 namespace Flame
@@ -87,8 +83,6 @@ public:
     void openedImpl() override;
     void closedImpl() override;
 
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
 private:
     void suggestCurrent();
     void onVersionsLoaded();
@@ -101,7 +95,7 @@ private Q_SLOTS:
     void onVersionSelectionChanged(QString version);
 
 private:
-    Ui::FlamePage* ui = nullptr;
+    ModpackBrowserUi* m_ui = nullptr;
     NewInstanceDialog* dialog = nullptr;
     Flame::ListModel* listModel = nullptr;
     Flame::IndexedPack current;

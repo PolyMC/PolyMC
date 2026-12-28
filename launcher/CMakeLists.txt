@@ -220,6 +220,7 @@ set(LAUNCHER_SOURCES
     ui/pages/modplatform/LogoCache.cpp
     ui/pages/modplatform/ModModel.cpp
     ui/pages/modplatform/ModPage.cpp
+    ui/pages/modplatform/ModpackBrowserUi.cpp
     ui/pages/modplatform/PackFilterProxyModel.cpp
     ui/pages/modplatform/VanillaPage.cpp
     ui/pages/modplatform/atlauncher/AtlListModel.cpp

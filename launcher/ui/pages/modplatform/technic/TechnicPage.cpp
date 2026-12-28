@@ -35,19 +35,22 @@
 
 #include "TechnicPage.h"
 #include "Logging.h"
-#include "ui_TechnicPage.h"
 
+#include <QAbstractItemView>
+#include <QComboBox>
 #include <QDebug>
 #include <QItemSelectionModel>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QJsonValue>
-#include <QKeyEvent>
+#include <QLineEdit>
 #include <QSignalBlocker>
 #include <QUrl>
 
 #include "ui/dialogs/NewInstanceDialog.h"
+#include "ui/pages/modplatform/ModpackBrowserUi.h"
+#include "ui/widgets/RemoteTextBrowser.h"
 
 #include "BuildConfig.h"
 #include "TechnicModel.h"
@@ -67,36 +70,25 @@ QIcon TechnicPage::icon() const
 }
 
 TechnicPage::TechnicPage(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), ui(new Ui::TechnicPage), dialog(dialog)
+    : QWidget(parent), dialog(dialog)
 {
-    ui->setupUi(this);
-    connect(ui->searchButton, &QPushButton::clicked, this,
-            &TechnicPage::triggerSearch);
-    ui->searchEdit->installEventFilter(this);
-    model = new Technic::ListModel(this);
-    ui->packView->setModel(model);
+    ModpackBrowserUi::Config config;
+    config.m_has_search_button = true;
+    config.m_has_sort_box = false;
+    m_ui = new ModpackBrowserUi(this, config);
 
-    connect(ui->packView->selectionModel(),
+    connect(m_ui, &ModpackBrowserUi::searchSubmitted, this,
+            &TechnicPage::triggerSearch);
+    model = new Technic::ListModel(this);
+    m_ui->m_pack_view->setModel(model);
+
+    connect(m_ui->m_pack_view->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &TechnicPage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+    connect(m_ui->m_version_selection_box, &QComboBox::currentTextChanged, this,
             &TechnicPage::onVersionSelectionChanged);
-}
 
-bool TechnicPage::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
-    {
-        auto* key_event = static_cast<QKeyEvent*>(event);
-        if (key_event->key() == Qt::Key_Return ||
-            key_event->key() == Qt::Key_Enter)
-        {
-            triggerSearch();
-            key_event->accept();
-            return true;
-        }
-    }
-    return QWidget::eventFilter(watched, event);
+    retranslate();
 }
 
 TechnicPage::~TechnicPage()
@@ -106,7 +98,6 @@ TechnicPage::~TechnicPage()
         jobPtr->disconnect(this);
         jobPtr->abort();
     }
-    delete ui;
 }
 
 bool TechnicPage::shouldDisplay() const
@@ -116,20 +107,19 @@ bool TechnicPage::shouldDisplay() const
 
 void TechnicPage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_ui->setTexts(tr("Search Technic modpacks"), tr("Technic modpacks"));
 }
 
 void TechnicPage::focusSearch()
 {
-    ui->searchEdit->setFocus();
-    ui->searchEdit->selectAll();
+    m_ui->focusSearch();
 }
 
 void TechnicPage::openedImpl()
 {
     suggestCurrent();
     triggerSearch();
-    if (ui->packView->currentIndex().isValid() && current.metadataLoaded)
+    if (m_ui->m_pack_view->currentIndex().isValid() && current.metadataLoaded)
     {
         updateDescription();
     }
@@ -137,17 +127,17 @@ void TechnicPage::openedImpl()
 
 void TechnicPage::closedImpl()
 {
-    ui->packDescription->clear();
+    m_ui->m_pack_description->clear();
 }
 
 void TechnicPage::triggerSearch()
 {
-    model->searchWithTerm(ui->searchEdit->text());
+    model->searchWithTerm(m_ui->m_search_edit->text());
 }
 
 void TechnicPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 {
-    ui->versionSelectionBox->clear();
+    m_ui->m_version_selection_box->clear();
 
     if (jobPtr && jobPtr->isRunning())
     {
@@ -158,7 +148,7 @@ void TechnicPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     if (!first.isValid())
     {
         current = {};
-        ui->packDescription->clear();
+        m_ui->m_pack_description->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -192,7 +182,7 @@ void TechnicPage::suggestCurrent()
 
     if (current.metadataLoaded)
     {
-        if (ui->versionSelectionBox->count() == 0)
+        if (m_ui->m_version_selection_box->count() == 0)
         {
             metadataLoaded();
         }
@@ -299,7 +289,7 @@ void TechnicPage::updateDescription()
 
     text += u"<br><br>"_s;
 
-    ui->packDescription->setHtml(text + current.description);
+    m_ui->m_pack_description->setHtml(text + current.description);
 }
 
 // expects current.metadataLoaded to be true
@@ -318,27 +308,27 @@ void TechnicPage::metadataLoaded()
 
     // Display versions from Solder
     {
-        const QSignalBlocker blocker(ui->versionSelectionBox);
-        ui->versionSelectionBox->clear();
+        const QSignalBlocker blocker(m_ui->m_version_selection_box);
+        m_ui->m_version_selection_box->clear();
         if (!current.isSolder)
         {
             // If the pack isn't a Solder pack, it only has the single version
-            ui->versionSelectionBox->addItem(current.currentVersion);
+            m_ui->m_version_selection_box->addItem(current.currentVersion);
         }
         else if (current.versionsLoaded)
         {
             // reverse foreach, so that the newest versions are first
             for (auto i = current.versions.size(); i--;)
             {
-                ui->versionSelectionBox->addItem(current.versions.at(i));
+                m_ui->m_version_selection_box->addItem(current.versions.at(i));
             }
-            ui->versionSelectionBox->setCurrentText(current.recommended);
+            m_ui->m_version_selection_box->setCurrentText(current.recommended);
         }
         else
         {
             // For now, until the versions are pulled from the Solder instance,
             // display the current version so we can display something quicker
-            ui->versionSelectionBox->addItem(current.currentVersion);
+            m_ui->m_version_selection_box->addItem(current.currentVersion);
 
             auto* net_job =
                 new NetJob(u"Technic::SolderMeta(%1)"_s.arg(current.name),
@@ -361,7 +351,7 @@ void TechnicPage::metadataLoaded()
             jobPtr.reset(net_job);
             jobPtr->start();
         }
-        selectedVersion = ui->versionSelectionBox->currentText();
+        selectedVersion = m_ui->m_version_selection_box->currentText();
     }
 
     selectVersion();
@@ -429,7 +419,7 @@ void TechnicPage::onSolderLoaded()
     current.versions.append(pack.builds);
 
     // Finally, let's reload :)
-    ui->versionSelectionBox->clear();
+    m_ui->m_version_selection_box->clear();
     metadataLoaded();
 }
 

@@ -45,11 +45,7 @@
 #include "net/NetJob.h"
 #include "TechnicData.h"
 
-namespace Ui
-{
-class TechnicPage;
-}
-
+class ModpackBrowserUi;
 class NewInstanceDialog;
 
 namespace Technic
@@ -84,8 +80,6 @@ public:
     void openedImpl() override;
     void closedImpl() override;
 
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
 private:
     void suggestCurrent();
     void updateDescription();
@@ -101,7 +95,7 @@ private Q_SLOTS:
     void onVersionSelectionChanged(QString version);
 
 private:
-    Ui::TechnicPage* ui = nullptr;
+    ModpackBrowserUi* m_ui = nullptr;
     NewInstanceDialog* dialog = nullptr;
     Technic::ListModel* model = nullptr;
 

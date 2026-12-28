@@ -46,11 +46,7 @@
 #include "ui/pages/BasePage.h"
 #include "ui/pages/modplatform/PackFilterProxyModel.h"
 
-namespace Ui
-{
-class FtbPage;
-}
-
+class ModpackBrowserUi;
 class NewInstanceDialog;
 
 class FtbPage : public QWidget, public BasePage
@@ -59,7 +55,7 @@ class FtbPage : public QWidget, public BasePage
 
 public:
     explicit FtbPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
-    virtual ~FtbPage();
+    ~FtbPage() override = default;
     virtual QString displayName() const override
     {
         return QStringLiteral("FTB");
@@ -80,8 +76,6 @@ public:
     void openedImpl() override;
     void closedImpl() override;
 
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
 private:
     void suggestCurrent();
 
@@ -93,7 +87,7 @@ private Q_SLOTS:
     void onVersionSelectionChanged(QString version);
 
 private:
-    Ui::FtbPage* ui = nullptr;
+    ModpackBrowserUi* m_ui = nullptr;
     NewInstanceDialog* dialog = nullptr;
     Ftb::ListModel* listModel = nullptr;
     PackFilterProxyModel* filterModel = nullptr;

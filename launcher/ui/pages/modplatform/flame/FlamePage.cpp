@@ -35,16 +35,15 @@
 
 #include "FlamePage.h"
 #include "Logging.h"
-#include "ui_FlamePage.h"
 
-#include <QKeyEvent>
+#include <QAbstractItemView>
+#include <QColor>
 #include <QComboBox>
 #include <QDebug>
-#include <QEvent>
 #include <QItemSelectionModel>
 #include <QJsonDocument>
 #include <QJsonParseError>
-#include <QPushButton>
+#include <QLineEdit>
 #include <QStringList>
 #include <QVariant>
 
@@ -56,7 +55,8 @@
 #include "Json.h"
 #include "net/Download.h"
 #include "ui/dialogs/NewInstanceDialog.h"
-#include "ui/themes/AssetColorSampler.h"
+#include "ui/pages/modplatform/ModpackBrowserUi.h"
+#include "ui/widgets/RemoteTextBrowser.h"
 
 using namespace Qt::StringLiterals;
 
@@ -78,33 +78,33 @@ QString authorToStr(const Flame::ModpackAuthor& author)
 }  // namespace
 
 FlamePage::FlamePage(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), ui(new Ui::FlamePage), dialog(dialog)
+    : QWidget(parent), dialog(dialog)
 {
-    ui->setupUi(this);
-    connect(ui->searchButton, &QPushButton::clicked, this,
-            &FlamePage::triggerSearch);
-    ui->searchEdit->installEventFilter(this);
-    listModel = new Flame::ListModel(this);
-    ui->packView->setModel(listModel);
+    ModpackBrowserUi::Config config;
+    config.m_notice_placement = ModpackBrowserUi::NoticePlacement::TopItalic;
+    config.m_has_search_button = true;
+    config.m_disable_horizontal_scrollbar = true;
+    m_ui = new ModpackBrowserUi(this, config);
 
-    ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
-        Qt::ScrollBarAsNeeded);
-    ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
+    connect(m_ui, &ModpackBrowserUi::searchSubmitted, this,
+            &FlamePage::triggerSearch);
+    listModel = new Flame::ListModel(this);
+    m_ui->m_pack_view->setModel(listModel);
 
     // index is used to set the sorting with the curseforge api
-    ui->sortByBox->addItem(tr("Sort by Featured"));
-    ui->sortByBox->addItem(tr("Sort by Popularity"));
-    ui->sortByBox->addItem(tr("Sort by Last Updated"));
-    ui->sortByBox->addItem(tr("Sort by Name"));
-    ui->sortByBox->addItem(tr("Sort by Author"));
-    ui->sortByBox->addItem(tr("Sort by Total Downloads"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Featured"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Popularity"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Last Updated"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Name"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Author"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Total Downloads"));
 
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
+    connect(m_ui->m_sort_by_box, &QComboBox::currentIndexChanged, this,
             &FlamePage::triggerSearch);
-    connect(ui->packView->selectionModel(),
+    connect(m_ui->m_pack_view->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &FlamePage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+    connect(m_ui->m_version_selection_box, &QComboBox::currentTextChanged, this,
             &FlamePage::onVersionSelectionChanged);
     connect(listModel, &Flame::ListModel::logoLoaded, this,
             &FlamePage::onLogoLoaded);
@@ -112,6 +112,8 @@ FlamePage::FlamePage(NewInstanceDialog* dialog, QWidget* parent)
             &FlamePage::updateAmbientAccent);
     connect(APPLICATION, &Application::dynamicAccentChanged, this,
             &FlamePage::updateAmbientAccent);
+
+    retranslate();
 }
 
 FlamePage::~FlamePage()
@@ -121,23 +123,6 @@ FlamePage::~FlamePage()
         m_versions_job->disconnect(this);
         m_versions_job->abort();
     }
-    delete ui;
-}
-
-bool FlamePage::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
-    {
-        auto* key_event = static_cast<QKeyEvent*>(event);
-        if (key_event->key() == Qt::Key_Return ||
-            key_event->key() == Qt::Key_Enter)
-        {
-            triggerSearch();
-            key_event->accept();
-            return true;
-        }
-    }
-    return QWidget::eventFilter(watched, event);
 }
 
 bool FlamePage::shouldDisplay() const
@@ -147,20 +132,23 @@ bool FlamePage::shouldDisplay() const
 
 void FlamePage::focusSearch()
 {
-    ui->searchEdit->setFocus();
-    ui->searchEdit->selectAll();
+    m_ui->focusSearch();
 }
 
 void FlamePage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_ui->setTexts(
+        tr("Search CurseForge modpacks"), tr("CurseForge modpacks"),
+        tr("Note: CurseForge allows creators to block access to third-party "
+           "tools like PolyMC. As such, you may need to manually download "
+           "some mods to be able to install a modpack."));
 }
 
 void FlamePage::openedImpl()
 {
     suggestCurrent();
     triggerSearch();
-    if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
+    if (m_ui->m_pack_view->currentIndex().isValid() && !current.name.isEmpty())
     {
         updateUi();
         updateAmbientAccent();
@@ -169,18 +157,18 @@ void FlamePage::openedImpl()
 
 void FlamePage::closedImpl()
 {
-    ui->packDescription->clear();
+    m_ui->m_pack_description->clear();
 }
 
 void FlamePage::triggerSearch()
 {
-    listModel->searchWithTerm(ui->searchEdit->text(),
-                              ui->sortByBox->currentIndex());
+    listModel->searchWithTerm(m_ui->m_search_edit->text(),
+                              m_ui->m_sort_by_box->currentIndex());
 }
 
 void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 {
-    ui->versionSelectionBox->clear();
+    m_ui->m_version_selection_box->clear();
 
     if (m_versions_job && m_versions_job->isRunning())
     {
@@ -191,7 +179,7 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     if (!first.isValid())
     {
         current = {};
-        ui->packDescription->clear();
+        m_ui->m_pack_description->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -221,8 +209,8 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
     {
         for (const auto& version : std::as_const(current.versions))
         {
-            ui->versionSelectionBox->addItem(version.version,
-                                             QVariant(version.fileId));
+            m_ui->m_version_selection_box->addItem(version.version,
+                                                   QVariant(version.fileId));
         }
 
         suggestCurrent();
@@ -230,9 +218,10 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
     // TODO: Check whether it's a connection issue or the project disabled
     // 3rd-party distribution.
-    if (current.versionsLoaded && ui->versionSelectionBox->count() < 1)
+    if (current.versionsLoaded && m_ui->m_version_selection_box->count() < 1)
     {
-        ui->versionSelectionBox->addItem(tr("No version is available!"), -1);
+        m_ui->m_version_selection_box->addItem(tr("No version is available!"),
+                                               -1);
     }
 
     updateUi();
@@ -249,32 +238,14 @@ void FlamePage::onLogoLoaded(const QString& logo)
 
 void FlamePage::updateAmbientAccent()
 {
-    if (!listModel || current.logoName.isEmpty() ||
-        !APPLICATION->isDynamicAccentEnabled())
+    if (!listModel || current.logoName.isEmpty())
     {
-        ui->packDescription->setAmbientAccent(QColor());
+        m_ui->m_pack_description->setAmbientAccent(QColor());
         return;
     }
 
-    const QIcon icon = listModel->cachedLogo(current.logoName);
-    if (icon.isNull())
-    {
-        ui->packDescription->setAmbientAccent(QColor());
-        return;
-    }
-
-    const QString cache_key = u"logo:FlamePacks:"_s + current.logoName;
-    const QColor raw_color =
-        AssetColorSampler::cachedColorForIcon(cache_key, icon);
-    if (!raw_color.isValid())
-    {
-        ui->packDescription->setAmbientAccent(QColor());
-        return;
-    }
-
-    const auto tuned =
-        AssetColorSampler::tuneForPalette(raw_color, palette());
-    ui->packDescription->setAmbientAccent(tuned.m_accent);
+    m_ui->setAmbientAccentFromIcon(u"logo:FlamePacks:"_s + current.logoName,
+                                   listModel->cachedLogo(current.logoName));
 }
 
 void FlamePage::onVersionsLoaded()
@@ -304,8 +275,8 @@ void FlamePage::onVersionsLoaded()
 
     for (const auto& version : std::as_const(current.versions))
     {
-        ui->versionSelectionBox->addItem(version.version,
-                                         QVariant(version.fileId));
+        m_ui->m_version_selection_box->addItem(version.version,
+                                               QVariant(version.fileId));
     }
 
     // Only cache it if the row still holds this pack, a new search
@@ -326,9 +297,10 @@ void FlamePage::onVersionsLoaded()
 
     // TODO: Check whether it's a connection issue or the project
     // disabled 3rd-party distribution.
-    if (current.versionsLoaded && ui->versionSelectionBox->count() < 1)
+    if (current.versionsLoaded && m_ui->m_version_selection_box->count() < 1)
     {
-        ui->versionSelectionBox->addItem(tr("No version is available!"), -1);
+        m_ui->m_version_selection_box->addItem(tr("No version is available!"),
+                                               -1);
     }
     suggestCurrent();
 }
@@ -380,7 +352,7 @@ void FlamePage::onVersionSelectionChanged(QString version)
         selectedVersionFileId = -1;
         return;
     }
-    selectedVersionFileId = ui->versionSelectionBox->currentData().toInt();
+    selectedVersionFileId = m_ui->m_version_selection_box->currentData().toInt();
     suggestCurrent();
 }
 
@@ -440,7 +412,7 @@ void FlamePage::updateUi()
 
     text += u"<hr>"_s;
 
-    ui->packDescription->setHtml(text + current.description);
+    m_ui->m_pack_description->setHtml(text + current.description);
 }
 
 #include "moc_FlamePage.cpp"

@@ -46,12 +46,8 @@
 #include "ui/pages/BasePage.h"
 #include "ui/pages/modplatform/PackFilterProxyModel.h"
 
-namespace Ui
-{
-class AtlPage;
-}
-
 class AtlUserInteractionSupportImpl;
+class ModpackBrowserUi;
 class NewInstanceDialog;
 
 class AtlPage : public QWidget, public BasePage
@@ -60,7 +56,7 @@ class AtlPage : public QWidget, public BasePage
 
 public:
     explicit AtlPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
-    virtual ~AtlPage();
+    ~AtlPage() override = default;
     virtual QString displayName() const override
     {
         return QStringLiteral("ATLauncher");
@@ -93,7 +89,7 @@ private Q_SLOTS:
     void onVersionSelectionChanged(QString version);
 
 private:
-    Ui::AtlPage* ui = nullptr;
+    ModpackBrowserUi* m_ui = nullptr;
     NewInstanceDialog* dialog = nullptr;
     Atl::ListModel* listModel = nullptr;
     PackFilterProxyModel* filterModel = nullptr;

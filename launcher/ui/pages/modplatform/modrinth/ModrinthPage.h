@@ -51,10 +51,7 @@
 #include <QString>
 #include <QWidget>
 
-namespace Ui
-{
-class ModrinthPage;
-}
+class ModpackBrowserUi;
 
 namespace Modrinth
 {
@@ -118,7 +115,6 @@ public:
     void focusSearch() override;
     void openedImpl() override;
     void closedImpl() override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private Q_SLOTS:
     void onSelectionChanged(QModelIndex index, QModelIndex previous);
@@ -131,7 +127,7 @@ private:
     void onLogoLoaded(const QString& logo);
     void updateAmbientAccent();
 
-    Ui::ModrinthPage* ui;
+    ModpackBrowserUi* m_ui = nullptr;
     NewInstanceDialog* dialog;
     ModrinthAPI m_api;
     Modrinth::ModpackListModel* m_model;

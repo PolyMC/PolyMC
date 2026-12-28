@@ -36,7 +36,6 @@
 
 #include "ModrinthPage.h"
 #include "Logging.h"
-#include "ui_ModrinthPage.h"
 
 #include "ModrinthModel.h"
 
@@ -46,18 +45,20 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "net/Download.h"
 
-#include "ui/themes/AssetColorSampler.h"
+#include "ui/pages/modplatform/ModpackBrowserUi.h"
 #include "ui/widgets/ProjectItem.h"
+#include "ui/widgets/RemoteTextBrowser.h"
 
 #include "Markdown.h"
 
+#include <QAbstractItemView>
+#include <QColor>
 #include <QComboBox>
 #include <QDebug>
 #include <QItemSelectionModel>
 #include <QJsonDocument>
 #include <QJsonParseError>
-#include <QKeyEvent>
-#include <QPushButton>
+#include <QLineEdit>
 #include <QStringList>
 #include <QVariant>
 
@@ -86,34 +87,32 @@ QString donateToStr(const Modrinth::DonationData& donate)
 ModrinthPage::ModrinthPage(NewInstanceDialog* dialog, Modrinth::Source source,
                            QWidget* parent)
     : QWidget(parent),
-      ui(new Ui::ModrinthPage),
       dialog(dialog),
       m_api(std::move(source))
 {
-    ui->setupUi(this);
+    ModpackBrowserUi::Config config;
+    config.m_notice_placement = ModpackBrowserUi::NoticePlacement::TopItalic;
+    config.m_has_search_button = true;
+    config.m_disable_horizontal_scrollbar = true;
+    m_ui = new ModpackBrowserUi(this, config);
 
-    connect(ui->searchButton, &QPushButton::clicked, this,
+    connect(m_ui, &ModpackBrowserUi::searchSubmitted, this,
             &ModrinthPage::triggerSearch);
-    ui->searchEdit->installEventFilter(this);
     m_model = new Modrinth::ModpackListModel(this);
-    ui->packView->setModel(m_model);
+    m_ui->m_pack_view->setModel(m_model);
 
-    ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
-        Qt::ScrollBarAsNeeded);
-    ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
+    m_ui->m_sort_by_box->addItem(tr("Sort by Relevance"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Total Downloads"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Follows"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Newest"));
+    m_ui->m_sort_by_box->addItem(tr("Sort by Last Updated"));
 
-    ui->sortByBox->addItem(tr("Sort by Relevance"));
-    ui->sortByBox->addItem(tr("Sort by Total Downloads"));
-    ui->sortByBox->addItem(tr("Sort by Follows"));
-    ui->sortByBox->addItem(tr("Sort by Newest"));
-    ui->sortByBox->addItem(tr("Sort by Last Updated"));
-
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
+    connect(m_ui->m_sort_by_box, &QComboBox::currentIndexChanged, this,
             &ModrinthPage::triggerSearch);
-    connect(ui->packView->selectionModel(),
+    connect(m_ui->m_pack_view->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &ModrinthPage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+    connect(m_ui->m_version_selection_box, &QComboBox::currentTextChanged, this,
             &ModrinthPage::onVersionSelectionChanged);
     connect(m_model, &Modrinth::ModpackListModel::logoLoaded, this,
             &ModrinthPage::onLogoLoaded);
@@ -122,25 +121,28 @@ ModrinthPage::ModrinthPage(NewInstanceDialog* dialog, Modrinth::Source source,
     connect(APPLICATION, &Application::dynamicAccentChanged, this,
             &ModrinthPage::updateAmbientAccent);
 
-    ui->packView->setItemDelegate(new ProjectItemDelegate(this));
+    m_ui->m_pack_view->setItemDelegate(new ProjectItemDelegate(this));
+    retranslate();
 }
 
 ModrinthPage::~ModrinthPage()
 {
     stopModrinthPageJob(m_info_job.get(), this);
     stopModrinthPageJob(m_versions_job.get(), this);
-    delete ui;
 }
 
 void ModrinthPage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_ui->setTexts(
+        tr("Search Modrinth modpacks"), tr("Modrinth modpacks"),
+        tr("Note: Modrinth modpacks are still in alpha phase. Some things may "
+           "be rough on the edges, or not working at all! Use it with "
+           "caution."));
 }
 
 void ModrinthPage::focusSearch()
 {
-    ui->searchEdit->setFocus();
-    ui->searchEdit->selectAll();
+    m_ui->focusSearch();
 }
 
 void ModrinthPage::openedImpl()
@@ -148,7 +150,7 @@ void ModrinthPage::openedImpl()
     BasePage::openedImpl();
     suggestCurrent();
     triggerSearch();
-    if (ui->packView->currentIndex().isValid() && !current.name.isEmpty())
+    if (m_ui->m_pack_view->currentIndex().isValid() && !current.name.isEmpty())
     {
         updateUI();
         updateAmbientAccent();
@@ -157,29 +159,13 @@ void ModrinthPage::openedImpl()
 
 void ModrinthPage::closedImpl()
 {
-    ui->packDescription->clear();
-}
-
-bool ModrinthPage::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
-    {
-        auto* key_event = static_cast<QKeyEvent*>(event);
-        if (key_event->key() == Qt::Key_Return ||
-            key_event->key() == Qt::Key_Enter)
-        {
-            this->triggerSearch();
-            key_event->accept();
-            return true;
-        }
-    }
-    return QObject::eventFilter(watched, event);
+    m_ui->m_pack_description->clear();
 }
 
 void ModrinthPage::onSelectionChanged(QModelIndex index,
                                       QModelIndex /*previous*/)
 {
-    ui->versionSelectionBox->clear();
+    m_ui->m_version_selection_box->clear();
 
     stopModrinthPageJob(m_info_job.get(), this);
     stopModrinthPageJob(m_versions_job.get(), this);
@@ -187,7 +173,7 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
     if (!index.isValid())
     {
         current = {};
-        ui->packDescription->clear();
+        m_ui->m_pack_description->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -242,14 +228,14 @@ void ModrinthPage::onSelectionChanged(QModelIndex index,
         {
             if (!version.name.contains(version.version))
             {
-                ui->versionSelectionBox->addItem(
+                m_ui->m_version_selection_box->addItem(
                     u"%1 - %2"_s.arg(version.name, version.version),
                     QVariant(version.id));
             }
             else
             {
-                ui->versionSelectionBox->addItem(version.name,
-                                                 QVariant(version.id));
+                m_ui->m_version_selection_box->addItem(version.name,
+                                                       QVariant(version.id));
             }
         }
 
@@ -340,14 +326,14 @@ void ModrinthPage::onVersionsLoaded()
     {
         if (!version.name.contains(version.version))
         {
-            ui->versionSelectionBox->addItem(
+            m_ui->m_version_selection_box->addItem(
                 u"%1 — %2"_s.arg(version.name, version.version),
                 QVariant(version.id));
         }
         else
         {
-            ui->versionSelectionBox->addItem(version.name,
-                                             QVariant(version.id));
+            m_ui->m_version_selection_box->addItem(version.name,
+                                                   QVariant(version.id));
         }
     }
 
@@ -462,7 +448,7 @@ void ModrinthPage::updateUI()
         text += Markdown::toHtml(current.extra.body.toUtf8());
     }
 
-    ui->packDescription->setHtml(text);
+    m_ui->m_pack_description->setHtml(text);
 }
 
 void ModrinthPage::suggestCurrent()
@@ -503,8 +489,8 @@ void ModrinthPage::suggestCurrent()
 
 void ModrinthPage::triggerSearch()
 {
-    m_model->searchWithTerm(ui->searchEdit->text(),
-                            ui->sortByBox->currentIndex());
+    m_model->searchWithTerm(m_ui->m_search_edit->text(),
+                            m_ui->m_sort_by_box->currentIndex());
 }
 
 void ModrinthPage::onVersionSelectionChanged(QString text)
@@ -514,7 +500,7 @@ void ModrinthPage::onVersionSelectionChanged(QString text)
         selectedVersion = u""_s;
         return;
     }
-    selectedVersion = ui->versionSelectionBox->currentData().toString();
+    selectedVersion = m_ui->m_version_selection_box->currentData().toString();
     suggestCurrent();
 }
 
@@ -528,33 +514,15 @@ void ModrinthPage::onLogoLoaded(const QString& logo)
 
 void ModrinthPage::updateAmbientAccent()
 {
-    if (!m_model || current.iconName.isEmpty() ||
-        !APPLICATION->isDynamicAccentEnabled())
+    if (!m_model || current.iconName.isEmpty())
     {
-        ui->packDescription->setAmbientAccent(QColor());
+        m_ui->m_pack_description->setAmbientAccent(QColor());
         return;
     }
 
-    const QIcon icon = m_model->cachedLogo(current.iconName);
-    if (icon.isNull())
-    {
-        ui->packDescription->setAmbientAccent(QColor());
-        return;
-    }
-
-    const QString cache_key =
-        u"logo:"_s + metaEntryBase() + u':' + current.iconName;
-    const QColor raw_color =
-        AssetColorSampler::cachedColorForIcon(cache_key, icon);
-    if (!raw_color.isValid())
-    {
-        ui->packDescription->setAmbientAccent(QColor());
-        return;
-    }
-
-    const auto tuned =
-        AssetColorSampler::tuneForPalette(raw_color, palette());
-    ui->packDescription->setAmbientAccent(tuned.m_accent);
+    m_ui->setAmbientAccentFromIcon(
+        u"logo:"_s + metaEntryBase() + u':' + current.iconName,
+        m_model->cachedLogo(current.iconName));
 }
 
 #include "moc_ModrinthPage.cpp"

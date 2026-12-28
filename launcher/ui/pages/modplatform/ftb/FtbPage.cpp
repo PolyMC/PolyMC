@@ -36,10 +36,11 @@
  */
 
 #include "FtbPage.h"
-#include "ui_FtbPage.h"
 
+#include <QAbstractItemView>
+#include <QComboBox>
 #include <QItemSelectionModel>
-#include <QKeyEvent>
+#include <QLineEdit>
 
 #include <utility>
 
@@ -48,6 +49,8 @@
 #include "Markdown.h"
 #include "modplatform/ftb/FTBPackInstallTask.h"
 #include "ui/dialogs/NewInstanceDialog.h"
+#include "ui/pages/modplatform/ModpackBrowserUi.h"
+#include "ui/widgets/RemoteTextBrowser.h"
 
 using namespace Qt::StringLiterals;
 
@@ -86,9 +89,12 @@ QIcon FtbPage::icon() const
 }
 
 FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), ui(new Ui::FtbPage), dialog(dialog)
+    : QWidget(parent), dialog(dialog)
 {
-    ui->setupUi(this);
+    ModpackBrowserUi::Config config;
+    config.m_view_kind = ModpackBrowserUi::ViewKind::Tree;
+    config.m_clear_button_enabled = true;
+    m_ui = new ModpackBrowserUi(this, config);
 
     filterModel = new PackFilterProxyModel(
         {
@@ -99,50 +105,24 @@ FtbPage::FtbPage(NewInstanceDialog* dialog, QWidget* parent)
         &ftbPackMatches, this);
     listModel = new Ftb::ListModel(this);
     filterModel->setSourceModel(listModel);
-    ui->packView->setModel(filterModel);
-    ui->packView->setSortingEnabled(true);
-    ui->packView->header()->hide();
-    ui->packView->setIndentation(0);
+    m_ui->m_pack_view->setModel(filterModel);
 
-    ui->searchEdit->installEventFilter(this);
+    m_ui->m_sort_by_box->addItems(filterModel->sortLabels());
+    m_ui->m_sort_by_box->setCurrentIndex(filterModel->currentSorting());
 
-    ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
-        Qt::ScrollBarAsNeeded);
-    ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
-
-    ui->sortByBox->addItems(filterModel->sortLabels());
-    ui->sortByBox->setCurrentIndex(filterModel->currentSorting());
-
-    connect(ui->searchEdit, &QLineEdit::textChanged, this,
+    connect(m_ui->m_search_edit, &QLineEdit::textChanged, this,
             &FtbPage::triggerSearch);
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
+    connect(m_ui, &ModpackBrowserUi::searchSubmitted, this,
+            &FtbPage::triggerSearch);
+    connect(m_ui->m_sort_by_box, &QComboBox::currentIndexChanged, this,
             &FtbPage::onSortingSelectionChanged);
-    connect(ui->packView->selectionModel(),
+    connect(m_ui->m_pack_view->selectionModel(),
             &QItemSelectionModel::currentChanged, this,
             &FtbPage::onSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+    connect(m_ui->m_version_selection_box, &QComboBox::currentTextChanged, this,
             &FtbPage::onVersionSelectionChanged);
-}
 
-FtbPage::~FtbPage()
-{
-    delete ui;
-}
-
-bool FtbPage::eventFilter(QObject* watched, QEvent* event)
-{
-    if (watched == ui->searchEdit && event->type() == QEvent::KeyPress)
-    {
-        auto* key_event = static_cast<QKeyEvent*>(event);
-        if (key_event->key() == Qt::Key_Return ||
-            key_event->key() == Qt::Key_Enter)
-        {
-            triggerSearch();
-            key_event->accept();
-            return true;
-        }
-    }
-    return QWidget::eventFilter(watched, event);
+    retranslate();
 }
 
 bool FtbPage::shouldDisplay() const
@@ -152,13 +132,12 @@ bool FtbPage::shouldDisplay() const
 
 void FtbPage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_ui->setTexts(tr("Search FTB modpacks"), tr("FTB modpacks"));
 }
 
 void FtbPage::focusSearch()
 {
-    ui->searchEdit->setFocus();
-    ui->searchEdit->selectAll();
+    m_ui->focusSearch();
 }
 
 void FtbPage::openedImpl()
@@ -169,9 +148,9 @@ void FtbPage::openedImpl()
         initialised = true;
     }
 
-    if (ui->packView->currentIndex().isValid() && !selected.name.isEmpty())
+    if (m_ui->m_pack_view->currentIndex().isValid() && !selected.name.isEmpty())
     {
-        ui->packDescription->setHtml(
+        m_ui->m_pack_description->setHtml(
             Markdown::toHtml(selected.description.toUtf8()));
     }
     suggestCurrent();
@@ -179,7 +158,7 @@ void FtbPage::openedImpl()
 
 void FtbPage::closedImpl()
 {
-    ui->packDescription->clear();
+    m_ui->m_pack_description->clear();
 }
 
 void FtbPage::suggestCurrent()
@@ -218,7 +197,7 @@ void FtbPage::suggestCurrent()
 
 void FtbPage::triggerSearch()
 {
-    filterModel->setSearchTerm(ui->searchEdit->text());
+    filterModel->setSearchTerm(m_ui->m_search_edit->text());
 }
 
 void FtbPage::onSortingSelectionChanged(int index)
@@ -228,12 +207,12 @@ void FtbPage::onSortingSelectionChanged(int index)
 
 void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 {
-    ui->versionSelectionBox->clear();
+    m_ui->m_version_selection_box->clear();
 
     if (!first.isValid())
     {
         selected = {};
-        ui->packDescription->clear();
+        m_ui->m_pack_description->clear();
         if (isOpened)
         {
             dialog->setSuggestedPack();
@@ -243,13 +222,13 @@ void FtbPage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
 
     selected = filterModel->data(first, Qt::UserRole).value<FTB::Modpack>();
 
-    ui->packDescription->setHtml(
+    m_ui->m_pack_description->setHtml(
         Markdown::toHtml(selected.description.toUtf8()));
 
     // reverse foreach, so that the newest versions are first
     for (auto i = selected.versions.size(); i--;)
     {
-        ui->versionSelectionBox->addItem(selected.versions.at(i).name);
+        m_ui->m_version_selection_box->addItem(selected.versions.at(i).name);
     }
 
     suggestCurrent();
