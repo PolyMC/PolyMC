@@ -9,13 +9,12 @@
 , qtbase
 , qtsvg
 , qtimageformats
-, quazip
+, libarchive
 , qtcharts
 , qtwayland
   # flake
 , self
 , version
-, libnbtplusplus
 , tomlplusplus
 , msaClientID ? ""
 , gamemodeSupport ? stdenv.isLinux
@@ -29,16 +28,11 @@ stdenv.mkDerivation {
   src = lib.cleanSource self;
 
   nativeBuildInputs = [ cmake ninja jdk8 file ];
-  buildInputs = [ qtbase qtsvg qtimageformats quazip zlib qtcharts ]
+  buildInputs = [ qtbase qtsvg qtimageformats libarchive zlib qtcharts ]
     ++ lib.optional (stdenv.isLinux && lib.versionAtLeast qtbase.version "6") qtwayland
     ++ lib.optional gamemodeSupport gamemode;
 
   postUnpack = ''
-    # Copy libnbtplusplus
-    rm -rf source/libraries/libnbtplusplus
-    mkdir source/libraries/libnbtplusplus
-    cp -a ${libnbtplusplus}/* source/libraries/libnbtplusplus
-    chmod -R u+w source/libraries/libnbtplusplus
     # Copy tomlplusplus
     rm -rf source/libraries/tomlplusplus
     mkdir source/libraries/tomlplusplus
