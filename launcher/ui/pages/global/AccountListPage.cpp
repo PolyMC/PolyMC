@@ -53,7 +53,7 @@
 #include "tasks/Task.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/MinecraftAccount.h"
-#include "minecraft/services/SkinDelete.h"
+#include "minecraft/services/ProfileServices.h"
 
 #include "Application.h"
 
@@ -367,7 +367,7 @@ void AccountListPage::on_actionDeleteSkin_triggered()
     const QPointer<AccountListPage> self(this);
     ProgressDialog progress_dialog(this);
     const auto delete_skin_task =
-        SkinDeletePtr(new SkinDelete(nullptr, account->accessToken()));
+        ProfileServiceAction::deleteSkin(account->accessToken());
     if (progress_dialog.execWithTask(delete_skin_task.get()) !=
         QDialog::Accepted)
     {

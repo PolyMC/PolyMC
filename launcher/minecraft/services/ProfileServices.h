@@ -33,38 +33,59 @@
  *      limitations under the License.
  */
 
-#include "SkinDelete.h"
+#pragma once
 
-#include <QNetworkRequest>
-#include <QUrl>
+#include <QByteArray>
+#include <QString>
 
-#include <utility>
+#include "QObjectPtr.h"
+#include "net/NetAction.h"
 
-using namespace Qt::StringLiterals;
-
-SkinDelete::SkinDelete(QObject* parent, QString token)
-    : NetAction(parent), m_token(std::move(token))
+class ProfileServiceAction final : public NetAction
 {
-    setUrl(QUrl(
-        u"https://api.minecraftservices.com/minecraft/profile/skins/active"_s));
-}
+    Q_OBJECT
+    Q_DISABLE_COPY_MOVE(ProfileServiceAction)
 
-QString SkinDelete::initialStatus() const
-{
-    return tr("Deleting skin");
-}
+public:
+    enum class SkinModel
+    {
+        Steve,
+        Alex,
+    };
 
-void SkinDelete::prepareRequest(QNetworkRequest& request)
-{
-    NetAction::prepareRequest(request);
-    request.setRawHeader("Authorization"_ba,
-                         u"Bearer %1"_s.arg(m_token).toUtf8());
-}
+    static unique_qobject_ptr<ProfileServiceAction> uploadSkin(
+        QString token, QByteArray skin, SkinModel model = SkinModel::Steve,
+        QObject* parent = nullptr);
+    static unique_qobject_ptr<ProfileServiceAction> deleteSkin(
+        QString token, QObject* parent = nullptr);
+    static unique_qobject_ptr<ProfileServiceAction> changeCape(
+        QString token, QString cape, QObject* parent = nullptr);
 
-QNetworkReply* SkinDelete::sendRequest(QNetworkAccessManager& network,
-                                       QNetworkRequest& request)
-{
-    return network.deleteResource(request);
-}
+    ~ProfileServiceAction() override = default;
 
-#include "moc_SkinDelete.cpp"
+protected:
+    QString initialStatus() const override;
+    bool usesUploadProgress() const override
+    {
+        return true;
+    }
+    void prepareRequest(QNetworkRequest& request) override;
+    QNetworkReply* sendRequest(QNetworkAccessManager& network,
+                               QNetworkRequest& request) override;
+
+private:
+    enum class Operation
+    {
+        UploadSkin,
+        DeleteSkin,
+        ChangeCape,
+    };
+
+    ProfileServiceAction(Operation operation, QString token, QObject* parent);
+
+    Operation m_operation;
+    QString m_token;
+    QByteArray m_skin;
+    SkinModel m_model = SkinModel::Steve;
+    QString m_cape_id;
+};

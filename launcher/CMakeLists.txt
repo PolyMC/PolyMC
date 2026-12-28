@@ -121,9 +121,7 @@ set(LAUNCHER_SOURCES
     minecraft/mod/tasks/LocalModUpdateTask.cpp
     minecraft/mod/tasks/LocalResourceParseTask.cpp
     minecraft/mod/tasks/ModParse.cpp
-    minecraft/services/CapeChange.cpp
-    minecraft/services/SkinDelete.cpp
-    minecraft/services/SkinUpload.cpp
+    minecraft/services/ProfileServices.cpp
     modplatform/CheckUpdateTask.h
     modplatform/EnsureMetadataTask.cpp
     modplatform/ModIndex.cpp

@@ -47,8 +47,7 @@
 #include <FileSystem.h>
 #include <QObjectPtr.h>
 
-#include <minecraft/services/SkinUpload.h>
-#include <minecraft/services/CapeChange.h>
+#include <minecraft/services/ProfileServices.h>
 #include <tasks/SequentialTask.h>
 
 #include "SkinUploadDialog.h"
@@ -109,14 +108,15 @@ void SkinUploadDialog::on_buttonBox_accepted()
                 message = tr("Skin file does not exist!");
                 break;
             }
-            SkinUpload::Model model = SkinUpload::STEVE;
+            ProfileServiceAction::SkinModel model =
+                ProfileServiceAction::SkinModel::Steve;
             if (ui->steveBtn->isChecked())
             {
-                model = SkinUpload::STEVE;
+                model = ProfileServiceAction::SkinModel::Steve;
             }
             else if (ui->alexBtn->isChecked())
             {
-                model = SkinUpload::ALEX;
+                model = ProfileServiceAction::SkinModel::Alex;
             }
             const auto skin_data = FS::read(file_name);
             if (!skin_data)
@@ -124,15 +124,15 @@ void SkinUploadDialog::on_buttonBox_accepted()
                 message = tr("Skin file could not be read!");
                 break;
             }
-            skin_upload.addTask(makeUniqueQObjectPtr<SkinUpload>(
-                nullptr, m_acct->accessToken(), skin_data.value(), model));
+            skin_upload.addTask(ProfileServiceAction::uploadSkin(
+                m_acct->accessToken(), skin_data.value(), model));
         }
 
         const auto selected_cape = ui->capeCombo->currentData().toString();
         if (selected_cape != m_acct->accountData()->minecraftProfile.currentCape)
         {
-            skin_upload.addTask(makeUniqueQObjectPtr<CapeChange>(
-                nullptr, m_acct->accessToken(), selected_cape));
+            skin_upload.addTask(ProfileServiceAction::changeCape(
+                m_acct->accessToken(), selected_cape));
         }
         if (progress.execWithTask(&skin_upload) != QDialog::Accepted)
         {
