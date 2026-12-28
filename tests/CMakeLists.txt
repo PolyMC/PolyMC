@@ -30,6 +30,7 @@ set(TEST_SOURCES
     Accessibility_test.cpp
     ModpackExport_test.cpp
     InstanceStaging_test.cpp
+    IconList_test.cpp
 )
 
 set(TEST_NAMES "")

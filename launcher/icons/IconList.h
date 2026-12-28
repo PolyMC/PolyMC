@@ -61,10 +61,12 @@ public:
     void saveIcon(const QString& key, const QString& path,
                   const char* format) const;
     bool deleteIcon(const QString& key);
-    bool iconFileExists(const QString& key) const;
 
     void installIcons(const QStringList& files);
     void installIcon(const QString& file, const QString& name);
+    // Installs the icon without touching the existing ones, and returns the key
+    // it got, which is numbered when a different icon already uses its name
+    QString importIcon(const QString& file);
 
     const MMCIcon* icon(const QString& key) const;
 

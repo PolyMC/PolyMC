@@ -34,6 +34,7 @@
  */
 
 #include "IconList.h"
+#include "IconUtils.h"
 #include "Logging.h"
 #include <FileSystem.h>
 #include <QMap>
@@ -423,14 +424,41 @@ void IconList::installIcon(const QString& file, const QString& name)
     QFile::copy(file, target);
 }
 
-bool IconList::iconFileExists(const QString& key) const
+QString IconList::importIcon(const QString& file)
 {
-    const auto* icon_entry = icon(key);
-    if (!icon_entry)
+    const QFileInfo file_info(file);
+    const QString base_key = file_info.completeBaseName();
+    const auto content = FS::read(file);
+    if (!content)
     {
-        return false;
+        return base_key;
     }
-    return icon_entry->has(IconType::FileBased);
+
+    QString key = base_key;
+    for (int number = 2;; ++number)
+    {
+        // Looks at the folder too, because the list is updated later
+        const QString existing = IconUtils::findBestIconIn(getDirectory(), key);
+        if (existing.isEmpty())
+        {
+            if (!icon(key))
+            {
+                break;
+            }
+        }
+        else
+        {
+            const auto existing_content = FS::read(existing);
+            if (existing_content && existing_content.value() == content.value())
+            {
+                return key;
+            }
+        }
+        key = u"%1_%2"_s.arg(base_key).arg(number);
+    }
+
+    installIcon(file, u"%1.%2"_s.arg(key, file_info.suffix()));
+    return key;
 }
 
 const MMCIcon* IconList::icon(const QString& key) const

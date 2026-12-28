@@ -548,13 +548,8 @@ void InstanceImportTask::processMultiMC()
             IconUtils::findBestIconIn(instance.instanceRoot(), m_instIcon);
         if (QFile::exists(import_icon_path))
         {
-            // import icon
-            auto* icon_list = APPLICATION->icons();
-            if (icon_list->iconFileExists(m_instIcon))
-            {
-                icon_list->deleteIcon(m_instIcon);
-            }
-            icon_list->installIcons({import_icon_path});
+            m_instIcon = APPLICATION->icons()->importIcon(import_icon_path);
+            instance.setIconKey(m_instIcon);
         }
     }
     emitSucceeded();
