@@ -34,7 +34,7 @@ class InstanceStaging : public Task
     Q_OBJECT
 public:
     InstanceStaging(InstanceList* parent, InstanceTask* child, QString path,
-                    const InstanceName& name, QString group);
+                    QString group);
     ~InstanceStaging() override;
 
     static QString createStagingPath(const QString& root);
@@ -63,7 +63,6 @@ private:
     ExponentialSeries m_backoff;
     QString m_staging_path;
     unique_qobject_ptr<InstanceTask> m_child;
-    InstanceName m_instance_name;
     QString m_group_name;
     QTimer m_backoff_timer;
     QFutureWatcher<bool> m_record_watcher;

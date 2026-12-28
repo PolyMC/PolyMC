@@ -729,7 +729,7 @@ Task* InstanceList::wrapInstanceTask(InstanceTask* task)
     const QString staging_path = getStagedInstancePath();
     task->setStagingPath(staging_path);
     task->setParentSettings(m_global_settings);
-    return new InstanceStaging(this, task, staging_path, *task, task->group());
+    return new InstanceStaging(this, task, staging_path, task->group());
 }
 
 QString InstanceList::getStagedInstancePath()
@@ -769,7 +769,31 @@ bool InstanceList::commitStagedInstance(const QString& path,
     }
     else
     {
-        instance_id = FS::dirNameFromString(name.modifiedName(), m_inst_dir);
+        // Leave headroom below 255-byte NAME_MAX for Windows reserved-name
+        // prefixing and dirNameFromString collision suffixes.
+        constexpr qsizetype k_max_instance_dir_bytes = 200;
+        QString base_name = name.modifiedName();
+        if (base_name.size() > k_max_instance_dir_bytes ||
+            base_name.toUtf8().size() > k_max_instance_dir_bytes)
+        {
+            base_name.truncate(k_max_instance_dir_bytes);
+            while (base_name.toUtf8().size() > k_max_instance_dir_bytes)
+            {
+                base_name.chop(1);
+            }
+            if (!base_name.isEmpty() && base_name.back().isHighSurrogate())
+            {
+                base_name.chop(1);
+            }
+        }
+        instance_id = FS::dirNameFromString(base_name, m_inst_dir);
+    }
+
+    if (instance_id.isEmpty())
+    {
+        qCWarning(lcLauncher) << "Failed to pick folder name for instance"
+                              << name.modifiedName();
+        return false;
     }
 
     {

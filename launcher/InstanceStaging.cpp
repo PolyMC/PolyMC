@@ -62,13 +62,11 @@ constexpr unsigned k_max_backoff = 16;
 }  // namespace
 
 InstanceStaging::InstanceStaging(InstanceList* parent, InstanceTask* child,
-                                 QString path, const InstanceName& name,
-                                 QString group)
+                                 QString path, QString group)
     : m_parent(parent),
       m_backoff(k_min_backoff, k_max_backoff),
       m_staging_path(std::move(path)),
       m_child(child),
-      m_instance_name(name),
       m_group_name(std::move(group))
 {
     connect(child, &Task::succeeded, this,
@@ -162,12 +160,11 @@ void InstanceStaging::writeDownloadRecord()
     }
     else if (m_child->shouldOverride())
     {
-        updated =
-            m_parent->getInstanceByManagedName(m_instance_name.originalName());
+        updated = m_parent->getInstanceByManagedName(m_child->originalName());
         if (!updated)
         {
-            updated = m_parent->getInstanceByManagedName(
-                m_instance_name.modifiedName());
+            updated =
+                m_parent->getInstanceByManagedName(m_child->modifiedName());
         }
     }
     m_record_watcher.setFuture(QtConcurrent::run(
@@ -178,8 +175,7 @@ void InstanceStaging::writeDownloadRecord()
 void InstanceStaging::childSucceeded()
 {
     const unsigned sleep_time = m_backoff.next();
-    if (m_parent->commitStagedInstance(m_staging_path, m_instance_name,
-                                       m_group_name,
+    if (m_parent->commitStagedInstance(m_staging_path, *m_child, m_group_name,
                                        m_child->shouldOverride(),
                                        m_child->targetInstanceId()))
     {
@@ -196,7 +192,7 @@ void InstanceStaging::childSucceeded()
         return;
     }
 
-    qCDebug(lcLauncher) << "Failed to commit instance" << m_instance_name.name()
+    qCDebug(lcLauncher) << "Failed to commit instance" << m_child->name()
                         << "Initiating backoff:" << sleep_time;
     setStatus(tr("Finalizing instance"));
     setProgressFormat(QString());

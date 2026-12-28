@@ -29,6 +29,7 @@ set(TEST_SOURCES
     AssetColorSampler_test.cpp
     Accessibility_test.cpp
     ModpackExport_test.cpp
+    InstanceStaging_test.cpp
 )
 
 set(TEST_NAMES "")
