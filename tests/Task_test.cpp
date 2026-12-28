@@ -2,7 +2,6 @@
 #include <QTest>
 
 #include <tasks/ConcurrentTask.h>
-#include <tasks/MultipleOptionsTask.h>
 #include <tasks/SequentialTask.h>
 #include <tasks/Task.h>
 
@@ -189,29 +188,6 @@ private Q_SLOTS:
                  "Task didn't finish as it should.");
         verifyFinishedTasks(t, QList<const Task*>{p1, p2, p3},
                             QList<const Task*>{});
-    }
-
-    void test_basicMultipleOptionsRun()
-    {
-        auto t1 = makeUniqueQObjectPtr<BasicTask>();
-        auto t2 = makeUniqueQObjectPtr<BasicTask>();
-        auto t3 = makeUniqueQObjectPtr<BasicTask>();
-        const Task* p1 = t1.get();
-        const Task* p2 = t2.get();
-        const Task* p3 = t3.get();
-
-        MultipleOptionsTask t;
-
-        t.addTask(std::move(t1));
-        t.addTask(std::move(t2));
-        t.addTask(std::move(t3));
-
-        QSignalSpy finished(&t, &Task::finished);
-        t.start();
-        QVERIFY2(!finished.isEmpty() || finished.wait(1000),
-                 "Task didn't finish as it should.");
-        verifyFinishedTasks(t, QList<const Task*>{p1},
-                            QList<const Task*>{p2, p3});
     }
 };
 

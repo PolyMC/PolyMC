@@ -761,8 +761,6 @@ void ModrinthCreationTask::startCreation()
 
         if (!file.downloads.empty())
         {
-            // FIXME: This really needs to be put into a ConcurrentTask of
-            // MultipleOptionsTask's , once those exist :)
             m_fallback_downloads.insert(
                 download_ptr,
                 {&file, path, QPointer<Net::Download>(download_ptr)});

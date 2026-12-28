@@ -187,7 +187,6 @@ set(LAUNCHER_SOURCES
     modplatform/technic/SolderPackInstallTask.cpp
     modplatform/technic/SolderPackManifest.cpp
     modplatform/technic/TechnicPackProcessor.cpp
-    mojang/PackageManifest.cpp
     net/Download.cpp
     net/FetchFlameAPIKey.cpp
     net/FileSink.cpp
@@ -208,7 +207,6 @@ set(LAUNCHER_SOURCES
     settings/Setting.cpp
     settings/SettingsObject.cpp
     tasks/ConcurrentTask.cpp
-    tasks/MultipleOptionsTask.cpp
     tasks/SequentialTask.cpp
     tasks/Task.cpp
     tasks/TransferProgress.cpp

@@ -6,7 +6,6 @@ set(TEST_SOURCES
     LogModel_test.cpp
     ArchiveExtractor_test.cpp
     GradleSpecifier_test.cpp
-    PackageManifest_test.cpp
     MojangVersionFormat_test.cpp
     Library_test.cpp
     ResourceFolderModel_test.cpp
