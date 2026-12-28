@@ -48,8 +48,23 @@
 #include "Application.h"
 #include "InstanceImportTask.h"
 #include "modplatform/modrinth/ModrinthSource.h"
+#ifdef LAUNCHER_ENABLE_IROH
+#include "p2p/ModpackShareTask.h"
+#endif
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+bool isShareCode([[maybe_unused]] const QString& input)
+{
+#ifdef LAUNCHER_ENABLE_IROH
+    return isModpackShareCode(input);
+#else
+    return false;
+#endif
+}
+}  // namespace
 
 QIcon ImportPage::icon() const
 {
@@ -68,7 +83,7 @@ public:
         {
             return Acceptable;
         }
-        else if (QFile::exists(input))
+        else if (QFile::exists(input) || isShareCode(input))
         {
             return Acceptable;
         }
@@ -83,6 +98,7 @@ ImportPage::ImportPage(NewInstanceDialog* dialog, QWidget* parent)
     : QWidget(parent), ui(new Ui::ImportPage), dialog(dialog)
 {
     ui->setupUi(this);
+    retranslate();
     ui->modpackEdit->setValidator(new UrlValidator(ui->modpackEdit));
     connect(ui->modpackEdit, &QLineEdit::textChanged, this,
             &ImportPage::updateState);
@@ -101,6 +117,17 @@ bool ImportPage::shouldDisplay() const
 void ImportPage::retranslate()
 {
     ui->retranslateUi(this);
+#ifdef LAUNCHER_ENABLE_IROH
+    ui->modpackLabel->setText(
+        tr("Share code, local file or link to a direct download:"));
+    ui->modpackEdit->setPlaceholderText(
+        tr("Paste a share code or link, or choose a file"));
+    ui->label->setText(
+        tr("Share codes only work while the other person's "
+           "launcher is running.\n\n"
+           "The following file types are implemented (both for "
+           "local files and URLs):"));
+#endif
 }
 
 void ImportPage::openedImpl()
@@ -117,6 +144,19 @@ void ImportPage::updateState()
     if (ui->modpackEdit->hasAcceptableInput())
     {
         QString input = ui->modpackEdit->text();
+#ifdef LAUNCHER_ENABLE_IROH
+        if (isShareCode(input))
+        {
+            auto* task = new InstanceImportTask(
+                QUrl(),
+                dialog->parentWidget() ? dialog->parentWidget() : dialog);
+            task->setShareCode(input);
+            // Replaced by the actual name once we are connected
+            dialog->setSuggestedPack(tr("Shared instance"), task);
+            dialog->setSuggestedIcon(u"default"_s);
+            return;
+        }
+#endif
         auto url = QUrl::fromUserInput(input);
         if (url.isLocalFile())
         {

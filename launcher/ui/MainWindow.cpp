@@ -110,6 +110,10 @@
 #include "ui/dialogs/IconPickerDialog.h"
 #include "ui/dialogs/CopyInstanceDialog.h"
 #include "ui/dialogs/ExportInstanceDialog.h"
+#ifdef LAUNCHER_ENABLE_IROH
+#include "ui/dialogs/ShareCodeDialog.h"
+#include "ui/dialogs/ShareInstanceDialog.h"
+#endif
 
 #include "KonamiCode.h"
 
@@ -350,6 +354,9 @@ public:
     TranslatedAction actionScreenshots;
     TranslatedAction actionExportInstance;
     TranslatedAction actionUpdateInstanceFromFile;
+#ifdef LAUNCHER_ENABLE_IROH
+    TranslatedAction actionShareInstance;
+#endif
     QVector<TranslatedAction*> all_actions;
 
     LabeledToolButton* renameButton = nullptr;
@@ -758,6 +765,9 @@ public:
         actionViewSelectedInstFolder->setEnabled(enabled);
         actionExportInstance->setEnabled(enabled);
         actionUpdateInstanceFromFile->setEnabled(enabled);
+#ifdef LAUNCHER_ENABLE_IROH
+        actionShareInstance->setEnabled(enabled);
+#endif
         actionDeleteInstance->setEnabled(enabled);
         actionCopyInstance->setEnabled(enabled);
     }
@@ -1019,6 +1029,21 @@ public:
             "Update the selected instance from a local .zip or .mrpack "
             "modpack."));
         all_actions.append(&actionUpdateInstanceFromFile);
+
+#ifdef LAUNCHER_ENABLE_IROH
+        actionShareInstance = TranslatedAction(window);
+        actionShareInstance->setObjectName(
+            QStringLiteral("actionShareInstance"));
+        actionShareInstance.setTextId(
+            QT_TRANSLATE_NOOP("MainWindow", "S&hare Instance..."));
+        actionShareInstance.setTooltipId(QT_TRANSLATE_NOOP(
+            "MainWindow",
+            "Share the selected instance directly with other people."));
+        actionShareInstance->setShortcut(QKeySequence(tr("Ctrl+S")));
+        // It is only in the context menu, the shortcut wouldn't work otherwise
+        window->addAction(actionShareInstance);
+        all_actions.append(&actionShareInstance);
+#endif
 
         actionDeleteInstance = TranslatedAction(window);
         actionDeleteInstance->setObjectName(
@@ -1502,6 +1527,12 @@ void MainWindow::showInstanceContextMenu(const QPoint& pos)
 
         // replace the rename widget with an actual action
         actions.replace(1, ui->actionRenameInstance);
+
+#ifdef LAUNCHER_ENABLE_IROH
+        QAction* actionExport = ui->actionExportInstance;
+        actions.insert(actions.indexOf(actionExport) + 1,
+                       ui->actionShareInstance);
+#endif
 
         // add header
         actions.prepend(separator_action);
@@ -2629,6 +2660,21 @@ void MainWindow::on_actionUpdateInstanceFromFile_triggered()
     runModalTask(task.get());
 }
 
+#ifdef LAUNCHER_ENABLE_IROH
+void MainWindow::on_actionShareInstance_triggered()
+{
+    if (!m_selectedInstance)
+    {
+        return;
+    }
+    ShareInstanceDialog dialog(m_selectedInstance, this);
+    if (dialog.exec() == QDialog::Accepted)
+    {
+        ShareCodeDialog(dialog.shareId(), this).exec();
+    }
+}
+#endif
+
 void MainWindow::on_actionRenameInstance_triggered()
 {
     if (m_selectedInstance)
@@ -2797,6 +2843,9 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
         ui->actionUpdateInstanceFromFile->setEnabled(
             !m_selectedInstance->isRunning());
+#ifdef LAUNCHER_ENABLE_IROH
+        ui->actionShareInstance->setEnabled(m_selectedInstance->canExport());
+#endif
         ui->renameButton->setText(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();

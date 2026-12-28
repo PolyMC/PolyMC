@@ -501,6 +501,18 @@ void ZipWriter::abortAndFree() noexcept
     }
 }
 
+void ZipWriter::setCompressed(bool compressed) noexcept
+{
+    const int ret = compressed
+                        ? archive_write_zip_set_compression_deflate(m_archive)
+                        : archive_write_zip_set_compression_store(m_archive);
+    if (ret != ARCHIVE_OK)
+    {
+        qCWarning(lcFS) << "Failed to set the zip compression:"
+                        << archiveErrorString(m_archive);
+    }
+}
+
 bool ZipWriter::addData(const QString& name, const QByteArray& data)
 {
     struct archive_entry* entry = archive_entry_new();

@@ -16,6 +16,7 @@
 #include "net/NetJob.h"
 #include "tasks/Task.h"
 
+class MinecraftInstance;
 class QWidget;
 
 namespace ModpackExport
@@ -119,6 +120,10 @@ struct ReviewEntry
 // Paths in the game folder that don't belong into a modpack unless the user
 // wants them to: worlds, backups, logs, caches and other personal data
 QStringList defaultBlockedPaths();
+// The same paths relative to the instance root, for Options::blockedPaths.
+// Doesn't block the worlds with these folder names.
+QStringList defaultBlockedPaths(const MinecraftInstance& instance,
+                                const QStringList& included_worlds = {});
 
 // Whether the platform's manifest can link to a file at this path
 bool canLink(Format format, const QString& path);

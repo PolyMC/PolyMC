@@ -10,6 +10,14 @@ See [github repo](https://github.com/FeralInteractive/gamemode).
 
 BSD-3-Clause licensed
 
+## iroh-c-ffi
+
+C FFI bindings for [iroh](https://github.com/n0-computer/iroh), used for peer-to-peer instance sharing. Only built when the `Launcher_ENABLE_IROH` CMake option is enabled.
+
+See [github repo](https://github.com/n0-computer/iroh-c-ffi).
+
+Dual-licensed under MIT or Apache-2.0.
+
 ## javacheck
 
 Simple Java tool that prints the JVM details - version and platform bitness.

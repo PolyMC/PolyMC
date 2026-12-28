@@ -33,6 +33,14 @@ set(TEST_SOURCES
     IconList_test.cpp
 )
 
+if(Launcher_ENABLE_IROH)
+    list(APPEND TEST_SOURCES
+        Iroh_test.cpp
+        InstancePack_test.cpp
+        ModpackShare_test.cpp
+    )
+endif()
+
 set(TEST_NAMES "")
 foreach(src IN LISTS TEST_SOURCES)
     cmake_path(GET src STEM func_name)
@@ -59,3 +67,8 @@ foreach(test_name IN LISTS TEST_NAMES)
     string(REPLACE "_test" "" display_name "${test_name}")
     add_test(NAME "${display_name}" COMMAND LauncherTests "${test_name}")
 endforeach()
+
+if(Launcher_ENABLE_IROH)
+    # iroh's accept call has no timeout of its own
+    set_tests_properties(Iroh PROPERTIES TIMEOUT 60)
+endif()

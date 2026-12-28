@@ -57,6 +57,12 @@
 
 #include "settings/INISettingsObject.h"
 
+#ifdef LAUNCHER_ENABLE_IROH
+#include "p2p/InstancePackTask.h"
+#include "p2p/Iroh.h"
+#include "p2p/ModpackShareTask.h"
+#endif
+
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -192,6 +198,12 @@ bool InstanceImportTask::abort()
         return false;
     }
 
+#ifdef LAUNCHER_ENABLE_IROH
+    if (m_receive_task && m_receive_task->isRunning())
+    {
+        return m_receive_task->abort();
+    }
+#endif
     if (m_filesNetJob)
     {
         return m_filesNetJob->abort();
@@ -208,6 +220,14 @@ bool InstanceImportTask::abort()
 void InstanceImportTask::executeTask()
 {
     setAbortable(true);
+
+#ifdef LAUNCHER_ENABLE_IROH
+    if (!m_share_code.isEmpty())
+    {
+        receiveSharedPack();
+        return;
+    }
+#endif
 
     if (m_sourceUrl.isLocalFile())
     {
@@ -249,6 +269,50 @@ void InstanceImportTask::executeTask()
         m_filesNetJob->start();
     }
 }
+
+#ifdef LAUNCHER_ENABLE_IROH
+void InstanceImportTask::receiveSharedPack()
+{
+    // Not in the staging folder, because that becomes the instance
+    if (FS::ensureFolderPathExists(u"cache"_s))
+    {
+        m_receive_dir =
+            std::make_unique<QTemporaryDir>(u"cache/shared-pack-XXXXXX"_s);
+    }
+    if (!m_receive_dir || !m_receive_dir->isValid())
+    {
+        emitFailed(tr("Can't create a folder for the modpack."));
+        return;
+    }
+    m_archivePath =
+        QFileInfo(m_receive_dir->filePath(u"pack.zip"_s)).absoluteFilePath();
+    m_sourceUrl = QUrl::fromLocalFile(m_archivePath);
+
+    m_receive_task = std::make_unique<ModpackReceiveTask>(
+        m_share_code, m_archivePath, Iroh::Network::Internet);
+    auto* task = m_receive_task.get();
+    connect(task, &Task::status, this, &InstanceImportTask::setStatus);
+    connect(task, &Task::progress, this, &InstanceImportTask::setProgress);
+    connect(task, &Task::details, this, &Task::details);
+    connect(task, &Task::failed, this, &InstanceImportTask::emitFailed);
+    connect(task, &Task::aborted, this, &InstanceImportTask::emitAborted);
+    connect(task, &Task::succeeded, this,
+            &InstanceImportTask::sharedPackReceived);
+    task->start();
+}
+
+void InstanceImportTask::sharedPackReceived()
+{
+    const auto pack_name =
+        QFileInfo(m_receive_task->packName()).completeBaseName();
+    if (m_modified_name.isEmpty() && !pack_name.isEmpty())
+    {
+        // Not the original name, that gets a version appended
+        m_modified_name = pack_name;
+    }
+    processZipPack();
+}
+#endif
 
 void InstanceImportTask::downloadSucceeded()
 {
@@ -293,7 +357,19 @@ void InstanceImportTask::processZipPack()
     // NOTE: Prioritize modpack platforms that aren't searched for recursively.
     // Especially Flame has a very common filename for its manifest, which may
     // appear inside overrides for example
-    if (probe.m_modrinth_found)
+#ifdef LAUNCHER_ENABLE_IROH
+    if (!m_share_code.isEmpty())
+    {
+        // Other formats would download files from their platforms
+        if (probe.m_manifest_name == "instance.cfg"_L1 &&
+            probe.m_root_directory.isEmpty())
+        {
+            m_modpackType = ModpackType::MultiMC;
+        }
+    }
+    else
+#endif
+        if (probe.m_modrinth_found)
     {
         // process as Modrinth pack
         qCDebug(lcLauncher) << "Modrinth:" << probe.m_modrinth_found;
@@ -522,6 +598,21 @@ void InstanceImportTask::processMultiMC()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+#ifdef LAUNCHER_ENABLE_IROH
+    if (!m_share_code.isEmpty())
+    {
+        const auto config = FS::read(config_path);
+        const auto written =
+            config ? FS::write(config_path,
+                               InstancePackTask::filterConfig(config.value()))
+                   : Result<>(Unexpected(config.error()));
+        if (!written)
+        {
+            emitFailed(written.error());
+            return;
+        }
+    }
+#endif
     const auto instance_settings =
         std::make_shared<INISettingsObject>(config_path);
 

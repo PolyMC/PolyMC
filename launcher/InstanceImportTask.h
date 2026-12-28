@@ -39,6 +39,7 @@
 #include "QObjectPtr.h"
 #include "net/NetJob.h"
 #include "tasks/TransferProgress.h"
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QFuture>
 #include <QFutureWatcher>
@@ -48,10 +49,12 @@
 #include "modplatform/flame/PackManifest.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
+#include <memory>
 #include <optional>
 #include <utility>
 
 class InstanceCreationTask;
+class ModpackReceiveTask;
 namespace Flame
 {
 class FileResolvingTask;
@@ -73,11 +76,23 @@ public:
         m_modrinth_project = std::move(project);
     }
 
+#ifdef LAUNCHER_ENABLE_IROH
+    // Get the pack from another launcher instead of the source URL
+    void setShareCode(QString code)
+    {
+        m_share_code = std::move(code);
+    }
+#endif
+
 protected:
     //! Entry point for tasks.
     virtual void executeTask() override;
 
 private:
+#ifdef LAUNCHER_ENABLE_IROH
+    void receiveSharedPack();
+    void sharedPackReceived();
+#endif
     void processZipPack();
     void processMultiMC();
     void processTechnic();
@@ -101,6 +116,11 @@ private Q_SLOTS:
 private: /* data */
     NetJob::Ptr m_filesNetJob;
     QUrl m_sourceUrl;
+#ifdef LAUNCHER_ENABLE_IROH
+    QString m_share_code;
+    std::unique_ptr<QTemporaryDir> m_receive_dir;
+    std::unique_ptr<ModpackReceiveTask> m_receive_task;
+#endif
     QString m_archivePath;
     bool m_downloadRequired = false;
     QFuture<bool> m_extractFuture;

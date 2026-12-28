@@ -357,6 +357,18 @@ elseif(WIN32 AND Qt6_VERSION VERSION_LESS "6.8.0")
     list(APPEND LAUNCHER_SOURCES ui/WinDarkmode.cpp)
 endif()
 
+if(Launcher_ENABLE_IROH)
+    list(APPEND LAUNCHER_SOURCES
+        p2p/InstancePackTask.cpp
+        p2p/Iroh.cpp
+        p2p/ModpackShareManager.cpp
+        p2p/ModpackShareTask.cpp
+        ui/dialogs/ShareCodeDialog.cpp
+        ui/dialogs/ShareInstanceDialog.cpp
+        ui/pages/global/SharedInstancesPage.cpp
+    )
+endif()
+
 set(LAUNCHER_QRCS
     resources/OSX/OSX.qrc
     resources/backgrounds/backgrounds.qrc
@@ -444,6 +456,11 @@ target_link_libraries(Launcher_logic
     Qt6::Gui
     Qt6::Widgets
 )
+
+if(Launcher_ENABLE_IROH)
+    target_link_libraries(Launcher_logic iroh::c_ffi)
+    target_compile_definitions(Launcher_logic PUBLIC LAUNCHER_ENABLE_IROH)
+endif()
 
 if(TARGET archive_static)
     target_link_libraries(Launcher_logic archive_static)

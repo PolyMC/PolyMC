@@ -104,6 +104,10 @@ public:
     [[nodiscard]] bool close();
     void abortAndFree() noexcept;
 
+    // Whether the entries added from now on are compressed, which they are by
+    // default
+    void setCompressed(bool compressed) noexcept;
+
     [[nodiscard]] bool addData(const QString& name, const QByteArray& data);
     [[nodiscard]] bool addDiskFile(const QFileInfo& source,
                                    const QString& relative);

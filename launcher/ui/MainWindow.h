@@ -162,6 +162,9 @@ private Q_SLOTS:
     void on_actionExportInstance_triggered();
 
     void on_actionUpdateInstanceFromFile_triggered();
+#ifdef LAUNCHER_ENABLE_IROH
+    void on_actionShareInstance_triggered();
+#endif
 
     void on_actionRenameInstance_triggered();
     void on_renameButton_clicked(bool)

@@ -11,8 +11,10 @@
 #include <FileSystem.h>
 #include <Json.h>
 #include <MMCZip.h>
+#include <minecraft/MinecraftInstance.h>
 #include <modplatform/ModpackExportTask.h>
 #include <modplatform/helpers/DownloadRecord.h>
+#include <settings/INISettingsObject.h>
 
 using namespace Qt::StringLiterals;
 
@@ -213,6 +215,39 @@ private Q_SLOTS:
         const auto files = collectFiles(options, aborted);
         QCOMPARE(files.size(), 1);
         QCOMPARE(files.first().path, u"config/a.cfg"_s);
+    }
+
+    void includedWorlds()
+    {
+        QTemporaryDir dir;
+        auto options = makeOptions(dir, Format::Modrinth);
+        const QDir game(options.gameRoot);
+        (void)FS::write(game.filePath(u"saves/World/level.dat"_s), "world");
+        (void)FS::write(game.filePath(u"saves/World/region/r.0.0.mca"_s),
+                        "region");
+        (void)FS::write(game.filePath(u"saves/World 2/level.dat"_s), "private");
+        (void)FS::write(game.filePath(u"saves/.hidden/level.dat"_s), "private");
+        (void)FS::write(game.filePath(u"logs/latest.log"_s), "log");
+
+        const MinecraftInstance instance(
+            std::make_shared<INISettingsObject>(dir.filePath(u"global.cfg"_s)),
+            std::make_shared<INISettingsObject>(
+                dir.filePath(u"instance.cfg"_s)),
+            options.instanceRoot);
+        QCOMPARE(QDir(instance.gameRoot()), game);
+        const std::atomic_bool aborted = false;
+        options.blockedPaths = defaultBlockedPaths(instance);
+        QVERIFY(collectFiles(options, aborted).isEmpty());
+
+        options.blockedPaths = defaultBlockedPaths(instance, {u"World"_s});
+        QStringList paths;
+        for (const auto& file : collectFiles(options, aborted))
+        {
+            paths.append(file.path);
+        }
+        paths.sort();
+        QCOMPARE(paths, QStringList({u"saves/World/level.dat"_s,
+                                     u"saves/World/region/r.0.0.mca"_s}));
     }
 
     void leaveOutDisabled()

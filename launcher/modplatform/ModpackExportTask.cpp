@@ -7,6 +7,7 @@
 #include "Json.h"
 #include "Logging.h"
 #include "MMCZip.h"
+#include "minecraft/MinecraftInstance.h"
 #include "SeparatorPrefixTree.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/helpers/DownloadRecord.h"
@@ -252,6 +253,34 @@ QStringList defaultBlockedPaths()
             u"usernamecache.json"_s,
             u"visualprospecting"_s,
             u"xaero"_s};
+}
+
+QStringList defaultBlockedPaths(const MinecraftInstance& instance,
+                                const QStringList& included_worlds)
+{
+    const auto game_folder =
+        QDir(instance.instanceRoot()).relativeFilePath(instance.gameRoot());
+    QStringList blocked;
+    for (const auto& path : defaultBlockedPaths())
+    {
+        if (path != "saves"_L1 || included_worlds.isEmpty())
+        {
+            blocked.append(FS::pathCombine(game_folder, path));
+            continue;
+        }
+        // Block everything else in the folder instead
+        const auto saves = QDir(FS::pathCombine(instance.gameRoot(), path))
+                               .entryList(QDir::AllEntries | QDir::Hidden |
+                                          QDir::System | QDir::NoDotAndDotDot);
+        for (const auto& name : saves)
+        {
+            if (!included_worlds.contains(name))
+            {
+                blocked.append(FS::pathCombine(game_folder, path, name));
+            }
+        }
+    }
+    return blocked;
 }
 
 bool canLink(Format format, const QString& path)

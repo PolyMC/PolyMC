@@ -152,6 +152,11 @@
 #include "translations/TranslationsModel.h"
 #include "meta/Index.h"
 
+#ifdef LAUNCHER_ENABLE_IROH
+#include "p2p/Iroh.h"
+#include "p2p/ModpackShareManager.h"
+#include "ui/pages/global/SharedInstancesPage.h"
+#endif
 #include <FileSystem.h>
 #include <DesktopServices.h>
 #include <LibraryUtils.h>
@@ -264,6 +269,9 @@ struct ApplicationPrivate
     std::shared_ptr<SettingsObject> m_settings;
     std::unique_ptr<InstanceList> m_instances;
     std::unique_ptr<IconList> m_icons;
+#ifdef LAUNCHER_ENABLE_IROH
+    std::unique_ptr<ModpackShareManager> m_modpack_shares;
+#endif
     std::unique_ptr<JavaInstallList> m_javalist;
     std::unique_ptr<TranslationsModel> m_translations;
     std::unique_ptr<GenericPageProvider> m_global_settings_provider;
@@ -878,6 +886,9 @@ Application::Application(int& argc, char** argv)
             m_d->m_global_settings_provider->addPage<ExternalToolsPage>();
             m_d->m_global_settings_provider->addPage<AccountListPage>();
             m_d->m_global_settings_provider->addPage<APIPage>();
+#ifdef LAUNCHER_ENABLE_IROH
+            m_d->m_global_settings_provider->addPage<SharedInstancesPage>();
+#endif
         }
         qCDebug(lcLauncher) << "<> Settings loaded.";
     }
@@ -983,6 +994,12 @@ Application::Application(int& argc, char** argv)
         m_d->m_instances->loadList();
         qCDebug(lcLauncher) << "<> Instances loaded.";
     }
+
+#ifdef LAUNCHER_ENABLE_IROH
+    m_d->m_modpack_shares = std::make_unique<ModpackShareManager>(
+        u"shares"_s, Iroh::Network::Internet);
+    m_d->m_modpack_shares->load();
+#endif
 
     // and accounts
     {
@@ -1117,6 +1134,9 @@ void Application::onAboutToQuit()
     // save any remaining instance state
     m_d->m_instances->saveNow();
     m_d->m_metacache->SaveNow();
+#ifdef LAUNCHER_ENABLE_IROH
+    m_d->m_modpack_shares.reset();
+#endif
     {
         QMutexLocker locker(&g_log_mutex);
         if (g_log_file)
@@ -1507,6 +1527,13 @@ InstanceList* Application::instances() const
 {
     return m_d->m_instances.get();
 }
+
+#ifdef LAUNCHER_ENABLE_IROH
+ModpackShareManager* Application::modpackShares() const
+{
+    return m_d->m_modpack_shares.get();
+}
+#endif
 
 IconList* Application::icons() const
 {

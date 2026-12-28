@@ -62,6 +62,7 @@ struct MinecraftServerTarget;
 class QNetworkAccessManager;
 class QVariant;
 class QWidget;
+class ModpackShareManager;
 class Setting;
 class SettingsObject;
 class TranslationsModel;
@@ -135,6 +136,10 @@ public:
     JavaInstallList* javalist();
 
     InstanceList* instances() const;
+
+#ifdef LAUNCHER_ENABLE_IROH
+    ModpackShareManager* modpackShares() const;
+#endif
 
     IconList* icons() const;
 

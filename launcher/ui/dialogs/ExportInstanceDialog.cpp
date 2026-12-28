@@ -809,13 +809,7 @@ void ExportInstanceDialog::loadPackIgnore()
         QStringList blocked;
         if (m_is_modpack)
         {
-            const auto game_folder =
-                QDir(m_instance->instanceRoot())
-                    .relativeFilePath(m_instance->gameRoot());
-            for (const auto& path : ModpackExport::defaultBlockedPaths())
-            {
-                blocked.append(FS::pathCombine(game_folder, path));
-            }
+            blocked = ModpackExport::defaultBlockedPaths(*m_instance);
         }
         proxyModel->setBlockedPaths(blocked);
         return;

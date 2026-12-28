@@ -7,3 +7,6 @@
 [submodule "libraries/zlib"]
 	path = libraries/zlib
 	url = https://github.com/madler/zlib.git
+[submodule "libraries/iroh-c-ffi"]
+	path = libraries/iroh-c-ffi
+	url = https://github.com/n0-computer/iroh-c-ffi.git

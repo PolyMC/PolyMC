@@ -58,7 +58,7 @@ public:
     virtual ~ImportPage();
     virtual QString displayName() const override
     {
-        return tr("Import from zip");
+        return tr("Import Modpack");
     }
     virtual QIcon icon() const override;
     virtual QString id() const override
