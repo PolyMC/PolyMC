@@ -16,22 +16,6 @@
         "type": "github"
       }
     },
-    "libnbtplusplus": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1650031308,
-        "narHash": "sha256-TvVOjkUobYJD9itQYueELJX3wmecvEdCbJ0FinW2mL4=",
-        "owner": "PolyMC",
-        "repo": "libnbtplusplus",
-        "rev": "2203af7eeb48c45398139b583615134efd8d407f",
-        "type": "github"
-      },
-      "original": {
-        "owner": "PolyMC",
-        "repo": "libnbtplusplus",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1761880412,
@@ -51,7 +35,6 @@
     "root": {
       "inputs": {
         "flake-compat": "flake-compat",
-        "libnbtplusplus": "libnbtplusplus",
         "nixpkgs": "nixpkgs",
         "tomlplusplus": "tomlplusplus"
       }
