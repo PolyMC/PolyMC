@@ -113,20 +113,6 @@ VisualGroup::VisualGroup(const QString& text, InstanceView* view)
 {
 }
 
-VisualGroup::VisualGroup(const VisualGroup* other)
-    : view(other->view),
-      text(other->text),
-      collapsed(other->collapsed),
-      m_show_header(other->m_show_header),
-      m_item_count(other->m_item_count)
-{
-}
-
-void VisualGroup::update()
-{
-    update(items());
-}
-
 void VisualGroup::update(const QList<QModelIndex>& indices)
 {
     m_item_count = static_cast<int>(indices.size());
@@ -156,13 +142,13 @@ void VisualGroup::update(const QList<QModelIndex>& indices)
             max_row_height = 0;
         }
 
-        const int item_height =
-            view->itemDelegate()->sizeHint(view_item_option, item).height();
-        if (item_height > max_row_height)
+        const QSize item_size =
+            view->itemDelegate()->sizeHint(view_item_option, item);
+        if (item_size.height() > max_row_height)
         {
-            max_row_height = item_height;
+            max_row_height = item_size.height();
         }
-        rows[current_row].items.append(item);
+        rows[current_row].items.append(VisualItem{item, item_size});
         position_in_row++;
     }
     rows[current_row].height = max_row_height;
@@ -176,7 +162,7 @@ QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
     {
         for (int x = 0; x < row.items.size(); x++)
         {
-            if (row.items[x] == index)
+            if (row.items[x].index == index)
             {
                 return qMakePair(x, y);
             }
@@ -189,36 +175,11 @@ QPair<int, int> VisualGroup::positionOf(const QModelIndex& index) const
     return qMakePair(0, 0);
 }
 
-int VisualGroup::rowTopOf(const QModelIndex& index) const
-{
-    const auto position = positionOf(index);
-    if (position.second < 0 || position.second >= rows.size())
-    {
-        return 0;
-    }
-    return rows[position.second].top;
-}
-
-int VisualGroup::rowHeightOf(const QModelIndex& index) const
-{
-    const auto position = positionOf(index);
-    if (position.second < 0 || position.second >= rows.size())
-    {
-        return 0;
-    }
-    return rows[position.second].height;
-}
-
 QRect VisualGroup::headerRect() const
 {
     const int width = qMax(0, view->viewport()->width() - view->m_leftMargin -
                                   view->m_rightMargin);
     return QRect(view->m_leftMargin, verticalPosition(), width, headerHeight());
-}
-
-int VisualGroup::itemCount() const
-{
-    return m_item_count;
 }
 
 VisualGroup::HitResults VisualGroup::hitScan(const QPoint& pos) const
@@ -463,18 +424,4 @@ int VisualGroup::numRows() const
 int VisualGroup::verticalPosition() const
 {
     return m_verticalPosition;
-}
-
-QList<QModelIndex> VisualGroup::items() const
-{
-    QList<QModelIndex> indices;
-    for (int i = 0; i < view->model()->rowCount(); ++i)
-    {
-        const QModelIndex index = view->model()->index(i, 0);
-        if (index.data(InstanceViewRoles::GroupRole).toString() == text)
-        {
-            indices.append(index);
-        }
-    }
-    return indices;
 }

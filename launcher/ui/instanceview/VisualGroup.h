@@ -15,38 +15,45 @@
 
 #pragma once
 
-#include <QString>
-#include <QRect>
 #include <QList>
+#include <QModelIndex>
 #include <QPair>
 #include <QPoint>
-#include <QVector>
+#include <QRect>
+#include <QSize>
+#include <QString>
 #include <QStyleOption>
+#include <QVector>
 
 class InstanceView;
 class QPainter;
-class QModelIndex;
+
+struct VisualItem
+{
+    QModelIndex index;
+    QSize size;
+};
 
 struct VisualRow
 {
-    QList<QModelIndex> items;
+    QList<VisualItem> items;
     int height = 0;
     int top = 0;
-    inline int size() const
+
+    int size() const
     {
-        return items.size();
+        return static_cast<int>(items.size());
     }
-    inline QModelIndex& operator[](int i)
+
+    const QModelIndex& operator[](int idx) const
     {
-        return items[i];
+        return items[idx].index;
     }
 };
 
 struct VisualGroup
 {
-    /* constructors */
     VisualGroup(const QString& text, InstanceView* view);
-    VisualGroup(const VisualGroup* other);
 
     static constexpr int headerContentGap() noexcept
     {
@@ -62,72 +69,37 @@ struct VisualGroup
         return m_show_header ? headerContentGap() : 0;
     }
 
-    /* data */
     InstanceView* view = nullptr;
     QString text;
     bool collapsed = false;
     bool m_show_header = true;
     QVector<VisualRow> rows;
-    int firstItemIndex = 0;
     int m_verticalPosition = 0;
     int m_item_count = 0;
 
-    /* logic */
-    /// update the internal list of items and flow them into the rows.
-    void update();
     void update(const QList<QModelIndex>& indices);
 
-    /// draw the header at y-position.
     void drawHeader(QPainter* painter,
                     const QStyleOptionViewItem& option) const;
 
-    /// height of the group, in total. includes a small bit of padding.
     int totalHeight() const;
-
-    /// height of the group header, in pixels
     int headerHeight() const;
-
-    /// header rectangle in geometry coordinates
     QRect headerRect() const;
-
-    /// total number of items in this group
-    int itemCount() const;
-
-    /// height of the group content, in pixels
     int contentHeight() const;
-
-    /// the number of visual rows this group has
     int numRows() const;
-
-    /// actually calculate the above value
-    int calculateNumRows() const;
-
-    /// the height at which this group starts, in pixels
     int verticalPosition() const;
-
-    /// relative geometry - top of the row of the given item
-    int rowTopOf(const QModelIndex& index) const;
-
-    /// height of the row of the given item
-    int rowHeightOf(const QModelIndex& index) const;
-
-    /// x/y position of the given item inside the group (in items!)
     QPair<int, int> positionOf(const QModelIndex& index) const;
 
     enum HitResult
     {
         NoHit = 0x0,
-        TextHit = 0x1,
         CheckboxHit = 0x2,
         HeaderHit = 0x4,
         BodyHit = 0x8
     };
     Q_DECLARE_FLAGS(HitResults, HitResult)
 
-    /// shoot! BANG! what did we hit?
     HitResults hitScan(const QPoint& pos) const;
-
-    QList<QModelIndex> items() const;
 };
 
 Q_DECLARE_OPERATORS_FOR_FLAGS(VisualGroup::HitResults)

@@ -36,10 +36,9 @@
 #pragma once
 
 #include <QAbstractItemView>
-#include <QListView>
-#include <QCache>
 #include <QItemSelectionModel>
 #include <QList>
+#include <QListView>
 #include <QPersistentModelIndex>
 #include <QPixmap>
 #include <QPoint>
@@ -49,7 +48,6 @@
 #include <QUrl>
 #include <QVector>
 #include "VisualGroup.h"
-#include <memory>
 #include <utility>
 #include <vector>
 
@@ -149,7 +147,8 @@ protected:
 
 private:
     friend struct VisualGroup;
-    std::vector<std::unique_ptr<VisualGroup>> m_groups;
+    std::vector<VisualGroup> m_groups;
+    QList<QRect> m_item_rects;
 
     visibilityFunction fVisibility = nullptr;
 
@@ -162,7 +161,6 @@ private:
     int m_itemWidth = 104;
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
-    mutable QCache<int, QRect> geometryCache;
 
     // hover state
     QPersistentModelIndex m_hovered_index;
@@ -174,15 +172,12 @@ private:
     QPoint m_pressedPosition;
     QPersistentModelIndex m_pressedIndex;
     bool m_pressedAlreadySelected = false;
-    VisualGroup* m_pressedCategory = nullptr;
-    QItemSelectionModel::SelectionFlag m_ctrlDragSelectionFlag =
-        QItemSelectionModel::NoUpdate;
-    QPoint m_lastDragPosition;
+    int m_pressed_group = -1;
 
-    VisualGroup* category(const QModelIndex& index) const;
-    VisualGroup* category(const QString& name) const;
-    VisualGroup* categoryAt(const QPoint& pos,
-                            VisualGroup::HitResults& result) const;
+    const VisualGroup* category(const QModelIndex& index) const;
+    const VisualGroup* category(const QString& name) const;
+    int categoryIndexAt(const QPoint& pos,
+                        VisualGroup::HitResults& result) const;
 
     int itemsPerRow() const
     {
@@ -198,11 +193,6 @@ private: /* methods */
     QPixmap renderToPixmap(const QModelIndexList& indices, QRect* bounds) const;
     QList<std::pair<QRect, QModelIndex>> draggablePaintPairs(
         const QModelIndexList& indices, QRect* bounds) const;
-
-    bool isDragEventAccepted(const QDropEvent* event) const;
-
-    std::pair<VisualGroup*, VisualGroup::HitResults> rowDropPos(
-        const QPoint& pos) const;
 
     void updateHoverState(const QPoint& pos);
     void clearHoverState();
