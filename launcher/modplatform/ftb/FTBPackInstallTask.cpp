@@ -51,7 +51,7 @@
 
 #include "Application.h"
 #include "BuildConfig.h"
-#include "ui/dialogs/BlockedModsDialog.h"
+#include "ui/dialogs/ScrollMessageBox.h"
 
 #include <QCryptographicHash>
 #include <QDebug>
@@ -532,7 +532,7 @@ void PackInstallTask::onResolveModsSucceeded()
         qCDebug(lcModPlatform) << "Blocked files found, displaying file list";
 
         QPointer<PackInstallTask> self(this);
-        QPointer<BlockedModsDialog> message_dialog = new BlockedModsDialog(
+        QPointer<ScrollMessageBox> message_dialog = new ScrollMessageBox(
             m_parent, tr("Blocked files found"),
             tr("The following files are not available for download in third "
                "party launchers.<br/>"

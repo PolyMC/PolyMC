@@ -21,11 +21,11 @@
 #include <QListView>
 #include <QSize>
 #include <QStringList>
+#include <QVBoxLayout>
 
 #include "Application.h"
 
 #include "IconPickerDialog.h"
-#include "ui_IconPickerDialog.h"
 
 #include "ui/instanceview/InstanceDelegate.h"
 
@@ -33,13 +33,24 @@
 #include "icons/IconUtils.h"
 #include <DesktopServices.h>
 
-IconPickerDialog::IconPickerDialog(QWidget* parent)
-    : QDialog(parent), ui(new Ui::IconPickerDialog)
+IconPickerDialog::IconPickerDialog(QWidget* parent) : QDialog(parent)
 {
-    ui->setupUi(this);
+    setWindowTitle(tr("Pick icon"));
+    resize(676, 555);
     setWindowModality(Qt::WindowModal);
 
-    auto* contents_widget = ui->iconView;
+    auto* layout = new QVBoxLayout(this);
+    m_icon_view = new QListView(this);
+    m_icon_view->setAccessibleName(tr("Icons"));
+    layout->addWidget(m_icon_view);
+
+    auto* button_box = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Horizontal, this);
+    connect(button_box, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(button_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(button_box);
+
+    auto* contents_widget = m_icon_view;
     contents_widget->setViewMode(QListView::IconMode);
     contents_widget->setFlow(QListView::LeftToRight);
     contents_widget->setIconSize(QSize(48, 48));
@@ -68,9 +79,9 @@ IconPickerDialog::IconPickerDialog(QWidget* parent)
     // NOTE: ResetRole forces the button to be on the left, while the OK/Cancel
     // ones are on the right. We win.
     auto* add_button =
-        ui->buttonBox->addButton(tr("Add Icon"), QDialogButtonBox::ResetRole);
-    auto* remove_button = ui->buttonBox->addButton(tr("Remove Icon"),
-                                                   QDialogButtonBox::ResetRole);
+        button_box->addButton(tr("Add Icon"), QDialogButtonBox::ResetRole);
+    auto* remove_button =
+        button_box->addButton(tr("Remove Icon"), QDialogButtonBox::ResetRole);
 
     connect(add_button, &QPushButton::clicked, this,
             &IconPickerDialog::addNewIcon);
@@ -84,15 +95,15 @@ IconPickerDialog::IconPickerDialog(QWidget* parent)
             &QItemSelectionModel::selectionChanged, this,
             &IconPickerDialog::selectionChanged);
 
-    auto* folder_button = ui->buttonBox->addButton(tr("Open Folder"),
-                                                   QDialogButtonBox::ResetRole);
+    auto* folder_button =
+        button_box->addButton(tr("Open Folder"), QDialogButtonBox::ResetRole);
     connect(folder_button, &QPushButton::clicked, this,
             &IconPickerDialog::openFolder);
 }
 
 bool IconPickerDialog::eventFilter(QObject* object, QEvent* event)
 {
-    if (object != ui->iconView)
+    if (object != m_icon_view)
     {
         return QDialog::eventFilter(object, event);
     }
@@ -156,7 +167,7 @@ void IconPickerDialog::selectionChanged(QItemSelection selected,
 int IconPickerDialog::execWithSelection(const QString& selection)
 {
     auto* list = APPLICATION->icons();
-    auto* contents_widget = ui->iconView;
+    auto* contents_widget = m_icon_view;
     selectedIconKey = selection;
 
     const int icon_index = list->getIconIndex(selection);
@@ -177,14 +188,8 @@ void IconPickerDialog::delayedScroll()
     {
         return;
     }
-    auto* contents_widget = ui->iconView;
-    contents_widget->scrollTo(m_pending_scroll_index);
+    m_icon_view->scrollTo(m_pending_scroll_index);
     m_pending_scroll_index = QPersistentModelIndex();
-}
-
-IconPickerDialog::~IconPickerDialog()
-{
-    delete ui;
 }
 
 void IconPickerDialog::openFolder()

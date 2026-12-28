@@ -170,7 +170,6 @@ set(LAUNCHER_SOURCES
     ui/InstanceWindow.cpp
     ui/MainWindow.cpp
     ui/dialogs/AboutDialog.cpp
-    ui/dialogs/BlockedModsDialog.cpp
     ui/dialogs/ChooseProviderDialog.cpp
     ui/dialogs/CopyInstanceDialog.cpp
     ui/dialogs/CustomMessageBox.cpp
@@ -186,7 +185,6 @@ set(LAUNCHER_SOURCES
     ui/dialogs/NewComponentDialog.cpp
     ui/dialogs/NewInstanceDialog.cpp
     ui/dialogs/NewsDialog.cpp
-    ui/dialogs/OfflineLoginDialog.cpp
     ui/dialogs/ProfileSelectDialog.cpp
     ui/dialogs/ProfileSetupDialog.cpp
     ui/dialogs/ProgressDialog.cpp

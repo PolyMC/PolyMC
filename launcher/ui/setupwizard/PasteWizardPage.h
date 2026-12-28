@@ -1,29 +1,27 @@
-#ifndef PASTEDEFAULTSCONFIRMATIONWIZARD_H
-#define PASTEDEFAULTSCONFIRMATIONWIZARD_H
+#pragma once
 
-#include <QWidget>
+#include <QString>
+
 #include "BaseWizardPage.h"
 
-namespace Ui
-{
-class PasteWizardPage;
-}
+class QLabel;
+class QRadioButton;
 
-class PasteWizardPage : public BaseWizardPage
+class PasteWizardPage final : public BaseWizardPage
 {
     Q_OBJECT
 
 public:
     explicit PasteWizardPage(QWidget* parent = nullptr);
-    ~PasteWizardPage();
+    ~PasteWizardPage() override = default;
 
     void initializePage() override;
     bool validatePage() override;
     void retranslate() override;
 
 private:
-    Ui::PasteWizardPage* ui;
-    QString m_prevPasteURL;
+    QLabel* m_label = nullptr;
+    QRadioButton* m_default_radio = nullptr;
+    QRadioButton* m_previous_radio = nullptr;
+    QString m_prev_paste_url;
 };
-
-#endif  // PASTEDEFAULTSCONFIRMATIONWIZARD_H

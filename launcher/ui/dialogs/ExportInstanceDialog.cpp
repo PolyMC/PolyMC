@@ -35,14 +35,16 @@
 
 #include "ExportInstanceDialog.h"
 #include "Logging.h"
-#include "ui_ExportInstanceDialog.h"
 #include "minecraft/MinecraftInstance.h"
 #include <MMCZip.h>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QMessageBox>
 #include <QFileSystemModel>
+#include <QTreeView>
+#include <QVBoxLayout>
 
 #include <QSortFilterProxyModel>
 #include <QDebug>
@@ -377,17 +379,34 @@ private:
 
 ExportInstanceDialog::ExportInstanceDialog(InstancePtr instance,
                                            QWidget* parent)
-    : QDialog(parent), ui(new Ui::ExportInstanceDialog), m_instance(instance)
+    : QDialog(parent), m_instance(instance)
 {
-    ui->setupUi(this);
+    setWindowTitle(tr("Export Instance"));
+    resize(720, 625);
+
+    auto* layout = new QVBoxLayout(this);
+    m_tree_view = new QTreeView(this);
+    m_tree_view->setAccessibleName(tr("Instance files"));
+    m_tree_view->setAlternatingRowColors(true);
+    m_tree_view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    m_tree_view->setSortingEnabled(true);
+    m_tree_view->header()->setStretchLastSection(false);
+    layout->addWidget(m_tree_view);
+
+    auto* button_box = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, Qt::Horizontal, this);
+    connect(button_box, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(button_box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout->addWidget(button_box);
+
     auto* model = new QFileSystemModel(this);
     proxyModel = new PackIgnoreProxy(m_instance, this);
     loadPackIgnore();
     proxyModel->setSourceModel(model);
     const QString root = instance->instanceRoot();
-    ui->treeView->setModel(proxyModel);
-    ui->treeView->setRootIndex(proxyModel->mapFromSource(model->index(root)));
-    ui->treeView->sortByColumn(0, Qt::AscendingOrder);
+    m_tree_view->setModel(proxyModel);
+    m_tree_view->setRootIndex(proxyModel->mapFromSource(model->index(root)));
+    m_tree_view->sortByColumn(0, Qt::AscendingOrder);
 
     connect(proxyModel, &QAbstractItemModel::rowsInserted, this,
             &ExportInstanceDialog::rowsInserted);
@@ -395,14 +414,9 @@ ExportInstanceDialog::ExportInstanceDialog(InstancePtr instance,
     model->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::AllDirs |
                      QDir::Hidden);
     model->setRootPath(root);
-    auto* header_view = ui->treeView->header();
+    auto* header_view = m_tree_view->header();
     header_view->setSectionResizeMode(QHeaderView::ResizeToContents);
     header_view->setSectionResizeMode(0, QHeaderView::Stretch);
-}
-
-ExportInstanceDialog::~ExportInstanceDialog()
-{
-    delete ui;
 }
 
 /// Save icon to instance's folder is needed
@@ -600,7 +614,7 @@ void ExportInstanceDialog::rowsInserted(QModelIndex parent, int top, int bottom)
             {
                 continue;
             }
-            ui->treeView->expand(node);
+            m_tree_view->expand(node);
         }
     }
 }

@@ -20,10 +20,7 @@
 #include <QPersistentModelIndex>
 #include <QString>
 
-namespace Ui
-{
-class IconPickerDialog;
-}
+class QListView;
 
 class IconPickerDialog : public QDialog
 {
@@ -31,15 +28,15 @@ class IconPickerDialog : public QDialog
 
 public:
     explicit IconPickerDialog(QWidget* parent = nullptr);
-    ~IconPickerDialog();
+    ~IconPickerDialog() override = default;
     int execWithSelection(const QString& selection);
     QString selectedIconKey;
 
 protected:
-    virtual bool eventFilter(QObject* object, QEvent* event);
+    bool eventFilter(QObject* object, QEvent* event) override;
 
 private:
-    Ui::IconPickerDialog* ui;
+    QListView* m_icon_view = nullptr;
     QPersistentModelIndex m_pending_scroll_index;
 
 private Q_SLOTS:

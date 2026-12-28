@@ -20,7 +20,7 @@
 
 #include "settings/SettingsObject.h"
 
-#include "ui/dialogs/BlockedModsDialog.h"
+#include "ui/dialogs/ScrollMessageBox.h"
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/UntrustedModsDialog.h"
 
@@ -694,7 +694,7 @@ void FlameCreationTask::onModIdsResolved()
             qCWarning(lcModPlatform) << "Blocked mods found, displaying mod list";
 
             QPointer<FlameCreationTask> self(this);
-            QPointer<BlockedModsDialog> message_dialog = new BlockedModsDialog(
+            QPointer<ScrollMessageBox> message_dialog = new ScrollMessageBox(
                 m_parent, tr("Blocked mods found"),
                 tr("The following mods were blocked on third party "
                    "launchers.<br/>"

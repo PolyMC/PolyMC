@@ -22,12 +22,8 @@
 
 class MinecraftInstance;
 class PackIgnoreProxy;
+class QTreeView;
 using InstancePtr = std::shared_ptr<MinecraftInstance>;
-
-namespace Ui
-{
-class ExportInstanceDialog;
-}
 
 class ExportInstanceDialog : public QDialog
 {
@@ -35,9 +31,9 @@ class ExportInstanceDialog : public QDialog
 
 public:
     explicit ExportInstanceDialog(InstancePtr instance, QWidget* parent = nullptr);
-    ~ExportInstanceDialog();
+    ~ExportInstanceDialog() override = default;
 
-    virtual void done(int result);
+    void done(int result) override;
 
 private:
     bool doExport();
@@ -46,7 +42,7 @@ private:
     QString ignoreFileName() const;
 
 private:
-    Ui::ExportInstanceDialog* ui;
+    QTreeView* m_tree_view = nullptr;
     InstancePtr m_instance;
     PackIgnoreProxy* proxyModel;
 

@@ -44,7 +44,6 @@
 #include <QPointer>
 
 #include "ui/dialogs/ProgressDialog.h"
-#include "ui/dialogs/OfflineLoginDialog.h"
 #include "ui/dialogs/LoginDialog.h"
 #include "ui/dialogs/MSALoginDialog.h"
 #include "ui/dialogs/CustomMessageBox.h"
@@ -241,9 +240,10 @@ void AccountListPage::on_actionAddOffline_triggered()
         return;
     }
 
-    const MinecraftAccountPtr account = OfflineLoginDialog::newAccount(
+    const MinecraftAccountPtr account = LoginDialog::newAccount(
         this,
-        tr("Please enter your desired username to add your offline account."));
+        tr("Please enter your desired username to add your offline account."),
+        AccountType::Offline);
 
     if (account)
     {

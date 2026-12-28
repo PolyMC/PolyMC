@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include <QtWidgets/QDialog>
+#include <QDialog>
 #include <QPointer>
 #include <QString>
 
@@ -23,45 +23,52 @@
 #include "minecraft/auth/MinecraftAccount.h"
 #include "tasks/Task.h"
 
-namespace Ui
-{
-class LoginDialog;
-}
+class QCheckBox;
+class QDialogButtonBox;
+class QLabel;
+class QLineEdit;
+class QProgressBar;
 
-class LoginDialog : public QDialog
+class LoginDialog final : public QDialog
 {
     Q_OBJECT
 
 public:
-    ~LoginDialog();
+    ~LoginDialog() override;
 
-    /*
-     * @param type: AuthlibInjector
-     */
     static MinecraftAccountPtr newAccount(
         QWidget* parent, const QString& message,
         AccountType type = AccountType::AuthlibInjector);
 
 private:
-    explicit LoginDialog(QWidget* parent = nullptr,
-                         AccountType type = AccountType::AuthlibInjector);
+    explicit LoginDialog(QWidget* parent, const QString& message,
+                         AccountType type);
 
+    void abortTask();
     void setUserInputsEnabled(bool enable);
+    void updateAcceptButton();
 
 protected Q_SLOTS:
-    void accept();
+    void accept() override;
 
+private Q_SLOTS:
     void onTaskFailed(const QString& reason);
     void onTaskSucceeded();
     void onTaskStatus(const QString& status);
     void onTaskProgress(qint64 current, qint64 total);
-
-    void on_userTextBox_textEdited(const QString& text);
-    void on_passTextBox_textEdited(const QString& text);
+    void onInputsChanged();
+    void onIgnoreUsernameGuidelinesToggled(bool checked);
 
 private:
-    Ui::LoginDialog* ui;
+    AccountType m_account_type;
+    QLabel* m_label = nullptr;
+    QLineEdit* m_base_url_edit = nullptr;
+    QLineEdit* m_user_edit = nullptr;
+    QLineEdit* m_pass_edit = nullptr;
+    QCheckBox* m_ignore_rules_check = nullptr;
+    QProgressBar* m_progress_bar = nullptr;
+    QDialogButtonBox* m_button_box = nullptr;
+
     MinecraftAccountPtr m_account;
-    QPointer<Task> m_loginTask;
-    AccountType m_accountType;
+    QPointer<Task> m_login_task;
 };
