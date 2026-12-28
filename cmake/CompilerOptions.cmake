@@ -3,10 +3,6 @@
 
 include_guard(GLOBAL)
 
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
-    message(FATAL_ERROR "clang-cl is not supported; use MSVC cl.exe or a GNU-driver compiler.")
-endif()
-
 option(ENABLE_LTO "Enable Link-Time Optimization for optimized builds" OFF)
 option(Launcher_ENABLE_HARDENING "Enable security hardening and dead-stripping compiler flags" ON)
 option(Launcher_WARNING_AS_ERROR "Treat compiler warnings in launcher targets as errors" OFF)
