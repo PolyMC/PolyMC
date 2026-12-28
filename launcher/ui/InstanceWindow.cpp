@@ -371,7 +371,7 @@ void InstanceWindow::runningStateChanged(bool running)
     m_container->refreshContainer();
     if (running)
     {
-        selectPage(u"log"_s);
+        selectPage(u"console"_s);
     }
 }
 

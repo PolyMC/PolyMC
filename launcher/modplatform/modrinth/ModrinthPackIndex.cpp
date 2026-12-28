@@ -45,7 +45,7 @@ bool isNewerModrinthVersion(const ModPlatform::IndexedVersion& a,
 
 Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
                                    const QJsonObject& obj,
-                                   ModAPI::ResourceType /*type*/,
+                                   ModAPI::ResourceType type,
                                    const ModrinthAPI* api) noexcept
 {
     const auto& source_api = api ? *api : g_modrinth_index_api;
@@ -74,8 +74,8 @@ Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
     pack.slug = Json::ensureString(obj, "slug", u""_s);
     if (!pack.slug.isEmpty())
     {
-        // FIXME(crueter): conditional
-        pack.websiteUrl = source_api.websiteRoot() + u"/mod/"_s + pack.slug;
+        pack.websiteUrl = source_api.websiteRoot() + u'/' +
+                          ModrinthAPI::getProjectType(type) + u'/' + pack.slug;
     }
     else
     {

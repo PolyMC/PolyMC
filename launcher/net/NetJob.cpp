@@ -150,40 +150,20 @@ bool NetJob::canAbort() const
 
 bool NetJob::abort()
 {
-    bool fully_aborted = true;
+    if (isFinished())
+    {
+        return true;
+    }
 
-    // Stop any startNext() calls that are still queued from starting more
-    // downloads
-    m_aborted = true;
-
-    // fail all downloads on the queue
     for (Task* task : std::as_const(m_queue))
     {
         m_failed.insert(task);
     }
-    m_queue.clear();
-
-    // abort active downloads
-    m_details_owner = nullptr;
-    const QList<Task*> active_tasks = m_doing.values();
-    m_doing.clear();
-    for (Task* task : active_tasks)
+    for (Task* task : std::as_const(m_doing))
     {
-        disconnect(task, nullptr, this, nullptr);
         m_failed.insert(task);
-        fully_aborted &= task->abort();
     }
-
-    if (fully_aborted)
-    {
-        emitAborted();
-    }
-    else
-    {
-        emitFailed(tr("Failed to abort all tasks in the NetJob!"));
-    }
-
-    return fully_aborted;
+    return ConcurrentTask::abort();
 }
 
 QList<NetAction*> NetJob::getFailedActions() const

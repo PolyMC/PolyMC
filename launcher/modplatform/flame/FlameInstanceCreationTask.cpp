@@ -209,16 +209,16 @@ void FlameCreationTask::startUpdate()
             QMessageBox::Information,
             QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
         info_dialog->button(QMessageBox::Ok)
-            ->setText(tr("Update existing instance"));
-        info_dialog->button(QMessageBox::Abort)
             ->setText(tr("Create new instance"));
+        info_dialog->button(QMessageBox::Abort)
+            ->setText(tr("Update existing instance"));
         info_dialog->button(QMessageBox::Reset)->setText(tr("Cancel"));
         info_dialog->setEscapeButton(info_dialog->button(QMessageBox::Reset));
 
         info_dialog->exec();
 
         if (info_dialog->clickedButton() ==
-            info_dialog->button(QMessageBox::Abort))
+            info_dialog->button(QMessageBox::Ok))
         {
             finishUpdate(false);
             return;

@@ -119,6 +119,10 @@ InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
     connect(ui->javaPathTextBox, &QLineEdit::textChanged, this,
             &InstanceSettingsPage::syncManagedJavaSelection);
 
+    connect(ui->maximizedCheckBox, &QAbstractButton::toggled,
+            ui->windowWidthSpinBox, &QWidget::setDisabled);
+    connect(ui->maximizedCheckBox, &QAbstractButton::toggled,
+            ui->windowHeightSpinBox, &QWidget::setDisabled);
     connect(ui->useNativeGLFWCheck, &QAbstractButton::toggled,
             ui->lineEditGLFWPath, &QWidget::setEnabled);
     connect(ui->useNativeOpenALCheck, &QAbstractButton::toggled,
@@ -471,8 +475,10 @@ void InstanceSettingsPage::loadSettings()
     // Window Size
     ui->windowSizeGroupBox->setChecked(
         m_settings->get(u"OverrideWindow"_s).toBool());
-    ui->maximizedCheckBox->setChecked(
-        m_settings->get(u"LaunchMaximized"_s).toBool());
+    const bool maximized = m_settings->get(u"LaunchMaximized"_s).toBool();
+    ui->maximizedCheckBox->setChecked(maximized);
+    ui->windowWidthSpinBox->setDisabled(maximized);
+    ui->windowHeightSpinBox->setDisabled(maximized);
     ui->windowWidthSpinBox->setValue(
         m_settings->get(u"MinecraftWinWidth"_s).toInt());
     ui->windowHeightSpinBox->setValue(

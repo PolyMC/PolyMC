@@ -46,6 +46,10 @@ MinecraftPage::MinecraftPage(QWidget* parent)
     : QWidget(parent), ui(new Ui::MinecraftPage)
 {
     ui->setupUi(this);
+#if !defined(Q_OS_LINUX)
+    ui->tabWidget->setTabVisible(ui->tabWidget->indexOf(ui->performanceTab),
+                                 false);
+#endif
     connect(ui->useNativeGLFWCheck, &QAbstractButton::toggled,
             ui->lineEditGLFWPath, &QWidget::setEnabled);
     connect(ui->useNativeOpenALCheck, &QAbstractButton::toggled,

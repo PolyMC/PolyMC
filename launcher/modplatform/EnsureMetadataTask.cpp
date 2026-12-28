@@ -785,7 +785,7 @@ void EnsureMetadataTask::onFlameProjectsReceived()
         {
             qCDebug(lcModPlatform) << entry_object_res.error();
             qCDebug(lcModPlatform) << doc;
-            return;
+            continue;
         }
         auto entry_object = std::move(entry_object_res).value();
 
@@ -794,13 +794,39 @@ void EnsureMetadataTask::onFlameProjectsReceived()
         {
             qCDebug(lcModPlatform) << id_res.error();
             qCDebug(lcModPlatform) << doc;
-            return;
+            continue;
         }
         const auto id = QString::number(id_res.value());
         const auto hashes = m_addon_ids.values(id);
         if (hashes.isEmpty())
         {
-            qCWarning(lcModPlatform) << "Invalid project id from the API response.";
+            qCWarning(lcModPlatform)
+                << "Invalid project id from the API response.";
+            continue;
+        }
+
+        setStatus(tr("Parsing metadata from CurseForge"));
+
+        ModPlatform::IndexedPack pack;
+        auto pack_res = FlameMod::loadIndexedPack(pack, entry_object);
+        if (!pack_res)
+        {
+            qCDebug(lcModPlatform) << pack_res.error();
+            qCDebug(lcModPlatform) << entries;
+
+            const QPointer<EnsureMetadataTask> self(this);
+            for (const auto& hash : hashes)
+            {
+                if (!self || !isRunning())
+                {
+                    return;
+                }
+                const auto mod_it = m_mods.constFind(hash);
+                if (mod_it != m_mods.cend())
+                {
+                    emitFail(mod_it.value(), hash);
+                }
+            }
             continue;
         }
 
@@ -815,33 +841,20 @@ void EnsureMetadataTask::onFlameProjectsReceived()
             const auto mod_it = m_mods.constFind(hash);
             if (mod_it == m_mods.cend())
             {
-                qCWarning(lcModPlatform) << "Invalid project id from the API response.";
+                qCWarning(lcModPlatform)
+                    << "Invalid project id from the API response.";
                 continue;
             }
 
             auto version_it = m_temp_versions.find(hash);
             if (version_it == m_temp_versions.end())
             {
-                qCWarning(lcModPlatform) << "Missing version data for mod hash.";
+                qCWarning(lcModPlatform)
+                    << "Missing version data for mod hash.";
                 continue;
             }
 
-            auto* mod = mod_it.value();
-
-            setStatus(tr("Parsing metadata from CurseForge"));
-
-            ModPlatform::IndexedPack pack;
-            auto pack_res = FlameMod::loadIndexedPack(pack, entry_object);
-            if (!pack_res)
-            {
-                qCDebug(lcModPlatform) << pack_res.error();
-                qCDebug(lcModPlatform) << entries;
-
-                emitFail(mod, hash);
-                continue;
-            }
-
-            updateMetadata(pack, version_it.value(), mod, hash);
+            updateMetadata(pack, version_it.value(), mod_it.value(), hash);
             if (!self)
             {
                 return;

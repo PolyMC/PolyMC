@@ -78,31 +78,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-QSet<QString> collectPathsFromDir(const QString& dir)
-{
-    const QFileInfo dir_info(dir);
-
-    if (!dir_info.exists())
-    {
-        return {};
-    }
-
-    QSet<QString> out;
-
-    QDirIterator iter(dir, QDirIterator::Subdirectories);
-    while (iter.hasNext())
-    {
-        const QString value = iter.next();
-        const QFileInfo info(value);
-        if (info.isFile())
-        {
-            out.insert(value);
-            qCDebug(lcMinecraft) << value;
-        }
-    }
-    return out;
-}
-
 QUrl assetResourceBaseUrl()
 {
     // An assets server the user set comes first
@@ -373,22 +348,21 @@ bool reconstructAssets(const QString& id, const QString& resources)
     }
 
     QString target_root;
-    bool remove_leftovers = false;
     if (index.isVirtual)
     {
         target_root = virtual_root.path();
-        remove_leftovers = true;
-        qCDebug(lcMinecraft) << "Reconstructing virtual assets folder at" << target_root;
+        qCDebug(lcMinecraft)
+            << "Reconstructing virtual assets folder at" << target_root;
     }
     else if (index.mapToResources)
     {
         target_root = resources;
-        qCDebug(lcMinecraft) << "Reconstructing resources folder at" << target_root;
+        qCDebug(lcMinecraft)
+            << "Reconstructing resources folder at" << target_root;
     }
 
     if (!target_root.isNull())
     {
-        auto present_files = collectPathsFromDir(target_root);
         for (auto iter = index.objects.constBegin();
              iter != index.objects.constEnd(); ++iter)
         {
@@ -407,8 +381,6 @@ bool reconstructAssets(const QString& id, const QString& resources)
                 continue;
             }
 
-            present_files.remove(target_path);
-
             if (!target.exists())
             {
                 const QFileInfo info(target_path);
@@ -418,17 +390,9 @@ bool reconstructAssets(const QString& id, const QString& resources)
                 FS::ensureFolderPathExists(target_dir.path());
 
                 const bool could_copy = original.copy(target_path);
-                qCDebug(lcMinecraft) << " Copying" << original_path << "to" << target_path
-                         << QString::number(could_copy);
-            }
-        }
-
-        // TODO: Write last used time to virtual_root/.lastused
-        if (remove_leftovers)
-        {
-            for (const auto& file : std::as_const(present_files))
-            {
-                qCDebug(lcMinecraft) << "Would remove" << file;
+                qCDebug(lcMinecraft)
+                    << " Copying" << original_path << "to" << target_path
+                    << QString::number(could_copy);
             }
         }
     }

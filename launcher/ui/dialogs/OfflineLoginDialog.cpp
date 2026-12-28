@@ -31,6 +31,15 @@ OfflineLoginDialog::OfflineLoginDialog(QWidget* parent)
 
 OfflineLoginDialog::~OfflineLoginDialog()
 {
+    if (m_loginTask)
+    {
+        disconnect(m_loginTask.data(), nullptr, this, nullptr);
+        if (m_loginTask->isRunning())
+        {
+            m_loginTask->abort();
+        }
+        m_loginTask.clear();
+    }
     delete ui;
 }
 
@@ -39,6 +48,16 @@ void OfflineLoginDialog::accept()
 {
     setUserInputsEnabled(false);
     ui->progressBar->setVisible(true);
+
+    if (m_loginTask)
+    {
+        disconnect(m_loginTask.data(), nullptr, this, nullptr);
+        if (m_loginTask->isRunning())
+        {
+            m_loginTask->abort();
+        }
+        m_loginTask.clear();
+    }
 
     // Setup the login task and start it
     m_account = MinecraftAccount::createOffline(ui->userTextBox->text());
