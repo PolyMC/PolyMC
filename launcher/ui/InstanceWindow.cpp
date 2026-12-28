@@ -65,11 +65,7 @@
 #include "minecraft/InstanceContentClassifier.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/WorldList.h"
-#include "minecraft/mod/ModFolderModel.h"
 #include "minecraft/mod/ResourceFolderModel.h"
-#include "minecraft/mod/ResourcePackFolderModel.h"
-#include "minecraft/mod/ShaderPackFolderModel.h"
-#include "minecraft/mod/TexturePackFolderModel.h"
 #include "settings/SettingsObject.h"
 
 #include "icons/IconList.h"

@@ -34,7 +34,7 @@
 #include "ModDownloadTask.h"
 #include "ProgressDialog.h"
 #include "ScrollMessageBox.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/ResolveDependenciesTask.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "ui/pages/modplatform/ModPage.h"
@@ -206,9 +206,9 @@ bool ModDownloadDialog::resolveDependencies()
     }
 
     QList<Mod*> installed;
-    if (auto* model = qobject_cast<ModFolderModel*>(mods))
+    if (mods && mods->kind() == ResourceFolderModel::Kind::Mod)
     {
-        installed = model->allMods();
+        installed = mods->allMods();
     }
 
     ResolveDependenciesTask task(selected, m_instance, installed);

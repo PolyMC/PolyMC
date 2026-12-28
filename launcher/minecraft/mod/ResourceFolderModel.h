@@ -1,3 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *  Copyright (c) 2022 flowln <flowlnlnln@gmail.com>
+ *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Copyright (c) 2026 crueter <crueter@crueter.xyz>
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Copyright 2013-2021 MultiMC Contributors
+ *
+ *      Licensed under the Apache License, Version 2.0 (the "License");
+ *      you may not use this file except in compliance with the License.
+ *      You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *      Unless required by applicable law or agreed to in writing, software
+ *      distributed under the License is distributed on an "AS IS" BASIS,
+ *      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *      See the License for the specific language governing permissions and
+ *      limitations under the License.
+ */
+
 #pragma once
 
 #include <QAbstractListModel>
@@ -11,35 +48,61 @@
 #include <QVariant>
 
 #include <map>
+#include <span>
 #include <vector>
 
 #include "Resource.h"
 #include "tasks/Task.h"
 
+class Mod;
 class QFileSystemWatcher;
 class QSortFilterProxyModel;
 class QThreadPool;
 class QTimer;
 
-/** A basic model for external resources.
- *
- *  This model manages a list of resources. As such, external users of such
- *  resources do not own them, and the resource's lifetime is contingent on the
- *  model's lifetime.
+/** A model for external resource folders (mods, resource/data/shader/texture
+ *  packs). External users do not own resources; their lifetime is tied to the
+ *  model.
  */
-class ResourceFolderModel : public QAbstractListModel
+class ResourceFolderModel final : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    ResourceFolderModel(QDir dir, bool indexed = false,
-                        QObject* parent = nullptr);
+    enum class Kind
+    {
+        Generic,
+        Mod,
+        ResourcePack,
+        DataPack,
+        ShaderPack,
+        TexturePack,
+    };
+
+    enum class Column
+    {
+        Active,
+        Name,
+        Version,
+        PackFormat,
+        Date,
+        Source,
+        UpdateChecks,
+    };
+
+    explicit ResourceFolderModel(QDir dir, Kind kind = Kind::Generic,
+                                 bool indexed = false,
+                                 QObject* parent = nullptr);
     ~ResourceFolderModel() override;
+
+    [[nodiscard]] Kind kind() const noexcept
+    {
+        return m_kind;
+    }
 
     bool startWatching(const QStringList& paths);
     bool stopWatching(const QStringList& paths);
-
-    virtual bool startWatching();
-    virtual bool stopWatching();
+    bool startWatching();
+    bool stopWatching();
 
     [[nodiscard]] bool isIndexed() const noexcept
     {
@@ -50,23 +113,24 @@ public:
         return {QStringLiteral("%1/.index").arg(m_dir.absolutePath())};
     }
 
-    [[nodiscard]] bool hasResourceFile(QStringView file_name) const;
-    virtual bool installResource(QString path);
-    virtual bool uninstallResource(QString filename, bool preserve = false);
-    virtual bool deleteResources(const QModelIndexList& indexes);
-    virtual bool setResourceEnabled(const QModelIndexList& indexes,
-                                    EnableAction action);
+    [[nodiscard]] bool hasResourceFile(QStringView filename) const;
+    bool installResource(QString path);
+    bool uninstallResource(QString filename, bool preserve = false);
+    bool deleteResources(const QModelIndexList& indexes);
+    bool setResourceEnabled(const QModelIndexList& indexes,
+                            EnableAction action);
 
     [[nodiscard]] QList<Resource*> selectedResources(
         const QModelIndexList& indexes);
     [[nodiscard]] QList<Resource*> allResources();
+    [[nodiscard]] QList<Mod*> allMods();
 
     /** Creates a new update task and starts it. Returns false if an update is
      *  already underway (scheduling a follow-up update). */
-    virtual bool update();
+    bool update();
 
     /** Creates a new parse task, if needed, for 'resource' and starts it. */
-    virtual void resolveResource(Resource* resource);
+    void resolveResource(Resource* resource);
 
     [[nodiscard]] size_t size() const noexcept
     {
@@ -88,19 +152,13 @@ public:
     {
         return m_resources;
     }
-
     [[nodiscard]] const QDir& dir() const noexcept
     {
         return m_dir;
     }
 
-    enum Columns
-    {
-        ACTIVE_COLUMN = 0,
-        NAME_COLUMN,
-        DATE_COLUMN,
-        NUM_COLUMNS
-    };
+    [[nodiscard]] std::span<const Column> columns() const noexcept;
+    [[nodiscard]] int columnIndex(Column column) const noexcept;
 
     [[nodiscard]] int rowCount(const QModelIndex& = {}) const override
     {
@@ -108,7 +166,7 @@ public:
     }
     [[nodiscard]] int columnCount(const QModelIndex& = {}) const override
     {
-        return NUM_COLUMNS;
+        return static_cast<int>(columns().size());
     }
 
     [[nodiscard]] Qt::DropActions supportedDropActions() const override;
@@ -149,44 +207,6 @@ public Q_SLOTS:
 Q_SIGNALS:
     void updateFinished();
 
-protected:
-    using ResourceCreateFunc = Resource* (*)(const QFileInfo&);
-
-    template <typename T>
-    [[nodiscard]] static Resource* createResource(const QFileInfo& entry)
-    {
-        return new T(entry);
-    }
-
-    [[nodiscard]] Task* createUpdateTask();
-    [[nodiscard]] virtual Task* createParseTask(Resource& /*resource*/,
-                                                int /*ticket*/)
-    {
-        return nullptr;
-    }
-    virtual void applyParseResult(Resource& /*resource*/, Task& /*task*/)
-    {
-    }
-    virtual bool updateUnchangedResource(Resource* current, Resource* updated);
-
-    [[nodiscard]] bool isUpdateLocked(int row) const;
-    [[nodiscard]] QVariant sourceIcon(int row) const;
-    [[nodiscard]] QString sourceToolTip(int row) const;
-    [[nodiscard]] QString updateCheckText(int row) const;
-    [[nodiscard]] QString updateCheckToolTip(int row) const;
-
-    template <typename T>
-    [[nodiscard]] T& resourceAt(int index)
-    {
-        return static_cast<T&>(*m_resources.at(static_cast<size_t>(index)));
-    }
-    template <typename T>
-    [[nodiscard]] const T& resourceAt(int index) const
-    {
-        return static_cast<const T&>(
-            *m_resources.at(static_cast<size_t>(index)));
-    }
-
 private Q_SLOTS:
     void directoryChanged(const QString& path);
     void onUpdateSucceeded();
@@ -200,23 +220,27 @@ private:
         QPointer<Resource> m_resource;
     };
 
+    [[nodiscard]] Task* createUpdateTask();
+    bool updateUnchangedResource(Resource* current, Resource* updated);
+    [[nodiscard]] bool isUpdateLocked(int row) const;
+    [[nodiscard]] QVariant sourceIcon(int row) const;
+    [[nodiscard]] QString sourceToolTip(int row) const;
+    [[nodiscard]] QString updateCheckText(int row) const;
+    [[nodiscard]] QString updateCheckToolTip(int row) const;
+    [[nodiscard]] QString packFormatToolTip() const;
+
     void applyUpdates(std::map<QString, Resource::Ptr>& resources);
     void abortParseTaskFor(const Resource& resource);
     void watchIndexDirIfPresent();
 
-protected:
-    QList<SortType> m_column_sort_keys = {SortType::ENABLED, SortType::NAME,
-                                          SortType::DATE};
-
+    Kind m_kind = Kind::Generic;
     bool m_can_interact = true;
     bool m_can_add = false;
     bool m_is_indexed = false;
     bool m_first_folder_load = true;
-    ResourceCreateFunc m_resource_creator = &createResource<Resource>;
     QDir m_dir;
     std::vector<Resource::Ptr> m_resources;
 
-private:
     QFileSystemWatcher* m_watcher = nullptr;
     QTimer* m_watcher_update_timer = nullptr;
     QThreadPool* m_thread_pool = nullptr;

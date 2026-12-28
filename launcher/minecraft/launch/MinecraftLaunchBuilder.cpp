@@ -83,7 +83,8 @@
 #include "minecraft/launch/ScanModFolders.h"
 #include "minecraft/launch/VerifyJavaInstall.h"
 #include "minecraft/mod/Mod.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/Mod.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "net/HttpMetaCache.h"
 
 using namespace Qt::StringLiterals;
@@ -172,7 +173,8 @@ bool modFileNameLess(const Mod* first, const Mod* second)
     return first_name.localeAwareCompare(second_name) < 0;
 }
 
-void printModList(QStringList& out, const QString& label, ModFolderModel& model)
+void printModList(QStringList& out, const QString& label,
+                  ResourceFolderModel& model)
 {
     if (model.size())
     {

@@ -31,8 +31,6 @@
 #include "modplatform/ModIndex.h"
 #include "minecraft/mod/tasks/LocalModUpdateTask.h"
 
-class ModFolderModel;
-
 class ModDownloadTask : public SequentialTask
 {
     Q_OBJECT

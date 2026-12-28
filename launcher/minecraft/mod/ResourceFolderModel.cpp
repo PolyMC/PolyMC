@@ -1,3 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *  Copyright (c) 2022 flowln <flowlnlnln@gmail.com>
+ *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *  Copyright (c) 2026 crueter <crueter@crueter.xyz>
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Copyright 2013-2021 MultiMC Contributors
+ *
+ *      Licensed under the Apache License, Version 2.0 (the "License");
+ *      you may not use this file except in compliance with the License.
+ *      You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *      Unless required by applicable law or agreed to in writing, software
+ *      distributed under the License is distributed on an "AS IS" BASIS,
+ *      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *      See the License for the specific language governing permissions and
+ *      limitations under the License.
+ */
+
 #include "ResourceFolderModel.h"
 #include "Logging.h"
 
@@ -12,11 +49,16 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <array>
+#include <optional>
 #include <utility>
 
 #include "Application.h"
 #include "FileSystem.h"
+#include "minecraft/mod/Mod.h"
+#include "minecraft/mod/ResourcePack.h"
 #include "minecraft/mod/tasks/BasicFolderLoadTask.h"
+#include "minecraft/mod/tasks/LocalResourceParseTask.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "tasks/Task.h"
@@ -25,6 +67,85 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+
+using Column = ResourceFolderModel::Column;
+using Kind = ResourceFolderModel::Kind;
+
+constexpr std::array<Column, 3> k_generic_columns = {
+    Column::Active, Column::Name, Column::Date};
+constexpr std::array<Column, 6> k_mod_columns = {
+    Column::Active, Column::Name,   Column::Version,
+    Column::Date,   Column::Source, Column::UpdateChecks};
+constexpr std::array<Column, 6> k_pack_columns = {
+    Column::Active, Column::Name,   Column::PackFormat,
+    Column::Date,   Column::Source, Column::UpdateChecks};
+constexpr std::array<Column, 5> k_shader_columns = {
+    Column::Active, Column::Name, Column::Date, Column::Source,
+    Column::UpdateChecks};
+
+Resource* createGenericResource(const QFileInfo& entry)
+{
+    return new Resource(entry);
+}
+
+Resource* createModResource(const QFileInfo& entry)
+{
+    return new Mod(entry);
+}
+
+Resource* createResourcePackResource(const QFileInfo& entry)
+{
+    return new ResourcePack(entry, ResourcePack::Kind::Resource);
+}
+
+Resource* createDataPackResource(const QFileInfo& entry)
+{
+    return new ResourcePack(entry, ResourcePack::Kind::Data);
+}
+
+Resource* createTexturePackResource(const QFileInfo& entry)
+{
+    return new ResourcePack(entry, ResourcePack::Kind::Texture);
+}
+
+using ResourceCreateFunc = Resource* (*)(const QFileInfo&);
+
+ResourceCreateFunc resourceCreatorForKind(Kind kind)
+{
+    switch (kind)
+    {
+        case Kind::Mod:
+            return &createModResource;
+        case Kind::ResourcePack:
+            return &createResourcePackResource;
+        case Kind::DataPack:
+            return &createDataPackResource;
+        case Kind::TexturePack:
+            return &createTexturePackResource;
+        case Kind::Generic:
+        case Kind::ShaderPack:
+            return &createGenericResource;
+    }
+    return &createGenericResource;
+}
+
+std::optional<LocalResourceParseTask::Mode> parseModeForKind(Kind kind)
+{
+    switch (kind)
+    {
+        case Kind::Mod:
+            return LocalResourceParseTask::Mode::Mod;
+        case Kind::ResourcePack:
+        case Kind::DataPack:
+            return LocalResourceParseTask::Mode::ResourcePack;
+        case Kind::TexturePack:
+            return LocalResourceParseTask::Mode::TexturePack;
+        case Kind::Generic:
+        case Kind::ShaderPack:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
 
 class TaskRunner : public QRunnable
 {
@@ -115,9 +236,10 @@ bool metadataEqual(const Metadata::ModStruct* first,
 
 }  // namespace
 
-ResourceFolderModel::ResourceFolderModel(QDir dir, bool indexed,
+ResourceFolderModel::ResourceFolderModel(QDir dir, Kind kind, bool indexed,
                                          QObject* parent)
     : QAbstractListModel(parent),
+      m_kind(kind),
       m_is_indexed(indexed),
       m_dir(std::move(dir)),
       m_watcher(new QFileSystemWatcher(this)),
@@ -151,6 +273,38 @@ ResourceFolderModel::~ResourceFolderModel()
         entry.m_task->abort();
     }
     m_thread_pool->waitForDone();
+}
+
+std::span<const ResourceFolderModel::Column> ResourceFolderModel::columns()
+    const noexcept
+{
+    switch (m_kind)
+    {
+        case Kind::Mod:
+            return k_mod_columns;
+        case Kind::ResourcePack:
+        case Kind::DataPack:
+            return k_pack_columns;
+        case Kind::ShaderPack:
+            return k_shader_columns;
+        case Kind::Generic:
+        case Kind::TexturePack:
+            return k_generic_columns;
+    }
+    return k_generic_columns;
+}
+
+int ResourceFolderModel::columnIndex(Column column) const noexcept
+{
+    const auto cols = columns();
+    for (size_t i = 0; i < cols.size(); ++i)
+    {
+        if (cols[i] == column)
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
 }
 
 bool ResourceFolderModel::startWatching()
@@ -246,13 +400,13 @@ bool ResourceFolderModel::stopWatching(const QStringList& paths)
     return failed_paths.isEmpty();
 }
 
-bool ResourceFolderModel::hasResourceFile(QStringView file_name) const
+bool ResourceFolderModel::hasResourceFile(QStringView filename) const
 {
-    if (file_name.isEmpty())
+    if (filename.isEmpty())
     {
         return false;
     }
-    const QString target = m_dir.filePath(file_name.toString());
+    const QString target = m_dir.filePath(filename.toString());
     return QFileInfo::exists(target) ||
            QFileInfo::exists(Resource::toggleDisabledSuffix(target));
 }
@@ -264,16 +418,16 @@ bool ResourceFolderModel::installResource(QString path)
         return false;
     }
 
-    // NOTE: fix for GH-1178: remove trailing slash to avoid issues with using
-    // the empty result of QFileInfo::fileName
+    // Remove trailing slash so QFileInfo::fileName() is non-empty
     const QString source_path = FS::normalizePath(path);
     const QFileInfo file_info(source_path);
 
     if (!file_info.exists() || !file_info.isReadable())
     {
-        qCWarning(lcMinecraft) << "Caught attempt to install non-existing file or "
-                                  "file-like object:"
-                               << source_path;
+        qCWarning(lcMinecraft)
+            << "Caught attempt to install non-existing file or "
+               "file-like object:"
+            << source_path;
         return false;
     }
     qCDebug(lcMinecraft) << "Installing: " << file_info.absoluteFilePath();
@@ -281,8 +435,8 @@ bool ResourceFolderModel::installResource(QString path)
     Resource resource(file_info);
     if (!resource.valid())
     {
-        qCWarning(lcMinecraft) << source_path
-                               << "is not a valid resource. Ignoring it.";
+        qCWarning(lcMinecraft)
+            << source_path << "is not a valid resource. Ignoring it.";
         return false;
     }
 
@@ -301,9 +455,6 @@ bool ResourceFolderModel::installResource(QString path)
         case ResourceType::ZIPFILE:
         case ResourceType::LITEMOD:
         {
-            // When full interaction is locked (e.g. instance running), only
-            // allow adding brand-new files without deleting/overwriting
-            // existing ones that the game may have open.
             for (const QString& old_path :
                  {new_path, Resource::toggleDisabledSuffix(new_path)})
             {
@@ -321,9 +472,8 @@ bool ResourceFolderModel::installResource(QString path)
                 }
                 if (!QFile::remove(old_path))
                 {
-                    qCCritical(lcMinecraft)
-                        << "Cleaning up new location (" << old_path
-                        << ") was unsuccessful!";
+                    qCCritical(lcMinecraft) << "Cleaning up new location ("
+                                            << old_path << ") was unsuccessful!";
                     return false;
                 }
                 qCDebug(lcMinecraft) << old_path << "has been deleted.";
@@ -473,6 +623,18 @@ QList<Resource*> ResourceFolderModel::allResources()
     return resources;
 }
 
+QList<Mod*> ResourceFolderModel::allMods()
+{
+    Q_ASSERT(m_kind == Kind::Mod);
+    QList<Mod*> mods;
+    mods.reserve(static_cast<qsizetype>(m_resources.size()));
+    for (const auto& resource : std::as_const(m_resources))
+    {
+        mods.append(static_cast<Mod*>(resource.get()));
+    }
+    return mods;
+}
+
 bool ResourceFolderModel::updateUnchangedResource(Resource* current,
                                                   Resource* updated)
 {
@@ -563,6 +725,23 @@ QString ResourceFolderModel::updateCheckToolTip(int row) const
     return tr("Update checks are disabled");
 }
 
+QString ResourceFolderModel::packFormatToolTip() const
+{
+    if (m_kind == Kind::DataPack)
+    {
+        //: The string being explained by this is in the format: ID
+        //: (Lower version - Upper version)
+        return tr(
+            "The data pack format ID, as well as the Minecraft "
+            "versions it was designed for.");
+    }
+    //: The string being explained by this is in the format: ID
+    //: (Lower version - Upper version)
+    return tr(
+        "The resource pack format ID, as well as the Minecraft "
+        "versions it was designed for.");
+}
+
 bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
                                              EnableAction action)
 {
@@ -587,7 +766,6 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
         const int row = model_index.row();
         auto& resource = m_resources[static_cast<size_t>(row)];
 
-        // Preserve the row, but change its ID
         const QString old_id = resource->internal_id();
         if (!resource->enable(action))
         {
@@ -596,11 +774,6 @@ bool ResourceFolderModel::setResourceEnabled(const QModelIndexList& indexes,
         }
 
         const QString new_id = resource->internal_id();
-        if (m_resources_index.contains(new_id))
-        {
-            // FIXME: https://github.com/PolyMC/PolyMC/issues/550
-        }
-
         m_resources_index.remove(old_id);
         m_resources_index[new_id] = row;
 
@@ -659,12 +832,15 @@ void ResourceFolderModel::resolveResource(Resource* resource)
         return;
     }
 
-    const int ticket = m_next_resolution_ticket++;
-    auto* task = createParseTask(*resource, ticket);
-    if (!task)
+    const auto parse_mode = parseModeForKind(m_kind);
+    if (!parse_mode)
     {
         return;
     }
+
+    const int ticket = m_next_resolution_ticket++;
+    auto* task = new LocalResourceParseTask(*parse_mode, resource->type(),
+                                            resource->fileinfo());
 
     resource->setResolving(true, ticket);
     m_active_parse_tasks.emplace(ticket,
@@ -709,7 +885,8 @@ void ResourceFolderModel::parseTaskFinished()
     const bool succeeded = entry.m_task->wasSuccessful();
     if (succeeded)
     {
-        applyParseResult(*entry.m_resource, *entry.m_task);
+        static_cast<LocalResourceParseTask&>(*entry.m_task)
+            .applyTo(*entry.m_resource);
         const QString id = entry.m_resource->internal_id();
         if (const auto row_it = m_resources_index.constFind(id);
             row_it != m_resources_index.constEnd())
@@ -743,7 +920,6 @@ void ResourceFolderModel::abortParseTaskFor(const Resource& resource)
 void ResourceFolderModel::applyUpdates(
     std::map<QString, Resource::Ptr>& resources)
 {
-    // Pass 1: inspect existing items (keep/update or mark for removal)
     QList<int> removed_rows;
     for (int row = 0; row < static_cast<int>(m_resources.size()); ++row)
     {
@@ -778,7 +954,6 @@ void ResourceFolderModel::applyUpdates(
                            index(row, columnCount(QModelIndex()) - 1));
     }
 
-    // Pass 2: remove rows no longer present (reverse order preserves indices)
     for (auto it = removed_rows.rbegin(); it != removed_rows.rend(); ++it)
     {
         const int removed_index = *it;
@@ -790,7 +965,6 @@ void ResourceFolderModel::applyUpdates(
         endRemoveRows();
     }
 
-    // Pass 3: append newly discovered resources remaining in the map
     if (!resources.empty())
     {
         const int first_row = static_cast<int>(m_resources.size());
@@ -806,7 +980,6 @@ void ResourceFolderModel::applyUpdates(
         endInsertRows();
     }
 
-    // Pass 4: rebuild ID -> row index
     m_resources_index.clear();
     m_resources_index.reserve(static_cast<qsizetype>(m_resources.size()));
     for (int row = 0; row < static_cast<int>(m_resources.size()); ++row)
@@ -832,7 +1005,7 @@ Task* ResourceFolderModel::createUpdateTask()
 {
     auto* task = new BasicFolderLoadTask(
         m_dir, m_is_indexed ? indexDir() : QDir(), m_is_indexed,
-        m_first_folder_load, m_resource_creator);
+        m_first_folder_load, resourceCreatorForKind(m_kind));
     m_first_folder_load = false;
     return task;
 }
@@ -869,7 +1042,6 @@ void ResourceFolderModel::directoryChanged(const QString& /*path*/)
 
 Qt::DropActions ResourceFolderModel::supportedDropActions() const
 {
-    // copy from outside, move from within and other resource lists
     return Qt::CopyAction | Qt::MoveAction;
 }
 
@@ -893,9 +1065,7 @@ Qt::ItemFlags ResourceFolderModel::flags(const QModelIndex& index) const
 
 QStringList ResourceFolderModel::mimeTypes() const
 {
-    QStringList types;
-    types << u"text/uri-list"_s;
-    return types;
+    return {u"text/uri-list"_s};
 }
 
 bool ResourceFolderModel::dropMimeData(const QMimeData* data,
@@ -936,7 +1106,9 @@ bool ResourceFolderModel::validateIndex(const QModelIndex& index) const
     }
 
     const int row = index.row();
-    return row >= 0 && static_cast<size_t>(row) < m_resources.size();
+    const int column = index.column();
+    return row >= 0 && static_cast<size_t>(row) < m_resources.size() &&
+           column >= 0 && static_cast<size_t>(column) < columns().size();
 }
 
 QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
@@ -947,33 +1119,89 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
     }
 
     const int row = index.row();
-    const int column = index.column();
+    const Column column = columns()[static_cast<size_t>(index.column())];
+    const Resource& resource = at(row);
 
     switch (role)
     {
         case Qt::DisplayRole:
             switch (column)
             {
-                case NAME_COLUMN:
-                    return m_resources[static_cast<size_t>(row)]->name();
-                case DATE_COLUMN:
-                    return m_resources[static_cast<size_t>(row)]
-                        ->dateTimeChanged();
-                default:
+                case Column::Name:
+                    return resource.name();
+                case Column::Version:
+                {
+                    switch (resource.type())
+                    {
+                        case ResourceType::FOLDER:
+                            return tr("Folder");
+                        case ResourceType::SINGLEFILE:
+                            return tr("File");
+                        default:
+                            return static_cast<const Mod&>(resource).version();
+                    }
+                }
+                case Column::PackFormat:
+                    return static_cast<const ResourcePack&>(resource)
+                        .toString();
+                case Column::Date:
+                    return resource.dateTimeChanged();
+                case Column::UpdateChecks:
+                    return updateCheckText(row);
+                case Column::Active:
+                case Column::Source:
                     return {};
             }
+            return {};
+
         case Qt::ToolTipRole:
-            return m_resources[static_cast<size_t>(row)]->internal_id();
-        case Qt::CheckStateRole:
-            switch (column)
+            if (column == Column::Version && isUpdateLocked(row))
             {
-                case ACTIVE_COLUMN:
-                    return m_resources[static_cast<size_t>(row)]->enabled()
-                               ? Qt::Checked
-                               : Qt::Unchecked;
-                default:
-                    return {};
+                return tr("Update checks are disabled for this mod");
             }
+            if (column == Column::PackFormat)
+            {
+                if (isUpdateLocked(row))
+                {
+                    return tr("Update checks are disabled for this pack");
+                }
+                return packFormatToolTip();
+            }
+            if (column == Column::Name && m_kind == Kind::ShaderPack &&
+                isUpdateLocked(row))
+            {
+                return tr("Update checks are disabled for this shader pack");
+            }
+            if (column == Column::Source && resource.metadata())
+            {
+                return sourceToolTip(row);
+            }
+            if (column == Column::UpdateChecks)
+            {
+                return updateCheckToolTip(row);
+            }
+            return resource.internal_id();
+
+        case Qt::DecorationRole:
+            if (isUpdateLocked(row) &&
+                (column == Column::Version || column == Column::PackFormat ||
+                 (column == Column::Name && m_kind == Kind::ShaderPack)))
+            {
+                return APPLICATION->getThemedIcon(u"status-locked"_s);
+            }
+            if (column == Column::Source)
+            {
+                return sourceIcon(row);
+            }
+            return {};
+
+        case Qt::CheckStateRole:
+            if (column == Column::Active)
+            {
+                return resource.enabled() ? Qt::Checked : Qt::Unchecked;
+            }
+            return {};
+
         default:
             return {};
     }
@@ -982,8 +1210,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
 bool ResourceFolderModel::setData(const QModelIndex& index,
                                   const QVariant& /*value*/, int role)
 {
-    const int row = index.row();
-    if (row < 0 || row >= rowCount(index) || !index.isValid())
+    if (!validateIndex(index))
     {
         return false;
     }
@@ -1000,45 +1227,145 @@ QVariant ResourceFolderModel::headerData(int section,
                                          Qt::Orientation /*orientation*/,
                                          int role) const
 {
+    const auto cols = columns();
+    if (section < 0 || static_cast<size_t>(section) >= cols.size())
+    {
+        return {};
+    }
+    const Column column = cols[static_cast<size_t>(section)];
+
     switch (role)
     {
         case Qt::DisplayRole:
-            switch (section)
+            switch (column)
             {
-                case NAME_COLUMN:
+                case Column::Active:
+                case Column::Source:
+                    return QString();
+                case Column::Name:
                     return tr("Name");
-                case DATE_COLUMN:
-                    return tr("Last modified");
-                default:
-                    return {};
+                case Column::Version:
+                    return tr("Version");
+                case Column::PackFormat:
+                    return tr("Pack Format");
+                case Column::Date:
+                    return (m_kind == Kind::Generic ||
+                            m_kind == Kind::TexturePack)
+                               ? tr("Last modified")
+                               : tr("Last changed");
+                case Column::UpdateChecks:
+                    return tr("Update checks");
             }
-        case Qt::ToolTipRole:
-        {
-            switch (section)
-            {
-                case ACTIVE_COLUMN:
-                    //: Here, resource is a generic term for external resources,
-                    //: like Mods, Resource Packs, Shader Packs, etc.
-                    return tr("Is the resource enabled?");
-                case NAME_COLUMN:
-                    //: Here, resource is a generic term for external resources,
-                    //: like Mods, Resource Packs, Shader Packs, etc.
-                    return tr("The name of the resource.");
-                case DATE_COLUMN:
-                    //: Here, resource is a generic term for external resources,
-                    //: like Mods, Resource Packs, Shader Packs, etc.
-                    return tr(
-                        "The date and time this resource was last changed (or "
-                        "added).");
-                default:
-                    return {};
-            }
-        }
-        default:
-            break;
-    }
+            return {};
 
-    return {};
+        case Qt::ToolTipRole:
+            switch (column)
+            {
+                case Column::Active:
+                    switch (m_kind)
+                    {
+                        case Kind::Mod:
+                            return tr("Is the mod enabled?");
+                        case Kind::ResourcePack:
+                            return tr(
+                                "Is the resource pack enabled? (Only valid for "
+                                "ZIPs)");
+                        case Kind::DataPack:
+                            return tr(
+                                "Is the data pack enabled? (Only valid for "
+                                "ZIPs)");
+                        case Kind::ShaderPack:
+                            return tr("Is the shader pack enabled?");
+                        case Kind::Generic:
+                        case Kind::TexturePack:
+                            //: Here, resource is a generic term for external
+                            //: resources, like Mods, Resource Packs, Shader
+                            //: Packs, etc.
+                            return tr("Is the resource enabled?");
+                    }
+                    return {};
+
+                case Column::Name:
+                    switch (m_kind)
+                    {
+                        case Kind::Mod:
+                            return tr("The name of the mod.");
+                        case Kind::ResourcePack:
+                            return tr("The name of the resource pack.");
+                        case Kind::DataPack:
+                            return tr("The name of the data pack.");
+                        case Kind::ShaderPack:
+                            return tr("The name of the shader pack.");
+                        case Kind::Generic:
+                        case Kind::TexturePack:
+                            //: Here, resource is a generic term for external
+                            //: resources, like Mods, Resource Packs, Shader
+                            //: Packs, etc.
+                            return tr("The name of the resource.");
+                    }
+                    return {};
+
+                case Column::Version:
+                    return tr("The version of the mod.");
+
+                case Column::PackFormat:
+                    return packFormatToolTip();
+
+                case Column::Date:
+                    switch (m_kind)
+                    {
+                        case Kind::Mod:
+                            return tr(
+                                "The date and time this mod was last changed "
+                                "(or added).");
+                        case Kind::ResourcePack:
+                            return tr(
+                                "The date and time this resource pack was last "
+                                "changed (or added).");
+                        case Kind::DataPack:
+                            return tr(
+                                "The date and time this data pack was last "
+                                "changed (or added).");
+                        case Kind::ShaderPack:
+                            return tr(
+                                "The date and time this shader pack was last "
+                                "changed (or added).");
+                        case Kind::Generic:
+                        case Kind::TexturePack:
+                            //: Here, resource is a generic term for external
+                            //: resources, like Mods, Resource Packs, Shader
+                            //: Packs, etc.
+                            return tr(
+                                "The date and time this resource was last "
+                                "changed (or added).");
+                    }
+                    return {};
+
+                case Column::Source:
+                    switch (m_kind)
+                    {
+                        case Kind::Mod:
+                            return tr("The source of the mod.");
+                        case Kind::ResourcePack:
+                            return tr("The source of the resource pack.");
+                        case Kind::DataPack:
+                            return tr("The source of the data pack.");
+                        case Kind::ShaderPack:
+                            return tr("The source of the shader pack.");
+                        case Kind::Generic:
+                        case Kind::TexturePack:
+                            return {};
+                    }
+                    return {};
+
+                case Column::UpdateChecks:
+                    return tr("Are update checks enabled?");
+            }
+            return {};
+
+        default:
+            return {};
+    }
 }
 
 QSortFilterProxyModel* ResourceFolderModel::createFilterProxyModel(
@@ -1049,8 +1376,26 @@ QSortFilterProxyModel* ResourceFolderModel::createFilterProxyModel(
 
 SortType ResourceFolderModel::columnToSortKey(size_t column) const
 {
-    Q_ASSERT(m_column_sort_keys.size() == columnCount());
-    return m_column_sort_keys.at(static_cast<qsizetype>(column));
+    const auto cols = columns();
+    Q_ASSERT(column < cols.size());
+    switch (cols[column])
+    {
+        case Column::Active:
+            return SortType::ENABLED;
+        case Column::Name:
+            return SortType::NAME;
+        case Column::Version:
+            return SortType::VERSION;
+        case Column::PackFormat:
+            return SortType::PACK_FORMAT;
+        case Column::Date:
+            return SortType::DATE;
+        case Column::Source:
+            return SortType::PROVIDER;
+        case Column::UpdateChecks:
+            return SortType::DO_UPDATES;
+    }
+    return SortType::NAME;
 }
 
 void ResourceFolderModel::enableInteraction(bool enabled)

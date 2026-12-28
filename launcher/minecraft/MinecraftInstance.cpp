@@ -64,10 +64,7 @@
 #include "minecraft/WorldList.h"
 #include "minecraft/launch/MinecraftLaunchBuilder.h"
 #include "minecraft/mod/Mod.h"
-#include "minecraft/mod/ModFolderModel.h"
-#include "minecraft/mod/ResourcePackFolderModel.h"
-#include "minecraft/mod/ShaderPackFolderModel.h"
-#include "minecraft/mod/TexturePackFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 
@@ -998,77 +995,79 @@ void MinecraftInstance::clearLaunchTask()
     old_task->clearLog();
 }
 
-ModFolderModel* MinecraftInstance::loaderModList() const
+ResourceFolderModel* MinecraftInstance::loaderModList() const
 {
     if (!m_loader_mod_list)
     {
         const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
-        m_loader_mod_list =
-            std::make_unique<ModFolderModel>(modsRoot(), is_indexed);
+        m_loader_mod_list = std::make_unique<ResourceFolderModel>(
+            modsRoot(), ResourceFolderModel::Kind::Mod, is_indexed);
         m_loader_mod_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
-                m_loader_mod_list.get(), &ModFolderModel::disableInteraction);
+                m_loader_mod_list.get(),
+                &ResourceFolderModel::disableInteraction);
     }
     return m_loader_mod_list.get();
 }
 
-ModFolderModel* MinecraftInstance::coreModList() const
+ResourceFolderModel* MinecraftInstance::coreModList() const
 {
     if (!m_core_mod_list)
     {
         const bool is_indexed =
             !APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool();
-        m_core_mod_list =
-            std::make_unique<ModFolderModel>(coreModsDir(), is_indexed);
+        m_core_mod_list = std::make_unique<ResourceFolderModel>(
+            coreModsDir(), ResourceFolderModel::Kind::Mod, is_indexed);
         m_core_mod_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
-                m_core_mod_list.get(), &ModFolderModel::disableInteraction);
+                m_core_mod_list.get(),
+                &ResourceFolderModel::disableInteraction);
     }
     return m_core_mod_list.get();
 }
 
-ResourcePackFolderModel* MinecraftInstance::resourcePackList() const
+ResourceFolderModel* MinecraftInstance::resourcePackList() const
 {
     if (!m_resource_pack_list)
     {
-        m_resource_pack_list =
-            std::make_unique<ResourcePackFolderModel>(resourcePacksDir());
+        m_resource_pack_list = std::make_unique<ResourceFolderModel>(
+            resourcePacksDir(), ResourceFolderModel::Kind::ResourcePack, true);
         m_resource_pack_list->enableAdding(true);
-        m_resource_pack_list->enableInteraction(!isRunning());
+        m_resource_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_resource_pack_list.get(),
-                &ResourcePackFolderModel::disableInteraction);
+                &ResourceFolderModel::disableInteraction);
     }
     return m_resource_pack_list.get();
 }
 
-TexturePackFolderModel* MinecraftInstance::texturePackList() const
+ResourceFolderModel* MinecraftInstance::texturePackList() const
 {
     if (!m_texture_pack_list)
     {
-        m_texture_pack_list =
-            std::make_unique<TexturePackFolderModel>(texturePacksDir());
+        m_texture_pack_list = std::make_unique<ResourceFolderModel>(
+            texturePacksDir(), ResourceFolderModel::Kind::TexturePack);
         m_texture_pack_list->enableAdding(true);
         m_texture_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_texture_pack_list.get(),
-                &TexturePackFolderModel::disableInteraction);
+                &ResourceFolderModel::disableInteraction);
     }
     return m_texture_pack_list.get();
 }
 
-ShaderPackFolderModel* MinecraftInstance::shaderPackList() const
+ResourceFolderModel* MinecraftInstance::shaderPackList() const
 {
     if (!m_shader_pack_list)
     {
-        m_shader_pack_list =
-            std::make_unique<ShaderPackFolderModel>(shaderPacksDir());
+        m_shader_pack_list = std::make_unique<ResourceFolderModel>(
+            shaderPacksDir(), ResourceFolderModel::Kind::ShaderPack, true);
         m_shader_pack_list->enableAdding(true);
         m_shader_pack_list->disableInteraction(isRunning());
         connect(this, &MinecraftInstance::runningStatusChanged,
                 m_shader_pack_list.get(),
-                &ShaderPackFolderModel::disableInteraction);
+                &ResourceFolderModel::disableInteraction);
     }
     return m_shader_pack_list.get();
 }

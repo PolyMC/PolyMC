@@ -15,7 +15,7 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ModDetails.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "minecraft/mod/Resource.h"
 
 #include "modplatform/EnsureMetadataTask.h"
@@ -665,8 +665,7 @@ bool ModUpdateDialog::resolveUpdateDependencies()
     {
         return true;
     }
-    auto* mod_folder = qobject_cast<ModFolderModel*>(m_mod_model);
-    if (!mod_folder)
+    if (!m_mod_model || m_mod_model->kind() != ResourceFolderModel::Kind::Mod)
     {
         return true;
     }
@@ -681,7 +680,7 @@ bool ModUpdateDialog::resolveUpdateDependencies()
         return true;
     }
 
-    ResolveDependenciesTask task(selected, m_instance, mod_folder->allMods());
+    ResolveDependenciesTask task(selected, m_instance, m_mod_model->allMods());
     ProgressDialog progress_dialog(m_parent);
     progress_dialog.setSkipButton(true, tr("Skip"));
     progress_dialog.execWithTask(&task);

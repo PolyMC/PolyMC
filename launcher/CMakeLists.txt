@@ -123,15 +123,10 @@ set(LAUNCHER_SOURCES
     minecraft/launch/ReconstructAssets.cpp
     minecraft/launch/ScanModFolders.cpp
     minecraft/launch/VerifyJavaInstall.cpp
-    minecraft/mod/DataPackFolderModel.cpp
     minecraft/mod/Mod.cpp
-    minecraft/mod/ModFolderModel.cpp
     minecraft/mod/Resource.cpp
     minecraft/mod/ResourceFolderModel.cpp
     minecraft/mod/ResourcePack.cpp
-    minecraft/mod/ResourcePackFolderModel.cpp
-    minecraft/mod/ShaderPackFolderModel.cpp
-    minecraft/mod/TexturePackFolderModel.cpp
     minecraft/mod/tasks/BasicFolderLoadTask.h
     minecraft/mod/tasks/LocalModUpdateTask.cpp
     minecraft/mod/tasks/LocalResourceParseTask.cpp

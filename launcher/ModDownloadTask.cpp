@@ -24,7 +24,6 @@
 #include "Application.h"
 #include "FileSystem.h"
 #include "minecraft/mod/MetadataHandler.h"
-#include "minecraft/mod/ModFolderModel.h"
 #include "net/Download.h"
 
 using namespace Qt::StringLiterals;

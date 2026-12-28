@@ -32,7 +32,8 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
                                            const QString& directory,
                                            QWidget* parent)
     : QDialog(parent),
-      m_model(std::make_unique<DataPackFolderModel>(directory)),
+      m_model(std::make_unique<ResourceFolderModel>(
+          directory, ResourceFolderModel::Kind::DataPack, true)),
       m_verticalLayout(new QVBoxLayout(this)),
       m_page(new ExternalResourcesPage(instance, m_model.get(),
                                        ResourcePageSpec::dataPacks(), this))
@@ -45,7 +46,7 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
     {
         m_model->disableInteraction(instance->isRunning());
         connect(instance, &MinecraftInstance::runningStatusChanged,
-                m_model.get(), &DataPackFolderModel::disableInteraction);
+                m_model.get(), &ResourceFolderModel::disableInteraction);
     }
 
     m_page->setWindowFlag(Qt::Window, false);

@@ -60,14 +60,11 @@ class LaunchTask;
 class MinecraftInstance;
 struct MinecraftServerTarget;
 class Mod;
-class ModFolderModel;
 class PackProfile;
 class PathMatcher;
 class QDir;
 class QProcessEnvironment;
-class ResourcePackFolderModel;
-class ShaderPackFolderModel;
-class TexturePackFolderModel;
+class ResourceFolderModel;
 class WorldList;
 
 using AuthSessionPtr = std::shared_ptr<AuthSession>;
@@ -193,11 +190,11 @@ public:
         return m_components.get();
     }
 
-    [[nodiscard]] ModFolderModel* loaderModList() const;
-    [[nodiscard]] ModFolderModel* coreModList() const;
-    [[nodiscard]] ResourcePackFolderModel* resourcePackList() const;
-    [[nodiscard]] TexturePackFolderModel* texturePackList() const;
-    [[nodiscard]] ShaderPackFolderModel* shaderPackList() const;
+    [[nodiscard]] ResourceFolderModel* loaderModList() const;
+    [[nodiscard]] ResourceFolderModel* coreModList() const;
+    [[nodiscard]] ResourceFolderModel* resourcePackList() const;
+    [[nodiscard]] ResourceFolderModel* texturePackList() const;
+    [[nodiscard]] ResourceFolderModel* shaderPackList() const;
     [[nodiscard]] WorldList* worldList() const;
 
     [[nodiscard]] Task::Ptr createUpdateTask(Net::Mode mode);
@@ -319,11 +316,11 @@ private:
     RuntimeContext m_runtime_context;
 
     std::unique_ptr<PackProfile> m_components;
-    mutable std::unique_ptr<ModFolderModel> m_loader_mod_list;
-    mutable std::unique_ptr<ModFolderModel> m_core_mod_list;
-    mutable std::unique_ptr<ResourcePackFolderModel> m_resource_pack_list;
-    mutable std::unique_ptr<ShaderPackFolderModel> m_shader_pack_list;
-    mutable std::unique_ptr<TexturePackFolderModel> m_texture_pack_list;
+    mutable std::unique_ptr<ResourceFolderModel> m_loader_mod_list;
+    mutable std::unique_ptr<ResourceFolderModel> m_core_mod_list;
+    mutable std::unique_ptr<ResourceFolderModel> m_resource_pack_list;
+    mutable std::unique_ptr<ResourceFolderModel> m_shader_pack_list;
+    mutable std::unique_ptr<ResourceFolderModel> m_texture_pack_list;
     mutable std::unique_ptr<WorldList> m_world_list;
     mutable QString m_yggdrasil_javaagent;
 };

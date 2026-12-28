@@ -24,7 +24,7 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/VersionFilterData.h"
 #include "minecraft/mod/MetadataHandler.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/Mod.h"
 #include "minecraft/mod/Resource.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "modplatform/ModAPI.h"
@@ -811,7 +811,8 @@ void ExternalResourcesPage::runTasks(
     std::vector<unique_qobject_ptr<ModDownloadTask>> tasks)
 {
     ConcurrentTask download_task(nullptr, tr("Downloading"));
-    const bool is_mod = qobject_cast<ModFolderModel*>(m_model) != nullptr;
+    const bool is_mod =
+        m_model && m_model->kind() == ResourceFolderModel::Kind::Mod;
     download_task.setStatusSubject(tr("Downloading"),
                                    is_mod ? tr("mod") : tr("pack"),
                                    is_mod ? tr("mods") : tr("packs"));

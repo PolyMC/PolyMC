@@ -23,10 +23,7 @@
 
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
-#include "minecraft/mod/ModFolderModel.h"
-#include "minecraft/mod/ResourcePackFolderModel.h"
-#include "minecraft/mod/ShaderPackFolderModel.h"
-#include "minecraft/mod/TexturePackFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 #include "ui/pages/instance/ExternalResourcesPage.h"
 #include "ui/pages/instance/InstanceSettingsPage.h"
 #include "ui/pages/instance/LogPage.h"

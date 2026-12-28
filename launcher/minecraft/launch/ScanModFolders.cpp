@@ -37,28 +37,28 @@
 #include <memory>
 #include "launch/LaunchTask.h"
 #include "minecraft/MinecraftInstance.h"
-#include "minecraft/mod/ModFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 
 void ScanModFolders::executeTask()
 {
     const auto inst = m_parent->instance();
 
     auto* loaders = inst->loaderModList();
-    connect(loaders, &ModFolderModel::updateFinished, this,
+    connect(loaders, &ResourceFolderModel::updateFinished, this,
             &ScanModFolders::modsDone, Qt::SingleShotConnection);
     if (!loaders->update())
     {
-        disconnect(loaders, &ModFolderModel::updateFinished, this,
+        disconnect(loaders, &ResourceFolderModel::updateFinished, this,
                    &ScanModFolders::modsDone);
         m_modsDone = true;
     }
 
     auto* cores = inst->coreModList();
-    connect(cores, &ModFolderModel::updateFinished, this,
+    connect(cores, &ResourceFolderModel::updateFinished, this,
             &ScanModFolders::coreModsDone, Qt::SingleShotConnection);
     if (!cores->update())
     {
-        disconnect(cores, &ModFolderModel::updateFinished, this,
+        disconnect(cores, &ResourceFolderModel::updateFinished, this,
                    &ScanModFolders::coreModsDone);
         m_coreModsDone = true;
     }

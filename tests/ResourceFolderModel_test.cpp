@@ -44,13 +44,10 @@
 
 #include <FileSystem.h>
 
-#include <minecraft/mod/DataPackFolderModel.h>
 #include <minecraft/mod/MetadataHandler.h>
-#include <minecraft/mod/ModFolderModel.h>
+#include <minecraft/mod/Mod.h>
 #include <minecraft/mod/Resource.h>
 #include <minecraft/mod/ResourceFolderModel.h>
-#include <minecraft/mod/ResourcePackFolderModel.h>
-#include <minecraft/mod/ShaderPackFolderModel.h>
 
 using namespace Qt::StringLiterals;
 
@@ -91,10 +88,11 @@ private Q_SLOTS:
             QTemporaryDir tempDir;
             QVERIFY(tempDir.isValid());
 
-            ModFolderModel m(tempDir.path(), true);
-            QSignalSpy spy(&m, &ModFolderModel::updateFinished);
+            ResourceFolderModel m(tempDir.path(),
+                                  ResourceFolderModel::Kind::Mod, true);
+            QSignalSpy spy(&m, &ResourceFolderModel::updateFinished);
 
-            QVERIFY(m.installMod(folder));
+            QVERIFY(m.installResource(folder));
             QVERIFY2(waitForUpdate(spy),
                      "Timer has expired. The update never finished.");
 
@@ -107,10 +105,11 @@ private Q_SLOTS:
             QTemporaryDir tempDir;
             QVERIFY(tempDir.isValid());
 
-            ModFolderModel m(tempDir.path(), true);
-            QSignalSpy spy(&m, &ModFolderModel::updateFinished);
+            ResourceFolderModel m(tempDir.path(),
+                                  ResourceFolderModel::Kind::Mod, true);
+            QSignalSpy spy(&m, &ResourceFolderModel::updateFinished);
 
-            QVERIFY(m.installMod(folder));
+            QVERIFY(m.installResource(folder));
             QVERIFY2(waitForUpdate(spy),
                      "Timer has expired. The update never finished.");
 
@@ -123,7 +122,7 @@ private Q_SLOTS:
         QString source = QFINDTESTDATA("testdata/ResourcePackParse");
         QVERIFY(!source.isEmpty());
 
-        ModFolderModel model(source);
+        ResourceFolderModel model(source, ResourceFolderModel::Kind::Mod);
 
         QCOMPARE(model.size(), 0);
 
@@ -280,42 +279,61 @@ private Q_SLOTS:
             QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
         QVERIFY(!mod_src.isEmpty());
 
-        ModFolderModel mod_model(tmp.path(), true);
-        QCOMPARE(mod_model.headerData(ModFolderModel::ModUpdateColumn,
-                                      Qt::Horizontal, Qt::DisplayRole)
+        ResourceFolderModel mod_model(tmp.path(),
+                                      ResourceFolderModel::Kind::Mod, true);
+        const int mod_update_col =
+            mod_model.columnIndex(ResourceFolderModel::Column::UpdateChecks);
+        QCOMPARE(mod_model
+                     .headerData(mod_update_col, Qt::Horizontal,
+                                 Qt::DisplayRole)
                      .toString(),
                  u"Update checks"_s);
-        QCOMPARE(mod_model.headerData(ModFolderModel::ModUpdateColumn,
-                                      Qt::Horizontal, Qt::ToolTipRole)
+        QCOMPARE(mod_model
+                     .headerData(mod_update_col, Qt::Horizontal,
+                                 Qt::ToolTipRole)
                      .toString(),
                  u"Are update checks enabled?"_s);
 
-        ResourcePackFolderModel rp_model(tmp.path());
-        QCOMPARE(rp_model.headerData(ResourcePackFolderModel::UpdateColumn,
-                                     Qt::Horizontal, Qt::DisplayRole)
-                     .toString(),
-                 u"Update checks"_s);
+        ResourceFolderModel rp_model(
+            tmp.path(), ResourceFolderModel::Kind::ResourcePack, true);
+        QCOMPARE(
+            rp_model
+                .headerData(
+                    rp_model.columnIndex(
+                        ResourceFolderModel::Column::UpdateChecks),
+                    Qt::Horizontal, Qt::DisplayRole)
+                .toString(),
+            u"Update checks"_s);
 
-        DataPackFolderModel dp_model(tmp.path());
-        QCOMPARE(dp_model.headerData(DataPackFolderModel::UpdateColumn,
-                                     Qt::Horizontal, Qt::DisplayRole)
-                     .toString(),
-                 u"Update checks"_s);
+        ResourceFolderModel dp_model(tmp.path(),
+                                     ResourceFolderModel::Kind::DataPack, true);
+        QCOMPARE(
+            dp_model
+                .headerData(
+                    dp_model.columnIndex(
+                        ResourceFolderModel::Column::UpdateChecks),
+                    Qt::Horizontal, Qt::DisplayRole)
+                .toString(),
+            u"Update checks"_s);
 
-        ShaderPackFolderModel sp_model(tmp.path());
-        QCOMPARE(sp_model.headerData(ShaderPackFolderModel::UpdateColumn,
-                                     Qt::Horizontal, Qt::DisplayRole)
-                     .toString(),
-                 u"Update checks"_s);
+        ResourceFolderModel sp_model(
+            tmp.path(), ResourceFolderModel::Kind::ShaderPack, true);
+        QCOMPARE(
+            sp_model
+                .headerData(
+                    sp_model.columnIndex(
+                        ResourceFolderModel::Column::UpdateChecks),
+                    Qt::Horizontal, Qt::DisplayRole)
+                .toString(),
+            u"Update checks"_s);
 
         QSignalSpy spy(&mod_model, &ResourceFolderModel::updateFinished);
-        QVERIFY(mod_model.installMod(mod_src));
+        QVERIFY(mod_model.installResource(mod_src));
         QVERIFY2(waitForUpdate(spy),
                  "Timer has expired. The update never finished.");
         QCOMPARE(mod_model.size(), 1);
 
-        const QModelIndex update_idx =
-            mod_model.index(0, ModFolderModel::ModUpdateColumn);
+        const QModelIndex update_idx = mod_model.index(0, mod_update_col);
         QCOMPARE(mod_model.data(update_idx, Qt::DisplayRole).toString(),
                  u"No"_s);
         QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
@@ -350,9 +368,10 @@ private Q_SLOTS:
             QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
         QVERIFY(!mod_src.isEmpty());
 
-        ModFolderModel mod_model(tmp.path(), true);
+        ResourceFolderModel mod_model(tmp.path(),
+                                      ResourceFolderModel::Kind::Mod, true);
         QSignalSpy spy(&mod_model, &ResourceFolderModel::updateFinished);
-        QVERIFY(mod_model.installMod(mod_src));
+        QVERIFY(mod_model.installResource(mod_src));
         QVERIFY2(waitForUpdate(spy),
                  "Timer has expired. The update never finished.");
         QCOMPARE(mod_model.size(), 1);
@@ -394,7 +413,8 @@ private Q_SLOTS:
         QVERIFY(!rp_zip.isEmpty());
         QVERIFY(!sp_zip.isEmpty());
 
-        ResourcePackFolderModel model(tmp.path());
+        ResourceFolderModel model(
+            tmp.path(), ResourceFolderModel::Kind::ResourcePack, true);
         model.enableAdding(true);
 
         // Install initial pack while unlocked
@@ -444,7 +464,8 @@ private Q_SLOTS:
         QVERIFY(tmp.isValid());
 
         const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
-        ModFolderModel model(mods_dir, true);
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  true);
         QVERIFY(!model.indexDir().exists());
 
         QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
@@ -528,7 +549,8 @@ private Q_SLOTS:
         QVERIFY(QFile::copy(mod_src, disabled_src));
 
         const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
-        ModFolderModel model(mods_dir, true);
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  true);
         model.enableAdding(true);
 
         // Install enabled mod, then verify conflict detection in both directions
@@ -603,7 +625,8 @@ private Q_SLOTS:
             FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
         QVERIFY(QFile::copy(mod_src, disabled_path));
 
-        ModFolderModel model(mods_dir, true);
+        ResourceFolderModel model(mods_dir, ResourceFolderModel::Kind::Mod,
+                                  true);
         QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
         QVERIFY(model.update());
         QVERIFY2(waitForUpdate(spy),

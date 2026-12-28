@@ -25,7 +25,7 @@
 
 #include <memory>
 
-#include "minecraft/mod/DataPackFolderModel.h"
+#include "minecraft/mod/ResourceFolderModel.h"
 
 class MinecraftInstance;
 class ExternalResourcesPage;
@@ -43,7 +43,7 @@ private Q_SLOTS:
     void focusSearch();
 
 private:
-    std::unique_ptr<DataPackFolderModel> m_model;
+    std::unique_ptr<ResourceFolderModel> m_model;
     QVBoxLayout* m_verticalLayout;
     ExternalResourcesPage* m_page;
 };
