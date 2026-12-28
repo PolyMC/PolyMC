@@ -136,8 +136,6 @@
 #endif
 
 #include "tools/BaseProfiler.h"
-#include "tools/JProfiler.h"
-#include "tools/JVisualVM.h"
 #include "tools/MCEditTool.h"
 
 #include "settings/INISettingsObject.h"

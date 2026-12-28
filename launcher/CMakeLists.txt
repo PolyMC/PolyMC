@@ -210,10 +210,7 @@ set(LAUNCHER_SOURCES
     tasks/SequentialTask.cpp
     tasks/Task.cpp
     tasks/TransferProgress.cpp
-    tools/BaseExternalTool.cpp
     tools/BaseProfiler.cpp
-    tools/JProfiler.cpp
-    tools/JVisualVM.cpp
     tools/MCEditTool.cpp
     translations/POTranslator.cpp
     translations/TranslationsModel.cpp
