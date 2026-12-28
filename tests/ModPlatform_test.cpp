@@ -191,6 +191,34 @@ private Q_SLOTS:
         QCOMPARE(cf_ver.value().mcVersion, (QStringList{u"1.21.4"_s}));
         QCOMPARE(cf_ver.value().loaders, (QStringList{u"neoforge"_s}));
     }
+
+    void testFlameSupportsLoaders()
+    {
+        ModPlatform::IndexedVersion forge;
+        forge.loaders = {u"forge"_s};
+        ModPlatform::IndexedVersion fabric;
+        fabric.loaders = {u"fabric"_s};
+        const ModPlatform::IndexedVersion untagged;
+
+        const auto forge_and_neoforge = ModAPI::Forge | ModAPI::NeoForge;
+        QVERIFY(FlameAPI::supportsLoaders(forge, forge_and_neoforge));
+        QVERIFY(!FlameAPI::supportsLoaders(fabric, forge_and_neoforge));
+
+        // Quilt also loads Fabric mods
+        QVERIFY(FlameAPI::supportsLoaders(fabric, ModAPI::Quilt));
+        QVERIFY(!FlameAPI::supportsLoaders(forge, ModAPI::Quilt));
+
+        // The API can't filter by LiteLoader, but files are tagged with it
+        ModPlatform::IndexedVersion liteloader;
+        liteloader.loaders = {u"liteloader"_s};
+        QVERIFY(FlameAPI::supportsLoaders(liteloader, ModAPI::LiteLoader));
+        QVERIFY(FlameAPI::supportsLoaders(liteloader,
+                                          ModAPI::Forge | ModAPI::LiteLoader));
+        QVERIFY(!FlameAPI::supportsLoaders(liteloader, ModAPI::Forge));
+
+        QVERIFY(FlameAPI::supportsLoaders(untagged, ModAPI::Quilt));
+        QVERIFY(FlameAPI::supportsLoaders(forge, ModAPI::Unspecified));
+    }
 };
 
 QTEST_GUILESS_MAIN(ModPlatformTest)

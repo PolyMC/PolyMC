@@ -557,7 +557,9 @@ void ResolveDependenciesTask::onVersionsFetched()
         bool blocked = false;
         for (const auto& candidate : std::as_const(m_active_pack.versions))
         {
-            if (!candidate.mcVersion.contains(m_minecraft_version))
+            // The request can only filter by one loader, so check them here too
+            if (!candidate.mcVersion.contains(m_minecraft_version) ||
+                !FlameAPI::supportsLoaders(candidate, m_loaders))
             {
                 continue;
             }

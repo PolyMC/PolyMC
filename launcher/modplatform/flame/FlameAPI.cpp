@@ -336,6 +336,32 @@ QStringList FlameAPI::getModLoaderStrings(ModLoaderTypes loaders)
     return names;
 }
 
+bool FlameAPI::supportsLoaders(const ModPlatform::IndexedVersion& version,
+                               ModLoaderTypes loaders)
+{
+    if (loaders == Unspecified || version.loaders.isEmpty())
+    {
+        return true;
+    }
+
+    if (loaders & Quilt)
+    {
+        // Most Fabric mods also work under Quilt
+        loaders |= Fabric;
+    }
+    // Not getModLoaderStrings(), that leaves out loaders the API can't filter
+    // by
+    for (const auto loader : ModAPI::allModLoaders())
+    {
+        if ((loaders & loader) &&
+            version.loaders.contains(ModAPI::getModLoaderString(loader)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FlameAPI::supportsModLoader(ModLoaderType type) const noexcept
 {
     return getMappedModLoader(type) != 0;
