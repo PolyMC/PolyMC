@@ -117,14 +117,24 @@ private Q_SLOTS:
     void onResetDefaults();
 
 private:
+    struct ListPane
+    {
+        QWidget* container = nullptr;
+        QLabel* status = nullptr;
+        QToolButton* clear = nullptr;
+        QLineEdit* search = nullptr;
+        QListView* view = nullptr;
+        ModFilterDetail::CheckListModel* model = nullptr;
+    };
+
+    ListPane buildListPane(const QString& title, const QString& placeholder,
+                           bool multiselect, QWidget* footer);
     void populateVersions(bool pinselected);
     void populateCategories(bool pinselected);
     void syncControlsFromFilter(bool pinlists);
     void updateVersionsHeader();
     void updateCategoriesHeader();
-    bool handleSearchLineKey(QLineEdit* edit, QListView* view,
-                             ModFilterDetail::CheckListModel* model,
-                             QEvent* event);
+    bool handleSearchLineKey(const ListPane& pane, QEvent* event);
 
     Filter m_filter;
     Filter m_defaults;
@@ -151,18 +161,9 @@ private:
     QCheckBox* m_hide_installed_cb = nullptr;
     QCheckBox* m_open_source_cb = nullptr;
 
-    QLabel* m_versions_status = nullptr;
-    QToolButton* m_versions_clear = nullptr;
-    QLineEdit* m_versions_search = nullptr;
-    QListView* m_versions_view = nullptr;
+    ListPane m_versions;
     QCheckBox* m_show_all_versions = nullptr;
-    ModFilterDetail::CheckListModel* m_versions_model = nullptr;
 
-    QWidget* m_categories_pane = nullptr;
-    QLabel* m_categories_status = nullptr;
-    QToolButton* m_categories_clear = nullptr;
-    QLineEdit* m_categories_search = nullptr;
-    QListView* m_categories_view = nullptr;
+    ListPane m_categories_pane;
     QLabel* m_categories_footer = nullptr;
-    ModFilterDetail::CheckListModel* m_categories_model = nullptr;
 };

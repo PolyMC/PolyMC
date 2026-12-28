@@ -919,116 +919,37 @@ ModFilterDialog::ModFilterDialog(
     lists_row->setContentsMargins(0, 0, 0, 0);
     lists_row->setSpacing(12);
 
-    // Versions column
-    {
-        auto* versions_col = new QVBoxLayout();
-        versions_col->setContentsMargins(0, 0, 0, 0);
-        versions_col->setSpacing(6);
+    m_show_all_versions =
+        new QCheckBox(tr("Show snapshots and old versions"), this);
+    connect(m_show_all_versions, &QCheckBox::toggled, this,
+            &ModFilterDialog::onShowAllVersionsToggled);
+    m_versions = buildListPane(tr("Minecraft versions"),
+                               tr("Filter versions..."), m_extended,
+                               m_show_all_versions);
+    connect(m_versions.clear, &QToolButton::clicked, this,
+            &ModFilterDialog::onClearVersions);
+    connect(m_versions.search, &QLineEdit::textChanged, this,
+            &ModFilterDialog::onVersionsFilterEdited);
+    connect(m_versions.model,
+            &ModFilterDetail::CheckListModel::selectionChanged, this,
+            &ModFilterDialog::onVersionsSelectionChanged);
+    lists_row->addWidget(m_versions.container, 1);
 
-        auto* header_row = new QHBoxLayout();
-        header_row->setContentsMargins(0, 0, 0, 0);
-        header_row->setSpacing(6);
-        header_row->addWidget(
-            createModFilterSectionLabel(tr("Minecraft versions"), this), 0,
-            Qt::AlignVCenter);
-        m_versions_status = createModFilterMutedLabel(this);
-        header_row->addWidget(m_versions_status, 0, Qt::AlignVCenter);
-        header_row->addStretch(1);
-        m_versions_clear = createModFilterLinkButton(tr("Clear"), this);
-        connect(m_versions_clear, &QToolButton::clicked, this,
-                &ModFilterDialog::onClearVersions);
-        header_row->addWidget(m_versions_clear, 0, Qt::AlignVCenter);
-        versions_col->addLayout(header_row);
-
-        m_versions_search = new QLineEdit(this);
-        m_versions_search->setPlaceholderText(tr("Filter versions..."));
-        m_versions_search->setClearButtonEnabled(true);
-        m_versions_search->installEventFilter(this);
-        connect(m_versions_search, &QLineEdit::textChanged, this,
-                &ModFilterDialog::onVersionsFilterEdited);
-        versions_col->addWidget(m_versions_search);
-
-        m_versions_model =
-            new ModFilterDetail::CheckListModel(m_extended, this);
-        connect(m_versions_model,
-                &ModFilterDetail::CheckListModel::selectionChanged, this,
-                &ModFilterDialog::onVersionsSelectionChanged);
-
-        m_versions_view = new QListView(this);
-        m_versions_view->setModel(m_versions_model);
-        m_versions_view->setItemDelegate(
-            new ModFilterDetail::CheckListDelegate(m_versions_view));
-        m_versions_view->setUniformItemSizes(true);
-        m_versions_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        m_versions_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        m_versions_view->setSelectionMode(QAbstractItemView::SingleSelection);
-        m_versions_view->setMinimumHeight(140);
-        versions_col->addWidget(m_versions_view, 1);
-
-        m_show_all_versions =
-            new QCheckBox(tr("Show snapshots and old versions"), this);
-        connect(m_show_all_versions, &QCheckBox::toggled, this,
-                &ModFilterDialog::onShowAllVersionsToggled);
-        versions_col->addWidget(m_show_all_versions);
-
-        lists_row->addLayout(versions_col, 1);
-    }
-
-    // Categories column
-    {
-        m_categories_pane = new QWidget(this);
-        auto* categories_col = new QVBoxLayout(m_categories_pane);
-        categories_col->setContentsMargins(0, 0, 0, 0);
-        categories_col->setSpacing(6);
-
-        auto* header_row = new QHBoxLayout();
-        header_row->setContentsMargins(0, 0, 0, 0);
-        header_row->setSpacing(6);
-        header_row->addWidget(
-            createModFilterSectionLabel(tr("Categories"), m_categories_pane), 0,
-            Qt::AlignVCenter);
-        m_categories_status = createModFilterMutedLabel(m_categories_pane);
-        header_row->addWidget(m_categories_status, 0, Qt::AlignVCenter);
-        header_row->addStretch(1);
-        m_categories_clear =
-            createModFilterLinkButton(tr("Clear"), m_categories_pane);
-        connect(m_categories_clear, &QToolButton::clicked, this,
-                &ModFilterDialog::onClearCategories);
-        header_row->addWidget(m_categories_clear, 0, Qt::AlignVCenter);
-        categories_col->addLayout(header_row);
-
-        m_categories_search = new QLineEdit(m_categories_pane);
-        m_categories_search->setPlaceholderText(tr("Filter categories..."));
-        m_categories_search->setClearButtonEnabled(true);
-        m_categories_search->installEventFilter(this);
-        connect(m_categories_search, &QLineEdit::textChanged, this,
-                &ModFilterDialog::onCategoriesFilterEdited);
-        categories_col->addWidget(m_categories_search);
-
-        m_categories_model = new ModFilterDetail::CheckListModel(true, this);
-        connect(m_categories_model,
-                &ModFilterDetail::CheckListModel::selectionChanged, this,
-                &ModFilterDialog::onCategoriesSelectionChanged);
-
-        m_categories_view = new QListView(m_categories_pane);
-        m_categories_view->setModel(m_categories_model);
-        m_categories_view->setItemDelegate(
-            new ModFilterDetail::CheckListDelegate(m_categories_view));
-        m_categories_view->setUniformItemSizes(true);
-        m_categories_view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        m_categories_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
-        m_categories_view->setSelectionMode(QAbstractItemView::SingleSelection);
-        m_categories_view->setMinimumHeight(140);
-        categories_col->addWidget(m_categories_view, 1);
-
-        m_categories_footer = createModFilterMutedLabel(m_categories_pane);
-        m_categories_footer->setMinimumHeight(
-            m_show_all_versions->sizeHint().height());
-        m_categories_footer->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        categories_col->addWidget(m_categories_footer);
-
-        lists_row->addWidget(m_categories_pane, 1);
-    }
+    m_categories_footer = createModFilterMutedLabel(this);
+    m_categories_footer->setMinimumHeight(
+        m_show_all_versions->sizeHint().height());
+    m_categories_footer->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_categories_pane = buildListPane(tr("Categories"),
+                                      tr("Filter categories..."), true,
+                                      m_categories_footer);
+    connect(m_categories_pane.clear, &QToolButton::clicked, this,
+            &ModFilterDialog::onClearCategories);
+    connect(m_categories_pane.search, &QLineEdit::textChanged, this,
+            &ModFilterDialog::onCategoriesFilterEdited);
+    connect(m_categories_pane.model,
+            &ModFilterDetail::CheckListModel::selectionChanged, this,
+            &ModFilterDialog::onCategoriesSelectionChanged);
+    lists_row->addWidget(m_categories_pane.container, 1);
 
     root->addLayout(lists_row, 1);
 
@@ -1092,7 +1013,7 @@ ModFilterDialog::ModFilterDialog(
 
     const bool show_categories =
         m_categories_loading || !m_categories.isEmpty();
-    m_categories_pane->setVisible(show_categories);
+    m_categories_pane.container->setVisible(show_categories);
 
     // Let the layout enforce the true non-overlapping minimum size rather than
     // hardcoding a smaller setMinimumSize that clips/overlaps children.
@@ -1105,6 +1026,52 @@ ModFilterDialog::ModFilterDialog(
     resize(target_w, target_h);
 }
 
+ModFilterDialog::ListPane ModFilterDialog::buildListPane(
+    const QString& title, const QString& placeholder, bool multiselect,
+    QWidget* footer)
+{
+    ListPane pane;
+    pane.container = new QWidget(this);
+    auto* col = new QVBoxLayout(pane.container);
+    col->setContentsMargins(0, 0, 0, 0);
+    col->setSpacing(6);
+
+    auto* header_row = new QHBoxLayout();
+    header_row->setContentsMargins(0, 0, 0, 0);
+    header_row->setSpacing(6);
+    header_row->addWidget(createModFilterSectionLabel(title, pane.container), 0,
+                          Qt::AlignVCenter);
+    pane.status = createModFilterMutedLabel(pane.container);
+    header_row->addWidget(pane.status, 0, Qt::AlignVCenter);
+    header_row->addStretch(1);
+    pane.clear = createModFilterLinkButton(tr("Clear"), pane.container);
+    header_row->addWidget(pane.clear, 0, Qt::AlignVCenter);
+    col->addLayout(header_row);
+
+    pane.search = new QLineEdit(pane.container);
+    pane.search->setPlaceholderText(placeholder);
+    pane.search->setClearButtonEnabled(true);
+    pane.search->installEventFilter(this);
+    col->addWidget(pane.search);
+
+    pane.model = new ModFilterDetail::CheckListModel(multiselect, this);
+
+    pane.view = new QListView(pane.container);
+    pane.view->setModel(pane.model);
+    pane.view->setItemDelegate(new ModFilterDetail::CheckListDelegate(pane.view));
+    pane.view->setUniformItemSizes(true);
+    pane.view->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    pane.view->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    pane.view->setSelectionMode(QAbstractItemView::SingleSelection);
+    pane.view->setMinimumHeight(140);
+    col->addWidget(pane.view, 1);
+
+    footer->setParent(pane.container);
+    col->addWidget(footer);
+
+    return pane;
+}
+
 void ModFilterDialog::setCategories(
     const QList<ModPlatform::Category>& categories)
 {
@@ -1112,7 +1079,7 @@ void ModFilterDialog::setCategories(
     m_categories = categories;
     populateCategories(true);
     const bool show_categories = !m_categories.isEmpty();
-    m_categories_pane->setVisible(show_categories);
+    m_categories_pane.container->setVisible(show_categories);
     if (layout() != nullptr)
     {
         layout()->activate();
@@ -1127,28 +1094,19 @@ void ModFilterDialog::setCategories(
 
 bool ModFilterDialog::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == m_versions_search)
+    if (watched == m_versions.search && handleSearchLineKey(m_versions, event))
     {
-        if (handleSearchLineKey(m_versions_search, m_versions_view,
-                                m_versions_model, event))
-        {
-            return true;
-        }
+        return true;
     }
-    else if (watched == m_categories_search)
+    if (watched == m_categories_pane.search &&
+        handleSearchLineKey(m_categories_pane, event))
     {
-        if (handleSearchLineKey(m_categories_search, m_categories_view,
-                                m_categories_model, event))
-        {
-            return true;
-        }
+        return true;
     }
     return QDialog::eventFilter(watched, event);
 }
 
-bool ModFilterDialog::handleSearchLineKey(
-    QLineEdit* edit, QListView* view, ModFilterDetail::CheckListModel* model,
-    QEvent* event)
+bool ModFilterDialog::handleSearchLineKey(const ListPane& pane, QEvent* event)
 {
     if (event->type() != QEvent::KeyPress)
     {
@@ -1158,25 +1116,25 @@ bool ModFilterDialog::handleSearchLineKey(
     const int key = key_event->key();
     if (key == Qt::Key_Down)
     {
-        if (model->rowCount() > 0)
+        if (pane.model->rowCount() > 0)
         {
-            view->setFocus(Qt::OtherFocusReason);
-            const QModelIndex first = model->index(0, 0);
-            view->setCurrentIndex(first);
+            pane.view->setFocus(Qt::OtherFocusReason);
+            pane.view->setCurrentIndex(pane.model->index(0, 0));
             return true;
         }
     }
     else if (key == Qt::Key_Return || key == Qt::Key_Enter)
     {
-        if (model->rowCount() == 1 || model->isExactTopMatch(edit->text()))
+        if (pane.model->rowCount() == 1 ||
+            pane.model->isExactTopMatch(pane.search->text()))
         {
-            model->toggleRow(0);
-            edit->selectAll();
+            pane.model->toggleRow(0);
+            pane.search->selectAll();
         }
-        else if (model->rowCount() > 0)
+        else if (pane.model->rowCount() > 0)
         {
-            view->setFocus(Qt::OtherFocusReason);
-            view->setCurrentIndex(model->index(0, 0));
+            pane.view->setFocus(Qt::OtherFocusReason);
+            pane.view->setCurrentIndex(pane.model->index(0, 0));
         }
         return true;
     }
@@ -1250,9 +1208,9 @@ void ModFilterDialog::populateVersions(bool pinselected)
         }
     }
 
-    const QSignalBlocker block(m_versions_model);
-    m_versions_model->setSelected(selected, false);
-    m_versions_model->setItems(std::move(items), pinselected);
+    const QSignalBlocker block(m_versions.model);
+    m_versions.model->setSelected(selected, false);
+    m_versions.model->setItems(std::move(items), pinselected);
     updateVersionsHeader();
 }
 
@@ -1266,13 +1224,13 @@ void ModFilterDialog::populateCategories(bool pinselected)
             category.id, formatModCategoryLabel(category.name)});
     }
 
-    const QSignalBlocker block(m_categories_model);
-    m_categories_model->setSelected(m_filter.category_ids, false);
-    m_categories_model->setItems(std::move(items), pinselected);
+    const QSignalBlocker block(m_categories_pane.model);
+    m_categories_pane.model->setSelected(m_filter.category_ids, false);
+    m_categories_pane.model->setItems(std::move(items), pinselected);
 
     const bool ready = !m_categories_loading;
-    m_categories_search->setEnabled(ready);
-    m_categories_view->setEnabled(ready);
+    m_categories_pane.search->setEnabled(ready);
+    m_categories_pane.view->setEnabled(ready);
     updateCategoriesHeader();
 }
 
@@ -1323,51 +1281,52 @@ void ModFilterDialog::syncControlsFromFilter(bool pinlists)
         m_open_source_cb->setChecked(m_filter.open_source);
     }
 
-    if (m_versions_model != nullptr)
+    if (m_versions.model != nullptr)
     {
-        const QSignalBlocker block(m_versions_model);
-        m_versions_model->setSelected(versionsToStrings(m_filter.versions),
+        const QSignalBlocker block(m_versions.model);
+        m_versions.model->setSelected(versionsToStrings(m_filter.versions),
                                       pinlists);
         updateVersionsHeader();
     }
-    if (m_categories_model != nullptr)
+    if (m_categories_pane.model != nullptr)
     {
-        const QSignalBlocker block(m_categories_model);
-        m_categories_model->setSelected(m_filter.category_ids, pinlists);
+        const QSignalBlocker block(m_categories_pane.model);
+        m_categories_pane.model->setSelected(m_filter.category_ids, pinlists);
         updateCategoriesHeader();
     }
 }
 
 void ModFilterDialog::updateVersionsHeader()
 {
-    const QStringList& selected = m_versions_model->selectedIds();
+    const QStringList& selected = m_versions.model->selectedIds();
     if (selected.isEmpty())
     {
-        m_versions_status->setText(tr("(All)"));
+        m_versions.status->setText(tr("(All)"));
     }
     else if (selected.size() == 1)
     {
-        m_versions_status->setText(u"(%1)"_s.arg(selected.first()));
+        m_versions.status->setText(u"(%1)"_s.arg(selected.first()));
     }
     else
     {
-        m_versions_status->setText(tr("(%1 selected)").arg(selected.size()));
+        m_versions.status->setText(tr("(%1 selected)").arg(selected.size()));
     }
-    m_versions_clear->setEnabled(!selected.isEmpty());
+    m_versions.clear->setEnabled(!selected.isEmpty());
 }
 
 void ModFilterDialog::updateCategoriesHeader()
 {
-    const QStringList& selected = m_categories_model->selectedIds();
+    const QStringList& selected = m_categories_pane.model->selectedIds();
     if (selected.isEmpty())
     {
-        m_categories_status->clear();
+        m_categories_pane.status->clear();
     }
     else
     {
-        m_categories_status->setText(tr("(%1 selected)").arg(selected.size()));
+        m_categories_pane.status->setText(
+            tr("(%1 selected)").arg(selected.size()));
     }
-    m_categories_clear->setEnabled(!selected.isEmpty());
+    m_categories_pane.clear->setEnabled(!selected.isEmpty());
 
     if (m_categories_loading)
     {
@@ -1375,8 +1334,8 @@ void ModFilterDialog::updateCategoriesHeader()
     }
     else
     {
-        const int shown = m_categories_model->rowCount();
-        const int total = m_categories_model->totalCount();
+        const int shown = m_categories_pane.model->rowCount();
+        const int total = m_categories_pane.model->totalCount();
         if (shown != total)
         {
             m_categories_footer->setText(
@@ -1396,30 +1355,30 @@ void ModFilterDialog::onVersionIndexLoaded()
 
 void ModFilterDialog::onVersionIndexFailed()
 {
-    m_versions_search->setEnabled(false);
-    m_versions_view->setEnabled(false);
+    m_versions.search->setEnabled(false);
+    m_versions.view->setEnabled(false);
     m_show_all_versions->setEnabled(false);
 }
 
 void ModFilterDialog::onShowAllVersionsToggled(bool /*checked*/)
 {
-    populateVersions(m_versions_search->text().trimmed().isEmpty());
+    populateVersions(m_versions.search->text().trimmed().isEmpty());
 }
 
 void ModFilterDialog::onVersionsFilterEdited(const QString& text)
 {
-    m_versions_model->setFilterQuery(text);
+    m_versions.model->setFilterQuery(text);
 }
 
 void ModFilterDialog::onCategoriesFilterEdited(const QString& text)
 {
-    m_categories_model->setFilterQuery(text);
+    m_categories_pane.model->setFilterQuery(text);
     updateCategoriesHeader();
 }
 
 void ModFilterDialog::onVersionsSelectionChanged()
 {
-    QStringList selected = m_versions_model->selectedIds();
+    QStringList selected = m_versions.model->selectedIds();
     selected.sort();
 
     std::list<Version> updated;
@@ -1433,25 +1392,25 @@ void ModFilterDialog::onVersionsSelectionChanged()
 
 void ModFilterDialog::onCategoriesSelectionChanged()
 {
-    m_filter.category_ids = m_categories_model->selectedIds();
+    m_filter.category_ids = m_categories_pane.model->selectedIds();
     updateCategoriesHeader();
 }
 
 void ModFilterDialog::onClearVersions()
 {
     m_filter.versions.clear();
-    const QSignalBlocker block(m_versions_model);
-    m_versions_model->setSelected({},
-                                  m_versions_search->text().trimmed().isEmpty());
+    const QSignalBlocker block(m_versions.model);
+    m_versions.model->setSelected({},
+                                  m_versions.search->text().trimmed().isEmpty());
     updateVersionsHeader();
 }
 
 void ModFilterDialog::onClearCategories()
 {
     m_filter.category_ids.clear();
-    const QSignalBlocker block(m_categories_model);
-    m_categories_model->setSelected(
-        {}, m_categories_search->text().trimmed().isEmpty());
+    const QSignalBlocker block(m_categories_pane.model);
+    m_categories_pane.model->setSelected(
+        {}, m_categories_pane.search->text().trimmed().isEmpty());
     updateCategoriesHeader();
 }
 
@@ -1558,8 +1517,8 @@ void ModFilterDialog::onOpenSourceToggled(bool checked)
 void ModFilterDialog::onResetDefaults()
 {
     m_filter = m_defaults;
-    m_versions_search->clear();
-    m_categories_search->clear();
+    m_versions.search->clear();
+    m_categories_pane.search->clear();
     syncControlsFromFilter(true);
     populateVersions(true);
 }

@@ -167,17 +167,8 @@ struct VersionKeeps
     QVector<VersionKeep> folders;
 };
 
-struct VersionDelete
-{
-    QString base;
-    QString target;
-};
-
-struct VersionDeletes
-{
-    QVector<VersionDelete> files;
-    QVector<VersionDelete> folders;
-};
+using VersionDelete = VersionKeep;
+using VersionDeletes = VersionKeeps;
 
 struct PackVersionMainClass
 {
@@ -224,8 +215,6 @@ Q_DECLARE_TYPEINFO(ATLauncher::VersionConfigs, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::VersionMessages, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::VersionKeep, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::VersionKeeps, Q_RELOCATABLE_TYPE);
-Q_DECLARE_TYPEINFO(ATLauncher::VersionDelete, Q_RELOCATABLE_TYPE);
-Q_DECLARE_TYPEINFO(ATLauncher::VersionDeletes, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::PackVersionMainClass, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::PackVersionExtraArguments, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::PackVersion, Q_RELOCATABLE_TYPE);

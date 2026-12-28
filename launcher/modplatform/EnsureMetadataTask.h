@@ -51,12 +51,9 @@ protected Q_SLOTS:
     void executeTask() override;
 
 private:
-    // FIXME: Move to their own namespace
     NetJob::Ptr modrinthVersionsTask();
-    NetJob::Ptr modrinthProjectsTask();
-
     NetJob::Ptr flameVersionsTask();
-    NetJob::Ptr flameProjectsTask();
+    NetJob::Ptr projectsTask();
 
     // Helpers
     enum class RemoveFromList
@@ -64,10 +61,11 @@ private:
         Yes,
         No
     };
-    void emitReady(Resource* resource, const QString& key = {},
-                   RemoveFromList remove = RemoveFromList::Yes);
-    void emitFail(Resource* resource, const QString& key = {},
-                  RemoveFromList remove = RemoveFromList::Yes);
+    void finishResource(Resource* resource, bool ready, const QString& key = {},
+                        RemoveFromList remove = RemoveFromList::Yes);
+    void setHalfProgress(qint64 current, qint64 total, qint64 offset);
+    bool applyResolvedPack(ModPlatform::IndexedPack& pack,
+                           const QStringList& hashes);
 
     // Hashes and stuff
     Hashing::Hasher::Ptr createNewHash(Resource* resource) const;
@@ -80,9 +78,8 @@ private:
     void onVersionTaskProgress(qint64 current, qint64 total);
     void onProjectTaskProgress(qint64 current, qint64 total);
     void onModrinthVersionsReceived();
-    void onModrinthProjectsReceived();
     void onFlameVersionsReceived();
-    void onFlameProjectsReceived();
+    void onProjectsReceived();
 
     void updateMetadata(ModPlatform::IndexedPack& pack,
                         ModPlatform::IndexedVersion& version,

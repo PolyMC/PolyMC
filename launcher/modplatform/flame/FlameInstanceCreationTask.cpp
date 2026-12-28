@@ -192,40 +192,14 @@ void FlameCreationTask::startUpdate()
 
     if (!m_explicit_target)
     {
-        const auto version_id = instance->getManagedPackVersionName();
-        const QString version_text =
-            !version_id.isEmpty() ? tr(" (version %1)").arg(version_id)
-                                  : QString();
-
-        auto info_dialog = CustomMessageBox::selectable(
-            m_parent, tr("Similar modpack was found!"),
-            tr("One or more of your instances are from this same modpack%1. Do "
-               "you want to create a "
-               "separate instance, or update the existing one?\n\nNOTE: Make "
-               "sure you made a backup of your important instance data before "
-               "updating, as worlds can be corrupted and some configuration "
-               "may be lost (due to pack overrides).")
-                .arg(version_text),
-            QMessageBox::Information,
-            QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
-        info_dialog->button(QMessageBox::Ok)
-            ->setText(tr("Create new instance"));
-        info_dialog->button(QMessageBox::Abort)
-            ->setText(tr("Update existing instance"));
-        info_dialog->button(QMessageBox::Reset)->setText(tr("Cancel"));
-        info_dialog->setEscapeButton(info_dialog->button(QMessageBox::Reset));
-
-        info_dialog->exec();
-
-        if (info_dialog->clickedButton() ==
-            info_dialog->button(QMessageBox::Ok))
+        const auto action = promptExistingInstanceUpdate(
+            m_parent, instance->getManagedPackVersionName());
+        if (action == ExistingInstanceAction::CreateNew)
         {
             finishUpdate(false);
             return;
         }
-
-        if (info_dialog->clickedButton() ==
-            info_dialog->button(QMessageBox::Reset))
+        if (action == ExistingInstanceAction::Cancel)
         {
             m_abort = true;
             finishUpdate(false);
@@ -321,22 +295,11 @@ void FlameCreationTask::startUpdate()
             return;
         }
     }
-    else
+    else if (!promptMissingIndexFile(m_parent))
     {
-        // We don't have an old index file, so we may duplicate stuff!
-        auto dialog = CustomMessageBox::selectable(
-            m_parent, tr("No index file."),
-            tr("We couldn't find a suitable index file for the older version. "
-               "This may cause some of the files to be duplicated. Do you want "
-               "to continue?"),
-            QMessageBox::Warning, QMessageBox::Ok | QMessageBox::Cancel);
-
-        if (dialog->exec() != QMessageBox::Ok)
-        {
-            m_abort = true;
-            finishUpdate(false);
-            return;
-        }
+        m_abort = true;
+        finishUpdate(false);
+        return;
     }
 
     setOverride(true);

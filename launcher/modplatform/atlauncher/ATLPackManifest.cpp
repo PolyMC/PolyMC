@@ -61,84 +61,40 @@ static ATLauncher::DownloadType parseDownloadType(const QString& type)
 static ATLauncher::ModType parseModType(const QString& type)
 {
     // See https://wiki.atlauncher.com/mod_types
-    if (type == QLatin1String("root"))
+    struct ModTypeEntry
     {
-        return ATLauncher::ModType::Root;
-    }
-    else if (type == QLatin1String("forge"))
+        QLatin1StringView name;
+        ATLauncher::ModType value;
+    };
+    static constexpr ModTypeEntry k_mod_types[] = {
+        {"root"_L1, ATLauncher::ModType::Root},
+        {"forge"_L1, ATLauncher::ModType::Forge},
+        {"jar"_L1, ATLauncher::ModType::Jar},
+        {"mods"_L1, ATLauncher::ModType::Mods},
+        {"flan"_L1, ATLauncher::ModType::Flan},
+        {"dependency"_L1, ATLauncher::ModType::Dependency},
+        {"depandency"_L1, ATLauncher::ModType::Dependency},
+        {"ic2lib"_L1, ATLauncher::ModType::Ic2Lib},
+        {"denlib"_L1, ATLauncher::ModType::DenLib},
+        {"coremods"_L1, ATLauncher::ModType::Coremods},
+        {"mcpc"_L1, ATLauncher::ModType::MCPC},
+        {"plugins"_L1, ATLauncher::ModType::Plugins},
+        {"extract"_L1, ATLauncher::ModType::Extract},
+        {"decomp"_L1, ATLauncher::ModType::Decomp},
+        {"texturepack"_L1, ATLauncher::ModType::TexturePack},
+        {"resourcepack"_L1, ATLauncher::ModType::ResourcePack},
+        {"shaderpack"_L1, ATLauncher::ModType::ShaderPack},
+        {"texturepackextract"_L1, ATLauncher::ModType::TexturePackExtract},
+        {"resourcepackextract"_L1, ATLauncher::ModType::ResourcePackExtract},
+        {"millenaire"_L1, ATLauncher::ModType::Millenaire},
+    };
+    for (const auto& entry : k_mod_types)
     {
-        return ATLauncher::ModType::Forge;
+        if (type == entry.name)
+        {
+            return entry.value;
+        }
     }
-    else if (type == QLatin1String("jar"))
-    {
-        return ATLauncher::ModType::Jar;
-    }
-    else if (type == QLatin1String("mods"))
-    {
-        return ATLauncher::ModType::Mods;
-    }
-    else if (type == QLatin1String("flan"))
-    {
-        return ATLauncher::ModType::Flan;
-    }
-    else if (type == QLatin1String("dependency") ||
-             type == QLatin1String("depandency"))
-    {
-        return ATLauncher::ModType::Dependency;
-    }
-    else if (type == QLatin1String("ic2lib"))
-    {
-        return ATLauncher::ModType::Ic2Lib;
-    }
-    else if (type == QLatin1String("denlib"))
-    {
-        return ATLauncher::ModType::DenLib;
-    }
-    else if (type == QLatin1String("coremods"))
-    {
-        return ATLauncher::ModType::Coremods;
-    }
-    else if (type == QLatin1String("mcpc"))
-    {
-        return ATLauncher::ModType::MCPC;
-    }
-    else if (type == QLatin1String("plugins"))
-    {
-        return ATLauncher::ModType::Plugins;
-    }
-    else if (type == QLatin1String("extract"))
-    {
-        return ATLauncher::ModType::Extract;
-    }
-    else if (type == QLatin1String("decomp"))
-    {
-        return ATLauncher::ModType::Decomp;
-    }
-    else if (type == QLatin1String("texturepack"))
-    {
-        return ATLauncher::ModType::TexturePack;
-    }
-    else if (type == QLatin1String("resourcepack"))
-    {
-        return ATLauncher::ModType::ResourcePack;
-    }
-    else if (type == QLatin1String("shaderpack"))
-    {
-        return ATLauncher::ModType::ShaderPack;
-    }
-    else if (type == QLatin1String("texturepackextract"))
-    {
-        return ATLauncher::ModType::TexturePackExtract;
-    }
-    else if (type == QLatin1String("resourcepackextract"))
-    {
-        return ATLauncher::ModType::ResourcePackExtract;
-    }
-    else if (type == QLatin1String("millenaire"))
-    {
-        return ATLauncher::ModType::Millenaire;
-    }
-
     return ATLauncher::ModType::Unknown;
 }
 
@@ -380,154 +336,51 @@ static void loadVersionExtraArguments(
     arguments.depends = Json::ensureString(object, "depends", u""_s);
 }
 
-static Result<> loadVersionKeep(ATLauncher::VersionKeep& keep,
-                                const QJsonObject& object)
+static Result<> loadVersionPathRuleArray(QVector<ATLauncher::VersionKeep>& out,
+                                         const QJsonObject& object,
+                                         QLatin1StringView key)
 {
-    auto base_res = Json::requireString(object, "base");
-    if (!base_res)
+    if (!object.contains(key))
     {
-        return Unexpected(std::move(base_res).error());
+        return {};
     }
-    keep.base = std::move(base_res).value();
-
-    auto target_res = Json::requireString(object, "target");
-    if (!target_res)
+    auto items_res = Json::requireArray(object, key);
+    if (!items_res)
     {
-        return Unexpected(std::move(target_res).error());
+        return Unexpected(std::move(items_res).error());
     }
-    keep.target = std::move(target_res).value();
-    return {};
-}
-
-static Result<> loadVersionKeeps(ATLauncher::VersionKeeps& keeps,
-                                 const QJsonObject& object)
-{
-    if (object.contains("files"_L1))
+    for (const auto item_raw : items_res.value())
     {
-        auto files_res = Json::requireArray(object, "files");
-        if (!files_res)
+        auto item_obj_res = Json::requireObject(item_raw);
+        if (!item_obj_res)
         {
-            return Unexpected(std::move(files_res).error());
+            return Unexpected(std::move(item_obj_res).error());
         }
-        const auto files = std::move(files_res).value();
-        for (const auto keep_raw : files)
+        auto base_res = Json::requireString(item_obj_res.value(), "base");
+        if (!base_res)
         {
-            auto keep_object_res = Json::requireObject(keep_raw);
-            if (!keep_object_res)
-            {
-                return Unexpected(std::move(keep_object_res).error());
-            }
-            ATLauncher::VersionKeep keep;
-            auto load_res = loadVersionKeep(keep, keep_object_res.value());
-            if (!load_res)
-            {
-                return Unexpected(std::move(load_res).error());
-            }
-            keeps.files.append(keep);
+            return Unexpected(std::move(base_res).error());
         }
-    }
-
-    if (object.contains("folders"_L1))
-    {
-        auto folders_res = Json::requireArray(object, "folders");
-        if (!folders_res)
+        auto target_res = Json::requireString(item_obj_res.value(), "target");
+        if (!target_res)
         {
-            return Unexpected(std::move(folders_res).error());
+            return Unexpected(std::move(target_res).error());
         }
-        const auto folders = std::move(folders_res).value();
-        for (const auto keep_raw : folders)
-        {
-            auto keep_object_res = Json::requireObject(keep_raw);
-            if (!keep_object_res)
-            {
-                return Unexpected(std::move(keep_object_res).error());
-            }
-            ATLauncher::VersionKeep keep;
-            auto load_res = loadVersionKeep(keep, keep_object_res.value());
-            if (!load_res)
-            {
-                return Unexpected(std::move(load_res).error());
-            }
-            keeps.folders.append(keep);
-        }
+        out.append(ATLauncher::VersionKeep{std::move(base_res).value(),
+                                           std::move(target_res).value()});
     }
     return {};
 }
 
-static Result<> loadVersionDelete(ATLauncher::VersionDelete& deletion,
-                                  const QJsonObject& object)
+static Result<> loadVersionPathRules(ATLauncher::VersionKeeps& rules,
+                                     const QJsonObject& object)
 {
-    auto base_res = Json::requireString(object, "base");
-    if (!base_res)
+    if (auto res = loadVersionPathRuleArray(rules.files, object, "files"_L1);
+        !res)
     {
-        return Unexpected(std::move(base_res).error());
+        return res;
     }
-    deletion.base = std::move(base_res).value();
-
-    auto target_res = Json::requireString(object, "target");
-    if (!target_res)
-    {
-        return Unexpected(std::move(target_res).error());
-    }
-    deletion.target = std::move(target_res).value();
-    return {};
-}
-
-static Result<> loadVersionDeletes(ATLauncher::VersionDeletes& deletes,
-                                   const QJsonObject& object)
-{
-    if (object.contains("files"_L1))
-    {
-        auto files_res = Json::requireArray(object, "files");
-        if (!files_res)
-        {
-            return Unexpected(std::move(files_res).error());
-        }
-        const auto files = std::move(files_res).value();
-        for (const auto delete_raw : files)
-        {
-            auto delete_object_res = Json::requireObject(delete_raw);
-            if (!delete_object_res)
-            {
-                return Unexpected(std::move(delete_object_res).error());
-            }
-            ATLauncher::VersionDelete version_delete;
-            auto load_res =
-                loadVersionDelete(version_delete, delete_object_res.value());
-            if (!load_res)
-            {
-                return Unexpected(std::move(load_res).error());
-            }
-            deletes.files.append(version_delete);
-        }
-    }
-
-    if (object.contains("folders"_L1))
-    {
-        auto folders_res = Json::requireArray(object, "folders");
-        if (!folders_res)
-        {
-            return Unexpected(std::move(folders_res).error());
-        }
-        const auto folders = std::move(folders_res).value();
-        for (const auto delete_raw : folders)
-        {
-            auto delete_object_res = Json::requireObject(delete_raw);
-            if (!delete_object_res)
-            {
-                return Unexpected(std::move(delete_object_res).error());
-            }
-            ATLauncher::VersionDelete version_delete;
-            auto load_res =
-                loadVersionDelete(version_delete, delete_object_res.value());
-            if (!load_res)
-            {
-                return Unexpected(std::move(load_res).error());
-            }
-            deletes.folders.append(version_delete);
-        }
-    }
-    return {};
+    return loadVersionPathRuleArray(rules.folders, object, "folders"_L1);
 }
 
 Result<> ATLauncher::loadVersion(PackVersion& version,
@@ -679,14 +532,14 @@ Result<> ATLauncher::loadVersion(PackVersion& version,
     loadVersionMessages(version.messages, messages);
 
     const auto keeps = Json::ensureObject(object, "keeps");
-    auto keeps_res = loadVersionKeeps(version.keeps, keeps);
+    auto keeps_res = loadVersionPathRules(version.keeps, keeps);
     if (!keeps_res)
     {
         return Unexpected(std::move(keeps_res).error());
     }
 
     const auto deletes = Json::ensureObject(object, "deletes");
-    auto deletes_res = loadVersionDeletes(version.deletes, deletes);
+    auto deletes_res = loadVersionPathRules(version.deletes, deletes);
     if (!deletes_res)
     {
         return Unexpected(std::move(deletes_res).error());

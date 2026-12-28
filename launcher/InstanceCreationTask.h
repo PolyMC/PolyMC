@@ -5,6 +5,8 @@
 
 #include "InstanceTask.h"
 
+class QWidget;
+
 class InstanceCreationTask : public InstanceTask
 {
     Q_OBJECT
@@ -13,6 +15,13 @@ public:
     virtual ~InstanceCreationTask() = default;
 
 protected:
+    enum class ExistingInstanceAction
+    {
+        CreateNew,
+        UpdateExisting,
+        Cancel
+    };
+
     void executeTask() final override;
 
     /**
@@ -36,6 +45,9 @@ protected:
 
     void finishUpdate(bool updated);
     void finishCreation(bool succeeded);
+    ExistingInstanceAction promptExistingInstanceUpdate(
+        QWidget* parent, const QString& versionname) const;
+    bool promptMissingIndexFile(QWidget* parent) const;
 
     QString getError() const
     {
