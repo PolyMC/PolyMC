@@ -39,6 +39,7 @@
 #include <QDebug>
 #include <QUuid>
 
+#include <algorithm>
 #include <utility>
 
 #include "FileSystem.h"
@@ -55,7 +56,6 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-constexpr unsigned k_min_backoff = 1;
 constexpr unsigned k_max_backoff = 16;
 }  // namespace
 
@@ -63,7 +63,6 @@ InstanceStaging::InstanceStaging(InstanceList* parent, InstanceTask* child,
                                  QString path, const InstanceName& name,
                                  QString group)
     : m_parent(parent),
-      m_backoff(k_min_backoff, k_max_backoff),
       m_staging_path(std::move(path)),
       m_child(child),
       m_instance_name(name),
@@ -142,7 +141,8 @@ QStringList InstanceStaging::warnings() const
 
 void InstanceStaging::childSucceeded()
 {
-    const unsigned sleep_time = m_backoff.next();
+    const unsigned sleep_time = m_backoff;
+    m_backoff = std::min(m_backoff * 2, k_max_backoff);
     if (m_parent->commitStagedInstance(m_staging_path, m_instance_name,
                                        m_group_name,
                                        m_child->shouldOverride(),

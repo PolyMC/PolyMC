@@ -41,10 +41,10 @@
 #include <QPixmap>
 
 #include "AuthSession.h"
-#include "Usable.h"
 #include "AccountData.h"
 #include "QObjectPtr.h"
 
+#include <cstddef>
 #include <memory>
 
 class Task;
@@ -59,7 +59,7 @@ using MinecraftAccountPtr = std::shared_ptr<MinecraftAccount>;
  * Said information may include things such as that account's username, client
  * token, and access token if the user chose to stay logged in.
  */
-class MinecraftAccount : public QObject, public Usable
+class MinecraftAccount : public QObject
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(MinecraftAccount)
@@ -128,6 +128,14 @@ public: /* queries */
     }
 
     bool isActive() const;
+
+    bool isInUse() const noexcept
+    {
+        return m_use_count > 0;
+    }
+
+    void incrementUses();
+    void decrementUses();
 
     bool canMigrate() const
     {
@@ -215,10 +223,7 @@ protected: /* variables */
 
     // current task we are executing here
     unique_qobject_ptr<AccountTask> m_currentTask;
-
-protected: /* methods */
-    void incrementUses() override;
-    void decrementUses() override;
+    size_t m_use_count = 0;
 
 private Q_SLOTS:
     void authSucceeded();

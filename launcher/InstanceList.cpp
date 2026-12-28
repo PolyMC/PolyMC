@@ -81,7 +81,6 @@ InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
                            QObject* parent)
     : QAbstractListModel(parent), m_global_settings(std::move(settings))
 {
-    resumeWatch();
     FS::ensureFolderPathExists(dir);
 
     connect(this, &InstanceList::instancesChanged, this,
@@ -467,19 +466,7 @@ InstanceList::PendingResult InstanceList::runDeleteWorker(QString inst_dir,
 InstanceList::PendingResult InstanceList::runRestoreWorker(QString trash_path,
                                                            QString poly_path)
 {
-    if (QFile(trash_path).rename(poly_path))
-    {
-        return {true, {}};
-    }
-    FS::copy copier(trash_path, poly_path);
-    copier.followSymlinks(false);
-    if (!copier.run())
-    {
-        FS::deletePath(poly_path);
-        return {false, {}};
-    }
-    FS::deletePath(trash_path);
-    return {true, {}};
+    return {FS::move(trash_path, poly_path), {}};
 }
 
 void InstanceList::trashInstance(const InstanceId& id)
@@ -685,7 +672,6 @@ InstanceList::InstListError InstanceList::loadList()
         add(new_instances);
     }
 
-    m_dirty = false;
     updateTotalPlayTime();
     return NoError;
 }
@@ -723,32 +709,9 @@ void InstanceList::add(const QList<InstancePtr>& list)
     endInsertRows();
 }
 
-void InstanceList::resumeWatch()
-{
-    if (m_watch_level > 0)
-    {
-        qCWarning(lcLauncher) << "Bad suspend level resume in instance list";
-        return;
-    }
-    m_watch_level++;
-    if (m_watch_level > 0 && m_dirty)
-    {
-        loadList();
-    }
-}
-
-void InstanceList::suspendWatch()
-{
-    m_watch_level--;
-}
-
 void InstanceList::providerUpdated()
 {
-    m_dirty = true;
-    if (m_watch_level == 1)
-    {
-        loadList();
-    }
+    loadList();
 }
 
 InstancePtr InstanceList::getInstanceById(const QString& id) const

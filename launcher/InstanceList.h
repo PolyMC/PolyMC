@@ -168,8 +168,6 @@ private:
     [[nodiscard]] int getInstIndex(const MinecraftInstance* inst) const;
     void rebuildRowIndex();
     void updateTotalPlayTime();
-    void suspendWatch();
-    void resumeWatch();
     void add(const QList<InstancePtr>& list);
     void removeInstanceRange(int& front, int& back, int current);
     InstancePtr takeInstanceForRemoval(const InstanceId& id);
@@ -183,9 +181,7 @@ private:
     QList<InstanceId> discoverInstances();
     InstancePtr loadInstance(const InstanceId& id);
 
-    int m_watch_level = 0;
     int64_t m_total_play_time = 0;
-    bool m_dirty = false;
     bool m_instances_probed = false;
 
     QList<InstancePtr> m_instances;

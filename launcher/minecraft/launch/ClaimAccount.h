@@ -15,19 +15,16 @@
 
 #pragma once
 
-#include <memory>
-
 #include <launch/LaunchStep.h>
 #include <minecraft/auth/AuthSession.h>
 #include <minecraft/auth/MinecraftAccount.h>
-#include <Usable.h>
 
 class ClaimAccount : public LaunchStep
 {
     Q_OBJECT
 public:
     explicit ClaimAccount(LaunchTask* parent, AuthSessionPtr session);
-    virtual ~ClaimAccount() {};
+    ~ClaimAccount() override;
 
     void executeTask() override;
     void finalize() override;
@@ -37,6 +34,6 @@ public:
     }
 
 private:
-    std::unique_ptr<UseLock> lock;
     MinecraftAccountPtr m_account;
+    bool m_claimed = false;
 };

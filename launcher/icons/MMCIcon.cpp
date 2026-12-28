@@ -225,11 +225,8 @@ IconType operator--(IconType& type, int)
         case IconType::Builtin:
             type = IconType::ToBeDeleted;
             break;
-        case IconType::Transient:
-            type = IconType::Builtin;
-            break;
         case IconType::FileBased:
-            type = IconType::Transient;
+            type = IconType::Builtin;
             break;
         default:
             break;

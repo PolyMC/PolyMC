@@ -21,7 +21,6 @@
 #include <QStringList>
 #include <QTimer>
 
-#include "ExponentialSeries.h"
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
@@ -58,7 +57,7 @@ private:
      * launcher extracts/creates an instance; exponential backoff retries the
      * final move into place until the lock clears.
      */
-    ExponentialSeries m_backoff;
+    unsigned m_backoff = 1;
     QString m_staging_path;
     unique_qobject_ptr<InstanceTask> m_child;
     InstanceName m_instance_name;

@@ -25,7 +25,6 @@
 #include <QVariant>
 
 #include "MMCIcon.h"
-#include "settings/Setting.h"
 
 #include "QObjectPtr.h"
 
@@ -87,7 +86,6 @@ public Q_SLOTS:
 
 protected Q_SLOTS:
     void fileChanged(const QString& path);
-    void SettingChanged(const Setting& setting, const QVariant& value);
 
 private:
     QFileSystemWatcher* m_watcher = nullptr;

@@ -423,23 +423,26 @@ void MinecraftAccount::fillSession(AuthSessionPtr session)
 
 void MinecraftAccount::decrementUses()
 {
-    Usable::decrementUses();
+    if (m_use_count == 0)
+    {
+        return;
+    }
+    --m_use_count;
     if (!isInUse())
     {
         Q_EMIT changed();
-        // FIXME: we now need a better way to identify accounts...
-        qCWarning(lcAuth) << "Profile" << data->profileId() << "is no longer in use.";
+        qCWarning(lcAuth) << "Profile" << data->profileId()
+                          << "is no longer in use.";
     }
 }
 
 void MinecraftAccount::incrementUses()
 {
     const bool was_in_use = isInUse();
-    Usable::incrementUses();
+    ++m_use_count;
     if (!was_in_use)
     {
         Q_EMIT changed();
-        // FIXME: we now need a better way to identify accounts...
         qCWarning(lcAuth) << "Profile" << data->profileId() << "is now in use.";
     }
 }

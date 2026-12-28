@@ -15,18 +15,28 @@ ClaimAccount::ClaimAccount(LaunchTask* parent, AuthSessionPtr session)
     }
 }
 
+ClaimAccount::~ClaimAccount()
+{
+    finalize();
+}
+
 void ClaimAccount::executeTask()
 {
-    if (m_account)
+    if (m_account && !m_claimed)
     {
-        lock.reset(new UseLock(m_account));
+        m_account->incrementUses();
+        m_claimed = true;
     }
     emitSucceeded();
 }
 
 void ClaimAccount::finalize()
 {
-    lock.reset();
+    if (m_claimed && m_account)
+    {
+        m_claimed = false;
+        m_account->decrementUses();
+    }
 }
 
 #include "moc_ClaimAccount.cpp"

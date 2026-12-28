@@ -38,7 +38,8 @@
 #include <QRegularExpression>
 #include <QString>
 #include <QStringView>
-#include "DefaultVariable.h"
+
+#include <optional>
 
 struct GradleSpecifier
 {
@@ -74,7 +75,7 @@ struct GradleSpecifier
         m_artifactId.clear();
         m_version.clear();
         m_classifier.clear();
-        m_extension = DefaultVariable<QString>(QStringLiteral("jar"));
+        m_extension.reset();
 
         static const QRegularExpression matcher(
             QRegularExpression::anchoredPattern(
@@ -109,9 +110,9 @@ struct GradleSpecifier
         {
             result += QStringLiteral(":") + m_classifier;
         }
-        if (m_extension.isExplicit())
+        if (m_extension.has_value())
         {
-            result += QStringLiteral("@") + static_cast<const QString&>(m_extension);
+            result += QStringLiteral("@") + *m_extension;
         }
         return result;
     }
@@ -126,7 +127,7 @@ struct GradleSpecifier
         {
             filename += QStringLiteral("-") + m_classifier;
         }
-        filename += QStringLiteral(".") + static_cast<const QString&>(m_extension);
+        filename += QStringLiteral(".") + extension();
         return filename;
     }
     QString toPath(QStringView filename = {}) const
@@ -169,7 +170,7 @@ struct GradleSpecifier
     }
     inline QString extension() const noexcept
     {
-        return m_extension;
+        return m_extension ? *m_extension : QStringLiteral("jar");
     }
     inline QString artifactPrefix() const
     {
@@ -207,7 +208,7 @@ struct GradleSpecifier
         {
             return false;
         }
-        if (m_extension != other.m_extension)
+        if (extension() != other.extension())
         {
             return false;
         }
@@ -220,7 +221,7 @@ private:
     QString m_artifactId;
     QString m_version;
     QString m_classifier;
-    DefaultVariable<QString> m_extension = DefaultVariable<QString>(QStringLiteral("jar"));
+    std::optional<QString> m_extension;
     bool m_valid = false;
 };
 

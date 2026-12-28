@@ -266,16 +266,6 @@ void IconList::fileChanged(const QString& path)
     Q_EMIT iconUpdated(key);
 }
 
-void IconList::SettingChanged(const Setting& setting, const QVariant& value)
-{
-    if (setting.id() != "IconsDir"_L1)
-    {
-        return;
-    }
-
-    directoryChanged(value.toString());
-}
-
 void IconList::startWatching()
 {
     const QString absolute_path = m_dir.absolutePath();
