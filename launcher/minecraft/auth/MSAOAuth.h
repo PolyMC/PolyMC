@@ -37,32 +37,33 @@
 
 #include <QByteArray>
 #include <QNetworkReply>
+#include <QObject>
 #include <QString>
 #include <QTimer>
 #include <QUrl>
 
 #include "QObjectPtr.h"
-#include "minecraft/auth/AuthStep.h"
+#include "minecraft/auth/AccountData.h"
+#include "minecraft/auth/AccountTask.h"
 
-class MSAStep : public AuthStep
+class MSAOAuth final : public QObject
 {
     Q_OBJECT
-    Q_DISABLE_COPY_MOVE(MSAStep)
+    Q_DISABLE_COPY_MOVE(MSAOAuth)
 
 public:
-    enum Action
-    {
-        Refresh,
-        Login
-    };
+    explicit MSAOAuth(AccountDataPtr data, QObject* parent = nullptr);
+    ~MSAOAuth() noexcept override;
 
-    explicit MSAStep(AccountDataPtr data, Action action);
-    ~MSAStep() noexcept override;
+    void startLogin();
+    void startRefresh();
+    void abort();
 
-    void perform() override;
-    void abort() override;
-
-    QString describe() override;
+Q_SIGNALS:
+    void finished(AccountTaskState state, QString message);
+    void showVerificationUriAndCode(const QUrl& uri, const QString& code,
+                                    int expires);
+    void hideVerificationUriAndCode();
 
 private Q_SLOTS:
     void onDeviceCodeFinished();
@@ -72,23 +73,21 @@ private Q_SLOTS:
     void onRefreshFinished();
 
 private:
-    void startLogin();
-    void startRefresh();
     void startPolling(int expires, int interval);
     void stopPolling();
     void abortReply();
     void postForm(const QUrl& url, const QByteArray& payload,
-                  void (MSAStep::*slot)());
+                  void (MSAOAuth::*slot)());
     void failHard(const QString& message);
     void failGone(const QString& message);
     void failOffline(const QString& message);
 
-    Action m_action;
-    QString m_clientid;
-    QString m_devicecode;
-    QTimer m_expirationtimer;
-    QTimer m_polltimer;
+    AccountDataPtr m_data;
+    QString m_client_id;
+    QString m_device_code;
+    QTimer m_expiration_timer;
+    QTimer m_poll_timer;
     unique_qobject_ptr<QNetworkReply> m_reply;
-    int m_pollinterval = 5;
+    int m_poll_interval = 5;
     bool m_expired = false;
 };

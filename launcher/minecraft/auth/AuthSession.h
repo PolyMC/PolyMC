@@ -16,12 +16,9 @@ struct AuthSession
     enum Status
     {
         Undetermined,
-        RequiresOAuth,
-        RequiresPassword,
         RequiresProfileSetup,
         PlayableOffline,
-        PlayableOnline,
-        GoneOrMigrated
+        PlayableOnline
     } status = Undetermined;
 
     // client token
@@ -42,8 +39,6 @@ struct AuthSession
     // If not using authlib injector, this is blank.
     QString authlib_injector_base_url;
 
-    // Did the auth server reply?
-    bool auth_server_online = false;
     // Did the user request online mode?
     bool wants_online = true;
 

@@ -137,11 +137,6 @@ public: /* queries */
     void incrementUses();
     void decrementUses();
 
-    bool canMigrate() const
-    {
-        return data->canMigrateToMSA;
-    }
-
     bool isMSA() const
     {
         return data->type == AccountType::MSA;
@@ -230,5 +225,6 @@ private Q_SLOTS:
     void authFailed(QString reason);
 
 private:
+    AccountTask* startTask(unique_qobject_ptr<AccountTask> task);
     void authAborted();
 };

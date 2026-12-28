@@ -35,67 +35,140 @@
 
 #pragma once
 
-#include <tasks/Task.h>
-
+#include <QByteArray>
+#include <QList>
+#include <QNetworkReply>
 #include <QObject>
 #include <QString>
 #include <QUrl>
 
-#include "AccountData.h"
+#include <deque>
 
-class QNetworkReply;
+#include "QObjectPtr.h"
+#include "minecraft/auth/AccountData.h"
+#include "tasks/Task.h"
 
-/**
- * Enum for describing the state of the current task.
- * Used by the getStateMessage function to determine what the status message
- * should be.
- */
+class AuthRequest;
+class MSAOAuth;
+
 enum class AccountTaskState
 {
     STATE_CREATED,
     STATE_WORKING,
     STATE_SUCCEEDED,
-    STATE_DISABLED,     //!< MSA Client ID has changed. Tell user to reloginn
+    STATE_DISABLED,     //!< MSA Client ID has changed. Tell user to relogin
     STATE_FAILED_SOFT,  //!< soft failure. authentication went through partially
     STATE_FAILED_HARD,  //!< hard failure. main tokens are invalid
-    STATE_FAILED_GONE,  //!< hard failure. main tokens are invalid, and the
-                        //!< account no longer exists
-    STATE_OFFLINE  //!< soft failure. authentication failed in the first step in
-                   //!< a 'soft' way
+    STATE_FAILED_GONE,  //!< hard failure. account no longer exists
+    STATE_OFFLINE       //!< network / offline failure
 };
 
-class AccountTask : public Task
+class AccountTask final : public Task
 {
     Q_OBJECT
 public:
-    explicit AccountTask(AccountDataPtr data, QObject* parent = nullptr);
-    virtual ~AccountTask() {};
-
-    AccountTaskState m_taskState = AccountTaskState::STATE_CREATED;
-
-    AccountTaskState taskState() const
+    enum class Flow
     {
-        return m_taskState;
+        MSALogin,
+        MSARefresh,
+        AuthlibInjectorLogin,
+        AuthlibInjectorRefresh,
+        Offline,
+    };
+
+    AccountTask(AccountDataPtr data, Flow flow, QString password = {},
+                QObject* parent = nullptr);
+    ~AccountTask() override;
+
+    [[nodiscard]] AccountTaskState taskState() const noexcept
+    {
+        return m_task_state;
     }
+
+    void executeTask() override;
+    bool abort() override;
 
 Q_SIGNALS:
     void showVerificationUriAndCode(const QUrl& uri, const QString& code,
                                     int expires);
     void hideVerificationUriAndCode();
 
-protected:
-    /**
-     * Returns the state message for the given state.
-     * Used to set the status message for the task.
-     * Should be overridden by subclasses that want to change messages for a
-     * given state.
-     */
-    virtual QString getStateMessage() const;
+private Q_SLOTS:
+    void onMsaFinished(AccountTaskState state, QString message);
+    void onRequestDone(QNetworkReply::NetworkError error, QByteArray data,
+                       QList<QNetworkReply::RawHeaderPair> headers);
 
-protected Q_SLOTS:
-    // NOTE: true -> non-terminal state, false -> terminal state
-    bool changeState(AccountTaskState state, QString reason = QString());
+private:
+    enum class Stage
+    {
+        None,
+        MSALogin,
+        MSARefresh,
+        XboxUser,
+        XboxAuthLive,
+        XboxAuthMojang,
+        LauncherLogin,
+        Entitlements,
+        MinecraftProfile,
+        AuthlibDiscover,
+        YggdrasilAuth,
+        MojangProfile,
+        GetSkin,
+        OfflineComplete,
+    };
 
-protected:
+    [[nodiscard]] QString stateMessage() const;
+    [[nodiscard]] QString describeStage(Stage stage) const;
+    bool changeState(AccountTaskState state, QString reason = {});
+    void finishStage(AccountTaskState state, QString message = {});
+    void nextStage();
+    void startStage(Stage stage);
+    void stopActiveRequest();
+
+    void sendGet(const QNetworkRequest& request);
+    void sendPost(const QNetworkRequest& request, const QByteArray& body);
+
+    void startXboxUser();
+    void startXboxAuth(const QString& party);
+    void startLauncherLogin();
+    void startEntitlements();
+    void startMinecraftProfile();
+    void startAuthlibDiscover();
+    void startYggdrasilAuth();
+    void startMojangProfile();
+    void startGetSkin();
+
+    void handleXboxUser(QNetworkReply::NetworkError error,
+                        const QByteArray& data, const QString& errorstring);
+    void handleXboxAuth(QNetworkReply::NetworkError error,
+                        const QByteArray& data, const QString& errorstring,
+                        Token& target, const QString& kind,
+                        const QString& party);
+    bool handleXboxStsError(QNetworkReply::NetworkError error,
+                            const QByteArray& data, const QString& kind);
+    void handleLauncherLogin(QNetworkReply::NetworkError error,
+                             const QByteArray& data,
+                             const QString& errorstring);
+    void handleEntitlements(QNetworkReply::NetworkError error,
+                            const QByteArray& data, const QString& errorstring);
+    void handleMinecraftProfile(QNetworkReply::NetworkError error,
+                                const QByteArray& data, int httpstatus,
+                                const QString& errorstring, bool mojang);
+    void handleAuthlibDiscover(
+        const QList<QNetworkReply::RawHeaderPair>& headers,
+        const QUrl& effectiveurl);
+    void handleYggdrasil(QNetworkReply::NetworkError error,
+                         const QByteArray& data, int httpstatus,
+                         const QString& errorstring);
+    void failYggdrasilOffline(const QString& message);
+    void handleGetSkin(QNetworkReply::NetworkError error,
+                       const QByteArray& data);
+
     AccountDataPtr m_data;
+    QString m_password;
+    AccountTaskState m_task_state = AccountTaskState::STATE_CREATED;
+    Stage m_current_stage = Stage::None;
+    std::deque<Stage> m_stages;
+    unique_qobject_ptr<AuthRequest> m_request;
+    unique_qobject_ptr<MSAOAuth> m_msa_oauth;
 };

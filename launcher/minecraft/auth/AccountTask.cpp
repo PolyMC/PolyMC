@@ -34,27 +34,170 @@
  */
 
 #include "AccountTask.h"
+#include "Logging.h"
 
-#include <QObject>
-#include <QString>
+#include <QDateTime>
+#include <QDebug>
+#include <QHostAddress>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QNetworkRequest>
+#include <QUuid>
+
+#include <cstdint>
 #include <utility>
 
-AccountTask::AccountTask(AccountDataPtr data, QObject* parent)
-    : Task(parent), m_data(std::move(data))
+#include "minecraft/auth/AuthRequest.h"
+#include "minecraft/auth/MSAOAuth.h"
+#include "minecraft/auth/Parsers.h"
+#include "net/NetUtils.h"
+
+using namespace Qt::StringLiterals;
+
+namespace
 {
-    setStatus(AccountTask::getStateMessage());
-    Q_ASSERT(m_data != nullptr);
-    m_data->errorString.clear();
+QString stripTrailingSlashes(QString url)
+{
+    while (url.endsWith(u'/'))
+    {
+        url.chop(1);
+    }
+    return url;
 }
 
-QString AccountTask::getStateMessage() const
+AccountTaskState errorStateFor(QNetworkReply::NetworkError error)
 {
-    switch (m_taskState)
+    return Net::isApplicationError(error) ? AccountTaskState::STATE_FAILED_SOFT
+                                          : AccountTaskState::STATE_OFFLINE;
+}
+}  // namespace
+
+AccountTask::AccountTask(AccountDataPtr data, Flow flow, QString password,
+                         QObject* parent)
+    : Task(parent), m_data(std::move(data)), m_password(std::move(password))
+{
+    Q_ASSERT(m_data != nullptr);
+    setAbortable(true);
+    m_data->errorString.clear();
+    setStatus(stateMessage());
+
+    switch (flow)
+    {
+        case Flow::MSALogin:
+            m_stages = {Stage::MSALogin,      Stage::XboxUser,
+                        Stage::XboxAuthLive,  Stage::XboxAuthMojang,
+                        Stage::LauncherLogin, Stage::Entitlements,
+                        Stage::MinecraftProfile, Stage::GetSkin};
+            break;
+        case Flow::MSARefresh:
+            m_stages = {Stage::MSARefresh,    Stage::XboxUser,
+                        Stage::XboxAuthLive,  Stage::XboxAuthMojang,
+                        Stage::LauncherLogin, Stage::Entitlements,
+                        Stage::MinecraftProfile, Stage::GetSkin};
+            break;
+        case Flow::AuthlibInjectorLogin:
+        case Flow::AuthlibInjectorRefresh:
+            m_stages = {Stage::AuthlibDiscover, Stage::YggdrasilAuth,
+                        Stage::MojangProfile, Stage::GetSkin};
+            break;
+        case Flow::Offline:
+            m_stages = {Stage::OfflineComplete};
+            break;
+    }
+}
+
+AccountTask::~AccountTask()
+{
+    stopActiveRequest();
+}
+
+void AccountTask::stopActiveRequest()
+{
+    if (m_request)
+    {
+        m_request->disconnect(this);
+        m_request->abort();
+        m_request.reset();
+    }
+    if (m_msa_oauth)
+    {
+        m_msa_oauth->disconnect(this);
+        m_msa_oauth->abort();
+        m_msa_oauth.reset();
+    }
+}
+
+bool AccountTask::abort()
+{
+    if (!isRunning())
+    {
+        return false;
+    }
+    stopActiveRequest();
+    m_current_stage = Stage::None;
+    m_stages.clear();
+    Q_EMIT hideVerificationUriAndCode();
+    emitAborted();
+    return true;
+}
+
+void AccountTask::executeTask()
+{
+    if (m_current_stage != Stage::None)
+    {
+        return;
+    }
+    changeState(AccountTaskState::STATE_WORKING, tr("Initializing"));
+    nextStage();
+}
+
+QString AccountTask::describeStage(Stage stage) const
+{
+    switch (stage)
+    {
+        case Stage::MSALogin:
+        case Stage::MSARefresh:
+            return tr("Logging in with Microsoft account.");
+        case Stage::XboxUser:
+            return tr("Logging in as an Xbox user.");
+        case Stage::XboxAuthLive:
+            return tr("Getting authorization to access %1 services.")
+                .arg(u"Xbox"_s);
+        case Stage::XboxAuthMojang:
+            return tr("Getting authorization to access %1 services.")
+                .arg(u"Mojang"_s);
+        case Stage::LauncherLogin:
+            return tr("Accessing Mojang services.");
+        case Stage::Entitlements:
+            return tr("Determining game ownership.");
+        case Stage::MinecraftProfile:
+        case Stage::MojangProfile:
+            return tr("Fetching the Minecraft profile.");
+        case Stage::AuthlibDiscover:
+            return tr("Fetching authlib injector API URL");
+        case Stage::YggdrasilAuth:
+            return tr("Logging in with %1 account.")
+                .arg(m_data->authlibInjectorBaseUrl);
+        case Stage::GetSkin:
+            return tr("Getting skin.");
+        case Stage::OfflineComplete:
+            return tr("Creating offline account.");
+        case Stage::None:
+            return tr("Working");
+    }
+    return tr("Working");
+}
+
+QString AccountTask::stateMessage() const
+{
+    switch (m_task_state)
     {
         case AccountTaskState::STATE_CREATED:
             return tr("Waiting");
         case AccountTaskState::STATE_WORKING:
-            return tr("Sending request to auth servers");
+            return describeStage(m_current_stage);
         case AccountTaskState::STATE_SUCCEEDED:
             return tr("Authentication task succeeded.");
         case AccountTaskState::STATE_OFFLINE:
@@ -68,77 +211,867 @@ QString AccountTask::getStateMessage() const
             return tr("Failed to authenticate. The session has expired.");
         case AccountTaskState::STATE_FAILED_GONE:
             return tr("Failed to authenticate. The account no longer exists.");
-        default:
-            return {};
     }
+    return {};
 }
 
 bool AccountTask::changeState(AccountTaskState state, QString reason)
 {
-    m_taskState = state;
-    setStatus(getStateMessage());
+    m_task_state = state;
+    setStatus(stateMessage());
     switch (state)
     {
         case AccountTaskState::STATE_CREATED:
-        {
             m_data->errorString.clear();
             return true;
-        }
         case AccountTaskState::STATE_WORKING:
-        {
             m_data->accountState = AccountState::Working;
             return true;
-        }
         case AccountTaskState::STATE_SUCCEEDED:
-        {
             m_data->accountState = AccountState::Online;
             emitSucceeded();
             return false;
-        }
         case AccountTaskState::STATE_OFFLINE:
-        {
             m_data->errorString = reason;
             m_data->accountState = AccountState::Offline;
             emitFailed(reason);
             return false;
-        }
         case AccountTaskState::STATE_DISABLED:
-        {
             m_data->errorString = reason;
             m_data->accountState = AccountState::Disabled;
             emitFailed(reason);
             return false;
-        }
         case AccountTaskState::STATE_FAILED_SOFT:
-        {
             m_data->errorString = reason;
             m_data->accountState = AccountState::Errored;
             emitFailed(reason);
             return false;
-        }
         case AccountTaskState::STATE_FAILED_HARD:
-        {
             m_data->errorString = reason;
             m_data->accountState = AccountState::Expired;
             emitFailed(reason);
             return false;
-        }
         case AccountTaskState::STATE_FAILED_GONE:
-        {
             m_data->errorString = reason;
             m_data->accountState = AccountState::Gone;
             emitFailed(reason);
             return false;
-        }
-        default:
-        {
-            const QString error =
-                tr("Unknown account task state: %1").arg(int(state));
-            m_data->accountState = AccountState::Errored;
-            emitFailed(error);
-            return false;
-        }
     }
+    return false;
+}
+
+void AccountTask::finishStage(AccountTaskState state, QString message)
+{
+    if (state == AccountTaskState::STATE_SUCCEEDED)
+    {
+        m_current_stage = Stage::None;
+        m_data->validity_ = Validity::Certain;
+    }
+    if (changeState(state, std::move(message)))
+    {
+        nextStage();
+    }
+    else
+    {
+        stopActiveRequest();
+        m_current_stage = Stage::None;
+        m_stages.clear();
+    }
+}
+
+void AccountTask::nextStage()
+{
+    if (m_stages.empty())
+    {
+        m_current_stage = Stage::None;
+        m_data->validity_ = Validity::Certain;
+        changeState(AccountTaskState::STATE_SUCCEEDED,
+                    tr("Finished all authentication steps"));
+        return;
+    }
+
+    m_current_stage = m_stages.front();
+    m_stages.pop_front();
+    setStatus(describeStage(m_current_stage));
+    qCDebug(lcAuth) << "AccountTask:" << describeStage(m_current_stage);
+    startStage(m_current_stage);
+}
+
+void AccountTask::startStage(Stage stage)
+{
+    switch (stage)
+    {
+        case Stage::MSALogin:
+        case Stage::MSARefresh:
+        {
+            m_msa_oauth.reset(new MSAOAuth(m_data));
+            connect(m_msa_oauth.get(), &MSAOAuth::finished, this,
+                    &AccountTask::onMsaFinished);
+            connect(m_msa_oauth.get(), &MSAOAuth::showVerificationUriAndCode,
+                    this, &AccountTask::showVerificationUriAndCode);
+            connect(m_msa_oauth.get(), &MSAOAuth::hideVerificationUriAndCode,
+                    this, &AccountTask::hideVerificationUriAndCode);
+            if (stage == Stage::MSALogin)
+            {
+                m_msa_oauth->startLogin();
+            }
+            else
+            {
+                m_msa_oauth->startRefresh();
+            }
+            return;
+        }
+        case Stage::XboxUser:
+            startXboxUser();
+            return;
+        case Stage::XboxAuthLive:
+            startXboxAuth(u"http://xboxlive.com"_s);
+            return;
+        case Stage::XboxAuthMojang:
+            startXboxAuth(u"rp://api.minecraftservices.com/"_s);
+            return;
+        case Stage::LauncherLogin:
+            startLauncherLogin();
+            return;
+        case Stage::Entitlements:
+            startEntitlements();
+            return;
+        case Stage::MinecraftProfile:
+            startMinecraftProfile();
+            return;
+        case Stage::AuthlibDiscover:
+            startAuthlibDiscover();
+            return;
+        case Stage::YggdrasilAuth:
+            startYggdrasilAuth();
+            return;
+        case Stage::MojangProfile:
+            startMojangProfile();
+            return;
+        case Stage::GetSkin:
+            startGetSkin();
+            return;
+        case Stage::OfflineComplete:
+            finishStage(AccountTaskState::STATE_WORKING,
+                        tr("Created offline account."));
+            return;
+        case Stage::None:
+            return;
+    }
+}
+
+void AccountTask::onMsaFinished(AccountTaskState state, QString message)
+{
+    if (m_msa_oauth)
+    {
+        m_msa_oauth->disconnect(this);
+        m_msa_oauth.reset();
+    }
+    finishStage(state, std::move(message));
+}
+
+void AccountTask::sendGet(const QNetworkRequest& request)
+{
+    stopActiveRequest();
+    m_request.reset(new AuthRequest());
+    connect(m_request.get(), &AuthRequest::finished, this,
+            &AccountTask::onRequestDone);
+    m_request->get(request);
+}
+
+void AccountTask::sendPost(const QNetworkRequest& request,
+                           const QByteArray& body)
+{
+    stopActiveRequest();
+    m_request.reset(new AuthRequest());
+    connect(m_request.get(), &AuthRequest::finished, this,
+            &AccountTask::onRequestDone);
+    m_request->post(request, body);
+}
+
+void AccountTask::onRequestDone(QNetworkReply::NetworkError error,
+                                QByteArray data,
+                                QList<QNetworkReply::RawHeaderPair> headers)
+{
+    auto* requestor = qobject_cast<AuthRequest*>(sender());
+    if (!requestor || requestor != m_request.get())
+    {
+        return;
+    }
+    const int http_status = requestor->httpStatus_;
+    const QString error_string = requestor->errorString_;
+    const QUrl effective_url = requestor->url();
+    m_request->disconnect(this);
+    m_request.reset();
+
+    switch (m_current_stage)
+    {
+        case Stage::XboxUser:
+            handleXboxUser(error, data, error_string);
+            return;
+        case Stage::XboxAuthLive:
+            handleXboxAuth(error, data, error_string, m_data->xboxApiToken,
+                           u"Xbox"_s, u"http://xboxlive.com"_s);
+            return;
+        case Stage::XboxAuthMojang:
+            handleXboxAuth(error, data, error_string,
+                           m_data->mojangservicesToken, u"Mojang"_s,
+                           u"rp://api.minecraftservices.com/"_s);
+            return;
+        case Stage::LauncherLogin:
+            handleLauncherLogin(error, data, error_string);
+            return;
+        case Stage::Entitlements:
+            handleEntitlements(error, data, error_string);
+            return;
+        case Stage::MinecraftProfile:
+            handleMinecraftProfile(error, data, http_status, error_string,
+                                   false);
+            return;
+        case Stage::AuthlibDiscover:
+            handleAuthlibDiscover(headers, effective_url);
+            return;
+        case Stage::YggdrasilAuth:
+            handleYggdrasil(error, data, http_status, error_string);
+            return;
+        case Stage::MojangProfile:
+            handleMinecraftProfile(error, data, http_status, error_string,
+                                   true);
+            return;
+        case Stage::GetSkin:
+            handleGetSkin(error, data);
+            return;
+        case Stage::None:
+        case Stage::MSALogin:
+        case Stage::MSARefresh:
+        case Stage::OfflineComplete:
+            return;
+    }
+}
+
+void AccountTask::startXboxUser()
+{
+    const QJsonObject properties{
+        {u"AuthMethod"_s, u"RPS"_s},
+        {u"SiteName"_s, u"user.auth.xboxlive.com"_s},
+        {u"RpsTicket"_s, u"d=%1"_s.arg(m_data->msaToken.token)},
+    };
+    const QJsonObject payload{
+        {u"Properties"_s, properties},
+        {u"RelyingParty"_s, u"http://auth.xboxlive.com"_s},
+        {u"TokenType"_s, u"JWT"_s},
+    };
+    QNetworkRequest request(
+        QUrl(u"https://user.auth.xboxlive.com/user/authenticate"_s));
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    request.setRawHeader("Accept", "application/json");
+    qCDebug(lcAuth) << "First layer of XBox auth ... commencing.";
+    sendPost(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+}
+
+void AccountTask::handleXboxUser(QNetworkReply::NetworkError error,
+                                 const QByteArray& data,
+                                 const QString& errorstring)
+{
+    if (error != QNetworkReply::NoError)
+    {
+        qCWarning(lcAuth) << "Reply error:" << error;
+        finishStage(
+            errorStateFor(error),
+            tr("XBox user authentication failed: %1").arg(errorstring));
+        return;
+    }
+
+    Token temp;
+    if (!Parsers::parseXTokenResponse(data, temp, u"UToken"_s))
+    {
+        qCWarning(lcAuth) << "Could not parse user authentication response...";
+        finishStage(
+            AccountTaskState::STATE_FAILED_SOFT,
+            tr("XBox user authentication response could not be understood."));
+        return;
+    }
+    m_data->userToken = temp;
+    finishStage(AccountTaskState::STATE_WORKING, tr("Got Xbox user token"));
+}
+
+void AccountTask::startXboxAuth(const QString& party)
+{
+    const QJsonObject properties{
+        {u"SandboxId"_s, u"RETAIL"_s},
+        {u"UserTokens"_s, QJsonArray{m_data->userToken.token}},
+    };
+    const QJsonObject payload{
+        {u"Properties"_s, properties},
+        {u"RelyingParty"_s, party},
+        {u"TokenType"_s, u"JWT"_s},
+    };
+    QNetworkRequest request(
+        QUrl(u"https://xsts.auth.xboxlive.com/xsts/authorize"_s));
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    request.setRawHeader("Accept", "application/json");
+    qCDebug(lcAuth) << "Getting authorization token for " << party;
+    sendPost(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+}
+
+bool AccountTask::handleXboxStsError(QNetworkReply::NetworkError error,
+                                     const QByteArray& data,
+                                     const QString& kind)
+{
+    if (error != QNetworkReply::AuthenticationRequiredError)
+    {
+        return false;
+    }
+
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+    if (json_error.error)
+    {
+        qCWarning(lcAuth) << "Cannot parse error XSTS response as JSON: "
+                          << json_error.errorString();
+        finishStage(
+            AccountTaskState::STATE_FAILED_SOFT,
+            tr("Cannot parse %1 authorization error response as JSON: %2")
+                .arg(kind, json_error.errorString()));
+        return true;
+    }
+
+    int64_t error_code = -1;
+    if (!Parsers::getNumber(doc.object().value("XErr"_L1), error_code))
+    {
+        finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                    tr("XErr element is missing from %1 authorization "
+                       "error response.")
+                        .arg(kind));
+        return true;
+    }
+
+    switch (error_code)
+    {
+        case 2148916233:
+            finishStage(
+                AccountTaskState::STATE_FAILED_SOFT,
+                tr("This Microsoft account does not have an XBox Live "
+                   "profile. Buy the game on %1 first.")
+                    .arg(u"<a href=\"https://www.minecraft.net/en-us/store/"
+                         "minecraft-java-edition\">minecraft.net</a>"_s));
+            return true;
+        case 2148916235:
+            finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                        tr("XBox Live is not available in your country. "
+                           "You've been blocked."));
+            return true;
+        case 2148916238:
+            finishStage(
+                AccountTaskState::STATE_FAILED_SOFT,
+                tr("This Microsoft account is underaged and is not linked "
+                   "to a family.\n\nPlease set up your account according "
+                   "to %1.")
+                    .arg(u"<a href=\"https://help.minecraft.net/hc/en-us/"
+                         "articles/4403181904525\">help.minecraft.net</a>"_s));
+            return true;
+        default:
+            finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                        tr("XSTS authentication ended with unrecognized "
+                           "error(s):\n\n%1")
+                            .arg(error_code));
+            return true;
+    }
+}
+
+void AccountTask::handleXboxAuth(QNetworkReply::NetworkError error,
+                                 const QByteArray& data,
+                                 const QString& errorstring, Token& target,
+                                 const QString& kind, const QString& party)
+{
+    if (error != QNetworkReply::NoError)
+    {
+        qCWarning(lcAuth) << "Reply error:" << error;
+        if (Net::isApplicationError(error))
+        {
+            if (!handleXboxStsError(error, data, kind))
+            {
+                finishStage(
+                    AccountTaskState::STATE_FAILED_SOFT,
+                    tr("Failed to get authorization for %1 services. Error %2.")
+                        .arg(kind, QString::number(error)));
+            }
+        }
+        else
+        {
+            finishStage(AccountTaskState::STATE_OFFLINE,
+                        tr("Failed to get authorization for %1 services: %2")
+                            .arg(kind, errorstring));
+        }
+        return;
+    }
+
+    Token token;
+    if (!Parsers::parseXTokenResponse(data, token, kind))
+    {
+        finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                    tr("Could not parse authorization response for access to "
+                       "%1 services.")
+                        .arg(kind));
+        return;
+    }
+    if (token.extra[u"uhs"_s] != m_data->userToken.extra[u"uhs"_s])
+    {
+        finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                    tr("Server has changed %1 authorization user hash in the "
+                       "reply. Something is wrong.")
+                        .arg(kind));
+        return;
+    }
+    target = token;
+    finishStage(AccountTaskState::STATE_WORKING,
+                tr("Got authorization to access %1").arg(party));
+}
+
+void AccountTask::startLauncherLogin()
+{
+    const QString uhs = m_data->mojangservicesToken.extra[u"uhs"_s].toString();
+    const QJsonObject payload{
+        {u"xtoken"_s,
+         u"XBL3.0 x=%1;%2"_s.arg(uhs, m_data->mojangservicesToken.token)},
+        {u"platform"_s, u"PC_LAUNCHER"_s},
+    };
+    QNetworkRequest request(
+        QUrl(u"https://api.minecraftservices.com/launcher/login"_s));
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    request.setRawHeader("Accept", "application/json");
+    qCDebug(lcAuth) << "Getting Minecraft access token...";
+    sendPost(request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+}
+
+void AccountTask::handleLauncherLogin(QNetworkReply::NetworkError error,
+                                      const QByteArray& data,
+                                      const QString& errorstring)
+{
+    if (error != QNetworkReply::NoError)
+    {
+        qCWarning(lcAuth) << "Reply error:" << error;
+        finishStage(
+            errorStateFor(error),
+            tr("Failed to get Minecraft access token: %1").arg(errorstring));
+        return;
+    }
+
+    if (!Parsers::parseMojangResponse(data, m_data->yggdrasilToken))
+    {
+        qCWarning(lcAuth) << "Could not parse login_with_xbox response...";
+        finishStage(
+            AccountTaskState::STATE_FAILED_SOFT,
+            tr("Failed to parse the Minecraft access token response."));
+        return;
+    }
+    finishStage(AccountTaskState::STATE_WORKING);
+}
+
+void AccountTask::startEntitlements()
+{
+    const QString request_id =
+        QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QNetworkRequest request(QUrl(
+        u"https://api.minecraftservices.com/entitlements/license?requestId="_s +
+        request_id));
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    request.setRawHeader("Accept", "application/json");
+    request.setRawHeader(
+        "Authorization",
+        u"Bearer %1"_s.arg(m_data->yggdrasilToken.token).toUtf8());
+    qCDebug(lcAuth) << "Getting entitlements...";
+    sendGet(request);
+}
+
+void AccountTask::handleEntitlements(QNetworkReply::NetworkError error,
+                                     const QByteArray& data,
+                                     const QString& errorstring)
+{
+    // Preserve prior entitlement state on error instead of overwriting with
+    // "doesn't own the game".
+    if (error != QNetworkReply::NoError)
+    {
+        qCWarning(lcAuth) << "Error getting entitlements:" << error
+                          << errorstring;
+        finishStage(AccountTaskState::STATE_WORKING,
+                    tr("Couldn't get entitlements"));
+        return;
+    }
+
+    Parsers::parseMinecraftEntitlements(data, m_data->minecraftEntitlement);
+    finishStage(AccountTaskState::STATE_WORKING, tr("Got entitlements"));
+}
+
+void AccountTask::startMinecraftProfile()
+{
+    QNetworkRequest request(
+        QUrl(u"https://api.minecraftservices.com/minecraft/profile"_s));
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    request.setRawHeader(
+        "Authorization",
+        u"Bearer %1"_s.arg(m_data->yggdrasilToken.token).toUtf8());
+    sendGet(request);
+}
+
+void AccountTask::startMojangProfile()
+{
+    if (m_data->minecraftProfile.id.isEmpty())
+    {
+        finishStage(AccountTaskState::STATE_FAILED_HARD,
+                    tr("A UUID is required to get the profile."));
+        return;
+    }
+    const QUrl url(m_data->authlibInjectorApiLocation +
+                   u"/sessionserver/session/minecraft/profile/"_s +
+                   m_data->minecraftProfile.id);
+    sendGet(QNetworkRequest(url));
+}
+
+void AccountTask::handleMinecraftProfile(QNetworkReply::NetworkError error,
+                                         const QByteArray& data, int httpstatus,
+                                         const QString& errorstring,
+                                         bool mojang)
+{
+    if (error == QNetworkReply::ContentNotFoundError)
+    {
+        // Succeed even without a Minecraft profile (valid account state).
+        m_data->minecraftProfile = MinecraftProfile();
+        finishStage(AccountTaskState::STATE_SUCCEEDED,
+                    tr("Account has no Minecraft profile."));
+        return;
+    }
+    if (error != QNetworkReply::NoError)
+    {
+        qCWarning(lcAuth) << "Error getting profile:";
+        qCWarning(lcAuth) << " HTTP Status:        " << httpstatus;
+        qCWarning(lcAuth) << " Internal error no.: " << error;
+        qCWarning(lcAuth) << " Error string:       " << errorstring;
+        qCWarning(lcAuth) << " Response:";
+        qCWarning(lcAuth) << QString::fromUtf8(data);
+        finishStage(errorStateFor(error),
+                    tr("Minecraft Java profile acquisition failed: %1")
+                        .arg(errorstring));
+        return;
+    }
+
+    const bool parsed =
+        mojang
+            ? Parsers::parseMinecraftProfileMojang(data,
+                                                   m_data->minecraftProfile)
+            : Parsers::parseMinecraftProfile(data, m_data->minecraftProfile);
+    if (!parsed)
+    {
+        m_data->minecraftProfile = MinecraftProfile();
+        finishStage(AccountTaskState::STATE_FAILED_SOFT,
+                    tr("Minecraft Java profile response could not be parsed"));
+        return;
+    }
+
+    finishStage(AccountTaskState::STATE_WORKING,
+                tr("Minecraft Java profile acquisition succeeded."));
+}
+
+void AccountTask::startAuthlibDiscover()
+{
+    QString base = m_data->authlibInjectorBaseUrl.trimmed();
+    QUrl url(base);
+    if (url.scheme() != "http"_L1 && url.scheme() != "https"_L1)
+    {
+        qsizetype separator_index = base.indexOf(u'/');
+        for (const QChar separator : {u'?', u'#'})
+        {
+            const qsizetype index = base.indexOf(separator);
+            if (index != -1 &&
+                (separator_index == -1 || index < separator_index))
+            {
+                separator_index = index;
+            }
+        }
+        const QString host_part =
+            separator_index == -1 ? base : base.left(separator_index);
+        const QString suffix =
+            separator_index == -1 ? QString() : base.mid(separator_index);
+        QHostAddress literal;
+        if (literal.setAddress(host_part) &&
+            literal.protocol() == QAbstractSocket::IPv6Protocol)
+        {
+            base = u'[' + host_part + u']' + suffix;
+        }
+        url = QUrl(u"https://"_s + base);
+    }
+    if (!url.isValid() || url.host().isEmpty())
+    {
+        finishStage(AccountTaskState::STATE_FAILED_HARD,
+                    tr("Invalid authlib injector API URL"));
+        return;
+    }
+
+    m_data->authlibInjectorApiLocation = stripTrailingSlashes(url.toString());
+    qCDebug(lcAuth) << "Fetching authlib injector API URL:" << url;
+    sendGet(QNetworkRequest(url));
+}
+
+void AccountTask::handleAuthlibDiscover(
+    const QList<QNetworkReply::RawHeaderPair>& headers,
+    const QUrl& effectiveurl)
+{
+    for (const auto& header : headers)
+    {
+        if (header.first.compare("x-authlib-injector-api-location",
+                                 Qt::CaseInsensitive) != 0)
+        {
+            continue;
+        }
+        const QString value = QString::fromUtf8(header.second).trimmed();
+        const QUrl header_url(value);
+        const QUrl resolved =
+            header_url.isValid() ? effectiveurl.resolved(header_url) : QUrl();
+        if (!resolved.isValid() ||
+            (resolved.scheme() != "http"_L1 &&
+             resolved.scheme() != "https"_L1) ||
+            resolved.host().isEmpty())
+        {
+            qCDebug(lcAuth)
+                << "Invalid Authlib Injector API URL specified by server:"
+                << value;
+            finishStage(AccountTaskState::STATE_FAILED_HARD,
+                        tr("Invalid authlib injector API URL"));
+            return;
+        }
+        m_data->authlibInjectorApiLocation =
+            stripTrailingSlashes(resolved.toString());
+        qCDebug(lcAuth) << "Authlib injector API URL:"
+                        << m_data->authlibInjectorApiLocation;
+        finishStage(AccountTaskState::STATE_WORKING,
+                    tr("Fetched authlib injector API URL"));
+        return;
+    }
+
+    qCDebug(lcAuth) << "Authlib injector API URL not found, using base URL";
+    finishStage(AccountTaskState::STATE_WORKING,
+                tr("Authlib injector API URL not found, defaulting to "
+                   "the supplied base URL"));
+}
+
+void AccountTask::startYggdrasilAuth()
+{
+    QJsonObject payload;
+    QUrl endpoint;
+    if (!m_password.isEmpty())
+    {
+        payload.insert(
+            u"agent"_s,
+            QJsonObject{{u"name"_s, u"Minecraft"_s}, {u"version"_s, 1}});
+        payload.insert(u"username"_s, m_data->userName());
+        payload.insert(u"password"_s, m_password);
+        payload.insert(u"requestUser"_s, false);
+        m_data->generateClientTokenIfMissing();
+        payload.insert(u"clientToken"_s, m_data->clientToken());
+        endpoint = QUrl(m_data->authlibInjectorApiLocation +
+                        u"/authserver/authenticate"_s);
+    }
+    else
+    {
+        payload.insert(u"clientToken"_s, m_data->clientToken());
+        payload.insert(u"accessToken"_s, m_data->accessToken());
+        payload.insert(u"requestUser"_s, false);
+        endpoint =
+            QUrl(m_data->authlibInjectorApiLocation + u"/authserver/refresh"_s);
+    }
+
+    QNetworkRequest request(endpoint);
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      u"application/json"_s);
+    sendPost(request, QJsonDocument(payload).toJson());
+}
+
+void AccountTask::failYggdrasilOffline(const QString& message)
+{
+    if (m_data->authlibInjectorBaseUrl.isEmpty())
+    {
+        finishStage(AccountTaskState::STATE_OFFLINE,
+                    tr("User authentication ended with a network error, "
+                       "did specify a url?"));
+        return;
+    }
+    finishStage(
+        AccountTaskState::STATE_OFFLINE,
+        message.isEmpty()
+            ? tr("%1 user authentication ended with a network error")
+                  .arg(m_data->authlibInjectorBaseUrl)
+            : message);
+}
+
+void AccountTask::handleYggdrasil(QNetworkReply::NetworkError error,
+                                  const QByteArray& data, int httpstatus,
+                                  const QString& errorstring)
+{
+    switch (error)
+    {
+        case QNetworkReply::NoError:
+        case QNetworkReply::ContentAccessDenied:
+        case QNetworkReply::ContentOperationNotPermittedError:
+            break;
+        case QNetworkReply::TimeoutError:
+            failYggdrasilOffline(tr("Authentication operation timed out."));
+            return;
+        case QNetworkReply::OperationCanceledError:
+            failYggdrasilOffline(tr("Authentication operation cancelled."));
+            return;
+        case QNetworkReply::SslHandshakeFailedError:
+            failYggdrasilOffline(
+                tr("<b>SSL Handshake failed.</b><br/>There might be a few "
+                   "causes for it:<br/>"
+                   "<ul>"
+                   "<li>You use Windows and need to update your root "
+                   "certificates, please install any outstanding updates.</li>"
+                   "<li>Some device on your network is interfering with SSL "
+                   "traffic. In that case, "
+                   "you have bigger worries than Minecraft not starting.</li>"
+                   "<li>Possibly something else. Check the log file for "
+                   "details</li>"
+                   "</ul>"));
+            return;
+        case QNetworkReply::ContentGoneError:
+            finishStage(
+                AccountTaskState::STATE_FAILED_GONE,
+                tr("The Mojang account no longer exists. It may have been "
+                   "migrated to a Microsoft account."));
+            return;
+        default:
+            failYggdrasilOffline(
+                tr("Authentication operation failed due to a network "
+                   "error: %1 (%2)")
+                    .arg(errorstring)
+                    .arg(error));
+            return;
+    }
+
+    QJsonParseError json_error;
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
+
+    if (httpstatus == 200)
+    {
+        if (json_error.error != QJsonParseError::NoError && !data.isEmpty())
+        {
+            qCCritical(lcAuth) << data;
+            failYggdrasilOffline(
+                tr("Failed to parse authentication server response "
+                   "JSON response: %1 at offset %2.")
+                    .arg(json_error.errorString())
+                    .arg(json_error.offset));
+            return;
+        }
+
+        const QJsonObject response = doc.object();
+        const QString client_token = response.value("clientToken"_L1).toString();
+        if (client_token.isEmpty())
+        {
+            finishStage(AccountTaskState::STATE_FAILED_HARD,
+                        tr("Authentication server didn't send a client token."));
+            return;
+        }
+        if (m_data->clientToken().isEmpty())
+        {
+            m_data->setClientToken(client_token);
+        }
+        else if (client_token != m_data->clientToken())
+        {
+            finishStage(
+                AccountTaskState::STATE_FAILED_HARD,
+                tr("Authentication server attempted to change the client "
+                   "token. This isn't supported."));
+            return;
+        }
+
+        const QString access_token = response.value("accessToken"_L1).toString();
+        if (access_token.isEmpty())
+        {
+            finishStage(
+                AccountTaskState::STATE_FAILED_HARD,
+                tr("Authentication server didn't send an access token."));
+            return;
+        }
+        m_data->yggdrasilToken.token = access_token;
+        m_data->yggdrasilToken.validity = Validity::Certain;
+        m_data->yggdrasilToken.issueInstant = QDateTime::currentDateTimeUtc();
+
+        const auto profile = response.value("selectedProfile"_L1);
+        if (!profile.isObject())
+        {
+            finishStage(
+                AccountTaskState::STATE_FAILED_HARD,
+                tr("Authentication server didn't send a selected profile."));
+            return;
+        }
+        const QJsonObject profile_object = profile.toObject();
+        if (const auto name_val = profile_object.value("name"_L1);
+            name_val.isString())
+        {
+            m_data->minecraftProfile.name = name_val.toString();
+        }
+        if (const auto id_val = profile_object.value("id"_L1);
+            id_val.isString())
+        {
+            m_data->minecraftProfile.id = id_val.toString();
+        }
+        if (m_data->minecraftProfile.id.isEmpty())
+        {
+            finishStage(
+                AccountTaskState::STATE_FAILED_HARD,
+                tr("Authentication server didn't send a UUID in selected "
+                   "profile."));
+            return;
+        }
+
+        finishStage(AccountTaskState::STATE_WORKING,
+                    tr("Logged in with %1").arg(m_data->authlibInjectorBaseUrl));
+        return;
+    }
+
+    if (json_error.error == QJsonParseError::NoError)
+    {
+        const QJsonObject response = doc.object();
+        const QJsonValue error_value = response.value("error"_L1);
+        const QJsonValue error_message = response.value("errorMessage"_L1);
+        if (error_value.isString() && error_message.isString())
+        {
+            finishStage(AccountTaskState::STATE_FAILED_HARD,
+                        error_message.toString());
+        }
+        else
+        {
+            finishStage(AccountTaskState::STATE_FAILED_HARD,
+                        tr("An unknown Yggdrasil error occurred."));
+        }
+        return;
+    }
+
+    failYggdrasilOffline(
+        tr("An unknown error occurred when trying to communicate "
+           "with the authentication server: %1")
+            .arg(errorstring));
+}
+
+void AccountTask::startGetSkin()
+{
+    sendGet(QNetworkRequest(QUrl(m_data->minecraftProfile.skin.url)));
+}
+
+void AccountTask::handleGetSkin(QNetworkReply::NetworkError error,
+                                const QByteArray& data)
+{
+    if (error == QNetworkReply::NoError)
+    {
+        m_data->minecraftProfile.skin.data = data;
+    }
+    finishStage(AccountTaskState::STATE_WORKING, tr("Got skin"));
 }
 
 #include "moc_AccountTask.cpp"

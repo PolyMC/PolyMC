@@ -48,9 +48,6 @@
 
 #include <QPainter>
 
-#include "flows/MSA.h"
-#include "flows/AuthlibInjector.h"
-#include "flows/Offline.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountTask.h"
 #include "tasks/Task.h"
@@ -179,14 +176,9 @@ QPixmap MinecraftAccount::getFace() const
     return skin.scaled(64, 64, Qt::KeepAspectRatio);
 }
 
-AccountTask* MinecraftAccount::login(const QString& password)
+AccountTask* MinecraftAccount::startTask(unique_qobject_ptr<AccountTask> task)
 {
-    Q_ASSERT(m_currentTask.get() == nullptr);
-
-    if (data->type == AccountType::AuthlibInjector)
-    {
-        m_currentTask.reset(new AuthlibInjectorLogin(data, password));
-    }
+    m_currentTask = std::move(task);
     if (!m_currentTask)
     {
         return nullptr;
@@ -201,34 +193,29 @@ AccountTask* MinecraftAccount::login(const QString& password)
     return m_currentTask.get();
 }
 
+AccountTask* MinecraftAccount::login(const QString& password)
+{
+    Q_ASSERT(m_currentTask.get() == nullptr);
+    if (data->type != AccountType::AuthlibInjector)
+    {
+        return nullptr;
+    }
+    return startTask(makeUniqueQObjectPtr<AccountTask>(
+        data, AccountTask::Flow::AuthlibInjectorLogin, password));
+}
+
 AccountTask* MinecraftAccount::loginMSA()
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
-
-    m_currentTask.reset(new MSAInteractive(data));
-    connect(m_currentTask.get(), &Task::succeeded, this,
-            &MinecraftAccount::authSucceeded);
-    connect(m_currentTask.get(), &Task::failed, this,
-            &MinecraftAccount::authFailed);
-    connect(m_currentTask.get(), &Task::aborted, this,
-            &MinecraftAccount::authAborted);
-    Q_EMIT activityChanged(true);
-    return m_currentTask.get();
+    return startTask(
+        makeUniqueQObjectPtr<AccountTask>(data, AccountTask::Flow::MSALogin));
 }
 
 AccountTask* MinecraftAccount::loginOffline()
 {
     Q_ASSERT(m_currentTask.get() == nullptr);
-
-    m_currentTask.reset(new OfflineLogin(data));
-    connect(m_currentTask.get(), &Task::succeeded, this,
-            &MinecraftAccount::authSucceeded);
-    connect(m_currentTask.get(), &Task::failed, this,
-            &MinecraftAccount::authFailed);
-    connect(m_currentTask.get(), &Task::aborted, this,
-            &MinecraftAccount::authAborted);
-    Q_EMIT activityChanged(true);
-    return m_currentTask.get();
+    return startTask(
+        makeUniqueQObjectPtr<AccountTask>(data, AccountTask::Flow::Offline));
 }
 
 AccountTask* MinecraftAccount::refresh()
@@ -238,27 +225,20 @@ AccountTask* MinecraftAccount::refresh()
         return m_currentTask.get();
     }
 
+    AccountTask::Flow flow = AccountTask::Flow::Offline;
     switch (data->type)
     {
         case AccountType::MSA:
-            m_currentTask.reset(new MSASilent(data));
+            flow = AccountTask::Flow::MSARefresh;
             break;
         case AccountType::Offline:
-            m_currentTask.reset(new OfflineRefresh(data));
+            flow = AccountTask::Flow::Offline;
             break;
         case AccountType::AuthlibInjector:
-            m_currentTask.reset(new AuthlibInjectorRefresh(data));
+            flow = AccountTask::Flow::AuthlibInjectorRefresh;
             break;
     }
-
-    connect(m_currentTask.get(), &Task::succeeded, this,
-            &MinecraftAccount::authSucceeded);
-    connect(m_currentTask.get(), &Task::failed, this,
-            &MinecraftAccount::authFailed);
-    connect(m_currentTask.get(), &Task::aborted, this,
-            &MinecraftAccount::authAborted);
-    Q_EMIT activityChanged(true);
-    return m_currentTask.get();
+    return startTask(makeUniqueQObjectPtr<AccountTask>(data, flow));
 }
 
 AccountTask* MinecraftAccount::currentTask() const

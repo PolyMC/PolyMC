@@ -25,5 +25,4 @@ bool parseMinecraftProfileMojang(const QByteArray& data,
                                  MinecraftProfile& output);
 bool parseMinecraftEntitlements(const QByteArray& data,
                                 MinecraftEntitlement& output);
-bool parseRolloutResponse(const QByteArray& data, bool& result);
 }  // namespace Parsers

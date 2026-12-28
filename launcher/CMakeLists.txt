@@ -86,25 +86,9 @@ set(LAUNCHER_SOURCES
     minecraft/auth/AccountTask.cpp
     minecraft/auth/AuthRequest.cpp
     minecraft/auth/AuthSession.cpp
-    minecraft/auth/AuthStep.cpp
+    minecraft/auth/MSAOAuth.cpp
     minecraft/auth/MinecraftAccount.cpp
     minecraft/auth/Parsers.cpp
-    minecraft/auth/Yggdrasil.cpp
-    minecraft/auth/flows/AuthFlow.cpp
-    minecraft/auth/flows/AuthlibInjector.cpp
-    minecraft/auth/flows/MSA.cpp
-    minecraft/auth/flows/Offline.cpp
-    minecraft/auth/steps/AuthlibInjectorStep.cpp
-    minecraft/auth/steps/EntitlementsStep.cpp
-    minecraft/auth/steps/GetSkinStep.cpp
-    minecraft/auth/steps/LauncherLoginStep.cpp
-    minecraft/auth/steps/MSAStep.cpp
-    minecraft/auth/steps/MinecraftProfileStep.cpp
-    minecraft/auth/steps/MinecraftProfileStepMojang.cpp
-    minecraft/auth/steps/OfflineStep.cpp
-    minecraft/auth/steps/XboxAuthorizationStep.cpp
-    minecraft/auth/steps/XboxUserStep.cpp
-    minecraft/auth/steps/YggdrasilStep.cpp
     minecraft/launch/AutoJava.cpp
     minecraft/launch/ConfigureYggdrasilAgent.cpp
     minecraft/launch/LaunchGameStep.cpp

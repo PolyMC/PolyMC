@@ -145,8 +145,6 @@ struct AccountData
     QString authlibInjectorBaseUrl;
     QString authlibInjectorApiLocation;
 
-    bool canMigrateToMSA = false;
-
     QString msaClientID;
     Token msaToken;
     Token userToken;

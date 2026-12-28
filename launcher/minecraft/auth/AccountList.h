@@ -67,7 +67,6 @@ public:
         // TODO: Add icon column.
         ProfileNameColumn = 0,
         NameColumn,
-        MigrationColumn,
         TypeColumn,
         StatusColumn,
 
@@ -137,6 +136,7 @@ protected:
 
 private:
     int findMatchingAccount(const MinecraftAccountPtr& account) const;
+    void finishRefreshTask();
     uint32_t m_activityCount = 0;
 Q_SIGNALS:
     void listChanged();

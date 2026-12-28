@@ -33,7 +33,7 @@
  *      limitations under the License.
  */
 
-#include "MSAStep.h"
+#include "MSAOAuth.h"
 #include "Logging.h"
 
 #include <QDateTime>
@@ -51,26 +51,25 @@
 #include <utility>
 
 #include "Application.h"
-#include "minecraft/auth/AccountData.h"
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
 
-constexpr int k_request_timeout_ms = 30 * 1000;
-constexpr int k_min_poll_interval_s = 1;
-constexpr int k_default_poll_interval_s = 5;
-constexpr int k_max_poll_interval_s = 300;
-constexpr int k_max_expires_in_s = 86400;
+constexpr int k_msa_request_timeout_ms = 30 * 1000;
+constexpr int k_msa_min_poll_interval_s = 1;
+constexpr int k_msa_default_poll_interval_s = 5;
+constexpr int k_msa_max_poll_interval_s = 300;
+constexpr int k_msa_max_expires_in_s = 86400;
 
-QUrl deviceCodeUrl()
+QUrl msaDeviceCodeUrl()
 {
     return QUrl(
         u"https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode"_s);
 }
 
-QUrl tokenUrl()
+QUrl msaTokenUrl()
 {
     return QUrl(
         u"https://login.microsoftonline.com/consumers/oauth2/v2.0/token"_s);
@@ -95,7 +94,7 @@ QByteArray encodeForm(
     return out;
 }
 
-QJsonObject parseJsonObject(const QByteArray& data)
+QJsonObject parseMsaJsonObject(const QByteArray& data)
 {
     QJsonParseError parse_error;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &parse_error);
@@ -106,7 +105,7 @@ QJsonObject parseJsonObject(const QByteArray& data)
     return doc.object();
 }
 
-int parsePositiveInt(const QJsonObject& obj, QLatin1StringView key, bool* ok)
+int parseMsaPositiveInt(const QJsonObject& obj, QLatin1StringView key, bool* ok)
 {
     const QJsonValue value = obj.value(key);
     bool converted = false;
@@ -118,52 +117,59 @@ int parsePositiveInt(const QJsonObject& obj, QLatin1StringView key, bool* ok)
     return converted ? number : 0;
 }
 
-}  // namespace
-
-MSAStep::MSAStep(AccountDataPtr data, Action action)
-    : AuthStep(std::move(data)), m_action(action)
+void storeMsaTokens(Token& target, const QJsonObject& obj,
+                    const QString& accesstoken, bool clearmissingexpiry)
 {
-    m_clientid = APPLICATION->getMSAClientID();
-
-    m_expirationtimer.setTimerType(Qt::VeryCoarseTimer);
-    m_expirationtimer.setSingleShot(true);
-    connect(&m_expirationtimer, &QTimer::timeout, this,
-            &MSAStep::onPollExpired);
-
-    m_polltimer.setTimerType(Qt::VeryCoarseTimer);
-    m_polltimer.setSingleShot(true);
-    connect(&m_polltimer, &QTimer::timeout, this, &MSAStep::onPollTimeout);
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    target.token = accesstoken;
+    target.issueInstant = now;
+    bool has_expires = false;
+    const int expires_in =
+        parseMsaPositiveInt(obj, "expires_in"_L1, &has_expires);
+    if (has_expires)
+    {
+        target.notAfter = now.addSecs(expires_in);
+    }
+    else if (clearmissingexpiry)
+    {
+        target.notAfter = QDateTime();
+    }
+    const QString refresh_token = obj.value("refresh_token"_L1).toString();
+    if (!refresh_token.isEmpty())
+    {
+        target.refresh_token = refresh_token;
+    }
+    target.validity = Validity::Certain;
 }
 
-MSAStep::~MSAStep() noexcept
+}  // namespace
+
+MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent)
+    : QObject(parent), m_data(std::move(data))
+{
+    m_client_id = APPLICATION->getMSAClientID();
+
+    m_expiration_timer.setTimerType(Qt::VeryCoarseTimer);
+    m_expiration_timer.setSingleShot(true);
+    connect(&m_expiration_timer, &QTimer::timeout, this,
+            &MSAOAuth::onPollExpired);
+
+    m_poll_timer.setTimerType(Qt::VeryCoarseTimer);
+    m_poll_timer.setSingleShot(true);
+    connect(&m_poll_timer, &QTimer::timeout, this, &MSAOAuth::onPollTimeout);
+}
+
+MSAOAuth::~MSAOAuth() noexcept
 {
     abort();
 }
 
-QString MSAStep::describe()
-{
-    return tr("Logging in with Microsoft account.");
-}
-
-void MSAStep::abort()
+void MSAOAuth::abort()
 {
     stopPolling();
 }
 
-void MSAStep::perform()
-{
-    switch (m_action)
-    {
-        case Refresh:
-            startRefresh();
-            return;
-        case Login:
-            startLogin();
-            return;
-    }
-}
-
-void MSAStep::startLogin()
+void MSAOAuth::startLogin()
 {
     stopPolling();
 
@@ -172,19 +178,19 @@ void MSAStep::startLogin()
     *m_data = AccountData();
     m_data->internalId = internal_id;
     m_data->accountState = account_state;
-    m_data->msaClientID = m_clientid;
+    m_data->msaClientID = m_client_id;
 
     const QByteArray payload =
-        encodeForm({{"client_id"_ba, m_clientid.toUtf8()},
+        encodeForm({{"client_id"_ba, m_client_id.toUtf8()},
                     {"scope"_ba, "XboxLive.signin offline_access"_ba}});
-    postForm(deviceCodeUrl(), payload, &MSAStep::onDeviceCodeFinished);
+    postForm(msaDeviceCodeUrl(), payload, &MSAOAuth::onDeviceCodeFinished);
 }
 
-void MSAStep::startRefresh()
+void MSAOAuth::startRefresh()
 {
     stopPolling();
 
-    if (m_data->msaClientID != m_clientid)
+    if (m_data->msaClientID != m_client_id)
     {
         Q_EMIT hideVerificationUriAndCode();
         Q_EMIT finished(AccountTaskState::STATE_DISABLED,
@@ -194,28 +200,28 @@ void MSAStep::startRefresh()
     }
     if (m_data->msaToken.refresh_token.isEmpty())
     {
-        qCWarning(lcAuth) << "MSAStep: missing refresh token";
+        qCWarning(lcAuth) << "MSAOAuth: missing refresh token";
         failHard(tr("Microsoft user authentication failed."));
         return;
     }
 
-    qCDebug(lcAuth) << "MSAStep: refreshing token ending in ..."
-             << m_data->msaToken.refresh_token.right(7);
+    qCDebug(lcAuth) << "MSAOAuth: refreshing token ending in ..."
+                    << m_data->msaToken.refresh_token.right(7);
 
     const QByteArray payload = encodeForm(
-        {{"client_id"_ba, m_clientid.toUtf8()},
+        {{"client_id"_ba, m_client_id.toUtf8()},
          {"refresh_token"_ba, m_data->msaToken.refresh_token.toUtf8()},
          {"grant_type"_ba, "refresh_token"_ba}});
-    postForm(tokenUrl(), payload, &MSAStep::onRefreshFinished);
+    postForm(msaTokenUrl(), payload, &MSAOAuth::onRefreshFinished);
 }
 
-void MSAStep::postForm(const QUrl& url, const QByteArray& payload,
-                       void (MSAStep::*slot)())
+void MSAOAuth::postForm(const QUrl& url, const QByteArray& payload,
+                        void (MSAOAuth::*slot)())
 {
     abortReply();
 
     QNetworkRequest request(url);
-    request.setTransferTimeout(k_request_timeout_ms);
+    request.setTransferTimeout(k_msa_request_timeout_ms);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       "application/x-www-form-urlencoded"_ba);
     const QString user_agent = APPLICATION->getUserAgent();
@@ -230,7 +236,7 @@ void MSAStep::postForm(const QUrl& url, const QByteArray& payload,
     connect(reply, &QNetworkReply::finished, this, slot, Qt::QueuedConnection);
 }
 
-void MSAStep::abortReply()
+void MSAOAuth::abortReply()
 {
     if (m_reply)
     {
@@ -240,27 +246,27 @@ void MSAStep::abortReply()
     }
 }
 
-void MSAStep::stopPolling()
+void MSAOAuth::stopPolling()
 {
     m_expired = true;
-    m_expirationtimer.stop();
-    m_polltimer.stop();
-    m_devicecode.clear();
+    m_expiration_timer.stop();
+    m_poll_timer.stop();
+    m_device_code.clear();
     abortReply();
 }
 
-void MSAStep::startPolling(int expires, int interval)
+void MSAOAuth::startPolling(int expires, int interval)
 {
     m_expired = false;
-    m_pollinterval =
-        std::clamp(interval, k_min_poll_interval_s, k_max_poll_interval_s);
-    const int clamped_expires = std::clamp(expires, 1, k_max_expires_in_s);
+    m_poll_interval = std::clamp(interval, k_msa_min_poll_interval_s,
+                                 k_msa_max_poll_interval_s);
+    const int clamped_expires = std::clamp(expires, 1, k_msa_max_expires_in_s);
 
-    m_expirationtimer.start(clamped_expires * 1000);
-    m_polltimer.start(m_pollinterval * 1000);
+    m_expiration_timer.start(clamped_expires * 1000);
+    m_poll_timer.start(m_poll_interval * 1000);
 }
 
-void MSAStep::onDeviceCodeFinished()
+void MSAOAuth::onDeviceCodeFinished()
 {
     auto* reply = qobject_cast<QNetworkReply*>(sender());
     if (reply == nullptr || reply != m_reply.get())
@@ -269,15 +275,13 @@ void MSAStep::onDeviceCodeFinished()
     }
     unique_qobject_ptr<QNetworkReply> guard = std::move(m_reply);
 
-    const QByteArray body = reply->readAll();
-    const QJsonObject obj = parseJsonObject(body);
-
+    const QJsonObject obj = parseMsaJsonObject(reply->readAll());
     if (reply->error() != QNetworkReply::NoError)
     {
-        qCWarning(lcAuth) << "MSAStep: device code request failed:"
-                   << reply->errorString()
-                   << obj.value("error"_L1).toString()
-                   << obj.value("error_description"_L1).toString();
+        qCWarning(lcAuth) << "MSAOAuth: device code request failed:"
+                          << reply->errorString()
+                          << obj.value("error"_L1).toString()
+                          << obj.value("error_description"_L1).toString();
         failHard(tr("Microsoft user authentication failed."));
         return;
     }
@@ -292,47 +296,48 @@ void MSAStep::onDeviceCodeFinished()
     const QUrl verification_uri(verification_str);
 
     bool has_expires = false;
-    const int expires_in = parsePositiveInt(obj, "expires_in"_L1, &has_expires);
+    const int expires_in =
+        parseMsaPositiveInt(obj, "expires_in"_L1, &has_expires);
 
     if (device_code.isEmpty() || user_code.isEmpty() ||
         !verification_uri.isValid() || verification_uri.isEmpty() ||
         !has_expires)
     {
-        qCWarning(lcAuth) << "MSAStep: invalid device authorization response:"
-                   << obj.value("error"_L1).toString()
-                   << obj.value("error_description"_L1).toString();
+        qCWarning(lcAuth) << "MSAOAuth: invalid device authorization response:"
+                          << obj.value("error"_L1).toString()
+                          << obj.value("error_description"_L1).toString();
         failHard(tr("Microsoft user authentication failed."));
         return;
     }
 
     bool has_interval = false;
-    int interval = parsePositiveInt(obj, "interval"_L1, &has_interval);
+    int interval = parseMsaPositiveInt(obj, "interval"_L1, &has_interval);
     if (!has_interval)
     {
-        interval = k_default_poll_interval_s;
+        interval = k_msa_default_poll_interval_s;
     }
 
-    m_devicecode = device_code;
+    m_device_code = device_code;
     Q_EMIT showVerificationUriAndCode(verification_uri, user_code, expires_in);
     startPolling(expires_in, interval);
 }
 
-void MSAStep::onPollTimeout()
+void MSAOAuth::onPollTimeout()
 {
-    if (m_expired || !m_expirationtimer.isActive() || m_devicecode.isEmpty())
+    if (m_expired || !m_expiration_timer.isActive() || m_device_code.isEmpty())
     {
         return;
     }
 
     const QByteArray payload = encodeForm(
-        {{"client_id"_ba, m_clientid.toUtf8()},
-         {"device_code"_ba, m_devicecode.toUtf8()},
+        {{"client_id"_ba, m_client_id.toUtf8()},
+         {"device_code"_ba, m_device_code.toUtf8()},
          {"grant_type"_ba,
           "urn:ietf:params:oauth:grant-type:device_code"_ba}});
-    postForm(tokenUrl(), payload, &MSAStep::onPollReplyFinished);
+    postForm(msaTokenUrl(), payload, &MSAOAuth::onPollReplyFinished);
 }
 
-void MSAStep::onPollReplyFinished()
+void MSAOAuth::onPollReplyFinished()
 {
     auto* reply = qobject_cast<QNetworkReply*>(sender());
     if (reply == nullptr || reply != m_reply.get())
@@ -341,7 +346,7 @@ void MSAStep::onPollReplyFinished()
     }
     unique_qobject_ptr<QNetworkReply> guard = std::move(m_reply);
 
-    if (m_expired || !m_expirationtimer.isActive())
+    if (m_expired || !m_expiration_timer.isActive())
     {
         return;
     }
@@ -351,26 +356,28 @@ void MSAStep::onPollReplyFinished()
         net_error == QNetworkReply::OperationCanceledError)
     {
         // RFC 8628 section 3.2: back off polling frequency on timeouts.
-        m_pollinterval = std::clamp(m_pollinterval * 2, k_min_poll_interval_s,
-                                    k_max_poll_interval_s);
-        m_polltimer.start(m_pollinterval * 1000);
+        m_poll_interval = std::clamp(m_poll_interval * 2,
+                                     k_msa_min_poll_interval_s,
+                                     k_msa_max_poll_interval_s);
+        m_poll_timer.start(m_poll_interval * 1000);
         return;
     }
 
-    const QJsonObject obj = parseJsonObject(reply->readAll());
+    const QJsonObject obj = parseMsaJsonObject(reply->readAll());
     const QString oauth_error = obj.value("error"_L1).toString();
 
     if (oauth_error == "authorization_pending"_L1)
     {
-        m_polltimer.start(m_pollinterval * 1000);
+        m_poll_timer.start(m_poll_interval * 1000);
         return;
     }
     if (oauth_error == "slow_down"_L1)
     {
         // RFC 8628 section 3.5: increase polling interval by 5 seconds.
-        m_pollinterval = std::clamp(m_pollinterval + 5, k_min_poll_interval_s,
-                                    k_max_poll_interval_s);
-        m_polltimer.start(m_pollinterval * 1000);
+        m_poll_interval = std::clamp(m_poll_interval + 5,
+                                     k_msa_min_poll_interval_s,
+                                     k_msa_max_poll_interval_s);
+        m_poll_timer.start(m_poll_interval * 1000);
         return;
     }
 
@@ -378,8 +385,9 @@ void MSAStep::onPollReplyFinished()
 
     if (!oauth_error.isEmpty())
     {
-        qCWarning(lcAuth) << "MSAStep: device token poll failed:" << oauth_error
-                   << obj.value("error_description"_L1).toString();
+        qCWarning(lcAuth) << "MSAOAuth: device token poll failed:"
+                          << oauth_error
+                          << obj.value("error_description"_L1).toString();
         failHard(tr("Microsoft user authentication failed."));
         return;
     }
@@ -387,33 +395,18 @@ void MSAStep::onPollReplyFinished()
     const QString access_token = obj.value("access_token"_L1).toString();
     if (net_error != QNetworkReply::NoError || access_token.isEmpty())
     {
-        qCWarning(lcAuth) << "MSAStep: token poll failed without access token:"
-                   << reply->errorString();
+        qCWarning(lcAuth) << "MSAOAuth: token poll failed without access token:"
+                          << reply->errorString();
         failHard(tr("Microsoft user authentication failed."));
         return;
     }
 
-    const QDateTime now = QDateTime::currentDateTimeUtc();
-    m_data->msaToken.token = access_token;
-    m_data->msaToken.issueInstant = now;
-    bool has_expires = false;
-    const int expires_in = parsePositiveInt(obj, "expires_in"_L1, &has_expires);
-    if (has_expires)
-    {
-        m_data->msaToken.notAfter = now.addSecs(expires_in);
-    }
-    const QString refresh_token = obj.value("refresh_token"_L1).toString();
-    if (!refresh_token.isEmpty())
-    {
-        m_data->msaToken.refresh_token = refresh_token;
-    }
-    m_data->msaToken.validity = Validity::Certain;
-
+    storeMsaTokens(m_data->msaToken, obj, access_token, false);
     Q_EMIT hideVerificationUriAndCode();
     Q_EMIT finished(AccountTaskState::STATE_WORKING, tr("Got MSA token"));
 }
 
-void MSAStep::onPollExpired()
+void MSAOAuth::onPollExpired()
 {
     if (m_expired)
     {
@@ -423,7 +416,7 @@ void MSAStep::onPollExpired()
     failHard(tr("Microsoft user authentication failed."));
 }
 
-void MSAStep::onRefreshFinished()
+void MSAOAuth::onRefreshFinished()
 {
     auto* reply = qobject_cast<QNetworkReply*>(sender());
     if (reply == nullptr || reply != m_reply.get())
@@ -435,41 +428,27 @@ void MSAStep::onRefreshFinished()
     const QNetworkReply::NetworkError net_error = reply->error();
     if (net_error == QNetworkReply::NoError)
     {
-        const QJsonObject obj = parseJsonObject(reply->readAll());
+        const QJsonObject obj = parseMsaJsonObject(reply->readAll());
         const QString access_token = obj.value("access_token"_L1).toString();
         // Captive portals or transient proxies can return 200 without a token;
         // preserve existing credentials and treat as offline.
         if (access_token.isEmpty())
         {
             qCWarning(lcAuth)
-                << "MSAStep: refresh response did not contain an access token";
+                << "MSAOAuth: refresh response did not contain an access token";
             failOffline(
                 tr("Microsoft user authentication ended with a network error."));
             return;
         }
 
-        const QDateTime now = QDateTime::currentDateTimeUtc();
-        m_data->msaToken.token = access_token;
-        m_data->msaToken.issueInstant = now;
-        bool has_expires = false;
-        const int expires_in =
-            parsePositiveInt(obj, "expires_in"_L1, &has_expires);
-        m_data->msaToken.notAfter =
-            has_expires ? now.addSecs(expires_in) : QDateTime();
-        const QString refresh_token = obj.value("refresh_token"_L1).toString();
-        if (!refresh_token.isEmpty())
-        {
-            m_data->msaToken.refresh_token = refresh_token;
-        }
-        m_data->msaToken.validity = Validity::Certain;
-
+        storeMsaTokens(m_data->msaToken, obj, access_token, true);
         Q_EMIT hideVerificationUriAndCode();
         Q_EMIT finished(AccountTaskState::STATE_WORKING, tr("Got MSA token"));
         return;
     }
 
-    qCWarning(lcAuth) << "MSAStep: token refresh error:" << net_error << "-"
-               << reply->errorString();
+    qCWarning(lcAuth) << "MSAOAuth: token refresh error:" << net_error << "-"
+                      << reply->errorString();
     switch (net_error)
     {
         case QNetworkReply::AuthenticationRequiredError:
@@ -489,24 +468,24 @@ void MSAStep::onRefreshFinished()
     }
 }
 
-void MSAStep::failHard(const QString& message)
+void MSAOAuth::failHard(const QString& message)
 {
     m_data->msaToken = Token();
     Q_EMIT hideVerificationUriAndCode();
     Q_EMIT finished(AccountTaskState::STATE_FAILED_HARD, message);
 }
 
-void MSAStep::failGone(const QString& message)
+void MSAOAuth::failGone(const QString& message)
 {
     m_data->msaToken = Token();
     Q_EMIT hideVerificationUriAndCode();
     Q_EMIT finished(AccountTaskState::STATE_FAILED_GONE, message);
 }
 
-void MSAStep::failOffline(const QString& message)
+void MSAOAuth::failOffline(const QString& message)
 {
     Q_EMIT hideVerificationUriAndCode();
     Q_EMIT finished(AccountTaskState::STATE_OFFLINE, message);
 }
 
-#include "moc_MSAStep.cpp"
+#include "moc_MSAOAuth.cpp"

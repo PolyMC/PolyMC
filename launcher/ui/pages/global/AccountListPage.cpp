@@ -86,9 +86,6 @@ AccountListPage::AccountListPage(QWidget* parent)
     ui->listView->header()->setSectionResizeMode(
         AccountList::VListColumns::NameColumn, QHeaderView::Stretch);
     ui->listView->header()->setSectionResizeMode(
-        AccountList::VListColumns::MigrationColumn,
-        QHeaderView::ResizeToContents);
-    ui->listView->header()->setSectionResizeMode(
         AccountList::VListColumns::TypeColumn, QHeaderView::ResizeToContents);
     ui->listView->header()->setSectionResizeMode(
         AccountList::VListColumns::StatusColumn, QHeaderView::ResizeToContents);

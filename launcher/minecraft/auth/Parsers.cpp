@@ -534,47 +534,6 @@ bool parseMinecraftEntitlements(const QByteArray& data,
     return true;
 }
 
-bool parseRolloutResponse(const QByteArray& data, bool& result)
-{
-    qCDebug(lcAuth) << "Parsing Rollout response...";
-#ifndef NDEBUG
-    qCDebug(lcAuth) << data;
-#endif
-
-    QJsonParseError json_error;
-    const QJsonDocument doc = QJsonDocument::fromJson(data, &json_error);
-    if (json_error.error)
-    {
-        qCWarning(lcAuth) << "Failed to parse response from "
-                             "https://api.minecraftservices.com/rollout/v1/"
-                             "msamigration as JSON: "
-                          << json_error.errorString();
-        return false;
-    }
-
-    const auto obj = doc.object();
-    QString feature;
-    if (!getString(obj.value("feature"_L1), feature))
-    {
-        qCWarning(lcAuth) << "Rollout feature is not a string";
-        return false;
-    }
-    if (feature != "msamigration"_L1)
-    {
-        qCWarning(lcAuth)
-            << "Rollout feature is not what we expected (msamigration), "
-               "but is instead \""
-            << feature << "\"";
-        return false;
-    }
-    if (!getBool(obj.value("rollout"_L1), result))
-    {
-        qCWarning(lcAuth) << "Rollout feature is not a string";
-        return false;
-    }
-    return true;
-}
-
 bool parseMojangResponse(const QByteArray& data, Token& output)
 {
     QJsonParseError json_error;

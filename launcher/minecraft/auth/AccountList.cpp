@@ -461,21 +461,6 @@ QVariant AccountList::data(const QModelIndex& index, int role) const
                     }
                 }
 
-                case MigrationColumn:
-                {
-                    if (account->isMSA() || account->isOffline())
-                    {
-                        return tr("N/A", "Can Migrate?");
-                    }
-                    if (account->canMigrate())
-                    {
-                        return tr("Yes", "Can Migrate?");
-                    }
-                    else
-                    {
-                        return tr("No", "Can Migrate?");
-                    }
-                }
                 default:
                     return QVariant();
             }
@@ -515,8 +500,6 @@ QVariant AccountList::headerData(int section, Qt::Orientation /*orientation*/,
                     return tr("Type");
                 case StatusColumn:
                     return tr("Status");
-                case MigrationColumn:
-                    return tr("Can Migrate?");
                 default:
                     return QVariant();
             }
@@ -533,9 +516,6 @@ QVariant AccountList::headerData(int section, Qt::Orientation /*orientation*/,
                     return tr("Type of the account - Mojang or MSA.");
                 case StatusColumn:
                     return tr("Current status of the account.");
-                case MigrationColumn:
-                    return tr(
-                        "Can this account migrate to a Microsoft account?");
                 default:
                     return QVariant();
             }
@@ -887,9 +867,8 @@ void AccountList::tryNext()
     m_refreshTimer->start(1000 * 3600);
 }
 
-void AccountList::authSucceeded()
+void AccountList::finishRefreshTask()
 {
-    qCDebug(lcAuth) << "RefreshSchedule: Background account refresh succeeded";
     if (m_currentTask)
     {
         disconnect(m_currentTask.data(), nullptr, this, nullptr);
@@ -897,31 +876,25 @@ void AccountList::authSucceeded()
     m_currentTask.clear();
     m_currentAccount.reset();
     m_nextTimer->start(1000 * 20);
+}
+
+void AccountList::authSucceeded()
+{
+    qCDebug(lcAuth) << "RefreshSchedule: Background account refresh succeeded";
+    finishRefreshTask();
 }
 
 void AccountList::authFailed(QString reason)
 {
     qCDebug(lcAuth) << "RefreshSchedule: Background account refresh failed: "
-             << reason;
-    if (m_currentTask)
-    {
-        disconnect(m_currentTask.data(), nullptr, this, nullptr);
-    }
-    m_currentTask.clear();
-    m_currentAccount.reset();
-    m_nextTimer->start(1000 * 20);
+                    << reason;
+    finishRefreshTask();
 }
 
 void AccountList::authAborted()
 {
     qCDebug(lcAuth) << "RefreshSchedule: Background account refresh aborted";
-    if (m_currentTask)
-    {
-        disconnect(m_currentTask.data(), nullptr, this, nullptr);
-    }
-    m_currentTask.clear();
-    m_currentAccount.reset();
-    m_nextTimer->start(1000 * 20);
+    finishRefreshTask();
 }
 
 bool AccountList::isActive() const
