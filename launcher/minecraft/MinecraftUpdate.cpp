@@ -41,6 +41,30 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+QStringList legacyFmlLibsForVersion(const QString& version)
+{
+    if (version == "1.3.2"_L1)
+    {
+        return {u"argo-2.25.jar"_s, u"guava-12.0.1.jar"_s, u"asm-all-4.0.jar"_s};
+    }
+    if (version == "1.4"_L1 || version == "1.4.1"_L1 ||
+        version == "1.4.2"_L1 || version == "1.4.3"_L1 ||
+        version == "1.4.4"_L1 || version == "1.4.5"_L1 ||
+        version == "1.4.6"_L1 || version == "1.4.7"_L1)
+    {
+        return {u"argo-2.25.jar"_s, u"guava-12.0.1.jar"_s, u"asm-all-4.0.jar"_s,
+                u"bcprov-jdk15on-147.jar"_s};
+    }
+    if (version == "1.5"_L1 || version == "1.5.1"_L1 || version == "1.5.2"_L1)
+    {
+        return {u"argo-small-3.2.jar"_s, u"guava-14.0-rc3.jar"_s,
+                u"asm-all-4.1.jar"_s, u"bcprov-jdk15on-148.jar"_s,
+                u"deobfuscation_data_"_s + version + u".zip"_s,
+                u"scala-library.jar"_s};
+    }
+    return {};
+}
+
 bool assetIndexMatchesSha1(const QString& path, const QByteArray& sha1)
 {
     QFile file(path);
@@ -297,20 +321,19 @@ void MinecraftUpdate::startFmlLibraries()
     }
 
     const QString version = components->getComponentVersion(u"net.minecraft"_s);
-    const auto libs_it = g_version_filter_data.fmlLibsMapping.constFind(version);
-    if (libs_it == g_version_filter_data.fmlLibsMapping.cend())
+    const QStringList required_libs = legacyFmlLibsForVersion(version);
+    if (required_libs.isEmpty())
     {
         startAssetIndex();
         return;
     }
 
     setStatus(tr("Checking for FML libraries"));
-    for (const auto& library : libs_it.value())
+    for (const QString& filename : required_libs)
     {
-        if (!QFileInfo::exists(
-                FS::pathCombine(m_inst->libDir(), library.filename)))
+        if (!QFileInfo::exists(FS::pathCombine(m_inst->libDir(), filename)))
         {
-            m_fml_libs_to_process.append(library);
+            m_fml_libs_to_process.append(filename);
         }
     }
 
@@ -326,13 +349,11 @@ void MinecraftUpdate::startFmlLibraries()
                           tr("FML libraries"));
     auto* metacache = APPLICATION->metacache();
     const Net::Download::Options options = Net::Download::Option::MakeEternal;
-    for (const auto& library : std::as_const(m_fml_libs_to_process))
+    for (const QString& filename : std::as_const(m_fml_libs_to_process))
     {
-        const auto entry =
-            metacache->resolveEntry(u"fmllibs"_s, library.filename);
+        const auto entry = metacache->resolveEntry(u"fmllibs"_s, filename);
         job->addNetAction(Net::Download::makeCached(
-            QUrl(BuildConfig.FMLLIBS_BASE_URL + library.filename), entry,
-            options));
+            QUrl(BuildConfig.FMLLIBS_BASE_URL + filename), entry, options));
     }
 
     runOwnedJob(Phase::FmlLibraries, std::move(job));
@@ -349,13 +370,11 @@ void MinecraftUpdate::finishFmlLibraries()
         Q_EMIT details(QString());
         auto* metacache = APPLICATION->metacache();
         int index = 0;
-        for (const auto& library : std::as_const(m_fml_libs_to_process))
+        for (const QString& filename : std::as_const(m_fml_libs_to_process))
         {
             setProgress(index, m_fml_libs_to_process.size());
-            const auto entry =
-                metacache->resolveEntry(u"fmllibs"_s, library.filename);
-            const QString path =
-                FS::pathCombine(m_inst->libDir(), library.filename);
+            const auto entry = metacache->resolveEntry(u"fmllibs"_s, filename);
+            const QString path = FS::pathCombine(m_inst->libDir(), filename);
             if (!FS::ensureFilePathExists(path))
             {
                 emitFailed(tr(
@@ -364,8 +383,8 @@ void MinecraftUpdate::finishFmlLibraries()
             }
             if (!QFile::copy(entry->getFullPath(), path))
             {
-                emitFailed(tr("Failed copying Forge/FML library: %1.")
-                               .arg(library.filename));
+                emitFailed(
+                    tr("Failed copying Forge/FML library: %1.").arg(filename));
                 return;
             }
             ++index;

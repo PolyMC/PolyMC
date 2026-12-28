@@ -14,15 +14,19 @@
 
 #include "Application.h"
 #include "Component.h"
+#include "FileSystem.h"
 #include "OneSixVersionFormat.h"
 #include "PackProfile.h"
-#include "ProfileUtils.h"
+#include "ProblemProvider.h"
 #include "Result.h"
 #include "Version.h"
 #include "meta/Index.h"
 #include "meta/JsonFormat.h"
 #include "meta/Version.h"
 #include "meta/VersionList.h"
+
+#include <QJsonDocument>
+#include <QJsonParseError>
 
 using namespace Qt::StringLiterals;
 
@@ -333,6 +337,59 @@ std::vector<ComponentSnapshot> snapshotProfile(const PackProfile& profile)
     return snapshot;
 }
 
+VersionFilePtr createErrorVersionFile(const QString& id, const QString& error)
+{
+    auto error_file = std::make_shared<VersionFile>();
+    error_file->uid = error_file->name = id;
+    error_file->addProblem(ProblemSeverity::Error, error);
+    return error_file;
+}
+
+VersionFilePtr parseCustomPatchFile(const QFileInfo& info)
+{
+    QFile file(info.absoluteFilePath());
+    if (!file.open(QFile::ReadOnly))
+    {
+        return createErrorVersionFile(
+            info.completeBaseName(),
+            QObject::tr("Unable to open the version file %1: %2.")
+                .arg(info.fileName(), file.errorString()));
+    }
+    QJsonParseError error;
+    const QByteArray data = file.readAll();
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &error);
+    file.close();
+    if (error.error != QJsonParseError::NoError)
+    {
+        int line = 1;
+        int column = 0;
+        for (int i = 0; i < error.offset; ++i)
+        {
+            if (data[i] == '\n')
+            {
+                ++line;
+                column = 0;
+                continue;
+            }
+            ++column;
+        }
+        return createErrorVersionFile(
+            info.completeBaseName(),
+            QObject::tr("Unable to process the version file %1: %2 at line %3 "
+                        "column %4.")
+                .arg(info.fileName(), error.errorString())
+                .arg(line)
+                .arg(column));
+    }
+    auto res = OneSixVersionFormat::versionFileFromJson(
+        doc, info.absoluteFilePath(), false);
+    if (!res)
+    {
+        return createErrorVersionFile(info.completeBaseName(), res.error());
+    }
+    return std::move(res).value();
+}
+
 LoadOutcome loadComponent(Component* component, Net::Mode netmode)
 {
     if (component->m_loaded)
@@ -344,14 +401,12 @@ LoadOutcome loadComponent(Component* component, Net::Mode netmode)
     const QString custom_patch_filename = component->getFilename();
     if (QFile::exists(custom_patch_filename))
     {
-        auto file = ProfileUtils::parseJsonFile(
-            QFileInfo(custom_patch_filename), false);
+        auto file = parseCustomPatchFile(QFileInfo(custom_patch_filename));
         if (file->uid != component->m_uid)
         {
             file->uid = component->m_uid;
-            ProfileUtils::saveJsonFile(
-                OneSixVersionFormat::versionFileToJson(file),
-                custom_patch_filename);
+            FS::writeFile(custom_patch_filename,
+                          OneSixVersionFormat::versionFileToJson(file).toJson());
         }
 
         component->m_file = std::move(file);

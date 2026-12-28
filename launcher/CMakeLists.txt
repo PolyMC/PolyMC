@@ -73,11 +73,9 @@ set(LAUNCHER_SOURCES
     minecraft/OneSixVersionFormat.cpp
     minecraft/PackProfile.cpp
     minecraft/ParseUtils.cpp
-    minecraft/ProfileUtils.cpp
     minecraft/Rule.cpp
     minecraft/VanillaInstanceCreationTask.cpp
     minecraft/VersionFile.cpp
-    minecraft/VersionFilterData.cpp
     minecraft/World.cpp
     minecraft/WorldList.cpp
     minecraft/auth/AccountData.cpp
@@ -146,7 +144,6 @@ set(LAUNCHER_SOURCES
     net/FetchFlameAPIKey.cpp
     net/FileSink.cpp
     net/HttpMetaCache.cpp
-    net/MetaCacheSink.cpp
     net/NetAction.cpp
     net/NetJob.cpp
     net/PasteUpload.cpp

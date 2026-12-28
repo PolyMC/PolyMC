@@ -42,7 +42,6 @@
 
 #include "ByteArraySink.h"
 #include "FileSink.h"
-#include "MetaCacheSink.h"
 
 namespace Net
 {
@@ -56,7 +55,7 @@ Download::Ptr Download::makeCached(QUrl url, MetaEntryPtr entry,
                                    Options options)
 {
     Download::Ptr dl(new Download(std::move(url), options));
-    dl->setSink(std::make_unique<MetaCacheSink>(
+    dl->setSink(std::make_unique<FileSink>(
         std::move(entry), options.testFlag(Option::MakeEternal)));
     return dl;
 }

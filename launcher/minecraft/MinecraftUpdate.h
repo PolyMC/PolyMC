@@ -19,8 +19,8 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 
-#include "minecraft/VersionFilterData.h"
 #include "net/Mode.h"
 #include "net/NetJob.h"
 #include "tasks/Task.h"
@@ -89,7 +89,7 @@ private:
     Phase m_phase = Phase::Components;
     NetJob::Ptr m_owned_job;
     QPointer<Task> m_current_task;
-    QList<FMLlib> m_fml_libs_to_process;
+    QStringList m_fml_libs_to_process;
     bool m_tried_online_fallback = false;
     bool m_abort = false;
 };

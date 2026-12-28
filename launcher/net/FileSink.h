@@ -40,6 +40,8 @@
 
 #include <memory>
 
+#include "ChecksumValidator.h"
+#include "HttpMetaCache.h"
 #include "Sink.h"
 
 namespace Net
@@ -47,10 +49,10 @@ namespace Net
 class FileSink : public Sink
 {
 public:
-    FileSink(const QString& filename) : m_filename(filename) {}
-    virtual ~FileSink();
+    explicit FileSink(const QString& filename) : m_filename(filename) {}
+    explicit FileSink(MetaEntryPtr entry, bool eternal = false);
+    ~FileSink() override;
 
-public:
     Task::State init(QNetworkRequest& request) override;
     Task::State write(QByteArray& data) override;
     Task::State abort() override;
@@ -58,16 +60,16 @@ public:
 
     bool hasLocalData() override;
 
-protected:
-    virtual Task::State initCache(QNetworkRequest&);
-    virtual Task::State finalizeCache(QNetworkReply& reply);
-
 private:
+    Task::State initCache(QNetworkRequest& request);
+    Task::State finalizeCache(QNetworkReply& reply);
     void discardOutput();
 
-protected:
     QString m_filename;
     bool wroteAnyData = false;
     std::unique_ptr<QFile> m_output_file;
+    MetaEntryPtr m_entry;
+    ChecksumValidator* m_md5_node = nullptr;
+    bool m_is_eternal = false;
 };
 }  // namespace Net

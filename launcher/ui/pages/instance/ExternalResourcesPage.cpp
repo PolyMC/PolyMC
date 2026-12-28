@@ -22,7 +22,7 @@
 #include "DesktopServices.h"
 #include "minecraft/Component.h"
 #include "minecraft/PackProfile.h"
-#include "minecraft/VersionFilterData.h"
+#include "minecraft/ParseUtils.h"
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/Resource.h"
@@ -328,8 +328,10 @@ bool ExternalResourcesPage::shouldDisplay() const
             {
                 return false;
             }
-            return mc->getReleaseDateTime() <
-                   g_version_filter_data.legacyCutoffDate;
+            // Core mods apply only to legacy Minecraft versions before 1.6.
+            static const QDateTime k_legacy_cutoff =
+                timeFromS3Time(u"2013-06-25T15:08:56+02:00"_s);
+            return mc->getReleaseDateTime() < k_legacy_cutoff;
         }
         case ResourcePageSpec::Visibility::ResourcePacks:
             return !m_instance->traits().contains(u"no-texturepacks"_s) &&

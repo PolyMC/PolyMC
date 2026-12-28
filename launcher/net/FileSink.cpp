@@ -36,15 +36,36 @@
 #include "FileSink.h"
 #include "Logging.h"
 
+#include "Application.h"
 #include "FileSystem.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QFileInfo>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QVariant>
+#include <utility>
+
+using namespace Qt::StringLiterals;
 
 namespace Net
 {
+namespace
+{
+// Maximum time to hold a cache entry = 1 week in seconds
+constexpr qint64 k_max_cache_expiry_secs = 7 * 24 * 60 * 60;
+}  // namespace
+
+FileSink::FileSink(MetaEntryPtr entry, bool eternal)
+    : m_filename(entry->getFullPath()),
+      m_entry(std::move(entry)),
+      m_is_eternal(eternal)
+{
+    auto md5 = std::make_unique<ChecksumValidator>(QCryptographicHash::Md5);
+    m_md5_node = md5.get();
+    addValidator(std::move(md5));
+}
 
 FileSink::~FileSink()
 {
@@ -63,10 +84,13 @@ void FileSink::discardOutput()
 
 Task::State FileSink::init(QNetworkRequest& request)
 {
-    const auto result = initCache(request);
-    if (result != Task::State::Running)
+    if (m_entry)
     {
-        return result;
+        const auto result = initCache(request);
+        if (result != Task::State::Running)
+        {
+            return result;
+        }
     }
 
     // create a new save file and open it for writing
@@ -188,16 +212,123 @@ Task::State FileSink::finalize(QNetworkReply& reply)
     // then get rid of the save file
     discardOutput();
 
-    return finalizeCache(reply);
+    if (m_entry)
+    {
+        return finalizeCache(reply);
+    }
+    return Task::State::Succeeded;
 }
 
-Task::State FileSink::initCache(QNetworkRequest&)
+Task::State FileSink::initCache(QNetworkRequest& request)
 {
+    if (!m_entry->isStale())
+    {
+        return Task::State::Succeeded;
+    }
+
+    // check if file exists, if it does, use its information for the request
+    QFile current(m_filename);
+    if (current.exists() && current.size() != 0)
+    {
+        if (!m_entry->getRemoteChangedTimestamp().isEmpty())
+        {
+            request.setRawHeader("If-Modified-Since",
+                                 m_entry->getRemoteChangedTimestamp());
+        }
+        if (!m_entry->getETag().isEmpty())
+        {
+            request.setRawHeader("If-None-Match", m_entry->getETag());
+        }
+    }
+
     return Task::State::Running;
 }
 
-Task::State FileSink::finalizeCache(QNetworkReply&)
+Task::State FileSink::finalizeCache(QNetworkReply& reply)
 {
+    const QFileInfo output_file_info(m_filename);
+
+    if (wroteAnyData)
+    {
+        m_entry->setMD5Sum(m_md5_node->hash().toHex());
+    }
+
+    if (reply.hasRawHeader("ETag"))
+    {
+        m_entry->setETag(reply.rawHeader("ETag"));
+    }
+
+    if (reply.hasRawHeader("Last-Modified"))
+    {
+        m_entry->setRemoteChangedTimestamp(reply.rawHeader("Last-Modified"));
+    }
+
+    m_entry->setLocalChangedTimestamp(
+        output_file_info.lastModified().toUTC().toMSecsSinceEpoch());
+    m_entry->setLocalValidatedTimestamp(QDateTime::currentSecsSinceEpoch());
+
+    {  // Cache lifetime
+        bool has_max_age = false;
+        if (m_is_eternal)
+        {
+            qCDebug(lcNet) << "[MetaCache] Adding eternal cache entry:"
+                           << m_entry->getFullPath();
+            m_entry->makeEternal(true);
+            has_max_age = true;
+        }
+        if (!has_max_age && reply.hasRawHeader("Cache-Control"))
+        {
+            const QString cache_control_header =
+                QString::fromLatin1(reply.rawHeader("Cache-Control"));
+            static const QRegularExpression max_age_expr(
+                QStringLiteral("(?:^|[\\s,])max-age=([0-9]+)"),
+                QRegularExpression::CaseInsensitiveOption);
+            const auto match = max_age_expr.matchView(cache_control_header);
+            if (match.hasMatch())
+            {
+                m_entry->setMaximumAge(match.capturedView(1).toLongLong());
+                has_max_age = true;
+            }
+        }
+        if (!has_max_age && reply.hasRawHeader("Expires"))
+        {
+            const auto expires_header = reply.rawHeader("Expires");
+            // HTTP dates are in the RFC 2822 style, the default text format
+            // never parses them
+            QString expires_string =
+                QString::fromLatin1(expires_header.trimmed());
+            if (expires_string.endsWith(" GMT"_L1))
+            {
+                expires_string =
+                    QStringView(expires_string).chopped(4) + u" +0000"_s;
+            }
+            const auto expires =
+                QDateTime::fromString(expires_string, Qt::RFC2822Date);
+            const qint64 max_age = expires.isValid()
+                                       ? expires.toSecsSinceEpoch() -
+                                             QDateTime::currentSecsSinceEpoch()
+                                       : 0;
+            m_entry->setMaximumAge(max_age);
+            has_max_age = true;
+        }
+        if (!has_max_age)
+        {
+            m_entry->setMaximumAge(k_max_cache_expiry_secs);
+        }
+
+        if (reply.hasRawHeader("Age"))
+        {
+            m_entry->setCurrentAge(reply.rawHeader("Age").toLongLong());
+        }
+        else
+        {
+            m_entry->setCurrentAge(0);
+        }
+    }
+
+    m_entry->setStale(false);
+    APPLICATION->metacache()->updateEntry(m_entry);
+
     return Task::State::Succeeded;
 }
 
