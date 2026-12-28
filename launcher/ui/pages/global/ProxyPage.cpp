@@ -35,32 +35,116 @@
  */
 
 #include "ProxyPage.h"
-#include "ui_ProxyPage.h"
 
 #include <QButtonGroup>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QRadioButton>
+#include <QSpinBox>
 #include <QTabBar>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
 #include <cstdint>
 
-#include "settings/SettingsObject.h"
 #include "Application.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
-ProxyPage::ProxyPage(QWidget* parent) : QWidget(parent), ui(new Ui::ProxyPage)
+namespace
 {
-    ui->setupUi(this);
-    ui->tabWidget->tabBar()->hide();
+struct ProxyTypeSpec
+{
+    QLatin1StringView key;
+    const char* label;
+    const char* tooltip;
+    bool uses_address;
+};
+
+constexpr ProxyTypeSpec k_proxy_types[4] = {
+    {"Default"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&Default"),
+     QT_TRANSLATE_NOOP("ProxyPage",
+                       "Uses your system's default proxy settings."),
+     false},
+    {"None"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&None"), nullptr, false},
+    {"SOCKS5"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&SOCKS5"), nullptr, true},
+    {"HTTP"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&HTTP"), nullptr, true},
+};
+}  // namespace
+
+ProxyPage::ProxyPage(QWidget* parent) : QWidget(parent)
+{
+    auto* root_layout = new QVBoxLayout(this);
+    root_layout->setContentsMargins(0, 0, 0, 0);
+
+    auto* tab_widget = new QTabWidget(this);
+    auto* tab = new QWidget(tab_widget);
+    auto* layout = new QVBoxLayout(tab);
+
+    m_launcher_only_label = new QLabel(tab);
+    m_launcher_only_label->setAlignment(Qt::AlignCenter);
+    m_launcher_only_label->setWordWrap(true);
+    layout->addWidget(m_launcher_only_label);
+
+    m_type_box = new QGroupBox(tab);
+    auto* type_layout = new QHBoxLayout(m_type_box);
+    auto* proxy_group = new QButtonGroup(this);
+    for (size_t i = 0; i < m_type_buttons.size(); ++i)
+    {
+        m_type_buttons[i] = new QRadioButton(m_type_box);
+        proxy_group->addButton(m_type_buttons[i]);
+        type_layout->addWidget(m_type_buttons[i]);
+    }
+    layout->addWidget(m_type_box);
+
+    m_addr_box = new QGroupBox(tab);
+    auto* addr_layout = new QHBoxLayout(m_addr_box);
+    m_addr_edit = new QLineEdit(m_addr_box);
+    m_addr_edit->setPlaceholderText(u"127.0.0.1"_s);
+    m_port_edit = new QSpinBox(m_addr_box);
+    m_port_edit->setAlignment(Qt::AlignRight | Qt::AlignTrailing |
+                              Qt::AlignVCenter);
+    m_port_edit->setButtonSymbols(QAbstractSpinBox::PlusMinus);
+    m_port_edit->setMaximum(65535);
+    m_port_edit->setValue(8080);
+    addr_layout->addWidget(m_addr_edit);
+    addr_layout->addWidget(m_port_edit);
+    layout->addWidget(m_addr_box);
+
+    m_auth_box = new QGroupBox(tab);
+    auto* auth_layout = new QGridLayout(m_auth_box);
+    m_user_label = new QLabel(m_auth_box);
+    m_user_edit = new QLineEdit(m_auth_box);
+    m_user_label->setBuddy(m_user_edit);
+    m_pass_label = new QLabel(m_auth_box);
+    m_pass_edit = new QLineEdit(m_auth_box);
+    m_pass_edit->setEchoMode(QLineEdit::Password);
+    m_pass_label->setBuddy(m_pass_edit);
+    m_plaintext_warning = new QLabel(m_auth_box);
+    m_plaintext_warning->setWordWrap(true);
+    auth_layout->addWidget(m_user_label, 0, 0);
+    auth_layout->addWidget(m_user_edit, 0, 1);
+    auth_layout->addWidget(m_pass_label, 1, 0);
+    auth_layout->addWidget(m_pass_edit, 1, 1);
+    auth_layout->addWidget(m_plaintext_warning, 2, 0, 1, 2);
+    layout->addWidget(m_auth_box);
+
+    layout->addStretch(1);
+
+    tab_widget->addTab(tab, QString());
+    tab_widget->tabBar()->hide();
+    root_layout->addWidget(tab_widget);
+
+    retranslate();
     loadSettings();
     updateCheckboxStuff();
 
-    connect(ui->proxyGroup, &QButtonGroup::buttonClicked, this,
+    connect(proxy_group, &QButtonGroup::buttonClicked, this,
             &ProxyPage::proxyGroupChanged);
-}
-
-ProxyPage::~ProxyPage()
-{
-    delete ui;
 }
 
 QIcon ProxyPage::icon() const
@@ -76,10 +160,17 @@ bool ProxyPage::apply()
 
 void ProxyPage::updateCheckboxStuff()
 {
-    const bool enable_editing =
-        ui->proxyHTTPBtn->isChecked() || ui->proxySOCKS5Btn->isChecked();
-    ui->proxyAddrBox->setEnabled(enable_editing);
-    ui->proxyAuthBox->setEnabled(enable_editing);
+    bool enable_editing = false;
+    for (size_t i = 0; i < m_type_buttons.size(); ++i)
+    {
+        if (m_type_buttons[i]->isChecked() && k_proxy_types[i].uses_address)
+        {
+            enable_editing = true;
+            break;
+        }
+    }
+    m_addr_box->setEnabled(enable_editing);
+    m_auth_box->setEnabled(enable_editing);
 }
 
 void ProxyPage::proxyGroupChanged(QAbstractButton* /*button*/)
@@ -91,67 +182,69 @@ void ProxyPage::applySettings()
 {
     const auto settings = APPLICATION->settings();
 
-    // Proxy
     QString proxy_type = u"None"_s;
-    if (ui->proxyDefaultBtn->isChecked())
+    for (size_t i = 0; i < m_type_buttons.size(); ++i)
     {
-        proxy_type = u"Default"_s;
-    }
-    else if (ui->proxyNoneBtn->isChecked())
-    {
-        proxy_type = u"None"_s;
-    }
-    else if (ui->proxySOCKS5Btn->isChecked())
-    {
-        proxy_type = u"SOCKS5"_s;
-    }
-    else if (ui->proxyHTTPBtn->isChecked())
-    {
-        proxy_type = u"HTTP"_s;
+        if (m_type_buttons[i]->isChecked())
+        {
+            proxy_type = QString(k_proxy_types[i].key);
+            break;
+        }
     }
 
     settings->set(u"ProxyType"_s, proxy_type);
-    settings->set(u"ProxyAddr"_s, ui->proxyAddrEdit->text());
-    settings->set(u"ProxyPort"_s, ui->proxyPortEdit->value());
-    settings->set(u"ProxyUser"_s, ui->proxyUserEdit->text());
-    settings->set(u"ProxyPass"_s, ui->proxyPassEdit->text());
+    settings->set(u"ProxyAddr"_s, m_addr_edit->text());
+    settings->set(u"ProxyPort"_s, m_port_edit->value());
+    settings->set(u"ProxyUser"_s, m_user_edit->text());
+    settings->set(u"ProxyPass"_s, m_pass_edit->text());
 
-    APPLICATION->updateProxySettings(
-        proxy_type, ui->proxyAddrEdit->text(), ui->proxyPortEdit->value(),
-        ui->proxyUserEdit->text(), ui->proxyPassEdit->text());
+    APPLICATION->updateProxySettings(proxy_type, m_addr_edit->text(),
+                                     m_port_edit->value(), m_user_edit->text(),
+                                     m_pass_edit->text());
 }
+
 void ProxyPage::loadSettings()
 {
     const auto settings = APPLICATION->settings();
-    // Proxy
     const QString proxy_type = settings->get(u"ProxyType"_s).toString();
-    if (proxy_type == "Default"_L1)
+    for (size_t i = 0; i < m_type_buttons.size(); ++i)
     {
-        ui->proxyDefaultBtn->setChecked(true);
-    }
-    else if (proxy_type == "None"_L1)
-    {
-        ui->proxyNoneBtn->setChecked(true);
-    }
-    else if (proxy_type == "SOCKS5"_L1)
-    {
-        ui->proxySOCKS5Btn->setChecked(true);
-    }
-    else if (proxy_type == "HTTP"_L1)
-    {
-        ui->proxyHTTPBtn->setChecked(true);
+        if (proxy_type == k_proxy_types[i].key)
+        {
+            m_type_buttons[i]->setChecked(true);
+            break;
+        }
     }
 
-    ui->proxyAddrEdit->setText(settings->get(u"ProxyAddr"_s).toString());
-    ui->proxyPortEdit->setValue(
-        settings->get(u"ProxyPort"_s).value<uint16_t>());
-    ui->proxyUserEdit->setText(settings->get(u"ProxyUser"_s).toString());
-    ui->proxyPassEdit->setText(settings->get(u"ProxyPass"_s).toString());
+    m_addr_edit->setText(settings->get(u"ProxyAddr"_s).toString());
+    m_port_edit->setValue(settings->get(u"ProxyPort"_s).value<uint16_t>());
+    m_user_edit->setText(settings->get(u"ProxyUser"_s).toString());
+    m_pass_edit->setText(settings->get(u"ProxyPass"_s).toString());
 }
 
 void ProxyPage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_launcher_only_label->setText(
+        tr("This only applies to the launcher. Minecraft does not accept proxy "
+           "settings."));
+    m_type_box->setTitle(tr("Type"));
+    for (size_t i = 0; i < m_type_buttons.size(); ++i)
+    {
+        m_type_buttons[i]->setText(tr(k_proxy_types[i].label));
+        if (k_proxy_types[i].tooltip)
+        {
+            m_type_buttons[i]->setToolTip(tr(k_proxy_types[i].tooltip));
+        }
+    }
+    m_addr_box->setTitle(tr("&Address and Port"));
+    m_addr_edit->setAccessibleName(tr("Proxy address"));
+    m_port_edit->setAccessibleName(tr("Proxy port"));
+    m_auth_box->setTitle(tr("Authentication"));
+    m_user_label->setText(tr("&Username:"));
+    m_pass_label->setText(tr("&Password:"));
+    m_plaintext_warning->setText(
+        tr("Note: Proxy username and password are stored in plain text inside "
+           "the launcher's configuration file!"));
 }
 
 #include "moc_ProxyPage.cpp"

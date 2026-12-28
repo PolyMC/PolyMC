@@ -34,39 +34,154 @@
  */
 
 #include "ExternalToolsPage.h"
-#include "ui_ExternalToolsPage.h"
 
-#include <QMessageBox>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QStandardPaths>
 #include <QTabBar>
+#include <QTabWidget>
+#include <QToolButton>
+#include <QVBoxLayout>
 
+#include "Application.h"
+#include "FileSystem.h"
 #include "settings/SettingsObject.h"
 #include "tools/BaseProfiler.h"
-#include <FileSystem.h>
-#include "Application.h"
-#include <tools/MCEditTool.h>
+#include "tools/MCEditTool.h"
 
 using namespace Qt::StringLiterals;
 
-ExternalToolsPage::ExternalToolsPage(QWidget* parent)
-    : QWidget(parent), ui(new Ui::ExternalToolsPage)
+namespace
 {
-    ui->setupUi(this);
-    ui->tabWidget->tabBar()->hide();
+struct ToolSpec
+{
+    const char* group_title;
+    const char* name;
+    QLatin1StringView setting_key;
+    QLatin1StringView profiler_id;  // empty means MCEdit
+    const char* browse_caption;
+    bool pick_directory;
+    const char* path_accessible;
+    const char* browse_accessible;
+    const char* url;
+};
 
-    ui->jsonEditorTextBox->setClearButtonEnabled(true);
+constexpr ToolSpec k_tool_specs[3] = {
+    {"J&Profiler",
+     "JProfiler",
+     "JProfilerPath"_L1,
+     "jprofiler"_L1,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "JProfiler Folder"),
+     true,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "JProfiler path"),
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "Browse JProfiler path"),
+     "https://www.ej-technologies.com/products/jprofiler/overview.html"},
+    {"J&VisualVM",
+     "JVisualVM",
+     "JVisualVMPath"_L1,
+     "jvisualvm"_L1,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "JVisualVM Executable"),
+     false,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "JVisualVM path"),
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "Browse JVisualVM path"),
+     "https://visualvm.github.io/"},
+    {"&MCEdit",
+     "MCEdit",
+     "MCEditPath"_L1,
+     ""_L1,
+#ifdef Q_OS_MACOS
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit Application"),
+     false,
+#else
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit Folder"),
+     true,
+#endif
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit path"),
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "Browse MCEdit path"),
+     "https://www.mcedit.net/"},
+};
 
-    ui->mceditLink->setOpenExternalLinks(true);
-    ui->jvisualvmLink->setOpenExternalLinks(true);
-    ui->jprofilerLink->setOpenExternalLinks(true);
-    loadSettings();
+bool checkToolInstall(const ToolSpec& spec, const QString& path, QString& error)
+{
+    if (spec.profiler_id.isEmpty())
+    {
+        return APPLICATION->mcedit()->check(path, error);
+    }
+    return APPLICATION->profiler(QString(spec.profiler_id))
+        ->check(path, &error);
 }
+}  // namespace
 
-ExternalToolsPage::~ExternalToolsPage()
+ExternalToolsPage::ExternalToolsPage(QWidget* parent) : QWidget(parent)
 {
-    delete ui;
+    auto* root_layout = new QVBoxLayout(this);
+    root_layout->setContentsMargins(0, 0, 0, 0);
+
+    auto* tab_widget = new QTabWidget(this);
+    auto* tab = new QWidget(tab_widget);
+    auto* page_layout = new QVBoxLayout(tab);
+
+    for (size_t i = 0; i < m_tools.size(); ++i)
+    {
+        const ToolSpec& spec = k_tool_specs[i];
+        auto* box = new QGroupBox(QString::fromLatin1(spec.group_title), tab);
+        auto* box_layout = new QVBoxLayout(box);
+
+        auto* path_row = new QHBoxLayout();
+        m_tools[i].path_edit = new QLineEdit(box);
+        m_tools[i].browse_btn = new QPushButton(u"..."_s, box);
+        path_row->addWidget(m_tools[i].path_edit);
+        path_row->addWidget(m_tools[i].browse_btn);
+        box_layout->addLayout(path_row);
+
+        m_tools[i].check_btn = new QPushButton(box);
+        box_layout->addWidget(m_tools[i].check_btn);
+
+        const QString url = QString::fromLatin1(spec.url);
+        auto* link =
+            new QLabel(u"<a href=\"%1\">%1</a>"_s.arg(url), box);
+        link->setWordWrap(true);
+        link->setOpenExternalLinks(true);
+        box_layout->addWidget(link);
+
+        connect(m_tools[i].browse_btn, &QPushButton::clicked, this,
+                &ExternalToolsPage::onToolBrowseClicked);
+        connect(m_tools[i].check_btn, &QPushButton::clicked, this,
+                &ExternalToolsPage::onToolCheckClicked);
+
+        page_layout->addWidget(box);
+    }
+
+    m_editors_box = new QGroupBox(tab);
+    auto* editors_layout = new QGridLayout(m_editors_box);
+    m_json_editor_label = new QLabel(m_editors_box);
+    m_json_editor_edit = new QLineEdit(m_editors_box);
+    m_json_editor_edit->setClearButtonEnabled(true);
+    m_json_editor_label->setBuddy(m_json_editor_edit);
+    m_json_editor_browse_btn = new QToolButton(m_editors_box);
+    m_json_editor_browse_btn->setText(u"..."_s);
+    editors_layout->addWidget(m_json_editor_label, 0, 0);
+    editors_layout->addWidget(m_json_editor_edit, 0, 1);
+    editors_layout->addWidget(m_json_editor_browse_btn, 0, 2);
+    connect(m_json_editor_browse_btn, &QToolButton::clicked, this,
+            &ExternalToolsPage::onJsonEditorBrowseClicked);
+    page_layout->addWidget(m_editors_box);
+
+    page_layout->addStretch(1);
+
+    tab_widget->addTab(tab, u"Tab 1"_s);
+    tab_widget->tabBar()->hide();
+    root_layout->addWidget(tab_widget);
+
+    retranslate();
+    loadSettings();
 }
 
 QIcon ExternalToolsPage::icon() const
@@ -82,25 +197,24 @@ QIcon ExternalToolsPage::icon() const
 void ExternalToolsPage::loadSettings()
 {
     const auto settings = APPLICATION->settings();
-    ui->jprofilerPathEdit->setText(
-        settings->get(u"JProfilerPath"_s).toString());
-    ui->jvisualvmPathEdit->setText(
-        settings->get(u"JVisualVMPath"_s).toString());
-    ui->mceditPathEdit->setText(settings->get(u"MCEditPath"_s).toString());
-
-    // Editors
-    ui->jsonEditorTextBox->setText(settings->get(u"JsonEditor"_s).toString());
+    for (size_t i = 0; i < m_tools.size(); ++i)
+    {
+        m_tools[i].path_edit->setText(
+            settings->get(QString(k_tool_specs[i].setting_key)).toString());
+    }
+    m_json_editor_edit->setText(settings->get(u"JsonEditor"_s).toString());
 }
+
 void ExternalToolsPage::applySettings()
 {
     const auto settings = APPLICATION->settings();
+    for (size_t i = 0; i < m_tools.size(); ++i)
+    {
+        settings->set(QString(k_tool_specs[i].setting_key),
+                      m_tools[i].path_edit->text());
+    }
 
-    settings->set(u"JProfilerPath"_s, ui->jprofilerPathEdit->text());
-    settings->set(u"JVisualVMPath"_s, ui->jvisualvmPathEdit->text());
-    settings->set(u"MCEditPath"_s, ui->mceditPathEdit->text());
-
-    // Editors
-    QString json_editor = ui->jsonEditorTextBox->text();
+    QString json_editor = m_json_editor_edit->text();
     if (!json_editor.isEmpty() && (!QFileInfo(json_editor).exists() ||
                                    !QFileInfo(json_editor).isExecutable()))
     {
@@ -113,147 +227,78 @@ void ExternalToolsPage::applySettings()
     settings->set(u"JsonEditor"_s, json_editor);
 }
 
-void ExternalToolsPage::on_jprofilerPathBtn_clicked()
+void ExternalToolsPage::onToolBrowseClicked()
 {
-    QString raw_dir = ui->jprofilerPathEdit->text();
-    QString error;
-    do
+    for (size_t i = 0; i < m_tools.size(); ++i)
     {
-        raw_dir = QFileDialog::getExistingDirectory(
-            this, tr("JProfiler Folder"), raw_dir);
-        if (raw_dir.isEmpty())
+        if (sender() != m_tools[i].browse_btn)
         {
-            break;
-        }
-        const QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->profiler(u"jprofiler"_s)->check(cooked_dir, &error))
-        {
-            QMessageBox::critical(
-                this, tr("Error"),
-                tr("Error while checking JProfiler install:\n%1").arg(error));
             continue;
         }
-        else
+        const ToolSpec& spec = k_tool_specs[i];
+        QString raw_dir = m_tools[i].path_edit->text();
+        QString error;
+        while (true)
         {
-            ui->jprofilerPathEdit->setText(cooked_dir);
+            raw_dir =
+                spec.pick_directory
+                    ? QFileDialog::getExistingDirectory(
+                          this, tr(spec.browse_caption), raw_dir)
+                    : QFileDialog::getOpenFileName(
+                          this, tr(spec.browse_caption), raw_dir);
+            if (raw_dir.isEmpty())
+            {
+                break;
+            }
+            const QString cooked_dir = FS::normalizePath(raw_dir);
+            if (!checkToolInstall(spec, cooked_dir, error))
+            {
+                QMessageBox::critical(
+                    this, tr("Error"),
+                    tr("Error while checking %1 install:\n%2")
+                        .arg(QString::fromLatin1(spec.name), error));
+                continue;
+            }
+            m_tools[i].path_edit->setText(cooked_dir);
             break;
         }
-    } while (1);
-}
-void ExternalToolsPage::on_jprofilerCheckBtn_clicked()
-{
-    QString error;
-    if (!APPLICATION->profiler(u"jprofiler"_s)->check(
-            ui->jprofilerPathEdit->text(), &error))
-    {
-        QMessageBox::critical(
-            this, tr("Error"),
-            tr("Error while checking JProfiler install:\n%1").arg(error));
-    }
-    else
-    {
-        QMessageBox::information(this, tr("OK"),
-                                 tr("JProfiler setup seems to be OK"));
+        return;
     }
 }
 
-void ExternalToolsPage::on_jvisualvmPathBtn_clicked()
+void ExternalToolsPage::onToolCheckClicked()
 {
-    QString raw_dir = ui->jvisualvmPathEdit->text();
-    QString error;
-    do
+    for (size_t i = 0; i < m_tools.size(); ++i)
     {
-        raw_dir = QFileDialog::getOpenFileName(this, tr("JVisualVM Executable"),
-                                               raw_dir);
-        if (raw_dir.isEmpty())
+        if (sender() != m_tools[i].check_btn)
         {
-            break;
+            continue;
         }
-        const QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->profiler(u"jvisualvm"_s)->check(cooked_dir, &error))
+        const ToolSpec& spec = k_tool_specs[i];
+        QString error;
+        if (!checkToolInstall(spec, m_tools[i].path_edit->text(), error))
         {
             QMessageBox::critical(
                 this, tr("Error"),
-                tr("Error while checking JVisualVM install:\n%1").arg(error));
-            continue;
+                tr("Error while checking %1 install:\n%2")
+                    .arg(QString::fromLatin1(spec.name), error));
         }
         else
         {
-            ui->jvisualvmPathEdit->setText(cooked_dir);
-            break;
+            QMessageBox::information(
+                this, tr("OK"),
+                tr("%1 setup seems to be OK")
+                    .arg(QString::fromLatin1(spec.name)));
         }
-    } while (1);
-}
-void ExternalToolsPage::on_jvisualvmCheckBtn_clicked()
-{
-    QString error;
-    if (!APPLICATION->profiler(u"jvisualvm"_s)->check(
-            ui->jvisualvmPathEdit->text(), &error))
-    {
-        QMessageBox::critical(
-            this, tr("Error"),
-            tr("Error while checking JVisualVM install:\n%1").arg(error));
-    }
-    else
-    {
-        QMessageBox::information(this, tr("OK"),
-                                 tr("JVisualVM setup seems to be OK"));
+        return;
     }
 }
 
-void ExternalToolsPage::on_mceditPathBtn_clicked()
-{
-    QString raw_dir = ui->mceditPathEdit->text();
-    QString error;
-    do
-    {
-#ifdef Q_OS_MACOS
-        raw_dir = QFileDialog::getOpenFileName(this, tr("MCEdit Application"),
-                                               raw_dir);
-#else
-        raw_dir = QFileDialog::getExistingDirectory(this, tr("MCEdit Folder"),
-                                                    raw_dir);
-#endif
-        if (raw_dir.isEmpty())
-        {
-            break;
-        }
-        const QString cooked_dir = FS::normalizePath(raw_dir);
-        if (!APPLICATION->mcedit()->check(cooked_dir, error))
-        {
-            QMessageBox::critical(
-                this, tr("Error"),
-                tr("Error while checking MCEdit install:\n%1").arg(error));
-            continue;
-        }
-        else
-        {
-            ui->mceditPathEdit->setText(cooked_dir);
-            break;
-        }
-    } while (1);
-}
-void ExternalToolsPage::on_mceditCheckBtn_clicked()
-{
-    QString error;
-    if (!APPLICATION->mcedit()->check(ui->mceditPathEdit->text(), error))
-    {
-        QMessageBox::critical(
-            this, tr("Error"),
-            tr("Error while checking MCEdit install:\n%1").arg(error));
-    }
-    else
-    {
-        QMessageBox::information(this, tr("OK"),
-                                 tr("MCEdit setup seems to be OK"));
-    }
-}
-
-void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
+void ExternalToolsPage::onJsonEditorBrowseClicked()
 {
     const QString raw_file =
         QFileDialog::getOpenFileName(this, tr("JSON Editor"),
-                                     ui->jsonEditorTextBox->text().isEmpty()
+                                     m_json_editor_edit->text().isEmpty()
 #if defined(Q_OS_LINUX)
                                          ? u"/usr/bin"_s
 #else
@@ -262,7 +307,7 @@ void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
                                                    ApplicationsLocation)
                                                .value(0)
 #endif
-                                         : ui->jsonEditorTextBox->text());
+                                         : m_json_editor_edit->text());
 
     if (raw_file.isEmpty())
     {
@@ -270,11 +315,10 @@ void ExternalToolsPage::on_jsonEditorBrowseBtn_clicked()
     }
     const QString cooked_file = FS::normalizePath(raw_file);
 
-    // it has to exist and be an executable
     const QFileInfo file_info(cooked_file);
     if (file_info.exists() && file_info.isExecutable())
     {
-        ui->jsonEditorTextBox->setText(cooked_file);
+        m_json_editor_edit->setText(cooked_file);
     }
     else
     {
@@ -292,7 +336,17 @@ bool ExternalToolsPage::apply()
 
 void ExternalToolsPage::retranslate()
 {
-    ui->retranslateUi(this);
+    for (size_t i = 0; i < m_tools.size(); ++i)
+    {
+        const ToolSpec& spec = k_tool_specs[i];
+        m_tools[i].path_edit->setAccessibleName(tr(spec.path_accessible));
+        m_tools[i].browse_btn->setAccessibleName(tr(spec.browse_accessible));
+        m_tools[i].check_btn->setText(tr("Check"));
+    }
+    m_editors_box->setTitle(
+        tr("External Editors (leave empty for system default)"));
+    m_json_editor_label->setText(tr("&Text Editor:"));
+    m_json_editor_browse_btn->setAccessibleName(tr("Browse text editor"));
 }
 
 #include "moc_ExternalToolsPage.cpp"

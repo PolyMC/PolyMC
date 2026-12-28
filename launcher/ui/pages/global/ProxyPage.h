@@ -38,13 +38,15 @@
 
 #include <QAbstractButton>
 #include <QWidget>
+#include <array>
 
 #include "ui/pages/BasePage.h"
 
-namespace Ui
-{
-class ProxyPage;
-}
+class QGroupBox;
+class QLabel;
+class QLineEdit;
+class QRadioButton;
+class QSpinBox;
 
 class ProxyPage : public QWidget, public BasePage
 {
@@ -52,7 +54,7 @@ class ProxyPage : public QWidget, public BasePage
 
 public:
     explicit ProxyPage(QWidget* parent = nullptr);
-    ~ProxyPage();
+    ~ProxyPage() override = default;
 
     QString displayName() const override
     {
@@ -78,6 +80,16 @@ private:
     void applySettings();
     void loadSettings();
 
-private:
-    Ui::ProxyPage* ui;
+    QLabel* m_launcher_only_label = nullptr;
+    QGroupBox* m_type_box = nullptr;
+    std::array<QRadioButton*, 4> m_type_buttons = {};
+    QGroupBox* m_addr_box = nullptr;
+    QLineEdit* m_addr_edit = nullptr;
+    QSpinBox* m_port_edit = nullptr;
+    QGroupBox* m_auth_box = nullptr;
+    QLabel* m_user_label = nullptr;
+    QLineEdit* m_user_edit = nullptr;
+    QLabel* m_pass_label = nullptr;
+    QLineEdit* m_pass_edit = nullptr;
+    QLabel* m_plaintext_warning = nullptr;
 };

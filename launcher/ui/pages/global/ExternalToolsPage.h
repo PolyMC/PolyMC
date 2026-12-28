@@ -36,13 +36,15 @@
 #pragma once
 
 #include <QWidget>
+#include <array>
 
 #include "ui/pages/BasePage.h"
 
-namespace Ui
-{
-class ExternalToolsPage;
-}
+class QGroupBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QToolButton;
 
 class ExternalToolsPage : public QWidget, public BasePage
 {
@@ -50,7 +52,7 @@ class ExternalToolsPage : public QWidget, public BasePage
 
 public:
     explicit ExternalToolsPage(QWidget* parent = nullptr);
-    ~ExternalToolsPage();
+    ~ExternalToolsPage() override = default;
 
     QString displayName() const override
     {
@@ -65,22 +67,28 @@ public:
     {
         return QStringLiteral("Tools");
     }
-    virtual bool apply() override;
+    bool apply() override;
     void retranslate() override;
 
+private Q_SLOTS:
+    void onToolBrowseClicked();
+    void onToolCheckClicked();
+    void onJsonEditorBrowseClicked();
+
 private:
+    struct ToolRow
+    {
+        QLineEdit* path_edit = nullptr;
+        QPushButton* browse_btn = nullptr;
+        QPushButton* check_btn = nullptr;
+    };
+
     void loadSettings();
     void applySettings();
 
-private:
-    Ui::ExternalToolsPage* ui;
-
-private Q_SLOTS:
-    void on_jprofilerPathBtn_clicked();
-    void on_jprofilerCheckBtn_clicked();
-    void on_jvisualvmPathBtn_clicked();
-    void on_jvisualvmCheckBtn_clicked();
-    void on_mceditPathBtn_clicked();
-    void on_mceditCheckBtn_clicked();
-    void on_jsonEditorBrowseBtn_clicked();
+    std::array<ToolRow, 3> m_tools;
+    QGroupBox* m_editors_box = nullptr;
+    QLabel* m_json_editor_label = nullptr;
+    QLineEdit* m_json_editor_edit = nullptr;
+    QToolButton* m_json_editor_browse_btn = nullptr;
 };
