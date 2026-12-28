@@ -104,7 +104,6 @@ set(_use_bundled_zlib OFF)
 set(_use_bundled_libarchive OFF)
 if(NOT Launcher_FORCE_BUNDLED_LIBS)
     find_package(ZLIB QUIET)
-    find_package(tomlplusplus 3.2.0 QUIET)
 
     # Multi-arch macOS builds cannot link a single-arch Homebrew libarchive
     list(LENGTH CMAKE_OSX_ARCHITECTURES _osx_arch_count)
@@ -126,6 +125,38 @@ if(NOT ZLIB_FOUND)
 endif()
 if(NOT LibArchive_FOUND AND NOT TARGET PkgConfig::libarchive)
     set(_use_bundled_libarchive ON)
+endif()
+
+if(NOT Launcher_FORCE_BUNDLED_LIBS AND NOT CMAKE_DISABLE_FIND_PACKAGE_tomlplusplus)
+    # Find toml++ and verify it links with TOML_EXCEPTIONS=0
+    if(NOT DEFINED _LAUNCHER_SYSTEM_TOMLPLUSPLUS_WORKS)
+        block()
+            set(_toml_check_flags)
+            if(CMAKE_PREFIX_PATH)
+                string(REPLACE ";" "\\;" _toml_prefix_path "${CMAKE_PREFIX_PATH}")
+                list(APPEND _toml_check_flags "-DCMAKE_PREFIX_PATH:STRING=${_toml_prefix_path}")
+            endif()
+            if(tomlplusplus_DIR)
+                list(APPEND _toml_check_flags "-Dtomlplusplus_DIR:PATH=${tomlplusplus_DIR}")
+            endif()
+            if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_BUILD_TYPE AND NOT DEFINED CMAKE_TRY_COMPILE_CONFIGURATION)
+                set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+            endif()
+            if(_toml_check_flags)
+                list(PREPEND _toml_check_flags CMAKE_FLAGS)
+            endif()
+            try_compile(_LAUNCHER_SYSTEM_TOMLPLUSPLUS_WORKS
+                PROJECT tomlplusplus_check
+                SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/cmake/tomlplusplus-check"
+                ${_toml_check_flags}
+            )
+        endblock()
+    endif()
+    if(_LAUNCHER_SYSTEM_TOMLPLUSPLUS_WORKS)
+        find_package(tomlplusplus 3.2.0 QUIET)
+    else()
+        message(STATUS "No system tomlplusplus that works with TOML_EXCEPTIONS=0")
+    endif()
 endif()
 
 ######## Program Info & Install Layout ########
