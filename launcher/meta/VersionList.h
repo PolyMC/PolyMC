@@ -46,7 +46,6 @@ public:
     enum Roles
     {
         UidRole = Qt::UserRole + 100,
-        TimeRole,
         RequiresRole,
         VersionPtrRole
     };
@@ -60,7 +59,6 @@ public:
 
     QVariant data(const QModelIndex& index, int role) const override;
     RoleList providesRoles() const override;
-    QHash<int, QByteArray> roleNames() const override;
 
     QString localFilename() const override;
 

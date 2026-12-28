@@ -34,116 +34,56 @@
  */
 
 #include "VersionProxyModel.h"
+
 #include "Application.h"
-#include <QSortFilterProxyModel>
+
+#include <QDate>
 #include <QPixmap>
 #include <QPixmapCache>
-#include <QSignalBlocker>
-#include <meta/VersionList.h>
 
 using namespace Qt::StringLiterals;
 
-class VersionFilterModel : public QSortFilterProxyModel
+VersionProxyModel::VersionProxyModel(QObject* parent)
+    : QSortFilterProxyModel(parent)
 {
-    Q_OBJECT
-public:
-    VersionFilterModel(VersionProxyModel* parent)
-        : QSortFilterProxyModel(parent)
-    {
-        m_parent = parent;
-        setSortRole(BaseVersionList::SortRole);
-        sort(0, Qt::DescendingOrder);
-    }
+    setSortRole(BaseVersionList::SortRole);
+    sort(0, Qt::DescendingOrder);
+}
 
-    bool filterAcceptsRow(int row, const QModelIndex& parent) const override
+bool VersionProxyModel::filterAcceptsRow(int row,
+                                         const QModelIndex& parent) const
+{
+    if (m_filters.isEmpty())
     {
-        const auto& filters = m_parent->filters();
-        if (filters.isEmpty())
-        {
-            return true;
-        }
-        const QModelIndex index = sourceModel()->index(row, 0, parent);
-        for (auto it = filters.cbegin(); it != filters.cend(); ++it)
-        {
-            const QVariant data = sourceModel()->data(index, it.key());
-            const QString match = data.toString();
-            if (!it.value().accepts(match))
-            {
-                return false;
-            }
-        }
         return true;
     }
-
-    void filterAboutToChange()
+    const QModelIndex idx = sourceModel()->index(row, 0, parent);
+    for (auto it = m_filters.cbegin(); it != m_filters.cend(); ++it)
     {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-        beginFilterChange();
-#endif
+        const QString match = sourceModel()->data(idx, it.key()).toString();
+        if (!it.value().accepts(match))
+        {
+            return false;
+        }
     }
-
-    void filterChanged()
-    {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
-        endFilterChange(QSortFilterProxyModel::Direction::Rows);
-#else
-        invalidateFilter();
-#endif
-    }
-
-private:
-    VersionProxyModel* m_parent;
-};
-
-VersionProxyModel::VersionProxyModel(QObject* parent)
-    : QAbstractProxyModel(parent)
-{
-    filterModel = new VersionFilterModel(this);
-    connect(filterModel, &QAbstractItemModel::dataChanged, this,
-            &VersionProxyModel::sourceDataChanged);
-    connect(filterModel, &QAbstractItemModel::rowsAboutToBeInserted, this,
-            &VersionProxyModel::sourceRowsAboutToBeInserted);
-    connect(filterModel, &QAbstractItemModel::rowsInserted, this,
-            &VersionProxyModel::sourceRowsInserted);
-    connect(filterModel, &QAbstractItemModel::rowsAboutToBeRemoved, this,
-            &VersionProxyModel::sourceRowsAboutToBeRemoved);
-    connect(filterModel, &QAbstractItemModel::rowsRemoved, this,
-            &VersionProxyModel::sourceRowsRemoved);
-    connect(filterModel, &QAbstractItemModel::layoutAboutToBeChanged, this,
-            &VersionProxyModel::sourceLayoutAboutToBeChanged);
-    connect(filterModel, &QAbstractItemModel::layoutChanged, this,
-            &VersionProxyModel::sourceLayoutChanged);
-    connect(filterModel, &QAbstractItemModel::modelAboutToBeReset, this,
-            &VersionProxyModel::sourceAboutToBeReset);
-    connect(filterModel, &QAbstractItemModel::modelReset, this,
-            &VersionProxyModel::sourceReset);
-
-    QAbstractProxyModel::setSourceModel(filterModel);
+    return true;
 }
 
 QVariant VersionProxyModel::headerData(int section, Qt::Orientation orientation,
                                        int role) const
 {
-    if (section < 0 || section >= m_columns.size())
+    if (section < 0 || section >= m_columns.size() ||
+        orientation != Qt::Horizontal)
     {
-        return QVariant();
+        return {};
     }
-    if (orientation != Qt::Horizontal)
-    {
-        return QVariant();
-    }
-    const auto column = m_columns[section];
+    const Column column = m_columns[section];
     if (role == Qt::DisplayRole)
     {
         switch (column)
         {
             case Name:
                 return tr("Version");
-            case ParentVersion:
-                return tr("Minecraft");  // FIXME: this should come from
-                                         // metadata
-            case Branch:
-                return tr("Branch");
             case Type:
                 return tr("Type");
             case Architecture:
@@ -160,11 +100,6 @@ QVariant VersionProxyModel::headerData(int section, Qt::Orientation orientation,
         {
             case Name:
                 return tr("The name of the version.");
-            case ParentVersion:
-                return tr("Minecraft version");  // FIXME: this should come from
-                                                 // metadata
-            case Branch:
-                return tr("The version's branch");
             case Type:
                 return tr("The version's type");
             case Architecture:
@@ -175,7 +110,7 @@ QVariant VersionProxyModel::headerData(int section, Qt::Orientation orientation,
                 return tr("Release date of this version");
         }
     }
-    return QVariant();
+    return {};
 }
 
 QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
@@ -183,9 +118,9 @@ QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
     if (!index.isValid() || index.column() < 0 ||
         index.column() >= m_columns.size())
     {
-        return QVariant();
+        return {};
     }
-    const auto column = m_columns[index.column()];
+    const Column column = m_columns[index.column()];
     const QModelIndex source_index = mapToSource(index);
     switch (role)
     {
@@ -199,18 +134,12 @@ QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
                         sourceModel()
                             ->data(source_index, BaseVersionList::VersionRole)
                             .toString();
-                    if (version == m_currentVersion)
+                    if (version == m_current_version)
                     {
                         return tr("%1 (installed)").arg(version);
                     }
                     return version;
                 }
-                case ParentVersion:
-                    return sourceModel()->data(
-                        source_index, BaseVersionList::ParentVersionRole);
-                case Branch:
-                    return sourceModel()->data(source_index,
-                                               BaseVersionList::BranchRole);
                 case Type:
                     return sourceModel()->data(source_index,
                                                BaseVersionList::TypeRole);
@@ -222,254 +151,116 @@ QVariant VersionProxyModel::data(const QModelIndex& index, int role) const
                                                BaseVersionList::PathRole);
                 case Time:
                     return sourceModel()
-                        ->data(source_index, Meta::VersionList::TimeRole)
+                        ->data(source_index, BaseVersionList::TimeRole)
                         .toDate();
-                default:
-                    return QVariant();
             }
+            return {};
         }
         case Qt::ToolTipRole:
         {
-            switch (column)
+            if (column == Name && m_has_recommended)
             {
-                case Name:
+                if (sourceModel()
+                        ->data(source_index, BaseVersionList::RecommendedRole)
+                        .toBool())
                 {
-                    if (hasRecommended)
-                    {
-                        auto value = sourceModel()->data(
-                            source_index, BaseVersionList::RecommendedRole);
-                        if (value.toBool())
-                        {
-                            return tr("Recommended");
-                        }
-                        else if (hasLatest)
-                        {
-                            value = sourceModel()->data(
-                                source_index, BaseVersionList::LatestRole);
-                            if (value.toBool())
-                            {
-                                return tr("Latest");
-                            }
-                        }
-                        else if (index.row() == 0)
-                        {
-                            return tr("Latest");
-                        }
-                    }
-                    [[fallthrough]];
+                    return tr("Recommended");
                 }
-                default:
+                if (index.row() == 0)
                 {
-                    return sourceModel()->data(source_index,
-                                               BaseVersionList::VersionIdRole);
+                    return tr("Latest");
                 }
             }
+            return sourceModel()->data(source_index,
+                                       BaseVersionList::VersionIdRole);
         }
         case Qt::DecorationRole:
         {
-            switch (column)
+            if (column != Name || !m_has_recommended)
             {
-                case Name:
-                {
-                    if (hasRecommended)
-                    {
-                        auto value = sourceModel()->data(
-                            source_index, BaseVersionList::RecommendedRole);
-                        if (value.toBool())
-                        {
-                            return APPLICATION->getThemedIcon(u"star"_s);
-                        }
-                        else if (hasLatest)
-                        {
-                            value = sourceModel()->data(
-                                source_index, BaseVersionList::LatestRole);
-                            if (value.toBool())
-                            {
-                                return APPLICATION->getThemedIcon(u"bug"_s);
-                            }
-                        }
-                        else if (index.row() == 0)
-                        {
-                            return APPLICATION->getThemedIcon(u"bug"_s);
-                        }
-                        QPixmap pixmap;
-                        QPixmapCache::find(u"placeholder"_s, &pixmap);
-                        if (!pixmap)
-                        {
-                            QPixmap placeholder(16, 16);
-                            placeholder.fill(Qt::transparent);
-                            QPixmapCache::insert(u"placeholder"_s, placeholder);
-                            return placeholder;
-                        }
-                        return pixmap;
-                    }
-                    [[fallthrough]];
-                }
-                default:
-                {
-                    return QVariant();
-                }
+                return {};
             }
+            if (sourceModel()
+                    ->data(source_index, BaseVersionList::RecommendedRole)
+                    .toBool())
+            {
+                return APPLICATION->getThemedIcon(u"star"_s);
+            }
+            if (index.row() == 0)
+            {
+                return APPLICATION->getThemedIcon(u"bug"_s);
+            }
+            QPixmap pixmap;
+            if (!QPixmapCache::find(u"placeholder"_s, &pixmap))
+            {
+                QPixmap placeholder(16, 16);
+                placeholder.fill(Qt::transparent);
+                QPixmapCache::insert(u"placeholder"_s, placeholder);
+                return placeholder;
+            }
+            return pixmap;
         }
         default:
         {
-            if (roles.contains((BaseVersionList::ModelRoles)role))
+            if (m_roles.contains(role))
             {
                 return sourceModel()->data(source_index, role);
             }
-            return QVariant();
+            return {};
         }
     }
-}
-
-QModelIndex VersionProxyModel::parent(const QModelIndex& /*child*/) const
-{
-    return QModelIndex();
-}
-
-QModelIndex VersionProxyModel::mapFromSource(const QModelIndex& source) const
-{
-    if (source.isValid())
-    {
-        return index(source.row(), 0);
-    }
-    return QModelIndex();
-}
-
-QModelIndex VersionProxyModel::mapToSource(const QModelIndex& proxy) const
-{
-    if (proxy.isValid())
-    {
-        return sourceModel()->index(proxy.row(), 0);
-    }
-    return QModelIndex();
-}
-
-QModelIndex VersionProxyModel::index(int row, int column,
-                                     const QModelIndex& parent) const
-{
-    // no trees here... shoo
-    if (parent.isValid())
-    {
-        return QModelIndex();
-    }
-    if (row < 0 || row >= sourceModel()->rowCount())
-    {
-        return QModelIndex();
-    }
-    if (column < 0 || column >= columnCount())
-    {
-        return QModelIndex();
-    }
-    return QAbstractItemModel::createIndex(row, column);
-}
-
-int VersionProxyModel::columnCount(const QModelIndex& parent) const
-{
-    return parent.isValid() ? 0 : m_columns.size();
-}
-
-int VersionProxyModel::rowCount(const QModelIndex& parent) const
-{
-    if (parent.isValid())
-    {
-        return 0;
-    }
-    return sourceModel()->rowCount();
-}
-
-void VersionProxyModel::sourceDataChanged(const QModelIndex& first,
-                                          const QModelIndex& last)
-{
-    if (first.parent() != last.parent() || m_columns.isEmpty())
-    {
-        return;
-    }
-
-    // whole row is getting changed
-    const QModelIndex top_left = createIndex(first.row(), 0);
-    const QModelIndex bottom_right = createIndex(last.row(), columnCount() - 1);
-    Q_EMIT dataChanged(top_left, bottom_right);
 }
 
 void VersionProxyModel::setSourceModel(QAbstractItemModel* model)
 {
     auto* version_list = qobject_cast<BaseVersionList*>(model);
-    beginResetModel();
-
     m_columns.clear();
-    hasRecommended = false;
-    hasLatest = false;
-    if (!version_list)
+    m_roles.clear();
+    m_has_recommended = false;
+
+    if (version_list)
     {
-        roles.clear();
+        m_roles = version_list->providesRoles();
+        if (m_roles.contains(BaseVersionList::VersionRole))
         {
-            QSignalBlocker blocker(filterModel);
-            filterModel->setSourceModel(version_list);
+            m_columns.push_back(Name);
         }
-        endResetModel();
-        return;
+        if (m_roles.contains(BaseVersionList::ArchitectureRole))
+        {
+            m_columns.push_back(Architecture);
+        }
+        if (m_roles.contains(BaseVersionList::PathRole))
+        {
+            m_columns.push_back(Path);
+        }
+        if (m_roles.contains(BaseVersionList::TimeRole))
+        {
+            m_columns.push_back(Time);
+        }
+        if (m_roles.contains(BaseVersionList::TypeRole))
+        {
+            m_columns.push_back(Type);
+        }
+        m_has_recommended = m_roles.contains(BaseVersionList::RecommendedRole);
     }
 
-    roles = version_list->providesRoles();
-    if (roles.contains(BaseVersionList::VersionRole))
-    {
-        m_columns.push_back(Name);
-    }
-    /*
-    if(roles.contains(BaseVersionList::ParentVersionRole))
-    {
-        m_columns.push_back(ParentVersion);
-    }
-    */
-    if (roles.contains(BaseVersionList::ArchitectureRole))
-    {
-        m_columns.push_back(Architecture);
-    }
-    if (roles.contains(BaseVersionList::PathRole))
-    {
-        m_columns.push_back(Path);
-    }
-    if (roles.contains(Meta::VersionList::TimeRole))
-    {
-        m_columns.push_back(Time);
-    }
-    if (roles.contains(BaseVersionList::BranchRole))
-    {
-        m_columns.push_back(Branch);
-    }
-    if (roles.contains(BaseVersionList::TypeRole))
-    {
-        m_columns.push_back(Type);
-    }
-    if (roles.contains(BaseVersionList::RecommendedRole))
-    {
-        hasRecommended = true;
-    }
-    if (roles.contains(BaseVersionList::LatestRole))
-    {
-        hasLatest = true;
-    }
-    {
-        QSignalBlocker blocker(filterModel);
-        filterModel->setSourceModel(version_list);
-    }
-
-    endResetModel();
+    QSortFilterProxyModel::setSourceModel(version_list);
 }
 
 QModelIndex VersionProxyModel::getRecommended() const
 {
-    if (!roles.contains(BaseVersionList::RecommendedRole))
+    if (!m_has_recommended)
     {
         return index(0, 0);
     }
     int recommended = 0;
-    for (int i = 0; i < rowCount(); i++)
+    const int rows = rowCount();
+    for (int i = 0; i < rows; i++)
     {
-        const auto value = sourceModel()->data(
-            mapToSource(index(i, 0)), BaseVersionList::RecommendedRole);
-        if (value.toBool())
+        if (sourceModel()
+                ->data(mapToSource(index(i, 0)),
+                       BaseVersionList::RecommendedRole)
+                .toBool())
         {
             recommended = i;
         }
@@ -482,123 +273,48 @@ QModelIndex VersionProxyModel::getVersion(const QString& version) const
     const int rows = rowCount();
     for (int i = 0; i < rows; i++)
     {
-        const auto value = sourceModel()->data(mapToSource(index(i, 0)),
-                                               BaseVersionList::VersionRole);
-        if (value.toString() == version)
+        if (sourceModel()
+                ->data(mapToSource(index(i, 0)), BaseVersionList::VersionRole)
+                .toString() == version)
         {
             return index(i, 0);
         }
     }
-    return QModelIndex();
+    return {};
 }
 
 void VersionProxyModel::clearFilters()
 {
-    filterModel->filterAboutToChange();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
     m_filters.clear();
-    filterModel->filterChanged();
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else
+    m_filters.clear();
+    invalidateFilter();
+#endif
 }
 
-void VersionProxyModel::setFilter(const BaseVersionList::ModelRoles column,
+void VersionProxyModel::setFilter(BaseVersionList::ModelRoles column,
                                   VersionFilter filter)
 {
-    filterModel->filterAboutToChange();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
     m_filters.insert(column, std::move(filter));
-    filterModel->filterChanged();
-}
-
-const VersionProxyModel::FilterMap& VersionProxyModel::filters() const
-{
-    return m_filters;
-}
-
-void VersionProxyModel::sourceAboutToBeReset()
-{
-    beginResetModel();
-}
-
-void VersionProxyModel::sourceReset()
-{
-    endResetModel();
-}
-
-void VersionProxyModel::sourceRowsAboutToBeInserted(const QModelIndex& parent,
-                                                    int first, int last)
-{
-    beginInsertRows(parent, first, last);
-}
-
-void VersionProxyModel::sourceRowsInserted(const QModelIndex& /*parent*/,
-                                           int /*first*/, int /*last*/)
-{
-    endInsertRows();
-}
-
-void VersionProxyModel::sourceRowsAboutToBeRemoved(const QModelIndex& parent,
-                                                   int first, int last)
-{
-    beginRemoveRows(parent, first, last);
-}
-
-void VersionProxyModel::sourceRowsRemoved(const QModelIndex& /*parent*/,
-                                          int /*first*/, int /*last*/)
-{
-    endRemoveRows();
-}
-
-void VersionProxyModel::sourceLayoutAboutToBeChanged(
-    const QList<QPersistentModelIndex>& /*parents*/,
-    QAbstractItemModel::LayoutChangeHint hint)
-{
-    Q_EMIT layoutAboutToBeChanged({}, hint);
-    m_layoutChangePersistentIndexes.clear();
-    m_layoutChangeSourceIndexes.clear();
-    const auto persistent_indexes = persistentIndexList();
-    m_layoutChangePersistentIndexes.reserve(persistent_indexes.size());
-    m_layoutChangeSourceIndexes.reserve(persistent_indexes.size());
-    for (const QModelIndex& proxy_persistent_index : persistent_indexes)
-    {
-        m_layoutChangePersistentIndexes.append(proxy_persistent_index);
-        m_layoutChangeSourceIndexes.append(
-            QPersistentModelIndex(mapToSource(proxy_persistent_index)));
-    }
-}
-
-void VersionProxyModel::sourceLayoutChanged(
-    const QList<QPersistentModelIndex>& /*parents*/,
-    QAbstractItemModel::LayoutChangeHint hint)
-{
-    QModelIndexList updated_indexes;
-    updated_indexes.reserve(m_layoutChangePersistentIndexes.size());
-    for (int i = 0; i < m_layoutChangePersistentIndexes.size(); ++i)
-    {
-        const QModelIndex& old_proxy_index =
-            m_layoutChangePersistentIndexes.at(i);
-        const QPersistentModelIndex& source_index =
-            m_layoutChangeSourceIndexes.at(i);
-        if (source_index.isValid())
-        {
-            updated_indexes.append(
-                index(source_index.row(), old_proxy_index.column()));
-        }
-        else
-        {
-            updated_indexes.append(QModelIndex());
-        }
-    }
-    changePersistentIndexList(m_layoutChangePersistentIndexes, updated_indexes);
-    m_layoutChangePersistentIndexes.clear();
-    m_layoutChangeSourceIndexes.clear();
-    Q_EMIT layoutChanged({}, hint);
+    endFilterChange(QSortFilterProxyModel::Direction::Rows);
+#else
+    m_filters.insert(column, std::move(filter));
+    invalidateFilter();
+#endif
 }
 
 void VersionProxyModel::setCurrentVersion(const QString& version)
 {
-    if (m_currentVersion == version)
+    if (m_current_version == version)
     {
         return;
     }
-    m_currentVersion = version;
+    m_current_version = version;
     const int rows = rowCount();
     const int name_column = static_cast<int>(m_columns.indexOf(Name));
     if (rows > 0 && name_column >= 0)
@@ -607,7 +323,5 @@ void VersionProxyModel::setCurrentVersion(const QString& version)
                            {Qt::DisplayRole});
     }
 }
-
-#include "VersionProxyModel.moc"
 
 #include "moc_VersionProxyModel.cpp"

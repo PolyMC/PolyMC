@@ -172,16 +172,6 @@ BaseVersionList::RoleList VersionList::providesRoles() const
             RecommendedRole,    VersionPtrRole};
 }
 
-QHash<int, QByteArray> VersionList::roleNames() const
-{
-    QHash<int, QByteArray> roles = BaseVersionList::roleNames();
-    roles.insert(UidRole, "uid");
-    roles.insert(TimeRole, "time");
-    roles.insert(SortRole, "sort");
-    roles.insert(RequiresRole, "requires");
-    return roles;
-}
-
 QString VersionList::localFilename() const
 {
     return m_uid + u"/index.json"_s;
@@ -317,7 +307,8 @@ void VersionList::notifyVersionChanged(int row, const QList<int>& roles)
     {
         return;
     }
-    Q_EMIT dataChanged(index(row), index(row), roles);
+    const int last_col = qMax(0, columnCount() - 1);
+    Q_EMIT dataChanged(index(row, 0), index(row, last_col), roles);
 }
 
 BaseVersionPtr VersionList::getRecommended() const

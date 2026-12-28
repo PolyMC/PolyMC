@@ -1,15 +1,16 @@
 #pragma once
-#include <QAbstractProxyModel>
+
 #include <QHash>
 #include <QList>
 #include <QRegularExpression>
+#include <QSortFilterProxyModel>
 #include <QString>
 #include <QStringView>
 #include <QVariant>
-#include <utility>
-#include "BaseVersionList.h"
 
-class VersionFilterModel;
+#include <utility>
+
+#include "BaseVersionList.h"
 
 class VersionFilter
 {
@@ -69,15 +70,13 @@ private:
     QRegularExpression m_regexp;
 };
 
-class VersionProxyModel : public QAbstractProxyModel
+class VersionProxyModel : public QSortFilterProxyModel
 {
     Q_OBJECT
 public:
     enum Column
     {
         Name,
-        ParentVersion,
-        Branch,
         Type,
         Architecture,
         Path,
@@ -85,64 +84,32 @@ public:
     };
     using FilterMap = QHash<BaseVersionList::ModelRoles, VersionFilter>;
 
-public:
-    VersionProxyModel(QObject* parent = nullptr);
-    virtual ~VersionProxyModel() {};
+    explicit VersionProxyModel(QObject* parent = nullptr);
+    ~VersionProxyModel() override = default;
 
-    virtual int columnCount(
-        const QModelIndex& parent = QModelIndex()) const override;
-    virtual int rowCount(
-        const QModelIndex& parent = QModelIndex()) const override;
-    virtual QModelIndex mapFromSource(
-        const QModelIndex& source) const override;
-    virtual QModelIndex mapToSource(
-        const QModelIndex& proxy) const override;
-    virtual QModelIndex index(
-        int row, int column,
-        const QModelIndex& parent = QModelIndex()) const override;
-    virtual QVariant data(const QModelIndex& index,
-                          int role = Qt::DisplayRole) const override;
-    virtual QVariant headerData(int section, Qt::Orientation orientation,
-                                int role = Qt::DisplayRole) const override;
-    virtual QModelIndex parent(const QModelIndex& child) const override;
-    virtual void setSourceModel(QAbstractItemModel* model) override;
+    QVariant data(const QModelIndex& index,
+                  int role = Qt::DisplayRole) const override;
+    QVariant headerData(int section, Qt::Orientation orientation,
+                        int role = Qt::DisplayRole) const override;
+    void setSourceModel(QAbstractItemModel* model) override;
 
-    const FilterMap& filters() const;
-    void setFilter(const BaseVersionList::ModelRoles column,
-                   VersionFilter filter);
+    const FilterMap& filters() const
+    {
+        return m_filters;
+    }
+    void setFilter(BaseVersionList::ModelRoles column, VersionFilter filter);
     void clearFilters();
     QModelIndex getRecommended() const;
     QModelIndex getVersion(const QString& version) const;
     void setCurrentVersion(const QString& version);
-private Q_SLOTS:
 
-    void sourceDataChanged(const QModelIndex& first, const QModelIndex& last);
-
-    void sourceAboutToBeReset();
-    void sourceReset();
-
-    void sourceRowsAboutToBeInserted(const QModelIndex& parent, int first,
-                                     int last);
-    void sourceRowsInserted(const QModelIndex& parent, int first, int last);
-
-    void sourceRowsAboutToBeRemoved(const QModelIndex& parent, int first,
-                                    int last);
-    void sourceRowsRemoved(const QModelIndex& parent, int first, int last);
-
-    void sourceLayoutAboutToBeChanged(
-        const QList<QPersistentModelIndex>& parents,
-        QAbstractItemModel::LayoutChangeHint hint);
-    void sourceLayoutChanged(const QList<QPersistentModelIndex>& parents,
-                             QAbstractItemModel::LayoutChangeHint hint);
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex& parent) const override;
 
 private:
     QList<Column> m_columns;
     FilterMap m_filters;
-    BaseVersionList::RoleList roles;
-    VersionFilterModel* filterModel;
-    QModelIndexList m_layoutChangePersistentIndexes;
-    QList<QPersistentModelIndex> m_layoutChangeSourceIndexes;
-    bool hasRecommended = false;
-    bool hasLatest = false;
-    QString m_currentVersion;
+    BaseVersionList::RoleList m_roles;
+    bool m_has_recommended = false;
+    QString m_current_version;
 };

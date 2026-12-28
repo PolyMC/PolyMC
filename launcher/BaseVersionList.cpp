@@ -36,7 +36,7 @@
 #include "BaseVersionList.h"
 #include "BaseVersion.h"
 
-BaseVersionList::BaseVersionList(QObject* parent) : QAbstractListModel(parent)
+BaseVersionList::BaseVersionList(QObject* parent) : QAbstractTableModel(parent)
 {
 }
 
@@ -49,51 +49,38 @@ BaseVersionPtr BaseVersionList::findVersion(const QString& descriptor)
             return at(i);
         }
     }
-    return BaseVersionPtr();
+    return {};
 }
 
 BaseVersionPtr BaseVersionList::getRecommended() const
 {
     if (count() <= 0)
     {
-        return BaseVersionPtr();
+        return {};
     }
-    else
-    {
-        return at(0);
-    }
+    return at(0);
 }
 
 QVariant BaseVersionList::data(const QModelIndex& index, int role) const
 {
-    if (!index.isValid())
+    if (!index.isValid() || index.row() < 0 || index.row() >= count())
     {
-        return QVariant();
+        return {};
     }
 
-    if (index.row() < 0 || index.row() >= count())
-    {
-        return QVariant();
-    }
-
-    BaseVersionPtr version = at(index.row());
-
+    const BaseVersionPtr version = at(index.row());
     switch (role)
     {
         case VersionPointerRole:
             return QVariant::fromValue(version);
-
         case VersionRole:
             return version->name();
-
         case VersionIdRole:
             return version->descriptor();
-
         case TypeRole:
             return version->typeString();
-
         default:
-            return QVariant();
+            return {};
     }
 }
 
@@ -109,22 +96,21 @@ int BaseVersionList::rowCount(const QModelIndex& parent) const
 
 int BaseVersionList::columnCount(const QModelIndex& parent) const
 {
-    return parent.isValid() ? 0 : 1;
-}
-
-QHash<int, QByteArray> BaseVersionList::roleNames() const
-{
-    QHash<int, QByteArray> roles = QAbstractListModel::roleNames();
-    roles.insert(VersionRole, "version");
-    roles.insert(VersionIdRole, "versionId");
-    roles.insert(ParentVersionRole, "parentGameVersion");
-    roles.insert(RecommendedRole, "recommended");
-    roles.insert(LatestRole, "latest");
-    roles.insert(TypeRole, "type");
-    roles.insert(BranchRole, "branch");
-    roles.insert(PathRole, "path");
-    roles.insert(ArchitectureRole, "architecture");
-    return roles;
+    if (parent.isValid())
+    {
+        return 0;
+    }
+    const RoleList provided = providesRoles();
+    int columns = 0;
+    for (const int role :
+         {VersionRole, ArchitectureRole, PathRole, TimeRole, TypeRole})
+    {
+        if (provided.contains(role))
+        {
+            ++columns;
+        }
+    }
+    return columns;
 }
 
 #include "moc_BaseVersionList.cpp"
