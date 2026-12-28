@@ -14,7 +14,8 @@
  */
 
 #include "Update.h"
-#include <launch/LaunchTask.h>
+
+#include "launch/LaunchTask.h"
 
 void Update::executeTask()
 {
@@ -23,23 +24,16 @@ void Update::executeTask()
         emitFailed(tr("Task aborted."));
         return;
     }
-    if (m_task)
+    m_update_task = std::move(m_task);
+    if (m_update_task)
     {
-        m_updateTask = std::move(m_task);
-    }
-    else
-    {
-        m_updateTask = m_parent->instance()->createUpdateTask(m_mode);
-    }
-    if (m_updateTask)
-    {
-        connect(m_updateTask.get(), &Task::finished, this,
+        connect(m_update_task.get(), &Task::finished, this,
                 &Update::updateFinished);
-        connect(m_updateTask.get(), &Task::progress, this, &Task::setProgress);
-        connect(m_updateTask.get(), &Task::progressFormat, this,
+        connect(m_update_task.get(), &Task::progress, this, &Task::setProgress);
+        connect(m_update_task.get(), &Task::progressFormat, this,
                 &Task::setProgressFormat);
-        connect(m_updateTask.get(), &Task::status, this, &Task::setStatus);
-        connect(m_updateTask.get(), &Task::details, this, &Task::details);
+        connect(m_update_task.get(), &Task::status, this, &Task::setStatus);
+        connect(m_update_task.get(), &Task::details, this, &Task::details);
         Q_EMIT progressReportingRequest();
         return;
     }
@@ -48,25 +42,25 @@ void Update::executeTask()
 
 void Update::proceed()
 {
-    if (m_aborted || !m_updateTask)
+    if (m_aborted || !m_update_task)
     {
         return;
     }
-    m_updateTask->start();
+    m_update_task->start();
 }
 
 void Update::updateFinished()
 {
-    if (m_updateTask->wasSuccessful())
+    if (m_update_task->wasSuccessful())
     {
-        m_updateTask.reset();
+        m_update_task.reset();
         emitSucceeded();
     }
     else
     {
-        QString reason = tr("Instance update failed because: %1\n\n")
-                             .arg(m_updateTask->failReason());
-        m_updateTask.reset();
+        const QString reason = tr("Instance update failed because: %1\n\n")
+                                   .arg(m_update_task->failReason());
+        m_update_task.reset();
         Q_EMIT logLine(reason, MessageLevel::Fatal);
         emitFailed(reason);
     }
@@ -74,23 +68,23 @@ void Update::updateFinished()
 
 bool Update::canAbort() const
 {
-    if (m_updateTask)
+    if (m_update_task)
     {
-        return m_updateTask->canAbort();
+        return m_update_task->canAbort();
     }
     return true;
 }
 
 bool Update::abort()
 {
-    if (m_updateTask)
+    if (m_update_task)
     {
-        if (!m_updateTask->canAbort())
+        if (!m_update_task->canAbort())
         {
             return false;
         }
         m_aborted = true;
-        return m_updateTask->abort();
+        return m_update_task->abort();
     }
     m_aborted = true;
     return true;

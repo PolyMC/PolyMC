@@ -52,11 +52,9 @@ set(LAUNCHER_SOURCES
     launch/LaunchTask.cpp
     launch/LogModel.cpp
     launch/steps/CheckJava.cpp
+    launch/steps/LaunchCommandStep.cpp
     launch/steps/LookupServerAddress.cpp
-    launch/steps/PostLaunchCommand.cpp
-    launch/steps/PreLaunchCommand.cpp
-    launch/steps/QuitAfterGameStop.cpp
-    launch/steps/TextPrint.cpp
+    launch/steps/SyncLaunchStep.cpp
     launch/steps/Update.cpp
     meta/BaseEntity.cpp
     meta/Index.cpp
@@ -108,21 +106,13 @@ set(LAUNCHER_SOURCES
     minecraft/auth/steps/XboxUserStep.cpp
     minecraft/auth/steps/YggdrasilStep.cpp
     minecraft/launch/AutoJava.cpp
-    minecraft/launch/ClaimAccount.cpp
-    minecraft/launch/ConfigureAuthlibInjector.cpp
-    minecraft/launch/ConfigureLoki.cpp
     minecraft/launch/ConfigureYggdrasilAgent.cpp
-    minecraft/launch/CreateGameFolders.cpp
-    minecraft/launch/DirectJavaLaunch.cpp
-    minecraft/launch/ExtractNatives.cpp
-    minecraft/launch/LauncherPartLaunch.cpp
+    minecraft/launch/LaunchGameStep.cpp
     minecraft/launch/MinecraftLaunchBuilder.cpp
+    minecraft/launch/MinecraftLaunchSteps.cpp
     minecraft/launch/MinecraftServerTarget.cpp
-    minecraft/launch/ModMinecraftJar.cpp
     minecraft/launch/PrintInstanceInfo.cpp
-    minecraft/launch/ReconstructAssets.cpp
     minecraft/launch/ScanModFolders.cpp
-    minecraft/launch/VerifyJavaInstall.cpp
     minecraft/mod/Mod.cpp
     minecraft/mod/Resource.cpp
     minecraft/mod/ResourceFolderModel.cpp

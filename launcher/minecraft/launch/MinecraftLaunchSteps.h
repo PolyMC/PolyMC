@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 /*
  *  PolyMC - Minecraft Launcher
- *  Copyright (C) 2022 dada513 <dada513@protonmail.com>
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -16,16 +15,22 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "QuitAfterGameStop.h"
-#include "Application.h"
+#pragma once
 
-#include <QMetaObject>
+#include "Result.h"
 
-void QuitAfterGameStop::executeTask()
+class LaunchTask;
+
+namespace MinecraftLaunchSteps
 {
-    emitSucceeded();
-    QMetaObject::invokeMethod(APPLICATION, &QCoreApplication::quit,
-                              Qt::QueuedConnection);
-}
-
-#include "moc_QuitAfterGameStop.cpp"
+Result<> createGameFolders(LaunchTask& task);
+Result<> claimAccount(LaunchTask& task);
+void releaseAccount(LaunchTask& task);
+Result<> modMinecraftJar(LaunchTask& task);
+void finalizeModMinecraftJar(LaunchTask& task);
+Result<> extractNatives(LaunchTask& task);
+void finalizeExtractNatives(LaunchTask& task);
+Result<> reconstructAssets(LaunchTask& task);
+Result<> verifyJavaInstall(LaunchTask& task);
+Result<> quitAfterGameStop(LaunchTask& task);
+}  // namespace MinecraftLaunchSteps

@@ -33,65 +33,81 @@
  *      limitations under the License.
  */
 
-#include "PreLaunchCommand.h"
-#include <launch/LaunchTask.h>
+#include "LaunchCommandStep.h"
+
 #include <QProcess>
 
-PreLaunchCommand::PreLaunchCommand(LaunchTask* parent) : LaunchStep(parent)
+#include "launch/LaunchTask.h"
+
+using namespace Qt::StringLiterals;
+
+LaunchCommandStep::LaunchCommandStep(LaunchTask* parent, Phase phase)
+    : LaunchStep(parent), m_phase(phase)
 {
     auto instance = m_parent->instance();
-    m_command = instance->getPreLaunchCommand();
-    m_process.setProcessEnvironment(instance->createEnvironment());
-    connect(&m_process, &LoggedProcess::log, this, &PreLaunchCommand::logLines);
+    m_command = m_phase == Phase::Pre ? instance->getPreLaunchCommand()
+                                      : instance->getPostExitCommand();
+    connect(&m_process, &LoggedProcess::log, this,
+            &LaunchCommandStep::logLines);
     connect(&m_process, &LoggedProcess::stateChanged, this,
-            &PreLaunchCommand::on_state);
+            &LaunchCommandStep::onStateChanged);
 }
 
-void PreLaunchCommand::executeTask()
+void LaunchCommandStep::executeTask()
 {
-    // FIXME: where to put this?
     auto args = QProcess::splitCommand(m_command);
-    // A command made only of whitespace has nothing to run
     if (args.isEmpty())
     {
         emitSucceeded();
         return;
     }
+
+    auto env = m_parent->instance()->createEnvironment();
+    if (m_phase == Phase::Post && m_parent->hasExitCode())
+    {
+        env.insert(u"INST_EXITCODE"_s, QString::number(m_parent->exitCode()));
+    }
+    m_process.setProcessEnvironment(env);
     m_parent->substituteVariables(args);
 
-    Q_EMIT logLine(tr("Running Pre-Launch command: %1").arg(args.join(u' ')),
-                 MessageLevel::Launcher);
+    const QString message =
+        m_phase == Phase::Pre
+            ? tr("Running Pre-Launch command: %1").arg(args.join(u' '))
+            : tr("Running Post-Launch command: %1").arg(args.join(u' '));
+    Q_EMIT logLine(message, MessageLevel::Launcher);
+
     const QString program = args.takeFirst();
     m_process.start(program, args);
 }
 
-QString PreLaunchCommand::failureMessage()
+void LaunchCommandStep::onStateChanged(LoggedProcess::State state)
 {
-    return tr("Pre-Launch command failed with code %1.\n\n")
-        .arg(m_process.exitCode());
-}
-
-void PreLaunchCommand::on_state(LoggedProcess::State state)
-{
+    const bool is_pre = m_phase == Phase::Pre;
     switch (state)
     {
         case LoggedProcess::Aborted:
         {
-            auto error = tr("Pre-Launch command was aborted.\n\n");
+            const QString error =
+                is_pre ? tr("Pre-Launch command was aborted.\n\n")
+                       : tr("Post-Launch command was aborted.\n\n");
             Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::Crashed:
         {
-            auto error = tr("Pre-Launch command crashed.\n\n");
+            const QString error =
+                is_pre ? tr("Pre-Launch command crashed.\n\n")
+                       : tr("Post-Launch command crashed.\n\n");
             Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
         }
         case LoggedProcess::FailedToStart:
         {
-            auto error = tr("Pre-Launch command failed to start.\n\n");
+            const QString error =
+                is_pre ? tr("Pre-Launch command failed to start.\n\n")
+                       : tr("Post-Launch command failed to start.\n\n");
             Q_EMIT logLine(error, MessageLevel::Fatal);
             emitFailed(error);
             return;
@@ -100,30 +116,37 @@ void PreLaunchCommand::on_state(LoggedProcess::State state)
         {
             if (m_process.exitCode() != 0)
             {
-                auto error = failureMessage();
+                const QString error =
+                    is_pre ? tr("Pre-Launch command failed with code %1.\n\n")
+                                 .arg(m_process.exitCode())
+                           : tr("Post-Launch command failed with code %1.\n\n")
+                                 .arg(m_process.exitCode());
                 Q_EMIT logLine(error, MessageLevel::Fatal);
                 emitFailed(error);
             }
             else
             {
-                Q_EMIT logLine(tr("Pre-Launch command ran successfully.\n\n"),
-                             MessageLevel::Launcher);
+                const QString ok =
+                    is_pre ? tr("Pre-Launch command ran successfully.\n\n")
+                           : tr("Post-Launch command ran successfully.\n\n");
+                Q_EMIT logLine(ok, MessageLevel::Launcher);
                 emitSucceeded();
             }
+            return;
         }
         default:
             break;
     }
 }
 
-void PreLaunchCommand::setWorkingDirectory(const QString& wd)
+void LaunchCommandStep::setWorkingDirectory(const QString& directory)
 {
-    m_process.setWorkingDirectory(wd);
+    m_process.setWorkingDirectory(directory);
 }
 
-bool PreLaunchCommand::abort()
+bool LaunchCommandStep::abort()
 {
-    auto state = m_process.state();
+    const auto state = m_process.state();
     if (state == LoggedProcess::Running || state == LoggedProcess::Starting)
     {
         m_process.kill();
@@ -131,4 +154,4 @@ bool PreLaunchCommand::abort()
     return true;
 }
 
-#include "moc_PreLaunchCommand.cpp"
+#include "moc_LaunchCommandStep.cpp"

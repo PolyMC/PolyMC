@@ -22,14 +22,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-// Names the jar of the last launch that got one, for when no source can be
-// reached
 const QString g_yggdrasil_last_agent_file = u"last-agent.txt"_s;
-
-bool isSafeAgentFileName(const QString& name)
-{
-    return FS::isSafeFileName(name);
-}
 
 QJsonObject parseAgentJson(const QByteArray& data, QString& error)
 {
@@ -44,13 +37,53 @@ QJsonObject parseAgentJson(const QByteArray& data, QString& error)
 }
 }  // namespace
 
-ConfigureYggdrasilAgent::ConfigureYggdrasilAgent(LaunchTask* parent,
+ConfigureYggdrasilAgent::ConfigureYggdrasilAgent(LaunchTask* parent, Kind kind,
                                                  QString server,
                                                  QString* argument)
     : LaunchStep(parent),
+      m_kind(kind),
       m_javaagent_arg(argument),
       m_yggdrasil_base_url(std::move(server))
 {
+}
+
+QString ConfigureYggdrasilAgent::agentName() const
+{
+    return m_kind == Kind::Loki ? u"Loki"_s : u"authlib-injector"_s;
+}
+
+QString ConfigureYggdrasilAgent::cacheBase() const
+{
+    return m_kind == Kind::Loki ? u"loki"_s : u"authlibinjector"_s;
+}
+
+QList<ConfigureYggdrasilAgent::Source> ConfigureYggdrasilAgent::sources() const
+{
+    QList<Source> list;
+    const QUrl meta = metaUrlOverride();
+    if (m_kind == Kind::Loki)
+    {
+        if (!meta.isEmpty())
+        {
+            list.append({true, meta.resolved(QUrl(u"org.unmojang.loki/"_s)),
+                         u"override/"_s});
+        }
+        list.append(
+            {true, QUrl(u"https://meta.unmojang.org/v1/org.unmojang.loki/"_s),
+             u""_s});
+        return list;
+    }
+
+    if (!meta.isEmpty())
+    {
+        list.append({true, meta.resolved(QUrl(u"moe.yushi.authlibinjector/"_s)),
+                     u"override/"_s});
+    }
+    list.append(
+        {false,
+         QUrl(u"https://authlib-injector.yushi.moe/artifact/latest.json"_s),
+         u""_s});
+    return list;
 }
 
 void ConfigureYggdrasilAgent::executeTask()
@@ -61,14 +94,9 @@ void ConfigureYggdrasilAgent::executeTask()
     trySource();
 }
 
-void ConfigureYggdrasilAgent::finalize()
-{
-}
-
 QUrl ConfigureYggdrasilAgent::metaUrlOverride()
 {
     QUrl url(APPLICATION->settings()->get(u"MetaURLOverride"_s).toString());
-    // Component folders are resolved against it
     if (!url.isEmpty() && !url.path().endsWith(u'/'))
     {
         url.setPath(url.path() + u'/');
@@ -86,12 +114,10 @@ void ConfigureYggdrasilAgent::trySource()
 
     const auto& source = m_sources.at(m_source_index);
     m_version.clear();
-    // The index and latest.json say which jar is current, so they are always
-    // asked for again
     if (source.component)
     {
         m_entry = APPLICATION->metacache()->resolveEntry(
-            cacheBase(), source.cachePrefix + u"index.json"_s);
+            cacheBase(), source.cache_prefix + u"index.json"_s);
         m_entry->setStale(true);
         startDownload(u"Download %1 index.json"_s.arg(agentName()),
                       Net::Download::makeCached(
@@ -101,7 +127,7 @@ void ConfigureYggdrasilAgent::trySource()
     else
     {
         m_entry = APPLICATION->metacache()->resolveEntry(
-            cacheBase(), source.cachePrefix + u"latest.json"_s);
+            cacheBase(), source.cache_prefix + u"latest.json"_s);
         m_entry->setStale(true);
         startDownload(u"Download %1 latest.json"_s.arg(agentName()),
                       Net::Download::makeCached(source.url, m_entry),
@@ -116,8 +142,6 @@ void ConfigureYggdrasilAgent::startDownload(
     m_next = next;
     m_job = std::make_unique<NetJob>(name, APPLICATION->network());
     m_job->addNetAction(std::move(download));
-    // Queued, because the next step replaces the job, which must not happen
-    // while it is still emitting
     connect(m_job.get(), &NetJob::succeeded, this,
             &ConfigureYggdrasilAgent::jobSucceeded, Qt::QueuedConnection);
     connect(m_job.get(), &NetJob::failed, this,
@@ -134,7 +158,7 @@ void ConfigureYggdrasilAgent::sourceFailed(QString reason)
 {
     const auto url = m_sources.at(m_source_index).url.toString();
     qCWarning(lcLaunch) << "Couldn't get" << agentName() << "from" << url << ":"
-               << reason;
+                        << reason;
     m_errors.append(u"%1: %2"_s.arg(url, reason));
     m_source_index++;
     trySource();
@@ -173,10 +197,9 @@ void ConfigureYggdrasilAgent::indexDownloaded()
     }
     if (m_version.isEmpty())
     {
-        // Newest first
         m_version = versions.first().toObject().value("version"_L1).toString();
     }
-    if (!isSafeAgentFileName(m_version))
+    if (!FS::isSafeFileName(m_version))
     {
         sourceFailed(u"Invalid agent version"_s);
         return;
@@ -184,11 +207,12 @@ void ConfigureYggdrasilAgent::indexDownloaded()
 
     const auto& source = m_sources.at(m_source_index);
     m_entry = APPLICATION->metacache()->resolveEntry(
-        cacheBase(), source.cachePrefix + m_version + u".json"_s);
-    startDownload(u"Download %1 version json"_s.arg(agentName()),
-                  Net::Download::makeCached(
-                      source.url.resolved(QUrl(m_version + u".json"_s)), m_entry),
-                  &ConfigureYggdrasilAgent::versionDownloaded);
+        cacheBase(), source.cache_prefix + m_version + u".json"_s);
+    startDownload(
+        u"Download %1 version json"_s.arg(agentName()),
+        Net::Download::makeCached(
+            source.url.resolved(QUrl(m_version + u".json"_s)), m_entry),
+        &ConfigureYggdrasilAgent::versionDownloaded);
 }
 
 void ConfigureYggdrasilAgent::versionDownloaded()
@@ -198,12 +222,10 @@ void ConfigureYggdrasilAgent::versionDownloaded()
         parseAgentJson(readEntry(), error).value("+agents"_L1).toArray();
     if (agents.isEmpty())
     {
-        sourceFailed(error.isEmpty() ? u"The version lists no agent"_s
-                                     : error);
+        sourceFailed(error.isEmpty() ? u"The version lists no agent"_s : error);
         return;
     }
 
-    // Mirrors may give the jar as a library download with a checksum
     const auto agent = agents.first().toObject();
     const auto artifact =
         agent.value("downloads"_L1).toObject().value("artifact"_L1).toObject();
@@ -248,10 +270,8 @@ void ConfigureYggdrasilAgent::downloadJar(
     const QUrl& url, QCryptographicHash::Algorithm algorithm,
     const QByteArray& checksum)
 {
-    // Every source names the jar the same, so a jar cached from one is reused
-    // for the others
     auto filename = QFileInfo(url.path()).fileName();
-    if (!isSafeAgentFileName(filename))
+    if (!FS::isSafeFileName(filename))
     {
         filename = m_version.isEmpty()
                        ? agentName() + u".jar"_s
@@ -295,15 +315,15 @@ void ConfigureYggdrasilAgent::useLastJar()
     }
 
     const auto path = FS::pathCombine(base, filename);
-    if (isSafeAgentFileName(filename) && QFileInfo(path).size() > 0)
+    if (FS::isSafeFileName(filename) && QFileInfo(path).size() > 0)
     {
-        qCWarning(lcLaunch) << "No source of" << agentName()
-                   << "could be reached, using the jar of an earlier launch:"
-                   << path;
+        qCWarning(lcLaunch)
+            << "No source of" << agentName()
+            << "could be reached, using the jar of an earlier launch:" << path;
         Q_EMIT logLine(tr("Failed to download %1, using the copy from a "
-                        "previous launch.\n")
-                         .arg(agentName()),
-                     MessageLevel::Warning);
+                          "previous launch.\n")
+                           .arg(agentName()),
+                       MessageLevel::Warning);
         configure(path);
         return;
     }

@@ -35,19 +35,41 @@
 
 #pragma once
 
-#include <launch/LaunchStep.h>
+#include <QString>
 
-class VerifyJavaInstall : public LaunchStep
+#include "LoggedProcess.h"
+#include "launch/LaunchStep.h"
+
+class LaunchCommandStep final : public LaunchStep
 {
     Q_OBJECT
-
 public:
-    explicit VerifyJavaInstall(LaunchTask* parent) : LaunchStep(parent) {}
-    ~VerifyJavaInstall() override = default;
+    enum class Phase
+    {
+        Pre,
+        Post,
+    };
+
+    LaunchCommandStep(LaunchTask* parent, Phase phase);
+    ~LaunchCommandStep() override = default;
 
     void executeTask() override;
+    bool abort() override;
     bool canAbort() const override
     {
-        return false;
+        return true;
     }
+    [[nodiscard]] bool runAfterGameExit() const noexcept override
+    {
+        return m_phase == Phase::Post;
+    }
+    void setWorkingDirectory(const QString& directory);
+
+private Q_SLOTS:
+    void onStateChanged(LoggedProcess::State state);
+
+private:
+    Phase m_phase;
+    LoggedProcess m_process;
+    QString m_command;
 };

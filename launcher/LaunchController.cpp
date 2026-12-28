@@ -64,7 +64,7 @@
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountTask.h"
 #include "launch/LaunchStep.h"
-#include "launch/steps/TextPrint.h"
+#include "launch/steps/SyncLaunchStep.h"
 
 using namespace Qt::StringLiterals;
 
@@ -549,12 +549,12 @@ void LaunchController::launchInstance()
         online_mode = m_demo ? u"demo"_s : u"offline"_s;
     }
 
-    m_launcher->prependStep(makeUniqueQObjectPtr<TextPrint>(
+    m_launcher->prependStep(makeUniqueQObjectPtr<SyncLaunchStep>(
         m_launcher, u"Launched instance in "_s + online_mode + u" mode\n"_s,
         MessageLevel::Launcher));
 
     // Prepend Version
-    m_launcher->prependStep(makeUniqueQObjectPtr<TextPrint>(
+    m_launcher->prependStep(makeUniqueQObjectPtr<SyncLaunchStep>(
         m_launcher,
         BuildConfig.LAUNCHER_NAME + u" version: "_s +
             BuildConfig.printableVersionString() + u"\n\n"_s,

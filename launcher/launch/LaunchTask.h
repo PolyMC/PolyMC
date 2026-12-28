@@ -42,10 +42,11 @@
 #include <QString>
 #include <QStringList>
 #include <QObjectPtr.h>
-#include "LogModel.h"
-#include "minecraft/MinecraftInstance.h"
-#include "MessageLevel.h"
 #include "LaunchStep.h"
+#include "LogModel.h"
+#include "MessageLevel.h"
+#include "minecraft/MinecraftInstance.h"
+#include "minecraft/auth/MinecraftAccount.h"
 #include "tasks/Task.h"
 
 class LaunchTask : public Task
@@ -69,7 +70,11 @@ public:
 
 public: /* methods */
     static unique_qobject_ptr<LaunchTask> create(InstancePtr instance);
-    virtual ~LaunchTask() {};
+    ~LaunchTask() override;
+
+    void setSessionAccountToClaim(AuthSessionPtr session);
+    void claimSessionAccount();
+    void releaseSessionAccount();
 
     void appendStep(unique_qobject_ptr<LaunchStep> step);
     void prependStep(unique_qobject_ptr<LaunchStep> step);
@@ -186,4 +191,6 @@ protected: /* data */
     int m_exit_code = 0;
     QString m_fail_reason;
     std::vector<int> m_started_steps;
+    MinecraftAccountPtr m_account_to_claim;
+    bool m_account_claimed = false;
 };

@@ -36,7 +36,10 @@
  */
 
 #include "launch/LaunchTask.h"
+#include "Application.h"
 #include "MessageLevel.h"
+#include "minecraft/auth/AccountList.h"
+#include "minecraft/auth/AuthSession.h"
 #include "tasks/Task.h"
 
 #include <QProcessEnvironment>
@@ -60,6 +63,39 @@ unique_qobject_ptr<LaunchTask> LaunchTask::create(InstancePtr instance)
 
 LaunchTask::LaunchTask(InstancePtr instance) : m_instance(instance)
 {
+}
+
+LaunchTask::~LaunchTask()
+{
+    releaseSessionAccount();
+}
+
+void LaunchTask::setSessionAccountToClaim(AuthSessionPtr session)
+{
+    if (session && session->status == AuthSession::Status::PlayableOnline &&
+        !session->demo)
+    {
+        m_account_to_claim =
+            APPLICATION->accounts()->getAccountByProfileId(session->uuid);
+    }
+}
+
+void LaunchTask::claimSessionAccount()
+{
+    if (m_account_to_claim && !m_account_claimed)
+    {
+        m_account_to_claim->incrementUses();
+        m_account_claimed = true;
+    }
+}
+
+void LaunchTask::releaseSessionAccount()
+{
+    if (m_account_claimed && m_account_to_claim)
+    {
+        m_account_claimed = false;
+        m_account_to_claim->decrementUses();
+    }
 }
 
 void LaunchTask::appendStep(unique_qobject_ptr<LaunchStep> step)

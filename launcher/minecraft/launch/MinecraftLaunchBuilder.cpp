@@ -56,11 +56,9 @@
 #include "java/JavaVersion.h"
 #include "launch/LaunchTask.h"
 #include "launch/steps/CheckJava.h"
+#include "launch/steps/LaunchCommandStep.h"
 #include "launch/steps/LookupServerAddress.h"
-#include "launch/steps/PostLaunchCommand.h"
-#include "launch/steps/PreLaunchCommand.h"
-#include "launch/steps/QuitAfterGameStop.h"
-#include "launch/steps/TextPrint.h"
+#include "launch/steps/SyncLaunchStep.h"
 #include "launch/steps/Update.h"
 #include "minecraft/AssetsUtils.h"
 #include "minecraft/LaunchProfile.h"
@@ -69,20 +67,12 @@
 #include "minecraft/PackProfile.h"
 #include "minecraft/auth/AuthSession.h"
 #include "minecraft/launch/AutoJava.h"
-#include "minecraft/launch/ClaimAccount.h"
-#include "minecraft/launch/ConfigureAuthlibInjector.h"
-#include "minecraft/launch/ConfigureLoki.h"
-#include "minecraft/launch/CreateGameFolders.h"
-#include "minecraft/launch/DirectJavaLaunch.h"
-#include "minecraft/launch/ExtractNatives.h"
-#include "minecraft/launch/LauncherPartLaunch.h"
+#include "minecraft/launch/ConfigureYggdrasilAgent.h"
+#include "minecraft/launch/LaunchGameStep.h"
+#include "minecraft/launch/MinecraftLaunchSteps.h"
 #include "minecraft/launch/MinecraftServerTarget.h"
-#include "minecraft/launch/ModMinecraftJar.h"
 #include "minecraft/launch/PrintInstanceInfo.h"
-#include "minecraft/launch/ReconstructAssets.h"
 #include "minecraft/launch/ScanModFolders.h"
-#include "minecraft/launch/VerifyJavaInstall.h"
-#include "minecraft/mod/Mod.h"
 #include "minecraft/mod/Mod.h"
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "net/HttpMetaCache.h"
@@ -305,67 +295,42 @@ QStringList extraArguments(MinecraftInstance& instance)
     }
 
     {
+        struct NativeLibSpec
+        {
+            QStringView use_key;
+            QStringView custom_key;
+            QStringView prop_prefix;
+            QString detected;
+        };
         const auto inst_settings = instance.settings();
-        QString openal_path;
-        QString glfw_path;
-        QString sdl_path;
-
-        if (inst_settings->get(u"UseNativeOpenAL"_s).toBool())
+        const NativeLibSpec native_libs[] = {
+            {u"UseNativeOpenAL", u"CustomOpenALPath",
+             u"-Dorg.lwjgl.openal.libname=", APPLICATION->detectedOpenALPath()},
+            {u"UseNativeGLFW", u"CustomGLFWPath", u"-Dorg.lwjgl.glfw.libname=",
+             APPLICATION->detectedGLFWPath()},
+            {u"UseNativeSDL", u"CustomSDLPath", u"-Dorg.lwjgl.sdl.libname=",
+             APPLICATION->detectedSDLPath()},
+        };
+        for (const auto& lib : native_libs)
         {
-            openal_path = APPLICATION->detectedOpenALPath();
-            const QString custom_path =
-                inst_settings->get(u"CustomOpenALPath"_s).toString().trimmed();
-            if (!custom_path.isEmpty())
+            if (!inst_settings->get(lib.use_key.toString()).toBool())
             {
-                openal_path = custom_path;
+                continue;
             }
-        }
-        if (inst_settings->get(u"UseNativeGLFW"_s).toBool())
-        {
-            glfw_path = APPLICATION->detectedGLFWPath();
-            const QString custom_path =
-                inst_settings->get(u"CustomGLFWPath"_s).toString().trimmed();
-            if (!custom_path.isEmpty())
+            QString path =
+                inst_settings->get(lib.custom_key.toString()).toString().trimmed();
+            if (path.isEmpty())
             {
-                glfw_path = custom_path;
+                path = lib.detected;
             }
-        }
-        if (inst_settings->get(u"UseNativeSDL"_s).toBool())
-        {
-            sdl_path = APPLICATION->detectedSDLPath();
-            const QString custom_path =
-                inst_settings->get(u"CustomSDLPath"_s).toString().trimmed();
-            if (!custom_path.isEmpty())
+            if (!path.isEmpty())
             {
-                sdl_path = custom_path;
-            }
-        }
-
-        if (!openal_path.isEmpty())
-        {
-            const QFileInfo openal_info(openal_path);
-            if (openal_info.exists())
-            {
-                list.append(u"-Dorg.lwjgl.openal.libname="_s +
-                            openal_info.absoluteFilePath());
-            }
-        }
-        if (!glfw_path.isEmpty())
-        {
-            const QFileInfo glfw_info(glfw_path);
-            if (glfw_info.exists())
-            {
-                list.append(u"-Dorg.lwjgl.glfw.libname="_s +
-                            glfw_info.absoluteFilePath());
-            }
-        }
-        if (!sdl_path.isEmpty())
-        {
-            const QFileInfo sdl_info(sdl_path);
-            if (sdl_info.exists())
-            {
-                list.append(u"-Dorg.lwjgl.sdl.libname="_s +
-                            sdl_info.absoluteFilePath());
+                const QFileInfo info(path);
+                if (info.exists())
+                {
+                    list.append(lib.prop_prefix.toString() +
+                                info.absoluteFilePath());
+                }
             }
         }
     }
@@ -811,7 +776,7 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
         "PNG");
 
     // print a header
-    process->appendStep(makeUniqueQObjectPtr<TextPrint>(
+    process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
         process_ptr,
         QString(u"Minecraft folder is:\n"_s + instance.gameRoot() + u"\n\n"_s),
         MessageLevel::Launcher));
@@ -823,7 +788,7 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     QString method = inst_settings->get(u"MCLaunchMethod"_s).toString();
     if (!valid_methods.contains(method))
     {
-        process->appendStep(makeUniqueQObjectPtr<TextPrint>(
+        process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
             process_ptr,
             QString(u"Selected launch method \""_s + method +
                     u"\" is not valid.\n"_s),
@@ -833,7 +798,8 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
 
     // create the .minecraft folder and server-resource-packs (workaround for
     // Minecraft bug MCL-3732)
-    process->appendStep(makeUniqueQObjectPtr<CreateGameFolders>(process_ptr));
+    process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+        process_ptr, &MinecraftLaunchSteps::createGameFolders));
 
     if (!target && inst_settings->get(u"JoinServerOnLaunch"_s).toBool())
     {
@@ -847,7 +813,6 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
         !instance.supportsQuickPlay() &&
         !QHostAddress().setAddress(target->address))
     {
-        // Resolve server address to join on launch
         auto step = makeUniqueQObjectPtr<LookupServerAddress>(process_ptr);
         step->setLookupAddress(target->address);
         step->setOutputAddressPtr(target);
@@ -855,9 +820,10 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     }
 
     // run pre-launch command if that's needed
-    if (instance.getPreLaunchCommand().size())
+    if (!instance.getPreLaunchCommand().isEmpty())
     {
-        auto step = makeUniqueQObjectPtr<PreLaunchCommand>(process_ptr);
+        auto step = makeUniqueQObjectPtr<LaunchCommandStep>(
+            process_ptr, LaunchCommandStep::Phase::Pre);
         step->setWorkingDirectory(instance.gameRoot());
         process->appendStep(std::move(step));
     }
@@ -867,19 +833,14 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     {
         const Version instance_version{
             instance.getPackProfile()->getComponentVersion(u"net.minecraft"_s)};
-        if (inst_settings->get(u"UseLoki"_s).toBool() ||
-            instance_version.isPreAuthlib())
-        {
-            process->appendStep(makeUniqueQObjectPtr<ConfigureLoki>(
-                process_ptr, session->authlib_injector_base_url,
-                &yggdrasilagent));
-        }
-        else
-        {
-            process->appendStep(makeUniqueQObjectPtr<ConfigureAuthlibInjector>(
-                process_ptr, session->authlib_injector_base_url,
-                &yggdrasilagent));
-        }
+        const auto agent_kind =
+            (inst_settings->get(u"UseLoki"_s).toBool() ||
+             instance_version.isPreAuthlib())
+                ? ConfigureYggdrasilAgent::Kind::Loki
+                : ConfigureYggdrasilAgent::Kind::AuthlibInjector;
+        process->appendStep(makeUniqueQObjectPtr<ConfigureYggdrasilAgent>(
+            process_ptr, agent_kind, session->authlib_injector_base_url,
+            &yggdrasilagent));
     }
 
     // Claim the account only for online non-demo sessions so offline/demo
@@ -887,8 +848,10 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     const bool online = session->status != AuthSession::PlayableOffline;
     if (online && !session->demo)
     {
-        process->appendStep(
-            makeUniqueQObjectPtr<ClaimAccount>(process_ptr, session));
+        process->setSessionAccountToClaim(session);
+        process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+            process_ptr, &MinecraftLaunchSteps::claimAccount,
+            &MinecraftLaunchSteps::releaseAccount));
     }
 
     // Online and demo launches refresh component metadata online (falling back
@@ -916,7 +879,9 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
                          &instance, MinecraftUpdate::Part::Files))));
 
     // if there are any jar mods
-    process->appendStep(makeUniqueQObjectPtr<ModMinecraftJar>(process_ptr));
+    process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+        process_ptr, &MinecraftLaunchSteps::modMinecraftJar,
+        &MinecraftLaunchSteps::finalizeModMinecraftJar));
 
     // Scan mods folders for mods
     process->appendStep(makeUniqueQObjectPtr<ScanModFolders>(process_ptr));
@@ -926,27 +891,26 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
         makeUniqueQObjectPtr<PrintInstanceInfo>(process_ptr, target));
 
     // extract native jars if needed
-    process->appendStep(makeUniqueQObjectPtr<ExtractNatives>(process_ptr));
+    process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+        process_ptr, &MinecraftLaunchSteps::extractNatives,
+        &MinecraftLaunchSteps::finalizeExtractNatives));
 
     // reconstruct assets if needed
-    process->appendStep(makeUniqueQObjectPtr<ReconstructAssets>(process_ptr));
+    process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+        process_ptr, &MinecraftLaunchSteps::reconstructAssets));
 
     // verify that minimum Java requirements are met
-    process->appendStep(makeUniqueQObjectPtr<VerifyJavaInstall>(process_ptr));
+    process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+        process_ptr, &MinecraftLaunchSteps::verifyJavaInstall));
 
     // actually launch the game
     method = inst_settings->get(u"MCLaunchMethod"_s).toString();
-    if (method == "LauncherPart"_L1)
+    if (method == "LauncherPart"_L1 || method == "DirectJava"_L1)
     {
-        auto step = makeUniqueQObjectPtr<LauncherPartLaunch>(process_ptr);
-        step->setWorkingDirectory(instance.gameRoot());
-        step->setAuthSession(session);
-        step->setServerToJoin(target);
-        process->appendStep(std::move(step));
-    }
-    else if (method == "DirectJava"_L1)
-    {
-        auto step = makeUniqueQObjectPtr<DirectJavaLaunch>(process_ptr);
+        const auto mode = method == "LauncherPart"_L1
+                              ? LaunchGameStep::Mode::LauncherPart
+                              : LaunchGameStep::Mode::DirectJava;
+        auto step = makeUniqueQObjectPtr<LaunchGameStep>(process_ptr, mode);
         step->setWorkingDirectory(instance.gameRoot());
         step->setAuthSession(session);
         step->setServerToJoin(target);
@@ -954,17 +918,18 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     }
 
     // run post-exit command if that's needed
-    if (instance.getPostExitCommand().size())
+    if (!instance.getPostExitCommand().isEmpty())
     {
-        auto step = makeUniqueQObjectPtr<PostLaunchCommand>(process_ptr);
+        auto step = makeUniqueQObjectPtr<LaunchCommandStep>(
+            process_ptr, LaunchCommandStep::Phase::Post);
         step->setWorkingDirectory(instance.gameRoot());
         process->appendStep(std::move(step));
     }
     process->setCensorFilter(createCensorFilterFromSession(session));
     if (inst_settings->get(u"QuitAfterGameStop"_s).toBool())
     {
-        auto step = makeUniqueQObjectPtr<QuitAfterGameStop>(process_ptr);
-        process->appendStep(std::move(step));
+        process->appendStep(makeUniqueQObjectPtr<SyncLaunchStep>(
+            process_ptr, &MinecraftLaunchSteps::quitAfterGameStop));
     }
     return process;
 }

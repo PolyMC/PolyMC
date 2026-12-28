@@ -41,7 +41,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-bool localFileMatchesSha1(const QString& path, const QByteArray& sha1)
+bool assetIndexMatchesSha1(const QString& path, const QByteArray& sha1)
 {
     QFile file(path);
     if (sha1.isEmpty() || !file.open(QIODevice::ReadOnly))
@@ -402,7 +402,7 @@ void MinecraftUpdate::startAssetIndex()
     const QByteArray hex_sha1 = assets->sha1.toLatin1();
     qCDebug(lcMinecraft) << "Asset index SHA1:" << hex_sha1;
     const QByteArray raw_sha1 = QByteArray::fromHex(hex_sha1);
-    entry->setStale(!localFileMatchesSha1(entry->getFullPath(), raw_sha1));
+    entry->setStale(!assetIndexMatchesSha1(entry->getFullPath(), raw_sha1));
 
     auto download = Net::Download::makeCached(QUrl(assets->url), entry);
     if (assets->size > 0)

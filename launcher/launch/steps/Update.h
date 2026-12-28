@@ -15,26 +15,25 @@
 
 #pragma once
 
-#include <launch/LaunchStep.h>
-#include <QObjectPtr.h>
-#include <net/Mode.h>
+#include <utility>
 
-// FIXME: stupid. should be defined by the instance type? or even completely
-// abstracted away...
-class Update : public LaunchStep
+#include "QObjectPtr.h"
+#include "launch/LaunchStep.h"
+
+class Update final : public LaunchStep
 {
     Q_OBJECT
 public:
-    explicit Update(LaunchTask* parent, Net::Mode mode)
-        : LaunchStep(parent), m_mode(mode) {};
-    // Runs the given task instead of the instance's whole update
-    explicit Update(LaunchTask* parent, Task::Ptr task)
-        : LaunchStep(parent), m_task(std::move(task)) {};
-    virtual ~Update() {};
+    Update(LaunchTask* parent, Task::Ptr task)
+        : LaunchStep(parent), m_task(std::move(task))
+    {
+    }
+    ~Update() override = default;
 
     void executeTask() override;
     bool canAbort() const override;
     void proceed() override;
+
 public Q_SLOTS:
     bool abort() override;
 
@@ -43,7 +42,6 @@ private Q_SLOTS:
 
 private:
     Task::Ptr m_task;
-    Task::Ptr m_updateTask;
+    Task::Ptr m_update_task;
     bool m_aborted = false;
-    Net::Mode m_mode = Net::Mode::Offline;
 };

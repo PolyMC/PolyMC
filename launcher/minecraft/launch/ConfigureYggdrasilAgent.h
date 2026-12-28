@@ -10,51 +10,47 @@
 #include <QUrl>
 #include <memory>
 
-#include <launch/LaunchStep.h>
+#include "launch/LaunchStep.h"
 #include "net/Download.h"
 #include "net/HttpMetaCache.h"
 #include "net/NetJob.h"
 
-// Gets the Java agent that makes the game use a custom auth server, like
-// authlib-injector or Loki, and sets its -javaagent argument. The sources are
-// tried in order. When none can be reached, the agent from the last launch
-// that got one is used, so launching works offline.
-class ConfigureYggdrasilAgent : public LaunchStep
+// Gets the Java agent that makes the game use a custom auth server
+// (authlib-injector or Loki) and sets its -javaagent argument. Sources are
+// tried in order; when none can be reached, the jar from the last launch that
+// got one is reused so launching works offline.
+class ConfigureYggdrasilAgent final : public LaunchStep
 {
     Q_OBJECT
 public:
-    // server is the auth server's URL, argument receives the -javaagent value
-    ConfigureYggdrasilAgent(LaunchTask* parent, QString server,
+    enum class Kind
+    {
+        AuthlibInjector,
+        Loki,
+    };
+
+    ConfigureYggdrasilAgent(LaunchTask* parent, Kind kind, QString server,
                             QString* argument);
 
     void executeTask() override;
-    void finalize() override;
     bool canAbort() const override
     {
         return false;
     }
 
-protected:
+private:
     struct Source
     {
-        // A metadata component, with an index.json and version files listing
-        // the jar under +agents, or else authlib-injector's latest.json
         bool component = true;
-        // The component's folder, or the latest.json URL
         QUrl url;
-        // Keeps the cached files of different sources apart
-        QString cachePrefix;
+        QString cache_prefix;
     };
 
-    // The agent's name in messages, and its folder in the cache
-    virtual QString agentName() const = 0;
-    virtual QString cacheBase() const = 0;
-    virtual QList<Source> sources() const = 0;
-
-    // The metadata server set in the settings, empty if there is none
+    [[nodiscard]] QString agentName() const;
+    [[nodiscard]] QString cacheBase() const;
+    [[nodiscard]] QList<Source> sources() const;
     static QUrl metaUrlOverride();
 
-private:
     void trySource();
     void sourceFailed(QString reason);
     void jobSucceeded();
@@ -70,6 +66,7 @@ private:
                        void (ConfigureYggdrasilAgent::*next)());
     QByteArray readEntry() const;
 
+    Kind m_kind;
     QList<Source> m_sources;
     int m_source_index = 0;
     QStringList m_errors;
