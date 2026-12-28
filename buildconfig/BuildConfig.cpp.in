@@ -36,6 +36,7 @@
 
 #include "BuildConfig.h"
 #include <QObject>
+#include <QSysInfo>
 
 using namespace Qt::StringLiterals;
 
@@ -62,10 +63,13 @@ Config::Config()
     VERSION_MINOR = @Launcher_VERSION_MINOR@;
 
     BUILD_PLATFORM = u"@CMAKE_SYSTEM_NAME@"_s;
-#if @MULTIARCH_BUILD@
-    BUILD_ARCHITECTURE = QStringLiteral("@ARCHITECTURE@").split(u';');
+#ifdef Q_OS_MACOS
+    const QString osxArches = u"@CMAKE_OSX_ARCHITECTURES@"_s;
+    BUILD_ARCHITECTURE = osxArches.isEmpty()
+                             ? QStringList{QSysInfo::buildCpuArchitecture()}
+                             : osxArches.split(u';', Qt::SkipEmptyParts);
 #else
-    BUILD_ARCHITECTURE = QStringList{u"@ARCHITECTURE@"_s};
+    BUILD_ARCHITECTURE = QStringList{QSysInfo::buildCpuArchitecture()};
 #endif
 
     LEGACY_BUILD = Launcher_LEGACY_BUILD;
@@ -86,17 +90,10 @@ Config::Config()
     GIT_REFSPEC = u"@Launcher_GIT_REFSPEC@"_s;
 
     // Assume that builds outside of Git repos are "stable"
-    if (GIT_REFSPEC == "GITDIR-NOTFOUND"_L1
-        || GIT_TAG == "GITDIR-NOTFOUND"_L1)
+    if (GIT_COMMIT.isEmpty() && GIT_REFSPEC.isEmpty())
     {
         GIT_REFSPEC = u"refs/heads/stable"_s;
         GIT_TAG = versionString();
-        GIT_COMMIT.clear();
-    }
-    if (GIT_COMMIT == "GITDIR-NOTFOUND"_L1
-        || GIT_COMMIT == "HEAD-HASH-NOTFOUND"_L1)
-    {
-        GIT_COMMIT.clear();
     }
 
     if (GIT_REFSPEC.startsWith("refs/heads/"_L1))

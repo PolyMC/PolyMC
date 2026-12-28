@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grassTop" x1="306.99" y1="257.03" x2="716.99" y2="554.91" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#88b858"/>
+      <stop offset="0.5" stop-color="#72b147"/>
+      <stop offset="1" stop-color="#5a9a30"/>
+    </linearGradient>
+  </defs>
+  <path d="M 530.81 717.50 L 512.00 731.17 L 493.19 717.50 L 512.00 703.83 Z" fill="#72b147"/>
+  <path d="M 922.00 405.95 L 910.37 441.73 L 862.93 503.53 L 815.48 510.67 L 768.04 572.47 L 720.59 579.61 L 673.15 641.42 L 625.70 648.56 L 578.26 710.36 L 530.81 717.50 L 512.00 703.83 Z" fill="#5a9a30"/>
+  <path d="M 102.00 405.95 L 113.63 441.73 L 161.07 503.53 L 208.52 510.67 L 255.96 572.47 L 303.41 579.61 L 350.85 641.42 L 398.30 648.56 L 445.74 710.36 L 493.19 717.50 L 512.00 703.83 Z" fill="#88b858"/>
+  <path d="M 102.00 405.95 L 512.00 703.83 L 922.00 405.95 L 512.00 108.07 Z" fill="url(#grassTop)"/>
+</svg>

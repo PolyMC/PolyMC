@@ -32,7 +32,7 @@ set(Launcher_Branding_LogoQRC "program_info/polymc.qrc" PARENT_SCOPE)
 
 set(Launcher_Portable_File "program_info/portable.txt" PARENT_SCOPE)
 
-if(NOT LAUNCHER_IS_MSVC_LINKER)
+if(NOT (MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC"))
     set(Launcher_RC_MANIFEST "1 RT_MANIFEST \"polymc.manifest\"")
 else()
     set(Launcher_RC_MANIFEST "")

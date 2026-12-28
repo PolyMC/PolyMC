@@ -173,11 +173,11 @@ double MacSparkleUpdater::getUpdateCheckInterval()
 QSet<QString> MacSparkleUpdater::getAllowedChannels()
 {
     // Convert NSSet<NSString> -> QSet<QString>
-    __block QSet<QString> channels;
-    [priv->updaterDelegate.allowedChannels
-        enumerateObjectsUsingBlock:^(NSString *channel, BOOL *stop) {
-            channels.insert(QString::fromNSString(channel));
-        }];
+    QSet<QString> channels;
+    for (NSString *channel in priv->updaterDelegate.allowedChannels)
+    {
+        channels.insert(QString::fromNSString(channel));
+    }
     return channels;
 }
 
