@@ -25,10 +25,7 @@
 
 #include <FileSystem.h>
 #include <icons/ThemedIconEngine.h>
-#include <ui/themes/BrightTheme.h>
-#include <ui/themes/CustomTheme.h>
-#include <ui/themes/DarkTheme.h>
-#include <ui/themes/OledTheme.h>
+#include <ui/themes/Theme.h>
 #include <ui/themes/ThemeUtils.h>
 
 using namespace Qt::StringLiterals;
@@ -40,7 +37,7 @@ class ThemeTest : public QObject
 private Q_SLOTS:
     void testBuiltinPalettes()
     {
-        DarkTheme dark;
+        const Theme dark = Theme::dark();
         const QPalette dark_palette = dark.colorScheme();
         QVERIFY(ThemeUtils::isDarkPalette(dark_palette));
         QCOMPARE(dark.themeColorScheme(), Qt::ColorScheme::Dark);
@@ -56,7 +53,7 @@ private Q_SLOTS:
                  dark_palette.color(QPalette::Disabled, QPalette::Highlight));
 #endif
 
-        BrightTheme bright;
+        const Theme bright = Theme::bright();
         const QPalette bright_palette = bright.colorScheme();
         QVERIFY(!ThemeUtils::isDarkPalette(bright_palette));
         QCOMPARE(bright.themeColorScheme(), Qt::ColorScheme::Light);
@@ -72,7 +69,7 @@ private Q_SLOTS:
                  bright_palette.color(QPalette::Disabled, QPalette::Highlight));
 #endif
 
-        OledTheme oled_native(OledTheme::Variant::Native);
+        const Theme oled_native = Theme::oled(Theme::OledVariant::Native);
         const QPalette oled_native_palette = oled_native.colorScheme();
         QCOMPARE(oled_native.id(), u"oled"_s);
         QCOMPARE(oled_native.themeColorScheme(), Qt::ColorScheme::Dark);
@@ -94,7 +91,7 @@ private Q_SLOTS:
                                                     QPalette::ButtonText));
         }
 
-        OledTheme oled_fusion(OledTheme::Variant::Fusion);
+        const Theme oled_fusion = Theme::oled(Theme::OledVariant::Fusion);
         const QPalette oled_fusion_palette = oled_fusion.colorScheme();
         QCOMPARE(oled_fusion.id(), u"oled_fusion"_s);
         QCOMPARE(oled_fusion.qtTheme(), u"Fusion"_s);
@@ -109,8 +106,8 @@ private Q_SLOTS:
 
     void testAccentAndContrastHelpers()
     {
-        DarkTheme dark;
-        BrightTheme bright;
+        const Theme dark = Theme::dark();
+        const Theme bright = Theme::bright();
 
         const QList<QColor> accents = {
             QColor(0x28, 0x78, 0xF0), QColor(0xE0, 0x38, 0x38),
@@ -200,8 +197,8 @@ private Q_SLOTS:
         })";
         QVERIFY(FS::writeFile(json_path, legacy_json));
 
-        DarkTheme base_dark;
-        CustomTheme loaded(&base_dark, u"custom_test"_s);
+        const Theme base_dark = Theme::dark();
+        const Theme loaded = Theme::loadCustom(base_dark, u"custom_test"_s);
         const QPalette loaded_palette = loaded.colorScheme();
         QCOMPARE(loaded.name(), u"LegacyCustom"_s);
         QCOMPARE(loaded.themeColorScheme(), Qt::ColorScheme::Light);

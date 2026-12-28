@@ -22,8 +22,7 @@
 #include <QTest>
 
 #include <ui/themes/AssetColorSampler.h>
-#include <ui/themes/BrightTheme.h>
-#include <ui/themes/DarkTheme.h>
+#include <ui/themes/Theme.h>
 #include <ui/themes/ThemeUtils.h>
 
 #include <cmath>
@@ -130,8 +129,8 @@ private Q_SLOTS:
 
     void testPaletteTuningAndWcagContrast()
     {
-        DarkTheme dark;
-        BrightTheme bright;
+        const Theme dark = Theme::dark();
+        const Theme bright = Theme::bright();
         const QPalette dark_pal = dark.colorScheme();
         const QPalette bright_pal = bright.colorScheme();
 

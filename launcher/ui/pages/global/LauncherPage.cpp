@@ -62,7 +62,7 @@
 #include "MessageLevel.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "settings/SettingsObject.h"
-#include "ui/themes/ITheme.h"
+#include "ui/themes/Theme.h"
 
 using namespace Qt::StringLiterals;
 

@@ -52,7 +52,7 @@ class HttpMetaCache;
 class IconList;
 class InstanceList;
 class InstanceWindow;
-class ITheme;
+class Theme;
 class JavaInstallList;
 class MainWindow;
 class MCEditTool;
@@ -119,7 +119,7 @@ public:
 
     void setIconTheme(const QString& name);
 
-    std::vector<ITheme*> getValidApplicationThemes();
+    std::vector<const Theme*> getValidApplicationThemes() const;
 
     void setApplicationTheme(const QString& name, bool initial);
     void reapplyApplicationTheme();
@@ -235,7 +235,7 @@ private:
     void applyActiveThemeWindowChrome(QWindow* window) const;
     void onIconsDirChanged(const Setting&, const QVariant& value);
     void onIconAssetUpdated(const QString& key);
-    void insertTheme(ITheme* theme);
+    void insertTheme(Theme theme);
     void detectLibraries();
     void onAboutToQuit();
     void controllerAborted();

@@ -56,12 +56,7 @@
 #include "ui/pages/global/CustomCommandsPage.h"
 
 #include "ui/themes/AssetColorSampler.h"
-#include "ui/themes/ITheme.h"
-#include "ui/themes/SystemTheme.h"
-#include "ui/themes/DarkTheme.h"
-#include "ui/themes/BrightTheme.h"
-#include "ui/themes/CustomTheme.h"
-#include "ui/themes/OledTheme.h"
+#include "ui/themes/Theme.h"
 #include "ui/themes/ThemeUtils.h"
 
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
@@ -267,7 +262,7 @@ struct ApplicationPrivate
     std::unique_ptr<JavaInstallList> m_javalist;
     std::unique_ptr<TranslationsModel> m_translations;
     std::unique_ptr<GenericPageProvider> m_global_settings_provider;
-    std::map<QString, std::unique_ptr<ITheme>> m_themes;
+    std::map<QString, Theme> m_themes;
     std::unique_ptr<MCEditTool> m_mcedit;
     std::map<QString, std::unique_ptr<BaseProfilerFactory>> m_profilers;
 
@@ -948,16 +943,16 @@ Application::Application(int& argc, char** argv)
 
     // Initialize widget themes
     {
-        insertTheme(new SystemTheme());
-        insertTheme(new BrightTheme());
-        auto dark_theme = new DarkTheme();
+        insertTheme(Theme::system());
+        insertTheme(Theme::bright());
+        const Theme dark_theme = Theme::dark();
         insertTheme(dark_theme);
-        insertTheme(new OledTheme(OledTheme::Variant::Native));
-        if (OledTheme::hasNativeWin11Style())
+        insertTheme(Theme::oled(Theme::OledVariant::Native));
+        if (Theme::hasNativeWin11Style())
         {
-            insertTheme(new OledTheme(OledTheme::Variant::Fusion));
+            insertTheme(Theme::oled(Theme::OledVariant::Fusion));
         }
-        insertTheme(new CustomTheme(dark_theme, u"custom"_s));
+        insertTheme(Theme::loadCustom(dark_theme, u"custom"_s));
         qCDebug(lcLauncher) << "<> Widget themes initialized.";
     }
 
@@ -1106,10 +1101,10 @@ void Application::onIconAssetUpdated(const QString& key)
     AssetColorSampler::invalidate(u"instance:"_s + key);
 }
 
-void Application::insertTheme(ITheme* theme)
+void Application::insertTheme(Theme theme)
 {
-    m_d->m_themes.insert(
-        std::make_pair(theme->id(), std::unique_ptr<ITheme>(theme)));
+    const QString id = theme.id();
+    m_d->m_themes.insert_or_assign(id, std::move(theme));
 }
 
 void Application::onAboutToQuit()
@@ -1587,14 +1582,14 @@ BaseProfilerFactory* Application::profiler(const QString& id) const
     return it != m_d->m_profilers.end() ? it->second.get() : nullptr;
 }
 
-std::vector<ITheme*> Application::getValidApplicationThemes()
+std::vector<const Theme*> Application::getValidApplicationThemes() const
 {
-    std::vector<ITheme*> ret;
-    auto iter = m_d->m_themes.cbegin();
-    while (iter != m_d->m_themes.cend())
+    std::vector<const Theme*> ret;
+    ret.reserve(m_d->m_themes.size());
+    for (const auto& [id, theme] : m_d->m_themes)
     {
-        ret.push_back((*iter).second.get());
-        iter++;
+        Q_UNUSED(id);
+        ret.push_back(&theme);
     }
     return ret;
 }
@@ -1613,14 +1608,14 @@ void Application::setApplicationTheme(const QString& name, bool initial)
     auto theme_it = m_d->m_themes.find(name);
     if (theme_it != m_d->m_themes.end())
     {
-        auto& theme = theme_it->second;
+        const auto& theme = theme_it->second;
         m_d->m_active_theme_id = name;
         m_d->m_applying_theme = true;
-        theme->apply(initial);
+        theme.apply(initial);
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
         if (m_d->m_main_window)
         {
-            const Qt::ColorScheme scheme = theme->themeColorScheme();
+            const Qt::ColorScheme scheme = theme.themeColorScheme();
             const bool dark =
                 scheme == Qt::ColorScheme::Dark ||
                 (scheme == Qt::ColorScheme::Unknown &&
@@ -1695,8 +1690,8 @@ void Application::onSystemThemeChanged()
         return;
     }
 
-    auto& theme = theme_it->second;
-    if (!theme->hasColorScheme())
+    const auto& theme = theme_it->second;
+    if (!theme.hasColorScheme())
     {
 #if defined(Q_OS_WIN) && QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
         if (m_d->m_main_window)
@@ -1791,7 +1786,7 @@ QColor Application::activeWindowBorderColor() const
     {
         return {};
     }
-    return theme_it->second->windowBorderColor();
+    return theme_it->second.windowBorderColor();
 }
 
 void Application::applyActiveThemeWindowChrome(QWindow* window) const
@@ -1806,10 +1801,10 @@ void Application::applyActiveThemeWindowChrome(QWindow* window) const
         ThemeUtils::applyWin11WindowChrome(window, QColor(), QColor(), QColor());
         return;
     }
-    const ITheme* theme = theme_it->second.get();
-    ThemeUtils::applyWin11WindowChrome(window, theme->windowCaptionColor(),
-                                       theme->windowBorderColor(),
-                                       theme->windowTitleTextColor());
+    const Theme& theme = theme_it->second;
+    ThemeUtils::applyWin11WindowChrome(window, theme.windowCaptionColor(),
+                                       theme.windowBorderColor(),
+                                       theme.windowTitleTextColor());
 }
 
 void Application::onFocusWindowChanged(QWindow* window)
@@ -2073,7 +2068,7 @@ MainWindow* Application::showMainWindow()
             settings()->get(u"ApplicationTheme"_s).toString());
         const Qt::ColorScheme scheme =
             theme_iter != m_d->m_themes.end()
-                ? theme_iter->second->themeColorScheme()
+                ? theme_iter->second.themeColorScheme()
                 : Qt::ColorScheme::Unknown;
         const bool dark =
             scheme == Qt::ColorScheme::Dark ||

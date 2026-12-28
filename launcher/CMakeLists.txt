@@ -313,13 +313,8 @@ set(LAUNCHER_SOURCES
     ui/setupwizard/PasteWizardPage.cpp
     ui/setupwizard/SetupWizard.cpp
     ui/themes/AssetColorSampler.cpp
-    ui/themes/BrightTheme.cpp
-    ui/themes/CustomTheme.cpp
-    ui/themes/DarkTheme.cpp
-    ui/themes/FusionTheme.cpp
-    ui/themes/ITheme.cpp
-    ui/themes/OledTheme.cpp
-    ui/themes/SystemTheme.cpp
+    ui/themes/OledStyle.cpp
+    ui/themes/Theme.cpp
     ui/themes/ThemeUtils.cpp
     ui/widgets/Common.cpp
     ui/widgets/CustomCommands.cpp

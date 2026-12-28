@@ -15,19 +15,17 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "OledTheme.h"
+#include "OledStyle.h"
 
 #include "ThemeUtils.h"
 
 #include <QColor>
 #include <QMainWindow>
-#include <QObject>
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
 #include <QProxyStyle>
 #include <QRect>
-#include <QStringList>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStyleOptionButton>
@@ -44,24 +42,14 @@
 #include <QStyleOptionToolButton>
 #include <QWidget>
 
-#include <array>
-
 using namespace Qt::StringLiterals;
 
+namespace OledStyle
+{
 namespace
 {
-// Pure #000000 OLED surfaces with high-legibility foregrounds and restrained
-// hairline accents.
-constexpr QColor k_oled_black(0, 0, 0);
-constexpr QColor k_oled_alt_base(11, 11, 11);
-constexpr QColor k_oled_tooltip_bg(15, 15, 15);
 constexpr QColor k_oled_button_bg(18, 18, 18);
 constexpr QColor k_oled_text(242, 242, 242);
-constexpr QColor k_oled_placeholder(136, 136, 136);
-constexpr QColor k_oled_accent(145, 205, 92);
-constexpr QColor k_oled_link(88, 184, 224);
-constexpr QColor k_oled_bright_text(255, 107, 107);
-constexpr QColor k_oled_window_border(38, 38, 38);
 constexpr QColor k_oled_divider(28, 28, 28);
 
 // QFusionStyle computes borders via Window.darker(140) and checkbox borders via
@@ -71,68 +59,6 @@ constexpr QColor k_oled_divider(28, 28, 28);
 constexpr QColor k_fusion_outline_driver(56, 56, 56);
 constexpr QColor k_fusion_menu_base(14, 14, 14);
 constexpr QColor k_fusion_menu_outline_driver(60, 60, 60);
-
-void blendOledDisabledRole(QPalette& palette, qreal bias, const QColor& color,
-                           QPalette::ColorRole role)
-{
-    if (!palette.isBrushSet(QPalette::Active, role))
-    {
-        return;
-    }
-    const QColor from = palette.color(QPalette::Active, role);
-    palette.setColor(QPalette::Disabled, role,
-                     ThemeUtils::mixColors(from, color, bias));
-}
-
-QPalette buildOledPalette(bool win11native, qreal fadeamount,
-                          const QColor& fadecolor)
-{
-    QPalette pal;
-    pal.setColor(QPalette::Window, k_oled_black);
-    pal.setColor(QPalette::WindowText, k_oled_text);
-    pal.setColor(QPalette::Base, k_oled_black);
-    pal.setColor(QPalette::AlternateBase, k_oled_alt_base);
-    pal.setColor(QPalette::ToolTipBase, k_oled_tooltip_bg);
-    pal.setColor(QPalette::ToolTipText, k_oled_text);
-    pal.setColor(QPalette::Text, k_oled_text);
-    pal.setColor(QPalette::BrightText, k_oled_bright_text);
-    pal.setColor(QPalette::Link, k_oled_link);
-    pal.setColor(QPalette::Highlight, k_oled_accent);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-    pal.setColor(QPalette::Accent, k_oled_accent);
-#endif
-    pal.setColor(QPalette::HighlightedText, k_oled_black);
-    pal.setColor(QPalette::PlaceholderText, k_oled_placeholder);
-    pal.setColor(QPalette::Light, QColor(46, 46, 46));
-    pal.setColor(QPalette::Midlight, QColor(30, 30, 30));
-    pal.setColor(QPalette::Mid, QColor(38, 38, 38));
-    pal.setColor(QPalette::Dark, QColor(22, 22, 22));
-    pal.setColor(QPalette::Shadow, k_oled_black);
-
-    if (!win11native)
-    {
-        pal.setColor(QPalette::Button, k_oled_button_bg);
-        pal.setColor(QPalette::ButtonText, k_oled_text);
-    }
-
-    static constexpr std::array<QPalette::ColorRole, 14> k_fade_roles = {
-        QPalette::Window,        QPalette::WindowText,
-        QPalette::Base,          QPalette::AlternateBase,
-        QPalette::ToolTipBase,   QPalette::ToolTipText,
-        QPalette::Text,          QPalette::Button,
-        QPalette::ButtonText,    QPalette::BrightText,
-        QPalette::Link,          QPalette::Highlight,
-        QPalette::HighlightedText, QPalette::PlaceholderText,
-    };
-    for (const QPalette::ColorRole role : k_fade_roles)
-    {
-        blendOledDisabledRole(pal, fadeamount, fadecolor, role);
-    }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-    blendOledDisabledRole(pal, fadeamount, fadecolor, QPalette::Accent);
-#endif
-    return pal;
-}
 
 /// Thin proxy over QWindows11Style that preserves the unset resolveMask bits
 /// for Button and ButtonText so WinUI 3's native translucent white control
@@ -153,10 +79,6 @@ public:
         {
             return;
         }
-        // Give direct palette readers dark OLED fallback colors for
-        // Button/ButtonText, then restore the sparse resolveMask so
-        // QWindows11Style::controlFillBrush/controlTextColor continue using
-        // WinUI 3 translucent states.
         palette.setColor(QPalette::Active, QPalette::Button, k_oled_button_bg);
         palette.setColor(QPalette::Inactive, QPalette::Button,
                          k_oled_button_bg);
@@ -220,6 +142,8 @@ public:
                 break;
             case PE_PanelButtonCommand:
             case PE_FrameDefaultButton:
+            case PE_IndicatorCheckBox:
+            case PE_IndicatorRadioButton:
                 if (drawPrimitiveWithOutline<QStyleOptionButton>(
                         element, option, painter, widget))
                 {
@@ -228,14 +152,6 @@ public:
                 break;
             case PE_PanelButtonTool:
                 if (drawPrimitiveWithOutline<QStyleOptionToolButton>(
-                        element, option, painter, widget))
-                {
-                    return;
-                }
-                break;
-            case PE_IndicatorCheckBox:
-            case PE_IndicatorRadioButton:
-                if (drawPrimitiveWithOutline<QStyleOptionButton>(
                         element, option, painter, widget))
                 {
                     return;
@@ -321,30 +237,18 @@ public:
             }
         }
 
-        if (element == CE_HeaderSection)
+        if (element == CE_HeaderSection &&
+            drawControlWithOutline<QStyleOptionHeader>(element, option, painter,
+                                                       widget))
         {
-            if (const auto* header =
-                    qstyleoption_cast<const QStyleOptionHeader*>(option))
-            {
-                QStyleOptionHeader copy(*header);
-                copy.palette.setColor(QPalette::All, QPalette::Window,
-                                      k_fusion_outline_driver);
-                QProxyStyle::drawControl(element, &copy, painter, widget);
-                return;
-            }
+            return;
         }
 
-        if (element == CE_ProgressBarGroove)
+        if (element == CE_ProgressBarGroove &&
+            drawControlWithOutline<QStyleOptionProgressBar>(element, option,
+                                                            painter, widget))
         {
-            if (const auto* bar =
-                    qstyleoption_cast<const QStyleOptionProgressBar*>(option))
-            {
-                QStyleOptionProgressBar copy(*bar);
-                copy.palette.setColor(QPalette::All, QPalette::Window,
-                                      k_fusion_outline_driver);
-                QProxyStyle::drawControl(element, &copy, painter, widget);
-                return;
-            }
+            return;
         }
 
         QProxyStyle::drawControl(element, option, painter, widget);
@@ -441,6 +345,22 @@ private:
     }
 
     template <typename OptionType>
+    bool drawControlWithOutline(ControlElement element,
+                                const QStyleOption* option, QPainter* painter,
+                                const QWidget* widget) const
+    {
+        if (const auto* typed = qstyleoption_cast<const OptionType*>(option))
+        {
+            OptionType copy(*typed);
+            copy.palette.setColor(QPalette::All, QPalette::Window,
+                                  k_fusion_outline_driver);
+            QProxyStyle::drawControl(element, &copy, painter, widget);
+            return true;
+        }
+        return false;
+    }
+
+    template <typename OptionType>
     bool drawComplexWithOutline(ComplexControl control,
                                 const QStyleOptionComplex* option,
                                 QPainter* painter, const QWidget* widget) const
@@ -458,103 +378,21 @@ private:
 };
 }  // namespace
 
-OledTheme::OledTheme(Variant variant)
-    : m_variant(variant),
-      m_use_win11(variant == Variant::Native && hasNativeWin11Style())
+QStyle* create(bool win11)
 {
-}
-
-bool OledTheme::hasNativeWin11Style()
-{
-    return QStyleFactory::keys().contains("windows11"_L1, Qt::CaseInsensitive);
-}
-
-bool OledTheme::usesNativeWin11Style() const noexcept
-{
-    return m_use_win11;
-}
-
-QString OledTheme::id()
-{
-    return m_variant == Variant::Fusion ? u"oled_fusion"_s : u"oled"_s;
-}
-
-QString OledTheme::name()
-{
-    return m_variant == Variant::Fusion ? QObject::tr("OLED Dark (Fusion)")
-                                        : QObject::tr("OLED Dark");
-}
-
-QString OledTheme::qtTheme()
-{
-    return m_use_win11 ? u"windows11"_s : u"Fusion"_s;
-}
-
-QStyle* OledTheme::createStyle()
-{
-    QStyle* base = QStyleFactory::create(qtTheme());
-    if (!base)
+    if (win11)
     {
-        base = QStyleFactory::create(u"Fusion"_s);
-        if (!base)
+        if (QStyle* base = QStyleFactory::create(u"windows11"_s))
         {
-            return nullptr;
+            return new OledWin11ProxyStyle(base);
         }
-        return new OledFusionStyle(base);
     }
-    if (m_use_win11)
+    QStyle* fusion = QStyleFactory::create(u"Fusion"_s);
+    if (!fusion)
     {
-        return new OledWin11ProxyStyle(base);
+        return nullptr;
     }
-    return new OledFusionStyle(base);
+    return new OledFusionStyle(fusion);
 }
 
-bool OledTheme::hasColorScheme()
-{
-    return true;
-}
-
-QPalette OledTheme::colorScheme()
-{
-    return buildOledPalette(m_use_win11, fadeAmount(), fadeColor());
-}
-
-double OledTheme::fadeAmount()
-{
-    return 0.55;
-}
-
-QColor OledTheme::fadeColor()
-{
-    return k_oled_black;
-}
-
-Qt::ColorScheme OledTheme::themeColorScheme()
-{
-    return Qt::ColorScheme::Dark;
-}
-
-bool OledTheme::hasStyleSheet()
-{
-    return false;
-}
-
-QString OledTheme::appStyleSheet()
-{
-    return QString();
-}
-
-QColor OledTheme::windowCaptionColor() const
-{
-    return k_oled_black;
-}
-
-QColor OledTheme::windowBorderColor() const
-{
-    return k_oled_window_border;
-}
-
-QColor OledTheme::windowTitleTextColor() const
-{
-    return k_oled_text;
-}
+}  // namespace OledStyle
