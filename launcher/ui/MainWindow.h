@@ -60,7 +60,6 @@ class LabeledToolButton;
 class QLabel;
 class MinecraftLauncher;
 class InstanceView;
-class KonamiCode;
 class InstanceTask;
 
 class MainWindow : public QMainWindow
@@ -157,7 +156,6 @@ private Q_SLOTS:
     void updateNewsLabel();
     void updateCat();
     void onThemeOrAccentChanged();
-    void konamiTriggered();
     void globalSettingsClosed();
 
 #ifndef Q_OS_MACOS
@@ -197,7 +195,6 @@ private:
     QLabel* m_statusCenter = nullptr;
     QMenu* accountMenu = nullptr;
     QToolButton* accountMenuButton = nullptr;
-    KonamiCode* secretEventFilter = nullptr;
 
     unique_qobject_ptr<NewsChecker> m_newsChecker;
 

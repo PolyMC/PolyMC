@@ -112,8 +112,6 @@
 #include "ui/dialogs/ExportInstanceDialog.h"
 #include "ui/dialogs/UpdateModpackDialog.h"
 
-#include "KonamiCode.h"
-
 #include "InstanceCopyTask.h"
 
 #include "MMCTime.h"
@@ -1140,13 +1138,6 @@ MainWindow::MainWindow(QWidget* parent)
                 &QCoreApplication::quit);
     }
 
-    // Konami Code
-    {
-        secretEventFilter = new KonamiCode(this);
-        connect(secretEventFilter, &KonamiCode::triggered, this,
-                &MainWindow::konamiTriggered);
-    }
-
     // Add the news label to the news toolbar.
     {
         m_newsChecker.reset(
@@ -1411,11 +1402,6 @@ QMenu* MainWindow::createPopupMenu()
     QMenu* filtered_menu = QMainWindow::createPopupMenu();
     filtered_menu->removeAction(ui->mainToolBar->toggleViewAction());
     return filtered_menu;
-}
-
-void MainWindow::konamiTriggered()
-{
-    qCDebug(lcLauncher) << "Super Secret Mode ACTIVATED!";
 }
 
 void MainWindow::showInstanceContextMenu(const QPoint& pos)
@@ -1852,7 +1838,6 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev)
     {
         if (ev->type() == QEvent::KeyPress)
         {
-            secretEventFilter->input(ev);
             const auto* key_event = static_cast<const QKeyEvent*>(ev);
             switch (key_event->key())
             {

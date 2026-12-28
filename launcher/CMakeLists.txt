@@ -17,7 +17,6 @@ set(LAUNCHER_SOURCES
     InstanceTask.cpp
     JavaCommon.cpp
     Json.cpp
-    KonamiCode.cpp
     LaunchController.cpp
     LibraryUtils.cpp
     LoggedProcess.cpp
