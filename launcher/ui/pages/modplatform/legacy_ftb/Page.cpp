@@ -35,15 +35,23 @@
  */
 
 #include "Page.h"
-#include "ui_Page.h"
 
+#include <QComboBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QInputDialog>
 #include <QItemSelectionModel>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPersistentModelIndex>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSize>
+#include <QTabWidget>
+#include <QTreeView>
+#include <QVBoxLayout>
 
 #include "Application.h"
 #include "MMCStrings.h"
@@ -52,6 +60,7 @@
 #include "ui/dialogs/CustomMessageBox.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 #include "ui/pages/modplatform/PackFilterProxyModel.h"
+#include "ui/widgets/RemoteTextBrowser.h"
 
 #include "modplatform/legacy_ftb/PackFetchTask.h"
 #include "modplatform/legacy_ftb/PackInstallTask.h"
@@ -98,86 +107,97 @@ QIcon Page::icon() const
 }
 
 Page::Page(NewInstanceDialog* dialog, QWidget* parent)
-    : QWidget(parent), dialog(dialog), ui(new Ui::Page)
+    : QWidget(parent), dialog(dialog)
 {
     ftbFetchTask.reset(new PackFetchTask(APPLICATION->network()));
     ftbPrivatePacks.reset(new PrivatePackManager());
 
-    ui->setupUi(this);
+    auto* root = new QVBoxLayout(this);
+    m_tab_widget = new QTabWidget(this);
 
-    publicFilterModel = createLegacyFtbFilterModel(this);
-    publicListModel = new ListModel(this);
-    publicFilterModel->setSourceModel(publicListModel);
+    for (int i = 0; i < TabCount; ++i)
+    {
+        auto* container = new QWidget(m_tab_widget);
+        auto* grid = new QGridLayout(container);
 
-    ui->publicPackList->setModel(publicFilterModel);
-    ui->publicPackList->setSortingEnabled(true);
-    ui->publicPackList->header()->hide();
-    ui->publicPackList->setIndentation(0);
-    ui->publicPackList->setIconSize(QSize(42, 42));
+        Tab& tab = m_tabs[i];
+        tab.m_filter = createLegacyFtbFilterModel(this);
+        tab.m_list = new ListModel(this);
+        tab.m_filter->setSourceModel(tab.m_list);
 
-    ui->sortByBox->addItems(publicFilterModel->sortLabels());
-    ui->sortByBox->setCurrentIndex(publicFilterModel->currentSorting());
+        tab.m_view = new QTreeView(container);
+        tab.m_view->setAlternatingRowColors(true);
+        tab.m_view->setModel(tab.m_filter);
+        tab.m_view->setSortingEnabled(true);
+        tab.m_view->header()->hide();
+        tab.m_view->setIndentation(0);
+        tab.m_view->setIconSize(QSize(42, 42));
+        tab.m_view->selectionModel()->reset();
 
-    thirdPartyFilterModel = createLegacyFtbFilterModel(this);
-    thirdPartyModel = new ListModel(this);
-    thirdPartyFilterModel->setSourceModel(thirdPartyModel);
+        tab.m_description = new RemoteTextBrowser(container);
 
-    ui->thirdPartyPackList->setModel(thirdPartyFilterModel);
-    ui->thirdPartyPackList->setSortingEnabled(true);
-    ui->thirdPartyPackList->header()->hide();
-    ui->thirdPartyPackList->setIndentation(0);
-    ui->thirdPartyPackList->setIconSize(QSize(42, 42));
+        grid->addWidget(tab.m_view, 0, 0);
+        if (i == PrivateTab)
+        {
+            m_add_pack_btn = new QPushButton(container);
+            m_remove_pack_btn = new QPushButton(container);
+            grid->addWidget(m_add_pack_btn, 1, 0);
+            grid->addWidget(m_remove_pack_btn, 2, 0);
+            grid->addWidget(tab.m_description, 0, 1, 3, 1);
 
-    privateFilterModel = createLegacyFtbFilterModel(this);
-    privateListModel = new ListModel(this);
-    privateFilterModel->setSourceModel(privateListModel);
+            connect(m_add_pack_btn, &QPushButton::clicked, this,
+                    &Page::onAddPackClicked);
+            connect(m_remove_pack_btn, &QPushButton::clicked, this,
+                    &Page::onRemovePackClicked);
+        }
+        else
+        {
+            grid->addWidget(tab.m_description, 0, 1);
+        }
 
-    ui->privatePackList->setModel(privateFilterModel);
-    ui->privatePackList->setSortingEnabled(true);
-    ui->privatePackList->header()->hide();
-    ui->privatePackList->setIndentation(0);
-    ui->privatePackList->setIconSize(QSize(42, 42));
+        connect(tab.m_view->selectionModel(),
+                &QItemSelectionModel::currentChanged, this,
+                &Page::onCurrentPackChanged);
 
-    ui->versionSelectionBox->view()->setVerticalScrollBarPolicy(
+        m_tab_widget->addTab(container, QString());
+    }
+    root->addWidget(m_tab_widget, 1);
+
+    auto* bottom = new QHBoxLayout();
+    m_sort_by_box = new QComboBox(this);
+    m_sort_by_box->addItems(m_tabs[PublicTab].m_filter->sortLabels());
+    m_sort_by_box->setCurrentIndex(
+        m_tabs[PublicTab].m_filter->currentSorting());
+    bottom->addWidget(m_sort_by_box);
+
+    m_version_label = new QLabel(this);
+    m_version_label->setAlignment(Qt::AlignRight | Qt::AlignTrailing |
+                                  Qt::AlignVCenter);
+    bottom->addWidget(m_version_label);
+
+    m_version_selection_box = new QComboBox(this);
+    m_version_selection_box->view()->setVerticalScrollBarPolicy(
         Qt::ScrollBarAsNeeded);
-    ui->versionSelectionBox->view()->parentWidget()->setMaximumHeight(300);
+    if (QWidget* popup = m_version_selection_box->view()->parentWidget())
+    {
+        popup->setMaximumHeight(300);
+    }
+    m_version_label->setBuddy(m_version_selection_box);
+    bottom->addWidget(m_version_selection_box);
+    root->addLayout(bottom);
 
-    connect(ui->sortByBox, &QComboBox::currentIndexChanged, this,
+    connect(m_sort_by_box, &QComboBox::currentIndexChanged, this,
             &Page::onSortingSelectionChanged);
-    connect(ui->versionSelectionBox, &QComboBox::currentTextChanged, this,
+    connect(m_version_selection_box, &QComboBox::currentTextChanged, this,
             &Page::onVersionSelectionItemChanged);
-
-    connect(ui->publicPackList->selectionModel(),
-            &QItemSelectionModel::currentChanged, this,
-            &Page::onCurrentPackChanged);
-    connect(ui->thirdPartyPackList->selectionModel(),
-            &QItemSelectionModel::currentChanged, this,
-            &Page::onCurrentPackChanged);
-    connect(ui->privatePackList->selectionModel(),
-            &QItemSelectionModel::currentChanged, this,
-            &Page::onCurrentPackChanged);
-
-    connect(ui->addPackBtn, &QPushButton::clicked, this,
-            &Page::onAddPackClicked);
-    connect(ui->removePackBtn, &QPushButton::clicked, this,
-            &Page::onRemovePackClicked);
-
-    connect(ui->tabWidget, &QTabWidget::currentChanged, this,
+    connect(m_tab_widget, &QTabWidget::currentChanged, this,
             &Page::onTabChanged);
 
-    // ui->modpackInfo->setOpenExternalLinks(true);
-
-    ui->publicPackList->selectionModel()->reset();
-    ui->thirdPartyPackList->selectionModel()->reset();
-    ui->privatePackList->selectionModel()->reset();
-
-    onTabChanged(ui->tabWidget->currentIndex());
+    retranslate();
+    onTabChanged(m_tab_widget->currentIndex());
 }
 
-Page::~Page()
-{
-    delete ui;
-}
+Page::~Page() = default;
 
 bool Page::shouldDisplay() const
 {
@@ -206,8 +226,7 @@ void Page::openedImpl()
             ftbPrivatePacks->getCurrentPackCodes().values());
         initialized = true;
     }
-    if (currentList && currentList->currentIndex().isValid() &&
-        !selected.name.isEmpty())
+    if (activeTab().m_view->currentIndex().isValid() && !selected.name.isEmpty())
     {
         updateDescription(selected);
     }
@@ -216,19 +235,16 @@ void Page::openedImpl()
 
 void Page::closedImpl()
 {
-    ui->publicPackDescription->clear();
-    ui->thirdPartyPackDescription->clear();
-    ui->privatePackDescription->clear();
+    for (const Tab& tab : m_tabs)
+    {
+        tab.m_description->clear();
+    }
 }
 
 void Page::updateDescription(const Modpack& pack)
 {
-    if (!currentModpackInfo)
-    {
-        return;
-    }
     QString mods_list = pack.mods;
-    currentModpackInfo->setHtml(
+    activeTab().m_description->setHtml(
         u"Pack by <b>"_s + pack.author + u"</b><br>Minecraft "_s +
         pack.mcVersion + u"<br><br>"_s + pack.description + u"<ul><li>"_s +
         mods_list.replace(u";"_s, u"</li><li>"_s) + u"</li></ul>"_s);
@@ -236,7 +252,23 @@ void Page::updateDescription(const Modpack& pack)
 
 void Page::retranslate()
 {
-    ui->retranslateUi(this);
+    m_tab_widget->setTabText(PublicTab, tr("Public"));
+    m_tab_widget->setTabText(ThirdPartyTab, tr("3rd Party"));
+    m_tab_widget->setTabText(PrivateTab, tr("Private"));
+
+    m_tabs[PublicTab].m_view->setAccessibleName(tr("Public FTB modpacks"));
+    m_tabs[ThirdPartyTab].m_view->setAccessibleName(
+        tr("3rd party FTB modpacks"));
+    m_tabs[PrivateTab].m_view->setAccessibleName(tr("Private FTB modpacks"));
+    for (const Tab& tab : m_tabs)
+    {
+        tab.m_description->setAccessibleName(tr("Modpack description"));
+    }
+
+    m_add_pack_btn->setText(tr("Add pack"));
+    m_remove_pack_btn->setText(tr("Remove selected pack"));
+    m_sort_by_box->setAccessibleName(tr("Sort by"));
+    m_version_label->setText(tr("Version selected:"));
 }
 
 void Page::suggestCurrent()
@@ -266,17 +298,17 @@ void Page::suggestCurrent()
             : QString("ftb_"_L1 + logo_view);
 
     ListModel* model = nullptr;
-    if (selected.type == PackType::Public)
+    switch (selected.type)
     {
-        model = publicListModel;
-    }
-    else if (selected.type == PackType::ThirdParty)
-    {
-        model = thirdPartyModel;
-    }
-    else if (selected.type == PackType::Private)
-    {
-        model = privateListModel;
+        case PackType::Public:
+            model = m_tabs[PublicTab].m_list;
+            break;
+        case PackType::ThirdParty:
+            model = m_tabs[ThirdPartyTab].m_list;
+            break;
+        case PackType::Private:
+            model = m_tabs[PrivateTab].m_list;
+            break;
     }
     if (model)
     {
@@ -291,8 +323,8 @@ void Page::suggestCurrent()
 void Page::ftbPackDataDownloadSuccessfully(ModpackList official,
                                            ModpackList thirdparty)
 {
-    publicListModel->fill(official);
-    thirdPartyModel->fill(thirdparty);
+    m_tabs[PublicTab].m_list->fill(official);
+    m_tabs[ThirdPartyTab].m_list->fill(thirdparty);
 }
 
 void Page::ftbPackDataDownloadFailed(QString reason)
@@ -312,7 +344,7 @@ void Page::ftbPackDataDownloadAborted()
 
 void Page::ftbPrivatePackDataDownloadSuccessfully(const Modpack& pack)
 {
-    privateListModel->addPack(pack);
+    m_tabs[PrivateTab].m_list->addPack(pack);
 }
 
 void Page::ftbPrivatePackDataDownloadFailed(QString /*reason*/, QString code)
@@ -342,8 +374,8 @@ void Page::onCurrentPackChanged(QModelIndex current, QModelIndex /*previous*/)
 void Page::onPackSelectionChanged(Modpack* pack)
 {
     {
-        const QSignalBlocker blocker(ui->versionSelectionBox);
-        ui->versionSelectionBox->clear();
+        const QSignalBlocker blocker(m_version_selection_box);
+        m_version_selection_box->clear();
         if (pack)
         {
             selected = *pack;
@@ -356,20 +388,20 @@ void Page::onPackSelectionChanged(Modpack* pack)
                 {
                     current_added = true;
                 }
-                ui->versionSelectionBox->addItem(pack->oldVersions.at(i));
+                m_version_selection_box->addItem(pack->oldVersions.at(i));
             }
 
             if (!current_added)
             {
-                ui->versionSelectionBox->addItem(pack->currentVersion);
+                m_version_selection_box->addItem(pack->currentVersion);
             }
-            selectedVersion = ui->versionSelectionBox->currentText();
+            selectedVersion = m_version_selection_box->currentText();
         }
         else
         {
             selected = {};
             selectedVersion.clear();
-            currentModpackInfo->clear();
+            activeTab().m_description->clear();
             if (isOpened)
             {
                 dialog->setSuggestedPack();
@@ -394,41 +426,22 @@ void Page::onVersionSelectionItemChanged(QString version)
 
 void Page::onSortingSelectionChanged(int index)
 {
-    publicFilterModel->setSorting(index);
-    thirdPartyFilterModel->setSorting(index);
-    privateFilterModel->setSorting(index);
+    for (const Tab& tab : m_tabs)
+    {
+        tab.m_filter->setSorting(index);
+    }
 }
 
 void Page::onTabChanged(int tab)
 {
-    if (currentModpackInfo)
-    {
-        currentModpackInfo->clear();
-    }
+    activeTab().m_description->clear();
+    m_active_tab = (tab >= 0 && tab < TabCount) ? tab : PublicTab;
 
-    if (tab == 1)
-    {
-        currentModel = thirdPartyFilterModel;
-        currentList = ui->thirdPartyPackList;
-        currentModpackInfo = ui->thirdPartyPackDescription;
-    }
-    else if (tab == 2)
-    {
-        currentModel = privateFilterModel;
-        currentList = ui->privatePackList;
-        currentModpackInfo = ui->privatePackDescription;
-    }
-    else
-    {
-        currentModel = publicFilterModel;
-        currentList = ui->publicPackList;
-        currentModpackInfo = ui->publicPackDescription;
-    }
-
-    const QModelIndex index = currentList->currentIndex();
+    const QModelIndex index = activeTab().m_view->currentIndex();
     if (index.isValid())
     {
-        auto pack = currentModel->data(index, Qt::UserRole).value<Modpack>();
+        auto pack =
+            activeTab().m_filter->data(index, Qt::UserRole).value<Modpack>();
         onPackSelectionChanged(&pack);
     }
     else
@@ -452,7 +465,8 @@ void Page::onAddPackClicked()
 
 void Page::onRemovePackClicked()
 {
-    const auto index = ui->privatePackList->currentIndex();
+    Tab& private_tab = m_tabs[PrivateTab];
+    const auto index = private_tab.m_view->currentIndex();
     if (!index.isValid())
     {
         return;
@@ -461,8 +475,8 @@ void Page::onRemovePackClicked()
     // the pack list. The list can also change while the question is shown, so
     // keep track of the row.
     const QPersistentModelIndex source_index(
-        privateFilterModel->mapToSource(index));
-    const Modpack pack = privateListModel->at(source_index.row());
+        private_tab.m_filter->mapToSource(index));
+    const Modpack pack = private_tab.m_list->at(source_index.row());
     const auto answer = QMessageBox::question(
         this, tr("Remove pack"),
         tr("Are you sure you want to remove pack %1?").arg(pack.name),
@@ -475,18 +489,18 @@ void Page::onRemovePackClicked()
     ftbPrivatePacks->remove(pack.packCode);
     if (source_index.isValid())
     {
-        privateListModel->remove(source_index.row());
+        private_tab.m_list->remove(source_index.row());
     }
     else
     {
         // The list got reset meanwhile (a private pack finished loading), so
         // look the pack up again
-        for (int row = 0; row < privateListModel->rowCount(QModelIndex());
+        for (int row = 0; row < private_tab.m_list->rowCount(QModelIndex());
              row++)
         {
-            if (privateListModel->at(row).packCode == pack.packCode)
+            if (private_tab.m_list->at(row).packCode == pack.packCode)
             {
-                privateListModel->remove(row);
+                private_tab.m_list->remove(row);
                 break;
             }
         }

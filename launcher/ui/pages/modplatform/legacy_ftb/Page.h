@@ -35,12 +35,12 @@
 
 #pragma once
 
-#include <QWidget>
-#include <QTreeView>
 #include <QIcon>
 #include <QModelIndex>
 #include <QString>
+#include <QWidget>
 
+#include <array>
 #include <memory>
 
 #include "ui/pages/BasePage.h"
@@ -50,15 +50,15 @@
 
 class NewInstanceDialog;
 class PackFilterProxyModel;
+class QComboBox;
+class QLabel;
+class QPushButton;
+class QTabWidget;
+class QTreeView;
 class RemoteTextBrowser;
 
 namespace LegacyFTB
 {
-
-namespace Ui
-{
-class Page;
-}
 
 class ListModel;
 class PrivatePackManager;
@@ -112,29 +112,44 @@ private Q_SLOTS:
     void onRemovePackClicked();
 
 private:
-    PackFilterProxyModel* currentModel = nullptr;
-    QTreeView* currentList = nullptr;
-    RemoteTextBrowser* currentModpackInfo = nullptr;
+    struct Tab
+    {
+        ListModel* m_list = nullptr;
+        PackFilterProxyModel* m_filter = nullptr;
+        QTreeView* m_view = nullptr;
+        RemoteTextBrowser* m_description = nullptr;
+    };
 
+    enum TabIndex
+    {
+        PublicTab = 0,
+        ThirdPartyTab = 1,
+        PrivateTab = 2,
+        TabCount = 3,
+    };
+
+    Tab& activeTab()
+    {
+        return m_tabs[m_active_tab];
+    }
+
+    int m_active_tab = PublicTab;
     bool initialized = false;
     Modpack selected;
     QString selectedVersion;
 
-    ListModel* publicListModel = nullptr;
-    PackFilterProxyModel* publicFilterModel = nullptr;
-
-    ListModel* thirdPartyModel = nullptr;
-    PackFilterProxyModel* thirdPartyFilterModel = nullptr;
-
-    ListModel* privateListModel = nullptr;
-    PackFilterProxyModel* privateFilterModel = nullptr;
+    std::array<Tab, TabCount> m_tabs{};
+    QTabWidget* m_tab_widget = nullptr;
+    QPushButton* m_add_pack_btn = nullptr;
+    QPushButton* m_remove_pack_btn = nullptr;
+    QComboBox* m_sort_by_box = nullptr;
+    QLabel* m_version_label = nullptr;
+    QComboBox* m_version_selection_box = nullptr;
 
     unique_qobject_ptr<PackFetchTask> ftbFetchTask;
     std::unique_ptr<PrivatePackManager> ftbPrivatePacks;
 
     NewInstanceDialog* dialog = nullptr;
-
-    Ui::Page* ui = nullptr;
 };
 
 }  // namespace LegacyFTB
