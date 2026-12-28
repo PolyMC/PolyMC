@@ -63,59 +63,75 @@ namespace JavaRuntime
 /** Long-term support releases, the ones Minecraft targets. */
 bool isLts(int major);
 
-/** Lists the major Java versions a provider offers for this platform, newest
- * first. */
-class VersionListTask : public Task
+/** Shared metadata-index-first, provider-fallback base for Java list queries. */
+class JavaMetadataTask : public Task
 {
     Q_OBJECT
 public:
-    explicit VersionListTask(Provider provider);
+    explicit JavaMetadataTask(Provider provider);
 
     Provider provider() const
     {
         return m_provider;
-    }
-    QList<int> majors() const
-    {
-        return m_majors;
     }
 
     bool abort() override;
 
 protected:
     void executeTask() override;
+    void startProviderDownload(const QString& jobname, const QString& status,
+                               const QUrl& url);
+
+    virtual QString initialStatus() const = 0;
+    virtual QString metaListStatus() const = 0;
+    virtual void onMetaListLoaded() = 0;
+    virtual void fetchFromProvider() = 0;
+    virtual void parseProviderData(const QByteArray& data) = 0;
+
+    Provider m_provider;
+    NetJob::Ptr m_job;
+    QPointer<Task> m_metaTask;
+    QByteArray m_data;
 
 private Q_SLOTS:
     void jobSucceeded();
     void jobFailed(QString reason);
     void metaIndexLoaded();
     void metaListLoaded();
+};
+
+/** Lists the major Java versions a provider offers for this platform, newest
+ * first. */
+class VersionListTask : public JavaMetadataTask
+{
+    Q_OBJECT
+public:
+    explicit VersionListTask(Provider provider);
+
+    QList<int> majors() const
+    {
+        return m_majors;
+    }
+
+protected:
+    QString initialStatus() const override;
+    QString metaListStatus() const override;
+    void onMetaListLoaded() override;
+    void fetchFromProvider() override;
+    void parseProviderData(const QByteArray& data) override;
 
 private:
-    /** Asks the provider itself, when the metadata server doesn't list its
-     * runtimes. */
-    void fetchFromProvider();
-    void parse();
-
-    Provider m_provider;
-    NetJob::Ptr m_job;
-    QPointer<Task> m_metaTask;
-    QByteArray m_data;
     QList<int> m_majors;
 };
 
 /** Lists the builds a provider offers for one major version on this platform,
  * newest first. */
-class ReleaseListTask : public Task
+class ReleaseListTask : public JavaMetadataTask
 {
     Q_OBJECT
 public:
     ReleaseListTask(Provider provider, int major);
 
-    Provider provider() const
-    {
-        return m_provider;
-    }
     int majorVersion() const
     {
         return m_major;
@@ -129,29 +145,18 @@ public:
      * newest JDK if there is no JRE. */
     std::optional<Release> recommended() const;
 
-    bool abort() override;
-
 protected:
-    void executeTask() override;
+    QString initialStatus() const override;
+    QString metaListStatus() const override;
+    void onMetaListLoaded() override;
+    void fetchFromProvider() override;
+    void parseProviderData(const QByteArray& data) override;
 
 private Q_SLOTS:
-    void jobSucceeded();
-    void jobFailed(QString reason);
-    void metaIndexLoaded();
-    void metaListLoaded();
     void metaVersionLoaded();
 
 private:
-    /** Asks the provider itself, when the metadata server doesn't list its
-     * runtimes. */
-    void fetchFromProvider();
-    void parse();
-
-    Provider m_provider;
     int m_major;
-    NetJob::Ptr m_job;
-    QPointer<Task> m_metaTask;
-    QByteArray m_data;
     QList<Release> m_releases;
 };
 

@@ -595,13 +595,13 @@ bool isLts(int major)
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-VersionListTask::VersionListTask(Provider provider)
+JavaMetadataTask::JavaMetadataTask(Provider provider)
     : Task(nullptr), m_provider(provider)
 {
     setAbortable(true);
 }
 
-bool VersionListTask::abort()
+bool JavaMetadataTask::abort()
 {
     if (m_job)
     {
@@ -615,7 +615,7 @@ bool VersionListTask::abort()
     return true;
 }
 
-void VersionListTask::executeTask()
+void JavaMetadataTask::executeTask()
 {
     if (!platformSupported())
     {
@@ -625,18 +625,18 @@ void VersionListTask::executeTask()
 
     // A metadata server that lists the provider's runtimes, like Prism
     // Launcher's, is used instead of the provider's own servers
-    setStatus(tr("Fetching Java versions"));
+    setStatus(initialStatus());
     m_metaTask = loadMetaIndex();
     if (m_metaTask)
     {
         connect(m_metaTask.data(), &Task::finished, this,
-                &VersionListTask::metaIndexLoaded, Qt::QueuedConnection);
+                &JavaMetadataTask::metaIndexLoaded, Qt::QueuedConnection);
         return;
     }
     metaIndexLoaded();
 }
 
-void VersionListTask::metaIndexLoaded()
+void JavaMetadataTask::metaIndexLoaded()
 {
     m_metaTask.clear();
     auto* index = APPLICATION->metadataIndex();
@@ -647,20 +647,20 @@ void VersionListTask::metaIndexLoaded()
         return;
     }
 
-    setStatus(tr("Fetching Java versions from metadata server"));
+    setStatus(metaListStatus());
     auto list = index->get(uid);
     list->load(Net::Mode::Online);
     m_metaTask = list->getCurrentTask();
     if (m_metaTask)
     {
         connect(m_metaTask.data(), &Task::finished, this,
-                &VersionListTask::metaListLoaded, Qt::QueuedConnection);
+                &JavaMetadataTask::metaListLoaded, Qt::QueuedConnection);
         return;
     }
     metaListLoaded();
 }
 
-void VersionListTask::metaListLoaded()
+void JavaMetadataTask::metaListLoaded()
 {
     m_metaTask.clear();
     auto list = APPLICATION->metadataIndex()->get(metaUid(m_provider));
@@ -670,7 +670,56 @@ void VersionListTask::metaListLoaded()
             tr("Could not load the Java versions from the metadata server."));
         return;
     }
+    onMetaListLoaded();
+}
 
+void JavaMetadataTask::startProviderDownload(const QString& jobname,
+                                             const QString& status,
+                                             const QUrl& url)
+{
+    setStatus(status);
+    m_job.reset(new NetJob(jobname, APPLICATION->network()));
+    m_job->addNetAction(Net::Download::makeByteArray(url, &m_data));
+    connect(m_job.get(), &Task::succeeded, this,
+            &JavaMetadataTask::jobSucceeded);
+    connect(m_job.get(), &Task::failed, this, &JavaMetadataTask::jobFailed);
+    connect(m_job.get(), &Task::progress, this, &Task::setProgress);
+    connect(m_job.get(), &Task::details, this, &Task::details);
+    m_job->start();
+}
+
+void JavaMetadataTask::jobSucceeded()
+{
+    m_job.reset();
+    parseProviderData(m_data);
+    emitSucceeded();
+}
+
+void JavaMetadataTask::jobFailed(QString reason)
+{
+    m_job.reset();
+    emitFailed(reason);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+VersionListTask::VersionListTask(Provider provider) : JavaMetadataTask(provider)
+{
+}
+
+QString VersionListTask::initialStatus() const
+{
+    return tr("Fetching Java versions");
+}
+
+QString VersionListTask::metaListStatus() const
+{
+    return tr("Fetching Java versions from metadata server");
+}
+
+void VersionListTask::onMetaListLoaded()
+{
+    auto list = APPLICATION->metadataIndex()->get(metaUid(m_provider));
     std::set<int> majors;
     for (const auto& version : list->versions())
     {
@@ -707,34 +756,15 @@ void VersionListTask::fetchFromProvider()
             return;
     }
 
-    setStatus(
-        tr("Fetching Java versions from %1").arg(providerName(m_provider)));
-    m_job.reset(new NetJob(tr("Java version list"), APPLICATION->network()));
-    m_job->addNetAction(Net::Download::makeByteArray(url, &m_data));
-    connect(m_job.get(), &Task::succeeded, this,
-            &VersionListTask::jobSucceeded);
-    connect(m_job.get(), &Task::failed, this, &VersionListTask::jobFailed);
-    connect(m_job.get(), &Task::progress, this, &Task::setProgress);
-    connect(m_job.get(), &Task::details, this, &Task::details);
-    m_job->start();
+    startProviderDownload(
+        tr("Java version list"),
+        tr("Fetching Java versions from %1").arg(providerName(m_provider)),
+        url);
 }
 
-void VersionListTask::jobSucceeded()
+void VersionListTask::parseProviderData(const QByteArray& data)
 {
-    m_job.reset();
-    parse();
-    emitSucceeded();
-}
-
-void VersionListTask::jobFailed(QString reason)
-{
-    m_job.reset();
-    emitFailed(reason);
-}
-
-void VersionListTask::parse()
-{
-    const auto doc = parseJson(m_data);
+    const auto doc = parseJson(data);
     std::set<int> majors;
 
     switch (m_provider)
@@ -792,81 +822,24 @@ void VersionListTask::parse()
 // ---------------------------------------------------------------------------------------------------------------------
 
 ReleaseListTask::ReleaseListTask(Provider provider, int major)
-    : Task(nullptr), m_provider(provider), m_major(major)
+    : JavaMetadataTask(provider), m_major(major)
 {
-    setAbortable(true);
 }
 
-bool ReleaseListTask::abort()
+QString ReleaseListTask::initialStatus() const
 {
-    if (m_job)
-    {
-        m_job->abort();
-    }
-    if (m_metaTask)
-    {
-        disconnect(m_metaTask.data(), nullptr, this, nullptr);
-    }
-    emitAborted();
-    return true;
+    return tr("Fetching Java %1 builds").arg(m_major);
 }
 
-void ReleaseListTask::executeTask()
+QString ReleaseListTask::metaListStatus() const
 {
-    if (!platformSupported())
-    {
-        emitFailed(tr("Downloading Java is not supported on this platform."));
-        return;
-    }
-
-    // Like the version list, the metadata server comes first when it lists
-    // the provider's runtimes
-    setStatus(tr("Fetching Java %1 builds").arg(m_major));
-    m_metaTask = loadMetaIndex();
-    if (m_metaTask)
-    {
-        connect(m_metaTask.data(), &Task::finished, this,
-                &ReleaseListTask::metaIndexLoaded, Qt::QueuedConnection);
-        return;
-    }
-    metaIndexLoaded();
+    return tr("Fetching Java %1 builds from metadata server").arg(m_major);
 }
 
-void ReleaseListTask::metaIndexLoaded()
+void ReleaseListTask::onMetaListLoaded()
 {
-    m_metaTask.clear();
-    auto* index = APPLICATION->metadataIndex();
-    const QString uid = metaUid(m_provider);
-    if (!index->isLoaded() || !index->hasUid(uid))
-    {
-        fetchFromProvider();
-        return;
-    }
-
-    setStatus(tr("Fetching Java %1 builds from metadata server").arg(m_major));
-    auto list = index->get(uid);
-    list->load(Net::Mode::Online);
-    m_metaTask = list->getCurrentTask();
-    if (m_metaTask)
-    {
-        connect(m_metaTask.data(), &Task::finished, this,
-                &ReleaseListTask::metaListLoaded, Qt::QueuedConnection);
-        return;
-    }
-    metaListLoaded();
-}
-
-void ReleaseListTask::metaListLoaded()
-{
-    m_metaTask.clear();
     const QString uid = metaUid(m_provider);
     auto list = APPLICATION->metadataIndex()->get(uid);
-    if (!list->isLoaded())
-    {
-        emitFailed(
-            tr("Could not load the Java versions from the metadata server."));
-        return;
-    }
     // The metadata server is the source for this provider now, so a major it
     // doesn't list has no builds
     const QString id = u"java%1"_s.arg(m_major);
@@ -908,36 +881,16 @@ void ReleaseListTask::metaVersionLoaded()
 
 void ReleaseListTask::fetchFromProvider()
 {
-    setStatus(tr("Fetching Java %1 builds from %2")
-                  .arg(m_major)
-                  .arg(providerName(m_provider)));
-    m_job.reset(new NetJob(tr("Java release list"), APPLICATION->network()));
-    m_job->addNetAction(Net::Download::makeByteArray(
-        releaseListUrl(m_provider, m_major), &m_data));
-    connect(m_job.get(), &Task::succeeded, this,
-            &ReleaseListTask::jobSucceeded);
-    connect(m_job.get(), &Task::failed, this, &ReleaseListTask::jobFailed);
-    connect(m_job.get(), &Task::progress, this, &Task::setProgress);
-    connect(m_job.get(), &Task::details, this, &Task::details);
-    m_job->start();
+    startProviderDownload(tr("Java release list"),
+                          tr("Fetching Java %1 builds from %2")
+                              .arg(m_major)
+                              .arg(providerName(m_provider)),
+                          releaseListUrl(m_provider, m_major));
 }
 
-void ReleaseListTask::jobSucceeded()
+void ReleaseListTask::parseProviderData(const QByteArray& data)
 {
-    m_job.reset();
-    parse();
-    emitSucceeded();
-}
-
-void ReleaseListTask::jobFailed(QString reason)
-{
-    m_job.reset();
-    emitFailed(reason);
-}
-
-void ReleaseListTask::parse()
-{
-    const auto doc = parseJson(m_data);
+    const auto doc = parseJson(data);
     switch (m_provider)
     {
         case Provider::Mojang:
