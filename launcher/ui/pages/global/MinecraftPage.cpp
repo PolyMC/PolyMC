@@ -34,35 +34,76 @@
  */
 
 #include "MinecraftPage.h"
-#include "ui_MinecraftPage.h"
+
+#include <QCheckBox>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
 #include "Application.h"
-#include "BuildConfig.h"
 #include "settings/SettingsObject.h"
+#include "ui/widgets/SettingsWidgets.h"
 
 using namespace Qt::StringLiterals;
 
-MinecraftPage::MinecraftPage(QWidget* parent)
-    : QWidget(parent), ui(new Ui::MinecraftPage)
+namespace
 {
-    ui->setupUi(this);
-#if !defined(Q_OS_LINUX)
-    ui->tabWidget->setTabVisible(ui->tabWidget->indexOf(ui->performanceTab),
-                                 false);
-#endif
-    connect(ui->useNativeGLFWCheck, &QAbstractButton::toggled,
-            ui->lineEditGLFWPath, &QWidget::setEnabled);
-    connect(ui->useNativeOpenALCheck, &QAbstractButton::toggled,
-            ui->lineEditOpenALPath, &QWidget::setEnabled);
-    connect(ui->useNativeSDLCheck, &QAbstractButton::toggled,
-            ui->lineEditSDLPath, &QWidget::setEnabled);
-    loadSettings();
-    updateCheckboxStuff();
+QWidget* makeTabPage(QTabWidget* tabs, QWidget* child)
+{
+    auto* page = new QWidget(tabs);
+    auto* layout = new QVBoxLayout(page);
+    layout->addWidget(child);
+    layout->addStretch(1);
+    return page;
 }
+}  // namespace
 
-MinecraftPage::~MinecraftPage()
+MinecraftPage::MinecraftPage(QWidget* parent) : QWidget(parent)
 {
-    delete ui;
+    auto* root_layout = new QVBoxLayout(this);
+    root_layout->setContentsMargins(0, 0, 0, 0);
+
+    m_tabs = new QTabWidget(this);
+    root_layout->addWidget(m_tabs);
+
+    m_window_widget = new GameWindowSettingsWidget(m_tabs);
+    m_tabs->addTab(makeTabPage(m_tabs, m_window_widget), QString());
+
+    m_native_libs_widget = new NativeLibrariesWidget(m_tabs);
+    m_tabs->addTab(makeTabPage(m_tabs, m_native_libs_widget), QString());
+
+    m_performance_widget = new PerformanceSettingsWidget(m_tabs);
+    auto* perf_tab = makeTabPage(m_tabs, m_performance_widget);
+    const int perf_index = m_tabs->addTab(perf_tab, QString());
+#if !defined(Q_OS_LINUX)
+    m_tabs->setTabVisible(perf_index, false);
+#else
+    Q_UNUSED(perf_index);
+#endif
+
+    auto* game_time_tab = new QWidget(m_tabs);
+    auto* game_time_layout = new QVBoxLayout(game_time_tab);
+    m_show_game_time = new QCheckBox(game_time_tab);
+    m_show_global_game_time = new QCheckBox(game_time_tab);
+    m_record_game_time = new QCheckBox(game_time_tab);
+    game_time_layout->addWidget(m_show_game_time);
+    game_time_layout->addWidget(m_show_global_game_time);
+    game_time_layout->addWidget(m_record_game_time);
+    game_time_layout->addStretch(1);
+    m_tabs->addTab(game_time_tab, QString());
+
+    auto* misc_tab = new QWidget(m_tabs);
+    auto* misc_layout = new QVBoxLayout(misc_tab);
+    m_close_after_launch = new QCheckBox(misc_tab);
+    m_quit_after_game_stop = new QCheckBox(misc_tab);
+    m_agent_checkbox = new QCheckBox(misc_tab);
+    misc_layout->addWidget(m_close_after_launch);
+    misc_layout->addWidget(m_quit_after_game_stop);
+    misc_layout->addWidget(m_agent_checkbox);
+    misc_layout->addStretch(1);
+    m_tabs->addTab(misc_tab, QString());
+
+    retranslate();
+    loadSettings();
 }
 
 QIcon MinecraftPage::icon() const
@@ -76,126 +117,71 @@ bool MinecraftPage::apply()
     return true;
 }
 
-void MinecraftPage::updateCheckboxStuff()
-{
-    ui->windowWidthSpinBox->setEnabled(!ui->maximizedCheckBox->isChecked());
-    ui->windowHeightSpinBox->setEnabled(!ui->maximizedCheckBox->isChecked());
-}
-
-void MinecraftPage::on_maximizedCheckBox_clicked(bool /*checked*/)
-{
-    updateCheckboxStuff();
-}
-
 void MinecraftPage::applySettings()
 {
-    auto s = APPLICATION->settings();
+    auto* s = APPLICATION->settings().get();
+    m_window_widget->apply(s);
+    m_native_libs_widget->apply(s);
+    m_performance_widget->apply(s);
 
-    // Window Size
-    s->set(u"LaunchMaximized"_s, ui->maximizedCheckBox->isChecked());
-    s->set(u"MinecraftWinWidth"_s, ui->windowWidthSpinBox->value());
-    s->set(u"MinecraftWinHeight"_s, ui->windowHeightSpinBox->value());
+    s->set(u"ShowGameTime"_s, m_show_game_time->isChecked());
+    s->set(u"ShowGlobalGameTime"_s, m_show_global_game_time->isChecked());
+    s->set(u"RecordGameTime"_s, m_record_game_time->isChecked());
 
-    // Native library workarounds
-    s->set(u"UseNativeOpenAL"_s, ui->useNativeOpenALCheck->isChecked());
-    s->set(u"CustomOpenALPath"_s, ui->lineEditOpenALPath->text().trimmed());
-    s->set(u"UseNativeGLFW"_s, ui->useNativeGLFWCheck->isChecked());
-    s->set(u"CustomGLFWPath"_s, ui->lineEditGLFWPath->text().trimmed());
-    s->set(u"UseNativeSDL"_s, ui->useNativeSDLCheck->isChecked());
-    s->set(u"CustomSDLPath"_s, ui->lineEditSDLPath->text().trimmed());
-
-    // Performance related options
-    s->set(u"EnableFeralGamemode"_s, ui->enableFeralGamemodeCheck->isChecked());
-    s->set(u"EnableMangoHud"_s, ui->enableMangoHud->isChecked());
-    s->set(u"UseDiscreteGpu"_s, ui->useDiscreteGpuCheck->isChecked());
-    s->set(u"UseZink"_s, ui->useZink->isChecked());
-
-    // Game time
-    s->set(u"ShowGameTime"_s, ui->showGameTime->isChecked());
-    s->set(u"ShowGlobalGameTime"_s, ui->showGlobalGameTime->isChecked());
-    s->set(u"RecordGameTime"_s, ui->recordGameTime->isChecked());
-
-    // Miscellaneous
-    s->set(u"CloseAfterLaunch"_s, ui->closeAfterLaunchCheck->isChecked());
-    s->set(u"QuitAfterGameStop"_s, ui->quitAfterGameStopCheck->isChecked());
-    s->set(u"UseLoki"_s, ui->agentCheckbox->isChecked());
+    s->set(u"CloseAfterLaunch"_s, m_close_after_launch->isChecked());
+    s->set(u"QuitAfterGameStop"_s, m_quit_after_game_stop->isChecked());
+    s->set(u"UseLoki"_s, m_agent_checkbox->isChecked());
 }
 
 void MinecraftPage::loadSettings()
 {
-    auto s = APPLICATION->settings();
+    auto* s = APPLICATION->settings().get();
+    m_window_widget->load(s);
+    m_native_libs_widget->load(s);
+    m_performance_widget->load(s);
 
-    // Window Size
-    ui->maximizedCheckBox->setChecked(s->get(u"LaunchMaximized"_s).toBool());
-    ui->windowWidthSpinBox->setValue(s->get(u"MinecraftWinWidth"_s).toInt());
-    ui->windowHeightSpinBox->setValue(s->get(u"MinecraftWinHeight"_s).toInt());
+    m_show_game_time->setChecked(s->get(u"ShowGameTime"_s).toBool());
+    m_show_global_game_time->setChecked(
+        s->get(u"ShowGlobalGameTime"_s).toBool());
+    m_record_game_time->setChecked(s->get(u"RecordGameTime"_s).toBool());
 
-    const bool native_openal = s->get(u"UseNativeOpenAL"_s).toBool();
-    ui->useNativeOpenALCheck->setChecked(native_openal);
-    ui->lineEditOpenALPath->setEnabled(native_openal);
-    ui->lineEditOpenALPath->setText(
-        s->get(u"CustomOpenALPath"_s).toString().trimmed());
-    const QString detected_openal = APPLICATION->detectedOpenALPath();
-    ui->lineEditOpenALPath->setPlaceholderText(
-        detected_openal.isEmpty()
-            ? tr("Path to %1 library file").arg(BuildConfig.OPENAL_LIBRARY_NAME)
-            : detected_openal);
-
-    const bool native_glfw = s->get(u"UseNativeGLFW"_s).toBool();
-    ui->useNativeGLFWCheck->setChecked(native_glfw);
-    ui->lineEditGLFWPath->setEnabled(native_glfw);
-    ui->lineEditGLFWPath->setText(
-        s->get(u"CustomGLFWPath"_s).toString().trimmed());
-    const QString detected_glfw = APPLICATION->detectedGLFWPath();
-    ui->lineEditGLFWPath->setPlaceholderText(
-        detected_glfw.isEmpty()
-            ? tr("Path to %1 library file").arg(BuildConfig.GLFW_LIBRARY_NAME)
-            : detected_glfw);
-
-    const bool native_sdl = s->get(u"UseNativeSDL"_s).toBool();
-    ui->useNativeSDLCheck->setChecked(native_sdl);
-    ui->lineEditSDLPath->setEnabled(native_sdl);
-    ui->lineEditSDLPath->setText(
-        s->get(u"CustomSDLPath"_s).toString().trimmed());
-    const QString detected_sdl = APPLICATION->detectedSDLPath();
-    ui->lineEditSDLPath->setPlaceholderText(
-        detected_sdl.isEmpty()
-            ? tr("Path to %1 library file").arg(BuildConfig.SDL_LIBRARY_NAME)
-            : detected_sdl);
-
-    ui->enableFeralGamemodeCheck->setChecked(
-        s->get(u"EnableFeralGamemode"_s).toBool());
-    ui->enableMangoHud->setChecked(s->get(u"EnableMangoHud"_s).toBool());
-    ui->useDiscreteGpuCheck->setChecked(s->get(u"UseDiscreteGpu"_s).toBool());
-    ui->useZink->setChecked(s->get(u"UseZink"_s).toBool());
-
-    if (!(APPLICATION->capabilities() & Application::SupportsGameMode))
-    {
-        ui->enableFeralGamemodeCheck->setDisabled(true);
-        ui->enableFeralGamemodeCheck->setToolTip(tr(
-            "Feral Interactive's GameMode could not be found on your system."));
-    }
-
-    if (!(APPLICATION->capabilities() & Application::SupportsMangoHud))
-    {
-        ui->enableMangoHud->setDisabled(true);
-        ui->enableMangoHud->setToolTip(
-            tr("MangoHud could not be found on your system."));
-    }
-
-    ui->showGameTime->setChecked(s->get(u"ShowGameTime"_s).toBool());
-    ui->showGlobalGameTime->setChecked(s->get(u"ShowGlobalGameTime"_s).toBool());
-    ui->recordGameTime->setChecked(s->get(u"RecordGameTime"_s).toBool());
-
-    ui->closeAfterLaunchCheck->setChecked(s->get(u"CloseAfterLaunch"_s).toBool());
-    ui->quitAfterGameStopCheck->setChecked(
+    m_close_after_launch->setChecked(s->get(u"CloseAfterLaunch"_s).toBool());
+    m_quit_after_game_stop->setChecked(
         s->get(u"QuitAfterGameStop"_s).toBool());
-    ui->agentCheckbox->setChecked(s->get(u"UseLoki"_s).toBool());
+    m_agent_checkbox->setChecked(s->get(u"UseLoki"_s).toBool());
 }
 
 void MinecraftPage::retranslate()
 {
-    ui->retranslateUi(this);
+    m_tabs->setTabText(0, tr("Window"));
+    m_tabs->setTabText(1, tr("Libraries"));
+    m_tabs->setTabText(2, tr("Performance"));
+    m_tabs->setTabText(3, tr("Game Time"));
+    m_tabs->setTabText(4, tr("Miscellaneous"));
+
+    m_window_widget->retranslate();
+    m_native_libs_widget->retranslate();
+    m_performance_widget->retranslate();
+
+    m_show_game_time->setText(tr("Show time spent &playing instances"));
+    m_show_global_game_time->setText(
+        tr("Show time spent playing across &all instances"));
+    m_record_game_time->setText(tr("&Record time spent playing instances"));
+
+    m_close_after_launch->setText(
+        tr("&Close the launcher after game window opens"));
+    m_close_after_launch->setToolTip(
+        tr("The launcher will automatically reopen when the game crashes or "
+           "exits."));
+    m_quit_after_game_stop->setText(
+        tr("&Quit the launcher after game window closes"));
+    m_quit_after_game_stop->setToolTip(
+        tr("The launcher will automatically quit after the game exits or "
+           "crashes."));
+    m_agent_checkbox->setText(tr("Use Loki instead of authlib-injector"));
+    m_agent_checkbox->setToolTip(
+        tr("Uses unmojang's Loki instead of authlib-injector (forced on "
+           "versions < 1.7.2, preferred on versions < 1.7.6)"));
 }
 
 #include "moc_MinecraftPage.cpp"

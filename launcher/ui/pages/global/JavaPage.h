@@ -83,8 +83,6 @@ private Q_SLOTS:
     void on_javaTestBtn_clicked();
     void on_javaBrowseBtn_clicked();
     void checkerFinished();
-    void updateMemoryWarning();
-    void normalizeMemory();
     void updateJavaButtons();
     void on_installJavaBtn_clicked();
     void on_removeJavaBtn_clicked();

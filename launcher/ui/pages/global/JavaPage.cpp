@@ -40,13 +40,9 @@
 
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QSpinBox>
-#include <QStyle>
-#include <QTabBar>
 #include <QHeaderView>
+#include <QTabBar>
 
-#include <algorithm>
-#include <limits>
 #include <memory>
 
 #include "ui/dialogs/CustomMessageBox.h"
@@ -62,7 +58,6 @@
 
 #include <FileSystem.h>
 #include "Application.h"
-#include "SystemInformation.h"
 
 using namespace Qt::StringLiterals;
 
@@ -75,34 +70,6 @@ JavaPage::JavaPage(QWidget* parent) : QWidget(parent), ui(new Ui::JavaPage)
 {
     ui->setupUi(this);
     ui->tabWidget->tabBar()->hide();
-
-    if (const auto system_memory = SystemInformation::getSystemMemoryInMiB();
-        system_memory > 0)
-    {
-        const int max_memory = static_cast<int>(std::min<uint64_t>(
-            system_memory,
-            static_cast<uint64_t>(std::numeric_limits<int>::max())));
-        ui->minMemSpinBox->setMaximum(max_memory);
-        ui->maxMemSpinBox->setMaximum(max_memory);
-    }
-    ui->lowMemWarnWidget->hide();
-
-    // TODO(crueter): add warning theme icons.
-    ui->lowMemWarnIcon->setPixmap(
-        style()
-            ->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this)
-            .pixmap(24));
-
-    connect(ui->minMemSpinBox, &QSpinBox::editingFinished, this,
-            &JavaPage::normalizeMemory);
-
-    connect(ui->maxMemSpinBox, &QSpinBox::valueChanged, this,
-            &JavaPage::updateMemoryWarning);
-
-    connect(ui->maxMemSpinBox, &QSpinBox::editingFinished, this,
-            &JavaPage::normalizeMemory);
-
-    updateMemoryWarning();
 
     for (const auto provider : JavaRuntime::allProviders())
     {
@@ -137,21 +104,7 @@ bool JavaPage::apply()
 void JavaPage::applySettings()
 {
     const auto settings = APPLICATION->settings();
-
-    // Memory
-    const int min_memory = ui->minMemSpinBox->value();
-    const int max_memory = ui->maxMemSpinBox->value();
-    if (min_memory < max_memory)
-    {
-        settings->set(u"MinMemAlloc"_s, min_memory);
-        settings->set(u"MaxMemAlloc"_s, max_memory);
-    }
-    else
-    {
-        settings->set(u"MinMemAlloc"_s, max_memory);
-        settings->set(u"MaxMemAlloc"_s, min_memory);
-    }
-    settings->set(u"PermGen"_s, ui->permGenSpinBox->value());
+    ui->memoryWidget->apply(settings.get());
 
     // Java Settings
     settings->set(u"JavaPath"_s, ui->javaPathTextBox->text());
@@ -170,20 +123,7 @@ void JavaPage::applySettings()
 void JavaPage::loadSettings()
 {
     const auto settings = APPLICATION->settings();
-    // Memory
-    const int min_memory = settings->get(u"MinMemAlloc"_s).toInt();
-    const int max_memory = settings->get(u"MaxMemAlloc"_s).toInt();
-    if (min_memory < max_memory)
-    {
-        ui->minMemSpinBox->setValue(min_memory);
-        ui->maxMemSpinBox->setValue(max_memory);
-    }
-    else
-    {
-        ui->minMemSpinBox->setValue(max_memory);
-        ui->maxMemSpinBox->setValue(min_memory);
-    }
-    ui->permGenSpinBox->setValue(settings->get(u"PermGen"_s).toInt());
+    ui->memoryWidget->load(settings.get());
 
     // Java Settings
     ui->javaPathTextBox->setText(settings->get(u"JavaPath"_s).toString());
@@ -296,34 +236,6 @@ void JavaPage::on_openJavaFolderBtn_clicked()
     DesktopServices::openPath(JavaRuntime::runtimesRoot(), true);
 }
 
-void JavaPage::updateMemoryWarning()
-{
-    const int max_memory = ui->maxMemSpinBox->value();
-
-    if (max_memory < 1024)
-    {
-        ui->lowMemWarnLabel->setText(
-            tr("Allocating less than 1024 MiB may cause performance issues on "
-               "newer versions! Use with caution."));
-        ui->lowMemWarnWidget->show();
-    }
-    else
-    {
-        ui->lowMemWarnWidget->hide();
-    }
-}
-
-void JavaPage::normalizeMemory()
-{
-    const int min_memory = ui->minMemSpinBox->value();
-    const int max_memory = ui->maxMemSpinBox->value();
-
-    if (min_memory > max_memory)
-    {
-        ui->maxMemSpinBox->setValue(min_memory);
-    }
-}
-
 void JavaPage::on_javaDetectBtn_clicked()
 {
     if (JavaUtils::getJavaCheckPath().isEmpty())
@@ -375,8 +287,8 @@ void JavaPage::on_javaTestBtn_clicked()
     checker.reset(new JavaCommon::TestCheck(
         this, ui->javaPathTextBox->text(),
         ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s),
-        ui->minMemSpinBox->value(), ui->maxMemSpinBox->value(),
-        ui->permGenSpinBox->value()));
+        ui->memoryWidget->minMemory(), ui->memoryWidget->maxMemory(),
+        ui->memoryWidget->permGen()));
     connect(checker.get(), &JavaCommon::TestCheck::finished, this,
             &JavaPage::checkerFinished);
     checker->run();
@@ -390,6 +302,7 @@ void JavaPage::checkerFinished()
 void JavaPage::retranslate()
 {
     ui->retranslateUi(this);
+    ui->memoryWidget->retranslate();
 }
 
 #include "moc_JavaPage.cpp"

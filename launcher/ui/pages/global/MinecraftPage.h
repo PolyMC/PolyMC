@@ -39,12 +39,11 @@
 
 #include "ui/pages/BasePage.h"
 
-class SettingsObject;
-
-namespace Ui
-{
-class MinecraftPage;
-}
+class QCheckBox;
+class QTabWidget;
+class GameWindowSettingsWidget;
+class NativeLibrariesWidget;
+class PerformanceSettingsWidget;
 
 class MinecraftPage : public QWidget, public BasePage
 {
@@ -52,7 +51,7 @@ class MinecraftPage : public QWidget, public BasePage
 
 public:
     explicit MinecraftPage(QWidget* parent = nullptr);
-    ~MinecraftPage();
+    ~MinecraftPage() override = default;
 
     QString displayName() const override
     {
@@ -71,13 +70,17 @@ public:
     void retranslate() override;
 
 private:
-    void updateCheckboxStuff();
     void applySettings();
     void loadSettings();
 
-private Q_SLOTS:
-    void on_maximizedCheckBox_clicked(bool checked);
-
-private:
-    Ui::MinecraftPage* ui;
+    QTabWidget* m_tabs = nullptr;
+    GameWindowSettingsWidget* m_window_widget = nullptr;
+    NativeLibrariesWidget* m_native_libs_widget = nullptr;
+    PerformanceSettingsWidget* m_performance_widget = nullptr;
+    QCheckBox* m_show_game_time = nullptr;
+    QCheckBox* m_show_global_game_time = nullptr;
+    QCheckBox* m_record_game_time = nullptr;
+    QCheckBox* m_close_after_launch = nullptr;
+    QCheckBox* m_quit_after_game_stop = nullptr;
+    QCheckBox* m_agent_checkbox = nullptr;
 };

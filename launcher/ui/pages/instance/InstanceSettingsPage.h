@@ -96,8 +96,6 @@ private Q_SLOTS:
 
     void globalSettingsButtonClicked(bool checked);
 
-    void updateMemoryWarning();
-    void normalizeMemory();
     void runningStateChanged(bool running);
 
 private:

@@ -37,16 +37,11 @@
 #include "InstanceSettingsPage.h"
 #include "ui_InstanceSettingsPage.h"
 
-#include <QFileDialog>
-#include <QDialog>
-#include <QStyle>
 #include <QCommandLinkButton>
+#include <QDialog>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QPixmap>
-#include <QSpinBox>
-
-#include <algorithm>
-#include <limits>
 
 #include "ui/dialogs/VersionSelectDialog.h"
 #include "ui/widgets/CustomCommands.h"
@@ -62,8 +57,6 @@
 #include "minecraft/auth/MinecraftAccount.h"
 
 #include "Application.h"
-#include "BuildConfig.h"
-#include "SystemInformation.h"
 
 using namespace Qt::StringLiterals;
 
@@ -80,16 +73,8 @@ InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
     m_accounts = APPLICATION->accounts();
     ui->setupUi(this);
     ui->accountComboBox->setPlaceholderText(tr("No account selected"));
+    ui->memoryWidget->setShowPermGenNote(true);
 
-    if (const auto system_memory = SystemInformation::getSystemMemoryInMiB();
-        system_memory > 0)
-    {
-        const int max_memory = static_cast<int>(std::min<uint64_t>(
-            system_memory,
-            static_cast<uint64_t>(std::numeric_limits<int>::max())));
-        ui->minMemSpinBox->setMaximum(max_memory);
-        ui->maxMemSpinBox->setMaximum(max_memory);
-    }
     connect(ui->openGlobalJavaSettingsButton, &QCommandLinkButton::clicked,
             this, &InstanceSettingsPage::globalSettingsButtonClicked);
     connect(APPLICATION, &Application::globalSettingsAboutToOpen, this,
@@ -97,38 +82,11 @@ InstanceSettingsPage::InstanceSettingsPage(MinecraftInstance* instance,
     connect(APPLICATION, &Application::globalSettingsClosed, this,
             &InstanceSettingsPage::loadSettings);
 
-    // TODO(crueter): add warning theme icons.
-    ui->lowMemWarnIcon->setPixmap(
-        style()
-            ->standardIcon(QStyle::SP_MessageBoxWarning, nullptr, this)
-            .pixmap(24));
-
-    connect(ui->minMemSpinBox, &QSpinBox::editingFinished, this,
-            &InstanceSettingsPage::normalizeMemory);
-
-    connect(ui->maxMemSpinBox, &QSpinBox::valueChanged, this,
-            &InstanceSettingsPage::updateMemoryWarning);
-
-    connect(ui->maxMemSpinBox, &QSpinBox::editingFinished, this,
-            &InstanceSettingsPage::normalizeMemory);
-
-    updateMemoryWarning();
-
     connect(ui->managedJavaComboBox, &QComboBox::activated, this,
             &InstanceSettingsPage::managedJavaSelected);
     connect(ui->javaPathTextBox, &QLineEdit::textChanged, this,
             &InstanceSettingsPage::syncManagedJavaSelection);
 
-    connect(ui->maximizedCheckBox, &QAbstractButton::toggled,
-            ui->windowWidthSpinBox, &QWidget::setDisabled);
-    connect(ui->maximizedCheckBox, &QAbstractButton::toggled,
-            ui->windowHeightSpinBox, &QWidget::setDisabled);
-    connect(ui->useNativeGLFWCheck, &QAbstractButton::toggled,
-            ui->lineEditGLFWPath, &QWidget::setEnabled);
-    connect(ui->useNativeOpenALCheck, &QAbstractButton::toggled,
-            ui->lineEditOpenALPath, &QWidget::setEnabled);
-    connect(ui->useNativeSDLCheck, &QAbstractButton::toggled,
-            ui->lineEditSDLPath, &QWidget::setEnabled);
     connect(m_instance, &MinecraftInstance::runningStatusChanged, this,
             &InstanceSettingsPage::runningStateChanged);
 
@@ -188,34 +146,6 @@ void InstanceSettingsPage::globalSettingsButtonClicked(bool)
     }
 }
 
-void InstanceSettingsPage::updateMemoryWarning()
-{
-    const int max_memory = ui->maxMemSpinBox->value();
-
-    if (max_memory < 1024)
-    {
-        ui->lowMemWarnLabel->setText(
-            tr("Allocating less than 1024 MiB may cause performance "
-               "issues on newer versions! Use with caution."));
-        ui->lowMemWarnWidget->show();
-    }
-    else
-    {
-        ui->lowMemWarnWidget->hide();
-    }
-}
-
-void InstanceSettingsPage::normalizeMemory()
-{
-    const int min_memory = ui->minMemSpinBox->value();
-    const int max_memory = ui->maxMemSpinBox->value();
-
-    if (min_memory > max_memory)
-    {
-        ui->maxMemSpinBox->setValue(min_memory);
-    }
-}
-
 bool InstanceSettingsPage::apply()
 {
     applySettings();
@@ -270,15 +200,11 @@ void InstanceSettingsPage::applySettings()
     m_settings->set(u"OverrideWindow"_s, window);
     if (window)
     {
-        m_settings->set(u"LaunchMaximized"_s, ui->maximizedCheckBox->isChecked());
-        m_settings->set(u"MinecraftWinWidth"_s, ui->windowWidthSpinBox->value());
-        m_settings->set(u"MinecraftWinHeight"_s, ui->windowHeightSpinBox->value());
+        ui->windowWidget->apply(m_settings.get());
     }
     else
     {
-        m_settings->reset(u"LaunchMaximized"_s);
-        m_settings->reset(u"MinecraftWinWidth"_s);
-        m_settings->reset(u"MinecraftWinHeight"_s);
+        ui->windowWidget->reset(m_settings.get());
     }
 
     // Memory
@@ -286,25 +212,11 @@ void InstanceSettingsPage::applySettings()
     m_settings->set(u"OverrideMemory"_s, memory);
     if (memory)
     {
-        const int min = ui->minMemSpinBox->value();
-        const int max = ui->maxMemSpinBox->value();
-        if (min < max)
-        {
-            m_settings->set(u"MinMemAlloc"_s, min);
-            m_settings->set(u"MaxMemAlloc"_s, max);
-        }
-        else
-        {
-            m_settings->set(u"MinMemAlloc"_s, max);
-            m_settings->set(u"MaxMemAlloc"_s, min);
-        }
-        m_settings->set(u"PermGen"_s, ui->permGenSpinBox->value());
+        ui->memoryWidget->apply(m_settings.get());
     }
     else
     {
-        m_settings->reset(u"MinMemAlloc"_s);
-        m_settings->reset(u"MaxMemAlloc"_s);
-        m_settings->reset(u"PermGen"_s);
+        ui->memoryWidget->reset(m_settings.get());
     }
 
     // Java Install Settings
@@ -358,25 +270,11 @@ void InstanceSettingsPage::applySettings()
     m_settings->set(u"OverrideNativeWorkarounds"_s, workarounds);
     if (workarounds)
     {
-        m_settings->set(u"UseNativeOpenAL"_s,
-                        ui->useNativeOpenALCheck->isChecked());
-        m_settings->set(u"CustomOpenALPath"_s,
-                        ui->lineEditOpenALPath->text().trimmed());
-        m_settings->set(u"UseNativeGLFW"_s, ui->useNativeGLFWCheck->isChecked());
-        m_settings->set(u"CustomGLFWPath"_s,
-                        ui->lineEditGLFWPath->text().trimmed());
-        m_settings->set(u"UseNativeSDL"_s, ui->useNativeSDLCheck->isChecked());
-        m_settings->set(u"CustomSDLPath"_s,
-                        ui->lineEditSDLPath->text().trimmed());
+        ui->nativeLibsWidget->apply(m_settings.get());
     }
     else
     {
-        m_settings->reset(u"UseNativeOpenAL"_s);
-        m_settings->reset(u"CustomOpenALPath"_s);
-        m_settings->reset(u"UseNativeGLFW"_s);
-        m_settings->reset(u"CustomGLFWPath"_s);
-        m_settings->reset(u"UseNativeSDL"_s);
-        m_settings->reset(u"CustomSDLPath"_s);
+        ui->nativeLibsWidget->reset(m_settings.get());
     }
 
     // Performance
@@ -384,18 +282,11 @@ void InstanceSettingsPage::applySettings()
     m_settings->set(u"OverridePerformance"_s, performance);
     if (performance)
     {
-        m_settings->set(u"EnableFeralGamemode"_s,
-                        ui->enableFeralGamemodeCheck->isChecked());
-        m_settings->set(u"EnableMangoHud"_s, ui->enableMangoHud->isChecked());
-        m_settings->set(u"UseDiscreteGpu"_s, ui->useDiscreteGpuCheck->isChecked());
-        m_settings->set(u"UseZink"_s, ui->useZink->isChecked());
+        ui->performanceWidget->apply(m_settings.get());
     }
     else
     {
-        m_settings->reset(u"EnableFeralGamemode"_s);
-        m_settings->reset(u"EnableMangoHud"_s);
-        m_settings->reset(u"UseDiscreteGpu"_s);
-        m_settings->reset(u"UseZink"_s);
+        ui->performanceWidget->reset(m_settings.get());
     }
 
     // Game time
@@ -475,35 +366,13 @@ void InstanceSettingsPage::loadSettings()
     // Window Size
     ui->windowSizeGroupBox->setChecked(
         m_settings->get(u"OverrideWindow"_s).toBool());
-    const bool maximized = m_settings->get(u"LaunchMaximized"_s).toBool();
-    ui->maximizedCheckBox->setChecked(maximized);
-    ui->windowWidthSpinBox->setDisabled(maximized);
-    ui->windowHeightSpinBox->setDisabled(maximized);
-    ui->windowWidthSpinBox->setValue(
-        m_settings->get(u"MinecraftWinWidth"_s).toInt());
-    ui->windowHeightSpinBox->setValue(
-        m_settings->get(u"MinecraftWinHeight"_s).toInt());
+    ui->windowWidget->load(m_settings.get());
 
     // Memory
     ui->memoryGroupBox->setChecked(m_settings->get(u"OverrideMemory"_s).toBool());
-    const int min = m_settings->get(u"MinMemAlloc"_s).toInt();
-    const int max = m_settings->get(u"MaxMemAlloc"_s).toInt();
-    if (min < max)
-    {
-        ui->minMemSpinBox->setValue(min);
-        ui->maxMemSpinBox->setValue(max);
-    }
-    else
-    {
-        ui->minMemSpinBox->setValue(max);
-        ui->maxMemSpinBox->setValue(min);
-    }
-
-    ui->permGenSpinBox->setValue(m_settings->get(u"PermGen"_s).toInt());
-    const bool perm_gen_visible = m_settings->get(u"PermGenVisible"_s).toBool();
-    ui->permGenSpinBox->setVisible(perm_gen_visible);
-    ui->labelPermGen->setVisible(perm_gen_visible);
-    ui->labelPermgenNote->setVisible(perm_gen_visible);
+    ui->memoryWidget->load(m_settings.get());
+    ui->memoryWidget->setPermGenVisible(
+        m_settings->get(u"PermGenVisible"_s).toBool());
 
     // Java Settings
     const bool override_java = m_settings->get(u"OverrideJava"_s).toBool();
@@ -537,68 +406,17 @@ void InstanceSettingsPage::loadSettings()
     // Workarounds
     ui->nativeWorkaroundsGroupBox->setChecked(
         m_settings->get(u"OverrideNativeWorkarounds"_s).toBool());
-
-    const bool native_glfw = m_settings->get(u"UseNativeGLFW"_s).toBool();
-    ui->useNativeGLFWCheck->setChecked(native_glfw);
-    ui->lineEditGLFWPath->setEnabled(native_glfw);
-    ui->lineEditGLFWPath->setText(
-        m_settings->get(u"CustomGLFWPath"_s).toString().trimmed());
-    const QString detected_glfw = APPLICATION->detectedGLFWPath();
-    ui->lineEditGLFWPath->setPlaceholderText(
-        detected_glfw.isEmpty()
-            ? tr("Path to %1 library file").arg(BuildConfig.GLFW_LIBRARY_NAME)
-            : detected_glfw);
-
-    const bool native_openal = m_settings->get(u"UseNativeOpenAL"_s).toBool();
-    ui->useNativeOpenALCheck->setChecked(native_openal);
-    ui->lineEditOpenALPath->setEnabled(native_openal);
-    ui->lineEditOpenALPath->setText(
-        m_settings->get(u"CustomOpenALPath"_s).toString().trimmed());
-    const QString detected_openal = APPLICATION->detectedOpenALPath();
-    ui->lineEditOpenALPath->setPlaceholderText(
-        detected_openal.isEmpty()
-            ? tr("Path to %1 library file").arg(BuildConfig.OPENAL_LIBRARY_NAME)
-            : detected_openal);
-
-    const bool native_sdl = m_settings->get(u"UseNativeSDL"_s).toBool();
-    ui->useNativeSDLCheck->setChecked(native_sdl);
-    ui->lineEditSDLPath->setEnabled(native_sdl);
-    ui->lineEditSDLPath->setText(
-        m_settings->get(u"CustomSDLPath"_s).toString().trimmed());
-    const QString detected_sdl = APPLICATION->detectedSDLPath();
-    ui->lineEditSDLPath->setPlaceholderText(
-        detected_sdl.isEmpty()
-            ? tr("Path to %1 library file").arg(BuildConfig.SDL_LIBRARY_NAME)
-            : detected_sdl);
+    ui->nativeLibsWidget->load(m_settings.get());
 
     // Performance
     ui->perfomanceGroupBox->setChecked(
         m_settings->get(u"OverridePerformance"_s).toBool());
-    ui->enableFeralGamemodeCheck->setChecked(
-        m_settings->get(u"EnableFeralGamemode"_s).toBool());
-    ui->enableMangoHud->setChecked(m_settings->get(u"EnableMangoHud"_s).toBool());
-    ui->useDiscreteGpuCheck->setChecked(
-        m_settings->get(u"UseDiscreteGpu"_s).toBool());
-    ui->useZink->setChecked(m_settings->get(u"UseZink"_s).toBool());
+    ui->performanceWidget->load(m_settings.get());
 
 #if !defined(Q_OS_LINUX)
     ui->settingsTabs->setTabVisible(
         ui->settingsTabs->indexOf(ui->performancePage), false);
 #endif
-
-    if (!(APPLICATION->capabilities() & Application::SupportsGameMode))
-    {
-        ui->enableFeralGamemodeCheck->setDisabled(true);
-        ui->enableFeralGamemodeCheck->setToolTip(tr(
-            "Feral Interactive's GameMode could not be found on your system."));
-    }
-
-    if (!(APPLICATION->capabilities() & Application::SupportsMangoHud))
-    {
-        ui->enableMangoHud->setDisabled(true);
-        ui->enableMangoHud->setToolTip(
-            tr("MangoHud could not be found on your system."));
-    }
 
     // Miscellanous
     ui->gameTimeGroupBox->setChecked(
@@ -689,9 +507,7 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
 
         const bool visible = java->id.requiresPermGen() &&
                              m_settings->get(u"OverrideMemory"_s).toBool();
-        ui->permGenSpinBox->setVisible(visible);
-        ui->labelPermGen->setVisible(visible);
-        ui->labelPermgenNote->setVisible(visible);
+        ui->memoryWidget->setPermGenVisible(visible);
         m_settings->set(u"PermGenVisible"_s, visible);
 
         m_secWarnJavaPath = FS::resolveExecutable(java->path);
@@ -722,9 +538,7 @@ void InstanceSettingsPage::on_javaBrowseBtn_clicked()
     ui->javaPathTextBox->setText(cooked_path);
 
     // custom Java could be anything... enable perm gen option
-    ui->permGenSpinBox->setVisible(true);
-    ui->labelPermGen->setVisible(true);
-    ui->labelPermgenNote->setVisible(true);
+    ui->memoryWidget->setPermGenVisible(true);
 
     m_settings->set(u"PermGenVisible"_s, true);
 
@@ -740,8 +554,8 @@ void InstanceSettingsPage::on_javaTestBtn_clicked()
     checker.reset(new JavaCommon::TestCheck(
         this, ui->javaPathTextBox->text(),
         ui->jvmArgsTextBox->toPlainText().replace(u"\n"_s, u" "_s),
-        ui->minMemSpinBox->value(), ui->maxMemSpinBox->value(),
-        ui->permGenSpinBox->value()));
+        ui->memoryWidget->minMemory(), ui->memoryWidget->maxMemory(),
+        ui->memoryWidget->permGen()));
     connect(checker.get(), &JavaCommon::TestCheck::finished, this,
             &InstanceSettingsPage::checkerFinished);
     checker->run();
@@ -862,8 +676,11 @@ void InstanceSettingsPage::secWarnCheckFinished(const JavaCheckResult& result)
 void InstanceSettingsPage::retranslate()
 {
     ui->retranslateUi(this);
-    ui->customCommands
-        ->retranslate();  // TODO: why is this seperate from the others?
+    ui->memoryWidget->retranslate();
+    ui->windowWidget->retranslate();
+    ui->nativeLibsWidget->retranslate();
+    ui->performanceWidget->retranslate();
+    ui->customCommands->retranslate();
 }
 
 #include "moc_InstanceSettingsPage.cpp"

@@ -269,6 +269,7 @@ set(LAUNCHER_SOURCES
     ui/widgets/ProgressWidget.cpp
     ui/widgets/ProjectItem.cpp
     ui/widgets/RemoteTextBrowser.cpp
+    ui/widgets/SettingsWidgets.cpp
     ui/widgets/VersionListView.cpp
     ui/widgets/VersionSelectWidget.cpp
     ui/widgets/WideBar.cpp
