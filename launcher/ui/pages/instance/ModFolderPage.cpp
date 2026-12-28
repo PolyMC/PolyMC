@@ -129,8 +129,7 @@ void ModFolderPage::installMods()
         return;  // this is a null instance or a legacy instance
     }
 
-    const auto profile =
-        static_cast<MinecraftInstance*>(m_instance)->getPackProfile();
+    const auto profile = m_instance->getPackProfile();
     if (profile->getModLoaders() == ModAPI::Unspecified)
     {
         const auto reply = QMessageBox::question(

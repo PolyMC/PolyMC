@@ -276,7 +276,7 @@ void WorldListPage::on_actionDatapacks_triggered()
     const auto world_name =
         m_worlds->data(index, WorldList::NameRole).toString();
 
-    WorldDataPacksDialog dialog(static_cast<MinecraftInstance*>(m_inst),
+    WorldDataPacksDialog dialog(m_inst,
                                 world_name,
                                 FS::pathCombine(full_path, u"datapacks"_s),
                                 this);

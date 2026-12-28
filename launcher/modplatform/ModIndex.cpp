@@ -128,7 +128,8 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     qint64 length = 0;
     while ((length = device->read(buffer.data(), buffer.size())) > 0)
     {
-        hash.addData(QByteArrayView{buffer.data(), qsizetype(length)});
+        hash.addData(QByteArrayView{
+            buffer.data(), buffer.data() + static_cast<size_t>(length)});
     }
     if (length < 0)
     {

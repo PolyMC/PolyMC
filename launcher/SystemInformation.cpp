@@ -88,7 +88,8 @@ uint64_t SystemInformation::getSystemMemoryInBytes()
         return 0ull;
     }
 
-    return static_cast<uint64_t>(system_info.totalram) * system_info.mem_unit;
+    const uint64_t total_ram = system_info.totalram;
+    return total_ram * system_info.mem_unit;
 }
 
 SystemInformation::KernelInfo SystemInformation::getKernelInfo()

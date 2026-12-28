@@ -83,8 +83,7 @@ static NtProcessFunction ntResumeProcess()
 static qint64 parentPid(qint64 pid)
 {
     char path[64];
-    std::snprintf(path, sizeof(path), "/proc/%lld/stat",
-                  static_cast<long long>(pid));
+    std::snprintf(path, sizeof(path), "/proc/%lld/stat", pid);
     int fd = ::open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return -1;
