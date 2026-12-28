@@ -18,7 +18,6 @@
 #include "OledTheme.h"
 
 #include "ThemeUtils.h"
-#include "rainbow.h"
 
 #include <QColor>
 #include <QMainWindow>
@@ -81,7 +80,8 @@ void blendOledDisabledRole(QPalette& palette, qreal bias, const QColor& color,
         return;
     }
     const QColor from = palette.color(QPalette::Active, role);
-    palette.setColor(QPalette::Disabled, role, Rainbow::mix(from, color, bias));
+    palette.setColor(QPalette::Disabled, role,
+                     ThemeUtils::mixColors(from, color, bias));
 }
 
 QPalette buildOledPalette(bool win11native, qreal fadeamount,

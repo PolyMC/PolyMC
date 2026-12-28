@@ -1,6 +1,5 @@
 #include "ITheme.h"
 #include "ThemeUtils.h"
-#include "rainbow.h"
 #include "settings/SettingsObject.h"
 #include <QApplication>
 #include <QDir>
@@ -21,7 +20,7 @@ void blendDisabledRole(QPalette& palette, qreal bias, QColor color,
                        QPalette::ColorRole role)
 {
     const QColor from = palette.color(QPalette::Active, role);
-    const QColor blended = Rainbow::mix(from, color, bias);
+    const QColor blended = ThemeUtils::mixColors(from, color, bias);
     palette.setColor(QPalette::Disabled, role, blended);
 }
 

@@ -17,8 +17,6 @@
 
 #include "ThemeUtils.h"
 
-#include "rainbow.h"
-
 #include <QGuiApplication>
 #include <QStyleHints>
 #include <QVariant>
@@ -43,14 +41,47 @@
 
 namespace
 {
-qreal linearizeSrgbChannel(qreal value)
+double srgbToLinear(double channel)
 {
-    const qreal clamped = std::clamp<qreal>(value, 0.0, 1.0);
+    const double clamped = std::clamp(channel, 0.0, 1.0);
     if (clamped <= 0.04045)
     {
         return clamped / 12.92;
     }
     return std::pow((clamped + 0.055) / 1.055, 2.4);
+}
+
+double linearToSrgb(double channel)
+{
+    const double clamped = std::clamp(channel, 0.0, 1.0);
+    if (clamped <= 0.0031308)
+    {
+        return 12.92 * clamped;
+    }
+    return 1.055 * std::pow(clamped, 1.0 / 2.4) - 0.055;
+}
+
+bool oklabToLinearRgb(const ThemeUtils::OklabColor& lab, double& red,
+                      double& green, double& blue)
+{
+    const double l_c =
+        lab.m_l + 0.3963377774 * lab.m_a + 0.2158037573 * lab.m_b;
+    const double m_c =
+        lab.m_l - 0.1055613458 * lab.m_a - 0.0638541728 * lab.m_b;
+    const double s_c =
+        lab.m_l - 0.0894841775 * lab.m_a - 1.2914855480 * lab.m_b;
+
+    const double l = l_c * l_c * l_c;
+    const double m = m_c * m_c * m_c;
+    const double s = s_c * s_c * s_c;
+
+    red = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    green = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    blue = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+
+    constexpr double eps = 1e-4;
+    return red >= -eps && red <= 1.0 + eps && green >= -eps &&
+           green <= 1.0 + eps && blue >= -eps && blue <= 1.0 + eps;
 }
 
 void setAccentRole(QPalette& palette, QPalette::ColorRole role,
@@ -62,17 +93,120 @@ void setAccentRole(QPalette& palette, QPalette::ColorRole role,
     if (fadecolor.isValid() && fadeamount > 0.0)
     {
         palette.setColor(QPalette::Disabled, role,
-                         Rainbow::mix(color, fadecolor, fadeamount));
+                         ThemeUtils::mixColors(color, fadecolor, fadeamount));
     }
     else
     {
         palette.setColor(QPalette::Disabled, role, color);
     }
 }
+
+void writeAccentRoles(QPalette& target, const QColor& accent,
+                      const QColor& windowbg, const QColor& basebg,
+                      qreal fadeamount, const QColor& fadecolor)
+{
+    const QColor effective_fade = fadecolor.isValid() ? fadecolor : windowbg;
+    const QColor highlight_text = ThemeUtils::contrastingTextColor(accent);
+    QColor link_color = ThemeUtils::ensureContrast(accent, basebg, 4.5);
+    link_color = ThemeUtils::ensureContrast(link_color, windowbg, 4.5);
+
+    setAccentRole(target, QPalette::Highlight, accent, fadeamount,
+                  effective_fade);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    setAccentRole(target, QPalette::Accent, accent, fadeamount, effective_fade);
+#endif
+    setAccentRole(target, QPalette::HighlightedText, highlight_text, fadeamount,
+                  effective_fade);
+    setAccentRole(target, QPalette::Link, link_color, fadeamount,
+                  effective_fade);
+}
 }  // namespace
 
 namespace ThemeUtils
 {
+
+QColor mixColors(const QColor& first, const QColor& second, qreal bias)
+{
+    if (std::isnan(bias) || bias <= 0.0)
+    {
+        return first;
+    }
+    if (bias >= 1.0)
+    {
+        return second;
+    }
+    const QColor a = first.toRgb();
+    const QColor b = second.toRgb();
+    const qreal r = a.redF() + (b.redF() - a.redF()) * bias;
+    const qreal g = a.greenF() + (b.greenF() - a.greenF()) * bias;
+    const qreal bl = a.blueF() + (b.blueF() - a.blueF()) * bias;
+    const qreal al = a.alphaF() + (b.alphaF() - a.alphaF()) * bias;
+    return QColor::fromRgbF(static_cast<float>(r), static_cast<float>(g),
+                            static_cast<float>(bl), static_cast<float>(al));
+}
+
+OklabColor rgbToOklab(double red, double green, double blue)
+{
+    const double r = srgbToLinear(red);
+    const double g = srgbToLinear(green);
+    const double b = srgbToLinear(blue);
+
+    const double l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
+    const double m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
+    const double s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
+
+    const double l_c = std::cbrt(std::max(0.0, l));
+    const double m_c = std::cbrt(std::max(0.0, m));
+    const double s_c = std::cbrt(std::max(0.0, s));
+
+    OklabColor out;
+    out.m_l = 0.2104542553 * l_c + 0.7936177850 * m_c - 0.0040720468 * s_c;
+    out.m_a = 1.9779984951 * l_c - 2.4285922050 * m_c + 0.4505937099 * s_c;
+    out.m_b = 0.0259040371 * l_c + 0.7827717662 * m_c - 0.8086757660 * s_c;
+    return out;
+}
+
+QColor oklchToSrgb(double lightness, double chroma, double hue)
+{
+    const double cos_h = std::cos(hue);
+    const double sin_h = std::sin(hue);
+    const double clamped_l = std::clamp(lightness, 0.0, 1.0);
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+
+    OklabColor candidate{clamped_l, chroma * cos_h, chroma * sin_h};
+    if (!oklabToLinearRgb(candidate, r, g, b))
+    {
+        double low = 0.0;
+        double high = std::max(0.0, chroma);
+        for (int i = 0; i < 14; ++i)
+        {
+            const double mid = 0.5 * (low + high);
+            const OklabColor probe{clamped_l, mid * cos_h, mid * sin_h};
+            double pr = 0.0;
+            double pg = 0.0;
+            double pb = 0.0;
+            if (oklabToLinearRgb(probe, pr, pg, pb))
+            {
+                low = mid;
+                r = pr;
+                g = pg;
+                b = pb;
+            }
+            else
+            {
+                high = mid;
+            }
+        }
+        const OklabColor final_lab{clamped_l, low * cos_h, low * sin_h};
+        oklabToLinearRgb(final_lab, r, g, b);
+    }
+
+    return QColor::fromRgbF(static_cast<float>(linearToSrgb(r)),
+                            static_cast<float>(linearToSrgb(g)),
+                            static_cast<float>(linearToSrgb(b)));
+}
 
 bool isHighContrast()
 {
@@ -110,9 +244,9 @@ QColor paletteAccentColor(const QPalette& palette, QPalette::ColorGroup group)
 qreal wcagLuminance(const QColor& color)
 {
     const QColor rgb = color.toRgb();
-    const qreal r = linearizeSrgbChannel(rgb.redF());
-    const qreal g = linearizeSrgbChannel(rgb.greenF());
-    const qreal b = linearizeSrgbChannel(rgb.blueF());
+    const double r = srgbToLinear(rgb.redF());
+    const double g = srgbToLinear(rgb.greenF());
+    const double b = srgbToLinear(rgb.blueF());
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -125,18 +259,12 @@ qreal wcagContrastRatio(const QColor& first, const QColor& second)
     return (lighter + 0.05) / (darker + 0.05);
 }
 
-qreal effectiveContrastRatio(const QColor& first, const QColor& second)
-{
-    return std::min(wcagContrastRatio(first, second),
-                    Rainbow::contrastRatio(first, second));
-}
-
 QColor contrastingTextColor(const QColor& background)
 {
     const QColor light_text(Qt::white);
     const QColor dark_text(Qt::black);
-    if (effectiveContrastRatio(light_text, background) >=
-        effectiveContrastRatio(dark_text, background))
+    if (wcagContrastRatio(light_text, background) >=
+        wcagContrastRatio(dark_text, background))
     {
         return light_text;
     }
@@ -150,25 +278,29 @@ QColor ensureContrast(const QColor& foreground, const QColor& background,
     {
         return foreground;
     }
-    if (effectiveContrastRatio(foreground, background) >= ratio)
+    if (wcagContrastRatio(foreground, background) >= ratio)
     {
         return foreground;
     }
 
     const QColor fallback = contrastingTextColor(background);
     const bool should_lighten = wcagLuminance(background) < 0.179;
+    const QColor rgb = foreground.toRgb();
+    const OklabColor lab = rgbToOklab(rgb.redF(), rgb.greenF(), rgb.blueF());
+    const double chroma = std::hypot(lab.m_a, lab.m_b);
+    const double hue = std::atan2(lab.m_b, lab.m_a);
+    const double target_edge = should_lighten ? 1.0 : 0.0;
 
-    qreal low = 0.0;
-    qreal high = 1.0;
+    double low = 0.0;
+    double high = 1.0;
     QColor best = fallback;
 
     for (int i = 0; i < 16; ++i)
     {
-        const qreal mid = 0.5 * (low + high);
-        const QColor candidate = should_lighten
-                                     ? Rainbow::lighten(foreground, mid, 0.9)
-                                     : Rainbow::darken(foreground, mid, 0.9);
-        if (effectiveContrastRatio(candidate, background) >= ratio)
+        const double mid = 0.5 * (low + high);
+        const double candidate_l = lab.m_l + (target_edge - lab.m_l) * mid;
+        const QColor candidate = oklchToSrgb(candidate_l, chroma, hue);
+        if (wcagContrastRatio(candidate, background) >= ratio)
         {
             best = candidate;
             high = mid;
@@ -179,21 +311,21 @@ QColor ensureContrast(const QColor& foreground, const QColor& background,
         }
     }
 
-    if (effectiveContrastRatio(best, background) >= ratio)
+    if (wcagContrastRatio(best, background) >= ratio)
     {
         return best;
     }
 
-    // If chromatic lighten/darken could not reach the target ratio, fall back
-    // to mixing toward the highest-contrast neutral endpoint.
+    // If chromatic lightness adjustment could not reach the target ratio, fall
+    // back to mixing toward the highest-contrast neutral endpoint.
     low = 0.0;
     high = 1.0;
     best = fallback;
     for (int i = 0; i < 16; ++i)
     {
-        const qreal mid = 0.5 * (low + high);
-        const QColor candidate = Rainbow::mix(foreground, fallback, mid);
-        if (effectiveContrastRatio(candidate, background) >= ratio)
+        const double mid = 0.5 * (low + high);
+        const QColor candidate = mixColors(foreground, fallback, mid);
+        if (wcagContrastRatio(candidate, background) >= ratio)
         {
             best = candidate;
             high = mid;
@@ -213,25 +345,10 @@ void applyAccentToPalette(QPalette& palette, const QColor& accent,
     {
         return;
     }
-
-    const QColor window_bg = palette.color(QPalette::Active, QPalette::Window);
-    const QColor base_bg = palette.color(QPalette::Active, QPalette::Base);
-    const QColor effective_fade = fadecolor.isValid() ? fadecolor : window_bg;
-
-    const QColor highlight_text = contrastingTextColor(accent);
-    QColor link_color = ensureContrast(accent, base_bg, 4.5);
-    link_color = ensureContrast(link_color, window_bg, 4.5);
-
-    setAccentRole(palette, QPalette::Highlight, accent, fadeamount,
-                  effective_fade);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-    setAccentRole(palette, QPalette::Accent, accent, fadeamount,
-                  effective_fade);
-#endif
-    setAccentRole(palette, QPalette::HighlightedText, highlight_text,
-                  fadeamount, effective_fade);
-    setAccentRole(palette, QPalette::Link, link_color, fadeamount,
-                  effective_fade);
+    writeAccentRoles(palette, accent,
+                     palette.color(QPalette::Active, QPalette::Window),
+                     palette.color(QPalette::Active, QPalette::Base),
+                     fadeamount, fadecolor);
 }
 
 void applySparseAccentPalette(QWidget* widget, const QColor& accent,
@@ -241,21 +358,11 @@ void applySparseAccentPalette(QWidget* widget, const QColor& accent,
     {
         return;
     }
-
     const QColor window_bg = base.color(QPalette::Active, QPalette::Window);
-    const QColor base_bg = base.color(QPalette::Active, QPalette::Base);
-    const QColor highlight_text = contrastingTextColor(accent);
-    QColor link_color = ensureContrast(accent, base_bg, 4.5);
-    link_color = ensureContrast(link_color, window_bg, 4.5);
-
     QPalette sparse;
-    setAccentRole(sparse, QPalette::Highlight, accent, 0.5, window_bg);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
-    setAccentRole(sparse, QPalette::Accent, accent, 0.5, window_bg);
-#endif
-    setAccentRole(sparse, QPalette::HighlightedText, highlight_text, 0.5,
-                  window_bg);
-    setAccentRole(sparse, QPalette::Link, link_color, 0.5, window_bg);
+    writeAccentRoles(sparse, accent, window_bg,
+                     base.color(QPalette::Active, QPalette::Base), 0.5,
+                     window_bg);
     widget->setPalette(sparse);
 }
 

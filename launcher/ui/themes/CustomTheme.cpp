@@ -1,6 +1,6 @@
 #include "CustomTheme.h"
 #include "Logging.h"
-#include "rainbow.h"
+#include "ThemeUtils.h"
 #include <QDebug>
 #include <QFileInfo>
 #include <QJsonObject>
@@ -114,8 +114,9 @@ Result<> parseCustomThemeJson(const QString& path, QPalette& palette,
     if (!has_placeholder && (has_base || has_text))
     {
         palette.setColor(QPalette::PlaceholderText,
-                         Rainbow::mix(palette.color(QPalette::Text),
-                                      palette.color(QPalette::Base), 0.45));
+                         ThemeUtils::mixColors(palette.color(QPalette::Text),
+                                               palette.color(QPalette::Base),
+                                               0.45));
     }
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)

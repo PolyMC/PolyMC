@@ -281,7 +281,6 @@ endif()
 
 add_subdirectory(libraries/launcher)
 add_subdirectory(libraries/javacheck)
-add_subdirectory(libraries/rainbow)
 add_subdirectory(libraries/LocalPeer)
 add_subdirectory(buildconfig)
 

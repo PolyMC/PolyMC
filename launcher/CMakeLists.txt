@@ -429,7 +429,6 @@ target_precompile_headers(Launcher_logic PRIVATE
 target_link_libraries(Launcher_logic
     BuildConfig
     Launcher_murmur2
-    Launcher_rainbow
     LocalPeer
     md4c
     ZLIB::ZLIB

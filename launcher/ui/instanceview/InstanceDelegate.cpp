@@ -38,7 +38,6 @@
 #include "InstanceList.h"
 #include "InstanceView.h"
 #include "minecraft/MinecraftInstance.h"
-#include "rainbow.h"
 #include "ui/themes/AssetColorSampler.h"
 #include "ui/themes/ThemeUtils.h"
 
@@ -200,14 +199,14 @@ void drawInstanceCardBackground(QPainter* painter,
         {
             const qreal mix_ratio =
                 dark ? (hovered ? 0.20 : 0.16) : (hovered ? 0.16 : 0.12);
-            fill = Rainbow::mix(base_bg, accent, mix_ratio);
+            fill = ThemeUtils::mixColors(base_bg, accent, mix_ratio);
             border = accent;
             border.setAlpha(dark ? 150 : 140);
         }
         else
         {
             const qreal mix_ratio = dark ? 0.08 : 0.06;
-            fill = Rainbow::mix(base_bg, text_fg, mix_ratio);
+            fill = ThemeUtils::mixColors(base_bg, text_fg, mix_ratio);
             border = text_fg;
             border.setAlpha(dark ? 48 : 40);
         }
@@ -221,7 +220,8 @@ void drawInstanceCardBackground(QPainter* painter,
     else if (hovered)
     {
         QColor fill = has_bg_image
-                          ? Rainbow::mix(base_bg, text_fg, dark ? 0.08 : 0.06)
+                          ? ThemeUtils::mixColors(base_bg, text_fg,
+                                                  dark ? 0.08 : 0.06)
                           : text_fg;
         fill.setAlpha(has_bg_image ? 200 : (dark ? 16 : 12));
         painter->fillRect(option.rect, fill);
@@ -267,7 +267,7 @@ void drawInstanceProgressBar(QPainter* painter,
     const QColor base_bg = option.palette.color(QPalette::Base);
     const QColor text_fg = option.palette.color(QPalette::Text);
     QColor track_fill =
-        highcontrast ? base_bg : Rainbow::mix(base_bg, text_fg, 0.22);
+        highcontrast ? base_bg : ThemeUtils::mixColors(base_bg, text_fg, 0.22);
     if (!highcontrast)
     {
         track_fill.setAlpha(220);

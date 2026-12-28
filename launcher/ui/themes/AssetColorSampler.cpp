@@ -35,13 +35,6 @@ constexpr int k_sampler_max_dim = 24;
 constexpr int k_sampler_bucket_count = 24;
 constexpr int k_sampler_cache_capacity = 256;
 
-struct OklabColor
-{
-    double m_l = 0.0;
-    double m_a = 0.0;
-    double m_b = 0.0;
-};
-
 struct HueBucket
 {
     double m_weight = 0.0;
@@ -49,112 +42,6 @@ struct HueBucket
     double m_a_sum = 0.0;
     double m_b_sum = 0.0;
 };
-
-double srgbToLinear(double channel)
-{
-    const double clamped = std::clamp(channel, 0.0, 1.0);
-    if (clamped <= 0.04045)
-    {
-        return clamped / 12.92;
-    }
-    return std::pow((clamped + 0.055) / 1.055, 2.4);
-}
-
-double linearToSrgb(double channel)
-{
-    const double clamped = std::clamp(channel, 0.0, 1.0);
-    if (clamped <= 0.0031308)
-    {
-        return 12.92 * clamped;
-    }
-    return 1.055 * std::pow(clamped, 1.0 / 2.4) - 0.055;
-}
-
-OklabColor rgbToOklab(double red, double green, double blue)
-{
-    const double r = srgbToLinear(red);
-    const double g = srgbToLinear(green);
-    const double b = srgbToLinear(blue);
-
-    const double l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b;
-    const double m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
-    const double s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
-
-    const double l_c = std::cbrt(std::max(0.0, l));
-    const double m_c = std::cbrt(std::max(0.0, m));
-    const double s_c = std::cbrt(std::max(0.0, s));
-
-    OklabColor out;
-    out.m_l = 0.2104542553 * l_c + 0.7936177850 * m_c - 0.0040720468 * s_c;
-    out.m_a = 1.9779984951 * l_c - 2.4285922050 * m_c + 0.4505937099 * s_c;
-    out.m_b = 0.0259040371 * l_c + 0.7827717662 * m_c - 0.8086757660 * s_c;
-    return out;
-}
-
-bool oklabToLinearRgb(const OklabColor& lab, double& red, double& green,
-                      double& blue)
-{
-    const double l_c =
-        lab.m_l + 0.3963377774 * lab.m_a + 0.2158037573 * lab.m_b;
-    const double m_c =
-        lab.m_l - 0.1055613458 * lab.m_a - 0.0638541728 * lab.m_b;
-    const double s_c =
-        lab.m_l - 0.0894841775 * lab.m_a - 1.2914855480 * lab.m_b;
-
-    const double l = l_c * l_c * l_c;
-    const double m = m_c * m_c * m_c;
-    const double s = s_c * s_c * s_c;
-
-    red = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-    green = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-    blue = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
-
-    constexpr double eps = 1e-4;
-    return red >= -eps && red <= 1.0 + eps && green >= -eps &&
-           green <= 1.0 + eps && blue >= -eps && blue <= 1.0 + eps;
-}
-
-QColor oklchToSrgb(double lightness, double chroma, double hue)
-{
-    const double cos_h = std::cos(hue);
-    const double sin_h = std::sin(hue);
-    const double clamped_l = std::clamp(lightness, 0.0, 1.0);
-    double r = 0.0;
-    double g = 0.0;
-    double b = 0.0;
-
-    OklabColor candidate{clamped_l, chroma * cos_h, chroma * sin_h};
-    if (!oklabToLinearRgb(candidate, r, g, b))
-    {
-        double low = 0.0;
-        double high = std::max(0.0, chroma);
-        for (int i = 0; i < 14; ++i)
-        {
-            const double mid = 0.5 * (low + high);
-            const OklabColor probe{clamped_l, mid * cos_h, mid * sin_h};
-            double pr = 0.0;
-            double pg = 0.0;
-            double pb = 0.0;
-            if (oklabToLinearRgb(probe, pr, pg, pb))
-            {
-                low = mid;
-                r = pr;
-                g = pg;
-                b = pb;
-            }
-            else
-            {
-                high = mid;
-            }
-        }
-        const OklabColor final_lab{clamped_l, low * cos_h, low * sin_h};
-        oklabToLinearRgb(final_lab, r, g, b);
-    }
-
-    return QColor::fromRgbF(static_cast<float>(linearToSrgb(r)),
-                            static_cast<float>(linearToSrgb(g)),
-                            static_cast<float>(linearToSrgb(b)));
-}
 
 QMutex& samplerCacheMutex()
 {
@@ -211,8 +98,9 @@ QColor extractDominantColor(const QImage& image)
             }
             ++opaque_pixels;
 
-            const OklabColor lab =
-                rgbToOklab(red / 255.0, green / 255.0, blue / 255.0);
+            const ThemeUtils::OklabColor lab =
+                ThemeUtils::rgbToOklab(red / 255.0, green / 255.0,
+                                       blue / 255.0);
             const double chroma = std::hypot(lab.m_a, lab.m_b);
             if (lab.m_l < 0.14 || lab.m_l > 0.94 || chroma < 0.08)
             {
@@ -310,7 +198,7 @@ QColor extractDominantColor(const QImage& image)
         return {};
     }
     const double avg_hue = std::atan2(avg_b, avg_a);
-    return oklchToSrgb(avg_l, avg_chroma, avg_hue);
+    return ThemeUtils::oklchToSrgb(avg_l, avg_chroma, avg_hue);
 }
 
 QColor extractDominantColor(const QPixmap& pixmap)
@@ -353,7 +241,8 @@ SampledAccent tuneForPalette(const QColor& rawcolor, const QPalette& base)
     }
 
     const QColor rgb = rawcolor.toRgb();
-    const OklabColor lab = rgbToOklab(rgb.redF(), rgb.greenF(), rgb.blueF());
+    const ThemeUtils::OklabColor lab =
+        ThemeUtils::rgbToOklab(rgb.redF(), rgb.greenF(), rgb.blueF());
     const double raw_chroma = std::hypot(lab.m_a, lab.m_b);
     const double hue = std::atan2(lab.m_b, lab.m_a);
 
@@ -366,7 +255,7 @@ SampledAccent tuneForPalette(const QColor& rawcolor, const QPalette& base)
              : std::clamp(raw_chroma, 0.07, 0.155);
 
     SampledAccent result;
-    result.m_accent = oklchToSrgb(tuned_l, tuned_c, hue);
+    result.m_accent = ThemeUtils::oklchToSrgb(tuned_l, tuned_c, hue);
     result.m_highlighted_text =
         ThemeUtils::contrastingTextColor(result.m_accent);
 
@@ -376,7 +265,7 @@ SampledAccent tuneForPalette(const QColor& rawcolor, const QPalette& base)
 
     const double border_l = dark ? 0.54 : 0.46;
     const double border_c = tuned_c * 0.85;
-    result.m_border = oklchToSrgb(border_l, border_c, hue);
+    result.m_border = ThemeUtils::oklchToSrgb(border_l, border_c, hue);
     result.m_valid = true;
     return result;
 }

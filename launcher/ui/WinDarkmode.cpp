@@ -8,8 +8,27 @@ namespace WinDarkmode
 
 namespace
 {
+enum PreferredAppMode
+{
+    AppMode_Default = 0,
+    AppMode_AllowDark = 1,
+};
+
+struct WindowCompositionAttribData
+{
+    DWORD m_attrib;
+    PVOID m_data;
+    SIZE_T m_size;
+};
+
 using fnDwmSetWindowAttribute = HRESULT(WINAPI*)(HWND hwnd, DWORD attribute,
                                                  LPCVOID value, DWORD size);
+using fnAllowDarkModeForWindow = BOOL(WINAPI*)(HWND hwnd, BOOL allow);
+using fnSetPreferredAppMode = PreferredAppMode(WINAPI*)(PreferredAppMode mode);
+using fnSetWindowCompositionAttribute =
+    BOOL(WINAPI*)(HWND hwnd, WindowCompositionAttribData* data);
+
+constexpr DWORD g_wca_usedarkmodecolors = 26;
 
 template <typename Fn>
 Fn loadProc(HMODULE module, LPCSTR name) noexcept
@@ -71,8 +90,8 @@ void setWindowDarkModeEnabled(HWND hwnd, bool enabled)
 
     if (!dwm_applied)
     {
-        WINDOWCOMPOSITIONATTRIBDATA data = {
-            WCA_USEDARKMODECOLORS, &dark_enabled, sizeof(dark_enabled)};
+        WindowCompositionAttribData data = {
+            g_wca_usedarkmodecolors, &dark_enabled, sizeof(dark_enabled)};
         const HMODULE user32 = GetModuleHandleW(L"user32.dll");
         auto set_composition_attribute =
             loadProc<fnSetWindowCompositionAttribute>(

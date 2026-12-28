@@ -130,13 +130,13 @@ private Q_SLOTS:
             QCOMPARE(dark_palette.color(QPalette::Active, QPalette::Accent),
                      accent);
 #endif
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         dark_palette.color(QPalette::HighlightedText),
                         accent) >= 4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         dark_palette.color(QPalette::Link),
                         dark_palette.color(QPalette::Base)) >= 4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         dark_palette.color(QPalette::Link),
                         dark_palette.color(QPalette::Window)) >= 4.5);
 
@@ -151,13 +151,13 @@ private Q_SLOTS:
             QCOMPARE(bright_palette.color(QPalette::Active, QPalette::Accent),
                      accent);
 #endif
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         bright_palette.color(QPalette::HighlightedText),
                         accent) >= 4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         bright_palette.color(QPalette::Link),
                         bright_palette.color(QPalette::Base)) >= 4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         bright_palette.color(QPalette::Link),
                         bright_palette.color(QPalette::Window)) >= 4.5);
         }

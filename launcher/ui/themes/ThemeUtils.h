@@ -30,6 +30,24 @@ class QWindow;
 namespace ThemeUtils
 {
 
+/// Perceptual OKLab coordinates for hue-preserving color adjustments.
+struct OklabColor
+{
+    double m_l = 0.0;
+    double m_a = 0.0;
+    double m_b = 0.0;
+};
+
+/// Linear RGBA interpolation between first and second (bias in [0.0, 1.0]).
+[[nodiscard]] QColor mixColors(const QColor& first, const QColor& second,
+                               qreal bias);
+
+/// Converts sRGB channels in [0.0, 1.0] to OKLab.
+[[nodiscard]] OklabColor rgbToOklab(double red, double green, double blue);
+
+/// Converts OKLCH to gamut-clamped sRGB.
+[[nodiscard]] QColor oklchToSrgb(double lightness, double chroma, double hue);
+
 /// Returns true when the platform reports a high-contrast accessibility
 /// preference (Qt 6.10+). Always returns false on older Qt versions.
 [[nodiscard]] bool isHighContrast();
@@ -47,10 +65,6 @@ namespace ThemeUtils
 /// WCAG 2.1 contrast ratio in [1.0, 21.0].
 [[nodiscard]] qreal wcagContrastRatio(const QColor& first,
                                       const QColor& second);
-
-/// Minimum of WCAG 2.1 and Rainbow contrast ratios.
-[[nodiscard]] qreal effectiveContrastRatio(const QColor& first,
-                                           const QColor& second);
 
 /// Returns either white or near-black for maximum legibility over background.
 [[nodiscard]] QColor contrastingTextColor(const QColor& background);

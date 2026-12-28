@@ -156,13 +156,13 @@ private Q_SLOTS:
                 AssetColorSampler::tuneForPalette(raw, dark_pal);
             QVERIFY(dark_tuned.m_valid);
             QVERIFY(dark_tuned.m_accent.isValid());
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         dark_tuned.m_highlighted_text, dark_tuned.m_accent) >=
                     4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         dark_tuned.m_link, dark_pal.color(QPalette::Base)) >=
                     4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         dark_tuned.m_link, dark_pal.color(QPalette::Window)) >=
                     4.5);
 
@@ -170,13 +170,13 @@ private Q_SLOTS:
                 AssetColorSampler::tuneForPalette(raw, bright_pal);
             QVERIFY(bright_tuned.m_valid);
             QVERIFY(bright_tuned.m_accent.isValid());
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         bright_tuned.m_highlighted_text,
                         bright_tuned.m_accent) >= 4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         bright_tuned.m_link,
                         bright_pal.color(QPalette::Base)) >= 4.5);
-            QVERIFY(ThemeUtils::effectiveContrastRatio(
+            QVERIFY(ThemeUtils::wcagContrastRatio(
                         bright_tuned.m_link,
                         bright_pal.color(QPalette::Window)) >= 4.5);
         }
