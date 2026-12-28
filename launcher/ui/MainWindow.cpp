@@ -397,51 +397,79 @@ public:
     TranslatedToolbar newsToolBar;
     QVector<TranslatedToolbar*> all_toolbars;
 
+    void initAction(TranslatedAction& action, MainWindow* window,
+                    const QString& objname, const char* text,
+                    const char* tooltip = nullptr, const QString& icon = {})
+    {
+        action = TranslatedAction(window);
+        action->setObjectName(objname);
+        if (!icon.isEmpty())
+        {
+            action->setIcon(APPLICATION->getThemedIcon(icon));
+        }
+        action.setTextId(text);
+        if (tooltip)
+        {
+            action.setTooltipId(tooltip);
+        }
+        all_actions.append(&action);
+    }
+
+    void initUrlAction(TranslatedAction& action, MainWindow* window,
+                       const QString& objname, const char* text,
+                       const char* tooltip, const QString& url,
+                       const QString& icon = {})
+    {
+        initAction(action, window, objname, text, tooltip, icon);
+        action->setData(url);
+        connect(action, &QAction::triggered, window,
+                &MainWindow::openActionUrl);
+    }
+
+    void initPageAction(TranslatedAction& action, MainWindow* window,
+                        const QString& objname, const char* text,
+                        const char* tooltip, const QString& page)
+    {
+        initAction(action, window, objname, text, tooltip);
+        action->setData(page);
+        connect(action, &QAction::triggered, window,
+                &MainWindow::openInstancePage);
+    }
+
     void createMainToolbarActions(MainWindow* window)
     {
-        actionAddInstance = TranslatedAction(window);
-        actionAddInstance->setObjectName(QStringLiteral("actionAddInstance"));
-        actionAddInstance->setIcon(APPLICATION->getThemedIcon(u"new"_s));
+        initAction(actionAddInstance, window, u"actionAddInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Add Instanc&e..."),
+                   QT_TRANSLATE_NOOP("MainWindow", "Add a new instance."),
+                   u"new"_s);
         actionAddInstance->setIconVisibleInMenu(false);
-        actionAddInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Add Instanc&e..."));
-        actionAddInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Add a new instance."));
         actionAddInstance->setShortcut(QKeySequence::New);
-        all_actions.append(&actionAddInstance);
 
-        actionViewInstanceFolder = TranslatedAction(window);
-        actionViewInstanceFolder->setObjectName(
-            QStringLiteral("actionViewInstanceFolder"));
-        actionViewInstanceFolder->setIcon(
-            APPLICATION->getThemedIcon(u"viewfolder"_s));
-        actionViewInstanceFolder.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&View Instance Folder"));
-        actionViewInstanceFolder.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Open the instance folder in a file browser."));
-        all_actions.append(&actionViewInstanceFolder);
+        initAction(
+            actionViewInstanceFolder, window, u"actionViewInstanceFolder"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "&View Instance Folder"),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "Open the instance folder in a file browser."),
+            u"viewfolder"_s);
 
-        actionViewCentralModsFolder = TranslatedAction(window);
-        actionViewCentralModsFolder->setObjectName(
-            QStringLiteral("actionViewCentralModsFolder"));
-        actionViewCentralModsFolder->setIcon(
-            APPLICATION->getThemedIcon(u"centralmods"_s));
-        actionViewCentralModsFolder.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "View &Central Mods Folder"));
-        actionViewCentralModsFolder.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Open the central mods folder in a file browser."));
-        all_actions.append(&actionViewCentralModsFolder);
+        initAction(
+            actionViewCentralModsFolder, window,
+            u"actionViewCentralModsFolder"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "View &Central Mods Folder"),
+            QT_TRANSLATE_NOOP(
+                "MainWindow",
+                "Open the central mods folder in a file browser."),
+            u"centralmods"_s);
 
         foldersMenu = new QMenu(window);
-        foldersMenu->setObjectName(QStringLiteral("foldersMenu"));
+        foldersMenu->setObjectName(u"foldersMenu"_s);
         foldersMenu->setTitle(tr("F&olders"));
         foldersMenu->setToolTipsVisible(true);
-
         foldersMenu->addAction(actionViewInstanceFolder);
         foldersMenu->addAction(actionViewCentralModsFolder);
 
         foldersMenuButton = TranslatedToolButton(window);
-        foldersMenuButton->setObjectName(QStringLiteral("foldersMenuButton"));
+        foldersMenuButton->setObjectName(u"foldersMenuButton"_s);
         foldersMenuButton.setTextId(
             QT_TRANSLATE_NOOP("MainWindow", "F&olders"));
         foldersMenuButton.setTooltipId(QT_TRANSLATE_NOOP(
@@ -453,111 +481,82 @@ public:
         foldersMenuButton->setFocusPolicy(Qt::TabFocus);
         all_toolbuttons.append(&foldersMenuButton);
 
-        actionSettings = TranslatedAction(window);
-        actionSettings->setObjectName(QStringLiteral("actionSettings"));
-        actionSettings->setIcon(APPLICATION->getThemedIcon(u"settings"_s));
+        initAction(actionSettings, window, u"actionSettings"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Setti&ngs..."),
+                   QT_TRANSLATE_NOOP("MainWindow", "Change settings."),
+                   u"settings"_s);
         actionSettings->setMenuRole(QAction::PreferencesRole);
-        actionSettings.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Setti&ngs..."));
-        actionSettings.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Change settings."));
         actionSettings->setShortcut(QKeySequence::Preferences);
-        all_actions.append(&actionSettings);
 
-        actionUndoTrashInstance = TranslatedAction(window);
-        connect(actionUndoTrashInstance, &QAction::triggered, window,
-                &MainWindow::undoTrashInstance);
-        actionUndoTrashInstance->setObjectName(
-            QStringLiteral("actionUndoTrashInstance"));
-        actionUndoTrashInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Undo Last Instance Deletion"));
+        initAction(actionUndoTrashInstance, window,
+                   u"actionUndoTrashInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "&Undo Last Instance Deletion"));
         actionUndoTrashInstance->setEnabled(
             APPLICATION->instances()->trashedSomething());
         actionUndoTrashInstance->setShortcut(QKeySequence(u"Ctrl+Z"_s));
-        all_actions.append(&actionUndoTrashInstance);
+        connect(actionUndoTrashInstance, &QAction::triggered, window,
+                &MainWindow::undoTrashInstance);
 
         if (!BuildConfig.BUG_TRACKER_URL.isEmpty())
         {
-            actionReportBug = TranslatedAction(window);
-            actionReportBug->setObjectName(QStringLiteral("actionReportBug"));
-            actionReportBug->setIcon(APPLICATION->getThemedIcon(u"bug"_s));
-            actionReportBug.setTextId(
-                QT_TRANSLATE_NOOP("MainWindow", "Report a &Bug..."));
-            actionReportBug.setTooltipId(QT_TRANSLATE_NOOP(
-                "MainWindow", "Open the bug tracker to report a bug with %1."));
-            all_actions.append(&actionReportBug);
+            initUrlAction(
+                actionReportBug, window, u"actionReportBug"_s,
+                QT_TRANSLATE_NOOP("MainWindow", "Report a &Bug..."),
+                QT_TRANSLATE_NOOP(
+                    "MainWindow",
+                    "Open the bug tracker to report a bug with %1."),
+                BuildConfig.BUG_TRACKER_URL, u"bug"_s);
         }
 
         if (!BuildConfig.DISCORD_URL.isEmpty())
         {
-            actionDISCORD = TranslatedAction(window);
-            actionDISCORD->setObjectName(QStringLiteral("actionDISCORD"));
-            actionDISCORD->setIcon(APPLICATION->getThemedIcon(u"discord"_s));
-            actionDISCORD.setTextId(
-                QT_TRANSLATE_NOOP("MainWindow", "&Discord Guild"));
-            actionDISCORD.setTooltipId(
-                QT_TRANSLATE_NOOP("MainWindow", "Open %1 Discord guild."));
-            all_actions.append(&actionDISCORD);
+            initUrlAction(
+                actionDISCORD, window, u"actionDISCORD"_s,
+                QT_TRANSLATE_NOOP("MainWindow", "&Discord Guild"),
+                QT_TRANSLATE_NOOP("MainWindow", "Open %1 Discord guild."),
+                BuildConfig.DISCORD_URL, u"discord"_s);
         }
 
         if (!BuildConfig.SUBREDDIT_URL.isEmpty())
         {
-            actionREDDIT = TranslatedAction(window);
-            actionREDDIT->setObjectName(QStringLiteral("actionREDDIT"));
-            actionREDDIT->setIcon(APPLICATION->getThemedIcon(u"reddit-alien"_s));
-            actionREDDIT.setTextId(
-                QT_TRANSLATE_NOOP("MainWindow", "Sub&reddit"));
-            actionREDDIT.setTooltipId(
-                QT_TRANSLATE_NOOP("MainWindow", "Open %1 subreddit."));
-            all_actions.append(&actionREDDIT);
+            initUrlAction(
+                actionREDDIT, window, u"actionREDDIT"_s,
+                QT_TRANSLATE_NOOP("MainWindow", "Sub&reddit"),
+                QT_TRANSLATE_NOOP("MainWindow", "Open %1 subreddit."),
+                BuildConfig.SUBREDDIT_URL, u"reddit-alien"_s);
         }
 
-        actionAbout = TranslatedAction(window);
-        actionAbout->setObjectName(QStringLiteral("actionAbout"));
-        actionAbout->setIcon(APPLICATION->getThemedIcon(u"about"_s));
+        initAction(actionAbout, window, u"actionAbout"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&About %1"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "View information about %1."),
+                   u"about"_s);
         actionAbout->setMenuRole(QAction::AboutRole);
-        actionAbout.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&About %1"));
-        actionAbout.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "View information about %1."));
-        all_actions.append(&actionAbout);
 
         if (BuildConfig.UPDATER_ENABLED)
         {
-            actionCheckUpdate = TranslatedAction(window);
-            actionCheckUpdate->setObjectName(
-                QStringLiteral("actionCheckUpdate"));
-            actionCheckUpdate->setIcon(
-                APPLICATION->getThemedIcon(u"checkupdate"_s));
-            actionCheckUpdate.setTextId(
-                QT_TRANSLATE_NOOP("MainWindow", "&Update..."));
-            actionCheckUpdate.setTooltipId(QT_TRANSLATE_NOOP(
-                "MainWindow", "Check for new updates for %1."));
+            initAction(actionCheckUpdate, window, u"actionCheckUpdate"_s,
+                       QT_TRANSLATE_NOOP("MainWindow", "&Update..."),
+                       QT_TRANSLATE_NOOP("MainWindow",
+                                         "Check for new updates for %1."),
+                       u"checkupdate"_s);
             actionCheckUpdate->setMenuRole(QAction::ApplicationSpecificRole);
-            all_actions.append(&actionCheckUpdate);
         }
 
-        actionCAT = TranslatedAction(window);
-        actionCAT->setObjectName(QStringLiteral("actionCAT"));
+        initAction(actionCAT, window, u"actionCAT"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Meow"),
+                   QT_TRANSLATE_NOOP("MainWindow", "It's a fluffy kitty :3"),
+                   u"cat"_s);
         actionCAT->setCheckable(true);
-        actionCAT->setIcon(APPLICATION->getThemedIcon(u"cat"_s));
-        actionCAT.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&Meow"));
-        actionCAT.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "It's a fluffy kitty :3"));
         actionCAT->setPriority(QAction::LowPriority);
         actionCAT->setVisible(
             APPLICATION->settings()->get(u"ShowCatButton"_s).toBool());
-        all_actions.append(&actionCAT);
 
-        // profile menu and its actions
-        actionManageAccounts = TranslatedAction(window);
-        actionManageAccounts->setObjectName(
-            QStringLiteral("actionManageAccounts"));
-        actionManageAccounts.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Manage Accounts..."));
-        // FIXME: no tooltip!
+        initAction(actionManageAccounts, window, u"actionManageAccounts"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Manage Accounts..."),
+                   nullptr, u"accounts"_s);
         actionManageAccounts->setCheckable(false);
-        actionManageAccounts->setIcon(APPLICATION->getThemedIcon(u"accounts"_s));
-        all_actions.append(&actionManageAccounts);
     }
 
     void createMainToolbar(QMainWindow* window)
@@ -712,36 +711,25 @@ public:
 
     void createMenuActions(MainWindow* window)
     {
-        actionCloseWindow = TranslatedAction(window);
-        actionCloseWindow->setObjectName(QStringLiteral("actionCloseWindow"));
-        actionCloseWindow.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Close &Window"));
-        actionCloseWindow.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Close the current window"));
+        initAction(actionCloseWindow, window, u"actionCloseWindow"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Close &Window"),
+                   QT_TRANSLATE_NOOP("MainWindow", "Close the current window"));
         actionCloseWindow->setShortcut(QKeySequence::Close);
         connect(actionCloseWindow, &QAction::triggered, APPLICATION,
                 &Application::closeCurrentWindow);
-        all_actions.append(&actionCloseWindow);
 
-        actionOpenWiki = TranslatedAction(window);
-        actionOpenWiki->setObjectName(QStringLiteral("actionOpenWiki"));
-        actionOpenWiki.setTextId(QT_TRANSLATE_NOOP("MainWindow", "%1 &Help"));
-        actionOpenWiki.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Open the %1 wiki"));
-        connect(actionOpenWiki, &QAction::triggered, window,
-                &MainWindow::on_actionOpenWiki_triggered);
-        all_actions.append(&actionOpenWiki);
+        initUrlAction(actionOpenWiki, window, u"actionOpenWiki"_s,
+                      QT_TRANSLATE_NOOP("MainWindow", "%1 &Help"),
+                      QT_TRANSLATE_NOOP("MainWindow", "Open the %1 wiki"),
+                      BuildConfig.HELP_URL.arg(QString()));
 
-        actionNewsMenuBar = TranslatedAction(window);
-        actionNewsMenuBar->setObjectName(QStringLiteral("actionNewsMenuBar"));
-        actionNewsMenuBar.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "%1 &News"));
-        actionNewsMenuBar.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow",
-            "Open the development blog to read more news about %1."));
+        initAction(actionNewsMenuBar, window, u"actionNewsMenuBar"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "%1 &News"),
+                   QT_TRANSLATE_NOOP(
+                       "MainWindow",
+                       "Open the development blog to read more news about %1."));
         connect(actionNewsMenuBar, &QAction::triggered, window,
                 &MainWindow::on_actionMoreNews_triggered);
-        all_actions.append(&actionNewsMenuBar);
     }
 
     // "Instance actions" are actions that require an instance to be selected
@@ -773,10 +761,10 @@ public:
         window->setStatusBar(statusBar);
     }
 
-    void createNewsToolbar(QMainWindow* window)
+    void createNewsToolbar(MainWindow* window)
     {
         newsToolBar = TranslatedToolbar(window);
-        newsToolBar->setObjectName(QStringLiteral("newsToolBar"));
+        newsToolBar->setObjectName(u"newsToolBar"_s);
         newsToolBar->setMovable(true);
         newsToolBar->setAllowedAreas(Qt::TopToolBarArea |
                                      Qt::BottomToolBarArea);
@@ -786,15 +774,12 @@ public:
         newsToolBar.setWindowTitleId(
             QT_TRANSLATE_NOOP("MainWindow", "News Toolbar"));
 
-        actionMoreNews = TranslatedAction(window);
-        actionMoreNews->setObjectName(QStringLiteral("actionMoreNews"));
-        actionMoreNews->setIcon(APPLICATION->getThemedIcon(u"news"_s));
-        actionMoreNews.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "More news..."));
-        actionMoreNews.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow",
-            "Open the development blog to read more news about %1."));
-        all_actions.append(&actionMoreNews);
+        initAction(actionMoreNews, window, u"actionMoreNews"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "More news..."),
+                   QT_TRANSLATE_NOOP(
+                       "MainWindow",
+                       "Open the development blog to read more news about %1."),
+                   u"news"_s);
         newsToolBar->addAction(actionMoreNews);
         configureToolBarButtons(newsToolBar);
 
@@ -802,260 +787,191 @@ public:
         window->addToolBar(Qt::BottomToolBarArea, newsToolBar);
     }
 
-    void createInstanceActions(QMainWindow* window)
+    void createInstanceActions(MainWindow* window)
     {
         // NOTE: not added to toolbar, but used for instance context menu (right
         // click)
-        actionChangeInstIcon = TranslatedAction(window);
-        actionChangeInstIcon->setObjectName(
-            QStringLiteral("actionChangeInstIcon"));
+        initAction(actionChangeInstIcon, window, u"actionChangeInstIcon"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Change Icon"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Change the selected instance's icon."));
         actionChangeInstIcon->setIconVisibleInMenu(true);
-        actionChangeInstIcon.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Change Icon"));
-        actionChangeInstIcon.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Change the selected instance's icon."));
-        all_actions.append(&actionChangeInstIcon);
 
         changeIconButton = new LabeledToolButton(window);
-        changeIconButton->setObjectName(QStringLiteral("changeIconButton"));
+        changeIconButton->setObjectName(u"changeIconButton"_s);
         changeIconButton->setIcon(APPLICATION->getThemedIcon(u"news"_s));
         changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
         changeIconButton->setSizePolicy(QSizePolicy::Expanding,
                                         QSizePolicy::Preferred);
+        connect(changeIconButton, &QToolButton::clicked, window,
+                &MainWindow::on_actionChangeInstIcon_triggered);
 
-        // NOTE: not added to toolbar, but used for instance context menu (right
-        // click)
-        actionRenameInstance = TranslatedAction(window);
-        actionRenameInstance->setObjectName(
-            QStringLiteral("actionRenameInstance"));
-        actionRenameInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Rename"));
-        actionRenameInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Rename the selected instance."));
-        all_actions.append(&actionRenameInstance);
+        initAction(actionRenameInstance, window, u"actionRenameInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Rename"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Rename the selected instance."));
 
-        // the rename label is inside the rename tool button
         renameButton = new LabeledToolButton(window);
-        renameButton->setObjectName(QStringLiteral("renameButton"));
+        renameButton->setObjectName(u"renameButton"_s);
         renameButton->setToolTip(actionRenameInstance->toolTip());
         renameButton->setSizePolicy(QSizePolicy::Expanding,
                                     QSizePolicy::Preferred);
+        connect(renameButton, &QToolButton::clicked, window,
+                &MainWindow::on_actionRenameInstance_triggered);
 
-        actionLaunchInstance = TranslatedAction(window);
-        actionLaunchInstance->setObjectName(
-            QStringLiteral("actionLaunchInstance"));
-        actionLaunchInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Launch"));
-        actionLaunchInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Launch the selected instance."));
-        all_actions.append(&actionLaunchInstance);
+        initAction(actionLaunchInstance, window, u"actionLaunchInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Launch"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Launch the selected instance."));
+        initAction(
+            actionLaunchInstanceOffline, window,
+            u"actionLaunchInstanceOffline"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Launch &Offline"),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "Launch the selected instance in offline mode."));
+        initAction(
+            actionLaunchInstanceDemo, window, u"actionLaunchInstanceDemo"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Launch &Demo"),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "Launch the selected instance in demo mode."));
 
-        actionLaunchInstanceOffline = TranslatedAction(window);
-        actionLaunchInstanceOffline->setObjectName(
-            QStringLiteral("actionLaunchInstanceOffline"));
-        actionLaunchInstanceOffline.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Launch &Offline"));
-        actionLaunchInstanceOffline.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Launch the selected instance in offline mode."));
-        all_actions.append(&actionLaunchInstanceOffline);
-
-        actionLaunchInstanceDemo = TranslatedAction(window);
-        actionLaunchInstanceDemo->setObjectName(
-            QStringLiteral("actionLaunchInstanceDemo"));
-        actionLaunchInstanceDemo.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Launch &Demo"));
-        actionLaunchInstanceDemo.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Launch the selected instance in demo mode."));
-        all_actions.append(&actionLaunchInstanceDemo);
-
-        actionKillInstance = TranslatedAction(window);
-        actionKillInstance->setObjectName(QStringLiteral("actionKillInstance"));
+        initAction(actionKillInstance, window, u"actionKillInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Kill"),
+                   QT_TRANSLATE_NOOP("MainWindow", "Kill the running instance"));
         actionKillInstance->setDisabled(true);
-        actionKillInstance.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&Kill"));
-        actionKillInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Kill the running instance"));
         actionKillInstance->setShortcut(QKeySequence(tr("Ctrl+K")));
-        all_actions.append(&actionKillInstance);
 
-        actionPauseInstance = TranslatedAction(window);
-        actionPauseInstance->setObjectName(
-            QStringLiteral("actionPauseInstance"));
+        initAction(actionPauseInstance, window, u"actionPauseInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Pause"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Pause the running instance"));
         actionPauseInstance->setDisabled(true);
-        actionPauseInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Pause"));
-        actionPauseInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Pause the running instance"));
-        all_actions.append(&actionPauseInstance);
 
-        actionResumeInstance = TranslatedAction(window);
-        actionResumeInstance->setObjectName(
-            QStringLiteral("actionResumeInstance"));
+        initAction(actionResumeInstance, window, u"actionResumeInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Resume"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Resume the paused instance"));
         actionResumeInstance->setDisabled(true);
         actionResumeInstance->setVisible(false);
-        actionResumeInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Resume"));
-        actionResumeInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Resume the paused instance"));
-        all_actions.append(&actionResumeInstance);
 
-        actionEditInstance = TranslatedAction(window);
-        actionEditInstance->setObjectName(QStringLiteral("actionEditInstance"));
-        actionEditInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Edit Inst&ance..."));
-        actionEditInstance.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Change the instance settings, mods and versions."));
+        initPageAction(
+            actionEditInstance, window, u"actionEditInstance"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Edit Inst&ance..."),
+            QT_TRANSLATE_NOOP(
+                "MainWindow",
+                "Change the instance settings, mods and versions."),
+            QString());
         actionEditInstance->setShortcut(QKeySequence(tr("Ctrl+I")));
-        all_actions.append(&actionEditInstance);
 
-        actionEditInstNotes = TranslatedAction(window);
-        actionEditInstNotes->setObjectName(
-            QStringLiteral("actionEditInstNotes"));
-        actionEditInstNotes.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "E&dit Notes..."));
-        actionEditInstNotes.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Edit the notes for the selected instance."));
-        all_actions.append(&actionEditInstNotes);
+        initPageAction(
+            actionEditInstNotes, window, u"actionEditInstNotes"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "E&dit Notes..."),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "Edit the notes for the selected instance."),
+            u"notes"_s);
 
-        actionMods = TranslatedAction(window);
-        actionMods->setObjectName(QStringLiteral("actionMods"));
-        actionMods.setTextId(QT_TRANSLATE_NOOP("MainWindow", "View &Mods"));
-        actionMods.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "View the mods of this instance."));
-        all_actions.append(&actionMods);
+        initPageAction(actionMods, window, u"actionMods"_s,
+                       QT_TRANSLATE_NOOP("MainWindow", "View &Mods"),
+                       QT_TRANSLATE_NOOP("MainWindow",
+                                         "View the mods of this instance."),
+                       u"mods"_s);
 
-        actionWorlds = TranslatedAction(window);
-        actionWorlds->setObjectName(QStringLiteral("actionWorlds"));
-        actionWorlds.setTextId(QT_TRANSLATE_NOOP("MainWindow", "&View Worlds"));
-        actionWorlds.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "View the worlds of this instance."));
-        all_actions.append(&actionWorlds);
+        initPageAction(actionWorlds, window, u"actionWorlds"_s,
+                       QT_TRANSLATE_NOOP("MainWindow", "&View Worlds"),
+                       QT_TRANSLATE_NOOP("MainWindow",
+                                         "View the worlds of this instance."),
+                       u"worlds"_s);
 
-        actionScreenshots = TranslatedAction(window);
-        actionScreenshots->setObjectName(QStringLiteral("actionScreenshots"));
-        actionScreenshots.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Manage &Screenshots"));
-        actionScreenshots.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "View and upload screenshots for this instance."));
-        all_actions.append(&actionScreenshots);
+        initPageAction(
+            actionScreenshots, window, u"actionScreenshots"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Manage &Screenshots"),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "View and upload screenshots for this instance."),
+            u"screenshots"_s);
 
-        actionChangeInstGroup = TranslatedAction(window);
-        actionChangeInstGroup->setObjectName(
-            QStringLiteral("actionChangeInstGroup"));
-        actionChangeInstGroup.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Change Group..."));
-        actionChangeInstGroup.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Change the selected instance's group."));
+        initAction(actionChangeInstGroup, window, u"actionChangeInstGroup"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "&Change Group..."),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Change the selected instance's group."));
         actionChangeInstGroup->setShortcut(QKeySequence(tr("Ctrl+G")));
-        all_actions.append(&actionChangeInstGroup);
 
         // FIXME: Add a way to create shortcuts on Mac.
 #ifndef __APPLE__
-        actionCreateShortcut = TranslatedAction(window);
-        actionCreateShortcut->setObjectName(
-            QStringLiteral("actionCreateShortcut"));
-        actionCreateShortcut.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Create desktop shortcut"));
-        actionCreateShortcut.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Create a desktop shortcut to launch the instance."));
-        all_actions.append(&actionCreateShortcut);
+        initAction(
+            actionCreateShortcut, window, u"actionCreateShortcut"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Create desktop shortcut"),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "Create a desktop shortcut to launch the instance."));
 #endif
 
-        actionViewSelectedMCFolder = TranslatedAction(window);
-        actionViewSelectedMCFolder->setObjectName(
-            QStringLiteral("actionViewSelectedMCFolder"));
-        actionViewSelectedMCFolder.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Minec&raft Folder"));
-        actionViewSelectedMCFolder.setTooltipId(
+        initAction(
+            actionViewSelectedMCFolder, window, u"actionViewSelectedMCFolder"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Minec&raft Folder"),
             QT_TRANSLATE_NOOP("MainWindow",
                               "Open the selected instance's Minecraft folder "
                               "in a file browser."));
         actionViewSelectedMCFolder->setShortcut(QKeySequence(tr("Ctrl+M")));
-        all_actions.append(&actionViewSelectedMCFolder);
 
-        actionMods_Folder = TranslatedAction(window);
-        actionMods_Folder->setObjectName(QStringLiteral("actionMods_Folder"));
-        actionMods_Folder.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "M&ods Folder"));
-        actionMods_Folder.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Open the instance's mods folder."));
-        all_actions.append(&actionMods_Folder);
+        initAction(actionMods_Folder, window, u"actionMods_Folder"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "M&ods Folder"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Open the instance's mods folder."));
 
-        actionConfig_Folder = TranslatedAction(window);
-        actionConfig_Folder->setObjectName(
-            QStringLiteral("actionConfig_Folder"));
-        actionConfig_Folder.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Confi&g Folder"));
-        actionConfig_Folder.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Open the instance's config folder."));
+        initAction(actionConfig_Folder, window, u"actionConfig_Folder"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Confi&g Folder"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Open the instance's config folder."));
         // Qt on macOS is "smart" and will eat up this action when added to the
         // menu bar because it starts with the word "config"... Docs:
         // https://doc.qt.io/qt-5/qmenubar.html#qmenubar-as-a-global-menu-bar
         actionConfig_Folder->setMenuRole(QAction::NoRole);
-        all_actions.append(&actionConfig_Folder);
 
-        actionViewSelectedInstFolder = TranslatedAction(window);
-        actionViewSelectedInstFolder->setObjectName(
-            QStringLiteral("actionViewSelectedInstFolder"));
-        actionViewSelectedInstFolder.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Instance Folder"));
-        actionViewSelectedInstFolder.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow",
-            "Open the selected instance's root folder in a file browser."));
-        all_actions.append(&actionViewSelectedInstFolder);
+        initAction(
+            actionViewSelectedInstFolder, window,
+            u"actionViewSelectedInstFolder"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "&Instance Folder"),
+            QT_TRANSLATE_NOOP(
+                "MainWindow",
+                "Open the selected instance's root folder in a file browser."));
 
-        actionExportInstance = TranslatedAction(window);
-        actionExportInstance->setObjectName(
-            QStringLiteral("actionExportInstance"));
-        actionExportInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "E&xport Instance..."));
-        actionExportInstance.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow", "Export the selected instance as a zip file."));
+        initAction(
+            actionExportInstance, window, u"actionExportInstance"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "E&xport Instance..."),
+            QT_TRANSLATE_NOOP("MainWindow",
+                              "Export the selected instance as a zip file."));
         actionExportInstance->setShortcut(QKeySequence(tr("Ctrl+E")));
-        all_actions.append(&actionExportInstance);
 
-        actionUpdateModpack = TranslatedAction(window);
-        actionUpdateModpack->setObjectName(
-            QStringLiteral("actionUpdateModpack"));
-        actionUpdateModpack.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Update &Modpack..."));
-        actionUpdateModpack.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow",
-            "Update or change the version of the selected modpack."));
+        initAction(
+            actionUpdateModpack, window, u"actionUpdateModpack"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "Update &Modpack..."),
+            QT_TRANSLATE_NOOP(
+                "MainWindow",
+                "Update or change the version of the selected modpack."));
         actionUpdateModpack->setVisible(false);
-        all_actions.append(&actionUpdateModpack);
 
-        actionUpdateInstanceFromFile = TranslatedAction(window);
-        actionUpdateInstanceFromFile->setObjectName(
-            QStringLiteral("actionUpdateInstanceFromFile"));
-        actionUpdateInstanceFromFile.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "&Update from File..."));
-        actionUpdateInstanceFromFile.setTooltipId(QT_TRANSLATE_NOOP(
-            "MainWindow",
-            "Update the selected instance from a local .zip or .mrpack "
-            "modpack."));
-        all_actions.append(&actionUpdateInstanceFromFile);
+        initAction(
+            actionUpdateInstanceFromFile, window,
+            u"actionUpdateInstanceFromFile"_s,
+            QT_TRANSLATE_NOOP("MainWindow", "&Update from File..."),
+            QT_TRANSLATE_NOOP(
+                "MainWindow",
+                "Update the selected instance from a local .zip or .mrpack "
+                "modpack."));
 
-        actionDeleteInstance = TranslatedAction(window);
-        actionDeleteInstance->setObjectName(
-            QStringLiteral("actionDeleteInstance"));
-        actionDeleteInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Dele&te Instance"));
-        actionDeleteInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Delete the selected instance."));
+        initAction(actionDeleteInstance, window, u"actionDeleteInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Dele&te Instance"),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Delete the selected instance."));
         actionDeleteInstance->setShortcuts(
             {QKeySequence(tr("Backspace")), QKeySequence::Delete});
         actionDeleteInstance->setAutoRepeat(false);
-        all_actions.append(&actionDeleteInstance);
 
-        actionCopyInstance = TranslatedAction(window);
-        actionCopyInstance->setObjectName(QStringLiteral("actionCopyInstance"));
-        actionCopyInstance->setIcon(APPLICATION->getThemedIcon(u"copy"_s));
-        actionCopyInstance.setTextId(
-            QT_TRANSLATE_NOOP("MainWindow", "Cop&y Instance..."));
-        actionCopyInstance.setTooltipId(
-            QT_TRANSLATE_NOOP("MainWindow", "Copy the selected instance."));
+        initAction(actionCopyInstance, window, u"actionCopyInstance"_s,
+                   QT_TRANSLATE_NOOP("MainWindow", "Cop&y Instance..."),
+                   QT_TRANSLATE_NOOP("MainWindow",
+                                     "Copy the selected instance."),
+                   u"copy"_s);
         actionCopyInstance->setShortcut(QKeySequence(tr("Ctrl+D")));
-        all_actions.append(&actionCopyInstance);
 
         setInstanceActionsEnabled(false);
     }
@@ -1614,21 +1530,6 @@ void MainWindow::clearInstanceSearch()
     }
 }
 
-void MainWindow::launchSelectedInstance()
-{
-    APPLICATION->launch(m_selectedInstance, true, false);
-}
-
-void MainWindow::launchSelectedInstanceOffline()
-{
-    APPLICATION->launch(m_selectedInstance, false, false);
-}
-
-void MainWindow::launchSelectedInstanceDemo()
-{
-    APPLICATION->launch(m_selectedInstance, false, true);
-}
-
 void MainWindow::launchSelectedInstanceWithProfiler()
 {
     launchSelectedInstanceWithProfilerAction(true);
@@ -1706,11 +1607,11 @@ void MainWindow::updateToolsMenu()
     if (m_selectedInstance)
     {
         connect(normal_launch, &QAction::triggered, this,
-                &MainWindow::launchSelectedInstance);
+                &MainWindow::on_actionLaunchInstance_triggered);
         connect(normal_launch_offline, &QAction::triggered, this,
-                &MainWindow::launchSelectedInstanceOffline);
+                &MainWindow::on_actionLaunchInstanceOffline_triggered);
         connect(normal_launch_demo, &QAction::triggered, this,
-                &MainWindow::launchSelectedInstanceDemo);
+                &MainWindow::on_actionLaunchInstanceDemo_triggered);
     }
 
     const QString profilers_title = tr("Profilers");
@@ -2216,14 +2117,21 @@ void MainWindow::droppedURLs(QList<QUrl> urls)
     }
 }
 
-void MainWindow::on_actionREDDIT_triggered()
+void MainWindow::openActionUrl()
 {
-    DesktopServices::openUrl(QUrl(BuildConfig.SUBREDDIT_URL));
+    if (const auto* action = qobject_cast<QAction*>(sender()))
+    {
+        DesktopServices::openUrl(QUrl(action->data().toString()));
+    }
 }
 
-void MainWindow::on_actionDISCORD_triggered()
+void MainWindow::openInstancePage()
 {
-    DesktopServices::openUrl(QUrl(BuildConfig.DISCORD_URL));
+    if (const auto* action = qobject_cast<QAction*>(sender()))
+    {
+        APPLICATION->showInstanceWindow(m_selectedInstance,
+                                        action->data().toString());
+    }
 }
 
 void MainWindow::on_actionChangeInstIcon_triggered()
@@ -2494,44 +2402,9 @@ void MainWindow::globalSettingsClosed()
     update();
 }
 
-void MainWindow::on_actionEditInstNotes_triggered()
-{
-    APPLICATION->showInstanceWindow(m_selectedInstance, u"notes"_s);
-}
-
-void MainWindow::on_actionWorlds_triggered()
-{
-    APPLICATION->showInstanceWindow(m_selectedInstance, u"worlds"_s);
-}
-
-void MainWindow::on_actionMods_triggered()
-{
-    APPLICATION->showInstanceWindow(m_selectedInstance, u"mods"_s);
-}
-
-void MainWindow::on_actionEditInstance_triggered()
-{
-    APPLICATION->showInstanceWindow(m_selectedInstance);
-}
-
-void MainWindow::on_actionScreenshots_triggered()
-{
-    APPLICATION->showInstanceWindow(m_selectedInstance, u"screenshots"_s);
-}
-
 void MainWindow::on_actionManageAccounts_triggered()
 {
     APPLICATION->ShowGlobalSettings(this, u"accounts"_s);
-}
-
-void MainWindow::on_actionReportBug_triggered()
-{
-    DesktopServices::openUrl(QUrl(BuildConfig.BUG_TRACKER_URL));
-}
-
-void MainWindow::on_actionOpenWiki_triggered()
-{
-    DesktopServices::openUrl(QUrl(BuildConfig.HELP_URL.arg(u""_s)));
 }
 
 void MainWindow::on_actionMoreNews_triggered()
@@ -2747,7 +2620,7 @@ void MainWindow::instanceActivated(QModelIndex index)
         return;
     }
 
-    activateInstance(instance);
+    APPLICATION->launch(instance);
 }
 
 void MainWindow::on_actionLaunchInstance_triggered()
@@ -2756,11 +2629,6 @@ void MainWindow::on_actionLaunchInstance_triggered()
     {
         APPLICATION->launch(m_selectedInstance);
     }
-}
-
-void MainWindow::activateInstance(InstancePtr instance)
-{
-    APPLICATION->launch(instance);
 }
 
 void MainWindow::on_actionLaunchInstanceOffline_triggered()
@@ -2876,16 +2744,6 @@ void MainWindow::instanceChanged(const QModelIndex& current,
     }
     else
     {
-        ui->instanceToolBar->setEnabled(false);
-        ui->setInstanceActionsEnabled(false);
-        ui->actionLaunchInstance->setEnabled(false);
-        ui->actionLaunchInstanceOffline->setEnabled(false);
-        ui->actionLaunchInstanceDemo->setEnabled(false);
-        ui->actionKillInstance->setEnabled(false);
-        ui->actionPauseInstance->setEnabled(false);
-        ui->actionPauseInstance->setVisible(true);
-        ui->actionResumeInstance->setEnabled(false);
-        ui->actionResumeInstance->setVisible(false);
         APPLICATION->settings()->set(u"SelectedInstance"_s, QString());
         selectionBad();
         return;
@@ -2950,6 +2808,14 @@ void MainWindow::checkInstancePathForProblems()
 {
     const QString instance_folder =
         APPLICATION->settings()->get(u"InstanceDir"_s).toString();
+    QString text;
+    QString info;
+    const QString temp_folder_text =
+        tr("This is a problem: <br/>"
+           " - The launcher will likely be deleted without warning by the "
+           "operating system <br/>"
+           " - close the launcher now and extract it to a real location, not a "
+           "temporary folder");
     if (FS::checkProblemticPathJava(QDir(instance_folder)))
     {
         QMessageBox warning(this);
@@ -2964,31 +2830,25 @@ void MainWindow::checkInstancePathForProblems()
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }
-    const QString temp_folder_text =
-        tr("This is a problem: <br/>"
-           " - The launcher will likely be deleted without warning by the "
-           "operating system <br/>"
-           " - close the launcher now and extract it to a real location, not a "
-           "temporary folder");
     const QString absolute_path = QDir(instance_folder).absolutePath();
     if (absolute_path.contains("Rar$"_L1, Qt::CaseInsensitive))
     {
-        QMessageBox warning(this);
-        warning.setText(
-            tr("Your instance folder contains \'Rar$\' - that means you "
-               "haven't extracted the launcher archive!"));
-        warning.setInformativeText(temp_folder_text);
-        warning.setDefaultButton(QMessageBox::Ok);
-        warning.exec();
+        text = tr("Your instance folder contains \'Rar$\' - that means you "
+                  "haven't extracted the launcher archive!");
+        info = temp_folder_text;
     }
     else if (absolute_path.startsWith(QDir::tempPath()) ||
              absolute_path.contains("/TempState/"_L1))
     {
+        text = tr("Your instance folder is in a temporary folder: \'%1\'!")
+                   .arg(QDir::tempPath());
+        info = temp_folder_text;
+    }
+    if (!text.isEmpty())
+    {
         QMessageBox warning(this);
-        warning.setText(
-            tr("Your instance folder is in a temporary folder: \'%1\'!")
-                .arg(QDir::tempPath()));
-        warning.setInformativeText(temp_folder_text);
+        warning.setText(text);
+        warning.setInformativeText(info);
         warning.setDefaultButton(QMessageBox::Ok);
         warning.exec();
     }

@@ -90,68 +90,35 @@ protected:
 
 private Q_SLOTS:
     void onCatToggled(bool state);
-
     void keepInstanceToolbarVertical();
 
     void on_actionAbout_triggered();
-
     void on_actionAddInstance_triggered();
-
-    void on_actionREDDIT_triggered();
-
-    void on_actionDISCORD_triggered();
-
     void on_actionCopyInstance_triggered();
-
     void on_actionChangeInstGroup_triggered();
-
     void on_actionChangeInstIcon_triggered();
-
     void on_actionCreateShortcut_triggered();
 
-    void on_changeIconButton_clicked(bool)
-    {
-        on_actionChangeInstIcon_triggered();
-    }
-
     void on_actionViewInstanceFolder_triggered();
-
     void on_actionMods_Folder_triggered();
-
     void on_actionConfig_Folder_triggered();
-
     void on_actionViewSelectedInstFolder_triggered();
-
     void on_actionViewSelectedMCFolder_triggered();
-
-    void refreshInstances();
-
     void on_actionViewCentralModsFolder_triggered();
 
+    void refreshInstances();
     void checkForUpdates();
 
     void on_actionSettings_triggered();
-
     void on_actionManageAccounts_triggered();
-
-    void on_actionReportBug_triggered();
-
-    void on_actionOpenWiki_triggered();
-
     void on_actionMoreNews_triggered();
-
     void newsButtonClicked();
 
     void on_actionLaunchInstance_triggered();
-
     void on_actionLaunchInstanceOffline_triggered();
-
     void on_actionLaunchInstanceDemo_triggered();
-
     void on_actionKillInstance_triggered();
-
     void on_actionPauseInstance_triggered();
-
     void on_actionResumeInstance_triggered();
 
     void on_actionDeleteInstance_triggered();
@@ -162,26 +129,12 @@ private Q_SLOTS:
     void undoTrashInstance();
 
     void on_actionExportInstance_triggered();
-
     void on_actionUpdateModpack_triggered();
-
     void on_actionUpdateInstanceFromFile_triggered();
-
     void on_actionRenameInstance_triggered();
-    void on_renameButton_clicked(bool)
-    {
-        on_actionRenameInstance_triggered();
-    }
 
-    void on_actionEditInstance_triggered();
-
-    void on_actionEditInstNotes_triggered();
-
-    void on_actionMods_triggered();
-
-    void on_actionWorlds_triggered();
-
-    void on_actionScreenshots_triggered();
+    void openActionUrl();
+    void openInstancePage();
 
     /**
      * called when an icon is changed in the icon model.
@@ -189,36 +142,22 @@ private Q_SLOTS:
     void iconUpdated(QString icon);
 
     void showInstanceContextMenu(const QPoint& pos);
-
     void updateMainToolBar();
-
     void updateToolsMenu();
-
     void instanceActivated(QModelIndex index);
-
     void instanceChanged(const QModelIndex& current,
                          const QModelIndex& previous);
-
     void instanceSelectRequest(QString id);
-
     void instanceDataChanged(const QModelIndex& first,
                              const QModelIndex& last);
-
     void selectionBad();
-
     void defaultAccountChanged();
-
     void changeActiveAccount();
-
     void repopulateAccountsMenu();
-
     void updateNewsLabel();
-
     void updateCat();
     void onThemeOrAccentChanged();
-
     void konamiTriggered();
-
     void globalSettingsClosed();
 
 #ifndef Q_OS_MACOS
@@ -231,7 +170,6 @@ private:
     void retranslateUi();
 
     void addInstance(const QString& url = QString());
-    void activateInstance(InstancePtr instance);
     void setCatBackground(bool enabled);
     void updateInstanceToolIcon(const QString& key);
     void setSelectedInstanceById(const QString& id);
@@ -240,9 +178,6 @@ private:
     void selectFirstInstance();
     void focusInstanceSearch();
     void clearInstanceSearch();
-    void launchSelectedInstance();
-    void launchSelectedInstanceOffline();
-    void launchSelectedInstanceDemo();
     void launchSelectedInstanceWithProfiler();
     void launchSelectedInstanceWithProfilerOffline();
     void launchSelectedInstanceWithProfilerAction(bool online);
