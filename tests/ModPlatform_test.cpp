@@ -208,6 +208,14 @@ private Q_SLOTS:
         QVERIFY(FlameAPI::supportsLoaders(fabric, ModAPI::Quilt));
         QVERIFY(!FlameAPI::supportsLoaders(forge, ModAPI::Quilt));
 
+        // The API can't filter by LiteLoader, but files are tagged with it
+        ModPlatform::IndexedVersion liteloader;
+        liteloader.loaders = {u"liteloader"_s};
+        QVERIFY(FlameAPI::supportsLoaders(liteloader, ModAPI::LiteLoader));
+        QVERIFY(FlameAPI::supportsLoaders(liteloader,
+                                          ModAPI::Forge | ModAPI::LiteLoader));
+        QVERIFY(!FlameAPI::supportsLoaders(liteloader, ModAPI::Forge));
+
         QVERIFY(FlameAPI::supportsLoaders(untagged, ModAPI::Quilt));
         QVERIFY(FlameAPI::supportsLoaders(forge, ModAPI::Unspecified));
     }

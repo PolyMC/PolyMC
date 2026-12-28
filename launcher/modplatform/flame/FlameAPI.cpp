@@ -344,10 +344,17 @@ bool FlameAPI::supportsLoaders(const ModPlatform::IndexedVersion& version,
         return true;
     }
 
-    const auto supported = getModLoaderStrings(loaders);
-    for (const auto& loader : version.loaders)
+    if (loaders & Quilt)
     {
-        if (supported.contains(loader))
+        // Most Fabric mods also work under Quilt
+        loaders |= Fabric;
+    }
+    // Not getModLoaderStrings(), that leaves out loaders the API can't filter
+    // by
+    for (const auto loader : ModAPI::allModLoaders())
+    {
+        if ((loaders & loader) &&
+            version.loaders.contains(ModAPI::getModLoaderString(loader)))
         {
             return true;
         }
