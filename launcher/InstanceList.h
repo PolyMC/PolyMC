@@ -16,6 +16,8 @@
 #pragma once
 
 #include <QAbstractListModel>
+#include <QFuture>
+#include <QFutureWatcher>
 #include <QHash>
 #include <QList>
 #include <QObject>
@@ -91,7 +93,7 @@ public:
     void setInstanceGroup(const InstanceId& id, const GroupId& name);
     void deleteGroup(const GroupId& name);
 
-    bool trashInstance(const InstanceId& id);
+    void trashInstance(const InstanceId& id);
     [[nodiscard]] bool trashedSomething() const;
     void undoTrashInstance();
     void deleteInstance(const InstanceId& id);
@@ -118,6 +120,8 @@ Q_SIGNALS:
     void dataIsInvalid();
     void instancesChanged();
     void instanceSelectRequest(QString id);
+    void trashInstanceFailed(QString id, QString name);
+    void deleteInstanceFailed(QString id, QString name);
 
 public Q_SLOTS:
     void onInstFolderChanged(const Setting& setting, const QVariant& value);
@@ -127,8 +131,32 @@ private Q_SLOTS:
     void propertiesChanged(MinecraftInstance* inst);
     void providerUpdated();
     void instanceDirContentsChanged(const QString& path);
+    void onPendingTaskFinished();
 
 private:
+    enum class PendingOp
+    {
+        Trash,
+        Delete,
+        Restore,
+    };
+
+    struct PendingResult
+    {
+        bool ok = false;
+        QString trashed_location;
+    };
+
+    struct PendingTask
+    {
+        PendingOp op = PendingOp::Trash;
+        InstanceId id;
+        QString name;
+        QString instance_root;
+        GroupId group_name;
+        QFutureWatcher<PendingResult>* watcher = nullptr;
+    };
+
     struct TrashHistoryItem
     {
         QString m_id;
@@ -144,6 +172,13 @@ private:
     void resumeWatch();
     void add(const QList<InstancePtr>& list);
     void removeInstanceRange(int& front, int& back, int current);
+    InstancePtr takeInstanceForRemoval(const InstanceId& id);
+    void startPendingTask(PendingTask task, QFuture<PendingResult> future);
+    static PendingResult runTrashWorker(QString instance_root);
+    static PendingResult runDeleteWorker(QString inst_dir,
+                                         QString instance_root);
+    static PendingResult runRestoreWorker(QString trash_path,
+                                          QString poly_path);
     void saveGroupList();
     QList<InstanceId> discoverInstances();
     InstancePtr loadInstance(const InstanceId& id);
@@ -156,6 +191,8 @@ private:
     QList<InstancePtr> m_instances;
     QHash<InstanceId, int> m_id_to_row;
     QSet<InstanceId> m_discovered_ids;
+    QSet<InstanceId> m_pending_ids;
+    QList<PendingTask> m_pending_tasks;
 
     SettingsObjectPtr m_global_settings;
     QString m_inst_dir;

@@ -168,6 +168,7 @@ set(LAUNCHER_SOURCES
     modplatform/flame/PackManifest.cpp
     modplatform/ftb/FTBPackInstallTask.cpp
     modplatform/ftb/FTBPackManifest.cpp
+    modplatform/gtnh/GtnhPack.cpp
     modplatform/helpers/HashUtils.cpp
     modplatform/helpers/ModpackMetadata.cpp
     modplatform/helpers/NetworkModAPI.cpp

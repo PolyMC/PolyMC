@@ -24,8 +24,6 @@
 #include <QDebug>
 #include <QHBoxLayout>
 #include <QHeaderView>
-#include <QJsonArray>
-#include <QJsonObject>
 #include <QLabel>
 #include <QSignalBlocker>
 #include <QTreeWidget>
@@ -39,6 +37,7 @@
 #include "meta/Index.h"
 #include "meta/VersionList.h"
 #include "minecraft/VersionFile.h"
+#include "modplatform/gtnh/GtnhPack.h"
 #include "ui/dialogs/NewInstanceDialog.h"
 
 using namespace Qt::StringLiterals;
@@ -50,33 +49,12 @@ QIcon GtnhPage::icon() const
 
 namespace
 {
-const QString g_meta_uid = QStringLiteral("com.gtnewhorizons.gtnh");
-
 // Bundled logo, copied into the icon list when the instance is created
 const QString g_gtnh_icon_path =
     QStringLiteral(":/icons/multimc/128x128/gtnh.png");
 
 constexpr int g_version_role = Qt::UserRole;
 constexpr int g_min_java_role = Qt::UserRole + 1;
-
-bool isNightly(const Meta::VersionPtr& version)
-{
-    return version->type() == "nightly"_L1;
-}
-
-bool isBeta(const Meta::VersionPtr& version)
-{
-    return !isNightly(version) && version->type() != "release"_L1;
-}
-
-bool newerVersion(const Meta::VersionPtr& left, const Meta::VersionPtr& right)
-{
-    if (left->rawTime() != right->rawTime())
-    {
-        return left->rawTime() > right->rawTime();
-    }
-    return left->version() > right->version();
-}
 }  // namespace
 
 GtnhPage::GtnhPage(NewInstanceDialog* dialog, QWidget* parent)
@@ -166,7 +144,7 @@ void GtnhPage::fetchVersions()
     m_loading = true;
     m_infoLabel->setText(tr("Loading versions..."));
 
-    auto list = APPLICATION->metadataIndex()->get(g_meta_uid);
+    auto list = APPLICATION->metadataIndex()->get(QString(Gtnh::k_meta_uid));
     list->load(Net::Mode::Online);
     if (auto* task = list->getCurrentTask())
     {
@@ -182,7 +160,8 @@ void GtnhPage::onVersionsLoaded()
     m_loading = false;
 
     // Without a connection, this is the list of the last time
-    const auto list = APPLICATION->metadataIndex()->get(g_meta_uid);
+    const auto list =
+        APPLICATION->metadataIndex()->get(QString(Gtnh::k_meta_uid));
     if (!list->isLoaded())
     {
         qCWarning(lcModPlatform) << "Failed to load the GTNH versions from the metadata"
@@ -193,7 +172,7 @@ void GtnhPage::onVersionsLoaded()
     }
 
     m_versions = list->versions();
-    std::stable_sort(m_versions.begin(), m_versions.end(), newerVersion);
+    std::stable_sort(m_versions.begin(), m_versions.end(), Gtnh::newerVersion);
 
     m_loaded = true;
     populateList();
@@ -216,17 +195,18 @@ void GtnhPage::populateList()
 
         for (const auto& version : std::as_const(m_versions))
         {
-            if ((isNightly(version) && !m_showNightlies->isChecked()) ||
-                (isBeta(version) && !m_showBetas->isChecked()))
+            const Gtnh::Channel channel = Gtnh::channelFor(version);
+            if ((channel == Gtnh::Channel::Nightly &&
+                 !m_showNightlies->isChecked()) ||
+                (channel == Gtnh::Channel::Beta &&
+                 !m_showBetas->isChecked()))
             {
                 continue;
             }
 
             auto* item = new QTreeWidgetItem(m_versionList);
             item->setText(0, version->version());
-            item->setText(1, isNightly(version) ? tr("Nightly build")
-                             : isBeta(version)  ? tr("Beta release")
-                                                : tr("Stable release"));
+            item->setText(1, Gtnh::channelLabel(channel));
             item->setText(2, version->time().toString(u"yyyy/MM/dd"_s));
             item->setData(0, g_version_role, QVariant::fromValue(version));
             if (version == previous)
@@ -319,22 +299,10 @@ void GtnhPage::showSelected()
     }
 
     const auto modpack = version->data()->modpack;
-    for (const auto& value : modpack.value("downloads"_L1).toArray())
+    for (const auto& download : Gtnh::parseDownloads(modpack))
     {
-        const auto download = value.toObject();
-        const auto url = download.value("url"_L1).toString();
-        if (url.isEmpty())
-        {
-            continue;
-        }
-        const int min_java = download.value("minJavaMajor"_L1).toInt();
-        const int max_java = download.value("maxJavaMajor"_L1).toInt();
-        const auto label =
-            max_java == min_java ? tr("Java %1").arg(min_java)
-            : max_java > 0       ? tr("Java %1-%2").arg(min_java).arg(max_java)
-                                 : tr("Java %1+").arg(min_java);
-        m_javaBox->addItem(label, url);
-        m_javaBox->setItemData(m_javaBox->count() - 1, min_java,
+        m_javaBox->addItem(download.javaLabel(), download.url);
+        m_javaBox->setItemData(m_javaBox->count() - 1, download.min_java,
                                g_min_java_role);
     }
 
@@ -344,21 +312,7 @@ void GtnhPage::showSelected()
         m_javaBox->setCurrentIndex(preferred);
     }
 
-    QStringList info;
-    const auto description = modpack.value("description"_L1).toString();
-    if (!description.isEmpty())
-    {
-        info.append(description.toHtmlEscaped());
-    }
-    const auto url = modpack.value("url"_L1).toString();
-    if (!url.isEmpty())
-    {
-        info.append(u"<a href=\"%1\">%2</a>"_s
-                        .arg(url.toHtmlEscaped(),
-                             isNightly(version) ? tr("View this build on GitHub")
-                                                : tr("View the changelog")));
-    }
-    m_infoLabel->setText(info.join(u"<br>"_s));
+    m_infoLabel->setText(Gtnh::formatInfoHtml(version, modpack));
     suggestCurrent();
 }
 
@@ -377,8 +331,9 @@ void GtnhPage::suggestCurrent()
         return;
     }
 
+    const int min_java = m_javaBox->currentData(g_min_java_role).toInt();
     QString name = u"GT New Horizons %1"_s.arg(version->version());
-    if (m_javaBox->currentData(g_min_java_role).toInt() == 8)
+    if (min_java == 8)
     {
         name += u" (Java 8)"_s;
     }
@@ -387,7 +342,11 @@ void GtnhPage::suggestCurrent()
         m_dialog->parentWidget() ? m_dialog->parentWidget() : m_dialog;
     // The (name, version, task) overload appends the version to the name,
     // so use the plain one; the name already contains the version.
-    m_dialog->setSuggestedPack(name, new InstanceImportTask(url, task_parent));
+    auto* import_task = new InstanceImportTask(url, task_parent, true);
+    import_task->setManagedMultiMCPack(u"gtnh"_s, QString(Gtnh::k_meta_uid),
+                                       u"GT New Horizons"_s, version->version(),
+                                       QString::number(min_java));
+    m_dialog->setSuggestedPack(name, import_task);
     m_dialog->setSuggestedIconFromFile(g_gtnh_icon_path, u"gtnh"_s);
 }
 

@@ -44,6 +44,9 @@
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QMimeData>
+#include <QThreadPool>
+#include <QUuid>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <memory>
@@ -93,7 +96,21 @@ InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
     m_watcher->addPath(m_inst_dir);
 }
 
-InstanceList::~InstanceList() = default;
+InstanceList::~InstanceList()
+{
+    for (auto& task : m_pending_tasks)
+    {
+        if (task.watcher)
+        {
+            disconnect(task.watcher, nullptr, this, nullptr);
+            if (task.watcher->isRunning())
+            {
+                task.watcher->waitForFinished();
+            }
+        }
+    }
+    m_pending_tasks.clear();
+}
 
 Qt::DropActions InstanceList::supportedDragActions() const
 {
@@ -268,41 +285,223 @@ bool InstanceList::isGroupCollapsed(const QString& group) const
     return m_groups.isCollapsed(group);
 }
 
-bool InstanceList::trashInstance(const InstanceId& id)
+InstancePtr InstanceList::takeInstanceForRemoval(const InstanceId& id)
 {
-    const auto instance = getInstanceById(id);
+    if (m_pending_ids.contains(id))
+    {
+        return {};
+    }
+    const auto row_it = m_id_to_row.constFind(id);
+    if (row_it == m_id_to_row.cend())
+    {
+        return {};
+    }
+
+    const int row = row_it.value();
+    InstancePtr instance = m_instances.at(row);
+    if (instance->isRunning())
+    {
+        qCWarning(lcLauncher) << "Refusing to delete running instance" << id;
+        return {};
+    }
+
+    instance->invalidate();
+    beginRemoveRows(QModelIndex(), row, row);
+    m_instances.removeAt(row);
+    rebuildRowIndex();
+    updateTotalPlayTime();
+    endRemoveRows();
+    return instance;
+}
+
+void InstanceList::startPendingTask(PendingTask task,
+                                    QFuture<PendingResult> future)
+{
+    auto* watcher = new QFutureWatcher<PendingResult>(this);
+    task.watcher = watcher;
+    m_pending_ids.insert(task.id);
+    m_pending_tasks.append(std::move(task));
+    connect(watcher, &QFutureWatcher<PendingResult>::finished, this,
+            &InstanceList::onPendingTaskFinished);
+    watcher->setFuture(std::move(future));
+}
+
+void InstanceList::onPendingTaskFinished()
+{
+    const QObject* finished_sender = sender();
+    if (!finished_sender)
+    {
+        return;
+    }
+
+    PendingTask task;
+    bool found = false;
+    for (qsizetype i = 0; i < m_pending_tasks.size(); ++i)
+    {
+        if (m_pending_tasks.at(i).watcher == finished_sender)
+        {
+            task = std::move(m_pending_tasks[i]);
+            m_pending_tasks.removeAt(i);
+            found = true;
+            break;
+        }
+    }
+    if (!found || !task.watcher)
+    {
+        return;
+    }
+
+    const PendingResult result = task.watcher->result();
+    task.watcher->deleteLater();
+    task.watcher = nullptr;
+
+    m_pending_ids.remove(task.id);
+
+    switch (task.op)
+    {
+        case PendingOp::Trash:
+            if (result.ok)
+            {
+                m_discovered_ids.remove(task.id);
+                if (m_groups.removeInstance(task.id))
+                {
+                    saveGroupList();
+                }
+                qCDebug(lcLauncher)
+                    << "Instance" << task.id
+                    << "has been trashed by the launcher.";
+                if (!result.trashed_location.isEmpty())
+                {
+                    m_trash_history.push({task.id, task.instance_root,
+                                          result.trashed_location,
+                                          task.group_name});
+                }
+            }
+            else
+            {
+                qCDebug(lcLauncher)
+                    << "Trash of instance" << task.id
+                    << "has not been completely successfully...";
+                if (!task.group_name.isEmpty())
+                {
+                    m_groups.setGroup(task.id, task.group_name);
+                }
+                Q_EMIT instancesChanged();
+                Q_EMIT trashInstanceFailed(task.id, task.name);
+            }
+            return;
+
+        case PendingOp::Delete:
+            if (result.ok)
+            {
+                m_discovered_ids.remove(task.id);
+                if (m_groups.removeInstance(task.id))
+                {
+                    saveGroupList();
+                }
+                qCDebug(lcLauncher)
+                    << "Instance" << task.id
+                    << "has been deleted by the launcher.";
+            }
+            else
+            {
+                qCWarning(lcLauncher)
+                    << "Deletion of instance" << task.id
+                    << "has not been completely successful ...";
+                if (!task.group_name.isEmpty() &&
+                    QFileInfo::exists(task.instance_root))
+                {
+                    m_groups.setGroup(task.id, task.group_name);
+                }
+                Q_EMIT instancesChanged();
+                Q_EMIT deleteInstanceFailed(task.id, task.name);
+            }
+            return;
+
+        case PendingOp::Restore:
+            if (result.ok)
+            {
+                m_discovered_ids.insert(task.id);
+                if (!task.group_name.isEmpty())
+                {
+                    m_groups.setGroup(task.id, task.group_name);
+                }
+                saveGroupList();
+            }
+            else
+            {
+                qCWarning(lcLauncher)
+                    << "Failed to recover instance" << task.id << "from trash.";
+            }
+            Q_EMIT instancesChanged();
+            return;
+    }
+}
+
+InstanceList::PendingResult InstanceList::runTrashWorker(QString instance_root)
+{
+    QString trashed_location;
+    const bool ok = FS::trash(instance_root, &trashed_location);
+    return {ok, std::move(trashed_location)};
+}
+
+InstanceList::PendingResult InstanceList::runDeleteWorker(QString inst_dir,
+                                                          QString instance_root)
+{
+    QString path_to_delete = instance_root;
+    const QString temp_root = FS::pathCombine(inst_dir, u".LAUNCHER_TEMP"_s);
+    if (FS::ensureFolderPathExists(temp_root))
+    {
+        const QString moved = FS::pathCombine(
+            temp_root,
+            u"delete-"_s +
+                QUuid::createUuid().toString(QUuid::WithoutBraces));
+        if (QDir().rename(instance_root, moved))
+        {
+            path_to_delete = moved;
+        }
+    }
+    return {FS::deletePath(path_to_delete), {}};
+}
+
+InstanceList::PendingResult InstanceList::runRestoreWorker(QString trash_path,
+                                                           QString poly_path)
+{
+    if (QFile(trash_path).rename(poly_path))
+    {
+        return {true, {}};
+    }
+    FS::copy copier(trash_path, poly_path);
+    copier.followSymlinks(false);
+    if (!copier.run())
+    {
+        FS::deletePath(poly_path);
+        return {false, {}};
+    }
+    FS::deletePath(trash_path);
+    return {true, {}};
+}
+
+void InstanceList::trashInstance(const InstanceId& id)
+{
+    const GroupId cached_group_id = m_groups.groupFor(id);
+    const auto instance = takeInstanceForRemoval(id);
     if (!instance)
     {
-        qCDebug(lcLauncher) << "Cannot trash instance" << id
-                            << ". No such instance is present (deleted externally?).";
-        return false;
+        qCDebug(lcLauncher)
+            << "Cannot trash instance" << id
+            << ". No such instance is present (deleted externally?).";
+        return;
     }
-
-    const GroupId cached_group_id = m_groups.groupFor(id);
 
     qCDebug(lcLauncher) << "Will trash instance" << id;
-    QString trashed_location;
-    if (!FS::trash(instance->instanceRoot(), &trashed_location))
-    {
-        qCDebug(lcLauncher)
-            << "Trash of instance" << id
-            << "has not been completely successfully...";
-        return false;
-    }
-
-    if (m_groups.removeInstance(id))
-    {
-        saveGroupList();
-    }
-
-    qCDebug(lcLauncher) << "Instance" << id
-                        << "has been trashed by the launcher.";
-    if (!trashed_location.isEmpty())
-    {
-        m_trash_history.push(
-            {id, instance->instanceRoot(), trashed_location, cached_group_id});
-    }
-    return true;
+    const QString instance_root = instance->instanceRoot();
+    PendingTask task{PendingOp::Trash, id, instance->name(), instance_root,
+                     cached_group_id, nullptr};
+    auto future = QtConcurrent::run(QThreadPool::globalInstance(),
+                                    &InstanceList::runTrashWorker,
+                                    instance_root);
+    startPendingTask(std::move(task), std::move(future));
 }
 
 bool InstanceList::trashedSomething() const
@@ -326,7 +525,7 @@ void InstanceList::undoTrashInstance()
         return;
     }
 
-    while (QDir(top.m_poly_path).exists())
+    while (QDir(top.m_poly_path).exists() || m_pending_ids.contains(top.m_id))
     {
         top.m_id += u"1"_s;
         top.m_poly_path += u"1"_s;
@@ -334,55 +533,34 @@ void InstanceList::undoTrashInstance()
 
     qCDebug(lcLauncher) << "Moving" << top.m_trash_path << "back to"
                         << top.m_poly_path;
-    if (!QFile(top.m_trash_path).rename(top.m_poly_path))
-    {
-        FS::copy copier(top.m_trash_path, top.m_poly_path);
-        copier.followSymlinks(false);
-        if (!copier.run())
-        {
-            FS::deletePath(top.m_poly_path);
-            qCWarning(lcLauncher) << "Failed to move" << top.m_trash_path
-                                  << "back to" << top.m_poly_path;
-            return;
-        }
-        FS::deletePath(top.m_trash_path);
-    }
-
-    m_discovered_ids.insert(top.m_id);
-    if (!top.m_group_name.isEmpty())
-    {
-        m_groups.setGroup(top.m_id, top.m_group_name);
-    }
-
-    saveGroupList();
-    Q_EMIT instancesChanged();
+    PendingTask task{PendingOp::Restore, top.m_id, top.m_id, top.m_poly_path,
+                     top.m_group_name, nullptr};
+    auto future = QtConcurrent::run(QThreadPool::globalInstance(),
+                                    &InstanceList::runRestoreWorker,
+                                    top.m_trash_path, top.m_poly_path);
+    startPendingTask(std::move(task), std::move(future));
 }
 
 void InstanceList::deleteInstance(const InstanceId& id)
 {
-    const auto instance = getInstanceById(id);
+    const GroupId cached_group_id = m_groups.groupFor(id);
+    const auto instance = takeInstanceForRemoval(id);
     if (!instance)
     {
-        qCDebug(lcLauncher) << "Cannot delete instance" << id
-                            << ". No such instance is present (deleted externally?).";
+        qCDebug(lcLauncher)
+            << "Cannot delete instance" << id
+            << ". No such instance is present (deleted externally?).";
         return;
     }
 
     qCDebug(lcLauncher) << "Will delete instance" << id;
-    if (!FS::deletePath(instance->instanceRoot()))
-    {
-        qCWarning(lcLauncher) << "Deletion of instance" << id
-                              << "has not been completely successful ...";
-        return;
-    }
-
-    if (m_groups.removeInstance(id))
-    {
-        saveGroupList();
-    }
-
-    qCDebug(lcLauncher) << "Instance" << id
-                        << "has been deleted by the launcher.";
+    const QString instance_root = instance->instanceRoot();
+    PendingTask task{PendingOp::Delete, id, instance->name(), instance_root,
+                     cached_group_id, nullptr};
+    auto future = QtConcurrent::run(QThreadPool::globalInstance(),
+                                    &InstanceList::runDeleteWorker, m_inst_dir,
+                                    instance_root);
+    startPendingTask(std::move(task), std::move(future));
 }
 
 void InstanceList::rebuildRowIndex()
@@ -437,6 +615,10 @@ QList<InstanceId> InstanceList::discoverInstances()
             }
         }
         const InstanceId id = dir_info.fileName();
+        if (m_pending_ids.contains(id))
+        {
+            continue;
+        }
         out.append(id);
         qCDebug(lcLauncher) << "Found instance ID" << id;
     }

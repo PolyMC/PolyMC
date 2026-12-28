@@ -51,6 +51,7 @@
 #include "icons/IconList.h"
 #include "icons/IconUtils.h"
 
+#include "modplatform/helpers/OverrideUtils.h"
 #include "modplatform/technic/TechnicPackProcessor.h"
 #include "modplatform/modrinth/ModrinthInstanceCreationTask.h"
 #include "modplatform/flame/FlameInstanceCreationTask.h"
@@ -515,8 +516,51 @@ void InstanceImportTask::processMultiMC()
 {
     if (!m_target_instance_id.isEmpty())
     {
+        const auto target =
+            APPLICATION->instances()->getInstanceById(m_target_instance_id);
+        if (!target)
+        {
+            emitFailed(tr("Target instance no longer exists."));
+            return;
+        }
+
         alignStagedGameDir();
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
+
+        if (!m_managed_multimc.type.isEmpty())
+        {
+            const QString manifest_dir =
+                FS::pathCombine(m_stagingPath, m_managed_multimc.type);
+            Override::createOverrides(u"pack-files"_s, manifest_dir,
+                                      m_stagingPath);
+
+            const QStringList old_files = Override::readOverrides(
+                u"pack-files"_s,
+                FS::pathCombine(target->instanceRoot(),
+                                m_managed_multimc.type));
+            QStringList files_to_remove;
+            for (const QString& entry : old_files)
+            {
+                if (entry == "instance.cfg"_L1 || entry == "mmc-pack.json"_L1)
+                {
+                    continue;
+                }
+                InstanceTask::schedulePackFileRemoval(
+                    target->instanceRoot(), entry, true, files_to_remove);
+            }
+            if (!removeScheduledFiles(files_to_remove))
+            {
+                return;
+            }
+
+            target->setManagedPack(m_managed_multimc.type, m_managed_multimc.id,
+                                   m_managed_multimc.name,
+                                   m_managed_multimc.version_id,
+                                   m_managed_multimc.version_id);
+            target->setManagedPackSource(m_managed_multimc.source);
+            target->saveNow();
+        }
+
         setOverride(true);
         emitSucceeded();
         return;
@@ -558,6 +602,19 @@ void InstanceImportTask::processMultiMC()
             }
             icon_list->installIcons({import_icon_path});
         }
+    }
+
+    if (!m_managed_multimc.type.isEmpty())
+    {
+        const QString manifest_dir =
+            FS::pathCombine(m_stagingPath, m_managed_multimc.type);
+        Override::createOverrides(u"pack-files"_s, manifest_dir, m_stagingPath);
+        instance.setManagedPack(m_managed_multimc.type, m_managed_multimc.id,
+                                m_managed_multimc.name,
+                                m_managed_multimc.version_id,
+                                m_managed_multimc.version_id);
+        instance.setManagedPackSource(m_managed_multimc.source);
+        instance.saveNow();
     }
     emitSucceeded();
 }

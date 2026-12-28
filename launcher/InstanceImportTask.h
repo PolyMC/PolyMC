@@ -83,6 +83,15 @@ public:
         m_flame_version_id = std::move(version_id);
     }
 
+    // Managed pack metadata to stamp on a MultiMC-format archive import and
+    // track installed files for clean in-place updates (e.g. GTNH).
+    void setManagedMultiMCPack(QString type, QString id, QString name,
+                               QString version_id, QString source = {})
+    {
+        m_managed_multimc = {std::move(type), std::move(id), std::move(name),
+                             std::move(version_id), std::move(source)};
+    }
+
 protected:
     //! Entry point for tasks.
     virtual void executeTask() override;
@@ -121,6 +130,14 @@ private: /* data */
     QString m_modrinth_version_id;
     QString m_flame_project;
     QString m_flame_version_id;
+    struct ManagedMultiMCPack
+    {
+        QString type;
+        QString id;
+        QString name;
+        QString version_id;
+        QString source;
+    } m_managed_multimc;
     enum class ModpackType
     {
         Unknown,

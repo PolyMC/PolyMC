@@ -27,11 +27,15 @@
 #include "Json.h"
 #include "Markdown.h"
 #include "QObjectPtr.h"
+#include "meta/Index.h"
+#include "meta/VersionList.h"
+#include "minecraft/VersionFile.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/atlauncher/ATLPackInstallTask.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
 #include "modplatform/ftb/FTBPackInstallTask.h"
+#include "modplatform/gtnh/GtnhPack.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "modplatform/modrinth/ModrinthSource.h"
@@ -54,6 +58,7 @@
 #include <QSignalBlocker>
 #include <QUrl>
 
+#include <algorithm>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -141,6 +146,11 @@ void UpdateModpackDialog::stopNetworkJobs()
     abortUpdateDialogJob(m_versions_job, this);
     abortUpdateDialogJob(m_changelog_job, this);
     abortUpdateDialogJob(m_flame_search_job, this);
+    if (m_meta_task)
+    {
+        disconnect(m_meta_task.data(), nullptr, this, nullptr);
+        m_meta_task.clear();
+    }
     m_fetching = false;
 }
 
@@ -163,6 +173,10 @@ UpdateModpackDialog::Platform UpdateModpackDialog::platform() const
     if (type == "atlauncher"_L1)
     {
         return Platform::ATLauncher;
+    }
+    if (type == "gtnh"_L1)
+    {
+        return Platform::GTNH;
     }
     return Platform::Unknown;
 }
@@ -202,6 +216,8 @@ QString UpdateModpackDialog::providerDisplayName() const
             return tr("FTB");
         case Platform::ATLauncher:
             return tr("ATLauncher");
+        case Platform::GTNH:
+            return tr("GT New Horizons");
         case Platform::Unknown:
             break;
     }
@@ -232,6 +248,8 @@ QString UpdateModpackDialog::packWebsiteUrl() const
             return u"https://www.curseforge.com/projects/"_s + id;
         case Platform::FTB:
             return u"https://www.feed-the-beast.com/modpacks/"_s + id;
+        case Platform::GTNH:
+            return u"https://www.gtnewhorizons.com"_s;
         case Platform::ATLauncher:
         case Platform::Unknown:
             break;
@@ -241,32 +259,44 @@ QString UpdateModpackDialog::packWebsiteUrl() const
 
 void UpdateModpackDialog::updateHeader()
 {
-    const QString pack_name = effectivePackName();
-    const QString provider = providerDisplayName();
+    const QString pack_name = effectivePackName().toHtmlEscaped();
+    const QString provider = providerDisplayName().toHtmlEscaped();
     const QString web_url = packWebsiteUrl();
+
+    QString title_html;
+    if (web_url.isEmpty())
+    {
+        title_html = u"<b>%1</b> (%2)"_s.arg(pack_name, provider);
+    }
+    else
+    {
+        title_html = u"<b><a href=\"%1\">%2</a></b> (%3)"_s.arg(
+            web_url.toHtmlEscaped(), pack_name, provider);
+    }
+
     const QString installed = m_inst->getManagedPackVersionName();
-
-    const QString title_html =
-        web_url.isEmpty()
-            ? u"<b>%1</b> (%2)"_s.arg(pack_name.toHtmlEscaped(),
-                                      provider.toHtmlEscaped())
-            : u"<b><a href=\"%1\">%2</a></b> (%3)"_s.arg(
-                  web_url.toHtmlEscaped(), pack_name.toHtmlEscaped(),
-                  provider.toHtmlEscaped());
-
-    ui->packHeaderLabel->setText(
-        installed.isEmpty()
-            ? title_html
-            : tr("%1 — Installed: %2")
-                  .arg(title_html, installed.toHtmlEscaped()));
+    if (installed.isEmpty())
+    {
+        ui->packHeaderLabel->setText(title_html);
+    }
+    else
+    {
+        ui->packHeaderLabel->setText(
+            tr("%1 — Installed: %2")
+                .arg(title_html, installed.toHtmlEscaped()));
+    }
 }
 
 void UpdateModpackDialog::updateControlsState()
 {
     auto* ok_button = ui->buttonBox->button(QDialogButtonBox::Ok);
     const int selected = ui->versionsComboBox->currentIndex();
-    const bool ready = m_loaded && !m_fetching && selected >= 0 &&
-                       selected < m_versions.size() && !m_inst->isRunning();
+    const bool has_target =
+        selected >= 0 && selected < m_versions.size() &&
+        (platform() != Platform::GTNH ||
+         !m_versions.at(selected).download_url.isEmpty());
+    const bool ready =
+        m_loaded && !m_fetching && has_target && !m_inst->isRunning();
 
     if (!ready)
     {
@@ -278,12 +308,14 @@ void UpdateModpackDialog::updateControlsState()
         ok_button->setText(tr("Reinstall"));
         ok_button->setEnabled(true);
     }
+    else if (m_current_index > 0 && selected < m_current_index)
+    {
+        ok_button->setText(tr("Update"));
+        ok_button->setEnabled(true);
+    }
     else
     {
-        ok_button->setText(
-            (m_current_index > 0 && selected < m_current_index)
-                ? tr("Update")
-                : tr("Change Version"));
+        ok_button->setText(tr("Change Version"));
         ok_button->setEnabled(true);
     }
 
@@ -391,6 +423,29 @@ void UpdateModpackDialog::startFetch()
             break;
         }
 
+        case Platform::GTNH:
+        {
+            if (pack_id.isEmpty())
+            {
+                setFailState(tr("This GTNH modpack has no metadata ID."));
+                return;
+            }
+            m_gtnh_versions.clear();
+            beginFetch(status, tr("Fetching versions..."));
+            auto list = APPLICATION->metadataIndex()->get(pack_id);
+            list->load(Net::Mode::Online);
+            if (auto* task = list->getCurrentTask())
+            {
+                m_meta_task = task;
+                connect(m_meta_task.data(), &Task::finished, this,
+                        &UpdateModpackDialog::onGtnhVersionsLoaded,
+                        Qt::QueuedConnection);
+                return;
+            }
+            onGtnhVersionsLoaded();
+            return;
+        }
+
         case Platform::Unknown:
             setFailState(
                 tr("Online updates are not supported for this modpack."));
@@ -481,11 +536,12 @@ void UpdateModpackDialog::onFlameSearchFinished()
         ui->matchComboBox->clear();
         for (const auto& match : std::as_const(m_flame_matches))
         {
-            const QString label =
-                match.authors.isEmpty()
-                    ? match.name
-                    : tr("%1 by %2").arg(match.name,
-                                         match.authors.first().name);
+            QString label = match.name;
+            if (!match.authors.isEmpty())
+            {
+                label = tr("%1 by %2").arg(match.name,
+                                           match.authors.first().name);
+            }
             ui->matchComboBox->addItem(label, match.addonId);
         }
         ui->matchComboBox->setCurrentIndex(0);
@@ -535,6 +591,7 @@ void UpdateModpackDialog::onVersionsJobFinished()
         case Platform::ATLauncher:
             parseAtlVersions();
             return;
+        case Platform::GTNH:
         case Platform::Unknown:
             setFailState(
                 tr("Online updates are not supported for this modpack."));
@@ -575,7 +632,7 @@ void UpdateModpackDialog::parseModrinthVersions()
         const QString ver_name =
             ver.version_number.isEmpty() ? ver.version : ver.version_number;
         m_versions.append({ver.displayLabel(), ver_id, ver_name,
-                           ver.downloadUrl, ver.changelog, 0,
+                           ver.downloadUrl, ver.changelog, {}, 0,
                            matchesInstalledVersion(m_inst, ver_id, ver_name)});
     }
     populateVersions();
@@ -612,7 +669,7 @@ void UpdateModpackDialog::parseFlameVersions()
         }
         const QString ver_id = ver.fileId.toString();
         m_versions.append({ver.displayLabel(), ver_id, ver.version,
-                           ver.downloadUrl, {}, ver.fileId.toLongLong(),
+                           ver.downloadUrl, {}, {}, ver.fileId.toLongLong(),
                            matchesInstalledVersion(m_inst, ver_id,
                                                    ver.version)});
     }
@@ -651,10 +708,12 @@ void UpdateModpackDialog::parseFtbVersions()
     {
         const auto& ver = m_ftb_pack.versions.at(i);
         const QString ver_id = QString::number(ver.id);
-        const QString label = ver.type.isEmpty() || ver.type == "Release"_L1
-                                  ? ver.name
-                                  : u"%1 (%2)"_s.arg(ver.name, ver.type);
-        m_versions.append({label, ver_id, ver.name, {}, {}, ver.id,
+        QString label = ver.name;
+        if (!ver.type.isEmpty() && ver.type != "Release"_L1)
+        {
+            label = u"%1 (%2)"_s.arg(ver.name, ver.type);
+        }
+        m_versions.append({label, ver_id, ver.name, {}, {}, {}, ver.id,
                            matchesInstalledVersion(m_inst, ver_id, ver.name)});
     }
     populateVersions();
@@ -703,15 +762,114 @@ void UpdateModpackDialog::parseAtlVersions()
     m_versions.reserve(m_atl_pack.versions.size());
     for (const auto& ver : std::as_const(m_atl_pack.versions))
     {
-        const QString label =
-            ver.minecraft.isEmpty()
-                ? ver.version
-                : u"%1 [MC %2]"_s.arg(ver.version, ver.minecraft);
+        QString label = ver.version;
+        if (!ver.minecraft.isEmpty())
+        {
+            label = u"%1 [MC %2]"_s.arg(ver.version, ver.minecraft);
+        }
         m_versions.append(
-            {label, ver.version, ver.version, {}, {}, 0,
+            {label, ver.version, ver.version, {}, {}, {}, 0,
              matchesInstalledVersion(m_inst, ver.version, ver.version)});
     }
     populateVersions();
+}
+
+void UpdateModpackDialog::onGtnhVersionsLoaded()
+{
+    if (sender() && sender() != m_meta_task.data())
+    {
+        return;
+    }
+    m_meta_task.clear();
+    m_fetching = false;
+
+    const auto list = APPLICATION->metadataIndex()->get(effectivePackId());
+    if (!list->isLoaded())
+    {
+        setFailState(
+            tr("Failed to load GT New Horizons versions from metadata."));
+        return;
+    }
+
+    auto all = list->versions();
+    std::stable_sort(all.begin(), all.end(), Gtnh::newerVersion);
+
+    // Match the installed release channel so stable installs aren't pushed to
+    // nightlies, while beta/nightly installs still see their own channel.
+    Gtnh::Channel max_channel = Gtnh::Channel::Release;
+    for (const auto& ver : std::as_const(all))
+    {
+        if (matchesInstalledVersion(m_inst, ver->version(), ver->version()))
+        {
+            max_channel = Gtnh::channelFor(ver);
+            break;
+        }
+    }
+
+    m_gtnh_versions.clear();
+    m_versions.clear();
+    for (const auto& ver : std::as_const(all))
+    {
+        if (Gtnh::channelFor(ver) > max_channel)
+        {
+            continue;
+        }
+        m_gtnh_versions.append(ver);
+        m_versions.append(
+            {Gtnh::versionLabel(ver), ver->version(), ver->version(), {}, {},
+             m_inst->getManagedPackSource(), 0,
+             matchesInstalledVersion(m_inst, ver->version(), ver->version())});
+    }
+    populateVersions();
+}
+
+void UpdateModpackDialog::onGtnhVersionLoaded()
+{
+    if (sender() != m_meta_task.data())
+    {
+        return;
+    }
+    m_meta_task.clear();
+    showGtnhVersion(ui->versionsComboBox->currentIndex());
+}
+
+void UpdateModpackDialog::showGtnhVersion(int index)
+{
+    if (index < 0 || index >= m_gtnh_versions.size() ||
+        index >= m_versions.size())
+    {
+        updateControlsState();
+        return;
+    }
+
+    const auto& version = m_gtnh_versions.at(index);
+    if (!version || !version->isLoaded() || !version->data())
+    {
+        ui->changelogTextBrowser->setText(
+            tr("Could not load details for this version."));
+        updateControlsState();
+        return;
+    }
+
+    const auto modpack = version->data()->modpack;
+    const Gtnh::Download chosen = Gtnh::pickDownload(
+        Gtnh::parseDownloads(modpack), m_inst->getManagedPackSource().toInt());
+
+    auto& entry = m_versions[index];
+    entry.download_url = chosen.url;
+    if (chosen.min_java > 0)
+    {
+        entry.source = QString::number(chosen.min_java);
+    }
+
+    QString package_note;
+    if (!chosen.url.isEmpty())
+    {
+        package_note = tr("Package: %1").arg(chosen.javaLabel());
+    }
+
+    showChangelog(Gtnh::formatInfoHtml(version, modpack, package_note), false);
+    updateControlsState();
 }
 
 void UpdateModpackDialog::populateVersions()
@@ -787,14 +945,24 @@ void UpdateModpackDialog::showChangelog(const QString& content, bool markdown)
         ui->changelogTextBrowser->clear();
         return;
     }
-    ui->changelogTextBrowser->setHtml(
-        markdown ? Markdown::toHtml(content.toUtf8())
-                 : Markdown::lowerHtml(content));
+    if (markdown)
+    {
+        ui->changelogTextBrowser->setHtml(Markdown::toHtml(content.toUtf8()));
+    }
+    else
+    {
+        ui->changelogTextBrowser->setHtml(Markdown::lowerHtml(content));
+    }
 }
 
 void UpdateModpackDialog::onVersionChanged(int index)
 {
     abortUpdateDialogJob(m_changelog_job, this);
+    if (m_meta_task)
+    {
+        disconnect(m_meta_task.data(), nullptr, this, nullptr);
+        m_meta_task.clear();
+    }
     updateControlsState();
 
     if (!m_loaded || index < 0 || index >= m_versions.size())
@@ -814,6 +982,34 @@ void UpdateModpackDialog::onVersionChanged(int index)
         QString desc = m_atl_pack.description.toHtmlEscaped();
         desc.replace(u"\n"_s, u"<br>"_s);
         showChangelog(desc, false);
+        return;
+    }
+    if (kind == Platform::GTNH)
+    {
+        if (index >= m_gtnh_versions.size())
+        {
+            return;
+        }
+        auto version = m_gtnh_versions.at(index);
+        version->load(Net::Mode::Offline);
+        if (!version->isLoaded() || !version->isUpToDate())
+        {
+            if (!version->getCurrentTask())
+            {
+                version->load(Net::Mode::Online);
+            }
+            if (auto* task = version->getCurrentTask())
+            {
+                m_meta_task = task;
+                ui->changelogTextBrowser->setText(
+                    tr("Loading version details..."));
+                connect(m_meta_task.data(), &Task::finished, this,
+                        &UpdateModpackDialog::onGtnhVersionLoaded,
+                        Qt::QueuedConnection);
+                return;
+            }
+        }
+        showGtnhVersion(index);
         return;
     }
     if (kind != Platform::Flame && kind != Platform::FTB)
@@ -837,14 +1033,19 @@ void UpdateModpackDialog::onVersionChanged(int index)
         return;
     }
 
-    const QUrl url =
-        kind == Platform::Flame
-            ? QUrl(FlameAPI{}.getModFileChangelogURL(
-                  pack_num, static_cast<int>(entry.numeric_id)))
-            : QUrl(QString(BuildConfig.FTB_API_BASE_URL +
+    QUrl url;
+    if (kind == Platform::Flame)
+    {
+        url = QUrl(FlameAPI{}.getModFileChangelogURL(
+            pack_num, static_cast<int>(entry.numeric_id)));
+    }
+    else
+    {
+        url = QUrl(QString(BuildConfig.FTB_API_BASE_URL +
                            u"/modpack/%1/%2/changelog"_s)
                        .arg(pack_num)
                        .arg(entry.numeric_id));
+    }
     fetchChangelog(entry.numeric_id, url);
 }
 
@@ -874,12 +1075,16 @@ void UpdateModpackDialog::onChangelogJobFinished()
     }
 
     const Platform kind = platform();
-    const QString content =
-        kind == Platform::Flame
-            ? FlameAPI::parseModFileChangelog(m_changelog_response)
-            : Json::ensureString(
-                  QJsonDocument::fromJson(m_changelog_response).object(),
-                  "content");
+    QString content;
+    if (kind == Platform::Flame)
+    {
+        content = FlameAPI::parseModFileChangelog(m_changelog_response);
+    }
+    else
+    {
+        const QJsonDocument doc = QJsonDocument::fromJson(m_changelog_response);
+        content = Json::ensureString(doc.object(), "content");
+    }
     m_changelog_cache.insert(m_changelog_id, content);
 
     const int selected = ui->versionsComboBox->currentIndex();
@@ -914,11 +1119,12 @@ void UpdateModpackDialog::onUpdateClicked()
         {
             const auto source =
                 Modrinth::findSource(m_inst->getManagedPackSource());
+            const Modrinth::Source modrinth_source =
+                source ? *source : Modrinth::Source{};
             auto* import_task = new InstanceImportTask(
                 QUrl(entry.download_url, QUrl::TolerantMode), this, true);
-            import_task->setModrinthSource(
-                source ? *source : Modrinth::Source{}, effectivePackId(),
-                entry.version_id);
+            import_task->setModrinthSource(modrinth_source, effectivePackId(),
+                                           entry.version_id);
             task = import_task;
             break;
         }
@@ -942,6 +1148,21 @@ void UpdateModpackDialog::onUpdateClicked()
                 ATLauncher::InstallMode::Update);
             support->setParent(atl_task);
             task = atl_task;
+            break;
+        }
+        case Platform::GTNH:
+        {
+            if (entry.download_url.isEmpty())
+            {
+                return;
+            }
+            auto* import_task = new InstanceImportTask(
+                QUrl(entry.download_url, QUrl::TolerantMode), this, true);
+            import_task->setManagedMultiMCPack(u"gtnh"_s, effectivePackId(),
+                                               effectivePackName(),
+                                               entry.version_name,
+                                               entry.source);
+            task = import_task;
             break;
         }
         case Platform::Unknown:

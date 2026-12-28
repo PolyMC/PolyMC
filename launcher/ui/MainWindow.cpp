@@ -1331,6 +1331,10 @@ MainWindow::MainWindow(QWidget* parent)
     // handle newly added instances
     connect(APPLICATION->instances(), &InstanceList::instanceSelectRequest,
             this, &MainWindow::instanceSelectRequest);
+    connect(APPLICATION->instances(), &InstanceList::trashInstanceFailed, this,
+            &MainWindow::onTrashInstanceFailed);
+    connect(APPLICATION->instances(), &InstanceList::deleteInstanceFailed, this,
+            &MainWindow::onDeleteInstanceFailed);
 
     // When the global settings page closes, we want to know about it and update
     // our state
@@ -2553,7 +2557,7 @@ void MainWindow::on_actionAbout_triggered()
 
 void MainWindow::on_actionDeleteInstance_triggered()
 {
-    if (!m_selectedInstance)
+    if (!m_selectedInstance || m_selectedInstance->isRunning())
     {
         return;
     }
@@ -2561,35 +2565,58 @@ void MainWindow::on_actionDeleteInstance_triggered()
     auto instance = m_selectedInstance;
     const auto id = instance->id();
 
-    auto response = CustomMessageBox::selectable(
-                        this, tr("CAREFUL!"),
-                        tr("About to delete: %1\nThis instance will be "
-                           "trashed.\nYou can recover the instance from the "
-                           "system trashbin.\n\nAre you sure?")
-                            .arg(instance->name()),
-                        QMessageBox::Warning,
-                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                        ->exec();
+    const auto response =
+        CustomMessageBox::selectable(
+            this, tr("CAREFUL!"),
+            tr("About to delete: %1\nThis instance will be "
+               "trashed.\nYou can recover the instance from the "
+               "system trashbin.\n\nAre you sure?")
+                .arg(instance->name()),
+            QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No)
+            ->exec();
     if (response == QMessageBox::Yes)
     {
-        if (!APPLICATION->instances()->trashInstance(id))
-        {
-            response = CustomMessageBox::selectable(
-                           this, tr("CAREFUL!"),
-                           tr("About to delete: %1\nNo suitable system "
-                              "trashbin was found.\nThe instance will now be "
-                              "deleted. This is PERMANENT, and you CANNOT get "
-                              "your data back.\n\nAre you sure?")
-                               .arg(instance->name()),
-                           QMessageBox::Warning,
-                           QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
-                           ->exec();
-            if (response == QMessageBox::Yes)
-            {
-                APPLICATION->instances()->deleteInstance(id);
-            }
-        }
+        APPLICATION->instances()->trashInstance(id);
     }
+}
+
+void MainWindow::onTrashInstanceFailed(QString id, QString name)
+{
+    if (!isVisible())
+    {
+        return;
+    }
+
+    const auto response =
+        CustomMessageBox::selectable(
+            this, tr("CAREFUL!"),
+            tr("About to delete: %1\nMoving the instance to the system "
+               "trashbin failed.\nThe instance will now be deleted. This is "
+               "PERMANENT, and you CANNOT get your data back.\n\nAre you sure?")
+                .arg(name),
+            QMessageBox::Warning, QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No)
+            ->exec();
+    if (response == QMessageBox::Yes)
+    {
+        APPLICATION->instances()->deleteInstance(id);
+    }
+}
+
+void MainWindow::onDeleteInstanceFailed(QString /*id*/, QString name)
+{
+    if (!isVisible())
+    {
+        return;
+    }
+
+    CustomMessageBox::selectable(
+        this, tr("Error"),
+        tr("Failed to completely delete '%1'. Some files may still be in use.")
+            .arg(name),
+        QMessageBox::Warning)
+        ->exec();
 }
 
 void MainWindow::on_actionExportInstance_triggered()
@@ -2829,6 +2856,7 @@ void MainWindow::instanceChanged(const QModelIndex& current,
                                             !m_selectedInstance->isRunning());
         ui->actionUpdateInstanceFromFile->setEnabled(
             !m_selectedInstance->isRunning());
+        ui->actionDeleteInstance->setEnabled(!m_selectedInstance->isRunning());
         ui->renameButton->setText(m_selectedInstance->name());
         m_statusLeft->setText(m_selectedInstance->getStatusbarDescription());
         updateStatusCenter();

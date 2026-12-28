@@ -21,17 +21,20 @@
 #include <QDialog>
 #include <QHash>
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 #include <QVector>
 
 #include <cstdint>
 
+#include "meta/Version.h"
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/atlauncher/ATLPackIndex.h"
 #include "modplatform/flame/FlamePackIndex.h"
 #include "modplatform/ftb/FTBPackManifest.h"
 #include "net/NetJob.h"
+#include "tasks/Task.h"
 
 namespace Ui
 {
@@ -58,6 +61,8 @@ private Q_SLOTS:
     void onVersionsJobFinished();
     void onChangelogJobFinished();
     void onFlameSearchFinished();
+    void onGtnhVersionsLoaded();
+    void onGtnhVersionLoaded();
 
 private:
     enum class Platform
@@ -67,6 +72,7 @@ private:
         Flame,
         FTB,
         ATLauncher,
+        GTNH,
     };
 
     struct VersionEntry
@@ -76,6 +82,7 @@ private:
         QString version_name;
         QString download_url;
         QString changelog;
+        QString source;
         int64_t numeric_id = 0;
         bool is_current = false;
     };
@@ -97,6 +104,7 @@ private:
     void parseFlameVersions();
     void parseFtbVersions();
     void parseAtlVersions();
+    void showGtnhVersion(int index);
 
     void populateVersions();
     void setFailState(const QString& message);
@@ -119,6 +127,8 @@ private:
     QList<Flame::IndexedPack> m_flame_matches;
     FTB::Modpack m_ftb_pack;
     ATLauncher::IndexedPack m_atl_pack;
+    QVector<Meta::VersionPtr> m_gtnh_versions;
+    QPointer<Task> m_meta_task;
 
     NetJob::Ptr m_versions_job;
     QByteArray m_versions_response;

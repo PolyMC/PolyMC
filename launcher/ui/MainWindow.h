@@ -155,6 +155,8 @@ private Q_SLOTS:
     void on_actionResumeInstance_triggered();
 
     void on_actionDeleteInstance_triggered();
+    void onTrashInstanceFailed(QString id, QString name);
+    void onDeleteInstanceFailed(QString id, QString name);
 
     void deleteGroup();
     void undoTrashInstance();
