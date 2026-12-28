@@ -53,8 +53,6 @@ class ScreenshotsPage;
 }
 
 struct ScreenShot;
-class ScreenshotList;
-class ImgurAlbumCreation;
 
 class ScreenshotsPage : public QMainWindow, public BasePage
 {
@@ -62,30 +60,25 @@ class ScreenshotsPage : public QMainWindow, public BasePage
 
 public:
     explicit ScreenshotsPage(const QString& path, QWidget* parent = nullptr);
-    virtual ~ScreenshotsPage();
+    ~ScreenshotsPage() override;
 
-    virtual void openedImpl() override;
+    void openedImpl() override;
 
-    enum
-    {
-        NothingDone = 0x42
-    };
-
-    virtual bool eventFilter(QObject* object, QEvent* event) override;
-    virtual QString displayName() const override
+    bool eventFilter(QObject* object, QEvent* event) override;
+    QString displayName() const override
     {
         return tr("Screenshots");
     }
-    virtual QIcon icon() const override;
-    virtual QString id() const override
+    QIcon icon() const override;
+    QString id() const override
     {
         return QStringLiteral("screenshots");
     }
-    virtual QString helpPage() const override
+    QString helpPage() const override
     {
         return QStringLiteral("Screenshots-management");
     }
-    virtual bool apply() override
+    bool apply() override
     {
         return !m_uploadActive;
     }
@@ -106,6 +99,9 @@ private Q_SLOTS:
     void ShowContextMenu(const QPoint& pos);
 
 private:
+    bool runUploadTask(Task* task);
+    void showUploadLink(const QString& link, bool album);
+
     Ui::ScreenshotsPage* ui;
     QFileSystemModel* m_model = nullptr;
     QIdentityProxyModel* m_filterModel = nullptr;
