@@ -58,7 +58,6 @@
 #include "launch/LaunchTask.h"
 #include "minecraft/Component.h"
 #include "minecraft/LaunchProfile.h"
-#include "minecraft/MinecraftLoadAndCheck.h"
 #include "minecraft/MinecraftLogParser.h"
 #include "minecraft/MinecraftUpdate.h"
 #include "minecraft/PackProfile.h"
@@ -961,7 +960,9 @@ Task::Ptr MinecraftInstance::createUpdateTask(Net::Mode mode)
     switch (mode)
     {
         case Net::Mode::Offline:
-            return Task::Ptr(new MinecraftLoadAndCheck(this));
+            return Task::Ptr(new MinecraftUpdate(
+                this, MinecraftUpdate::Part::Components,
+                MinecraftUpdate::ComponentMode::Offline));
         case Net::Mode::Online:
             return Task::Ptr(new MinecraftUpdate(this));
     }

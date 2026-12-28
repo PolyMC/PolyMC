@@ -70,7 +70,6 @@ set(LAUNCHER_SOURCES
     minecraft/LaunchProfile.cpp
     minecraft/Library.cpp
     minecraft/MinecraftInstance.cpp
-    minecraft/MinecraftLoadAndCheck.cpp
     minecraft/MinecraftLogParser.cpp
     minecraft/MinecraftUpdate.cpp
     minecraft/MojangVersionFormat.cpp
@@ -144,10 +143,6 @@ set(LAUNCHER_SOURCES
     minecraft/services/CapeChange.cpp
     minecraft/services/SkinDelete.cpp
     minecraft/services/SkinUpload.cpp
-    minecraft/update/AssetUpdateTask.cpp
-    minecraft/update/FMLLibrariesTask.cpp
-    minecraft/update/FoldersTask.cpp
-    minecraft/update/LibrariesTask.cpp
     modplatform/CheckUpdateTask.h
     modplatform/EnsureMetadataTask.cpp
     modplatform/ModIndex.cpp

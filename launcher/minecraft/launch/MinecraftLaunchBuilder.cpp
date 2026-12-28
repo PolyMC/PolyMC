@@ -65,7 +65,6 @@
 #include "minecraft/AssetsUtils.h"
 #include "minecraft/LaunchProfile.h"
 #include "minecraft/MinecraftInstance.h"
-#include "minecraft/MinecraftLoadAndCheck.h"
 #include "minecraft/MinecraftUpdate.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/auth/AuthSession.h"
@@ -893,18 +892,14 @@ unique_qobject_ptr<LaunchTask> buildLaunchTask(
     // Online and demo launches refresh component metadata online (falling back
     // to local cache on network error). Offline launches check cached metadata
     // first and fall back to online only if metadata/dependencies are missing.
-    if (online || session->demo)
-    {
-        process->appendStep(makeUniqueQObjectPtr<Update>(
-            process_ptr, Task::Ptr(new MinecraftUpdate(
-                             &instance, MinecraftUpdate::Part::Components))));
-    }
-    else
-    {
-        process->appendStep(makeUniqueQObjectPtr<Update>(
-            process_ptr,
-            Task::Ptr(new MinecraftLoadAndCheck(&instance, true))));
-    }
+    const auto component_mode =
+        (online || session->demo)
+            ? MinecraftUpdate::ComponentMode::Online
+            : MinecraftUpdate::ComponentMode::OfflineWithOnlineFallback;
+    process->appendStep(makeUniqueQObjectPtr<Update>(
+        process_ptr,
+        Task::Ptr(new MinecraftUpdate(
+            &instance, MinecraftUpdate::Part::Components, component_mode))));
 
     // pick or download a fitting Java, then check it. Both need the resolved
     // components from the update.

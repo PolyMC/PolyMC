@@ -14,126 +14,123 @@
  */
 
 #include "MinecraftUpdate.h"
+
+#include "Application.h"
+#include "BuildConfig.h"
+#include "FileSystem.h"
 #include "Logging.h"
-#include "MinecraftInstance.h"
-
-#include <QDebug>
-
+#include "minecraft/AssetsUtils.h"
+#include "minecraft/LaunchProfile.h"
+#include "minecraft/Library.h"
+#include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
-#include "net/Mode.h"
+#include "net/ChecksumValidator.h"
+#include "net/Download.h"
 
-#include "update/FoldersTask.h"
-#include "update/LibrariesTask.h"
-#include "update/FMLLibrariesTask.h"
-#include "update/AssetUpdateTask.h"
+#include <QByteArray>
+#include <QCryptographicHash>
+#include <QDebug>
+#include <QFile>
+#include <QFileInfo>
+#include <QStringList>
+#include <QUrl>
+
+#include <utility>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+bool localFileMatchesSha1(const QString& path, const QByteArray& sha1)
+{
+    QFile file(path);
+    if (sha1.isEmpty() || !file.open(QIODevice::ReadOnly))
+    {
+        return false;
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha1);
+    return hash.addData(&file) && hash.result() == sha1;
+}
+
+bool appendArtifactPool(NetJob& job, const MinecraftInstance* instance,
+                        HttpMetaCache* cache, const QList<LibraryPtr>& pool,
+                        QStringList& errors, const QString& path)
+{
+    for (const auto& library : pool)
+    {
+        if (!library)
+        {
+            return false;
+        }
+        auto downloads = library->getDownloads(instance->runtimeContext(),
+                                               cache, errors, path);
+        for (auto& download : downloads)
+        {
+            job.addNetAction(std::move(download));
+        }
+    }
+    return true;
+}
+}  // namespace
 
 MinecraftUpdate::MinecraftUpdate(MinecraftInstance* instance, Part part,
-                                 QObject* parent)
-    : Task(parent), m_inst(instance), m_part(part)
+                                 ComponentMode mode, QObject* parent)
+    : Task(parent), m_inst(instance), m_part(part), m_component_mode(mode)
 {
 }
 
 void MinecraftUpdate::executeTask()
 {
-    m_tasks.clear();
-    const bool with_components = m_part != Part::Files;
-    const bool with_files = m_part != Part::Components;
+    m_tried_online_fallback = false;
+    m_abort = false;
+    m_fml_libs_to_process.clear();
+    clearCurrentTask();
 
-    // create folders
-    if (with_files)
+    if (m_part != Part::Components &&
+        !FS::ensureFolderPathExists(m_inst->gameRoot()))
     {
-        auto* task = new FoldersTask(m_inst);
-        m_tasks.push_back({Task::Ptr(task), task});
-    }
-
-    // add metadata update task if necessary
-    if (with_components)
-    {
-        auto components = m_inst->getPackProfile();
-        components->reload(Net::Mode::Online);
-        if (Task* task = components->getCurrentTask())
-        {
-            m_tasks.push_back({nullptr, task});
-        }
-        else if (!components->lastUpdateSucceeded())
-        {
-            m_preFailure = components->lastUpdateError();
-        }
-    }
-
-    // libraries download
-    if (with_files)
-    {
-        auto* task = new LibrariesTask(m_inst);
-        m_tasks.push_back({Task::Ptr(task), task});
-    }
-
-    // FML libraries download and copy into the instance
-    if (with_files)
-    {
-        auto* task = new FMLLibrariesTask(m_inst);
-        m_tasks.push_back({Task::Ptr(task), task});
-    }
-
-    // assets update
-    if (with_files)
-    {
-        auto* task = new AssetUpdateTask(m_inst);
-        m_tasks.push_back({Task::Ptr(task), task});
-    }
-
-    if (!m_preFailure.isEmpty())
-    {
-        emitFailed(m_preFailure);
+        emitFailed(tr("Failed to create folder for Minecraft binaries."));
         return;
     }
-    next();
+
+    if (m_part != Part::Files)
+    {
+        const Net::Mode initial_mode =
+            m_component_mode == ComponentMode::Online ? Net::Mode::Online
+                                                      : Net::Mode::Offline;
+        startComponents(initial_mode);
+        return;
+    }
+
+    startLibraries();
 }
 
-void MinecraftUpdate::next()
+void MinecraftUpdate::clearCurrentTask()
 {
-    if (m_abort)
+    if (m_current_task)
     {
-        emitFailed(tr("Aborted by user."));
-        return;
+        disconnect(m_current_task.data(), nullptr, this, nullptr);
+        m_current_task.clear();
     }
-    if (m_failed_out_of_order)
-    {
-        emitFailed(m_fail_reason);
-        return;
-    }
-    m_currentTask++;
-    if (m_currentTask > 0)
-    {
-        if (Task* task = m_tasks[m_currentTask - 1].task)
-        {
-            disconnect(task, &Task::succeeded, this,
-                       &MinecraftUpdate::subtaskSucceeded);
-            disconnect(task, &Task::failed, this,
-                       &MinecraftUpdate::subtaskFailed);
-            disconnect(task, &Task::aborted, this,
-                       &MinecraftUpdate::subtaskAborted);
-            disconnect(task, &Task::progress, this,
-                       &MinecraftUpdate::setProgress);
-            disconnect(task, &Task::progressFormat, this,
-                       &MinecraftUpdate::setProgressFormat);
-            disconnect(task, &Task::status, this, &MinecraftUpdate::setStatus);
-            disconnect(task, &Task::details, this, &Task::details);
-        }
-    }
-    if (m_currentTask == static_cast<int>(m_tasks.size()))
-    {
-        emitSucceeded();
-        return;
-    }
-    Task* task = m_tasks[m_currentTask].task;
+    m_owned_job.reset();
+}
+
+void MinecraftUpdate::runOwnedJob(Phase phase, NetJob::Ptr job)
+{
+    clearCurrentTask();
+    m_owned_job = std::move(job);
+    attachTask(phase, m_owned_job.get());
+}
+
+void MinecraftUpdate::attachTask(Phase phase, Task* task)
+{
+    m_phase = phase;
+    m_current_task = task;
     if (!task)
     {
-        next();
         return;
     }
-    // if the task is already finished by the time we look at it, propagate
-    // failure or skip on success
+
     if (task->isFinished())
     {
         if (!task->wasSuccessful())
@@ -142,28 +139,31 @@ void MinecraftUpdate::next()
             {
                 emitAborted();
             }
+            else if (phase == Phase::Components)
+            {
+                handleComponentsFailure(task->failReason());
+            }
             else
             {
                 emitFailed(task->failReason());
             }
             return;
         }
-        qCDebug(lcMinecraft) << "MinecraftUpdate: Skipping finished subtask"
-                 << m_currentTask << ":" << task;
-        next();
+        onSubtaskSucceeded();
         return;
     }
+
     setProgressFormat(QString());
     Q_EMIT details(QString());
-    connect(task, &Task::succeeded, this, &MinecraftUpdate::subtaskSucceeded);
-    connect(task, &Task::failed, this, &MinecraftUpdate::subtaskFailed);
-    connect(task, &Task::aborted, this, &MinecraftUpdate::subtaskAborted);
+    connect(task, &Task::succeeded, this, &MinecraftUpdate::onSubtaskSucceeded);
+    connect(task, &Task::failed, this, &MinecraftUpdate::onSubtaskFailed);
+    connect(task, &Task::aborted, this, &MinecraftUpdate::onSubtaskAborted);
     connect(task, &Task::progress, this, &MinecraftUpdate::setProgress);
     connect(task, &Task::progressFormat, this,
             &MinecraftUpdate::setProgressFormat);
     connect(task, &Task::status, this, &MinecraftUpdate::setStatus);
     connect(task, &Task::details, this, &Task::details);
-    // if the task is already running, do not start it again
+
     if (!task->isRunning())
     {
         task->start();
@@ -179,69 +179,409 @@ void MinecraftUpdate::next()
     }
 }
 
-void MinecraftUpdate::subtaskSucceeded()
+void MinecraftUpdate::startComponents(Net::Mode mode)
 {
-    if (isFinished())
+    clearCurrentTask();
+    auto* components = m_inst->getPackProfile();
+    components->reload(mode);
+    if (Task* task = components->getCurrentTask())
     {
-        qCCritical(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
-                    << "succeeded, but work was already done!";
+        attachTask(Phase::Components, task);
         return;
     }
-    const auto* sender_task = QObject::sender();
-    const Task* current_task = m_tasks[m_currentTask].task;
-    if (sender_task != current_task)
+    if (!components->lastUpdateSucceeded())
     {
-        qCDebug(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
-                 << "succeeded out of order.";
+        handleComponentsFailure(components->lastUpdateError());
         return;
     }
-    next();
+    if (m_part == Part::Components)
+    {
+        emitSucceeded();
+        return;
+    }
+    startLibraries();
 }
 
-void MinecraftUpdate::subtaskFailed(QString error)
+void MinecraftUpdate::handleComponentsFailure(const QString& error)
 {
-    if (isFinished())
+    if (m_component_mode == ComponentMode::OfflineWithOnlineFallback &&
+        !m_tried_online_fallback && !m_abort)
     {
-        qCCritical(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
-                    << "failed, but work was already done!";
-        return;
-    }
-    const auto* sender_task = QObject::sender();
-    const Task* current_task = m_tasks[m_currentTask].task;
-    if (sender_task != current_task)
-    {
-        qCDebug(lcMinecraft) << "MinecraftUpdate: Subtask" << sender()
-                 << "failed out of order.";
-        m_failed_out_of_order = true;
-        m_fail_reason = error;
+        m_tried_online_fallback = true;
+        qCDebug(lcMinecraft)
+            << "Offline component load failed (" << error
+            << "), retrying online to fetch missing metadata.";
+        startComponents(Net::Mode::Online);
         return;
     }
     emitFailed(error);
 }
 
-void MinecraftUpdate::subtaskAborted()
+void MinecraftUpdate::startLibraries()
+{
+    if (m_abort)
+    {
+        emitAborted();
+        return;
+    }
+
+    setStatus(tr("Downloading libraries"));
+    qCDebug(lcMinecraft) << m_inst->name() << ": downloading libraries";
+
+    const auto profile = m_inst->getPackProfile()->getProfile();
+    auto job = makeUniqueQObjectPtr<NetJob>(
+        tr("Libraries for instance %1").arg(m_inst->name()),
+        APPLICATION->network());
+    job->setStatusSubject(tr("Downloading"), tr("library"), tr("libraries"));
+
+    auto* metacache = APPLICATION->metacache();
+    QList<LibraryPtr> library_pool;
+    library_pool.append(profile->getLibraries());
+    library_pool.append(profile->getNativeLibraries());
+    library_pool.append(profile->getMavenFiles());
+    for (const auto& agent : profile->getAgents())
+    {
+        library_pool.append(agent->library());
+    }
+    library_pool.append(profile->getMainJar());
+
+    QStringList failed_local_libraries;
+    if (!appendArtifactPool(*job, m_inst, metacache, library_pool,
+                            failed_local_libraries,
+                            m_inst->getLocalLibraryPath()))
+    {
+        emitFailed(tr("Null jar is specified in the metadata, aborting."));
+        return;
+    }
+
+    QStringList failed_local_jar_mods;
+    if (!appendArtifactPool(*job, m_inst, metacache, profile->getJarMods(),
+                            failed_local_jar_mods, m_inst->jarModsDir()))
+    {
+        emitFailed(tr("Null jar is specified in the metadata, aborting."));
+        return;
+    }
+
+    if (!failed_local_jar_mods.empty() || !failed_local_libraries.empty())
+    {
+        const QString failed_all =
+            (failed_local_libraries + failed_local_jar_mods).join(u"\n"_s);
+        emitFailed(tr("Some artifacts marked as 'local' are missing their "
+                      "files:\n%1\n\nYou need to either add the files, or "
+                      "removed the packages that require them.\nYou'll have to "
+                      "correct this problem manually.")
+                       .arg(failed_all));
+        return;
+    }
+
+    runOwnedJob(Phase::Libraries, std::move(job));
+}
+
+void MinecraftUpdate::startFmlLibraries()
+{
+    if (m_abort)
+    {
+        emitAborted();
+        return;
+    }
+
+    m_fml_libs_to_process.clear();
+    const auto* components = m_inst->getPackProfile();
+    const auto profile = components->getProfile();
+
+    if (!profile->hasTrait(u"legacyFML"_s) ||
+        !components->getComponent(u"net.minecraftforge"_s))
+    {
+        startAssetIndex();
+        return;
+    }
+
+    const QString version = components->getComponentVersion(u"net.minecraft"_s);
+    const auto libs_it = g_version_filter_data.fmlLibsMapping.constFind(version);
+    if (libs_it == g_version_filter_data.fmlLibsMapping.cend())
+    {
+        startAssetIndex();
+        return;
+    }
+
+    setStatus(tr("Checking for FML libraries"));
+    for (const auto& library : libs_it.value())
+    {
+        if (!QFileInfo::exists(
+                FS::pathCombine(m_inst->libDir(), library.filename)))
+        {
+            m_fml_libs_to_process.append(library);
+        }
+    }
+
+    if (m_fml_libs_to_process.isEmpty())
+    {
+        startAssetIndex();
+        return;
+    }
+
+    auto job = makeUniqueQObjectPtr<NetJob>(u"FML libraries"_s,
+                                            APPLICATION->network());
+    job->setStatusSubject(tr("Downloading"), tr("FML library"),
+                          tr("FML libraries"));
+    auto* metacache = APPLICATION->metacache();
+    const Net::Download::Options options = Net::Download::Option::MakeEternal;
+    for (const auto& library : std::as_const(m_fml_libs_to_process))
+    {
+        const auto entry =
+            metacache->resolveEntry(u"fmllibs"_s, library.filename);
+        job->addNetAction(Net::Download::makeCached(
+            QUrl(BuildConfig.FMLLIBS_BASE_URL + library.filename), entry,
+            options));
+    }
+
+    runOwnedJob(Phase::FmlLibraries, std::move(job));
+}
+
+void MinecraftUpdate::finishFmlLibraries()
+{
+    clearCurrentTask();
+    if (!m_fml_libs_to_process.isEmpty())
+    {
+        setStatus(tr("Copying FML libraries, %1 total files")
+                      .arg(m_fml_libs_to_process.size()));
+        setProgressFormat(QString());
+        Q_EMIT details(QString());
+        auto* metacache = APPLICATION->metacache();
+        int index = 0;
+        for (const auto& library : std::as_const(m_fml_libs_to_process))
+        {
+            setProgress(index, m_fml_libs_to_process.size());
+            const auto entry =
+                metacache->resolveEntry(u"fmllibs"_s, library.filename);
+            const QString path =
+                FS::pathCombine(m_inst->libDir(), library.filename);
+            if (!FS::ensureFilePathExists(path))
+            {
+                emitFailed(tr(
+                    "Failed creating FML library folder inside the instance."));
+                return;
+            }
+            if (!QFile::copy(entry->getFullPath(), path))
+            {
+                emitFailed(tr("Failed copying Forge/FML library: %1.")
+                               .arg(library.filename));
+                return;
+            }
+            ++index;
+        }
+        setProgress(index, m_fml_libs_to_process.size());
+    }
+    startAssetIndex();
+}
+
+void MinecraftUpdate::startAssetIndex()
+{
+    if (m_abort)
+    {
+        emitAborted();
+        return;
+    }
+
+    setStatus(tr("Updating assets index"));
+    const auto assets =
+        m_inst->getPackProfile()->getProfile()->getMinecraftAssets();
+    if (!AssetsUtils::isValidAssetsId(assets->id))
+    {
+        emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
+        return;
+    }
+
+    auto job = makeUniqueQObjectPtr<NetJob>(
+        tr("Asset index for %1").arg(m_inst->name()), APPLICATION->network());
+    job->setStatusSubject(tr("Updating assets index"));
+
+    auto* metacache = APPLICATION->metacache();
+    const auto entry =
+        metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
+    const QByteArray hex_sha1 = assets->sha1.toLatin1();
+    qCDebug(lcMinecraft) << "Asset index SHA1:" << hex_sha1;
+    const QByteArray raw_sha1 = QByteArray::fromHex(hex_sha1);
+    entry->setStale(!localFileMatchesSha1(entry->getFullPath(), raw_sha1));
+
+    auto download = Net::Download::makeCached(QUrl(assets->url), entry);
+    if (assets->size > 0)
+    {
+        download->setExpectedSize(assets->size);
+    }
+    download->addValidator(
+        new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
+    job->addNetAction(std::move(download));
+
+    qCDebug(lcMinecraft) << m_inst->name() << ": Starting asset index download";
+    runOwnedJob(Phase::AssetIndex, std::move(job));
+}
+
+void MinecraftUpdate::startAssets()
+{
+    if (m_abort)
+    {
+        emitAborted();
+        return;
+    }
+
+    qCDebug(lcMinecraft) << m_inst->name() << ": Finished asset index download";
+    const auto assets =
+        m_inst->getPackProfile()->getProfile()->getMinecraftAssets();
+    if (!AssetsUtils::isValidAssetsId(assets->id))
+    {
+        emitFailed(tr("Invalid assets index ID: %1").arg(assets->id));
+        return;
+    }
+
+    auto* metacache = APPLICATION->metacache();
+    const auto entry =
+        metacache->resolveEntry(u"asset_indexes"_s, assets->id + u".json"_s);
+    AssetsIndex index;
+    if (!AssetsUtils::loadAssetsIndexJson(assets->id, entry->getFullPath(),
+                                          index))
+    {
+        metacache->evictEntry(entry);
+        emitFailed(tr("Failed to read the assets index!"));
+        return;
+    }
+
+    auto job = index.getDownloadJob();
+    if (!job)
+    {
+        emitSucceeded();
+        return;
+    }
+
+    job->setStatusSubject(tr("Downloading"), tr("asset"), tr("assets"));
+    runOwnedJob(Phase::Assets, std::move(job));
+}
+
+void MinecraftUpdate::onSubtaskSucceeded()
 {
     if (isFinished())
     {
         return;
     }
+    if (sender() && m_current_task && sender() != m_current_task.data())
+    {
+        return;
+    }
+
+    switch (m_phase)
+    {
+        case Phase::Components:
+            clearCurrentTask();
+            if (m_part == Part::Components)
+            {
+                emitSucceeded();
+            }
+            else
+            {
+                startLibraries();
+            }
+            return;
+        case Phase::Libraries:
+            clearCurrentTask();
+            startFmlLibraries();
+            return;
+        case Phase::FmlLibraries:
+            finishFmlLibraries();
+            return;
+        case Phase::AssetIndex:
+            clearCurrentTask();
+            startAssets();
+            return;
+        case Phase::Assets:
+            clearCurrentTask();
+            emitSucceeded();
+            return;
+    }
+}
+
+void MinecraftUpdate::onSubtaskFailed(QString error)
+{
+    if (isFinished())
+    {
+        return;
+    }
+    if (sender() && m_current_task && sender() != m_current_task.data())
+    {
+        return;
+    }
+
+    switch (m_phase)
+    {
+        case Phase::Components:
+            clearCurrentTask();
+            handleComponentsFailure(error);
+            return;
+        case Phase::Libraries:
+            clearCurrentTask();
+            emitFailed(tr("Game update failed: it was impossible to fetch the "
+                          "required libraries.\nReason:\n%1")
+                           .arg(error));
+            return;
+        case Phase::FmlLibraries:
+        {
+            const QString failed_all =
+                m_owned_job ? m_owned_job->getFailedFiles().join(u"\n"_s)
+                            : QString();
+            clearCurrentTask();
+            emitFailed(tr("Failed to download the following "
+                          "files:\n%1\n\nReason:%2\nPlease try again.")
+                           .arg(failed_all, error));
+            return;
+        }
+        case Phase::AssetIndex:
+            qCDebug(lcMinecraft)
+                << m_inst->name() << ": Failed asset index download";
+            clearCurrentTask();
+            // Keep going with the local index we already have, if any.
+            logWarning(
+                tr("Failed to download the assets index:\n%1").arg(error));
+            startAssets();
+            return;
+        case Phase::Assets:
+            clearCurrentTask();
+            // Missing assets only mean missing sounds/translations; don't block
+            // launch.
+            logWarning(tr("Failed to download assets:\n%1").arg(error));
+            emitSucceeded();
+            return;
+    }
+}
+
+void MinecraftUpdate::onSubtaskAborted()
+{
+    if (isFinished())
+    {
+        return;
+    }
+    if (sender() && m_current_task && sender() != m_current_task.data())
+    {
+        return;
+    }
+    m_abort = true;
+    clearCurrentTask();
     emitAborted();
 }
 
 bool MinecraftUpdate::abort()
 {
-    if (!m_abort)
+    if (m_abort)
     {
-        m_abort = true;
-        if (m_currentTask >= 0 &&
-            m_currentTask < static_cast<int>(m_tasks.size()))
-        {
-            if (Task* task = m_tasks[m_currentTask].task;
-                task && task->canAbort())
-            {
-                return task->abort();
-            }
-        }
+        return true;
+    }
+    m_abort = true;
+    if (m_current_task && m_current_task->canAbort())
+    {
+        return m_current_task->abort();
+    }
+    if (isRunning())
+    {
+        clearCurrentTask();
+        emitAborted();
     }
     return true;
 }

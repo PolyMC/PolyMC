@@ -15,62 +15,81 @@
 
 #pragma once
 
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QString>
-#include <vector>
 
+#include "minecraft/VersionFilterData.h"
+#include "net/Mode.h"
+#include "net/NetJob.h"
 #include "tasks/Task.h"
 
-class MinecraftVersion;
 class MinecraftInstance;
-
-// FIXME: This looks very similar to a SequentialTask. Maybe we can reduce code
-// duplications? :^)
 
 class MinecraftUpdate : public Task
 {
     Q_OBJECT
 public:
-    // Launching resolves the components first, then picks Java, then
-    // downloads the files: which natives a library needs depends on the
-    // architecture of that Java
+    // Launching resolves components first, then picks Java, then downloads the
+    // files since native library selection depends on the chosen Java arch.
     enum class Part
     {
         All,
         Components,
-        Files
+        Files,
+    };
+
+    enum class ComponentMode
+    {
+        Online,
+        Offline,
+        OfflineWithOnlineFallback,
     };
 
     explicit MinecraftUpdate(MinecraftInstance* instance,
-                             Part part = Part::All, QObject* parent = nullptr);
-    virtual ~MinecraftUpdate() {};
+                             Part part = Part::All,
+                             ComponentMode mode = ComponentMode::Online,
+                             QObject* parent = nullptr);
+    ~MinecraftUpdate() override = default;
 
     void executeTask() override;
     bool canAbort() const override;
 
 private Q_SLOTS:
     bool abort() override;
-    void subtaskSucceeded();
-    void subtaskFailed(QString error);
-    void subtaskAborted();
+    void onSubtaskSucceeded();
+    void onSubtaskFailed(QString error);
+    void onSubtaskAborted();
 
 private:
-    void next();
-
-private:
-    struct Step
+    enum class Phase
     {
-        Task::Ptr owned;
-        QPointer<Task> task;
+        Components,
+        Libraries,
+        FmlLibraries,
+        AssetIndex,
+        Assets,
     };
+
+    void clearCurrentTask();
+    void runOwnedJob(Phase phase, NetJob::Ptr job);
+    void attachTask(Phase phase, Task* task);
+    void startComponents(Net::Mode mode);
+    void handleComponentsFailure(const QString& error);
+    void startLibraries();
+    void startFmlLibraries();
+    void finishFmlLibraries();
+    void startAssetIndex();
+    void startAssets();
 
     MinecraftInstance* m_inst = nullptr;
     Part m_part = Part::All;
-    std::vector<Step> m_tasks;
-    QString m_preFailure;
-    int m_currentTask = -1;
+    ComponentMode m_component_mode = ComponentMode::Online;
+    Phase m_phase = Phase::Components;
+    NetJob::Ptr m_owned_job;
+    QPointer<Task> m_current_task;
+    QList<FMLlib> m_fml_libs_to_process;
+    bool m_tried_online_fallback = false;
     bool m_abort = false;
-    bool m_failed_out_of_order = false;
-    QString m_fail_reason;
 };
