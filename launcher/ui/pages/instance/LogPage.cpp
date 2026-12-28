@@ -141,19 +141,7 @@ LogPage::LogPage(InstancePtr instance, QWidget* parent)
     }
 
     // set up fonts in the log proxy
-    {
-        const QString font_family =
-            APPLICATION->settings()->get(u"ConsoleFont"_s).toString();
-        bool conversion_ok = false;
-        int font_size = APPLICATION->settings()
-                            ->get(u"ConsoleFontSize"_s)
-                            .toInt(&conversion_ok);
-        if (!conversion_ok)
-        {
-            font_size = 11;
-        }
-        m_proxy->setFont(QFont(font_family, font_size));
-    }
+    m_proxy->setFont(GuiUtil::consoleFont());
 
     ui->text->setModel(m_proxy);
 

@@ -71,6 +71,7 @@
 #include <QLocale>
 #include <QPixmap>
 #include <QPointer>
+#include <QSignalBlocker>
 #include <QSize>
 #include <QVariant>
 
@@ -703,8 +704,6 @@ public:
     {
         m_path = path;
         m_watcher = new QFileSystemWatcher(this);
-        connect(m_watcher, &QFileSystemWatcher::fileChanged, this,
-                &ServersModel::fileChanged);
         connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
                 &ServersModel::dirChanged);
         m_saveTimer.setSingleShot(true);
@@ -1153,10 +1152,6 @@ public Q_SLOTS:
         qCDebug(lcLauncher) << "Changed:" << path;
         load();
     }
-    void fileChanged(const QString& path)
-    {
-        qCDebug(lcLauncher) << "Changed:" << path;
-    }
 
 private Q_SLOTS:
     void save_internal()
@@ -1367,7 +1362,9 @@ ServersPage::ServersPage(InstancePtr instance, QWidget* parent)
     connect(ui->resourceComboBox, &QComboBox::currentIndexChanged, this,
             &ServersPage::resourceIndexChanged);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this,
-            &ServersPage::rowsRemoved);
+            &ServersPage::updateState);
+    connect(m_model, &QAbstractItemModel::modelReset, this,
+            &ServersPage::updateState);
 
     m_pingDebounce.setSingleShot(true);
     m_pingDebounce.setInterval(1500);
@@ -1435,47 +1432,31 @@ void ServersPage::runningStateChanged(bool running)
     updateState();
 }
 
-void ServersPage::currentChanged(const QModelIndex& current,
-                                 const QModelIndex& /*previous*/)
+int ServersPage::currentServerRow() const
 {
-    currentServer = current.isValid() ? current.row() : -1;
-    updateState();
+    const QModelIndex current =
+        ui->serversView->selectionModel()->currentIndex();
+    return current.isValid() ? current.row() : -1;
 }
 
-// WARNING: this is here because currentChanged is not accurate when removing
-// rows. the current item needs to be fixed up after removal.
-void ServersPage::rowsRemoved(const QModelIndex& /*parent*/, int first,
-                              int last)
+void ServersPage::currentChanged(const QModelIndex& /*current*/,
+                                 const QModelIndex& /*previous*/)
 {
-    if (currentServer < first)
-    {
-        // current was before the removal
-        return;
-    }
-    else if (currentServer >= first && currentServer <= last)
-    {
-        // current got removed...
-        return;
-    }
-    else
-    {
-        // current was past the removal
-        const int count = last - first + 1;
-        currentServer -= count;
-    }
+    updateState();
 }
 
 void ServersPage::nameEdited(const QString& name)
 {
-    m_model->setName(currentServer, name);
+    m_model->setName(currentServerRow(), name);
 }
 
 void ServersPage::addressEdited(const QString& address)
 {
-    m_model->setAddress(currentServer, address);
+    const int row = currentServerRow();
+    m_model->setAddress(row, address);
     if (!address.trimmed().isEmpty())
     {
-        m_pingDebounceTarget = m_model->index(currentServer, 0);
+        m_pingDebounceTarget = m_model->index(row, 0);
         m_pingDebounce.start();
     }
 }
@@ -1483,12 +1464,12 @@ void ServersPage::addressEdited(const QString& address)
 void ServersPage::resourceIndexChanged(int index)
 {
     const auto accepts_textures = Server::AcceptsTextures(index);
-    m_model->setAcceptsTextures(currentServer, accepts_textures);
+    m_model->setAcceptsTextures(currentServerRow(), accepts_textures);
 }
 
 void ServersPage::updateState()
 {
-    const auto* server = m_model->at(currentServer);
+    const auto* server = m_model->at(currentServerRow());
 
     const bool server_edit_enabled = server && !m_locked;
     ui->addressLine->setEnabled(server_edit_enabled);
@@ -1499,6 +1480,7 @@ void ServersPage::updateState()
     ui->actionRemove->setEnabled(server_edit_enabled);
     ui->actionJoin->setEnabled(server_edit_enabled);
 
+    const QSignalBlocker blocker(ui->resourceComboBox);
     if (server)
     {
         ui->addressLine->setText(server->m_address);
@@ -1528,7 +1510,7 @@ void ServersPage::closedImpl()
 
 void ServersPage::on_actionAdd_triggered()
 {
-    const int position = m_model->addEmptyRow(currentServer + 1);
+    const int position = m_model->addEmptyRow(currentServerRow() + 1);
     if (position < 0)
     {
         return;
@@ -1538,33 +1520,26 @@ void ServersPage::on_actionAdd_triggered()
         m_model->index(position), QItemSelectionModel::SelectCurrent |
                                       QItemSelectionModel::Clear |
                                       QItemSelectionModel::Rows);
-    currentServer = position;
 }
 
 void ServersPage::on_actionRemove_triggered()
 {
-    m_model->removeRow(currentServer);
+    m_model->removeRow(currentServerRow());
 }
 
 void ServersPage::on_actionMove_Up_triggered()
 {
-    if (m_model->moveUp(currentServer))
-    {
-        currentServer--;
-    }
+    m_model->moveUp(currentServerRow());
 }
 
 void ServersPage::on_actionMove_Down_triggered()
 {
-    if (m_model->moveDown(currentServer))
-    {
-        currentServer++;
-    }
+    m_model->moveDown(currentServerRow());
 }
 
 void ServersPage::on_actionJoin_triggered()
 {
-    const auto* server = m_model->at(currentServer);
+    const auto* server = m_model->at(currentServerRow());
     if (!server)
     {
         return;

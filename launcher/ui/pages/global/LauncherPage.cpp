@@ -62,6 +62,7 @@
 #include "MessageLevel.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 #include "settings/SettingsObject.h"
+#include "ui/GuiUtil.h"
 #include "ui/themes/Theme.h"
 
 using namespace Qt::StringLiterals;
@@ -545,18 +546,9 @@ void LauncherPage::loadSettings()
         settings->get(u"AutoCloseConsole"_s).toBool());
     ui->showConsoleErrorCheck->setChecked(
         settings->get(u"ShowConsoleOnError"_s).toBool());
-    const QString font_family = settings->get(u"ConsoleFont"_s).toString();
-    const QFont console_font(font_family);
+    const QFont console_font = GuiUtil::consoleFont();
     ui->consoleFont->setCurrentFont(console_font);
-
-    bool conversion_ok = true;
-    int font_size =
-        settings->get(u"ConsoleFontSize"_s).toInt(&conversion_ok);
-    if (!conversion_ok)
-    {
-        font_size = 11;
-    }
-    ui->fontSizeBox->setValue(font_size);
+    ui->fontSizeBox->setValue(console_font.pointSize());
     refreshFontPreview();
     ui->lineLimitSpinBox->setValue(settings->get(u"ConsoleMaxLines"_s).toInt());
     ui->checkStopLogging->setChecked(

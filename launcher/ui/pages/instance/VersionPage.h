@@ -79,12 +79,8 @@ public:
 
 private Q_SLOTS:
     void on_actionChange_version_triggered();
-    void on_actionInstall_Forge_triggered();
-    void on_actionInstall_NeoForge_triggered();
-    void on_actionInstall_Fabric_triggered();
-    void on_actionInstall_Quilt_triggered();
+    void onInstallLoaderTriggered();
     void on_actionAdd_Empty_triggered();
-    void on_actionInstall_LiteLoader_triggered();
     void on_actionReload_triggered();
     void on_actionRemove_triggered();
     void on_actionMove_up_triggered();
@@ -101,19 +97,22 @@ private Q_SLOTS:
     void on_actionLibrariesFolder_triggered();
 
     void updateVersionControls();
+    void onCurrentChanged(const QModelIndex& current,
+                          const QModelIndex& previous);
+    void updateRunningStatus(bool running);
+    void onGameUpdateError(QString error);
+    void showContextMenu(const QPoint& pos);
+    void onFilterTextChanged(const QString& text);
 
 private:
     Component* current() const;
     int currentRow() const;
     void updateButtons(int row = -1);
     void preselect(int row = 0);
-    int doUpdate();
+    void installLoader(const QString& uid);
 
 protected:
     QMenu* createPopupMenu() override;
-
-    /// FIXME: this shouldn't be necessary!
-    bool reloadPackProfile();
 
 private:
     Ui::VersionPage* ui;
@@ -122,16 +121,4 @@ private:
     MinecraftInstance* m_inst;
     int currentIdx = 0;
     bool controlsEnabled = false;
-
-public Q_SLOTS:
-    void versionCurrent(const QModelIndex& current,
-                        const QModelIndex& previous);
-
-private Q_SLOTS:
-    void updateRunningStatus(bool running);
-    void onGameUpdateError(QString error);
-    void packageCurrent(const QModelIndex& current,
-                        const QModelIndex& previous);
-    void showContextMenu(const QPoint& pos);
-    void onFilterTextChanged(const QString& text);
 };

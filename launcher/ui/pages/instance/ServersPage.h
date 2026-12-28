@@ -85,15 +85,13 @@ protected:
     QMenu* createPopupMenu() override;
 
 private:
-    void updateState();
-    void scheduleSave();
-    bool saveIsScheduled() const;
+    int currentServerRow() const;
     void onPingDebounceTimeout();
 
 private Q_SLOTS:
+    void updateState();
     void currentChanged(const QModelIndex& current,
                         const QModelIndex& previous);
-    void rowsRemoved(const QModelIndex& parent, int first, int last);
 
     void on_actionAdd_triggered();
     void on_actionRemove_triggered();
@@ -111,7 +109,6 @@ private Q_SLOTS:
     void ShowContextMenu(const QPoint& pos);
 
 private:  // data
-    int currentServer = -1;
     bool m_locked = true;
     QTimer m_pingDebounce;
     QPersistentModelIndex m_pingDebounceTarget;

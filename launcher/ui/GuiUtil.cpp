@@ -60,6 +60,20 @@
 
 using namespace Qt::StringLiterals;
 
+QFont GuiUtil::consoleFont()
+{
+    const auto settings = APPLICATION->settings();
+    const QString font_family = settings->get(u"ConsoleFont"_s).toString();
+    bool conversion_ok = false;
+    int font_size =
+        settings->get(u"ConsoleFontSize"_s).toInt(&conversion_ok);
+    if (!conversion_ok)
+    {
+        font_size = 11;
+    }
+    return QFont(font_family, font_size);
+}
+
 QString GuiUtil::fetchFlameKey(QWidget* parent)
 {
     if (BuildConfig.FLAME_API_KEY_API_URL.isEmpty())

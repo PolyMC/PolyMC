@@ -1,11 +1,13 @@
 #pragma once
 
-#include <QWidget>
+#include <QFont>
 #include <QString>
 #include <QStringList>
+#include <QWidget>
 
 namespace GuiUtil
 {
+QFont consoleFont();
 QString fetchFlameKey(QWidget* parent = nullptr);
 QString uploadPaste(const QString& text, QWidget* parent);
 void setClipboardText(const QString& text);
