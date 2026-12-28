@@ -99,7 +99,6 @@ private:
     bool initialized = false;
     NewInstanceDialog* dialog = nullptr;
     Ui::VanillaPage* ui = nullptr;
-    bool m_versionSetByUser = false;
     BaseVersionPtr m_selectedVersion;
     BaseVersionPtr m_selectedLoaderVersion;
     QString m_selectedLoader;

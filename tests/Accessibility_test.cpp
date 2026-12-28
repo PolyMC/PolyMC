@@ -120,9 +120,11 @@ private Q_SLOTS:
         QCOMPARE(iface->text(QAccessible::Name), u"Instances"_s);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         QVERIFY(iface->text(QAccessible::Identifier).isEmpty());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         view->setAccessibleIdentifier(u"custom.instanceView"_s);
         QCOMPARE(iface->text(QAccessible::Identifier),
                  u"custom.instanceView"_s);
+#endif
 #endif
         QVERIFY(iface->state().focusable);
         QVERIFY(iface->tableInterface() != nullptr);
