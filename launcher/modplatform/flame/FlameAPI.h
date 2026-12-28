@@ -46,6 +46,9 @@ public:
     static int getMappedModLoader(ModLoaderTypes loaders) noexcept;
     static QStringList getModLoaderIds(ModLoaderTypes loaders);
     static QStringList getModLoaderStrings(ModLoaderTypes loaders);
+    // Files without any loader tag, which are mostly old ones, are accepted
+    static bool supportsLoaders(const ModPlatform::IndexedVersion& version,
+                                ModLoaderTypes loaders);
 
 private:
     inline int getSortFieldInt(const QString& sorting) const

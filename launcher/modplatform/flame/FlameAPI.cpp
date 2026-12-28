@@ -336,6 +336,25 @@ QStringList FlameAPI::getModLoaderStrings(ModLoaderTypes loaders)
     return names;
 }
 
+bool FlameAPI::supportsLoaders(const ModPlatform::IndexedVersion& version,
+                               ModLoaderTypes loaders)
+{
+    if (loaders == Unspecified || version.loaders.isEmpty())
+    {
+        return true;
+    }
+
+    const auto supported = getModLoaderStrings(loaders);
+    for (const auto& loader : version.loaders)
+    {
+        if (supported.contains(loader))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool FlameAPI::supportsModLoader(ModLoaderType type) const noexcept
 {
     return getMappedModLoader(type) != 0;
