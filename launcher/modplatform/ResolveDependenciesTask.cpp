@@ -13,6 +13,7 @@
 
 #include "Application.h"
 #include "Json.h"
+#include "Result.h"
 #include "Version.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -30,6 +31,65 @@ namespace
 // known projects don't catch
 constexpr int g_max_dependency_depth = 10;
 constexpr int g_max_dependencies = 100;
+
+Result<> loadDependencyProject(bool is_flame, const Modrinth::Source& source,
+                               const QJsonDocument& doc,
+                               ModPlatform::IndexedPack& pack)
+{
+    if (is_flame)
+    {
+        auto doc_object_res = Json::requireObject(doc);
+        if (!doc_object_res)
+        {
+            return Unexpected(std::move(doc_object_res).error());
+        }
+        auto project_object_res =
+            Json::requireObject(doc_object_res.value(), "data");
+        if (!project_object_res)
+        {
+            return Unexpected(std::move(project_object_res).error());
+        }
+        return FlameMod::loadIndexedPack(pack, project_object_res.value());
+    }
+
+    auto project_object_res = Json::requireObject(doc);
+    if (!project_object_res)
+    {
+        return Unexpected(std::move(project_object_res).error());
+    }
+    const ModrinthAPI api(source);
+    return Modrinth::loadIndexedPack(pack, project_object_res.value(),
+                                     ModAPI::Mod, &api);
+}
+
+Result<> loadDependencyVersions(bool is_flame, const QJsonDocument& doc,
+                                ModPlatform::IndexedPack& pack,
+                                MinecraftInstance* instance)
+{
+    if (is_flame)
+    {
+        auto doc_object_res = Json::requireObject(doc);
+        if (!doc_object_res)
+        {
+            return Unexpected(std::move(doc_object_res).error());
+        }
+        auto versions_res = Json::requireArray(doc_object_res.value(), "data");
+        if (!versions_res)
+        {
+            return Unexpected(std::move(versions_res).error());
+        }
+        return FlameMod::loadIndexedPackVersions(pack, versions_res.value(),
+                                                 instance);
+    }
+
+    auto versions_res = Json::requireArray(doc);
+    if (!versions_res)
+    {
+        return Unexpected(std::move(versions_res).error());
+    }
+    return Modrinth::loadIndexedPackVersions(pack, versions_res.value(),
+                                             instance);
+}
 }  // namespace
 
 ResolveDependenciesTask::ResolveDependenciesTask(QList<Selected> selected,
@@ -442,43 +502,8 @@ void ResolveDependenciesTask::onProjectFetched()
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
     const auto doc = QJsonDocument::fromJson(m_response);
-    Result<> load_res;
-    if (is_flame)
-    {
-        auto doc_object_res = Json::requireObject(doc);
-        if (!doc_object_res)
-        {
-            load_res = Unexpected(std::move(doc_object_res).error());
-        }
-        else
-        {
-            auto project_object_res =
-                Json::requireObject(doc_object_res.value(), "data");
-            if (!project_object_res)
-            {
-                load_res = Unexpected(std::move(project_object_res).error());
-            }
-            else
-            {
-                load_res = FlameMod::loadIndexedPack(
-                    m_active_pack, project_object_res.value());
-            }
-        }
-    }
-    else
-    {
-        auto project_object_res = Json::requireObject(doc);
-        if (!project_object_res)
-        {
-            load_res = Unexpected(std::move(project_object_res).error());
-        }
-        else
-        {
-            const ModrinthAPI api(m_active_target.source);
-            load_res = Modrinth::loadIndexedPack(
-                m_active_pack, project_object_res.value(), ModAPI::Mod, &api);
-        }
-    }
+    const auto load_res = loadDependencyProject(
+        is_flame, m_active_target.source, doc, m_active_pack);
     if (!load_res)
     {
         qCWarning(lcModPlatform) << "Couldn't read a dependency from"
@@ -508,42 +533,8 @@ void ResolveDependenciesTask::onVersionsFetched()
     const bool is_flame =
         m_active_target.provider == ModPlatform::Provider::FLAME;
     const auto doc = QJsonDocument::fromJson(m_response);
-    Result<> load_res;
-    if (is_flame)
-    {
-        auto doc_object_res = Json::requireObject(doc);
-        if (!doc_object_res)
-        {
-            load_res = Unexpected(std::move(doc_object_res).error());
-        }
-        else
-        {
-            auto versions_res =
-                Json::requireArray(doc_object_res.value(), "data");
-            if (!versions_res)
-            {
-                load_res = Unexpected(std::move(versions_res).error());
-            }
-            else
-            {
-                load_res = FlameMod::loadIndexedPackVersions(
-                    m_active_pack, versions_res.value(), m_instance.data());
-            }
-        }
-    }
-    else
-    {
-        auto versions_res = Json::requireArray(doc);
-        if (!versions_res)
-        {
-            load_res = Unexpected(std::move(versions_res).error());
-        }
-        else
-        {
-            load_res = Modrinth::loadIndexedPackVersions(
-                m_active_pack, versions_res.value(), m_instance.data());
-        }
-    }
+    const auto load_res =
+        loadDependencyVersions(is_flame, doc, m_active_pack, m_instance.data());
     if (!load_res)
     {
         qCWarning(lcModPlatform) << "Couldn't read a dependency from"
