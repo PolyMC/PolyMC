@@ -1,23 +1,21 @@
 #include "FileResolvingTask.h"
 #include "Logging.h"
 
-#include "BuildConfig.h"
 #include "Json.h"
 #include "Result.h"
-#include "net/Download.h"
+#include "modplatform/modrinth/ModrinthAPI.h"
+#include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "net/Upload.h"
 
 #include <QDebug>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
-#include <QVariantList>
-#include <QVector>
 
 #include <algorithm>
-#include <iterator>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -25,106 +23,74 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-bool isUnresolved(const Flame::File* file)
-{
-    return !file->resolved;
-}
+constexpr qsizetype k_flame_batch_limit = 500;
+constexpr qsizetype k_modrinth_hash_batch_limit = 200;
 
-Result<QVector<std::pair<int, QJsonObject>>> parseFileEntries(
-    const QByteArray& data)
+void applyModrinthFallbackBatch(Flame::Manifest& manifest,
+                                const QByteArray& response)
 {
-    auto doc_res = Json::requireDocument(data);
+    if (response.isEmpty())
+    {
+        return;
+    }
+
+    auto doc_res = Json::requireDocument(response);
     if (!doc_res)
     {
-        return Unexpected(std::move(doc_res).error());
+        qCWarning(lcModPlatform)
+            << "Couldn't read Modrinth fallback response:" << doc_res.error();
+        return;
     }
-
-    auto array_res =
-        Json::requireArray(doc_res.value().object().value("data"_L1));
-    if (!array_res)
-    {
-        return Unexpected(std::move(array_res).error());
-    }
-
-    const auto array = std::move(array_res).value();
-    QVector<std::pair<int, QJsonObject>> entries;
-    entries.reserve(array.size());
-    for (const auto& file : array)
-    {
-        auto file_obj_res = Json::requireObject(file);
-        if (!file_obj_res)
-        {
-            return Unexpected(std::move(file_obj_res).error());
-        }
-        auto id_res =
-            Json::requireInteger(file_obj_res.value().value("id"_L1));
-        if (!id_res)
-        {
-            return Unexpected(std::move(id_res).error());
-        }
-        entries.emplace_back(id_res.value(), std::move(file_obj_res).value());
-    }
-    return entries;
-}
-
-Result<QUrl> parseModrinthPrimaryUrl(const QByteArray& bytes)
-{
-    const QJsonDocument doc = QJsonDocument::fromJson(bytes);
-    const auto obj = doc.object();
-    auto array_res = Json::requireArray(obj, "files");
-    if (!array_res)
-    {
-        return Unexpected(std::move(array_res).error());
-    }
-
-    const auto array = std::move(array_res).value();
-    for (const auto file : array)
-    {
-        auto file_object_res = Json::requireObject(file);
-        if (!file_object_res)
-        {
-            return Unexpected(std::move(file_object_res).error());
-        }
-        auto primary_res =
-            Json::requireBoolean(file_object_res.value(), "primary");
-        if (!primary_res)
-        {
-            return Unexpected(std::move(primary_res).error());
-        }
-        if (primary_res.value())
-        {
-            return Json::requireUrl(file_object_res.value(), "url");
-        }
-    }
-    return QUrl();
-}
-
-Result<QString> parseWebsiteUrl(const QByteArray& data)
-{
-    const auto json = QJsonDocument::fromJson(data);
-    auto root_res = Json::requireObject(json);
+    auto root_res = Json::requireObject(doc_res.value());
     if (!root_res)
     {
-        return Unexpected(std::move(root_res).error());
+        qCWarning(lcModPlatform)
+            << "Couldn't read Modrinth fallback object:" << root_res.error();
+        return;
     }
-    auto data_res = Json::requireObject(root_res.value(), "data");
-    if (!data_res)
+    const QJsonObject& entries = root_res.value();
+
+    for (auto& out : manifest.files)
     {
-        return Unexpected(std::move(data_res).error());
+        if (out.resolved || out.hash.isEmpty())
+        {
+            continue;
+        }
+        const QJsonValue version_value = entries.value(out.hash.toLower());
+        if (!version_value.isObject())
+        {
+            continue;
+        }
+        auto version_res = Modrinth::loadIndexedPackVersion(
+            version_value.toObject(), u"sha1"_s);
+        if (!version_res)
+        {
+            qCWarning(lcModPlatform)
+                << "Couldn't read the Modrinth alternative of" << out.fileName
+                << ":" << version_res.error();
+            continue;
+        }
+        const QUrl fallback_url(version_res.value().downloadUrl,
+                                QUrl::TolerantMode);
+        if (!version_res.value().downloadUrl.isEmpty() &&
+            fallback_url.isValid())
+        {
+            out.url = fallback_url;
+            out.resolved = true;
+            qCDebug(lcModPlatform)
+                << "Found alternative on Modrinth for" << out.fileName;
+        }
     }
-    auto links_res = Json::requireObject(data_res.value(), "links");
-    if (!links_res)
-    {
-        return Unexpected(std::move(links_res).error());
-    }
-    return Json::requireString(links_res.value(), "websiteUrl");
 }
 
 }  // namespace
 
 Flame::FileResolvingTask::FileResolvingTask(QNetworkAccessManager* network,
-                                            const Flame::Manifest& manifest)
-    : m_network(network), m_toProcess(manifest)
+                                            const Flame::Manifest& manifest,
+                                            bool resolve_modrinth_fallback)
+    : m_network(network),
+      m_toProcess(manifest),
+      m_resolve_modrinth_fallback(resolve_modrinth_fallback)
 {
 }
 
@@ -135,46 +101,73 @@ Flame::FileResolvingTask::~FileResolvingTask()
         disconnect(m_dljob.get(), nullptr, this, nullptr);
         m_dljob->abort();
     }
-    m_modrinthDownloads.clear();
-    blockedProjects.clear();
+    m_stage_responses.clear();
 }
 
 bool Flame::FileResolvingTask::abort()
 {
-    if (m_dljob)
+    return m_dljob ? m_dljob->abort() : true;
+}
+
+void Flame::FileResolvingTask::startBatchPost(
+    const QString& job_name, const QUrl& url, QLatin1StringView array_key,
+    const QJsonArray& items, qsizetype limit, const QJsonObject& extra_fields,
+    void (FileResolvingTask::*on_finished)())
+{
+    m_stage_responses.clear();
+    m_dljob.reset(new NetJob(job_name, m_network));
+
+    for (qsizetype offset = 0; offset < items.size(); offset += limit)
     {
-        return m_dljob->abort();
+        const qsizetype end = std::min(offset + limit, items.size());
+        QJsonArray chunk;
+        for (qsizetype i = offset; i < end; ++i)
+        {
+            chunk.append(items.at(i));
+        }
+
+        QJsonObject body = extra_fields;
+        body[array_key] = chunk;
+
+        auto response = std::make_shared<QByteArray>();
+        m_dljob->addNetAction(
+            Net::Upload::makeByteArray(url, response, Json::toText(body)));
+        m_stage_responses.push_back(std::move(response));
     }
-    return true;
+
+    connect(m_dljob.get(), &NetJob::finished, this, on_finished);
+    connect(m_dljob.get(), &NetJob::progress, this,
+            &Flame::FileResolvingTask::onStageProgress);
+    connect(m_dljob.get(), &NetJob::details, this, &Task::details);
+    m_dljob->start();
 }
 
 void Flame::FileResolvingTask::executeTask()
 {
     m_stage = 0;
+    m_stage_responses.clear();
+
+    if (m_toProcess.files.isEmpty())
+    {
+        setProgress(1000, 1000);
+        emitSucceeded();
+        return;
+    }
+
     setStatus(tr("Resolving mod IDs"));
     setProgressFormat(QString());
     setProgress(0, 0);
-    m_dljob.reset(new NetJob(u"Mod id resolver"_s, m_network));
-    result.reset(new QByteArray());
-    // build json data to send
-    QJsonObject object;
 
-    QVariantList file_ids;
+    QJsonArray file_ids;
     for (const Flame::File& file : std::as_const(m_toProcess.files))
     {
-        file_ids.push_back(file.fileId);
+        file_ids.append(file.fileId);
     }
-    object[u"fileIds"_s] = QJsonArray::fromVariantList(file_ids);
-    const QByteArray data = Json::toText(object);
-    auto upload = Net::Upload::makeByteArray(
-        QUrl(u"https://api.curseforge.com/v1/mods/files"_s), result.get(), data);
-    m_dljob->addNetAction(std::move(upload));
-    connect(m_dljob.get(), &NetJob::finished, this,
-            &Flame::FileResolvingTask::netJobFinished);
-    connect(m_dljob.get(), &NetJob::progress, this,
-            &Flame::FileResolvingTask::onStageProgress);
-    connect(m_dljob.get(), &NetJob::details, this, &Task::details);
-    m_dljob->start();
+
+    startBatchPost(u"Mod id resolver"_s,
+                   QUrl(u"https://api.curseforge.com/v1/mods/files"_s),
+                   "fileIds"_L1, file_ids, k_flame_batch_limit, {},
+                   &Flame::FileResolvingTask::netJobFinished);
 }
 
 void Flame::FileResolvingTask::onStageProgress(qint64 current, qint64 total)
@@ -183,18 +176,10 @@ void Flame::FileResolvingTask::onStageProgress(qint64 current, qint64 total)
     const qint64 span = (m_stage == 2) ? 334 : 333;
     if (total <= 0)
     {
-        if (m_stage == 0)
-        {
-            setProgress(0, 0);
-        }
-        else
-        {
-            setProgress(base, 1000);
-        }
+        setProgress(m_stage == 0 ? 0 : base, m_stage == 0 ? 0 : 1000);
         return;
     }
-    const qint64 clamped =
-        current < 0 ? 0 : (current > total ? total : current);
+    const qint64 clamped = std::clamp<qint64>(current, 0, total);
     setProgress(base + (clamped * span) / total, 1000);
 }
 
@@ -204,14 +189,13 @@ bool Flame::FileResolvingTask::stageAborted()
     {
         return true;
     }
-    if (m_dljob->getState() != Task::State::AbortedByUser)
+    if (m_dljob && m_dljob->getState() == Task::State::AbortedByUser)
     {
-        return false;
+        m_stage_responses.clear();
+        emitAborted();
+        return true;
     }
-    m_modrinthDownloads.clear();
-    blockedProjects.clear();
-    emitAborted();
-    return true;
+    return false;
 }
 
 void Flame::FileResolvingTask::netJobFinished()
@@ -220,71 +204,61 @@ void Flame::FileResolvingTask::netJobFinished()
     {
         return;
     }
-    m_stage = 1;
-    setProgress(333, 1000);
-    m_modrinthDownloads.clear();
-    blockedProjects.clear();
-
-    auto entries_res = parseFileEntries(*result);
-    if (!entries_res)
+    if (!m_dljob || !m_dljob->wasSuccessful())
     {
-        qCDebug(lcModPlatform)
-            << "Flame::FileResolvingTask: Json Validation error: "
-            << entries_res.error();
-        emitFailed(entries_res.error());
+        const QString reason =
+            m_dljob ? m_dljob->failReason()
+                    : tr("Failed to resolve CurseForge file IDs.");
+        m_stage_responses.clear();
+        emitFailed(reason);
         return;
     }
 
-    // job to check modrinth for blocked projects
-    m_dljob.reset(new NetJob(u"Modrinth check"_s, m_network));
-    const auto entries = std::move(entries_res).value();
-    for (const auto& [file_id, file_obj] : entries)
-    {
-        auto& out = m_toProcess.files[file_id];
-        if (const auto parse_res = out.parseFromObject(file_obj); !parse_res)
-        {
-            qCDebug(lcModPlatform) << "Blocked mod on curseforge" << out.fileName;
-            const auto& hash = out.hash;
-            if (!hash.isEmpty())
-            {
-                const QString url = u"%1/version_file/%2?algorithm=sha1"_s
-                                        .arg(BuildConfig.MODRINTH_PROD_URL, hash);
-                auto output = std::make_shared<QByteArray>();
-                auto download = Net::Download::makeByteArray(QUrl(url), output);
-                m_modrinthDownloads.insert(download.get(), &out);
-                QObject::connect(
-                    download.get(), &Net::Download::succeeded, this,
-                    &Flame::FileResolvingTask::onModrinthDownloadSucceeded);
+    m_stage = 1;
+    setProgress(333, 1000);
 
-                m_dljob->addNetAction(std::move(download));
-                blockedProjects.insert(&out, output);
-            }
-            else
-            {
-                blockedProjects.insert(&out, {});
-            }
+    const auto responses = std::move(m_stage_responses);
+    m_stage_responses.clear();
+
+    QStringList blocked_hashes;
+    for (const auto& chunk : responses)
+    {
+        if (!chunk)
+        {
+            continue;
+        }
+        const auto res = Flame::applyFilesMetadata(
+            m_toProcess, *chunk, m_resolve_modrinth_fallback,
+            m_resolve_modrinth_fallback ? &blocked_hashes : nullptr);
+        if (!res)
+        {
+            qCDebug(lcModPlatform)
+                << "Flame::FileResolvingTask: Json Validation error: "
+                << res.error();
+            emitFailed(res.error());
+            return;
         }
     }
-    if (m_dljob->size() > 0)
-    {
-        setStatus(tr("Checking Modrinth for blocked mods"));
-    }
-    connect(m_dljob.get(), &NetJob::finished, this,
-            &Flame::FileResolvingTask::modrinthCheckFinished);
-    connect(m_dljob.get(), &NetJob::progress, this,
-            &Flame::FileResolvingTask::onStageProgress);
-    connect(m_dljob.get(), &NetJob::details, this, &Task::details);
 
-    m_dljob->start();
-}
-
-void Flame::FileResolvingTask::onModrinthDownloadSucceeded()
-{
-    auto* file = m_modrinthDownloads.take(sender());
-    if (file)
+    if (!m_resolve_modrinth_fallback || blocked_hashes.isEmpty())
     {
-        file->resolved = true;
+        startProjectResolution();
+        return;
     }
+
+    QJsonArray hash_array;
+    for (const QString& hash : std::as_const(blocked_hashes))
+    {
+        hash_array.append(hash);
+    }
+    QJsonObject extra;
+    extra[u"algorithm"_s] = u"sha1"_s;
+
+    setStatus(tr("Checking Modrinth for blocked mods"));
+    startBatchPost(u"Modrinth check"_s,
+                   QUrl(ModrinthAPI{}.apiRoot() + u"/version_files"_s),
+                   "hashes"_L1, hash_array, k_modrinth_hash_batch_limit, extra,
+                   &Flame::FileResolvingTask::modrinthCheckFinished);
 }
 
 void Flame::FileResolvingTask::modrinthCheckFinished()
@@ -293,107 +267,95 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
     {
         return;
     }
-    m_stage = 2;
-    setProgress(666, 1000);
-    qCDebug(lcModPlatform) << "Finished with blocked mods : " << blockedProjects.size();
 
-    for (auto it = blockedProjects.keyBegin(); it != blockedProjects.keyEnd();
-         ++it)
+    const auto responses = std::move(m_stage_responses);
+    m_stage_responses.clear();
+
+    if (m_dljob && m_dljob->wasSuccessful())
     {
-        auto* out = *it;
-        const auto bytes = blockedProjects.value(out);
-        if (!out->resolved || !bytes)
+        for (const auto& chunk : responses)
         {
-            continue;
+            if (chunk)
+            {
+                applyModrinthFallbackBatch(m_toProcess, *chunk);
+            }
         }
-        auto url_res = parseModrinthPrimaryUrl(*bytes);
-        if (!url_res)
-        {
-            // Treat it like it wasn't found on Modrinth, so the user gets asked
-            // to download it
-            qCWarning(lcModPlatform)
-                << "Couldn't read the Modrinth alternative of" << out->fileName
-                << ":" << url_res.error();
-            out->resolved = false;
-        }
-        else if (!url_res.value().isEmpty())
-        {
-            out->url = std::move(url_res).value();
-            qCDebug(lcModPlatform)
-                << "Found alternative on modrinth " << out->fileName;
-        }
-        else
-        {
-            out->resolved = false;
-        }
-    }
-    // copy to an output list and filter out projects found on modrinth
-    m_blocked.clear();
-    const auto blocked_keys = blockedProjects.keys();
-    std::copy_if(blocked_keys.begin(), blocked_keys.end(),
-                 std::back_inserter(m_blocked), isUnresolved);
-    m_modrinthDownloads.clear();
-    blockedProjects.clear();
-    // Display not found mods early
-    if (!m_blocked.empty())
-    {
-        // blocked mods found, we need the slug for displaying.... we need
-        // another job :D !
-        m_slugs = QVector<QByteArray>(m_blocked.size());
-        m_dljob.reset(new NetJob(u"Slug Job"_s, m_network));
-        int index = 0;
-        for (const auto* file_info : std::as_const(m_blocked))
-        {
-            const auto project_id = file_info->projectId;
-            const QString url =
-                u"https://api.curseforge.com/v1/mods/%1"_s.arg(project_id);
-            auto download =
-                Net::Download::makeByteArray(QUrl(url), &m_slugs[index]);
-            m_dljob->addNetAction(std::move(download));
-            index++;
-        }
-        setStatus(tr("Fetching web links for blocked mods"));
-        // Use finished: the links are only used for display, one failed lookup
-        // shouldn't stop everything
-        connect(m_dljob.get(), &NetJob::finished, this,
-                &Flame::FileResolvingTask::onSlugJobFinished);
-        connect(m_dljob.get(), &NetJob::progress, this,
-                &Flame::FileResolvingTask::onStageProgress);
-        connect(m_dljob.get(), &NetJob::details, this, &Task::details);
-        m_dljob->start();
     }
     else
     {
-        setProgress(1000, 1000);
-        emitSucceeded();
+        qCDebug(lcModPlatform)
+            << "Modrinth fallback lookup failed; continuing with CurseForge "
+               "project metadata.";
     }
+
+    startProjectResolution();
 }
 
-void Flame::FileResolvingTask::onSlugJobFinished()
+void Flame::FileResolvingTask::startProjectResolution()
+{
+    m_stage = 2;
+    setProgress(666, 1000);
+
+    QSet<int> seen_projects;
+    QJsonArray project_ids;
+    for (const Flame::File& file : std::as_const(m_toProcess.files))
+    {
+        if (file.projectId > 0 && !seen_projects.contains(file.projectId))
+        {
+            seen_projects.insert(file.projectId);
+            project_ids.append(file.projectId);
+        }
+    }
+
+    if (project_ids.isEmpty())
+    {
+        setProgress(1000, 1000);
+        emitSucceeded();
+        return;
+    }
+
+    setStatus(tr("Resolving project metadata"));
+    startBatchPost(u"CurseForge project metadata"_s,
+                   QUrl(u"https://api.curseforge.com/v1/mods"_s), "modIds"_L1,
+                   project_ids, k_flame_batch_limit, {},
+                   &Flame::FileResolvingTask::onProjectsJobFinished);
+}
+
+void Flame::FileResolvingTask::onProjectsJobFinished()
 {
     if (stageAborted())
     {
         return;
     }
-    int index = 0;
-    for (const auto& slug_result : std::as_const(m_slugs))
+
+    const auto responses = std::move(m_stage_responses);
+    m_stage_responses.clear();
+
+    if (m_dljob && m_dljob->wasSuccessful())
     {
-        auto* mod = m_blocked.at(index);
-        index++;
-        auto base_res = parseWebsiteUrl(slug_result);
-        if (base_res)
+        for (const auto& chunk : responses)
         {
-            const QString link = u"%1/download/%2"_s.arg(
-                base_res.value(), QString::number(mod->fileId));
-            mod->websiteUrl = link;
-        }
-        else
-        {
-            qCWarning(lcModPlatform) << "Couldn't get the website of blocked mod"
-                                     << mod->fileName << ":"
-                                     << base_res.error();
+            if (!chunk || chunk->isEmpty())
+            {
+                continue;
+            }
+            if (const auto res =
+                    Flame::applyProjectsMetadata(m_toProcess, *chunk);
+                !res)
+            {
+                qCWarning(lcModPlatform)
+                    << "Couldn't read CurseForge project metadata:"
+                    << res.error();
+            }
         }
     }
+    else
+    {
+        qCWarning(lcModPlatform)
+            << "Couldn't fetch CurseForge project metadata; falling back to "
+               "filename classification.";
+    }
+
     setProgress(1000, 1000);
     emitSucceeded();
 }

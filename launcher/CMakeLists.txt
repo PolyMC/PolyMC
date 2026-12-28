@@ -248,6 +248,7 @@ set(LAUNCHER_SOURCES
     ui/dialogs/ScrollMessageBox.cpp
     ui/dialogs/SkinUploadDialog.cpp
     ui/dialogs/UntrustedModsDialog.cpp
+    ui/dialogs/UpdateModpackDialog.cpp
     ui/dialogs/VersionSelectDialog.cpp
     ui/dialogs/WorldDataPacksDialog.cpp
     ui/instanceview/AccessibleInstanceView.cpp

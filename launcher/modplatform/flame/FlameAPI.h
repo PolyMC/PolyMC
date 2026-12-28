@@ -35,6 +35,8 @@ public:
                             QByteArray* response) const override;
     NetJob::Ptr getFiles(const QStringList& files,
                          std::shared_ptr<QByteArray> response) const;
+    NetJob::Ptr searchModpacks(const QString& query,
+                               QByteArray* response) const;
 
     bool supportsModLoader(ModLoaderType type) const noexcept override;
     NetJob::Ptr getCategories(ResourceType type,

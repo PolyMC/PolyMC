@@ -32,13 +32,14 @@ public:
     ModrinthCreationTask(const QString& staging, SettingsObjectPtr settings,
                          QWidget* parent, QString url = {},
                          Modrinth::Source source = {}, QString project = {},
-                         bool trusted = false)
+                         bool trusted = false, QString version_id = {})
         : InstanceCreationTask(),
           m_parent(parent),
           m_trusted_source(trusted),
           m_source_url(std::move(url)),
           m_pack_source(std::move(source)),
-          m_project_id(std::move(project))
+          m_project_id(std::move(project)),
+          m_version_id(std::move(version_id))
     {
         setStagingPath(staging);
         setParentSettings(std::move(settings));
@@ -53,8 +54,13 @@ public:
 
 private:
     bool parseManifest(const QString& path, std::vector<Modrinth::File>& files,
-                       bool managed = true, bool prompt = true);
+                       bool managed = true, bool prompt = true,
+                       bool check_downloads = true);
     QString getManagedPackID() const;
+    QString effectiveManagedPackID() const;
+    QString effectiveManagedPackSource() const;
+    QString effectiveManagedVersionID() const;
+    QString effectiveManagedVersionName() const;
     // Warns about files not served by cdn.modrinth.com. Returns false if the
     // user declined.
     bool confirmNonModrinthDownloads();
@@ -91,6 +97,7 @@ private:
 
     QWidget* m_parent = nullptr;
     bool m_trusted_source = false;
+    bool m_explicit_target = false;
 
     QString minecraftVersion, fabricVersion, quiltVersion, forgeVersion,
         neoforgeVersion;
@@ -98,6 +105,7 @@ private:
     QString m_source_url;
     Modrinth::Source m_pack_source;
     QString m_project_id;
+    QString m_version_id;
 
     std::vector<Modrinth::File> m_files;
     bool m_manifest_parsed = false;

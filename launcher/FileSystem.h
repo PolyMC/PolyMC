@@ -188,6 +188,13 @@ QString pathCombine(const QString& path1, const QString& path2,
 bool isSafeRelativePath(QStringView path) noexcept;
 
 /**
+ * Validate `path` as a safe relative path, normalize separators to '/', and
+ * strip empty and '.' segments. Returns an empty string if `path` is unsafe
+ * or contains no path segments.
+ */
+[[nodiscard]] QString cleanRelativePath(QStringView path) noexcept;
+
+/**
  * Check that a string is a single safe file or directory name (no path
  * separators, drive/ADS colons, control characters, dot-only names, or Windows
  * reserved device names).

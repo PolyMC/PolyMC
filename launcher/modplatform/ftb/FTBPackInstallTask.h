@@ -41,6 +41,7 @@
 
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
+#include "minecraft/MinecraftInstance.h"
 #include "modplatform/flame/FileResolvingTask.h"
 #include "net/NetJob.h"
 #include "tasks/TransferProgress.h"
@@ -51,6 +52,7 @@
 #include <QList>
 #include <QMap>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 namespace FTB
@@ -76,6 +78,7 @@ protected:
 
 private Q_SLOTS:
     void onManifestDownloadSucceeded();
+    void onOldManifestDownloadFinished();
     void onResolveModsSucceeded();
     void onModDownloadSucceeded();
 
@@ -85,6 +88,8 @@ private Q_SLOTS:
     void onFilesCopied();
 
 private:
+    void prepareUpdateDiff();
+    void diffAgainstOldVersion(const Version& old_version);
     void resolveMods();
     void downloadPack();
     void install();
@@ -100,10 +105,15 @@ private:
     QList<int> m_file_id_map;
 
     QByteArray m_response;
+    QByteArray m_version_json;
+    QByteArray m_old_version_response;
 
     Modpack m_pack;
     QString m_version_name;
     Version m_version;
+
+    InstancePtr m_target_instance;
+    QStringList m_files_to_remove;
 
     QMap<QString, QString> m_files_to_copy;
     QFuture<bool> m_copy_future;

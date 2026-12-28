@@ -129,6 +129,7 @@ private:
     bool createPackComponent(const QString& root, PackProfile* profile);
 
     QString getPathForBase(const QString& base) const;
+    [[nodiscard]] QString deleteTargetRoot() const;
     bool shouldKeep(const VersionKeeps& keeps, const QString& candidate) const;
     bool isInsideInstance(const QString& path) const;
 
@@ -165,6 +166,7 @@ private:
     void (PackInstallTask::*m_on_meta_loaded)() = nullptr;
 
     InstallMode m_install_mode;
+    InstancePtr m_target_instance;
     QString m_pack_name;
     QString m_pack_safe_name;
     QString m_version_name;

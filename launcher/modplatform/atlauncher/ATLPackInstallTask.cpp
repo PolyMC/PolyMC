@@ -81,6 +81,7 @@
 
 #include "BuildConfig.h"
 #include "Application.h"
+#include "InstanceList.h"
 
 using namespace Qt::StringLiterals;
 
@@ -223,8 +224,8 @@ bool extractConfigsWorker(QString archive, QString target,
                                        std::move(progress));
 }
 
-bool extractModsWorker(QString staging, QString minecraft,
-                       QMap<QString, VersionMod> extracts,
+bool extractModsWorker(QString staging, QString game_dir_name,
+                       QString minecraft, QMap<QString, VersionMod> extracts,
                        QMap<QString, VersionMod> decomps,
                        QMap<QString, QString> copies,
                        std::shared_ptr<TransferProgress> progress)
@@ -266,7 +267,7 @@ bool extractModsWorker(QString staging, QString minecraft,
 
         const QDir extract_dir(staging);
         const auto minecraft_dir =
-            FS::pathCombine(extract_dir.absolutePath(), u"minecraft"_s);
+            FS::pathCombine(extract_dir.absolutePath(), game_dir_name);
         const auto extract_to_path =
             FS::resolvePathInside(minecraft_dir, extract_to_dir, true);
         if (!extract_to_path)
@@ -314,7 +315,7 @@ bool extractModsWorker(QString staging, QString minecraft,
 
         const QDir extract_dir(staging);
         const auto minecraft_dir =
-            FS::pathCombine(extract_dir.absolutePath(), u"minecraft"_s);
+            FS::pathCombine(extract_dir.absolutePath(), game_dir_name);
         const auto extract_base = extract_to_dir.isEmpty()
                                       ? minecraft_dir
                                       : FS::pathCombine(minecraft_dir,
@@ -436,6 +437,18 @@ bool PackInstallTask::abort()
 void PackInstallTask::executeTask()
 {
     qCDebug(lcModPlatform) << "PackInstallTask::executeTask: " << QThread::currentThreadId();
+    m_target_instance.reset();
+    if (!m_target_instance_id.isEmpty())
+    {
+        m_target_instance =
+            APPLICATION->instances()->getInstanceById(m_target_instance_id);
+        if (!m_target_instance)
+        {
+            emitFailed(tr("Target instance no longer exists."));
+            return;
+        }
+    }
+
     setStatus(tr("Downloading pack manifest"));
     setProgressFormat(QString());
     setProgress(0, 0);
@@ -682,12 +695,6 @@ void PackInstallTask::onMetaVersionsLoaded()
     }
     minecraftVersion = version;
 
-    if (m_install_mode == InstallMode::Reinstall ||
-        m_install_mode == InstallMode::Update)
-    {
-        deleteExistingFiles();
-    }
-
     if (m_version.noConfigs)
     {
         downloadMods();
@@ -714,9 +721,19 @@ void PackInstallTask::onDownloadAborted()
     emitAborted();
 }
 
+QString PackInstallTask::deleteTargetRoot() const
+{
+    if (m_target_instance)
+    {
+        return m_target_instance->gameRoot();
+    }
+    return FS::pathCombine(m_stagingPath,
+                           InstanceTask::gameDirName(m_target_instance.get()));
+}
+
 QString PackInstallTask::getPathForBase(const QString& base) const
 {
-    auto minecraft_path = FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    auto minecraft_path = deleteTargetRoot();
 
     if (base == "root"_L1)
     {
@@ -772,7 +789,7 @@ bool PackInstallTask::shouldKeep(const VersionKeeps& keeps,
 // instance's minecraft folder
 bool PackInstallTask::isInsideInstance(const QString& path) const
 {
-    return FS::isPathInside(FS::pathCombine(m_stagingPath, u"minecraft"_s), path);
+    return FS::isPathInside(deleteTargetRoot(), path);
 }
 
 void PackInstallTask::deleteExistingFiles()
@@ -901,6 +918,39 @@ void PackInstallTask::deleteExistingFiles()
     for (const auto& dir_path : sorted_dirs)
     {
         QDir().rmdir(dir_path);
+    }
+
+    // When updating an existing instance in place, avoid letting staged
+    // pack files (e.g. from Configs.zip) overwrite existing kept files.
+    if (m_target_instance)
+    {
+        const QString staged_game = FS::pathCombine(
+            m_stagingPath, InstanceTask::gameDirName(m_target_instance.get()));
+        const QDir staged_dir(staged_game);
+        if (staged_dir.exists())
+        {
+            QStringList staged_to_drop;
+            QDirIterator staged_it(
+                staged_game,
+                QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
+                QDirIterator::Subdirectories);
+            while (staged_it.hasNext())
+            {
+                const QString staged_file = staged_it.next();
+                const QString rel = staged_dir.relativeFilePath(staged_file);
+                const QString existing_file =
+                    FS::pathCombine(deleteTargetRoot(), rel);
+                if (QFileInfo::exists(existing_file) &&
+                    shouldKeep(keeps, existing_file))
+                {
+                    staged_to_drop.append(staged_file);
+                }
+            }
+            for (const QString& staged_file : std::as_const(staged_to_drop))
+            {
+                FS::deletePath(staged_file);
+            }
+        }
     }
 }
 
@@ -1404,7 +1454,8 @@ void PackInstallTask::extractConfigs()
 
     m_extractFuture = QtConcurrent::run(
         QThreadPool::globalInstance(), &extractConfigsWorker, archivePath,
-        FS::pathCombine(extract_dir.absolutePath(), u"minecraft"_s),
+        FS::pathCombine(extract_dir.absolutePath(),
+                        InstanceTask::gameDirName(m_target_instance.get())),
         std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onConfigsExtracted);
@@ -1431,7 +1482,12 @@ void PackInstallTask::downloadMods()
     if (!optional_mods.isEmpty())
     {
         setStatus(tr("Selecting optional mods"));
+        const QPointer<PackInstallTask> self(this);
         selected_mods = m_support->chooseOptionalMods(m_version, optional_mods);
+        if (!self || !isRunning())
+        {
+            return;
+        }
     }
 
     setStatus(tr("Downloading mods"));
@@ -1561,8 +1617,9 @@ void PackInstallTask::downloadMods()
                 continue;
             }
 
-            const auto minecraft_dir =
-                FS::pathCombine(m_stagingPath, u"minecraft"_s);
+            const auto minecraft_dir = FS::pathCombine(
+                m_stagingPath,
+                InstanceTask::gameDirName(m_target_instance.get()));
             const auto target_dir = FS::pathCombine(minecraft_dir, relative_path);
             const auto resolved_path =
                 FS::resolvePathInside(target_dir, mod.file);
@@ -1654,10 +1711,11 @@ void PackInstallTask::onModsDownloaded()
         Q_EMIT details(QString());
         auto progress = std::make_shared<TransferProgress>();
         m_progress_reporter.start(progress, tr("Extracting mods"));
-        m_modExtractFuture =
-            QtConcurrent::run(QThreadPool::globalInstance(), extractModsWorker,
-                              m_stagingPath, m_version.minecraft, modsToExtract,
-                              modsToDecomp, modsToCopy, std::move(progress));
+        m_modExtractFuture = QtConcurrent::run(
+            QThreadPool::globalInstance(), extractModsWorker, m_stagingPath,
+            InstanceTask::gameDirName(m_target_instance.get()),
+            m_version.minecraft, modsToExtract, modsToDecomp, modsToCopy,
+            std::move(progress));
         connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::finished,
                 this, &PackInstallTask::onModsExtracted);
         connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::canceled,
@@ -1694,6 +1752,7 @@ void PackInstallTask::install()
 
     const auto instance_config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    InstanceTask::copyInstanceConfig(m_target_instance.get(), m_stagingPath);
     auto instance_settings =
         std::make_shared<INISettingsObject>(instance_config_path);
     instance_settings->suspendSave();
@@ -1754,11 +1813,35 @@ void PackInstallTask::install()
 
     components->saveNow();
 
-    instance.setName(name());
-    instance.setIconKey(m_instIcon);
+    if (!m_target_instance)
+    {
+        instance.setName(name());
+        instance.setIconKey(m_instIcon);
+    }
     instance.setManagedPack(u"atlauncher"_s, m_pack_safe_name, m_pack_name,
                             m_version_name, m_version_name);
     instance_settings->resumeSave();
+
+    if (m_install_mode == InstallMode::Reinstall ||
+        m_install_mode == InstallMode::Update)
+    {
+        deleteExistingFiles();
+    }
+    if (m_target_instance)
+    {
+        const QDir old_patches_dir(
+            FS::pathCombine(m_target_instance->instanceRoot(), u"patches"_s));
+        if (old_patches_dir.exists())
+        {
+            const auto old_patches = old_patches_dir.entryInfoList(
+                {u"org.multimc.atlauncher.*.json"_s}, QDir::Files);
+            for (const auto& info : old_patches)
+            {
+                QFile::remove(info.absoluteFilePath());
+            }
+        }
+        setOverride(true);
+    }
 
     jarmods.clear();
     emitSucceeded();

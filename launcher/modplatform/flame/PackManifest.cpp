@@ -2,11 +2,40 @@
 #include "Json.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
+
+Result<QJsonArray> extractFlameDataArray(const QByteArray& data)
+{
+    auto doc_res = Json::requireDocument(data);
+    if (!doc_res)
+    {
+        return Unexpected(std::move(doc_res).error());
+    }
+    auto root_res = Json::requireObject(doc_res.value());
+    if (!root_res)
+    {
+        return Unexpected(std::move(root_res).error());
+    }
+
+    const QJsonValue data_value = root_res.value().value("data"_L1);
+    if (data_value.isArray())
+    {
+        return data_value.toArray();
+    }
+    if (data_value.isObject())
+    {
+        QJsonArray single;
+        single.append(data_value.toObject());
+        return single;
+    }
+    return Unexpected(u"Missing 'data' array in CurseForge API response"_s);
+}
 
 Result<> loadFileV1(Flame::File& file, const QJsonObject& object)
 {
@@ -152,6 +181,152 @@ Result<> Flame::loadManifest(Flame::Manifest& manifest,
     return loadManifestV1(manifest, object_res.value());
 }
 
+void Flame::applyClassId(Flame::File& file, int class_id) noexcept
+{
+    // https://api.curseforge.com/v1/categories?gameId=432&classesOnly=true
+    switch (class_id)
+    {
+        case 6:  // Mods
+            file.type = Flame::File::Type::Mod;
+            file.targetFolder = u"mods"_s;
+            file.classResolved = true;
+            break;
+        case 12:  // Resource Packs (and Texture Packs)
+            file.type = Flame::File::Type::SingleFile;
+            file.targetFolder = u"resourcepacks"_s;
+            file.classResolved = true;
+            break;
+        case 17:  // Worlds
+            file.type = Flame::File::Type::Folder;
+            file.targetFolder = u"saves"_s;
+            file.classResolved = true;
+            break;
+        case 4471:  // Modpacks
+            file.type = Flame::File::Type::Modpack;
+            file.classResolved = true;
+            break;
+        case 6552:  // Shaders
+            file.type = Flame::File::Type::SingleFile;
+            file.targetFolder = u"shaderpacks"_s;
+            file.classResolved = true;
+            break;
+        case 6945:  // Data Packs
+            file.type = Flame::File::Type::SingleFile;
+            file.targetFolder = u"datapacks"_s;
+            file.classResolved = true;
+            break;
+        default:
+            break;
+    }
+}
+
+Result<> Flame::applyFilesMetadata(Flame::Manifest& manifest,
+                                   const QByteArray& data, bool strict,
+                                   QStringList* blocked_hashes) noexcept
+{
+    auto entries_res = extractFlameDataArray(data);
+    if (!entries_res)
+    {
+        return Unexpected(std::move(entries_res).error());
+    }
+
+    QSet<QString> seen_hashes;
+    if (blocked_hashes)
+    {
+        for (const QString& hash : std::as_const(*blocked_hashes))
+        {
+            seen_hashes.insert(hash);
+        }
+    }
+
+    const auto entries = std::move(entries_res).value();
+    for (const auto& entry : entries)
+    {
+        auto obj_res = Json::requireObject(entry);
+        if (!obj_res)
+        {
+            return Unexpected(std::move(obj_res).error());
+        }
+        auto id_res = Json::requireInteger(obj_res.value(), "id");
+        if (!id_res)
+        {
+            return Unexpected(std::move(id_res).error());
+        }
+        auto it = manifest.files.find(id_res.value());
+        if (it == manifest.files.end())
+        {
+            continue;
+        }
+        Flame::File& out = it.value();
+        if (const auto parse_res = out.parseFromObject(obj_res.value(), strict);
+            !parse_res && blocked_hashes)
+        {
+            const QString normalized_hash = out.hash.toLower();
+            if (!normalized_hash.isEmpty() &&
+                !seen_hashes.contains(normalized_hash))
+            {
+                seen_hashes.insert(normalized_hash);
+                blocked_hashes->append(normalized_hash);
+            }
+        }
+    }
+    return {};
+}
+
+Result<> Flame::applyProjectsMetadata(Flame::Manifest& manifest,
+                                      const QByteArray& data) noexcept
+{
+    auto projects_res = extractFlameDataArray(data);
+    if (!projects_res)
+    {
+        return Unexpected(std::move(projects_res).error());
+    }
+
+    const auto projects = std::move(projects_res).value();
+    for (const auto& entry : projects)
+    {
+        auto obj_res = Json::requireObject(entry);
+        if (!obj_res)
+        {
+            return Unexpected(std::move(obj_res).error());
+        }
+        const auto& project_obj = obj_res.value();
+        auto id_res = Json::requireInteger(project_obj, "id");
+        if (!id_res)
+        {
+            return Unexpected(std::move(id_res).error());
+        }
+        const int project_id = id_res.value();
+        const int class_id = Json::ensureInteger(project_obj, "classId", 0);
+        QString website_url = Json::ensureString(
+            Json::ensureObject(project_obj, "links"), "websiteUrl");
+        while (website_url.endsWith(u'/'))
+        {
+            website_url.chop(1);
+        }
+
+        for (auto& file : manifest.files)
+        {
+            if (file.projectId != project_id)
+            {
+                continue;
+            }
+            if (class_id != 0)
+            {
+                Flame::applyClassId(file, class_id);
+            }
+            if ((!file.resolved || file.url.isEmpty()) &&
+                !website_url.isEmpty())
+            {
+                file.websiteUrl = u"%1/download/%2"_s.arg(
+                    website_url, QString::number(file.fileId));
+            }
+        }
+    }
+
+    return {};
+}
+
 Result<> Flame::File::parseFromObject(const QJsonObject& object,
                                       bool strict) noexcept
 {
@@ -160,19 +335,25 @@ Result<> Flame::File::parseFromObject(const QJsonObject& object,
     {
         return Unexpected(std::move(file_name_res).error());
     }
+    if (projectId == 0)
+    {
+        projectId = Json::ensureInteger(object, "modId", 0);
+    }
     fileName = std::move(file_name_res).value();
     fileLength = Json::ensureInteger64(object, "fileLength", 0);
-    if (fileName.endsWith(".zip"_L1))
+    if (!classResolved)
     {
-        // this is probably a resource pack
-        type = File::Type::SingleFile;
-        targetFolder = u"resourcepacks"_s;
-    }
-    else
-    {
-        // this is probably a mod, dunno what else could modpacks download
-        type = File::Type::Mod;
-        targetFolder = u"mods"_s;
+        if (fileName.endsWith(".zip"_L1, Qt::CaseInsensitive))
+        {
+            // Fallback until project classId is resolved from /v1/mods
+            type = File::Type::SingleFile;
+            targetFolder = u"resourcepacks"_s;
+        }
+        else
+        {
+            type = File::Type::Mod;
+            targetFolder = u"mods"_s;
+        }
     }
     // get the hash
     hash = QString();
@@ -204,11 +385,13 @@ Result<> Flame::File::parseFromObject(const QJsonObject& object,
     // may fail, if the project is blocked
     const QString raw_url = Json::ensureString(object, "downloadUrl");
     url = QUrl(raw_url, QUrl::TolerantMode);
-    if (!url.isValid() && strict)
+    const bool valid_url = !raw_url.isEmpty() && url.isValid();
+    if (!valid_url && strict)
     {
+        resolved = false;
         return Unexpected(u"Invalid URL: %1"_s.arg(raw_url));
     }
 
-    resolved = true;
+    resolved = valid_url;
     return {};
 }

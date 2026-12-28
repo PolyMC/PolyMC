@@ -21,6 +21,7 @@
 
 #include <QSize>
 #include <QTimer>
+#include <QUrlQuery>
 
 #include <utility>
 
@@ -152,6 +153,19 @@ void RemoteTextBrowser::clear()
 
 void RemoteTextBrowser::onAnchorClicked(const QUrl& url)
 {
+    if (url.scheme().isEmpty() && url.path().endsWith("/linkout"_L1))
+    {
+        const QString raw_remote = QUrlQuery(url.query()).queryItemValue(
+            u"remoteUrl"_s, QUrl::FullyDecoded);
+        const QUrl target(QUrl::fromPercentEncoding(raw_remote.toUtf8()));
+        if (target.isValid() && (target.scheme() == "http"_L1 ||
+                                 target.scheme() == "https"_L1))
+        {
+            DesktopServices::openUrl(target);
+        }
+        return;
+    }
+
     if (url.scheme() == "http"_L1 || url.scheme() == "https"_L1 ||
         url.scheme() == "mailto"_L1)
     {

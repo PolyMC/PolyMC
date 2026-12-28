@@ -66,11 +66,21 @@ public:
     ~InstanceImportTask() override;
 
     bool abort() override;
-    // The Modrinth source and project a Modrinth pack is installed from
-    void setModrinthSource(Modrinth::Source source, QString project)
+    // The Modrinth source, project, and optional API version ID a Modrinth
+    // pack is installed from
+    void setModrinthSource(Modrinth::Source source, QString project,
+                           QString version_id = {})
     {
         m_modrinth_source = std::move(source);
         m_modrinth_project = std::move(project);
+        m_modrinth_version_id = std::move(version_id);
+    }
+
+    // The CurseForge project ID and file ID a Flame pack is installed from
+    void setFlamePack(QString project_id, QString version_id = {})
+    {
+        m_flame_project = std::move(project_id);
+        m_flame_version_id = std::move(version_id);
     }
 
 protected:
@@ -108,6 +118,9 @@ private: /* data */
     TransferProgressReporter m_progress_reporter;
     Modrinth::Source m_modrinth_source;
     QString m_modrinth_project;
+    QString m_modrinth_version_id;
+    QString m_flame_project;
+    QString m_flame_version_id;
     enum class ModpackType
     {
         Unknown,

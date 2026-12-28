@@ -106,6 +106,8 @@ struct IndexedVersion
     bool is_preferred = true;
     QString changelog;
     QList<Dependency> dependencies;
+
+    [[nodiscard]] QString displayLabel() const;
 };
 
 struct ExtraPackData

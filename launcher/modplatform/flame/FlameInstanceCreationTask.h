@@ -5,13 +5,16 @@
 
 #include <QByteArray>
 #include <QDir>
+#include <QList>
 #include <QMap>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
 
 #include <memory>
 #include <optional>
+#include <utility>
 
 #include "QObjectPtr.h"
 #include "minecraft/MinecraftInstance.h"
@@ -28,11 +31,16 @@ class FlameCreationTask final : public InstanceCreationTask
 
 public:
     FlameCreationTask(const QString& staging, SettingsObjectPtr settings,
-                      QWidget* parent, bool trusted = false)
-        : InstanceCreationTask(), m_parent(parent), m_trusted_source(trusted)
+                      QWidget* parent, bool trusted = false,
+                      QString managed_id = {}, QString managed_version_id = {})
+        : InstanceCreationTask(),
+          m_parent(parent),
+          m_trusted_source(trusted),
+          m_managed_id(std::move(managed_id)),
+          m_managed_version_id(std::move(managed_version_id))
     {
         setStagingPath(staging);
-        setParentSettings(settings);
+        setParentSettings(std::move(settings));
     }
 
     ~FlameCreationTask() override;
@@ -44,26 +52,29 @@ public:
 
 private:
     void stopSubtasks();
+    [[nodiscard]] QString effectiveManagedPackID() const;
     bool promptForUntrustedMods();
-    void onOldFilesJobFinished();
-    void onOldFilesResolved(const QByteArray& response,
-                            QMap<int, Flame::File>& files, const QDir& dir);
+    void onOldFilesResolved();
     void onModIdsResolved();
     void setupDownloadJob();
+    void reclassifyUnclassifiedDownloads();
     void onFilesJobFinished();
     void onMetadataFinished();
     void finalizeCreation();
 
     QWidget* m_parent = nullptr;
     bool m_trusted_source = false;
+    bool m_explicit_target = false;
+    QString m_managed_id;
+    QString m_managed_version_id;
 
     Task::Ptr m_current_task;
     unique_qobject_ptr<Flame::FileResolvingTask> m_mod_id_resolver;
     Flame::Manifest m_pack;
-
-    std::shared_ptr<QByteArray> m_old_files_response;
-    QMap<int, Flame::File> m_old_files;
     QDir m_old_minecraft_dir;
+
+    // Downloaded files whose project classId could not be resolved via API
+    QList<QPair<QString, QString>> m_unclassified_downloads;
 
     // The mods of the pack, to look up once they're installed
     QList<ModpackMetadata::Entry> m_metadata_entries;

@@ -214,23 +214,6 @@ const char* convert(const QJsonValue& value, QJsonArray& out)
     return nullptr;
 }
 
-const char* convert(const QJsonValue& value, QUrl& out)
-{
-    QString text;
-    const char* complaint = convert(value, text);
-    if (complaint)
-    {
-        return complaint;
-    }
-    if (text.isEmpty())
-    {
-        out = QUrl();
-        return nullptr;
-    }
-    out = QUrl(text, QUrl::StrictMode);
-    return out.isValid() ? nullptr : " is not a correctly formatted URL";
-}
-
 const char* convert(const QJsonValue& value, QVariant& out)
 {
     if (value.isNull() || value.isUndefined())
@@ -329,7 +312,6 @@ JSON_HELPERFUNCTIONS(Boolean, bool)
 JSON_HELPERFUNCTIONS(Double, double)
 JSON_HELPERFUNCTIONS(Integer, int)
 JSON_HELPERFUNCTIONS(Integer64, int64_t)
-JSON_HELPERFUNCTIONS(Url, QUrl)
 JSON_HELPERFUNCTIONS(Variant, QVariant)
 
 #undef JSON_HELPERFUNCTIONS

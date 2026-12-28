@@ -1,15 +1,14 @@
 #include "FlameInstanceCreationTask.h"
 #include "Logging.h"
 
-#include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/PackManifest.h"
 
 #include "Application.h"
 #include "FileSystem.h"
 #include "InstanceList.h"
-#include "Json.h"
 #include "Result.h"
 
+#include "minecraft/InstanceContentClassifier.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
 
@@ -29,9 +28,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonParseError>
 #include <QList>
 #include <QMessageBox>
 #include <QPointer>
@@ -50,45 +46,24 @@ const QMap<QString, QString> g_forge_map = {{u"1.2.5"_s, u"3.4.9.171"_s},
                                             {u"1.4.7"_s, u"6.6.2.534"_s},
                                             {u"1.5.2"_s, u"7.8.1.737"_s}};
 
-Result<> parseOldFilesResponse(const QJsonDocument& document,
-                               QMap<int, Flame::File>& files)
+QString targetFolderForContentType(InstanceContentType type)
 {
-    auto root_res = Json::requireObject(document);
-    if (!root_res)
+    switch (type)
     {
-        return Unexpected(std::move(root_res).error());
-    }
-    auto entries_res = Json::requireArray(root_res.value(), "data");
-    if (!entries_res)
-    {
-        return Unexpected(std::move(entries_res).error());
-    }
-
-    const auto entries = std::move(entries_res).value();
-    for (const auto& entry : entries)
-    {
-        auto entry_object_res = Json::requireObject(entry);
-        if (!entry_object_res)
-        {
-            return Unexpected(std::move(entry_object_res).error());
-        }
-
-        Flame::File file;
-        // We don't care about blocked mods, we just need local
-        // data to delete the file
-        if (auto parse_res =
-                file.parseFromObject(entry_object_res.value(), false);
-            !parse_res)
-        {
-            return Unexpected(std::move(parse_res).error());
-        }
-
-        auto id_res = Json::requireInteger(entry_object_res.value(), "id");
-        if (!id_res)
-        {
-            return Unexpected(std::move(id_res).error());
-        }
-        files.insert(id_res.value(), file);
+        case InstanceContentType::Mod:
+            return u"mods"_s;
+        case InstanceContentType::ResourcePack:
+            return u"resourcepacks"_s;
+        case InstanceContentType::TexturePack:
+            return u"texturepacks"_s;
+        case InstanceContentType::ShaderPack:
+            return u"shaderpacks"_s;
+        case InstanceContentType::DataPack:
+            return u"datapacks"_s;
+        case InstanceContentType::World:
+        case InstanceContentType::Modpack:
+        case InstanceContentType::Unknown:
+            break;
     }
     return {};
 }
@@ -100,6 +75,19 @@ FlameCreationTask::~FlameCreationTask()
     stopSubtasks();
 }
 
+QString FlameCreationTask::effectiveManagedPackID() const
+{
+    if (!m_managed_id.isEmpty())
+    {
+        return m_managed_id;
+    }
+    if (m_instance && m_instance.value()->getManagedPackType() == "flame"_L1)
+    {
+        return m_instance.value()->getManagedPackID();
+    }
+    return {};
+}
+
 bool FlameCreationTask::promptForUntrustedMods()
 {
     if (m_trusted_source)
@@ -107,8 +95,9 @@ bool FlameCreationTask::promptForUntrustedMods()
         return true;
     }
 
-    const QString minecraft_path =
-        FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    const QString minecraft_path = FS::pathCombine(
+        m_stagingPath,
+        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr));
     const QStringList untrusted_mods =
         UntrustedModsDialog::collectBundledMods(minecraft_path);
     if (untrusted_mods.isEmpty())
@@ -140,8 +129,7 @@ void FlameCreationTask::stopSubtasks()
             resolver->abort();
         }
     }
-    m_old_files_response.reset();
-    m_old_files.clear();
+    m_unclassified_downloads.clear();
     m_metadata_entries.clear();
 }
 
@@ -160,10 +148,10 @@ bool FlameCreationTask::abort()
 void FlameCreationTask::startUpdate()
 {
     auto instance_list = APPLICATION->instances();
-    const bool explicit_target = !m_target_instance_id.isEmpty();
+    m_explicit_target = !m_target_instance_id.isEmpty();
 
     InstancePtr instance;
-    if (explicit_target)
+    if (m_explicit_target)
     {
         instance = instance_list->getInstanceById(m_target_instance_id);
         if (!instance)
@@ -201,7 +189,7 @@ void FlameCreationTask::startUpdate()
         return;
     }
 
-    if (!explicit_target)
+    if (!m_explicit_target)
     {
         const auto version_id = instance->getManagedPackVersionName();
         const QString version_text =
@@ -308,49 +296,29 @@ void FlameCreationTask::startUpdate()
             Override::readOverrides(u"overrides"_s, old_index_folder);
         for (const auto& entry : old_overrides)
         {
-            if (entry.isEmpty())
-            {
-                continue;
-            }
-            const auto resolved =
-                FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
-            if (!resolved)
-            {
-                qCWarning(lcModPlatform) << "Refusing to schedule unsafe override path for "
-                              "removal:"
-                           << entry;
-                continue;
-            }
-            qCDebug(lcModPlatform) << "Scheduling" << entry << "for removal";
-            m_files_to_remove.append(*resolved);
+            InstanceTask::schedulePackFileRemoval(
+                old_minecraft_dir.absolutePath(), entry, false,
+                m_files_to_remove);
         }
 
-        // Remove remaining old files (we need to do an API request to know
-        // which ids are which files...)
-        QStringList file_ids;
-
-        for (const auto& file : std::as_const(old_files))
+        // Resolve removed old files + project folders via FileResolvingTask
+        if (!old_files.isEmpty())
         {
-            file_ids.append(QString::number(file.fileId));
-        }
-
-        if (!file_ids.isEmpty())
-        {
-            m_old_files = std::move(old_files);
             m_old_minecraft_dir = old_minecraft_dir;
             m_instance = instance;
-            m_old_files_response = std::make_shared<QByteArray>();
-            m_current_task =
-                FlameAPI{}.getFiles(file_ids, m_old_files_response);
+            setTargetInstanceId(instance->id());
+            m_mod_id_resolver.reset(new Flame::FileResolvingTask(
+                APPLICATION->network(), old_pack, false));
             setStatus(tr("Checking old pack files"));
             setProgressFormat(QString());
             setProgress(0, 0);
-            connect(m_current_task.get(), &Task::finished, this,
-                    &FlameCreationTask::onOldFilesJobFinished);
-            connect(m_current_task.get(), &Task::progress, this,
+            connect(m_mod_id_resolver.get(), &Task::finished, this,
+                    &FlameCreationTask::onOldFilesResolved);
+            connect(m_mod_id_resolver.get(), &Task::progress, this,
                     &FlameCreationTask::setProgress);
-            connect(m_current_task.get(), &Task::details, this, &Task::details);
-            m_current_task->start();
+            connect(m_mod_id_resolver.get(), &Task::details, this,
+                    &Task::details);
+            m_mod_id_resolver->start();
             return;
         }
     }
@@ -373,6 +341,7 @@ void FlameCreationTask::startUpdate()
     }
 
     setOverride(true);
+    setTargetInstanceId(instance->id());
     qCDebug(lcModPlatform) << "Will override instance!";
 
     m_instance = instance;
@@ -382,85 +351,43 @@ void FlameCreationTask::startUpdate()
     finishUpdate(false);
 }
 
-void FlameCreationTask::onOldFilesJobFinished()
+void FlameCreationTask::onOldFilesResolved()
 {
-    auto job = std::move(m_current_task);
-    auto response = std::move(m_old_files_response);
-    auto old_files = std::move(m_old_files);
-    m_old_files.clear();
-
+    auto resolver = std::move(m_mod_id_resolver);
     if (!isRunning())
     {
         return;
     }
-    if (m_abort || (job && job->getState() == Task::State::AbortedByUser))
+    if (m_abort || (resolver && resolver->getState() == Task::State::AbortedByUser))
     {
         m_abort = true;
         finishUpdate(false);
         return;
     }
 
-    if (job && job->wasSuccessful() && response)
+    if (resolver && resolver->wasSuccessful())
     {
-        onOldFilesResolved(*response, old_files, m_old_minecraft_dir);
+        for (const auto& file : resolver->getResults().files)
+        {
+            if (file.fileName.isEmpty() || file.targetFolder.isEmpty())
+            {
+                continue;
+            }
+            InstanceTask::schedulePackFileRemoval(
+                m_old_minecraft_dir.absolutePath(),
+                FS::pathCombine(file.targetFolder, file.fileName), true,
+                m_files_to_remove);
+        }
+    }
+    else
+    {
+        qCWarning(lcModPlatform)
+            << "Couldn't resolve old CurseForge pack files; continuing update.";
     }
 
     setOverride(true);
     qCDebug(lcModPlatform) << "Will override instance!";
     finishUpdate(false);
-}
-
-void FlameCreationTask::onOldFilesResolved(const QByteArray& response,
-                                           QMap<int, Flame::File>& files,
-                                           const QDir& dir)
-{
-    // Parse the API response
-    QJsonParseError parse_error{};
-    const auto document = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError)
-    {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from "
-                      "Flame files task at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
-        qCWarning(lcModPlatform) << response;
-        return;
-    }
-
-    if (const auto res = parseOldFilesResponse(document, files); !res)
-    {
-        qCCritical(lcModPlatform) << res.error();
-    }
-
-    // Delete the files
-    for (const auto& file : std::as_const(files))
-    {
-        if (file.fileName.isEmpty() || file.targetFolder.isEmpty())
-        {
-            continue;
-        }
-        if (!FS::isSafeRelativePath(file.fileName) ||
-            !FS::isSafeRelativePath(file.targetFolder))
-        {
-            qCWarning(lcModPlatform) << "Refusing to schedule unsafe path for removal:"
-                       << file.targetFolder << file.fileName;
-            continue;
-        }
-
-        const QString relative_path(
-            FS::pathCombine(file.targetFolder, file.fileName));
-        const auto resolved =
-            FS::resolvePathInside(dir.absolutePath(), relative_path);
-        if (!resolved)
-        {
-            qCWarning(lcModPlatform) << "Refusing to schedule path outside instance for "
-                          "removal:"
-                       << relative_path;
-            continue;
-        }
-        qCDebug(lcModPlatform) << "Scheduling" << relative_path << "for removal";
-        m_files_to_remove.append(*resolved);
-    }
 }
 
 void FlameCreationTask::startCreation()
@@ -550,13 +477,9 @@ void FlameCreationTask::startCreation()
             Override::createOverrides(u"overrides"_s, parent_folder,
                                       override_path);
 
-            const QString game_dir_name =
-                m_instance
-                    ? QFileInfo(m_instance.value()->gameRoot()).fileName()
-                    : u"minecraft"_s;
             const QString minecraft_path = FS::pathCombine(
-                m_stagingPath,
-                game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name);
+                m_stagingPath, InstanceTask::gameDirName(
+                                   m_instance ? m_instance->get() : nullptr));
             if (!FS::move(override_path, minecraft_path))
             {
                 setError(tr("Could not rename the overrides folder:\n") +
@@ -607,16 +530,8 @@ void FlameCreationTask::startCreation()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    if (m_instance)
-    {
-        const QString existing_config = FS::pathCombine(
-            m_instance.value()->instanceRoot(), u"instance.cfg"_s);
-        if (QFile::exists(existing_config))
-        {
-            QFile::remove(config_path);
-            QFile::copy(existing_config, config_path);
-        }
-    }
+    InstanceTask::copyInstanceConfig(m_instance ? m_instance->get() : nullptr,
+                                     m_stagingPath);
     auto instance_settings = std::make_shared<INISettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
@@ -695,12 +610,9 @@ void FlameCreationTask::startCreation()
             instance.setName(name());
         }
 
-        const QString game_dir_name =
-            m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
-                       : u"minecraft"_s;
         const QString jar_mods_path = FS::pathCombine(
             m_stagingPath,
-            game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name,
+            InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr),
             u"jarmods"_s);
         const QFileInfo jar_mods_info(jar_mods_path);
         if (jar_mods_info.isDir())
@@ -721,7 +633,9 @@ void FlameCreationTask::startCreation()
             FS::deletePath(jar_mods_path);
         }
 
-        instance.setManagedPack(u"flame"_s, {}, m_pack.name, {}, m_pack.version);
+        instance.setManagedPack(u"flame"_s, effectiveManagedPackID(),
+                                m_pack.name, m_managed_version_id,
+                                m_pack.version);
         instance.saveNow();
     }
 
@@ -763,8 +677,13 @@ void FlameCreationTask::onModIdsResolved()
         {
             if (!result.resolved || result.url.isEmpty())
             {
+                const QString display_name =
+                    !result.targetFolder.isEmpty() &&
+                            result.targetFolder != "mods"_L1
+                        ? u"%1 (%2)"_s.arg(result.fileName, result.targetFolder)
+                        : result.fileName;
                 text += u"%1: <a href=\"%2\">%2</a><br/>"_s
-                            .arg(result.fileName.toHtmlEscaped(),
+                            .arg(display_name.toHtmlEscaped(),
                                  result.websiteUrl.toHtmlEscaped());
                 urls.append(QUrl(result.websiteUrl));
             }
@@ -814,15 +733,13 @@ void FlameCreationTask::onModIdsResolved()
 
 void FlameCreationTask::setupDownloadJob()
 {
+    m_unclassified_downloads.clear();
     auto files_job =
         makeUniqueQObjectPtr<NetJob>(tr("Mod download"), APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    const QString game_dir_name =
-        m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
-                   : u"minecraft"_s;
-    const QString minecraft_dir = FS::pathCombine(
-        m_stagingPath,
-        game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name);
+    const QString game_dir =
+        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr);
+    const QString minecraft_dir = FS::pathCombine(m_stagingPath, game_dir);
     for (const auto& result : m_mod_id_resolver->getResults().files)
     {
         QString filename = result.fileName;
@@ -845,7 +762,7 @@ void FlameCreationTask::setupDownloadJob()
         }
 
         const QString relative_path =
-            FS::pathCombine(u"minecraft"_s, result.targetFolder, filename);
+            FS::pathCombine(game_dir, result.targetFolder, filename);
         const auto resolved = FS::resolvePathInside(
             minecraft_dir, FS::pathCombine(result.targetFolder, filename));
         if (!resolved)
@@ -879,6 +796,13 @@ void FlameCreationTask::setupDownloadJob()
             {
                 if (!result.url.isEmpty())
                 {
+                    if (!result.classResolved &&
+                        result.fileName.endsWith(".zip"_L1,
+                                                 Qt::CaseInsensitive))
+                    {
+                        m_unclassified_downloads.append(
+                            {result.targetFolder, filename});
+                    }
                     qCDebug(lcModPlatform) << "Will download" << result.url << "to" << path;
                     auto download = Net::Download::makeFile(result.url, path);
                     if (result.fileLength > 0)
@@ -919,6 +843,50 @@ void FlameCreationTask::setupDownloadJob()
     m_current_task->start();
 }
 
+void FlameCreationTask::reclassifyUnclassifiedDownloads()
+{
+    if (m_unclassified_downloads.isEmpty())
+    {
+        return;
+    }
+
+    const QString minecraft_dir = FS::pathCombine(
+        m_stagingPath,
+        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr));
+    const auto downloads = std::move(m_unclassified_downloads);
+    m_unclassified_downloads.clear();
+
+    for (const auto& [folder, filename] : downloads)
+    {
+        const auto current_path =
+            FS::resolvePathInside(minecraft_dir, FS::pathCombine(folder, filename));
+        if (!current_path || !QFileInfo::exists(*current_path))
+        {
+            continue;
+        }
+        const QString real_folder = targetFolderForContentType(
+            classifyInstanceContent(QFileInfo(*current_path)));
+        if (real_folder.isEmpty() || real_folder == folder)
+        {
+            continue;
+        }
+        const auto destination_path = FS::resolvePathInside(
+            minecraft_dir, FS::pathCombine(real_folder, filename));
+        if (!destination_path)
+        {
+            continue;
+        }
+        qCDebug(lcModPlatform) << "Reclassifying" << filename << "from" << folder
+                               << "to" << real_folder;
+        if (FS::move(*current_path, *destination_path) &&
+            real_folder == "mods"_L1)
+        {
+            m_metadata_entries.append(
+                {filename, ModPlatform::Provider::FLAME, {}});
+        }
+    }
+}
+
 void FlameCreationTask::onFilesJobFinished()
 {
     auto job = std::move(m_current_task);
@@ -934,23 +902,22 @@ void FlameCreationTask::onFilesJobFinished()
 
     if (!job || !job->wasSuccessful() || !getError().isEmpty() || m_abort)
     {
+        m_unclassified_downloads.clear();
         m_metadata_entries.clear();
         finishCreation(false);
         return;
     }
 
     setAbortable(false);
+    reclassifyUnclassifiedDownloads();
 
     if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
     {
-        const QString game_dir_name =
-            m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
-                       : u"minecraft"_s;
         m_current_task = ModpackMetadata::createTask(
-            QDir(FS::pathCombine(
-                m_stagingPath,
-                game_dir_name.isEmpty() ? u"minecraft"_s : game_dir_name,
-                u"mods"_s)),
+            QDir(FS::pathCombine(m_stagingPath,
+                                 InstanceTask::gameDirName(
+                                     m_instance ? m_instance->get() : nullptr),
+                                 u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
         if (m_current_task)
@@ -1005,7 +972,7 @@ void FlameCreationTask::finalizeCreation()
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
         const QString old_version = instance->getManagedPackVersionName();
-        if (m_target_instance_id.isEmpty() && !old_version.isEmpty() &&
+        if (!m_explicit_target && !old_version.isEmpty() &&
             instance->name().contains(old_version))
         {
             if (askForChangingInstanceName(m_parent, instance->name(),
@@ -1016,9 +983,12 @@ void FlameCreationTask::finalizeCreation()
             }
         }
 
-        instance->setManagedPack(u"flame"_s, {}, m_pack.name, {},
+        instance->setManagedPack(u"flame"_s, effectiveManagedPackID(),
+                                 m_pack.name, m_managed_version_id,
                                  m_pack.version);
         instance->setManagedPackSource({});
+        instance->saveNow();
+        QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
     finishCreation(true);

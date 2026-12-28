@@ -1,10 +1,14 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
+#include <QStringView>
 #include <utility>
 
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
+
+class MinecraftInstance;
 
 /* Helpers */
 enum class InstanceNameChange
@@ -89,11 +93,25 @@ public:
         return m_target_instance_id;
     }
 
+    [[nodiscard]] static QString gameDirName(
+        const MinecraftInstance* instance,
+        QStringView default_name = u"minecraft");
+    static void copyInstanceConfig(const MinecraftInstance* instance,
+                                   const QString& staging_path);
+    [[nodiscard]] static bool hasPackFile(const QString& game_root,
+                                          QStringView relative_path);
+    static void schedulePackFileRemoval(const QString& game_root,
+                                        QStringView relative_path,
+                                        bool include_disabled,
+                                        QStringList& out);
+
 protected:
     void setOverride(bool override)
     {
         m_override_existing = override;
     }
+
+    bool removeScheduledFiles(const QStringList& files);
 
 protected: /* data */
     SettingsObjectPtr m_globalSettings;

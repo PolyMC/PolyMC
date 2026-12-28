@@ -2,15 +2,20 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSignalSpy>
 #include <QTest>
 
+#include "FileSystem.h"
 #include "Version.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModTypes.h"
+#include "modplatform/flame/FileResolvingTask.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
+#include "modplatform/flame/PackManifest.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
+#include "modplatform/modrinth/ModrinthPackManifest.h"
 
 using namespace Qt::StringLiterals;
 
@@ -218,6 +223,150 @@ private Q_SLOTS:
 
         QVERIFY(FlameAPI::supportsLoaders(untagged, ModAPI::Quilt));
         QVERIFY(FlameAPI::supportsLoaders(forge, ModAPI::Unspecified));
+    }
+
+    void testFlamePackClassRoutingAndMetadata()
+    {
+        // Case-insensitive .ZIP fallback before classId resolution
+        Flame::File upper_zip;
+        const QJsonObject upper_zip_obj =
+            QJsonDocument::fromJson(
+                "{\"id\":1001,\"modId\":10,"
+                "\"fileName\":\"MyPack.ZIP\","
+                "\"fileLength\":512,"
+                "\"downloadUrl\":\"https://edge.forgecdn.net/MyPack.ZIP\","
+                "\"hashes\":[{\"algo\":1,\"value\":\"deadbeef\"}]}")
+                .object();
+        QVERIFY(bool(upper_zip.parseFromObject(upper_zip_obj)));
+        QCOMPARE(upper_zip.projectId, 10);
+        QCOMPARE(upper_zip.targetFolder, u"resourcepacks"_s);
+        QCOMPARE(upper_zip.type, Flame::File::Type::SingleFile);
+        QVERIFY(!upper_zip.classResolved);
+
+        // Blocked file keeps hash and stays unresolved
+        Flame::File blocked_rp;
+        blocked_rp.projectId = 20;
+        blocked_rp.fileId = 2002;
+        const QJsonObject blocked_obj =
+            QJsonDocument::fromJson(
+                "{\"id\":2002,\"modId\":20,"
+                "\"fileName\":\"BlockedPack.zip\","
+                "\"fileLength\":1024,"
+                "\"downloadUrl\":null,"
+                "\"hashes\":[{\"algo\":1,\"value\":\"cafe1234\"}]}")
+                .object();
+        QVERIFY(!bool(blocked_rp.parseFromObject(blocked_obj)));
+        QVERIFY(!blocked_rp.resolved);
+        QCOMPARE(blocked_rp.hash, u"cafe1234"_s);
+
+        // Authoritative classId routing across resourcepacks, shaderpacks,
+        // datapacks, saves, and .zip mods (including multiple files per project)
+        Flame::Manifest manifest;
+
+        Flame::File legacy_zip_mod;
+        legacy_zip_mod.projectId = 100;
+        legacy_zip_mod.fileId = 10001;
+        legacy_zip_mod.fileName = u"OldMod.zip"_s;
+        legacy_zip_mod.targetFolder = u"resourcepacks"_s;
+        legacy_zip_mod.resolved = true;
+        manifest.files.insert(legacy_zip_mod.fileId, legacy_zip_mod);
+
+        Flame::File resource_pack_a;
+        resource_pack_a.projectId = 200;
+        resource_pack_a.fileId = 20001;
+        resource_pack_a.fileName = u"FreshPack.pack"_s;
+        resource_pack_a.targetFolder = u"mods"_s;
+        resource_pack_a.resolved = true;
+        manifest.files.insert(resource_pack_a.fileId, resource_pack_a);
+
+        Flame::File resource_pack_b;
+        resource_pack_b.projectId = 200;
+        resource_pack_b.fileId = 20002;
+        resource_pack_b.fileName = u"FreshPackAddon.zip"_s;
+        resource_pack_b.resolved = false;
+        manifest.files.insert(resource_pack_b.fileId, resource_pack_b);
+
+        Flame::File shader_pack;
+        shader_pack.projectId = 300;
+        shader_pack.fileId = 30001;
+        shader_pack.fileName = u"Complementary.zip"_s;
+        shader_pack.targetFolder = u"resourcepacks"_s;
+        shader_pack.resolved = true;
+        manifest.files.insert(shader_pack.fileId, shader_pack);
+
+        Flame::File data_pack;
+        data_pack.projectId = 400;
+        data_pack.fileId = 40001;
+        data_pack.fileName = u"Terralith.zip"_s;
+        data_pack.targetFolder = u"resourcepacks"_s;
+        data_pack.resolved = true;
+        manifest.files.insert(data_pack.fileId, data_pack);
+
+        Flame::File world_pack;
+        world_pack.projectId = 500;
+        world_pack.fileId = 50001;
+        world_pack.fileName = u"Skyblock.zip"_s;
+        world_pack.targetFolder = u"resourcepacks"_s;
+        world_pack.resolved = true;
+        manifest.files.insert(world_pack.fileId, world_pack);
+
+        const QByteArray projects_json =
+            "{\"data\":["
+            "{\"id\":100,\"classId\":6,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/mc-mods/oldmod\"}},"
+            "{\"id\":200,\"classId\":12,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/texture-packs/fresh/\"}},"
+            "{\"id\":300,\"classId\":6552,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/shaders/comp\"}},"
+            "{\"id\":400,\"classId\":6945,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/data-packs/terra\"}},"
+            "{\"id\":500,\"classId\":17,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/worlds/sky\"}}"
+            "]}";
+        const auto res = Flame::applyProjectsMetadata(manifest, projects_json);
+        QVERIFY2(bool(res), qPrintable(res ? QString() : res.error()));
+
+        QCOMPARE(manifest.files.value(10001).targetFolder, u"mods"_s);
+        QCOMPARE(manifest.files.value(10001).type, Flame::File::Type::Mod);
+        QVERIFY(manifest.files.value(10001).classResolved);
+
+        QCOMPARE(manifest.files.value(20001).targetFolder, u"resourcepacks"_s);
+        QCOMPARE(manifest.files.value(20001).type,
+                 Flame::File::Type::SingleFile);
+        QCOMPARE(manifest.files.value(20002).targetFolder, u"resourcepacks"_s);
+        QCOMPARE(manifest.files.value(20002).websiteUrl,
+                 u"https://www.curseforge.com/minecraft/texture-packs/fresh/download/20002"_s);
+
+        QCOMPARE(manifest.files.value(30001).targetFolder, u"shaderpacks"_s);
+        QCOMPARE(manifest.files.value(40001).targetFolder, u"datapacks"_s);
+        QCOMPARE(manifest.files.value(50001).targetFolder, u"saves"_s);
+        QCOMPARE(manifest.files.value(50001).type, Flame::File::Type::Folder);
+    }
+
+    void testFlameEmptyFileResolvingTaskSucceeds()
+    {
+        Flame::Manifest empty_manifest;
+        Flame::FileResolvingTask task(nullptr, empty_manifest);
+        QSignalSpy succeeded_spy(&task, &Task::succeeded);
+        QSignalSpy failed_spy(&task, &Task::failed);
+
+        task.start();
+        QCOMPARE(succeeded_spy.count(), 1);
+        QCOMPARE(failed_spy.count(), 0);
+        QVERIFY(task.wasSuccessful());
+    }
+
+    void testCleanRelativePath()
+    {
+        QCOMPARE(
+            FS::cleanRelativePath(u"resourcepacks\\FreshPack.zip"_s),
+            u"resourcepacks/FreshPack.zip"_s);
+        QCOMPARE(
+            FS::cleanRelativePath(u"./resourcepacks/FreshPack.zip"_s),
+            u"resourcepacks/FreshPack.zip"_s);
+        QCOMPARE(FS::cleanRelativePath(
+                     u".\\.\\resourcepacks\\sub\\Pack.zip"_s),
+                 u"resourcepacks/sub/Pack.zip"_s);
+        QCOMPARE(FS::cleanRelativePath(u"mods/sodium.jar"_s),
+                 u"mods/sodium.jar"_s);
+        QCOMPARE(FS::cleanRelativePath(u"/etc/passwd"_s), QString());
+        QCOMPARE(FS::cleanRelativePath(u"../escape.jar"_s), QString());
+        QCOMPARE(FS::cleanRelativePath(u"."_s), QString());
     }
 };
 

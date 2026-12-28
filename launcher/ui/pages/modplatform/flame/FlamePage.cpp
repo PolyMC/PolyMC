@@ -222,7 +222,7 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
         for (const auto& version : std::as_const(current.versions))
         {
             ui->versionSelectionBox->addItem(version.version,
-                                             QVariant(version.downloadUrl));
+                                             QVariant(version.fileId));
         }
 
         suggestCurrent();
@@ -305,7 +305,7 @@ void FlamePage::onVersionsLoaded()
     for (const auto& version : std::as_const(current.versions))
     {
         ui->versionSelectionBox->addItem(version.version,
-                                         QVariant(version.downloadUrl));
+                                         QVariant(version.fileId));
     }
 
     // Only cache it if the row still holds this pack, a new search
@@ -340,34 +340,47 @@ void FlamePage::suggestCurrent()
         return;
     }
 
-    if (selectedVersion.isEmpty() || selectedVersion == "-1"_L1)
+    if (selectedVersionFileId <= 0)
     {
         dialog->setSuggestedPack();
         return;
     }
 
-    QWidget* task_parent =
-        dialog->parentWidget() ? dialog->parentWidget() : dialog;
-    dialog->setSuggestedPack(
-        current.name,
-        new InstanceImportTask(QUrl(selectedVersion), task_parent, true));
-    const QString edited_logo_name =
-        u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
-    const QString path = listModel->logoPath(current.logoName, current.logoUrl);
-    if (!path.isEmpty())
+    for (const auto& version : std::as_const(current.versions))
     {
-        dialog->setSuggestedIconFromFile(path, edited_logo_name);
+        if (version.fileId == selectedVersionFileId &&
+            !version.downloadUrl.isEmpty())
+        {
+            QWidget* task_parent =
+                dialog->parentWidget() ? dialog->parentWidget() : dialog;
+            auto* task = new InstanceImportTask(QUrl(version.downloadUrl),
+                                                task_parent, true);
+            task->setFlamePack(QString::number(current.addonId),
+                               QString::number(version.fileId));
+            dialog->setSuggestedPack(current.name, version.version, task);
+            const QString edited_logo_name =
+                u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
+            const QString path =
+                listModel->logoPath(current.logoName, current.logoUrl);
+            if (!path.isEmpty())
+            {
+                dialog->setSuggestedIconFromFile(path, edited_logo_name);
+            }
+            return;
+        }
     }
+
+    dialog->setSuggestedPack();
 }
 
 void FlamePage::onVersionSelectionChanged(QString version)
 {
     if (version.isEmpty())
     {
-        selectedVersion = u""_s;
+        selectedVersionFileId = -1;
         return;
     }
-    selectedVersion = ui->versionSelectionBox->currentData().toString();
+    selectedVersionFileId = ui->versionSelectionBox->currentData().toInt();
     suggestCurrent();
 }
 

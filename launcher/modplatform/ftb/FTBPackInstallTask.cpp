@@ -40,6 +40,7 @@
 #include "Logging.h"
 
 #include "FileSystem.h"
+#include "InstanceList.h"
 #include "Json.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
@@ -56,7 +57,9 @@
 #include <QDebug>
 #include <QDialog>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QPointer>
@@ -67,6 +70,7 @@
 
 #include <memory>
 #include <utility>
+#include <vector>
 
 using namespace Qt::StringLiterals;
 
@@ -161,6 +165,19 @@ void PackInstallTask::executeTask()
     setProgressFormat(QString());
     setProgress(0, 0);
 
+    m_target_instance.reset();
+    m_files_to_remove.clear();
+    if (!m_target_instance_id.isEmpty())
+    {
+        m_target_instance =
+            APPLICATION->instances()->getInstanceById(m_target_instance_id);
+        if (!m_target_instance)
+        {
+            emitFailed(tr("Target instance no longer exists."));
+            return;
+        }
+    }
+
     // Find pack version
     auto version_it = m_pack.versions.constBegin();
     while (version_it != m_pack.versions.constEnd() &&
@@ -236,8 +253,172 @@ void PackInstallTask::onManifestDownloadSucceeded()
     }
 
     m_version = version;
+    m_version_json = m_response;
+
+    if (m_target_instance)
+    {
+        prepareUpdateDiff();
+        return;
+    }
 
     resolveMods();
+}
+
+void PackInstallTask::prepareUpdateDiff()
+{
+    const QString saved_path = FS::pathCombine(
+        m_target_instance->instanceRoot(), u"ftb"_s, u"version.json"_s);
+    if (QFileInfo::exists(saved_path))
+    {
+        if (const auto bytes_res = FS::read(saved_path); bytes_res)
+        {
+            const QJsonDocument old_doc =
+                QJsonDocument::fromJson(bytes_res.value());
+            if (old_doc.isObject())
+            {
+                FTB::Version old_version;
+                if (FTB::loadVersion(old_version, old_doc.object()))
+                {
+                    diffAgainstOldVersion(old_version);
+                    resolveMods();
+                    return;
+                }
+            }
+        }
+    }
+
+    const QString old_version_id = m_target_instance->getManagedPackVersionID();
+    if (old_version_id.isEmpty())
+    {
+        resolveMods();
+        return;
+    }
+
+    setStatus(tr("Checking previous version manifest"));
+    setProgressFormat(QString());
+    setProgress(0, 0);
+
+    m_old_version_response.clear();
+    auto* net_job =
+        new NetJob(u"FTB::PreviousVersionFetch"_s, APPLICATION->network());
+    const QString old_url =
+        QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1/%2"_s)
+            .arg(m_pack.id)
+            .arg(old_version_id);
+    net_job->addNetAction(
+        Net::Download::makeByteArray(QUrl(old_url), &m_old_version_response));
+    QObject::connect(net_job, &NetJob::finished, this,
+                     &PackInstallTask::onOldManifestDownloadFinished);
+    QObject::connect(net_job, &NetJob::progress, this,
+                     &PackInstallTask::setProgress);
+    QObject::connect(net_job, &NetJob::details, this, &Task::details);
+
+    m_net_job.reset(net_job);
+    m_abortable = true;
+    net_job->start();
+}
+
+void PackInstallTask::onOldManifestDownloadFinished()
+{
+    auto job = std::move(m_net_job);
+    if (!isRunning())
+    {
+        return;
+    }
+    if (job && job->getState() == Task::State::AbortedByUser)
+    {
+        emitAborted();
+        return;
+    }
+
+    if (job && job->wasSuccessful() && !m_old_version_response.isEmpty())
+    {
+        const QJsonDocument old_doc =
+            QJsonDocument::fromJson(m_old_version_response);
+        if (old_doc.isObject())
+        {
+            FTB::Version old_version;
+            if (FTB::loadVersion(old_version, old_doc.object()))
+            {
+                diffAgainstOldVersion(old_version);
+            }
+        }
+    }
+    m_old_version_response.clear();
+    resolveMods();
+}
+
+void PackInstallTask::diffAgainstOldVersion(const Version& old_version)
+{
+    const QString old_game_root = m_target_instance->gameRoot();
+
+    QVector<QString> old_paths;
+    QVector<QString> old_sha1s;
+    old_paths.reserve(old_version.files.size());
+    old_sha1s.reserve(old_version.files.size());
+    QHash<QString, QList<qsizetype>> old_by_path;
+    for (const auto& file : std::as_const(old_version.files))
+    {
+        if (file.serverOnly)
+        {
+            continue;
+        }
+        const QString rel = FS::cleanRelativePath(
+            file.path.isEmpty() ? file.name : (file.path + u'/' + file.name));
+        if (rel.isEmpty())
+        {
+            continue;
+        }
+        const qsizetype idx = old_paths.size();
+        old_paths.append(rel);
+        old_sha1s.append(file.sha1);
+        old_by_path[rel].append(idx);
+    }
+
+    std::vector<bool> old_kept(static_cast<size_t>(old_paths.size()), false);
+    QVector<VersionFile> files_to_install;
+    files_to_install.reserve(m_version.files.size());
+
+    for (const auto& file : std::as_const(m_version.files))
+    {
+        if (file.serverOnly)
+        {
+            continue;
+        }
+        const QString rel = FS::cleanRelativePath(
+            file.path.isEmpty() ? file.name : (file.path + u'/' + file.name));
+        bool matched = false;
+        if (const auto it = old_by_path.constFind(rel);
+            it != old_by_path.cend() && !file.sha1.isEmpty())
+        {
+            for (const qsizetype idx : it.value())
+            {
+                if (!old_kept[static_cast<size_t>(idx)] &&
+                    old_sha1s.at(idx).compare(
+                        file.sha1, Qt::CaseInsensitive) == 0 &&
+                    InstanceTask::hasPackFile(old_game_root, rel))
+                {
+                    old_kept[static_cast<size_t>(idx)] = true;
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (!matched)
+        {
+            files_to_install.append(file);
+        }
+    }
+    m_version.files = std::move(files_to_install);
+
+    for (qsizetype i = 0; i < old_paths.size(); ++i)
+    {
+        if (!old_kept[static_cast<size_t>(i)])
+        {
+            InstanceTask::schedulePackFileRemoval(
+                old_game_root, old_paths.at(i), true, m_files_to_remove);
+        }
+    }
 }
 
 void PackInstallTask::resolveMods()
@@ -385,8 +566,8 @@ void PackInstallTask::downloadPack()
 {
     auto* download_job = new NetJob(tr("Mod download"), APPLICATION->network());
     download_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
-    const QString minecraft_dir =
-        FS::pathCombine(m_stagingPath, u"minecraft"_s);
+    const QString minecraft_dir = FS::pathCombine(
+        m_stagingPath, InstanceTask::gameDirName(m_target_instance.get()));
     for (const auto& file : std::as_const(m_version.files))
     {
         if (file.serverOnly || file.url.isEmpty())
@@ -518,8 +699,16 @@ void PackInstallTask::finishInstall()
     setProgressFormat(QString());
     Q_EMIT details(QString());
 
+    if (!m_version_json.isEmpty())
+    {
+        const QString saved_manifest =
+            FS::pathCombine(m_stagingPath, u"ftb"_s, u"version.json"_s);
+        FS::writeFile(saved_manifest, m_version_json);
+    }
+
     const QString instance_config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
+    InstanceTask::copyInstanceConfig(m_target_instance.get(), m_stagingPath);
     auto instance_settings =
         std::make_shared<INISettingsObject>(instance_config_path);
     instance_settings->suspendSave();
@@ -564,8 +753,9 @@ void PackInstallTask::finishInstall()
     }
 
     // install any jar mods
-    const QDir jar_mods_dir(
-        FS::pathCombine(m_stagingPath, u"minecraft"_s, u"jarmods"_s));
+    const QDir jar_mods_dir(FS::pathCombine(
+        m_stagingPath, InstanceTask::gameDirName(m_target_instance.get()),
+        u"jarmods"_s));
     if (jar_mods_dir.exists())
     {
         QStringList jar_mods;
@@ -581,11 +771,23 @@ void PackInstallTask::finishInstall()
 
     components->saveNow();
 
-    instance.setName(name());
-    instance.setIconKey(m_instIcon);
+    if (!m_target_instance)
+    {
+        instance.setName(name());
+        instance.setIconKey(m_instIcon);
+    }
     instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
                             QString::number(m_version.id), m_version.name);
     instance_settings->resumeSave();
+
+    if (m_target_instance)
+    {
+        if (!removeScheduledFiles(m_files_to_remove))
+        {
+            return;
+        }
+        setOverride(true);
+    }
 
     emitSucceeded();
 }

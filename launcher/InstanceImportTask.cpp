@@ -394,8 +394,14 @@ void InstanceImportTask::onCreationTaskSucceeded()
 {
     const bool override_existing =
         m_creation_task ? m_creation_task->shouldOverride() : false;
+    const QString target_id =
+        m_creation_task ? m_creation_task->targetInstanceId() : QString();
     m_creation_task.reset();
     setOverride(override_existing);
+    if (!target_id.isEmpty())
+    {
+        setTargetInstanceId(target_id);
+    }
     emitSucceeded();
 }
 
@@ -442,8 +448,9 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 
 void InstanceImportTask::processFlame()
 {
-    runCreationTask(new FlameCreationTask(m_stagingPath, m_globalSettings,
-                                          m_parent, m_trusted_source));
+    runCreationTask(new FlameCreationTask(
+        m_stagingPath, m_globalSettings, m_parent, m_trusted_source,
+        m_flame_project, m_flame_version_id));
 }
 
 void InstanceImportTask::alignStagedGameDir()
@@ -559,7 +566,8 @@ void InstanceImportTask::processModrinth()
 {
     runCreationTask(new ModrinthCreationTask(
         m_stagingPath, m_globalSettings, m_parent, m_sourceUrl.toString(),
-        m_modrinth_source, m_modrinth_project, m_trusted_source));
+        m_modrinth_source, m_modrinth_project, m_trusted_source,
+        m_modrinth_version_id));
 }
 
 #include "moc_InstanceImportTask.cpp"

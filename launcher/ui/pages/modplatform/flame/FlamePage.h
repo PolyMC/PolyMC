@@ -106,7 +106,7 @@ private:
     Flame::ListModel* listModel = nullptr;
     Flame::IndexedPack current;
 
-    QString selectedVersion;
+    int selectedVersionFileId = -1;
 
     NetJob::Ptr m_versions_job;
     QByteArray m_versions_response;

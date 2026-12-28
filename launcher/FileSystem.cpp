@@ -2336,6 +2336,28 @@ bool isWindowsReservedDeviceName(QStringView base)
     return false;
 }
 
+std::vector<QStringView> splitRelativeSegments(QStringView relative)
+{
+    std::vector<QStringView> parts;
+    qsizetype pos = 0;
+    const qsizetype len = relative.size();
+    while (pos < len)
+    {
+        qsizetype end = pos;
+        while (end < len && relative[end] != u'/' && relative[end] != u'\\')
+        {
+            ++end;
+        }
+        const QStringView part = relative.sliced(pos, end - pos);
+        if (!part.isEmpty() && part != "."_L1)
+        {
+            parts.push_back(part);
+        }
+        pos = end + 1;
+    }
+    return parts;
+}
+
 QString joinPathSegments(const std::vector<QStringView>& segments)
 {
     qsizetype total =
@@ -2536,6 +2558,15 @@ bool isSafeFileName(QStringView name) noexcept
     return true;
 }
 
+QString cleanRelativePath(QStringView path) noexcept
+{
+    if (!isSafeRelativePath(path))
+    {
+        return {};
+    }
+    return joinPathSegments(splitRelativeSegments(path));
+}
+
 bool isPathInside(const QString& base, const QString& target,
                   bool allow) noexcept
 {
@@ -2591,23 +2622,7 @@ std::optional<QString> resolvePathInside(const QString& base,
         return std::nullopt;
     }
 
-    std::vector<QStringView> parts;
-    qsizetype pos = 0;
-    const qsizetype len = relative.size();
-    while (pos < len)
-    {
-        qsizetype end = pos;
-        while (end < len && relative[end] != u'/' && relative[end] != u'\\')
-        {
-            ++end;
-        }
-        const QStringView part = relative.sliced(pos, end - pos);
-        if (!part.isEmpty() && part != "."_L1)
-        {
-            parts.push_back(part);
-        }
-        pos = end + 1;
-    }
+    const auto parts = splitRelativeSegments(relative);
     if (parts.empty())
     {
         if (!allow)

@@ -1,10 +1,11 @@
 #pragma once
 
 #include <QByteArray>
-#include <QHash>
-#include <QList>
-#include <QMap>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLatin1StringView>
 #include <QNetworkAccessManager>
+#include <QUrl>
 #include <QVector>
 
 #include <memory>
@@ -21,7 +22,8 @@ class FileResolvingTask : public Task
     Q_OBJECT
 public:
     explicit FileResolvingTask(QNetworkAccessManager* network,
-                               const Flame::Manifest& manifest);
+                               const Flame::Manifest& manifest,
+                               bool resolve_modrinth_fallback = true);
     virtual ~FileResolvingTask();
 
     bool canAbort() const override
@@ -42,21 +44,22 @@ protected Q_SLOTS:
     void netJobFinished();
 
 private: /* data */
-    QNetworkAccessManager* m_network = nullptr;
-    Flame::Manifest m_toProcess;
-    std::shared_ptr<QByteArray> result;
-    NetJob::Ptr m_dljob;
-
-    void onModrinthDownloadSucceeded();
+    void startBatchPost(const QString& job_name, const QUrl& url,
+                        QLatin1StringView array_key, const QJsonArray& items,
+                        qsizetype limit, const QJsonObject& extra_fields,
+                        void (FileResolvingTask::*on_finished)());
     void modrinthCheckFinished();
-    void onSlugJobFinished();
+    void startProjectResolution();
+    void onProjectsJobFinished();
     void onStageProgress(qint64 current, qint64 total);
     bool stageAborted();
 
+    QNetworkAccessManager* m_network = nullptr;
+    Flame::Manifest m_toProcess;
+    bool m_resolve_modrinth_fallback = true;
+    NetJob::Ptr m_dljob;
+
     int m_stage = 0;
-    QHash<QObject*, File*> m_modrinthDownloads;
-    QMap<File*, std::shared_ptr<QByteArray>> blockedProjects;
-    QList<File*> m_blocked;
-    QVector<QByteArray> m_slugs;
+    QVector<std::shared_ptr<QByteArray>> m_stage_responses;
 };
 }  // namespace Flame

@@ -213,7 +213,16 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons,
     QJsonArray addons_array;
     for (const auto& addon_id : std::as_const(addons))
     {
-        addons_array.append(addon_id);
+        bool ok = false;
+        const int numeric_id = addon_id.toInt(&ok);
+        if (ok)
+        {
+            addons_array.append(numeric_id);
+        }
+        else
+        {
+            addons_array.append(addon_id);
+        }
     }
 
     body_object[u"modIds"_s] = addons_array;
@@ -240,7 +249,16 @@ NetJob::Ptr FlameAPI::getFiles(const QStringList& files,
     QJsonArray files_array;
     for (const auto& file_id : files)
     {
-        files_array.append(file_id);
+        bool ok = false;
+        const int numeric_id = file_id.toInt(&ok);
+        if (ok)
+        {
+            files_array.append(numeric_id);
+        }
+        else
+        {
+            files_array.append(file_id);
+        }
     }
 
     body_object[u"fileIds"_s] = files_array;
@@ -256,6 +274,20 @@ NetJob::Ptr FlameAPI::getFiles(const QStringList& files,
     QObject::connect(net_job, &NetJob::failed, logger, &RequestBodyLogger::log);
 
     return NetJob::Ptr(net_job);
+}
+
+NetJob::Ptr FlameAPI::searchModpacks(const QString& query,
+                                     QByteArray* response) const
+{
+    auto net_job = makeUniqueQObjectPtr<NetJob>(u"Flame::SearchModpacks"_s,
+                                                APPLICATION->network());
+    const QString url =
+        u"https://api.curseforge.com/v1/mods/search?"
+        "gameId=432&classId=4471&index=0&pageSize=15&"
+        "searchFilter=%1&sortField=2&sortOrder=desc"_s.arg(
+            QString::fromUtf8(QUrl::toPercentEncoding(query)));
+    net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), response));
+    return net_job;
 }
 
 int FlameAPI::getMappedModLoader(ModLoaderType loader) noexcept

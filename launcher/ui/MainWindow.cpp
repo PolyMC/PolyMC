@@ -110,6 +110,7 @@
 #include "ui/dialogs/IconPickerDialog.h"
 #include "ui/dialogs/CopyInstanceDialog.h"
 #include "ui/dialogs/ExportInstanceDialog.h"
+#include "ui/dialogs/UpdateModpackDialog.h"
 
 #include "KonamiCode.h"
 
@@ -349,6 +350,7 @@ public:
     TranslatedAction actionLaunchInstanceDemo;
     TranslatedAction actionScreenshots;
     TranslatedAction actionExportInstance;
+    TranslatedAction actionUpdateModpack;
     TranslatedAction actionUpdateInstanceFromFile;
     QVector<TranslatedAction*> all_actions;
 
@@ -663,6 +665,7 @@ public:
         fileMenu->addAction(actionViewSelectedInstFolder);
         fileMenu->addSeparator();
         fileMenu->addAction(actionExportInstance);
+        fileMenu->addAction(actionUpdateModpack);
         fileMenu->addAction(actionUpdateInstanceFromFile);
         fileMenu->addAction(actionDeleteInstance);
         fileMenu->addAction(actionCopyInstance);
@@ -757,6 +760,7 @@ public:
         actionConfig_Folder->setEnabled(enabled);
         actionViewSelectedInstFolder->setEnabled(enabled);
         actionExportInstance->setEnabled(enabled);
+        actionUpdateModpack->setEnabled(enabled);
         actionUpdateInstanceFromFile->setEnabled(enabled);
         actionDeleteInstance->setEnabled(enabled);
         actionCopyInstance->setEnabled(enabled);
@@ -1009,6 +1013,17 @@ public:
         actionExportInstance->setShortcut(QKeySequence(tr("Ctrl+E")));
         all_actions.append(&actionExportInstance);
 
+        actionUpdateModpack = TranslatedAction(window);
+        actionUpdateModpack->setObjectName(
+            QStringLiteral("actionUpdateModpack"));
+        actionUpdateModpack.setTextId(
+            QT_TRANSLATE_NOOP("MainWindow", "Update &Modpack..."));
+        actionUpdateModpack.setTooltipId(QT_TRANSLATE_NOOP(
+            "MainWindow",
+            "Update or change the version of the selected modpack."));
+        actionUpdateModpack->setVisible(false);
+        all_actions.append(&actionUpdateModpack);
+
         actionUpdateInstanceFromFile = TranslatedAction(window);
         actionUpdateInstanceFromFile->setObjectName(
             QStringLiteral("actionUpdateInstanceFromFile"));
@@ -1091,6 +1106,7 @@ public:
         instanceToolBar->addSeparator();
 
         instanceToolBar->addAction(actionExportInstance);
+        instanceToolBar->addAction(actionUpdateModpack);
         instanceToolBar->addAction(actionUpdateInstanceFromFile);
         instanceToolBar->addAction(actionDeleteInstance);
         instanceToolBar->addAction(actionCopyInstance);
@@ -2585,6 +2601,18 @@ void MainWindow::on_actionExportInstance_triggered()
     }
 }
 
+void MainWindow::on_actionUpdateModpack_triggered()
+{
+    if (!m_selectedInstance || !m_selectedInstance->isManagedPack() ||
+        m_selectedInstance->isRunning())
+    {
+        return;
+    }
+
+    UpdateModpackDialog dialog(m_selectedInstance, this);
+    dialog.exec();
+}
+
 void MainWindow::on_actionUpdateInstanceFromFile_triggered()
 {
     if (!m_selectedInstance || m_selectedInstance->isRunning())
@@ -2795,6 +2823,10 @@ void MainWindow::instanceChanged(const QModelIndex& current,
         ui->actionResumeInstance->setEnabled(m_selectedInstance->isSuspended());
         ui->actionResumeInstance->setVisible(m_selectedInstance->isSuspended());
         ui->actionExportInstance->setEnabled(m_selectedInstance->canExport());
+        const bool is_managed = m_selectedInstance->isManagedPack();
+        ui->actionUpdateModpack->setVisible(is_managed);
+        ui->actionUpdateModpack->setEnabled(is_managed &&
+                                            !m_selectedInstance->isRunning());
         ui->actionUpdateInstanceFromFile->setEnabled(
             !m_selectedInstance->isRunning());
         ui->renameButton->setText(m_selectedInstance->name());
@@ -2875,6 +2907,8 @@ void MainWindow::selectionBad()
     ui->actionPauseInstance->setVisible(true);
     ui->actionResumeInstance->setEnabled(false);
     ui->actionResumeInstance->setVisible(false);
+    ui->actionUpdateModpack->setEnabled(false);
+    ui->actionUpdateModpack->setVisible(false);
     updateToolsMenu();
     ui->renameButton->setText(tr("Rename Instance"));
     updateInstanceToolIcon(u"grass"_s);

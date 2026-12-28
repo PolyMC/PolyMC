@@ -141,4 +141,31 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     return QString::fromLatin1(hash.result().toHex());
 }
 
+QString IndexedVersion::displayLabel() const
+{
+    QString label = version;
+    if (!version_number.isEmpty() && !label.contains(version_number))
+    {
+        label = label.isEmpty()
+                    ? version_number
+                    : u"%1 (%2)"_s.arg(label, version_number);
+    }
+    if (label.isEmpty())
+    {
+        label = fileName;
+    }
+    if (!mcVersion.isEmpty())
+    {
+        const QString mc_ver =
+            mcVersion.size() == 1
+                ? mcVersion.first()
+                : u"%1 - %2"_s.arg(mcVersion.first(), mcVersion.last());
+        if (!label.contains(mc_ver))
+        {
+            label = u"%1 [MC %2]"_s.arg(label, mc_ver);
+        }
+    }
+    return label;
+}
+
 }  // namespace ModPlatform

@@ -35,6 +35,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QJsonObject>
 #include <QMap>
 #include <QString>
@@ -60,6 +61,7 @@ struct File
 
     // our
     bool resolved = false;
+    bool classResolved = false;
     QString fileName;
     QUrl url;
     qint64 fileLength = 0;
@@ -75,6 +77,8 @@ struct File
         Mod
     } type = Type::Mod;
 };
+
+void applyClassId(Flame::File& file, int class_id) noexcept;
 
 struct Modloader
 {
@@ -106,6 +110,11 @@ struct Manifest
 
 [[nodiscard]] Result<> loadManifest(Flame::Manifest& manifest,
                                     const QString& path) noexcept;
+[[nodiscard]] Result<> applyFilesMetadata(
+    Flame::Manifest& manifest, const QByteArray& data, bool strict = true,
+    QStringList* blocked_hashes = nullptr) noexcept;
+[[nodiscard]] Result<> applyProjectsMetadata(Flame::Manifest& manifest,
+                                             const QByteArray& data) noexcept;
 }  // namespace Flame
 
 Q_DECLARE_TYPEINFO(Flame::File, Q_RELOCATABLE_TYPE);

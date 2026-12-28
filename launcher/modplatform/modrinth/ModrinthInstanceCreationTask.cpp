@@ -116,7 +116,7 @@ Result<QJsonObject> loadModrinthIndexRoot(const QString& path)
 
 Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     const QJsonValue& value, const QStringList& hosts, QWidget* parent,
-    bool prompt, bool& hadoptional)
+    bool prompt, bool& hadoptional, bool check_downloads)
 {
     auto mod_info_res = Json::requireObject(value, u"modrinth.index.json"_s);
     if (!mod_info_res)
@@ -131,10 +131,10 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     {
         return Unexpected(std::move(path_res).error());
     }
-    file.path = std::move(path_res).value();
+    file.path = FS::cleanRelativePath(path_res.value());
     file.fileSize = Json::ensureInteger64(mod_info, "fileSize", 0);
 
-    if (!FS::isSafeRelativePath(file.path))
+    if (file.path.isEmpty())
     {
         qCDebug(lcModPlatform)
             << "Skipped file that tries to place itself in an "
@@ -143,11 +143,12 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     }
 
     const auto env = Json::ensureObject(mod_info, "env");
-    // 'env' field is optional
+    // 'env' field is optional; only skip if explicitly marked unsupported on
+    // the client.
     if (!env.isEmpty())
     {
         const QString support =
-            Json::ensureString(env, "client", u"unsupported"_s);
+            Json::ensureString(env, "client", u"required"_s);
         if (support == "unsupported"_L1)
         {
             return std::optional<Modrinth::File>{};
@@ -201,9 +202,13 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     file.hash = QByteArray::fromHex(hash.toLatin1());
     file.hashAlgorithm = hash_algorithm;
 
-    // Do not use requireUrl, which uses StrictMode, instead use
-    // QUrl's default TolerantMode (as Modrinth seems to incorrectly
-    // handle spaces)
+    if (!check_downloads)
+    {
+        return file;
+    }
+
+    // Use QUrl's default TolerantMode because Modrinth CDN URLs can contain
+    // unescaped spaces.
 
     const auto downloads = Json::ensureArray(mod_info, "downloads");
     bool had_rejected_url = false;
@@ -377,10 +382,10 @@ bool ModrinthCreationTask::abort()
 void ModrinthCreationTask::startUpdate()
 {
     auto* instance_list = APPLICATION->instances();
-    const bool explicit_target = !m_target_instance_id.isEmpty();
+    m_explicit_target = !m_target_instance_id.isEmpty();
 
     InstancePtr instance;
-    if (explicit_target)
+    if (m_explicit_target)
     {
         instance = instance_list->getInstanceById(m_target_instance_id);
         if (!instance)
@@ -424,7 +429,7 @@ void ModrinthCreationTask::startUpdate()
         return;
     }
 
-    if (!explicit_target)
+    if (!m_explicit_target)
     {
         const auto version_name = instance->getManagedPackVersionName();
         const QString version_text =
@@ -474,10 +479,13 @@ void ModrinthCreationTask::startUpdate()
     const QFileInfo old_index_file(old_index_path);
     if (old_index_file.exists())
     {
-        std::vector<Modrinth::File> old_files;
-        parseManifest(old_index_path, old_files, false, false);
+        const QString old_game_root = instance->gameRoot();
 
-        // Let's remove all duplicated, identical resources!
+        std::vector<Modrinth::File> old_files;
+        parseManifest(old_index_path, old_files, false, false, false);
+
+        // Let's remove all duplicated, identical resources (only if still
+        // present on disk so missing pack files are repaired on update)!
         QHash<QString, std::vector<size_t>> old_files_by_path;
         for (size_t i = 0; i < old_files.size(); ++i)
         {
@@ -499,7 +507,8 @@ void ModrinthCreationTask::startUpdate()
                     const auto& old_file = old_files[index];
                     if (!old_kept[index] &&
                         old_file.hashAlgorithm == file.hashAlgorithm &&
-                        old_file.hash == file.hash)
+                        old_file.hash == file.hash &&
+                        InstanceTask::hasPackFile(old_game_root, file.path))
                     {
                         qCDebug(lcModPlatform) << "Removed file at" << file.path
                                  << "from list of downloads";
@@ -516,73 +525,29 @@ void ModrinthCreationTask::startUpdate()
         }
         m_files = std::move(files_to_download);
 
-        const QDir old_minecraft_dir(instance->gameRoot());
-
         // Some files were removed from the old version, and some will be
         // downloaded in an updated version, so we're fine removing them!
         for (size_t i = 0; i < old_files.size(); ++i)
         {
-            if (old_kept[i] || old_files[i].path.isEmpty())
+            if (!old_kept[i])
             {
-                continue;
+                InstanceTask::schedulePackFileRemoval(
+                    old_game_root, old_files[i].path, true, m_files_to_remove);
             }
-            const auto resolved = FS::resolvePathInside(
-                old_minecraft_dir.absolutePath(), old_files[i].path);
-            if (!resolved)
-            {
-                qCWarning(lcModPlatform) << "Refusing to schedule unsafe path for removal:"
-                           << old_files[i].path;
-                continue;
-            }
-            qCDebug(lcModPlatform) << "Scheduling" << old_files[i].path << "for removal";
-            m_files_to_remove.append(*resolved);
         }
 
         // We will remove all the previous overrides, to prevent duplicate
         // files!
-        // TODO: Currently 'overrides' will always override the stuff on update.
-        // How do we preserve unchanged overrides?
-        // FIXME: We may want to do something about disabled mods.
-        const auto old_overrides =
-            Override::readOverrides(u"overrides"_s, old_index_folder);
-        for (const auto& entry : old_overrides)
+        for (const QString& override_name :
+             {u"overrides"_s, u"client-overrides"_s})
         {
-            if (entry.isEmpty())
+            const auto entries =
+                Override::readOverrides(override_name, old_index_folder);
+            for (const auto& entry : entries)
             {
-                continue;
+                InstanceTask::schedulePackFileRemoval(
+                    old_game_root, entry, false, m_files_to_remove);
             }
-            const auto resolved =
-                FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
-            if (!resolved)
-            {
-                qCWarning(lcModPlatform) << "Refusing to schedule unsafe override path for "
-                              "removal:"
-                           << entry;
-                continue;
-            }
-            qCDebug(lcModPlatform) << "Scheduling" << entry << "for removal";
-            m_files_to_remove.append(*resolved);
-        }
-
-        const auto old_client_overrides =
-            Override::readOverrides(u"client-overrides"_s, old_index_folder);
-        for (const auto& entry : old_client_overrides)
-        {
-            if (entry.isEmpty())
-            {
-                continue;
-            }
-            const auto resolved =
-                FS::resolvePathInside(old_minecraft_dir.absolutePath(), entry);
-            if (!resolved)
-            {
-                qCWarning(lcModPlatform) << "Refusing to schedule unsafe client override "
-                              "path for removal:"
-                           << entry;
-                continue;
-            }
-            qCDebug(lcModPlatform) << "Scheduling" << entry << "for removal";
-            m_files_to_remove.append(*resolved);
         }
     }
     else
@@ -604,6 +569,7 @@ void ModrinthCreationTask::startUpdate()
     }
 
     setOverride(true);
+    setTargetInstanceId(instance->id());
     qCDebug(lcModPlatform) << "Will override instance!";
 
     m_instance = instance;
@@ -644,12 +610,10 @@ void ModrinthCreationTask::startCreation()
     FS::ensureFilePathExists(new_index_path);
     FS::replaceFile(index_path, new_index_path);
 
-    const QString game_dir_name =
-        m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
-                   : u".minecraft"_s;
     const QString minecraft_path = FS::pathCombine(
         m_stagingPath,
-        game_dir_name.isEmpty() ? u".minecraft"_s : game_dir_name);
+        InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr,
+                                  u".minecraft"));
 
     const QString override_path =
         FS::pathCombine(m_stagingPath, u"overrides"_s);
@@ -697,16 +661,8 @@ void ModrinthCreationTask::startCreation()
 
     const QString config_path =
         FS::pathCombine(m_stagingPath, u"instance.cfg"_s);
-    if (m_instance)
-    {
-        const QString existing_config = FS::pathCombine(
-            m_instance.value()->instanceRoot(), u"instance.cfg"_s);
-        if (QFile::exists(existing_config))
-        {
-            QFile::remove(config_path);
-            QFile::copy(existing_config, config_path);
-        }
-    }
+    InstanceTask::copyInstanceConfig(m_instance ? m_instance->get() : nullptr,
+                                     m_stagingPath);
     auto instance_settings = std::make_shared<INISettingsObject>(config_path);
     {
         MinecraftInstance instance(m_globalSettings, instance_settings,
@@ -750,9 +706,10 @@ void ModrinthCreationTask::startCreation()
             instance.setName(name());
         }
 
-        instance.setManagedPack(u"modrinth"_s, getManagedPackID(), m_managed_name,
-                                m_managed_version_id, version());
-        instance.setManagedPackSource(m_pack_source.api_url);
+        instance.setManagedPack(
+            u"modrinth"_s, effectiveManagedPackID(), m_managed_name,
+            effectiveManagedVersionID(), effectiveManagedVersionName());
+        instance.setManagedPackSource(effectiveManagedPackSource());
         instance.saveNow();
     }
 
@@ -852,13 +809,11 @@ void ModrinthCreationTask::onFilesJobFinished()
 
     if (!APPLICATION->settings()->get(u"ModMetadataDisabled"_s).toBool())
     {
-        const QString game_dir_name =
-            m_instance ? QFileInfo(m_instance.value()->gameRoot()).fileName()
-                       : u".minecraft"_s;
         m_metadata_task = ModpackMetadata::createTask(
             QDir(FS::pathCombine(
                 m_stagingPath,
-                game_dir_name.isEmpty() ? u".minecraft"_s : game_dir_name,
+                InstanceTask::gameDirName(
+                    m_instance ? m_instance->get() : nullptr, u".minecraft"),
                 u"mods"_s)),
             m_metadata_entries);
         m_metadata_entries.clear();
@@ -915,7 +870,7 @@ void ModrinthCreationTask::finalizeCreation()
         // one, we update the version string. NOTE: This needs to come before
         // the setManagedPack call!
         const auto old_version = instance->getManagedPackVersionName();
-        if (m_target_instance_id.isEmpty() && !old_version.isEmpty() &&
+        if (!m_explicit_target && !old_version.isEmpty() &&
             instance->name().contains(old_version))
         {
             if (askForChangingInstanceName(m_parent, instance->name(),
@@ -926,10 +881,12 @@ void ModrinthCreationTask::finalizeCreation()
             }
         }
 
-        instance->setManagedPack(u"modrinth"_s, getManagedPackID(),
-                                 m_managed_name, m_managed_version_id,
-                                 version());
-        instance->setManagedPackSource(m_pack_source.api_url);
+        instance->setManagedPack(
+            u"modrinth"_s, effectiveManagedPackID(), m_managed_name,
+            effectiveManagedVersionID(), effectiveManagedVersionName());
+        instance->setManagedPackSource(effectiveManagedPackSource());
+        instance->saveNow();
+        QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
     finishCreation(true);
@@ -937,12 +894,22 @@ void ModrinthCreationTask::finalizeCreation()
 
 bool ModrinthCreationTask::parseManifest(const QString& path,
                                          std::vector<Modrinth::File>& files,
-                                         bool managed, bool prompt)
+                                         bool managed, bool prompt,
+                                         bool check_downloads)
 {
     auto obj_res = loadModrinthIndexRoot(path);
     if (!obj_res)
     {
-        setError(tr("Could not understand pack index:\n") + obj_res.error());
+        if (managed)
+        {
+            setError(tr("Could not understand pack index:\n") +
+                     obj_res.error());
+        }
+        else
+        {
+            qCWarning(lcModPlatform)
+                << "Couldn't read existing pack index:" << obj_res.error();
+        }
         return false;
     }
     const auto obj = std::move(obj_res).value();
@@ -957,8 +924,16 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
         Json::requireArray(obj, "files", u"modrinth.index.json"_s);
     if (!json_files_res)
     {
-        setError(tr("Could not understand pack index:\n") +
-                 json_files_res.error());
+        if (managed)
+        {
+            setError(tr("Could not understand pack index:\n") +
+                     json_files_res.error());
+        }
+        else
+        {
+            qCWarning(lcModPlatform) << "Couldn't read existing pack files:"
+                                     << json_files_res.error();
+        }
         return false;
     }
 
@@ -968,12 +943,20 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
     for (const QJsonValue& file_value : json_files)
     {
         auto file_res = parseManifestFileEntry(file_value, source_hosts,
-                                               m_parent, prompt, had_optional);
+                                               m_parent, prompt, had_optional,
+                                               check_downloads);
         if (!file_res)
         {
-            setError(tr("Could not understand pack index:\n") +
-                     file_res.error());
-            return false;
+            if (managed)
+            {
+                setError(tr("Could not understand pack index:\n") +
+                         file_res.error());
+                return false;
+            }
+            qCWarning(lcModPlatform)
+                << "Skipping unreadable entry in existing pack index:"
+                << file_res.error();
+            continue;
         }
         auto file_opt = std::move(file_res).value();
         if (file_opt)
@@ -1257,6 +1240,53 @@ QString ModrinthCreationTask::getManagedPackID() const
     }
 
     return {};
+}
+
+QString ModrinthCreationTask::effectiveManagedPackID() const
+{
+    const QString id = getManagedPackID();
+    if (!id.isEmpty())
+    {
+        return id;
+    }
+    if (m_instance &&
+        m_instance.value()->getManagedPackType() == "modrinth"_L1)
+    {
+        return m_instance.value()->getManagedPackID();
+    }
+    return {};
+}
+
+QString ModrinthCreationTask::effectiveManagedPackSource() const
+{
+    if (!m_pack_source.api_url.isEmpty())
+    {
+        return m_pack_source.api_url;
+    }
+    if (m_project_id.isEmpty() && QUrl(m_source_url).isLocalFile() &&
+        m_instance && m_instance.value()->getManagedPackType() == "modrinth"_L1)
+    {
+        return m_instance.value()->getManagedPackSource();
+    }
+    return {};
+}
+
+QString ModrinthCreationTask::effectiveManagedVersionID() const
+{
+    if (!m_version_id.isEmpty())
+    {
+        return m_version_id;
+    }
+    return m_managed_version_id;
+}
+
+QString ModrinthCreationTask::effectiveManagedVersionName() const
+{
+    if (!version().isEmpty())
+    {
+        return version();
+    }
+    return m_managed_version_id;
 }
 
 void ModrinthCreationTask::onFileDownloadFailed()

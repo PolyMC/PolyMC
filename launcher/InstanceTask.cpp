@@ -1,10 +1,34 @@
 #include "InstanceTask.h"
+#include "Logging.h"
 
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QMap>
 #include <QMessageBox>
+#include <utility>
 
+#include "FileSystem.h"
+#include "minecraft/MinecraftInstance.h"
+#include "modplatform/helpers/ModpackMetadata.h"
 #include "ui/dialogs/CustomMessageBox.h"
 
 using namespace Qt::StringLiterals;
+
+namespace
+{
+
+QString toggleDisabledSuffix(QStringView relative_path)
+{
+    if (relative_path.endsWith(".disabled"_L1))
+    {
+        return relative_path.chopped(9).toString();
+    }
+    return relative_path.toString() + u".disabled"_s;
+}
+
+}  // namespace
 
 InstanceNameChange askForChangingInstanceName(QWidget* parent,
                                               const QString& previous,
@@ -64,6 +88,132 @@ void InstanceName::setName(const InstanceName& other)
 
 InstanceTask::InstanceTask() : Task(), InstanceName()
 {
+}
+
+QString InstanceTask::gameDirName(const MinecraftInstance* instance,
+                                  QStringView default_name)
+{
+    if (instance)
+    {
+        const QString name = QFileInfo(instance->gameRoot()).fileName();
+        if (!name.isEmpty())
+        {
+            return name;
+        }
+    }
+    return default_name.toString();
+}
+
+void InstanceTask::copyInstanceConfig(const MinecraftInstance* instance,
+                                      const QString& staging_path)
+{
+    if (!instance)
+    {
+        return;
+    }
+    const QString src =
+        FS::pathCombine(instance->instanceRoot(), u"instance.cfg"_s);
+    if (!QFile::exists(src))
+    {
+        return;
+    }
+    const QString dst = FS::pathCombine(staging_path, u"instance.cfg"_s);
+    QFile::remove(dst);
+    QFile::copy(src, dst);
+}
+
+bool InstanceTask::hasPackFile(const QString& game_root,
+                               QStringView relative_path)
+{
+    if (const auto resolved = FS::resolvePathInside(game_root, relative_path);
+        resolved && QFileInfo::exists(*resolved))
+    {
+        return true;
+    }
+    const QString alternate = toggleDisabledSuffix(relative_path);
+    if (const auto resolved = FS::resolvePathInside(game_root, alternate);
+        resolved && QFileInfo::exists(*resolved))
+    {
+        return true;
+    }
+    return false;
+}
+
+void InstanceTask::schedulePackFileRemoval(const QString& game_root,
+                                           QStringView relative_path,
+                                           bool include_disabled,
+                                           QStringList& out)
+{
+    if (relative_path.isEmpty())
+    {
+        return;
+    }
+
+    QStringList candidates{relative_path.toString()};
+    if (include_disabled)
+    {
+        candidates.append(toggleDisabledSuffix(relative_path));
+    }
+
+    for (const QString& candidate : std::as_const(candidates))
+    {
+        const auto resolved = FS::resolvePathInside(game_root, candidate);
+        if (!resolved)
+        {
+            qCWarning(lcLauncher)
+                << "Refusing to schedule unsafe path for removal:" << candidate;
+            continue;
+        }
+        if (!include_disabled || QFileInfo::exists(*resolved))
+        {
+            qCDebug(lcLauncher) << "Scheduling" << candidate << "for removal";
+            out.append(*resolved);
+        }
+    }
+}
+
+bool InstanceTask::removeScheduledFiles(const QStringList& files)
+{
+    setAbortable(false);
+    setStatus(tr("Removing old conflicting files"));
+    setProgressFormat(QString());
+    Q_EMIT details(QString());
+    qCDebug(lcLauncher) << "Removing old files";
+
+    // Removed mods, by mods folder, to remove their metadata too
+    QMap<QString, QStringList> removed_mods;
+    for (const auto& path : files)
+    {
+        const QFileInfo file(path);
+        if (file.dir().dirName() == "mods"_L1)
+        {
+            QString name = file.fileName();
+            if (name.endsWith(".disabled"_L1))
+            {
+                name.chop(9);
+            }
+            removed_mods[file.absolutePath()].append(name);
+        }
+
+        if (!QFile::exists(path))
+        {
+            continue;
+        }
+        qCDebug(lcLauncher) << "Removing" << path;
+        if (!QFile::remove(path))
+        {
+            qCCritical(lcLauncher)
+                << "Couldn't remove the old conflicting files.";
+            emitFailed(tr("Failed to remove old conflicting files."));
+            return false;
+        }
+    }
+
+    for (auto it = removed_mods.cbegin(); it != removed_mods.cend(); ++it)
+    {
+        ModpackMetadata::remove(QDir(it.key()), it.value());
+    }
+    return true;
 }
 
 #include "moc_InstanceTask.cpp"
