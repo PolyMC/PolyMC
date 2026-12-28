@@ -44,10 +44,9 @@
 
 #include "java/JavaInstallList.h"
 #include "Application.h"
-#include "java/JavaChecker.h"
-#include "java/JavaCheckerJob.h"
-#include "java/JavaUtils.h"
 #include "FileSystem.h"
+#include "java/JavaChecker.h"
+#include "java/JavaUtils.h"
 #include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
@@ -169,12 +168,8 @@ void JavaInstallList::sortVersions()
     std::sort(m_vlist.begin(), m_vlist.end(), sortJavas);
 }
 
-JavaListLoadTask::JavaListLoadTask(JavaInstallList* list) : Task()
-{
-    m_list = list;
-}
-
-JavaListLoadTask::~JavaListLoadTask()
+JavaListLoadTask::JavaListLoadTask(JavaInstallList* list)
+    : Task(), m_list(list)
 {
 }
 
@@ -182,13 +177,10 @@ void JavaListLoadTask::executeTask()
 {
     setStatus(tr("Detecting Java installations"));
 
-    JavaUtils java_utils;
-    const QList<QString> candidate_paths = java_utils.FindJavaPaths();
-
-    m_job.reset(new JavaCheckerJob(u"Java detection"_s));
-    connect(m_job.get(), &Task::finished, this,
-            &JavaListLoadTask::javaCheckerFinished);
-    connect(m_job.get(), &Task::progress, this, &Task::setProgress);
+    const QList<QString> candidate_paths = JavaUtils::findJavaPaths();
+    m_checkers.clear();
+    m_results.clear();
+    m_finished_count = 0;
 
     qCDebug(lcJava) << "Probing the following Java paths: ";
     int id = 0;
@@ -208,44 +200,63 @@ void JavaListLoadTask::executeTask()
 
         qCDebug(lcJava) << " " << clean;
 
-        auto candidate_checker = new JavaChecker();
-        candidate_checker->m_path = clean;
-        candidate_checker->m_id = id;
-        m_job->addJavaCheckerAction(JavaCheckerPtr(candidate_checker));
-
-        id++;
+        auto checker = makeUniqueQObjectPtr<JavaChecker>();
+        checker->m_path = clean;
+        checker->m_id = id++;
+        connect(checker.get(), &JavaChecker::checkFinished, this,
+                &JavaListLoadTask::onCheckerFinished);
+        m_checkers.push_back(std::move(checker));
     }
 
-    m_job->start();
+    if (m_checkers.empty())
+    {
+        QMetaObject::invokeMethod(this, &JavaListLoadTask::finishDetection,
+                                  Qt::QueuedConnection);
+        return;
+    }
+
+    m_results.resize(static_cast<qsizetype>(m_checkers.size()));
+    setProgress(0, static_cast<qint64>(m_checkers.size()));
+    for (const auto& checker : m_checkers)
+    {
+        checker->performCheck();
+    }
 }
 
-void JavaListLoadTask::javaCheckerFinished()
+void JavaListLoadTask::onCheckerFinished(const JavaCheckResult& result)
 {
-    QList<JavaInstallPtr> candidates;
-    const auto results = m_job->getResults();
+    ++m_finished_count;
+    setProgress(m_finished_count, static_cast<qint64>(m_checkers.size()));
+
+    if (result.id >= 0 && result.id < m_results.size())
+    {
+        m_results.replace(result.id, result);
+    }
+
+    if (m_finished_count == static_cast<int>(m_checkers.size()))
+    {
+        finishDetection();
+    }
+}
+
+void JavaListLoadTask::finishDetection()
+{
+    QList<BaseVersionPtr> versions;
 
     qCDebug(lcJava) << "Found the following valid Java installations:";
-    for (const JavaCheckResult& result : std::as_const(results))
+    for (const JavaCheckResult& result : std::as_const(m_results))
     {
         if (result.validity == JavaCheckResult::Validity::Valid)
         {
             JavaInstallPtr java_install(new JavaInstall());
-
             java_install->id = result.javaVersion;
             java_install->arch = result.realPlatform;
             java_install->path = result.path;
-            candidates.append(java_install);
+            versions.append(java_install);
 
             qCDebug(lcJava) << " " << java_install->id.toString()
                             << java_install->arch << java_install->path;
         }
-    }
-
-    QList<BaseVersionPtr> versions;
-    versions.reserve(candidates.size());
-    for (const auto& java : std::as_const(candidates))
-    {
-        versions.append(java);
     }
 
     if (m_list)

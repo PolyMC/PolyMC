@@ -15,20 +15,18 @@
 
 #pragma once
 
-#include <QObject>
-#include <QAbstractListModel>
 #include <QList>
+#include <QObject>
 #include <QPointer>
 #include <QVariant>
+#include <vector>
 
 #include "BaseVersion.h"
 #include "BaseVersionList.h"
-#include "tasks/Task.h"
-
-#include "JavaCheckerJob.h"
+#include "JavaChecker.h"
 #include "JavaInstall.h"
-
 #include "QObjectPtr.h"
+#include "tasks/Task.h"
 
 class JavaListLoadTask;
 
@@ -76,13 +74,18 @@ class JavaListLoadTask : public Task
 
 public:
     explicit JavaListLoadTask(JavaInstallList* list);
-    virtual ~JavaListLoadTask();
+    ~JavaListLoadTask() override = default;
 
     void executeTask() override;
-public Q_SLOTS:
-    void javaCheckerFinished();
 
-protected:
-    unique_qobject_ptr<JavaCheckerJob> m_job;
+private Q_SLOTS:
+    void onCheckerFinished(const JavaCheckResult& result);
+
+private:
+    void finishDetection();
+
     QPointer<JavaInstallList> m_list;
+    std::vector<JavaCheckerPtr> m_checkers;
+    QList<JavaCheckResult> m_results;
+    int m_finished_count = 0;
 };

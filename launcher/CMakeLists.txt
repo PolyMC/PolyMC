@@ -40,7 +40,6 @@ set(LAUNCHER_SOURCES
     icons/MMCIcon.cpp
     icons/ThemedIconEngine.cpp
     java/JavaChecker.cpp
-    java/JavaCheckerJob.cpp
     java/JavaInstall.cpp
     java/JavaInstallList.cpp
     java/JavaUtils.cpp
