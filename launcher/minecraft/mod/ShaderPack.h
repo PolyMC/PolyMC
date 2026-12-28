@@ -47,10 +47,6 @@ public:
     explicit ShaderPack(const QFileInfo& file) : Resource(file)
     {
     }
-    ShaderPack(const QDir& dir, const Metadata::ModStruct& metadata)
-        : Resource(dir, metadata)
-    {
-    }
 
     [[nodiscard]] ShaderPackFormat packFormat() const
     {

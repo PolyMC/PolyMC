@@ -416,7 +416,7 @@ void PackInstallTask::diffAgainstOldVersion(const Version& old_version)
         if (!old_kept[static_cast<size_t>(i)])
         {
             InstanceTask::schedulePackFileRemoval(
-                old_game_root, old_paths.at(i), true, m_files_to_remove);
+                old_game_root, old_paths.at(i), m_files_to_remove);
         }
     }
 }

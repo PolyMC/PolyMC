@@ -60,10 +60,6 @@ public:
     ResourcePack(const QFileInfo& file) : Resource(file)
     {
     }
-    ResourcePack(const QDir& dir, const Metadata::ModStruct& metadata)
-        : Resource(dir, metadata)
-    {
-    }
 
     /** Gets the numerical ID of the pack format. */
     [[nodiscard]] int packFormat() const

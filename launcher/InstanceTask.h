@@ -102,7 +102,6 @@ public:
                                           QStringView relative_path);
     static void schedulePackFileRemoval(const QString& game_root,
                                         QStringView relative_path,
-                                        bool include_disabled,
                                         QStringList& out);
 
 protected:

@@ -42,13 +42,13 @@
 
 #include "Application.h"
 #include "minecraft/mod/tasks/LocalModParseTask.h"
-#include "minecraft/mod/tasks/ModFolderLoadTask.h"
 
 using namespace Qt::StringLiterals;
 
 ModFolderModel::ModFolderModel(const QString& dir, bool indexed)
     : ResourceFolderModel(QDir(dir), indexed)
 {
+    m_resource_creator = &createResource<Mod>;
     m_column_sort_keys = {SortType::ENABLED,  SortType::NAME,
                           SortType::VERSION,  SortType::DATE,
                           SortType::PROVIDER, SortType::DO_UPDATES};
@@ -186,20 +186,6 @@ QVariant ModFolderModel::headerData(int section,
 int ModFolderModel::columnCount(const QModelIndex& /*parent*/) const
 {
     return NUM_COLUMNS;
-}
-
-Task* ModFolderModel::createUpdateTask()
-{
-    auto index_dir = indexDir();
-    auto* task = new ModFolderLoadTask(dir(), index_dir, m_is_indexed,
-                                       m_first_folder_load);
-    m_first_folder_load = false;
-    return task;
-}
-
-std::map<QString, Resource::Ptr>& ModFolderModel::updateTaskResults(Task& task)
-{
-    return static_cast<ModFolderLoadTask&>(task).result().m_resources;
 }
 
 Task* ModFolderModel::createParseTask(Resource& resource, int ticket)

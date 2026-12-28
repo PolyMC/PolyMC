@@ -855,11 +855,8 @@ void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
                                         Resource* resource, const QString& hash)
 {
     // Prevent file name mismatch
-    version.fileName = resource->fileinfo().fileName();
-    if (version.fileName.endsWith(".disabled"_L1))
-    {
-        version.fileName.chop(9);
-    }
+    version.fileName =
+        Resource::stripDisabledSuffix(resource->fileinfo().fileName());
 
     LocalModUpdateTask update_task(m_index_dir, pack, version);
     update_task.start();

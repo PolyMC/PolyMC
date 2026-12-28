@@ -28,22 +28,13 @@
 
 #include "ArchiveReader.h"
 #include "MMCZip.h"
+#include "mod/Resource.h"
 
 using namespace Qt::StringLiterals;
 
 namespace
 {
 constexpr int64_t k_max_manifest_inspect_bytes = 1024 * 1024;
-
-QString stripDisabledSuffix(const QString& name)
-{
-    constexpr QLatin1StringView disabled_suffix(".disabled");
-    if (name.endsWith(disabled_suffix, Qt::CaseInsensitive))
-    {
-        return name.chopped(disabled_suffix.size());
-    }
-    return name;
-}
 
 bool isIgnoredWrapperFolder(QStringView folder) noexcept
 {
@@ -437,7 +428,7 @@ bool isCandidateInstanceDrop(const QFileInfo& info)
         return false;
     }
 
-    const QString name = stripDisabledSuffix(info.fileName());
+    const QString name = Resource::stripDisabledSuffix(info.fileName());
     return name.endsWith(".jar"_L1, Qt::CaseInsensitive) ||
            name.endsWith(".zip"_L1, Qt::CaseInsensitive) ||
            name.endsWith(".litemod"_L1, Qt::CaseInsensitive) ||
@@ -459,7 +450,7 @@ InstanceContentType classifyInstanceContent(const QFileInfo& info)
         return InstanceContentType::Unknown;
     }
 
-    const QString name = stripDisabledSuffix(info.fileName());
+    const QString name = Resource::stripDisabledSuffix(info.fileName());
     if (name.endsWith(".mrpack"_L1, Qt::CaseInsensitive))
     {
         return InstanceContentType::Modpack;

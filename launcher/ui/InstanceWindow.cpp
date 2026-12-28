@@ -767,8 +767,7 @@ void InstanceWindow::processPendingDrops()
         }
 
         if (!target_model->canInteract() &&
-            (QFile::exists(normalized_dst) ||
-             QFile::exists(normalized_dst + u".disabled"_s)))
+            target_model->hasResourceFile(file_name))
         {
             notes.append(
                 tr("%1: cannot overwrite an existing file while the instance "

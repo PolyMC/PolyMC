@@ -37,28 +37,14 @@
 #include "TexturePackFolderModel.h"
 
 #include <QDir>
-#include <QFileInfo>
 
 #include "minecraft/mod/TexturePack.h"
-#include "minecraft/mod/tasks/BasicFolderLoadTask.h"
 #include "minecraft/mod/tasks/LocalTexturePackParseTask.h"
 
 TexturePackFolderModel::TexturePackFolderModel(const QString& dir)
     : ResourceFolderModel(QDir(dir))
 {
-}
-
-namespace
-{
-Resource* createTexturePack(const QFileInfo& entry)
-{
-    return new TexturePack(entry);
-}
-}  // namespace
-
-Task* TexturePackFolderModel::createUpdateTask()
-{
-    return new BasicFolderLoadTask(m_dir, createTexturePack);
+    m_resource_creator = &createResource<TexturePack>;
 }
 
 Task* TexturePackFolderModel::createParseTask(Resource& resource, int ticket)

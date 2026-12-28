@@ -111,9 +111,7 @@ void ModDownloadTask::executeTask()
                 tr("Cannot modify files while the instance is running."));
             return;
         }
-        const QString target_path = mods->dir().absoluteFilePath(file_name);
-        if (QFile::exists(target_path) ||
-            QFile::exists(target_path + u".disabled"_s))
+        if (mods->hasResourceFile(file_name))
         {
             emitFailed(
                 tr("Cannot overwrite '%1' while the instance is running.")

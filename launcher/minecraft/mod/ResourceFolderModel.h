@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <QVariant>
 
 #include <map>
@@ -49,6 +50,7 @@ public:
         return {QStringLiteral("%1/.index").arg(m_dir.absolutePath())};
     }
 
+    [[nodiscard]] bool hasResourceFile(QStringView file_name) const;
     virtual bool installResource(QString path);
     virtual bool uninstallResource(QString filename, bool preserve = false);
     virtual bool deleteResources(const QModelIndexList& indexes);
@@ -148,9 +150,15 @@ Q_SIGNALS:
     void updateFinished();
 
 protected:
-    [[nodiscard]] virtual Task* createUpdateTask();
-    [[nodiscard]] virtual std::map<QString, Resource::Ptr>& updateTaskResults(
-        Task& task);
+    using ResourceCreateFunc = Resource* (*)(const QFileInfo&);
+
+    template <typename T>
+    [[nodiscard]] static Resource* createResource(const QFileInfo& entry)
+    {
+        return new T(entry);
+    }
+
+    [[nodiscard]] Task* createUpdateTask();
     [[nodiscard]] virtual Task* createParseTask(Resource& /*resource*/,
                                                 int /*ticket*/)
     {
@@ -204,6 +212,7 @@ protected:
     bool m_can_add = false;
     bool m_is_indexed = false;
     bool m_first_folder_load = true;
+    ResourceCreateFunc m_resource_creator = &createResource<Resource>;
     QDir m_dir;
     std::vector<Resource::Ptr> m_resources;
 

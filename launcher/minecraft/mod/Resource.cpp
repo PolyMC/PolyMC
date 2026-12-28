@@ -13,6 +13,37 @@
 
 using namespace Qt::StringLiterals;
 
+namespace
+{
+constexpr QLatin1StringView k_disabled_suffix(".disabled");
+
+bool hasDisabledSuffix(QStringView path) noexcept
+{
+    if (path.size() <= k_disabled_suffix.size() ||
+        !path.endsWith(k_disabled_suffix, Qt::CaseInsensitive))
+    {
+        return false;
+    }
+    const QChar prev = path.at(path.size() - k_disabled_suffix.size() - 1);
+    return prev != u'/' && prev != u'\\';
+}
+
+QStringView stripThePrefix(QStringView text) noexcept
+{
+    if (text.size() >= 4 &&
+        (text.startsWith("the "_L1, Qt::CaseInsensitive) ||
+         text.startsWith("teh "_L1, Qt::CaseInsensitive)))
+    {
+        text = text.sliced(4);
+        while (text.startsWith(u' '))
+        {
+            text = text.sliced(1);
+        }
+    }
+    return text.trimmed();
+}
+}  // namespace
+
 Resource::Resource(QObject* parent) : QObject(parent)
 {
 }
@@ -22,11 +53,40 @@ Resource::Resource(const QFileInfo& file) : QObject()
     setFile(file);
 }
 
-Resource::Resource(const QDir& dir, const Metadata::ModStruct& metadata)
-    : Resource(QFileInfo(dir.absoluteFilePath(metadata.filename)))
+QString Resource::stripDisabledSuffix(QString path)
 {
-    m_name = metadata.name;
-    m_metadata = std::make_shared<Metadata::ModStruct>(metadata);
+    if (hasDisabledSuffix(path))
+    {
+        path.chop(k_disabled_suffix.size());
+    }
+    return path;
+}
+
+QString Resource::withDisabledSuffix(QString path)
+{
+    if (path.isEmpty() || hasDisabledSuffix(path))
+    {
+        return path;
+    }
+    path += k_disabled_suffix;
+    return path;
+}
+
+QString Resource::toggleDisabledSuffix(QStringView path)
+{
+    if (path.isEmpty())
+    {
+        return {};
+    }
+    if (hasDisabledSuffix(path))
+    {
+        return path.chopped(k_disabled_suffix.size()).toString();
+    }
+    QString result;
+    result.reserve(path.size() + k_disabled_suffix.size());
+    result.append(path);
+    result.append(k_disabled_suffix);
+    return result;
 }
 
 QString Resource::name() const
@@ -91,9 +151,9 @@ void Resource::parseFile()
     }
     else if (m_file_info.isFile())
     {
-        if (file_name.endsWith(".disabled"_L1))
+        if (hasDisabledSuffix(file_name))
         {
-            file_name.chop(9);
+            file_name.chop(k_disabled_suffix.size());
             m_enabled = false;
         }
 
@@ -117,24 +177,6 @@ void Resource::parseFile()
 
     m_changed_date_time = m_file_info.lastModified();
 }
-
-namespace
-{
-QStringView stripThePrefix(QStringView text) noexcept
-{
-    if (text.size() >= 4 &&
-        (text.startsWith("the "_L1, Qt::CaseInsensitive) ||
-         text.startsWith("teh "_L1, Qt::CaseInsensitive)))
-    {
-        text = text.sliced(4);
-        while (text.startsWith(u' '))
-        {
-            text = text.sliced(1);
-        }
-    }
-    return text.trimmed();
-}
-}  // namespace
 
 std::pair<int, bool> Resource::compare(const Resource& other,
                                        SortType type) const
@@ -217,22 +259,14 @@ bool Resource::enable(EnableAction action)
         return false;
     }
 
-    QString path = m_file_info.absoluteFilePath();
-    QFile file(path);
-
-    bool should_enable = true;
-    switch (action)
+    bool should_enable = !m_enabled;
+    if (action == EnableAction::ENABLE)
     {
-        case EnableAction::ENABLE:
-            should_enable = true;
-            break;
-        case EnableAction::DISABLE:
-            should_enable = false;
-            break;
-        case EnableAction::TOGGLE:
-        default:
-            should_enable = !enabled();
-            break;
+        should_enable = true;
+    }
+    else if (action == EnableAction::DISABLE)
+    {
+        should_enable = false;
     }
 
     if (m_enabled == should_enable)
@@ -240,34 +274,15 @@ bool Resource::enable(EnableAction action)
         return false;
     }
 
-    if (should_enable)
+    const QString old_path = m_file_info.absoluteFilePath();
+    const QString new_path = should_enable ? stripDisabledSuffix(old_path)
+                                           : withDisabledSuffix(old_path);
+    if (new_path == old_path || !QFile::rename(old_path, new_path))
     {
-        // m_enabled is false, but there's no '.disabled' suffix.
-        // TODO: Report error?
-        if (!path.endsWith(".disabled"_L1))
-        {
-            return false;
-        }
-        path.chop(9);
-
-        if (!file.rename(path))
-        {
-            return false;
-        }
-    }
-    else
-    {
-        path += ".disabled"_L1;
-
-        if (!file.rename(path))
-        {
-            return false;
-        }
+        return false;
     }
 
-    setFile(QFileInfo(path));
-
-    m_enabled = should_enable;
+    setFile(QFileInfo(new_path));
     return true;
 }
 

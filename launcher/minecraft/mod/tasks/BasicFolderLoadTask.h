@@ -2,14 +2,13 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QThread>
 
 #include <atomic>
 #include <map>
-#include <memory>
+#include <utility>
 
 #include "minecraft/mod/MetadataHandler.h"
 #include "minecraft/mod/Resource.h"
@@ -17,7 +16,7 @@
 #include "tasks/Task.h"
 
 /** Folder load task for external resources, with optional .index metadata
- *  reconciliation (matching ModFolderLoadTask).
+ *  reconciliation.
  */
 class BasicFolderLoadTask : public Task
 {
@@ -28,6 +27,20 @@ public:
         std::map<QString, Resource::Ptr> resources;
     };
 
+    using CreateFunc = Resource* (*)(const QFileInfo&);
+
+    BasicFolderLoadTask(QDir dir, QDir index, bool indexed, bool clean,
+                        CreateFunc creator)
+        : Task(nullptr),
+          m_dir(std::move(dir)),
+          m_index_dir(std::move(index)),
+          m_is_indexed(indexed),
+          m_clean_orphan(clean),
+          m_create_func(creator ? creator : createResource),
+          m_thread_to_spawn_into(thread())
+    {
+    }
+
     [[nodiscard]] Result& result() noexcept
     {
         return m_result;
@@ -35,33 +48,6 @@ public:
     [[nodiscard]] const Result& result() const noexcept
     {
         return m_result;
-    }
-
-public:
-    using CreateFunc = Resource* (*)(const QFileInfo&);
-    using CreateFromMetadataFunc = Resource* (*)(const QDir&,
-                                                 const Metadata::ModStruct&);
-
-    BasicFolderLoadTask(QDir dir) : BasicFolderLoadTask(dir, createResource)
-    {
-    }
-    BasicFolderLoadTask(QDir dir, CreateFunc creator)
-        : BasicFolderLoadTask(std::move(dir), {}, false, false, creator,
-                              nullptr)
-    {
-    }
-    BasicFolderLoadTask(QDir dir, QDir index, bool indexed, bool clean,
-                        CreateFunc creator, CreateFromMetadataFunc metacreator)
-        : Task(nullptr),
-          m_dir(std::move(dir)),
-          m_index_dir(std::move(index)),
-          m_is_indexed(indexed),
-          m_clean_orphan(clean),
-          m_create_func(creator ? creator : createResource),
-          m_create_meta_func(metacreator ? metacreator
-                                         : createResourceFromMetadata),
-          m_thread_to_spawn_into(thread())
-    {
     }
 
     const QLoggingCategory& logCategory() const override
@@ -81,13 +67,18 @@ public:
 
     void executeTask() override
     {
-        std::map<QString, Resource::Ptr> loaded;
-
+        std::map<QString, Metadata::ModStruct> indexed_metadata;
         if (m_is_indexed)
         {
-            loadMetadataEntries(loaded);
+            loadMetadataEntries(indexed_metadata);
+            if (m_aborted)
+            {
+                emitAborted();
+                return;
+            }
         }
 
+        std::map<QString, Resource::Ptr> loaded;
         m_dir.refresh();
         for (const auto& entry : m_dir.entryInfoList())
         {
@@ -104,69 +95,47 @@ public:
             Resource::Ptr resource(m_create_func(entry));
             const QString id = resource->internal_id();
 
-            if (!m_is_indexed)
+            if (m_is_indexed)
             {
-                resource->moveToThread(m_thread_to_spawn_into);
-                loaded[id] = std::move(resource);
-                continue;
-            }
-
-            if (resource->enabled())
-            {
-                auto it = loaded.find(id);
-                if (it != loaded.end())
+                const QString base_id = Resource::stripDisabledSuffix(id);
+                if (auto it = indexed_metadata.find(base_id);
+                    it != indexed_metadata.end())
                 {
-                    it->second->setStatus(ModStatus::Installed);
+                    resource->setMetadata(it->second);
+                    resource->setStatus(ModStatus::Installed);
+                    indexed_metadata.erase(it);
                 }
                 else
                 {
                     resource->setStatus(ModStatus::NoMetadata);
-                    loaded[id] = std::move(resource);
                 }
+            }
+
+            loaded[id] = std::move(resource);
+        }
+
+        for (const auto& [base_id, metadata] : indexed_metadata)
+        {
+            if (m_aborted)
+            {
+                emitAborted();
+                return;
+            }
+            if (m_clean_orphan)
+            {
+                // Only remove the metadata: the file it points to doesn't
+                // exist, and the filename comes from the metadata itself, so it
+                // can't be trusted for deletion
+                Metadata::remove(m_index_dir, metadata.slug);
             }
             else
             {
-                const QString chopped_id = id.chopped(9);
-                auto it = loaded.find(chopped_id);
-                if (it != loaded.end())
-                {
-                    const auto metadata = it->second->metadata();
-                    if (metadata)
-                    {
-                        resource->setMetadata(*metadata);
-                        resource->setStatus(ModStatus::Installed);
-                        loaded.erase(it);
-                    }
-                    else
-                    {
-                        resource->setStatus(ModStatus::NoMetadata);
-                    }
-                }
-                else
-                {
-                    resource->setStatus(ModStatus::NoMetadata);
-                }
+                Resource::Ptr resource(m_create_func(
+                    QFileInfo(m_dir.absoluteFilePath(metadata.filename))));
+                resource->setMetadata(metadata);
+                resource->setStatus(ModStatus::NotInstalled);
+                const QString id = resource->internal_id();
                 loaded[id] = std::move(resource);
-            }
-        }
-
-        if (m_is_indexed && m_clean_orphan)
-        {
-            for (auto it = loaded.begin(); it != loaded.end();)
-            {
-                if (it->second->status() == ModStatus::NotInstalled)
-                {
-                    if (it->second->metadata())
-                    {
-                        Metadata::remove(m_index_dir,
-                                         it->second->metadata()->slug);
-                    }
-                    it = loaded.erase(it);
-                }
-                else
-                {
-                    ++it;
-                }
             }
         }
 
@@ -190,7 +159,8 @@ public:
     }
 
 private:
-    void loadMetadataEntries(std::map<QString, Resource::Ptr>& loaded)
+    void loadMetadataEntries(
+        std::map<QString, Metadata::ModStruct>& indexed_metadata)
     {
         m_index_dir.refresh();
         for (const auto& entry : m_index_dir.entryList(QDir::Files))
@@ -204,21 +174,14 @@ private:
             {
                 continue;
             }
-            Resource::Ptr resource(m_create_meta_func(m_dir, metadata));
-            resource->setStatus(ModStatus::NotInstalled);
-            const QString id = resource->internal_id();
-            loaded[id] = std::move(resource);
+            indexed_metadata[Resource::stripDisabledSuffix(metadata.filename)] =
+                metadata;
         }
     }
 
     static Resource* createResource(const QFileInfo& entry)
     {
         return new Resource(entry);
-    }
-    static Resource* createResourceFromMetadata(
-        const QDir& dir, const Metadata::ModStruct& metadata)
-    {
-        return new Resource(dir, metadata);
     }
 
     QDir m_dir;
@@ -230,7 +193,6 @@ private:
     std::atomic<bool> m_aborted = false;
 
     CreateFunc m_create_func;
-    CreateFromMetadataFunc m_create_meta_func;
 
     /** This is the thread in which we should put new resource objects */
     QThread* m_thread_to_spawn_into;

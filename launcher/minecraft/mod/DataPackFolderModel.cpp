@@ -35,13 +35,10 @@
 
 #include "DataPackFolderModel.h"
 
-#include <QFileInfo>
-
-#include "minecraft/mod/tasks/BasicFolderLoadTask.h"
-
 DataPackFolderModel::DataPackFolderModel(const QString& dir)
     : ResourcePackFolderModel(dir)
 {
+    m_resource_creator = &createResource<DataPack>;
 }
 
 QString DataPackFolderModel::packFormatToolTip() const
@@ -80,28 +77,6 @@ QVariant DataPackFolderModel::headerData(int section,
         }
     }
     return ResourcePackFolderModel::headerData(section, orientation, role);
-}
-
-namespace
-{
-Resource* createDataPack(const QFileInfo& entry)
-{
-    return new DataPack(entry);
-}
-Resource* createDataPackFromMetadata(const QDir& dir,
-                                     const Metadata::ModStruct& metadata)
-{
-    return new DataPack(dir, metadata);
-}
-}  // namespace
-
-Task* DataPackFolderModel::createUpdateTask()
-{
-    auto* task = new BasicFolderLoadTask(
-        m_dir, indexDir(), m_is_indexed, m_first_folder_load, createDataPack,
-        createDataPackFromMetadata);
-    m_first_folder_load = false;
-    return task;
 }
 
 #include "moc_DataPackFolderModel.cpp"

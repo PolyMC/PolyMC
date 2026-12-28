@@ -57,8 +57,9 @@ public:
     using WeakPtr = QPointer<Mod>;
 
     Mod() = default;
-    Mod(const QFileInfo& file);
-    Mod(const QDir& dir, const Metadata::ModStruct& metadata);
+    Mod(const QFileInfo& file) : Resource(file)
+    {
+    }
     Mod(const QString& path) : Mod(QFileInfo(path))
     {
     }

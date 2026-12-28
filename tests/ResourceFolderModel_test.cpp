@@ -485,6 +485,146 @@ private Q_SLOTS:
                  "Restarting watching after deletion did not finish update.");
         QVERIFY(model.stopWatching());
     }
+
+    void testDisabledSuffixHelpersAndConflicts()
+    {
+        QCOMPARE(Resource::stripDisabledSuffix(u"mod.jar"_s), u"mod.jar"_s);
+        QCOMPARE(Resource::stripDisabledSuffix(u"mod.jar.disabled"_s),
+                 u"mod.jar"_s);
+        QCOMPARE(Resource::stripDisabledSuffix(u"mod.jar.DISABLED"_s),
+                 u"mod.jar"_s);
+        QCOMPARE(Resource::stripDisabledSuffix(u".disabled"_s),
+                 u".disabled"_s);
+        QCOMPARE(Resource::stripDisabledSuffix(u"/mods/.disabled"_s),
+                 u"/mods/.disabled"_s);
+
+        QCOMPARE(Resource::withDisabledSuffix(u"mod.jar"_s),
+                 u"mod.jar.disabled"_s);
+        QCOMPARE(Resource::withDisabledSuffix(u"mod.jar.disabled"_s),
+                 u"mod.jar.disabled"_s);
+        QCOMPARE(Resource::withDisabledSuffix(u"mod.jar.DISABLED"_s),
+                 u"mod.jar.DISABLED"_s);
+        QCOMPARE(Resource::withDisabledSuffix(QString()), QString());
+
+        QCOMPARE(Resource::toggleDisabledSuffix(u"mod.jar"),
+                 u"mod.jar.disabled"_s);
+        QCOMPARE(Resource::toggleDisabledSuffix(u"mod.jar.disabled"),
+                 u"mod.jar"_s);
+        QCOMPARE(Resource::toggleDisabledSuffix(u"mod.jar.DISABLED"),
+                 u"mod.jar"_s);
+        QCOMPARE(Resource::toggleDisabledSuffix(u""), QString());
+
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+
+        const QString staging_dir = FS::pathCombine(tmp.path(), u"staging"_s);
+        QVERIFY(QDir().mkpath(staging_dir));
+        const QString disabled_src =
+            FS::pathCombine(staging_dir, u"supercoolmod.jar.disabled"_s);
+        QVERIFY(QFile::copy(mod_src, disabled_src));
+
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        ModFolderModel model(mods_dir, true);
+        model.enableAdding(true);
+
+        // Install enabled mod, then verify conflict detection in both directions
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.installResource(mod_src));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QVERIFY(model.hasResourceFile(u"supercoolmod.jar"));
+        QVERIFY(model.hasResourceFile(u"supercoolmod.jar.disabled"));
+
+        // While locked, installing a .disabled file over an enabled file fails
+        model.disableInteraction(true);
+        QVERIFY(!model.installResource(disabled_src));
+        QVERIFY(QFile::exists(FS::pathCombine(mods_dir, u"supercoolmod.jar"_s)));
+        QVERIFY(!QFile::exists(
+            FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s)));
+
+        // While unlocked, installing the .disabled file replaces the enabled one
+        model.disableInteraction(false);
+        spy.clear();
+        QVERIFY(model.installResource(disabled_src));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QVERIFY(
+            !QFile::exists(FS::pathCombine(mods_dir, u"supercoolmod.jar"_s)));
+        QVERIFY(QFile::exists(
+            FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s)));
+        QCOMPARE(model.size(), 1);
+        QVERIFY(!model.at(0).enabled());
+
+        // Uninstall by base (metadata) filename removes the .disabled file
+        spy.clear();
+        QVERIFY(model.uninstallResource(u"supercoolmod.jar"_s));
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 0);
+        QVERIFY(!QFile::exists(
+            FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s)));
+    }
+
+    void testIndexedLoadWithDisabledAndDuplicateMod()
+    {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+
+        const QString mod_src =
+            QFINDTESTDATA("testdata/ResourcePackParse/supercoolmod.jar");
+        QVERIFY(!mod_src.isEmpty());
+
+        const QString mods_dir = FS::pathCombine(tmp.path(), u"mods"_s);
+        const QString index_dir = FS::pathCombine(mods_dir, u".index"_s);
+        QVERIFY(QDir().mkpath(index_dir));
+
+        QFile meta_file(FS::pathCombine(index_dir, u"supercoolmod.pw.toml"_s));
+        QVERIFY(meta_file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        meta_file.write(
+            "name = 'SuperCoolMod'\n"
+            "filename = 'supercoolmod.jar'\n"
+            "side = 'both'\n"
+            "[download]\n"
+            "mode = 'url'\n"
+            "url = 'https://example.invalid/supercoolmod.jar'\n"
+            "hash-format = 'sha1'\n"
+            "hash = 'deadbeef'\n"
+            "[update.modrinth]\n"
+            "mod-id = 'abc123'\n"
+            "version = 'ver1'\n");
+        meta_file.close();
+
+        // Disabled mod alone reconciles with .index metadata
+        const QString disabled_path =
+            FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s);
+        QVERIFY(QFile::copy(mod_src, disabled_path));
+
+        ModFolderModel model(mods_dir, true);
+        QSignalSpy spy(&model, &ResourceFolderModel::updateFinished);
+        QVERIFY(model.update());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 1);
+        QVERIFY(!model.at(0).enabled());
+        QCOMPARE(model.at(0).status(), ModStatus::Installed);
+        QVERIFY(model.at(0).metadata() != nullptr);
+        QCOMPARE(model.at(0).metadata()->slug, u"supercoolmod"_s);
+
+        // When both enabled and disabled files exist, neither erases the other
+        const QString enabled_path =
+            FS::pathCombine(mods_dir, u"supercoolmod.jar"_s);
+        QVERIFY(QFile::copy(mod_src, enabled_path));
+
+        spy.clear();
+        QVERIFY(model.update());
+        QVERIFY2(waitForUpdate(spy),
+                 "Timer has expired. The update never finished.");
+        QCOMPARE(model.size(), 2);
+    }
 };
 
 QTEST_GUILESS_MAIN(ResourceFolderModelTest)

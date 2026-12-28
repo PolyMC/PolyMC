@@ -246,6 +246,17 @@ bool ResourceFolderModel::stopWatching(const QStringList& paths)
     return failed_paths.isEmpty();
 }
 
+bool ResourceFolderModel::hasResourceFile(QStringView file_name) const
+{
+    if (file_name.isEmpty())
+    {
+        return false;
+    }
+    const QString target = m_dir.filePath(file_name.toString());
+    return QFileInfo::exists(target) ||
+           QFileInfo::exists(Resource::toggleDisabledSuffix(target));
+}
+
 bool ResourceFolderModel::installResource(QString path)
 {
     if (!canAdd())
@@ -294,7 +305,7 @@ bool ResourceFolderModel::installResource(QString path)
             // allow adding brand-new files without deleting/overwriting
             // existing ones that the game may have open.
             for (const QString& old_path :
-                 {new_path, QString(new_path + u".disabled"_s)})
+                 {new_path, Resource::toggleDisabledSuffix(new_path)})
             {
                 if (!QFile::exists(old_path))
                 {
@@ -327,9 +338,6 @@ bool ResourceFolderModel::installResource(QString path)
 
             FS::updateTimestamp(new_path);
 
-            const QFileInfo new_path_info(new_path);
-            resource.setFile(new_path_info);
-
             if (!m_is_watching)
             {
                 update();
@@ -354,9 +362,6 @@ bool ResourceFolderModel::installResource(QString path)
                 return false;
             }
 
-            const QFileInfo new_path_info(new_path);
-            resource.setFile(new_path_info);
-
             if (!m_is_watching)
             {
                 update();
@@ -372,25 +377,38 @@ bool ResourceFolderModel::installResource(QString path)
 
 bool ResourceFolderModel::uninstallResource(QString filename, bool preserve)
 {
+    Resource* target = nullptr;
+    const QString alternate = Resource::toggleDisabledSuffix(filename);
     for (auto& resource : m_resources)
     {
-        if (resource->fileinfo().fileName() == filename)
+        const QString name = resource->fileinfo().fileName();
+        if (name == filename)
         {
-            bool destroyed = false;
-            if (m_is_indexed)
-            {
-                QDir index_dir = indexDir();
-                destroyed = resource->destroy(index_dir, preserve);
-            }
-            else
-            {
-                destroyed = resource->destroy();
-            }
-            update();
-            return destroyed;
+            target = resource.get();
+            break;
+        }
+        if (!target && name == alternate)
+        {
+            target = resource.get();
         }
     }
-    return false;
+    if (!target)
+    {
+        return false;
+    }
+
+    bool destroyed = false;
+    if (m_is_indexed)
+    {
+        QDir index_dir = indexDir();
+        destroyed = target->destroy(index_dir, preserve);
+    }
+    else
+    {
+        destroyed = target->destroy();
+    }
+    update();
+    return destroyed;
 }
 
 bool ResourceFolderModel::deleteResources(const QModelIndexList& indexes)
@@ -804,18 +822,19 @@ void ResourceFolderModel::onUpdateSucceeded()
     {
         return;
     }
-    applyUpdates(updateTaskResults(*m_current_update_task));
+    applyUpdates(
+        static_cast<BasicFolderLoadTask&>(*m_current_update_task)
+            .result()
+            .resources);
 }
 
 Task* ResourceFolderModel::createUpdateTask()
 {
-    return new BasicFolderLoadTask(m_dir);
-}
-
-std::map<QString, Resource::Ptr>& ResourceFolderModel::updateTaskResults(
-    Task& task)
-{
-    return static_cast<BasicFolderLoadTask&>(task).result().resources;
+    auto* task = new BasicFolderLoadTask(
+        m_dir, m_is_indexed ? indexDir() : QDir(), m_is_indexed,
+        m_first_folder_load, m_resource_creator);
+    m_first_folder_load = false;
+    return task;
 }
 
 void ResourceFolderModel::watchIndexDirIfPresent()

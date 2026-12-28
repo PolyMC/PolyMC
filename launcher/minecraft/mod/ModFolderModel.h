@@ -73,9 +73,6 @@ public:
                         int role = Qt::DisplayRole) const override;
     int columnCount(const QModelIndex& parent) const override;
 
-    [[nodiscard]] Task* createUpdateTask() override;
-    [[nodiscard]] std::map<QString, Resource::Ptr>& updateTaskResults(
-        Task& task) override;
     [[nodiscard]] Task* createParseTask(Resource& resource,
                                         int ticket) override;
 

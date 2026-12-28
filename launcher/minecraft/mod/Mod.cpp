@@ -35,28 +35,11 @@
  */
 
 #include "Mod.h"
-#include "Logging.h"
 
-#include <QDebug>
-#include <QDir>
-#include <QString>
 #include <QRegularExpression>
+#include <QString>
 
-#include "MetadataHandler.h"
 #include "Version.h"
-
-using namespace Qt::StringLiterals;
-
-Mod::Mod(const QFileInfo& file) : Resource(file), m_local_details()
-{
-    m_enabled = (file.suffix() != "disabled"_L1);
-}
-
-Mod::Mod(const QDir& dir, const Metadata::ModStruct& metadata)
-    : Resource(dir, metadata), m_local_details()
-{
-    m_enabled = (m_file_info.suffix() != "disabled"_L1);
-}
 
 std::pair<int, bool> Mod::compare(const Resource& other, SortType type) const
 {

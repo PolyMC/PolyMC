@@ -16,8 +16,6 @@ public:
         int section, Qt::Orientation orientation,
         int role = Qt::DisplayRole) const override;
 
-    [[nodiscard]] Task* createUpdateTask() override;
-
 protected:
     [[nodiscard]] QString packFormatToolTip() const override;
 };

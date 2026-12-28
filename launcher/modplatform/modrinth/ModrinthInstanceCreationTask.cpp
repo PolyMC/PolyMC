@@ -10,6 +10,7 @@
 #include "minecraft/AssetsUtils.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/mod/Resource.h"
 
 #include "modplatform/helpers/ModpackMetadata.h"
 #include "modplatform/helpers/OverrideUtils.h"
@@ -172,7 +173,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
 
             if (file.path.endsWith(".jar"_L1))
             {
-                file.path += u".disabled"_s;
+                file.path = Resource::withDisabledSuffix(std::move(file.path));
             }
         }
     }
@@ -532,7 +533,7 @@ void ModrinthCreationTask::startUpdate()
             if (!old_kept[i])
             {
                 InstanceTask::schedulePackFileRemoval(
-                    old_game_root, old_files[i].path, true, m_files_to_remove);
+                    old_game_root, old_files[i].path, m_files_to_remove);
             }
         }
 
@@ -546,7 +547,7 @@ void ModrinthCreationTask::startUpdate()
             for (const auto& entry : entries)
             {
                 InstanceTask::schedulePackFileRemoval(
-                    old_game_root, entry, false, m_files_to_remove);
+                    old_game_root, entry, m_files_to_remove);
             }
         }
     }

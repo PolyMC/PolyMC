@@ -11,6 +11,7 @@
 #include "minecraft/InstanceContentClassifier.h"
 #include "minecraft/MinecraftInstance.h"
 #include "minecraft/PackProfile.h"
+#include "minecraft/mod/Resource.h"
 
 #include "modplatform/helpers/OverrideUtils.h"
 
@@ -291,14 +292,12 @@ void FlameCreationTask::startUpdate()
         // files!
         // TODO: Currently 'overrides' will always override the stuff on update.
         // How do we preserve unchanged overrides?
-        // FIXME: We may want to do something about disabled mods.
         const auto old_overrides =
             Override::readOverrides(u"overrides"_s, old_index_folder);
         for (const auto& entry : old_overrides)
         {
             InstanceTask::schedulePackFileRemoval(
-                old_minecraft_dir.absolutePath(), entry, false,
-                m_files_to_remove);
+                old_minecraft_dir.absolutePath(), entry, m_files_to_remove);
         }
 
         // Resolve removed old files + project folders via FileResolvingTask
@@ -375,7 +374,7 @@ void FlameCreationTask::onOldFilesResolved()
             }
             InstanceTask::schedulePackFileRemoval(
                 m_old_minecraft_dir.absolutePath(),
-                FS::pathCombine(file.targetFolder, file.fileName), true,
+                FS::pathCombine(file.targetFolder, file.fileName),
                 m_files_to_remove);
         }
     }
@@ -749,7 +748,7 @@ void FlameCreationTask::setupDownloadJob()
         }
         if (!result.required)
         {
-            filename += u".disabled"_s;
+            filename = Resource::withDisabledSuffix(std::move(filename));
         }
 
         if (!FS::isSafeRelativePath(filename) ||

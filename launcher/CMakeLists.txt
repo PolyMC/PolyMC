@@ -143,7 +143,6 @@ set(LAUNCHER_SOURCES
     minecraft/mod/tasks/LocalResourcePackParseTask.cpp
     minecraft/mod/tasks/LocalShaderPackParseTask.cpp
     minecraft/mod/tasks/LocalTexturePackParseTask.cpp
-    minecraft/mod/tasks/ModFolderLoadTask.cpp
     minecraft/services/CapeChange.cpp
     minecraft/services/SkinDelete.cpp
     minecraft/services/SkinUpload.cpp

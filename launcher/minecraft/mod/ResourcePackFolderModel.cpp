@@ -37,10 +37,8 @@
 #include "ResourcePackFolderModel.h"
 
 #include <QDir>
-#include <QFileInfo>
 
 #include "Application.h"
-#include "minecraft/mod/tasks/BasicFolderLoadTask.h"
 #include "minecraft/mod/tasks/LocalResourcePackParseTask.h"
 
 using namespace Qt::StringLiterals;
@@ -48,6 +46,7 @@ using namespace Qt::StringLiterals;
 ResourcePackFolderModel::ResourcePackFolderModel(const QString& dir)
     : ResourceFolderModel(QDir(dir), true)
 {
+    m_resource_creator = &createResource<ResourcePack>;
     m_column_sort_keys = {SortType::ENABLED,     SortType::NAME,
                           SortType::PACK_FORMAT, SortType::DATE,
                           SortType::PROVIDER,    SortType::DO_UPDATES};
@@ -185,28 +184,6 @@ QVariant ResourcePackFolderModel::headerData(int section,
 int ResourcePackFolderModel::columnCount(const QModelIndex& /*parent*/) const
 {
     return NUM_COLUMNS;
-}
-
-namespace
-{
-Resource* createResourcePack(const QFileInfo& entry)
-{
-    return new ResourcePack(entry);
-}
-Resource* createResourcePackFromMetadata(const QDir& dir,
-                                         const Metadata::ModStruct& metadata)
-{
-    return new ResourcePack(dir, metadata);
-}
-}  // namespace
-
-Task* ResourcePackFolderModel::createUpdateTask()
-{
-    auto* task = new BasicFolderLoadTask(
-        m_dir, indexDir(), m_is_indexed, m_first_folder_load,
-        createResourcePack, createResourcePackFromMetadata);
-    m_first_folder_load = false;
-    return task;
 }
 
 Task* ResourcePackFolderModel::createParseTask(Resource& resource, int ticket)

@@ -8,6 +8,7 @@
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 
 #include <memory>
 #include <utility>
@@ -60,12 +61,15 @@ public:
 
     Resource(QObject* parent = nullptr);
     Resource(const QFileInfo& file);
-    Resource(const QDir& dir, const Metadata::ModStruct& metadata);
     Resource(const QString& path) : Resource(QFileInfo(path))
     {
     }
 
     ~Resource() override = default;
+
+    [[nodiscard]] static QString stripDisabledSuffix(QString path);
+    [[nodiscard]] static QString withDisabledSuffix(QString path);
+    [[nodiscard]] static QString toggleDisabledSuffix(QStringView path);
 
     void setFile(const QFileInfo& file);
     void parseFile();

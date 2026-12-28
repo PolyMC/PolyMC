@@ -546,7 +546,7 @@ void InstanceImportTask::processMultiMC()
                     continue;
                 }
                 InstanceTask::schedulePackFileRemoval(
-                    target->instanceRoot(), entry, true, files_to_remove);
+                    target->instanceRoot(), entry, files_to_remove);
             }
             if (!removeScheduledFiles(files_to_remove))
             {

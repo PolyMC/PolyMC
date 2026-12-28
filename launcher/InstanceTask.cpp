@@ -11,24 +11,11 @@
 
 #include "FileSystem.h"
 #include "minecraft/MinecraftInstance.h"
+#include "minecraft/mod/Resource.h"
 #include "modplatform/helpers/ModpackMetadata.h"
 #include "ui/dialogs/CustomMessageBox.h"
 
 using namespace Qt::StringLiterals;
-
-namespace
-{
-
-QString toggleDisabledSuffix(QStringView relative_path)
-{
-    if (relative_path.endsWith(".disabled"_L1))
-    {
-        return relative_path.chopped(9).toString();
-    }
-    return relative_path.toString() + u".disabled"_s;
-}
-
-}  // namespace
 
 InstanceNameChange askForChangingInstanceName(QWidget* parent,
                                               const QString& previous,
@@ -130,18 +117,13 @@ bool InstanceTask::hasPackFile(const QString& game_root,
     {
         return true;
     }
-    const QString alternate = toggleDisabledSuffix(relative_path);
-    if (const auto resolved = FS::resolvePathInside(game_root, alternate);
-        resolved && QFileInfo::exists(*resolved))
-    {
-        return true;
-    }
-    return false;
+    const QString alternate = Resource::toggleDisabledSuffix(relative_path);
+    const auto resolved = FS::resolvePathInside(game_root, alternate);
+    return resolved && QFileInfo::exists(*resolved);
 }
 
 void InstanceTask::schedulePackFileRemoval(const QString& game_root,
                                            QStringView relative_path,
-                                           bool include_disabled,
                                            QStringList& out)
 {
     if (relative_path.isEmpty())
@@ -149,13 +131,9 @@ void InstanceTask::schedulePackFileRemoval(const QString& game_root,
         return;
     }
 
-    QStringList candidates{relative_path.toString()};
-    if (include_disabled)
-    {
-        candidates.append(toggleDisabledSuffix(relative_path));
-    }
-
-    for (const QString& candidate : std::as_const(candidates))
+    const QString alternate = Resource::toggleDisabledSuffix(relative_path);
+    for (const QStringView candidate :
+         {relative_path, QStringView(alternate)})
     {
         const auto resolved = FS::resolvePathInside(game_root, candidate);
         if (!resolved)
@@ -164,7 +142,7 @@ void InstanceTask::schedulePackFileRemoval(const QString& game_root,
                 << "Refusing to schedule unsafe path for removal:" << candidate;
             continue;
         }
-        if (!include_disabled || QFileInfo::exists(*resolved))
+        if (QFileInfo::exists(*resolved))
         {
             qCDebug(lcLauncher) << "Scheduling" << candidate << "for removal";
             out.append(*resolved);
@@ -187,12 +165,8 @@ bool InstanceTask::removeScheduledFiles(const QStringList& files)
         const QFileInfo file(path);
         if (file.dir().dirName() == "mods"_L1)
         {
-            QString name = file.fileName();
-            if (name.endsWith(".disabled"_L1))
-            {
-                name.chop(9);
-            }
-            removed_mods[file.absolutePath()].append(name);
+            removed_mods[file.absolutePath()].append(
+                Resource::stripDisabledSuffix(file.fileName()));
         }
 
         if (!QFile::exists(path))
