@@ -194,7 +194,7 @@ struct TranslationsModel::Private
     NetJob::Ptr m_index_job;
     QString m_nextDownload;
 
-    QFileSystemWatcher* watcher = nullptr;
+    QFileSystemWatcher* m_watcher = nullptr;
 
     const QString m_system_locale = QLocale::system().name();
     const QString m_system_language = m_system_locale.split(u'_').front();
@@ -224,10 +224,10 @@ void TranslationsModel::ensureLocalFilesLoaded()
     FS::ensureFolderPathExists(d->m_dir.path());
     reloadLocalFiles(false);
 
-    d->watcher = new QFileSystemWatcher(this);
-    connect(d->watcher, &QFileSystemWatcher::directoryChanged, this,
+    d->m_watcher = new QFileSystemWatcher(this);
+    connect(d->m_watcher, &QFileSystemWatcher::directoryChanged, this,
             &TranslationsModel::translationDirChanged);
-    d->watcher->addPath(d->m_dir.canonicalPath());
+    d->m_watcher->addPath(d->m_dir.canonicalPath());
 }
 
 void TranslationsModel::translationDirChanged(const QString& path)

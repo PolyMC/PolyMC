@@ -64,7 +64,7 @@ private Q_SLOTS:
         QCOMPARE(b, f2.get(u"b"_s, u"NOT SET"_s).toString());
     }
 
-    void test_SettingsObjectSkipsNoOpSaves()
+    void testSettingsObjectSkipsNoOpSaves()
     {
         QTemporaryDir temp_dir;
         QVERIFY(temp_dir.isValid());
