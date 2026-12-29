@@ -57,3 +57,28 @@ foreach(test_name IN LISTS TEST_NAMES)
     string(REPLACE "_test" "" display_name "${test_name}")
     add_test(NAME "${display_name}" COMMAND LauncherTests "${test_name}")
 endforeach()
+
+set(_cli_docs_skip_reason "")
+if(CMAKE_CROSSCOMPILING AND NOT CMAKE_CROSSCOMPILING_EMULATOR)
+    set(_cli_docs_skip_reason "cross-compiling without CMAKE_CROSSCOMPILING_EMULATOR")
+elseif(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    if(NOT CMAKE_HOST_SYSTEM_PROCESSOR IN_LIST CMAKE_OSX_ARCHITECTURES)
+        set(_cli_docs_skip_reason
+            "target macOS architectures (${CMAKE_OSX_ARCHITECTURES}) do not include host (${CMAKE_HOST_SYSTEM_PROCESSOR})")
+    endif()
+endif()
+
+add_test(
+    NAME CliDocsSync
+    COMMAND "${CMAKE_COMMAND}"
+        "-DPOLYMC_EXECUTABLE=$<TARGET_FILE:${Launcher_Name}>"
+        "-DMAN_PAGE=${Launcher_SOURCE_DIR}/program_info/polymc.6.scd"
+        "-DTEMP_DIR=${CMAKE_CURRENT_BINARY_DIR}/cli_docs_sync_tmp"
+        "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}"
+        "-DSKIP_REASON=${_cli_docs_skip_reason}"
+        "-DTARGET_WIN32=$<BOOL:${WIN32}>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckCliDocsSync.cmake"
+)
+set_tests_properties(CliDocsSync PROPERTIES
+    SKIP_REGULAR_EXPRESSION "CLI_DOCS_SYNC_SKIP:"
+)
