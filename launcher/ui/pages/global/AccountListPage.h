@@ -59,6 +59,10 @@ public:
     explicit AccountListPage(QWidget* parent = nullptr);
     ~AccountListPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Accounts");

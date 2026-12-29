@@ -48,6 +48,10 @@ public:
     explicit StoragePage(MinecraftInstance* instance,
                          QWidget* parent = nullptr);
     virtual ~StoragePage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Storage");

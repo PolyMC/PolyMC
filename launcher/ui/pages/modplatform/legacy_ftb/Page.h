@@ -70,6 +70,10 @@ class Page : public QWidget, public BasePage
 public:
     explicit Page(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~Page();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return QStringLiteral("FTB Legacy");

@@ -43,6 +43,10 @@ class GtnhPage : public QWidget, public BasePage
 public:
     explicit GtnhPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return QStringLiteral("GT New Horizons");

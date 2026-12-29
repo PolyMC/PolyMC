@@ -64,6 +64,10 @@ public:
     explicit InstanceSettingsPage(MinecraftInstance* instance,
                                   QWidget* parent = nullptr);
     virtual ~InstanceSettingsPage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Settings");

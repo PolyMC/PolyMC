@@ -53,6 +53,10 @@ public:
     explicit MinecraftPage(QWidget* parent = nullptr);
     ~MinecraftPage() override = default;
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Minecraft");

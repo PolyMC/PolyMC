@@ -68,6 +68,10 @@ public:
                           QWidget* parent = nullptr);
     ~ModrinthPage() override;
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         if (m_api.source().isOfficial())

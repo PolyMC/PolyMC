@@ -330,7 +330,7 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
         return;
     }
 
-    auto* previous_page = dynamic_cast<ModPage*>(previous);
+    auto* previous_page = qobject_cast<ModPage*>(previous->asWidget());
     if (!previous_page)
     {
         qCCritical(lcLauncher) << "Page '" << previous->displayName()
@@ -338,10 +338,12 @@ void ModDownloadDialog::selectedPageChanged(BasePage* previous,
         return;
     }
 
-    auto* selected_page = dynamic_cast<ModPage*>(selected);
+    auto* selected_page =
+        selected ? qobject_cast<ModPage*>(selected->asWidget()) : nullptr;
     if (!selected_page)
     {
-        qCCritical(lcLauncher) << "Page '" << selected->displayName()
+        qCCritical(lcLauncher) << "Page '"
+                    << (selected ? selected->displayName() : QString())
                     << "' in ModDownloadDialog is not a ModPage!";
         return;
     }

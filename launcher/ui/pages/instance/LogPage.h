@@ -59,6 +59,10 @@ class LogPage : public QWidget, public BasePage
 public:
     explicit LogPage(InstancePtr instance, QWidget* parent = nullptr);
     virtual ~LogPage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Minecraft Log");

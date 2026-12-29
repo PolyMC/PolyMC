@@ -66,6 +66,10 @@ public:
     void openedImpl() override;
     void closedImpl() override;
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Servers");

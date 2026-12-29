@@ -56,6 +56,10 @@ class ImportPage : public QWidget, public BasePage
 public:
     explicit ImportPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~ImportPage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Import from zip");

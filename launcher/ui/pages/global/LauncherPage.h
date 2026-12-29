@@ -58,6 +58,10 @@ public:
     explicit LauncherPage(QWidget* parent = nullptr);
     ~LauncherPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Launcher");

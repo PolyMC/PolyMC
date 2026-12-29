@@ -56,6 +56,10 @@ class FtbPage : public QWidget, public BasePage
 public:
     explicit FtbPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     ~FtbPage() override = default;
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return QStringLiteral("FTB");

@@ -60,6 +60,10 @@ class VersionPage : public QMainWindow, public BasePage
 public:
     explicit VersionPage(MinecraftInstance* instance, QWidget* parent = nullptr);
     virtual ~VersionPage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Version");

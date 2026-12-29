@@ -48,6 +48,10 @@ public:
     explicit CustomCommandsPage(QWidget* parent = nullptr);
     ~CustomCommandsPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Custom Commands");

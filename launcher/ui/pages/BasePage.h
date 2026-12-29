@@ -41,12 +41,15 @@
 
 #include "BasePageContainer.h"
 
+class QWidget;
+
 class BasePage
 {
 public:
     virtual ~BasePage()
     {
     }
+    virtual QWidget* asWidget() = 0;
     virtual QString id() const = 0;
     virtual QString displayName() const = 0;
     virtual QIcon icon() const = 0;

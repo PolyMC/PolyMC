@@ -54,6 +54,10 @@ class NotesPage : public QWidget, public BasePage
 public:
     explicit NotesPage(MinecraftInstance* inst, QWidget* parent = nullptr);
     virtual ~NotesPage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Notes");

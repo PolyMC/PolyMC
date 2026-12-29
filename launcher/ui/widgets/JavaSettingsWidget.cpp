@@ -310,7 +310,7 @@ void JavaSettingsWidget::normalizeMemory()
 
 void JavaSettingsWidget::javaVersionSelected(BaseVersionPtr version)
 {
-    const auto java = std::dynamic_pointer_cast<JavaInstall>(version);
+    const auto java = std::static_pointer_cast<JavaInstall>(version);
     if (!java)
     {
         return;

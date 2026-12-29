@@ -151,7 +151,7 @@ PageContainer::PageContainer(BasePageProvider* provider, const QString& initial,
     const auto pages = provider->getPages();
     for (auto* page : pages)
     {
-        auto* page_widget = dynamic_cast<QWidget*>(page);
+        auto* page_widget = page->asWidget();
         if (page_widget && page_widget->objectName().isEmpty() &&
             !page->id().isEmpty())
         {

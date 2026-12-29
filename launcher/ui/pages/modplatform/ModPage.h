@@ -45,6 +45,10 @@ public:
     ~ModPage() override;
 
     /* Affects what the user sees */
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override = 0;
     QIcon icon() const override = 0;
     QString id() const override = 0;

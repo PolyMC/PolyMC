@@ -80,6 +80,10 @@ public:
     explicit APIPage(QWidget* parent = nullptr);
     ~APIPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("APIs");

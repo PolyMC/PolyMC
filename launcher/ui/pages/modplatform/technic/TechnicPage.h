@@ -60,6 +60,10 @@ class TechnicPage : public QWidget, public BasePage
 public:
     explicit TechnicPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~TechnicPage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return QStringLiteral("Technic");

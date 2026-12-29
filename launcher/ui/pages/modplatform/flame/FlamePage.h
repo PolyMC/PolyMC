@@ -61,6 +61,10 @@ class FlamePage : public QWidget, public BasePage
 public:
     explicit FlamePage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     virtual ~FlamePage();
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return QStringLiteral("CurseForge");

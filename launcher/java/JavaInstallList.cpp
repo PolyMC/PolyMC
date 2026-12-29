@@ -115,7 +115,7 @@ QVariant JavaInstallList::data(const QModelIndex& index, int role) const
     }
 
     const auto version =
-        std::dynamic_pointer_cast<JavaInstall>(m_vlist[index.row()]);
+        std::static_pointer_cast<JavaInstall>(m_vlist[index.row()]);
     switch (role)
     {
         case VersionPointerRole:
@@ -148,7 +148,7 @@ void JavaInstallList::updateListData(QList<BaseVersionPtr> versions)
     sortVersions();
     if (m_vlist.size())
     {
-        const auto best = std::dynamic_pointer_cast<JavaInstall>(m_vlist[0]);
+        const auto best = std::static_pointer_cast<JavaInstall>(m_vlist[0]);
         best->recommended = true;
     }
     endResetModel();
@@ -158,8 +158,8 @@ void JavaInstallList::updateListData(QList<BaseVersionPtr> versions)
 
 static bool sortJavas(const BaseVersionPtr& left, const BaseVersionPtr& right)
 {
-    const auto java_left = std::dynamic_pointer_cast<JavaInstall>(left);
-    const auto java_right = std::dynamic_pointer_cast<JavaInstall>(right);
+    const auto java_left = std::static_pointer_cast<JavaInstall>(left);
+    const auto java_right = std::static_pointer_cast<JavaInstall>(right);
     return java_left->compare(*java_right) < 0;
 }
 

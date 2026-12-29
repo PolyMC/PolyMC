@@ -66,6 +66,10 @@ public:
     void openedImpl() override;
 
     bool eventFilter(QObject* object, QEvent* event) override;
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Screenshots");

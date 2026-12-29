@@ -501,7 +501,7 @@ void InstanceSettingsPage::on_javaDetectBtn_clicked()
     if (version_dialog.result() == QDialog::Accepted &&
         version_dialog.selectedVersion())
     {
-        const JavaInstallPtr java = std::dynamic_pointer_cast<JavaInstall>(
+        const JavaInstallPtr java = std::static_pointer_cast<JavaInstall>(
             version_dialog.selectedVersion());
         ui->javaPathTextBox->setText(java->path);
 

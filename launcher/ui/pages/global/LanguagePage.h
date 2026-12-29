@@ -49,6 +49,10 @@ public:
     explicit LanguagePage(QWidget* parent = nullptr);
     virtual ~LanguagePage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Language");

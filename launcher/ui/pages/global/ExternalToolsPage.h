@@ -54,6 +54,10 @@ public:
     explicit ExternalToolsPage(QWidget* parent = nullptr);
     ~ExternalToolsPage() override = default;
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("External Tools");

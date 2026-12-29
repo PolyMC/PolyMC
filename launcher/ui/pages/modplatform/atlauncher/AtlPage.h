@@ -57,6 +57,10 @@ class AtlPage : public QWidget, public BasePage
 public:
     explicit AtlPage(NewInstanceDialog* dialog, QWidget* parent = nullptr);
     ~AtlPage() override = default;
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return QStringLiteral("ATLauncher");

@@ -60,6 +60,10 @@ public:
                            QWidget* parent = nullptr);
     ~OtherLogsPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString id() const override
     {
         return QStringLiteral("logs");

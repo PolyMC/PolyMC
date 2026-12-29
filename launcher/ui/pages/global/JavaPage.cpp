@@ -252,7 +252,7 @@ void JavaPage::on_javaDetectBtn_clicked()
     if (version_select.result() == QDialog::Accepted &&
         version_select.selectedVersion())
     {
-        const auto java = std::dynamic_pointer_cast<JavaInstall>(
+        const auto java = std::static_pointer_cast<JavaInstall>(
             version_select.selectedVersion());
         ui->javaPathTextBox->setText(java->path);
     }

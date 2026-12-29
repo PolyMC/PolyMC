@@ -64,6 +64,10 @@ public:
                            QWidget* parent = nullptr);
     virtual ~WorldListPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     virtual QString displayName() const override
     {
         return tr("Worlds");

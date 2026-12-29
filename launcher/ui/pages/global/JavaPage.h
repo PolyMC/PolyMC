@@ -56,6 +56,10 @@ public:
     explicit JavaPage(QWidget* parent = nullptr);
     ~JavaPage();
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Java");

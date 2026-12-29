@@ -56,6 +56,10 @@ public:
     explicit ProxyPage(QWidget* parent = nullptr);
     ~ProxyPage() override = default;
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override
     {
         return tr("Proxy");

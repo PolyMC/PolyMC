@@ -82,6 +82,10 @@ public:
                           QWidget* parent = nullptr);
     ~ExternalResourcesPage() override;
 
+    QWidget* asWidget() override
+    {
+        return this;
+    }
     QString displayName() const override;
     QIcon icon() const override;
     QString id() const override
