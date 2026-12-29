@@ -262,21 +262,6 @@ void VanillaPage::retranslate()
     ui->retranslateUi(this);
 }
 
-BaseVersionPtr VanillaPage::selectedVersion() const
-{
-    return m_selectedVersion;
-}
-
-BaseVersionPtr VanillaPage::selectedLoaderVersion() const
-{
-    return m_selectedLoaderVersion;
-}
-
-QString VanillaPage::selectedLoader() const
-{
-    return m_selectedLoader;
-}
-
 void VanillaPage::suggestCurrent()
 {
     if (!isOpened)

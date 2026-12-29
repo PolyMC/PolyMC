@@ -76,10 +76,6 @@ public:
 
     void openedImpl() override;
 
-    BaseVersionPtr selectedVersion() const;
-    BaseVersionPtr selectedLoaderVersion() const;
-    QString selectedLoader() const;
-
 public Q_SLOTS:
     void setSelectedVersion(BaseVersionPtr version);
     void setSelectedLoaderVersion(BaseVersionPtr version);
