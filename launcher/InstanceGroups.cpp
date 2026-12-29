@@ -204,6 +204,7 @@ void InstanceGroups::load(const QString& root)
     const QString group_file_name = root + u"/instgroups.json"_s;
     if (!QFileInfo(group_file_name).exists())
     {
+        m_loaded = true;
         return;
     }
 
