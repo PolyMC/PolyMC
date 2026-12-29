@@ -99,14 +99,14 @@ void instanceCardTextLayout(QTextLayout& layout, int linewidth, qreal& height,
     layout.endLayout();
 }
 
-QSize instanceCardTextSize(const QStyleOptionViewItem& option)
+QSize instanceCardTextSize(const QFont& font, const QString& text)
 {
     QTextOption text_option;
     text_option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     QTextLayout text_layout;
     text_layout.setTextOption(text_option);
-    text_layout.setFont(option.font);
-    text_layout.setText(option.text);
+    text_layout.setFont(font);
+    text_layout.setText(text);
     const int text_width = k_instance_card_width - 2 * k_instance_card_h_pad;
     qreal height = 0;
     qreal width_used = 0;
@@ -219,10 +219,9 @@ void drawInstanceCardBackground(QPainter* painter,
     }
     else if (hovered)
     {
-        QColor fill = has_bg_image
-                          ? ThemeUtils::mixColors(base_bg, text_fg,
-                                                  dark ? 0.08 : 0.06)
-                          : text_fg;
+        QColor fill = has_bg_image ? ThemeUtils::mixColors(base_bg, text_fg,
+                                                           dark ? 0.08 : 0.06)
+                                   : text_fg;
         fill.setAlpha(has_bg_image ? 200 : (dark ? 16 : 12));
         painter->fillRect(option.rect, fill);
     }
@@ -295,8 +294,7 @@ void drawInstanceProgressBar(QPainter* painter,
 
 void drawInstanceBadges(QPainter* painter, const QStyleOptionViewItem& option,
                         QPalette::ColorGroup group, MinecraftInstance* instance,
-                        QIcon::Mode mode, QIcon::State state,
-                        bool highcontrast)
+                        QIcon::Mode mode, QIcon::State state, bool highcontrast)
 {
     QList<QString> badge_icons;
     if (instance->isRunning())
@@ -333,9 +331,9 @@ void drawInstanceBadges(QPainter* painter, const QStyleOptionViewItem& option,
     const bool rtl = option.direction == Qt::RightToLeft;
     for (int i = 0; i < badge_icons.size(); ++i)
     {
-        const int x = rtl ? (option.rect.left() + badge_margin)
-                          : (option.rect.right() - badge_margin -
-                             badge_diameter + 1);
+        const int x =
+            rtl ? (option.rect.left() + badge_margin)
+                : (option.rect.right() - badge_margin - badge_diameter + 1);
         const int y =
             option.rect.top() + badge_margin + i * (badge_diameter + badge_gap);
         const QRect badge_rect(x, y, badge_diameter, badge_diameter);
@@ -349,8 +347,9 @@ void drawInstanceBadges(QPainter* painter, const QStyleOptionViewItem& option,
         painter->setPen(QPen(halo_border, 1.0));
         painter->drawEllipse(QRectF(badge_rect).adjusted(0.5, 0.5, -0.5, -0.5));
 
-        const QIcon icon = APPLICATION ? APPLICATION->getThemedIcon(badge_icons.at(i))
-                                       : QIcon::fromTheme(badge_icons.at(i));
+        const QIcon icon = APPLICATION
+                               ? APPLICATION->getThemedIcon(badge_icons.at(i))
+                               : QIcon::fromTheme(badge_icons.at(i));
         const QRect glyph_rect(
             badge_rect.left() + (badge_diameter - glyph_size) / 2,
             badge_rect.top() + (badge_diameter - glyph_size) / 2, glyph_size,
@@ -394,7 +393,8 @@ void ListViewDelegate::paint(QPainter* painter,
     auto* instance = static_cast<MinecraftInstance*>(
         index.data(InstanceList::InstancePointerRole).value<void*>());
 
-    QColor card_accent = ThemeUtils::paletteAccentColor(opt.palette, color_group);
+    QColor card_accent =
+        ThemeUtils::paletteAccentColor(opt.palette, color_group);
     if (instance && !high_contrast && APPLICATION &&
         APPLICATION->isDynamicAccentEnabled())
     {
@@ -413,9 +413,9 @@ void ListViewDelegate::paint(QPainter* painter,
     drawInstanceCardBackground(painter, opt, color_group, card_accent,
                                high_contrast);
 
-    const QIcon::Mode icon_mode =
-        opt.state.testFlag(QStyle::State_Enabled) ? QIcon::Normal
-                                                  : QIcon::Disabled;
+    const QIcon::Mode icon_mode = opt.state.testFlag(QStyle::State_Enabled)
+                                      ? QIcon::Normal
+                                      : QIcon::Disabled;
     const QIcon::State icon_state =
         opt.state.testFlag(QStyle::State_Open) ? QIcon::On : QIcon::Off;
 
@@ -471,9 +471,9 @@ void ListViewDelegate::paint(QPainter* painter,
     qreal height = 0;
     instanceCardTextLayout(text_layout, text_rect.width(), height, width);
 
-    const QRect layout_rect = QStyle::alignedRect(
-        opt.direction, opt.displayAlignment,
-        QSize(text_rect.width(), qCeil(height)), text_rect);
+    const QRect layout_rect =
+        QStyle::alignedRect(opt.direction, opt.displayAlignment,
+                            QSize(text_rect.width(), qCeil(height)), text_rect);
     const QPointF position = layout_rect.topLeft();
     const int line_count = text_layout.lineCount();
     for (int i = 0; i < line_count; ++i)
@@ -500,14 +500,8 @@ void ListViewDelegate::paint(QPainter* painter,
 QSize ListViewDelegate::sizeHint(const QStyleOptionViewItem& option,
                                  const QModelIndex& index) const
 {
-    QStyleOptionViewItem opt = option;
-    initStyleOption(&opt, index);
-    opt.features |= QStyleOptionViewItem::WrapText;
-    opt.text = index.data().toString();
-    opt.textElideMode = Qt::ElideRight;
-    opt.displayAlignment = Qt::AlignTop | Qt::AlignHCenter;
-
-    const QSize text_size = instanceCardTextSize(opt);
+    const QSize text_size = instanceCardTextSize(
+        option.font, index.data(Qt::DisplayRole).toString());
     const int height = k_instance_card_top_pad + k_instance_card_icon_size +
                        k_instance_card_icon_text_gap + text_size.height() +
                        k_instance_card_bottom_pad;
@@ -553,11 +547,10 @@ void ListViewDelegate::updateEditorGeometry(QWidget* editor,
                                             const QModelIndex& /*index*/) const
 {
     QRect text_rect = option.rect;
-    text_rect.adjust(
-        k_instance_card_h_pad - 2,
-        k_instance_card_top_pad + k_instance_card_icon_size +
-            k_instance_card_icon_text_gap - 2,
-        -(k_instance_card_h_pad - 2), -2);
+    text_rect.adjust(k_instance_card_h_pad - 2,
+                     k_instance_card_top_pad + k_instance_card_icon_size +
+                         k_instance_card_icon_text_gap - 2,
+                     -(k_instance_card_h_pad - 2), -2);
     editor->setGeometry(text_rect);
 }
 
