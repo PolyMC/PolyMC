@@ -32,6 +32,7 @@ set(TEST_SOURCES
     AssetColorSampler_test.cpp
     Accessibility_test.cpp
     Account_test.cpp
+    AccountCli_test.cpp
 )
 
 set(TEST_NAMES "")

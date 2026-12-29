@@ -15,18 +15,30 @@
  *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QUrl>
 
 #include <minecraft/auth/AccountList.h>
 #include <minecraft/auth/MSAOAuth.h>
 #include <minecraft/auth/MinecraftAccount.h>
 #include <minecraft/services/ProfileServices.h>
+#include <ui/dialogs/LoginDialog.h>
+#include <ui/dialogs/MSALoginDialog.h>
+#include <ui/dialogs/SkinUploadDialog.h>
 
 using namespace Qt::StringLiterals;
 
@@ -414,8 +426,225 @@ private Q_SLOTS:
         }
         QVERIFY(!ProfileServiceAction::loadSkinFile(bad_png_path).hasValue());
     }
+
+    void testLoginDialogOfflineValidationOffscreen();
+    void testMsaLoginDialogVerificationDisplayOffscreen();
+    void testSkinUploadDialogValidationOffscreen();
 };
 
-QTEST_GUILESS_MAIN(AccountTest)
+class OfflineLoginDialogDriver : public QObject
+{
+    Q_OBJECT
+
+public:
+    bool m_checked = false;
+    bool m_passed = false;
+
+public Q_SLOTS:
+    void drive()
+    {
+        auto* dialog =
+            qobject_cast<LoginDialog*>(QApplication::activeModalWidget());
+        if (!dialog)
+        {
+            return;
+        }
+        m_checked = true;
+
+        auto* user_edit = dialog->findChild<QLineEdit*>();
+        auto* ignore_check = dialog->findChild<QCheckBox*>();
+        auto* button_box = dialog->findChild<QDialogButtonBox*>();
+        if (!user_edit || !ignore_check || !button_box)
+        {
+            dialog->reject();
+            return;
+        }
+        QPushButton* ok_btn = button_box->button(QDialogButtonBox::Ok);
+        if (!ok_btn)
+        {
+            dialog->reject();
+            return;
+        }
+
+        bool ok = !ok_btn->isEnabled();
+
+        // Single character rejected under default rules
+        user_edit->clear();
+        QTest::keyClicks(user_edit, u"a"_s);
+        ok = ok && !ok_btn->isEnabled();
+
+        // Invalid character rejected under default rules
+        user_edit->clear();
+        QTest::keyClicks(user_edit, u"bad name"_s);
+        ok = ok && !ok_btn->isEnabled();
+
+        // Valid name accepted under default rules
+        user_edit->clear();
+        QTest::keyClicks(user_edit, u"Steve_1"_s);
+        ok = ok && ok_btn->isEnabled();
+
+        // Relaxed rules allow spaces and short names, still reject empty
+        ignore_check->setChecked(true);
+        user_edit->clear();
+        QTest::keyClicks(user_edit, u"Custom Name!"_s);
+        ok = ok && ok_btn->isEnabled();
+
+        user_edit->clear();
+        Q_EMIT user_edit->textEdited(QString());
+        ok = ok && !ok_btn->isEnabled();
+
+        // Accept with valid offline username (runs offline task, no network)
+        ignore_check->setChecked(false);
+        user_edit->clear();
+        QTest::keyClicks(user_edit, u"OffPlayer"_s);
+        ok = ok && ok_btn->isEnabled();
+
+        m_passed = ok;
+        if (ok)
+        {
+            ok_btn->click();
+        }
+        else
+        {
+            dialog->reject();
+        }
+    }
+};
+
+class ModalMessageBoxCapture : public QObject
+{
+    Q_OBJECT
+
+public:
+    QString m_captured_text;
+
+public Q_SLOTS:
+    void captureAndClose()
+    {
+        auto* box =
+            qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+        if (!box)
+        {
+            return;
+        }
+        m_captured_text = box->text();
+        box->accept();
+    }
+};
+
+void AccountTest::testLoginDialogOfflineValidationOffscreen()
+{
+    OfflineLoginDialogDriver driver;
+    QTimer::singleShot(0, &driver, &OfflineLoginDialogDriver::drive);
+
+    const MinecraftAccountPtr account = LoginDialog::newAccount(
+        nullptr, u"Enter offline username"_s, AccountType::Offline);
+
+    QVERIFY(driver.m_checked);
+    QVERIFY(driver.m_passed);
+    QVERIFY(account != nullptr);
+    QVERIFY(account->isOffline());
+    QCOMPARE(account->profileName(), u"OffPlayer"_s);
+}
+
+void AccountTest::testMsaLoginDialogVerificationDisplayOffscreen()
+{
+    MSALoginDialog dialog;
+    dialog.show();
+
+    auto* label = dialog.findChild<QLabel*>(u"label"_s);
+    auto* qr_label = dialog.findChild<QLabel*>(u"qrCodeLabel"_s);
+    auto* action_button = dialog.findChild<QPushButton*>(u"actionButton"_s);
+    QVERIFY(label != nullptr);
+    QVERIFY(qr_label != nullptr);
+    QVERIFY(action_button != nullptr);
+
+    const QUrl uri(u"https://www.microsoft.com/link"_s);
+    const QString code = u"TESTCODE"_s;
+    QVERIFY(QMetaObject::invokeMethod(
+        &dialog, "showVerificationUriAndCode", Qt::DirectConnection,
+        Q_ARG(QUrl, uri), Q_ARG(QString, code), Q_ARG(int, 300)));
+
+    const QString expected_url =
+        u"https://www.microsoft.com/link?otc=TESTCODE"_s;
+    QVERIFY(label->text().contains(expected_url));
+    QVERIFY(label->text().contains(code));
+    QVERIFY(qr_label->isVisible());
+    QCOMPARE(qr_label->toolTip(), expected_url);
+    QVERIFY(!qr_label->pixmap().isNull());
+    QVERIFY(action_button->isVisible());
+
+    QVERIFY(QMetaObject::invokeMethod(&dialog, "hideVerificationUriAndCode",
+                                      Qt::DirectConnection));
+    QVERIFY(!qr_label->isVisible());
+    QVERIFY(!action_button->isVisible());
+}
+
+void AccountTest::testSkinUploadDialogValidationOffscreen()
+{
+    QTemporaryDir temp_dir;
+    QVERIFY(temp_dir.isValid());
+
+    const auto account = makeFakeMsaAccount(
+        u"1234567890abcdef1234567890abcdef"_s, u"SkinTester"_s,
+        u"SkinTag"_s, true);
+    SkinUploadDialog dialog(account);
+    dialog.show();
+
+    auto* path_edit = dialog.findChild<QLineEdit*>(u"skinPathTextBox"_s);
+    auto* cape_combo = dialog.findChild<QComboBox*>(u"capeCombo"_s);
+    QVERIFY(path_edit != nullptr);
+    QVERIFY(cape_combo != nullptr);
+    QCOMPARE(cape_combo->count(), 1);
+
+    // Non-existent file rejected before network
+    path_edit->setText(temp_dir.filePath(u"does-not-exist.png"_s));
+    {
+        ModalMessageBoxCapture capture;
+        QTimer::singleShot(0, &capture,
+                           &ModalMessageBoxCapture::captureAndClose);
+        dialog.onButtonBoxAccepted();
+        QCOMPARE(capture.m_captured_text, u"Skin file does not exist!"_s);
+        QCOMPARE(dialog.result(), QDialog::Rejected);
+    }
+
+    // Non-PNG file rejected before network
+    const QString txt_path = temp_dir.filePath(u"bad.txt"_s);
+    {
+        QFile txt(txt_path);
+        QVERIFY(txt.open(QIODevice::WriteOnly));
+        txt.write("not a png");
+    }
+    path_edit->setText(txt_path);
+    {
+        ModalMessageBoxCapture capture;
+        QTimer::singleShot(0, &capture,
+                           &ModalMessageBoxCapture::captureAndClose);
+        dialog.onButtonBoxAccepted();
+        QCOMPARE(capture.m_captured_text,
+                 u"Skin file is not a valid PNG image!"_s);
+    }
+
+    // Remote URL rejected before network
+    path_edit->setText(u"https://example.com/skin.png"_s);
+    {
+        ModalMessageBoxCapture capture;
+        QTimer::singleShot(0, &capture,
+                           &ModalMessageBoxCapture::captureAndClose);
+        dialog.onButtonBoxAccepted();
+        QVERIFY(capture.m_captured_text.contains(u"remote URLs"_s));
+    }
+}
+
+int main(int argc, char* argv[])
+{
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+    {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+    QApplication app(argc, argv);
+    AccountTest tc;
+    return QTest::qExec(&tc, argc, argv);
+}
 
 #include "Account_test.moc"
