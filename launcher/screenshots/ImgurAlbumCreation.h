@@ -77,7 +77,8 @@ protected:
     void prepareRequest(QNetworkRequest& request) override;
     QNetworkReply* sendRequest(QNetworkAccessManager& network,
                                QNetworkRequest& request) override;
-    bool handleResponse(QNetworkReply& reply, const QByteArray& body) override;
+    Result<> handleResponse(QNetworkReply& reply,
+                            const QByteArray& body) override;
 
 private:
     QList<ScreenShot::Ptr> m_screenshots;

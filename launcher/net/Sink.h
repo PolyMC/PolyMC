@@ -44,8 +44,7 @@
 #include <utility>
 #include <vector>
 
-#include "tasks/Task.h"
-
+#include "Result.h"
 #include "Validator.h"
 
 namespace Net
@@ -53,20 +52,21 @@ namespace Net
 class Sink
 {
 public:
+    enum class InitStatus
+    {
+        Running,
+        CacheHit,
+    };
+
     Sink() = default;
     virtual ~Sink() = default;
 
-    virtual Task::State init(QNetworkRequest& request) = 0;
-    virtual Task::State write(QByteArray& data) = 0;
-    virtual Task::State abort() = 0;
-    virtual Task::State finalize(QNetworkReply& reply) = 0;
+    [[nodiscard]] virtual Result<InitStatus> init(QNetworkRequest& request) = 0;
+    [[nodiscard]] virtual Result<> write(QByteArray& data) = 0;
+    virtual void abort() = 0;
+    [[nodiscard]] virtual Result<> finalize(QNetworkReply& reply) = 0;
 
     virtual bool hasLocalData() = 0;
-
-    QString lastError() const
-    {
-        return m_last_error;
-    }
 
     void addValidator(std::unique_ptr<Validator> validator)
     {
@@ -82,55 +82,47 @@ public:
     }
 
 protected:
-    void setLastError(QString error)
-    {
-        m_last_error = std::move(error);
-    }
-
-    bool initAllValidators(QNetworkRequest& request)
+    [[nodiscard]] Result<> initAllValidators(QNetworkRequest& request)
     {
         for (auto& validator : m_validators)
         {
-            if (!validator->init(request))
+            if (auto res = validator->init(request); !res)
             {
-                return false;
+                return res;
             }
         }
-        return true;
+        return {};
     }
-    bool finalizeAllValidators(QNetworkReply& reply)
+    [[nodiscard]] Result<> finalizeAllValidators(QNetworkReply& reply)
     {
         for (auto& validator : m_validators)
         {
-            if (!validator->validate(reply))
+            if (auto res = validator->validate(reply); !res)
             {
-                return false;
+                return res;
             }
         }
-        return true;
+        return {};
     }
-    bool failAllValidators()
+    void failAllValidators()
     {
-        bool success = true;
         for (auto& validator : m_validators)
         {
-            success &= validator->abort();
+            validator->abort();
         }
-        return success;
     }
-    bool writeAllValidators(QByteArray& data)
+    [[nodiscard]] Result<> writeAllValidators(QByteArray& data)
     {
         for (auto& validator : m_validators)
         {
-            if (!validator->write(data))
+            if (auto res = validator->write(data); !res)
             {
-                return false;
+                return res;
             }
         }
-        return true;
+        return {};
     }
 
     std::vector<std::unique_ptr<Validator>> m_validators;
-    QString m_last_error;
 };
 }  // namespace Net

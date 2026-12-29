@@ -128,7 +128,8 @@ protected:
         return false;
     }
     virtual void onCacheHit();
-    virtual bool handleResponse(QNetworkReply& reply, const QByteArray& body);
+    [[nodiscard]] virtual Result<> handleResponse(QNetworkReply& reply,
+                                                  const QByteArray& body);
 
     void executeTask() override;
 

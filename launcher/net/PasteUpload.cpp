@@ -153,7 +153,8 @@ QNetworkReply* PasteUpload::sendRequest(QNetworkAccessManager& network,
     }
 }
 
-bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
+Result<> PasteUpload::handleResponse(QNetworkReply& reply,
+                                     const QByteArray& body)
 {
     const int status_code = httpStatusCode();
     if (status_code != 200 && status_code != 201)
@@ -161,13 +162,12 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
         const QString reason_phrase =
             reply.attribute(QNetworkRequest::HttpReasonPhraseAttribute)
                 .toString();
-        emitFailed(tr("Error: %1 returned unexpected status code %2 %3")
-                       .arg(m_upload_url)
-                       .arg(status_code)
-                       .arg(reason_phrase));
         qCCritical(lcNet) << m_upload_url << "returned unexpected status code"
-                    << status_code << "with body:" << body;
-        return false;
+                          << status_code << "with body:" << body;
+        return Unexpected(tr("Error: %1 returned unexpected status code %2 %3")
+                              .arg(m_upload_url)
+                              .arg(status_code)
+                              .arg(reason_phrase));
     }
 
     bool malformed = false;
@@ -201,11 +201,11 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
             if (!json_obj.value("success"_L1).toBool())
             {
                 const QString err_msg = json_obj.value("error"_L1).toString();
-                emitFailed(tr("Error: %1 returned an error: %2")
-                               .arg(m_upload_url, err_msg));
-                qCCritical(lcNet) << m_upload_url << "returned error:" << err_msg;
+                qCCritical(lcNet)
+                    << m_upload_url << "returned error:" << err_msg;
                 qCCritical(lcNet) << "Response body:" << body;
-                return false;
+                return Unexpected(tr("Error: %1 returned an error: %2")
+                                      .arg(m_upload_url, err_msg));
             }
             m_paste_link = json_obj.value("url"_L1).toString();
             break;
@@ -226,13 +226,14 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
                     json_obj.value("message"_L1).isString()
                         ? json_obj.value("message"_L1).toString()
                         : u"none"_s;
-                emitFailed(tr("Error: %1 returned an error code: %2\nError "
-                              "message: %3")
-                               .arg(m_upload_url, err_code, message));
-                qCCritical(lcNet) << m_upload_url << "returned error:" << err_code;
+                qCCritical(lcNet)
+                    << m_upload_url << "returned error:" << err_code;
                 qCCritical(lcNet) << "Error message:" << message;
                 qCCritical(lcNet) << "Response body:" << body;
-                return false;
+                return Unexpected(
+                    tr("Error: %1 returned an error code: %2\nError "
+                       "message: %3")
+                        .arg(m_upload_url, err_code, message));
             }
             m_paste_link = m_base_url + u"/p/anonymous/"_s +
                            json_obj.value("result"_L1)
@@ -245,13 +246,12 @@ bool PasteUpload::handleResponse(QNetworkReply& reply, const QByteArray& body)
 
     if (malformed)
     {
-        emitFailed(tr("Error: %1 returned a malformed response body")
-                       .arg(m_upload_url));
         qCCritical(lcNet) << m_upload_url
-                    << "returned malformed response body:" << body;
-        return false;
+                          << "returned malformed response body:" << body;
+        return Unexpected(tr("Error: %1 returned a malformed response body")
+                              .arg(m_upload_url));
     }
-    return true;
+    return {};
 }
 
 #include "moc_PasteUpload.cpp"

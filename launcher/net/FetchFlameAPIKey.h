@@ -36,5 +36,6 @@ protected:
     QString initialStatus() const override;
     QNetworkReply* sendRequest(QNetworkAccessManager& network,
                                QNetworkRequest& request) override;
-    bool handleResponse(QNetworkReply& reply, const QByteArray& body) override;
+    Result<> handleResponse(QNetworkReply& reply,
+                            const QByteArray& body) override;
 };

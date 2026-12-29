@@ -190,10 +190,10 @@ void NetAction::onCacheHit()
 {
 }
 
-bool NetAction::handleResponse(QNetworkReply& /*reply*/,
-                               const QByteArray& /*body*/)
+Result<> NetAction::handleResponse(QNetworkReply& /*reply*/,
+                                   const QByteArray& /*body*/)
 {
-    return true;
+    return {};
 }
 
 void NetAction::executeTask()
@@ -225,34 +225,32 @@ void NetAction::startRequest()
     QNetworkRequest request(m_current_url);
     if (m_sink)
     {
-        m_transfer_state = m_sink->init(request);
-        switch (m_transfer_state)
+        const auto init_res = m_sink->init(request);
+        if (!init_res)
         {
-            case State::Succeeded:
-                qCDebug(lcNet) << "Transfer cache hit" << m_current_url.toString();
-                onCacheHit();
-                if (m_expected_size > 0)
-                {
-                    setProgress(m_expected_size, m_expected_size);
-                }
-                else
-                {
-                    setProgress(1, 1);
-                }
-                emitSucceeded();
-                return;
-            case State::Running:
-                qCDebug(lcNet) << "Transferring" << m_current_url.toString();
-                setProgress(0, m_expected_size);
-                break;
-            case State::Inactive:
-            case State::Failed:
-                emitFailed(m_sink->lastError());
-                return;
-            case State::AbortedByUser:
-                emitAborted();
-                return;
+            m_transfer_state = State::Failed;
+            emitFailed(init_res.error());
+            return;
         }
+        if (init_res.value() == Net::Sink::InitStatus::CacheHit)
+        {
+            m_transfer_state = State::Succeeded;
+            qCDebug(lcNet) << "Transfer cache hit" << m_current_url.toString();
+            onCacheHit();
+            if (m_expected_size > 0)
+            {
+                setProgress(m_expected_size, m_expected_size);
+            }
+            else
+            {
+                setProgress(1, 1);
+            }
+            emitSucceeded();
+            return;
+        }
+        m_transfer_state = State::Running;
+        qCDebug(lcNet) << "Transferring" << m_current_url.toString();
+        setProgress(0, m_expected_size);
     }
     else
     {
@@ -460,11 +458,12 @@ void NetAction::onReadyRead()
     if (m_transfer_state == State::Running)
     {
         QByteArray data = m_reply->readAll();
-        m_transfer_state = m_sink->write(data);
-        if (m_transfer_state == State::Failed)
+        if (auto res = m_sink->write(data); !res)
         {
+            m_transfer_state = State::Failed;
+            m_error_string = std::move(res).error();
             qCCritical(lcNet) << "Failed to process response chunk:"
-                        << m_sink->lastError();
+                              << m_error_string;
         }
     }
     else
@@ -565,9 +564,7 @@ void NetAction::onFinished()
     {
         qCDebug(lcNet) << "Transfer failed in previous step:"
                  << m_current_url.toString();
-        const QString reason = !m_error_string.isEmpty()
-                                   ? m_error_string
-                                   : (m_sink ? m_sink->lastError() : QString());
+        const QString reason = m_error_string;
         if (m_sink)
         {
             m_sink->abort();
@@ -592,25 +589,27 @@ void NetAction::onFinished()
     QByteArray remaining = m_reply->readAll();
     if (m_sink)
     {
+        Result<> sink_res;
         if (!remaining.isEmpty())
         {
             qCDebug(lcNet) << "Writing extra" << remaining.size() << "bytes";
-            m_transfer_state = m_sink->write(remaining);
+            sink_res = m_sink->write(remaining);
         }
-        if (m_transfer_state != State::Failed)
+        if (sink_res)
         {
-            m_transfer_state = m_sink->finalize(*m_reply);
+            sink_res = m_sink->finalize(*m_reply);
         }
-        if (m_transfer_state != State::Succeeded)
+        if (!sink_res)
         {
+            m_transfer_state = State::Failed;
             qCDebug(lcNet) << "Transfer failed to finalize:"
-                     << m_current_url.toString();
-            const QString reason = m_sink->lastError();
+                           << m_current_url.toString();
             m_sink->abort();
             resetReply();
-            emitFailed(reason);
+            emitFailed(sink_res.error());
             return;
         }
+        m_transfer_state = State::Succeeded;
     }
     else
     {
@@ -618,11 +617,11 @@ void NetAction::onFinished()
         m_reply = nullptr;
         reply->disconnect(this);
         reply->deleteLater();
-        if (!handleResponse(*reply, remaining))
+        if (const auto res = handleResponse(*reply, remaining); !res)
         {
             if (isRunning())
             {
-                emitFailed();
+                emitFailed(res.error());
             }
             return;
         }

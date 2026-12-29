@@ -53,31 +53,29 @@ public:
     virtual ~ChecksumValidator() = default;
 
 public:
-    bool init(QNetworkRequest&) override
+    Result<> init(QNetworkRequest&) override
     {
         m_checksum.reset();
-        return true;
+        return {};
     }
 
-    bool write(QByteArray& data) override
+    Result<> write(QByteArray& data) override
     {
         m_checksum.addData(data);
-        return true;
+        return {};
     }
 
-    bool abort() override
-    {
-        return true;
-    }
+    void abort() override {}
 
-    bool validate(QNetworkReply&) override
+    Result<> validate(QNetworkReply&) override
     {
         if (m_expected.size() && m_expected != hash())
         {
             qCWarning(lcNet) << "Checksum mismatch, download is bad.";
-            return false;
+            return Unexpected(
+                QStringLiteral("Checksum mismatch, download is bad."));
         }
-        return true;
+        return {};
     }
 
     QByteArray hash()

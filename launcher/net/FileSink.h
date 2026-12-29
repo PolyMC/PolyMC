@@ -53,16 +53,16 @@ public:
     explicit FileSink(MetaEntryPtr entry, bool eternal = false);
     ~FileSink() override;
 
-    Task::State init(QNetworkRequest& request) override;
-    Task::State write(QByteArray& data) override;
-    Task::State abort() override;
-    Task::State finalize(QNetworkReply& reply) override;
+    Result<InitStatus> init(QNetworkRequest& request) override;
+    Result<> write(QByteArray& data) override;
+    void abort() override;
+    Result<> finalize(QNetworkReply& reply) override;
 
     bool hasLocalData() override;
 
 private:
-    Task::State initCache(QNetworkRequest& request);
-    Task::State finalizeCache(QNetworkReply& reply);
+    InitStatus initCache(QNetworkRequest& request);
+    void finalizeCache(QNetworkReply& reply);
     void discardOutput();
 
     QString m_filename;

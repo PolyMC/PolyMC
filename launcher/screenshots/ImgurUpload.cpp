@@ -111,30 +111,32 @@ QNetworkReply* ImgurUpload::sendRequest(QNetworkAccessManager& network,
     return reply;
 }
 
-bool ImgurUpload::handleResponse(QNetworkReply& /*reply*/,
-                                 const QByteArray& body)
+Result<> ImgurUpload::handleResponse(QNetworkReply& /*reply*/,
+                                     const QByteArray& body)
 {
     QJsonParseError json_error;
     const QJsonDocument doc = QJsonDocument::fromJson(body, &json_error);
     if (json_error.error != QJsonParseError::NoError)
     {
         qCDebug(lcNet) << "Imgur server did not reply with JSON:"
-                 << json_error.errorString();
-        return false;
+                       << json_error.errorString();
+        return Unexpected(
+            tr("Imgur server did not reply with valid JSON: %1")
+                .arg(json_error.errorString()));
     }
 
     const QJsonObject object = doc.object();
     if (!object.value("success"_L1).toBool())
     {
         qCDebug(lcNet) << "Screenshot upload not successful:" << doc.toJson();
-        return false;
+        return Unexpected(tr("Imgur screenshot upload failed."));
     }
 
     const QJsonObject uploaded = object.value("data"_L1).toObject();
     m_shot->m_imgurId = uploaded.value("id"_L1).toString();
     m_shot->m_url = uploaded.value("link"_L1).toString();
     m_shot->m_imgurDeleteHash = uploaded.value("deletehash"_L1).toString();
-    return true;
+    return {};
 }
 
 #include "moc_ImgurUpload.cpp"

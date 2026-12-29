@@ -82,26 +82,24 @@ void FileSink::discardOutput()
     }
 }
 
-Task::State FileSink::init(QNetworkRequest& request)
+Result<Sink::InitStatus> FileSink::init(QNetworkRequest& request)
 {
     if (m_entry)
     {
-        const auto result = initCache(request);
-        if (result != Task::State::Running)
+        const InitStatus status = initCache(request);
+        if (status != InitStatus::Running)
         {
-            return result;
+            return status;
         }
     }
 
     // create a new save file and open it for writing
-    setLastError(QString());
     if (!FS::ensureFilePathExists(m_filename))
     {
         const QString err =
             QStringLiteral("Could not create folder for ") + m_filename;
         qCCritical(lcNet) << err;
-        setLastError(err);
-        return Task::State::Failed;
+        return Unexpected(err);
     }
 
     wroteAnyData = false;
@@ -116,51 +114,56 @@ Task::State FileSink::init(QNetworkRequest& request)
                             QStringLiteral(" for writing: ") +
                             m_output_file->errorString();
         qCCritical(lcNet) << err;
-        setLastError(err);
         m_output_file.reset();
-        return Task::State::Failed;
+        return Unexpected(err);
     }
 
-    if (initAllValidators(request))
+    if (auto res = initAllValidators(request); !res)
     {
-        return Task::State::Running;
+        discardOutput();
+        return Unexpected(std::move(res).error());
     }
-    discardOutput();
-    return Task::State::Failed;
+    return InitStatus::Running;
 }
 
-Task::State FileSink::write(QByteArray& data)
+Result<> FileSink::write(QByteArray& data)
 {
-    if (!writeAllValidators(data) || m_output_file->write(data) != data.size())
+    if (auto res = writeAllValidators(data); !res)
+    {
+        qCCritical(lcNet) << res.error();
+        discardOutput();
+        wroteAnyData = false;
+        return res;
+    }
+    if (m_output_file->write(data) != data.size())
     {
         const QString err = QStringLiteral("Failed writing into ") +
                             m_filename + QStringLiteral(": ") +
                             m_output_file->errorString();
         qCCritical(lcNet) << err;
-        setLastError(err);
         discardOutput();
         wroteAnyData = false;
-        return Task::State::Failed;
+        return Unexpected(err);
     }
 
     wroteAnyData = true;
-    return Task::State::Running;
+    return {};
 }
 
-Task::State FileSink::abort()
+void FileSink::abort()
 {
     // A failed write() already cancelled and got rid of the output file
     discardOutput();
     failAllValidators();
-    return Task::State::Failed;
 }
 
-Task::State FileSink::finalize(QNetworkReply& reply)
+Result<> FileSink::finalize(QNetworkReply& reply)
 {
     // A failed write() already cancelled and got rid of the output file
     if (!m_output_file)
     {
-        return Task::State::Failed;
+        return Unexpected(QStringLiteral("Output file is not open for ") +
+                          m_filename);
     }
 
     bool got_file = false;
@@ -182,9 +185,9 @@ Task::State FileSink::finalize(QNetworkReply& reply)
         // ask validators for data consistency
         // we only do this for actual downloads, not 'your data is still the
         // same' cache hits
-        if (!finalizeAllValidators(reply))
+        if (auto res = finalizeAllValidators(reply); !res)
         {
-            return Task::State::Failed;
+            return res;
         }
 
         // nothing went wrong...
@@ -198,9 +201,8 @@ Task::State FileSink::finalize(QNetworkReply& reply)
             const QString err =
                 QStringLiteral("Failed to commit changes to ") + m_filename;
             qCCritical(lcNet) << err;
-            setLastError(err);
             discardOutput();
-            return Task::State::Failed;
+            return Unexpected(err);
         }
         m_output_file.reset();
         if (existed)
@@ -214,16 +216,16 @@ Task::State FileSink::finalize(QNetworkReply& reply)
 
     if (m_entry)
     {
-        return finalizeCache(reply);
+        finalizeCache(reply);
     }
-    return Task::State::Succeeded;
+    return {};
 }
 
-Task::State FileSink::initCache(QNetworkRequest& request)
+Sink::InitStatus FileSink::initCache(QNetworkRequest& request)
 {
     if (!m_entry->isStale())
     {
-        return Task::State::Succeeded;
+        return InitStatus::CacheHit;
     }
 
     // check if file exists, if it does, use its information for the request
@@ -241,10 +243,10 @@ Task::State FileSink::initCache(QNetworkRequest& request)
         }
     }
 
-    return Task::State::Running;
+    return InitStatus::Running;
 }
 
-Task::State FileSink::finalizeCache(QNetworkReply& reply)
+void FileSink::finalizeCache(QNetworkReply& reply)
 {
     const QFileInfo output_file_info(m_filename);
 
@@ -328,8 +330,6 @@ Task::State FileSink::finalizeCache(QNetworkReply& reply)
 
     m_entry->setStale(false);
     APPLICATION->metacache()->updateEntry(m_entry);
-
-    return Task::State::Succeeded;
 }
 
 bool FileSink::hasLocalData()

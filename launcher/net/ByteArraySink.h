@@ -58,40 +58,31 @@ public:
     virtual ~ByteArraySink() = default;
 
 public:
-    Task::State init(QNetworkRequest& request) override
+    Result<InitStatus> init(QNetworkRequest& request) override
     {
         m_output->clear();
-        if (initAllValidators(request))
+        if (auto res = initAllValidators(request); !res)
         {
-            return Task::State::Running;
+            return Unexpected(std::move(res).error());
         }
-        return Task::State::Failed;
-    };
-
-    Task::State write(QByteArray& data) override
-    {
-        m_output->append(data);
-        if (writeAllValidators(data))
-        {
-            return Task::State::Running;
-        }
-        return Task::State::Failed;
+        return InitStatus::Running;
     }
 
-    Task::State abort() override
+    Result<> write(QByteArray& data) override
+    {
+        m_output->append(data);
+        return writeAllValidators(data);
+    }
+
+    void abort() override
     {
         m_output->clear();
         failAllValidators();
-        return Task::State::Failed;
     }
 
-    Task::State finalize(QNetworkReply& reply) override
+    Result<> finalize(QNetworkReply& reply) override
     {
-        if (finalizeAllValidators(reply))
-        {
-            return Task::State::Succeeded;
-        }
-        return Task::State::Failed;
+        return finalizeAllValidators(reply);
     }
 
     bool hasLocalData() override

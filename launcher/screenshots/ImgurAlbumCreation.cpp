@@ -90,28 +90,30 @@ QNetworkReply* ImgurAlbumCreation::sendRequest(QNetworkAccessManager& network,
     return network.post(request, data);
 }
 
-bool ImgurAlbumCreation::handleResponse(QNetworkReply& /*reply*/,
-                                        const QByteArray& body)
+Result<> ImgurAlbumCreation::handleResponse(QNetworkReply& /*reply*/,
+                                            const QByteArray& body)
 {
     QJsonParseError json_error;
     const QJsonDocument doc = QJsonDocument::fromJson(body, &json_error);
     if (json_error.error != QJsonParseError::NoError)
     {
         qCDebug(lcNet) << json_error.errorString();
-        return false;
+        return Unexpected(
+            tr("Imgur server did not reply with valid JSON: %1")
+                .arg(json_error.errorString()));
     }
 
     const QJsonObject object = doc.object();
     if (!object.value("success"_L1).toBool())
     {
         qCDebug(lcNet) << doc.toJson();
-        return false;
+        return Unexpected(tr("Imgur album creation failed."));
     }
 
     const QJsonObject album = object.value("data"_L1).toObject();
     m_delete_hash = album.value("deletehash"_L1).toString();
     m_id = album.value("id"_L1).toString();
-    return true;
+    return {};
 }
 
 #include "moc_ImgurAlbumCreation.cpp"

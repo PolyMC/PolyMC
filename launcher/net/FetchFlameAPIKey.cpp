@@ -47,23 +47,29 @@ QNetworkReply* FetchFlameAPIKey::sendRequest(QNetworkAccessManager& network,
     return network.get(request);
 }
 
-bool FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
-                                      const QByteArray& body)
+Result<> FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
+                                          const QByteArray& body)
 {
-    const QJsonDocument doc = QJsonDocument::fromJson(body);
-    const auto obj = Json::requireObject(doc);
+    const auto doc = Json::requireDocument(body);
+    if (!doc)
+    {
+        qCCritical(lcNet) << "Output:" << body;
+        return Unexpected(tr("The API returned an unexpected JSON output: %1")
+                              .arg(doc.error()));
+    }
+    const auto obj = Json::requireObject(doc.value());
     if (!obj)
     {
         qCCritical(lcNet) << "Output:" << body;
-        emitFailed(tr("The API returned an unexpected JSON output."));
-        return false;
+        return Unexpected(tr("The API returned an unexpected JSON output: %1")
+                              .arg(obj.error()));
     }
     const auto success = Json::requireBoolean(obj.value(), u"ok"_s);
     if (!success)
     {
         qCCritical(lcNet) << "Output:" << body;
-        emitFailed(tr("The API returned an unexpected JSON output."));
-        return false;
+        return Unexpected(tr("The API returned an unexpected JSON output: %1")
+                              .arg(success.error()));
     }
     if (success.value())
     {
@@ -71,14 +77,14 @@ bool FetchFlameAPIKey::handleResponse(QNetworkReply& /*reply*/,
         if (!token)
         {
             qCCritical(lcNet) << "Output:" << body;
-            emitFailed(tr("The API returned an unexpected JSON output."));
-            return false;
+            return Unexpected(
+                tr("The API returned an unexpected JSON output: %1")
+                    .arg(token.error()));
         }
         m_result = std::move(token).value();
-        return true;
+        return {};
     }
-    emitFailed(tr("The API returned an output indicating failure."));
-    return false;
+    return Unexpected(tr("The API returned an output indicating failure."));
 }
 
 #include "moc_FetchFlameAPIKey.cpp"

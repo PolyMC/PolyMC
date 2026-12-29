@@ -48,30 +48,29 @@ public: /* con/des */
     virtual ~ParsingValidator() {};
 
 public: /* methods */
-    bool init(QNetworkRequest&) override
+    Result<> init(QNetworkRequest&) override
     {
         // Downloads can be retried with the same validator, don't keep the data
         // of an earlier attempt
         data.clear();
-        return true;
+        return {};
     }
-    bool write(QByteArray& chunk) override
+    Result<> write(QByteArray& chunk) override
     {
         data.append(chunk);
-        return true;
+        return {};
     }
-    bool abort() override
+    void abort() override
     {
         QByteArray{}.swap(data);
-        return true;
     }
-    bool validate(QNetworkReply&) override
+    Result<> validate(QNetworkReply&) override
     {
         QByteArray payload;
         payload.swap(data);
         if (!*m_entity)
         {
-            return false;
+            return Unexpected(u"Metadata entity is no longer valid."_s);
         }
         auto* entity = *m_entity;
         const QString filename = entity->localFilename();
@@ -80,20 +79,20 @@ public: /* methods */
         {
             qCWarning(lcMeta)
                 << "Unable to parse response:" << document.error();
-            return false;
+            return Unexpected(document.error());
         }
         const auto object = Json::requireObject(document.value(), filename);
         if (!object)
         {
             qCWarning(lcMeta) << "Unable to parse response:" << object.error();
-            return false;
+            return Unexpected(object.error());
         }
         if (const auto res = entity->parseRemote(object.value(), payload); !res)
         {
             qCWarning(lcMeta) << "Unable to parse response:" << res.error();
-            return false;
+            return Unexpected(res.error());
         }
-        return true;
+        return {};
     }
 
 private: /* data */
