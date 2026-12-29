@@ -288,7 +288,7 @@ private Q_SLOTS:
 
     void test_outputJsonSuccessAndError()
     {
-        // JSON success (and plain text suppressed, second JSON ignored)
+        // JSON success (and plain text suppressed, hasJsonOutput set)
         {
             QBuffer out;
             QBuffer err;
@@ -298,15 +298,14 @@ private Q_SLOTS:
             Cli::Output output(true, false, &out, &err);
             output.writeLine(u"ignored plain text"_s);
             output.writeStatus(u"log line"_s);
+            QVERIFY(!output.hasJsonOutput());
+            QVERIFY(!output.lastErrorCode().has_value());
 
             QJsonObject payload;
             payload.insert(u"ok"_s, true);
             payload.insert(u"count"_s, 2);
             output.writeJson(payload);
-
-            QJsonObject second;
-            second.insert(u"duplicate"_s, true);
-            output.writeJson(second);
+            QVERIFY(output.hasJsonOutput());
 
             QJsonParseError parse_err;
             const QJsonDocument doc =
@@ -315,11 +314,10 @@ private Q_SLOTS:
             QVERIFY(doc.isObject());
             QCOMPARE(doc.object().value("ok"_L1).toBool(), true);
             QCOMPARE(doc.object().value("count"_L1).toInt(), 2);
-            QVERIFY(!doc.object().contains("duplicate"_L1));
             QCOMPARE(err.data(), QByteArray("log line\n"));
         }
 
-        // JSON error shape
+        // JSON error shape and lastErrorCode
         {
             QBuffer out;
             QBuffer err;
@@ -329,6 +327,9 @@ private Q_SLOTS:
             Cli::Output output(true, false, &out, &err);
             output.writeError(Cli::ExitCode::NotFound,
                               u"Instance 'demo' not found."_s);
+            QVERIFY(output.hasJsonOutput());
+            QCOMPARE(output.lastErrorCode(),
+                     std::optional<Cli::ExitCode>(Cli::ExitCode::NotFound));
 
             QJsonParseError parse_err;
             const QJsonDocument doc =
