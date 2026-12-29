@@ -146,10 +146,10 @@ void ModDownloadTask::downloadSucceeded()
     {
         return;
     }
-    const auto& [name, filename] = to_delete;
-    if (!name.isEmpty() && filename != m_mod_version.fileName)
+    if (!m_old_mod_name.isEmpty() &&
+        m_old_mod_filename != m_mod_version.fileName)
     {
-        mods->uninstallResource(filename, true);
+        mods->uninstallResource(m_old_mod_filename, true);
     }
 }
 
@@ -157,7 +157,8 @@ void ModDownloadTask::downloadSucceeded()
 // was downloaded successfully!
 void ModDownloadTask::hasOldMod(QString name, QString filename)
 {
-    to_delete = {std::move(name), std::move(filename)};
+    m_old_mod_name = std::move(name);
+    m_old_mod_filename = std::move(filename);
 }
 
 #include "moc_ModDownloadTask.cpp"

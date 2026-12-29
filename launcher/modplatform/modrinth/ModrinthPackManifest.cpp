@@ -88,8 +88,7 @@ Result<> loadIndexedPack(Modpack& pack, const QJsonObject& obj,
 
     pack.description = Json::ensureString(obj, "description");
     const auto author_name = Json::ensureString(obj, "author");
-    pack.author = std::make_tuple(
-        author_name, QUrl(source_api.getAuthorURL(author_name)));
+    pack.m_author = {author_name, QUrl(source_api.getAuthorURL(author_name))};
     // Official Modrinth keeps its modrinth_<slug> names
     pack.iconName = u"%1_%2"_s.arg(source_api.source().key(),
                                    Json::ensureString(obj, "slug"));

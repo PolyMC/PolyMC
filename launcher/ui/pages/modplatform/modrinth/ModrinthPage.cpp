@@ -370,8 +370,8 @@ void ModrinthPage::updateUI()
     }
 
     // TODO: Implement multiple authors with links
-    const QString author_name = std::get<0>(current.author);
-    const QString author_url = std::get<1>(current.author).toString();
+    const QString& author_name = current.m_author.m_name;
+    const QString author_url = current.m_author.m_url.toString();
     if (!author_name.isEmpty())
     {
         const QString author_html =

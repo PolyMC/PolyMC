@@ -7,7 +7,6 @@
 #include <QString>
 #include <QUrl>
 #include <memory>
-#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -86,9 +85,22 @@ private:
     QList<Resource*> m_flame_to_update;
     QHash<QString, ModPlatform::Provider> m_fallback_provider;
 
+    struct FailedMetadata
+    {
+        Resource* m_resource = nullptr;
+        QString m_reason;
+    };
+
+    struct FailedCheckUpdate
+    {
+        Resource* m_resource = nullptr;
+        QString m_reason;
+        QUrl m_recovery_url;
+    };
+
     QPointer<ConcurrentTask> m_second_try_metadata;
-    QList<std::tuple<Resource*, QString>> m_failed_metadata;
-    QList<std::tuple<Resource*, QString, QUrl>> m_failed_check_update;
+    QList<FailedMetadata> m_failed_metadata;
+    QList<FailedCheckUpdate> m_failed_check_update;
 
     std::unordered_map<QTreeWidgetItem*, unique_qobject_ptr<ModDownloadTask>>
         m_tasks;

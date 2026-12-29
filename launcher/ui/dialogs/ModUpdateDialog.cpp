@@ -195,12 +195,12 @@ void ModUpdateDialog::checkCandidates()
             QString text;
             for (const auto& failed : std::as_const(m_failed_metadata))
             {
-                const auto& mod = std::get<0>(failed);
-                const auto& reason = std::get<1>(failed);
                 text += tr("Name: %1<br>File name: %2<br>Reason: %3<br><br>")
-                            .arg(mod->name().toHtmlEscaped(),
-                                 mod->fileinfo().fileName().toHtmlEscaped(),
-                                 reason.toHtmlEscaped());
+                            .arg(failed.m_resource->name().toHtmlEscaped(),
+                                 failed.m_resource->fileinfo()
+                                     .fileName()
+                                     .toHtmlEscaped(),
+                                 failed.m_reason.toHtmlEscaped());
             }
 
             const QString prompt =
@@ -328,24 +328,24 @@ void ModUpdateDialog::checkCandidates()
             QString text;
             for (const auto& failed : std::as_const(m_failed_check_update))
             {
-                const auto& mod = std::get<0>(failed);
-                const auto& reason = std::get<1>(failed);
-                const auto& recovery_url = std::get<2>(failed);
-                failed_resources.insert(mod);
+                failed_resources.insert(failed.m_resource);
 
-                qCDebug(lcLauncher) << mod->name() << " failed to check for updates!";
+                qCDebug(lcLauncher) << failed.m_resource->name()
+                                    << " failed to check for updates!";
 
-                text += tr("Name: %1").arg(mod->name().toHtmlEscaped()) +
+                text += tr("Name: %1")
+                            .arg(failed.m_resource->name().toHtmlEscaped()) +
                         u"<br>"_s;
-                if (!reason.isEmpty())
+                if (!failed.m_reason.isEmpty())
                 {
                     text +=
-                        tr("Reason: %1").arg(reason.toHtmlEscaped()) + u"<br>"_s;
+                        tr("Reason: %1").arg(failed.m_reason.toHtmlEscaped()) +
+                        u"<br>"_s;
                 }
-                if (!recovery_url.isEmpty())
+                if (!failed.m_recovery_url.isEmpty())
                 {
                     const QString escaped_url =
-                        recovery_url.toString().toHtmlEscaped();
+                        failed.m_recovery_url.toString().toHtmlEscaped();
                     //: %1 is the link to download it manually
                     text += tr("Possible solution: Getting the latest version "
                                "manually:<br>%1<br>")
@@ -408,7 +408,8 @@ void ModUpdateDialog::checkCandidates()
 void ModUpdateDialog::onCheckFailed(Resource* resource, QString reason,
                                     QUrl recovery)
 {
-    m_failed_check_update.append({resource, reason, recovery});
+    m_failed_check_update.append(
+        {resource, std::move(reason), std::move(recovery)});
 }
 
 void ModUpdateDialog::onCheckTaskFailed(QString reason)

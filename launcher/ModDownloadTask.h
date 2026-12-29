@@ -22,7 +22,6 @@
 #include <QString>
 
 #include <memory>
-#include <tuple>
 
 #include "minecraft/mod/ResourceFolderModel.h"
 #include "net/NetJob.h"
@@ -74,7 +73,8 @@ private:
 
     void downloadSucceeded();
 
-    std::tuple<QString, QString> to_delete{QStringLiteral(""), QStringLiteral("")};
+    QString m_old_mod_name;
+    QString m_old_mod_filename;
 
 private Q_SLOTS:
     void hasOldMod(QString name, QString filename);

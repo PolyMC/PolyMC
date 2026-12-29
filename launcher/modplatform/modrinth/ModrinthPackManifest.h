@@ -46,8 +46,6 @@
 #include <QUrl>
 #include <QVector>
 
-#include <tuple>
-
 #include "Result.h"
 
 class MinecraftInstance;
@@ -101,13 +99,19 @@ struct ModpackVersion
     QString download_url;
 };
 
+struct Author
+{
+    QString m_name;
+    QUrl m_url;
+};
+
 struct Modpack
 {
     QString id;
 
     QString name;
     QString description;
-    std::tuple<QString, QUrl> author;
+    Author m_author;
     QString iconName;
     QUrl iconUrl;
 
