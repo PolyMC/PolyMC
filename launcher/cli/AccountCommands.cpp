@@ -264,11 +264,6 @@ protected:
 
     AccountList* resolveAccountsOrFail(const Context& context)
     {
-        if (!context.m_output)
-        {
-            finish(ExitCode::GeneralFailure);
-            return nullptr;
-        }
         AccountList* accounts =
             resolveAccountList(context, m_accounts_override);
         if (!accounts)
@@ -1027,11 +1022,6 @@ QList<OptionSpec> AccountAddMicrosoftCommand::options() const
 
 void AccountAddMicrosoftCommand::start(const Context& context)
 {
-    if (!context.m_output)
-    {
-        finish(ExitCode::GeneralFailure);
-        return;
-    }
     AccountList* accounts =
         AccountDetail::resolveAccountList(context, m_accounts_override);
     if (!accounts)
@@ -1107,10 +1097,6 @@ void AccountAddMicrosoftCommand::attachLoginTask(Output* output,
                                                  AccountTask* task,
                                                  int timeout_ms)
 {
-    if (!task)
-    {
-        return;
-    }
     m_output = output;
     m_accounts = accounts;
     m_account = std::move(account);
@@ -1133,7 +1119,7 @@ void AccountAddMicrosoftCommand::onVerificationUriAndCode(const QUrl& uri,
                                                           const QString& code,
                                                           int expires_in)
 {
-    if (m_aborted || !m_output)
+    if (m_aborted)
     {
         return;
     }
@@ -1172,7 +1158,7 @@ void AccountAddMicrosoftCommand::onVerificationUriAndCode(const QUrl& uri,
 
 void AccountAddMicrosoftCommand::onLoginFinished()
 {
-    if (m_aborted || !m_output)
+    if (m_aborted)
     {
         return;
     }
@@ -1191,14 +1177,6 @@ void AccountAddMicrosoftCommand::onLoginFinished()
                 : u"Microsoft sign-in failed."_s;
         m_output->writeError(code, reason);
         finish(code);
-        return;
-    }
-
-    if (!m_accounts)
-    {
-        m_output->writeError(ExitCode::GeneralFailure,
-                             u"Account list is not available."_s);
-        finish(ExitCode::GeneralFailure);
         return;
     }
 
@@ -1234,7 +1212,7 @@ void AccountAddMicrosoftCommand::onLoginFinished()
 void AccountAddMicrosoftCommand::abortWithReason(QLatin1StringView reason_key,
                                                  const QString& message)
 {
-    if (m_aborted || !m_output)
+    if (m_aborted)
     {
         return;
     }

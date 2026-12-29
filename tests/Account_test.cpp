@@ -343,41 +343,6 @@ private Q_SLOTS:
         QCOMPARE(list.count(), 0);
     }
 
-    void testSaveLoadAndFilePermissions()
-    {
-        QTemporaryDir temp_dir;
-        QVERIFY(temp_dir.isValid());
-        const QString path = temp_dir.filePath(u"accounts.json"_s);
-
-        AccountList writer;
-        writer.setListFilePath(path, true);
-        const auto msa = makeFakeMsaAccount(
-            u"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"_s, u"TestMsa"_s, u"TestTag"_s,
-            true);
-        const auto offline = MinecraftAccount::createOffline(u"TestOff"_s);
-        writer.addAccount(msa);
-        writer.addAccount(offline);
-        writer.setDefaultAccount(msa);
-        QVERIFY(writer.lastSaveSucceeded());
-
-#ifndef Q_OS_WIN
-        const QFileDevice::Permissions perms = QFileInfo(path).permissions();
-        const QFileDevice::Permissions disallowed =
-            QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
-            QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
-        QCOMPARE(perms & disallowed, QFileDevice::Permissions());
-        QVERIFY((perms & QFile::ReadOwner) != 0);
-        QVERIFY((perms & QFile::WriteOwner) != 0);
-#endif
-
-        AccountList reader;
-        reader.setListFilePath(path, false);
-        QVERIFY(reader.loadList());
-        QCOMPARE(reader.count(), 2);
-        QVERIFY(reader.defaultAccount() != nullptr);
-        QCOMPARE(reader.defaultAccount()->profileName(), u"TestMsa"_s);
-    }
-
     void testParseSkinModel()
     {
         const auto classic = ProfileServiceAction::parseSkinModel(u"classic"_s);

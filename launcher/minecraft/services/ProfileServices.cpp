@@ -52,13 +52,6 @@
 
 using namespace Qt::StringLiterals;
 
-namespace
-{
-
-constexpr char k_profile_skin_png_signature[] = "\x89PNG\r\n\x1a\n";
-
-}  // namespace
-
 ProfileServiceAction::ProfileServiceAction(Operation operation, QString token,
                                            QObject* parent)
     : NetAction(parent), m_operation(operation), m_token(std::move(token))
@@ -168,15 +161,6 @@ ProfileServiceAction::loadSkinFile(const QString& path_or_url,
     }
 
     const QByteArray& bytes = skin_data.value();
-    if (bytes.size() < 8 ||
-        !bytes.startsWith(QByteArrayView(k_profile_skin_png_signature, 8)))
-    {
-        return Unexpected(SkinLoadFailure{
-            SkinLoadError::InvalidInput,
-            tr("Skin file is not a valid PNG image!"),
-        });
-    }
-
     QImage image;
     if (!image.loadFromData(bytes, "PNG"))
     {

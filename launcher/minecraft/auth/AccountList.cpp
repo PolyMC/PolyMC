@@ -49,7 +49,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTimer>
-#include <QUuid>
 
 #include <QDebug>
 
@@ -66,24 +65,6 @@ enum AccountListVersion
 
 namespace
 {
-
-QString accountListNormalizeProfileUuid(QStringView raw)
-{
-    if (raw.size() == 36 && !raw.startsWith(u'{'))
-    {
-        const QUuid uuid = QUuid::fromString(raw);
-        return uuid.isNull() ? QString() : uuid.toString(QUuid::Id128);
-    }
-    if (raw.size() == 32)
-    {
-        const QString hyphenated = u"%1-%2-%3-%4-%5"_s.arg(
-            raw.sliced(0, 8), raw.sliced(8, 4), raw.sliced(12, 4),
-            raw.sliced(16, 4), raw.sliced(20, 12));
-        const QUuid uuid = QUuid::fromString(hyphenated);
-        return uuid.isNull() ? QString() : uuid.toString(QUuid::Id128);
-    }
-    return {};
-}
 
 QString accountListDescribeAmbiguous(QStringView selector,
                                      const QList<AccountMatch>& matches)
@@ -303,7 +284,8 @@ Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
         candidates.append(AccountMatch{i, account});
     }
 
-    const QString normalized_uuid = accountListNormalizeProfileUuid(trimmed);
+    QString stripped_selector = trimmed.toString();
+    stripped_selector.remove(u'-');
     QList<AccountMatch> id_matches;
     QList<AccountMatch> name_matches;
 
@@ -312,11 +294,12 @@ Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
         const QString profile_id = candidate.account->profileId();
         if (!profile_id.isEmpty())
         {
-            const bool exact_id = (profile_id == trimmed);
-            const bool uuid_match =
-                !normalized_uuid.isEmpty() &&
-                accountListNormalizeProfileUuid(profile_id) == normalized_uuid;
-            if (exact_id || uuid_match)
+            QString stripped_id = profile_id;
+            stripped_id.remove(u'-');
+            if (profile_id == trimmed ||
+                (!stripped_selector.isEmpty() &&
+                 stripped_id.compare(stripped_selector, Qt::CaseInsensitive) ==
+                     0))
             {
                 id_matches.append(candidate);
             }
