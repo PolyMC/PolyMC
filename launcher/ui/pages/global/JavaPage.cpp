@@ -207,13 +207,10 @@ void JavaPage::on_removeJavaBtn_clicked()
         return;
     }
 
-    if (!JavaRuntime::removeRuntime(*runtime))
+    if (const auto res = JavaRuntime::removeRuntime(*runtime); !res)
     {
-        CustomMessageBox::selectable(
-            this, tr("Remove Java"),
-            tr("Could not delete %1. Is it still in use?")
-                .arg(runtime->directory),
-            QMessageBox::Warning)
+        CustomMessageBox::selectable(this, tr("Remove Java"), res.error(),
+                                     QMessageBox::Warning)
             ->exec();
     }
     else if (ui->javaPathTextBox->text() == runtime->javaPath)

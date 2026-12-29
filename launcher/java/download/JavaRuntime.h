@@ -21,6 +21,8 @@
 #include <QString>
 #include <optional>
 
+#include "Result.h"
+
 /**
  * Java runtimes downloaded and managed by the launcher.
  *
@@ -81,7 +83,7 @@ QString runtimeFolderName(Provider provider, const QString& type,
                           const QString& component = QString());
 
 /** Writes the metadata file for a freshly installed runtime. */
-bool writeMetadata(const InstalledRuntime& runtime);
+[[nodiscard]] Result<> writeMetadata(const InstalledRuntime& runtime);
 
 /** Scans runtimesRoot() for runtimes with valid metadata and an existing java
  * binary. */
@@ -97,7 +99,7 @@ std::optional<InstalledRuntime> findInstalled(const QList<int>& majors,
 
 /** Deletes a managed runtime. Refuses to touch anything outside runtimesRoot().
  */
-bool removeRuntime(const InstalledRuntime& runtime);
+[[nodiscard]] Result<> removeRuntime(const InstalledRuntime& runtime);
 
 }  // namespace JavaRuntime
 

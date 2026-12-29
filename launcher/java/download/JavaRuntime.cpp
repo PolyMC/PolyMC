@@ -176,7 +176,7 @@ QString runtimeFolderName(Provider provider, const QString& type,
     return name;
 }
 
-bool writeMetadata(const InstalledRuntime& runtime)
+Result<> writeMetadata(const InstalledRuntime& runtime)
 {
     const QDir dir(runtime.directory);
     QJsonObject obj;
@@ -187,15 +187,8 @@ bool writeMetadata(const InstalledRuntime& runtime)
     obj.insert(u"arch"_s, runtime.arch);
     obj.insert(u"type"_s, runtime.type);
     obj.insert(u"javaPath"_s, dir.relativeFilePath(runtime.javaPath));
-    if (const auto res = FS::write(dir.absoluteFilePath(g_metadata_file),
-                                   QJsonDocument(obj).toJson());
-        !res)
-    {
-        qCWarning(lcJava) << "Could not write Java runtime metadata:"
-                          << res.error();
-        return false;
-    }
-    return true;
+    return FS::write(dir.absoluteFilePath(g_metadata_file),
+                     QJsonDocument(obj).toJson());
 }
 
 static std::optional<InstalledRuntime> readMetadata(const QString& directory)
@@ -311,7 +304,7 @@ std::optional<InstalledRuntime> findInstalled(const QList<int>& majors,
     return std::nullopt;
 }
 
-bool removeRuntime(const InstalledRuntime& runtime)
+Result<> removeRuntime(const InstalledRuntime& runtime)
 {
     const QString root = QDir::cleanPath(runtimesRoot());
     const QString dir = QDir::cleanPath(runtime.directory);
@@ -321,11 +314,19 @@ bool removeRuntime(const InstalledRuntime& runtime)
     if (!FS::isPathInside(root, dir) || canonical_root.isEmpty() ||
         canonical_parent != canonical_root)
     {
-        qCWarning(lcJava) << "Refusing to delete Java runtime outside of" << root
-                   << ":" << dir;
-        return false;
+        qCWarning(lcJava) << "Refusing to delete Java runtime outside of"
+                          << root << ":" << dir;
+        return Unexpected(
+            QObject::tr("Refusing to delete %1 because it is outside the "
+                        "managed Java runtimes folder.")
+                .arg(dir));
     }
-    return FS::deletePath(dir);
+    if (!FS::deletePath(dir))
+    {
+        return Unexpected(
+            QObject::tr("Could not delete %1. Is it still in use?").arg(dir));
+    }
+    return {};
 }
 
 }  // namespace JavaRuntime

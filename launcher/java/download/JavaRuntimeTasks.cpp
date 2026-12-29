@@ -35,6 +35,7 @@
 #include "Application.h"
 #include "ArchiveExtractor.h"
 #include "FileSystem.h"
+#include "Json.h"
 #include "meta/Index.h"
 #include "meta/Version.h"
 #include "meta/VersionList.h"
@@ -248,17 +249,6 @@ int majorFromVersionName(QStringView view)
         }
     }
     return first;
-}
-
-QJsonDocument parseJson(const QByteArray& data)
-{
-    QJsonParseError error;
-    const auto doc = QJsonDocument::fromJson(data, &error);
-    if (error.error != QJsonParseError::NoError)
-    {
-        qCWarning(lcJava) << "Could not parse Java metadata:" << error.errorString();
-    }
-    return doc;
 }
 
 QDateTime parseDate(QStringView text)
@@ -691,7 +681,11 @@ void JavaMetadataTask::startProviderDownload(const QString& jobname,
 void JavaMetadataTask::jobSucceeded()
 {
     m_job.reset();
-    parseProviderData(m_data);
+    if (const auto res = parseProviderData(m_data); !res)
+    {
+        emitFailed(res.error());
+        return;
+    }
     emitSucceeded();
 }
 
@@ -762,9 +756,14 @@ void VersionListTask::fetchFromProvider()
         url);
 }
 
-void VersionListTask::parseProviderData(const QByteArray& data)
+Result<> VersionListTask::parseProviderData(const QByteArray& data)
 {
-    const auto doc = parseJson(data);
+    const auto doc_res = Json::requireDocument(data, u"Java version list"_s);
+    if (!doc_res)
+    {
+        return Unexpected(doc_res.error());
+    }
+    const QJsonDocument& doc = doc_res.value();
     std::set<int> majors;
 
     switch (m_provider)
@@ -817,6 +816,7 @@ void VersionListTask::parseProviderData(const QByteArray& data)
             m_majors.append(*it);
         }
     }
+    return {};
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -888,9 +888,14 @@ void ReleaseListTask::fetchFromProvider()
                           releaseListUrl(m_provider, m_major));
 }
 
-void ReleaseListTask::parseProviderData(const QByteArray& data)
+Result<> ReleaseListTask::parseProviderData(const QByteArray& data)
 {
-    const auto doc = parseJson(data);
+    const auto doc_res = Json::requireDocument(data, u"Java release list"_s);
+    if (!doc_res)
+    {
+        return Unexpected(doc_res.error());
+    }
+    const QJsonDocument& doc = doc_res.value();
     switch (m_provider)
     {
         case Provider::Mojang:
@@ -907,6 +912,7 @@ void ReleaseListTask::parseProviderData(const QByteArray& data)
             break;
     }
     std::stable_sort(m_releases.begin(), m_releases.end(), newerRelease);
+    return {};
 }
 
 std::optional<Release> ReleaseListTask::recommended() const
@@ -940,9 +946,9 @@ InstallTask::InstallTask(Release release)
       m_progress_reporter(this, this)
 {
     setAbortable(true);
-    connect(&m_extractWatcher, &QFutureWatcher<QString>::finished, this,
+    connect(&m_extractWatcher, &QFutureWatcherBase::finished, this,
             &InstallTask::extractFinished);
-    connect(&m_installWatcher, &QFutureWatcher<InstallOutcome>::finished, this,
+    connect(&m_installWatcher, &QFutureWatcherBase::finished, this,
             &InstallTask::installFinished);
 }
 
@@ -953,9 +959,9 @@ InstallTask::InstallTask(Provider provider, QList<int> majors)
       m_progress_reporter(this, this)
 {
     setAbortable(true);
-    connect(&m_extractWatcher, &QFutureWatcher<QString>::finished, this,
+    connect(&m_extractWatcher, &QFutureWatcherBase::finished, this,
             &InstallTask::extractFinished);
-    connect(&m_installWatcher, &QFutureWatcher<InstallOutcome>::finished, this,
+    connect(&m_installWatcher, &QFutureWatcherBase::finished, this,
             &InstallTask::installFinished);
 }
 
@@ -1195,7 +1201,21 @@ void InstallTask::extractFinished()
 
 void InstallTask::downloadMojangFiles()
 {
-    const auto files = parseJson(m_data).object().value("files"_L1).toObject();
+    const auto doc_res =
+        Json::requireDocument(m_data, u"Mojang Java manifest"_s);
+    if (!doc_res)
+    {
+        emitFailed(doc_res.error());
+        return;
+    }
+    const auto root_res =
+        Json::requireObject(doc_res.value(), u"Mojang Java manifest"_s);
+    if (!root_res)
+    {
+        emitFailed(root_res.error());
+        return;
+    }
+    const auto files = root_res.value().value("files"_L1).toObject();
     if (files.isEmpty())
     {
         emitFailed(tr("The Mojang Java manifest is empty."));
@@ -1296,12 +1316,10 @@ void InstallTask::finishMojangFiles()
     install();
 }
 
-InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
+Result<InstalledRuntime> InstallTask::installRuntimeFiles(
     std::shared_ptr<QTemporaryDir> tempdir, Provider provider, Release release,
     QString destination, QStringList executables, QList<Link> links)
 {
-    InstallOutcome outcome;
-
     const QString files_root = tempdir->filePath(u"files"_s);
     for (const auto& path : std::as_const(executables))
     {
@@ -1311,10 +1329,9 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
     {
         if (!FS::isPathInside(files_root, link.path))
         {
-            outcome.error =
+            return Unexpected(
                 tr("The Mojang Java manifest contains an invalid link: %1")
-                    .arg(link.path);
-            return outcome;
+                    .arg(link.path));
         }
         FS::ensureFilePathExists(link.path);
         const QString link_parent =
@@ -1322,10 +1339,9 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
         if (link_parent.isEmpty() ||
             !FS::isPathInside(files_root, link_parent + u'/' + link.target))
         {
-            outcome.error =
+            return Unexpected(
                 tr("The Mojang Java manifest contains an invalid link: %1")
-                    .arg(link.path);
-            return outcome;
+                    .arg(link.path));
         }
         if (!QFile::link(link.target, link.path))
         {
@@ -1347,9 +1363,8 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
 
     if (findJavaBinary(source).isEmpty())
     {
-        outcome.error = tr("The downloaded Java %1 does not contain %2.")
-                            .arg(release.version, javaBinaryName());
-        return outcome;
+        return Unexpected(tr("The downloaded Java %1 does not contain %2.")
+                              .arg(release.version, javaBinaryName()));
     }
 
     const QDir root(destination);
@@ -1358,39 +1373,38 @@ InstallTask::InstallOutcome InstallTask::installRuntimeFiles(
     const QString target = root.absoluteFilePath(folder);
     if (QFileInfo::exists(target) && !FS::deletePath(target))
     {
-        outcome.error =
-            tr("Could not replace %1. Is it still in use?").arg(target);
-        return outcome;
+        return Unexpected(
+            tr("Could not replace %1. Is it still in use?").arg(target));
     }
     if (!FS::move(source, target))
     {
-        outcome.error = tr("Could not move Java into %1").arg(target);
-        return outcome;
+        return Unexpected(tr("Could not move Java into %1").arg(target));
     }
 
-    outcome.runtime.provider = provider;
-    outcome.runtime.major = release.major;
-    outcome.runtime.version = release.version;
-    outcome.runtime.arch = hostArch();
-    outcome.runtime.type = release.type;
-    outcome.runtime.directory = target;
-    outcome.runtime.javaPath = findJavaBinary(target);
+    InstalledRuntime runtime;
+    runtime.provider = provider;
+    runtime.major = release.major;
+    runtime.version = release.version;
+    runtime.arch = hostArch();
+    runtime.type = release.type;
+    runtime.directory = target;
+    runtime.javaPath = findJavaBinary(target);
 #ifndef Q_OS_WIN
     for (const auto& entry :
-         QDir(QFileInfo(outcome.runtime.javaPath).absolutePath())
+         QDir(QFileInfo(runtime.javaPath).absolutePath())
              .entryInfoList(QDir::Files))
     {
         makeExecutable(entry.absoluteFilePath());
     }
 #endif
 
-    if (!writeMetadata(outcome.runtime))
+    if (const auto res = writeMetadata(runtime); !res)
     {
-        outcome.error =
-            tr("Could not write the metadata of Java %1.").arg(release.version);
-        return outcome;
+        return Unexpected(
+            tr("Could not write the metadata of Java %1: %2")
+                .arg(release.version, res.error()));
     }
-    return outcome;
+    return runtime;
 }
 
 void InstallTask::install()
@@ -1413,12 +1427,12 @@ void InstallTask::installFinished()
 {
     setAbortable(true);
     auto outcome = m_installWatcher.result();
-    if (!outcome.error.isEmpty())
+    if (!outcome)
     {
-        emitFailed(outcome.error);
+        emitFailed(outcome.error());
         return;
     }
-    m_result = std::move(outcome.runtime);
+    m_result = std::move(outcome).value();
     m_tempDir.reset();
     emitSucceeded();
 }

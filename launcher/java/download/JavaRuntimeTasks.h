@@ -87,7 +87,8 @@ protected:
     virtual QString metaListStatus() const = 0;
     virtual void onMetaListLoaded() = 0;
     virtual void fetchFromProvider() = 0;
-    virtual void parseProviderData(const QByteArray& data) = 0;
+    [[nodiscard]] virtual Result<> parseProviderData(
+        const QByteArray& data) = 0;
 
     Provider m_provider;
     NetJob::Ptr m_job;
@@ -119,7 +120,7 @@ protected:
     QString metaListStatus() const override;
     void onMetaListLoaded() override;
     void fetchFromProvider() override;
-    void parseProviderData(const QByteArray& data) override;
+    Result<> parseProviderData(const QByteArray& data) override;
 
 private:
     QList<int> m_majors;
@@ -151,7 +152,7 @@ protected:
     QString metaListStatus() const override;
     void onMetaListLoaded() override;
     void fetchFromProvider() override;
-    void parseProviderData(const QByteArray& data) override;
+    Result<> parseProviderData(const QByteArray& data) override;
 
 private Q_SLOTS:
     void metaVersionLoaded();
@@ -194,16 +195,10 @@ private:
         QString path;
         QString target;
     };
-    struct InstallOutcome
-    {
-        QString error;
-        InstalledRuntime runtime;
-    };
-
     static Result<> extractArchive(std::shared_ptr<QTemporaryDir> tempdir,
                                    QString archive, QString files,
                                    std::shared_ptr<TransferProgress> progress);
-    static InstallOutcome installRuntimeFiles(
+    static Result<InstalledRuntime> installRuntimeFiles(
         std::shared_ptr<QTemporaryDir> tempdir, Provider provider,
         Release release, QString destination, QStringList executables,
         QList<Link> links);
@@ -233,7 +228,7 @@ private:
     QList<Link> m_links;
     QStringList m_executables;
     QFutureWatcher<Result<>> m_extractWatcher;
-    QFutureWatcher<InstallOutcome> m_installWatcher;
+    QFutureWatcher<Result<InstalledRuntime>> m_installWatcher;
     TransferProgressReporter m_progress_reporter;
     bool m_aborted = false;
 
