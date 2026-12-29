@@ -284,7 +284,7 @@ void TechnicPage::updateDescription()
 
     if (!current.author.isEmpty())
     {
-        text += u"<br>"_s + tr(" by ") + current.author.toHtmlEscaped();
+        text += u"<br>"_s + tr("by %1").arg(current.author.toHtmlEscaped());
     }
 
     text += u"<br><br>"_s;

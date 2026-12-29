@@ -166,8 +166,8 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
     auto build_res = TechnicSolder::loadPackBuild(build, object);
     if (!build_res)
     {
-        emitFailed(tr("Could not understand pack manifest:\n") +
-                   build_res.error());
+        emitFailed(tr("Could not understand pack manifest:\n%1")
+                       .arg(build_res.error()));
         m_filesNetJob.reset();
         return;
     }

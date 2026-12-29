@@ -24,7 +24,7 @@ NetJob::Ptr NetworkModAPI::getVersions(VersionSearchArgs&& args,
                                        QByteArray* response) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
-        u"ModVersions(%2)"_s.arg(args.addonId), APPLICATION->network());
+        u"ModVersions(%1)"_s.arg(args.addonId), APPLICATION->network());
 
     net_job->addNetAction(
         Net::Download::makeByteArray(QUrl(getVersionsURL(args)), response));

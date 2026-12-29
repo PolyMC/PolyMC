@@ -635,6 +635,46 @@ void LauncherPage::retranslate()
     {
         ui->themeComboBox->setItemText(sys_index, tr("System"));
     }
+    for (auto* app_theme : APPLICATION->getValidApplicationThemes())
+    {
+        if (const int idx = ui->themeComboBoxColors->findData(app_theme->id());
+            idx >= 0)
+        {
+            ui->themeComboBoxColors->setItemText(idx, app_theme->name());
+        }
+    }
+    if (const int cat_index =
+            ui->themeComboBoxCat->findData(u"BackgroundCat"_s);
+        cat_index >= 0)
+    {
+        ui->themeComboBoxCat->setItemText(cat_index, tr("Default"));
+    }
+    if (const int idx = ui->themeComboBoxCatPosition->findData(u"top left"_s);
+        idx >= 0)
+    {
+        ui->themeComboBoxCatPosition->setItemText(idx, tr("Top Left"));
+    }
+    if (const int idx = ui->themeComboBoxCatPosition->findData(u"top right"_s);
+        idx >= 0)
+    {
+        ui->themeComboBoxCatPosition->setItemText(idx, tr("Top Right"));
+    }
+    if (const int idx =
+            ui->themeComboBoxCatPosition->findData(u"bottom left"_s);
+        idx >= 0)
+    {
+        ui->themeComboBoxCatPosition->setItemText(idx, tr("Bottom Left"));
+    }
+    if (const int idx =
+            ui->themeComboBoxCatPosition->findData(u"bottom right"_s);
+        idx >= 0)
+    {
+        ui->themeComboBoxCatPosition->setItemText(idx, tr("Bottom Right"));
+    }
+    if (m_initialized)
+    {
+        refreshFontPreview();
+    }
 }
 
 #include "moc_LauncherPage.cpp"

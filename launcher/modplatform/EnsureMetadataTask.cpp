@@ -403,9 +403,9 @@ void EnsureMetadataTask::onModrinthVersionsReceived()
             continue;
         }
 
-        setStatus(tr("Parsing metadata from Modrinth"));
+        setStatus(tr("Parsing metadata from %1").arg(m_source.displayName()));
         qCDebug(lcModPlatform) << "Getting version for" << mod->name()
-                 << "from Modrinth";
+                               << "from" << m_source.displayName();
 
         auto version_res = Modrinth::loadIndexedPackVersion(entry_res.value());
         if (!version_res)

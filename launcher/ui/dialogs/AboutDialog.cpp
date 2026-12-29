@@ -188,13 +188,14 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     ui->versionLabel->setText(BuildConfig.printableVersionString());
 
-    const QString legacy_text =
-        BuildConfig.LEGACY_BUILD ? tr(" (Legacy)") : QString();
     const QString architecture_text = BuildConfig.BUILD_ARCHITECTURE.join(u',');
 
     ui->platformLabel->setText(
-        tr("Built for %1 %2%3")
-            .arg(BuildConfig.BUILD_PLATFORM, architecture_text, legacy_text));
+        BuildConfig.LEGACY_BUILD
+            ? tr("Built for %1 %2 (Legacy)")
+                  .arg(BuildConfig.BUILD_PLATFORM, architecture_text)
+            : tr("Built for %1 %2")
+                  .arg(BuildConfig.BUILD_PLATFORM, architecture_text));
 
     if (!BuildConfig.GIT_COMMIT.isEmpty())
     {
@@ -217,8 +218,8 @@ AboutDialog::AboutDialog(QWidget* parent)
 
     if (!BuildConfig.VERSION_CHANNEL.isEmpty())
     {
-        ui->channelLabel->setText(tr("Channel") + u": "_s +
-                                  BuildConfig.VERSION_CHANNEL);
+        ui->channelLabel->setText(
+            tr("Channel: %1").arg(BuildConfig.VERSION_CHANNEL));
     }
     else
     {

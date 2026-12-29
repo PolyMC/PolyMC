@@ -480,11 +480,9 @@ void ModpackListModel::searchRequestFailed(QString reason)
         // 409 Gone, notify user to update
         QMessageBox::critical(
             m_parent, tr("Error"),
-            //: %1 refers to the launcher itself
-            u"%1 %2"_s
-                .arg(m_parent->displayName())
-                .arg(tr("API version too old!\nPlease update %1!")
-                         .arg(BuildConfig.LAUNCHER_NAME)));
+            //: %1 is the platform name, %2 is the launcher name
+            tr("%1 API version too old!\nPlease update %2!")
+                .arg(m_parent->displayName(), BuildConfig.LAUNCHER_NAME));
     }
 
     if (!guard)

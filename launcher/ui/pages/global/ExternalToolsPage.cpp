@@ -37,6 +37,7 @@
 
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QCoreApplication>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -234,11 +235,13 @@ void ExternalToolsPage::onToolBrowseClicked()
         QString raw_dir = m_tools[i].path_edit->text();
         while (true)
         {
+            const QString caption = QCoreApplication::translate(
+                "ExternalToolsPage", spec.browse_caption);
             raw_dir = spec.pick_directory
-                          ? QFileDialog::getExistingDirectory(
-                                this, tr(spec.browse_caption), raw_dir)
-                          : QFileDialog::getOpenFileName(
-                                this, tr(spec.browse_caption), raw_dir);
+                          ? QFileDialog::getExistingDirectory(this, caption,
+                                                              raw_dir)
+                          : QFileDialog::getOpenFileName(this, caption,
+                                                         raw_dir);
             if (raw_dir.isEmpty())
             {
                 break;
@@ -332,8 +335,10 @@ void ExternalToolsPage::retranslate()
     for (size_t i = 0; i < m_tools.size(); ++i)
     {
         const ToolSpec& spec = k_tool_specs[i];
-        m_tools[i].path_edit->setAccessibleName(tr(spec.path_accessible));
-        m_tools[i].browse_btn->setAccessibleName(tr(spec.browse_accessible));
+        m_tools[i].path_edit->setAccessibleName(QCoreApplication::translate(
+            "ExternalToolsPage", spec.path_accessible));
+        m_tools[i].browse_btn->setAccessibleName(QCoreApplication::translate(
+            "ExternalToolsPage", spec.browse_accessible));
         m_tools[i].check_btn->setText(tr("Check"));
     }
     m_editors_box->setTitle(

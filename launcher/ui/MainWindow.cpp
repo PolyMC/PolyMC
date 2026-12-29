@@ -461,7 +461,7 @@ public:
 
         foldersMenu = new QMenu(window);
         foldersMenu->setObjectName(u"foldersMenu"_s);
-        foldersMenu->setTitle(tr("F&olders"));
+        foldersMenu->setTitle(MainWindow::tr("F&olders"));
         foldersMenu->setToolTipsVisible(true);
         foldersMenu->addAction(actionViewInstanceFolder);
         foldersMenu->addAction(actionViewCentralModsFolder);
@@ -639,7 +639,7 @@ public:
         menuBar->setVisible(
             APPLICATION->settings()->get(u"MenuBarInsteadOfToolBar"_s).toBool());
 
-        fileMenu = menuBar->addMenu(tr("&File"));
+        fileMenu = menuBar->addMenu(MainWindow::tr("&File"));
         fileMenu->addAction(actionAddInstance);
         fileMenu->addAction(actionLaunchInstance);
         fileMenu->addAction(actionLaunchInstanceOffline);
@@ -669,19 +669,19 @@ public:
         fileMenu->addSeparator();
         fileMenu->addAction(actionSettings);
 
-        editMenu = menuBar->addMenu(tr("&Edit"));
+        editMenu = menuBar->addMenu(MainWindow::tr("&Edit"));
         editMenu->addAction(actionUndoTrashInstance);
 
-        viewMenu = menuBar->addMenu(tr("&View"));
+        viewMenu = menuBar->addMenu(MainWindow::tr("&View"));
         viewMenu->addAction(actionCAT);
         viewMenu->addSeparator();
 
         menuBar->addMenu(foldersMenu);
 
-        profileMenu = menuBar->addMenu(tr("&Profiles"));
+        profileMenu = menuBar->addMenu(MainWindow::tr("&Profiles"));
         profileMenu->addAction(actionManageAccounts);
 
-        helpMenu = menuBar->addMenu(tr("&Help"));
+        helpMenu = menuBar->addMenu(MainWindow::tr("&Help"));
         helpMenu->addAction(actionAbout);
         helpMenu->addAction(actionOpenWiki);
         helpMenu->addAction(actionNewsMenuBar);
@@ -1094,14 +1094,39 @@ public:
         {
             item->retranslate();
         }
+        if (foldersMenu)
+        {
+            foldersMenu->setTitle(MainWindow::tr("F&olders"));
+        }
+        if (fileMenu)
+        {
+            fileMenu->setTitle(MainWindow::tr("&File"));
+        }
+        if (editMenu)
+        {
+            editMenu->setTitle(MainWindow::tr("&Edit"));
+        }
+        if (viewMenu)
+        {
+            viewMenu->setTitle(MainWindow::tr("&View"));
+        }
+        if (profileMenu)
+        {
+            profileMenu->setTitle(MainWindow::tr("&Profiles"));
+        }
+        if (helpMenu)
+        {
+            helpMenu->setTitle(MainWindow::tr("&Help"));
+        }
         changeIconButton->setToolTip(actionChangeInstIcon->toolTip());
         renameButton->setToolTip(actionRenameInstance->toolTip());
 #ifndef QT_NO_ACCESSIBILITY
         changeIconButton->setAccessibleName(actionChangeInstIcon->text());
 #endif
-        instanceSearch->setPlaceholderText(tr("Search instances..."));
+        instanceSearch->setPlaceholderText(
+            MainWindow::tr("Search instances..."));
 #ifndef QT_NO_ACCESSIBILITY
-        instanceSearch->setAccessibleName(tr("Search instances"));
+        instanceSearch->setAccessibleName(MainWindow::tr("Search instances"));
 #endif
 
         // playtime counter

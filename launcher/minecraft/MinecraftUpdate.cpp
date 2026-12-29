@@ -292,7 +292,7 @@ void MinecraftUpdate::startLibraries()
             (failed_local_libraries + failed_local_jar_mods).join(u"\n"_s);
         emitFailed(tr("Some artifacts marked as 'local' are missing their "
                       "files:\n%1\n\nYou need to either add the files, or "
-                      "removed the packages that require them.\nYou'll have to "
+                      "remove the packages that require them.\nYou'll have to "
                       "correct this problem manually.")
                        .arg(failed_all));
         return;

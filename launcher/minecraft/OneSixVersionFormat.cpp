@@ -696,7 +696,8 @@ Result<LibraryPtr> OneSixVersionFormat::plusJarModFromJson(
     if (!object.contains("name"_L1))
     {
         return Unexpected(
-            filename + u"contains a jarmod that doesn't have a 'name' field"_s);
+            filename +
+            u" contains a jarmod that doesn't have a 'name' field"_s);
     }
 
     // just make up something unique on the spot for the library name.

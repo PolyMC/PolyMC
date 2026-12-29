@@ -166,9 +166,8 @@ void FlameCreationTask::startUpdate()
         FS::pathCombine(m_stagingPath, u"manifest.json"_s));
     if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
     {
-        finishUpdate(
-            Unexpected(tr("Could not understand pack manifest:\n") +
-                       res.error()));
+        finishUpdate(Unexpected(
+            tr("Could not understand pack manifest:\n%1").arg(res.error())));
         return;
     }
 
@@ -358,9 +357,9 @@ void FlameCreationTask::startCreation()
     {
         if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
         {
-            finishCreation(
-                Unexpected(tr("Could not understand pack manifest:\n") +
-                           res.error()));
+            finishCreation(Unexpected(
+                tr("Could not understand pack manifest:\n%1")
+                    .arg(res.error())));
             return;
         }
     }
@@ -441,9 +440,9 @@ void FlameCreationTask::startCreation()
                                    m_instance ? m_instance->get() : nullptr));
             if (!FS::move(override_path, minecraft_path))
             {
-                finishCreation(
-                    Unexpected(tr("Could not rename the overrides folder:\n") +
-                               m_pack.overrides));
+                finishCreation(Unexpected(
+                    tr("Could not rename the overrides folder:\n%1")
+                        .arg(m_pack.overrides)));
                 return;
             }
         }
@@ -687,7 +686,7 @@ void FlameCreationTask::onModIdsResolved()
 
     const QString reason =
         resolver->getState() == Task::State::Failed
-            ? tr("Unable to resolve mod IDs:\n") + resolver->failReason()
+            ? tr("Unable to resolve mod IDs:\n%1").arg(resolver->failReason())
             : tr("Unable to resolve mod IDs.");
     finishCreation(Unexpected(reason));
 }

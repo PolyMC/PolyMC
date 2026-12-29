@@ -382,7 +382,7 @@ void FlamePage::updateUi()
         {
             author_strings.push_back(authorToStr(author));
         }
-        text += u"<br>"_s + tr(" by ") + author_strings.join(u", "_s);
+        text += u"<br>"_s + tr("by %1").arg(author_strings.join(u", "_s));
     }
 
     if (current.extraInfoLoaded)

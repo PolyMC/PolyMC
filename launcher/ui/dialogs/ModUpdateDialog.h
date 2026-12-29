@@ -94,6 +94,7 @@ private:
         m_tasks;
     ModPlatform::ResourceType m_type;
     QString m_typeString;
+    QString m_type_plural;
     MinecraftInstance* m_instance;
 
     CheckStatus m_status = CheckStatus::NothingChecked;

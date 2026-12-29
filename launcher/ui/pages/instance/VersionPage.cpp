@@ -318,14 +318,16 @@ void VersionPage::onCurrentChanged(const QModelIndex& current,
     {
         if (problem.m_severity == ProblemSeverity::Error)
         {
-            problem_text += tr("Error: ");
+            problem_text += tr("Error: %1\n").arg(problem.m_description);
         }
         else if (problem.m_severity == ProblemSeverity::Warning)
         {
-            problem_text += tr("Warning: ");
+            problem_text += tr("Warning: %1\n").arg(problem.m_description);
         }
-        problem_text += problem.m_description;
-        problem_text += u"\n"_s;
+        else
+        {
+            problem_text += problem.m_description + u"\n"_s;
+        }
     }
     ui->frame->setDescription(problem_text);
 }
@@ -583,21 +585,26 @@ void VersionPage::installLoader(const QString& uid)
     }
 
     const auto version_list = APPLICATION->metadataIndex()->get(uid);
-    VersionSelectDialog version_dialog(version_list.get(), tr(desc->title),
-                                       this);
+    VersionSelectDialog version_dialog(
+        version_list.get(),
+        QCoreApplication::translate("VersionPage", desc->title), this);
     if (desc->filter_by_minecraft)
     {
         const QString mc_version =
             m_profile->getComponentVersion(u"net.minecraft"_s);
         version_dialog.setExactFilter(BaseVersionList::ParentVersionRole,
                                       mc_version);
-        version_dialog.setEmptyString(tr(desc->empty_text).arg(mc_version));
+        version_dialog.setEmptyString(
+            QCoreApplication::translate("VersionPage", desc->empty_text)
+                .arg(mc_version));
     }
     else
     {
-        version_dialog.setEmptyString(tr(desc->empty_text));
+        version_dialog.setEmptyString(
+            QCoreApplication::translate("VersionPage", desc->empty_text));
     }
-    version_dialog.setEmptyErrorString(tr(desc->error_text));
+    version_dialog.setEmptyErrorString(
+        QCoreApplication::translate("VersionPage", desc->error_text));
 
     const auto current_version = m_profile->getComponentVersion(uid);
     if (!current_version.isEmpty())

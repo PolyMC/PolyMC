@@ -595,14 +595,14 @@ bool AccountTask::handleXboxStsError(QNetworkReply::NetworkError error,
         case 2148916233:
             finishStage(
                 AccountTaskState::STATE_FAILED_SOFT,
-                tr("This Microsoft account does not have an XBox Live "
-                   "profile. Buy the game on %1 first.")
-                    .arg(u"<a href=\"https://www.minecraft.net/en-us/store/"
-                         "minecraft-java-edition\">minecraft.net</a>"_s));
+                tr("This Microsoft account does not have an Xbox Live "
+                   "profile. Buy the game at %1 first.")
+                    .arg(u"https://www.minecraft.net/en-us/store/"
+                         "minecraft-java-edition"_s));
             return true;
         case 2148916235:
             finishStage(AccountTaskState::STATE_FAILED_SOFT,
-                        tr("XBox Live is not available in your country. "
+                        tr("Xbox Live is not available in your country. "
                            "You've been blocked."));
             return true;
         case 2148916238:
@@ -611,8 +611,8 @@ bool AccountTask::handleXboxStsError(QNetworkReply::NetworkError error,
                 tr("This Microsoft account is underaged and is not linked "
                    "to a family.\n\nPlease set up your account according "
                    "to %1.")
-                    .arg(u"<a href=\"https://help.minecraft.net/hc/en-us/"
-                         "articles/4403181904525\">help.minecraft.net</a>"_s));
+                    .arg(u"https://help.minecraft.net/hc/en-us/"
+                         "articles/4403181904525"_s));
             return true;
         default:
             finishStage(AccountTaskState::STATE_FAILED_SOFT,
@@ -943,8 +943,8 @@ void AccountTask::failYggdrasilOffline(const QString& message)
     if (m_data->authlibInjectorBaseUrl.isEmpty())
     {
         finishStage(AccountTaskState::STATE_OFFLINE,
-                    tr("User authentication ended with a network error, "
-                       "did specify a url?"));
+                    tr("User authentication ended with a network error. "
+                       "Did you specify a URL?"));
         return;
     }
     finishStage(
@@ -973,17 +973,15 @@ void AccountTask::handleYggdrasil(QNetworkReply::NetworkError error,
             return;
         case QNetworkReply::SslHandshakeFailedError:
             failYggdrasilOffline(
-                tr("<b>SSL Handshake failed.</b><br/>There might be a few "
-                   "causes for it:<br/>"
-                   "<ul>"
-                   "<li>You use Windows and need to update your root "
-                   "certificates, please install any outstanding updates.</li>"
-                   "<li>Some device on your network is interfering with SSL "
-                   "traffic. In that case, "
-                   "you have bigger worries than Minecraft not starting.</li>"
-                   "<li>Possibly something else. Check the log file for "
-                   "details</li>"
-                   "</ul>"));
+                tr("SSL handshake failed.\nThere might be a few causes for "
+                   "it:\n"
+                   "- You use Windows and need to update your root "
+                   "certificates; please install any outstanding updates.\n"
+                   "- Some device on your network is interfering with SSL "
+                   "traffic. In that case, you have bigger worries than "
+                   "Minecraft not starting.\n"
+                   "- Possibly something else. Check the log file for "
+                   "details."));
             return;
         case QNetworkReply::ContentGoneError:
             finishStage(
@@ -1009,8 +1007,8 @@ void AccountTask::handleYggdrasil(QNetworkReply::NetworkError error,
         {
             qCCritical(lcAuth) << data;
             failYggdrasilOffline(
-                tr("Failed to parse authentication server response "
-                   "JSON response: %1 at offset %2.")
+                tr("Failed to parse authentication server JSON response: "
+                   "%1 at offset %2.")
                     .arg(json_error.errorString())
                     .arg(json_error.offset));
             return;

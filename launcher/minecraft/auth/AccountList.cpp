@@ -496,7 +496,7 @@ QVariant AccountList::headerData(int section, Qt::Orientation /*orientation*/,
                 case NameColumn:
                     return tr("User name of the account.");
                 case TypeColumn:
-                    return tr("Type of the account - Mojang or MSA.");
+                    return tr("Type of the account.");
                 case StatusColumn:
                     return tr("Current status of the account.");
                 default:

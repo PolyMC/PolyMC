@@ -88,11 +88,14 @@ Result<> Modrinth::loadIndexedPack(ModPlatform::IndexedPack& pack,
     pack.logoUrl = Json::ensureString(obj, "icon_url", u""_s);
     pack.logoName = source_api.source().cacheName(pack.addonId.toString());
 
-    ModPlatform::ModpackAuthor mod_author;
-    mod_author.name =
-        Json::ensureString(obj, "author", QObject::tr("No author(s)"));
-    mod_author.url = source_api.getAuthorURL(mod_author.name);
-    pack.authors.append(mod_author);
+    const QString author_name = Json::ensureString(obj, "author");
+    if (!author_name.isEmpty())
+    {
+        ModPlatform::ModpackAuthor mod_author;
+        mod_author.name = author_name;
+        mod_author.url = source_api.getAuthorURL(author_name);
+        pack.authors.append(mod_author);
+    }
 
     // Modrinth can have more data than what's provided by the basic search :)
     pack.extraDataLoaded = false;

@@ -374,30 +374,25 @@ void ModrinthPage::updateUI()
     const QString author_url = std::get<1>(current.author).toString();
     if (!author_name.isEmpty())
     {
-        if (author_url.isEmpty())
-        {
-            text += u"<br>"_s + tr(" by ") + author_name.toHtmlEscaped();
-        }
-        else
-        {
-            text += u"<br>"_s + tr(" by ") +
-                    u"<a href=\"%1\">%2</a>"_s
-                        .arg(author_url.toHtmlEscaped(),
-                             author_name.toHtmlEscaped());
-        }
+        const QString author_html =
+            author_url.isEmpty()
+                ? author_name.toHtmlEscaped()
+                : u"<a href=\"%1\">%2</a>"_s.arg(author_url.toHtmlEscaped(),
+                                                 author_name.toHtmlEscaped());
+        text += u"<br>"_s + tr("by %1").arg(author_html);
     }
 
     if (current.extraInfoLoaded)
     {
         if (!current.extra.donate.isEmpty())
         {
-            text += u"<br><br>"_s + tr("Donate information: ");
             QStringList donates;
             for (const auto& donate : std::as_const(current.extra.donate))
             {
                 donates.append(donateToStr(donate));
             }
-            text += donates.join(u", "_s);
+            text += u"<br><br>"_s +
+                    tr("Donate information: %1").arg(donates.join(u", "_s));
         }
 
         if (!current.extra.issuesUrl.isEmpty() ||

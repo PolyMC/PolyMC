@@ -126,24 +126,7 @@ ModPage::ModPage(ModDownloadDialog* dialog, ModAPI::ResourceType type,
         m_instance, m_resourceType, this->api.get());
     m_filter = m_default_filter;
     updateFilterButton();
-
-    switch (m_resourceType)
-    {
-        case ModAPI::Mod:
-            ui->searchEdit->setPlaceholderText(tr("Search for mods..."));
-            break;
-        case ModAPI::ResourcePack:
-            ui->searchEdit->setPlaceholderText(
-                tr("Search for resource packs..."));
-            break;
-        case ModAPI::ShaderPack:
-            ui->searchEdit->setPlaceholderText(
-                tr("Search for shader packs..."));
-            break;
-        case ModAPI::DataPack:
-            ui->searchEdit->setPlaceholderText(tr("Search for data packs..."));
-            break;
-    }
+    updateSearchPlaceholder();
 
     ui->packView->setItemDelegate(new ProjectItemDelegate(this));
     ui->packView->installEventFilter(this);
@@ -527,10 +510,34 @@ void ModPage::onModSelected()
 
 /******** Make changes to the UI ********/
 
+void ModPage::updateSearchPlaceholder()
+{
+    switch (m_resourceType)
+    {
+        case ModAPI::Mod:
+            ui->searchEdit->setPlaceholderText(tr("Search for mods..."));
+            break;
+        case ModAPI::ResourcePack:
+            ui->searchEdit->setPlaceholderText(
+                tr("Search for resource packs..."));
+            break;
+        case ModAPI::ShaderPack:
+            ui->searchEdit->setPlaceholderText(
+                tr("Search for shader packs..."));
+            break;
+        case ModAPI::DataPack:
+            ui->searchEdit->setPlaceholderText(tr("Search for data packs..."));
+            break;
+    }
+}
+
 void ModPage::retranslate()
 {
     ui->retranslateUi(this);
+    m_typeString = m_resourceType == ModAPI::Mod ? tr("mod") : tr("pack");
+    updateSearchPlaceholder();
     updateFilterButton();
+    updateSelectionButton();
 }
 
 void ModPage::updateModVersions(int previous)
@@ -642,20 +649,20 @@ void ModPage::updateUi()
         {
             author_strings.push_back(authorToStr(author));
         }
-        text += u"<br>"_s + tr(" by ") + author_strings.join(u", "_s);
+        text += u"<br>"_s + tr("by %1").arg(author_strings.join(u", "_s));
     }
 
     if (current.extraDataLoaded)
     {
         if (!current.extraData.donate.isEmpty())
         {
-            text += u"<br><br>"_s + tr("Donate information: ");
             QStringList donates;
             for (const auto& donate : std::as_const(current.extraData.donate))
             {
                 donates.append(donateToStr(donate));
             }
-            text += donates.join(u", "_s);
+            text += u"<br><br>"_s +
+                    tr("Donate information: %1").arg(donates.join(u", "_s));
         }
 
         if (!current.extraData.issuesUrl.isEmpty() ||

@@ -543,7 +543,8 @@ Result<LibraryPtr> MojangVersionFormat::libraryFromJson(
     if (!object.contains("name"_L1))
     {
         return Unexpected(
-            filename + u"contains a library that doesn't have a 'name' field"_s);
+            filename +
+            u" contains a library that doesn't have a 'name' field"_s);
     }
     const QString raw_name = object.value("name"_L1).toString();
     out->m_name = raw_name;

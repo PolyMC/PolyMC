@@ -158,18 +158,24 @@ void InstanceTask::schedulePackFileRemoval(const QString& game_root,
 InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
     QWidget* parent, const QString& versionname) const
 {
-    const QString version_text = !versionname.isEmpty()
-                                     ? tr(" (version %1)").arg(versionname)
-                                     : QString();
+    const QString message =
+        versionname.isEmpty()
+            ? tr("One or more of your instances are from this same modpack. Do "
+                 "you want to create a separate instance, or update the "
+                 "existing one?\n\nNOTE: Make sure you made a backup of your "
+                 "important instance data before updating, as worlds can be "
+                 "corrupted and some configuration may be lost (due to pack "
+                 "overrides).")
+            : tr("One or more of your instances are from this same modpack "
+                 "(version %1). Do you want to create a separate instance, or "
+                 "update the existing one?\n\nNOTE: Make sure you made a "
+                 "backup of your important instance data before updating, as "
+                 "worlds can be corrupted and some configuration may be lost "
+                 "(due to pack overrides).")
+                  .arg(versionname);
 
     auto* info = CustomMessageBox::selectable(
-        parent, tr("Similar modpack was found!"),
-        tr("One or more of your instances are from this same modpack%1. Do you "
-           "want to create a separate instance, or update the existing "
-           "one?\n\nNOTE: Make sure you made a backup of your important "
-           "instance data before updating, as worlds can be corrupted and some "
-           "configuration may be lost (due to pack overrides).")
-            .arg(version_text),
+        parent, tr("Similar modpack was found!"), message,
         QMessageBox::Information, QMessageBox::Cancel);
     QPushButton* update_button = info->addButton(tr("Update existing instance"),
                                                  QMessageBox::AcceptRole);

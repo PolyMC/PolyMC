@@ -126,7 +126,8 @@ InstanceWindow::InstanceWindow(InstancePtr instance, QWidget* parent)
     setAcceptDrops(true);
 
     auto icon = APPLICATION->icons()->getIcon(m_instance->iconKey());
-    const QString window_title = tr("Console window for ") + m_instance->name();
+    const QString window_title =
+        tr("Console window for %1").arg(m_instance->name());
 
     setWindowIcon(icon);
     setWindowTitle(window_title);

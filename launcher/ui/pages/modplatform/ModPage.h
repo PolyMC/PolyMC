@@ -123,6 +123,7 @@ private:
     void onCategoriesLoaded();
     void onCategoriesFailed(QString reason);
     void updateFilterButton();
+    void updateSearchPlaceholder();
     void applyFilterChange(const ModFilterDialog::Filter& previous);
     void onLogoLoaded(const QString& logo);
     void updateAmbientAccent();

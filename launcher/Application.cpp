@@ -878,7 +878,8 @@ Application::Application(int& argc, char** argv)
         // Init page provider
         {
             m_d->m_global_settings_provider =
-                std::make_unique<GenericPageProvider>(tr("Settings"));
+                std::make_unique<GenericPageProvider>(
+                    "Application", QT_TRANSLATE_NOOP("Application", "Settings"));
             m_d->m_global_settings_provider->addPage<LauncherPage>();
             m_d->m_global_settings_provider->addPage<MinecraftPage>();
             m_d->m_global_settings_provider->addPage<JavaPage>();

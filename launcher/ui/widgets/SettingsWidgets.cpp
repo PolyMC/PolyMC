@@ -37,6 +37,7 @@
 #include "SettingsWidgets.h"
 
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -260,8 +261,15 @@ void NativeLibrariesWidget::retranslate()
     for (size_t i = 0; i < m_entries.size(); ++i)
     {
         const NativeLibrarySpec& spec = k_native_libs[i];
-        m_entries[i].check->setText(tr(spec.check_text));
-        m_entries[i].label->setText(tr(spec.path_label));
+        m_entries[i].check->setText(QCoreApplication::translate(
+            "NativeLibrariesWidget", spec.check_text));
+        m_entries[i].label->setText(QCoreApplication::translate(
+            "NativeLibrariesWidget", spec.path_label));
+        const QString detected = spec.detected_path();
+        m_entries[i].path->setPlaceholderText(
+            detected.isEmpty()
+                ? tr("Path to %1 library file").arg(spec.library_name())
+                : detected);
     }
 }
 
@@ -324,11 +332,28 @@ void PerformanceSettingsWidget::reset(SettingsObject* settings) const
 void PerformanceSettingsWidget::retranslate()
 {
     m_gamemode->setText(tr("Enable Feral GameMode"));
-    m_gamemode->setToolTip(
-        tr("Enable Feral Interactive's GameMode, to potentially improve gaming "
-           "performance."));
+    if (APPLICATION->capabilities() & Application::SupportsGameMode)
+    {
+        m_gamemode->setToolTip(
+            tr("Enable Feral Interactive's GameMode, to potentially improve "
+               "gaming performance."));
+    }
+    else
+    {
+        m_gamemode->setToolTip(tr(
+            "Feral Interactive's GameMode could not be found on your system."));
+    }
     m_mangohud->setText(tr("Enable MangoHud"));
-    m_mangohud->setToolTip(tr("Enable MangoHud's advanced performance overlay."));
+    if (APPLICATION->capabilities() & Application::SupportsMangoHud)
+    {
+        m_mangohud->setToolTip(
+            tr("Enable MangoHud's advanced performance overlay."));
+    }
+    else
+    {
+        m_mangohud->setToolTip(
+            tr("MangoHud could not be found on your system."));
+    }
     m_discrete_gpu->setText(tr("Use discrete GPU"));
     m_discrete_gpu->setToolTip(
         tr("Use the discrete GPU instead of the primary GPU."));

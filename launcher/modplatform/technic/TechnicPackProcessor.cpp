@@ -35,14 +35,6 @@
 
 using namespace Qt::StringLiterals;
 
-namespace
-{
-QString trTechnic(const char* text)
-{
-    return QCoreApplication::translate("Technic::TechnicPackProcessor", text);
-}
-}  // namespace
-
 Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
                               const QString& icon, const QString& staging,
                               const QString& version)
@@ -79,7 +71,9 @@ Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
         if (!jar_files_res)
         {
             return Unexpected(
-                trTechnic("Unable to open \"bin/modpack.jar\" file: %1")
+                QCoreApplication::translate(
+                    "Technic::TechnicPackProcessor",
+                    "Unable to open \"bin/modpack.jar\" file: %1")
                     .arg(jar_files_res.error()));
         }
         const auto& jar_files = jar_files_res.value();
@@ -87,10 +81,10 @@ Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
         {
             if (version.isEmpty())
             {
-                return Unexpected(
-                    trTechnic("Could not find \"version.json\" inside "
-                              "\"bin/modpack.jar\", but Minecraft version is "
-                              "unknown"));
+                return Unexpected(QCoreApplication::translate(
+                    "Technic::TechnicPackProcessor",
+                    "Could not find \"version.json\" inside "
+                    "\"bin/modpack.jar\", but Minecraft version is unknown"));
             }
             components->setComponentVersion(u"net.minecraft"_s, version, true);
             components->installJarMods({modpack_jar});
@@ -115,8 +109,9 @@ Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
                 if (major.isEmpty() || minor.isEmpty() || revision.isEmpty() ||
                     build.isEmpty())
                 {
-                    return Unexpected(
-                        trTechnic("Invalid \"forgeversion.properties\"!"));
+                    return Unexpected(QCoreApplication::translate(
+                        "Technic::TechnicPackProcessor",
+                        "Invalid \"forgeversion.properties\"!"));
                 }
 
                 components->setComponentVersion(
@@ -144,7 +139,8 @@ Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
         if (!read_res)
         {
             return Unexpected(
-                trTechnic("Unable to open \"version.json\": %1")
+                QCoreApplication::translate("Technic::TechnicPackProcessor",
+                                            "Unable to open \"version.json\": %1")
                     .arg(read_res.error()));
         }
         data = std::move(read_res).value();
@@ -152,22 +148,26 @@ Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
     else
     {
         // This is the "Vanilla" modpack, excluded by the search code
-        return Unexpected(trTechnic("Unable to find a \"version.json\"!"));
+        return Unexpected(QCoreApplication::translate(
+            "Technic::TechnicPackProcessor",
+            "Unable to find a \"version.json\"!"));
     }
 
     auto doc_res = Json::requireDocument(data);
     if (!doc_res)
     {
-        return Unexpected(
-            trTechnic("Could not understand \"version.json\":\n") +
-            doc_res.error());
+        return Unexpected(QCoreApplication::translate(
+                              "Technic::TechnicPackProcessor",
+                              "Could not understand \"version.json\":\n%1")
+                              .arg(doc_res.error()));
     }
     auto root_res = Json::requireObject(doc_res.value(), u"version.json"_s);
     if (!root_res)
     {
-        return Unexpected(
-            trTechnic("Could not understand \"version.json\":\n") +
-            root_res.error());
+        return Unexpected(QCoreApplication::translate(
+                              "Technic::TechnicPackProcessor",
+                              "Could not understand \"version.json\":\n%1")
+                              .arg(root_res.error()));
     }
     const QJsonObject root = std::move(root_res).value();
     QString json_minecraft_version = Json::ensureString(root, "inheritsFrom");
@@ -176,8 +176,10 @@ Result<> Technic::processPack(SettingsObjectPtr global, const QString& name,
         if (fml_minecraft_version.isEmpty())
         {
             return Unexpected(
-                trTechnic("Could not understand \"version.json\":\ninheritsFrom "
-                          "is missing"));
+                QCoreApplication::translate(
+                    "Technic::TechnicPackProcessor",
+                    "Could not understand \"version.json\":\n%1")
+                    .arg(u"inheritsFrom is missing"_s));
         }
         json_minecraft_version = fml_minecraft_version;
     }

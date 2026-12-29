@@ -403,9 +403,8 @@ void ModrinthCreationTask::startUpdate()
         const auto root_res = loadModrinthIndexRoot(index_path);
         if (!root_res)
         {
-            finishUpdate(
-                Unexpected(tr("Could not understand pack index:\n") +
-                           root_res.error()));
+            finishUpdate(Unexpected(tr("Could not understand pack index:\n%1")
+                                        .arg(root_res.error())));
             return;
         }
 
@@ -599,9 +598,9 @@ void ModrinthCreationTask::startCreation()
         // Apply the overrides
         if (!FS::move(override_path, minecraft_path))
         {
-            finishCreation(
-                Unexpected(tr("Could not rename the overrides folder:\n") +
-                           u"overrides"_s));
+            finishCreation(Unexpected(
+                tr("Could not rename the overrides folder:\n%1")
+                    .arg(u"overrides"_s)));
             return;
         }
     }
@@ -874,8 +873,8 @@ Result<> ModrinthCreationTask::parseManifest(
     auto obj_res = loadModrinthIndexRoot(path);
     if (!obj_res)
     {
-        return Unexpected(tr("Could not understand pack index:\n") +
-                          obj_res.error());
+        return Unexpected(
+            tr("Could not understand pack index:\n%1").arg(obj_res.error()));
     }
     const auto obj = std::move(obj_res).value();
 
@@ -889,8 +888,8 @@ Result<> ModrinthCreationTask::parseManifest(
         Json::requireArray(obj, "files", u"modrinth.index.json"_s);
     if (!json_files_res)
     {
-        return Unexpected(tr("Could not understand pack index:\n") +
-                          json_files_res.error());
+        return Unexpected(tr("Could not understand pack index:\n%1")
+                              .arg(json_files_res.error()));
     }
 
     const auto json_files = std::move(json_files_res).value();
@@ -905,8 +904,8 @@ Result<> ModrinthCreationTask::parseManifest(
         {
             if (managed)
             {
-                return Unexpected(tr("Could not understand pack index:\n") +
-                                  file_res.error());
+                return Unexpected(tr("Could not understand pack index:\n%1")
+                                      .arg(file_res.error()));
             }
             qCWarning(lcModPlatform)
                 << "Skipping unreadable entry in existing pack index:"
@@ -930,8 +929,8 @@ Result<> ModrinthCreationTask::parseManifest(
                 forgeVersion, neoforgeVersion);
             !deps_res)
         {
-            return Unexpected(tr("Could not understand pack index:\n") +
-                              deps_res.error());
+            return Unexpected(tr("Could not understand pack index:\n%1")
+                                  .arg(deps_res.error()));
         }
         m_manifest_parsed = true;
     }

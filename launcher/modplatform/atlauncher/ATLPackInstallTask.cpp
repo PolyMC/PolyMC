@@ -530,8 +530,8 @@ void PackInstallTask::onDownloadSucceeded()
     auto version_res = ATLauncher::loadVersion(version, obj);
     if (!version_res)
     {
-        emitFailed(tr("Could not understand pack manifest:\n") +
-                   version_res.error());
+        emitFailed(tr("Could not understand pack manifest:\n%1")
+                       .arg(version_res.error()));
         return;
     }
     m_version = version;
@@ -1810,7 +1810,7 @@ void PackInstallTask::install()
         const auto loader_uid = loaderUidForType(m_version.loader.type);
         if (loader_uid.isEmpty())
         {
-            emitFailed(tr("Unknown loader type: ") + m_version.loader.type);
+            emitFailed(tr("Unknown loader type: %1").arg(m_version.loader.type));
             return;
         }
 

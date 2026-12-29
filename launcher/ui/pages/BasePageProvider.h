@@ -16,6 +16,7 @@
 #pragma once
 
 #include "ui/pages/BasePage.h"
+#include <QCoreApplication>
 #include <QList>
 #include <QString>
 #include <utility>
@@ -36,6 +37,10 @@ public:
     explicit GenericPageProvider(const QString& title) : m_dialogTitle(title)
     {
     }
+    GenericPageProvider(const char* context, const char* titlekey)
+        : m_title_context(context), m_title_key(titlekey)
+    {
+    }
     ~GenericPageProvider() override = default;
 
     QList<BasePage*> getPages() override
@@ -49,11 +54,17 @@ public:
     }
     QString dialogTitle() override
     {
+        if (m_title_context && m_title_key)
+        {
+            return QCoreApplication::translate(m_title_context, m_title_key);
+        }
         return m_dialogTitle;
     }
 
     void setDialogTitle(const QString& title)
     {
+        m_title_context = nullptr;
+        m_title_key = nullptr;
         m_dialogTitle = title;
     }
     void addPageCreator(PageCreator page)
@@ -76,4 +87,6 @@ private:
 
     QList<PageCreator> m_creators;
     QString m_dialogTitle;
+    const char* m_title_context = nullptr;
+    const char* m_title_key = nullptr;
 };

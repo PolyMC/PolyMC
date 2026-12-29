@@ -117,6 +117,22 @@ QString resourceTypeLabel(ModPlatform::ResourceType type)
     return ModUpdateDialog::tr("pack");
 }
 
+QString resourceTypePluralLabel(ModPlatform::ResourceType type)
+{
+    switch (type)
+    {
+        case ModPlatform::Mod:
+            return ModUpdateDialog::tr("mods");
+        case ModPlatform::ResourcePack:
+            return ModUpdateDialog::tr("resource packs");
+        case ModPlatform::ShaderPack:
+            return ModUpdateDialog::tr("shader packs");
+        case ModPlatform::DataPack:
+            return ModUpdateDialog::tr("data packs");
+    }
+    return ModUpdateDialog::tr("packs");
+}
+
 ModPlatform::Provider next(ModPlatform::Provider provider)
 {
     switch (provider)
@@ -142,17 +158,18 @@ ModUpdateDialog::ModUpdateDialog(QWidget* parent,
       m_candidates(candidates),
       m_type(type),
       m_typeString(resourceTypeLabel(type)),
+      m_type_plural(resourceTypePluralLabel(type)),
       m_instance(instance),
       m_update_mods(update)
 {
     resize(800, 600);
 
-    setWindowTitle(tr("Confirm %1s to update").arg(m_typeString));
+    setWindowTitle(tr("Confirm %1 to update").arg(m_type_plural));
 
     ui->explainLabel->setText(
-        tr("You're about to update the following %1s:").arg(m_typeString));
+        tr("You're about to update the following %1:").arg(m_type_plural));
     ui->onlyCheckedLabel->setText(
-        tr("Only %1s with a check will be updated!").arg(m_typeString));
+        tr("Only %1 with a check will be updated!").arg(m_type_plural));
 }
 
 void ModUpdateDialog::checkCandidates()
@@ -188,11 +205,11 @@ void ModUpdateDialog::checkCandidates()
 
             const QString prompt =
                 has_candidates
-                    ? tr("Could not generate metadata for the following %1s:"
+                    ? tr("Could not generate metadata for the following %1:"
                          "<br>Do you wish to proceed without them?")
-                          .arg(m_typeString)
-                    : tr("Could not generate metadata for the following %1s:")
-                          .arg(m_typeString);
+                          .arg(m_type_plural)
+                    : tr("Could not generate metadata for the following %1:")
+                          .arg(m_type_plural);
             ScrollMessageBox message_dialog(
                 m_parent, tr("Metadata generation failed"), prompt, text);
             message_dialog.setModal(true);
@@ -318,7 +335,7 @@ void ModUpdateDialog::checkCandidates()
 
                 qCDebug(lcLauncher) << mod->name() << " failed to check for updates!";
 
-                text += tr("Mod name: %1").arg(mod->name().toHtmlEscaped()) +
+                text += tr("Name: %1").arg(mod->name().toHtmlEscaped()) +
                         u"<br>"_s;
                 if (!reason.isEmpty())
                 {
@@ -341,11 +358,11 @@ void ModUpdateDialog::checkCandidates()
             const bool has_updates = ui->modTreeWidget->topLevelItemCount() > 0;
             const QString prompt =
                 has_updates
-                    ? tr("Could not check or get the following %1s for updates:"
+                    ? tr("Could not check or get the following %1 for updates:"
                          "<br>Do you wish to proceed without them?")
-                          .arg(m_typeString)
-                    : tr("Could not check or get the following %1s for updates:")
-                          .arg(m_typeString);
+                          .arg(m_type_plural)
+                    : tr("Could not check or get the following %1 for updates:")
+                          .arg(m_type_plural);
             ScrollMessageBox message_dialog(
                 m_parent, tr("Failed to check for updates"), prompt, text);
             message_dialog.setModal(true);
