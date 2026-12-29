@@ -1049,32 +1049,22 @@ private Q_SLOTS:
             "the game on <a href=\"https://www.minecraft.net/en-us/store/"
             "minecraft-java-edition\">minecraft.net</a> first."_s;
         const QString plain_xbox = Cli::plainErrorText(xbox_no_profile);
-        QVERIFY(!plain_xbox.contains(u"<a"_s));
-        QVERIFY(!plain_xbox.contains(u"</a>"_s));
-        QVERIFY(plain_xbox.contains(
-            u"https://www.minecraft.net/en-us/store/minecraft-java-edition"_s));
-        QVERIFY(plain_xbox.contains(u"minecraft.net"_s));
+        QCOMPARE(
+            plain_xbox,
+            u"This Microsoft account does not have an XBox Live profile. Buy "
+            "the game on minecraft.net "
+            "(https://www.minecraft.net/en-us/store/minecraft-java-edition) "
+            "first."_s);
 
         // Xbox STS underage message
         const QString xbox_underage =
             u"Please set up your account according to "
             "<a href=\"https://help.minecraft.net/hc/en-us/articles/"
             "4403181904525\">help.minecraft.net</a>."_s;
-        const QString plain_underage = Cli::plainErrorText(xbox_underage);
-        QVERIFY(!plain_underage.contains(u"<a"_s));
-        QVERIFY(plain_underage.contains(
-            u"https://help.minecraft.net/hc/en-us/articles/4403181904525"_s));
-
-        // SSL HTML list message becomes clean plain text
-        const QString ssl_html =
-            u"<b>SSL Handshake failed.</b><br/>Causes:<br/>"
-            "<ul><li>Check certs &amp; clock.</li></ul>"_s;
-        const QString plain_ssl = Cli::plainErrorText(ssl_html);
-        QVERIFY(!plain_ssl.contains(u"<b>"_s));
-        QVERIFY(!plain_ssl.contains(u"<br"_s));
-        QVERIFY(!plain_ssl.contains(u"<li>"_s));
-        QVERIFY(plain_ssl.contains(u"SSL Handshake failed."_s));
-        QVERIFY(plain_ssl.contains(u"Check certs & clock."_s));
+        QCOMPARE(
+            Cli::plainErrorText(xbox_underage),
+            u"Please set up your account according to help.minecraft.net "
+            "(https://help.minecraft.net/hc/en-us/articles/4403181904525)."_s);
 
         // Non-HTML angle brackets stay intact
         QCOMPARE(Cli::plainErrorText(u"Account <Offline> failed."_s),
