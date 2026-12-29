@@ -158,6 +158,9 @@ public:
 
     [[nodiscard]] int exitCode() const noexcept;
     [[nodiscard]] bool isHeadless() const noexcept;
+#ifdef Q_OS_MACOS
+    void setClearMacBackgroundEnv(bool clear) noexcept;
+#endif
 
     const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
         const;

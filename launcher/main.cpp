@@ -37,28 +37,43 @@
 
 #include <QGuiApplication>
 
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+#if defined(Q_OS_UNIX)
 #include "cli/Parser.h"
 #include "cli/Registry.h"
 #endif
 
-#ifdef __APPLE__
+#ifdef Q_OS_MACOS
+#include <ApplicationServices/ApplicationServices.h>
 #include <QFont>
 #include <QFontDatabase>
 #endif
 
 int main(int argc, char* argv[])
 {
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-    bool forced_offscreen = false;
+#if defined(Q_OS_UNIX)
+    bool forced_headless_env = false;
     {
         Cli::Registry pre_registry;
         Cli::registerBuiltinCommands(pre_registry);
-        if (Cli::wantsOffscreenPlatform(argc, argv, pre_registry) &&
-            qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+        if (Cli::wantsOffscreenPlatform(argc, argv, pre_registry))
         {
-            qputenv("QT_QPA_PLATFORM", "offscreen");
-            forced_offscreen = true;
+#if defined(Q_OS_MACOS)
+            if (qEnvironmentVariableIsEmpty(
+                    "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"))
+            {
+                qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
+                forced_headless_env = true;
+            }
+            ProcessSerialNumber psn = {0, kCurrentProcess};
+            static_cast<void>(TransformProcessType(
+                &psn, kProcessTransformToBackgroundApplication));
+#else
+            if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+            {
+                qputenv("QT_QPA_PLATFORM", "offscreen");
+                forced_headless_env = true;
+            }
+#endif
         }
     }
 #endif
@@ -91,14 +106,19 @@ int main(int argc, char* argv[])
     // initialize Qt
     Application app(argc, argv);
 
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-    if (forced_offscreen)
+#if defined(Q_OS_MACOS)
+    if (forced_headless_env)
+    {
+        app.setClearMacBackgroundEnv(true);
+    }
+#elif defined(Q_OS_UNIX)
+    if (forced_headless_env)
     {
         qunsetenv("QT_QPA_PLATFORM");
     }
 #endif
 
-#ifdef __APPLE__
+#ifdef Q_OS_MACOS
     if (!app.isHeadless() && (app.status() == Application::StartingUp ||
                               app.status() == Application::Initialized))
     {

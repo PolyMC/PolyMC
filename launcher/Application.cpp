@@ -406,6 +406,9 @@ struct ApplicationPrivate
 
     Cli::ExitCode m_exit_code = Cli::ExitCode::Success;
     bool m_headless = false;
+#ifdef Q_OS_MACOS
+    bool m_clear_mac_bg_env = false;
+#endif
     bool m_read_only = false;
     bool m_json_output = false;
     bool m_quiet_output = false;
@@ -1040,6 +1043,13 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
 
 void Application::startCliCommand()
 {
+#ifdef Q_OS_MACOS
+    if (m_d->m_clear_mac_bg_env)
+    {
+        qunsetenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM");
+        m_d->m_clear_mac_bg_env = false;
+    }
+#endif
     if (!m_d->m_cli_command)
     {
         if (m_d->m_cli_output && !m_d->m_cli_output->lastErrorCode().has_value())
@@ -2135,6 +2145,13 @@ bool Application::isHeadless() const noexcept
 {
     return m_d->m_headless;
 }
+
+#ifdef Q_OS_MACOS
+void Application::setClearMacBackgroundEnv(bool clear) noexcept
+{
+    m_d->m_clear_mac_bg_env = clear;
+}
+#endif
 
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
 Application::profilers() const
