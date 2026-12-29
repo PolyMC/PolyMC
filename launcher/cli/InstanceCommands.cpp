@@ -103,6 +103,18 @@ QJsonObject summaryToJson(const InstanceOperations::InstanceSummary& summary)
             {u"valid"_s, summary.valid}};
 }
 
+QJsonObject componentToJson(const InstanceOperations::ComponentSummary& comp)
+{
+    return {{u"uid"_s, comp.uid},
+            {u"name"_s, comp.name},
+            {u"version"_s, comp.version},
+            {u"enabled"_s, comp.enabled},
+            {u"important"_s, comp.important},
+            {u"dependencyOnly"_s, comp.dependency_only},
+            {u"custom"_s, comp.custom},
+            {u"removable"_s, comp.removable}};
+}
+
 ExitCode mapOperationError(InstanceOperations::ErrorKind kind) noexcept
 {
     switch (kind)
@@ -111,6 +123,8 @@ ExitCode mapOperationError(InstanceOperations::ErrorKind kind) noexcept
             return ExitCode::UsageError;
         case InstanceOperations::ErrorKind::NotFound:
             return ExitCode::NotFound;
+        case InstanceOperations::ErrorKind::AlreadyExists:
+        case InstanceOperations::ErrorKind::NotRemovable:
         case InstanceOperations::ErrorKind::InvalidInstance:
         case InstanceOperations::ErrorKind::Failed:
             return ExitCode::GeneralFailure;
@@ -762,6 +776,93 @@ void handleNotes(InstanceCommandBase& cmd, const Context& context)
             : u"Updated notes for instance '%1'."_s.arg(inst->id()));
 }
 
+void handleComponentList(InstanceCommandBase& cmd, const Context& context)
+{
+    const auto inst = cmd.requireInstance(context);
+    if (!inst)
+    {
+        return;
+    }
+
+    const auto comps = InstanceOperations::listComponents(*inst);
+    if (!comps)
+    {
+        cmd.failWith(context.m_output, comps.error());
+        return;
+    }
+
+    if (context.m_output->isJson())
+    {
+        QJsonArray arr;
+        for (const auto& comp : comps.value())
+        {
+            arr.append(componentToJson(comp));
+        }
+        context.m_output->writeJson(QJsonObject{
+            {u"id"_s, inst->id()},
+            {u"components"_s, arr},
+        });
+    }
+    else if (!comps.value().isEmpty())
+    {
+        QList<QStringList> rows;
+        rows.reserve(comps.value().size());
+        for (const auto& comp : comps.value())
+        {
+            QStringList flags;
+            if (!comp.enabled)
+            {
+                flags.append(u"disabled"_s);
+            }
+            if (comp.important)
+            {
+                flags.append(u"important"_s);
+            }
+            if (comp.custom)
+            {
+                flags.append(u"custom"_s);
+            }
+            if (comp.dependency_only)
+            {
+                flags.append(u"dependency"_s);
+            }
+            rows.append({
+                comp.uid,
+                comp.name.isEmpty() ? u"-"_s : comp.name,
+                comp.version.isEmpty() ? u"-"_s : comp.version,
+                flags.isEmpty() ? u"-"_s : flags.join(u","_s),
+            });
+        }
+        writeAlignedTable(*context.m_output,
+                          {u"UID"_s, u"NAME"_s, u"VERSION"_s, u"FLAGS"_s},
+                          rows);
+    }
+    cmd.finish(ExitCode::Success);
+}
+
+void handleComponentRemove(InstanceCommandBase& cmd, const Context& context)
+{
+    const auto inst = cmd.requireInstance(context);
+    if (!inst)
+    {
+        return;
+    }
+
+    const auto res = InstanceOperations::removeComponent(
+        *inst, context.m_args.m_positional.at(1));
+    if (!res)
+    {
+        cmd.failWith(context.m_output, res.error());
+        return;
+    }
+
+    cmd.finishOutput(
+        context.m_output,
+        {{u"id"_s, inst->id()}, {u"uid"_s, res.value()}, {u"removed"_s, true}},
+        u"Removed component '%1' from instance '%2'."_s.arg(res.value(),
+                                                            inst->id()));
+}
+
 void handleShortcut(InstanceCommandBase& cmd, const Context& context)
 {
     const auto inst = cmd.requireInstance(context);
@@ -1346,6 +1447,251 @@ private:
     bool m_permanent = false;
 };
 
+class InstanceComponentModifyCommand : public InstanceCommandBase
+{
+    Q_OBJECT
+
+public:
+    InstanceComponentModifyCommand(bool is_add,
+                                   const InstanceCommandDeps* deps,
+                                   QObject* parent = nullptr)
+        : InstanceCommandBase(deps, parent), m_is_add(is_add), m_loader(this)
+    {
+        connect(&m_loader, &MetaVersionListLoader::completed, this,
+                &InstanceComponentModifyCommand::onMetaListLoaded);
+    }
+
+    QString action() const override
+    {
+        return m_is_add ? u"component-add"_s : u"component-set"_s;
+    }
+
+    QString summary() const override
+    {
+        return m_is_add ? u"Add a component or mod loader to an instance"_s
+                        : u"Change the version of an installed component"_s;
+    }
+
+    QList<ArgSpec> arguments() const override
+    {
+        return {
+            {u"instance"_s, u"Instance ID, name, or id:<ID>"_s, true, false},
+            {u"component"_s,
+             m_is_add ? u"Component UID or alias (forge, neoforge, fabric, "
+                        "quilt, liteloader)"_s
+                      : u"Component UID or alias (minecraft, forge, neoforge, "
+                        "fabric, quilt, liteloader)"_s,
+             true, false},
+            {u"version"_s,
+             m_is_add
+                 ? u"Component version (optional for supported mod loaders)"_s
+                 : u"Target component version"_s,
+             !m_is_add, false},
+        };
+    }
+
+    QList<OptionSpec> options() const override
+    {
+        if (m_is_add)
+        {
+            return {
+                {u"empty"_s, QChar(), QString(),
+                 u"Create an empty custom patch component"_s, false},
+                {u"name"_s, QChar(), u"name"_s,
+                 u"Display name for an --empty component"_s, false},
+                {u"offline"_s, QChar(), QString(),
+                 u"Use only locally cached version metadata"_s, false},
+            };
+        }
+        return {
+            {u"offline"_s, QChar(), QString(),
+             u"Use only locally cached version metadata"_s, false},
+        };
+    }
+
+    bool changesData() const noexcept override
+    {
+        return true;
+    }
+
+    void start(const Context& context) override
+    {
+        m_context = context;
+        m_loader.reset();
+        m_instance.reset();
+        m_uid.clear();
+        m_label.clear();
+        m_mc_version.clear();
+        m_requested_version.clear();
+
+        const auto inst = requireInstance(context);
+        if (!inst)
+        {
+            return;
+        }
+
+        const QString component = context.m_args.m_positional.at(1);
+        const bool has_version = context.m_args.m_positional.size() >= 3;
+        const bool empty = m_is_add && context.m_args.hasOption(u"empty"_s);
+        const bool has_name = m_is_add && context.m_args.hasOption(u"name"_s);
+
+        if (empty)
+        {
+            if (has_version)
+            {
+                failWith(context.m_output, ExitCode::UsageError,
+                         u"Cannot specify '<version>' together with "
+                         "'--empty'."_s);
+                return;
+            }
+            const QString display_name =
+                has_name ? context.m_args.optionValue(u"name"_s) : component;
+            const auto res = InstanceOperations::addEmptyComponent(
+                *inst, component, display_name);
+            if (!res)
+            {
+                failWith(context.m_output, res.error());
+                return;
+            }
+            finishOutput(
+                context.m_output,
+                {{u"id"_s, inst->id()},
+                 {u"uid"_s, res.value()},
+                 {u"name"_s, display_name.trimmed()},
+                 {u"empty"_s, true}},
+                u"Added empty component '%1' to instance '%2'."_s.arg(
+                    res.value(), inst->id()));
+            return;
+        }
+
+        if (has_name)
+        {
+            failWith(context.m_output, ExitCode::UsageError,
+                     u"Option '--name' is only valid together with "
+                     "'--empty'."_s);
+            return;
+        }
+
+        m_requested_version =
+            has_version ? context.m_args.m_positional.at(2).trimmed()
+                        : QString();
+        if (m_is_add && !has_version &&
+            !InstanceOperations::findModLoader(component))
+        {
+            failWith(context.m_output, ExitCode::UsageError,
+                     u"Version is required when adding component '%1'."_s.arg(
+                         component));
+            return;
+        }
+
+        const auto precheck = InstanceOperations::validateComponentChange(
+            *inst, component, m_requested_version, !m_is_add, &m_mc_version);
+        if (!precheck)
+        {
+            failWith(context.m_output, precheck.error());
+            return;
+        }
+        m_uid = precheck.value();
+
+        if (m_is_add && m_requested_version.isEmpty() && m_mc_version.isEmpty())
+        {
+            failWith(context.m_output, ExitCode::GeneralFailure,
+                     u"Instance '%1' has no Minecraft version; specify a "
+                     "loader version explicitly."_s.arg(inst->id()));
+            return;
+        }
+
+        auto* index = metaIndex(context);
+        if (!index)
+        {
+            failWith(context.m_output, ExitCode::GeneralFailure,
+                     u"Metadata index is unavailable."_s);
+            return;
+        }
+
+        const auto* loader = InstanceOperations::findModLoader(m_uid);
+        m_label = (m_uid == "net.minecraft"_L1)
+                      ? u"Minecraft"_s
+                      : (loader ? QString::fromLatin1(loader->name) : m_uid);
+
+        m_instance = inst;
+        const Net::Mode mode = context.m_args.hasOption(u"offline"_s)
+                                   ? Net::Mode::Offline
+                                   : Net::Mode::Online;
+        if (mode == Net::Mode::Online)
+        {
+            context.m_output->writeStatus(
+                u"Loading %1 version list..."_s.arg(m_label));
+        }
+        m_loader.load(index->get(m_uid), mode);
+    }
+
+private Q_SLOTS:
+    void onMetaListLoaded(bool network_failed, QString error_message)
+    {
+        const auto list = m_loader.list();
+        if (!list || list->versions().isEmpty())
+        {
+            failMissingMetaList(m_context.m_output, m_label, network_failed,
+                                error_message);
+            return;
+        }
+        auto selected = InstanceOperations::selectComponentVersion(
+            *list, m_uid, m_mc_version, m_requested_version);
+        if (!selected)
+        {
+            failVersionSelection(m_context.m_output, *list, m_requested_version,
+                                 selected.error(), network_failed,
+                                 error_message);
+            return;
+        }
+        applyVersion(*m_instance, selected.value()->descriptor());
+    }
+
+private:
+    void applyVersion(MinecraftInstance& inst, const QString& version)
+    {
+        QStringList warnings;
+        const auto res =
+            m_is_add
+                ? InstanceOperations::addComponent(inst, m_uid, version)
+                : InstanceOperations::setComponentVersion(inst, m_uid, version,
+                                                          &warnings);
+        if (!res)
+        {
+            failWith(m_context.m_output, res.error());
+            return;
+        }
+        for (const QString& warning : warnings)
+        {
+            m_context.m_output->writeStatus(warning);
+        }
+        QJsonObject obj{{u"id"_s, inst.id()},
+                        {u"uid"_s, res.value()},
+                        {u"version"_s, version}};
+        if (m_is_add)
+        {
+            obj.insert(u"empty"_s, false);
+        }
+        finishOutput(
+            m_context.m_output, obj,
+            m_is_add
+                ? u"Added component '%1' (%2) to instance '%3'."_s.arg(
+                      res.value(), version, inst.id())
+                : u"Set component '%1' on instance '%2' to '%3'."_s.arg(
+                      res.value(), inst.id(), version));
+    }
+
+    bool m_is_add = false;
+    Context m_context;
+    MetaVersionListLoader m_loader;
+    InstancePtr m_instance;
+    QString m_uid;
+    QString m_label;
+    QString m_mc_version;
+    QString m_requested_version;
+};
+
 }  // namespace InstanceCommandsDetail
 
 void registerInstanceCommands(Registry& registry,
@@ -1399,6 +1745,20 @@ void registerInstanceCommands(Registry& registry,
           {u"clear"_s, QChar(), QString(), u"Clear instance notes"_s, false}},
          &handleNotes,
          {}},
+        {"component-list"_L1,
+         "List components installed on an instance"_L1,
+         false,
+         {inst_arg},
+         {},
+         &handleComponentList,
+         {}},
+        {"component-remove"_L1,
+         "Remove a component from an instance"_L1,
+         true,
+         {inst_arg, {u"component"_s, u"Component UID or alias"_s, true, false}},
+         {},
+         &handleComponentRemove,
+         {}},
         {"shortcut"_L1,
          "Create a desktop shortcut for an instance"_L1,
          false,
@@ -1417,6 +1777,8 @@ void registerInstanceCommands(Registry& registry,
     registry.add(std::make_unique<InstanceCreateCommand>(deps));
     registry.add(std::make_unique<InstanceCopyCommand>(deps));
     registry.add(std::make_unique<InstanceDeleteCommand>(deps));
+    registry.add(std::make_unique<InstanceComponentModifyCommand>(false, deps));
+    registry.add(std::make_unique<InstanceComponentModifyCommand>(true, deps));
 }
 
 }  // namespace Cli
