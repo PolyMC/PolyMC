@@ -17,24 +17,36 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
 
 #include <LocalPeer.h>
 
+#include "InstanceList.h"
 #include "cli/Command.h"
 #include "cli/ExitCode.h"
 #include "cli/InfoCommand.h"
+#include "cli/InstanceLookup.h"
+#include "cli/InterruptWatcher.h"
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
+#include "settings/SettingsObject.h"
 
+#include <csignal>
 #include <memory>
+
+#ifndef Q_OS_WIN
+#include <signal.h>
+#endif
 
 using namespace Qt::StringLiterals;
 
@@ -215,6 +227,53 @@ private:
     int m_timeout_ms = 0;
     bool m_sent = false;
 };
+
+#ifndef Q_OS_WIN
+volatile sig_atomic_t g_prev_sig_received = 0;
+
+void testPrevSignalHandler(int sig) noexcept
+{
+    g_prev_sig_received = sig;
+}
+
+class SignalRaiser : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit SignalRaiser(int sig, QObject* parent = nullptr)
+        : QObject(parent), m_sig(sig)
+    {
+    }
+
+public Q_SLOTS:
+    void raiseSignal()
+    {
+        std::raise(m_sig);
+    }
+
+private:
+    int m_sig = 0;
+};
+#endif
+
+bool createFakeInstance(const QString& instances_dir, const QString& id,
+                        const QString& name)
+{
+    const QString dir = QDir(instances_dir).filePath(id);
+    if (!QDir().mkpath(dir))
+    {
+        return false;
+    }
+    QFile cfg(QDir(dir).filePath(u"instance.cfg"_s));
+    if (!cfg.open(QIODevice::WriteOnly | QIODevice::Truncate))
+    {
+        return false;
+    }
+    const QByteArray text =
+        "InstanceType=OneSix\nname=" + name.toUtf8() + "\n";
+    return cfg.write(text) == text.size();
+}
 
 }  // namespace
 
@@ -867,6 +926,151 @@ private Q_SLOTS:
             QVERIFY(!gui_peer.isOtherInstanceRunning());
             QVERIFY(!gui_peer.isClient());
         }
+    }
+
+    void test_instanceLookup()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString inst_dir = QDir(temp.path()).filePath(u"instances"_s);
+        QVERIFY(createFakeInstance(inst_dir, u"alpha"_s, u"Shared Name"_s));
+        QVERIFY(createFakeInstance(inst_dir, u"beta"_s, u"Shared Name"_s));
+        QVERIFY(createFakeInstance(inst_dir, u"gamma"_s, u"Unique Name"_s));
+        QVERIFY(createFakeInstance(inst_dir, u"same"_s, u"same"_s));
+        QVERIFY(createFakeInstance(inst_dir, u"collide-id"_s, u"Other"_s));
+        QVERIFY(createFakeInstance(inst_dir, u"other-id"_s, u"collide-id"_s));
+
+        auto settings = std::make_shared<SettingsObject>(
+            QDir(temp.path()).filePath(u"polymc.cfg"_s));
+        settings->setReadOnly(true);
+        InstanceList list(settings, inst_dir, nullptr, true);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        QCOMPARE(list.count(), 6);
+
+        // Null list -> GeneralFailure (1)
+        {
+            const auto res = Cli::resolveInstance(nullptr, u"alpha");
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::GeneralFailure);
+        }
+
+        // Invalid / empty / control chars -> UsageError (2)
+        for (const QString& bad : {u""_s, u"   "_s, u"bad\nname"_s})
+        {
+            const auto res = Cli::resolveInstance(&list, bad);
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::UsageError);
+        }
+
+        // Unique ID match
+        {
+            const auto res = Cli::resolveInstance(&list, u"alpha");
+            QVERIFY(res.hasValue());
+            QCOMPARE(res.value()->id(), u"alpha"_s);
+        }
+
+        // Unique display name match
+        {
+            const auto res = Cli::resolveInstance(&list, u"Unique Name");
+            QVERIFY(res.hasValue());
+            QCOMPARE(res.value()->id(), u"gamma"_s);
+        }
+
+        // Instance whose ID equals its own display name is NOT ambiguous
+        {
+            const auto res = Cli::resolveInstance(&list, u"same");
+            QVERIFY(res.hasValue());
+            QCOMPARE(res.value()->id(), u"same"_s);
+        }
+
+        // Duplicate display name -> Ambiguous (UsageError 2) listing all IDs
+        {
+            const auto res = Cli::resolveInstance(&list, u"Shared Name");
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::UsageError);
+            QCOMPARE(res.error().m_matching_ids,
+                     QStringList({u"alpha"_s, u"beta"_s}));
+            QVERIFY(res.error().m_message.contains("alpha"_L1));
+            QVERIFY(res.error().m_message.contains("beta"_L1));
+        }
+
+        // One instance's ID matches another instance's display name -> Ambiguous
+        {
+            const auto res = Cli::resolveInstance(&list, u"collide-id");
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::UsageError);
+            QCOMPARE(res.error().m_matching_ids,
+                     QStringList({u"collide-id"_s, u"other-id"_s}));
+            QVERIFY(res.error().m_message.contains("collide-id"_L1));
+            QVERIFY(res.error().m_message.contains("other-id"_L1));
+        }
+
+        // Not found -> NotFound (3)
+        {
+            const auto res = Cli::resolveInstance(&list, u"missing");
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::NotFound);
+            QVERIFY(res.error().m_message.contains("missing"_L1));
+        }
+    }
+
+    void test_interruptWatcher()
+    {
+        // Idempotency, exclusivity, and uninstall/reinstall
+        {
+            Cli::InterruptWatcher first;
+            QVERIFY(first.install());
+            QVERIFY(first.install());
+
+            Cli::InterruptWatcher second;
+            QVERIFY(!second.install());
+
+            first.uninstall();
+            QVERIFY(second.install());
+            second.uninstall();
+        }
+
+#ifndef Q_OS_WIN
+        // Real POSIX SIGINT and SIGTERM delivery via self-pipe + QSocketNotifier
+        for (const int sig : {SIGINT, SIGTERM})
+        {
+            Cli::InterruptWatcher watcher;
+            QVERIFY(watcher.install());
+            QSignalSpy spy(&watcher, &Cli::InterruptWatcher::interrupted);
+
+            SignalRaiser raiser(sig);
+            QTimer::singleShot(10, &raiser, &SignalRaiser::raiseSignal);
+
+            QVERIFY(spy.wait(2000));
+            QCOMPARE(spy.count(), 1);
+
+            // Auto-uninstalled on receipt: another watcher can install now
+            Cli::InterruptWatcher next;
+            QVERIFY(next.install());
+            next.uninstall();
+        }
+
+        // Uninstall restores the previous signal handler cleanly
+        {
+            g_prev_sig_received = 0;
+            struct sigaction prev_act{};
+            struct sigaction orig_act{};
+            prev_act.sa_handler = &testPrevSignalHandler;
+            sigemptyset(&prev_act.sa_mask);
+            QCOMPARE(::sigaction(SIGINT, &prev_act, &orig_act), 0);
+
+            {
+                Cli::InterruptWatcher watcher;
+                QVERIFY(watcher.install());
+                watcher.uninstall();
+            }
+
+            std::raise(SIGINT);
+            const int received = g_prev_sig_received;
+            ::sigaction(SIGINT, &orig_act, nullptr);
+            QCOMPARE(received, SIGINT);
+        }
+#endif
     }
 };
 
