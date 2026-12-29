@@ -15,10 +15,10 @@ void SequentialTask::startNext()
         return;
     }
 
-    if (m_failed.size() > 0)
+    if (const auto it = m_failed.constBegin(); it != m_failed.constEnd())
     {
         emitFailed(tr("One of the tasks failed!"));
-        const Task* failed = *m_failed.constBegin();
+        const Task* failed = *it;
         qCWarning(lcTask) << failed->failReason();
         return;
     }

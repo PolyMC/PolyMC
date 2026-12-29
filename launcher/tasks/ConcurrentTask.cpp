@@ -605,9 +605,9 @@ void ConcurrentTask::updateProgress()
 
     if (m_total_size == 1)
     {
-        if (!m_doing.isEmpty())
+        if (const auto it = m_doing.constBegin(); it != m_doing.constEnd())
         {
-            const Task* active_task = *m_doing.constBegin();
+            const Task* active_task = *it;
             const qint64 current = active_task->getProgress();
             const qint64 total = active_task->getTotalProgress();
             if (m_tracks_bytes && total > 0)
@@ -621,9 +621,9 @@ void ConcurrentTask::updateProgress()
             setProgress(current, total);
             return;
         }
-        if (!m_done.isEmpty())
+        if (const auto it = m_done.constBegin(); it != m_done.constEnd())
         {
-            const Task* finished_task = *m_done.constBegin();
+            const Task* finished_task = *it;
             const qint64 current = finished_task->getProgress();
             const qint64 total = finished_task->getTotalProgress();
             if (total > 0)
