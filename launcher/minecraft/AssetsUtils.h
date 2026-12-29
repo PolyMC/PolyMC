@@ -25,10 +25,8 @@
 struct AssetObject
 {
     QString getRelPath() const;
-    QUrl getUrl() const;
     QUrl getUrl(const QUrl& base) const;
     QString getLocalPath() const;
-    NetAction::Ptr getDownloadAction() const;
     NetAction::Ptr getDownloadAction(const QUrl& base) const;
 
     QString hash;

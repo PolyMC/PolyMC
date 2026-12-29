@@ -401,11 +401,6 @@ bool reconstructAssets(const QString& id, const QString& resources)
 
 }  // namespace AssetsUtils
 
-NetAction::Ptr AssetObject::getDownloadAction() const
-{
-    return getDownloadAction(assetResourceBaseUrl());
-}
-
 NetAction::Ptr AssetObject::getDownloadAction(const QUrl& base) const
 {
     const QFileInfo object_file(getLocalPath());
@@ -428,11 +423,6 @@ NetAction::Ptr AssetObject::getDownloadAction(const QUrl& base) const
 QString AssetObject::getLocalPath() const
 {
     return u"assets/objects/"_s + getRelPath();
-}
-
-QUrl AssetObject::getUrl() const
-{
-    return getUrl(assetResourceBaseUrl());
 }
 
 QUrl AssetObject::getUrl(const QUrl& base) const
