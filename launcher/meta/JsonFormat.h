@@ -183,5 +183,4 @@ void serializeFormatVersion(QJsonObject& obj, MetadataVersion version) noexcept;
 void serializeRequires(
     QJsonObject& obj, const RequireSet* ptr,
     const QString& key = QStringLiteral("requires")) noexcept;
-MetadataVersion currentFormatVersion() noexcept;
 }  // namespace Meta

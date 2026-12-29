@@ -155,11 +155,6 @@ struct ParsedVersionList
 
 }  // namespace
 
-MetadataVersion currentFormatVersion() noexcept
-{
-    return MetadataVersion::InitialRelease;
-}
-
 // Index
 static Result<VersionListPtr> parseIndexEntry(const QJsonObject& obj)
 {
