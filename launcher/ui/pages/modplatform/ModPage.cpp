@@ -313,9 +313,10 @@ bool ModPage::eventFilter(QObject* watched, QEvent* event)
 
 void ModPage::filterMods()
 {
-    ModFilterDialog filter_dialog(
-        m_filter, m_default_filter, m_instance, m_resourceType, api.get(),
-        m_categories, m_categories_job != nullptr, m_version_list, this);
+    ModFilterDialog filter_dialog(m_filter, m_default_filter, m_resourceType,
+                                  api.get(), m_categories,
+                                  m_categories_job != nullptr, m_version_list,
+                                  this);
     m_active_filter_dialog = &filter_dialog;
     const int result = filter_dialog.exec();
     m_active_filter_dialog = nullptr;

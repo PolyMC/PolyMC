@@ -715,14 +715,13 @@ QString ModFilterDialog::formatSummary(
 }
 
 ModFilterDialog::ModFilterDialog(
-    const Filter& current, const Filter& defaults, MinecraftInstance* instance,
-    ModAPI::ResourceType type, const ModAPI* api,
-    const QList<ModPlatform::Category>& categories, bool categoriesloading,
-    const Meta::VersionListPtr& versionlist, QWidget* parent)
+    const Filter& current, const Filter& defaults, ModAPI::ResourceType type,
+    const ModAPI* api, const QList<ModPlatform::Category>& categories,
+    bool categoriesloading, const Meta::VersionListPtr& versionlist,
+    QWidget* parent)
     : QDialog(parent),
       m_filter(current),
       m_defaults(defaults),
-      m_instance(instance),
       m_api(api),
       m_version_list(versionlist),
       m_categories(categories),

@@ -80,8 +80,7 @@ public:
         const Filter& filter, const QList<ModPlatform::Category>& categories);
 
     ModFilterDialog(const Filter& current, const Filter& defaults,
-                    MinecraftInstance* instance, ModAPI::ResourceType type,
-                    const ModAPI* api,
+                    ModAPI::ResourceType type, const ModAPI* api,
                     const QList<ModPlatform::Category>& categories,
                     bool categoriesloading,
                     const Meta::VersionListPtr& versionlist,
@@ -138,7 +137,6 @@ private:
 
     Filter m_filter;
     Filter m_defaults;
-    MinecraftInstance* m_instance = nullptr;
     const ModAPI* m_api = nullptr;
     Meta::VersionListPtr m_version_list;
     QList<ModPlatform::Category> m_categories;
