@@ -41,10 +41,9 @@ using namespace Qt::StringLiterals;
 namespace
 {
 
-constexpr char k_magic[8] = {'P', 'M', 'C', 'M', 'C', 'H', '\0', '\0'};
+constexpr std::array<char, 8> k_magic = {'P', 'M', 'C',  'M',
+                                         'C', 'H', '\0', '\0'};
 constexpr uint32_t k_binary_version = 2;
-constexpr size_t k_header_size = 24;
-constexpr size_t k_record_size = 60;
 constexpr uint8_t k_known_flags = 0x03U;
 constexpr char k_hex_digits[] = "0123456789abcdef";
 
@@ -53,174 +52,6 @@ std::string_view toView(const QByteArray& bytes) noexcept
     return std::string_view(bytes.constData(),
                             static_cast<size_t>(bytes.size()));
 }
-
-template <typename T>
-constexpr T byteSwap(T value) noexcept
-{
-    static_assert(std::is_unsigned_v<T>);
-    if constexpr (sizeof(T) == 1)
-    {
-        return value;
-    }
-    else if constexpr (sizeof(T) == 2)
-    {
-        return static_cast<T>((value >> 8) | (value << 8));
-    }
-    else if constexpr (sizeof(T) == 4)
-    {
-        return ((value & 0x000000FFU) << 24) | ((value & 0x0000FF00U) << 8) |
-               ((value & 0x00FF0000U) >> 8) | ((value & 0xFF000000U) >> 24);
-    }
-    else
-    {
-        static_assert(sizeof(T) == 8);
-        return ((value & 0x00000000000000FFULL) << 56) |
-               ((value & 0x000000000000FF00ULL) << 40) |
-               ((value & 0x0000000000FF0000ULL) << 24) |
-               ((value & 0x00000000FF000000ULL) << 8) |
-               ((value & 0x000000FF00000000ULL) >> 8) |
-               ((value & 0x0000FF0000000000ULL) >> 24) |
-               ((value & 0x00FF000000000000ULL) >> 40) |
-               ((value & 0xFF00000000000000ULL) >> 56);
-    }
-}
-
-class BinaryReader
-{
-public:
-    BinaryReader(const char* data, size_t size) noexcept
-        : m_data(data), m_size(size)
-    {
-    }
-
-    [[nodiscard]] size_t offset() const noexcept
-    {
-        return m_pos;
-    }
-
-    [[nodiscard]] size_t remaining() const noexcept
-    {
-        return m_size - m_pos;
-    }
-
-    bool readBytes(void* dst, size_t size) noexcept
-    {
-        if (size > remaining())
-        {
-            return false;
-        }
-        if (size > 0)
-        {
-            std::memcpy(dst, m_data + m_pos, size);
-            m_pos += size;
-        }
-        return true;
-    }
-
-    bool readView(size_t size, std::string_view& out) noexcept
-    {
-        if (size > remaining())
-        {
-            return false;
-        }
-        out = std::string_view(m_data + m_pos, size);
-        m_pos += size;
-        return true;
-    }
-
-    bool skip(size_t size) noexcept
-    {
-        if (size > remaining())
-        {
-            return false;
-        }
-        m_pos += size;
-        return true;
-    }
-
-    template <typename T>
-    bool readLE(T& out) noexcept
-    {
-        static_assert(std::is_integral_v<T>);
-        using Unsigned = std::make_unsigned_t<T>;
-        Unsigned raw = 0;
-        if (!readBytes(&raw, sizeof(raw)))
-        {
-            return false;
-        }
-        if constexpr (std::endian::native != std::endian::little &&
-                      sizeof(T) > 1)
-        {
-            raw = byteSwap(raw);
-        }
-        out = bitCast<T>(raw);
-        return true;
-    }
-
-private:
-    const char* m_data = nullptr;
-    size_t m_size = 0;
-    size_t m_pos = 0;
-};
-
-class BinaryWriter
-{
-public:
-    explicit BinaryWriter(QByteArray& out) noexcept : m_out(out) {}
-
-    [[nodiscard]] size_t offset() const noexcept
-    {
-        return static_cast<size_t>(m_out.size());
-    }
-
-    void writeBytes(const void* src, size_t size)
-    {
-        if (size > 0)
-        {
-            m_out.append(bitCast<const char*>(src),
-                         static_cast<qsizetype>(size));
-        }
-    }
-
-    void writeView(std::string_view view)
-    {
-        if (!view.empty())
-        {
-            m_out.append(view.data(), static_cast<qsizetype>(view.size()));
-        }
-    }
-
-    template <typename T>
-    void writeLE(T value)
-    {
-        static_assert(std::is_integral_v<T>);
-        using Unsigned = std::make_unsigned_t<T>;
-        Unsigned raw = bitCast<Unsigned>(value);
-        if constexpr (std::endian::native != std::endian::little &&
-                      sizeof(T) > 1)
-        {
-            raw = byteSwap(raw);
-        }
-        writeBytes(&raw, sizeof(raw));
-    }
-
-    template <typename T>
-    void patchLE(size_t offset, T value) noexcept
-    {
-        static_assert(std::is_integral_v<T>);
-        using Unsigned = std::make_unsigned_t<T>;
-        Unsigned raw = bitCast<Unsigned>(value);
-        if constexpr (std::endian::native != std::endian::little &&
-                      sizeof(T) > 1)
-        {
-            raw = byteSwap(raw);
-        }
-        std::memcpy(m_out.data() + offset, &raw, sizeof(raw));
-    }
-
-private:
-    QByteArray& m_out;
-};
 
 uint32_t computeCrc32(const char* data, size_t size) noexcept
 {
@@ -284,60 +115,11 @@ QByteArray hexMd5ToByteArray(const std::array<uint8_t, 16>& md5)
     return QByteArray(buf, 32);
 }
 
-bool appendEntryStrings(std::vector<char>& arena, std::string_view path,
-                        std::string_view etag, std::string_view remote,
-                        uint32_t& dataoff, uint16_t& pathlen,
-                        uint16_t& etaglen, uint16_t& remotelen)
-{
-    constexpr size_t k_max_u16 = (std::numeric_limits<uint16_t>::max)();
-    constexpr size_t k_max_u32 = (std::numeric_limits<uint32_t>::max)();
-
-    if (path.size() > k_max_u16 || etag.size() > k_max_u16 ||
-        remote.size() > k_max_u16)
-    {
-        return false;
-    }
-    const size_t total = path.size() + etag.size() + remote.size();
-    if (arena.size() > k_max_u32 - total)
-    {
-        return false;
-    }
-
-    dataoff = static_cast<uint32_t>(arena.size());
-    pathlen = static_cast<uint16_t>(path.size());
-    etaglen = static_cast<uint16_t>(etag.size());
-    remotelen = static_cast<uint16_t>(remote.size());
-
-    arena.insert(arena.end(), path.begin(), path.end());
-    arena.insert(arena.end(), etag.begin(), etag.end());
-    arena.insert(arena.end(), remote.begin(), remote.end());
-    return true;
-}
-
-void writeRecord(BinaryWriter& writer, qint64 changed, qint64 validated,
-                 qint64 age, qint64 maxage,
-                 const std::array<uint8_t, 16>& md5, uint32_t dataoff,
-                 uint16_t pathlen, uint16_t etaglen, uint16_t remotelen,
-                 uint8_t flags)
-{
-    writer.writeLE<int64_t>(changed);
-    writer.writeLE<int64_t>(validated);
-    writer.writeLE<int64_t>(age);
-    writer.writeLE<int64_t>(maxage);
-    writer.writeBytes(md5.data(), md5.size());
-    writer.writeLE<uint32_t>(dataoff);
-    writer.writeLE<uint16_t>(pathlen);
-    writer.writeLE<uint16_t>(etaglen);
-    writer.writeLE<uint16_t>(remotelen);
-    writer.writeLE<uint8_t>(flags);
-    writer.writeLE<uint8_t>(0);
-}
-
 struct ColdPathLess
 {
-    bool operator()(const std::pair<size_t, std::string_view>& first,
-                    const std::pair<size_t, std::string_view>& second)
-        const noexcept
+    bool operator()(
+        const std::pair<size_t, std::string_view>& first,
+        const std::pair<size_t, std::string_view>& second) const noexcept
     {
         return first.second < second.second;
     }
@@ -372,6 +154,269 @@ bool looksLikeJsonObject(const QByteArray& raw) noexcept
 }
 
 }  // namespace
+
+class MetaCacheStore::BinaryReader
+{
+public:
+    BinaryReader(const char* data, size_t size) noexcept
+        : m_data(data), m_size(size)
+    {
+    }
+
+    [[nodiscard]] size_t remaining() const noexcept
+    {
+        return m_size - m_pos;
+    }
+
+    template <typename T>
+    bool read(T& out) noexcept
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        static_assert(std::has_unique_object_representations_v<T>);
+        if (sizeof(T) > remaining())
+        {
+            return false;
+        }
+        std::memcpy(&out, m_data + m_pos, sizeof(T));
+        m_pos += sizeof(T);
+        return true;
+    }
+
+    bool readView(size_t size, std::string_view& out) noexcept
+    {
+        if (size > remaining())
+        {
+            return false;
+        }
+        out = std::string_view(m_data + m_pos, size);
+        m_pos += size;
+        return true;
+    }
+
+    bool skip(size_t size) noexcept
+    {
+        if (size > remaining())
+        {
+            return false;
+        }
+        m_pos += size;
+        return true;
+    }
+
+private:
+    const char* m_data = nullptr;
+    size_t m_size = 0;
+    size_t m_pos = 0;
+};
+
+class MetaCacheStore::BinaryWriter
+{
+public:
+    explicit BinaryWriter(QByteArray& out) noexcept : m_out(out)
+    {
+    }
+
+    [[nodiscard]] size_t offset() const noexcept
+    {
+        return static_cast<size_t>(m_out.size());
+    }
+
+    void truncate(size_t size)
+    {
+        m_out.truncate(static_cast<qsizetype>(size));
+    }
+
+    void writeBytes(const void* src, size_t size)
+    {
+        if (size > 0)
+        {
+            m_out.append(bitCast<const char*>(src),
+                         static_cast<qsizetype>(size));
+        }
+    }
+
+    void writeView(std::string_view view)
+    {
+        writeBytes(view.data(), view.size());
+    }
+
+    template <typename T>
+    void write(const T& value)
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        static_assert(std::has_unique_object_representations_v<T>);
+        writeBytes(&value, sizeof(T));
+    }
+
+    template <typename T>
+    void patch(size_t offset, const T& value) noexcept
+    {
+        static_assert(std::is_trivially_copyable_v<T>);
+        static_assert(std::has_unique_object_representations_v<T>);
+        Q_ASSERT(offset <= static_cast<size_t>(m_out.size()) &&
+                 sizeof(T) <= static_cast<size_t>(m_out.size()) - offset);
+        std::memcpy(m_out.data() + offset, &value, sizeof(T));
+    }
+
+private:
+    QByteArray& m_out;
+};
+
+// Wire format v2:
+//   [FileHeader]
+//   [SectionHeader + base UTF-8 + DiskRecord[entry_count]] * base_count
+//   [string arena bytes (arena_size)]
+// CRC32 covers all bytes following FileHeader.
+struct MetaCacheStore::Wire
+{
+    template <typename T>
+    struct LittleEndian
+    {
+        static_assert(std::is_integral_v<T>);
+        static_assert(sizeof(T) >= 2);
+        using Unsigned = std::make_unsigned_t<T>;
+
+        std::array<uint8_t, sizeof(T)> m_bytes{};
+
+        constexpr LittleEndian() noexcept = default;
+        constexpr LittleEndian(const LittleEndian&) noexcept = default;
+        constexpr LittleEndian& operator=(const LittleEndian&) noexcept =
+            default;
+
+        explicit constexpr LittleEndian(T value) noexcept
+        {
+            *this = value;
+        }
+
+        constexpr LittleEndian& operator=(T value) noexcept
+        {
+            const Unsigned raw = bitCast<Unsigned>(value);
+            if constexpr (std::endian::native == std::endian::little)
+            {
+                m_bytes = bitCast<std::array<uint8_t, sizeof(T)>>(raw);
+            }
+            else
+            {
+                for (size_t i = 0; i < sizeof(T); ++i)
+                {
+                    m_bytes[i] = static_cast<uint8_t>((raw >> (i * 8)) & 0xFFU);
+                }
+            }
+            return *this;
+        }
+
+        [[nodiscard]] constexpr T value() const noexcept
+        {
+            Unsigned raw = 0;
+            if constexpr (std::endian::native == std::endian::little)
+            {
+                raw = bitCast<Unsigned>(m_bytes);
+            }
+            else
+            {
+                for (size_t i = 0; i < sizeof(T); ++i)
+                {
+                    raw |= static_cast<Unsigned>(m_bytes[i]) << (i * 8);
+                }
+            }
+            return bitCast<T>(raw);
+        }
+    };
+
+    using LeU16 = LittleEndian<uint16_t>;
+    using LeU32 = LittleEndian<uint32_t>;
+    using LeI64 = LittleEndian<int64_t>;
+
+    struct FileHeader
+    {
+        std::array<char, 8> m_magic{};
+        LeU32 m_version;
+        LeU32 m_base_count;
+        LeU32 m_arena_size;
+        LeU32 m_crc32;
+    };
+    static_assert(sizeof(FileHeader) == 24);
+    static_assert(std::is_trivially_copyable_v<FileHeader>);
+    static_assert(std::has_unique_object_representations_v<FileHeader>);
+
+    struct SectionHeader
+    {
+        LeU16 m_base_len;
+        LeU16 m_reserved;
+        LeU32 m_entry_count;
+    };
+    static_assert(sizeof(SectionHeader) == 8);
+    static_assert(std::is_trivially_copyable_v<SectionHeader>);
+    static_assert(std::has_unique_object_representations_v<SectionHeader>);
+
+    struct DiskRecord
+    {
+        LeI64 m_local_changed;
+        LeI64 m_local_validated;
+        LeI64 m_current_age;
+        LeI64 m_max_age;
+        std::array<uint8_t, 16> m_md5{};
+        LeU32 m_data_off;
+        LeU16 m_path_len;
+        LeU16 m_etag_len;
+        LeU16 m_remote_changed_len;
+        uint8_t m_flags = 0;
+        uint8_t m_reserved = 0;
+
+        [[nodiscard]] bool isValid(size_t arenasize) const noexcept
+        {
+            if ((m_flags & ~k_known_flags) != 0 || m_reserved != 0)
+            {
+                return false;
+            }
+            const uint32_t off = m_data_off.value();
+            const size_t span =
+                static_cast<size_t>(m_path_len.value()) +
+                static_cast<size_t>(m_etag_len.value()) +
+                static_cast<size_t>(m_remote_changed_len.value());
+            return off <= arenasize && span <= arenasize - off;
+        }
+
+        [[nodiscard]] ColdEntry toCold() const noexcept
+        {
+            ColdEntry out;
+            out.m_local_changed = m_local_changed.value();
+            out.m_local_validated = m_local_validated.value();
+            out.m_md5 = m_md5;
+            out.m_data_off = m_data_off.value();
+            out.m_path_len = m_path_len.value();
+            out.m_etag_len = m_etag_len.value();
+            out.m_remote_changed_len = m_remote_changed_len.value();
+            out.m_flags = m_flags;
+            if ((out.m_flags & ColdEntry::Eternal) == 0)
+            {
+                out.m_current_age = m_current_age.value();
+                out.m_max_age = m_max_age.value();
+            }
+            return out;
+        }
+
+        [[nodiscard]] static DiskRecord fromCold(const ColdEntry& cold) noexcept
+        {
+            DiskRecord out{};
+            out.m_local_changed = cold.m_local_changed;
+            out.m_local_validated = cold.m_local_validated;
+            out.m_current_age = cold.m_current_age;
+            out.m_max_age = cold.m_max_age;
+            out.m_md5 = cold.m_md5;
+            out.m_data_off = cold.m_data_off;
+            out.m_path_len = cold.m_path_len;
+            out.m_etag_len = cold.m_etag_len;
+            out.m_remote_changed_len = cold.m_remote_changed_len;
+            out.m_flags = cold.m_flags;
+            out.m_reserved = 0;
+            return out;
+        }
+    };
+    static_assert(sizeof(DiskRecord) == 60);
+    static_assert(std::is_trivially_copyable_v<DiskRecord>);
+    static_assert(std::has_unique_object_representations_v<DiskRecord>);
+};
 
 void MetaCacheStore::addBase(const QString& base, const QString& root)
 {
@@ -410,6 +455,18 @@ std::string_view MetaCacheStore::arenaSlice(uint32_t offset,
 std::string_view MetaCacheStore::pathSlice(const ColdEntry& cold) const noexcept
 {
     return arenaSlice(cold.m_data_off, cold.m_path_len);
+}
+
+MetaCacheStore::EntryStrings MetaCacheStore::entryStrings(
+    const ColdEntry& cold) const noexcept
+{
+    const uint32_t etag_off = cold.m_data_off + cold.m_path_len;
+    const uint32_t remote_off = etag_off + cold.m_etag_len;
+    return {
+        arenaSlice(cold.m_data_off, cold.m_path_len),
+        arenaSlice(etag_off, cold.m_etag_len),
+        arenaSlice(remote_off, cold.m_remote_changed_len),
+    };
 }
 
 const MetaCacheStore::ColdEntry* MetaCacheStore::findCold(
@@ -452,21 +509,18 @@ MetaEntryPtr MetaCacheStore::hydrateCold(const QString& base,
         entry->m_md5sum = hexMd5ToByteArray(cold.m_md5);
     }
 
-    const uint32_t etag_off = cold.m_data_off + cold.m_path_len;
-    const std::string_view etag = arenaSlice(etag_off, cold.m_etag_len);
-    if (!etag.empty())
+    const EntryStrings strings = entryStrings(cold);
+    if (!strings.m_etag.empty())
     {
         entry->m_etag =
-            QByteArray(etag.data(), static_cast<qsizetype>(etag.size()));
+            QByteArray(strings.m_etag.data(),
+                       static_cast<qsizetype>(strings.m_etag.size()));
     }
-
-    const uint32_t remote_off = etag_off + cold.m_etag_len;
-    const std::string_view remote =
-        arenaSlice(remote_off, cold.m_remote_changed_len);
-    if (!remote.empty())
+    if (!strings.m_remote.empty())
     {
         entry->m_remote_changed_timestamp =
-            QByteArray(remote.data(), static_cast<qsizetype>(remote.size()));
+            QByteArray(strings.m_remote.data(),
+                       static_cast<qsizetype>(strings.m_remote.size()));
     }
 
     entry->m_local_changed_timestamp = cold.m_local_changed;
@@ -481,8 +535,101 @@ MetaEntryPtr MetaCacheStore::hydrateCold(const QString& base,
     return entry;
 }
 
-MetaEntryPtr MetaCacheStore::get(const QString& base,
-                                 const QString& path) const
+MetaCacheStore::ColdEntry MetaCacheStore::packMetaEntry(
+    const MetaEntry& entry) noexcept
+{
+    ColdEntry cold;
+    cold.m_local_changed = entry.m_local_changed_timestamp;
+    cold.m_local_validated = entry.m_local_validated_timestamp;
+    if (entry.m_is_eternal)
+    {
+        cold.m_flags |= ColdEntry::Eternal;
+    }
+    else
+    {
+        cold.m_current_age = entry.m_current_age;
+        cold.m_max_age = entry.m_max_age;
+    }
+    if (!entry.m_md5sum.isEmpty() &&
+        parseHexMd5(toView(entry.m_md5sum), cold.m_md5))
+    {
+        cold.m_flags |= ColdEntry::HasMd5;
+    }
+    return cold;
+}
+
+MetaCacheStore::ColdEntry MetaCacheStore::parseLegacyEntry(
+    const QJsonObject& obj)
+{
+    ColdEntry cold;
+    cold.m_local_changed =
+        static_cast<qint64>(obj.value("last_changed_timestamp"_L1).toDouble());
+    cold.m_local_validated = static_cast<qint64>(
+        obj.value("last_validated_timestamp"_L1).toDouble());
+    if (obj.value("eternal"_L1).toBool())
+    {
+        cold.m_flags |= ColdEntry::Eternal;
+    }
+    else
+    {
+        cold.m_current_age =
+            static_cast<qint64>(obj.value("current_age"_L1).toDouble());
+        cold.m_max_age =
+            static_cast<qint64>(obj.value("max_age"_L1).toDouble());
+    }
+
+    const QByteArray md5_utf8 = obj.value("md5sum"_L1).toString().toUtf8();
+    if (!md5_utf8.isEmpty() && parseHexMd5(toView(md5_utf8), cold.m_md5))
+    {
+        cold.m_flags |= ColdEntry::HasMd5;
+    }
+    return cold;
+}
+
+bool MetaCacheStore::appendStrings(std::vector<char>& arena,
+                                   const EntryStrings& strings,
+                                   ColdEntry& target)
+{
+    constexpr size_t k_max_u16 = (std::numeric_limits<uint16_t>::max)();
+    constexpr size_t k_max_u32 = (std::numeric_limits<uint32_t>::max)();
+
+    if (strings.m_path.size() > k_max_u16 ||
+        strings.m_etag.size() > k_max_u16 ||
+        strings.m_remote.size() > k_max_u16)
+    {
+        return false;
+    }
+    const size_t total =
+        strings.m_path.size() + strings.m_etag.size() + strings.m_remote.size();
+    if (arena.size() > k_max_u32 - total)
+    {
+        return false;
+    }
+
+    target.m_data_off = static_cast<uint32_t>(arena.size());
+    target.m_path_len = static_cast<uint16_t>(strings.m_path.size());
+    target.m_etag_len = static_cast<uint16_t>(strings.m_etag.size());
+    target.m_remote_changed_len =
+        static_cast<uint16_t>(strings.m_remote.size());
+
+    arena.insert(arena.end(), strings.m_path.begin(), strings.m_path.end());
+    arena.insert(arena.end(), strings.m_etag.begin(), strings.m_etag.end());
+    arena.insert(arena.end(), strings.m_remote.begin(), strings.m_remote.end());
+    return true;
+}
+
+bool MetaCacheStore::writeEntry(BinaryWriter& writer, std::vector<char>& arena,
+                                ColdEntry entry, const EntryStrings& strings)
+{
+    if (!appendStrings(arena, strings, entry))
+    {
+        return false;
+    }
+    writer.write(Wire::DiskRecord::fromCold(entry));
+    return true;
+}
+
+MetaEntryPtr MetaCacheStore::get(const QString& base, const QString& path) const
 {
     const auto base_it = m_entries.constFind(base);
     if (base_it == m_entries.cend())
@@ -565,8 +712,8 @@ void MetaCacheStore::clearLoadedData()
 MetaCacheStore::LoadStatus MetaCacheStore::load(const QByteArray& raw)
 {
     clearLoadedData();
-    if (raw.size() >= static_cast<qsizetype>(sizeof(k_magic)) &&
-        std::memcmp(raw.constData(), k_magic, sizeof(k_magic)) == 0)
+    if (raw.size() >= static_cast<qsizetype>(k_magic.size()) &&
+        std::memcmp(raw.constData(), k_magic.data(), k_magic.size()) == 0)
     {
         return loadBinary(raw);
     }
@@ -579,158 +726,42 @@ MetaCacheStore::LoadStatus MetaCacheStore::load(const QByteArray& raw)
 
 MetaCacheStore::LoadStatus MetaCacheStore::loadBinary(const QByteArray& raw)
 {
-    const size_t total_size = static_cast<size_t>(raw.size());
-    if (total_size < k_header_size)
+    BinaryReader reader(raw.constData(), static_cast<size_t>(raw.size()));
+    Wire::FileHeader header{};
+    if (!reader.read(header) || header.m_magic != k_magic)
     {
         return LoadStatus::Damaged;
     }
-
-    BinaryReader header(raw.constData(), total_size);
-    if (!header.skip(sizeof(k_magic)))
-    {
-        return LoadStatus::Damaged;
-    }
-
-    uint32_t version = 0;
-    uint32_t base_count = 0;
-    uint32_t arena_size = 0;
-    uint32_t expected_crc = 0;
-    if (!header.readLE(version) || !header.readLE(base_count) ||
-        !header.readLE(arena_size) || !header.readLE(expected_crc))
-    {
-        return LoadStatus::Damaged;
-    }
-
-    if (version != k_binary_version)
+    if (header.m_version.value() != k_binary_version)
     {
         return LoadStatus::UnsupportedVersion;
     }
 
-    const size_t payload_size = total_size - k_header_size;
+    const size_t payload_size = reader.remaining();
+    const uint32_t arena_size = header.m_arena_size.value();
     if (arena_size > payload_size)
     {
         return LoadStatus::Damaged;
     }
 
-    const uint32_t actual_crc =
-        computeCrc32(raw.constData() + k_header_size, payload_size);
-    if (actual_crc != expected_crc)
+    const char* payload_ptr = raw.constData() + sizeof(Wire::FileHeader);
+    if (computeCrc32(payload_ptr, payload_size) != header.m_crc32.value())
     {
         return LoadStatus::Damaged;
     }
 
     const size_t sections_size = payload_size - arena_size;
-    const char* arena_ptr = raw.constData() + k_header_size + sections_size;
-    BinaryReader sections(raw.constData() + k_header_size, sections_size);
-
+    const char* arena_ptr = payload_ptr + sections_size;
     m_arena.assign(arena_ptr, arena_ptr + arena_size);
 
-    for (uint32_t b = 0; b < base_count; ++b)
+    BinaryReader sections(payload_ptr, sections_size);
+    const uint32_t base_count = header.m_base_count.value();
+    for (uint32_t i = 0; i < base_count; ++i)
     {
-        uint16_t base_len = 0;
-        uint32_t entry_count = 0;
-        std::string_view base_view;
-        if (!sections.readLE(base_len) || !sections.readLE(entry_count) ||
-            !sections.readView(base_len, base_view))
+        if (!loadBinarySection(sections, arena_size))
         {
             clearLoadedData();
             return LoadStatus::Damaged;
-        }
-        if (entry_count > sections.remaining() / k_record_size)
-        {
-            clearLoadedData();
-            return LoadStatus::Damaged;
-        }
-
-        const QString base_key = QString::fromUtf8(
-            base_view.data(), static_cast<qsizetype>(base_view.size()));
-        const auto base_it = m_entries.find(base_key);
-        if (base_it == m_entries.end())
-        {
-            if (!sections.skip(static_cast<size_t>(entry_count) *
-                               k_record_size))
-            {
-                clearLoadedData();
-                return LoadStatus::Damaged;
-            }
-            continue;
-        }
-        if (!base_it->m_cold.empty())
-        {
-            clearLoadedData();
-            return LoadStatus::Damaged;
-        }
-
-        auto& cold_list = base_it->m_cold;
-        cold_list.reserve(entry_count);
-
-        bool has_prev = false;
-        std::string_view prev_path;
-        for (uint32_t i = 0; i < entry_count; ++i)
-        {
-            ColdEntry entry;
-            int64_t changed = 0;
-            int64_t validated = 0;
-            int64_t age = 0;
-            int64_t max_age = 0;
-            uint8_t reserved = 0;
-
-            if (!sections.readLE(changed) || !sections.readLE(validated) ||
-                !sections.readLE(age) || !sections.readLE(max_age) ||
-                !sections.readBytes(entry.m_md5.data(), entry.m_md5.size()) ||
-                !sections.readLE(entry.m_data_off) ||
-                !sections.readLE(entry.m_path_len) ||
-                !sections.readLE(entry.m_etag_len) ||
-                !sections.readLE(entry.m_remote_changed_len) ||
-                !sections.readLE(entry.m_flags) || !sections.readLE(reserved))
-            {
-                clearLoadedData();
-                return LoadStatus::Damaged;
-            }
-
-            if ((entry.m_flags & ~k_known_flags) != 0 || reserved != 0)
-            {
-                clearLoadedData();
-                return LoadStatus::Damaged;
-            }
-
-            const size_t span = static_cast<size_t>(entry.m_path_len) +
-                                static_cast<size_t>(entry.m_etag_len) +
-                                static_cast<size_t>(entry.m_remote_changed_len);
-            if (entry.m_data_off > arena_size ||
-                span > arena_size - entry.m_data_off)
-            {
-                clearLoadedData();
-                return LoadStatus::Damaged;
-            }
-
-            const std::string_view path_view = pathSlice(entry);
-            if (has_prev && path_view <= prev_path)
-            {
-                clearLoadedData();
-                return LoadStatus::Damaged;
-            }
-            has_prev = true;
-            prev_path = path_view;
-
-            const QString qpath = QString::fromUtf8(
-                path_view.data(), static_cast<qsizetype>(path_view.size()));
-            if (!FS::isSafeRelativePath(qpath))
-            {
-                qCWarning(lcNet)
-                    << "Ignoring unsafe cached path in metacache index:"
-                    << qpath;
-                continue;
-            }
-
-            entry.m_local_changed = changed;
-            entry.m_local_validated = validated;
-            if ((entry.m_flags & ColdEntry::Eternal) == 0)
-            {
-                entry.m_current_age = age;
-                entry.m_max_age = max_age;
-            }
-            cold_list.push_back(entry);
         }
     }
 
@@ -741,6 +772,76 @@ MetaCacheStore::LoadStatus MetaCacheStore::loadBinary(const QByteArray& raw)
     }
 
     return LoadStatus::Ok;
+}
+
+bool MetaCacheStore::loadBinarySection(BinaryReader& sections, size_t arenasize)
+{
+    Wire::SectionHeader header{};
+    if (!sections.read(header) || header.m_reserved.value() != 0)
+    {
+        return false;
+    }
+
+    const uint16_t base_len = header.m_base_len.value();
+    const uint32_t entry_count = header.m_entry_count.value();
+
+    std::string_view base_view;
+    if (!sections.readView(base_len, base_view))
+    {
+        return false;
+    }
+    if (entry_count > sections.remaining() / sizeof(Wire::DiskRecord))
+    {
+        return false;
+    }
+
+    const QString base_key = QString::fromUtf8(
+        base_view.data(), static_cast<qsizetype>(base_view.size()));
+    const auto base_it = m_entries.find(base_key);
+    if (base_it == m_entries.end())
+    {
+        return sections.skip(static_cast<size_t>(entry_count) *
+                             sizeof(Wire::DiskRecord));
+    }
+    if (!base_it->m_cold.empty())
+    {
+        return false;
+    }
+
+    auto& cold_list = base_it->m_cold;
+    cold_list.reserve(entry_count);
+
+    bool has_prev = false;
+    std::string_view prev_path;
+    for (uint32_t i = 0; i < entry_count; ++i)
+    {
+        Wire::DiskRecord disk{};
+        if (!sections.read(disk) || !disk.isValid(arenasize))
+        {
+            return false;
+        }
+
+        const ColdEntry entry = disk.toCold();
+        const std::string_view path_view = pathSlice(entry);
+        if (has_prev && path_view <= prev_path)
+        {
+            return false;
+        }
+        has_prev = true;
+        prev_path = path_view;
+
+        const QString qpath = QString::fromUtf8(
+            path_view.data(), static_cast<qsizetype>(path_view.size()));
+        if (!FS::isSafeRelativePath(qpath))
+        {
+            qCWarning(lcNet)
+                << "Ignoring unsafe cached path in metacache index:" << qpath;
+            continue;
+        }
+        cold_list.push_back(entry);
+    }
+
+    return true;
 }
 
 MetaCacheStore::LoadStatus MetaCacheStore::loadLegacyJson(const QByteArray& raw)
@@ -768,8 +869,7 @@ MetaCacheStore::LoadStatus MetaCacheStore::loadLegacyJson(const QByteArray& raw)
             continue;
         }
         const QJsonObject obj = value.toObject();
-        const QString base = obj.value("base"_L1).toString();
-        const auto base_it = m_entries.find(base);
+        const auto base_it = m_entries.find(obj.value("base"_L1).toString());
         if (base_it == m_entries.end())
         {
             continue;
@@ -783,37 +883,17 @@ MetaCacheStore::LoadStatus MetaCacheStore::loadLegacyJson(const QByteArray& raw)
             continue;
         }
 
+        ColdEntry cold = parseLegacyEntry(obj);
         const QByteArray path_utf8 = path.toUtf8();
         const QByteArray etag_utf8 = obj.value("etag"_L1).toString().toUtf8();
         const QByteArray remote_utf8 =
             obj.value("remote_changed_timestamp"_L1).toString().toUtf8();
-        const QByteArray md5_utf8 = obj.value("md5sum"_L1).toString().toUtf8();
-
-        ColdEntry cold;
-        cold.m_local_changed =
-            static_cast<qint64>(obj.value("last_changed_timestamp"_L1).toDouble());
-        cold.m_local_validated = static_cast<qint64>(
-            obj.value("last_validated_timestamp"_L1).toDouble());
-        if (obj.value("eternal"_L1).toBool())
-        {
-            cold.m_flags |= ColdEntry::Eternal;
-        }
-        else
-        {
-            cold.m_current_age =
-                static_cast<qint64>(obj.value("current_age"_L1).toDouble());
-            cold.m_max_age =
-                static_cast<qint64>(obj.value("max_age"_L1).toDouble());
-        }
-        if (!md5_utf8.isEmpty() && parseHexMd5(toView(md5_utf8), cold.m_md5))
-        {
-            cold.m_flags |= ColdEntry::HasMd5;
-        }
-
-        if (!appendEntryStrings(m_arena, toView(path_utf8), toView(etag_utf8),
-                                toView(remote_utf8), cold.m_data_off,
-                                cold.m_path_len, cold.m_etag_len,
-                                cold.m_remote_changed_len))
+        const EntryStrings strings{
+            toView(path_utf8),
+            toView(etag_utf8),
+            toView(remote_utf8),
+        };
+        if (!appendStrings(m_arena, strings, cold))
         {
             continue;
         }
@@ -859,10 +939,112 @@ void MetaCacheStore::sortAndDeduplicateCold()
     m_arena.shrink_to_fit();
 }
 
+uint32_t MetaCacheStore::serializeBase(const QString& base,
+                                       const EntryMap& group,
+                                       BinaryWriter& writer,
+                                       std::vector<char>& arena) const
+{
+    if (group.m_cold.empty() && group.m_active.isEmpty())
+    {
+        return 0;
+    }
+
+    const QByteArray base_utf8 = base.toUtf8();
+    if (static_cast<size_t>(base_utf8.size()) >
+        (std::numeric_limits<uint16_t>::max)())
+    {
+        return 0;
+    }
+
+    std::vector<ActiveEntryRef> active_sorted;
+    active_sorted.reserve(static_cast<size_t>(group.m_active.size()));
+    for (auto it = group.m_active.cbegin(); it != group.m_active.cend(); ++it)
+    {
+        const QByteArray utf8 = it.key().toUtf8();
+        active_sorted.push_back(
+            {std::string(utf8.constData(), static_cast<size_t>(utf8.size())),
+             it.value().get()});
+    }
+    std::sort(active_sorted.begin(), active_sorted.end(), ActivePathLess{});
+
+    const size_t section_offset = writer.offset();
+    Wire::SectionHeader section{};
+    section.m_base_len = static_cast<uint16_t>(base_utf8.size());
+    writer.write(section);
+    writer.writeView(toView(base_utf8));
+
+    uint32_t written = 0;
+    size_t cold_idx = 0;
+    size_t act_idx = 0;
+    while (cold_idx < group.m_cold.size() || act_idx < active_sorted.size())
+    {
+        const bool have_cold = cold_idx < group.m_cold.size();
+        const bool have_active = act_idx < active_sorted.size();
+        int cmp = 0;
+        if (!have_cold)
+        {
+            cmp = 1;
+        }
+        else if (!have_active)
+        {
+            cmp = -1;
+        }
+        else
+        {
+            cmp = pathSlice(group.m_cold[cold_idx])
+                      .compare(active_sorted[act_idx].m_path);
+        }
+
+        if (cmp < 0)
+        {
+            const ColdEntry& cold = group.m_cold[cold_idx++];
+            if (writeEntry(writer, arena, cold, entryStrings(cold)))
+            {
+                ++written;
+            }
+            continue;
+        }
+
+        if (cmp == 0)
+        {
+            ++cold_idx;
+        }
+
+        const ActiveEntryRef& active = active_sorted[act_idx++];
+        if (!active.m_entry || active.m_entry->m_stale)
+        {
+            continue;
+        }
+
+        const ColdEntry packed = packMetaEntry(*active.m_entry);
+        const EntryStrings strings{
+            active.m_path,
+            toView(active.m_entry->m_etag),
+            toView(active.m_entry->m_remote_changed_timestamp),
+        };
+        if (writeEntry(writer, arena, packed, strings))
+        {
+            ++written;
+        }
+    }
+
+    if (written == 0)
+    {
+        writer.truncate(section_offset);
+        return 0;
+    }
+
+    section.m_entry_count = written;
+    writer.patch(section_offset, section);
+    return written;
+}
+
 QByteArray MetaCacheStore::serialize(qsizetype& basecount,
                                      size_t& entrycount) const
 {
     basecount = m_entries.size();
+    entrycount = 0;
+
     size_t estimated_entries = 0;
     for (const auto& group : m_entries)
     {
@@ -872,165 +1054,39 @@ QByteArray MetaCacheStore::serialize(qsizetype& basecount,
 
     QByteArray out;
     out.reserve(static_cast<qsizetype>(
-        k_header_size + static_cast<size_t>(m_entries.size()) * 32 +
-        estimated_entries * k_record_size + m_arena.size() + 64));
+        sizeof(Wire::FileHeader) + static_cast<size_t>(m_entries.size()) * 32 +
+        estimated_entries * sizeof(Wire::DiskRecord) + m_arena.size() + 64));
 
     BinaryWriter writer(out);
-    writer.writeBytes(k_magic, sizeof(k_magic));
-    writer.writeLE<uint32_t>(k_binary_version);
-    writer.writeLE<uint32_t>(0);  // patched: written base count
-    writer.writeLE<uint32_t>(0);  // patched: arena size
-    writer.writeLE<uint32_t>(0);  // patched: crc32
+    Wire::FileHeader header{};
+    header.m_magic = k_magic;
+    header.m_version = k_binary_version;
+    writer.write(header);
 
     std::vector<char> out_arena;
     out_arena.reserve(m_arena.size());
 
     uint32_t written_bases = 0;
-    entrycount = 0;
-    std::vector<ActiveEntryRef> active_sorted;
-
-    for (auto base_it = m_entries.cbegin(); base_it != m_entries.cend();
-         ++base_it)
+    for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it)
     {
-        const EntryMap& group = base_it.value();
-        if (group.m_cold.empty() && group.m_active.isEmpty())
+        const uint32_t count =
+            serializeBase(it.key(), it.value(), writer, out_arena);
+        if (count > 0)
         {
-            continue;
+            ++written_bases;
+            entrycount += count;
         }
-
-        const QByteArray base_utf8 = base_it.key().toUtf8();
-        if (static_cast<size_t>(base_utf8.size()) >
-            (std::numeric_limits<uint16_t>::max)())
-        {
-            continue;
-        }
-
-        active_sorted.clear();
-        active_sorted.reserve(static_cast<size_t>(group.m_active.size()));
-        for (auto act_it = group.m_active.cbegin();
-             act_it != group.m_active.cend(); ++act_it)
-        {
-            const QByteArray utf8 = act_it.key().toUtf8();
-            active_sorted.push_back(
-                {std::string(utf8.constData(), static_cast<size_t>(utf8.size())),
-                 act_it.value().get()});
-        }
-        std::sort(active_sorted.begin(), active_sorted.end(), ActivePathLess{});
-
-        const size_t section_start = writer.offset();
-        writer.writeLE<uint16_t>(static_cast<uint16_t>(base_utf8.size()));
-        const size_t count_offset = writer.offset();
-        writer.writeLE<uint32_t>(0);
-        writer.writeView(toView(base_utf8));
-
-        uint32_t group_count = 0;
-        size_t cold_idx = 0;
-        size_t act_idx = 0;
-        while (cold_idx < group.m_cold.size() || act_idx < active_sorted.size())
-        {
-            int cmp = 0;
-            if (cold_idx == group.m_cold.size())
-            {
-                cmp = 1;
-            }
-            else if (act_idx == active_sorted.size())
-            {
-                cmp = -1;
-            }
-            else
-            {
-                cmp = pathSlice(group.m_cold[cold_idx])
-                          .compare(active_sorted[act_idx].m_path);
-            }
-
-            if (cmp < 0)
-            {
-                const ColdEntry& cold = group.m_cold[cold_idx++];
-                const uint32_t etag_off = cold.m_data_off + cold.m_path_len;
-                const uint32_t remote_off = etag_off + cold.m_etag_len;
-                uint32_t new_off = 0;
-                uint16_t path_len = 0;
-                uint16_t etag_len = 0;
-                uint16_t remote_len = 0;
-                if (!appendEntryStrings(
-                        out_arena, pathSlice(cold),
-                        arenaSlice(etag_off, cold.m_etag_len),
-                        arenaSlice(remote_off, cold.m_remote_changed_len),
-                        new_off, path_len, etag_len, remote_len))
-                {
-                    continue;
-                }
-                writeRecord(writer, cold.m_local_changed,
-                            cold.m_local_validated, cold.m_current_age,
-                            cold.m_max_age, cold.m_md5, new_off, path_len,
-                            etag_len, remote_len, cold.m_flags);
-                ++group_count;
-                continue;
-            }
-
-            if (cmp == 0)
-            {
-                ++cold_idx;
-            }
-            const ActiveEntryRef& active = active_sorted[act_idx++];
-            const MetaEntry* entry = active.m_entry;
-            if (!entry || entry->m_stale)
-            {
-                continue;
-            }
-
-            uint32_t new_off = 0;
-            uint16_t path_len = 0;
-            uint16_t etag_len = 0;
-            uint16_t remote_len = 0;
-            if (!appendEntryStrings(
-                    out_arena, active.m_path, toView(entry->m_etag),
-                    toView(entry->m_remote_changed_timestamp), new_off,
-                    path_len, etag_len, remote_len))
-            {
-                continue;
-            }
-
-            std::array<uint8_t, 16> md5_bytes{};
-            uint8_t flags = 0;
-            if (entry->m_is_eternal)
-            {
-                flags |= ColdEntry::Eternal;
-            }
-            if (!entry->m_md5sum.isEmpty() &&
-                parseHexMd5(toView(entry->m_md5sum), md5_bytes))
-            {
-                flags |= ColdEntry::HasMd5;
-            }
-
-            writeRecord(writer, entry->m_local_changed_timestamp,
-                        entry->m_local_validated_timestamp,
-                        entry->m_is_eternal ? 0 : entry->m_current_age,
-                        entry->m_is_eternal ? 0 : entry->m_max_age, md5_bytes,
-                        new_off, path_len, etag_len, remote_len, flags);
-            ++group_count;
-        }
-
-        if (group_count == 0)
-        {
-            out.truncate(static_cast<qsizetype>(section_start));
-            continue;
-        }
-
-        writer.patchLE<uint32_t>(count_offset, group_count);
-        ++written_bases;
-        entrycount += group_count;
     }
 
     writer.writeBytes(out_arena.data(), out_arena.size());
 
-    writer.patchLE<uint32_t>(12, written_bases);
-    writer.patchLE<uint32_t>(16, static_cast<uint32_t>(out_arena.size()));
-
-    const uint32_t crc =
-        computeCrc32(out.constData() + k_header_size,
-                     static_cast<size_t>(out.size()) - k_header_size);
-    writer.patchLE<uint32_t>(20, crc);
+    const size_t payload_size =
+        static_cast<size_t>(out.size()) - sizeof(Wire::FileHeader);
+    header.m_base_count = written_bases;
+    header.m_arena_size = static_cast<uint32_t>(out_arena.size());
+    header.m_crc32 =
+        computeCrc32(out.constData() + sizeof(Wire::FileHeader), payload_size);
+    writer.patch(0, header);
 
     return out;
 }

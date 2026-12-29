@@ -30,6 +30,8 @@
 #include <string_view>
 #include <vector>
 
+class QJsonObject;
+
 class MetaCacheStore
 {
 public:
@@ -56,6 +58,10 @@ public:
                                        size_t& entrycount) const;
 
 private:
+    class BinaryReader;
+    class BinaryWriter;
+    struct Wire;
+
     struct ColdEntry
     {
         enum Flag : uint8_t
@@ -76,6 +82,13 @@ private:
         uint8_t m_flags = 0;
     };
 
+    struct EntryStrings
+    {
+        std::string_view m_path;
+        std::string_view m_etag;
+        std::string_view m_remote;
+    };
+
     struct EntryMap
     {
         QString m_base_path;
@@ -88,17 +101,35 @@ private:
                                               uint16_t length) const noexcept;
     [[nodiscard]] std::string_view pathSlice(
         const ColdEntry& cold) const noexcept;
+    [[nodiscard]] EntryStrings entryStrings(
+        const ColdEntry& cold) const noexcept;
     [[nodiscard]] const ColdEntry* findCold(
         const EntryMap& group, std::string_view path) const noexcept;
     [[nodiscard]] MetaEntryPtr hydrateCold(const QString& base,
                                            const EntryMap& group,
                                            const QString& path,
                                            const ColdEntry& cold) const;
+    [[nodiscard]] static ColdEntry packMetaEntry(
+        const MetaEntry& entry) noexcept;
+    [[nodiscard]] static ColdEntry parseLegacyEntry(const QJsonObject& obj);
+    [[nodiscard]] static bool appendStrings(std::vector<char>& arena,
+                                            const EntryStrings& strings,
+                                            ColdEntry& target);
+    [[nodiscard]] static bool writeEntry(BinaryWriter& writer,
+                                         std::vector<char>& arena,
+                                         ColdEntry entry,
+                                         const EntryStrings& strings);
 
     void clearLoadedData();
     [[nodiscard]] LoadStatus loadBinary(const QByteArray& raw);
+    [[nodiscard]] bool loadBinarySection(BinaryReader& sections,
+                                         size_t arenasize);
     [[nodiscard]] LoadStatus loadLegacyJson(const QByteArray& raw);
     void sortAndDeduplicateCold();
+    [[nodiscard]] uint32_t serializeBase(const QString& base,
+                                         const EntryMap& group,
+                                         BinaryWriter& writer,
+                                         std::vector<char>& arena) const;
 
     std::vector<char> m_arena;
     QMap<QString, EntryMap> m_entries;
