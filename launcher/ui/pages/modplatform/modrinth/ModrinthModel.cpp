@@ -244,7 +244,14 @@ void ModpackListModel::onExtraProjects(QList<QJsonObject> projects)
     for (const auto& project : std::as_const(projects))
     {
         Modrinth::Modpack pack;
-        Modrinth::loadIndexedPack(pack, project, &m_parent->api());
+        if (const auto res =
+                Modrinth::loadIndexedPack(pack, project, &m_parent->api());
+            !res)
+        {
+            qCWarning(lcModPlatform)
+                << "Failed to parse Modrinth modpack:" << res.error();
+            continue;
+        }
         if (isListed(pack.id))
         {
             continue;
@@ -394,7 +401,14 @@ void ModpackListModel::searchRequestFinished(QJsonDocument& doc)
         const auto pack_object = pack_raw.toObject();
 
         Modrinth::Modpack pack;
-        Modrinth::loadIndexedPack(pack, pack_object, &m_parent->api());
+        if (const auto res =
+                Modrinth::loadIndexedPack(pack, pack_object, &m_parent->api());
+            !res)
+        {
+            qCWarning(lcModPlatform)
+                << "Failed to parse Modrinth modpack:" << res.error();
+            continue;
+        }
         // Packs found besides the search may be in it too
         if (!isListed(pack.id))
         {

@@ -119,8 +119,9 @@ struct Modpack
 };
 
 // The API is the source the pack came from, official Modrinth if null
-void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
-                     const ModrinthAPI* api = nullptr) noexcept;
+[[nodiscard]] Result<> loadIndexedPack(
+    Modpack& pack, const QJsonObject& obj,
+    const ModrinthAPI* api = nullptr) noexcept;
 [[nodiscard]] Result<> loadIndexedInfo(
     Modpack& pack, const QJsonObject& obj,
     const ModrinthAPI* api = nullptr) noexcept;

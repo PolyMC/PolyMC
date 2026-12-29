@@ -11,6 +11,7 @@
 #include <memory>
 #include <utility>
 
+#include "Json.h"
 #include "QObjectPtr.h"
 #include "modplatform/ModIndex.h"
 
@@ -171,7 +172,9 @@ void ModrinthCheckUpdate::onHashingFinished()
         }
         else if (hasher->getState() == Task::State::Failed)
         {
-            Q_EMIT checkFailed(mod, tr("Failed to generate hash"));
+            Q_EMIT checkFailed(mod, hasher->failReason().isEmpty()
+                                        ? tr("Failed to generate hash")
+                                        : hasher->failReason());
         }
     }
     m_hashers.clear();
@@ -282,20 +285,18 @@ void ModrinthCheckUpdate::onSourceJobFinished()
         return;
     }
 
-    QString error;
     if (job && job->getState() == Task::State::Failed)
     {
-        error = job->failReason();
+        m_errors.append(job->failReason());
     }
     else if (job && job->wasSuccessful() && response)
     {
-        error = parseLatestVersions(*response, batch.mappings, m_hash_format,
-                                    batch.source);
-    }
-
-    if (!error.isEmpty())
-    {
-        m_errors.append(error);
+        if (const auto res = parseLatestVersions(*response, batch.mappings,
+                                                 m_hash_format, batch.source);
+            !res)
+        {
+            m_errors.append(res.error());
+        }
     }
 
     ++m_done_sources;
@@ -309,22 +310,27 @@ void ModrinthCheckUpdate::onSourceJobFinished()
     checkNextSource();
 }
 
-QString ModrinthCheckUpdate::parseLatestVersions(
+Result<> ModrinthCheckUpdate::parseLatestVersions(
     const QByteArray& response, const QHash<QString, Resource*>& mappings,
     const QString& format, const Modrinth::Source& source)
 {
-    QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError)
+    auto doc_res = Json::requireDocument(response, u"ModrinthCheckUpdate"_s);
+    if (!doc_res)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from "
-                      "ModrinthCheckUpdate at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from ModrinthCheckUpdate:"
+            << doc_res.error();
         qCWarning(lcModPlatform) << response;
 
-        return parse_error.errorString();
+        return Unexpected(std::move(doc_res).error());
     }
+    auto root_res =
+        Json::requireObject(doc_res.value(), u"ModrinthCheckUpdate"_s);
+    if (!root_res)
+    {
+        return Unexpected(std::move(root_res).error());
+    }
+    const QJsonObject root = std::move(root_res).value();
 
     setStatus(tr("Parsing API response from %1").arg(source.displayName()));
 
@@ -345,7 +351,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
     {
         const auto& hash = it.key();
         auto* mod = it.value();
-        const auto project_obj = doc[hash].toObject();
+        const auto project_obj = root.value(hash).toObject();
 
         // If the returned project is empty, but we have Modrinth
         // metadata, it means this specific version is not available
@@ -377,7 +383,7 @@ QString ModrinthCheckUpdate::parseLatestVersions(
             project_obj, format, loader_filter);
         if (!project_ver_res)
         {
-            return project_ver_res.error();
+            return Unexpected(std::move(project_ver_res).error());
         }
         const auto project_ver = std::move(project_ver_res).value();
         if (project_ver.downloadUrl.isEmpty())

@@ -19,16 +19,18 @@ namespace Hashing
 
 namespace
 {
-QString hashModrinthFile(const QString& path)
+[[nodiscard]] Result<QString> hashModrinthFile(const QString& path)
 {
     QFile file(path);
 
     // QFile::open() doesn't throw, it reports failure through its return value
     if (!file.open(QFile::ReadOnly))
     {
-        qCCritical(lcModPlatform) << u"Failed to open JAR file in %1"_s.arg(path);
+        qCCritical(lcModPlatform)
+            << u"Failed to open JAR file in %1"_s.arg(path);
         qCCritical(lcModPlatform) << u"Reason: "_s << file.errorString();
-        return {};
+        return Unexpected(
+            u"Failed to open %1: %2"_s.arg(path, file.errorString()));
     }
 
     const auto hash_type = ModPlatform::ProviderCapabilities::hashType(
@@ -44,14 +46,15 @@ bool shouldFilterOut(char c)
     return (c == 9 || c == 10 || c == 13 || c == 32);
 }
 
-QString hashFlameFile(const QString& path)
+[[nodiscard]] Result<QString> hashFlameFile(const QString& path)
 {
     std::ifstream file_stream(QFileInfo(path).filesystemFilePath(),
                               std::ifstream::binary);
     if (!file_stream.is_open())
     {
-        qCCritical(lcModPlatform) << u"Failed to open JAR file in %1"_s.arg(path);
-        return {};
+        qCCritical(lcModPlatform)
+            << u"Failed to open JAR file in %1"_s.arg(path);
+        return Unexpected(u"Failed to open %1"_s.arg(path));
     }
     return QString::number(
         MurmurHash2(std::move(file_stream), 4 * MiB, shouldFilterOut));
@@ -86,7 +89,7 @@ Hasher::Ptr createFlameHasher(const QString& path)
 Hasher::Hasher(const QString& path, HashFunction function)
     : m_path(path), m_hash_function(function)
 {
-    connect(&m_watcher, &QFutureWatcher<QString>::finished, this,
+    connect(&m_watcher, &QFutureWatcherBase::finished, this,
             &Hasher::onHashFinished);
 }
 
@@ -96,13 +99,14 @@ void Hasher::onHashFinished()
     {
         return;
     }
-    m_hash = m_watcher.result();
-    if (m_hash.isEmpty())
+    auto res = m_watcher.result();
+    if (!res)
     {
-        emitFailed(u"Failed to hash file."_s);
+        emitFailed(res.error());
     }
     else
     {
+        m_hash = std::move(res).value();
         emitSucceeded();
     }
 }

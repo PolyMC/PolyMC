@@ -26,10 +26,10 @@ public:
         return getVersionsURL(args);
     }
     QString getModFileChangelogURL(int mod, int file) const;
-    static ModPlatform::IndexedVersion parseLatestVersion(
-        const QByteArray& response,
-        const std::list<Version>& versions = {});
-    static QString parseModFileChangelog(const QByteArray& response);
+    [[nodiscard]] static Result<ModPlatform::IndexedVersion> parseLatestVersion(
+        const QByteArray& response, const std::list<Version>& versions = {});
+    [[nodiscard]] static Result<QString> parseModFileChangelog(
+        const QByteArray& response);
 
     NetJob::Ptr getProjects(QStringList addons,
                             QByteArray* response) const override;
@@ -39,7 +39,7 @@ public:
     bool supportsModLoader(ModLoaderType type) const noexcept override;
     NetJob::Ptr getCategories(ResourceType type,
                               QByteArray* response) const override;
-    QList<ModPlatform::Category> parseCategories(
+    [[nodiscard]] Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const override;
 
     static int getMappedModLoader(ModLoaderType loader) noexcept;

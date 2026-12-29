@@ -7,6 +7,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "Result.h"
 #include "modplatform/modrinth/ModrinthSource.h"
 
 class QLabel;
@@ -32,9 +33,8 @@ public Q_SLOTS:
     void accept() override;
 
 private:
-    // Why the source can't be saved, or tested if not saving, empty if it
-    // can
-    QString problem(bool saving) const;
+    // Validates the entered source for saving (or testing if not saving).
+    [[nodiscard]] Result<Modrinth::Source> validatedSource(bool saving) const;
 
     void test();
     void onSearchFinished();

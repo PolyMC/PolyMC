@@ -4,6 +4,7 @@
 #include <QString>
 
 #include "QObjectPtr.h"
+#include "Result.h"
 #include "modplatform/ModIndex.h"
 #include "tasks/Task.h"
 
@@ -14,7 +15,7 @@ class Hasher : public Task
 {
 public:
     using Ptr = unique_qobject_ptr<Hasher>;
-    using HashFunction = QString (*)(const QString&);
+    using HashFunction = Result<QString> (*)(const QString&);
 
     Hasher(const QString& path, HashFunction function);
 
@@ -31,7 +32,7 @@ public:
 
     void executeTask() override;
 
-    QString computeHash() const
+    [[nodiscard]] Result<QString> computeHash() const
     {
         return m_hash_function(m_path);
     }
@@ -53,7 +54,7 @@ private:
     void onHashFinished();
 
     HashFunction m_hash_function;
-    QFutureWatcher<QString> m_watcher;
+    QFutureWatcher<Result<QString>> m_watcher;
 };
 
 class FlameHasher : public Hasher

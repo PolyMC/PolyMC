@@ -24,6 +24,7 @@
 #include <QVariant>
 #include <QVector>
 
+#include "Result.h"
 #include "modplatform/ModTypes.h"
 
 class QIODevice;
@@ -43,7 +44,9 @@ public:
     static const char* name(Provider);
     static QString readableName(Provider);
     static QStringList hashType(Provider);
-    static QString hash(Provider, QIODevice*, QString type = QStringLiteral(""));
+    [[nodiscard]] static Result<QString> hash(Provider provider,
+                                              QIODevice* device,
+                                              QString type = QStringLiteral(""));
 };
 
 struct ModpackAuthor

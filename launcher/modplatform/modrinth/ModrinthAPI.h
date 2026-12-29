@@ -56,7 +56,7 @@ public:
 
     NetJob::Ptr getCategories(ResourceType type,
                               QByteArray* response) const override;
-    QList<ModPlatform::Category> parseCategories(
+    [[nodiscard]] Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const override;
 
     NetJob::Ptr getVersion(const QString& id, QByteArray* response) const;

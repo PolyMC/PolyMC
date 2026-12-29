@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Result.h"
 #include "Version.h"
 #include "minecraft/mod/Resource.h"
 #include "minecraft/mod/ResourceFolderModel.h"
@@ -55,10 +56,9 @@ private:
     void onHashingProgress(qint64 current, qint64 total);
     void onSourceJobFinished();
     void onSourceJobProgress(qint64 current, qint64 total);
-    QString parseLatestVersions(const QByteArray& response,
-                                const QHash<QString, Resource*>& mappings,
-                                const QString& format,
-                                const Modrinth::Source& source);
+    [[nodiscard]] Result<> parseLatestVersions(
+        const QByteArray& response, const QHash<QString, Resource*>& mappings,
+        const QString& format, const Modrinth::Source& source);
 
     Task::Ptr m_current_task;
     QList<QPair<Resource*, Hashing::Hasher*>> m_hashers;

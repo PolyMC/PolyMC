@@ -121,26 +121,34 @@ private Q_SLOTS:
             "[{\"name\":\"optimization\",\"project_type\":\"mod\"},"
             "{\"name\":\"realistic\",\"project_type\":\"shader\"},"
             "{\"name\":\"utility\",\"project_type\":\"mod\"}]";
-        const auto mr_mods = modrinth.parseCategories(mr_json, ModAPI::Mod);
+        const auto mr_mods_res = modrinth.parseCategories(mr_json, ModAPI::Mod);
+        QVERIFY(mr_mods_res);
+        const auto& mr_mods = mr_mods_res.value();
         QCOMPARE(mr_mods.size(), 2);
         QCOMPARE(mr_mods[0].id, u"optimization"_s);
         QCOMPARE(mr_mods[1].id, u"utility"_s);
 
-        const auto mr_shaders =
+        const auto mr_shaders_res =
             modrinth.parseCategories(mr_json, ModAPI::ShaderPack);
+        QVERIFY(mr_shaders_res);
+        const auto& mr_shaders = mr_shaders_res.value();
         QCOMPARE(mr_shaders.size(), 1);
         QCOMPARE(mr_shaders[0].id, u"realistic"_s);
+        QVERIFY(!modrinth.parseCategories("{invalid", ModAPI::Mod));
 
         const FlameAPI flame;
         const QByteArray cf_json =
             "{\"data\":["
             "{\"id\":406,\"name\":\"World Gen\"},"
             "{\"id\":412,\"name\":\"Technology\"}]}";
-        const auto cf_cats = flame.parseCategories(cf_json, ModAPI::Mod);
+        const auto cf_cats_res = flame.parseCategories(cf_json, ModAPI::Mod);
+        QVERIFY(cf_cats_res);
+        const auto& cf_cats = cf_cats_res.value();
         QCOMPARE(cf_cats.size(), 2);
         QCOMPARE(cf_cats[0].id, u"406"_s);
         QCOMPARE(cf_cats[0].name, u"World Gen"_s);
         QCOMPARE(cf_cats[1].id, u"412"_s);
+        QVERIFY(!flame.parseCategories("{invalid", ModAPI::Mod));
     }
 
     void testReleaseTypesAndVersionParsing()

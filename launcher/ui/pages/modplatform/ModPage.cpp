@@ -205,11 +205,22 @@ void ModPage::loadCategories()
 void ModPage::onCategoriesLoaded()
 {
     m_categories_job.reset();
-    m_categories_loaded = true;
     if (api)
     {
-        m_categories =
+        auto categories_res =
             api->parseCategories(m_categories_response, m_resourceType);
+        if (categories_res)
+        {
+            m_categories_loaded = true;
+            m_categories = std::move(categories_res).value();
+        }
+        else
+        {
+            qCWarning(lcModPlatform)
+                << "Failed to parse" << debugName()
+                << "categories:" << categories_res.error();
+            m_categories.clear();
+        }
     }
     m_categories_response.clear();
     if (m_active_filter_dialog != nullptr)

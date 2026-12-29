@@ -136,20 +136,24 @@ QString FlameAPI::getModFileChangelogURL(int mod, int file) const
              QString::fromStdString(std::to_string(file)));
 }
 
-QString FlameAPI::parseModFileChangelog(const QByteArray& response)
+Result<QString> FlameAPI::parseModFileChangelog(const QByteArray& response)
 {
-    QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError)
+    auto doc_res = Json::requireDocument(response, u"Flame::FileChangelog"_s);
+    if (!doc_res)
     {
         qCWarning(lcModPlatform)
-            << "Error while parsing JSON response from Flame::FileChangelog at "
-            << parse_error.offset << " reason: " << parse_error.errorString();
+            << "Error while parsing JSON response from Flame::FileChangelog:"
+            << doc_res.error();
         qCWarning(lcModPlatform) << response;
-        return {};
+        return Unexpected(std::move(doc_res).error());
     }
-
-    return Json::ensureString(doc.object(), "data");
+    auto obj_res =
+        Json::requireObject(doc_res.value(), u"Flame::FileChangelog"_s);
+    if (!obj_res)
+    {
+        return Unexpected(std::move(obj_res).error());
+    }
+    return Json::ensureString(obj_res.value(), "data");
 }
 
 NetJob::Ptr FlameAPI::getModDescription(const QString& addon,
@@ -164,24 +168,22 @@ NetJob::Ptr FlameAPI::getModDescription(const QString& addon,
     return net_job;
 }
 
-ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
+Result<ModPlatform::IndexedVersion> FlameAPI::parseLatestVersion(
     const QByteArray& response, const std::list<Version>& versions)
 {
-    ModPlatform::IndexedVersion latest_version;
     if (response.isEmpty())
     {
-        return latest_version;
+        return Unexpected(u"Empty response from CurseForge."_s);
     }
 
-    QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError)
+    auto doc_res = Json::requireDocument(response, u"Flame::LatestVersion"_s);
+    if (!doc_res)
     {
         qCWarning(lcModPlatform)
-            << "Error while parsing JSON response from latest mod version at "
-            << parse_error.offset << " reason: " << parse_error.errorString();
+            << "Error while parsing JSON response from latest mod version:"
+            << doc_res.error();
         qCWarning(lcModPlatform) << response;
-        return latest_version;
+        return Unexpected(std::move(doc_res).error());
     }
 
     QSet<QString> allowed_versions;
@@ -190,14 +192,15 @@ ModPlatform::IndexedVersion FlameAPI::parseLatestVersion(
         allowed_versions.insert(game_version.toString());
     }
 
-    auto version_res = parseLatestVersionDoc(doc, allowed_versions);
+    auto version_res =
+        parseLatestVersionDoc(doc_res.value(), allowed_versions);
     if (!version_res)
     {
         qCCritical(lcModPlatform)
             << "Failed to parse response from a version request.";
         qCCritical(lcModPlatform) << version_res.error();
-        qCDebug(lcModPlatform) << doc;
-        return latest_version;
+        qCDebug(lcModPlatform) << doc_res.value();
+        return Unexpected(std::move(version_res).error());
     }
 
     return std::move(version_res).value();
@@ -415,22 +418,34 @@ NetJob::Ptr FlameAPI::getCategories(ResourceType type,
     return net_job;
 }
 
-QList<ModPlatform::Category> FlameAPI::parseCategories(
+Result<QList<ModPlatform::Category>> FlameAPI::parseCategories(
     const QByteArray& response, ResourceType /*type*/) const
 {
-    QList<ModPlatform::Category> categories;
-    QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError || !doc.isObject())
+    auto doc_res = Json::requireDocument(response, u"Flame::Categories"_s);
+    if (!doc_res)
     {
         qCWarning(lcModPlatform)
-            << "Error while parsing CurseForge categories:"
-            << parse_error.errorString();
-        return categories;
+            << "Error while parsing CurseForge categories:" << doc_res.error();
+        return Unexpected(std::move(doc_res).error());
+    }
+    auto obj_res = Json::requireObject(doc_res.value(), u"Flame::Categories"_s);
+    if (!obj_res)
+    {
+        qCWarning(lcModPlatform)
+            << "Error while parsing CurseForge categories:" << obj_res.error();
+        return Unexpected(std::move(obj_res).error());
+    }
+    auto data_res =
+        Json::requireArray(obj_res.value(), "data", u"Flame::Categories"_s);
+    if (!data_res)
+    {
+        qCWarning(lcModPlatform)
+            << "Error while parsing CurseForge categories:" << data_res.error();
+        return Unexpected(std::move(data_res).error());
     }
 
-    const auto data = Json::ensureArray(doc.object(), "data");
-    for (const auto& value : data)
+    QList<ModPlatform::Category> categories;
+    for (const auto& value : data_res.value())
     {
         if (!value.isObject())
         {

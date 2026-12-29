@@ -61,14 +61,15 @@ EnsureMetadataTask::EnsureMetadataTask(Resource* resource, QDir dir,
     {
         return;
     }
-    const QString hash = hash_task->computeHash();
-    if (hash.isEmpty())
+    auto hash_res = hash_task->computeHash();
+    if (!hash_res)
     {
+        qCWarning(lcModPlatform) << hash_res.error();
         m_failed_initial_mods.append(resource);
     }
     else
     {
-        m_mods.insert(hash, resource);
+        m_mods.insert(std::move(hash_res).value(), resource);
     }
 }
 

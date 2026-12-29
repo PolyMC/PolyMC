@@ -193,8 +193,8 @@ void ResolveDependenciesTask::addUnresolved(const Pending& pending,
     m_unresolved.append({name, dependency.url, pending.required_by, reason});
 }
 
-std::optional<ResolveDependenciesTask::Target>
-ResolveDependenciesTask::findTarget(const Pending& pending)
+Result<ResolveDependenciesTask::Target> ResolveDependenciesTask::findTarget(
+    const Pending& pending) const
 {
     const auto& dependency = pending.dependency;
 
@@ -204,10 +204,9 @@ ResolveDependenciesTask::findTarget(const Pending& pending)
     {
         if (dependency.external_id.isEmpty())
         {
-            addUnresolved(pending,
-                          tr("No %1 project is specified for this dependency.")
-                              .arg(dependency.external_source));
-            return {};
+            return Unexpected(
+                tr("No %1 project is specified for this dependency.")
+                    .arg(dependency.external_source));
         }
         if (dependency.external_source == "modrinth"_L1)
         {
@@ -218,18 +217,15 @@ ResolveDependenciesTask::findTarget(const Pending& pending)
         {
             if (!(APPLICATION->capabilities() & Application::SupportsFlame))
             {
-                addUnresolved(
-                    pending,
+                return Unexpected(
                     tr("Downloading from CurseForge requires an API key."));
-                return {};
             }
             return Target{
                 ModPlatform::Provider::FLAME, {}, dependency.external_id, {}};
         }
 
-        addUnresolved(pending, tr("Dependencies from %1 are not supported.")
-                                   .arg(dependency.external_source));
-        return {};
+        return Unexpected(tr("Dependencies from %1 are not supported.")
+                              .arg(dependency.external_source));
     }
 
     if (!dependency.addonId.toString().isEmpty() ||
@@ -239,12 +235,11 @@ ResolveDependenciesTask::findTarget(const Pending& pending)
                       dependency.addonId.toString(), dependency.version};
     }
 
-    addUnresolved(pending,
-                  tr("This dependency is not hosted on %1.")
-                      .arg(pending.provider == ModPlatform::Provider::FLAME
-                               ? u"CurseForge"_s
-                               : pending.source.displayName()));
-    return {};
+    return Unexpected(
+        tr("This dependency is not hosted on %1.")
+            .arg(pending.provider == ModPlatform::Provider::FLAME
+                     ? u"CurseForge"_s
+                     : pending.source.displayName()));
 }
 
 void ResolveDependenciesTask::processNext()
@@ -257,18 +252,20 @@ void ResolveDependenciesTask::processNext()
             continue;
         }
 
-        auto target = findTarget(pending);
-        if (!target)
+        auto target_res = findTarget(pending);
+        if (!target_res)
         {
+            addUnresolved(pending, target_res.error());
             continue;
         }
+        auto target = std::move(target_res).value();
 
         // Dependencies naming only a version only tell their project once
         // looked up
         const QString key =
-            projectKey(target->provider, target->source.api_url,
-                       target->project.isEmpty() ? u"version:"_s + target->version
-                                                 : target->project);
+            projectKey(target.provider, target.source.api_url,
+                       target.project.isEmpty() ? u"version:"_s + target.version
+                                                : target.project);
         if (m_known.contains(key))
         {
             continue;
@@ -284,7 +281,7 @@ void ResolveDependenciesTask::processNext()
         }
 
         m_active_pending = std::move(pending);
-        m_active_target = std::move(*target);
+        m_active_target = std::move(target);
         m_active_pack = {};
         m_active_version = {};
 

@@ -36,37 +36,36 @@ QByteArray succeededData(const Net::Download* download,
                : QByteArray();
 }
 
-QJsonObject parseDataObject(const QByteArray& response)
+[[nodiscard]] Result<QJsonObject> parseDataObject(const QByteArray& response)
 {
     if (response.isEmpty())
     {
-        return {};
+        return Unexpected(u"Empty response from CurseForge."_s);
     }
 
-    QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError)
+    auto doc_res = Json::requireDocument(response, u"FlameCheckUpdate"_s);
+    if (!doc_res)
     {
         qCWarning(lcModPlatform)
-            << "Error while parsing JSON response from FlameCheckUpdate at "
-            << parse_error.offset << " reason: " << parse_error.errorString();
+            << "Error while parsing JSON response from FlameCheckUpdate:"
+            << doc_res.error();
         qCWarning(lcModPlatform) << response;
-        return {};
+        return Unexpected(std::move(doc_res).error());
     }
 
-    auto doc_object_res = Json::requireObject(doc);
+    auto doc_object_res = Json::requireObject(doc_res.value());
     if (!doc_object_res)
     {
         qCWarning(lcModPlatform) << doc_object_res.error();
-        qCDebug(lcModPlatform) << doc;
-        return {};
+        qCDebug(lcModPlatform) << doc_res.value();
+        return Unexpected(std::move(doc_object_res).error());
     }
     auto data_res = Json::requireObject(doc_object_res.value(), "data");
     if (!data_res)
     {
         qCWarning(lcModPlatform) << data_res.error();
-        qCDebug(lcModPlatform) << doc;
-        return {};
+        qCDebug(lcModPlatform) << doc_res.value();
+        return Unexpected(std::move(data_res).error());
     }
     return std::move(data_res).value();
 }
@@ -203,15 +202,35 @@ void FlameCheckUpdate::onVersionsFinished()
     for (const auto& check : m_checks)
     {
         auto* mod = check.mod;
-        const auto latest_version = FlameAPI::parseLatestVersion(
-            succeededData(check.download, check.response), m_game_versions);
+        if (!check.download ||
+            check.download->getState() != Task::State::Succeeded)
+        {
+            const QString reason = check.download ? check.download->failReason()
+                                                  : QString();
+            Q_EMIT checkFailed(
+                mod, reason.isEmpty()
+                         ? tr("Failed to fetch latest version from CurseForge.")
+                         : reason);
+            continue;
+        }
+
+        auto latest_res =
+            FlameAPI::parseLatestVersion(*check.response, m_game_versions);
+        if (!latest_res)
+        {
+            Q_EMIT checkFailed(mod,
+                               tr("Failed to parse CurseForge response: %1")
+                                   .arg(latest_res.error()));
+            continue;
+        }
+        const auto latest_version = std::move(latest_res).value();
 
         if (!latest_version.addonId.isValid())
         {
             Q_EMIT checkFailed(mod,
-                             tr("No valid version found for this mod. It's "
-                                "probably unavailable for the current game "
-                                "version / mod loader."));
+                               tr("No valid version found for this mod. It's "
+                                  "probably unavailable for the current game "
+                                  "version / mod loader."));
             continue;
         }
 
@@ -295,23 +314,26 @@ void FlameCheckUpdate::finishUpdates()
     for (const auto& blocked : m_blocked)
     {
         ModPlatform::IndexedPack pack;
-        auto data_object =
-            parseDataObject(succeededData(blocked.download, blocked.response));
-        if (!data_object.isEmpty())
+        const auto data = succeededData(blocked.download, blocked.response);
+        if (!data.isEmpty())
         {
-            if (const auto res = FlameMod::loadIndexedPack(pack, data_object);
-                !res)
+            if (auto data_res = parseDataObject(data); data_res)
             {
-                qCWarning(lcModPlatform) << res.error();
+                if (const auto res =
+                        FlameMod::loadIndexedPack(pack, data_res.value());
+                    !res)
+                {
+                    qCWarning(lcModPlatform) << res.error();
+                }
             }
         }
         const QString recover_url =
             u"%1/download/%2"_s
                 .arg(pack.websiteUrl, blocked.version.fileId.toString());
         Q_EMIT checkFailed(blocked.mod,
-                         tr("Mod has a new update available, but is not "
-                            "downloadable using CurseForge."),
-                         QUrl(recover_url));
+                           tr("Mod has a new update available, but is not "
+                              "downloadable using CurseForge."),
+                           QUrl(recover_url));
     }
 
     for (auto& update : m_updates)
@@ -332,32 +354,48 @@ void FlameCheckUpdate::finishUpdates()
         pack.description = mod->description();
         pack.provider = ModPlatform::Provider::FLAME;
 
-        auto data_object = parseDataObject(
-            succeededData(update.file_info_download, update.file_info));
-        if (!data_object.isEmpty())
+        const auto file_info_data =
+            succeededData(update.file_info_download, update.file_info);
+        if (!file_info_data.isEmpty())
         {
-            if (auto version_res =
-                    FlameMod::loadIndexedPackVersion(data_object);
-                version_res)
+            if (auto data_res = parseDataObject(file_info_data); data_res)
             {
-                update.old_version = std::move(version_res.value().version);
-            }
-            else
-            {
-                qCWarning(lcModPlatform) << version_res.error();
+                if (auto version_res =
+                        FlameMod::loadIndexedPackVersion(data_res.value());
+                    version_res)
+                {
+                    update.old_version = std::move(version_res.value().version);
+                }
+                else
+                {
+                    qCWarning(lcModPlatform) << version_res.error();
+                }
             }
         }
 
         const auto changelog =
             succeededData(update.changelog_download, update.changelog);
+        QString changelog_text;
+        if (!changelog.isEmpty())
+        {
+            if (auto changelog_res = FlameAPI::parseModFileChangelog(changelog);
+                changelog_res)
+            {
+                changelog_text = std::move(changelog_res).value();
+            }
+            else
+            {
+                qCWarning(lcModPlatform)
+                    << "Failed to parse changelog:" << changelog_res.error();
+            }
+        }
         auto download_task = makeUniqueQObjectPtr<ModDownloadTask>(
             pack, update.version, m_mods_folder);
-        m_updatable.emplace_back(
-            pack.name, mod->metadata()->hash, update.old_version,
-            update.version.version,
-            changelog.isEmpty() ? QString()
-                                : FlameAPI::parseModFileChangelog(changelog),
-            ModPlatform::Provider::FLAME, std::move(download_task));
+        m_updatable.emplace_back(pack.name, mod->metadata()->hash,
+                                 update.old_version, update.version.version,
+                                 std::move(changelog_text),
+                                 ModPlatform::Provider::FLAME,
+                                 std::move(download_task));
     }
 
     clearState();

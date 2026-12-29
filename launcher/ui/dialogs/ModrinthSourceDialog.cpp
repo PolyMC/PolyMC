@@ -124,49 +124,51 @@ Modrinth::Source ModrinthSourceDialog::source() const
     return source;
 }
 
-QString ModrinthSourceDialog::problem(bool saving) const
+Result<Modrinth::Source> ModrinthSourceDialog::validatedSource(
+    bool saving) const
 {
     auto entered = source();
 
     if (entered.api_url.isEmpty())
     {
-        return tr("The API URL is missing.");
+        return Unexpected(tr("The API URL is missing."));
     }
     if (!isUsableModrinthSourceUrl(entered.api_url))
     {
-        return tr("The API URL, \"%1\", isn't an http:// or https:// address.")
-            .arg(m_api_url->text().trimmed());
+        return Unexpected(
+            tr("The API URL, \"%1\", isn't an http:// or https:// address.")
+                .arg(m_api_url->text().trimmed()));
     }
     if (!entered.website_url.isEmpty() &&
         !isUsableModrinthSourceUrl(entered.website_url))
     {
-        return tr("The website, \"%1\", isn't an http:// or https:// address.")
-            .arg(m_website->text().trimmed());
+        return Unexpected(
+            tr("The website, \"%1\", isn't an http:// or https:// address.")
+                .arg(m_website->text().trimmed()));
     }
     if (!saving)
     {
-        return {};
+        return entered;
     }
     if (entered.api_url ==
         Modrinth::normalizeApiUrl(BuildConfig.MODRINTH_PROD_URL))
     {
-        return tr(
+        return Unexpected(tr(
             "Official Modrinth is already included. Its token can be set in "
-            "the API Keys tab.");
+            "the API Keys tab."));
     }
     if (m_others.contains(entered.api_url))
     {
-        return tr("Another source already has this API URL.");
+        return Unexpected(tr("Another source already has this API URL."));
     }
-    return {};
+    return entered;
 }
 
 void ModrinthSourceDialog::accept()
 {
-    auto reason = problem(true);
-    if (!reason.isEmpty())
+    if (const auto res = validatedSource(true); !res)
     {
-        QMessageBox::warning(this, tr("Invalid Modrinth source"), reason);
+        QMessageBox::warning(this, tr("Invalid Modrinth source"), res.error());
         return;
     }
     QDialog::accept();
@@ -190,15 +192,15 @@ QNetworkReply* ModrinthSourceDialog::get(const QUrl& url, const QString& token)
 
 void ModrinthSourceDialog::test()
 {
-    auto reason = problem(false);
-    if (!reason.isEmpty())
+    auto source_res = validatedSource(false);
+    if (!source_res)
     {
-        m_test_result->setText(reason);
+        m_test_result->setText(source_res.error());
         return;
     }
 
     stopTest();
-    m_tested_source = source();
+    m_tested_source = std::move(source_res).value();
 
     m_search_result.clear();
     m_test_result->setText(

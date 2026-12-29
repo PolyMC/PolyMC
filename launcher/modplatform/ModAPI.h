@@ -44,6 +44,7 @@
 #include <list>
 
 #include <Version.h>
+#include "Result.h"
 #include "modplatform/ModTypes.h"
 #include "net/NetJob.h"
 
@@ -86,7 +87,7 @@ public:
 
     virtual NetJob::Ptr getCategories(ResourceType type,
                                       QByteArray* response) const = 0;
-    virtual QList<ModPlatform::Category> parseCategories(
+    [[nodiscard]] virtual Result<QList<ModPlatform::Category>> parseCategories(
         const QByteArray& response, ResourceType type) const = 0;
 
     struct VersionSearchArgs

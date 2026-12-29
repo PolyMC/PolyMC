@@ -66,11 +66,12 @@ QStringList ProviderCapabilities::hashType(Provider p)
     return {};
 }
 
-QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
+Result<QString> ProviderCapabilities::hash(Provider provider, QIODevice* device,
+                                           QString type)
 {
     if (type.isEmpty())
     {
-        auto types = hashType(p);
+        auto types = hashType(provider);
         if (!types.isEmpty())
         {
             type = types.first();
@@ -78,7 +79,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     }
 
     QCryptographicHash::Algorithm algo = QCryptographicHash::Sha1;
-    switch (p)
+    switch (provider)
     {
         case Provider::MODRINTH:
         {
@@ -92,8 +93,10 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
             }
             else
             {
-                qCWarning(lcModPlatform) << "Unsupported Modrinth hash type:" << type;
-                return {};
+                qCWarning(lcModPlatform)
+                    << "Unsupported Modrinth hash type:" << type;
+                return Unexpected(
+                    u"Unsupported Modrinth hash type: %1"_s.arg(type));
             }
             break;
         }
@@ -109,9 +112,12 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
             }
             else
             {
-                qCWarning(lcModPlatform) << "Unsupported CurseForge cryptographic hash type:"
-                           << type;
-                return {};
+                qCWarning(lcModPlatform)
+                    << "Unsupported CurseForge cryptographic hash type:"
+                    << type;
+                return Unexpected(
+                    u"Unsupported CurseForge cryptographic hash type: %1"_s.arg(
+                        type));
             }
             break;
         }
@@ -120,7 +126,7 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     if (!device || !device->isOpen() || !device->isReadable())
     {
         qCCritical(lcModPlatform) << "Failed to read JAR to create hash!";
-        return {};
+        return Unexpected(u"Failed to read file to create hash."_s);
     }
 
     QCryptographicHash hash(algo);
@@ -134,7 +140,8 @@ QString ProviderCapabilities::hash(Provider p, QIODevice* device, QString type)
     if (length < 0)
     {
         qCCritical(lcModPlatform) << "Failed to read JAR to create hash!";
-        return {};
+        return Unexpected(u"Failed to read file to create hash: %1"_s.arg(
+            device->errorString()));
     }
 
     Q_ASSERT(hash.result().length() == hash.hashLength(algo));

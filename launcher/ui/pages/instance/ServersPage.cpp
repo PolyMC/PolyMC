@@ -39,6 +39,7 @@
 #include "ui_ServersPage.h"
 
 #include "Application.h"
+#include "Result.h"
 #include <FileSystem.h>
 #include <NBT.h>
 #include <minecraft/MinecraftInstance.h>
@@ -201,41 +202,47 @@ Q_DECLARE_TYPEINFO(Server, Q_RELOCATABLE_TYPE);
 
 namespace
 {
-std::optional<NBT::Compound> parseServersDat(const QString& filename) noexcept
+[[nodiscard]] Result<NBT::Compound> parseServersDat(
+    const QString& filename) noexcept
 {
     const auto input = FS::read(filename);
     if (!input)
     {
-        return std::nullopt;
+        return Unexpected(input.error());
     }
     auto parsed = NBT::parse(input.value());
-    if (!parsed || !parsed.value().m_name.isEmpty())
+    if (!parsed)
     {
-        return std::nullopt;
+        return Unexpected(std::move(parsed).error());
+    }
+    if (!parsed.value().m_name.isEmpty())
+    {
+        return Unexpected(
+            u"Unexpected non-empty root compound name in servers.dat."_s);
     }
     return std::move(parsed.value().m_compound);
 }
 
-bool serializeServerDat(const QString& filename,
-                        const NBT::Compound& compound) noexcept
+[[nodiscard]] Result<> serializeServerDat(
+    const QString& filename, const NBT::Compound& compound) noexcept
 {
     if (!FS::ensureFilePathExists(filename))
     {
-        return false;
+        return Unexpected(
+            u"Failed to create parent directory for %1"_s.arg(filename));
     }
     auto bytes = NBT::serialize(compound);
     if (!bytes)
     {
-        qCWarning(lcLauncher)
-            << "Failed to serialize servers.dat:" << bytes.error();
-        return false;
+        return Unexpected(u"Failed to serialize servers.dat: %1"_s.arg(
+            bytes.error()));
     }
     if (const auto res = FS::write(filename, bytes.value()); !res)
     {
-        qCWarning(lcLauncher) << "Failed to write servers.dat:" << res.error();
-        return false;
+        return Unexpected(
+            u"Failed to write servers.dat: %1"_s.arg(res.error()));
     }
-    return true;
+    return {};
 }
 
 QString stripMinecraftFormatting(const QString& text)
@@ -1063,32 +1070,32 @@ public:
         cancelSave();
         beginResetModel();
         QList<Server> servers;
-        auto servers_dat = parseServersDat(serversPath());
-        do
+        const QString path = serversPath();
+        if (QFileInfo::exists(path))
         {
-            if (!servers_dat)
+            if (auto servers_dat = parseServersDat(path); servers_dat)
             {
-                break;
-            }
-            const NBT::Tag* list_tag =
-                servers_dat->find("servers", NBT::TagType::List);
-            if (!list_tag || !list_tag->asList())
-            {
-                break;
-            }
-            const NBT::List& servers_list = *list_tag->asList();
-            if (servers_list.m_element_type != NBT::TagType::Compound)
-            {
-                break;
-            }
-            for (const auto& entry : servers_list.m_elements)
-            {
-                if (const auto* server_tag = entry.asCompound())
+                const NBT::Tag* list_tag =
+                    servers_dat.value().find("servers", NBT::TagType::List);
+                if (list_tag && list_tag->asList() &&
+                    list_tag->asList()->m_element_type ==
+                        NBT::TagType::Compound)
                 {
-                    servers.append(Server(*server_tag));
+                    for (const auto& entry : list_tag->asList()->m_elements)
+                    {
+                        if (const auto* server_tag = entry.asCompound())
+                        {
+                            servers.append(Server(*server_tag));
+                        }
+                    }
                 }
             }
-        } while (0);
+            else
+            {
+                qCWarning(lcLauncher)
+                    << "Failed to load servers.dat:" << servers_dat.error();
+            }
+        }
         m_servers.swap(servers);
         m_loaded = true;
         endResetModel();
@@ -1170,10 +1177,10 @@ private Q_SLOTS:
         }
         out.set("servers", NBT::Tag::makeList(std::move(list)));
 
-        if (!serializeServerDat(path, out))
+        if (const auto res = serializeServerDat(path, out); !res)
         {
-            qCDebug(lcLauncher) << "Failed to save server list:" << path
-                     << "Will try again.";
+            qCWarning(lcLauncher) << "Failed to save server list:" << path
+                                  << ":" << res.error() << "Will try again.";
             scheduleSave();
         }
     }

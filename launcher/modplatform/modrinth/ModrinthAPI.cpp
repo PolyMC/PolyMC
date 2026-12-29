@@ -303,23 +303,28 @@ NetJob::Ptr ModrinthAPI::getCategories(ResourceType /*type*/,
     return net_job;
 }
 
-QList<ModPlatform::Category> ModrinthAPI::parseCategories(
+Result<QList<ModPlatform::Category>> ModrinthAPI::parseCategories(
     const QByteArray& response, ResourceType type) const
 {
-    QList<ModPlatform::Category> categories;
-    QJsonParseError parse_error{};
-    const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError || !doc.isArray())
+    auto doc_res = Json::requireDocument(response, u"Modrinth::Categories"_s);
+    if (!doc_res)
     {
         qCWarning(lcModPlatform)
-            << "Error while parsing Modrinth categories:"
-            << parse_error.errorString();
-        return categories;
+            << "Error while parsing Modrinth categories:" << doc_res.error();
+        return Unexpected(std::move(doc_res).error());
+    }
+    auto array_res =
+        Json::requireArray(doc_res.value(), u"Modrinth::Categories"_s);
+    if (!array_res)
+    {
+        qCWarning(lcModPlatform)
+            << "Error while parsing Modrinth categories:" << array_res.error();
+        return Unexpected(std::move(array_res).error());
     }
 
+    QList<ModPlatform::Category> categories;
     const QString target_type = getProjectType(type);
-    const auto array = doc.array();
-    for (const auto& value : array)
+    for (const auto& value : array_res.value())
     {
         if (!value.isObject())
         {

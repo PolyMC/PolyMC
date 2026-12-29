@@ -1078,7 +1078,17 @@ void UpdateModpackDialog::onChangelogJobFinished()
     QString content;
     if (kind == Platform::Flame)
     {
-        content = FlameAPI::parseModFileChangelog(m_changelog_response);
+        if (auto changelog_res =
+                FlameAPI::parseModFileChangelog(m_changelog_response);
+            changelog_res)
+        {
+            content = std::move(changelog_res).value();
+        }
+        else
+        {
+            qCWarning(lcModPlatform) << "Failed to parse CurseForge changelog:"
+                                     << changelog_res.error();
+        }
     }
     else
     {

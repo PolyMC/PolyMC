@@ -62,8 +62,8 @@ bool isNewerVersion(const ModpackVersion& a, const ModpackVersion& b)
 
 }  // namespace
 
-void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
-                     const ModrinthAPI* api) noexcept
+Result<> loadIndexedPack(Modpack& pack, const QJsonObject& obj,
+                         const ModrinthAPI* api) noexcept
 {
     const auto& source_api = api ? *api : g_modrinth_manifest_api;
 
@@ -71,18 +71,30 @@ void loadIndexedPack(Modpack& pack, const QJsonObject& obj,
     // Search results call it project_id, projects themselves id
     if (pack.id.isEmpty())
     {
-        pack.id = Json::ensureString(obj, "id");
+        auto id_res = Json::requireString(obj, "id");
+        if (!id_res)
+        {
+            return Unexpected(std::move(id_res).error());
+        }
+        pack.id = std::move(id_res).value();
     }
 
-    pack.name = Json::ensureString(obj, "title");
+    auto title_res = Json::requireString(obj, "title");
+    if (!title_res)
+    {
+        return Unexpected(std::move(title_res).error());
+    }
+    pack.name = std::move(title_res).value();
+
     pack.description = Json::ensureString(obj, "description");
     const auto author_name = Json::ensureString(obj, "author");
     pack.author = std::make_tuple(
         author_name, QUrl(source_api.getAuthorURL(author_name)));
     // Official Modrinth keeps its modrinth_<slug> names
     pack.iconName = u"%1_%2"_s.arg(source_api.source().key(),
-                                         Json::ensureString(obj, "slug"));
+                                   Json::ensureString(obj, "slug"));
     pack.iconUrl = QUrl(Json::ensureString(obj, "icon_url"));
+    return {};
 }
 
 Result<> loadIndexedInfo(Modpack& pack, const QJsonObject& obj,

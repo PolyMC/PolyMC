@@ -10,6 +10,7 @@
 
 #include <optional>
 
+#include "Result.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/ModTypes.h"
 #include "modplatform/modrinth/ModrinthSource.h"
@@ -97,7 +98,7 @@ private:
                            ModPlatform::Provider provider,
                            const Modrinth::Source& source,
                            const QString& parent, int depth);
-    std::optional<Target> findTarget(const Pending& pending);
+    [[nodiscard]] Result<Target> findTarget(const Pending& pending) const;
     void processNext();
     void fetchProject();
     void fetchVersions();
