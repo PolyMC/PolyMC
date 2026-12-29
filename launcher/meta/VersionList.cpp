@@ -40,11 +40,6 @@ bool isNewerVersion(const VersionPtr& first, const VersionPtr& second)
     return first->rawTime() > second->rawTime();
 }
 
-bool isReleaseVersion(const VersionPtr& version)
-{
-    return version->type() == "release"_L1;
-}
-
 // FIXME: this is dumb, we have 'recommended' as part of the metadata already...
 const Meta::VersionPtr& getBetterVersion(const Meta::VersionPtr& first,
                                          const Meta::VersionPtr& second)
@@ -211,29 +206,6 @@ void VersionList::setName(const QString& name)
     Q_EMIT nameChanged(name);
 }
 
-void VersionList::setVersions(const QVector<VersionPtr>& versions)
-{
-    beginResetModel();
-    detachAllVersions();
-    m_versions = versions;
-    std::sort(m_versions.begin(), m_versions.end(), isNewerVersion);
-    m_lookup.reserve(m_versions.size());
-    for (int i = 0; i < m_versions.size(); ++i)
-    {
-        const VersionPtr& version = m_versions.at(i);
-        m_lookup.insert(version->version(), version);
-        version->attachToList(this, i);
-    }
-
-    // FIXME: this is dumb, we have 'recommended' as part of the metadata
-    // already...
-    const auto recommended_it = std::find_if(
-        m_versions.constBegin(), m_versions.constEnd(), isReleaseVersion);
-    m_recommended =
-        recommended_it == m_versions.constEnd() ? nullptr : *recommended_it;
-    endResetModel();
-}
-
 Result<> VersionList::parse(const QJsonObject& obj) noexcept
 {
     return parseVersionList(obj, this);
@@ -246,12 +218,6 @@ void VersionList::mergeFromIndex(const VersionListPtr& other)
         setName(other->m_name);
     }
     copySha256From(*other);
-}
-
-void VersionList::merge(const VersionListPtr& other)
-{
-    QVector<VersionPtr> incoming = other->m_versions;
-    mergeParsed(other->m_name, incoming);
 }
 
 void VersionList::mergeParsed(const QString& name,

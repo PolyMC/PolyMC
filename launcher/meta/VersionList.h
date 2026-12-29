@@ -82,8 +82,6 @@ public:
 
 public:  // for usage only by parsers and Version
     void setName(const QString& name);
-    void setVersions(const QVector<VersionPtr>& versions);
-    void merge(const VersionListPtr& other);
     void mergeParsed(const QString& name, QVector<VersionPtr>& versions);
     void mergeFromIndex(const VersionListPtr& other);
     void notifyVersionChanged(int row, const QList<int>& roles);
