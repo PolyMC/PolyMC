@@ -49,7 +49,13 @@ set(_opt_cfg "$<CONFIG:Release,RelWithDebInfo,MinSizeRel>")
 ######## Language Compliance, Hardening, and Stack Size ########
 if(MSVC)
     string(REGEX REPLACE "(^| )/GR-?" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:/permissive-> $<$<COMPILE_LANGUAGE:CXX>:/GR->)
+    string(REGEX REPLACE "(^| )/EH[a-zA-Z0-9_-]*" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    add_compile_options(
+        $<$<COMPILE_LANGUAGE:CXX>:/permissive->
+        $<$<COMPILE_LANGUAGE:CXX>:/GR->
+        $<$<COMPILE_LANGUAGE:CXX>:/EHs-c->
+    )
+    add_compile_definitions($<$<COMPILE_LANGUAGE:CXX>:_HAS_EXCEPTIONS=0>)
     if(Launcher_ENABLE_HARDENING)
         add_compile_options(/GS $<${_opt_cfg}:/Gw> $<${_opt_cfg}:/Gy>)
         if(NOT Launcher_ENABLE_ASAN)
@@ -58,7 +64,10 @@ if(MSVC)
         endif()
     endif()
 else()
-    add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
+    add_compile_options(
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
+        $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>
+    )
     if(Launcher_ENABLE_HARDENING)
         add_compile_options(-fstack-protector-strong -ftrivial-auto-var-init=pattern)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CXX_FLAGS MATCHES "_FORTIFY_SOURCE")
