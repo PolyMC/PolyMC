@@ -99,7 +99,7 @@ Result<QByteArray> ProfileServiceAction::loadSkinFile(
 
     static const QRegularExpression url_prefix_matcher(
         QRegularExpression::anchoredPattern(
-            u"([a-zA-Z][a-zA-Z0-9+.-]*)://.*"_s));
+            u"([a-zA-Z][a-zA-Z0-9+.-]+)://.*"_s));
     QString file_name;
     if (url_prefix_matcher.matchView(path_or_url).hasMatch())
     {

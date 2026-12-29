@@ -116,10 +116,10 @@ private Q_SLOTS:
                     .hasValue());
         QVERIFY(!MinecraftAccount::validateOfflineUsername(u""_s, true)
                      .hasValue());
-        QVERIFY(!MinecraftAccount::validateOfflineUsername(u"bad\nname"_s, true)
-                     .hasValue());
-        QVERIFY(!MinecraftAccount::validateOfflineUsername(u"bad\rname"_s, true)
-                     .hasValue());
+        // With ignore_rules=true, GUI dialog allows any non-empty string
+        // (control character rejection is enforced in the CLI only).
+        QVERIFY(MinecraftAccount::validateOfflineUsername(u"a\tb"_s, true)
+                    .hasValue());
     }
 
     void testBuildVerificationUrl()
@@ -433,6 +433,13 @@ private Q_SLOTS:
                      u"https://example.com/skin.png"_s)
                      .hasValue());
         QVERIFY(!ProfileServiceAction::loadSkinFile(u"file://"_s).hasValue());
+
+        // Single-letter drive prefix like C:// must be treated as a local path,
+        // not as a remote URL scheme.
+        const auto drive_res =
+            ProfileServiceAction::loadSkinFile(u"C://Users/me/skin.png"_s);
+        QVERIFY(!drive_res.hasValue());
+        QCOMPARE(drive_res.error(), u"Skin file does not exist!"_s);
 
         // Non-PNG file
         const QString txt_path = temp_dir.filePath(u"not-a-skin.txt"_s);

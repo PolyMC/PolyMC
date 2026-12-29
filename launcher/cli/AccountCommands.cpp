@@ -284,7 +284,7 @@ bool hasUrlSchemePrefix(QStringView text)
 {
     static const QRegularExpression scheme_matcher(
         QRegularExpression::anchoredPattern(
-            u"([a-zA-Z][a-zA-Z0-9+.-]*)://.*"_s));
+            u"([a-zA-Z][a-zA-Z0-9+.-]+)://.*"_s));
     return scheme_matcher.matchView(text).hasMatch();
 }
 
@@ -497,6 +497,19 @@ public:
         const QString& username = context.m_args.m_positional.first();
         const bool ignore_rules =
             context.m_args.hasOption(u"ignore-username-rules"_s);
+
+        for (const QChar ch : username)
+        {
+            const char16_t code = ch.unicode();
+            if (code < 0x20 || code == 0x7F)
+            {
+                context.m_output->writeError(
+                    ExitCode::UsageError,
+                    u"Username cannot contain control characters."_s);
+                finish(ExitCode::UsageError);
+                return;
+            }
+        }
 
         const Result<> validation =
             MinecraftAccount::validateOfflineUsername(username, ignore_rules);

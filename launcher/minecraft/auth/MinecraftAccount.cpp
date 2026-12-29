@@ -172,15 +172,6 @@ Result<> MinecraftAccount::validateOfflineUsername(QStringView username,
         return Unexpected(tr("Username cannot be empty."));
     }
 
-    for (const QChar ch : username)
-    {
-        const char16_t code = ch.unicode();
-        if (code < 0x20 || code == 0x7F)
-        {
-            return Unexpected(tr("Username cannot contain control characters."));
-        }
-    }
-
     if (ignore_rules)
     {
         return {};
