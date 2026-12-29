@@ -13,6 +13,7 @@ set(LAUNCHER_SOURCES
     InstanceGroups.cpp
     InstanceImportTask.cpp
     InstanceList.cpp
+    InstanceOperations.cpp
     InstancePageProvider.cpp
     InstanceStaging.cpp
     InstanceTask.cpp
