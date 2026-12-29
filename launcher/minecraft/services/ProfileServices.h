@@ -37,8 +37,10 @@
 
 #include <QByteArray>
 #include <QString>
+#include <QStringView>
 
 #include "QObjectPtr.h"
+#include "Result.h"
 #include "net/NetAction.h"
 
 class ProfileServiceAction final : public NetAction
@@ -52,6 +54,10 @@ public:
         Steve,
         Alex,
     };
+
+    static Result<SkinModel> parseSkinModel(QStringView value);
+    static QString skinModelName(SkinModel model);
+    static Result<QByteArray> loadSkinFile(const QString& path_or_url);
 
     static unique_qobject_ptr<ProfileServiceAction> uploadSkin(
         QString token, QByteArray skin, SkinModel model = SkinModel::Steve,

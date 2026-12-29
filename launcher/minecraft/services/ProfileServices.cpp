@@ -35,21 +35,128 @@
 
 #include "ProfileServices.h"
 
+#include <QFileInfo>
 #include <QHttpMultiPart>
 #include <QHttpPart>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QUrl>
 
 #include <utility>
 
+#include "FileSystem.h"
+
 using namespace Qt::StringLiterals;
+
+namespace
+{
+
+constexpr char k_profile_skin_png_signature[] = "\x89PNG\r\n\x1a\n";
+
+}  // namespace
 
 ProfileServiceAction::ProfileServiceAction(Operation operation, QString token,
                                            QObject* parent)
     : NetAction(parent), m_operation(operation), m_token(std::move(token))
 {
+}
+
+Result<ProfileServiceAction::SkinModel> ProfileServiceAction::parseSkinModel(
+    QStringView value)
+{
+    const QStringView trimmed = value.trimmed();
+    if (trimmed.compare("classic"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("steve"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return SkinModel::Steve;
+    }
+    if (trimmed.compare("slim"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("alex"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return SkinModel::Alex;
+    }
+    return Unexpected(
+        tr("Invalid skin model '%1'. Expected 'classic' (or 'steve') or "
+           "'slim' (or 'alex').")
+            .arg(trimmed.toString()));
+}
+
+QString ProfileServiceAction::skinModelName(SkinModel model)
+{
+    return model == SkinModel::Alex ? u"slim"_s : u"classic"_s;
+}
+
+Result<QByteArray> ProfileServiceAction::loadSkinFile(
+    const QString& path_or_url)
+{
+    if (path_or_url.trimmed().isEmpty())
+    {
+        return Unexpected(tr("Skin file path cannot be empty."));
+    }
+
+    static const QRegularExpression url_prefix_matcher(
+        QRegularExpression::anchoredPattern(
+            u"([a-zA-Z][a-zA-Z0-9+.-]*)://.*"_s));
+    QString file_name;
+    if (url_prefix_matcher.matchView(path_or_url).hasMatch())
+    {
+        const QUrl file_url(path_or_url);
+        if (!file_url.isValid())
+        {
+            return Unexpected(
+                tr("You cannot use an invalid URL for uploading skins."));
+        }
+        if (!file_url.isLocalFile())
+        {
+            return Unexpected(
+                tr("Using remote URLs for setting skins is not implemented "
+                   "yet."));
+        }
+        file_name = file_url.toLocalFile();
+        if (file_name.isEmpty())
+        {
+            return Unexpected(
+                tr("You cannot use an invalid URL for uploading skins."));
+        }
+    }
+    else
+    {
+        file_name = path_or_url;
+    }
+
+    const QFileInfo file_info(file_name);
+    if (!file_info.exists())
+    {
+        return Unexpected(tr("Skin file does not exist!"));
+    }
+    if (!file_info.isFile())
+    {
+        return Unexpected(tr("Skin path is not a regular file!"));
+    }
+
+    const auto skin_data = FS::read(file_name);
+    if (!skin_data)
+    {
+        return Unexpected(tr("Skin file could not be read!"));
+    }
+
+    const QByteArray& bytes = skin_data.value();
+    if (bytes.size() < 8 ||
+        !bytes.startsWith(QByteArrayView(k_profile_skin_png_signature, 8)))
+    {
+        return Unexpected(tr("Skin file is not a valid PNG image!"));
+    }
+
+    QImage image;
+    if (!image.loadFromData(bytes, "PNG"))
+    {
+        return Unexpected(tr("Skin file is not a valid PNG image!"));
+    }
+
+    return bytes;
 }
 
 unique_qobject_ptr<ProfileServiceAction> ProfileServiceAction::uploadSkin(
