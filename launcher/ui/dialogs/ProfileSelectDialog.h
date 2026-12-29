@@ -42,14 +42,6 @@ public:
          * all instances.
          */
         GlobalDefaultCheckbox = 1 << 0,
-
-        /*!
-         * Shows a check box on the dialog that allows the user to specify that
-         * the account they've selected should be used as the default for the
-         * instance they are currently launching. This is not currently
-         * implemented.
-         */
-        InstanceDefaultCheckbox = 1 << 1,
     };
     Q_DECLARE_FLAGS(Flags, Flag)
 
@@ -74,12 +66,6 @@ public:
      * If the checkbox wasn't shown, this function returns false.
      */
     bool useAsGlobalDefault() const;
-
-    /*!
-     * Returns true if the user checked the "use as instance default" checkbox.
-     * If the checkbox wasn't shown, this function returns false.
-     */
-    bool useAsInstDefault() const;
 
 public Q_SLOTS:
     void on_buttonBox_accepted();

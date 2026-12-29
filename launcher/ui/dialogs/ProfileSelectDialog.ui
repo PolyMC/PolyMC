@@ -45,13 +45,6 @@
        </property>
       </widget>
      </item>
-     <item>
-      <widget class="QCheckBox" name="instDefaultCheck">
-       <property name="text">
-        <string>Use as default for this instance only?</string>
-       </property>
-      </widget>
-     </item>
     </layout>
    </item>
    <item>
@@ -66,7 +59,6 @@
  <tabstops>
   <tabstop>listView</tabstop>
   <tabstop>globalDefaultCheck</tabstop>
-  <tabstop>instDefaultCheck</tabstop>
   <tabstop>buttonBox</tabstop>
  </tabstops>
  <resources/>

@@ -58,7 +58,6 @@ ProfileSelectDialog::ProfileSelectDialog(const QString& message, Flags flags,
 
     // Flags...
     ui->globalDefaultCheck->setVisible(flags.testFlag(GlobalDefaultCheckbox));
-    ui->instDefaultCheck->setVisible(flags.testFlag(InstanceDefaultCheckbox));
 
     // Select the first entry in the list.
     ui->listView->setCurrentIndex(ui->listView->model()->index(0, 0));
@@ -80,11 +79,6 @@ MinecraftAccountPtr ProfileSelectDialog::selectedAccount() const
 bool ProfileSelectDialog::useAsGlobalDefault() const
 {
     return ui->globalDefaultCheck->isChecked();
-}
-
-bool ProfileSelectDialog::useAsInstDefault() const
-{
-    return ui->instDefaultCheck->isChecked();
 }
 
 void ProfileSelectDialog::on_buttonBox_accepted()
