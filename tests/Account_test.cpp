@@ -284,10 +284,11 @@ private Q_SLOTS:
         QVERIFY(filtered_msa.hasValue());
         QCOMPARE(filtered_msa.value().account, msa_steve);
 
-        // Exact case wins when unique, third casing is ambiguous
-        const auto exact_alex = list.resolveAccount(u"Alex"_s);
-        QVERIFY(exact_alex.hasValue());
-        QCOMPARE(exact_alex.value().account, offline_alex);
+        // Case-insensitive name collisions are ambiguous
+        const auto ambiguous_exact_alex = list.resolveAccount(u"Alex"_s);
+        QVERIFY(!ambiguous_exact_alex.hasValue());
+        QCOMPARE(ambiguous_exact_alex.error().kind,
+                 AccountLookupError::Ambiguous);
 
         const auto ambiguous_alex = list.resolveAccount(u"ALEX"_s);
         QVERIFY(!ambiguous_alex.hasValue());
@@ -297,6 +298,26 @@ private Q_SLOTS:
         const auto by_gamertag = list.resolveAccount(u"onlygamertag"_s);
         QVERIFY(by_gamertag.hasValue());
         QCOMPARE(by_gamertag.value().account, profileless_msa);
+
+        // Player name "Bob" on one account vs gamertag "Bob" on another must
+        // be ambiguous (must not silently pick player name over gamertag).
+        const auto offline_bob = MinecraftAccount::createOffline(u"Bob"_s);
+        const auto msa_bob_gt = makeFakeMsaAccount(
+            u"33333333333333333333333333333333"_s, u"Robert"_s, u"Bob"_s, true);
+        const auto msa_sam_both = makeFakeMsaAccount(
+            u"44444444444444444444444444444444"_s, u"Sam"_s, u"Sam"_s, true);
+        list.addAccount(offline_bob);
+        list.addAccount(msa_bob_gt);
+        list.addAccount(msa_sam_both);
+
+        const auto ambiguous_bob = list.resolveAccount(u"Bob"_s);
+        QVERIFY(!ambiguous_bob.hasValue());
+        QCOMPARE(ambiguous_bob.error().kind, AccountLookupError::Ambiguous);
+
+        // Single account whose player name and gamertag both match is added once
+        const auto unique_sam = list.resolveAccount(u"Sam"_s);
+        QVERIFY(unique_sam.hasValue());
+        QCOMPARE(unique_sam.value().account, msa_sam_both);
     }
 
     void testRemoveAccountAt()

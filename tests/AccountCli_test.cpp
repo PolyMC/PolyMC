@@ -487,6 +487,17 @@ private Q_SLOTS:
         QVERIFY(containsNoForbiddenJsonKeys(rem_obj));
         QCOMPARE(rem_obj.value(u"removed"_s).toBool(), true);
         QCOMPARE(rem_obj.value(u"wasDefault"_s).toBool(), true);
+
+        // Player name "Bob" vs gamertag "Bob" on another account must not delete
+        AccountList mixed;
+        mixed.addAccount(MinecraftAccount::createOffline(u"Bob"_s));
+        mixed.addAccount(makeSecretMsaAccount(
+            u"33333333333333333333333333333333"_s, u"Robert"_s, u"Bob"_s, true));
+        const RunResult mixed_ambig = runAccountCommand(
+            mixed, {u"polymc"_s, u"account"_s, u"remove"_s, u"Bob"_s,
+                    u"--yes"_s, u"--json"_s});
+        QCOMPARE(mixed_ambig.m_code, Cli::ExitCode::UsageError);
+        QCOMPARE(mixed.count(), 2);
     }
 
     void testSetAndClearDefault()

@@ -254,9 +254,7 @@ Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
 
     const QString normalized_uuid = accountListNormalizeProfileUuid(trimmed);
     QList<AccountMatch> id_matches;
-    QList<AccountMatch> exact_name_matches;
-    QList<AccountMatch> ci_name_matches;
-    QList<AccountMatch> display_matches;
+    QList<AccountMatch> name_matches;
 
     for (const auto& candidate : std::as_const(candidates))
     {
@@ -275,26 +273,18 @@ Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
 
         const QString profile_name =
             candidate.account->accountData()->minecraftProfile.name;
-        if (!profile_name.isEmpty())
-        {
-            if (profile_name == trimmed)
-            {
-                exact_name_matches.append(candidate);
-            }
-            if (profile_name.compare(trimmed, Qt::CaseInsensitive) == 0)
-            {
-                ci_name_matches.append(candidate);
-            }
-        }
-
-        if (!candidate.account->isOffline())
+        bool matched_name =
+            !profile_name.isEmpty() &&
+            profile_name.compare(trimmed, Qt::CaseInsensitive) == 0;
+        if (!matched_name && !candidate.account->isOffline())
         {
             const QString display = candidate.account->accountDisplayString();
-            if (!display.isEmpty() &&
-                display.compare(trimmed, Qt::CaseInsensitive) == 0)
-            {
-                display_matches.append(candidate);
-            }
+            matched_name = !display.isEmpty() &&
+                           display.compare(trimmed, Qt::CaseInsensitive) == 0;
+        }
+        if (matched_name)
+        {
+            name_matches.append(candidate);
         }
     }
 
@@ -302,17 +292,9 @@ Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
     {
         return accountListSingleOrAmbiguous(trimmed, id_matches);
     }
-    if (!exact_name_matches.isEmpty())
+    if (!name_matches.isEmpty())
     {
-        return accountListSingleOrAmbiguous(trimmed, exact_name_matches);
-    }
-    if (!ci_name_matches.isEmpty())
-    {
-        return accountListSingleOrAmbiguous(trimmed, ci_name_matches);
-    }
-    if (!display_matches.isEmpty())
-    {
-        return accountListSingleOrAmbiguous(trimmed, display_matches);
+        return accountListSingleOrAmbiguous(trimmed, name_matches);
     }
 
     return Unexpected(AccountLookupFailure{
