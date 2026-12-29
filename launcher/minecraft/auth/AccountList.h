@@ -121,7 +121,8 @@ public:
     MinecraftAccountPtr getAccountByProfileId(const QString& id) const;
     Result<AccountMatch, AccountLookupFailure> resolveAccount(
         QStringView selector,
-        std::optional<AccountType> type_filter = std::nullopt) const;
+        std::optional<AccountType> type_filter = std::nullopt,
+        std::optional<int> index_filter = std::nullopt) const;
     static Result<AccountType> parseAccountType(QStringView value);
 
     // requesting a refresh pushes it to the front of the queue

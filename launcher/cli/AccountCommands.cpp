@@ -176,6 +176,19 @@ AccountList* resolveAccountList(const Context& context,
     return accounts;
 }
 
+int findAccountIndex(const AccountList& accounts,
+                     const MinecraftAccountPtr& target)
+{
+    for (int i = 0; i < accounts.count(); ++i)
+    {
+        if (accounts.at(i) == target)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
 bool parseOptionalTypeFilter(const ParsedCommandArgs& args, Output& output,
                              std::optional<AccountType>& out)
 {
@@ -194,12 +207,42 @@ bool parseOptionalTypeFilter(const ParsedCommandArgs& args, Output& output,
     return true;
 }
 
+bool parseOptionalIndexFilter(const ParsedCommandArgs& args, Output& output,
+                              std::optional<int>& out)
+{
+    out.reset();
+    if (!args.hasOption(u"index"_s))
+    {
+        return true;
+    }
+    const QString raw = args.optionValue(u"index"_s).trimmed();
+    bool ok = false;
+    const int idx = raw.toInt(&ok);
+    if (!ok || idx < 0)
+    {
+        output.writeError(
+            ExitCode::UsageError,
+            u"Invalid index '%1'. Expected a non-negative integer."_s.arg(raw));
+        return false;
+    }
+    out = idx;
+    return true;
+}
+
 std::optional<AccountMatch> resolveAccountOrError(
     const AccountList& accounts, QStringView selector,
-    std::optional<AccountType> type_filter, Output& output,
-    ExitCode& error_code)
+    const ParsedCommandArgs& args, Output& output, ExitCode& error_code)
 {
-    const auto match = accounts.resolveAccount(selector, type_filter);
+    std::optional<AccountType> type_filter;
+    std::optional<int> index_filter;
+    if (!parseOptionalTypeFilter(args, output, type_filter) ||
+        !parseOptionalIndexFilter(args, output, index_filter))
+    {
+        error_code = ExitCode::UsageError;
+        return std::nullopt;
+    }
+    const auto match =
+        accounts.resolveAccount(selector, type_filter, index_filter);
     if (match)
     {
         return match.value();
@@ -378,7 +421,7 @@ public:
                 {
                     continue;
                 }
-                items.append(accountToJson(acct, acct == default_acct));
+                items.append(accountToJson(acct, acct == default_acct, i));
             }
             context.m_output->writeJson(items);
         }
@@ -396,8 +439,9 @@ public:
                 const QString id =
                     acct->profileId().isEmpty() ? u"-"_s : acct->profileId();
                 context.m_output->writeLine(
-                    u"%1\t%2\t%3\t%4\t%5"_s.arg(
-                        marker, accountLabel(acct), acct->typeString(), id,
+                    u"%1\t%2\t%3\t%4\t%5\t%6"_s.arg(
+                        QString::number(i), marker, accountLabel(acct),
+                        acct->typeString(), id,
                         QString(accountStateName(acct->accountState()))));
             }
         }
@@ -487,7 +531,8 @@ public:
         const bool is_default = (accounts->defaultAccount() == account);
         if (context.m_output->isJson())
         {
-            context.m_output->writeJson(accountToJson(account, is_default));
+            context.m_output->writeJson(accountToJson(
+                account, is_default, findAccountIndex(*accounts, account)));
         }
         else
         {
@@ -524,6 +569,9 @@ public:
             {u"type"_s, u't', u"type"_s,
              u"Filter by account type (msa, offline, authlib-injector)"_s,
              false},
+            {u"index"_s, QChar(), u"index"_s,
+             u"Select a matching account by its index from 'account list'"_s,
+             false},
             {u"yes"_s, u'y', QString(), u"Confirm removing the account"_s,
              false},
         };
@@ -545,17 +593,9 @@ public:
             return;
         }
 
-        std::optional<AccountType> type_filter;
-        if (!parseOptionalTypeFilter(context.m_args, *context.m_output,
-                                     type_filter))
-        {
-            finish(ExitCode::UsageError);
-            return;
-        }
-
         ExitCode lookup_err = ExitCode::NotFound;
         const auto match = resolveAccountOrError(
-            *accounts, context.m_args.m_positional.first(), type_filter,
+            *accounts, context.m_args.m_positional.first(), context.m_args,
             *context.m_output, lookup_err);
         if (!match)
         {
@@ -566,7 +606,7 @@ public:
         const bool was_default =
             (accounts->defaultAccount() == match->account);
         const QJsonObject account_json =
-            accountToJson(match->account, was_default);
+            accountToJson(match->account, was_default, match->row);
 
         if (!context.m_args.hasOption(u"yes"_s))
         {
@@ -635,6 +675,9 @@ public:
             {u"type"_s, u't', u"type"_s,
              u"Filter by account type (msa, offline, authlib-injector)"_s,
              false},
+            {u"index"_s, QChar(), u"index"_s,
+             u"Select a matching account by its index from 'account list'"_s,
+             false},
         };
     }
     [[nodiscard]] bool changesData() const noexcept override { return true; }
@@ -654,17 +697,9 @@ public:
             return;
         }
 
-        std::optional<AccountType> type_filter;
-        if (!parseOptionalTypeFilter(context.m_args, *context.m_output,
-                                     type_filter))
-        {
-            finish(ExitCode::UsageError);
-            return;
-        }
-
         ExitCode lookup_err = ExitCode::NotFound;
         const auto match = resolveAccountOrError(
-            *accounts, context.m_args.m_positional.first(), type_filter,
+            *accounts, context.m_args.m_positional.first(), context.m_args,
             *context.m_output, lookup_err);
         if (!match)
         {
@@ -686,7 +721,7 @@ public:
         {
             QJsonObject obj;
             obj.insert(u"defaultAccount"_s,
-                       accountToJson(match->account, true));
+                       accountToJson(match->account, true, match->row));
             context.m_output->writeJson(obj);
         }
         else
@@ -781,6 +816,9 @@ public:
              u"Target account (defaults to the default account)"_s, false},
             {u"type"_s, u't', u"type"_s,
              u"Filter account lookup by type (msa, offline, authlib-injector)"_s,
+             false},
+            {u"index"_s, QChar(), u"index"_s,
+             u"Select a matching account by its index from 'account list'"_s,
              false},
             {u"model"_s, u'm', u"variant"_s,
              u"Skin model variant: classic (steve) or slim (alex)"_s, false},
@@ -880,7 +918,8 @@ private Q_SLOTS:
             obj.insert(u"model"_s, model_name);
             obj.insert(u"account"_s,
                        accountToJson(m_account,
-                                     m_accounts->defaultAccount() == m_account));
+                                     m_accounts->defaultAccount() == m_account,
+                                     findAccountIndex(*m_accounts, m_account)));
             m_output->writeJson(obj);
         }
         else
@@ -954,35 +993,23 @@ private:
 
     bool resolveTargetAccount(const ParsedCommandArgs& args)
     {
-        std::optional<AccountType> type_filter;
-        if (!parseOptionalTypeFilter(args, *m_output, type_filter))
+        if (!args.hasOption(u"account"_s))
         {
-            finish(ExitCode::UsageError);
-            return false;
-        }
-        if (type_filter && !args.hasOption(u"account"_s))
-        {
-            m_output->writeError(ExitCode::UsageError,
-                                 u"Option '--type' requires '--account'."_s);
-            finish(ExitCode::UsageError);
-            return false;
-        }
-
-        if (args.hasOption(u"account"_s))
-        {
-            ExitCode lookup_err = ExitCode::NotFound;
-            const auto match = resolveAccountOrError(
-                *m_accounts, args.optionValue(u"account"_s), type_filter,
-                *m_output, lookup_err);
-            if (!match)
+            if (args.hasOption(u"type"_s))
             {
-                finish(lookup_err);
+                m_output->writeError(ExitCode::UsageError,
+                                     u"Option '--type' requires '--account'."_s);
+                finish(ExitCode::UsageError);
                 return false;
             }
-            m_account = match->account;
-        }
-        else
-        {
+            if (args.hasOption(u"index"_s))
+            {
+                m_output->writeError(
+                    ExitCode::UsageError,
+                    u"Option '--index' requires '--account'."_s);
+                finish(ExitCode::UsageError);
+                return false;
+            }
             m_account = m_accounts->defaultAccount();
             if (!m_account)
             {
@@ -993,6 +1020,19 @@ private:
                 finish(ExitCode::NotFound);
                 return false;
             }
+        }
+        else
+        {
+            ExitCode lookup_err = ExitCode::NotFound;
+            const auto match = resolveAccountOrError(
+                *m_accounts, args.optionValue(u"account"_s), args, *m_output,
+                lookup_err);
+            if (!match)
+            {
+                finish(lookup_err);
+                return false;
+            }
+            m_account = match->account;
         }
 
         if (m_account->isOffline())
@@ -1560,7 +1600,9 @@ void AccountAddMicrosoftCommand::onLoginFinished()
     const bool is_default = (m_accounts->defaultAccount() == m_account);
     if (m_output->isJson())
     {
-        m_output->writeJson(accountToJson(m_account, is_default));
+        m_output->writeJson(accountToJson(
+            m_account, is_default,
+            AccountDetail::findAccountIndex(*m_accounts, m_account)));
     }
     else
     {
@@ -1615,14 +1657,24 @@ void AccountAddMicrosoftCommand::cleanup()
     }
 }
 
-QJsonObject accountToJson(const MinecraftAccountPtr& account, bool is_default)
+QJsonObject accountToJson(const MinecraftAccountPtr& account, bool is_default,
+                          int index)
 {
     QJsonObject obj;
     const AccountData* data = account->accountData();
+    if (index >= 0)
+    {
+        obj.insert(u"index"_s, index);
+    }
     obj.insert(u"profileId"_s, account->profileId());
     obj.insert(u"profileName"_s, data->minecraftProfile.name);
     obj.insert(u"displayName"_s, account->accountDisplayString());
     obj.insert(u"type"_s, account->typeString());
+    if (data->type == AccountType::AuthlibInjector &&
+        !data->authlibInjectorBaseUrl.isEmpty())
+    {
+        obj.insert(u"authlibServer"_s, data->authlibInjectorBaseUrl);
+    }
     obj.insert(u"state"_s,
                QString(AccountDetail::accountStateName(account->accountState())));
     obj.insert(u"default"_s, is_default);

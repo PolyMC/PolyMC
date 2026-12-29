@@ -118,31 +118,51 @@ QString accountListDescribeAmbiguous(QStringView selector,
     descriptions.reserve(matches.size());
     for (const auto& match : matches)
     {
+        const AccountData* data = match.account->accountData();
+        const QString name = data->minecraftProfile.name.isEmpty()
+                                 ? match.account->accountDisplayString()
+                                 : data->minecraftProfile.name;
+        QStringList details;
+        details.append(match.account->typeString());
+        if (data->type == AccountType::AuthlibInjector &&
+            !data->authlibInjectorBaseUrl.isEmpty())
+        {
+            details.append(data->authlibInjectorBaseUrl);
+        }
         const QString id = match.account->profileId();
-        const QString name =
-            match.account->accountData()->minecraftProfile.name.isEmpty()
-                ? match.account->accountDisplayString()
-                : match.account->accountData()->minecraftProfile.name;
-        if (id.isEmpty())
+        if (!id.isEmpty())
         {
-            descriptions.append(
-                u"%1 (%2)"_s.arg(name, match.account->typeString()));
+            details.append(id);
         }
-        else
-        {
-            descriptions.append(
-                u"%1 (%2, %3)"_s.arg(name, match.account->typeString(), id));
-        }
+        descriptions.append(u"#%1 %2 (%3)"_s.arg(match.row).arg(
+            name, details.join(u", "_s)));
     }
     return AccountList::tr(
                "Account '%1' is ambiguous and matches multiple accounts: %2. "
-               "Specify the profile ID or account type.")
+               "Specify the profile ID, --type, or --index.")
         .arg(selector.toString(), descriptions.join(u", "_s));
 }
 
-Result<AccountMatch, AccountLookupFailure> accountListSingleOrAmbiguous(
-    QStringView selector, const QList<AccountMatch>& matches)
+Result<AccountMatch, AccountLookupFailure> accountListSelectMatch(
+    QStringView selector, const QList<AccountMatch>& matches,
+    std::optional<int> index_filter)
 {
+    if (index_filter)
+    {
+        for (const auto& match : matches)
+        {
+            if (match.row == *index_filter)
+            {
+                return match;
+            }
+        }
+        return Unexpected(AccountLookupFailure{
+            AccountLookupError::NotFound,
+            AccountList::tr("Account '%1' has no match at index %2.")
+                .arg(selector.toString())
+                .arg(*index_filter),
+        });
+    }
     if (matches.size() == 1)
     {
         return matches.first();
@@ -229,7 +249,8 @@ Result<AccountType> AccountList::parseAccountType(QStringView value)
 }
 
 Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
-    QStringView selector, std::optional<AccountType> type_filter) const
+    QStringView selector, std::optional<AccountType> type_filter,
+    std::optional<int> index_filter) const
 {
     const QStringView trimmed = selector.trimmed();
     if (trimmed.isEmpty())
@@ -290,11 +311,11 @@ Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
 
     if (!id_matches.isEmpty())
     {
-        return accountListSingleOrAmbiguous(trimmed, id_matches);
+        return accountListSelectMatch(trimmed, id_matches, index_filter);
     }
     if (!name_matches.isEmpty())
     {
-        return accountListSingleOrAmbiguous(trimmed, name_matches);
+        return accountListSelectMatch(trimmed, name_matches, index_filter);
     }
 
     return Unexpected(AccountLookupFailure{

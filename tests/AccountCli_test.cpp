@@ -343,6 +343,7 @@ private Q_SLOTS:
         QVERIFY(containsNoForbiddenJsonKeys(arr));
 
         const QJsonObject first = arr.at(0).toObject();
+        QCOMPARE(first.value(u"index"_s).toInt(-1), 0);
         QCOMPARE(first.value(u"profileId"_s).toString(),
                  u"069a79f444e94726a5befca90e38aaf5"_s);
         QCOMPARE(first.value(u"profileName"_s).toString(), u"Steve"_s);
@@ -351,12 +352,20 @@ private Q_SLOTS:
         QCOMPARE(first.value(u"default"_s).toBool(), true);
         QCOMPARE(first.value(u"ownsMinecraft"_s).toBool(), true);
 
-        // Filtered JSON list
-        const RunResult msa_only = runAccountCommand(
+        const QJsonObject third = arr.at(2).toObject();
+        QCOMPARE(third.value(u"index"_s).toInt(-1), 2);
+        QCOMPARE(third.value(u"authlibServer"_s).toString(),
+                 u"https://auth.example.com"_s);
+
+        // Filtered JSON list keeps original list index
+        const RunResult authlib_only = runAccountCommand(
             accounts, {u"polymc"_s, u"account"_s, u"list"_s, u"--type"_s,
-                       u"msa"_s, u"--json"_s});
-        QCOMPARE(msa_only.m_code, Cli::ExitCode::Success);
-        QCOMPARE(QJsonDocument::fromJson(msa_only.m_stdout).array().size(), 1);
+                       u"authlib-injector"_s, u"--json"_s});
+        QCOMPARE(authlib_only.m_code, Cli::ExitCode::Success);
+        const QJsonArray authlib_arr =
+            QJsonDocument::fromJson(authlib_only.m_stdout).array();
+        QCOMPARE(authlib_arr.size(), 1);
+        QCOMPARE(authlib_arr.at(0).toObject().value(u"index"_s).toInt(-1), 2);
 
         // Plain list
         const RunResult plain_res =
@@ -366,8 +375,8 @@ private Q_SLOTS:
         const QStringList lines =
             QString::fromUtf8(plain_res.m_stdout).split(u'\n', Qt::SkipEmptyParts);
         QCOMPARE(lines.size(), 3);
-        QVERIFY(lines.at(0).startsWith(u"*\tSteve\tmsa\t"_s));
-        QVERIFY(lines.at(1).startsWith(u"-\tOfflineGuy\toffline\t"_s));
+        QVERIFY(lines.at(0).startsWith(u"0\t*\tSteve\tmsa\t"_s));
+        QVERIFY(lines.at(1).startsWith(u"1\t-\tOfflineGuy\toffline\t"_s));
 
         // Invalid --type
         const RunResult bad_type = runAccountCommand(
@@ -498,6 +507,74 @@ private Q_SLOTS:
                     u"--yes"_s, u"--json"_s});
         QCOMPARE(mixed_ambig.m_code, Cli::ExitCode::UsageError);
         QCOMPARE(mixed.count(), 2);
+
+        // Duplicate authlib-injector profile ID on two servers + duplicate
+        // profileless MSA gamertags must be selectable via --index N
+        AccountList dupes;
+        const auto auth_a = MinecraftAccount::createAuthlibInjectorFromUsername(
+            u"usera"_s, u"https://auth-a.example"_s);
+        auth_a->accountData()->minecraftProfile.id =
+            u"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"_s;
+        auth_a->accountData()->minecraftProfile.name = u"SharedName"_s;
+        const auto auth_b = MinecraftAccount::createAuthlibInjectorFromUsername(
+            u"userb"_s, u"https://auth-b.example"_s);
+        auth_b->accountData()->minecraftProfile.id =
+            u"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"_s;
+        auth_b->accountData()->minecraftProfile.name = u"SharedName"_s;
+        const auto msa_no_prof_1 =
+            makeSecretMsaAccount(QString(), QString(), u"SameTag"_s, false);
+        const auto msa_no_prof_2 =
+            makeSecretMsaAccount(QString(), QString(), u"SameTag"_s, false);
+        dupes.addAccount(auth_a);
+        dupes.addAccount(auth_b);
+        dupes.addAccount(msa_no_prof_1);
+        dupes.addAccount(msa_no_prof_2);
+
+        // Ambiguous authlib ID reports both server addresses and indices
+        const RunResult auth_ambig = runAccountCommand(
+            dupes, {u"polymc"_s, u"account"_s, u"set-default"_s,
+                    u"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"_s, u"--json"_s});
+        QCOMPARE(auth_ambig.m_code, Cli::ExitCode::UsageError);
+        const QString auth_err = QString::fromUtf8(auth_ambig.m_stderr);
+        QVERIFY(auth_err.contains(u"https://auth-a.example"_s));
+        QVERIFY(auth_err.contains(u"https://auth-b.example"_s));
+
+        // --index 1 selects auth_b
+        const RunResult auth_pick = runAccountCommand(
+            dupes, {u"polymc"_s, u"account"_s, u"set-default"_s,
+                    u"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"_s, u"--index"_s,
+                    u"1"_s, u"--json"_s});
+        QCOMPARE(auth_pick.m_code, Cli::ExitCode::Success);
+        QCOMPARE(dupes.defaultAccount(), auth_b);
+        QCOMPARE(QJsonDocument::fromJson(auth_pick.m_stdout)
+                     .object()
+                     .value(u"defaultAccount"_s)
+                     .toObject()
+                     .value(u"authlibServer"_s)
+                     .toString(),
+                 u"https://auth-b.example"_s);
+
+        // Out-of-match --index returns NotFound; negative returns UsageError
+        QCOMPARE(runAccountCommand(dupes,
+                                   {u"polymc"_s, u"account"_s, u"remove"_s,
+                                    u"SameTag"_s, u"--index"_s, u"0"_s,
+                                    u"--yes"_s})
+                     .m_code,
+                 Cli::ExitCode::NotFound);
+        QCOMPARE(runAccountCommand(dupes,
+                                   {u"polymc"_s, u"account"_s, u"remove"_s,
+                                    u"SameTag"_s, u"--index"_s, u"-1"_s,
+                                    u"--yes"_s})
+                     .m_code,
+                 Cli::ExitCode::UsageError);
+
+        // --index 3 removes the second profileless MSA account cleanly
+        const RunResult msa_rem = runAccountCommand(
+            dupes, {u"polymc"_s, u"account"_s, u"remove"_s, u"SameTag"_s,
+                    u"--index"_s, u"3"_s, u"--yes"_s, u"--json"_s});
+        QCOMPARE(msa_rem.m_code, Cli::ExitCode::Success);
+        QCOMPARE(dupes.count(), 3);
+        QCOMPARE(dupes.at(2), msa_no_prof_1);
     }
 
     void testSetAndClearDefault()

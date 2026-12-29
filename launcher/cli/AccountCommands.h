@@ -119,7 +119,7 @@ private:
 };
 
 [[nodiscard]] QJsonObject accountToJson(const MinecraftAccountPtr& account,
-                                        bool is_default);
+                                        bool is_default, int index = -1);
 [[nodiscard]] QJsonObject deviceCodeEventToJson(const QUrl& verification_uri,
                                                 const QString& user_code,
                                                 int expires_in);
