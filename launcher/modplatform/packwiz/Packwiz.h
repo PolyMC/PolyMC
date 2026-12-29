@@ -26,9 +26,6 @@
 
 class QDir;
 
-// Mod from launcher/minecraft/mod/Mod.h
-class Mod;
-
 namespace Packwiz
 {
 
@@ -97,11 +94,6 @@ public:
     static Mod createModFormat(const QDir& dir,
                                const ModPlatform::IndexedPack& pack,
                                const ModPlatform::IndexedVersion& version);
-    /* Generates the object representing the information in a mod.pw.toml file
-     * via its common representation in the launcher, plus a necessary slug.
-     * */
-    static Mod createModFormat(const QDir& dir, const ::Mod& mod,
-                               const QString& slug);
 
     /* Updates the mod index for the provided mod.
      * This creates a new index if one does not exist already
@@ -113,10 +105,6 @@ public:
     /* Deletes the metadata for the mod with the given slug. If the metadata
      * doesn't exist, it does nothing. */
     static void deleteModIndex(const QDir& dir, const QString& slug);
-
-    /* Deletes the metadata for the mod with the given id. If the metadata
-     * doesn't exist, it does nothing. */
-    static void deleteModIndex(const QDir& dir, const QVariant& id);
 
     /* Gets the metadata for a mod with a particular file name.
      * If the mod doesn't have a metadata, it simply returns an empty Mod

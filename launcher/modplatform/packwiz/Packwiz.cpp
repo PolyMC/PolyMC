@@ -162,22 +162,6 @@ V1::Mod V1::createModFormat(const QDir& /*dir*/,
     return mod;
 }
 
-V1::Mod V1::createModFormat(const QDir& dir, const ::Mod& /*mod*/,
-                            const QString& slug)
-{
-    // Try getting metadata if it exists
-    Mod metadata{getIndexForMod(dir, slug)};
-    if (metadata.isValid())
-    {
-        return metadata;
-    }
-
-    qCWarning(lcModPlatform)
-        << u"Tried to create mod metadata with a Mod without metadata!"_s;
-
-    return {};
-}
-
 void V1::updateModIndex(const QDir& dir, const Mod& mod)
 {
     if (!mod.isValid())
@@ -291,29 +275,6 @@ void V1::deleteModIndex(const QDir& dir, const QString& slug)
     {
         qCWarning(lcModPlatform)
             << u"Failed to remove metadata for mod %1!"_s.arg(slug);
-    }
-}
-
-void V1::deleteModIndex(const QDir& dir, const QVariant& id)
-{
-    if (id.isNull())
-    {
-        return;
-    }
-
-    const auto index_files =
-        dir.entryList({u"*.pw.toml"_s}, QDir::Filter::Files);
-    for (const auto& file_name : index_files)
-    {
-        const auto mod = getIndexForMod(dir, file_name);
-
-        if (mod.isValid() && mod.mod_id() == id)
-        {
-            // Index files are named after the slug, not the display name, so
-            // use the file we found
-            deleteModIndex(dir, file_name);
-            break;
-        }
     }
 }
 

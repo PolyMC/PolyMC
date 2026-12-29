@@ -25,9 +25,6 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/packwiz/Packwiz.h"
 
-// launcher/minecraft/mod/Mod.h
-class Mod;
-
 /* Abstraction file for easily changing the way metadata is stored / handled */
 namespace Metadata
 {
@@ -39,11 +36,6 @@ inline ModStruct create(QDir& dir, ModPlatform::IndexedPack& pack,
     return Packwiz::V1::createModFormat(dir, pack, version);
 }
 
-inline ModStruct create(QDir& dir, Mod& mod, const QString& slug)
-{
-    return Packwiz::V1::createModFormat(dir, mod, slug);
-}
-
 inline void update(QDir& dir, ModStruct& mod)
 {
     Packwiz::V1::updateModIndex(dir, mod);
@@ -52,11 +44,6 @@ inline void update(QDir& dir, ModStruct& mod)
 inline void remove(QDir& dir, QString slug)
 {
     Packwiz::V1::deleteModIndex(dir, slug);
-}
-
-inline void remove(QDir& dir, QVariant& id)
-{
-    Packwiz::V1::deleteModIndex(dir, id);
 }
 
 inline ModStruct get(QDir& dir, const QString& slug)
