@@ -1,7 +1,8 @@
 name: E2E
 
 # Launches Minecraft headless (Xvfb, software GL) with a Linux AppImage from an
-# artifact. Each test passes once the game starts rendering.
+# artifact. Each test passes once the game starts rendering; the auto-Java tests
+# also check which Java the game ran on.
 
 on:
   workflow_call:
@@ -27,6 +28,23 @@ jobs:
           - name: Vanilla 1.21.1
             mc: '1.21.1'
             java: '21'
+          # no system Java: the launcher has to download the right one
+          - name: Auto Java (Mojang) 1.21.1
+            mc: '1.21.1'
+            auto_java: mojang
+            expect_java: '21'
+          - name: Auto Java (Mojang) 1.12.2
+            mc: '1.12.2'
+            auto_java: mojang
+            expect_java: '8'
+          - name: Auto Java (Adoptium) 1.21.1
+            mc: '1.21.1'
+            auto_java: adoptium
+            expect_java: '21'
+          - name: Auto Java (Azul) 1.21.1
+            mc: '1.21.1'
+            auto_java: azul
+            expect_java: '21'
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -62,6 +80,8 @@ jobs:
       - name: Launch
         env:
           LAUNCHER: ${{ github.workspace }}/squashfs-root/AppRun
+          AUTO_JAVA: ${{ matrix.auto_java }}
+          EXPECT_JAVA: ${{ matrix.expect_java }}
         run: xvfb-run -a -s '-screen 0 1280x720x24' ./.ci/e2e/run-e2e.sh "${{ matrix.mc }}" 600
 
       - name: Upload logs
