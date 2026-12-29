@@ -98,8 +98,8 @@ void addOptionSpecs(QCommandLineParser& parser, const QList<OptionSpec>& specs,
     }
 }
 
-void configureParser(QCommandLineParser& parser, bool include_gui,
-                     const QList<OptionSpec>* cmd_opts = nullptr)
+QSet<QString> configureParser(QCommandLineParser& parser, bool include_gui,
+                              const QList<OptionSpec>* cmd_opts = nullptr)
 {
     QSet<QString> reserved;
     if (cmd_opts)
@@ -133,19 +133,37 @@ void configureParser(QCommandLineParser& parser, bool include_gui,
     addOptionSpecs(parser, non_builtin_globals,
                    cmd_opts ? &reserved : nullptr);
 
-    if (!reserved.contains(u"help"_s))
+    if (!reserved.contains(u"help"_s) && !reserved.contains(u"h"_s))
     {
         parser.addHelpOption();
     }
-    if (!reserved.contains(u"version"_s))
+    else if (!reserved.contains(u"help"_s))
+    {
+        parser.addOption(QCommandLineOption(
+            {u"help"_s}, u"Display help text and exit"_s));
+        if (!reserved.contains(u"help-all"_s))
+        {
+            parser.addOption(QCommandLineOption(
+                {u"help-all"_s},
+                u"Displays help, including generic Qt options."_s));
+        }
+    }
+
+    if (!reserved.contains(u"version"_s) && !reserved.contains(u"v"_s))
     {
         parser.addVersionOption();
+    }
+    else if (!reserved.contains(u"version"_s))
+    {
+        parser.addOption(QCommandLineOption(
+            {u"version"_s}, u"Display program version and exit"_s));
     }
 
     if (include_gui)
     {
         addOptionSpecs(parser, guiOptions());
     }
+    return reserved;
 }
 
 void scanJsonAndQuiet(const QStringList& tokens, ParseResult& result)
@@ -418,14 +436,23 @@ ParseResult parseResolvedCommand(const QStringList& args, Command* command)
     parser.setOptionsAfterPositionalArgumentsMode(
         QCommandLineParser::ParseAsOptions);
     const QList<OptionSpec> cmd_opts = command->options();
-    configureParser(parser, false, &cmd_opts);
+    const QSet<QString> reserved = configureParser(parser, false, &cmd_opts);
 
     const bool ok = parser.parse(args);
 
     ParseResult result;
-    result.m_json = parser.isSet("json"_L1);
-    result.m_quiet = parser.isSet("quiet"_L1);
-    result.m_dir = parser.value("dir"_L1);
+    if (!reserved.contains(u"json"_s))
+    {
+        result.m_json = parser.isSet("json"_L1);
+    }
+    if (!reserved.contains(u"quiet"_s))
+    {
+        result.m_quiet = parser.isSet("quiet"_L1);
+    }
+    if (!reserved.contains(u"dir"_s))
+    {
+        result.m_dir = parser.value("dir"_L1);
+    }
 
     if (!ok)
     {
@@ -434,13 +461,15 @@ ParseResult parseResolvedCommand(const QStringList& args, Command* command)
         return result;
     }
 
-    if (parser.isSet("help"_L1) || parser.isSet("help-all"_L1))
+    if (!reserved.contains(u"help"_s) &&
+        (parser.isSet("help"_L1) ||
+         (!reserved.contains(u"help-all"_s) && parser.isSet("help-all"_L1))))
     {
         result.m_mode = ParseMode::Help;
         result.m_message = Parser::formatCommandHelp(*command);
         return result;
     }
-    if (parser.isSet("version"_L1))
+    if (!reserved.contains(u"version"_s) && parser.isSet("version"_L1))
     {
         result.m_mode = ParseMode::Version;
         result.m_message = Parser::formatVersion();
