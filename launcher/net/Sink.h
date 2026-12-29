@@ -62,7 +62,7 @@ public:
     virtual ~Sink() = default;
 
     [[nodiscard]] virtual Result<InitStatus> init(QNetworkRequest& request) = 0;
-    [[nodiscard]] virtual Result<> write(QByteArray& data) = 0;
+    [[nodiscard]] virtual Result<> write(const QByteArray& data) = 0;
     virtual void abort() = 0;
     [[nodiscard]] virtual Result<> finalize(QNetworkReply& reply) = 0;
 
@@ -82,22 +82,18 @@ public:
     }
 
 protected:
-    [[nodiscard]] Result<> initAllValidators(QNetworkRequest& request)
+    void initAllValidators()
     {
         for (auto& validator : m_validators)
         {
-            if (auto res = validator->init(request); !res)
-            {
-                return res;
-            }
+            validator->init();
         }
-        return {};
     }
-    [[nodiscard]] Result<> finalizeAllValidators(QNetworkReply& reply)
+    [[nodiscard]] Result<> finalizeAllValidators()
     {
         for (auto& validator : m_validators)
         {
-            if (auto res = validator->validate(reply); !res)
+            if (auto res = validator->validate(); !res)
             {
                 return res;
             }
@@ -111,16 +107,12 @@ protected:
             validator->abort();
         }
     }
-    [[nodiscard]] Result<> writeAllValidators(QByteArray& data)
+    void writeAllValidators(const QByteArray& data)
     {
         for (auto& validator : m_validators)
         {
-            if (auto res = validator->write(data); !res)
-            {
-                return res;
-            }
+            validator->write(data);
         }
-        return {};
     }
 
     std::vector<std::unique_ptr<Validator>> m_validators;

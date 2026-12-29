@@ -41,6 +41,9 @@
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QDebug>
+#include <QString>
+
+#include <utility>
 
 namespace Net
 {
@@ -49,31 +52,36 @@ class ChecksumValidator : public Validator
 public:
     ChecksumValidator(QCryptographicHash::Algorithm algorithm,
                       QByteArray expected = QByteArray())
-        : m_checksum(algorithm), m_expected(expected) {};
+        : m_checksum(algorithm), m_expected(std::move(expected)) {};
     virtual ~ChecksumValidator() = default;
 
 public:
-    Result<> init(QNetworkRequest&) override
+    void init() override
     {
         m_checksum.reset();
-        return {};
     }
 
-    Result<> write(QByteArray& data) override
+    void write(const QByteArray& data) override
     {
         m_checksum.addData(data);
-        return {};
     }
 
-    void abort() override {}
-
-    Result<> validate(QNetworkReply&) override
+    void abort() override
     {
-        if (m_expected.size() && m_expected != hash())
+        m_checksum.reset();
+    }
+
+    Result<> validate() override
+    {
+        const QByteArray actual = hash();
+        if (!m_expected.isEmpty() && m_expected != actual)
         {
-            qCWarning(lcNet) << "Checksum mismatch, download is bad.";
-            return Unexpected(
-                QStringLiteral("Checksum mismatch, download is bad."));
+            const QString reason =
+                QStringLiteral("Checksum mismatch: expected %1, got %2")
+                    .arg(QString::fromLatin1(m_expected.toHex()),
+                         QString::fromLatin1(actual.toHex()));
+            qCWarning(lcNet) << reason;
+            return Unexpected(reason);
         }
         return {};
     }
@@ -85,7 +93,7 @@ public:
 
     void setExpected(QByteArray expected)
     {
-        m_expected = expected;
+        m_expected = std::move(expected);
     }
 
 private:

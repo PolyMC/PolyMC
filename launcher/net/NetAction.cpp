@@ -61,6 +61,7 @@ constexpr int k_transfer_timeout_ms = 60000;
 constexpr int k_max_redirects = 20;
 constexpr int k_max_rate_limit_retries = 4;
 constexpr int64_t k_max_retry_delay_seconds = 60;
+constexpr qsizetype k_max_error_body_bytes = 4096;
 
 bool isRedirectStatusCode(int code)
 {
@@ -221,6 +222,7 @@ void NetAction::startRequest()
     m_http_status = 0;
     m_network_error = QNetworkReply::NoError;
     m_error_string.clear();
+    m_error_body.clear();
 
     QNetworkRequest request(m_current_url);
     if (m_sink)
@@ -327,6 +329,17 @@ void NetAction::snapshotReply(QNetworkReply& reply)
         reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     m_network_error = reply.error();
     m_error_string = reply.errorString();
+}
+
+void NetAction::appendErrorBody(const QByteArray& chunk)
+{
+    if (chunk.isEmpty() || m_error_body.size() >= k_max_error_body_bytes)
+    {
+        return;
+    }
+    const qsizetype remaining = k_max_error_body_bytes - m_error_body.size();
+    const qsizetype take = PMC_MIN(remaining, chunk.size());
+    m_error_body.append(chunk.constData(), take);
 }
 
 bool NetAction::abort()
@@ -451,13 +464,23 @@ void NetAction::onSslErrors(const QList<QSslError>& errors)
 
 void NetAction::onReadyRead()
 {
-    if (!m_sink || !m_reply || m_retry_timer.isActive())
+    if (!m_reply || m_retry_timer.isActive())
+    {
+        return;
+    }
+    const QByteArray data = m_reply->readAll();
+    const int status =
+        m_reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status >= 400)
+    {
+        appendErrorBody(data);
+    }
+    if (!m_sink)
     {
         return;
     }
     if (m_transfer_state == State::Running)
     {
-        QByteArray data = m_reply->readAll();
         if (auto res = m_sink->write(data); !res)
         {
             m_transfer_state = State::Failed;
@@ -466,7 +489,8 @@ void NetAction::onReadyRead()
                               << m_error_string;
         }
     }
-    else
+    else if (status < 400 && m_transfer_state != State::Failed &&
+             m_transfer_state != State::AbortedByUser)
     {
         qCCritical(lcNet) << "Cannot write transfer data in state" << m_status;
     }
@@ -562,8 +586,22 @@ void NetAction::onFinished()
     }
     if (m_transfer_state == State::Failed)
     {
+        if (m_http_status >= 400)
+        {
+            appendErrorBody(m_reply->readAll());
+        }
         qCDebug(lcNet) << "Transfer failed in previous step:"
                  << m_current_url.toString();
+        if (m_http_status > 0)
+        {
+            qCCritical(lcNet) << "HTTP status:" << m_http_status
+                              << m_error_string;
+        }
+        if (!m_error_body.isEmpty())
+        {
+            qCCritical(lcNet)
+                << "Response from server:" << m_error_body.trimmed();
+        }
         const QString reason = m_error_string;
         if (m_sink)
         {

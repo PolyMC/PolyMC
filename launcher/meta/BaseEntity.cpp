@@ -48,23 +48,21 @@ public: /* con/des */
     virtual ~ParsingValidator() {};
 
 public: /* methods */
-    Result<> init(QNetworkRequest&) override
+    void init() override
     {
         // Downloads can be retried with the same validator, don't keep the data
         // of an earlier attempt
         data.clear();
-        return {};
     }
-    Result<> write(QByteArray& chunk) override
+    void write(const QByteArray& chunk) override
     {
         data.append(chunk);
-        return {};
     }
     void abort() override
     {
         QByteArray{}.swap(data);
     }
-    Result<> validate(QNetworkReply&) override
+    Result<> validate() override
     {
         QByteArray payload;
         payload.swap(data);

@@ -54,7 +54,7 @@ public:
     ~FileSink() override;
 
     Result<InitStatus> init(QNetworkRequest& request) override;
-    Result<> write(QByteArray& data) override;
+    Result<> write(const QByteArray& data) override;
     void abort() override;
     Result<> finalize(QNetworkReply& reply) override;
 

@@ -118,23 +118,13 @@ Result<Sink::InitStatus> FileSink::init(QNetworkRequest& request)
         return Unexpected(err);
     }
 
-    if (auto res = initAllValidators(request); !res)
-    {
-        discardOutput();
-        return Unexpected(std::move(res).error());
-    }
+    initAllValidators();
     return InitStatus::Running;
 }
 
-Result<> FileSink::write(QByteArray& data)
+Result<> FileSink::write(const QByteArray& data)
 {
-    if (auto res = writeAllValidators(data); !res)
-    {
-        qCCritical(lcNet) << res.error();
-        discardOutput();
-        wroteAnyData = false;
-        return res;
-    }
+    writeAllValidators(data);
     if (m_output_file->write(data) != data.size())
     {
         const QString err = QStringLiteral("Failed writing into ") +
@@ -185,7 +175,7 @@ Result<> FileSink::finalize(QNetworkReply& reply)
         // ask validators for data consistency
         // we only do this for actual downloads, not 'your data is still the
         // same' cache hits
-        if (auto res = finalizeAllValidators(reply); !res)
+        if (auto res = finalizeAllValidators(); !res)
         {
             return res;
         }

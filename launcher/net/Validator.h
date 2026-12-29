@@ -35,8 +35,6 @@
 #pragma once
 
 #include <QByteArray>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 
 #include "Result.h"
 
@@ -49,9 +47,9 @@ public: /* con/des */
     virtual ~Validator() = default;
 
 public: /* methods */
-    [[nodiscard]] virtual Result<> init(QNetworkRequest& request) = 0;
-    [[nodiscard]] virtual Result<> write(QByteArray& data) = 0;
+    virtual void init() = 0;
+    virtual void write(const QByteArray& data) = 0;
     virtual void abort() = 0;
-    [[nodiscard]] virtual Result<> validate(QNetworkReply& reply) = 0;
+    [[nodiscard]] virtual Result<> validate() = 0;
 };
 }  // namespace Net

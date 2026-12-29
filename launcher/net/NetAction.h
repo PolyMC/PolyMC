@@ -145,6 +145,7 @@ private:
     void startRequest();
     void resetReply();
     void snapshotReply(QNetworkReply& reply);
+    void appendErrorBody(const QByteArray& chunk);
     bool handleRedirect();
 
     QNetworkAccessManager* m_network = nullptr;
@@ -159,4 +160,5 @@ private:
     int m_http_status = 0;
     QNetworkReply::NetworkError m_network_error = QNetworkReply::NoError;
     QString m_error_string;
+    QByteArray m_error_body;
 };

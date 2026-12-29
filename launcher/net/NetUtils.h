@@ -19,28 +19,31 @@
 #pragma once
 
 #include <QNetworkReply>
-#include <QSet>
 
 namespace Net
 {
-inline bool isApplicationError(QNetworkReply::NetworkError x)
+constexpr bool isApplicationError(QNetworkReply::NetworkError error) noexcept
 {
     // Mainly taken from
     // https://github.com/qt/qtbase/blob/dev/src/network/access/qhttpthreaddelegate.cpp
-    static QSet<QNetworkReply::NetworkError> errors = {
-        QNetworkReply::ProtocolInvalidOperationError,
-        QNetworkReply::AuthenticationRequiredError,
-        QNetworkReply::ContentAccessDenied,
-        QNetworkReply::ContentNotFoundError,
-        QNetworkReply::ContentOperationNotPermittedError,
-        QNetworkReply::ProxyAuthenticationRequiredError,
-        QNetworkReply::ContentConflictError,
-        QNetworkReply::ContentGoneError,
-        QNetworkReply::InternalServerError,
-        QNetworkReply::OperationNotImplementedError,
-        QNetworkReply::ServiceUnavailableError,
-        QNetworkReply::UnknownServerError,
-        QNetworkReply::UnknownContentError};
-    return errors.contains(x);
+    switch (error)
+    {
+        case QNetworkReply::ProtocolInvalidOperationError:
+        case QNetworkReply::AuthenticationRequiredError:
+        case QNetworkReply::ContentAccessDenied:
+        case QNetworkReply::ContentNotFoundError:
+        case QNetworkReply::ContentOperationNotPermittedError:
+        case QNetworkReply::ProxyAuthenticationRequiredError:
+        case QNetworkReply::ContentConflictError:
+        case QNetworkReply::ContentGoneError:
+        case QNetworkReply::InternalServerError:
+        case QNetworkReply::OperationNotImplementedError:
+        case QNetworkReply::ServiceUnavailableError:
+        case QNetworkReply::UnknownServerError:
+        case QNetworkReply::UnknownContentError:
+            return true;
+        default:
+            return false;
+    }
 }
 }  // namespace Net

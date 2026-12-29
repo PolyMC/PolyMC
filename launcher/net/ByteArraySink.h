@@ -53,20 +53,18 @@ public:
     virtual ~ByteArraySink() = default;
 
 public:
-    Result<InitStatus> init(QNetworkRequest& request) override
+    Result<InitStatus> init(QNetworkRequest& /*request*/) override
     {
         m_output->clear();
-        if (auto res = initAllValidators(request); !res)
-        {
-            return Unexpected(std::move(res).error());
-        }
+        initAllValidators();
         return InitStatus::Running;
     }
 
-    Result<> write(QByteArray& data) override
+    Result<> write(const QByteArray& data) override
     {
         m_output->append(data);
-        return writeAllValidators(data);
+        writeAllValidators(data);
+        return {};
     }
 
     void abort() override
@@ -75,9 +73,9 @@ public:
         failAllValidators();
     }
 
-    Result<> finalize(QNetworkReply& reply) override
+    Result<> finalize(QNetworkReply& /*reply*/) override
     {
-        return finalizeAllValidators(reply);
+        return finalizeAllValidators();
     }
 
     bool hasLocalData() override
