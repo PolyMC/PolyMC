@@ -1610,8 +1610,7 @@ void MainWindow::updateToolsMenu()
         QAction* profiler_action = launch_menu->addAction(profiler->name());
         QAction* profiler_offline_action =
             launch_menu->addAction(tr("%1 Offline").arg(profiler->name()));
-        QString error;
-        if (!profiler->check(&error))
+        if (!profiler->check())
         {
             profiler_action->setDisabled(true);
             profiler_offline_action->setDisabled(true);

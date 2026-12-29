@@ -18,27 +18,24 @@ QString MCEditTool::path() const
     return m_settings->get(u"MCEditPath"_s).toString();
 }
 
-bool MCEditTool::check(const QString& path, QString& error) const
+Result<> MCEditTool::check(const QString& path) const
 {
     if (path.isEmpty())
     {
-        error = QObject::tr("Path is empty");
-        return false;
+        return Unexpected(QObject::tr("Path is empty"));
     }
     const QDir dir(path);
     if (!dir.exists())
     {
-        error = QObject::tr("Path does not exist");
-        return false;
+        return Unexpected(QObject::tr("Path does not exist"));
     }
     if (!dir.exists(u"mcedit.sh"_s) && !dir.exists(u"mcedit.py"_s) &&
         !dir.exists(u"mcedit.exe"_s) && !dir.exists(u"Contents"_s) &&
         !dir.exists(u"mcedit2.exe"_s))
     {
-        error = QObject::tr("Path does not seem to be a MCEdit path");
-        return false;
+        return Unexpected(QObject::tr("Path does not seem to be a MCEdit path"));
     }
-    return true;
+    return {};
 }
 
 QString MCEditTool::getProgramPath() const

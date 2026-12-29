@@ -22,6 +22,7 @@
 #include <QString>
 #include <QStringList>
 
+#include "Result.h"
 #include "minecraft/MinecraftInstance.h"
 #include "settings/SettingsObject.h"
 
@@ -73,8 +74,8 @@ public:
     virtual void registerSettings(SettingsObjectPtr settings) = 0;
     virtual BaseProfiler* createProfiler(InstancePtr instance,
                                          QObject* parent = nullptr) = 0;
-    virtual bool check(QString* error) = 0;
-    virtual bool check(const QString& path, QString* error) = 0;
+    [[nodiscard]] virtual Result<> check() const = 0;
+    [[nodiscard]] virtual Result<> check(const QString& path) const = 0;
 
 protected:
     SettingsObjectPtr m_global_settings;
@@ -90,8 +91,8 @@ public:
     void registerSettings(SettingsObjectPtr settings) override;
     BaseProfiler* createProfiler(InstancePtr instance,
                                  QObject* parent = nullptr) override;
-    bool check(QString* error) override;
-    bool check(const QString& path, QString* error) override;
+    Result<> check() const override;
+    Result<> check(const QString& path) const override;
 };
 
 class JVisualVMFactory : public BaseProfilerFactory
@@ -104,6 +105,6 @@ public:
     void registerSettings(SettingsObjectPtr settings) override;
     BaseProfiler* createProfiler(InstancePtr instance,
                                  QObject* parent = nullptr) override;
-    bool check(QString* error) override;
-    bool check(const QString& path, QString* error) override;
+    Result<> check() const override;
+    Result<> check(const QString& path) const override;
 };

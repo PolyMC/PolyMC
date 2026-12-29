@@ -151,42 +151,30 @@ BaseProfiler* JProfilerFactory::createProfiler(InstancePtr /*instance*/,
     return new BaseProfiler(m_global_settings, &buildJProfilerCommand, parent);
 }
 
-bool JProfilerFactory::check(QString* error)
+Result<> JProfilerFactory::check() const
 {
-    return check(m_global_settings->get(u"JProfilerPath"_s).toString(), error);
+    return check(m_global_settings->get(u"JProfilerPath"_s).toString());
 }
 
-bool JProfilerFactory::check(const QString& path, QString* error)
+Result<> JProfilerFactory::check(const QString& path) const
 {
     if (path.isEmpty())
     {
-        if (error)
-        {
-            *error = QObject::tr("Empty path");
-        }
-        return false;
+        return Unexpected(QObject::tr("Empty path"));
     }
     const QDir dir(path);
     if (!dir.exists())
     {
-        if (error)
-        {
-            *error = QObject::tr("Path does not exist");
-        }
-        return false;
+        return Unexpected(QObject::tr("Path does not exist"));
     }
     if (!dir.exists(u"bin"_s) ||
         !(dir.exists(u"bin/jprofiler"_s) ||
           dir.exists(u"bin/jprofiler.exe"_s)) ||
         !dir.exists(u"bin/agent.jar"_s))
     {
-        if (error)
-        {
-            *error = QObject::tr("Invalid JProfiler install");
-        }
-        return false;
+        return Unexpected(QObject::tr("Invalid JProfiler install"));
     }
-    return true;
+    return {};
 }
 
 void JVisualVMFactory::registerSettings(SettingsObjectPtr settings)
@@ -201,32 +189,24 @@ BaseProfiler* JVisualVMFactory::createProfiler(InstancePtr /*instance*/,
     return new BaseProfiler(m_global_settings, &buildJVisualVMCommand, parent);
 }
 
-bool JVisualVMFactory::check(QString* error)
+Result<> JVisualVMFactory::check() const
 {
-    return check(m_global_settings->get(u"JVisualVMPath"_s).toString(), error);
+    return check(m_global_settings->get(u"JVisualVMPath"_s).toString());
 }
 
-bool JVisualVMFactory::check(const QString& path, QString* error)
+Result<> JVisualVMFactory::check(const QString& path) const
 {
     if (path.isEmpty())
     {
-        if (error)
-        {
-            *error = QObject::tr("Empty path");
-        }
-        return false;
+        return Unexpected(QObject::tr("Empty path"));
     }
     const QFileInfo file_info(path);
     if (!file_info.isExecutable() ||
         !file_info.fileName().contains("visualvm"_L1))
     {
-        if (error)
-        {
-            *error = QObject::tr("Invalid path to JVisualVM");
-        }
-        return false;
+        return Unexpected(QObject::tr("Invalid path to JVisualVM"));
     }
-    return true;
+    return {};
 }
 
 #include "moc_BaseProfiler.cpp"

@@ -300,11 +300,9 @@ Result<> parseIndexJson(const QByteArray& data,
     }
     if (file_type.value() != "MMC-TRANSLATION-INDEX"_L1)
     {
-        qCCritical(lcLauncher)
-            << "Translations Download Failed: index file is of "
-               "unknown file type"
-            << file_type.value();
-        return {};
+        return Unexpected(
+            u"Translations index file has unknown file type: "_s +
+            file_type.value());
     }
     auto version = Json::requireInteger(doc, "version");
     if (!version)
@@ -313,11 +311,9 @@ Result<> parseIndexJson(const QByteArray& data,
     }
     if (version.value() > 2)
     {
-        qCCritical(lcLauncher)
-            << "Translations Download Failed: index file is of "
-               "unknown format version"
-            << version.value();
-        return {};
+        return Unexpected(
+            u"Translations index file has unknown format version: %1"_s.arg(
+                version.value()));
     }
     auto language_objects_res = Json::requireObject(doc, "languages");
     if (!language_objects_res)

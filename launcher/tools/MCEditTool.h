@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include "Result.h"
 #include "settings/SettingsObject.h"
 
 class MCEditTool
@@ -8,7 +9,7 @@ class MCEditTool
 public:
     MCEditTool(SettingsObjectPtr settings);
     QString path() const;
-    bool check(const QString& path, QString& error) const;
+    [[nodiscard]] Result<> check(const QString& path) const;
     QString getProgramPath() const;
 
 private:

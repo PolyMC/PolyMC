@@ -95,14 +95,13 @@ constexpr ToolSpec k_tool_specs[3] = {
      "https://www.mcedit.net/"},
 };
 
-bool checkToolInstall(const ToolSpec& spec, const QString& path, QString& error)
+Result<> checkToolInstall(const ToolSpec& spec, const QString& path)
 {
     if (spec.profiler_id.isEmpty())
     {
-        return APPLICATION->mcedit()->check(path, error);
+        return APPLICATION->mcedit()->check(path);
     }
-    return APPLICATION->profiler(QString(spec.profiler_id))
-        ->check(path, &error);
+    return APPLICATION->profiler(QString(spec.profiler_id))->check(path);
 }
 }  // namespace
 
@@ -233,7 +232,6 @@ void ExternalToolsPage::onToolBrowseClicked()
         }
         const ToolSpec& spec = k_tool_specs[i];
         QString raw_dir = m_tools[i].path_edit->text();
-        QString error;
         while (true)
         {
             raw_dir = spec.pick_directory
@@ -246,12 +244,12 @@ void ExternalToolsPage::onToolBrowseClicked()
                 break;
             }
             const QString cooked_dir = FS::normalizePath(raw_dir);
-            if (!checkToolInstall(spec, cooked_dir, error))
+            if (const auto res = checkToolInstall(spec, cooked_dir); !res)
             {
                 QMessageBox::critical(
                     this, tr("Error"),
                     tr("Error while checking %1 install:\n%2")
-                        .arg(QString::fromLatin1(spec.name), error));
+                        .arg(QString::fromLatin1(spec.name), res.error()));
                 continue;
             }
             m_tools[i].path_edit->setText(cooked_dir);
@@ -270,13 +268,14 @@ void ExternalToolsPage::onToolCheckClicked()
             continue;
         }
         const ToolSpec& spec = k_tool_specs[i];
-        QString error;
-        if (!checkToolInstall(spec, m_tools[i].path_edit->text(), error))
+        if (const auto res =
+                checkToolInstall(spec, m_tools[i].path_edit->text());
+            !res)
         {
             QMessageBox::critical(
                 this, tr("Error"),
                 tr("Error while checking %1 install:\n%2")
-                    .arg(QString::fromLatin1(spec.name), error));
+                    .arg(QString::fromLatin1(spec.name), res.error()));
         }
         else
         {
