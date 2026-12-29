@@ -195,10 +195,6 @@ public:
     {
         m_read_only = readonly;
     }
-    [[nodiscard]] bool isReadOnly() const noexcept
-    {
-        return m_read_only;
-    }
 
     QString getBasePath(const QString& base) const;
 

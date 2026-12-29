@@ -118,20 +118,12 @@ QSet<QString> configureParser(QCommandLineParser& parser, bool include_gui,
         }
     }
 
-    static const QList<OptionSpec> non_builtin_globals = {
-        {u"dir"_s, u'd', u"directory"_s,
-         u"Use a custom path as application root (use '.' for current "
-         "directory)"_s,
-         false},
-        {u"json"_s, QChar(), QString(),
-         u"Output machine-readable JSON on stdout"_s, false},
-        {u"quiet"_s, u'q', QString(),
-         u"Suppress non-error output (JSON results are still printed with "
-         "--json)"_s,
-         false},
-    };
-    addOptionSpecs(parser, non_builtin_globals,
-                   cmd_opts ? &reserved : nullptr);
+    QSet<QString> skip = reserved;
+    skip.insert(u"help"_s);
+    skip.insert(u"h"_s);
+    skip.insert(u"version"_s);
+    skip.insert(u"v"_s);
+    addOptionSpecs(parser, globalOptions(), &skip);
 
     if (!reserved.contains(u"help"_s) && !reserved.contains(u"h"_s))
     {

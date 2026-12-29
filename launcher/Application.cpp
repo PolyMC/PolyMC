@@ -412,7 +412,6 @@ struct ApplicationPrivate
     bool m_read_only = false;
     bool m_json_output = false;
     bool m_quiet_output = false;
-    bool m_cli_changes_data = false;
     QList<QByteArray> m_pending_messages;
     std::unique_ptr<QEventLoopLocker> m_cli_event_loop_locker;
     std::unique_ptr<Cli::Output> m_cli_output;
@@ -869,7 +868,6 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
 {
     m_d->m_headless = true;
     Cli::Command* command = parsed.m_command;
-    m_d->m_cli_changes_data = command->changesData();
     m_d->m_read_only = !command->changesData();
     m_d->m_cli_output =
         std::make_unique<Cli::Output>(parsed.m_json, parsed.m_quiet);

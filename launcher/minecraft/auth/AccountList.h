@@ -114,10 +114,6 @@ public:
     {
         m_read_only = readonly;
     }
-    [[nodiscard]] bool isReadOnly() const noexcept
-    {
-        return m_read_only;
-    }
 
     bool loadList();
     bool loadV3(const QJsonObject& root);

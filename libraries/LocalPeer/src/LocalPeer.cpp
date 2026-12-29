@@ -480,14 +480,6 @@ bool LocalPeer::tryAcquireLock()
 }
 
 
-bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
-{
-    if (!isClient())
-        return false;
-
-    return sendMessageToExisting(message, timeout);
-}
-
 bool LocalPeer::sendMessageToExisting(const QByteArray &message, int timeout)
 {
     return sendMessageWithStatus(message, timeout) == SendStatus::Delivered;
