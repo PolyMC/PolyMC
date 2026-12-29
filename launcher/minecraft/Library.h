@@ -77,7 +77,6 @@ public:
         new_library->m_extractExcludes = base->m_extractExcludes;
         new_library->m_nativeClassifiers = base->m_nativeClassifiers;
         new_library->m_rules = base->m_rules;
-        new_library->m_storagePrefix = base->m_storagePrefix;
         new_library->m_mojangDownloads = base->m_mojangDownloads;
         new_library->m_filename = base->m_filename;
         return new_library;
@@ -123,8 +122,6 @@ public: /* methods */
     {
         return m_nativeClassifiers.size() != 0;
     }
-
-    void setStoragePrefix(const QString& prefix = QString());
 
     /// Set the url base for downloads
     void setRepositoryURL(const QString& url)
@@ -241,12 +238,6 @@ protected: /* data */
      * PolyMC-specific type hint - modifies how the library is treated
      */
     QString m_hint;
-
-    /**
-     * storage - by default the local libraries folder in polymc, but could be
-     * elsewhere PolyMC specific, because of FTB.
-     */
-    QString m_storagePrefix;
 
     /// true if the library had an extract/excludes section (even empty)
     bool m_hasExcludes = false;

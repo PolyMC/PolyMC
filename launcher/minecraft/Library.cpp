@@ -355,11 +355,6 @@ QString Library::getCompatibleNative(const RuntimeContext& context) const
     return entry.value();
 }
 
-void Library::setStoragePrefix(const QString& prefix)
-{
-    m_storagePrefix = prefix;
-}
-
 QString Library::defaultStoragePrefix()
 {
     return u"libraries/"_s;
@@ -367,11 +362,7 @@ QString Library::defaultStoragePrefix()
 
 QString Library::storagePrefix() const
 {
-    if (m_storagePrefix.isEmpty())
-    {
-        return defaultStoragePrefix();
-    }
-    return m_storagePrefix;
+    return defaultStoragePrefix();
 }
 
 QString Library::filename(const RuntimeContext& context) const
