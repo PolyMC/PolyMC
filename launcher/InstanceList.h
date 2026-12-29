@@ -93,19 +93,21 @@ public:
     [[nodiscard]] QStringList getGroups() const;
     [[nodiscard]] bool isGroupCollapsed(const QString& group) const;
     [[nodiscard]] GroupId getInstanceGroup(const InstanceId& id) const;
-    void setInstanceGroup(const InstanceId& id, const GroupId& name);
+    bool setInstanceGroup(const InstanceId& id, const GroupId& name);
     void deleteGroup(const GroupId& name);
 
-    void trashInstance(const InstanceId& id);
+    bool trashInstance(const InstanceId& id);
     [[nodiscard]] bool trashedSomething() const;
     void undoTrashInstance();
-    void deleteInstance(const InstanceId& id);
+    bool deleteInstance(const InstanceId& id);
 
     Task* wrapInstanceTask(InstanceTask* task);
     QString getStagedInstancePath();
     bool commitStagedInstance(const QString& path, const InstanceName& name,
                               const QString& group, bool overwrite,
-                              const QString& target = QString());
+                              const QString& target = QString(),
+                              QString* committed_id = nullptr,
+                              bool* group_saved = nullptr);
     bool destroyStagingPath(const QString& path);
 
     int64_t getTotalPlayTime();
@@ -125,6 +127,8 @@ Q_SIGNALS:
     void instanceSelectRequest(QString id);
     void trashInstanceFailed(QString id, QString name);
     void deleteInstanceFailed(QString id, QString name);
+    void trashInstanceFinished(QString id, bool ok, QString trashed_location);
+    void deleteInstanceFinished(QString id, bool ok);
 
 public Q_SLOTS:
     void onSettingChanged(const QString& id, const QVariant& value);
@@ -175,12 +179,13 @@ private:
     void removeInstanceRange(int& front, int& back, int current);
     InstancePtr takeInstanceForRemoval(const InstanceId& id);
     void startPendingTask(PendingTask task, QFuture<PendingResult> future);
-    static PendingResult runTrashWorker(QString instance_root);
+    static PendingResult runTrashWorker(QString inst_dir,
+                                        QString instance_root);
     static PendingResult runDeleteWorker(QString inst_dir,
                                          QString instance_root);
     static PendingResult runRestoreWorker(QString trash_path,
                                           QString poly_path);
-    void saveGroupList();
+    bool saveGroupList();
     QList<InstanceId> discoverInstances();
     InstancePtr loadInstance(const InstanceId& id);
 

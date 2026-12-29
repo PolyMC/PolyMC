@@ -41,6 +41,11 @@ public:
     bool abort() override;
     bool canAbort() const override;
 
+    [[nodiscard]] QString committedInstanceId() const
+    {
+        return m_committed_id;
+    }
+
 protected:
     void executeTask() override;
     QStringList warnings() const override;
@@ -62,5 +67,6 @@ private:
     unique_qobject_ptr<InstanceTask> m_child;
     InstanceName m_instance_name;
     QString m_group_name;
+    QString m_committed_id;
     QTimer m_backoff_timer;
 };

@@ -177,13 +177,18 @@ bool isSafeComponentPathPart(const QString& value)
 
 // Save the given component container data to a file
 bool savePackProfile(const QString& filename,
-                     const ComponentContainer& container)
+                     const ComponentContainer& container,
+                     const Component* skip = nullptr)
 {
     QJsonObject obj;
     obj.insert(u"formatVersion"_s, g_current_components_file_version);
     QJsonArray components_array;
     for (const auto& component : container)
     {
+        if (component.get() == skip)
+        {
+            continue;
+        }
         components_array.append(componentToJsonV1(component.get()));
     }
     obj.insert(u"components"_s, components_array);
@@ -256,13 +261,14 @@ bool savePackProfile(const QString& filename,
 
 // BEGIN: save/load logic
 
-void PackProfile::saveNow()
+bool PackProfile::saveNow()
 {
     if (saveIsScheduled())
     {
         d->m_saveTimer.stop();
-        save_internal();
+        return save_internal();
     }
+    return true;
 }
 
 bool PackProfile::saveIsScheduled() const
@@ -323,21 +329,23 @@ QString PackProfile::patchFilePathForUid(const QString& uid) const
                            uid + u".json"_s);
 }
 
-void PackProfile::save_internal()
+bool PackProfile::save_internal()
 {
     if (d->m_instance && d->m_instance->settings() &&
         d->m_instance->settings()->isReadOnly())
     {
         d->dirty = false;
-        return;
+        return true;
     }
     qCDebug(lcMinecraft) << "Component list save performed now for"
                          << d->m_instance->name();
     const auto filename = componentsFilePath();
-    if (savePackProfile(filename, d->components))
+    const bool ok = savePackProfile(filename, d->components);
+    if (ok)
     {
         d->dirty = false;
     }
+    return ok;
 }
 
 Result<> PackProfile::load()
@@ -396,7 +404,18 @@ Result<> PackProfile::ensureLoaded()
     {
         return Unexpected(tr("Component update is already in progress."));
     }
-    return load();
+    if (auto res = load(); !res)
+    {
+        return res;
+    }
+    for (const auto& component : d->components)
+    {
+        if (!component->m_loaded)
+        {
+            component->loadLocalPatch(false);
+        }
+    }
+    return {};
 }
 
 Result<> PackProfile::reload(Net::Mode netmode)
@@ -554,20 +573,36 @@ bool PackProfile::remove(const int index)
         return false;
     }
 
-    if (!removeComponent_internal(patch))
+    const QString patch_id = patch->getID();
+    const bool read_only = d->m_instance && d->m_instance->settings() &&
+                           d->m_instance->settings()->isReadOnly();
+    if (d->loaded && !read_only)
     {
-        qCCritical(lcMinecraft)
-            << "Patch" << patch->getID() << "could not be removed";
-        return false;
+        d->m_saveTimer.stop();
+        if (!savePackProfile(componentsFilePath(), d->components, patch))
+        {
+            qCCritical(lcMinecraft)
+                << "Patch" << patch_id
+                << "could not be removed: failed to save component list";
+            return false;
+        }
+        d->dirty = false;
     }
 
-    const QString patch_id = patch->getID();
+    ComponentPtr removed;
     beginRemoveRows(QModelIndex(), index, index);
     d->componentIndex.remove(patch_id);
+    removed = std::move(d->components[static_cast<size_t>(index)]);
     d->components.erase(d->components.begin() + index);
     endRemoveRows();
     invalidateLaunchProfile();
-    scheduleSave();
+
+    if (!read_only && !removeComponent_internal(removed.get()))
+    {
+        qCCritical(lcMinecraft)
+            << "Patch" << patch_id << "could not be removed";
+        return false;
+    }
     return true;
 }
 
