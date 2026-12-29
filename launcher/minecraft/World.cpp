@@ -556,27 +556,6 @@ void World::loadFromLevelDat(const QByteArray& data)
     qCDebug(lcMinecraft) << "GameType:" << m_gameType.toLogString();
 }
 
-bool World::replace(World& with)
-{
-    if (!with.isValid() || m_containerFile == with.m_containerFile)
-    {
-        return false;
-    }
-    if (!destroy())
-    {
-        return false;
-    }
-    const QString target_path =
-        FS::pathCombine(m_containerFile.path(), with.m_folderName);
-    const bool success =
-        FS::copy(with.m_containerFile.filePath(), target_path).run();
-    if (success)
-    {
-        repath(QFileInfo(target_path));
-    }
-    return success;
-}
-
 bool World::destroy()
 {
     if (!is_valid)
