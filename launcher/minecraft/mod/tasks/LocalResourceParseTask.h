@@ -36,13 +36,14 @@
 #include <utility>
 #include <variant>
 
+#include "Result.h"
 #include "minecraft/mod/ModDetails.h"
 #include "minecraft/mod/ResourcePack.h"
 #include "tasks/Task.h"
 
 namespace ResourcePackUtils
 {
-struct Result
+struct PackData
 {
     int pack_format = 0;
     std::pair<int, int> min_format = {0, 0};
@@ -58,13 +59,14 @@ struct Result
 QString processComponent(const QJsonValue& value, bool strikethrough = false,
                          bool underline = false);
 
-void applyResult(ResourcePack& pack, Result&& result);
+void applyPackData(ResourcePack& pack, PackData&& data);
 
-bool process(ResourcePack::Kind kind, ResourceType type, const QFileInfo& info,
-             Result& out);
-bool process(ResourcePack& pack);
-bool processZIP(ResourcePack& pack);
-bool processFolder(ResourcePack& pack);
+[[nodiscard]] Result<PackData> process(ResourcePack::Kind kind,
+                                       ResourceType type,
+                                       const QFileInfo& info);
+[[nodiscard]] Result<> process(ResourcePack& pack);
+[[nodiscard]] Result<> processZIP(ResourcePack& pack);
+[[nodiscard]] Result<> processFolder(ResourcePack& pack);
 }  // namespace ResourcePackUtils
 
 class LocalResourceParseTask : public Task
@@ -98,6 +100,6 @@ private:
     Mode m_mode;
     ResourceType m_type;
     QFileInfo m_file_info;
-    std::variant<ModDetails, ResourcePackUtils::Result> m_result;
+    std::variant<ModDetails, ResourcePackUtils::PackData> m_result;
     std::atomic<bool> m_aborted = false;
 };

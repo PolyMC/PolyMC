@@ -70,11 +70,26 @@ void LocalModUpdateTask::executeTask()
     if (!m_mod.slug.isEmpty() &&
         QFile::exists(m_index_dir.absoluteFilePath(m_mod.slug + u".pw.toml"_s)))
     {
-        old_metadata = Metadata::get(m_index_dir, m_mod.slug);
+        if (auto res = Metadata::get(m_index_dir, m_mod.slug); res)
+        {
+            old_metadata = std::move(res).value();
+        }
+        else
+        {
+            qCWarning(lcModParse) << res.error();
+        }
     }
     if (!matchesProject(old_metadata, m_mod))
     {
-        old_metadata = Metadata::get(m_index_dir, m_mod.addonId);
+        if (auto res = Metadata::get(m_index_dir, m_mod.addonId);
+            res && res.value())
+        {
+            old_metadata = std::move(*res.value());
+        }
+        else
+        {
+            old_metadata = {};
+        }
 
         // The same ID on another provider or Modrinth-compatible source is
         // a different project, so it isn't the old version of this one
@@ -93,16 +108,20 @@ void LocalModUpdateTask::executeTask()
     }
 
     auto packwiz_mod = Metadata::create(m_index_dir, m_mod, m_mod_version);
-    if (packwiz_mod.isValid())
+    if (!packwiz_mod)
     {
-        Metadata::update(m_index_dir, packwiz_mod);
-        emitSucceeded();
+        qCCritical(lcModParse) << packwiz_mod.error();
+        emitFailed(packwiz_mod.error());
+        return;
     }
-    else
+    if (const auto res = Metadata::update(m_index_dir, packwiz_mod.value());
+        !res)
     {
-        qCCritical(lcModParse) << "Tried to update an invalid mod!";
-        emitFailed(tr("Invalid metadata"));
+        qCCritical(lcModParse) << res.error();
+        emitFailed(res.error());
+        return;
     }
+    emitSucceeded();
 }
 
 bool LocalModUpdateTask::abort()

@@ -299,13 +299,11 @@ bool Resource::destroy(QDir& dir, bool preserve)
         qCDebug(lcMinecraft)
             << u"Destroying metadata for '%1' on purpose"_s.arg(name());
 
-        if (m_metadata)
+        const auto res = m_metadata ? Metadata::remove(dir, m_metadata->slug)
+                                    : Metadata::remove(dir, name());
+        if (!res)
         {
-            Metadata::remove(dir, m_metadata->slug);
-        }
-        else
-        {
-            Metadata::remove(dir, name());
+            qCWarning(lcMinecraft) << res.error();
         }
     }
 

@@ -42,11 +42,11 @@ private Q_SLOTS:
             FS::pathCombine(source, u"test_data_pack_boogaloo.zip"_s);
         ResourcePack pack{QFileInfo(zip_dp), ResourcePack::Kind::Data};
 
-        const bool valid = ResourcePackUtils::processZIP(pack);
+        const auto valid = ResourcePackUtils::processZIP(pack);
 
         QCOMPARE(pack.packFormat(), 4);
         QCOMPARE(pack.description(), u"Some data pack 2 boobgaloo"_s);
-        QVERIFY(valid);
+        QVERIFY2(valid, valid ? "" : qPrintable(valid.error()));
     }
 
     void test_parseFolder()
@@ -55,11 +55,11 @@ private Q_SLOTS:
         const QString folder_dp = FS::pathCombine(source, u"test_folder"_s);
         ResourcePack pack{QFileInfo(folder_dp), ResourcePack::Kind::Data};
 
-        const bool valid = ResourcePackUtils::processFolder(pack);
+        const auto valid = ResourcePackUtils::processFolder(pack);
 
         QCOMPARE(pack.packFormat(), 10);
         QCOMPARE(pack.description(), u"Some data pack, maybe"_s);
-        QVERIFY(valid);
+        QVERIFY2(valid, valid ? "" : qPrintable(valid.error()));
     }
 
     void test_parseFolder2()
@@ -69,12 +69,12 @@ private Q_SLOTS:
             FS::pathCombine(source, u"another_test_folder"_s);
         ResourcePack pack{QFileInfo(folder_dp), ResourcePack::Kind::Data};
 
-        const bool valid = ResourcePackUtils::process(pack);
+        const auto valid = ResourcePackUtils::process(pack);
 
         QCOMPARE(pack.packFormat(), 6);
         QCOMPARE(pack.description(),
                  u"Some data pack three, leaves on the tree"_s);
-        QVERIFY(valid);
+        QVERIFY2(valid, valid ? "" : qPrintable(valid.error()));
     }
 };
 

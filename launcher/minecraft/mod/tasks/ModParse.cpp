@@ -20,7 +20,6 @@
 
 #include <toml++/toml.h>
 #include <QByteArray>
-#include <QFile>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -51,11 +50,12 @@ QString normalizeHomeUrl(QString url)
     return url;
 }
 
-ModDetails getInfoFromArray(const QJsonArray& array)
+[[nodiscard]] Result<ModDetails> getInfoFromArray(const QJsonArray& array)
 {
-    if (!array.at(0).isObject())
+    if (array.isEmpty() || !array.at(0).isObject())
     {
-        return {};
+        return Unexpected(
+            u"mcmod.info mod list does not start with a JSON object."_s);
     }
     ModDetails details;
     const QJsonObject first_object = array.at(0).toObject();
@@ -82,11 +82,14 @@ ModDetails getInfoFromArray(const QJsonArray& array)
     return details;
 }
 
-ModDetails readMCModInfo(const QByteArray& contents)
+[[nodiscard]] Result<ModDetails> readMCModInfo(const QByteArray& contents)
 {
-    QJsonParseError json_error;
-    const QJsonDocument json_document =
-        QJsonDocument::fromJson(contents, &json_error);
+    auto doc_res = Json::requireDocument(contents, "mcmod.info"_L1);
+    if (!doc_res)
+    {
+        return Unexpected(std::move(doc_res).error());
+    }
+    const QJsonDocument json_document = std::move(doc_res).value();
     if (json_document.isArray())
     {
         return getInfoFromArray(json_document.array());
@@ -110,7 +113,8 @@ ModDetails readMCModInfo(const QByteArray& contents)
         {
             qCCritical(lcModParse) << "BAD stuff happened to mod json:";
             qCCritical(lcModParse) << contents;
-            return {};
+            return Unexpected(
+                u"Unsupported mcmod.info version %1."_s.arg(version));
         }
         auto mod_list_value = root_object.value("modlist"_L1);
         if (mod_list_value.isUndefined())
@@ -121,11 +125,12 @@ ModDetails readMCModInfo(const QByteArray& contents)
         {
             return getInfoFromArray(mod_list_value.toArray());
         }
+        return Unexpected(u"mcmod.info is missing a modList array."_s);
     }
-    return {};
+    return Unexpected(u"mcmod.info must be a JSON array or object."_s);
 }
 
-ModDetails readMCModTOML(QByteArrayView contents)
+[[nodiscard]] Result<ModDetails> readMCModTOML(QByteArrayView contents)
 {
     ModDetails details;
 
@@ -134,7 +139,10 @@ ModDetails readMCModTOML(QByteArrayView contents)
     toml::parse_result parse_result = toml::parse(toml_view);
     if (!parse_result)
     {
-        return {};
+        const auto description = parse_result.error().description();
+        return Unexpected(u"Failed to parse mods.toml: %1"_s.arg(
+            QString::fromUtf8(description.data(),
+                              static_cast<qsizetype>(description.size()))));
     }
     const toml::table toml_data = std::move(parse_result).table();
 
@@ -143,7 +151,7 @@ ModDetails readMCModTOML(QByteArrayView contents)
     {
         qCWarning(lcModParse)
             << "Corrupted mods.toml? Couldn't find [[mods]] array!";
-        return {};
+        return Unexpected(u"mods.toml is missing [[mods]] array."_s);
     }
 
     const auto* first_mod_entry = mods_array->get(0);
@@ -152,14 +160,14 @@ ModDetails readMCModTOML(QByteArrayView contents)
         qCWarning(lcModParse)
             << "Corrupted mods.toml? [[mods]] didn't have an element at "
                "index 0!";
-        return {};
+        return Unexpected(u"mods.toml [[mods]] array is empty."_s);
     }
     const auto* mod_table = first_mod_entry->as_table();
     if (!mod_table)
     {
         qCWarning(lcModParse)
             << "Corrupted mods.toml? [[mods]] was not a table!";
-        return {};
+        return Unexpected(u"mods.toml [[mods]] entry is not a table."_s);
     }
 
     if (const auto* mod_id_value = (*mod_table)["modId"].as_string())
@@ -211,12 +219,20 @@ ModDetails readMCModTOML(QByteArrayView contents)
     return details;
 }
 
-ModDetails readFabricModInfo(const QByteArray& contents)
+[[nodiscard]] Result<ModDetails> readFabricModInfo(const QByteArray& contents)
 {
-    QJsonParseError json_error;
-    const QJsonDocument json_document =
-        QJsonDocument::fromJson(contents, &json_error);
-    const QJsonObject object = json_document.object();
+    auto doc_res = Json::requireDocument(contents, "fabric.mod.json"_L1);
+    if (!doc_res)
+    {
+        return Unexpected(std::move(doc_res).error());
+    }
+    auto object_res =
+        Json::requireObject(doc_res.value(), "fabric.mod.json"_L1);
+    if (!object_res)
+    {
+        return Unexpected(std::move(object_res).error());
+    }
+    const QJsonObject object = std::move(object_res).value();
     const int schema_version = object.contains("schemaVersion"_L1)
                                    ? object.value("schemaVersion"_L1).toInt(0)
                                    : 0;
@@ -259,10 +275,12 @@ ModDetails readFabricModInfo(const QByteArray& contents)
 
 [[nodiscard]] Result<ModDetails> parseQuiltModInfo(const QByteArray& contents)
 {
-    QJsonParseError json_error;
-    const QJsonDocument json_document =
-        QJsonDocument::fromJson(contents, &json_error);
-    auto object_res = Json::requireObject(json_document, "quilt.mod.json"_L1);
+    auto doc_res = Json::requireDocument(contents, "quilt.mod.json"_L1);
+    if (!doc_res)
+    {
+        return Unexpected(std::move(doc_res).error());
+    }
+    auto object_res = Json::requireObject(doc_res.value(), "quilt.mod.json"_L1);
     if (!object_res)
     {
         return Unexpected(std::move(object_res).error());
@@ -326,18 +344,6 @@ ModDetails readFabricModInfo(const QByteArray& contents)
     return details;
 }
 
-ModDetails readQuiltModInfo(const QByteArray& contents)
-{
-    auto details = parseQuiltModInfo(contents);
-    if (!details)
-    {
-        qCWarning(lcModParse)
-            << "Failed to read quilt.mod.json:" << details.error();
-        return {};
-    }
-    return std::move(details).value();
-}
-
 ModDetails readForgeInfo(const QByteArray& contents)
 {
     ModDetails details;
@@ -361,13 +367,21 @@ ModDetails readForgeInfo(const QByteArray& contents)
     return details;
 }
 
-ModDetails readLiteModInfo(const QByteArray& contents)
+[[nodiscard]] Result<ModDetails> readLiteModInfo(const QByteArray& contents)
 {
+    auto doc_res = Json::requireDocument(contents, "litemod.json"_L1);
+    if (!doc_res)
+    {
+        return Unexpected(std::move(doc_res).error());
+    }
+    auto object_res = Json::requireObject(doc_res.value(), "litemod.json"_L1);
+    if (!object_res)
+    {
+        return Unexpected(std::move(object_res).error());
+    }
+    const QJsonObject object = std::move(object_res).value();
+
     ModDetails details;
-    QJsonParseError json_error;
-    const QJsonDocument json_document =
-        QJsonDocument::fromJson(contents, &json_error);
-    const QJsonObject object = json_document.object();
     if (object.contains("name"_L1))
     {
         details.mod_id = details.name = object.value("name"_L1).toString();
@@ -402,7 +416,7 @@ std::optional<QByteArray> takeModFile(QHash<QByteArray, QByteArray>& files,
     return std::move(it.value());
 }
 
-ModDetails parseModZip(const QFileInfo& file)
+[[nodiscard]] Result<ModDetails> parseModZip(const QFileInfo& file)
 {
     auto files_res = MMCZip::readFiles(
         file.filePath(),
@@ -411,7 +425,7 @@ ModDetails parseModZip(const QFileInfo& file)
          "fabric.mod.json", "forgeversion.properties"});
     if (!files_res)
     {
-        return {};
+        return Unexpected(std::move(files_res).error());
     }
     auto files = std::move(files_res).value();
 
@@ -423,7 +437,12 @@ ModDetails parseModZip(const QFileInfo& file)
 
     if (mods_toml)
     {
-        ModDetails details = readMCModTOML(*mods_toml);
+        auto details_res = readMCModTOML(*mods_toml);
+        if (!details_res)
+        {
+            return details_res;
+        }
+        ModDetails details = std::move(details_res).value();
         if (details.version == "${file.jarVersion}"_L1)
         {
             if (const auto manifest =
@@ -464,7 +483,7 @@ ModDetails parseModZip(const QFileInfo& file)
     }
     if (const auto quilt_mod_json = takeModFile(files, "quilt.mod.json"))
     {
-        return readQuiltModInfo(*quilt_mod_json);
+        return parseQuiltModInfo(*quilt_mod_json);
     }
     if (const auto fabric_mod_json = takeModFile(files, "fabric.mod.json"))
     {
@@ -475,41 +494,46 @@ ModDetails parseModZip(const QFileInfo& file)
     {
         return readForgeInfo(*forge_version);
     }
-    return {};
+    return ModDetails{};
 }
 
-ModDetails parseModFolder(const QFileInfo& file)
+[[nodiscard]] Result<ModDetails> parseModFolder(const QFileInfo& file)
 {
     const QFileInfo mcmod_info(
         FS::pathCombine(file.filePath(), u"mcmod.info"_s));
     if (!mcmod_info.isFile())
     {
-        return {};
+        return ModDetails{};
     }
-    QFile mcmod(mcmod_info.filePath());
-    if (!mcmod.open(QIODevice::ReadOnly))
+    auto data_res = FS::read(mcmod_info.filePath());
+    if (!data_res)
     {
-        return {};
+        return Unexpected(std::move(data_res).error());
     }
-    const QByteArray data = mcmod.readAll();
-    return data.isEmpty() ? ModDetails{} : readMCModInfo(data);
+    return data_res.value().isEmpty() ? Result<ModDetails>(ModDetails{})
+                                      : readMCModInfo(data_res.value());
 }
 
-ModDetails parseLitemod(const QFileInfo& file)
+[[nodiscard]] Result<ModDetails> parseLitemod(const QFileInfo& file)
 {
+    auto files_res = MMCZip::readFiles(file.filePath(), {"litemod.json"});
+    if (!files_res)
+    {
+        return Unexpected(std::move(files_res).error());
+    }
     if (const auto litemod_json =
-            MMCZip::readFile(file.filePath(), u"litemod.json"_s))
+            takeModFile(files_res.value(), "litemod.json"))
     {
         return readLiteModInfo(*litemod_json);
     }
-    return {};
+    return ModDetails{};
 }
 
 }  // namespace
 
 namespace ModParse
 {
-ModDetails parse(ResourceType type, const QFileInfo& file)
+Result<ModDetails> parse(ResourceType type, const QFileInfo& file)
 {
     switch (type)
     {
@@ -520,7 +544,7 @@ ModDetails parse(ResourceType type, const QFileInfo& file)
         case ResourceType::LITEMOD:
             return parseLitemod(file);
         default:
-            return {};
+            return ModDetails{};
     }
 }
 }  // namespace ModParse

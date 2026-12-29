@@ -20,6 +20,7 @@
 
 #include "Application.h"
 #include "DesktopServices.h"
+#include "Logging.h"
 #include "minecraft/Component.h"
 #include "minecraft/PackProfile.h"
 #include "minecraft/ParseUtils.h"
@@ -40,6 +41,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QEvent>
+#include <QFileInfo>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -474,9 +476,21 @@ void ExternalResourcesPage::addItem()
         filter, APPLICATION->settings()->get(u"CentralModsDir"_s).toString(),
         parentWidget());
 
+    QStringList errors;
     for (const auto& filename : std::as_const(files))
     {
-        m_model->installResource(filename);
+        if (auto res = m_model->installResource(filename); !res)
+        {
+            errors.append(
+                tr("%1: %2").arg(QFileInfo(filename).fileName(), res.error()));
+        }
+    }
+    if (!errors.isEmpty())
+    {
+        CustomMessageBox::selectable(this,
+                                     tr("Failed to add %1").arg(displayName()),
+                                     errors.join(u'\n'), QMessageBox::Warning)
+            ->exec();
     }
 }
 
@@ -760,7 +774,13 @@ void ExternalResourcesPage::disableUpdates()
                      resource->metadata()->do_updates == "true"_L1)
                         ? u"false"_s
                         : u"true"_s;
-                Metadata::update(dir, *(resource->metadata()));
+                if (auto res = Metadata::update(dir, *(resource->metadata()));
+                    !res)
+                {
+                    qCWarning(lcMinecraft)
+                        << "Failed to update metadata for" << resource->name()
+                        << ":" << res.error();
+                }
             }
         }
     }

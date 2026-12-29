@@ -21,7 +21,9 @@
 #include <QDir>
 #include <QString>
 #include <QVariant>
+#include <optional>
 
+#include "Result.h"
 #include "modplatform/ModIndex.h"
 #include "modplatform/packwiz/Packwiz.h"
 
@@ -30,28 +32,30 @@ namespace Metadata
 {
 using ModStruct = Packwiz::V1::Mod;
 
-inline ModStruct create(QDir& dir, ModPlatform::IndexedPack& pack,
-                        ModPlatform::IndexedVersion& version)
+[[nodiscard]] inline Result<ModStruct> create(
+    const QDir& dir, const ModPlatform::IndexedPack& pack,
+    const ModPlatform::IndexedVersion& version)
 {
     return Packwiz::V1::createModFormat(dir, pack, version);
 }
 
-inline void update(QDir& dir, ModStruct& mod)
+[[nodiscard]] inline Result<> update(const QDir& dir, const ModStruct& mod)
 {
-    Packwiz::V1::updateModIndex(dir, mod);
+    return Packwiz::V1::updateModIndex(dir, mod);
 }
 
-inline void remove(QDir& dir, QString slug)
+[[nodiscard]] inline Result<> remove(const QDir& dir, const QString& slug)
 {
-    Packwiz::V1::deleteModIndex(dir, slug);
+    return Packwiz::V1::deleteModIndex(dir, slug);
 }
 
-inline ModStruct get(QDir& dir, const QString& slug)
+[[nodiscard]] inline Result<ModStruct> get(const QDir& dir, const QString& slug)
 {
     return Packwiz::V1::getIndexForMod(dir, slug);
 }
 
-inline ModStruct get(QDir& dir, QVariant& id)
+[[nodiscard]] inline Result<std::optional<ModStruct>> get(const QDir& dir,
+                                                          const QVariant& id)
 {
     return Packwiz::V1::getIndexForMod(dir, id);
 }

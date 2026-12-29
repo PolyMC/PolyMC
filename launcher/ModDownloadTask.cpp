@@ -36,13 +36,20 @@ bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
     if (!pack.slug.isEmpty() &&
         QFile::exists(dir.absoluteFilePath(pack.slug + u".pw.toml"_s)))
     {
-        existing = Metadata::get(dir, pack.slug);
+        if (auto res = Metadata::get(dir, pack.slug); res)
+        {
+            existing = std::move(res).value();
+        }
     }
     if (!existing.isValid() || existing.project_id != pack.addonId ||
         existing.provider != pack.provider || existing.api_url != pack.apiUrl)
     {
-        QVariant addon_id = pack.addonId;
-        existing = Metadata::get(dir, addon_id);
+        const auto res = Metadata::get(dir, pack.addonId);
+        if (!res || !res.value())
+        {
+            return false;
+        }
+        existing = *res.value();
         if (!existing.isValid() || existing.project_id != pack.addonId ||
             existing.provider != pack.provider ||
             existing.api_url != pack.apiUrl)

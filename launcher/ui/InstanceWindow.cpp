@@ -637,8 +637,6 @@ void InstanceWindow::processPendingDrops()
 
         ResourceFolderModel* target_model = nullptr;
         QString destination_page;
-        QString running_label;
-
         switch (content_type)
         {
             case InstanceContentType::Mod:
@@ -646,13 +644,11 @@ void InstanceWindow::processPendingDrops()
                 {
                     target_model = m_instance->coreModList();
                     destination_page = u"coremods"_s;
-                    running_label = tr("core mods");
                 }
                 else
                 {
                     target_model = m_instance->loaderModList();
                     destination_page = u"mods"_s;
-                    running_label = tr("mods");
                 }
                 break;
 
@@ -667,7 +663,6 @@ void InstanceWindow::processPendingDrops()
                 }
                 target_model = m_instance->resourcePackList();
                 destination_page = u"resourcepacks"_s;
-                running_label = tr("resource packs");
                 break;
 
             case InstanceContentType::TexturePack:
@@ -681,13 +676,11 @@ void InstanceWindow::processPendingDrops()
                 }
                 target_model = m_instance->texturePackList();
                 destination_page = u"texturepacks"_s;
-                running_label = tr("texture packs");
                 break;
 
             case InstanceContentType::ShaderPack:
                 target_model = m_instance->shaderPackList();
                 destination_page = u"shaderpacks"_s;
-                running_label = tr("shader packs");
                 break;
 
             case InstanceContentType::World:
@@ -735,7 +728,6 @@ void InstanceWindow::processPendingDrops()
                     continue;
                 }
                 destination_page = current_page_id;
-                running_label = tr("files");
                 break;
         }
 
@@ -744,35 +736,7 @@ void InstanceWindow::processPendingDrops()
             continue;
         }
 
-        if (!target_model->canAdd())
-        {
-            notes.append(
-                tr("%1: cannot add %2 while the instance is running.")
-                    .arg(file_name, running_label));
-            continue;
-        }
-
-        const QString normalized_src = FS::normalizePath(path);
-        const QString normalized_dst =
-            FS::normalizePath(target_model->dir().filePath(file_name));
-        if (normalized_src == normalized_dst)
-        {
-            notes.append(
-                tr("%1: already in this folder.").arg(file_name));
-            continue;
-        }
-
-        if (!target_model->canInteract() &&
-            target_model->hasResourceFile(file_name))
-        {
-            notes.append(
-                tr("%1: cannot overwrite an existing file while the instance "
-                   "is running.")
-                    .arg(file_name));
-            continue;
-        }
-
-        if (target_model->installResource(path))
+        if (auto install_res = target_model->installResource(path); install_res)
         {
             ++installed_count;
             if (target_page_id.isEmpty() ||
@@ -783,7 +747,7 @@ void InstanceWindow::processPendingDrops()
         }
         else
         {
-            notes.append(tr("%1: failed to install.").arg(file_name));
+            notes.append(tr("%1: %2").arg(file_name, install_res.error()));
         }
     }
 

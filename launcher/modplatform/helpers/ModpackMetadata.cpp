@@ -55,7 +55,10 @@ public:
         }
 
         metadata->do_updates = u"false"_s;
-        Metadata::update(m_index_dir, *metadata);
+        if (const auto res = Metadata::update(m_index_dir, *metadata); !res)
+        {
+            qCWarning(lcModPlatform) << res.error();
+        }
     }
 
 private:
@@ -124,11 +127,16 @@ void remove(const QDir& mods, const QStringList& files)
         index_dir.entryList({u"*.pw.toml"_s}, QDir::Files | QDir::Hidden);
     for (const auto& index_file : index_files)
     {
-        const auto metadata = Metadata::get(index_dir, index_file);
-        if (metadata.isValid() && removed_files.contains(metadata.filename))
+        const auto metadata_res = Metadata::get(index_dir, index_file);
+        if (metadata_res &&
+            removed_files.contains(metadata_res.value().filename))
         {
-            qCDebug(lcModPlatform) << "Removing the metadata of" << metadata.filename;
-            Metadata::remove(index_dir, index_file);
+            qCDebug(lcModPlatform)
+                << "Removing the metadata of" << metadata_res.value().filename;
+            if (const auto res = Metadata::remove(index_dir, index_file); !res)
+            {
+                qCWarning(lcModPlatform) << res.error();
+            }
         }
     }
 }

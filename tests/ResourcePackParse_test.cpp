@@ -38,7 +38,7 @@ private Q_SLOTS:
         QString zip_rp = FS::pathCombine(source, u"test_resource_pack_idk.zip"_s);
         ResourcePack pack{QFileInfo(zip_rp)};
 
-        ResourcePackUtils::processZIP(pack);
+        QVERIFY(ResourcePackUtils::processZIP(pack));
 
         QVERIFY(pack.packFormat() == 3);
         QVERIFY(pack.description() ==
@@ -54,7 +54,7 @@ private Q_SLOTS:
         QString folder_rp = FS::pathCombine(source, u"test_folder"_s);
         ResourcePack pack{QFileInfo(folder_rp)};
 
-        ResourcePackUtils::processFolder(pack);
+        QVERIFY(ResourcePackUtils::processFolder(pack));
 
         QVERIFY(pack.packFormat() == 1);
         QVERIFY(pack.description() == "Some resource pack maybe"_L1);
@@ -67,7 +67,7 @@ private Q_SLOTS:
         QString folder_rp = FS::pathCombine(source, u"another_test_folder"_s);
         ResourcePack pack{QFileInfo(folder_rp)};
 
-        ResourcePackUtils::process(pack);
+        QVERIFY(ResourcePackUtils::process(pack));
 
         QVERIFY(pack.packFormat() == 6);
         QVERIFY(pack.description() ==

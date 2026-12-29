@@ -756,16 +756,25 @@ void EnsureMetadataTask::updateMetadata(ModPlatform::IndexedPack& pack,
 
     LocalModUpdateTask update_task(m_index_dir, pack, version);
     update_task.start();
-
-    const auto metadata = Metadata::get(m_index_dir, pack.slug);
-    if (!metadata.isValid())
+    if (!update_task.wasSuccessful())
     {
-        qCCritical(lcModPlatform) << "Failed to generate metadata at last step!";
+        qCCritical(lcModPlatform)
+            << "Failed to generate metadata at last step:"
+            << update_task.failReason();
         finishResource(resource, false, hash);
         return;
     }
 
-    resource->setMetadata(metadata);
+    const auto metadata_res = Metadata::get(m_index_dir, pack.slug);
+    if (!metadata_res)
+    {
+        qCCritical(lcModPlatform)
+            << "Failed to read generated metadata:" << metadata_res.error();
+        finishResource(resource, false, hash);
+        return;
+    }
+
+    resource->setMetadata(metadata_res.value());
 
     finishResource(resource, true, hash);
 }

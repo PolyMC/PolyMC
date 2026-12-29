@@ -52,6 +52,7 @@
 #include <vector>
 
 #include "Resource.h"
+#include "Result.h"
 #include "tasks/Task.h"
 
 class Mod;
@@ -114,7 +115,7 @@ public:
     }
 
     [[nodiscard]] bool hasResourceFile(QStringView filename) const;
-    bool installResource(QString path);
+    [[nodiscard]] Result<> installResource(QString path);
     bool uninstallResource(QString filename, bool preserve = false);
     bool deleteResources(const QModelIndexList& indexes);
     bool setResourceEnabled(const QModelIndexList& indexes,

@@ -126,7 +126,12 @@ public:
                 // Only remove the metadata: the file it points to doesn't
                 // exist, and the filename comes from the metadata itself, so it
                 // can't be trusted for deletion
-                Metadata::remove(m_index_dir, metadata.slug);
+                if (const auto res =
+                        Metadata::remove(m_index_dir, metadata.slug);
+                    !res)
+                {
+                    qCWarning(lcMinecraft) << res.error();
+                }
             }
             else
             {
@@ -169,11 +174,13 @@ private:
             {
                 return;
             }
-            const auto metadata = Metadata::get(m_index_dir, entry);
-            if (!metadata.isValid())
+            const auto metadata_res = Metadata::get(m_index_dir, entry);
+            if (!metadata_res)
             {
+                qCWarning(lcMinecraft) << metadata_res.error();
                 continue;
             }
+            const auto& metadata = metadata_res.value();
             indexed_metadata[Resource::stripDisabledSuffix(metadata.filename)] =
                 metadata;
         }

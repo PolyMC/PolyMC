@@ -39,7 +39,7 @@ private Q_SLOTS:
         QString zip_rp = FS::pathCombine(source, u"test_texture_pack_idk.zip"_s);
         ResourcePack pack{QFileInfo(zip_rp), ResourcePack::Kind::Texture};
 
-        ResourcePackUtils::processZIP(pack);
+        QVERIFY(ResourcePackUtils::processZIP(pack));
 
         QVERIFY(pack.description() == "joe biden, wake up"_L1);
     }
@@ -51,7 +51,7 @@ private Q_SLOTS:
         QString folder_rp = FS::pathCombine(source, u"test_texturefolder"_s);
         ResourcePack pack{QFileInfo(folder_rp), ResourcePack::Kind::Texture};
 
-        ResourcePackUtils::processFolder(pack);
+        QVERIFY(ResourcePackUtils::processFolder(pack));
 
         QVERIFY(pack.description() == "Some texture pack surely"_L1);
     }
@@ -64,7 +64,7 @@ private Q_SLOTS:
             FS::pathCombine(source, u"another_test_texturefolder"_s);
         ResourcePack pack{QFileInfo(folder_rp), ResourcePack::Kind::Texture};
 
-        ResourcePackUtils::process(pack);
+        QVERIFY(ResourcePackUtils::process(pack));
 
         QVERIFY(pack.description() == "quieres\nfor real"_L1);
     }

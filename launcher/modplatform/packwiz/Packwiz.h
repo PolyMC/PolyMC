@@ -18,19 +18,22 @@
 
 #pragma once
 
+#include "Result.h"
 #include "modplatform/ModIndex.h"
 
 #include <QString>
 #include <QUrl>
 #include <QVariant>
+#include <optional>
 
 class QDir;
 
 namespace Packwiz
 {
 
-QString getRealIndexName(const QDir& dir, const QString& filename,
-                         bool match = false);
+[[nodiscard]] Result<QString> getRealIndexName(const QDir& dir,
+                                               const QString& filename,
+                                               bool match = false);
 
 class V1
 {
@@ -91,32 +94,31 @@ public:
     /* Generates the object representing the information in a mod.pw.toml file
      * via its common representation in the launcher, when downloading mods.
      * */
-    static Mod createModFormat(const QDir& dir,
-                               const ModPlatform::IndexedPack& pack,
-                               const ModPlatform::IndexedVersion& version);
+    [[nodiscard]] static Result<Mod> createModFormat(
+        const QDir& dir, const ModPlatform::IndexedPack& pack,
+        const ModPlatform::IndexedVersion& version);
 
     /* Updates the mod index for the provided mod.
      * This creates a new index if one does not exist already
      * TODO: Ask the user if they want to override, and delete the old mod's
      * files, or keep the old one.
      * */
-    static void updateModIndex(const QDir& dir, const Mod& mod);
+    [[nodiscard]] static Result<> updateModIndex(const QDir& dir,
+                                                 const Mod& mod);
 
     /* Deletes the metadata for the mod with the given slug. If the metadata
      * doesn't exist, it does nothing. */
-    static void deleteModIndex(const QDir& dir, const QString& slug);
+    [[nodiscard]] static Result<> deleteModIndex(const QDir& dir,
+                                                 const QString& slug);
 
-    /* Gets the metadata for a mod with a particular file name.
-     * If the mod doesn't have a metadata, it simply returns an empty Mod
-     * object.
-     * */
-    static Mod getIndexForMod(const QDir& dir, const QString& slug);
+    /* Gets the metadata for a mod with a particular file name. */
+    [[nodiscard]] static Result<Mod> getIndexForMod(const QDir& dir,
+                                                    const QString& slug);
 
-    /* Gets the metadata for a mod with a particular id.
-     * If the mod doesn't have a metadata, it simply returns an empty Mod
-     * object.
-     * */
-    static Mod getIndexForMod(const QDir& dir, const QVariant& id);
+    /* Finds metadata for a mod with a particular project ID.
+     * Returns std::nullopt if no matching metadata entry exists. */
+    [[nodiscard]] static Result<std::optional<Mod>> getIndexForMod(
+        const QDir& dir, const QVariant& id);
 };
 
 }  // namespace Packwiz

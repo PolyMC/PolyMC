@@ -19,10 +19,12 @@
 
 #include <QFileInfo>
 
+#include "Result.h"
 #include "minecraft/mod/ModDetails.h"
 #include "minecraft/mod/Resource.h"
 
 namespace ModParse
 {
-[[nodiscard]] ModDetails parse(ResourceType type, const QFileInfo& file);
+[[nodiscard]] Result<ModDetails> parse(ResourceType type,
+                                       const QFileInfo& file);
 }  // namespace ModParse

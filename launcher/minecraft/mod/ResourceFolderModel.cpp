@@ -411,11 +411,12 @@ bool ResourceFolderModel::hasResourceFile(QStringView filename) const
            QFileInfo::exists(Resource::toggleDisabledSuffix(target));
 }
 
-bool ResourceFolderModel::installResource(QString path)
+Result<> ResourceFolderModel::installResource(QString path)
 {
     if (!canAdd())
     {
-        return false;
+        return Unexpected(
+            tr("Cannot add items while the instance is running."));
     }
 
     // Remove trailing slash so QFileInfo::fileName() is non-empty
@@ -428,7 +429,7 @@ bool ResourceFolderModel::installResource(QString path)
             << "Caught attempt to install non-existing file or "
                "file-like object:"
             << source_path;
-        return false;
+        return Unexpected(tr("File does not exist or is not readable."));
     }
     qCDebug(lcMinecraft) << "Installing: " << file_info.absoluteFilePath();
 
@@ -437,7 +438,7 @@ bool ResourceFolderModel::installResource(QString path)
     {
         qCWarning(lcMinecraft)
             << source_path << "is not a valid resource. Ignoring it.";
-        return false;
+        return Unexpected(tr("Not a valid resource."));
     }
 
     const QString new_path =
@@ -446,7 +447,7 @@ bool ResourceFolderModel::installResource(QString path)
     {
         qCWarning(lcMinecraft) << "Overwriting the mod (" << source_path
                                << ") with itself makes no sense...";
-        return false;
+        return Unexpected(tr("Already in this folder."));
     }
 
     switch (resource.type())
@@ -468,22 +469,30 @@ bool ResourceFolderModel::installResource(QString path)
                         << "Refusing to overwrite existing resource while "
                            "locked:"
                         << old_path;
-                    return false;
+                    return Unexpected(
+                        tr("Cannot overwrite an existing file while the "
+                           "instance is running."));
                 }
-                if (!QFile::remove(old_path))
+                QFile old_file(old_path);
+                if (!old_file.remove())
                 {
                     qCCritical(lcMinecraft) << "Cleaning up new location ("
-                                            << old_path << ") was unsuccessful!";
-                    return false;
+                                            << old_path << ") was unsuccessful!"
+                                            << old_file.errorString();
+                    return Unexpected(tr("Failed to remove existing file: %1")
+                                          .arg(old_file.errorString()));
                 }
                 qCDebug(lcMinecraft) << old_path << "has been deleted.";
             }
 
-            if (!QFile::copy(source_path, new_path))
+            QFile source_file(source_path);
+            if (!source_file.copy(new_path))
             {
                 qCCritical(lcMinecraft) << "Copy from" << source_path << "to"
-                                        << new_path << "has failed.";
-                return false;
+                                        << new_path << "has failed:"
+                                        << source_file.errorString();
+                return Unexpected(tr("Failed to copy file: %1")
+                                      .arg(source_file.errorString()));
             }
 
             FS::updateTimestamp(new_path);
@@ -493,7 +502,7 @@ bool ResourceFolderModel::installResource(QString path)
                 update();
             }
 
-            return true;
+            return {};
         }
         case ResourceType::FOLDER:
         {
@@ -501,7 +510,8 @@ bool ResourceFolderModel::installResource(QString path)
             {
                 qCDebug(lcMinecraft) << "Ignoring folder '" << source_path
                                      << "', it would merge with" << new_path;
-                return false;
+                return Unexpected(
+                    tr("A folder with the same name already exists."));
             }
 
             if (!FS::copy(source_path, new_path).run())
@@ -509,7 +519,7 @@ bool ResourceFolderModel::installResource(QString path)
                 qCWarning(lcMinecraft)
                     << "Copy of folder from" << source_path << "to" << new_path
                     << "has (potentially partially) failed.";
-                return false;
+                return Unexpected(tr("Failed to copy folder."));
             }
 
             if (!m_is_watching)
@@ -517,12 +527,12 @@ bool ResourceFolderModel::installResource(QString path)
                 update();
             }
 
-            return true;
+            return {};
         }
         default:
             break;
     }
-    return false;
+    return Unexpected(tr("Unsupported resource type."));
 }
 
 bool ResourceFolderModel::uninstallResource(QString filename, bool preserve)
@@ -1091,7 +1101,12 @@ bool ResourceFolderModel::dropMimeData(const QMimeData* data,
             {
                 continue;
             }
-            installResource(url.toLocalFile());
+            if (auto res = installResource(url.toLocalFile()); !res)
+            {
+                qCWarning(lcMinecraft)
+                    << "Failed to install dropped resource"
+                    << url.toLocalFile() << ":" << res.error();
+            }
         }
         return true;
     }

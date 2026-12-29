@@ -41,9 +41,11 @@ private Q_SLOTS:
         QString file_name = slug_mod + u".pw.toml"_s;
         QVERIFY(index_dir.entryList().contains(file_name));
 
-        auto metadata = Packwiz::V1::getIndexForMod(index_dir, slug_mod);
+        const auto metadata_res = Packwiz::V1::getIndexForMod(index_dir, slug_mod);
 
-        QVERIFY(metadata.isValid());
+        QVERIFY2(metadata_res,
+                 qPrintable(metadata_res ? QString() : metadata_res.error()));
+        const auto& metadata = metadata_res.value();
 
         QCOMPARE(metadata.name, u"Borderless Mining"_s);
         QCOMPARE(metadata.filename, u"borderless-mining-1.1.1+1.18.jar"_s);
@@ -74,9 +76,12 @@ private Q_SLOTS:
         // Try without the .pw.toml at the end
         name_mod.chop(8);
 
-        auto metadata = Packwiz::V1::getIndexForMod(index_dir, name_mod);
+        const auto metadata_res =
+            Packwiz::V1::getIndexForMod(index_dir, name_mod);
 
-        QVERIFY(metadata.isValid());
+        QVERIFY2(metadata_res,
+                 qPrintable(metadata_res ? QString() : metadata_res.error()));
+        const auto& metadata = metadata_res.value();
 
         QCOMPARE(metadata.name, u"Screenshot to Clipboard (Fabric)"_s);
         QCOMPARE(metadata.filename, u"screenshot-to-clipboard-1.0.7-fabric.jar"_s);
