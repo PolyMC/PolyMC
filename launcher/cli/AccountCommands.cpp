@@ -32,6 +32,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QNetworkReply>
+#include <QRegularExpression>
 #include <QSocketNotifier>
 #include <QUrl>
 
@@ -780,7 +781,7 @@ private Q_SLOTS:
                      : ExitCode::AuthFailure;
             const QString reason =
                 (task && !task->failReason().isEmpty())
-                    ? task->failReason()
+                    ? plainErrorText(task->failReason())
                     : u"Failed to refresh account before uploading skin."_s;
             cleanup();
             m_output->writeError(code, reason);
@@ -1433,7 +1434,7 @@ void AccountAddMicrosoftCommand::onLoginFinished()
                  : ExitCode::AuthFailure;
         const QString reason =
             (task && !task->failReason().isEmpty())
-                ? task->failReason()
+                ? plainErrorText(task->failReason())
                 : u"Microsoft sign-in failed."_s;
         m_output->writeError(code, reason);
         finish(code);
@@ -1548,6 +1549,62 @@ QJsonObject deviceCodeEventToJson(const QUrl& verification_uri,
     obj.insert(u"userCode"_s, user_code);
     obj.insert(u"expiresIn"_s, expires_in);
     return obj;
+}
+
+QString plainErrorText(const QString& text)
+{
+    if (!text.contains(u'<') && !text.contains(u'&'))
+    {
+        return text;
+    }
+
+    QString out = text;
+
+    static const QRegularExpression link_re(
+        u"<a\\s+[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>"_s,
+        QRegularExpression::CaseInsensitiveOption |
+            QRegularExpression::DotMatchesEverythingOption);
+    QString linked;
+    qsizetype pos = 0;
+    QRegularExpressionMatchIterator it = link_re.globalMatch(out);
+    while (it.hasNext())
+    {
+        const QRegularExpressionMatch match = it.next();
+        linked.append(QStringView(out).sliced(pos, match.capturedStart() - pos));
+        const QString href = match.captured(1);
+        const QString label = match.captured(2);
+        if (label.isEmpty() || label.contains(href))
+        {
+            linked.append(label.isEmpty() ? href : label);
+        }
+        else
+        {
+            linked.append(u"%1 (%2)"_s.arg(label, href));
+        }
+        pos = match.capturedEnd();
+    }
+    if (pos > 0)
+    {
+        linked.append(QStringView(out).sliced(pos));
+        out = std::move(linked);
+    }
+
+    static const QRegularExpression br_re(
+        u"<br\\s*/?>"_s, QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression li_re(
+        u"<li\\b[^>]*>"_s, QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tag_re(
+        u"</?(?:b|i|u|p|ul|ol|li|font)\\b[^>]*>"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    out.replace(br_re, u"\n"_s);
+    out.replace(li_re, u"\n- "_s);
+    out.remove(tag_re);
+    out.replace("&quot;"_L1, "\""_L1);
+    out.replace("&#39;"_L1, "'"_L1);
+    out.replace("&lt;"_L1, "<"_L1);
+    out.replace("&gt;"_L1, ">"_L1);
+    out.replace("&amp;"_L1, "&"_L1);
+    return out;
 }
 
 void registerAccountCommands(Registry& registry, AccountList* accounts_override)

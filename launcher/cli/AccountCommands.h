@@ -133,6 +133,7 @@ private:
 [[nodiscard]] QJsonObject deviceCodeEventToJson(const QUrl& verification_uri,
                                                 const QString& user_code,
                                                 int expires_in);
+[[nodiscard]] QString plainErrorText(const QString& text);
 
 void registerAccountCommands(Registry& registry,
                              AccountList* accounts_override = nullptr);
