@@ -589,24 +589,28 @@ void NetAction::onFinished()
     QByteArray remaining = m_reply->readAll();
     if (m_sink)
     {
-        Result<> sink_res;
         if (!remaining.isEmpty())
         {
             qCDebug(lcNet) << "Writing extra" << remaining.size() << "bytes";
-            sink_res = m_sink->write(remaining);
+            if (const auto res = m_sink->write(remaining); !res)
+            {
+                m_transfer_state = State::Failed;
+                qCDebug(lcNet) << "Transfer failed to write:"
+                               << m_current_url.toString();
+                m_sink->abort();
+                resetReply();
+                emitFailed(res.error());
+                return;
+            }
         }
-        if (sink_res)
-        {
-            sink_res = m_sink->finalize(*m_reply);
-        }
-        if (!sink_res)
+        if (const auto res = m_sink->finalize(*m_reply); !res)
         {
             m_transfer_state = State::Failed;
             qCDebug(lcNet) << "Transfer failed to finalize:"
                            << m_current_url.toString();
             m_sink->abort();
             resetReply();
-            emitFailed(sink_res.error());
+            emitFailed(res.error());
             return;
         }
         m_transfer_state = State::Succeeded;
