@@ -346,10 +346,9 @@ void applyAccentToPalette(QPalette& palette, const QColor& accent,
     {
         return;
     }
-    writeAccentRoles(palette, accent,
-                     palette.color(QPalette::Active, QPalette::Window),
-                     palette.color(QPalette::Active, QPalette::Base),
-                     fadeamount, fadecolor);
+    writeAccentRoles(
+        palette, accent, palette.color(QPalette::Active, QPalette::Window),
+        palette.color(QPalette::Active, QPalette::Base), fadeamount, fadecolor);
 }
 
 void applySparseAccentPalette(QWidget* widget, const QColor& accent,
@@ -401,15 +400,23 @@ FnDwmSetWindowAttribute resolveDwmSetWindowAttribute()
     return fn;
 }
 
+constexpr DWORD k_dwmwa_color_default = 0xFFFFFFFFu;
+
 DWORD toDwmColorRef(const QColor& color)
 {
-    constexpr DWORD k_dwmwa_color_default = 0xFFFFFFFFu;
     if (!color.isValid())
     {
         return k_dwmwa_color_default;
     }
     const QColor rgb = color.toRgb();
     return RGB(rgb.red(), rgb.green(), rgb.blue());
+}
+
+DWORD cachedDwmColor(const QWindow* window, const char* prop)
+{
+    const QVariant cached = window->property(prop);
+    return cached.isValid() ? static_cast<DWORD>(cached.toUInt())
+                            : k_dwmwa_color_default;
 }
 
 bool isTitledTopLevelWindow(const QWindow* window)
@@ -434,6 +441,28 @@ void applyWin11WindowChrome(QWindow* window, const QColor& caption,
     {
         return;
     }
+
+    const bool high_contrast = isHighContrast();
+    const DWORD caption_ref = toDwmColorRef(high_contrast ? QColor() : caption);
+    const DWORD text_ref = toDwmColorRef(high_contrast ? QColor() : text);
+    const bool update_border =
+        !window->property("polymc_custom_border_color").toBool();
+    const DWORD border_ref =
+        update_border ? toDwmColorRef(high_contrast ? QColor() : border)
+                      : k_dwmwa_color_default;
+
+    const bool caption_changed =
+        cachedDwmColor(window, "polymc_dwm_caption") != caption_ref;
+    const bool text_changed =
+        cachedDwmColor(window, "polymc_dwm_text") != text_ref;
+    const bool border_changed =
+        update_border &&
+        cachedDwmColor(window, "polymc_dwm_border") != border_ref;
+    if (!caption_changed && !text_changed && !border_changed)
+    {
+        return;
+    }
+
     const WId wid = window->winId();
     if (!wid)
     {
@@ -454,19 +483,24 @@ void applyWin11WindowChrome(QWindow* window, const QColor& caption,
     constexpr DWORD k_dwmwa_caption_color = 35;
     constexpr DWORD k_dwmwa_text_color = 36;
 
-    const bool high_contrast = isHighContrast();
-    const DWORD caption_ref = toDwmColorRef(high_contrast ? QColor() : caption);
-    const DWORD text_ref = toDwmColorRef(high_contrast ? QColor() : text);
-    dwm_set_attr(hwnd, k_dwmwa_caption_color, &caption_ref,
-                 sizeof(caption_ref));
-    dwm_set_attr(hwnd, k_dwmwa_text_color, &text_ref, sizeof(text_ref));
-
-    if (!window->property("polymc_custom_border_color").toBool())
+    if (caption_changed)
     {
-        const DWORD border_ref =
-            toDwmColorRef(high_contrast ? QColor() : border);
+        dwm_set_attr(hwnd, k_dwmwa_caption_color, &caption_ref,
+                     sizeof(caption_ref));
+        window->setProperty("polymc_dwm_caption",
+                            static_cast<quint32>(caption_ref));
+    }
+    if (text_changed)
+    {
+        dwm_set_attr(hwnd, k_dwmwa_text_color, &text_ref, sizeof(text_ref));
+        window->setProperty("polymc_dwm_text", static_cast<quint32>(text_ref));
+    }
+    if (border_changed)
+    {
         dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref,
                      sizeof(border_ref));
+        window->setProperty("polymc_dwm_border",
+                            static_cast<quint32>(border_ref));
     }
 #else
     Q_UNUSED(window);
@@ -485,10 +519,18 @@ void applyWin11BorderTint(QWidget* widget, const QColor& border,
         return;
     }
     QWindow* window = widget->windowHandle();
-    const bool has_custom = border.isValid() && !isHighContrast();
+    const bool high_contrast = isHighContrast();
+    const bool has_custom = border.isValid() && !high_contrast;
     if (window)
     {
         window->setProperty("polymc_custom_border_color", has_custom);
+    }
+    const QColor effective =
+        high_contrast ? QColor() : (has_custom ? border : fallback);
+    const DWORD border_ref = toDwmColorRef(effective);
+    if (window && cachedDwmColor(window, "polymc_dwm_border") == border_ref)
+    {
+        return;
     }
     const HWND hwnd = bitCast<HWND>(widget->winId());
     if (!hwnd)
@@ -501,10 +543,12 @@ void applyWin11BorderTint(QWidget* widget, const QColor& border,
         return;
     }
     constexpr DWORD k_dwmwa_border_color = 34;
-    const QColor effective =
-        isHighContrast() ? QColor() : (has_custom ? border : fallback);
-    const DWORD border_ref = toDwmColorRef(effective);
     dwm_set_attr(hwnd, k_dwmwa_border_color, &border_ref, sizeof(border_ref));
+    if (window)
+    {
+        window->setProperty("polymc_dwm_border",
+                            static_cast<quint32>(border_ref));
+    }
 #else
     Q_UNUSED(widget);
     Q_UNUSED(border);

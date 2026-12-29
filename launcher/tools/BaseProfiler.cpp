@@ -21,7 +21,6 @@
 
 #include <QDir>
 #include <QFileInfo>
-#include <QStandardPaths>
 #include <QTimer>
 
 #include <utility>
@@ -192,12 +191,7 @@ bool JProfilerFactory::check(const QString& path, QString* error)
 
 void JVisualVMFactory::registerSettings(SettingsObjectPtr settings)
 {
-    QString default_path = QStandardPaths::findExecutable(u"jvisualvm"_s);
-    if (default_path.isNull())
-    {
-        default_path = QStandardPaths::findExecutable(u"visualvm"_s);
-    }
-    settings->registerSetting(u"JVisualVMPath"_s, default_path);
+    settings->registerSetting(u"JVisualVMPath"_s, u""_s);
     m_global_settings = std::move(settings);
 }
 

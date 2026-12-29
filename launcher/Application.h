@@ -194,8 +194,7 @@ public:
 
     bool updatesAreAllowed();
 
-    void ShowGlobalSettings(QWidget* parent,
-                            const QString& page = QString());
+    void ShowGlobalSettings(QWidget* parent, const QString& page = QString());
 
 Q_SIGNALS:
     void updateAllowedChanged(bool status);
@@ -233,6 +232,7 @@ private Q_SLOTS:
 
 private:
     void applyActiveThemeWindowChrome(QWindow* window) const;
+    void ensureCustomThemeLoaded() const;
     void onSettingChanged(const QString& id, const QVariant& value);
     void onIconAssetUpdated(const QString& key);
     void insertTheme(Theme theme);

@@ -320,6 +320,7 @@ struct ApplicationPrivate
     QString m_active_theme_id;
     QString m_active_icon_theme;
     QString m_system_icon_theme;
+    bool m_custom_theme_loaded = false;
     bool m_applying_theme = false;
     bool m_system_theme_refresh_pending = false;
 };
@@ -963,14 +964,12 @@ Application::Application(int& argc, char** argv)
     {
         insertTheme(Theme::system());
         insertTheme(Theme::bright());
-        const Theme dark_theme = Theme::dark();
-        insertTheme(dark_theme);
+        insertTheme(Theme::dark());
         insertTheme(Theme::oled(Theme::OledVariant::Native));
         if (Theme::hasNativeWin11Style())
         {
             insertTheme(Theme::oled(Theme::OledVariant::Fusion));
         }
-        insertTheme(Theme::loadCustom(dark_theme, u"custom"_s));
         qCDebug(lcLauncher) << "<> Widget themes initialized.";
     }
 
@@ -1620,8 +1619,24 @@ BaseProfilerFactory* Application::profiler(const QString& id) const
     return it != m_d->m_profilers.end() ? it->second.get() : nullptr;
 }
 
+void Application::ensureCustomThemeLoaded() const
+{
+    if (m_d->m_custom_theme_loaded)
+    {
+        return;
+    }
+    m_d->m_custom_theme_loaded = true;
+    const auto dark_it = m_d->m_themes.find(u"dark"_s);
+    Theme custom = Theme::loadCustom(
+        dark_it != m_d->m_themes.end() ? dark_it->second : Theme::dark(),
+        u"custom"_s);
+    const QString id = custom.id();
+    m_d->m_themes.insert_or_assign(id, std::move(custom));
+}
+
 std::vector<const Theme*> Application::getValidApplicationThemes() const
 {
+    ensureCustomThemeLoaded();
     std::vector<const Theme*> ret;
     ret.reserve(m_d->m_themes.size());
     for (const auto& [id, theme] : m_d->m_themes)
@@ -1643,6 +1658,10 @@ bool Application::isFlatpak()
 
 void Application::setApplicationTheme(const QString& name, bool initial)
 {
+    if (name == "custom"_L1)
+    {
+        ensureCustomThemeLoaded();
+    }
     auto theme_it = m_d->m_themes.find(name);
     if (theme_it != m_d->m_themes.end())
     {

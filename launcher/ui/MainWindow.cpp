@@ -1076,10 +1076,6 @@ public:
         createNewsToolbar(window);
         createInstanceToolbar(window);
 
-        window->updateToolsMenu();
-
-        retranslateUi(window);
-
         QMetaObject::connectSlotsByName(window);
     }  // setupUi
 
@@ -1158,7 +1154,6 @@ MainWindow::MainWindow(QWidget* parent)
                          &MainWindow::newsButtonClicked);
         QObject::connect(m_newsChecker.get(), &NewsChecker::newsLoaded, this,
                          &MainWindow::updateNewsLabel);
-        updateNewsLabel();
     }
 
     // Create the instance list widget
@@ -1306,7 +1301,10 @@ MainWindow::MainWindow(QWidget* parent)
     // load the news
     {
         m_newsChecker->reloadNews();
-        updateNewsLabel();
+        if (m_newsChecker->getNewsEntries().isEmpty())
+        {
+            updateNewsLabel();
+        }
     }
 
     if (BuildConfig.UPDATER_ENABLED && APPLICATION->updater())
@@ -1322,6 +1320,10 @@ MainWindow::MainWindow(QWidget* parent)
 
     setSelectedInstanceById(
         APPLICATION->settings()->get(u"SelectedInstance"_s).toString());
+    if (!m_selectedInstance)
+    {
+        updateToolsMenu();
+    }
 
     // removing this looks stupid
     view->setFocus();

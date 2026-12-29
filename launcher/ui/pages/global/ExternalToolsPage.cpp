@@ -74,34 +74,21 @@ struct ToolSpec
 };
 
 constexpr ToolSpec k_tool_specs[3] = {
-    {"J&Profiler",
-     "JProfiler",
-     "JProfilerPath"_L1,
-     "jprofiler"_L1,
-     QT_TRANSLATE_NOOP("ExternalToolsPage", "JProfiler Folder"),
-     true,
+    {"J&Profiler", "JProfiler", "JProfilerPath"_L1, "jprofiler"_L1,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "JProfiler Folder"), true,
      QT_TRANSLATE_NOOP("ExternalToolsPage", "JProfiler path"),
      QT_TRANSLATE_NOOP("ExternalToolsPage", "Browse JProfiler path"),
      "https://www.ej-technologies.com/products/jprofiler/overview.html"},
-    {"J&VisualVM",
-     "JVisualVM",
-     "JVisualVMPath"_L1,
-     "jvisualvm"_L1,
-     QT_TRANSLATE_NOOP("ExternalToolsPage", "JVisualVM Executable"),
-     false,
+    {"J&VisualVM", "JVisualVM", "JVisualVMPath"_L1, "jvisualvm"_L1,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "JVisualVM Executable"), false,
      QT_TRANSLATE_NOOP("ExternalToolsPage", "JVisualVM path"),
      QT_TRANSLATE_NOOP("ExternalToolsPage", "Browse JVisualVM path"),
      "https://visualvm.github.io/"},
-    {"&MCEdit",
-     "MCEdit",
-     "MCEditPath"_L1,
-     ""_L1,
+    {"&MCEdit", "MCEdit", "MCEditPath"_L1, ""_L1,
 #ifdef Q_OS_MACOS
-     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit Application"),
-     false,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit Application"), false,
 #else
-     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit Folder"),
-     true,
+     QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit Folder"), true,
 #endif
      QT_TRANSLATE_NOOP("ExternalToolsPage", "MCEdit path"),
      QT_TRANSLATE_NOOP("ExternalToolsPage", "Browse MCEdit path"),
@@ -145,8 +132,7 @@ ExternalToolsPage::ExternalToolsPage(QWidget* parent) : QWidget(parent)
         box_layout->addWidget(m_tools[i].check_btn);
 
         const QString url = QString::fromLatin1(spec.url);
-        auto* link =
-            new QLabel(u"<a href=\"%1\">%1</a>"_s.arg(url), box);
+        auto* link = new QLabel(u"<a href=\"%1\">%1</a>"_s.arg(url), box);
         link->setWordWrap(true);
         link->setOpenExternalLinks(true);
         box_layout->addWidget(link);
@@ -199,8 +185,18 @@ void ExternalToolsPage::loadSettings()
     const auto settings = APPLICATION->settings();
     for (size_t i = 0; i < m_tools.size(); ++i)
     {
-        m_tools[i].path_edit->setText(
-            settings->get(QString(k_tool_specs[i].setting_key)).toString());
+        QString tool_path =
+            settings->get(QString(k_tool_specs[i].setting_key)).toString();
+        if (tool_path.isEmpty() &&
+            k_tool_specs[i].setting_key == "JVisualVMPath"_L1)
+        {
+            tool_path = QStandardPaths::findExecutable(u"jvisualvm"_s);
+            if (tool_path.isEmpty())
+            {
+                tool_path = QStandardPaths::findExecutable(u"visualvm"_s);
+            }
+        }
+        m_tools[i].path_edit->setText(tool_path);
     }
     m_json_editor_edit->setText(settings->get(u"JsonEditor"_s).toString());
 }
@@ -240,12 +236,11 @@ void ExternalToolsPage::onToolBrowseClicked()
         QString error;
         while (true)
         {
-            raw_dir =
-                spec.pick_directory
-                    ? QFileDialog::getExistingDirectory(
-                          this, tr(spec.browse_caption), raw_dir)
-                    : QFileDialog::getOpenFileName(
-                          this, tr(spec.browse_caption), raw_dir);
+            raw_dir = spec.pick_directory
+                          ? QFileDialog::getExistingDirectory(
+                                this, tr(spec.browse_caption), raw_dir)
+                          : QFileDialog::getOpenFileName(
+                                this, tr(spec.browse_caption), raw_dir);
             if (raw_dir.isEmpty())
             {
                 break;
@@ -285,10 +280,9 @@ void ExternalToolsPage::onToolCheckClicked()
         }
         else
         {
-            QMessageBox::information(
-                this, tr("OK"),
-                tr("%1 setup seems to be OK")
-                    .arg(QString::fromLatin1(spec.name)));
+            QMessageBox::information(this, tr("OK"),
+                                     tr("%1 setup seems to be OK")
+                                         .arg(QString::fromLatin1(spec.name)));
         }
         return;
     }
