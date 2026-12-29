@@ -895,8 +895,8 @@ void ResourceFolderModel::parseTaskFinished()
     const bool succeeded = entry.m_task->wasSuccessful();
     if (succeeded)
     {
-        static_cast<LocalResourceParseTask&>(*entry.m_task)
-            .applyTo(*entry.m_resource);
+        static_cast<LocalResourceParseTask*>(entry.m_task.get())
+            ->applyTo(*entry.m_resource);
         const QString id = entry.m_resource->internal_id();
         if (const auto row_it = m_resources_index.constFind(id);
             row_it != m_resources_index.constEnd())
@@ -1006,8 +1006,8 @@ void ResourceFolderModel::onUpdateSucceeded()
         return;
     }
     applyUpdates(
-        static_cast<BasicFolderLoadTask&>(*m_current_update_task)
-            .result()
+        static_cast<BasicFolderLoadTask*>(m_current_update_task.get())
+            ->result()
             .resources);
 }
 

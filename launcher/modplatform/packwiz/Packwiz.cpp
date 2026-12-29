@@ -340,7 +340,8 @@ Result<V1::Mod> V1::getIndexForMod(const QDir& dir, const QString& slug)
             u"No [update] section found in %1."_s.arg(normalized_filename));
     }
 
-    if (const auto* do_updates_table = (*update_table)["do_updates"].as_table())
+    if (const auto* do_updates_table =
+            update_table->get_as<toml::table>("do_updates"))
     {
         mod.do_updates = stringEntry(*do_updates_table, "do_updates");
     }
@@ -356,28 +357,23 @@ Result<V1::Mod> V1::getIndexForMod(const QDir& dir, const QString& slug)
             << u"No [do_updates] section found in mod metadata!"_s;
     }
 
-    if (const auto* flame_table =
-            (*update_table)[ModPlatform::ProviderCapabilities::name(
-                                Provider::FLAME)]
-                .as_table())
+    if (const auto* flame_table = update_table->get_as<toml::table>(
+            ModPlatform::ProviderCapabilities::name(Provider::FLAME)))
     {
         mod.provider = Provider::FLAME;
         mod.file_id = intEntry(*flame_table, "file-id");
         mod.project_id = intEntry(*flame_table, "project-id");
     }
-    else if (const auto* modrinth_table =
-                 (*update_table)[ModPlatform::ProviderCapabilities::name(
-                                     Provider::MODRINTH)]
-                     .as_table())
+    else if (const auto* modrinth_table = update_table->get_as<toml::table>(
+                 ModPlatform::ProviderCapabilities::name(Provider::MODRINTH)))
     {
         mod.provider = Provider::MODRINTH;
         mod.mod_id() = stringEntry(*modrinth_table, "mod-id");
         mod.version() = stringEntry(*modrinth_table, "version");
         // Optional, missing means official Modrinth
-        if (const auto api_url =
-                (*modrinth_table)["api-url"].value<std::string_view>())
+        if (const auto* api_url = modrinth_table->get_as<std::string>("api-url"))
         {
-            mod.api_url = Modrinth::normalizeApiUrl(fromUtf8(*api_url));
+            mod.api_url = Modrinth::normalizeApiUrl(fromUtf8(api_url->get()));
         }
     }
     else

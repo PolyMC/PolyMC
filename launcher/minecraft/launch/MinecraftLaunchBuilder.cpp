@@ -211,21 +211,20 @@ QMap<QString, QString> createCensorFilterFromSession(AuthSessionPtr session)
     {
         return {};
     }
-    const auto& session_ref = *session;
     QMap<QString, QString> filter;
-    if (session_ref.session != "-"_L1)
+    if (session->session != "-"_L1)
     {
-        addToFilter(filter, session_ref.session, u"<SESSION ID>"_s);
+        addToFilter(filter, session->session, u"<SESSION ID>"_s);
     }
-    if (session_ref.access_token != "offline"_L1)
+    if (session->access_token != "offline"_L1)
     {
-        addToFilter(filter, session_ref.access_token, u"<ACCESS TOKEN>"_s);
+        addToFilter(filter, session->access_token, u"<ACCESS TOKEN>"_s);
     }
-    if (session_ref.client_token.size())
+    if (session->client_token.size())
     {
-        addToFilter(filter, session_ref.client_token, u"<CLIENT TOKEN>"_s);
+        addToFilter(filter, session->client_token, u"<CLIENT TOKEN>"_s);
     }
-    addToFilter(filter, session_ref.uuid, u"<PROFILE ID>"_s);
+    addToFilter(filter, session->uuid, u"<PROFILE ID>"_s);
     return filter;
 }
 

@@ -602,15 +602,16 @@ struct CopyJobsShared
 
 void copyFilesWorker(CopyJobsShared* shared)
 {
+    const auto& jobs = *shared->jobs;
     bool local_ok = true;
     while (true)
     {
         const size_t idx = shared->next.fetch_add(1, std::memory_order_relaxed);
-        if (idx >= shared->jobs->size())
+        if (idx >= jobs.size())
         {
             break;
         }
-        const FileCopyJob& job = (*shared->jobs)[idx];
+        const FileCopyJob& job = jobs[idx];
         std::error_code err{};
         testAndCopy(shared->options, err, job.source, job.target, job.ensured,
                     true);
@@ -1599,6 +1600,7 @@ struct DirectorySizeShared
 
 void directorySizeWorker(DirectorySizeShared* shared)
 {
+    const auto& roots = *shared->roots;
     qint64 local_total = 0;
     while (true)
     {
@@ -1608,12 +1610,12 @@ void directorySizeWorker(DirectorySizeShared* shared)
             return;
         }
         const size_t idx = shared->next.fetch_add(1, std::memory_order_relaxed);
-        if (idx >= shared->roots->size())
+        if (idx >= roots.size())
         {
             break;
         }
         local_total +=
-            directorySizeSubtreePosix((*shared->roots)[idx], shared->cancelled);
+            directorySizeSubtreePosix(roots[idx], shared->cancelled);
     }
     shared->total.fetch_add(local_total, std::memory_order_relaxed);
 }
@@ -1952,16 +1954,17 @@ struct DeletePathShared
 
 void deletePathWorker(DeletePathShared* shared)
 {
+    const auto& subdirs = *shared->subdirs;
     int local_err = 0;
     bool local_ok = true;
     while (true)
     {
         const size_t idx = shared->next.fetch_add(1, std::memory_order_relaxed);
-        if (idx >= shared->subdirs->size())
+        if (idx >= subdirs.size())
         {
             break;
         }
-        if (!deleteSubtreePosix((*shared->subdirs)[idx], &local_err))
+        if (!deleteSubtreePosix(subdirs[idx], &local_err))
         {
             local_ok = false;
         }

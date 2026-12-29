@@ -14,7 +14,7 @@ class WideBar : public QToolBar
 public:
     explicit WideBar(const QString& title, QWidget* parent = nullptr);
     explicit WideBar(QWidget* parent = nullptr);
-    virtual ~WideBar();
+    ~WideBar() override = default;
 
     void addAction(QAction* action);
     void addSeparator();
@@ -28,10 +28,23 @@ public:
                              const QString& title = QString()) const;
 
 private:
-    struct BarEntry;
+    struct BarEntry
+    {
+        enum Type
+        {
+            None,
+            Action,
+            Separator,
+            Spacer
+        };
 
-    QList<BarEntry*>::iterator getMatching(const QAction* action);
+        Type m_type = None;
+        QAction* m_q_action = nullptr;
+        QAction* m_wide_action = nullptr;
+    };
+
+    QList<BarEntry>::iterator getMatching(const QAction* action);
 
 private:
-    QList<BarEntry*> m_entries;
+    QList<BarEntry> m_entries;
 };

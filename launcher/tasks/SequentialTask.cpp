@@ -18,7 +18,8 @@ void SequentialTask::startNext()
     if (m_failed.size() > 0)
     {
         emitFailed(tr("One of the tasks failed!"));
-        qCWarning(lcTask) << (*m_failed.constBegin())->failReason();
+        const Task* failed = *m_failed.constBegin();
+        qCWarning(lcTask) << failed->failReason();
         return;
     }
 

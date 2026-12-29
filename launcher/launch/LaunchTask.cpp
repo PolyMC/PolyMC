@@ -378,8 +378,7 @@ void LaunchTask::onLogLine(QString line, MessageLevel::Enum level)
     // censor private user info
     line = censorPrivateInfo(line);
 
-    auto& model = *getLogModel();
-    model.append(level, line);
+    getLogModel()->append(level, line);
 }
 
 void LaunchTask::emitSucceeded()

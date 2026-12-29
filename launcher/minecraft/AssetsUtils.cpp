@@ -471,17 +471,19 @@ struct AssetCheckShared
 
 void assetCheckWorker(AssetCheckShared* shared)
 {
+    const auto& items = *shared->m_items;
+    auto& missing = *shared->m_missing;
     while (true)
     {
         const size_t index =
             shared->m_next.fetch_add(1, std::memory_order_relaxed);
-        if (index >= shared->m_items->size())
+        if (index >= items.size())
         {
             return;
         }
-        if (assetNeedsDownload(*(*shared->m_items)[index]))
+        if (assetNeedsDownload(*items[index]))
         {
-            (*shared->m_missing)[index] = 1;
+            missing[index] = 1;
         }
     }
 }

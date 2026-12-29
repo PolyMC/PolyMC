@@ -172,16 +172,16 @@ SkinUploadDialog::SkinUploadDialog(MinecraftAccountPtr account, QWidget* parent)
     ui->setupUi(this);
 
     // FIXME: add a model for this, download/refresh the capes on demand
-    const auto& account_data = *account->accountData();
+    const auto& profile = account->accountData()->minecraftProfile;
     int index = 0;
     ui->capeCombo->addItem(tr("No Cape"), QVariant());
-    const auto& current_cape = account_data.minecraftProfile.currentCape;
+    const auto& current_cape = profile.currentCape;
     if (current_cape.isEmpty())
     {
         ui->capeCombo->setCurrentIndex(index);
     }
 
-    for (const auto& cape : account_data.minecraftProfile.capes)
+    for (const auto& cape : profile.capes)
     {
         index++;
         if (!cape.data.isEmpty())

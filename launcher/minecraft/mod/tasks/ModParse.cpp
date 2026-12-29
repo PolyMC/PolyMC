@@ -170,32 +170,32 @@ QString normalizeHomeUrl(QString url)
         return Unexpected(u"mods.toml [[mods]] entry is not a table."_s);
     }
 
-    if (const auto* mod_id_value = (*mod_table)["modId"].as_string())
+    if (const auto* mod_id_value = mod_table->get_as<std::string>("modId"))
     {
         details.mod_id = QString::fromStdString(mod_id_value->get());
     }
-    if (const auto* version_value = (*mod_table)["version"].as_string())
+    if (const auto* version_value = mod_table->get_as<std::string>("version"))
     {
         details.version = QString::fromStdString(version_value->get());
     }
     if (const auto* display_name_value =
-            (*mod_table)["displayName"].as_string())
+            mod_table->get_as<std::string>("displayName"))
     {
         details.name = QString::fromStdString(display_name_value->get());
     }
     if (const auto* description_value =
-            (*mod_table)["description"].as_string())
+            mod_table->get_as<std::string>("description"))
     {
         details.description = QString::fromStdString(description_value->get());
     }
 
     QString authors;
-    if (const auto* authors_value = toml_data["authors"].as_string())
+    if (const auto* authors_value = toml_data.get_as<std::string>("authors"))
     {
         authors = QString::fromStdString(authors_value->get());
     }
     else if (const auto* mod_authors_value =
-                 (*mod_table)["authors"].as_string())
+                 mod_table->get_as<std::string>("authors"))
     {
         authors = QString::fromStdString(mod_authors_value->get());
     }
@@ -205,12 +205,13 @@ QString normalizeHomeUrl(QString url)
     }
 
     QString home_url;
-    if (const auto* home_url_value = toml_data["displayURL"].as_string())
+    if (const auto* home_url_value =
+            toml_data.get_as<std::string>("displayURL"))
     {
         home_url = QString::fromStdString(home_url_value->get());
     }
     else if (const auto* mod_home_url_value =
-                 (*mod_table)["displayURL"].as_string())
+                 mod_table->get_as<std::string>("displayURL"))
     {
         home_url = QString::fromStdString(mod_home_url_value->get());
     }

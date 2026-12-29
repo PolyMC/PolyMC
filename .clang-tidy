@@ -5,12 +5,14 @@ Checks: >-
   readability-identifier-naming,
   custom-no-lambdas,
   custom-no-std-minmax,
+  custom-no-deref-member,
   custom-one-word-parameter
 
 WarningsAsErrors: >-
   readability-braces-around-statements,
   custom-no-lambdas,
-  custom-no-std-minmax
+  custom-no-std-minmax,
+  custom-no-deref-member
 
 HeaderFilterRegex: '[/\\](launcher|tests|buildconfig)[/\\]'
 ExcludeHeaderFilterRegex: '[/\\](build[^/\\]*|libraries)[/\\]|_autogen[/\\]|[/\\](ui|moc|qrc)_[^/\\]*$'
@@ -42,6 +44,13 @@ CustomChecks:
     Diagnostic:
       - BindName: minmax
         Message: std::min and std::max are not allowed; use PMC_MIN / PMC_MAX from MinMax.h
+        Level: Warning
+  - Name: no-deref-member
+    Query: |
+      match memberExpr(unless(isArrow()), unless(isExpansionInSystemHeader()), hasObjectExpression(ignoringImpCasts(anyOf(parenExpr(has(expr(ignoringParenImpCasts(anyOf(unaryOperator(hasOperatorName("*")), cxxOperatorCallExpr(hasOverloadedOperatorName("*"), argumentCountIs(1))))))), explicitCastExpr(hasSourceExpression(ignoringParenImpCasts(anyOf(unaryOperator(hasOperatorName("*")), cxxOperatorCallExpr(hasOverloadedOperatorName("*"), argumentCountIs(1)))))))))).bind("expr")
+    Diagnostic:
+      - BindName: expr
+        Message: avoid (*ptr).member and cast<T&>(*ptr).member; use ptr->member instead
         Level: Warning
   - Name: one-word-parameter
     Query: |

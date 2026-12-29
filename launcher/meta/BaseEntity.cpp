@@ -134,20 +134,18 @@ public:
 
     void onSucceeded()
     {
-        if (!*m_entityGuard)
+        if (BaseEntity* entity = *m_entityGuard)
         {
-            return;
+            entity->onUpdateTaskSucceeded(m_task);
         }
-        (*m_entityGuard)->onUpdateTaskSucceeded(m_task);
     }
 
     void onFinished()
     {
-        if (!*m_entityGuard)
+        if (BaseEntity* entity = *m_entityGuard)
         {
-            return;
+            entity->onUpdateTaskFinished(m_task);
         }
-        (*m_entityGuard)->onUpdateTaskFinished(m_task);
     }
 
 private:

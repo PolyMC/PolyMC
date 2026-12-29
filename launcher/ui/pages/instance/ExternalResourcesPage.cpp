@@ -774,7 +774,7 @@ void ExternalResourcesPage::disableUpdates()
                      resource->metadata()->do_updates == "true"_L1)
                         ? u"false"_s
                         : u"true"_s;
-                if (auto res = Metadata::update(dir, *(resource->metadata()));
+                if (auto res = Metadata::update(dir, *resource->metadata());
                     !res)
                 {
                     qCWarning(lcMinecraft)
