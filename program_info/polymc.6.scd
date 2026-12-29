@@ -108,7 +108,9 @@ only when a name is ambiguous.
 	Remove the account matching ACCOUNT (profile ID, profile name, or display
 	name). Fails with exit status *8* unless *-y/--yes* is passed. Ambiguous
 	matches fail with exit status *2*; use a profile ID, *--type*, or *--index*
-	(using the *index* from *account list*) to disambiguate.
+	(using the *index* from *account list*) to disambiguate. Indexes change
+	after every removal: run *account list* again, or remove the highest index
+	first.
 
 *account set-default* ACCOUNT [*-t, --type*=TYPE] [*--index*=N]
 	Set the default account matching ACCOUNT.
