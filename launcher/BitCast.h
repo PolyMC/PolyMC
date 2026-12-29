@@ -19,6 +19,9 @@
 
 #include <type_traits>
 
+// We want to maintain C++20. This works across the tested compilers
+// GCC 12+, Clang 17+, MSVC 19.44+ (VS2022)
+
 template <typename To, typename From>
 [[nodiscard]] inline constexpr To bitCast(const From& value) noexcept
 {

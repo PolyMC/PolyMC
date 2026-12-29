@@ -39,6 +39,10 @@
 
 using namespace Qt::StringLiterals;
 
+// Cold cache. This contributes to significant memory savings
+// If we do binary serialization anywhere else, this will be
+// broken out into a proper Stream -> BitStream class structure.
+
 namespace
 {
 
@@ -264,7 +268,7 @@ private:
     QByteArray& m_out;
 };
 
-// Wire format v2:
+// Wire format V1:
 //   [FileHeader]
 //   [SectionHeader + base UTF-8 + DiskRecord[entry_count]] * base_count
 //   [string arena bytes (arena_size)]
