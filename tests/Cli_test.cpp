@@ -115,6 +115,7 @@ public:
             {u"loader"_s, u'l', u"name"_s, u"Loader name"_s, false},
             {u"tag"_s, u't', u"tag"_s, u"Repeatable tag"_s, true},
             {u"force"_s, u'f', QString(), u"Force overwrite"_s, false},
+            {u"version"_s, u'v', u"ver"_s, u"Widget version"_s, false},
         };
     }
 
@@ -393,6 +394,46 @@ private Q_SLOTS:
             QCOMPARE(res.m_profile, u"Steve"_s);
         }
 
+        // Short options with '=' drop one '=' (matching QCommandLineParser)
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-d=/tmp/pmc"_s, u"-l=myinst"_s,
+                 u"-s=play.example.com"_s, u"-a=Steve"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Gui);
+            QCOMPARE(res.m_dir, u"/tmp/pmc"_s);
+            QCOMPARE(res.m_launch_instance, u"myinst"_s);
+            QCOMPARE(res.m_server, u"play.example.com"_s);
+            QCOMPARE(res.m_profile, u"Steve"_s);
+        }
+
+        // Only a single '=' is stripped after a short option
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"-d==/tmp/pmc"_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Gui);
+            QCOMPARE(res.m_dir, u"=/tmp/pmc"_s);
+        }
+
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"add"_s, u"alpha"_s,
+                 u"-l=fabric"_s, u"-v"_s, u"1.21.4"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(res.m_command_args.optionValue(u"loader"_s), u"fabric"_s);
+            QCOMPARE(res.m_command_args.optionValue(u"version"_s), u"1.21.4"_s);
+        }
+
+        {
+            const auto res = Cli::Parser::parse(
+                {u"polymc"_s, u"widget"_s, u"add"_s, u"alpha"_s,
+                 u"--version"_s, u"1.21.4"_s},
+                registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Command);
+            QCOMPARE(res.m_command_args.optionValue(u"version"_s), u"1.21.4"_s);
+        }
+
         {
             const auto res = Cli::Parser::parse(
                 {u"polymc"_s, u"--import=/tmp/pack.zip"_s}, registry);
@@ -615,6 +656,13 @@ private Q_SLOTS:
 
         {
             const auto res =
+                Cli::Parser::parse({u"polymc"_s, u"--help-all"_s}, registry);
+            QCOMPARE(res.m_mode, Cli::ParseMode::Help);
+            QVERIFY(res.m_message.contains("\nOptions:\n"_L1));
+        }
+
+        {
+            const auto res =
                 Cli::Parser::parse({u"polymc"_s, u"--version"_s}, registry);
             QCOMPARE(res.m_mode, Cli::ParseMode::Version);
             QVERIFY(!res.m_message.isEmpty());
@@ -629,6 +677,11 @@ private Q_SLOTS:
         char arg_prog[] = "polymc";
         char arg_plat[] = "-platform";
         char arg_wayland[] = "wayland";
+        char arg_plugin[] = "-plugin";
+        char arg_plugin_val[] = "evdevkeyboard";
+        char arg_testability[] = "-testability";
+        char arg_qdevel[] = "-qdevel";
+        char arg_qdebug[] = "-qdebug";
         char arg_dir[] = "-d";
         char arg_path[] = "/tmp/pmc";
         char arg_info[] = "info";
@@ -637,6 +690,13 @@ private Q_SLOTS:
 
         char* gui_argv[] = {arg_prog, arg_plat, arg_wayland, arg_dir, arg_path};
         QVERIFY(!Cli::wantsOffscreenPlatform(5, gui_argv, registry));
+
+        char* qt_plugin_argv[] = {arg_prog, arg_plugin, arg_plugin_val};
+        QVERIFY(!Cli::wantsOffscreenPlatform(3, qt_plugin_argv, registry));
+
+        char* qt_flags_argv[] = {arg_prog, arg_testability, arg_qdevel,
+                                 arg_qdebug};
+        QVERIFY(!Cli::wantsOffscreenPlatform(4, qt_flags_argv, registry));
 
         char* cmd_argv[] = {arg_prog, arg_dir, arg_path, arg_info};
         QVERIFY(Cli::wantsOffscreenPlatform(4, cmd_argv, registry));

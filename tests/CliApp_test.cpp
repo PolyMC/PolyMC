@@ -852,6 +852,391 @@ bool test_guiQueuesMessagesDuringSetupWizard()
     return true;
 }
 
+class PausedPeerServerThread : public QThread
+{
+public:
+    explicit PausedPeerServerThread(const ApplicationId& app_id)
+        : m_app_id(app_id)
+    {
+    }
+
+    bool waitUntilListening()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_listening;
+    }
+
+    void stop()
+    {
+        {
+            QMutexLocker locker(&m_mutex);
+            m_stop = true;
+            m_cond.wakeAll();
+        }
+        wait();
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer peer(nullptr, m_app_id);
+        const bool listening = !peer.isClient();
+        QMutexLocker locker(&m_mutex);
+        m_listening = listening;
+        m_ready = true;
+        m_cond.wakeAll();
+        // Hold the listening socket open without running an event loop, so
+        // incoming connections are accepted by the OS but never ACKed.
+        while (!m_stop)
+        {
+            m_cond.wait(&m_mutex, 100);
+        }
+    }
+
+private:
+    ApplicationId m_app_id;
+    QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    bool m_listening = false;
+    bool m_stop = false;
+};
+
+class BriefLockHolderThread : public QThread
+{
+public:
+    BriefLockHolderThread(const ApplicationId& app_id, int hold_ms)
+        : m_app_id(app_id), m_hold_ms(hold_ms)
+    {
+    }
+
+    bool waitUntilLocked()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_locked;
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer peer(nullptr, m_app_id);
+        const bool locked = peer.tryAcquireLock();
+        {
+            QMutexLocker locker(&m_mutex);
+            m_locked = locked;
+            m_ready = true;
+            m_cond.wakeAll();
+        }
+        if (locked)
+        {
+            QThread::msleep(static_cast<unsigned long>(m_hold_ms));
+        }
+    }
+
+private:
+    ApplicationId m_app_id;
+    int m_hold_ms = 0;
+    QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    bool m_locked = false;
+};
+
+class HoldLockUntilStoppedThread : public QThread
+{
+public:
+    explicit HoldLockUntilStoppedThread(const ApplicationId& app_id)
+        : m_app_id(app_id)
+    {
+    }
+
+    bool waitUntilLocked()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_locked;
+    }
+
+    void stop()
+    {
+        {
+            QMutexLocker locker(&m_mutex);
+            m_stop = true;
+            m_cond.wakeAll();
+        }
+        wait();
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer peer(nullptr, m_app_id);
+        const bool locked = peer.tryAcquireLock();
+        QMutexLocker locker(&m_mutex);
+        m_locked = locked;
+        m_ready = true;
+        m_cond.wakeAll();
+        while (!m_stop)
+        {
+            m_cond.wait(&m_mutex, 100);
+        }
+    }
+
+private:
+    ApplicationId m_app_id;
+    QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    bool m_locked = false;
+    bool m_stop = false;
+};
+
+bool test_jsonHelpAndVersion()
+{
+    {
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"--json"_s, u"--version"_s},
+                              nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        if (rc != 0 || err.error != QJsonParseError::NoError ||
+            doc.object().value("version"_L1).toString().isEmpty())
+        {
+            std::fprintf(stderr,
+                         "FAIL [jsonHelpAndVersion/version]: rc=%d out=%s\n",
+                         rc, out.constData());
+            return false;
+        }
+    }
+    {
+        StdoutCapture capture;
+        const int rc = runApp({u"polymc"_s, u"--json"_s, u"--help"_s}, nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        if (rc != 0 || err.error != QJsonParseError::NoError ||
+            !doc.object().value("help"_L1).toString().contains("Options:"_L1))
+        {
+            std::fprintf(stderr,
+                         "FAIL [jsonHelpAndVersion/help]: rc=%d out=%s\n", rc,
+                         out.constData());
+            return false;
+        }
+    }
+    {
+        StdoutCapture capture;
+        const int rc =
+            runApp({u"polymc"_s, u"--json"_s, u"--help-all"_s}, nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        if (rc != 0 || err.error != QJsonParseError::NoError ||
+            !doc.object().value("help"_L1).toString().contains(
+                "Qt options:"_L1))
+        {
+            std::fprintf(stderr,
+                         "FAIL [jsonHelpAndVersion/help-all]: rc=%d out=%s\n",
+                         rc, out.constData());
+            return false;
+        }
+    }
+    {
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"info"_s, u"--json"_s, u"--help"_s}, nullptr);
+        const QByteArray out = capture.readAll();
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+        if (rc != 0 || err.error != QJsonParseError::NoError ||
+            !doc.object().value("help"_L1).toString().contains(
+                "Usage: polymc [global options] info"_L1))
+        {
+            std::fprintf(stderr,
+                         "FAIL [jsonHelpAndVersion/info-help]: rc=%d out=%s\n",
+                         rc, out.constData());
+            return false;
+        }
+    }
+    std::fprintf(stderr, "PASS [jsonHelpAndVersion]\n");
+    return true;
+}
+
+bool test_doubleStartSlowPeerAndBriefLockRetry()
+{
+    // 1) Slow/unresponsive listening GUI socket should end quietly (exit 0),
+    // not show a false AlreadyRunning error (exit 7).
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        PausedPeerServerThread slow_peer(app_id);
+        slow_peer.start();
+        if (!slow_peer.waitUntilListening())
+        {
+            slow_peer.stop();
+            return false;
+        }
+
+        const int rc = runApp({u"polymc"_s, u"-d"_s, tmp.path()}, nullptr);
+        slow_peer.stop();
+
+        if (rc != 0)
+        {
+            std::fprintf(stderr,
+                         "FAIL [doubleStartSlowPeer]: expected exit 0, got "
+                         "%d\n",
+                         rc);
+            return false;
+        }
+    }
+
+    // 2) Brief lock-only holder exits during GUI startup (longer than one
+    // send attempt, exercising the retry loop) -> GUI acquires the lock and
+    // proceeds with normal startup (--launch nonexistent exits 3 instead of
+    // AlreadyRunning exit 7).
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        BriefLockHolderThread brief_lock(app_id, 400);
+        brief_lock.start();
+        if (!brief_lock.waitUntilLocked())
+        {
+            brief_lock.wait();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--launch"_s,
+             u"nonexistent"_s},
+            nullptr);
+        brief_lock.wait();
+
+        if (rc != Cli::toInt(Cli::ExitCode::NotFound))
+        {
+            std::fprintf(stderr,
+                         "FAIL [briefLockRetry]: expected exit 3 (normal start "
+                         "after lock release), got %d\n",
+                         rc);
+            return false;
+        }
+    }
+
+    // 3) Persistent lock-only holder (no listening socket) -> GUI exits 7.
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        HoldLockUntilStoppedThread long_lock(app_id);
+        long_lock.start();
+        if (!long_lock.waitUntilLocked())
+        {
+            long_lock.stop();
+            return false;
+        }
+
+        const int rc = runApp({u"polymc"_s, u"-d"_s, tmp.path()}, nullptr);
+        long_lock.stop();
+
+        if (rc != Cli::toInt(Cli::ExitCode::AlreadyRunning))
+        {
+            std::fprintf(stderr,
+                         "FAIL [persistentLockOnly]: expected exit 7, got %d\n",
+                         rc);
+            return false;
+        }
+    }
+
+    std::fprintf(stderr, "PASS [doubleStartSlowPeerAndBriefLockRetry]\n");
+    return true;
+}
+
+bool test_infoCanonicalPathMatchesRunningPeer()
+{
+    QTemporaryDir tmp;
+    if (!tmp.isValid())
+    {
+        return false;
+    }
+    const QString real_dir = QDir(tmp.path()).filePath(u"real-data"_s);
+    if (!QDir().mkpath(real_dir))
+    {
+        return false;
+    }
+    const QString link_dir = QDir(tmp.path()).filePath(u"link-data"_s);
+    if (!QFile::link(real_dir, link_dir))
+    {
+        return false;
+    }
+
+    const QString canonical = QFileInfo(real_dir).canonicalFilePath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+    HoldLockUntilStoppedThread peer_holder(app_id);
+    peer_holder.start();
+    if (!peer_holder.waitUntilLocked())
+    {
+        peer_holder.stop();
+        return false;
+    }
+
+    StdoutCapture capture;
+    const int rc = runApp(
+        {u"polymc"_s, u"-d"_s, link_dir, u"--json"_s, u"info"_s}, nullptr);
+    const QByteArray out = capture.readAll();
+    peer_holder.stop();
+
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(out, &err);
+    if (rc != 0 || err.error != QJsonParseError::NoError ||
+        !doc.object().value("running"_L1).toBool() ||
+        doc.object().value("dataDir"_L1).toString() != canonical)
+    {
+        std::fprintf(stderr,
+                     "FAIL [infoCanonicalPathMatchesRunningPeer]: rc=%d "
+                     "expected=%s out=%s\n",
+                     rc, qPrintable(canonical), out.constData());
+        return false;
+    }
+    std::fprintf(stderr, "PASS [infoCanonicalPathMatchesRunningPeer]\n");
+    return true;
+}
+
 }  // namespace
 
 int main(int /*argc*/, char** /*argv*/)
@@ -876,6 +1261,18 @@ int main(int /*argc*/, char** /*argv*/)
         ++failures;
     }
     if (!test_guiQueuesMessagesDuringSetupWizard())
+    {
+        ++failures;
+    }
+    if (!test_jsonHelpAndVersion())
+    {
+        ++failures;
+    }
+    if (!test_doubleStartSlowPeerAndBriefLockRetry())
+    {
+        ++failures;
+    }
+    if (!test_infoCanonicalPathMatchesRunningPeer())
     {
         ++failures;
     }
