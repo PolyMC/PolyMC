@@ -653,26 +653,39 @@ Application::Application(int& argc, char** argv,
                 const LocalPeer::SendStatus send_status =
                     m_d->m_peer_instance->sendMessageWithStatus(
                         payload, k_peer_timeout_ms);
+                if (send_status == LocalPeer::SendStatus::TimedOut &&
+                    !m_d->m_peer_instance->isClient())
+                {
+                    acquired_lock = true;
+                    break;
+                }
                 if (send_status == LocalPeer::SendStatus::Delivered ||
                     send_status == LocalPeer::SendStatus::TimedOut)
                 {
                     connected_to_peer = true;
-                    if (send_status == LocalPeer::SendStatus::Delivered &&
-                        m_d->m_instance_id_to_launch.isEmpty() &&
+                    if (m_d->m_instance_id_to_launch.isEmpty() &&
                         !m_d->m_zip_to_import.isEmpty())
                     {
                         ApplicationMessage import;
                         import.command = u"import"_s;
                         import.args.insert(u"path"_s,
                                            m_d->m_zip_to_import.toString());
-                        m_d->m_peer_instance->sendMessageWithStatus(
-                            import.serialize(), k_peer_timeout_ms);
+                        const LocalPeer::SendStatus import_status =
+                            m_d->m_peer_instance->sendMessageWithStatus(
+                                import.serialize(), k_peer_timeout_ms);
+                        if (import_status != LocalPeer::SendStatus::Delivered &&
+                            !m_d->m_peer_instance->isClient())
+                        {
+                            connected_to_peer = false;
+                            acquired_lock = true;
+                        }
                     }
                     break;
                 }
 
-                // No socket accepted the connection. Re-check the lock in case
-                // the previous process (or a quick CLI command) just exited.
+                // No socket accepted the connection, or the peer closed it
+                // without answering. Re-check the lock in case the previous
+                // process (or a quick CLI command) just exited.
                 if (!m_d->m_peer_instance->isClient())
                 {
                     acquired_lock = true;
@@ -970,12 +983,34 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
     if (forward_msg.has_value())
     {
         constexpr int k_forward_timeout_ms = 2000;
-        if (m_d->m_peer_instance->sendMessageToExisting(
-                forward_msg->serialize(), k_forward_timeout_ms))
+        const LocalPeer::SendStatus send_status =
+            m_d->m_peer_instance->sendMessageWithStatus(
+                forward_msg->serialize(), k_forward_timeout_ms);
+        if (send_status == LocalPeer::SendStatus::Delivered)
         {
             command->onForwarded(forward_ctx, *forward_msg);
             m_d->m_exit_code = Cli::ExitCode::Success;
             m_d->m_status = Application::Succeeded;
+            return false;
+        }
+        if (send_status == LocalPeer::SendStatus::TimedOut)
+        {
+            m_d->m_cli_output->writeError(
+                Cli::ExitCode::GeneralFailure,
+                u"PolyMC did not answer in time; the request may still be "
+                "carried out."_s);
+            m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+            m_d->m_status = Application::Failed;
+            return false;
+        }
+        if (send_status == LocalPeer::SendStatus::PeerClosed)
+        {
+            m_d->m_cli_output->writeError(
+                Cli::ExitCode::GeneralFailure,
+                u"PolyMC closed the connection without answering; the request "
+                "may or may not have been carried out."_s);
+            m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
+            m_d->m_status = Application::Failed;
             return false;
         }
         m_d->m_cli_output->writeError(

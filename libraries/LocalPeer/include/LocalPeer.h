@@ -85,6 +85,7 @@ public:
     {
         Delivered,
         TimedOut,
+        PeerClosed,
         NoListener,
     };
 

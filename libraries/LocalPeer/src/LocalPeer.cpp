@@ -523,6 +523,11 @@ LocalPeer::SendStatus LocalPeer::sendMessageWithStatus(
     ds.writeBytes(uMsg.constData(), uMsg.size());
     if(!socket.waitForBytesWritten(timeout))
     {
+        if (socket.error() == QLocalSocket::PeerClosedError ||
+            socket.state() == QLocalSocket::UnconnectedState)
+        {
+            return SendStatus::PeerClosed;
+        }
         return SendStatus::TimedOut;
     }
 
@@ -544,6 +549,11 @@ LocalPeer::SendStatus LocalPeer::sendMessageWithStatus(
         }
         if (!socket.waitForReadyRead(waitMs))
         {
+            if (socket.error() == QLocalSocket::PeerClosedError ||
+                socket.state() == QLocalSocket::UnconnectedState)
+            {
+                return SendStatus::PeerClosed;
+            }
             return SendStatus::TimedOut;
         }
     }

@@ -26,10 +26,12 @@
 
 #include <LocalPeer.h>
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
 #include <QDirIterator>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -852,6 +854,26 @@ bool test_guiQueuesMessagesDuringSetupWizard()
     return true;
 }
 
+class MessageCollector : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit MessageCollector(QList<QByteArray>& target, QObject* parent = nullptr)
+        : QObject(parent), m_target(target)
+    {
+    }
+
+public Q_SLOTS:
+    void onMessage(const QByteArray& msg)
+    {
+        m_target.append(msg);
+    }
+
+private:
+    QList<QByteArray>& m_target;
+};
+
 class PausedPeerServerThread : public QThread
 {
 public:
@@ -883,20 +905,57 @@ public:
         wait();
     }
 
+    QList<QByteArray> drainMessagesAndStop()
+    {
+        int fake_argc = 1;
+        char fake_arg0[] = "drain";
+        char* fake_argv[] = {fake_arg0, nullptr};
+        std::unique_ptr<QCoreApplication> temp_app;
+        if (!QCoreApplication::instance())
+        {
+            temp_app = std::make_unique<QCoreApplication>(fake_argc, fake_argv);
+        }
+        {
+            QMutexLocker locker(&m_mutex);
+            m_drain = true;
+            m_stop = true;
+            m_cond.wakeAll();
+        }
+        wait();
+        QMutexLocker locker(&m_mutex);
+        return m_received;
+    }
+
 protected:
     void run() override
     {
         LocalPeer peer(nullptr, m_app_id);
+        QList<QByteArray> local_received;
+        MessageCollector collector(local_received);
+        QObject::connect(&peer, &LocalPeer::messageReceived, &collector,
+                         &MessageCollector::onMessage);
         const bool listening = !peer.isClient();
-        QMutexLocker locker(&m_mutex);
-        m_listening = listening;
-        m_ready = true;
-        m_cond.wakeAll();
-        // Hold the listening socket open without running an event loop, so
-        // incoming connections are accepted by the OS but never ACKed.
-        while (!m_stop)
+        bool should_drain = false;
         {
-            m_cond.wait(&m_mutex, 100);
+            QMutexLocker locker(&m_mutex);
+            m_listening = listening;
+            m_ready = true;
+            m_cond.wakeAll();
+            // Hold the listening socket open without running an event loop, so
+            // incoming connections are accepted by the OS but never ACKed.
+            while (!m_stop)
+            {
+                m_cond.wait(&m_mutex, 100);
+            }
+            should_drain = m_drain;
+        }
+        if (should_drain)
+        {
+            QEventLoop loop;
+            QTimer::singleShot(250, &loop, &QEventLoop::quit);
+            loop.exec();
+            QMutexLocker locker(&m_mutex);
+            m_received = local_received;
         }
     }
 
@@ -907,6 +966,111 @@ private:
     bool m_ready = false;
     bool m_listening = false;
     bool m_stop = false;
+    bool m_drain = false;
+    QList<QByteArray> m_received;
+};
+
+class DyingPeerServerThread : public QThread
+{
+public:
+    DyingPeerServerThread(const ApplicationId& app_id, int close_after_ms)
+        : m_app_id(app_id), m_close_after_ms(close_after_ms)
+    {
+    }
+
+    bool waitUntilListening()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_listening;
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer peer(nullptr, m_app_id);
+        const bool listening = !peer.isClient();
+        {
+            QMutexLocker locker(&m_mutex);
+            m_listening = listening;
+            m_ready = true;
+            m_cond.wakeAll();
+        }
+        if (listening)
+        {
+            QThread::msleep(static_cast<unsigned long>(m_close_after_ms));
+        }
+    }
+
+private:
+    ApplicationId m_app_id;
+    int m_close_after_ms = 0;
+    QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    bool m_listening = false;
+};
+
+class QuittingPeerServerThread : public QThread
+{
+public:
+    QuittingPeerServerThread(const ApplicationId& app_id, int teardown_ms)
+        : m_app_id(app_id), m_teardown_ms(teardown_ms)
+    {
+    }
+
+    bool waitUntilShuttingDown()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_shutting_down)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_listening;
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer peer(nullptr, m_app_id);
+        const bool listening = !peer.isClient();
+        if (listening)
+        {
+            // Run the event loop briefly as a normal GUI copy, then exit the
+            // loop and hold LocalPeer open during simulated ~Application()
+            // teardown before ~LocalPeer() closes the socket and unlocks.
+            QEventLoop loop;
+            QTimer::singleShot(20, &loop, &QEventLoop::quit);
+            loop.exec();
+        }
+        {
+            QMutexLocker locker(&m_mutex);
+            m_listening = listening;
+            m_shutting_down = true;
+            m_cond.wakeAll();
+        }
+        if (listening)
+        {
+            QThread::msleep(static_cast<unsigned long>(m_teardown_ms));
+        }
+    }
+
+private:
+    ApplicationId m_app_id;
+    int m_teardown_ms = 0;
+    QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_shutting_down = false;
+    bool m_listening = false;
 };
 
 class BriefLockHolderThread : public QThread
@@ -1084,6 +1248,8 @@ bool test_jsonHelpAndVersion()
 
 bool test_doubleStartSlowPeerAndBriefLockRetry()
 {
+    bool ok = true;
+
     // 1) Slow/unresponsive listening GUI socket should end quietly (exit 0),
     // not show a false AlreadyRunning error (exit 7).
     {
@@ -1113,6 +1279,132 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
                          "%d\n",
                          rc);
             return false;
+        }
+    }
+
+    // 1b) Slow/unresponsive listening GUI socket with --import must still send
+    // both "activate" and "import" (Finding 1).
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        PausedPeerServerThread slow_peer(app_id);
+        slow_peer.start();
+        if (!slow_peer.waitUntilListening())
+        {
+            slow_peer.stop();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
+             u"/tmp/fake-pack.zip"_s},
+            nullptr);
+        const QList<QByteArray> msgs = slow_peer.drainMessagesAndStop();
+
+        bool saw_activate = false;
+        bool saw_import = false;
+        for (const QByteArray& raw : msgs)
+        {
+            if (raw.contains("activate"))
+            {
+                saw_activate = true;
+            }
+            if (raw.contains("import") && raw.contains("fake-pack.zip"))
+            {
+                saw_import = true;
+            }
+        }
+        if (rc != 0 || !saw_activate || !saw_import)
+        {
+            std::fprintf(stderr,
+                         "FAIL [doubleStartSlowPeerImport]: rc=%d msgs=%lld "
+                         "activate=%d import=%d\n",
+                         rc, static_cast<long long>(msgs.size()),
+                         saw_activate ? 1 : 0, saw_import ? 1 : 0);
+            ok = false;
+        }
+    }
+
+    // 1c) First copy disappears while second start is waiting for ACK ->
+    // second start acquires the lock and continues normal startup (Finding 2).
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        DyingPeerServerThread dying_peer(app_id, 250);
+        dying_peer.start();
+        if (!dying_peer.waitUntilListening())
+        {
+            dying_peer.wait();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--launch"_s,
+             u"nonexistent"_s},
+            nullptr);
+        dying_peer.wait();
+
+        if (rc != Cli::toInt(Cli::ExitCode::NotFound))
+        {
+            std::fprintf(stderr,
+                         "FAIL [doubleStartPeerDisappears]: expected exit 3 "
+                         "(normal startup after peer closed), got %d\n",
+                         rc);
+            ok = false;
+        }
+    }
+
+    // 1d) First copy quits normally (event loop exited, socket stays open
+    // briefly during ~Application() teardown before ~LocalPeer() closes it) ->
+    // second start acquires the lock and continues normal startup (Finding 2).
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        int fake_argc = 1;
+        char fake_arg0[] = "quit-prep";
+        char* fake_argv[] = {fake_arg0, nullptr};
+        QuittingPeerServerThread quitting_peer(app_id, 250);
+        {
+            QCoreApplication prep_app(fake_argc, fake_argv);
+            quitting_peer.start();
+            if (!quitting_peer.waitUntilShuttingDown())
+            {
+                quitting_peer.wait();
+                return false;
+            }
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--launch"_s,
+             u"nonexistent"_s},
+            nullptr);
+        quitting_peer.wait();
+
+        if (rc != Cli::toInt(Cli::ExitCode::NotFound))
+        {
+            std::fprintf(stderr,
+                         "FAIL [doubleStartPeerQuitsNormally]: expected exit 3 "
+                         "(normal startup after clean quit), got %d\n",
+                         rc);
+            ok = false;
         }
     }
 
@@ -1183,6 +1475,10 @@ bool test_doubleStartSlowPeerAndBriefLockRetry()
         }
     }
 
+    if (!ok)
+    {
+        return false;
+    }
     std::fprintf(stderr, "PASS [doubleStartSlowPeerAndBriefLockRetry]\n");
     return true;
 }
@@ -1237,6 +1533,126 @@ bool test_infoCanonicalPathMatchesRunningPeer()
     return true;
 }
 
+bool test_forwardToSlowPeerVsLockOnly()
+{
+    bool ok = true;
+    QTemporaryDir tmp;
+    if (!tmp.isValid() || !populateSampleDataDir(tmp.path()))
+    {
+        return false;
+    }
+    const QString canonical = QDir(tmp.path()).canonicalPath();
+    const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+    // 1) Listening peer does not ACK in time -> exit 1 (GeneralFailure), NOT 7
+    {
+        PausedPeerServerThread slow_peer(app_id);
+        slow_peer.start();
+        if (!slow_peer.waitUntilListening())
+        {
+            slow_peer.stop();
+            return false;
+        }
+
+        bool had_subsystems = false;
+        auto reg = std::make_unique<Cli::Registry>();
+        reg->add(std::make_unique<ForwardingTestCommand>(&had_subsystems));
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"fwd"_s,
+             u"demo"_s},
+            std::move(reg));
+        const QByteArray out = capture.readAll();
+        const QList<QByteArray> msgs = slow_peer.drainMessagesAndStop();
+
+        const QJsonDocument doc = QJsonDocument::fromJson(out);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) ||
+            err_obj.value("code"_L1).toString() != "general-failure"_L1 ||
+            err_obj.value("exitCode"_L1).toInt() != 1 || msgs.isEmpty())
+        {
+            std::fprintf(stderr,
+                         "FAIL [forwardToSlowPeer]: rc=%d msgs=%lld out=%s\n",
+                         rc, static_cast<long long>(msgs.size()),
+                         out.constData());
+            ok = false;
+        }
+    }
+
+    // 2) Peer closes connection without answering -> exit 1 (GeneralFailure), NOT 7
+    {
+        DyingPeerServerThread dying_peer(app_id, 250);
+        dying_peer.start();
+        if (!dying_peer.waitUntilListening())
+        {
+            dying_peer.wait();
+            return false;
+        }
+
+        bool had_subsystems = false;
+        auto reg = std::make_unique<Cli::Registry>();
+        reg->add(std::make_unique<ForwardingTestCommand>(&had_subsystems));
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"fwd"_s,
+             u"demo"_s},
+            std::move(reg));
+        const QByteArray out = capture.readAll();
+        dying_peer.wait();
+
+        const QJsonDocument doc = QJsonDocument::fromJson(out);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::GeneralFailure) ||
+            err_obj.value("code"_L1).toString() != "general-failure"_L1 ||
+            err_obj.value("exitCode"_L1).toInt() != 1)
+        {
+            std::fprintf(stderr, "FAIL [forwardToDyingPeer]: rc=%d out=%s\n", rc,
+                         out.constData());
+            ok = false;
+        }
+    }
+
+    // 3) Lock-only holder (no listening socket) -> exit 7 (AlreadyRunning)
+    {
+        HoldLockUntilStoppedThread lock_only(app_id);
+        lock_only.start();
+        if (!lock_only.waitUntilLocked())
+        {
+            lock_only.stop();
+            return false;
+        }
+
+        bool had_subsystems = false;
+        auto reg = std::make_unique<Cli::Registry>();
+        reg->add(std::make_unique<ForwardingTestCommand>(&had_subsystems));
+        StdoutCapture capture;
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--json"_s, u"fwd"_s,
+             u"demo"_s},
+            std::move(reg));
+        const QByteArray out = capture.readAll();
+        lock_only.stop();
+
+        const QJsonDocument doc = QJsonDocument::fromJson(out);
+        const QJsonObject err_obj = doc.object().value("error"_L1).toObject();
+        if (rc != Cli::toInt(Cli::ExitCode::AlreadyRunning) ||
+            err_obj.value("code"_L1).toString() != "already-running"_L1 ||
+            err_obj.value("exitCode"_L1).toInt() != 7)
+        {
+            std::fprintf(stderr, "FAIL [forwardToLockOnly]: rc=%d out=%s\n", rc,
+                         out.constData());
+            return false;
+        }
+    }
+
+    if (!ok)
+    {
+        return false;
+    }
+    std::fprintf(stderr, "PASS [forwardToSlowPeerVsLockOnly]\n");
+    return true;
+}
+
 }  // namespace
 
 int main(int /*argc*/, char** /*argv*/)
@@ -1273,6 +1689,10 @@ int main(int /*argc*/, char** /*argv*/)
         ++failures;
     }
     if (!test_infoCanonicalPathMatchesRunningPeer())
+    {
+        ++failures;
+    }
+    if (!test_forwardToSlowPeerVsLockOnly())
     {
         ++failures;
     }

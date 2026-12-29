@@ -66,7 +66,9 @@ the same data folder. Commands that modify launcher data exit with status *7*
 if another PolyMC process is already using the same data folder, unless the
 command forwards its request to the running instance (in which case exit status
 *0* means the message was delivered to the running instance, not that the action
-has finished).
+has finished; if the running instance does not answer in time or closes the
+connection without answering, the command exits with status *1* because the
+request may still be carried out).
 
 *info*
 	Show launcher version, build platform, resolved data folder, and whether
