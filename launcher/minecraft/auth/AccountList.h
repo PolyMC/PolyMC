@@ -147,6 +147,14 @@ public:
     bool loadList();
     bool loadV3(const QJsonObject& root);
     bool saveList();
+    [[nodiscard]] bool hasLoadError() const noexcept
+    {
+        return !m_load_error.isEmpty();
+    }
+    [[nodiscard]] const QString& loadError() const noexcept
+    {
+        return m_load_error;
+    }
     bool lastSaveSucceeded() const noexcept
     {
         return m_last_save_ok;
@@ -241,4 +249,5 @@ protected:
     bool m_autosave = false;
     bool m_read_only = false;
     bool m_last_save_ok = true;
+    QString m_load_error;
 };

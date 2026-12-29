@@ -888,6 +888,92 @@ private Q_SLOTS:
         QVERIFY(reloaded.defaultAccount() != nullptr);
         QCOMPARE(reloaded.defaultAccount()->profileName(), u"PersistOff"_s);
     }
+
+    void testDamagedAccountsFileNotOverwritten()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+
+        // Missing file stays fine (no load error, empty list succeeds).
+        {
+            AccountList missing;
+            missing.setListFilePath(temp_dir.filePath(u"missing.json"_s), true);
+            missing.loadList();
+            const RunResult res = runAccountCommand(
+                missing, {u"polymc"_s, u"account"_s, u"list"_s, u"--json"_s});
+            QCOMPARE(res.m_code, Cli::ExitCode::Success);
+            QCOMPARE(res.m_stdout.trimmed(), QByteArray("[]"));
+        }
+
+        // Case 1: Extra comma breaks JSON syntax.
+        const QString trailing_comma_path =
+            temp_dir.filePath(u"accounts_comma.json"_s);
+        const QByteArray trailing_comma_bytes =
+            "{\"formatVersion\":3,\"accounts\":[{\"type\":\"MSA\",}],}\n";
+        {
+            QFile f(trailing_comma_path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(trailing_comma_bytes), trailing_comma_bytes.size());
+        }
+
+        // Case 2: Valid JSON with a real MSA entry plus an unreadable entry.
+        const QString bad_entry_path =
+            temp_dir.filePath(u"accounts_entry.json"_s);
+        const QByteArray bad_entry_bytes =
+            "{\"formatVersion\":3,\"accounts\":["
+            "{\"active\":true,\"type\":\"MSA\","
+            "\"profile\":{\"id\":\"069a79f444e94726a5befca90e38aaf5\","
+            "\"name\":\"Steve\"}},"
+            "{\"type\":\"BogusType\"}"
+            "]}\n";
+        {
+            QFile f(bad_entry_path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(bad_entry_bytes), bad_entry_bytes.size());
+        }
+
+        const QString png_path = temp_dir.filePath(u"skin.png"_s);
+        QImage skin(64, 64, QImage::Format_ARGB32);
+        skin.fill(Qt::blue);
+        QVERIFY(skin.save(png_path, "PNG"));
+
+        const QList<std::pair<QString, QByteArray>> cases = {
+            {trailing_comma_path, trailing_comma_bytes},
+            {bad_entry_path, bad_entry_bytes},
+        };
+        const QList<QStringList> commands = {
+            {u"polymc"_s, u"account"_s, u"list"_s, u"--json"_s},
+            {u"polymc"_s, u"account"_s, u"add-offline"_s, u"Bob"_s, u"--json"_s},
+            {u"polymc"_s, u"account"_s, u"add-microsoft"_s, u"--json"_s},
+            {u"polymc"_s, u"account"_s, u"remove"_s, u"Steve"_s, u"--yes"_s,
+             u"--json"_s},
+            {u"polymc"_s, u"account"_s, u"set-default"_s, u"Steve"_s,
+             u"--json"_s},
+            {u"polymc"_s, u"account"_s, u"clear-default"_s, u"--json"_s},
+            {u"polymc"_s, u"account"_s, u"upload-skin"_s, png_path, u"-a"_s,
+             u"Steve"_s, u"--json"_s},
+        };
+
+        for (const auto& [path, original] : cases)
+        {
+            AccountList damaged;
+            damaged.setListFilePath(path, true);
+            damaged.loadList();
+
+            for (const QStringList& argv : commands)
+            {
+                const RunResult res = runAccountCommand(damaged, argv);
+                QCOMPARE(res.m_code, Cli::ExitCode::GeneralFailure);
+                QFile check(path);
+                QVERIFY(check.open(QIODevice::ReadOnly));
+                QCOMPARE(check.readAll(), original);
+            }
+            QVERIFY(!damaged.saveList());
+            QFile check(path);
+            QVERIFY(check.open(QIODevice::ReadOnly));
+            QCOMPARE(check.readAll(), original);
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(AccountCliTest)

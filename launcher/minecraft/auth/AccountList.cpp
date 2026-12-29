@@ -805,6 +805,7 @@ bool AccountList::setData(const QModelIndex& index, const QVariant& value,
 
 bool AccountList::loadList()
 {
+    m_load_error.clear();
     if (m_listFilePath.isEmpty())
     {
         qCCritical(lcAuth) << "Can't load Mojang account list. No file path given and "
@@ -813,14 +814,19 @@ bool AccountList::loadList()
     }
 
     QFile file(m_listFilePath);
-
-    // Try to open the file and fail if we can't.
-    // TODO: We should probably report this error to the user.
-    if (!file.open(QIODevice::ReadOnly))
+    if (!file.exists())
     {
         qCCritical(lcAuth) << u"Failed to read the account list file (%1)."_s
                            .arg(m_listFilePath)
                            .toUtf8();
+        return false;
+    }
+
+    if (QFileInfo(m_listFilePath).isDir() || !file.open(QIODevice::ReadOnly))
+    {
+        m_load_error =
+            tr("Failed to read account list file '%1'.").arg(m_listFilePath);
+        qCCritical(lcAuth) << m_load_error.toUtf8();
         return false;
     }
 
@@ -835,17 +841,21 @@ bool AccountList::loadList()
     // Fail if the JSON is invalid.
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcAuth) << u"Failed to parse account list file: %1 at offset %2"_s
-                           .arg(parse_error.errorString(),
-                                QString::number(parse_error.offset))
-                           .toUtf8();
+        m_load_error = tr("Failed to parse account list file '%1': %2 at "
+                          "offset %3.")
+                           .arg(m_listFilePath, parse_error.errorString(),
+                                QString::number(parse_error.offset));
+        qCCritical(lcAuth) << m_load_error.toUtf8();
         return false;
     }
 
     // Make sure the root is an object.
     if (!json_document.isObject())
     {
-        qCCritical(lcAuth) << "Invalid account list JSON: Root should be an object.";
+        m_load_error =
+            tr("Invalid account list file '%1': root should be a JSON object.")
+                .arg(m_listFilePath);
+        qCCritical(lcAuth) << m_load_error.toUtf8();
         return false;
     }
 
@@ -863,6 +873,9 @@ bool AccountList::loadList()
         break;
         default:
         {
+            m_load_error =
+                tr("Unsupported account list format version in '%1'.")
+                    .arg(m_listFilePath);
             if (m_read_only)
             {
                 qCWarning(lcAuth)
@@ -893,10 +906,28 @@ bool AccountList::loadList()
 
 bool AccountList::loadV3(const QJsonObject& root)
 {
+    m_load_error.clear();
     beginResetModel();
+    if (root.contains("accounts"_L1) && !root.value("accounts"_L1).isArray())
+    {
+        endResetModel();
+        m_load_error =
+            tr("Invalid account list file '%1': 'accounts' must be an array.")
+                .arg(m_listFilePath);
+        qCCritical(lcAuth) << m_load_error.toUtf8();
+        return false;
+    }
+
+    int failed_entries = 0;
     const QJsonArray accounts = root.value("accounts"_L1).toArray();
     for (const QJsonValue& account_value : accounts)
     {
+        if (!account_value.isObject())
+        {
+            qCWarning(lcAuth) << "Failed to load an account.";
+            ++failed_entries;
+            continue;
+        }
         const QJsonObject account_object = account_value.toObject();
         const MinecraftAccountPtr account =
             MinecraftAccount::loadFromJsonV3(account_object);
@@ -919,16 +950,24 @@ bool AccountList::loadV3(const QJsonObject& root)
         else
         {
             qCWarning(lcAuth) << "Failed to load an account.";
+            ++failed_entries;
         }
     }
     endResetModel();
+    if (failed_entries > 0)
+    {
+        m_load_error = tr("Failed to load %1 account(s) from '%2'.")
+                           .arg(failed_entries)
+                           .arg(m_listFilePath);
+        return false;
+    }
     return true;
 }
 
 bool AccountList::saveList()
 {
     m_last_save_ok = false;
-    if (m_read_only)
+    if (m_read_only || hasLoadError())
     {
         return false;
     }

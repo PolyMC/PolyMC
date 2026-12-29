@@ -158,11 +158,22 @@ QString accountLabel(const MinecraftAccountPtr& account)
 AccountList* resolveAccountList(const Context& context,
                                 AccountList* override_list)
 {
-    if (override_list)
+    AccountList* accounts =
+        override_list ? override_list
+                      : (context.m_app ? context.m_app->accounts() : nullptr);
+    if (!accounts)
     {
-        return override_list;
+        context.m_output->writeError(ExitCode::GeneralFailure,
+                                     u"Account list is not available."_s);
+        return nullptr;
     }
-    return context.m_app ? context.m_app->accounts() : nullptr;
+    if (accounts->hasLoadError())
+    {
+        context.m_output->writeError(ExitCode::GeneralFailure,
+                                     accounts->loadError());
+        return nullptr;
+    }
+    return accounts;
 }
 
 bool parseOptionalTypeFilter(const ParsedCommandArgs& args, Output& output,
@@ -309,8 +320,6 @@ protected:
             resolveAccountList(context, m_accounts_override);
         if (!accounts)
         {
-            context.m_output->writeError(ExitCode::GeneralFailure,
-                                         u"Account list is not available."_s);
             finish(ExitCode::GeneralFailure);
             return nullptr;
         }
@@ -1368,8 +1377,6 @@ void AccountAddMicrosoftCommand::start(const Context& context)
         AccountDetail::resolveAccountList(context, m_accounts_override);
     if (!accounts)
     {
-        context.m_output->writeError(ExitCode::GeneralFailure,
-                                     u"Account list is not available."_s);
         finish(ExitCode::GeneralFailure);
         return;
     }
