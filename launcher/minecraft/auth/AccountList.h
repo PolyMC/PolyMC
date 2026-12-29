@@ -37,6 +37,7 @@
 
 #include "MinecraftAccount.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 
 #include <QObject>
 #include <QPointer>
@@ -44,10 +45,31 @@
 #include <QAbstractListModel>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <QList>
 #include <QJsonObject>
 #include <QTimer>
 #include <cstdint>
+#include <optional>
+
+enum class AccountLookupError
+{
+    InvalidSelector,
+    NotFound,
+    Ambiguous,
+};
+
+struct AccountLookupFailure
+{
+    AccountLookupError kind = AccountLookupError::NotFound;
+    QString message;
+};
+
+struct AccountMatch
+{
+    int row = -1;
+    MinecraftAccountPtr account;
+};
 
 /*!
  * List of available accounts.
@@ -90,10 +112,17 @@ public:
                          int role) override;
 
     void addAccount(const MinecraftAccountPtr account);
+    Result<MinecraftAccountPtr> addOfflineAccount(
+        const QString& username, bool ignore_username_rules = false);
     void removeAccount(QModelIndex index);
+    bool removeAccountAt(int row);
     int findAccountByProfileId(const QString& id) const;
     MinecraftAccountPtr getAccountByProfileName(const QString& name) const;
     MinecraftAccountPtr getAccountByProfileId(const QString& id) const;
+    Result<AccountMatch, AccountLookupFailure> resolveAccount(
+        QStringView selector,
+        std::optional<AccountType> type_filter = std::nullopt) const;
+    static Result<AccountType> parseAccountType(QStringView value);
 
     // requesting a refresh pushes it to the front of the queue
     void requestRefresh(const QString& id);
@@ -118,6 +147,10 @@ public:
     bool loadList();
     bool loadV3(const QJsonObject& root);
     bool saveList();
+    bool lastSaveSucceeded() const noexcept
+    {
+        return m_last_save_ok;
+    }
 
     MinecraftAccountPtr defaultAccount() const;
     void setDefaultAccount(MinecraftAccountPtr account);
@@ -207,4 +240,5 @@ protected:
      */
     bool m_autosave = false;
     bool m_read_only = false;
+    bool m_last_save_ok = true;
 };

@@ -44,6 +44,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkRequest>
 #include <QUrl>
+#include <QUrlQuery>
 #include <QVariant>
 
 #include <algorithm>
@@ -171,6 +172,25 @@ MSAOAuth::~MSAOAuth() noexcept
         m_reply->deleteLater();
         m_reply.clear();
     }
+}
+
+QUrl MSAOAuth::buildVerificationUrl(const QUrl& uri, const QString& code)
+{
+    QUrl result = uri;
+    const QString host = result.host();
+    if (!code.isEmpty() &&
+        (host.compare("www.microsoft.com"_L1, Qt::CaseInsensitive) == 0 ||
+         host.compare("microsoft.com"_L1, Qt::CaseInsensitive) == 0) &&
+        result.path() == "/link"_L1)
+    {
+        QUrlQuery query(result);
+        if (!query.hasQueryItem(u"otc"_s))
+        {
+            query.addQueryItem(u"otc"_s, code);
+            result.setQuery(query);
+        }
+    }
+    return result;
 }
 
 void MSAOAuth::abort()

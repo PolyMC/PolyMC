@@ -55,6 +55,8 @@ public:
     explicit MSAOAuth(AccountDataPtr data, QObject* parent = nullptr);
     ~MSAOAuth() noexcept override;
 
+    static QUrl buildVerificationUrl(const QUrl& uri, const QString& code);
+
     void startLogin();
     void startRefresh();
     void abort();

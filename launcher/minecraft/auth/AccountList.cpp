@@ -63,6 +63,98 @@ enum AccountListVersion
     MojangMSA = 3
 };
 
+namespace
+{
+
+bool accountListIsHexChar(QChar ch) noexcept
+{
+    const char16_t code = ch.unicode();
+    return (code >= u'0' && code <= u'9') || (code >= u'a' && code <= u'f') ||
+           (code >= u'A' && code <= u'F');
+}
+
+QString accountListNormalizeProfileUuid(QStringView raw)
+{
+    if (raw.size() == 32)
+    {
+        for (const QChar ch : raw)
+        {
+            if (!accountListIsHexChar(ch))
+            {
+                return {};
+            }
+        }
+        return raw.toString().toLower();
+    }
+
+    if (raw.size() == 36 && raw.at(8) == u'-' && raw.at(13) == u'-' &&
+        raw.at(18) == u'-' && raw.at(23) == u'-')
+    {
+        QString normalized;
+        normalized.reserve(32);
+        for (qsizetype i = 0; i < raw.size(); ++i)
+        {
+            if (i == 8 || i == 13 || i == 18 || i == 23)
+            {
+                continue;
+            }
+            const QChar ch = raw.at(i);
+            if (!accountListIsHexChar(ch))
+            {
+                return {};
+            }
+            normalized.append(ch.toLower());
+        }
+        return normalized;
+    }
+
+    return {};
+}
+
+QString accountListDescribeAmbiguous(QStringView selector,
+                                     const QList<AccountMatch>& matches)
+{
+    QStringList descriptions;
+    descriptions.reserve(matches.size());
+    for (const auto& match : matches)
+    {
+        const QString id = match.account->profileId();
+        const QString name =
+            match.account->accountData()->minecraftProfile.name.isEmpty()
+                ? match.account->accountDisplayString()
+                : match.account->accountData()->minecraftProfile.name;
+        if (id.isEmpty())
+        {
+            descriptions.append(
+                u"%1 (%2)"_s.arg(name, match.account->typeString()));
+        }
+        else
+        {
+            descriptions.append(
+                u"%1 (%2, %3)"_s.arg(name, match.account->typeString(), id));
+        }
+    }
+    return AccountList::tr(
+               "Account '%1' is ambiguous and matches multiple accounts: %2. "
+               "Specify the profile ID or account type.")
+        .arg(selector.toString(), descriptions.join(u", "_s));
+}
+
+Result<AccountMatch, AccountLookupFailure> accountListSingleOrAmbiguous(
+    QStringView selector, const QList<AccountMatch>& matches)
+{
+    if (matches.size() == 1)
+    {
+        return matches.first();
+    }
+    return Unexpected(AccountLookupFailure{
+        AccountLookupError::Ambiguous,
+        accountListDescribeAmbiguous(selector, matches),
+    });
+}
+
+}  // namespace
+
 AccountList::AccountList(QObject* parent) : QAbstractListModel(parent)
 {
     m_refreshTimer = new QTimer(this);
@@ -112,6 +204,121 @@ MinecraftAccountPtr AccountList::getAccountByProfileId(const QString& id) const
         return nullptr;
     }
     return at(row);
+}
+
+Result<AccountType> AccountList::parseAccountType(QStringView value)
+{
+    const QStringView trimmed = value.trimmed();
+    if (trimmed.compare("msa"_L1, Qt::CaseInsensitive) == 0 ||
+        trimmed.compare("microsoft"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return AccountType::MSA;
+    }
+    if (trimmed.compare("offline"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return AccountType::Offline;
+    }
+    if (trimmed.compare("authlib-injector"_L1, Qt::CaseInsensitive) == 0)
+    {
+        return AccountType::AuthlibInjector;
+    }
+    return Unexpected(
+        tr("Invalid account type '%1'. Expected 'msa', 'offline', or "
+           "'authlib-injector'.")
+            .arg(trimmed.toString()));
+}
+
+Result<AccountMatch, AccountLookupFailure> AccountList::resolveAccount(
+    QStringView selector, std::optional<AccountType> type_filter) const
+{
+    const QStringView trimmed = selector.trimmed();
+    if (trimmed.isEmpty())
+    {
+        return Unexpected(AccountLookupFailure{
+            AccountLookupError::InvalidSelector,
+            tr("Account identifier cannot be empty."),
+        });
+    }
+
+    QList<AccountMatch> candidates;
+    candidates.reserve(m_accounts.size());
+    for (int i = 0; i < count(); ++i)
+    {
+        const MinecraftAccountPtr& account = m_accounts.at(i);
+        if (type_filter && account->accountData()->type != *type_filter)
+        {
+            continue;
+        }
+        candidates.append(AccountMatch{i, account});
+    }
+
+    const QString normalized_uuid = accountListNormalizeProfileUuid(trimmed);
+    QList<AccountMatch> id_matches;
+    QList<AccountMatch> exact_name_matches;
+    QList<AccountMatch> ci_name_matches;
+    QList<AccountMatch> display_matches;
+
+    for (const auto& candidate : std::as_const(candidates))
+    {
+        const QString profile_id = candidate.account->profileId();
+        if (!profile_id.isEmpty())
+        {
+            const bool exact_id = (profile_id == trimmed);
+            const bool uuid_match =
+                !normalized_uuid.isEmpty() &&
+                accountListNormalizeProfileUuid(profile_id) == normalized_uuid;
+            if (exact_id || uuid_match)
+            {
+                id_matches.append(candidate);
+            }
+        }
+
+        const QString profile_name =
+            candidate.account->accountData()->minecraftProfile.name;
+        if (!profile_name.isEmpty())
+        {
+            if (profile_name == trimmed)
+            {
+                exact_name_matches.append(candidate);
+            }
+            if (profile_name.compare(trimmed, Qt::CaseInsensitive) == 0)
+            {
+                ci_name_matches.append(candidate);
+            }
+        }
+
+        if (!candidate.account->isOffline())
+        {
+            const QString display = candidate.account->accountDisplayString();
+            if (!display.isEmpty() &&
+                display.compare(trimmed, Qt::CaseInsensitive) == 0)
+            {
+                display_matches.append(candidate);
+            }
+        }
+    }
+
+    if (!id_matches.isEmpty())
+    {
+        return accountListSingleOrAmbiguous(trimmed, id_matches);
+    }
+    if (!exact_name_matches.isEmpty())
+    {
+        return accountListSingleOrAmbiguous(trimmed, exact_name_matches);
+    }
+    if (!ci_name_matches.isEmpty())
+    {
+        return accountListSingleOrAmbiguous(trimmed, ci_name_matches);
+    }
+    if (!display_matches.isEmpty())
+    {
+        return accountListSingleOrAmbiguous(trimmed, display_matches);
+    }
+
+    return Unexpected(AccountLookupFailure{
+        AccountLookupError::NotFound,
+        tr("Account '%1' not found.").arg(trimmed.toString()),
+    });
 }
 
 const MinecraftAccountPtr AccountList::at(int i) const
@@ -217,35 +424,84 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
     onListChanged();
 }
 
+Result<MinecraftAccountPtr> AccountList::addOfflineAccount(
+    const QString& username, bool ignore_username_rules)
+{
+    if (!drmCheck())
+    {
+        return Unexpected(
+            tr("You must add a Microsoft account that owns Minecraft before "
+               "you can add an offline account."));
+    }
+
+    const Result<> validation =
+        MinecraftAccount::validateOfflineUsername(username,
+                                                  ignore_username_rules);
+    if (!validation)
+    {
+        return Unexpected(validation.error());
+    }
+
+    const MinecraftAccountPtr account =
+        MinecraftAccount::createOffline(username);
+    if (AccountTask* task = account->loginOffline())
+    {
+        task->start();
+    }
+
+    addAccount(account);
+    if (count() == 1)
+    {
+        setDefaultAccount(account);
+    }
+
+    if (m_autosave && !m_last_save_ok)
+    {
+        return Unexpected(tr("Failed to save the account list."));
+    }
+
+    return account;
+}
+
 void AccountList::removeAccount(QModelIndex index)
 {
-    const int row = index.row();
-    if (index.isValid() && row >= 0 && row < m_accounts.size())
+    if (index.isValid())
     {
-        const auto account = m_accounts[row];
-        const bool default_changed = (account == m_defaultAccount);
-        if (default_changed)
-        {
-            m_defaultAccount = nullptr;
-        }
-        const bool was_active = account->isActive();
-        account->disconnect(this);
-
-        beginRemoveRows(QModelIndex(), row, row);
-        m_accounts.removeAt(row);
-        endRemoveRows();
-
-        if (was_active)
-        {
-            Q_EMIT listActivityChanged();
-            endActivity();
-        }
-        onListChanged();
-        if (default_changed)
-        {
-            Q_EMIT defaultAccountChanged();
-        }
+        removeAccountAt(index.row());
     }
+}
+
+bool AccountList::removeAccountAt(int row)
+{
+    if (row < 0 || row >= m_accounts.size())
+    {
+        return false;
+    }
+
+    const auto account = m_accounts[row];
+    const bool default_changed = (account == m_defaultAccount);
+    if (default_changed)
+    {
+        m_defaultAccount = nullptr;
+    }
+    const bool was_active = account->isActive();
+    account->disconnect(this);
+
+    beginRemoveRows(QModelIndex(), row, row);
+    m_accounts.removeAt(row);
+    endRemoveRows();
+
+    if (was_active)
+    {
+        Q_EMIT listActivityChanged();
+        endActivity();
+    }
+    onListChanged();
+    if (default_changed)
+    {
+        Q_EMIT defaultAccountChanged();
+    }
+    return true;
 }
 
 MinecraftAccountPtr AccountList::defaultAccount() const
@@ -671,6 +927,7 @@ bool AccountList::loadV3(const QJsonObject& root)
 
 bool AccountList::saveList()
 {
+    m_last_save_ok = false;
     if (m_read_only)
     {
         return false;
@@ -733,6 +990,7 @@ bool AccountList::saveList()
         res)
     {
         qCDebug(lcAuth) << "Saved account list to" << m_listFilePath;
+        m_last_save_ok = true;
         return true;
     }
     else
