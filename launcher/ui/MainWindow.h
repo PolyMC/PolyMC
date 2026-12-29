@@ -201,5 +201,4 @@ private:
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;
     bool m_first_paint_done = false;
-    bool m_warned_account_load_error = false;
 };

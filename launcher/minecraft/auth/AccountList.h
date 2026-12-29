@@ -263,5 +263,6 @@ protected:
     bool m_autosave = false;
     bool m_read_only = false;
     bool m_last_save_ok = true;
+    bool m_needs_damaged_backup = false;
     QString m_load_error;
 };

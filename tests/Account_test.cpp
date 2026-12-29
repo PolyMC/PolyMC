@@ -46,6 +46,7 @@
 #include <ui/dialogs/LoginDialog.h>
 #include <ui/dialogs/MSALoginDialog.h>
 #include <ui/dialogs/SkinUploadDialog.h>
+#include <ui/setupwizard/SetupWizard.h>
 
 using namespace Qt::StringLiterals;
 
@@ -926,7 +927,13 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
                 gui_list.addOfflineAccount(u"NewGuiUser"_s, false);
             QVERIFY2(added.hasValue(), c.name);
             QVERIFY2(gui_list.lastSaveSucceeded(), c.name);
-            QVERIFY2(!gui_list.hasLoadError(), c.name);
+            QVERIFY2(gui_list.hasLoadError(), c.name);
+            // A second save in the same session must not create another backup.
+            QVERIFY2(gui_list.saveList(), c.name);
+            QVERIFY2(
+                !QFileInfo::exists(
+                    temp_dir.filePath(u"accounts-damaged-1.json"_s)),
+                c.name);
         }
 
         // Backup exists, matches original bytes, and is no more readable to
@@ -1007,122 +1014,237 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
 namespace
 {
 
-bool testMainWindowAccountLoadWarningOffscreen()
+bool verifyWarningBox(MainWindow* mw, const QString& load_err)
 {
-    // Place temp folder outside QDir::tempPath() so MainWindow does not open
-    // the modal temporary-folder QMessageBox.
-    QTemporaryDir temp_dir(QDir::currentPath() + u"/account-mw-XXXXXX"_s);
-    if (!temp_dir.isValid())
+    const QList<QMessageBox*> boxes = mw->findChildren<QMessageBox*>();
+    if (boxes.size() != 1)
     {
-        std::fprintf(stderr, "FAIL: could not create temp dir\n");
+        std::fprintf(stderr,
+                     "FAIL: expected 1 warning QMessageBox, got %lld\n",
+                     static_cast<long long>(boxes.size()));
         return false;
     }
-    const QString cfg_path = temp_dir.filePath(u"polymc.cfg"_s);
+    const QString text = boxes.first()->text();
+    const bool has_err = text.contains(load_err);
+    const bool has_backup_note =
+        text.contains(u"accounts-damaged.json"_s, Qt::CaseInsensitive);
+    boxes.first()->accept();
+    QCoreApplication::processEvents();
+    if (!has_err || !has_backup_note)
     {
-        QFile cfg(cfg_path);
-        if (!cfg.open(QIODevice::WriteOnly))
+        std::fprintf(stderr, "FAIL: warning text missing expected info: %s\n",
+                     qPrintable(text));
+        return false;
+    }
+    return true;
+}
+
+bool testMainWindowAccountLoadWarningOffscreen()
+{
+
+    const QByteArray offline_and_mojang =
+        "{\"formatVersion\":3,\"accounts\":["
+        "{\"active\":true,\"type\":\"Offline\","
+        "\"profile\":{\"capes\":[],"
+        "\"id\":\"5627dd98e6be3c21b8a8e92344183641\","
+        "\"name\":\"OfflineDef\","
+        "\"skin\":{\"id\":\"\",\"url\":\"\",\"variant\":\"CLASSIC\"}},"
+        "\"ygg\":{\"iat\":0,\"token\":\"offline\"}},"
+        "{\"type\":\"Mojang\",\"username\":\"old@example.com\"}"
+        "]}\n";
+
+    // Case 1: Offline default account refreshes and saves after MainWindow's
+    // first paint; warning and backup must both appear without duplicate
+    // backups on later saves.
+    {
+        QTemporaryDir temp_dir(QDir::currentPath() + u"/account-mw-XXXXXX"_s);
+        if (!temp_dir.isValid())
         {
             return false;
         }
-        cfg.write("[General]\n"
-                  "Language=en\n"
-                  "FlameKeyShouldBeFetchedOnStartup=false\n"
-                  "CheckUpdate=false\n");
-    }
-    const QString accounts_path = temp_dir.filePath(u"accounts.json"_s);
-    const QByteArray damaged_bytes = "{\"formatVersion\":2,\"accounts\":[]}\n";
-    {
-        QFile f(accounts_path);
-        if (!f.open(QIODevice::WriteOnly))
         {
-            return false;
-        }
-        f.write(damaged_bytes);
-    }
-
-    const QString saved_cwd = QDir::currentPath();
-    QList<QByteArray> storage = {
-        QByteArray("polymc"),
-        QByteArray("-d"),
-        temp_dir.path().toUtf8(),
-    };
-    std::vector<char*> argv_ptrs;
-    argv_ptrs.reserve(static_cast<size_t>(storage.size()) + 1);
-    for (QByteArray& s : storage)
-    {
-        argv_ptrs.push_back(s.data());
-    }
-    argv_ptrs.push_back(nullptr);
-    int argc = storage.size();
-
-    bool ok = false;
-    {
-        Application app(argc, argv_ptrs.data());
-        QMetaObject::invokeMethod(&app, &Application::start,
-                                  Qt::QueuedConnection);
-        QCoreApplication::processEvents();
-
-        MainWindow* mw = nullptr;
-        for (QWidget* w : QApplication::topLevelWidgets())
-        {
-            if (auto* candidate = qobject_cast<MainWindow*>(w))
+            QFile cfg(temp_dir.filePath(u"polymc.cfg"_s));
+            if (!cfg.open(QIODevice::WriteOnly))
             {
-                mw = candidate;
-                break;
+                return false;
             }
+            cfg.write("[General]\n"
+                      "Language=en\n"
+                      "FlameKeyShouldBeFetchedOnStartup=false\n"
+                      "CheckUpdate=false\n");
         }
-        if (!mw || !app.accounts() || !app.accounts()->hasLoadError())
+        const QString accounts_path = temp_dir.filePath(u"accounts.json"_s);
         {
-            std::fprintf(stderr,
-                         "FAIL: MainWindow or account load error missing\n");
+            QFile f(accounts_path);
+            if (!f.open(QIODevice::WriteOnly))
+            {
+                return false;
+            }
+            f.write(offline_and_mojang);
         }
-        else
+
+        const QString saved_cwd = QDir::currentPath();
+        QList<QByteArray> storage = {
+            QByteArray("polymc"),
+            QByteArray("-d"),
+            temp_dir.path().toUtf8(),
+        };
+        std::vector<char*> argv_ptrs = {storage[0].data(), storage[1].data(),
+                                        storage[2].data(), nullptr};
+        int argc = storage.size();
+
+        bool ok = false;
         {
-            mw->checkAccountLoadProblems();
-            const QList<QMessageBox*> boxes = mw->findChildren<QMessageBox*>();
-            if (boxes.size() != 1)
+            Application app(argc, argv_ptrs.data());
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            QCoreApplication::processEvents();
+            QCoreApplication::processEvents();
+
+            MainWindow* mw = nullptr;
+            for (QWidget* w : QApplication::topLevelWidgets())
+            {
+                if (auto* candidate = qobject_cast<MainWindow*>(w))
+                {
+                    mw = candidate;
+                    break;
+                }
+            }
+            const QString backup_path =
+                temp_dir.filePath(u"accounts-damaged.json"_s);
+            if (mw && !QFileInfo::exists(backup_path))
+            {
+                mw->repaint();
+                QCoreApplication::processEvents();
+            }
+            if (!mw || !app.accounts() || !app.accounts()->hasLoadError() ||
+                !QFileInfo::exists(backup_path))
             {
                 std::fprintf(stderr,
-                             "FAIL: expected 1 warning QMessageBox, got %lld\n",
-                             static_cast<long long>(boxes.size()));
+                             "FAIL: MainWindow, load error, or early backup "
+                             "missing (mw=%d err=%d backup=%d)\n",
+                             mw != nullptr ? 1 : 0,
+                             (app.accounts() && app.accounts()->hasLoadError())
+                                 ? 1
+                                 : 0,
+                             QFileInfo::exists(backup_path) ? 1 : 0);
             }
-            else
+            else if (verifyWarningBox(mw, app.accounts()->loadError()))
             {
-                const QString text = boxes.first()->text();
-                const QString load_err = app.accounts()->loadError();
-                const bool has_err = text.contains(load_err);
-                const bool has_backup_note =
-                    text.contains(u"new name"_s, Qt::CaseInsensitive) &&
-                    text.contains(u"next save"_s, Qt::CaseInsensitive);
-                boxes.first()->accept();
-                QCoreApplication::processEvents();
-                if (!has_err || !has_backup_note)
-                {
-                    std::fprintf(stderr,
-                                 "FAIL: warning text missing expected info: %s\n",
-                                 qPrintable(text));
-                }
-                else
-                {
-                    const auto added =
-                        app.accounts()->addOfflineAccount(u"GuiSaved"_s, false);
-                    ok = added.hasValue() && app.accounts()->lastSaveSucceeded() &&
-                         !app.accounts()->hasLoadError();
-                }
+                const auto added =
+                    app.accounts()->addOfflineAccount(u"GuiSaved"_s, false);
+                ok = added.hasValue() && app.accounts()->lastSaveSucceeded() &&
+                     app.accounts()->hasLoadError() &&
+                     !QFileInfo::exists(
+                         temp_dir.filePath(u"accounts-damaged-1.json"_s));
             }
         }
-    }
-    QDir::setCurrent(saved_cwd);
-    if (ok)
-    {
+        QDir::setCurrent(saved_cwd);
+        if (!ok)
+        {
+            return false;
+        }
         QFile backup(temp_dir.filePath(u"accounts-damaged.json"_s));
         AccountList reloaded;
         reloaded.setListFilePath(accounts_path, false);
-        ok = backup.open(QIODevice::ReadOnly) &&
-             backup.readAll() == damaged_bytes && reloaded.loadList() &&
-             reloaded.resolveAccount(u"GuiSaved"_s).hasValue();
+        if (!backup.open(QIODevice::ReadOnly) ||
+            backup.readAll() != offline_and_mojang || !reloaded.loadList() ||
+            !reloaded.resolveAccount(u"OfflineDef"_s).hasValue() ||
+            !reloaded.resolveAccount(u"GuiSaved"_s).hasValue())
+        {
+            std::fprintf(stderr, "FAIL: backup or reload verification failed\n");
+            return false;
+        }
     }
-    return ok;
+
+    // Case 2: Save completes while SetupWizard is open before MainWindow opens.
+    {
+        QTemporaryDir temp_dir(QDir::currentPath() + u"/account-wiz-XXXXXX"_s);
+        if (!temp_dir.isValid())
+        {
+            return false;
+        }
+        {
+            QFile cfg(temp_dir.filePath(u"polymc.cfg"_s));
+            if (!cfg.open(QIODevice::WriteOnly))
+            {
+                return false;
+            }
+            cfg.write("[General]\n"
+                      "FlameKeyShouldBeFetchedOnStartup=false\n"
+                      "CheckUpdate=false\n");
+        }
+        const QString accounts_path = temp_dir.filePath(u"accounts.json"_s);
+        {
+            QFile f(accounts_path);
+            if (!f.open(QIODevice::WriteOnly))
+            {
+                return false;
+            }
+            f.write("{\"formatVersion\":2,\"accounts\":[]}\n");
+        }
+
+        const QString saved_cwd = QDir::currentPath();
+        QList<QByteArray> storage = {
+            QByteArray("polymc"),
+            QByteArray("-d"),
+            temp_dir.path().toUtf8(),
+        };
+        std::vector<char*> argv_ptrs = {storage[0].data(), storage[1].data(),
+                                        storage[2].data(), nullptr};
+        int argc = storage.size();
+
+        bool ok = false;
+        {
+            Application app(argc, argv_ptrs.data());
+            QMetaObject::invokeMethod(&app, &Application::start,
+                                      Qt::QueuedConnection);
+            QCoreApplication::processEvents();
+
+            SetupWizard* wizard = nullptr;
+            for (QWidget* w : QApplication::topLevelWidgets())
+            {
+                if (auto* candidate = qobject_cast<SetupWizard*>(w))
+                {
+                    wizard = candidate;
+                    break;
+                }
+            }
+            if (!wizard || !app.accounts() || !app.accounts()->hasLoadError())
+            {
+                std::fprintf(stderr,
+                             "FAIL: SetupWizard or load error missing\n");
+            }
+            else if (!app.accounts()->saveList())
+            {
+                std::fprintf(stderr,
+                             "FAIL: save during SetupWizard failed\n");
+            }
+            else
+            {
+                wizard->accept();
+                QCoreApplication::processEvents();
+
+                MainWindow* mw = nullptr;
+                for (QWidget* w : QApplication::topLevelWidgets())
+                {
+                    if (auto* candidate = qobject_cast<MainWindow*>(w))
+                    {
+                        mw = candidate;
+                        break;
+                    }
+                }
+                ok = mw && verifyWarningBox(mw, app.accounts()->loadError());
+            }
+        }
+        QDir::setCurrent(saved_cwd);
+        if (!ok)
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 }  // namespace
