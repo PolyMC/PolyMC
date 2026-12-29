@@ -34,6 +34,11 @@ set(LAUNCHER_SOURCES
     SystemInformation.cpp
     Version.cpp
     VersionProxyModel.cpp
+    cli/Command.cpp
+    cli/InfoCommand.cpp
+    cli/Output.cpp
+    cli/Parser.cpp
+    cli/Registry.cpp
     icons/IconList.cpp
     icons/IconUtils.cpp
     icons/MMCIcon.cpp
