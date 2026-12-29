@@ -58,7 +58,6 @@ class QToolButton;
 class InstanceProxyModel;
 class LabeledToolButton;
 class QLabel;
-class MinecraftLauncher;
 class InstanceView;
 class InstanceTask;
 
