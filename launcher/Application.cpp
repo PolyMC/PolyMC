@@ -1044,11 +1044,15 @@ Application::Application(int& argc, char** argv)
     m_d->m_metacache->addBase(u"loki"_s, QDir(u"cache/loki"_s).absolutePath());
     m_d->m_metacache->addBase(u"images"_s,
                               QDir(u"cache/images"_s).absolutePath());
+    m_d->m_metacache->addBase(u"feed"_s, QDir(u"cache/feed"_s).absolutePath());
     m_d->m_metacache->Load();
     qCDebug(lcLauncher) << "<> Cache initialized.";
 
-    // now we have network, download translation updates
-    m_d->m_translations->downloadIndex();
+    // now we have network, download translation updates when needed
+    if (m_d->m_translations->needsStartupIndexDownload())
+    {
+        m_d->m_translations->downloadIndex();
+    }
 
     // FIXME: what to do with these?
     m_d->m_profilers.emplace(u"jprofiler"_s,

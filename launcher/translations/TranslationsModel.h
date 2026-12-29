@@ -41,13 +41,15 @@ public:
     void updateLanguage(const QString& key);
     QModelIndex selectedIndex() const;
     QString selectedLanguage() const;
+    bool needsStartupIndexDownload() const;
 
-    void downloadIndex();
+    void downloadIndex(bool force = false);
 
 private:
     QVector<Language>::iterator findLanguage(const QString& key);
     QVector<Language>::const_iterator findLanguage(const QString& key) const;
-    void reloadLocalFiles();
+    void ensureLocalFilesLoaded();
+    void reloadLocalFiles(bool notify = true);
     void downloadTranslation(const QString& key);
     void downloadNext();
     int languageRank(const Language& language) const;

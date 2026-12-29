@@ -32,7 +32,7 @@ bool LanguageWizardPage::wantsRefreshButton()
 void LanguageWizardPage::refresh()
 {
     auto translations = APPLICATION->translations();
-    translations->downloadIndex();
+    translations->downloadIndex(true);
 }
 
 bool LanguageWizardPage::validatePage()

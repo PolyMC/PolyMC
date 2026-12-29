@@ -15,15 +15,15 @@
 
 #pragma once
 
+#include <QList>
+#include <QNetworkAccessManager>
 #include <QObject>
 #include <QString>
-#include <QList>
-#include <QByteArray>
-#include <QNetworkAccessManager>
 
 #include <memory>
 
 #include <QObjectPtr.h>
+#include <net/HttpMetaCache.h>
 #include <net/NetJob.h>
 
 #include "NewsEntry.h"
@@ -78,7 +78,7 @@ protected: /* data */
     //! The network job to use to load the news.
     NetJob::Ptr m_newsNetJob;
 
-    QByteArray newsData;
+    MetaEntryPtr m_entry;
 
     QNetworkAccessManager* m_network = nullptr;
 

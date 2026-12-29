@@ -34,12 +34,12 @@
  */
 
 #include "NewsChecker.h"
+#include "Application.h"
 #include "Logging.h"
 
-#include <QByteArray>
-#include <QXmlStreamReader>
-
 #include <QDebug>
+#include <QFile>
+#include <QXmlStreamReader>
 
 #include "net/Download.h"
 
@@ -74,12 +74,23 @@ void NewsChecker::reloadNews()
         return;
     }
 
+    if (m_feedUrl.isEmpty())
+    {
+        return;
+    }
+
     qCDebug(lcLauncher) << "Reloading news.";
 
-    newsData.clear();
-    NetJob* job = new NetJob(u"News RSS Feed"_s, m_network);
-    job->addNetAction(
-        Net::Download::makeByteArray(QUrl(m_feedUrl), &newsData));
+    m_entry = APPLICATION->metacache()->resolveEntry(u"feed"_s, u"feed.xml"_s);
+    if (!m_entry->isStale())
+    {
+        rssDownloadFinished();
+        return;
+    }
+
+    auto* job = new NetJob(u"News RSS Feed"_s, m_network);
+    job->addNetAction(Net::Download::makeCached(
+        QUrl(m_feedUrl), m_entry, Net::Download::Option::AcceptLocalFiles));
     QObject::connect(job, &NetJob::succeeded, this,
                      &NewsChecker::rssDownloadFinished);
     QObject::connect(job, &NetJob::failed, this,
@@ -95,7 +106,21 @@ void NewsChecker::rssDownloadFinished()
 
     m_newsNetJob.reset();
 
-    QXmlStreamReader xml(newsData);
+    if (!m_entry)
+    {
+        fail(tr("Failed to load news RSS feed."));
+        return;
+    }
+
+    QFile feed_file(m_entry->getFullPath());
+    if (!feed_file.open(QIODevice::ReadOnly))
+    {
+        fail(tr("Failed to open cached news RSS feed:\n%1")
+                 .arg(feed_file.errorString()));
+        return;
+    }
+
+    QXmlStreamReader xml(&feed_file);
     QList<NewsEntry> entries;
     while (!xml.atEnd())
     {
@@ -114,16 +139,13 @@ void NewsChecker::rssDownloadFinished()
     if (xml.hasError())
     {
         const QString full_error_message =
-            u"Error parsing RSS feed XML. %1 at %2:%3."_s
-                .arg(xml.errorString())
+            u"Error parsing RSS feed XML. %1 at %2:%3."_s.arg(xml.errorString())
                 .arg(xml.lineNumber())
                 .arg(xml.columnNumber());
         fail(full_error_message);
-        newsData.clear();
         return;
     }
 
-    newsData.clear();
     m_newsEntries = std::move(entries);
     succeed();
 }

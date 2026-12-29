@@ -37,18 +37,20 @@
 #include "TranslationsModel.h"
 #include "Logging.h"
 
-#include <QCoreApplication>
-#include <QTranslator>
-#include <QLocale>
-#include <QDir>
-#include <QLibraryInfo>
-#include <QDebug>
-#include <QFileSystemWatcher>
-#include <QMap>
 #include <QByteArray>
-#include <QUrl>
+#include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QFileSystemWatcher>
+#include <QLibraryInfo>
+#include <QLocale>
+#include <QMap>
+#include <QTranslator>
+#include <QUrl>
 
+#include <algorithm>
 #include <cstddef>
 #include <utility>
 
@@ -192,12 +194,13 @@ struct TranslationsModel::Private
     NetJob::Ptr m_index_job;
     QString m_nextDownload;
 
-    QFileSystemWatcher* watcher;
+    QFileSystemWatcher* watcher = nullptr;
 
     const QString m_system_locale = QLocale::system().name();
     const QString m_system_language = m_system_locale.split(u'_').front();
 
     bool no_language_set = false;
+    bool m_local_files_loaded = false;
 };
 
 TranslationsModel::TranslationsModel(const QString& path, QObject* parent)
@@ -205,8 +208,21 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent)
 {
     d.reset(new Private);
     d->m_dir.setPath(path);
-    FS::ensureFolderPathExists(path);
-    reloadLocalFiles();
+}
+
+TranslationsModel::~TranslationsModel()
+{
+}
+
+void TranslationsModel::ensureLocalFilesLoaded()
+{
+    if (d->m_local_files_loaded)
+    {
+        return;
+    }
+    d->m_local_files_loaded = true;
+    FS::ensureFolderPathExists(d->m_dir.path());
+    reloadLocalFiles(false);
 
     d->watcher = new QFileSystemWatcher(this);
     connect(d->watcher, &QFileSystemWatcher::directoryChanged, this,
@@ -214,16 +230,12 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent)
     d->watcher->addPath(d->m_dir.canonicalPath());
 }
 
-TranslationsModel::~TranslationsModel()
-{
-}
-
 void TranslationsModel::translationDirChanged(const QString& path)
 {
     qCDebug(lcLauncher) << "Dir changed:" << path;
     if (!d->no_language_set)
     {
-        reloadLocalFiles();
+        reloadLocalFiles(true);
     }
     selectLanguage(selectedLanguage());
 }
@@ -235,7 +247,7 @@ void TranslationsModel::indexReceived()
 
     if (d->no_language_set)
     {
-        reloadLocalFiles();
+        reloadLocalFiles(true);
 
         QString language = d->m_system_locale;
         const auto language_it = findLanguage(language);
@@ -252,10 +264,16 @@ void TranslationsModel::indexReceived()
         APPLICATION->settings()->set(u"Language"_s, selectedLanguage());
         d->no_language_set = false;
     }
-
-    else if (d->m_selectedLanguage != g_default_lang_code)
+    else
     {
-        downloadTranslation(d->m_selectedLanguage);
+        if (d->m_languages.size() <= 1)
+        {
+            reloadLocalFiles(true);
+        }
+        if (d->m_selectedLanguage != g_default_lang_code)
+        {
+            downloadTranslation(d->m_selectedLanguage);
+        }
     }
 }
 
@@ -306,7 +324,8 @@ Result<> parseIndexJson(const QByteArray& data,
     {
         return Unexpected(std::move(language_objects_res).error());
     }
-    const QJsonObject language_objects = std::move(language_objects_res).value();
+    const QJsonObject language_objects =
+        std::move(language_objects_res).value();
     for (auto iter = language_objects.begin(); iter != language_objects.end();
          iter++)
     {
@@ -349,6 +368,11 @@ Result<> parseIndexJson(const QByteArray& data,
 
 void readIndex(const QString& path, QMap<QString, Language>& languages)
 {
+    if (!QFile::exists(path))
+    {
+        return;
+    }
+
     const auto data = FS::read(path);
     if (!data)
     {
@@ -366,9 +390,26 @@ void readIndex(const QString& path, QMap<QString, Language>& languages)
             << res.error();
     }
 }
+
+struct LanguageSortEntry
+{
+    Language m_language;
+    int m_rank = 2;
+    QString m_sort_name;
+};
+
+bool languageSortEntryLess(const LanguageSortEntry& first,
+                           const LanguageSortEntry& second)
+{
+    if (first.m_rank != second.m_rank)
+    {
+        return first.m_rank < second.m_rank;
+    }
+    return first.m_sort_name < second.m_sort_name;
+}
 }  // namespace
 
-void TranslationsModel::reloadLocalFiles()
+void TranslationsModel::reloadLocalFiles(bool notify)
 {
     QMap<QString, Language> languages = {
         {g_default_lang_code, Language(g_default_lang_code)}};
@@ -414,6 +455,31 @@ void TranslationsModel::reloadLocalFiles()
                 languages.insert(language_code, local_language);
             }
         }
+    }
+
+    if (!notify)
+    {
+        QVector<LanguageSortEntry> sorted;
+        sorted.reserve(languages.size());
+        for (auto it = languages.begin(); it != languages.end(); ++it)
+        {
+            LanguageSortEntry entry;
+            entry.m_rank = languageRank(it.value());
+            entry.m_sort_name = it.value().languageName().toLower();
+            entry.m_language = std::move(it.value());
+            sorted.push_back(std::move(entry));
+        }
+        std::sort(sorted.begin(), sorted.end(), languageSortEntryLess);
+
+        beginResetModel();
+        d->m_languages.clear();
+        d->m_languages.reserve(sorted.size());
+        for (auto& entry : sorted)
+        {
+            d->m_languages.push_back(std::move(entry.m_language));
+        }
+        endResetModel();
+        return;
     }
 
     // changed and removed languages
@@ -629,12 +695,16 @@ QVector<Language>::const_iterator TranslationsModel::findLanguage(
 
 bool TranslationsModel::selectLanguage(const QString& key, bool initial)
 {
-    const auto language_it = findLanguage(key);
-
     if (key.isEmpty())
     {
         d->no_language_set = true;
     }
+    else if (key != g_default_lang_code)
+    {
+        ensureLocalFilesLoaded();
+    }
+
+    const auto language_it = findLanguage(key);
 
     QString language_code;
     if (language_it == d->m_languages.end())
@@ -700,19 +770,21 @@ bool TranslationsModel::selectLanguage(const QString& key, bool initial)
     {
         if (language_it->localFileType == FileType::PO)
         {
-            qCDebug(lcLauncher) << "Loading Application Language File for"
-                                << language_code.toLocal8Bit().constData()
-                                << "...";
+            qCDebug(lcLauncher)
+                << "Loading Application Language File for"
+                << language_code.toLocal8Bit().constData() << "...";
             auto po_translator = std::make_unique<POTranslator>(
                 FS::pathCombine(d->m_dir.path(), language_code + u".po"_s));
             if (po_translator->isEmpty())
             {
-                qCCritical(lcLauncher) << "Loading Application Language File failed.";
+                qCCritical(lcLauncher)
+                    << "Loading Application Language File failed.";
                 break;
             }
             if (!QCoreApplication::installTranslator(po_translator.get()))
             {
-                qCCritical(lcLauncher) << "Installing Application Language File failed.";
+                qCCritical(lcLauncher)
+                    << "Installing Application Language File failed.";
                 break;
             }
             d->m_app_translator = std::move(po_translator);
@@ -725,12 +797,13 @@ bool TranslationsModel::selectLanguage(const QString& key, bool initial)
             {
                 break;
             }
-            qCDebug(lcLauncher) << "Loading Application Language File for"
-                                << language_code.toLocal8Bit().constData()
-                                << "...";
+            qCDebug(lcLauncher)
+                << "Loading Application Language File for"
+                << language_code.toLocal8Bit().constData() << "...";
             if (!QCoreApplication::installTranslator(d->m_app_translator.get()))
             {
-                qCCritical(lcLauncher) << "Installing Application Language File failed.";
+                qCCritical(lcLauncher)
+                    << "Installing Application Language File failed.";
                 break;
             }
         }
@@ -768,18 +841,39 @@ QString TranslationsModel::selectedLanguage() const
     return d->m_selectedLanguage;
 }
 
-void TranslationsModel::downloadIndex()
+bool TranslationsModel::needsStartupIndexDownload() const
 {
+    return d->no_language_set || d->m_selectedLanguage != g_default_lang_code;
+}
+
+void TranslationsModel::downloadIndex(bool force)
+{
+    ensureLocalFilesLoaded();
     if (d->m_index_job || d->m_dl_job)
     {
+        return;
+    }
+    MetaEntryPtr entry = APPLICATION->metacache()->resolveEntry(
+        u"translations"_s, u"index_v2.json"_s);
+    if (force)
+    {
+        entry->setStale(true);
+    }
+    if (!entry->isStale())
+    {
+        if (d->no_language_set)
+        {
+            indexReceived();
+        }
+        else if (d->m_selectedLanguage != g_default_lang_code)
+        {
+            downloadTranslation(d->m_selectedLanguage);
+        }
         return;
     }
     qCDebug(lcLauncher) << "Downloading Translations Index...";
     d->m_index_job.reset(
         new NetJob(u"Translations Index"_s, APPLICATION->network()));
-    MetaEntryPtr entry =
-        APPLICATION->metacache()->resolveEntry(u"translations"_s, u"index_v2.json"_s);
-    entry->setStale(true);
     auto index_task = Net::Download::makeCached(
         QUrl(BuildConfig.TRANSLATIONS_BASE_URL + u"index_v2.json"_s), entry);
     d->m_index_job->addNetAction(std::move(index_task));
@@ -819,13 +913,14 @@ void TranslationsModel::downloadTranslation(const QString& key)
     const auto language = findLanguage(key);
     if (language == d->m_languages.end())
     {
-        qCWarning(lcLauncher) << "Will not download an unknown translation" << key;
+        qCWarning(lcLauncher)
+            << "Will not download an unknown translation" << key;
         return;
     }
     if (language->file_name.isEmpty())
     {
-        qCWarning(lcLauncher) << "Will not download translation with no remote file"
-                   << key;
+        qCWarning(lcLauncher)
+            << "Will not download translation with no remote file" << key;
         return;
     }
 

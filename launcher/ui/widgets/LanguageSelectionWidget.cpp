@@ -35,6 +35,7 @@ LanguageSelectionWidget::LanguageSelectionWidget(QWidget* parent)
     verticalLayout->addWidget(helpUsLabel);
 
     auto translations = APPLICATION->translations();
+    translations->downloadIndex();
     auto index = translations->selectedIndex();
     languageView->setModel(translations);
     languageView->setCurrentIndex(index);
