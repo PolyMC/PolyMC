@@ -71,6 +71,19 @@ struct AccountMatch
     MinecraftAccountPtr account;
 };
 
+enum class AccountAddError
+{
+    InvalidUsername,
+    DrmBlocked,
+    SaveFailed,
+};
+
+struct AccountAddFailure
+{
+    AccountAddError kind = AccountAddError::InvalidUsername;
+    QString message;
+};
+
 /*!
  * List of available accounts.
  * This should be loaded in the background by PolyMC on startup.
@@ -112,7 +125,7 @@ public:
                          int role) override;
 
     void addAccount(const MinecraftAccountPtr account);
-    Result<MinecraftAccountPtr> addOfflineAccount(
+    Result<MinecraftAccountPtr, AccountAddFailure> addOfflineAccount(
         const QString& username, bool ignore_username_rules = false);
     void removeAccount(QModelIndex index);
     bool removeAccountAt(int row);

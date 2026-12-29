@@ -439,7 +439,15 @@ private Q_SLOTS:
         const auto drive_res =
             ProfileServiceAction::loadSkinFile(u"C://Users/me/skin.png"_s);
         QVERIFY(!drive_res.hasValue());
-        QCOMPARE(drive_res.error(), u"Skin file does not exist!"_s);
+        QCOMPARE(drive_res.error().kind,
+                 ProfileServiceAction::SkinLoadError::NotFound);
+        QCOMPARE(drive_res.error().message, u"Skin file does not exist!"_s);
+
+        // Relative path resolved against base_dir
+        const auto rel_res =
+            ProfileServiceAction::loadSkinFile(u"skin.png"_s, temp_dir.path());
+        QVERIFY(rel_res.hasValue());
+        QCOMPARE(rel_res.value(), loaded.value());
 
         // Non-PNG file
         const QString txt_path = temp_dir.filePath(u"not-a-skin.txt"_s);

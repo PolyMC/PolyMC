@@ -32,6 +32,7 @@
 
 #ifndef Q_OS_WIN
 #include <csignal>
+#include <unistd.h>
 #endif
 
 #include <cli/AccountCommands.h>
@@ -728,6 +729,23 @@ private Q_SLOTS:
                 {u"polymc"_s, u"account"_s, u"upload-skin"_s, u"   "_s});
             QCOMPARE(res.m_code, Cli::ExitCode::UsageError);
         }
+
+#ifndef Q_OS_WIN
+        // Unreadable skin file -> GeneralFailure (1), not UsageError (2)
+        if (::geteuid() != 0)
+        {
+            const QString unreadable_path =
+                temp_dir.filePath(u"unreadable.png"_s);
+            QVERIFY(skin.save(unreadable_path, "PNG"));
+            QFile uf(unreadable_path);
+            QVERIFY(uf.setPermissions(QFileDevice::Permissions()));
+            const RunResult res = runAccountCommand(
+                accounts, {u"polymc"_s, u"account"_s, u"upload-skin"_s,
+                           unreadable_path});
+            uf.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+            QCOMPARE(res.m_code, Cli::ExitCode::GeneralFailure);
+        }
+#endif
 
         // Relative path resolved against m_original_cwd reaches auth check
         // (MSA needs refresh, no Application/SupportsMSA -> AuthFailure)

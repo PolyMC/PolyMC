@@ -70,7 +70,7 @@ void SkinUploadDialog::onButtonBoxAccepted()
             const auto skin_data = ProfileServiceAction::loadSkinFile(input);
             if (!skin_data)
             {
-                message = skin_data.error();
+                message = skin_data.error().message;
                 break;
             }
             ProfileServiceAction::SkinModel model =

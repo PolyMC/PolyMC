@@ -49,6 +49,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QTimer>
+#include <QUuid>
 
 #include <QDebug>
 
@@ -66,48 +67,21 @@ enum AccountListVersion
 namespace
 {
 
-bool accountListIsHexChar(QChar ch) noexcept
-{
-    const char16_t code = ch.unicode();
-    return (code >= u'0' && code <= u'9') || (code >= u'a' && code <= u'f') ||
-           (code >= u'A' && code <= u'F');
-}
-
 QString accountListNormalizeProfileUuid(QStringView raw)
 {
+    if (raw.size() == 36 && !raw.startsWith(u'{'))
+    {
+        const QUuid uuid = QUuid::fromString(raw);
+        return uuid.isNull() ? QString() : uuid.toString(QUuid::Id128);
+    }
     if (raw.size() == 32)
     {
-        for (const QChar ch : raw)
-        {
-            if (!accountListIsHexChar(ch))
-            {
-                return {};
-            }
-        }
-        return raw.toString().toLower();
+        const QString hyphenated = u"%1-%2-%3-%4-%5"_s.arg(
+            raw.sliced(0, 8), raw.sliced(8, 4), raw.sliced(12, 4),
+            raw.sliced(16, 4), raw.sliced(20, 12));
+        const QUuid uuid = QUuid::fromString(hyphenated);
+        return uuid.isNull() ? QString() : uuid.toString(QUuid::Id128);
     }
-
-    if (raw.size() == 36 && raw.at(8) == u'-' && raw.at(13) == u'-' &&
-        raw.at(18) == u'-' && raw.at(23) == u'-')
-    {
-        QString normalized;
-        normalized.reserve(32);
-        for (qsizetype i = 0; i < raw.size(); ++i)
-        {
-            if (i == 8 || i == 13 || i == 18 || i == 23)
-            {
-                continue;
-            }
-            const QChar ch = raw.at(i);
-            if (!accountListIsHexChar(ch))
-            {
-                return {};
-            }
-            normalized.append(ch.toLower());
-        }
-        return normalized;
-    }
-
     return {};
 }
 
@@ -427,22 +401,27 @@ void AccountList::addAccount(const MinecraftAccountPtr account)
     onListChanged();
 }
 
-Result<MinecraftAccountPtr> AccountList::addOfflineAccount(
+Result<MinecraftAccountPtr, AccountAddFailure> AccountList::addOfflineAccount(
     const QString& username, bool ignore_username_rules)
 {
-    if (!drmCheck())
-    {
-        return Unexpected(
-            tr("You must add a Microsoft account that owns Minecraft before "
-               "you can add an offline account."));
-    }
-
     const Result<> validation =
         MinecraftAccount::validateOfflineUsername(username,
                                                   ignore_username_rules);
     if (!validation)
     {
-        return Unexpected(validation.error());
+        return Unexpected(AccountAddFailure{
+            AccountAddError::InvalidUsername,
+            validation.error(),
+        });
+    }
+
+    if (!drmCheck())
+    {
+        return Unexpected(AccountAddFailure{
+            AccountAddError::DrmBlocked,
+            tr("You must add a Microsoft account that owns Minecraft before "
+               "you can add an offline account."),
+        });
     }
 
     const MinecraftAccountPtr account =
@@ -460,7 +439,10 @@ Result<MinecraftAccountPtr> AccountList::addOfflineAccount(
 
     if (m_autosave && !m_last_save_ok)
     {
-        return Unexpected(tr("Failed to save the account list."));
+        return Unexpected(AccountAddFailure{
+            AccountAddError::SaveFailed,
+            tr("Failed to save the account list."),
+        });
     }
 
     return account;

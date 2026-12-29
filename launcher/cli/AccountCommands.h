@@ -85,12 +85,21 @@ public:
                                         QObject* parent = nullptr);
     ~AccountAddMicrosoftCommand() override;
 
-    [[nodiscard]] QString group() const override;
-    [[nodiscard]] QString action() const override;
-    [[nodiscard]] QString summary() const override;
+    [[nodiscard]] QString group() const override
+    {
+        return QStringLiteral("account");
+    }
+    [[nodiscard]] QString action() const override
+    {
+        return QStringLiteral("add-microsoft");
+    }
+    [[nodiscard]] QString summary() const override
+    {
+        return QStringLiteral("Add a Microsoft account using device-code sign-in");
+    }
     [[nodiscard]] QString description() const override;
     [[nodiscard]] QList<OptionSpec> options() const override;
-    [[nodiscard]] bool changesData() const noexcept override;
+    [[nodiscard]] bool changesData() const noexcept override { return true; }
 
     void start(const Context& context) override;
 
@@ -106,6 +115,7 @@ private Q_SLOTS:
     void onInterrupted();
 
 private:
+    void abortWithReason(QLatin1StringView reason_key, const QString& message);
     void cleanup();
 
     AccountList* m_accounts_override = nullptr;

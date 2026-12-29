@@ -25,8 +25,6 @@
 #include "minecraft/auth/MSAOAuth.h"
 #include "minecraft/services/ProfileServices.h"
 
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -34,7 +32,6 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QNetworkReply>
-#include <QRegularExpression>
 #include <QSocketNotifier>
 #include <QUrl>
 
@@ -280,62 +277,37 @@ ExitCode exitCodeForAccountTaskState(AccountTaskState state) noexcept
     return ExitCode::GeneralFailure;
 }
 
-bool hasUrlSchemePrefix(QStringView text)
+OptionSpec typeOptionSpec()
 {
-    static const QRegularExpression scheme_matcher(
-        QRegularExpression::anchoredPattern(
-            u"([a-zA-Z][a-zA-Z0-9+.-]+)://.*"_s));
-    return scheme_matcher.matchView(text).hasMatch();
+    return {u"type"_s, u't', u"type"_s,
+            u"Filter by account type (msa, offline, authlib-injector)"_s,
+            false};
 }
 
-QString resolveUserFilePath(const QString& input, const QString& original_cwd)
+OptionSpec indexOptionSpec()
 {
-    if (input.trimmed().isEmpty() || hasUrlSchemePrefix(input))
-    {
-        return input;
-    }
-    if (!original_cwd.isEmpty() && QFileInfo(input).isRelative())
-    {
-        return QDir(original_cwd).filePath(input);
-    }
-    return input;
+    return {u"index"_s, QChar(), u"index"_s,
+            u"Select a matching account by its index from 'account list'"_s,
+            false};
 }
 
-ExitCode exitCodeForSkinLoadError(const QString& resolved_path)
+ArgSpec accountArgSpec()
 {
-    if (resolved_path.trimmed().isEmpty())
-    {
-        return ExitCode::UsageError;
-    }
-    QString local_path;
-    if (hasUrlSchemePrefix(resolved_path))
-    {
-        const QUrl url(resolved_path);
-        if (!url.isValid() || !url.isLocalFile())
-        {
-            return ExitCode::UsageError;
-        }
-        local_path = url.toLocalFile();
-        if (local_path.isEmpty())
-        {
-            return ExitCode::UsageError;
-        }
-    }
-    else
-    {
-        local_path = resolved_path;
-    }
+    return {u"account"_s, u"Profile name, profile ID, or display name"_s, true,
+            false};
+}
 
-    const QFileInfo info(local_path);
-    if (!info.exists())
+void abortAndDisconnect(Task* task, QObject* receiver)
+{
+    if (!task)
     {
-        return ExitCode::NotFound;
+        return;
     }
-    if (info.isFile() && !info.isReadable())
+    task->disconnect(receiver);
+    if (task->isRunning())
     {
-        return ExitCode::GeneralFailure;
+        task->abort();
     }
-    return ExitCode::UsageError;
 }
 
 class AccountCommandBase : public Command
@@ -352,6 +324,14 @@ public:
     [[nodiscard]] QString group() const override { return u"account"_s; }
 
 protected:
+    bool failWith(Output* output, ExitCode code, const QString& message,
+                  const QJsonObject& details = {})
+    {
+        output->writeError(code, message, details);
+        finish(code);
+        return false;
+    }
+
     AccountList* resolveAccountsOrFail(const Context& context)
     {
         if (!context.m_output)
@@ -386,11 +366,7 @@ public:
     }
     [[nodiscard]] QList<OptionSpec> options() const override
     {
-        return {
-            {u"type"_s, u't', u"type"_s,
-             u"Filter by account type (msa, offline, authlib-injector)"_s,
-             false},
-        };
+        return {typeOptionSpec()};
     }
     [[nodiscard]] bool changesData() const noexcept override { return false; }
 
@@ -411,41 +387,32 @@ public:
         }
 
         const MinecraftAccountPtr default_acct = accounts->defaultAccount();
+        QJsonArray items;
+        for (int i = 0; i < accounts->count(); ++i)
+        {
+            const MinecraftAccountPtr acct = accounts->at(i);
+            if (type_filter && acct->accountData()->type != *type_filter)
+            {
+                continue;
+            }
+            if (context.m_output->isJson())
+            {
+                items.append(accountToJson(acct, acct == default_acct, i));
+                continue;
+            }
+            const QString id =
+                acct->profileId().isEmpty() ? u"-"_s : acct->profileId();
+            context.m_output->writeLine(
+                u"%1\t%2\t%3\t%4\t%5\t%6"_s.arg(
+                    QString::number(i),
+                    (acct == default_acct) ? u"*"_s : u"-"_s,
+                    accountLabel(acct), acct->typeString(), id,
+                    QString(accountStateName(acct->accountState()))));
+        }
         if (context.m_output->isJson())
         {
-            QJsonArray items;
-            for (int i = 0; i < accounts->count(); ++i)
-            {
-                const MinecraftAccountPtr acct = accounts->at(i);
-                if (type_filter && acct->accountData()->type != *type_filter)
-                {
-                    continue;
-                }
-                items.append(accountToJson(acct, acct == default_acct, i));
-            }
             context.m_output->writeJson(items);
         }
-        else
-        {
-            for (int i = 0; i < accounts->count(); ++i)
-            {
-                const MinecraftAccountPtr acct = accounts->at(i);
-                if (type_filter && acct->accountData()->type != *type_filter)
-                {
-                    continue;
-                }
-                const QString marker =
-                    (acct == default_acct) ? u"*"_s : u"-"_s;
-                const QString id =
-                    acct->profileId().isEmpty() ? u"-"_s : acct->profileId();
-                context.m_output->writeLine(
-                    u"%1\t%2\t%3\t%4\t%5\t%6"_s.arg(
-                        QString::number(i), marker, accountLabel(acct),
-                        acct->typeString(), id,
-                        QString(accountStateName(acct->accountState()))));
-            }
-        }
-
         finish(ExitCode::Success);
     }
 };
@@ -485,14 +452,6 @@ public:
         {
             return;
         }
-        if (context.m_args.m_positional.isEmpty())
-        {
-            context.m_output->writeError(
-                ExitCode::UsageError,
-                u"Missing required argument 'username'."_s);
-            finish(ExitCode::UsageError);
-            return;
-        }
 
         const QString& username = context.m_args.m_positional.first();
         const bool ignore_rules =
@@ -503,40 +462,29 @@ public:
             const char16_t code = ch.unicode();
             if (code < 0x20 || code == 0x7F)
             {
-                context.m_output->writeError(
-                    ExitCode::UsageError,
-                    u"Username cannot contain control characters."_s);
-                finish(ExitCode::UsageError);
+                failWith(context.m_output, ExitCode::UsageError,
+                         u"Username cannot contain control characters."_s);
                 return;
             }
-        }
-
-        const Result<> validation =
-            MinecraftAccount::validateOfflineUsername(username, ignore_rules);
-        if (!validation)
-        {
-            context.m_output->writeError(ExitCode::UsageError,
-                                         validation.error());
-            finish(ExitCode::UsageError);
-            return;
-        }
-
-        if (!accounts->drmCheck())
-        {
-            context.m_output->writeError(
-                ExitCode::AuthFailure,
-                u"You must add a Microsoft account that owns Minecraft before "
-                "you can add an offline account."_s);
-            finish(ExitCode::AuthFailure);
-            return;
         }
 
         const auto added = accounts->addOfflineAccount(username, ignore_rules);
         if (!added)
         {
-            context.m_output->writeError(ExitCode::GeneralFailure,
-                                         added.error());
-            finish(ExitCode::GeneralFailure);
+            ExitCode code = ExitCode::GeneralFailure;
+            switch (added.error().kind)
+            {
+                case AccountAddError::InvalidUsername:
+                    code = ExitCode::UsageError;
+                    break;
+                case AccountAddError::DrmBlocked:
+                    code = ExitCode::AuthFailure;
+                    break;
+                case AccountAddError::SaveFailed:
+                    code = ExitCode::GeneralFailure;
+                    break;
+            }
+            failWith(context.m_output, code, added.error().message);
             return;
         }
 
@@ -571,20 +519,13 @@ public:
     }
     [[nodiscard]] QList<ArgSpec> arguments() const override
     {
-        return {
-            {u"account"_s, u"Profile name, profile ID, or display name"_s, true,
-             false},
-        };
+        return {accountArgSpec()};
     }
     [[nodiscard]] QList<OptionSpec> options() const override
     {
         return {
-            {u"type"_s, u't', u"type"_s,
-             u"Filter by account type (msa, offline, authlib-injector)"_s,
-             false},
-            {u"index"_s, QChar(), u"index"_s,
-             u"Select a matching account by its index from 'account list'"_s,
-             false},
+            typeOptionSpec(),
+            indexOptionSpec(),
             {u"yes"_s, u'y', QString(), u"Confirm removing the account"_s,
              false},
         };
@@ -596,13 +537,6 @@ public:
         AccountList* accounts = resolveAccountsOrFail(context);
         if (!accounts)
         {
-            return;
-        }
-        if (context.m_args.m_positional.isEmpty())
-        {
-            context.m_output->writeError(
-                ExitCode::UsageError, u"Missing required argument 'account'."_s);
-            finish(ExitCode::UsageError);
             return;
         }
 
@@ -626,12 +560,10 @@ public:
             QJsonObject details;
             details.insert(u"requiredFlag"_s, u"--yes"_s);
             details.insert(u"account"_s, account_json);
-            context.m_output->writeError(
-                ExitCode::UserActionNeeded,
-                u"Removing account '%1' requires --yes."_s.arg(
-                    accountLabel(match->account)),
-                details);
-            finish(ExitCode::UserActionNeeded);
+            failWith(context.m_output, ExitCode::UserActionNeeded,
+                     u"Removing account '%1' requires --yes."_s.arg(
+                         accountLabel(match->account)),
+                     details);
             return;
         }
 
@@ -640,9 +572,8 @@ public:
         if (!accounts->removeAccountAt(match->row) ||
             !accounts->lastSaveSucceeded())
         {
-            context.m_output->writeError(ExitCode::GeneralFailure,
-                                         u"Failed to remove the account."_s);
-            finish(ExitCode::GeneralFailure);
+            failWith(context.m_output, ExitCode::GeneralFailure,
+                     u"Failed to remove the account."_s);
             return;
         }
 
@@ -677,21 +608,11 @@ public:
     }
     [[nodiscard]] QList<ArgSpec> arguments() const override
     {
-        return {
-            {u"account"_s, u"Profile name, profile ID, or display name"_s, true,
-             false},
-        };
+        return {accountArgSpec()};
     }
     [[nodiscard]] QList<OptionSpec> options() const override
     {
-        return {
-            {u"type"_s, u't', u"type"_s,
-             u"Filter by account type (msa, offline, authlib-injector)"_s,
-             false},
-            {u"index"_s, QChar(), u"index"_s,
-             u"Select a matching account by its index from 'account list'"_s,
-             false},
-        };
+        return {typeOptionSpec(), indexOptionSpec()};
     }
     [[nodiscard]] bool changesData() const noexcept override { return true; }
 
@@ -700,13 +621,6 @@ public:
         AccountList* accounts = resolveAccountsOrFail(context);
         if (!accounts)
         {
-            return;
-        }
-        if (context.m_args.m_positional.isEmpty())
-        {
-            context.m_output->writeError(
-                ExitCode::UsageError, u"Missing required argument 'account'."_s);
-            finish(ExitCode::UsageError);
             return;
         }
 
@@ -723,10 +637,8 @@ public:
         accounts->setDefaultAccount(match->account);
         if (!accounts->lastSaveSucceeded())
         {
-            context.m_output->writeError(
-                ExitCode::GeneralFailure,
-                u"Failed to save the default account."_s);
-            finish(ExitCode::GeneralFailure);
+            failWith(context.m_output, ExitCode::GeneralFailure,
+                     u"Failed to save the default account."_s);
             return;
         }
 
@@ -773,10 +685,8 @@ public:
         accounts->setDefaultAccount(nullptr);
         if (!accounts->lastSaveSucceeded())
         {
-            context.m_output->writeError(
-                ExitCode::GeneralFailure,
-                u"Failed to save the account list."_s);
-            finish(ExitCode::GeneralFailure);
+            failWith(context.m_output, ExitCode::GeneralFailure,
+                     u"Failed to save the account list."_s);
             return;
         }
 
@@ -827,12 +737,8 @@ public:
         return {
             {u"account"_s, u'a', u"account"_s,
              u"Target account (defaults to the default account)"_s, false},
-            {u"type"_s, u't', u"type"_s,
-             u"Filter account lookup by type (msa, offline, authlib-injector)"_s,
-             false},
-            {u"index"_s, QChar(), u"index"_s,
-             u"Select a matching account by its index from 'account list'"_s,
-             false},
+            typeOptionSpec(),
+            indexOptionSpec(),
             {u"model"_s, u'm', u"variant"_s,
              u"Skin model variant: classic (steve) or slim (alex)"_s, false},
         };
@@ -847,14 +753,6 @@ public:
             return;
         }
         m_output = context.m_output;
-
-        if (context.m_args.m_positional.isEmpty())
-        {
-            m_output->writeError(ExitCode::UsageError,
-                                 u"Missing required argument 'file'."_s);
-            finish(ExitCode::UsageError);
-            return;
-        }
 
         if (!parseModelOption(context.m_args) ||
             !resolveTargetAccount(context.m_args) ||
@@ -996,9 +894,7 @@ private:
             ProfileServiceAction::parseSkinModel(args.optionValue(u"model"_s));
         if (!parsed)
         {
-            m_output->writeError(ExitCode::UsageError, parsed.error());
-            finish(ExitCode::UsageError);
-            return false;
+            return failWith(m_output, ExitCode::UsageError, parsed.error());
         }
         m_model = parsed.value();
         return true;
@@ -1010,28 +906,21 @@ private:
         {
             if (args.hasOption(u"type"_s))
             {
-                m_output->writeError(ExitCode::UsageError,
-                                     u"Option '--type' requires '--account'."_s);
-                finish(ExitCode::UsageError);
-                return false;
+                return failWith(m_output, ExitCode::UsageError,
+                                u"Option '--type' requires '--account'."_s);
             }
             if (args.hasOption(u"index"_s))
             {
-                m_output->writeError(
-                    ExitCode::UsageError,
-                    u"Option '--index' requires '--account'."_s);
-                finish(ExitCode::UsageError);
-                return false;
+                return failWith(m_output, ExitCode::UsageError,
+                                u"Option '--index' requires '--account'."_s);
             }
             m_account = m_accounts->defaultAccount();
             if (!m_account)
             {
-                m_output->writeError(
-                    ExitCode::NotFound,
+                return failWith(
+                    m_output, ExitCode::NotFound,
                     u"No default account set. Specify --account or set a "
                     "default account."_s);
-                finish(ExitCode::NotFound);
-                return false;
             }
         }
         else
@@ -1050,34 +939,38 @@ private:
 
         if (m_account->isOffline())
         {
-            m_output->writeError(
-                ExitCode::UsageError,
-                u"Cannot upload a skin for an offline account."_s);
-            finish(ExitCode::UsageError);
-            return false;
+            return failWith(m_output, ExitCode::UsageError,
+                            u"Cannot upload a skin for an offline account."_s);
         }
         if (!m_account->isMSA())
         {
-            m_output->writeError(
-                ExitCode::UsageError,
+            return failWith(
+                m_output, ExitCode::UsageError,
                 u"Skin upload is only supported for Microsoft accounts."_s);
-            finish(ExitCode::UsageError);
-            return false;
         }
         return true;
     }
 
     bool loadValidatedSkin(const Context& context)
     {
-        const QString resolved_path = resolveUserFilePath(
+        const auto skin_bytes = ProfileServiceAction::loadSkinFile(
             context.m_args.m_positional.first(), context.m_original_cwd);
-        const auto skin_bytes = ProfileServiceAction::loadSkinFile(resolved_path);
         if (!skin_bytes)
         {
-            const ExitCode code = exitCodeForSkinLoadError(resolved_path);
-            m_output->writeError(code, skin_bytes.error());
-            finish(code);
-            return false;
+            ExitCode code = ExitCode::UsageError;
+            switch (skin_bytes.error().kind)
+            {
+                case ProfileServiceAction::SkinLoadError::InvalidInput:
+                    code = ExitCode::UsageError;
+                    break;
+                case ProfileServiceAction::SkinLoadError::NotFound:
+                    code = ExitCode::NotFound;
+                    break;
+                case ProfileServiceAction::SkinLoadError::ReadError:
+                    code = ExitCode::GeneralFailure;
+                    break;
+            }
+            return failWith(m_output, code, skin_bytes.error().message);
         }
         m_skin_bytes = skin_bytes.value();
         return true;
@@ -1090,11 +983,9 @@ private:
         const bool has_access_token = !m_account->accessToken().isEmpty();
         if (!has_access_token && !has_refresh_token)
         {
-            m_output->writeError(
-                ExitCode::AuthFailure,
-                u"Account session has expired; sign in again with 'polymc "
-                "account add-microsoft'."_s);
-            finish(ExitCode::AuthFailure);
+            failWith(m_output, ExitCode::AuthFailure,
+                     u"Account session has expired; sign in again with 'polymc "
+                     "account add-microsoft'."_s);
             return;
         }
 
@@ -1106,11 +997,9 @@ private:
                 (context.m_app->capabilities() & Application::SupportsMSA);
             if (!supports_msa)
             {
-                m_output->writeError(
-                    ExitCode::AuthFailure,
-                    u"Microsoft authentication is not available to refresh "
-                    "this account."_s);
-                finish(ExitCode::AuthFailure);
+                failWith(m_output, ExitCode::AuthFailure,
+                         u"Microsoft authentication is not available to "
+                         "refresh this account."_s);
                 return;
             }
             m_interrupt_watcher.install();
@@ -1118,10 +1007,9 @@ private:
             if (!m_refresh_task)
             {
                 cleanup();
-                m_output->writeError(
-                    ExitCode::AuthFailure,
-                    u"Failed to start account refresh before uploading skin."_s);
-                finish(ExitCode::AuthFailure);
+                failWith(m_output, ExitCode::AuthFailure,
+                         u"Failed to start account refresh before uploading "
+                         "skin."_s);
                 return;
             }
             connect(m_refresh_task.data(), &Task::finished, this,
@@ -1132,10 +1020,8 @@ private:
 
         if (!m_account->hasProfile() || !m_account->ownsMinecraft())
         {
-            m_output->writeError(
-                ExitCode::AuthFailure,
-                u"Account does not have a Minecraft profile."_s);
-            finish(ExitCode::AuthFailure);
+            failWith(m_output, ExitCode::AuthFailure,
+                     u"Account does not have a Minecraft profile."_s);
             return;
         }
 
@@ -1155,24 +1041,10 @@ private:
     void cleanup()
     {
         m_interrupt_watcher.uninstall();
-        if (m_refresh_task)
-        {
-            m_refresh_task->disconnect(this);
-            if (m_refresh_task->isRunning())
-            {
-                m_refresh_task->abort();
-            }
-            m_refresh_task.clear();
-        }
-        if (m_upload_task)
-        {
-            m_upload_task->disconnect(this);
-            if (m_upload_task->isRunning())
-            {
-                m_upload_task->abort();
-            }
-            m_upload_task.reset();
-        }
+        abortAndDisconnect(m_refresh_task.data(), this);
+        m_refresh_task.clear();
+        abortAndDisconnect(m_upload_task.get(), this);
+        m_upload_task.reset();
     }
 
     AccountList* m_accounts = nullptr;
@@ -1383,21 +1255,6 @@ AccountAddMicrosoftCommand::~AccountAddMicrosoftCommand()
     cleanup();
 }
 
-QString AccountAddMicrosoftCommand::group() const
-{
-    return u"account"_s;
-}
-
-QString AccountAddMicrosoftCommand::action() const
-{
-    return u"add-microsoft"_s;
-}
-
-QString AccountAddMicrosoftCommand::summary() const
-{
-    return u"Add a Microsoft account using device-code sign-in"_s;
-}
-
 QString AccountAddMicrosoftCommand::description() const
 {
     return u"Sign in with Microsoft OAuth device-code flow. Prints the "
@@ -1412,11 +1269,6 @@ QList<OptionSpec> AccountAddMicrosoftCommand::options() const
         {u"timeout"_s, QChar(), u"seconds"_s,
          u"Maximum time in seconds to wait for sign-in (1-86400)"_s, false},
     };
-}
-
-bool AccountAddMicrosoftCommand::changesData() const noexcept
-{
-    return true;
 }
 
 void AccountAddMicrosoftCommand::start(const Context& context)
@@ -1625,7 +1477,8 @@ void AccountAddMicrosoftCommand::onLoginFinished()
     finish(ExitCode::Success);
 }
 
-void AccountAddMicrosoftCommand::onTimeout()
+void AccountAddMicrosoftCommand::abortWithReason(QLatin1StringView reason_key,
+                                                 const QString& message)
 {
     if (m_aborted || !m_output)
     {
@@ -1634,40 +1487,27 @@ void AccountAddMicrosoftCommand::onTimeout()
     m_aborted = true;
     cleanup();
     QJsonObject details;
-    details.insert(u"reason"_s, u"timeout"_s);
-    m_output->writeError(ExitCode::AuthFailure,
-                         u"Microsoft sign-in timed out."_s, details);
+    details.insert(u"reason"_s, QString(reason_key));
+    m_output->writeError(ExitCode::AuthFailure, message, details);
     finish(ExitCode::AuthFailure);
+}
+
+void AccountAddMicrosoftCommand::onTimeout()
+{
+    abortWithReason("timeout"_L1, u"Microsoft sign-in timed out."_s);
 }
 
 void AccountAddMicrosoftCommand::onInterrupted()
 {
-    if (m_aborted || !m_output)
-    {
-        return;
-    }
-    m_aborted = true;
-    cleanup();
-    QJsonObject details;
-    details.insert(u"reason"_s, u"cancelled"_s);
-    m_output->writeError(ExitCode::AuthFailure,
-                         u"Microsoft sign-in cancelled."_s, details);
-    finish(ExitCode::AuthFailure);
+    abortWithReason("cancelled"_L1, u"Microsoft sign-in cancelled."_s);
 }
 
 void AccountAddMicrosoftCommand::cleanup()
 {
     m_timeout_timer.stop();
     m_interrupt_watcher.uninstall();
-    if (m_login_task)
-    {
-        m_login_task->disconnect(this);
-        if (m_login_task->isRunning())
-        {
-            m_login_task->abort();
-        }
-        m_login_task.clear();
-    }
+    AccountDetail::abortAndDisconnect(m_login_task.data(), this);
+    m_login_task.clear();
 }
 
 QJsonObject accountToJson(const MinecraftAccountPtr& account, bool is_default,
