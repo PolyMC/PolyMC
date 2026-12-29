@@ -45,7 +45,7 @@ void VanillaCreationTask::startCreation()
     }
     instance_settings->resumeSave();
 
-    finishCreation(true);
+    finishCreation();
 }
 
 #include "moc_VanillaInstanceCreationTask.cpp"

@@ -129,12 +129,13 @@ private Q_SLOTS:
     void onModsExtracted();
 
 private:
-    QString getDirForModType(ModType type, const QString& raw);
-    QString getVersionForLoader(const QString& uid);
+    [[nodiscard]] Result<QString> getVersionForLoader(const QString& uid);
     QString detectLibrary(const VersionLibrary& library) const;
 
-    bool createLibrariesComponent(const QString& root, PackProfile* profile);
-    bool createPackComponent(const QString& root, PackProfile* profile);
+    [[nodiscard]] Result<> createLibrariesComponent(const QString& root,
+                                                    PackProfile* profile);
+    [[nodiscard]] Result<> createPackComponent(const QString& root,
+                                               PackProfile* profile);
 
     QString getPathForBase(const QString& base) const;
     [[nodiscard]] QString deleteTargetRoot() const;
@@ -193,8 +194,8 @@ private:
     QFuture<Result<>> m_extractFuture;
     QFutureWatcher<Result<>> m_extractFutureWatcher;
 
-    QFuture<bool> m_modExtractFuture;
-    QFutureWatcher<bool> m_modExtractFutureWatcher;
+    QFuture<Result<>> m_modExtractFuture;
+    QFutureWatcher<Result<>> m_modExtractFutureWatcher;
     TransferProgressReporter m_progress_reporter;
 };
 

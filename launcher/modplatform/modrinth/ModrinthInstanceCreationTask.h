@@ -53,9 +53,11 @@ public:
     void startCreation() override;
 
 private:
-    bool parseManifest(const QString& path, std::vector<Modrinth::File>& files,
-                       bool managed = true, bool prompt = true,
-                       bool check_downloads = true);
+    [[nodiscard]] Result<> parseManifest(const QString& path,
+                                         std::vector<Modrinth::File>& files,
+                                         bool managed = true,
+                                         bool prompt = true,
+                                         bool checkdownloads = true);
     QString getManagedPackID() const;
     QString effectiveManagedPackID() const;
     QString effectiveManagedPackSource() const;

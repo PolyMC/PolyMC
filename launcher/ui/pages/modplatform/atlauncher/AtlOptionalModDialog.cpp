@@ -241,36 +241,38 @@ void AtlOptionalModListModel::shareCodeSuccess()
 {
     m_jobPtr.reset();
 
-    QJsonParseError parse_error{};
-    const auto document = QJsonDocument::fromJson(m_response, &parse_error);
-    if (parse_error.error != QJsonParseError::NoError)
+    auto doc_res =
+        Json::requireDocument(m_response, u"ATLauncher share code"_s);
+    if (!doc_res)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from ATL at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from ATL:" << doc_res.error();
         qCWarning(lcModPlatform) << m_response;
+        Q_EMIT shareCodeFailed(doc_res.error());
         return;
     }
-    auto object = document.object();
+    auto object_res =
+        Json::requireObject(doc_res.value(), u"ATLauncher share code"_s);
+    if (!object_res)
+    {
+        qCWarning(lcModPlatform)
+            << "Error while reading response from ATLauncher:"
+            << object_res.error();
+        Q_EMIT shareCodeFailed(object_res.error());
+        return;
+    }
 
-    ATLauncher::ShareCodeResponse response;
-    const auto response_res =
-        ATLauncher::loadShareCodeResponse(response, object);
-    if (!response_res)
+    auto share_code_res = ATLauncher::loadShareCode(object_res.value());
+    if (!share_code_res)
     {
         qCDebug(lcModPlatform) << QString::fromUtf8(m_response);
         qCWarning(lcModPlatform)
-            << "Error while reading response from ATLauncher: "
-            << response_res.error();
+            << "Error while reading share code from ATLauncher:"
+            << share_code_res.error();
+        Q_EMIT shareCodeFailed(share_code_res.error());
         return;
     }
-
-    if (response.error)
-    {
-        // fixme: plumb in an error message
-        qCWarning(lcModPlatform) << "ATLauncher API Response Error" << response.message;
-        return;
-    }
+    const auto share_code = std::move(share_code_res).value();
 
     // FIXME: verify pack and version, error if not matching.
 
@@ -282,7 +284,7 @@ void AtlOptionalModListModel::shareCodeSuccess()
     m_dependants.clear();
 
     // Make the selections, as per the share code.
-    for (const auto& mod : std::as_const(response.data.mods))
+    for (const auto& mod : std::as_const(share_code.mods))
     {
         if (mod.selected && m_index.contains(mod.name))
         {
@@ -300,11 +302,10 @@ void AtlOptionalModListModel::shareCodeSuccess()
     }
 }
 
-void AtlOptionalModListModel::shareCodeFailure(const QString& /*reason*/)
+void AtlOptionalModListModel::shareCodeFailure(const QString& reason)
 {
     m_jobPtr.reset();
-
-    // fixme: plumb in an error message
+    Q_EMIT shareCodeFailed(reason);
 }
 
 void AtlOptionalModListModel::selectRecommended()
@@ -493,11 +494,20 @@ AtlOptionalModDialog::AtlOptionalModDialog(
     connect(ui->clearAllButton, &QPushButton::clicked, listModel,
             &AtlOptionalModListModel::clearAll);
     connect(ui->installButton, &QPushButton::clicked, this, &QDialog::close);
+    connect(listModel, &AtlOptionalModListModel::shareCodeFailed, this,
+            &AtlOptionalModDialog::onShareCodeFailed);
 }
 
 AtlOptionalModDialog::~AtlOptionalModDialog()
 {
     delete ui;
+}
+
+void AtlOptionalModDialog::onShareCodeFailed(const QString& reason)
+{
+    QMessageBox::warning(
+        this, tr("Share Code"),
+        tr("Failed to load share code: %1").arg(reason));
 }
 
 void AtlOptionalModDialog::useShareCode()

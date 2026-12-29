@@ -135,9 +135,13 @@ void PackFetchTask::onPrivatePackFinished()
 
     if (entry.job->wasSuccessful())
     {
-        ModpackList packs;
-        parseAndAddPacks(*entry.data, PackType::Private, packs);
-        for (auto& current_pack : packs)
+        auto packs_res = parsePacks(*entry.data, PackType::Private);
+        if (!packs_res)
+        {
+            Q_EMIT privateFileDownloadFailed(packs_res.error(), entry.code);
+            return;
+        }
+        for (auto& current_pack : packs_res.value())
         {
             current_pack.packCode = entry.code;
             Q_EMIT privateFileDownloadFinished(current_pack);
@@ -159,16 +163,26 @@ void PackFetchTask::fileDownloadFinished()
 
     QStringList failed_lists;
 
-    if (!parseAndAddPacks(publicModpacksXmlFileData, PackType::Public,
-                          publicPacks))
+    if (auto res = parsePacks(publicModpacksXmlFileData, PackType::Public); res)
     {
-        failed_lists.append(tr("Public Packs"));
+        publicPacks = std::move(res).value();
+    }
+    else
+    {
+        publicModpacksXmlFileData.clear();
+        failed_lists.append(tr("Public Packs: %1").arg(res.error()));
     }
 
-    if (!parseAndAddPacks(thirdPartyModpacksXmlFileData, PackType::ThirdParty,
-                          thirdPartyPacks))
+    if (auto res =
+            parsePacks(thirdPartyModpacksXmlFileData, PackType::ThirdParty);
+        res)
     {
-        failed_lists.append(tr("Third Party Packs"));
+        thirdPartyPacks = std::move(res).value();
+    }
+    else
+    {
+        thirdPartyModpacksXmlFileData.clear();
+        failed_lists.append(tr("Third Party Packs: %1").arg(res.error()));
     }
 
     if (!failed_lists.isEmpty())
@@ -182,8 +196,8 @@ void PackFetchTask::fileDownloadFinished()
     }
 }
 
-bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
-                                     ModpackList& list) const
+Result<ModpackList> PackFetchTask::parsePacks(const QByteArray& data,
+                                              PackType type) const
 {
     QXmlStreamReader xml(data);
     ModpackList parsed;
@@ -261,12 +275,10 @@ bool PackFetchTask::parseAndAddPacks(QByteArray& data, PackType type,
                 .arg(xml.lineNumber())
                 .arg(xml.columnNumber());
         qCWarning(lcModPlatform) << full_error_message;
-        data.clear();
-        return false;
+        return Unexpected(full_error_message);
     }
 
-    list.append(std::move(parsed));
-    return true;
+    return parsed;
 }
 
 void PackFetchTask::fileDownloadFailed(QString reason)

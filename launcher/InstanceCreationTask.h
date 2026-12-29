@@ -4,6 +4,7 @@
 #include <QStringList>
 
 #include "InstanceTask.h"
+#include "Result.h"
 
 class QWidget;
 
@@ -11,6 +12,12 @@ class InstanceCreationTask : public InstanceTask
 {
     Q_OBJECT
 public:
+    enum class UpdateOutcome
+    {
+        Updated,
+        NeedsCreation,
+    };
+
     InstanceCreationTask();
     virtual ~InstanceCreationTask() = default;
 
@@ -20,42 +27,31 @@ protected:
     /**
      * Tries to update an already existing instance.
      *
-     * Call finishUpdate(true) if the update completed in-place (skipping
-     * startCreation()), or finishUpdate(false) to proceed to startCreation().
+     * Call finishUpdate(UpdateOutcome::Updated) if the update completed
+     * in-place (skipping startCreation()), finishUpdate(UpdateOutcome::NeedsCreation)
+     * to proceed to startCreation(), or finishUpdate(Unexpected(reason)) on error.
      */
     virtual void startUpdate()
     {
-        finishUpdate(false);
+        finishUpdate(UpdateOutcome::NeedsCreation);
     }
 
     /**
-     * Creates a new instance and calls finishCreation(succeeded) when done.
+     * Creates a new instance and calls finishCreation() or
+     * finishCreation(Unexpected(reason)) when done.
      */
     virtual void startCreation()
     {
-        finishCreation(false);
+        finishCreation(
+            Unexpected(tr("Instance creation is not implemented.")));
     }
 
-    void finishUpdate(bool updated);
-    void finishCreation(bool succeeded);
+    void finishUpdate(Result<UpdateOutcome> outcome);
+    void finishCreation(Result<> result = {});
     bool promptMissingIndexFile(QWidget* parent) const;
-
-    QString getError() const
-    {
-        return m_error_message;
-    }
-
-protected:
-    void setError(const QString& message)
-    {
-        m_error_message = message;
-    }
 
 protected:
     bool m_abort = false;
 
     QStringList m_files_to_remove;
-
-private:
-    QString m_error_message;
 };

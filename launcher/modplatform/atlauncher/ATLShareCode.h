@@ -40,19 +40,10 @@ struct ShareCode
     QVector<ShareCodeMod> mods;
 };
 
-struct ShareCodeResponse
-{
-    bool error = false;
-    int code = 0;
-    QString message;
-    ShareCode data;
-};
-
-[[nodiscard]] Result<> loadShareCodeResponse(
-    ShareCodeResponse& response, const QJsonObject& object) noexcept;
+[[nodiscard]] Result<ShareCode> loadShareCode(
+    const QJsonObject& object) noexcept;
 
 }  // namespace ATLauncher
 
 Q_DECLARE_TYPEINFO(ATLauncher::ShareCodeMod, Q_RELOCATABLE_TYPE);
 Q_DECLARE_TYPEINFO(ATLauncher::ShareCode, Q_RELOCATABLE_TYPE);
-Q_DECLARE_TYPEINFO(ATLauncher::ShareCodeResponse, Q_RELOCATABLE_TYPE);

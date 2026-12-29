@@ -41,6 +41,7 @@
 
 #include "InstanceTask.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 #include "minecraft/MinecraftInstance.h"
 #include "modplatform/flame/FileResolvingTask.h"
 #include "net/NetJob.h"
@@ -117,8 +118,8 @@ private:
     QStringList m_files_to_remove;
 
     QMap<QString, QString> m_files_to_copy;
-    QFuture<bool> m_copy_future;
-    QFutureWatcher<bool> m_copy_future_watcher;
+    QFuture<Result<>> m_copy_future;
+    QFutureWatcher<Result<>> m_copy_future_watcher;
     TransferProgressReporter m_progress_reporter;
 
     // FIXME: nuke

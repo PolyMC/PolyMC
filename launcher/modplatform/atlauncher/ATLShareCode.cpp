@@ -25,26 +25,33 @@ using namespace Qt::StringLiterals;
 namespace ATLauncher
 {
 
-static Result<> loadShareCodeMod(ShareCodeMod& mod, const QJsonObject& object)
+namespace
+{
+
+[[nodiscard]] Result<ShareCodeMod> parseShareCodeMod(const QJsonObject& object)
 {
     auto selected_res = Json::requireBoolean(object, "selected");
     if (!selected_res)
     {
         return Unexpected(std::move(selected_res).error());
     }
-    mod.selected = selected_res.value();
 
     auto name_res = Json::requireString(object, "name");
     if (!name_res)
     {
         return Unexpected(std::move(name_res).error());
     }
+
+    ShareCodeMod mod;
+    mod.selected = selected_res.value();
     mod.name = std::move(name_res).value();
-    return {};
+    return mod;
 }
 
-static Result<> loadShareCode(ShareCode& code, const QJsonObject& object)
+[[nodiscard]] Result<ShareCode> parseShareCodeData(const QJsonObject& object)
 {
+    ShareCode code;
+
     auto pack_res = Json::requireString(object, "pack");
     if (!pack_res)
     {
@@ -77,34 +84,33 @@ static Result<> loadShareCode(ShareCode& code, const QJsonObject& object)
         {
             return Unexpected(std::move(mod_object_res).error());
         }
-        ShareCodeMod mod;
-        auto load_res = loadShareCodeMod(mod, mod_object_res.value());
-        if (!load_res)
+        auto mod_res = parseShareCodeMod(mod_object_res.value());
+        if (!mod_res)
         {
-            return Unexpected(std::move(load_res).error());
+            return Unexpected(std::move(mod_res).error());
         }
-        code.mods.append(mod);
+        code.mods.append(std::move(mod_res).value());
     }
-    return {};
+    return code;
 }
 
-Result<> loadShareCodeResponse(ShareCodeResponse& response,
-                               const QJsonObject& object) noexcept
+}  // namespace
+
+Result<ShareCode> loadShareCode(const QJsonObject& object) noexcept
 {
     auto error_res = Json::requireBoolean(object, "error");
     if (!error_res)
     {
         return Unexpected(std::move(error_res).error());
     }
-    response.error = error_res.value();
 
     auto code_res = Json::requireInteger(object, "code");
     if (!code_res)
     {
         return Unexpected(std::move(code_res).error());
     }
-    response.code = code_res.value();
 
+    QString message;
     if (object.contains("message"_L1) && !object.value("message"_L1).isNull())
     {
         auto message_res = Json::requireString(object, "message");
@@ -112,23 +118,24 @@ Result<> loadShareCodeResponse(ShareCodeResponse& response,
         {
             return Unexpected(std::move(message_res).error());
         }
-        response.message = std::move(message_res).value();
+        message = std::move(message_res).value();
     }
 
-    if (!response.error)
+    if (error_res.value())
     {
-        auto data_object_res = Json::requireObject(object, "data");
-        if (!data_object_res)
-        {
-            return Unexpected(std::move(data_object_res).error());
-        }
-        auto load_res = loadShareCode(response.data, data_object_res.value());
-        if (!load_res)
-        {
-            return Unexpected(std::move(load_res).error());
-        }
+        return Unexpected(
+            message.isEmpty()
+                ? u"ATLauncher API returned an error (code %1)."_s.arg(
+                      code_res.value())
+                : std::move(message));
     }
-    return {};
+
+    auto data_object_res = Json::requireObject(object, "data");
+    if (!data_object_res)
+    {
+        return Unexpected(std::move(data_object_res).error());
+    }
+    return parseShareCodeData(data_object_res.value());
 }
 
 }  // namespace ATLauncher

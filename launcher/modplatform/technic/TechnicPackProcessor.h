@@ -15,25 +15,15 @@
 
 #pragma once
 
-#include <QObject>
 #include <QString>
+
+#include "Result.h"
 #include "settings/SettingsObject.h"
 
 namespace Technic
 {
-// not exporting it, only used in SingleZipPackInstallTask, InstanceImportTask
-// and SolderPackInstallTask
-class TechnicPackProcessor : public QObject
-{
-    Q_OBJECT
-
-Q_SIGNALS:
-    void succeeded();
-    void failed(QString reason);
-
-public:
-    void run(SettingsObjectPtr global, const QString& name, const QString& icon,
-             const QString& staging, const QString& version = QString(),
-             bool solder = false);
-};
+[[nodiscard]] Result<> processPack(SettingsObjectPtr global,
+                                   const QString& name, const QString& icon,
+                                   const QString& staging,
+                                   const QString& version = QString());
 }  // namespace Technic

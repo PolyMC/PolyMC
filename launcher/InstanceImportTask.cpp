@@ -509,8 +509,16 @@ void InstanceImportTask::alignStagedGameDir()
     }
 }
 
-void InstanceImportTask::onTechnicSucceeded()
+void InstanceImportTask::processTechnic()
 {
+    if (const auto res = Technic::processPack(
+            m_globalSettings, name(), m_instIcon, m_stagingPath,
+            m_technic_minecraft_version);
+        !res)
+    {
+        emitFailed(res.error());
+        return;
+    }
     if (!m_target_instance_id.isEmpty())
     {
         alignStagedGameDir();
@@ -518,17 +526,6 @@ void InstanceImportTask::onTechnicSucceeded()
         setOverride(true);
     }
     emitSucceeded();
-}
-
-void InstanceImportTask::processTechnic()
-{
-    auto pack_processor = makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
-    connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
-            this, &InstanceImportTask::onTechnicSucceeded);
-    connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
-            &InstanceImportTask::emitFailed);
-    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
-                        m_technic_minecraft_version);
 }
 
 void InstanceImportTask::processMultiMC()

@@ -157,9 +157,7 @@ void FlameCreationTask::startUpdate()
         instance = instance_list->getInstanceById(m_target_instance_id);
         if (!instance)
         {
-            setError(tr("Target instance no longer exists."));
-            m_abort = true;
-            finishUpdate(false);
+            finishUpdate(Unexpected(tr("Target instance no longer exists.")));
             return;
         }
     }
@@ -168,8 +166,9 @@ void FlameCreationTask::startUpdate()
         FS::pathCombine(m_stagingPath, u"manifest.json"_s));
     if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
     {
-        setError(tr("Could not understand pack manifest:\n") + res.error());
-        finishUpdate(false);
+        finishUpdate(
+            Unexpected(tr("Could not understand pack manifest:\n") +
+                       res.error()));
         return;
     }
 
@@ -179,7 +178,7 @@ void FlameCreationTask::startUpdate()
             u"flame"_s, m_managed_id, {m_pack.name, originalName()});
         if (!instance)
         {
-            finishUpdate(false);
+            finishUpdate(UpdateOutcome::NeedsCreation);
             return;
         }
     }
@@ -190,13 +189,13 @@ void FlameCreationTask::startUpdate()
             m_parent, instance->getManagedPackVersionName());
         if (action == ExistingInstanceAction::CreateNew)
         {
-            finishUpdate(false);
+            finishUpdate(UpdateOutcome::NeedsCreation);
             return;
         }
         if (action == ExistingInstanceAction::Cancel)
         {
             m_abort = true;
-            finishUpdate(false);
+            emitAborted();
             return;
         }
     }
@@ -292,7 +291,7 @@ void FlameCreationTask::startUpdate()
     else if (!promptMissingIndexFile(m_parent))
     {
         m_abort = true;
-        finishUpdate(false);
+        emitAborted();
         return;
     }
 
@@ -304,7 +303,7 @@ void FlameCreationTask::startUpdate()
 
     // We let it go through the creation stage, just with a couple
     // modifications for updating
-    finishUpdate(false);
+    finishUpdate(UpdateOutcome::NeedsCreation);
 }
 
 void FlameCreationTask::onOldFilesResolved()
@@ -318,7 +317,7 @@ void FlameCreationTask::onOldFilesResolved()
         (resolver && resolver->getState() == Task::State::AbortedByUser))
     {
         m_abort = true;
-        finishUpdate(false);
+        emitAborted();
         return;
     }
 
@@ -344,7 +343,7 @@ void FlameCreationTask::onOldFilesResolved()
 
     setOverride(true);
     qCDebug(lcModPlatform) << "Will override instance!";
-    finishUpdate(false);
+    finishUpdate(UpdateOutcome::NeedsCreation);
 }
 
 void FlameCreationTask::startCreation()
@@ -359,8 +358,9 @@ void FlameCreationTask::startCreation()
     {
         if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
         {
-            setError(tr("Could not understand pack manifest:\n") + res.error());
-            finishCreation(false);
+            finishCreation(
+                Unexpected(tr("Could not understand pack manifest:\n") +
+                           res.error()));
             return;
         }
     }
@@ -402,7 +402,8 @@ void FlameCreationTask::startCreation()
             if (warning_dialog->clickedButton() ==
                 warning_dialog->button(QMessageBox::No))
             {
-                finishCreation(false);
+                m_abort = true;
+                emitAborted();
                 return;
             }
 
@@ -423,7 +424,8 @@ void FlameCreationTask::startCreation()
             if (confirm_dialog->clickedButton() ==
                 confirm_dialog->button(QMessageBox::No))
             {
-                finishCreation(false);
+                m_abort = true;
+                emitAborted();
                 return;
             }
         }
@@ -439,9 +441,9 @@ void FlameCreationTask::startCreation()
                                    m_instance ? m_instance->get() : nullptr));
             if (!FS::move(override_path, minecraft_path))
             {
-                setError(tr("Could not rename the overrides folder:\n") +
-                         m_pack.overrides);
-                finishCreation(false);
+                finishCreation(
+                    Unexpected(tr("Could not rename the overrides folder:\n") +
+                               m_pack.overrides));
                 return;
             }
         }
@@ -622,7 +624,8 @@ void FlameCreationTask::onModIdsResolved()
     if (m_abort || !resolver ||
         resolver->getState() == Task::State::AbortedByUser)
     {
-        finishCreation(false);
+        m_abort = true;
+        emitAborted();
         return;
     }
 
@@ -677,16 +680,16 @@ void FlameCreationTask::onModIdsResolved()
             return;
         }
 
-        setError(u"Canceled"_s);
-        finishCreation(false);
+        m_abort = true;
+        emitAborted();
         return;
     }
 
-    if (resolver->getState() == Task::State::Failed)
-    {
-        setError(tr("Unable to resolve mod IDs:\n") + resolver->failReason());
-    }
-    finishCreation(false);
+    const QString reason =
+        resolver->getState() == Task::State::Failed
+            ? tr("Unable to resolve mod IDs:\n") + resolver->failReason()
+            : tr("Unable to resolve mod IDs.");
+    finishCreation(Unexpected(reason));
 }
 
 void FlameCreationTask::setupDownloadJob()
@@ -856,16 +859,20 @@ void FlameCreationTask::onFilesJobFinished()
         return;
     }
 
-    if (job && job->getState() == Task::State::Failed)
-    {
-        setError(job->failReason());
-    }
-
-    if (!job || !job->wasSuccessful() || !getError().isEmpty() || m_abort)
+    if (m_abort || (job && job->getState() == Task::State::AbortedByUser))
     {
         m_unclassified_downloads.clear();
         m_metadata_entries.clear();
-        finishCreation(false);
+        m_abort = true;
+        emitAborted();
+        return;
+    }
+
+    if (!job || !job->wasSuccessful())
+    {
+        m_unclassified_downloads.clear();
+        m_metadata_entries.clear();
+        finishCreation(Unexpected(job ? job->failReason() : QString()));
         return;
     }
 
@@ -952,7 +959,7 @@ void FlameCreationTask::finalizeCreation()
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
-    finishCreation(true);
+    finishCreation();
 }
 
 #include "moc_FlameInstanceCreationTask.cpp"

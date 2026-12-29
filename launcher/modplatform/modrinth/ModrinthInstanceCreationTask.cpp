@@ -394,9 +394,7 @@ void ModrinthCreationTask::startUpdate()
         instance = instance_list->getInstanceById(m_target_instance_id);
         if (!instance)
         {
-            setError(tr("Target instance no longer exists."));
-            m_abort = true;
-            finishUpdate(false);
+            finishUpdate(Unexpected(tr("Target instance no longer exists.")));
             return;
         }
     }
@@ -405,9 +403,9 @@ void ModrinthCreationTask::startUpdate()
         const auto root_res = loadModrinthIndexRoot(index_path);
         if (!root_res)
         {
-            setError(tr("Could not understand pack index:\n") +
-                     root_res.error());
-            finishUpdate(false);
+            finishUpdate(
+                Unexpected(tr("Could not understand pack index:\n") +
+                           root_res.error()));
             return;
         }
 
@@ -421,7 +419,7 @@ void ModrinthCreationTask::startUpdate()
             m_pack_source.api_url, match_source);
         if (!instance)
         {
-            finishUpdate(false);
+            finishUpdate(UpdateOutcome::NeedsCreation);
             return;
         }
 
@@ -429,20 +427,20 @@ void ModrinthCreationTask::startUpdate()
             m_parent, instance->getManagedPackVersionName());
         if (action == ExistingInstanceAction::CreateNew)
         {
-            finishUpdate(false);
+            finishUpdate(UpdateOutcome::NeedsCreation);
             return;
         }
         if (action == ExistingInstanceAction::Cancel)
         {
             m_abort = true;
-            finishUpdate(false);
+            emitAborted();
             return;
         }
     }
 
-    if (!parseManifest(index_path, m_files, true, false))
+    if (auto res = parseManifest(index_path, m_files, true, false); !res)
     {
-        finishUpdate(false);
+        finishUpdate(Unexpected(std::move(res).error()));
         return;
     }
 
@@ -460,7 +458,13 @@ void ModrinthCreationTask::startUpdate()
         const QString old_game_root = instance->gameRoot();
 
         std::vector<Modrinth::File> old_files;
-        parseManifest(old_index_path, old_files, false, false, false);
+        if (const auto res =
+                parseManifest(old_index_path, old_files, false, false, false);
+            !res)
+        {
+            qCWarning(lcModPlatform)
+                << "Couldn't read existing pack index:" << res.error();
+        }
 
         // Let's remove all duplicated, identical resources (only if still
         // present on disk so missing pack files are repaired on update)!
@@ -531,7 +535,7 @@ void ModrinthCreationTask::startUpdate()
     else if (!promptMissingIndexFile(m_parent))
     {
         m_abort = true;
-        finishUpdate(false);
+        emitAborted();
         return;
     }
 
@@ -543,7 +547,7 @@ void ModrinthCreationTask::startUpdate()
 
     // We let it go through the creation stage, just with a couple
     // modifications for updating
-    finishUpdate(false);
+    finishUpdate(UpdateOutcome::NeedsCreation);
 }
 
 // https://docs.modrinth.com/docs/modpacks/format_definition/
@@ -557,10 +561,13 @@ void ModrinthCreationTask::startCreation()
 
     const QString index_path =
         FS::pathCombine(m_stagingPath, u"modrinth.index.json"_s);
-    if (!m_manifest_parsed && !parseManifest(index_path, m_files, true, true))
+    if (!m_manifest_parsed)
     {
-        finishCreation(false);
-        return;
+        if (auto res = parseManifest(index_path, m_files, true, true); !res)
+        {
+            finishCreation(Unexpected(std::move(res).error()));
+            return;
+        }
     }
 
     if (m_trusted_source && !confirmNonModrinthDownloads())
@@ -592,9 +599,9 @@ void ModrinthCreationTask::startCreation()
         // Apply the overrides
         if (!FS::move(override_path, minecraft_path))
         {
-            setError(tr("Could not rename the overrides folder:\n") +
-                     u"overrides"_s);
-            finishCreation(false);
+            finishCreation(
+                Unexpected(tr("Could not rename the overrides folder:\n") +
+                           u"overrides"_s));
             return;
         }
     }
@@ -611,9 +618,9 @@ void ModrinthCreationTask::startCreation()
         // Apply the overrides
         if (!FS::mergeFolders(minecraft_path, client_override_path))
         {
-            setError(tr("Could not overwrite / create new files:\n") +
-                     u"client overrides"_s);
-            finishCreation(false);
+            finishCreation(
+                Unexpected(tr("Could not overwrite / create new files:\n") +
+                           u"client overrides"_s));
             return;
         }
         FS::deletePath(client_override_path);
@@ -758,16 +765,18 @@ void ModrinthCreationTask::onFilesJobFinished()
         return;
     }
 
-    const bool ended_well = job && job->wasSuccessful() && !m_abort;
-    if (job && job->getState() == Task::State::Failed)
-    {
-        setError(job->failReason());
-    }
-
-    if (!ended_well)
+    if (m_abort || (job && job->getState() == Task::State::AbortedByUser))
     {
         m_metadata_entries.clear();
-        finishCreation(false);
+        m_abort = true;
+        emitAborted();
+        return;
+    }
+
+    if (!job || !job->wasSuccessful())
+    {
+        m_metadata_entries.clear();
+        finishCreation(Unexpected(job ? job->failReason() : QString()));
         return;
     }
 
@@ -855,28 +864,18 @@ void ModrinthCreationTask::finalizeCreation()
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
     }
 
-    finishCreation(true);
+    finishCreation();
 }
 
-bool ModrinthCreationTask::parseManifest(const QString& path,
-                                         std::vector<Modrinth::File>& files,
-                                         bool managed, bool prompt,
-                                         bool check_downloads)
+Result<> ModrinthCreationTask::parseManifest(
+    const QString& path, std::vector<Modrinth::File>& files, bool managed,
+    bool prompt, bool checkdownloads)
 {
     auto obj_res = loadModrinthIndexRoot(path);
     if (!obj_res)
     {
-        if (managed)
-        {
-            setError(tr("Could not understand pack index:\n") +
-                     obj_res.error());
-        }
-        else
-        {
-            qCWarning(lcModPlatform)
-                << "Couldn't read existing pack index:" << obj_res.error();
-        }
-        return false;
+        return Unexpected(tr("Could not understand pack index:\n") +
+                          obj_res.error());
     }
     const auto obj = std::move(obj_res).value();
 
@@ -890,17 +889,8 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
         Json::requireArray(obj, "files", u"modrinth.index.json"_s);
     if (!json_files_res)
     {
-        if (managed)
-        {
-            setError(tr("Could not understand pack index:\n") +
-                     json_files_res.error());
-        }
-        else
-        {
-            qCWarning(lcModPlatform) << "Couldn't read existing pack files:"
-                                     << json_files_res.error();
-        }
-        return false;
+        return Unexpected(tr("Could not understand pack index:\n") +
+                          json_files_res.error());
     }
 
     const auto json_files = std::move(json_files_res).value();
@@ -910,14 +900,13 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
     {
         auto file_res =
             parseManifestFileEntry(file_value, source_hosts, m_parent, prompt,
-                                   had_optional, check_downloads);
+                                   had_optional, checkdownloads);
         if (!file_res)
         {
             if (managed)
             {
-                setError(tr("Could not understand pack index:\n") +
-                         file_res.error());
-                return false;
+                return Unexpected(tr("Could not understand pack index:\n") +
+                                  file_res.error());
             }
             qCWarning(lcModPlatform)
                 << "Skipping unreadable entry in existing pack index:"
@@ -941,14 +930,13 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
                 forgeVersion, neoforgeVersion);
             !deps_res)
         {
-            setError(tr("Could not understand pack index:\n") +
-                     deps_res.error());
-            return false;
+            return Unexpected(tr("Could not understand pack index:\n") +
+                              deps_res.error());
         }
         m_manifest_parsed = true;
     }
 
-    return true;
+    return {};
 }
 
 bool ModrinthCreationTask::confirmNonModrinthDownloads()

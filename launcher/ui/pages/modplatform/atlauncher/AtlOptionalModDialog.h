@@ -83,6 +83,9 @@ public:
 
     void useShareCode(const QString& code);
 
+Q_SIGNALS:
+    void shareCodeFailed(const QString& reason);
+
 public Q_SLOTS:
     void shareCodeSuccess();
     void shareCodeFailure(const QString& reason);
@@ -123,6 +126,9 @@ public:
     }
 
     void useShareCode();
+
+private Q_SLOTS:
+    void onShareCodeFailed(const QString& reason);
 
 private:
     Ui::AtlOptionalModDialog* ui;

@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
+#include "Result.h"
 
 namespace LegacyFTB
 {
@@ -44,8 +45,8 @@ private:
     QByteArray publicModpacksXmlFileData;
     QByteArray thirdPartyModpacksXmlFileData;
 
-    bool parseAndAddPacks(QByteArray& data, PackType type,
-                          ModpackList& list) const;
+    [[nodiscard]] Result<ModpackList> parsePacks(const QByteArray& data,
+                                                 PackType type) const;
     void onPrivatePackFinished();
     ModpackList publicPacks;
     ModpackList thirdPartyPacks;

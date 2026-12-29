@@ -158,14 +158,10 @@ const QMap<QString, QString>& liteLoaderMap()
     return map;
 }
 
-QString resolveDirForModType(ModType type, const QString& raw,
-                             const QString& minecraft, bool* unknown = nullptr)
+[[nodiscard]] Result<QString> resolveDirForModType(ModType type,
+                                                   const QString& raw,
+                                                   const QString& minecraft)
 {
-    if (unknown)
-    {
-        *unknown = false;
-    }
-
     switch (type)
     {
         // Mod types that can either be ignored at this stage, or ignored
@@ -176,7 +172,7 @@ QString resolveDirForModType(ModType type, const QString& raw,
         case ModType::TexturePackExtract:
         case ModType::ResourcePackExtract:
         case ModType::MCPC:
-            return {};
+            return QString{};
         case ModType::Forge:
             // Forge detection happens later on, if it cannot be detected it
             // will install a jarmod component.
@@ -204,16 +200,13 @@ QString resolveDirForModType(ModType type, const QString& raw,
             return u"shaderpacks"_s;
         case ModType::Millenaire:
             qCWarning(lcModPlatform) << u"Unsupported mod type: "_s + raw;
-            return {};
+            return QString{};
         case ModType::Unknown:
-            if (unknown)
-            {
-                *unknown = true;
-            }
-            return {};
+            return Unexpected(
+                PackInstallTask::tr("Unknown mod type: %1").arg(raw));
     }
 
-    return {};
+    return QString{};
 }
 
 Result<> extractConfigsWorker(QString archive, QString target,
@@ -223,11 +216,10 @@ Result<> extractConfigsWorker(QString archive, QString target,
                                        std::move(progress));
 }
 
-bool extractModsWorker(QString staging, QString game_dir_name,
-                       QString minecraft, QMap<QString, VersionMod> extracts,
-                       QMap<QString, VersionMod> decomps,
-                       QMap<QString, QString> copies,
-                       std::shared_ptr<TransferProgress> progress)
+[[nodiscard]] Result<> extractModsWorker(
+    QString staging, QString gamedir, QString minecraft,
+    QMap<QString, VersionMod> extracts, QMap<QString, VersionMod> decomps,
+    QMap<QString, QString> copies, std::shared_ptr<TransferProgress> progress)
 {
     qCDebug(lcModPlatform) << "PackInstallTask::extractMods: "
                            << QThread::currentThreadId();
@@ -247,15 +239,14 @@ bool extractModsWorker(QString staging, QString game_dir_name,
         QString extract_to_dir;
         if (mod.type == ModType::Extract)
         {
-            bool is_unknown = false;
-            extract_to_dir = resolveDirForModType(
-                mod.extractTo, mod.extractTo_raw, minecraft, &is_unknown);
-            if (is_unknown)
+            auto dir_res =
+                resolveDirForModType(mod.extractTo, mod.extractTo_raw, minecraft);
+            if (!dir_res)
             {
-                qCWarning(lcModPlatform)
-                    << "Unknown mod type:" << mod.extractTo_raw;
-                return false;
+                qCWarning(lcModPlatform) << dir_res.error();
+                return Unexpected(std::move(dir_res).error());
             }
+            extract_to_dir = std::move(dir_res).value();
         }
         else if (mod.type == ModType::TexturePackExtract)
         {
@@ -269,7 +260,7 @@ bool extractModsWorker(QString staging, QString game_dir_name,
 
         const QDir extract_dir(staging);
         const auto minecraft_dir =
-            FS::pathCombine(extract_dir.absolutePath(), game_dir_name);
+            FS::pathCombine(extract_dir.absolutePath(), gamedir);
         const auto extract_to_path =
             FS::resolvePathInside(minecraft_dir, extract_to_dir, true);
         if (!extract_to_path)
@@ -277,7 +268,10 @@ bool extractModsWorker(QString staging, QString game_dir_name,
             qCWarning(lcModPlatform)
                 << "Not extracting" << mod.file
                 << "as it tries to place itself outside of the instance";
-            return false;
+            return Unexpected(
+                PackInstallTask::tr(
+                    "Mod %1 tries to place itself outside of the instance")
+                    .arg(mod.file));
         }
 
         QString folder_to_extract = u""_s;
@@ -292,11 +286,11 @@ bool extractModsWorker(QString staging, QString game_dir_name,
 
         qCDebug(lcModPlatform)
             << u"Extracting "_s + mod.file + u" to "_s + extract_to_dir;
-        if (!MMCZip::extractDir(mod_path, folder_to_extract, *extract_to_path,
-                                progress))
+        if (auto res = MMCZip::extractDir(mod_path, folder_to_extract,
+                                          *extract_to_path, progress);
+            !res)
         {
-            // assume error
-            return false;
+            return Unexpected(std::move(res).error());
         }
         if (progress)
         {
@@ -308,19 +302,18 @@ bool extractModsWorker(QString staging, QString game_dir_name,
     {
         const auto& mod_path = iter.key();
         const auto& mod = iter.value();
-        bool is_unknown = false;
-        const auto extract_to_dir = resolveDirForModType(
-            mod.decompType, mod.decompType_raw, minecraft, &is_unknown);
-        if (is_unknown)
+        auto dir_res =
+            resolveDirForModType(mod.decompType, mod.decompType_raw, minecraft);
+        if (!dir_res)
         {
-            qCWarning(lcModPlatform)
-                << "Unknown mod type:" << mod.decompType_raw;
-            return false;
+            qCWarning(lcModPlatform) << dir_res.error();
+            return Unexpected(std::move(dir_res).error());
         }
+        const QString extract_to_dir = std::move(dir_res).value();
 
         const QDir extract_dir(staging);
         const auto minecraft_dir =
-            FS::pathCombine(extract_dir.absolutePath(), game_dir_name);
+            FS::pathCombine(extract_dir.absolutePath(), gamedir);
         const auto extract_base =
             extract_to_dir.isEmpty()
                 ? minecraft_dir
@@ -333,15 +326,21 @@ bool extractModsWorker(QString staging, QString game_dir_name,
             qCWarning(lcModPlatform)
                 << "Not extracting" << mod.decompFile
                 << "as it tries to place itself outside of the instance";
-            return false;
+            return Unexpected(
+                PackInstallTask::tr(
+                    "Mod %1 tries to place itself outside of the instance")
+                    .arg(mod.decompFile));
         }
 
         qCDebug(lcModPlatform)
             << u"Extracting "_s + mod.decompFile + u" to "_s + extract_to_dir;
-        if (!MMCZip::extractFile(mod_path, mod.decompFile, *extract_to_path))
+        if (auto res =
+                MMCZip::extractFile(mod_path, mod.decompFile, *extract_to_path);
+            !res)
         {
-            qCWarning(lcModPlatform) << "Failed to extract" << mod.decompFile;
-            return false;
+            qCWarning(lcModPlatform)
+                << "Failed to extract" << mod.decompFile << ":" << res.error();
+            return Unexpected(std::move(res).error());
         }
         if (progress)
         {
@@ -363,7 +362,8 @@ bool extractModsWorker(QString staging, QString game_dir_name,
         if (!file_copy_operation.run())
         {
             qCWarning(lcModPlatform) << "Failed to copy" << from << "to" << to;
-            return false;
+            return Unexpected(
+                PackInstallTask::tr("Failed to copy %1 to %2").arg(from, to));
         }
         if (progress)
         {
@@ -373,7 +373,7 @@ bool extractModsWorker(QString staging, QString game_dir_name,
             progress->bar_current.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    return true;
+    return {};
 }
 
 bool longerPathFirst(const QString& first, const QString& second)
@@ -983,19 +983,7 @@ void PackInstallTask::deleteExistingFiles()
     }
 }
 
-QString PackInstallTask::getDirForModType(ModType type, const QString& raw)
-{
-    bool is_unknown = false;
-    auto dir =
-        resolveDirForModType(type, raw, m_version.minecraft, &is_unknown);
-    if (is_unknown)
-    {
-        emitFailed(tr("Unknown mod type: %1").arg(raw));
-    }
-    return dir;
-}
-
-QString PackInstallTask::getVersionForLoader(const QString& uid)
+Result<QString> PackInstallTask::getVersionForLoader(const QString& uid)
 {
     if (m_version.loader.recommended || m_version.loader.latest ||
         m_version.loader.choose)
@@ -1040,9 +1028,8 @@ QString PackInstallTask::getVersionForLoader(const QString& uid)
                 return version->descriptor();
             }
 
-            emitFailed(tr("Failed to find version for %1 loader")
-                           .arg(m_version.loader.type));
-            return {};
+            return Unexpected(tr("Failed to find version for %1 loader")
+                                  .arg(m_version.loader.type));
         }
         else if (m_version.loader.choose)
         {
@@ -1057,13 +1044,10 @@ QString PackInstallTask::getVersionForLoader(const QString& uid)
                 version = m_support->chooseVersion(vlist, m_version.minecraft);
             }
 
-            // Nothing chosen, the callers expect us to have reported the
-            // failure then
             if (version.isEmpty())
             {
-                emitFailed(tr("No version was chosen for the %1 loader")
-                               .arg(m_version.loader.type));
-                return {};
+                return Unexpected(tr("No version was chosen for the %1 loader")
+                                      .arg(m_version.loader.type));
             }
             return version;
         }
@@ -1071,8 +1055,7 @@ QString PackInstallTask::getVersionForLoader(const QString& uid)
 
     if (m_version.loader.version.isEmpty())
     {
-        emitFailed(tr("No loader version set for modpack!"));
-        return {};
+        return Unexpected(tr("No loader version set for modpack!"));
     }
 
     return m_version.loader.version;
@@ -1120,12 +1103,12 @@ QString PackInstallTask::detectLibrary(const VersionLibrary& library) const
     return u"org.multimc.atlauncher:"_s + library.md5 + u":1"_s;
 }
 
-bool PackInstallTask::createLibrariesComponent(const QString& root,
-                                               PackProfile* profile)
+Result<> PackInstallTask::createLibrariesComponent(const QString& root,
+                                                   PackProfile* profile)
 {
     if (m_version.libraries.isEmpty())
     {
-        return true;
+        return {};
     }
 
     QList<GradleSpecifier> exempt;
@@ -1160,7 +1143,8 @@ bool PackInstallTask::createLibrariesComponent(const QString& root,
     const auto patch_dir = FS::pathCombine(root, u"patches"_s);
     if (!FS::ensureFolderPathExists(patch_dir))
     {
-        return false;
+        return Unexpected(
+            tr("Failed to create patches directory: %1").arg(patch_dir));
     }
     const auto patch_file_name =
         FS::pathCombine(patch_dir, target_id + u".json"_s);
@@ -1223,9 +1207,9 @@ bool PackInstallTask::createLibrariesComponent(const QString& root,
                 break;
             case DownloadType::Browser:
             case DownloadType::Unknown:
-                emitFailed(tr("Unknown or unsupported download type: %1")
-                               .arg(lib.download_raw));
-                return false;
+                return Unexpected(
+                    tr("Unknown or unsupported download type: %1")
+                        .arg(lib.download_raw));
         }
 
         version_file->libraries.append(library);
@@ -1233,7 +1217,7 @@ bool PackInstallTask::createLibrariesComponent(const QString& root,
 
     if (version_file->libraries.isEmpty())
     {
-        return true;
+        return {};
     }
 
     if (const auto res = FS::write(
@@ -1244,21 +1228,22 @@ bool PackInstallTask::createLibrariesComponent(const QString& root,
         qCCritical(lcModPlatform)
             << "Error writing patch file" << patch_file_name << ":"
             << res.error();
-        return false;
+        return Unexpected(
+            tr("Failed to write libraries patch file: %1").arg(res.error()));
     }
 
     profile->appendComponent(
         ComponentPtr(new Component(profile, target_id, version_file)));
-    return true;
+    return {};
 }
 
-bool PackInstallTask::createPackComponent(const QString& root,
-                                          PackProfile* profile)
+Result<> PackInstallTask::createPackComponent(const QString& root,
+                                              PackProfile* profile)
 {
     if (m_version.mainClass.mainClass.isEmpty() &&
         m_version.extraArguments.arguments.isEmpty())
     {
-        return true;
+        return {};
     }
 
     auto main_class = m_version.mainClass.mainClass;
@@ -1290,7 +1275,7 @@ bool PackInstallTask::createPackComponent(const QString& root,
 
     if (main_class.isEmpty() && extra_arguments.isEmpty())
     {
-        return true;
+        return {};
     }
 
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -1299,7 +1284,8 @@ bool PackInstallTask::createPackComponent(const QString& root,
     const auto patch_dir = FS::pathCombine(root, u"patches"_s);
     if (!FS::ensureFolderPathExists(patch_dir))
     {
-        return false;
+        return Unexpected(
+            tr("Failed to create patches directory: %1").arg(patch_dir));
     }
     const auto patch_file_name =
         FS::pathCombine(patch_dir, target_id + u".json"_s);
@@ -1352,7 +1338,7 @@ bool PackInstallTask::createPackComponent(const QString& root,
     if (version_file->mainClass == QString() &&
         version_file->addTweakers.isEmpty())
     {
-        return true;
+        return {};
     }
 
     if (const auto res = FS::write(
@@ -1363,12 +1349,13 @@ bool PackInstallTask::createPackComponent(const QString& root,
         qCCritical(lcModPlatform)
             << "Error writing patch file" << patch_file_name << ":"
             << res.error();
-        return false;
+        return Unexpected(
+            tr("Failed to write pack patch file: %1").arg(res.error()));
     }
 
     profile->appendComponent(
         ComponentPtr(new Component(profile, target_id, version_file)));
-    return true;
+    return {};
 }
 
 void PackInstallTask::installConfigs()
@@ -1576,13 +1563,13 @@ void PackInstallTask::downloadMods()
             mod.type == ModType::TexturePackExtract ||
             mod.type == ModType::ResourcePackExtract)
         {
-            // Check the target type here, extractMods() runs on another thread
-            // where failing the task isn't safe
             if (mod.type == ModType::Extract)
             {
-                getDirForModType(mod.extractTo, mod.extractTo_raw);
-                if (!isRunning())
+                if (const auto dir_res = resolveDirForModType(
+                        mod.extractTo, mod.extractTo_raw, m_version.minecraft);
+                    !dir_res)
                 {
+                    emitFailed(dir_res.error());
                     return;
                 }
             }
@@ -1610,11 +1597,11 @@ void PackInstallTask::downloadMods()
         }
         else if (mod.type == ModType::Decomp)
         {
-            // Check the target type here, extractMods() runs on another thread
-            // where failing the task isn't safe
-            getDirForModType(mod.decompType, mod.decompType_raw);
-            if (!isRunning())
+            if (const auto dir_res = resolveDirForModType(
+                    mod.decompType, mod.decompType_raw, m_version.minecraft);
+                !dir_res)
             {
+                emitFailed(dir_res.error());
                 return;
             }
 
@@ -1641,13 +1628,14 @@ void PackInstallTask::downloadMods()
         }
         else
         {
-            const auto relative_path = getDirForModType(mod.type, mod.type_raw);
-            // An unknown type makes getDirForModType() fail the task, don't
-            // keep going then
-            if (!isRunning())
+            auto dir_res = resolveDirForModType(mod.type, mod.type_raw,
+                                                m_version.minecraft);
+            if (!dir_res)
             {
+                emitFailed(dir_res.error());
                 return;
             }
+            const QString relative_path = std::move(dir_res).value();
             if (relative_path.isEmpty())
             {
                 continue;
@@ -1753,10 +1741,10 @@ void PackInstallTask::onModsDownloaded()
             InstanceTask::gameDirName(m_target_instance.get()),
             m_version.minecraft, modsToExtract, modsToDecomp, modsToCopy,
             std::move(progress));
-        connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::finished,
-                this, &PackInstallTask::onModsExtracted);
-        connect(&m_modExtractFutureWatcher, &QFutureWatcher<bool>::canceled,
-                this, &PackInstallTask::onExtractCanceled);
+        connect(&m_modExtractFutureWatcher, &QFutureWatcherBase::finished, this,
+                &PackInstallTask::onModsExtracted);
+        connect(&m_modExtractFutureWatcher, &QFutureWatcherBase::canceled, this,
+                &PackInstallTask::onExtractCanceled);
         m_modExtractFutureWatcher.setFuture(m_modExtractFuture);
     }
     else
@@ -1770,13 +1758,15 @@ void PackInstallTask::onModsExtracted()
     m_progress_reporter.stop();
     qCDebug(lcModPlatform) << "PackInstallTask::onModsExtracted: "
                            << QThread::currentThreadId();
-    if (m_modExtractFuture.result())
+    const Result<> res = m_modExtractFuture.result();
+    m_modExtractFuture = {};
+    if (res)
     {
         install();
     }
     else
     {
-        emitFailed(tr("Failed to extract mods"));
+        emitFailed(tr("Failed to extract mods: %1").arg(res.error()));
     }
 }
 
@@ -1801,12 +1791,11 @@ void PackInstallTask::install()
     components->buildingFromScratch();
 
     // Use a component to add libraries BEFORE Minecraft
-    if (!createLibrariesComponent(instance.instanceRoot(), components))
+    if (const auto res =
+            createLibrariesComponent(instance.instanceRoot(), components);
+        !res)
     {
-        if (isRunning())
-        {
-            emitFailed(tr("Failed to create libraries component"));
-        }
+        emitFailed(res.error());
         return;
     }
 
@@ -1825,13 +1814,19 @@ void PackInstallTask::install()
         }
 
         const QPointer<PackInstallTask> self(this);
-        const auto version = getVersionForLoader(loader_uid);
-        if (!self || version.isEmpty())
+        auto version_res = getVersionForLoader(loader_uid);
+        if (!self)
         {
             return;
         }
+        if (!version_res)
+        {
+            emitFailed(version_res.error());
+            return;
+        }
 
-        components->setComponentVersion(loader_uid, version);
+        components->setComponentVersion(loader_uid,
+                                        std::move(version_res).value());
     }
 
     for (const auto& component_uid : componentsToInstall.keys())
@@ -1844,9 +1839,11 @@ void PackInstallTask::install()
 
     // Use a component to fill in the rest of the data
     // todo: use more detection
-    if (!createPackComponent(instance.instanceRoot(), components))
+    if (const auto res =
+            createPackComponent(instance.instanceRoot(), components);
+        !res)
     {
-        emitFailed(tr("Failed to create pack component"));
+        emitFailed(res.error());
         return;
     }
 

@@ -25,16 +25,10 @@ void InstanceCreationTask::executeTask()
     startUpdate();
 }
 
-void InstanceCreationTask::finishUpdate(bool updated)
+void InstanceCreationTask::finishUpdate(Result<UpdateOutcome> outcome)
 {
     if (!isRunning())
     {
-        return;
-    }
-
-    if (updated)
-    {
-        emitSucceeded();
         return;
     }
 
@@ -45,30 +39,47 @@ void InstanceCreationTask::finishUpdate(bool updated)
         return;
     }
 
+    if (!outcome)
+    {
+        qCWarning(lcLauncher) << "Instance update failed:" << outcome.error();
+        emitFailed(outcome.error().isEmpty()
+                       ? tr("Error while updating instance.")
+                       : outcome.error());
+        return;
+    }
+
+    if (outcome.value() == UpdateOutcome::Updated)
+    {
+        emitSucceeded();
+        return;
+    }
+
     startCreation();
 }
 
-void InstanceCreationTask::finishCreation(bool succeeded)
+void InstanceCreationTask::finishCreation(Result<> result)
 {
     if (!isRunning())
     {
         return;
     }
 
-    if (!succeeded)
+    if (m_abort)
     {
-        if (m_abort)
-        {
-            emitAborted();
-            return;
-        }
+        emitAborted();
+        return;
+    }
 
+    if (!result)
+    {
         qCWarning(lcLauncher) << "Instance creation failed!";
-        if (!m_error_message.isEmpty())
+        if (!result.error().isEmpty())
         {
-            qCWarning(lcLauncher) << "Reason: " << m_error_message;
+            qCWarning(lcLauncher) << "Reason: " << result.error();
         }
-        emitFailed(tr("Error while creating new instance."));
+        emitFailed(result.error().isEmpty()
+                       ? tr("Error while creating new instance.")
+                       : result.error());
         return;
     }
 

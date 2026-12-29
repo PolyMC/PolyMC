@@ -277,14 +277,15 @@ void Technic::SolderPackInstallTask::extractFinished()
         emitFailed(tr("Failed to extract modpack: %1").arg(res.error()));
         return;
     }
-    auto pack_processor =
-        makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
-    connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
-            this, &Technic::SolderPackInstallTask::emitSucceeded);
-    connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
-            &Technic::SolderPackInstallTask::emitFailed);
-    pack_processor->run(m_globalSettings, name(), m_instIcon, m_stagingPath,
-                        m_minecraftVersion, true);
+    if (const auto res = Technic::processPack(
+            m_globalSettings, name(), m_instIcon, m_stagingPath,
+            m_minecraftVersion);
+        !res)
+    {
+        emitFailed(res.error());
+        return;
+    }
+    emitSucceeded();
 }
 
 void Technic::SolderPackInstallTask::extractAborted()

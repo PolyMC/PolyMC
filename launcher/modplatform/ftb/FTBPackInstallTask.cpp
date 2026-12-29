@@ -80,8 +80,8 @@ namespace FTB
 namespace
 {
 
-bool copyFilesWorker(QMap<QString, QString> files,
-                     std::shared_ptr<TransferProgress> progress)
+[[nodiscard]] Result<> copyFilesWorker(
+    QMap<QString, QString> files, std::shared_ptr<TransferProgress> progress)
 {
     if (progress)
     {
@@ -106,7 +106,8 @@ bool copyFilesWorker(QMap<QString, QString> files,
         if (!file_copy_operation.run())
         {
             qCWarning(lcModPlatform) << "Failed to copy" << from << "to" << to;
-            return false;
+            return Unexpected(
+                PackInstallTask::tr("Failed to copy %1 to %2").arg(from, to));
         }
         if (progress)
         {
@@ -114,7 +115,7 @@ bool copyFilesWorker(QMap<QString, QString> files,
             progress->addProgress(1, bytes > 0 ? bytes : 0);
         }
     }
-    return true;
+    return {};
 }
 
 }  // namespace
@@ -693,7 +694,7 @@ void PackInstallTask::install()
     m_copy_future =
         QtConcurrent::run(QThreadPool::globalInstance(), copyFilesWorker,
                           m_files_to_copy, std::move(progress));
-    connect(&m_copy_future_watcher, &QFutureWatcher<bool>::finished, this,
+    connect(&m_copy_future_watcher, &QFutureWatcherBase::finished, this,
             &PackInstallTask::onFilesCopied);
     m_copy_future_watcher.setFuture(m_copy_future);
 }
@@ -702,9 +703,9 @@ void PackInstallTask::onFilesCopied()
 {
     m_progress_reporter.stop();
     disconnect(&m_copy_future_watcher, nullptr, this, nullptr);
-    if (!m_copy_future.result())
+    if (const auto res = m_copy_future.result(); !res)
     {
-        emitFailed(tr("Failed to copy files"));
+        emitFailed(res.error());
         return;
     }
 
