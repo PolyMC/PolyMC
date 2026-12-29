@@ -301,13 +301,15 @@ set(LAUNCHER_QRCS
 
 if(WIN32)
     set(LAUNCHER_RCS "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}")
+    set(_rc_depends "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_ICO}")
     if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
         list(APPEND LAUNCHER_RCS "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}")
     else()
-        set_source_files_properties("${LAUNCHER_RCS}" PROPERTIES
-            OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}"
-        )
+        list(APPEND _rc_depends "${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsManifest}")
     endif()
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/../${Launcher_Branding_WindowsRC}" PROPERTIES
+        OBJECT_DEPENDS "${_rc_depends}"
+    )
 endif()
 
 ######## Launcher_logic Library ########
