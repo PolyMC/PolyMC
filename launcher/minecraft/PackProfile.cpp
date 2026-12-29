@@ -266,8 +266,9 @@ bool loadPackProfile(PackProfile* parent, const QString& filename,
     }
     if (!components_file.open(QFile::ReadOnly))
     {
-        qCCritical(lcMinecraft) << "Couldn't open" << components_file.fileName()
-                    << " for reading:" << components_file.errorString();
+        qCCritical(lcMinecraft)
+            << "Couldn't open" << components_file.fileName()
+            << " for reading:" << components_file.errorString();
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
     }
@@ -278,8 +279,9 @@ bool loadPackProfile(PackProfile* parent, const QString& filename,
         QJsonDocument::fromJson(components_file.readAll(), &error);
     if (error.error != QJsonParseError::NoError)
     {
-        qCCritical(lcMinecraft) << "Couldn't parse" << components_file.fileName() << ":"
-                    << error.errorString();
+        qCCritical(lcMinecraft)
+            << "Couldn't parse" << components_file.fileName() << ":"
+            << error.errorString();
         qCWarning(lcMinecraft) << "Ignoring overriden order";
         return false;
     }
@@ -288,8 +290,9 @@ bool loadPackProfile(PackProfile* parent, const QString& filename,
     const auto res = parsePackProfile(parent, doc, pattern, container);
     if (!res)
     {
-        qCCritical(lcMinecraft) << "Couldn't parse" << components_file.fileName()
-                    << ": bad file format";
+        qCCritical(lcMinecraft)
+            << "Couldn't parse" << components_file.fileName()
+            << ": bad file format";
         container.clear();
         return false;
     }
@@ -326,15 +329,15 @@ void PackProfile::scheduleSave()
     if (!d->loaded)
     {
         qCDebug(lcMinecraft) << "Component list should never save if it didn't "
-                    "successfully load, instance:"
-                 << d->m_instance->name();
+                                "successfully load, instance:"
+                             << d->m_instance->name();
         return;
     }
     if (!d->dirty)
     {
         d->dirty = true;
-        qCDebug(lcMinecraft) << "Component list save is scheduled for"
-                 << d->m_instance->name();
+        qCDebug(lcMinecraft)
+            << "Component list save is scheduled for" << d->m_instance->name();
     }
     d->m_saveTimer.start();
 }
@@ -351,7 +354,8 @@ QString PackProfile::componentsFilePath() const
 
 QString PackProfile::patchesPattern() const
 {
-    return FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s, u"%1.json"_s);
+    return FS::pathCombine(d->m_instance->instanceRoot(), u"patches"_s,
+                           u"%1.json"_s);
 }
 
 QString PackProfile::patchFilePathForUid(const QString& uid) const
@@ -365,7 +369,7 @@ QString PackProfile::patchFilePathForUid(const QString& uid) const
 void PackProfile::save_internal()
 {
     qCDebug(lcMinecraft) << "Component list save performed now for"
-             << d->m_instance->name();
+                         << d->m_instance->name();
     const auto filename = componentsFilePath();
     savePackProfile(filename, d->components);
     d->dirty = false;
@@ -379,8 +383,9 @@ bool PackProfile::load()
     ComponentContainer new_components;
     if (!loadPackProfile(this, filename, patchesPattern(), new_components))
     {
-        qCCritical(lcMinecraft) << "Failed to load the component config for instance"
-                    << d->m_instance->name();
+        qCCritical(lcMinecraft)
+            << "Failed to load the component config for instance"
+            << d->m_instance->name();
         return false;
     }
     else
@@ -399,8 +404,8 @@ bool PackProfile::load()
         {
             if (d->componentIndex.contains(component->m_uid))
             {
-                qCWarning(lcMinecraft) << "Ignoring duplicate component entry"
-                           << component->m_uid;
+                qCWarning(lcMinecraft)
+                    << "Ignoring duplicate component entry" << component->m_uid;
                 continue;
             }
             Component* raw = component.get();
@@ -413,6 +418,19 @@ bool PackProfile::load()
         d->loaded = true;
         return true;
     }
+}
+
+bool PackProfile::ensureLoaded()
+{
+    if (d->loaded)
+    {
+        return true;
+    }
+    if (d->m_updateTask)
+    {
+        return false;
+    }
+    return load();
 }
 
 void PackProfile::reload(Net::Mode netmode)
@@ -483,7 +501,7 @@ void PackProfile::resolve(Net::Mode netmode)
 void PackProfile::updateSucceeded()
 {
     qCDebug(lcMinecraft) << "Component list update/resolve task succeeded for"
-             << d->m_instance->name();
+                         << d->m_instance->name();
     d->m_last_update_succeeded = true;
     d->m_last_update_error.clear();
     d->m_updateTask.reset();
@@ -498,7 +516,7 @@ void PackProfile::updateAborted()
 void PackProfile::updateFailed(const QString& error)
 {
     qCDebug(lcMinecraft) << "Component list update/resolve task failed for"
-             << d->m_instance->name() << "Reason:" << error;
+                         << d->m_instance->name() << "Reason:" << error;
     d->m_last_update_succeeded = false;
     d->m_last_update_error = error;
     d->m_updateTask.reset();
@@ -522,7 +540,8 @@ void PackProfile::insertComponent(size_t index, ComponentPtr component)
     }
     if (d->componentIndex.contains(id))
     {
-        qCWarning(lcMinecraft) << "Attempt to add a component that is already present!";
+        qCWarning(lcMinecraft)
+            << "Attempt to add a component that is already present!";
         return;
     }
     if (index > d->components.size())
@@ -532,9 +551,8 @@ void PackProfile::insertComponent(size_t index, ComponentPtr component)
     Component* raw = component.get();
     beginInsertRows(QModelIndex(), static_cast<int>(index),
                     static_cast<int>(index));
-    d->components.insert(
-        d->components.begin() + static_cast<ptrdiff_t>(index),
-        std::move(component));
+    d->components.insert(d->components.begin() + static_cast<ptrdiff_t>(index),
+                         std::move(component));
     d->componentIndex[id] = raw;
     endInsertRows();
     connect(raw, &Component::dataChanged, this,
@@ -570,8 +588,9 @@ void PackProfile::componentDataChanged()
         }
         index++;
     }
-    qCWarning(lcMinecraft) << "PackProfile got dataChenged signal from a Component which "
-                  "does not belong to it!";
+    qCWarning(lcMinecraft)
+        << "PackProfile got dataChenged signal from a Component which "
+           "does not belong to it!";
 }
 
 bool PackProfile::remove(const int index)
@@ -583,13 +602,15 @@ bool PackProfile::remove(const int index)
     Component* patch = d->components[static_cast<size_t>(index)].get();
     if (!patch->isRemovable())
     {
-        qCWarning(lcMinecraft) << "Patch" << patch->getID() << "is non-removable";
+        qCWarning(lcMinecraft)
+            << "Patch" << patch->getID() << "is non-removable";
         return false;
     }
 
     if (!removeComponent_internal(patch))
     {
-        qCCritical(lcMinecraft) << "Patch" << patch->getID() << "could not be removed";
+        qCCritical(lcMinecraft)
+            << "Patch" << patch->getID() << "could not be removed";
         return false;
     }
 
@@ -626,12 +647,14 @@ bool PackProfile::customize(int index)
     }
     if (!patch->isCustomizable())
     {
-        qCDebug(lcMinecraft) << "Patch" << patch->getID() << "is not customizable";
+        qCDebug(lcMinecraft)
+            << "Patch" << patch->getID() << "is not customizable";
         return false;
     }
     if (!patch->customize())
     {
-        qCCritical(lcMinecraft) << "Patch" << patch->getID() << "could not be customized";
+        qCCritical(lcMinecraft)
+            << "Patch" << patch->getID() << "could not be customized";
         return false;
     }
     invalidateLaunchProfile();
@@ -648,12 +671,14 @@ bool PackProfile::revertToBase(int index)
     }
     if (!patch->isRevertible())
     {
-        qCDebug(lcMinecraft) << "Patch" << patch->getID() << "is not revertible";
+        qCDebug(lcMinecraft)
+            << "Patch" << patch->getID() << "is not revertible";
         return false;
     }
     if (!patch->revert())
     {
-        qCCritical(lcMinecraft) << "Patch" << patch->getID() << "could not be reverted";
+        qCCritical(lcMinecraft)
+            << "Patch" << patch->getID() << "could not be reverted";
         return false;
     }
     invalidateLaunchProfile();
@@ -901,13 +926,12 @@ bool PackProfile::installEmpty(const QString& uid, const QString& name)
     version_file->name = name;
     version_file->uid = uid;
     version_file->version = u"1"_s;
-    const QString patch_filename =
-        FS::pathCombine(patch_dir, uid + u".json"_s);
+    const QString patch_filename = FS::pathCombine(patch_dir, uid + u".json"_s);
     QFile file(patch_filename);
     if (!file.open(QFile::WriteOnly))
     {
         qCCritical(lcMinecraft) << "Error opening" << file.fileName()
-                    << "for reading:" << file.errorString();
+                                << "for reading:" << file.errorString();
         return false;
     }
     file.write(OneSixVersionFormat::versionFileToJson(version_file).toJson());
@@ -930,8 +954,9 @@ bool PackProfile::removeComponent_internal(Component* patch)
         QFile patch_file(filename);
         if (patch_file.exists() && !patch_file.remove())
         {
-            qCCritical(lcMinecraft) << "File" << filename << "could not be removed because:"
-                        << patch_file.errorString();
+            qCCritical(lcMinecraft)
+                << "File" << filename
+                << "could not be removed because:" << patch_file.errorString();
             return false;
         }
     }
@@ -972,8 +997,9 @@ bool PackProfile::preRemoveJarMod(const std::shared_ptr<Library>& jarmod)
         QFile jar_mod_file(jar[0]);
         if (!jar_mod_file.remove())
         {
-            qCCritical(lcMinecraft) << "File" << jar[0] << "could not be removed because:"
-                        << jar_mod_file.errorString();
+            qCCritical(lcMinecraft)
+                << "File" << jar[0] << "could not be removed because:"
+                << jar_mod_file.errorString();
             return false;
         }
         return true;
@@ -1035,7 +1061,8 @@ bool PackProfile::installJarMods_internal(const QStringList& filepaths)
                 patch_filename,
                 OneSixVersionFormat::versionFileToJson(version_file).toJson()))
         {
-            qCCritical(lcMinecraft) << "Error writing patch file" << patch_filename;
+            qCCritical(lcMinecraft)
+                << "Error writing patch file" << patch_filename;
             return false;
         }
 
@@ -1106,7 +1133,8 @@ bool PackProfile::installCustomJar_internal(const QString& filepath)
             const int row = static_cast<int>(i);
             beginRemoveRows(QModelIndex(), row, row);
             d->componentIndex.remove(version_file->uid);
-            d->components.erase(d->components.begin() + static_cast<ptrdiff_t>(i));
+            d->components.erase(d->components.begin() +
+                                static_cast<ptrdiff_t>(i));
             endRemoveRows();
             break;
         }
@@ -1126,10 +1154,11 @@ std::shared_ptr<LaunchProfile> PackProfile::getProfile() const
         auto profile = std::make_shared<LaunchProfile>();
         for (const auto& component : std::as_const(d->components))
         {
-            qCDebug(lcMinecraft) << "Applying" << component->getID()
-                     << (component->getProblemSeverity() == ProblemSeverity::Error
-                             ? "ERROR"
-                             : "GOOD");
+            qCDebug(lcMinecraft)
+                << "Applying" << component->getID()
+                << (component->getProblemSeverity() == ProblemSeverity::Error
+                        ? "ERROR"
+                        : "GOOD");
             component->applyTo(profile.get());
         }
         d->m_profile = profile;

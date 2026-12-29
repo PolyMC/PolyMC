@@ -109,6 +109,10 @@ public:
 
     bool revertToBase(int index);
 
+    /// load component metadata from mmc-pack.json without running a resolve
+    /// task
+    bool ensureLoaded();
+
     /// reload the list, reload all components, resolve dependencies
     void reload(Net::Mode netmode);
 

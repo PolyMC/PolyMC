@@ -501,6 +501,7 @@ bool MinecraftInstance::supportsDemo() const
     {
         return false;
     }
+    m_components->ensureLoaded();
     const Version instance_version{
         m_components->getComponentVersion(u"net.minecraft"_s)};
     return instance_version >= Version(u"1.3.1"_s);
@@ -742,10 +743,9 @@ QStringList MinecraftInstance::getNativeJars()
 
 QStringList MinecraftInstance::javaArguments()
 {
-    return m_valid
-               ? MinecraftLaunchBuilder::javaArguments(*this,
-                                                       m_yggdrasil_javaagent)
-               : QStringList{};
+    return m_valid ? MinecraftLaunchBuilder::javaArguments(
+                         *this, m_yggdrasil_javaagent)
+                   : QStringList{};
 }
 
 QProcessEnvironment MinecraftInstance::createEnvironment()
@@ -763,19 +763,17 @@ QProcessEnvironment MinecraftInstance::createLaunchEnvironment()
 QStringList MinecraftInstance::processMinecraftArgs(
     AuthSessionPtr session, MinecraftServerTargetPtr target) const
 {
-    return m_valid
-               ? MinecraftLaunchBuilder::processMinecraftArgs(
-                     *this, std::move(session), std::move(target))
-               : QStringList{};
+    return m_valid ? MinecraftLaunchBuilder::processMinecraftArgs(
+                         *this, std::move(session), std::move(target))
+                   : QStringList{};
 }
 
 QString MinecraftInstance::createLaunchScript(AuthSessionPtr session,
                                               MinecraftServerTargetPtr target)
 {
-    return m_valid
-               ? MinecraftLaunchBuilder::createLaunchScript(
-                     *this, std::move(session), std::move(target))
-               : QString{};
+    return m_valid ? MinecraftLaunchBuilder::createLaunchScript(
+                         *this, std::move(session), std::move(target))
+                   : QString{};
 }
 
 QStringList MinecraftInstance::verboseDescription(
@@ -817,15 +815,9 @@ QString MinecraftInstance::getStatusbarDescription()
         desc_traits.append(tr("broken"));
     }
 
-    QString minecraft_version =
+    m_components->ensureLoaded();
+    const QString minecraft_version =
         m_components->getComponentVersion(u"net.minecraft"_s);
-    if (minecraft_version.isEmpty())
-    {
-        // Load component info if needed
-        m_components->reload(Net::Mode::Offline);
-        minecraft_version =
-            m_components->getComponentVersion(u"net.minecraft"_s);
-    }
 
     QString description;
     description.append(tr("Minecraft %1").arg(minecraft_version));
@@ -862,9 +854,9 @@ Task::Ptr MinecraftInstance::createUpdateTask(Net::Mode mode)
     switch (mode)
     {
         case Net::Mode::Offline:
-            return Task::Ptr(new MinecraftUpdate(
-                this, MinecraftUpdate::Part::Components,
-                MinecraftUpdate::ComponentMode::Offline));
+            return Task::Ptr(
+                new MinecraftUpdate(this, MinecraftUpdate::Part::Components,
+                                    MinecraftUpdate::ComponentMode::Offline));
         case Net::Mode::Online:
             return Task::Ptr(new MinecraftUpdate(this));
     }
