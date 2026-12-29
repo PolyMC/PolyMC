@@ -128,12 +128,12 @@ Result<AccountMatch, AccountLookupFailure> accountListSelectMatch(
     });
 }
 
-bool backupDamagedListFile(const QString& list_path)
+std::optional<QString> backupDamagedListFile(const QString& list_path)
 {
     const QFileInfo src_info(list_path);
     if (!src_info.exists() && !src_info.isSymLink())
     {
-        return true;
+        return QString();
     }
 
     const QDir dir = src_info.dir();
@@ -159,7 +159,7 @@ bool backupDamagedListFile(const QString& list_path)
     {
         qCWarning(lcAuth) << "Failed to rename damaged account list"
                           << list_path << "to" << candidate;
-        return false;
+        return std::nullopt;
     }
 
     const QFileInfo backup_info(candidate);
@@ -181,7 +181,7 @@ bool backupDamagedListFile(const QString& list_path)
 
     qCWarning(lcAuth) << "Renamed damaged account list" << list_path << "to"
                       << candidate;
-    return true;
+    return candidate;
 }
 
 }  // namespace
@@ -989,19 +989,20 @@ bool AccountList::saveList()
                        "no default set.";
         return false;
     }
-    if (m_needs_damaged_backup)
-    {
-        if (!backupDamagedListFile(m_listFilePath))
-        {
-            return false;
-        }
-        m_needs_damaged_backup = false;
-    }
-
     // make sure the parent folder exists
     if (!FS::ensureFilePathExists(m_listFilePath))
     {
         return false;
+    }
+
+    std::optional<QString> backup_path;
+    if (m_needs_damaged_backup)
+    {
+        backup_path = backupDamagedListFile(m_listFilePath);
+        if (!backup_path)
+        {
+            return false;
+        }
     }
 
     // make sure the file wasn't overwritten with a folder before (fixes a bug)
@@ -1049,11 +1050,21 @@ bool AccountList::saveList()
         res)
     {
         qCDebug(lcAuth) << "Saved account list to" << m_listFilePath;
+        m_needs_damaged_backup = false;
         m_last_save_ok = true;
         return true;
     }
     else
     {
+        if (backup_path && !backup_path->isEmpty())
+        {
+            if (!QFile::rename(*backup_path, m_listFilePath))
+            {
+                qCCritical(lcAuth)
+                    << "Failed to restore damaged account list from"
+                    << *backup_path << "to" << m_listFilePath;
+            }
+        }
         qCCritical(lcAuth) << "Failed to write the account list file:"
                            << res.error();
         return false;

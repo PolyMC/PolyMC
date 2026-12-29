@@ -36,6 +36,11 @@
 
 #include <cstring>
 
+#ifndef Q_OS_WIN
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 #include <Application.h>
 #include <minecraft/auth/AccountList.h>
 #include <minecraft/auth/MSAOAuth.h>
@@ -1009,6 +1014,117 @@ void AccountTest::testDamagedAccountListRecoveryAndBackupPermissions()
         QVERIFY(check_second.open(QIODevice::ReadOnly));
         QCOMPARE(check_second.readAll(), damaged_bytes);
     }
+
+#ifndef Q_OS_WIN
+    // If writing the new file fails after renaming the damaged file, restore
+    // the damaged file back to accounts.json and retry on the next save.
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString path = temp_dir.filePath(u"accounts.json"_s);
+        const QString backup_path =
+            temp_dir.filePath(u"accounts-damaged.json"_s);
+        const QByteArray damaged_bytes =
+            "{\"formatVersion\":3,\"accounts\":["
+            "{\"active\":true,\"type\":\"Offline\","
+            "\"profile\":{\"capes\":[],"
+            "\"id\":\"5627dd98e6be3c21b8a8e92344183641\","
+            "\"name\":\"OfflineKeep\","
+            "\"skin\":{\"id\":\"\",\"url\":\"\",\"variant\":\"CLASSIC\"}},"
+            "\"ygg\":{\"iat\":0,\"token\":\"offline\"}},"
+            "{\"type\":\"Mojang\",\"username\":\"old@example.com\"}"
+            "]}\n";
+        {
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(damaged_bytes), damaged_bytes.size());
+        }
+
+        AccountList gui_list;
+        gui_list.setListFilePath(path, false);
+        QVERIFY(!gui_list.loadList());
+        QVERIFY(gui_list.hasLoadError());
+
+        struct FsizeGuard
+        {
+            struct rlimit m_old_limit{};
+            void (*m_old_sigxfsz)(int) = SIG_DFL;
+            QtMessageHandler m_old_handler = nullptr;
+            bool m_active = false;
+
+            static void discardLogs(QtMsgType, const QMessageLogContext&,
+                                    const QString&)
+            {
+            }
+
+            bool activate()
+            {
+                if (::getrlimit(RLIMIT_FSIZE, &m_old_limit) != 0)
+                {
+                    return false;
+                }
+                m_old_handler = qInstallMessageHandler(&discardLogs);
+                m_old_sigxfsz = std::signal(SIGXFSZ, SIG_IGN);
+                struct rlimit tiny = m_old_limit;
+                tiny.rlim_cur = 1;
+                if (::setrlimit(RLIMIT_FSIZE, &tiny) != 0)
+                {
+                    std::signal(SIGXFSZ, m_old_sigxfsz);
+                    qInstallMessageHandler(m_old_handler);
+                    return false;
+                }
+                m_active = true;
+                return true;
+            }
+
+            void restore()
+            {
+                if (!m_active)
+                {
+                    return;
+                }
+                m_active = false;
+                ::setrlimit(RLIMIT_FSIZE, &m_old_limit);
+                std::signal(SIGXFSZ, m_old_sigxfsz);
+                qInstallMessageHandler(m_old_handler);
+            }
+
+            ~FsizeGuard() { restore(); }
+        };
+
+        bool first_save_ok = true;
+        {
+            FsizeGuard guard;
+            QVERIFY(guard.activate());
+            first_save_ok = gui_list.saveList();
+            guard.restore();
+        }
+        QVERIFY(!first_save_ok);
+        QVERIFY(!gui_list.lastSaveSucceeded());
+        QVERIFY(QFileInfo::exists(path));
+        QVERIFY(!QFileInfo::exists(backup_path));
+        {
+            QFile check_restored(path);
+            QVERIFY(check_restored.open(QIODevice::ReadOnly));
+            QCOMPARE(check_restored.readAll(), damaged_bytes);
+        }
+
+        // Next save once writes work again must still back up and succeed.
+        QVERIFY(gui_list.saveList());
+        QVERIFY(gui_list.lastSaveSucceeded());
+        {
+            QFile check_backup(backup_path);
+            QVERIFY(check_backup.exists());
+            QVERIFY(check_backup.open(QIODevice::ReadOnly));
+            QCOMPARE(check_backup.readAll(), damaged_bytes);
+        }
+        AccountList reloaded;
+        reloaded.setListFilePath(path, false);
+        QVERIFY(reloaded.loadList());
+        QVERIFY(!reloaded.hasLoadError());
+        QVERIFY(reloaded.resolveAccount(u"OfflineKeep"_s).hasValue());
+    }
+#endif
 }
 
 namespace
