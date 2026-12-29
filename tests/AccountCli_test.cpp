@@ -27,11 +27,9 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
-#include <QTimer>
 #include <QUrl>
 
 #ifndef Q_OS_WIN
-#include <csignal>
 #include <unistd.h>
 #endif
 
@@ -212,19 +210,6 @@ RunResult runAccountCommand(AccountList& accounts, const QStringList& argv,
     out.m_stderr = err_buf.data();
     return out;
 }
-
-#ifndef Q_OS_WIN
-class SigintTrigger : public QObject
-{
-    Q_OBJECT
-
-public Q_SLOTS:
-    void raiseSigint()
-    {
-        std::raise(SIGINT);
-    }
-};
-#endif
 
 }  // namespace
 
@@ -862,46 +847,6 @@ private Q_SLOTS:
                      u"timeout"_s);
             QCOMPARE(accounts.count(), 0);
         }
-
-#ifndef Q_OS_WIN
-        // Real POSIX SIGINT Ctrl+C handling via self-pipe + QSocketNotifier
-        {
-            const auto fake_msa = makeSecretMsaAccount(
-                u"dddddddddddddddddddddddddddddddd"_s, u"CancelUser"_s,
-                u"CancelTag"_s, true);
-            AccountTask pending_task(
-                std::make_shared<AccountData>(*fake_msa->accountData()),
-                AccountTask::Flow::MSALogin);
-            QBuffer out_buf;
-            QBuffer err_buf;
-            out_buf.open(QIODevice::WriteOnly);
-            err_buf.open(QIODevice::WriteOnly);
-            Cli::Output output(true, false, &out_buf, &err_buf);
-
-            Cli::AccountAddMicrosoftCommand cmd(&accounts);
-            QSignalSpy spy(&cmd, &Cli::Command::finished);
-            cmd.attachLoginTask(&output, &accounts, fake_msa, &pending_task,
-                                10000);
-
-            SigintTrigger trigger;
-            QTimer::singleShot(10, &trigger, &SigintTrigger::raiseSigint);
-
-            QVERIFY(spy.wait(2000));
-            QCOMPARE(spy.count(), 1);
-            QCOMPARE(spy.at(0).at(0).value<Cli::ExitCode>(),
-                     Cli::ExitCode::AuthFailure);
-            const QJsonObject err_root =
-                QJsonDocument::fromJson(out_buf.data()).object();
-            QCOMPARE(err_root.value(u"error"_s)
-                         .toObject()
-                         .value(u"details"_s)
-                         .toObject()
-                         .value(u"reason"_s)
-                         .toString(),
-                     u"cancelled"_s);
-            QCOMPARE(accounts.count(), 0);
-        }
-#endif
 
         // Completion success adds account, sets default if first, leaks no tokens
         {

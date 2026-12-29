@@ -18,6 +18,7 @@
 #pragma once
 
 #include "cli/Command.h"
+#include "cli/InterruptWatcher.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/MinecraftAccount.h"
 
@@ -27,54 +28,14 @@
 #include <QTimer>
 #include <QUrl>
 
-#include <memory>
-
 class AccountList;
 class AccountTask;
-class QSocketNotifier;
 
 namespace Cli
 {
 
 class Output;
 class Registry;
-
-class InterruptWatcher : public QObject
-{
-    Q_OBJECT
-    Q_DISABLE_COPY_MOVE(InterruptWatcher)
-
-public:
-    explicit InterruptWatcher(QObject* parent = nullptr);
-    ~InterruptWatcher() override;
-
-    bool install();
-    void uninstall();
-    [[nodiscard]] bool isInstalled() const noexcept
-    {
-        return m_installed;
-    }
-
-Q_SIGNALS:
-    void interrupted();
-
-private Q_SLOTS:
-#ifndef Q_OS_WIN
-    void onPipeReadable();
-#else
-    void onWinCtrlEvent();
-#endif
-
-private:
-    bool m_installed = false;
-#ifndef Q_OS_WIN
-    int m_read_fd = -1;
-    int m_write_fd = -1;
-    QSocketNotifier* m_notifier = nullptr;
-    struct SavedSignals;
-    std::unique_ptr<SavedSignals> m_saved_signals;
-#endif
-};
 
 class AccountAddMicrosoftCommand : public Command
 {
