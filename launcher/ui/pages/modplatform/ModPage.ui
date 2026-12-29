@@ -17,7 +17,7 @@
       <string>Search mods</string>
      </property>
      <property name="placeholderText">
-      <string>Search for mods...</string>
+      <string notr="true">Search for mods...</string>
      </property>
     </widget>
    </item>
@@ -109,7 +109,7 @@
      <item row="1" column="2">
       <widget class="QPushButton" name="modSelectionButton">
        <property name="text">
-        <string>Select mod for download</string>
+        <string notr="true">Select mod for download</string>
        </property>
       </widget>
      </item>

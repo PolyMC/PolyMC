@@ -62,7 +62,7 @@ public:
     }
     QString displayName() const override
     {
-        return tr("Java");
+        return QStringLiteral("Java");
     }
     QIcon icon() const override;
     QString id() const override

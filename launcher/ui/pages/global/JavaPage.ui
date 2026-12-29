@@ -270,7 +270,7 @@
             </column>
             <column>
              <property name="text">
-              <string>Java</string>
+              <string notr="true">Java</string>
              </property>
             </column>
             <column>

@@ -209,15 +209,15 @@ QString UpdateModpackDialog::providerDisplayName() const
                 const auto source = Modrinth::findSource(source_url);
                 return source ? source->displayName() : source_url;
             }
-            return tr("Modrinth");
+            return u"Modrinth"_s;
         case Platform::Flame:
-            return tr("CurseForge");
+            return u"CurseForge"_s;
         case Platform::FTB:
-            return tr("FTB");
+            return u"FTB"_s;
         case Platform::ATLauncher:
-            return tr("ATLauncher");
+            return u"ATLauncher"_s;
         case Platform::GTNH:
-            return tr("GT New Horizons");
+            return u"GT New Horizons"_s;
         case Platform::Unknown:
             break;
     }

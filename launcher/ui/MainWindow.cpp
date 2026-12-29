@@ -837,7 +837,7 @@ public:
                    QT_TRANSLATE_NOOP("MainWindow", "&Kill"),
                    QT_TRANSLATE_NOOP("MainWindow", "Kill the running instance"));
         actionKillInstance->setDisabled(true);
-        actionKillInstance->setShortcut(QKeySequence(tr("Ctrl+K")));
+        actionKillInstance->setShortcut(QKeySequence(u"Ctrl+K"_s));
 
         initAction(actionPauseInstance, window, u"actionPauseInstance"_s,
                    QT_TRANSLATE_NOOP("MainWindow", "&Pause"),
@@ -859,7 +859,7 @@ public:
                 "MainWindow",
                 "Change the instance settings, mods and versions."),
             QString());
-        actionEditInstance->setShortcut(QKeySequence(tr("Ctrl+I")));
+        actionEditInstance->setShortcut(QKeySequence(u"Ctrl+I"_s));
 
         initPageAction(
             actionEditInstNotes, window, u"actionEditInstNotes"_s,
@@ -891,7 +891,7 @@ public:
                    QT_TRANSLATE_NOOP("MainWindow", "&Change Group..."),
                    QT_TRANSLATE_NOOP("MainWindow",
                                      "Change the selected instance's group."));
-        actionChangeInstGroup->setShortcut(QKeySequence(tr("Ctrl+G")));
+        actionChangeInstGroup->setShortcut(QKeySequence(u"Ctrl+G"_s));
 
         // FIXME: Add a way to create shortcuts on Mac.
 #ifndef __APPLE__
@@ -908,7 +908,7 @@ public:
             QT_TRANSLATE_NOOP("MainWindow",
                               "Open the selected instance's Minecraft folder "
                               "in a file browser."));
-        actionViewSelectedMCFolder->setShortcut(QKeySequence(tr("Ctrl+M")));
+        actionViewSelectedMCFolder->setShortcut(QKeySequence(u"Ctrl+M"_s));
 
         initAction(actionMods_Folder, window, u"actionMods_Folder"_s,
                    QT_TRANSLATE_NOOP("MainWindow", "M&ods Folder"),
@@ -937,7 +937,7 @@ public:
             QT_TRANSLATE_NOOP("MainWindow", "E&xport Instance..."),
             QT_TRANSLATE_NOOP("MainWindow",
                               "Export the selected instance as a zip file."));
-        actionExportInstance->setShortcut(QKeySequence(tr("Ctrl+E")));
+        actionExportInstance->setShortcut(QKeySequence(u"Ctrl+E"_s));
 
         initAction(
             actionUpdateModpack, window, u"actionUpdateModpack"_s,
@@ -961,7 +961,7 @@ public:
                    QT_TRANSLATE_NOOP("MainWindow",
                                      "Delete the selected instance."));
         actionDeleteInstance->setShortcuts(
-            {QKeySequence(tr("Backspace")), QKeySequence::Delete});
+            {QKeySequence(u"Backspace"_s), QKeySequence::Delete});
         actionDeleteInstance->setAutoRepeat(false);
 
         initAction(actionCopyInstance, window, u"actionCopyInstance"_s,
@@ -969,7 +969,7 @@ public:
                    QT_TRANSLATE_NOOP("MainWindow",
                                      "Copy the selected instance."),
                    u"copy"_s);
-        actionCopyInstance->setShortcut(QKeySequence(tr("Ctrl+D")));
+        actionCopyInstance->setShortcut(QKeySequence(u"Ctrl+D"_s));
 
         setInstanceActionsEnabled(false);
     }
@@ -1584,9 +1584,9 @@ void MainWindow::updateToolsMenu()
     normal_launch->setShortcut(QKeySequence::Open);
     QAction* normal_launch_offline =
         launch_menu->addAction(tr("Launch Offline"));
-    normal_launch_offline->setShortcut(QKeySequence(tr("Ctrl+Shift+O")));
+    normal_launch_offline->setShortcut(QKeySequence(u"Ctrl+Shift+O"_s));
     QAction* normal_launch_demo = launch_menu->addAction(tr("Launch Demo"));
-    normal_launch_demo->setShortcut(QKeySequence(tr("Ctrl+Alt+O")));
+    normal_launch_demo->setShortcut(QKeySequence(u"Ctrl+Alt+O"_s));
     normal_launch->setEnabled(can_launch);
     normal_launch_offline->setEnabled(can_launch);
     normal_launch_demo->setEnabled(can_demo);
@@ -1712,7 +1712,7 @@ void MainWindow::repopulateAccountsMenu()
             const int highest_number_key = 9;
             if (i < highest_number_key)
             {
-                action->setShortcut(QKeySequence(tr("Ctrl+%1").arg(i + 1)));
+                action->setShortcut(QKeySequence(u"Ctrl+%1"_s.arg(i + 1)));
             }
 
             accountMenu->addAction(action);
@@ -1735,7 +1735,7 @@ void MainWindow::repopulateAccountsMenu()
     ui->actionNoDefaultAccount->setIcon(
         APPLICATION->getThemedIcon(u"noaccount"_s));
     ui->actionNoDefaultAccount->setData(-1);
-    ui->actionNoDefaultAccount->setShortcut(QKeySequence(tr("Ctrl+0")));
+    ui->actionNoDefaultAccount->setShortcut(QKeySequence(u"Ctrl+0"_s));
     if (!default_account)
     {
         ui->actionNoDefaultAccount->setChecked(true);

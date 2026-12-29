@@ -74,10 +74,6 @@ public:
     }
     QString displayName() const override
     {
-        if (m_api.source().isOfficial())
-        {
-            return tr("Modrinth");
-        }
         return m_api.source().displayName();
     }
     QIcon icon() const override

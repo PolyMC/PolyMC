@@ -103,10 +103,10 @@
   </widget>
   <action name="actionAddItem">
    <property name="text">
-    <string>&amp;Add</string>
+    <string notr="true">&amp;Add</string>
    </property>
    <property name="toolTip">
-    <string>Add</string>
+    <string notr="true">Add</string>
    </property>
   </action>
   <action name="actionRemoveItem">
@@ -151,10 +151,10 @@
     <bool>false</bool>
    </property>
    <property name="text">
-    <string>&amp;Download</string>
+    <string notr="true">&amp;Download</string>
    </property>
    <property name="toolTip">
-    <string>Download a new resource</string>
+    <string notr="true">Download a new resource</string>
    </property>
   </action>
   <action name="actionUpdateItem">
@@ -165,7 +165,7 @@
     <string>Check for &amp;Updates</string>
    </property>
    <property name="toolTip">
-    <string>Try to check or update all selected resources (all resources if none are selected)</string>
+    <string notr="true">Try to check or update all selected resources (all resources if none are selected)</string>
    </property>
   </action>
   <action name="actionDisableUpdates">

@@ -47,7 +47,7 @@
         </size>
        </property>
        <property name="text">
-        <string/>
+        <string notr="true"/>
        </property>
       </widget>
      </item>
@@ -167,7 +167,7 @@
           <cursorShape>IBeamCursor</cursorShape>
          </property>
          <property name="text">
-          <string>Platform:</string>
+          <string notr="true">Platform:</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignCenter</set>
@@ -183,7 +183,7 @@
           <cursorShape>IBeamCursor</cursorShape>
          </property>
          <property name="text">
-          <string>Build Date:</string>
+          <string notr="true">Build Date:</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignCenter</set>
@@ -199,7 +199,7 @@
           <cursorShape>IBeamCursor</cursorShape>
          </property>
          <property name="text">
-          <string>Commit:</string>
+          <string notr="true">Commit:</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignCenter</set>
@@ -215,7 +215,7 @@
           <cursorShape>IBeamCursor</cursorShape>
          </property>
          <property name="text">
-          <string>Channel:</string>
+          <string notr="true">Channel:</string>
          </property>
          <property name="alignment">
           <set>Qt::AlignCenter</set>

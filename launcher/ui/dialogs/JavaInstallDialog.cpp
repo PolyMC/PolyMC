@@ -347,7 +347,7 @@ void JavaInstallDialog::showMajors()
     for (int major : majors)
     {
         auto* item =
-            new QTreeWidgetItem(m_majorTree, {tr("Java %1").arg(major)});
+            new QTreeWidgetItem(m_majorTree, {u"Java %1"_s.arg(major)});
         item->setData(0, g_role_major, major);
     }
     applyMajorFilters();

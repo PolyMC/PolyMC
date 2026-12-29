@@ -27,14 +27,14 @@
       </sizepolicy>
      </property>
      <property name="text">
-      <string>Skip</string>
+      <string notr="true">Skip</string>
      </property>
     </widget>
    </item>
    <item row="0" column="0">
     <widget class="QLabel" name="globalStatusLabel">
      <property name="text">
-      <string>Global Task Status</string>
+      <string notr="true">Global Task Status</string>
      </property>
     </widget>
    </item>
@@ -47,7 +47,7 @@
       </sizepolicy>
      </property>
      <property name="text">
-      <string>Task Status</string>
+      <string notr="true">Task Status</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>
@@ -70,7 +70,7 @@
    <item row="3" column="0">
     <widget class="QLabel" name="detailsLabel">
      <property name="text">
-      <string/>
+      <string notr="true"/>
      </property>
     </widget>
    </item>

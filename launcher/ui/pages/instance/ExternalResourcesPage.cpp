@@ -482,7 +482,7 @@ void ExternalResourcesPage::addItem()
         if (auto res = m_model->installResource(filename); !res)
         {
             errors.append(
-                tr("%1: %2").arg(QFileInfo(filename).fileName(), res.error()));
+                u"%1: %2"_s.arg(QFileInfo(filename).fileName(), res.error()));
         }
     }
     if (!errors.isEmpty())

@@ -67,13 +67,13 @@ QString providerName(Provider provider)
     switch (provider)
     {
         case Provider::Mojang:
-            return QObject::tr("Mojang");
+            return u"Mojang"_s;
         case Provider::Adoptium:
-            return QObject::tr("Adoptium");
+            return u"Adoptium"_s;
         case Provider::Azul:
-            return QObject::tr("Azul Zulu");
+            return u"Azul Zulu"_s;
         case Provider::Semeru:
-            return QObject::tr("IBM Semeru");
+            return u"IBM Semeru"_s;
     }
     return {};
 }

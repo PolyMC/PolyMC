@@ -65,7 +65,7 @@
           <item>
            <widget class="QLineEdit" name="baseURLEntry">
             <property name="placeholderText">
-             <string/>
+             <string notr="true"/>
             </property>
             <property name="clearButtonEnabled">
              <bool>true</bool>
@@ -110,7 +110,7 @@
              <string>Metadata server URL</string>
             </property>
             <property name="placeholderText">
-             <string/>
+             <string notr="true"/>
             </property>
            </widget>
           </item>
@@ -301,7 +301,7 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
           <item>
            <widget class="QLabel" name="label_4">
             <property name="text">
-             <string>Enter a custom client ID for Microsoft Authentication here. </string>
+             <string>Enter a custom client ID for Microsoft Authentication here.</string>
             </property>
             <property name="textFormat">
              <enum>Qt::RichText</enum>
@@ -384,7 +384,7 @@ The API URL is the versioned API root, for example https://example.org/_labrinth
        <item>
         <widget class="QGroupBox" name="groupBox_modrinth">
          <property name="title">
-          <string>&amp;Modrinth</string>
+          <string notr="true">&amp;Modrinth</string>
          </property>
          <layout class="QVBoxLayout" name="verticalLayout_modrinthToken">
           <item>

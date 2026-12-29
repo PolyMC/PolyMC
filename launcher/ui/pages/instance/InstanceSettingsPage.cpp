@@ -569,7 +569,7 @@ void InstanceSettingsPage::refreshManagedJava()
     for (const auto& runtime : runtimes)
     {
         ui->managedJavaComboBox->addItem(
-            tr("%1 - Java %2").arg(runtime.displayName()).arg(runtime.major),
+            u"%1 - Java %2"_s.arg(runtime.displayName()).arg(runtime.major),
             runtime.javaPath);
     }
     syncManagedJavaSelection();

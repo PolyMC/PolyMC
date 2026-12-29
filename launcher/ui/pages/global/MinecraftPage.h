@@ -59,7 +59,7 @@ public:
     }
     QString displayName() const override
     {
-        return tr("Minecraft");
+        return QStringLiteral("Minecraft");
     }
     QIcon icon() const override;
     QString id() const override

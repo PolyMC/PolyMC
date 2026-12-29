@@ -17,7 +17,7 @@
    <item>
     <widget class="QLabel" name="msgLabel">
      <property name="text">
-      <string>Select a profile.</string>
+      <string notr="true">Select a profile.</string>
      </property>
      <property name="buddy">
       <cstring>listView</cstring>

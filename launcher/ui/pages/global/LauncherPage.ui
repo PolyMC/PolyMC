@@ -384,7 +384,7 @@
              <enum>Qt::FocusPolicy::StrongFocus</enum>
             </property>
             <property name="currentText">
-             <string/>
+             <string notr="true"/>
             </property>
            </widget>
           </item>

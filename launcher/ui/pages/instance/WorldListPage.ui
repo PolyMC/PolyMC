@@ -120,7 +120,7 @@
   </action>
   <action name="actionMCEdit">
    <property name="text">
-    <string>MCEdit</string>
+    <string notr="true">MCEdit</string>
    </property>
   </action>
   <action name="actionCopy_Seed">

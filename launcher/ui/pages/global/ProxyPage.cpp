@@ -60,19 +60,14 @@ namespace
 struct ProxyTypeSpec
 {
     QLatin1StringView key;
-    const char* label;
-    const char* tooltip;
     bool uses_address;
 };
 
 constexpr ProxyTypeSpec k_proxy_types[4] = {
-    {"Default"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&Default"),
-     QT_TRANSLATE_NOOP("ProxyPage",
-                       "Uses your system's default proxy settings."),
-     false},
-    {"None"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&None"), nullptr, false},
-    {"SOCKS5"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&SOCKS5"), nullptr, true},
-    {"HTTP"_L1, QT_TRANSLATE_NOOP("ProxyPage", "&HTTP"), nullptr, true},
+    {"Default"_L1, false},
+    {"None"_L1, false},
+    {"SOCKS5"_L1, true},
+    {"HTTP"_L1, true},
 };
 }  // namespace
 
@@ -228,14 +223,12 @@ void ProxyPage::retranslate()
         tr("This only applies to the launcher. Minecraft does not accept proxy "
            "settings."));
     m_type_box->setTitle(tr("Type"));
-    for (size_t i = 0; i < m_type_buttons.size(); ++i)
-    {
-        m_type_buttons[i]->setText(tr(k_proxy_types[i].label));
-        if (k_proxy_types[i].tooltip)
-        {
-            m_type_buttons[i]->setToolTip(tr(k_proxy_types[i].tooltip));
-        }
-    }
+    m_type_buttons[0]->setText(tr("&Default"));
+    m_type_buttons[0]->setToolTip(
+        tr("Uses your system's default proxy settings."));
+    m_type_buttons[1]->setText(tr("&None"));
+    m_type_buttons[2]->setText(u"&SOCKS5"_s);
+    m_type_buttons[3]->setText(u"&HTTP"_s);
     m_addr_box->setTitle(tr("&Address and Port"));
     m_addr_edit->setAccessibleName(tr("Proxy address"));
     m_port_edit->setAccessibleName(tr("Proxy port"));

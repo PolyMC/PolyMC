@@ -30,13 +30,13 @@ QString Download::javaLabel() const
 {
     if (max_java == min_java)
     {
-        return QObject::tr("Java %1").arg(min_java);
+        return u"Java %1"_s.arg(min_java);
     }
     if (max_java > 0)
     {
-        return QObject::tr("Java %1-%2").arg(min_java).arg(max_java);
+        return u"Java %1-%2"_s.arg(min_java).arg(max_java);
     }
-    return QObject::tr("Java %1+").arg(min_java);
+    return u"Java %1+"_s.arg(min_java);
 }
 
 Channel channelFor(const Meta::VersionPtr& version)

@@ -36,7 +36,7 @@
       <string>Component UID</string>
      </property>
      <property name="placeholderText">
-      <string>uid</string>
+      <string notr="true">uid</string>
      </property>
     </widget>
    </item>

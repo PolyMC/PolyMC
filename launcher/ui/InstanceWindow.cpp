@@ -747,7 +747,7 @@ void InstanceWindow::processPendingDrops()
         }
         else
         {
-            notes.append(tr("%1: %2").arg(file_name, install_res.error()));
+            notes.append(u"%1: %2"_s.arg(file_name, install_res.error()));
         }
     }
 

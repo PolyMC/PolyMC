@@ -98,7 +98,7 @@ ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
     ok_button->setDefault(true);
     ok_button->setAutoDefault(true);
     ok_button->setText(tr("Review and confirm"));
-    ok_button->setShortcut(tr("Ctrl+Return"));
+    ok_button->setShortcut(QKeySequence(u"Ctrl+Return"_s));
     ok_button->setToolTip(
         tr("Opens a new popup to review your selected %1 and confirm your "
            "selection. Shortcut: Ctrl+Return")

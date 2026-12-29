@@ -73,7 +73,7 @@
            <item>
             <widget class="QRadioButton" name="forgeFilter">
              <property name="text">
-              <string>Forge</string>
+              <string notr="true">Forge</string>
              </property>
              <attribute name="buttonGroup">
               <string notr="true">loaderBtnGroup</string>
@@ -83,7 +83,7 @@
            <item>
             <widget class="QRadioButton" name="neoForgeFilter">
              <property name="text">
-              <string>NeoForge</string>
+              <string notr="true">NeoForge</string>
              </property>
              <attribute name="buttonGroup">
               <string notr="true">loaderBtnGroup</string>
@@ -93,7 +93,7 @@
            <item>
             <widget class="QRadioButton" name="fabricFilter">
              <property name="text">
-              <string>Fabric</string>
+              <string notr="true">Fabric</string>
              </property>
              <attribute name="buttonGroup">
               <string notr="true">loaderBtnGroup</string>
@@ -103,7 +103,7 @@
            <item>
             <widget class="QRadioButton" name="quiltFilter">
              <property name="text">
-              <string>Quilt</string>
+              <string notr="true">Quilt</string>
              </property>
              <attribute name="buttonGroup">
               <string notr="true">loaderBtnGroup</string>
@@ -113,7 +113,7 @@
            <item>
             <widget class="QRadioButton" name="liteLoaderFilter">
              <property name="text">
-              <string>LiteLoader</string>
+              <string notr="true">LiteLoader</string>
              </property>
              <attribute name="buttonGroup">
               <string notr="true">loaderBtnGroup</string>
