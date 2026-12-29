@@ -1362,7 +1362,8 @@ void PackInstallTask::installConfigs()
     qCDebug(lcModPlatform) << "PackInstallTask::installConfigs: "
                            << QThread::currentThreadId();
     setStatus(tr("Downloading configs"));
-    jobPtr.reset(new NetJob(tr("Config download"), APPLICATION->network()));
+    jobPtr.reset(
+        new NetJob(u"ATLauncher::ConfigDownload"_s, APPLICATION->network()));
     jobPtr->setStatusSubject(tr("Downloading configs"));
 
     const auto path =
@@ -1515,7 +1516,8 @@ void PackInstallTask::downloadMods()
     setStatus(tr("Downloading mods"));
 
     jarmods.clear();
-    jobPtr.reset(new NetJob(tr("Mod download"), APPLICATION->network()));
+    jobPtr.reset(
+        new NetJob(u"ATLauncher::ModDownload"_s, APPLICATION->network()));
     jobPtr->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     for (const auto& mod : std::as_const(m_version.mods))
     {

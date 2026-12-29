@@ -751,7 +751,7 @@ void VersionListTask::fetchFromProvider()
     }
 
     startProviderDownload(
-        tr("Java version list"),
+        u"JavaRuntime::VersionList"_s,
         tr("Fetching Java versions from %1").arg(providerName(m_provider)),
         url);
 }
@@ -881,7 +881,7 @@ void ReleaseListTask::metaVersionLoaded()
 
 void ReleaseListTask::fetchFromProvider()
 {
-    startProviderDownload(tr("Java release list"),
+    startProviderDownload(u"JavaRuntime::ReleaseList"_s,
                           tr("Fetching Java %1 builds from %2")
                               .arg(m_major)
                               .arg(providerName(m_provider)),
@@ -1128,7 +1128,7 @@ void InstallTask::download()
                 QCryptographicHash::Sha1, m_release.sha1));
         }
         NetJob::Ptr job(
-            new NetJob(tr("Java manifest"), APPLICATION->network()));
+            new NetJob(u"JavaRuntime::Manifest"_s, APPLICATION->network()));
         job->setStatusSubject(
             tr("Fetching file list for Java %1").arg(m_release.version));
         job->addNetAction(std::move(action));
@@ -1152,7 +1152,8 @@ void InstallTask::downloadArchive()
         action->addValidator(new Net::ChecksumValidator(
             QCryptographicHash::Sha1, m_release.sha1));
     }
-    NetJob::Ptr job(new NetJob(tr("Java download"), APPLICATION->network()));
+    NetJob::Ptr job(
+        new NetJob(u"JavaRuntime::ArchiveDownload"_s, APPLICATION->network()));
     job->setStatusSubject(
         tr("Downloading %1 Java %2")
             .arg(providerName(m_provider), m_release.version));
@@ -1228,8 +1229,8 @@ void InstallTask::downloadMojangFiles()
     m_links.clear();
     m_executables.clear();
 
-    NetJob::Ptr job(
-        new NetJob(tr("Java download"), APPLICATION->network(), nullptr, 16));
+    NetJob::Ptr job(new NetJob(u"JavaRuntime::MojangFiles"_s,
+                               APPLICATION->network(), nullptr, 16));
     for (auto it = files.begin(); it != files.end(); ++it)
     {
         const auto resolved =

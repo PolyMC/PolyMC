@@ -254,7 +254,7 @@ void MinecraftUpdate::startLibraries()
 
     const auto profile = m_inst->getPackProfile()->getProfile();
     auto job = makeUniqueQObjectPtr<NetJob>(
-        tr("Libraries for instance %1").arg(m_inst->name()),
+        u"MinecraftUpdate::Libraries(%1)"_s.arg(m_inst->name()),
         APPLICATION->network());
     job->setStatusSubject(tr("Downloading"), tr("library"), tr("libraries"));
 
@@ -343,7 +343,7 @@ void MinecraftUpdate::startFmlLibraries()
         return;
     }
 
-    auto job = makeUniqueQObjectPtr<NetJob>(u"FML libraries"_s,
+    auto job = makeUniqueQObjectPtr<NetJob>(u"MinecraftUpdate::FmlLibraries"_s,
                                             APPLICATION->network());
     job->setStatusSubject(tr("Downloading"), tr("FML library"),
                           tr("FML libraries"));
@@ -412,7 +412,8 @@ void MinecraftUpdate::startAssetIndex()
     }
 
     auto job = makeUniqueQObjectPtr<NetJob>(
-        tr("Asset index for %1").arg(m_inst->name()), APPLICATION->network());
+        u"MinecraftUpdate::AssetIndex(%1)"_s.arg(m_inst->name()),
+        APPLICATION->network());
     job->setStatusSubject(tr("Updating assets index"));
 
     auto* metacache = APPLICATION->metacache();

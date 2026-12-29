@@ -115,8 +115,8 @@ void NetJob::startNext()
         if (!m_failed.isEmpty() && isRunning() && !m_aborted)
         {
             // Out of retries (or only non-retryable failures remain)
-            emitFailed(tr("Job '%1' failed to process:\n%2")
-                           .arg(objectName(), getFailedFiles().join(u"\n"_s)));
+            emitFailed(tr("Failed to download:\n%1")
+                           .arg(getFailedFiles().join(u"\n"_s)));
             return;
         }
     }
@@ -205,11 +205,6 @@ void NetJob::updateState()
     else if (!m_custom_status.isEmpty())
     {
         setStatus(m_custom_status);
-    }
-    else if (!m_name.isEmpty())
-    {
-        m_auto_status = m_name;
-        setStatus(m_auto_status);
     }
     else
     {

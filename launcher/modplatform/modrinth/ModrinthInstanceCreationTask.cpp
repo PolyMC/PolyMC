@@ -689,7 +689,7 @@ void ModrinthCreationTask::startCreation()
     }
 
     m_files_job.reset(
-        new FallbackNetJob(tr("Mod download"), APPLICATION->network()));
+        new FallbackNetJob(u"Modrinth::ModDownload"_s, APPLICATION->network()));
     m_files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
     // Where the mods are looked up afterwards, decided before downloading

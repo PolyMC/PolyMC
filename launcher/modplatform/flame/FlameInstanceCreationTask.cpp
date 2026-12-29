@@ -695,7 +695,7 @@ void FlameCreationTask::onModIdsResolved()
 void FlameCreationTask::setupDownloadJob()
 {
     m_unclassified_downloads.clear();
-    auto files_job = makeUniqueQObjectPtr<NetJob>(tr("Mod download"),
+    auto files_job = makeUniqueQObjectPtr<NetJob>(u"Flame::ModDownload"_s,
                                                   APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString game_dir =

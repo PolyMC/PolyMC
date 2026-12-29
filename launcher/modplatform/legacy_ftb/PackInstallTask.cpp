@@ -108,7 +108,8 @@ void PackInstallTask::downloadPack()
             .arg(m_pack.dir, m_version.replace(u"."_s, u"_"_s), m_pack.file);
     auto entry =
         APPLICATION->metacache()->resolveEntry(u"FTBPacks"_s, pack_offset);
-    netJobContainer.reset(new NetJob(u"Download FTB Pack"_s, m_network));
+    netJobContainer.reset(
+        new NetJob(u"LegacyFTB::PackDownload"_s, m_network));
     netJobContainer->setStatusSubject(tr("Downloading modpack"));
 
     entry->setStale(true);

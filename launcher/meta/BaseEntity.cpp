@@ -260,9 +260,10 @@ void Meta::BaseEntity::load(Net::Mode mode)
     {
         m_entity_guard = std::make_shared<BaseEntity*>(this);
     }
-    m_update_task.reset(
-        new NetJob(QObject::tr("Download of meta file %1").arg(localFilename()),
-                   APPLICATION->network()));
+    m_update_task.reset(new NetJob(
+        u"Meta::Download(%1)"_s.arg(localFilename()), APPLICATION->network()));
+    m_update_task->setStatus(
+        QObject::tr("Download of meta file %1").arg(localFilename()));
     const QUrl url = this->url();
     auto entry =
         APPLICATION->metacache()->resolveEntry(u"meta"_s, localFilename());

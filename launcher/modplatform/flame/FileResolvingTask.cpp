@@ -167,7 +167,7 @@ void Flame::FileResolvingTask::executeTask()
         file_ids.append(file.fileId);
     }
 
-    startBatchPost(u"Mod id resolver"_s,
+    startBatchPost(u"Flame::ResolveModIds"_s,
                    QUrl(u"https://api.curseforge.com/v1/mods/files"_s),
                    "fileIds"_L1, file_ids, k_flame_batch_limit, {},
                    &Flame::FileResolvingTask::netJobFinished);

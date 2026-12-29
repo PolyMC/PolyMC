@@ -75,7 +75,7 @@ ModDownloadTask::ModDownloadTask(
                 &ModDownloadTask::hasOldMod);
     }
 
-    auto files_net_job = makeUniqueQObjectPtr<NetJob>(tr("Mod download"),
+    auto files_net_job = makeUniqueQObjectPtr<NetJob>(u"ModDownload"_s,
                                                       APPLICATION->network());
     files_net_job->setStatusSubject(tr("Downloading mod"));
 

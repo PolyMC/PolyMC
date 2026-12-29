@@ -596,10 +596,11 @@ void ScreenshotsPage::on_actionUpload_triggered()
         return;
     }
 
-    auto job =
-        NetJob::Ptr(new NetJob(u"Screenshot Upload"_s, APPLICATION->network()));
+    auto job = NetJob::Ptr(
+        new NetJob(u"Imgur::ScreenshotUpload"_s, APPLICATION->network()));
     if (selection.size() < 2)
     {
+        job->setStatus(tr("Uploading screenshot"));
         const auto item = m_filterModel->mapToSource(selection.at(0));
         auto screenshot = std::make_shared<ScreenShot>(m_model->fileInfo(item));
         job->addNetAction(ImgurUpload::make(screenshot));
@@ -610,6 +611,7 @@ void ScreenshotsPage::on_actionUpload_triggered()
         return;
     }
 
+    job->setStatus(tr("Uploading screenshots"));
     QList<ScreenShot::Ptr> uploaded;
     for (const auto& item : selection)
     {
@@ -620,7 +622,8 @@ void ScreenshotsPage::on_actionUpload_triggered()
     }
     SequentialTask task;
     auto album_task = NetJob::Ptr(
-        new NetJob(u"Imgur Album Creation"_s, APPLICATION->network()));
+        new NetJob(u"Imgur::AlbumCreation"_s, APPLICATION->network()));
+    album_task->setStatus(tr("Creating Imgur album"));
     auto imgur_album = ImgurAlbumCreation::make(uploaded);
     auto* imgur_album_ptr = imgur_album.get();
     album_task->addNetAction(std::move(imgur_album));

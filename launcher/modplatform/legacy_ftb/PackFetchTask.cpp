@@ -106,8 +106,8 @@ void PackFetchTask::fetchPrivate(const QStringList& codes)
     for (const auto& pack_code : codes)
     {
         auto data = std::make_shared<QByteArray>();
-        auto job =
-            makeUniqueQObjectPtr<NetJob>(u"Fetching private pack"_s, m_network);
+        auto job = makeUniqueQObjectPtr<NetJob>(
+            u"LegacyFTB::PrivatePackFetch"_s, m_network);
         auto download = Net::Download::makeByteArray(
             QUrl(private_pack_base_url.arg(pack_code)), data);
         job->addNetAction(std::move(download));

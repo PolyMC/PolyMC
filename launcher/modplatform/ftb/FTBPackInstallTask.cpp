@@ -582,7 +582,8 @@ void PackInstallTask::onResolveModsSucceeded()
 
 void PackInstallTask::downloadPack()
 {
-    auto* download_job = new NetJob(tr("Mod download"), APPLICATION->network());
+    auto* download_job =
+        new NetJob(u"FTB::ModDownload"_s, APPLICATION->network());
     download_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString minecraft_dir = FS::pathCombine(
         m_stagingPath, InstanceTask::gameDirName(m_target_instance.get()));

@@ -122,7 +122,7 @@ void Technic::SolderPackInstallTask::executeTask()
     setProgressFormat(QString());
     setProgress(0, 0);
 
-    m_filesNetJob.reset(new NetJob(tr("Resolving modpack files"), m_network));
+    m_filesNetJob.reset(new NetJob(u"Solder::FileList"_s, m_network));
     const QString source_url = u"%1/modpack/%2/%3"_s.arg(
         m_solderUrl.toString(), m_pack, m_version);
     m_filesNetJob->addNetAction(
@@ -186,7 +186,7 @@ void Technic::SolderPackInstallTask::fileListSucceeded()
         return;
     }
 
-    m_filesNetJob.reset(new NetJob(tr("Downloading modpack"), m_network));
+    m_filesNetJob.reset(new NetJob(u"Solder::ModDownload"_s, m_network));
     m_filesNetJob->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
 
     int index = 0;

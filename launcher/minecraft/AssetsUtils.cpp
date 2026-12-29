@@ -550,7 +550,7 @@ NetJob::Ptr AssetsIndex::getDownloadJob() const
         {
             if (job == nullptr)
             {
-                job = new NetJob(QObject::tr("Assets for %1").arg(id),
+                job = new NetJob(u"Assets::Download(%1)"_s.arg(id),
                                  APPLICATION->network(), nullptr, 32);
             }
             job->addNetAction(std::move(download));
