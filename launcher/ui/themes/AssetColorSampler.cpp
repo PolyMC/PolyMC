@@ -17,6 +17,7 @@
 
 #include "AssetColorSampler.h"
 
+#include "MinMax.h"
 #include "ThemeUtils.h"
 
 #include <QCache>
@@ -119,9 +120,9 @@ QColor extractDominantColor(const QImage& image)
                 std::clamp(bucket_index, 0, k_sampler_bucket_count - 1);
 
             const double alpha_weight = alpha / 255.0;
-            const double chroma_weight = 0.35 + 2.6 * std::min(chroma, 0.28);
-            const double lightness_weight =
-                std::max(0.25, 1.0 - std::abs(lab.m_l - 0.58) * 0.65);
+            const double chroma_weight = 0.35 + 2.6 * PMC_MIN(chroma, 0.28);
+            const double raw_lightness = 1.0 - std::abs(lab.m_l - 0.58) * 0.65;
+            const double lightness_weight = PMC_MAX(0.25, raw_lightness);
             const double weight =
                 alpha_weight * chroma_weight * lightness_weight;
 

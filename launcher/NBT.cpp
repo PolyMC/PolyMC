@@ -103,7 +103,7 @@ public:
     [[nodiscard]] Result<QByteArray> readBytes(size_t count) noexcept
     {
         if (count > remaining() ||
-            count > static_cast<size_t>((std::numeric_limits<qsizetype>::max)()))
+            count > static_cast<size_t>(std::numeric_limits<qsizetype>::max()))
         {
             return Unexpected(u"Unexpected end of NBT data"_s);
         }
@@ -513,7 +513,7 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
         {
             const QByteArray& bytes = tag.asBytes();
             if (static_cast<size_t>(bytes.size()) >
-                static_cast<size_t>((std::numeric_limits<int32_t>::max)()))
+                static_cast<size_t>(std::numeric_limits<int32_t>::max()))
             {
                 return Unexpected(u"NBT byte array exceeds int32 limit"_s);
             }
@@ -535,7 +535,7 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
                 return Unexpected(u"Null NBT list payload"_s);
             }
             if (list->m_elements.size() >
-                static_cast<size_t>((std::numeric_limits<int32_t>::max)()))
+                static_cast<size_t>(std::numeric_limits<int32_t>::max()))
             {
                 return Unexpected(u"NBT list exceeds int32 limit"_s);
             }
@@ -574,7 +574,7 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
             }
             const size_t count = static_cast<size_t>(bytes.size() / 4);
             if (count >
-                static_cast<size_t>((std::numeric_limits<int32_t>::max)()))
+                static_cast<size_t>(std::numeric_limits<int32_t>::max()))
             {
                 return Unexpected(u"NBT int array exceeds int32 limit"_s);
             }
@@ -591,7 +591,7 @@ void writeU64(QByteArray& out, uint64_t value) noexcept
             }
             const size_t count = static_cast<size_t>(bytes.size() / 8);
             if (count >
-                static_cast<size_t>((std::numeric_limits<int32_t>::max)()))
+                static_cast<size_t>(std::numeric_limits<int32_t>::max()))
             {
                 return Unexpected(u"NBT long array exceeds int32 limit"_s);
             }

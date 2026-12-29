@@ -35,6 +35,7 @@
  */
 
 #include "LauncherPage.h"
+#include "MinMax.h"
 #include "ui_LauncherPage.h"
 
 #include <QCheckBox>
@@ -51,8 +52,6 @@
 #include <QSpinBox>
 #include <QTextCharFormat>
 #include <QTextCursor>
-
-#include <algorithm>
 #include <array>
 
 #include "updater/ExternalUpdater.h"
@@ -588,7 +587,7 @@ void LauncherPage::loadSettings()
     // lowercased
     const auto platform_index = ui->modPlatform->findData(
         settings->get(u"DefaultModPlatform"_s).toString().toLower());
-    ui->modPlatform->setCurrentIndex(std::max(platform_index, 0));
+    ui->modPlatform->setCurrentIndex(PMC_MAX(platform_index, 0));
     ui->warnNonModrinthDownloadsBtn->setChecked(
         !settings->get(u"IgnoreNonModrinthDownloadsWarning"_s).toBool());
 }

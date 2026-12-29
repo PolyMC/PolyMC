@@ -19,6 +19,7 @@
 #include "BitCast.h"
 #include "FileSystem.h"
 #include "Logging.h"
+#include "MinMax.h"
 
 #include <QDebug>
 #include <QJsonArray>
@@ -60,7 +61,8 @@ uint32_t computeCrc32(const char* data, size_t size) noexcept
     size_t pos = 0;
     while (pos < size)
     {
-        const size_t step = (std::min)(size - pos, k_chunk);
+        const size_t remaining = size - pos;
+        const size_t step = PMC_MIN(remaining, k_chunk);
         crc = crc32(crc, bitCast<const Bytef*>(data + pos),
                     static_cast<uInt>(step));
         pos += step;
@@ -590,8 +592,8 @@ bool MetaCacheStore::appendStrings(std::vector<char>& arena,
                                    const EntryStrings& strings,
                                    ColdEntry& target)
 {
-    constexpr size_t k_max_u16 = (std::numeric_limits<uint16_t>::max)();
-    constexpr size_t k_max_u32 = (std::numeric_limits<uint32_t>::max)();
+    constexpr size_t k_max_u16 = std::numeric_limits<uint16_t>::max();
+    constexpr size_t k_max_u32 = std::numeric_limits<uint32_t>::max();
 
     if (strings.m_path.size() > k_max_u16 ||
         strings.m_etag.size() > k_max_u16 ||
@@ -951,7 +953,7 @@ uint32_t MetaCacheStore::serializeBase(const QString& base,
 
     const QByteArray base_utf8 = base.toUtf8();
     if (static_cast<size_t>(base_utf8.size()) >
-        (std::numeric_limits<uint16_t>::max)())
+        std::numeric_limits<uint16_t>::max())
     {
         return 0;
     }

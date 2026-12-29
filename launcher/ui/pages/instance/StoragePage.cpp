@@ -19,6 +19,7 @@
 #include "StoragePage.h"
 #include "Application.h"
 #include "FileSystem.h"
+#include "MinMax.h"
 #include <QColor>
 #include <QFontMetrics>
 #include <QList>
@@ -136,9 +137,11 @@ protected:
         }
 
         const QFontMetrics metrics(font());
-        const int swatch_size = std::max(10, metrics.ascent());
+        const int ascent = metrics.ascent();
+        const int swatch_size = PMC_MAX(10, ascent);
         const int row_gap = 6;
-        const int row_height = std::max(swatch_size, metrics.height()) + row_gap;
+        const int text_height = metrics.height();
+        const int row_height = PMC_MAX(swatch_size, text_height) + row_gap;
 
         QList<QString> legend_texts;
         legend_texts.reserve(m_slices.size());
@@ -151,8 +154,8 @@ protected:
                           : 0.0;
             const QString text =
                 u"%1 %2%"_s.arg(slice.m_label).arg(pct, 0, 'f', 1);
-            legend_width =
-                std::max(legend_width, metrics.horizontalAdvance(text));
+            const int text_width = metrics.horizontalAdvance(text);
+            legend_width = PMC_MAX(legend_width, text_width);
             legend_texts.append(text);
         }
 
@@ -163,8 +166,8 @@ protected:
             m_slices.isEmpty()
                 ? 0
                 : (static_cast<int>(m_slices.size()) * row_height - row_gap);
-        const int legend_top =
-            bounds.top() + std::max(0, (bounds.height() - legend_total_height) / 2);
+        const int legend_offset = (bounds.height() - legend_total_height) / 2;
+        const int legend_top = bounds.top() + PMC_MAX(0, legend_offset);
 
         const QColor text_color = palette().text().color();
         for (qsizetype i = 0; i < m_slices.size(); ++i)
@@ -187,8 +190,8 @@ protected:
 
         const int pie_left = bounds.left() + legend_total_width + 16;
         const int pie_avail_width = bounds.right() - pie_left + 1;
-        const int pie_diameter =
-            std::min(pie_avail_width, bounds.height()) - 8;
+        const int bounds_height = bounds.height();
+        const int pie_diameter = PMC_MIN(pie_avail_width, bounds_height) - 8;
         if (pie_diameter <= 16)
         {
             return;

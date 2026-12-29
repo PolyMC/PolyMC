@@ -18,12 +18,11 @@
  */
 
 #include "WorldDataPacksDialog.h"
+#include "MinMax.h"
 #include "ui/pages/instance/ExternalResourcesPage.h"
 
 #include <QKeySequence>
 #include <QShortcut>
-
-#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -55,8 +54,10 @@ WorldDataPacksDialog::WorldDataPacksDialog(MinecraftInstance* instance,
 
     if (parent)
     {
-        resize(std::max(0.75 * parent->width(), 400.0),
-               std::max(0.75 * parent->height(), 400.0));
+        const double target_w = 0.75 * parent->width();
+        const double target_h = 0.75 * parent->height();
+        resize(static_cast<int>(PMC_MAX(target_w, 400.0)),
+               static_cast<int>(PMC_MAX(target_h, 400.0)));
     }
     else
     {

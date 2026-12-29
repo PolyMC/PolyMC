@@ -16,12 +16,12 @@
  */
 
 #include "QRCode.h"
+#include "MinMax.h"
 
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <algorithm>
 #include <array>
 #include <limits>
 #include <utility>
@@ -460,7 +460,9 @@ void drawFinderPattern(QrMatrix& matrix, int cx, int cy)
             const int y = cy + dy;
             if (x >= 0 && x < matrix.m_size && y >= 0 && y < matrix.m_size)
             {
-                const int dist = std::max(abs(dx), abs(dy));
+                const int ax = abs(dx);
+                const int ay = abs(dy);
+                const int dist = PMC_MAX(ax, ay);
                 matrix.setFunction(x, y, dist != 2 && dist != 4);
             }
         }
@@ -473,7 +475,9 @@ void drawAlignmentPattern(QrMatrix& matrix, int cx, int cy)
     {
         for (int dx = -2; dx <= 2; ++dx)
         {
-            const int dist = std::max(abs(dx), abs(dy));
+            const int ax = abs(dx);
+            const int ay = abs(dy);
+            const int dist = PMC_MAX(ax, ay);
             matrix.setFunction(cx + dx, cy + dy, dist != 1);
         }
     }
@@ -725,7 +729,7 @@ int computePenalty(const QrMatrix& matrix)
 void applyBestMask(QrMatrix& matrix, int level)
 {
     int best_mask = 0;
-    int best_penalty = (std::numeric_limits<int>::max)();
+    int best_penalty = std::numeric_limits<int>::max();
     for (int mask = 0; mask < 8; ++mask)
     {
         applyMask(matrix, mask);
@@ -781,7 +785,8 @@ EncodedQr encodeWithMode(QByteArrayView data, Mode mode, int level)
     encodePayload(mode, data, version, buffer);
 
     // Terminator (up to 4 zero bits) and byte alignment.
-    buffer.appendBits(0, std::min(4, capacity_bits - buffer.m_bit_length));
+    const int remaining_bits = capacity_bits - buffer.m_bit_length;
+    buffer.appendBits(0, PMC_MIN(4, remaining_bits));
     buffer.appendBits(0, (8 - (buffer.m_bit_length & 7)) & 7);
 
     // Pad with alternating 0xEC and 0x11 codewords.
@@ -839,12 +844,12 @@ QImage QRCode::toImage(int scale, int border) const
     {
         return {};
     }
-    if (border > ((std::numeric_limits<int>::max)() - m_size) / 2)
+    if (border > (std::numeric_limits<int>::max() - m_size) / 2)
     {
         return {};
     }
     const int total_modules = m_size + border * 2;
-    if (total_modules > (std::numeric_limits<int>::max)() / scale)
+    if (total_modules > std::numeric_limits<int>::max() / scale)
     {
         return {};
     }

@@ -18,6 +18,7 @@
 
 #include "ModDownloadDialog.h"
 #include "Logging.h"
+#include "MinMax.h"
 
 #include "Application.h"
 #include "ReviewMessageBox.h"
@@ -28,7 +29,6 @@
 #include <QLayout>
 #include <QPushButton>
 #include <QSizePolicy>
-#include <algorithm>
 #include <utility>
 
 #include "ModDownloadTask.h"
@@ -59,8 +59,10 @@ ModDownloadDialog::ModDownloadDialog(ResourceFolderModel* mods,
 
     if (parent)
     {
-        resize(std::max(0.5 * parent->width(), 400.0),
-               std::max(0.75 * parent->height(), 400.0));
+        const double target_w = 0.5 * parent->width();
+        const double target_h = 0.75 * parent->height();
+        resize(static_cast<int>(PMC_MAX(target_w, 400.0)),
+               static_cast<int>(PMC_MAX(target_h, 400.0)));
     }
     else
     {

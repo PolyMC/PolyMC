@@ -185,8 +185,8 @@ const char* convert(const QJsonValue& value, int& out)
     {
         return complaint;
     }
-    if (parsed < (std::numeric_limits<int>::min)() ||
-        parsed > (std::numeric_limits<int>::max)())
+    if (parsed < std::numeric_limits<int>::min() ||
+        parsed > std::numeric_limits<int>::max())
     {
         return " is not an integer";
     }

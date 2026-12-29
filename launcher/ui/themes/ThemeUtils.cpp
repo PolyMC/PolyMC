@@ -16,6 +16,7 @@
  */
 
 #include "ThemeUtils.h"
+#include "MinMax.h"
 
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -155,9 +156,9 @@ OklabColor rgbToOklab(double red, double green, double blue)
     const double m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b;
     const double s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b;
 
-    const double l_c = std::cbrt(std::max(0.0, l));
-    const double m_c = std::cbrt(std::max(0.0, m));
-    const double s_c = std::cbrt(std::max(0.0, s));
+    const double l_c = std::cbrt(PMC_MAX(0.0, l));
+    const double m_c = std::cbrt(PMC_MAX(0.0, m));
+    const double s_c = std::cbrt(PMC_MAX(0.0, s));
 
     OklabColor out;
     out.m_l = 0.2104542553 * l_c + 0.7936177850 * m_c - 0.0040720468 * s_c;
@@ -179,7 +180,7 @@ QColor oklchToSrgb(double lightness, double chroma, double hue)
     if (!oklabToLinearRgb(candidate, r, g, b))
     {
         double low = 0.0;
-        double high = std::max(0.0, chroma);
+        double high = PMC_MAX(0.0, chroma);
         for (int i = 0; i < 14; ++i)
         {
             const double mid = 0.5 * (low + high);
@@ -254,8 +255,8 @@ qreal wcagContrastRatio(const QColor& first, const QColor& second)
 {
     const qreal l1 = wcagLuminance(first);
     const qreal l2 = wcagLuminance(second);
-    const qreal lighter = std::max(l1, l2);
-    const qreal darker = std::min(l1, l2);
+    const qreal lighter = PMC_MAX(l1, l2);
+    const qreal darker = PMC_MIN(l1, l2);
     return (lighter + 0.05) / (darker + 0.05);
 }
 

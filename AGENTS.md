@@ -13,6 +13,7 @@ C++23 and above.
 
 ### House rules
 * Zero reinterpret_cast. No use case, use BitCast.h when appropriate.
+* std::min and std::max are banned. Use PMC_MIN / PMC_MAX from MinMax.h instead.
 * Exceptions are banned.
 * Lambdas are completely banned - you may see how to avoid them in practice when reading the code.
 * std::function is completely banned - you may see how to avoid them in practice when reading the code.

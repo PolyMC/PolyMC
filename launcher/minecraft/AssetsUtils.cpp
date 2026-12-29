@@ -35,6 +35,7 @@
 
 #include <QFileInfo>
 #include "Logging.h"
+#include "MinMax.h"
 #include <QDir>
 #include <QDirIterator>
 #include <QCryptographicHash>
@@ -52,7 +53,6 @@
 #include <QPair>
 #include <QByteArray>
 #include <QObject>
-#include <algorithm>
 #include <atomic>
 #include <stdint.h>
 #include <thread>
@@ -522,8 +522,9 @@ NetJob::Ptr AssetsIndex::getDownloadJob() const
             items.size() > k_max_asset_workers
                 ? k_max_asset_workers
                 : static_cast<unsigned int>(items.size());
-        workers =
-            std::min(capped, std::min(hardware_threads, k_max_asset_workers));
+        const unsigned int worker_limit =
+            PMC_MIN(hardware_threads, k_max_asset_workers);
+        workers = PMC_MIN(capped, worker_limit);
     }
 
     AssetCheckShared shared;

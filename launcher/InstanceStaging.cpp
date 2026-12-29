@@ -35,11 +35,11 @@
 
 #include "InstanceStaging.h"
 #include "Logging.h"
+#include "MinMax.h"
 
 #include <QDebug>
 #include <QUuid>
 
-#include <algorithm>
 #include <utility>
 
 #include "FileSystem.h"
@@ -142,7 +142,8 @@ QStringList InstanceStaging::warnings() const
 void InstanceStaging::childSucceeded()
 {
     const unsigned sleep_time = m_backoff;
-    m_backoff = std::min(m_backoff * 2, k_max_backoff);
+    const unsigned next_backoff = m_backoff * 2;
+    m_backoff = PMC_MIN(next_backoff, k_max_backoff);
     if (m_parent->commitStagedInstance(m_staging_path, m_instance_name,
                                        m_group_name,
                                        m_child->shouldOverride(),

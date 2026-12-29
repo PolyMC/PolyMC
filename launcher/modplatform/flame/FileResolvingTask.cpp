@@ -1,5 +1,6 @@
 #include "FileResolvingTask.h"
 #include "Logging.h"
+#include "MinMax.h"
 
 #include "Json.h"
 #include "Result.h"
@@ -119,7 +120,9 @@ void Flame::FileResolvingTask::startBatchPost(
 
     for (qsizetype offset = 0; offset < items.size(); offset += limit)
     {
-        const qsizetype end = std::min(offset + limit, items.size());
+        const qsizetype batch_end = offset + limit;
+        const qsizetype item_count = items.size();
+        const qsizetype end = PMC_MIN(batch_end, item_count);
         QJsonArray chunk;
         for (qsizetype i = offset; i < end; ++i)
         {

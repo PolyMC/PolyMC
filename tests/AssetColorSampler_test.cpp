@@ -21,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <MinMax.h>
 #include <ui/themes/AssetColorSampler.h>
 #include <ui/themes/Theme.h>
 #include <ui/themes/ThemeUtils.h>
@@ -41,7 +42,8 @@ QImage makeSolidImage(int width, int height, const QColor& color)
 int circularHueDelta(int first, int second)
 {
     const int diff = std::abs(first - second);
-    return std::min(diff, 360 - diff);
+    const int wrapped = 360 - diff;
+    return PMC_MIN(diff, wrapped);
 }
 }  // namespace
 

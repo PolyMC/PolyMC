@@ -35,10 +35,10 @@
 
 #include "GZip.h"
 #include "BitCast.h"
+#include "MinMax.h"
 #define ZLIB_CONST
 #include <zlib.h>
 #include <QByteArray>
-#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -86,9 +86,11 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
 
     const size_t doubled_in =
         compressed_size > buffer_cap / 2 ? buffer_cap : compressed_size * 2;
-    size_t capacity = std::min(buffer_cap, std::max<size_t>(doubled_in, 4096));
+    const size_t min_capacity = PMC_MAX(doubled_in, size_t{4096});
+    size_t capacity = PMC_MIN(buffer_cap, min_capacity);
     uncompressed.resize(static_cast<qsizetype>(capacity));
 
+    constexpr size_t k_max_zlib_chunk = std::numeric_limits<uInt>::max();
     bool done = false;
     bool hit_limit = false;
 
@@ -96,8 +98,9 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
     {
         if (stream.avail_in == 0 && in_offset < compressed_size)
         {
-            const uInt chunk_in = static_cast<uInt>(std::min<size_t>(
-                compressed_size - in_offset, std::numeric_limits<uInt>::max()));
+            const size_t remaining_in = compressed_size - in_offset;
+            const uInt chunk_in =
+                static_cast<uInt>(PMC_MIN(remaining_in, k_max_zlib_chunk));
             stream.next_in =
                 bitCast<const Bytef*>(compressed.data() + in_offset);
             stream.avail_in = chunk_in;
@@ -110,8 +113,9 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
             uncompressed.resize(static_cast<qsizetype>(capacity));
         }
 
-        const uInt chunk_out = static_cast<uInt>(std::min<size_t>(
-            capacity - total_out, std::numeric_limits<uInt>::max()));
+        const size_t remaining_out = capacity - total_out;
+        const uInt chunk_out =
+            static_cast<uInt>(PMC_MIN(remaining_out, k_max_zlib_chunk));
         stream.next_out = bitCast<Bytef*>(uncompressed.data() + total_out);
         stream.avail_out = chunk_out;
 

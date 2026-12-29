@@ -4,11 +4,13 @@ Checks: >-
   readability-braces-around-statements,
   readability-identifier-naming,
   custom-no-lambdas,
+  custom-no-std-minmax,
   custom-one-word-parameter
 
 WarningsAsErrors: >-
   readability-braces-around-statements,
-  custom-no-lambdas
+  custom-no-lambdas,
+  custom-no-std-minmax
 
 HeaderFilterRegex: '[/\\](launcher|tests|buildconfig)[/\\]'
 ExcludeHeaderFilterRegex: '[/\\](build[^/\\]*|libraries)[/\\]|_autogen[/\\]|[/\\](ui|moc|qrc)_[^/\\]*$'
@@ -33,6 +35,13 @@ CustomChecks:
     Diagnostic:
       - BindName: lambda
         Message: lambda expressions are not allowed; use a named function or method
+        Level: Warning
+  - Name: no-std-minmax
+    Query: |
+      match callExpr(unless(isExpansionInSystemHeader()), callee(functionDecl(hasAnyName("::std::min", "::std::max")))).bind("minmax")
+    Diagnostic:
+      - BindName: minmax
+        Message: std::min and std::max are not allowed; use PMC_MIN / PMC_MAX from MinMax.h
         Level: Warning
   - Name: one-word-parameter
     Query: |

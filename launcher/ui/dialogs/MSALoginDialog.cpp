@@ -37,6 +37,7 @@
 #include "ui_MSALoginDialog.h"
 
 #include "DesktopServices.h"
+#include "MinMax.h"
 #include "QRCode.h"
 #include "minecraft/auth/AccountTask.h"
 
@@ -52,8 +53,6 @@
 #include <QUrlQuery>
 
 #include <math.h>
-
-#include <algorithm>
 
 using namespace Qt::StringLiterals;
 
@@ -212,9 +211,9 @@ void MSALoginDialog::showVerificationUriAndCode(const QUrl& uri,
         constexpr int k_target_logical_px = 192;
         const qreal dpr = devicePixelRatioF();
         const int total_modules = qr.size() + k_border * 2;
-        const int scale =
-            std::max(1, static_cast<int>(
-                            lround(k_target_logical_px * dpr / total_modules)));
+        const int raw_scale =
+            static_cast<int>(lround(k_target_logical_px * dpr / total_modules));
+        const int scale = PMC_MAX(1, raw_scale);
         QPixmap pixmap = QPixmap::fromImage(qr.toImage(scale, k_border));
         pixmap.setDevicePixelRatio(dpr);
         ui->qrCodeLabel->setPixmap(pixmap);

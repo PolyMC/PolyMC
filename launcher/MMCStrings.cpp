@@ -1,4 +1,5 @@
 #include "MMCStrings.h"
+#include "MinMax.h"
 
 #include <QStringList>
 #include <QStringView>
@@ -140,12 +141,14 @@ QString Strings::formatByteSize(qint64 bytes) noexcept
     }
     if (bytes >= k_mib)
     {
-        const qint64 mib = std::max<qint64>(1, (bytes + k_mib / 2) / k_mib);
+        const qint64 rounded = (bytes + k_mib / 2) / k_mib;
+        const qint64 mib = PMC_MAX(qint64{1}, rounded);
         return QStringLiteral("%1 MiB").arg(formatCount(mib));
     }
     if (bytes >= k_kib)
     {
-        const qint64 kib = std::max<qint64>(1, (bytes + k_kib / 2) / k_kib);
+        const qint64 rounded = (bytes + k_kib / 2) / k_kib;
+        const qint64 kib = PMC_MAX(qint64{1}, rounded);
         return QStringLiteral("%1 KiB").arg(formatCount(kib));
     }
     return QStringLiteral("%1 B").arg(formatCount(bytes));
@@ -160,7 +163,8 @@ QString Strings::formatByteProgress(qint64 current, qint64 total) noexcept
     const qint64 clamped = std::clamp<qint64>(current, 0, total);
     if (total >= k_mib)
     {
-        const qint64 tot_mib = std::max<qint64>(1, (total + k_mib / 2) / k_mib);
+        const qint64 rounded = (total + k_mib / 2) / k_mib;
+        const qint64 tot_mib = PMC_MAX(qint64{1}, rounded);
         const qint64 cur_mib =
             clamped >= total ? tot_mib
                              : std::clamp<qint64>(clamped / k_mib, 0, tot_mib);
@@ -169,7 +173,8 @@ QString Strings::formatByteProgress(qint64 current, qint64 total) noexcept
     }
     if (total >= k_kib)
     {
-        const qint64 tot_kib = std::max<qint64>(1, (total + k_kib / 2) / k_kib);
+        const qint64 rounded = (total + k_kib / 2) / k_kib;
+        const qint64 tot_kib = PMC_MAX(qint64{1}, rounded);
         const qint64 cur_kib =
             clamped >= total ? tot_kib
                              : std::clamp<qint64>(clamped / k_kib, 0, tot_kib);
@@ -199,12 +204,14 @@ QString Strings::formatTransferSpeed(qint64 speed) noexcept
     }
     if (speed >= k_mib)
     {
-        const qint64 mib = std::max<qint64>(1, (speed + k_mib / 2) / k_mib);
+        const qint64 rounded = (speed + k_mib / 2) / k_mib;
+        const qint64 mib = PMC_MAX(qint64{1}, rounded);
         return QStringLiteral("%1 MiB/s").arg(formatCount(mib));
     }
     if (speed >= k_kib)
     {
-        const qint64 kib = std::max<qint64>(1, (speed + k_kib / 2) / k_kib);
+        const qint64 rounded = (speed + k_kib / 2) / k_kib;
+        const qint64 kib = PMC_MAX(qint64{1}, rounded);
         return QStringLiteral("%1 KiB/s").arg(formatCount(kib));
     }
     return QStringLiteral("%1 B/s").arg(formatCount(speed));

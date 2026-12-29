@@ -35,6 +35,7 @@
 
 #include "NetAction.h"
 #include "Logging.h"
+#include "MinMax.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -355,12 +356,12 @@ void NetAction::onTransferProgress(qint64 received, qint64 total)
         }
     }
 
-    const qint64 clamped = std::max<qint64>(0, received);
+    const qint64 clamped = PMC_MAX(qint64{0}, received);
     qint64 effective = total;
     if (effective <= 0)
     {
         effective =
-            m_expected_size > 0 ? std::max(m_expected_size, clamped) : 0;
+            m_expected_size > 0 ? PMC_MAX(m_expected_size, clamped) : 0;
     }
     else if (clamped > effective)
     {
@@ -623,11 +624,19 @@ void NetAction::onFinished()
     }
 
     resetReply();
-    const qint64 done =
-        m_progressTotal > 0
-            ? std::max(m_progress, m_progressTotal)
-            : (m_expected_size > 0 ? std::max(m_progress, m_expected_size)
-                                   : std::max<qint64>(m_progress, 1));
+    qint64 done = 0;
+    if (m_progressTotal > 0)
+    {
+        done = PMC_MAX(m_progress, m_progressTotal);
+    }
+    else if (m_expected_size > 0)
+    {
+        done = PMC_MAX(m_progress, m_expected_size);
+    }
+    else
+    {
+        done = PMC_MAX(m_progress, qint64{1});
+    }
     if (m_progress != done || m_progressTotal != done)
     {
         if (formatsByteProgress())

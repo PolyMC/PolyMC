@@ -47,11 +47,11 @@
 #include <QStyle>
 #include <QVBoxLayout>
 
-#include <algorithm>
 #include <limits>
 
 #include "Application.h"
 #include "BuildConfig.h"
+#include "MinMax.h"
 #include "SystemInformation.h"
 #include "settings/SettingsObject.h"
 
@@ -346,9 +346,9 @@ MemorySettingsWidget::MemorySettingsWidget(QWidget* parent) : QWidget(parent)
     if (const auto system_memory = SystemInformation::getSystemMemoryInMiB();
         system_memory > 0)
     {
-        max_memory = static_cast<int>(std::min<uint64_t>(
-            system_memory,
-            static_cast<uint64_t>(std::numeric_limits<int>::max())));
+        const auto int_max =
+            static_cast<uint64_t>(std::numeric_limits<int>::max());
+        max_memory = static_cast<int>(PMC_MIN(system_memory, int_max));
     }
 
     m_min_label = new QLabel(this);
@@ -417,8 +417,8 @@ void MemorySettingsWidget::load(SettingsObject* settings)
 {
     const int min_mem = settings->get(u"MinMemAlloc"_s).toInt();
     const int max_mem = settings->get(u"MaxMemAlloc"_s).toInt();
-    m_min_spin->setValue(std::min(min_mem, max_mem));
-    m_max_spin->setValue(std::max(min_mem, max_mem));
+    m_min_spin->setValue(PMC_MIN(min_mem, max_mem));
+    m_max_spin->setValue(PMC_MAX(min_mem, max_mem));
     m_permgen_spin->setValue(settings->get(u"PermGen"_s).toInt());
     updateMemoryWarning();
 }
@@ -427,8 +427,8 @@ void MemorySettingsWidget::apply(SettingsObject* settings) const
 {
     const int min_mem = m_min_spin->value();
     const int max_mem = m_max_spin->value();
-    settings->set(u"MinMemAlloc"_s, std::min(min_mem, max_mem));
-    settings->set(u"MaxMemAlloc"_s, std::max(min_mem, max_mem));
+    settings->set(u"MinMemAlloc"_s, PMC_MIN(min_mem, max_mem));
+    settings->set(u"MaxMemAlloc"_s, PMC_MAX(min_mem, max_mem));
     settings->set(u"PermGen"_s, m_permgen_spin->value());
 }
 

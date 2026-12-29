@@ -35,6 +35,7 @@
 
 #include "FileSystem.h"
 #include "Logging.h"
+#include "MinMax.h"
 #include "tasks/TransferProgress.h"
 
 #include <QDebug>
@@ -48,7 +49,6 @@
 #include <QStringList>
 #include <QTextStream>
 
-#include <algorithm>
 #include <stdint.h>
 #include <string>
 #include <string_view>
@@ -256,7 +256,8 @@ unsigned int chooseWorkerCount(size_t tasks, size_t threshold,
     }
     const unsigned int capped_tasks =
         tasks > maxworkers ? maxworkers : static_cast<unsigned int>(tasks);
-    return std::min(capped_tasks, std::min(hw, maxworkers));
+    const unsigned int worker_limit = PMC_MIN(hw, maxworkers);
+    return PMC_MIN(capped_tasks, worker_limit);
 }
 
 QString canonicalKey(const QString& path)
