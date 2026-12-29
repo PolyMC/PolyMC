@@ -13,11 +13,6 @@ MCEditTool::MCEditTool(SettingsObjectPtr settings)
     m_settings = settings;
 }
 
-void MCEditTool::setPath(const QString& path)
-{
-    m_settings->set(u"MCEditPath"_s, path);
-}
-
 QString MCEditTool::path() const
 {
     return m_settings->get(u"MCEditPath"_s).toString();
