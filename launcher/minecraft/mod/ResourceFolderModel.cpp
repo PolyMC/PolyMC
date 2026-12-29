@@ -180,7 +180,7 @@ protected:
         {
             return true;
         }
-        return model->at(row).applyFilter(filterRegularExpression());
+        return model->at(row)->applyFilter(filterRegularExpression());
     }
 
     [[nodiscard]] bool lessThan(const QModelIndex& left,
@@ -194,11 +194,11 @@ protected:
         }
 
         const auto column_sort_key = model->columnToSortKey(left.column());
-        const auto& resource_left = model->at(left.row());
-        const auto& resource_right = model->at(right.row());
+        const Resource* resource_left = model->at(left.row());
+        const Resource* resource_right = model->at(right.row());
 
         const auto compare_result =
-            resource_left.compare(resource_right, column_sort_key);
+            resource_left->compare(*resource_right, column_sort_key);
         if (compare_result.first == 0)
         {
             return QSortFilterProxyModel::lessThan(left, right);
@@ -668,13 +668,13 @@ bool ResourceFolderModel::updateUnchangedResource(Resource* current,
 
 bool ResourceFolderModel::isUpdateLocked(int row) const
 {
-    const auto metadata = at(row).metadata();
+    const auto metadata = at(row)->metadata();
     return metadata && metadata->do_updates == "false"_L1;
 }
 
 QVariant ResourceFolderModel::sourceIcon(int row) const
 {
-    const auto metadata = at(row).metadata();
+    const auto metadata = at(row)->metadata();
     if (!metadata)
     {
         return {};
@@ -695,8 +695,8 @@ QVariant ResourceFolderModel::sourceIcon(int row) const
 
 QString ResourceFolderModel::sourceToolTip(int row) const
 {
-    const auto& resource = at(row);
-    const auto metadata = resource.metadata();
+    const Resource* resource = at(row);
+    const auto metadata = resource->metadata();
     if (!metadata)
     {
         return {};
@@ -704,14 +704,15 @@ QString ResourceFolderModel::sourceToolTip(int row) const
     if (metadata->provider == ModPlatform::Provider::MODRINTH &&
         !Modrinth::findSource(metadata->api_url))
     {
-        return tr("%1 (not in your Modrinth sources)").arg(resource.provider());
+        return tr("%1 (not in your Modrinth sources)")
+            .arg(resource->provider());
     }
-    return resource.provider();
+    return resource->provider();
 }
 
 QString ResourceFolderModel::updateCheckText(int row) const
 {
-    const auto metadata = at(row).metadata();
+    const auto metadata = at(row)->metadata();
     if (metadata && metadata->hasDoUpdates() &&
         metadata->do_updates == "true"_L1)
     {
@@ -722,7 +723,7 @@ QString ResourceFolderModel::updateCheckText(int row) const
 
 QString ResourceFolderModel::updateCheckToolTip(int row) const
 {
-    const auto metadata = at(row).metadata();
+    const auto metadata = at(row)->metadata();
     if (metadata && metadata->hasDoUpdates() &&
         metadata->do_updates == "true"_L1)
     {
@@ -1135,7 +1136,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
 
     const int row = index.row();
     const Column column = columns()[static_cast<size_t>(index.column())];
-    const Resource& resource = at(row);
+    const Resource* resource = at(row);
 
     switch (role)
     {
@@ -1143,24 +1144,24 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
             switch (column)
             {
                 case Column::Name:
-                    return resource.name();
+                    return resource->name();
                 case Column::Version:
                 {
-                    switch (resource.type())
+                    switch (resource->type())
                     {
                         case ResourceType::FOLDER:
                             return tr("Folder");
                         case ResourceType::SINGLEFILE:
                             return tr("File");
                         default:
-                            return static_cast<const Mod&>(resource).version();
+                            return static_cast<const Mod*>(resource)->version();
                     }
                 }
                 case Column::PackFormat:
-                    return static_cast<const ResourcePack&>(resource)
-                        .toString();
+                    return static_cast<const ResourcePack*>(resource)
+                        ->toString();
                 case Column::Date:
-                    return resource.dateTimeChanged();
+                    return resource->dateTimeChanged();
                 case Column::UpdateChecks:
                     return updateCheckText(row);
                 case Column::Active:
@@ -1187,7 +1188,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
             {
                 return tr("Update checks are disabled for this shader pack");
             }
-            if (column == Column::Source && resource.metadata())
+            if (column == Column::Source && resource->metadata())
             {
                 return sourceToolTip(row);
             }
@@ -1195,7 +1196,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
             {
                 return updateCheckToolTip(row);
             }
-            return resource.internal_id();
+            return resource->internal_id();
 
         case Qt::DecorationRole:
             if (isUpdateLocked(row) &&
@@ -1213,7 +1214,7 @@ QVariant ResourceFolderModel::data(const QModelIndex& index, int role) const
         case Qt::CheckStateRole:
             if (column == Column::Active)
             {
-                return resource.enabled() ? Qt::Checked : Qt::Unchecked;
+                return resource->enabled() ? Qt::Checked : Qt::Unchecked;
             }
             return {};
 

@@ -191,45 +191,47 @@ InfoFrame::~InfoFrame()
     delete ui;
 }
 
-void InfoFrame::updateWithResource(Resource& resource)
+void InfoFrame::updateWithResource(Resource* resource)
 {
-    if (resource.hidesFolderInfo() && resource.type() == ResourceType::FOLDER)
+    if (!resource || (resource->hidesFolderInfo() &&
+                      resource->type() == ResourceType::FOLDER))
     {
         clear();
         return;
     }
 
-    if (resource.usesColorCodedMetadata())
+    if (resource->usesColorCodedMetadata())
     {
-        setName(renderColorCodes(resource.name()));
-        setDescriptionImpl(resource.description(), true);
-        setImage(resource.image({64, 64}));
+        setName(renderColorCodes(resource->name()));
+        setDescriptionImpl(resource->description(), true);
+        setImage(resource->image({64, 64}));
         return;
     }
 
     const QString name =
-        resource.name().isEmpty() ? resource.internal_id() : resource.name();
+        resource->name().isEmpty() ? resource->internal_id() : resource->name();
     const QString escaped_name = name.toHtmlEscaped();
     QString text;
-    if (resource.homeurl().isEmpty())
+    if (resource->homeurl().isEmpty())
     {
         text = escaped_name;
     }
     else
     {
         text = QStringLiteral("<a href=\"") +
-               resource.homeurl().toHtmlEscaped() + QStringLiteral("\">") +
+               resource->homeurl().toHtmlEscaped() + QStringLiteral("\">") +
                escaped_name + QStringLiteral("</a>");
     }
-    if (!resource.authors().isEmpty())
+    if (!resource->authors().isEmpty())
     {
         text = tr("%1 by %2").arg(
-            text, resource.authors().join(QStringLiteral(", ")).toHtmlEscaped());
+            text,
+            resource->authors().join(QStringLiteral(", ")).toHtmlEscaped());
     }
 
     setName(text);
-    setDescriptionImpl(resource.description(), false);
-    setImage(resource.image({64, 64}));
+    setDescriptionImpl(resource->description(), false);
+    setImage(resource->image({64, 64}));
 }
 
 QString InfoFrame::renderColorCodes(const QString& input)

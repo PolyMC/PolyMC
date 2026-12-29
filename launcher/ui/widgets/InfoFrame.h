@@ -40,7 +40,7 @@ public:
 
     void clear();
 
-    void updateWithResource(Resource& resource);
+    void updateWithResource(Resource* resource);
 
     static QString renderColorCodes(const QString& input);
 

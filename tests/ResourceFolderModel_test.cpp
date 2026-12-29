@@ -190,7 +190,7 @@ private Q_SLOTS:
         QCOMPARE(model.size(), 1);
         qDebug() << "Removed first mod.";
 
-        QString mod_file_name{model.at(0).fileinfo().fileName()};
+        QString mod_file_name{model.at(0)->fileinfo().fileName()};
         QVERIFY(!mod_file_name.isEmpty());
 
         spy.clear();
@@ -237,37 +237,37 @@ private Q_SLOTS:
 
         QCOMPARE(model.size(), 2);
 
-        auto& res_1 = model.at(0).type() != ResourceType::FOLDER ? model.at(0)
-                                                                 : model.at(1);
-        auto& res_2 = model.at(0).type() == ResourceType::FOLDER ? model.at(0)
-                                                                 : model.at(1);
-        auto id_1 = res_1.internal_id();
-        auto id_2 = res_2.internal_id();
-        bool initial_enabled_res_2 = res_2.enabled();
-        bool initial_enabled_res_1 = res_1.enabled();
+        auto* res_1 = model.at(0)->type() != ResourceType::FOLDER ? model.at(0)
+                                                                  : model.at(1);
+        auto* res_2 = model.at(0)->type() == ResourceType::FOLDER ? model.at(0)
+                                                                  : model.at(1);
+        auto id_1 = res_1->internal_id();
+        auto id_2 = res_2->internal_id();
+        bool initial_enabled_res_2 = res_2->enabled();
+        bool initial_enabled_res_1 = res_1->enabled();
 
-        QVERIFY(res_1.type() != ResourceType::FOLDER &&
-                res_1.type() != ResourceType::UNKNOWN);
+        QVERIFY(res_1->type() != ResourceType::FOLDER &&
+                res_1->type() != ResourceType::UNKNOWN);
         qDebug() << "res_1 is of the correct type.";
-        QVERIFY(res_1.enabled());
+        QVERIFY(res_1->enabled());
         qDebug() << "res_1 is initially enabled.";
 
-        QVERIFY(res_1.enable(EnableAction::TOGGLE));
+        QVERIFY(res_1->enable(EnableAction::TOGGLE));
 
-        QVERIFY(res_1.enabled() == !initial_enabled_res_1);
+        QVERIFY(res_1->enabled() == !initial_enabled_res_1);
         qDebug() << "res_1 got successfully toggled.";
 
-        QVERIFY(res_1.enable(EnableAction::TOGGLE));
+        QVERIFY(res_1->enable(EnableAction::TOGGLE));
         qDebug() << "res_1 got successfully toggled again.";
 
-        QVERIFY(res_1.enabled() == initial_enabled_res_1);
-        QVERIFY(res_1.internal_id() == id_1);
+        QVERIFY(res_1->enabled() == initial_enabled_res_1);
+        QVERIFY(res_1->internal_id() == id_1);
         qDebug() << "res_1 got back to its initial state.";
 
-        QVERIFY(!res_2.enable(initial_enabled_res_2 ? EnableAction::ENABLE
-                                                    : EnableAction::DISABLE));
-        QVERIFY(res_2.enabled() == initial_enabled_res_2);
-        QVERIFY(res_2.internal_id() == id_2);
+        QVERIFY(!res_2->enable(initial_enabled_res_2 ? EnableAction::ENABLE
+                                                     : EnableAction::DISABLE));
+        QVERIFY(res_2->enabled() == initial_enabled_res_2);
+        QVERIFY(res_2->internal_id() == id_2);
     }
 
     void testUpdateCheckColumn()
@@ -344,14 +344,14 @@ private Q_SLOTS:
         meta->name = u"SuperCoolMod"_s;
         meta->filename = u"supercoolmod.jar"_s;
         meta->do_updates = u"true"_s;
-        mod_model.at(0).setMetadata(std::move(meta));
+        mod_model.at(0)->setMetadata(std::move(meta));
         QCOMPARE(mod_model.data(update_idx, Qt::DisplayRole).toString(),
                  u"Yes"_s);
         QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
         QCOMPARE(mod_model.data(update_idx, Qt::ToolTipRole).toString(),
                  u"Update checks are enabled"_s);
 
-        mod_model.at(0).metadata()->do_updates = u"false"_s;
+        mod_model.at(0)->metadata()->do_updates = u"false"_s;
         QCOMPARE(mod_model.data(update_idx, Qt::DisplayRole).toString(),
                  u"No"_s);
         QVERIFY(!mod_model.data(update_idx, Qt::DecorationRole).isValid());
@@ -379,8 +379,8 @@ private Q_SLOTS:
         auto meta = std::make_shared<Metadata::ModStruct>();
         meta->name = u"Completely Different Display Name"_s;
         meta->filename = u"supercoolmod.jar"_s;
-        mod_model.at(0).setMetadata(std::move(meta));
-        QCOMPARE(mod_model.at(0).name(),
+        mod_model.at(0)->setMetadata(std::move(meta));
+        QCOMPARE(mod_model.at(0)->name(),
                  u"Completely Different Display Name"_s);
 
         auto* proxy = mod_model.createFilterProxyModel(&mod_model);
@@ -396,7 +396,7 @@ private Q_SLOTS:
         proxy->setFilterRegularExpression(u"unrelated_query"_s);
         QCOMPARE(proxy->rowCount(), 0);
 
-        QVERIFY(mod_model.at(0).enable(EnableAction::DISABLE));
+        QVERIFY(mod_model.at(0)->enable(EnableAction::DISABLE));
         proxy->setFilterRegularExpression(u"\\.disabled"_s);
         QCOMPARE(proxy->rowCount(), 1);
     }
@@ -579,7 +579,7 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(
             FS::pathCombine(mods_dir, u"supercoolmod.jar.disabled"_s)));
         QCOMPARE(model.size(), 1);
-        QVERIFY(!model.at(0).enabled());
+        QVERIFY(!model.at(0)->enabled());
 
         // Uninstall by base (metadata) filename removes the .disabled file
         spy.clear();
@@ -632,10 +632,10 @@ private Q_SLOTS:
         QVERIFY2(waitForUpdate(spy),
                  "Timer has expired. The update never finished.");
         QCOMPARE(model.size(), 1);
-        QVERIFY(!model.at(0).enabled());
-        QCOMPARE(model.at(0).status(), ModStatus::Installed);
-        QVERIFY(model.at(0).metadata() != nullptr);
-        QCOMPARE(model.at(0).metadata()->slug, u"supercoolmod"_s);
+        QVERIFY(!model.at(0)->enabled());
+        QCOMPARE(model.at(0)->status(), ModStatus::Installed);
+        QVERIFY(model.at(0)->metadata() != nullptr);
+        QCOMPARE(model.at(0)->metadata()->slug, u"supercoolmod"_s);
 
         // When both enabled and disabled files exist, neither erases the other
         const QString enabled_path =
