@@ -244,8 +244,7 @@ void MSAOAuth::startRefresh()
         return;
     }
 
-    qCDebug(lcAuth) << "MSAOAuth: refreshing token ending in ..."
-                    << m_data->msaToken.refresh_token.right(7);
+    qCDebug(lcAuth) << "MSAOAuth: refreshing token";
 
     const QByteArray payload = encodeForm(
         {{"client_id"_ba, m_client_id.toUtf8()},

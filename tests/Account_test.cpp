@@ -39,6 +39,7 @@
 #include <minecraft/auth/AccountList.h>
 #include <minecraft/auth/MSAOAuth.h>
 #include <minecraft/auth/MinecraftAccount.h>
+#include <minecraft/auth/Parsers.h>
 #include <minecraft/services/ProfileServices.h>
 #include <ui/dialogs/LoginDialog.h>
 #include <ui/dialogs/MSALoginDialog.h>
@@ -435,6 +436,7 @@ private Q_SLOTS:
     void testMsaLoginDialogVerificationDisplayOffscreen();
     void testSkinUploadDialogValidationOffscreen();
     void testMsaDeviceCodeOfflineVsHttpError();
+    void testAuthDebugLogsNeverContainTokens();
 };
 
 class OfflineLoginDialogDriver : public QObject
@@ -768,6 +770,82 @@ void AccountTest::testMsaDeviceCodeOfflineVsHttpError()
         QCOMPARE(receiver.m_state, AccountTaskState::STATE_FAILED_HARD);
         QCOMPARE(receiver.m_message, u"Microsoft user authentication failed."_s);
     }
+}
+
+namespace
+{
+
+QStringList* g_captured_auth_logs = nullptr;
+QtMessageHandler g_previous_msg_handler = nullptr;
+
+void captureAuthLogHandler(QtMsgType type, const QMessageLogContext& ctx,
+                           const QString& msg)
+{
+    if (g_captured_auth_logs)
+    {
+        g_captured_auth_logs->append(msg);
+    }
+    if (g_previous_msg_handler)
+    {
+        g_previous_msg_handler(type, ctx, msg);
+    }
+}
+
+struct ScopedLogCapture
+{
+    QStringList m_messages;
+
+    ScopedLogCapture()
+    {
+        g_captured_auth_logs = &m_messages;
+        g_previous_msg_handler = qInstallMessageHandler(captureAuthLogHandler);
+    }
+
+    ~ScopedLogCapture()
+    {
+        qInstallMessageHandler(g_previous_msg_handler);
+        g_previous_msg_handler = nullptr;
+        g_captured_auth_logs = nullptr;
+    }
+};
+
+}  // namespace
+
+void AccountTest::testAuthDebugLogsNeverContainTokens()
+{
+    ScopedLogCapture capture;
+
+    const QByteArray xtoken_json =
+        "{\"IssueInstant\":\"2026-01-01T00:00:00Z\","
+        "\"NotAfter\":\"2026-01-02T00:00:00Z\","
+        "\"Token\":\"SECRET_XBOX_TOKEN_VALUE\","
+        "\"DisplayClaims\":{\"xui\":[{\"uhs\":\"12345\"}]}}";
+    const auto xtoken = Parsers::parseXTokenResponse(xtoken_json, u"Xbox"_s);
+    QVERIFY(xtoken.hasValue());
+
+    const QByteArray mojang_json =
+        "{\"username\":\"user\",\"expires_in\":86400,"
+        "\"access_token\":\"SECRET_MOJANG_JWT_VALUE\"}";
+    const auto mojang_token = Parsers::parseMojangResponse(mojang_json);
+    QVERIFY(mojang_token.hasValue());
+
+    FakeNetworkAccessManager nam;
+    nam.m_error = QNetworkReply::HostNotFoundError;
+    auto data = std::make_shared<AccountData>();
+    data->msaClientID = u"test-client-id"_s;
+    data->msaToken.refresh_token = u"SECRET_REFRESH_END9876"_s;
+    MSAOAuth oauth(data, nullptr, &nam, u"test-client-id"_s);
+    MsaFinishedReceiver receiver;
+    connect(&oauth, &MSAOAuth::finished, &receiver,
+            &MsaFinishedReceiver::onFinished);
+    oauth.startRefresh();
+    QTRY_COMPARE(receiver.m_count, 1);
+
+    const QString joined = capture.m_messages.join(u'\n');
+    QVERIFY(!joined.contains(u"SECRET_XBOX_TOKEN_VALUE"_s));
+    QVERIFY(!joined.contains(u"SECRET_MOJANG_JWT_VALUE"_s));
+    QVERIFY(!joined.contains(u"SECRET_REFRESH_END9876"_s));
+    QVERIFY(!joined.contains(u"END9876"_s));
 }
 
 int main(int argc, char* argv[])
