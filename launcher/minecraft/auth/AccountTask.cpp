@@ -109,22 +109,33 @@ AccountTask::AccountTask(AccountDataPtr data, Flow flow, QString password,
 
 AccountTask::~AccountTask()
 {
-    stopActiveRequest();
+    if (m_request)
+    {
+        m_request->disconnect(this);
+    }
+    if (m_msa_oauth)
+    {
+        m_msa_oauth->disconnect(this);
+    }
 }
 
 void AccountTask::stopActiveRequest()
 {
     if (m_request)
     {
-        m_request->disconnect(this);
-        m_request->abort();
-        m_request.reset();
+        AuthRequest* request = m_request;
+        m_request = nullptr;
+        request->disconnect(this);
+        request->abort();
+        request->deleteLater();
     }
     if (m_msa_oauth)
     {
-        m_msa_oauth->disconnect(this);
-        m_msa_oauth->abort();
-        m_msa_oauth.reset();
+        MSAOAuth* oauth = m_msa_oauth;
+        m_msa_oauth = nullptr;
+        oauth->disconnect(this);
+        oauth->abort();
+        oauth->deleteLater();
     }
 }
 
@@ -297,13 +308,14 @@ void AccountTask::startStage(Stage stage)
         case Stage::MSALogin:
         case Stage::MSARefresh:
         {
-            m_msa_oauth.reset(new MSAOAuth(m_data));
-            connect(m_msa_oauth.get(), &MSAOAuth::finished, this,
+            stopActiveRequest();
+            m_msa_oauth = new MSAOAuth(m_data, this);
+            connect(m_msa_oauth, &MSAOAuth::finished, this,
                     &AccountTask::onMsaFinished);
-            connect(m_msa_oauth.get(), &MSAOAuth::showVerificationUriAndCode,
-                    this, &AccountTask::showVerificationUriAndCode);
-            connect(m_msa_oauth.get(), &MSAOAuth::hideVerificationUriAndCode,
-                    this, &AccountTask::hideVerificationUriAndCode);
+            connect(m_msa_oauth, &MSAOAuth::showVerificationUriAndCode, this,
+                    &AccountTask::showVerificationUriAndCode);
+            connect(m_msa_oauth, &MSAOAuth::hideVerificationUriAndCode, this,
+                    &AccountTask::hideVerificationUriAndCode);
             if (stage == Stage::MSALogin)
             {
                 m_msa_oauth->startLogin();
@@ -357,8 +369,10 @@ void AccountTask::onMsaFinished(AccountTaskState state, QString message)
 {
     if (m_msa_oauth)
     {
-        m_msa_oauth->disconnect(this);
-        m_msa_oauth.reset();
+        MSAOAuth* oauth = m_msa_oauth;
+        m_msa_oauth = nullptr;
+        oauth->disconnect(this);
+        oauth->deleteLater();
     }
     finishStage(state, std::move(message));
 }
@@ -366,8 +380,8 @@ void AccountTask::onMsaFinished(AccountTaskState state, QString message)
 void AccountTask::sendGet(const QNetworkRequest& request)
 {
     stopActiveRequest();
-    m_request.reset(new AuthRequest());
-    connect(m_request.get(), &AuthRequest::finished, this,
+    m_request = new AuthRequest(this);
+    connect(m_request, &AuthRequest::finished, this,
             &AccountTask::onRequestDone);
     m_request->get(request);
 }
@@ -376,8 +390,8 @@ void AccountTask::sendPost(const QNetworkRequest& request,
                            const QByteArray& body)
 {
     stopActiveRequest();
-    m_request.reset(new AuthRequest());
-    connect(m_request.get(), &AuthRequest::finished, this,
+    m_request = new AuthRequest(this);
+    connect(m_request, &AuthRequest::finished, this,
             &AccountTask::onRequestDone);
     m_request->post(request, body);
 }
@@ -387,15 +401,16 @@ void AccountTask::onRequestDone(QNetworkReply::NetworkError error,
                                 QList<QNetworkReply::RawHeaderPair> headers)
 {
     auto* requestor = qobject_cast<AuthRequest*>(sender());
-    if (!requestor || requestor != m_request.get())
+    if (!requestor || requestor != m_request)
     {
         return;
     }
     const int http_status = requestor->httpStatus_;
     const QString error_string = requestor->errorString_;
     const QUrl effective_url = requestor->url();
-    m_request->disconnect(this);
-    m_request.reset();
+    m_request = nullptr;
+    requestor->disconnect(this);
+    requestor->deleteLater();
 
     switch (m_current_stage)
     {

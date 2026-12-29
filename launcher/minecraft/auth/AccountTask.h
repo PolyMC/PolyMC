@@ -39,12 +39,12 @@
 #include <QList>
 #include <QNetworkReply>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 
 #include <deque>
 
-#include "QObjectPtr.h"
 #include "minecraft/auth/AccountData.h"
 #include "tasks/Task.h"
 
@@ -169,6 +169,6 @@ private:
     AccountTaskState m_task_state = AccountTaskState::STATE_CREATED;
     Stage m_current_stage = Stage::None;
     std::deque<Stage> m_stages;
-    unique_qobject_ptr<AuthRequest> m_request;
-    unique_qobject_ptr<MSAOAuth> m_msa_oauth;
+    QPointer<AuthRequest> m_request;
+    QPointer<MSAOAuth> m_msa_oauth;
 };

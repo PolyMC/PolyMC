@@ -7,7 +7,6 @@
 #include <QDateTime>
 #include "meta/JsonFormat.h"
 #include "ProblemProvider.h"
-#include "QObjectPtr.h"
 
 class PackProfile;
 class LaunchProfile;
@@ -103,4 +102,4 @@ public: /* data */
     bool m_loaded = false;
 };
 
-using ComponentPtr = unique_qobject_ptr<Component>;
+using ComponentPtr = std::unique_ptr<Component>;

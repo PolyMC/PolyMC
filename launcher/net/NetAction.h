@@ -38,6 +38,7 @@
 #include <QList>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPointer>
 #include <QSslError>
 #include <QString>
 #include <QTimer>
@@ -146,7 +147,7 @@ private:
     bool handleRedirect();
 
     QNetworkAccessManager* m_network = nullptr;
-    unique_qobject_ptr<QNetworkReply> m_reply;
+    QPointer<QNetworkReply> m_reply;
     std::unique_ptr<Net::Sink> m_sink;
     QUrl m_url;
     QUrl m_current_url;

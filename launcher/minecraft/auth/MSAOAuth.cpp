@@ -161,7 +161,15 @@ MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent)
 
 MSAOAuth::~MSAOAuth() noexcept
 {
-    abort();
+    m_expired = true;
+    m_expiration_timer.stop();
+    m_poll_timer.stop();
+    if (m_reply)
+    {
+        m_reply->disconnect(this);
+        m_reply->abort();
+        delete m_reply.data();
+    }
 }
 
 void MSAOAuth::abort()
@@ -232,7 +240,7 @@ void MSAOAuth::postForm(const QUrl& url, const QByteArray& payload,
     }
 
     QNetworkReply* reply = APPLICATION->network()->post(request, payload);
-    m_reply.reset(reply);
+    m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, slot, Qt::QueuedConnection);
 }
 
@@ -240,9 +248,11 @@ void MSAOAuth::abortReply()
 {
     if (m_reply)
     {
-        m_reply->disconnect(this);
-        m_reply->abort();
-        m_reply.reset();
+        QNetworkReply* reply = m_reply;
+        m_reply = nullptr;
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
     }
 }
 
@@ -269,11 +279,13 @@ void MSAOAuth::startPolling(int expires, int interval)
 void MSAOAuth::onDeviceCodeFinished()
 {
     auto* reply = qobject_cast<QNetworkReply*>(sender());
-    if (reply == nullptr || reply != m_reply.get())
+    if (reply == nullptr || reply != m_reply)
     {
         return;
     }
-    unique_qobject_ptr<QNetworkReply> guard = std::move(m_reply);
+    m_reply = nullptr;
+    reply->disconnect(this);
+    reply->deleteLater();
 
     const QJsonObject obj = parseMsaJsonObject(reply->readAll());
     if (reply->error() != QNetworkReply::NoError)
@@ -340,11 +352,13 @@ void MSAOAuth::onPollTimeout()
 void MSAOAuth::onPollReplyFinished()
 {
     auto* reply = qobject_cast<QNetworkReply*>(sender());
-    if (reply == nullptr || reply != m_reply.get())
+    if (reply == nullptr || reply != m_reply)
     {
         return;
     }
-    unique_qobject_ptr<QNetworkReply> guard = std::move(m_reply);
+    m_reply = nullptr;
+    reply->disconnect(this);
+    reply->deleteLater();
 
     if (m_expired || !m_expiration_timer.isActive())
     {
@@ -419,11 +433,13 @@ void MSAOAuth::onPollExpired()
 void MSAOAuth::onRefreshFinished()
 {
     auto* reply = qobject_cast<QNetworkReply*>(sender());
-    if (reply == nullptr || reply != m_reply.get())
+    if (reply == nullptr || reply != m_reply)
     {
         return;
     }
-    unique_qobject_ptr<QNetworkReply> guard = std::move(m_reply);
+    m_reply = nullptr;
+    reply->disconnect(this);
+    reply->deleteLater();
 
     const QNetworkReply::NetworkError net_error = reply->error();
     if (net_error == QNetworkReply::NoError)

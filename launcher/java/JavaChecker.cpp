@@ -71,7 +71,12 @@ void JavaChecker::performCheck()
 
     QStringList args;
 
-    process.reset(new QProcess());
+    if (process)
+    {
+        process->disconnect(this);
+        process->deleteLater();
+    }
+    process = new QProcess(this);
     if (m_args.size())
     {
         const auto extra_args = Commandline::splitArgs(m_args);
@@ -97,11 +102,11 @@ void JavaChecker::performCheck()
     process->setProcessEnvironment(CleanEnviroment());
     qCDebug(lcJava) << "Running java checker:" << m_path << args.join(u" "_s);
 
-    connect(process.get(), &QProcess::finished, this, &JavaChecker::finished);
-    connect(process.get(), &QProcess::errorOccurred, this, &JavaChecker::error);
-    connect(process.get(), &QProcess::readyReadStandardOutput, this,
+    connect(process, &QProcess::finished, this, &JavaChecker::finished);
+    connect(process, &QProcess::errorOccurred, this, &JavaChecker::error);
+    connect(process, &QProcess::readyReadStandardOutput, this,
             &JavaChecker::stdoutReady);
-    connect(process.get(), &QProcess::readyReadStandardError, this,
+    connect(process, &QProcess::readyReadStandardError, this,
             &JavaChecker::stderrReady);
     connect(&killTimer, &QTimer::timeout, this, &JavaChecker::timeout);
     killTimer.setSingleShot(true);
@@ -136,7 +141,12 @@ void JavaChecker::stderrReady()
 void JavaChecker::finished(int exitcode, QProcess::ExitStatus status)
 {
     killTimer.stop();
-    unique_qobject_ptr<QProcess> finished_process = std::move(process);
+    if (process)
+    {
+        process->disconnect(this);
+        process->deleteLater();
+        process = nullptr;
+    }
 
     JavaCheckResult result;
     result.path = m_path;

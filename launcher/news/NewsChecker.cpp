@@ -45,7 +45,9 @@
 
 using namespace Qt::StringLiterals;
 
-NewsChecker::NewsChecker(QNetworkAccessManager* network, const QString& url)
+NewsChecker::NewsChecker(QNetworkAccessManager* network, const QString& url,
+                         QObject* parent)
+    : QObject(parent)
 {
     m_network = network;
     m_feedUrl = url;
@@ -89,13 +91,14 @@ void NewsChecker::reloadNews()
     }
 
     auto* job = new NetJob(u"News RSS Feed"_s, m_network);
+    job->setParent(this);
     job->addNetAction(Net::Download::makeCached(
         QUrl(m_feedUrl), m_entry, Net::Download::Option::AcceptLocalFiles));
     QObject::connect(job, &NetJob::succeeded, this,
                      &NewsChecker::rssDownloadFinished);
     QObject::connect(job, &NetJob::failed, this,
                      &NewsChecker::rssDownloadFailed);
-    m_newsNetJob.reset(job);
+    m_newsNetJob = job;
     job->start();
 }
 
@@ -104,7 +107,12 @@ void NewsChecker::rssDownloadFinished()
     // Parse the XML file and process the RSS feed entries.
     qCDebug(lcLauncher) << "Finished loading RSS feed.";
 
-    m_newsNetJob.reset();
+    if (m_newsNetJob)
+    {
+        m_newsNetJob->disconnect(this);
+        m_newsNetJob->deleteLater();
+        m_newsNetJob = nullptr;
+    }
 
     if (!m_entry)
     {
@@ -163,20 +171,30 @@ QList<NewsEntry> NewsChecker::getNewsEntries() const
 
 bool NewsChecker::isLoadingNews() const
 {
-    return m_newsNetJob.get() != nullptr;
+    return m_newsNetJob != nullptr;
 }
 
 void NewsChecker::succeed()
 {
     qCDebug(lcLauncher) << "News loading succeeded.";
-    m_newsNetJob.reset();
+    if (m_newsNetJob)
+    {
+        m_newsNetJob->disconnect(this);
+        m_newsNetJob->deleteLater();
+        m_newsNetJob = nullptr;
+    }
     Q_EMIT newsLoaded();
 }
 
 void NewsChecker::fail(const QString& error)
 {
     qCDebug(lcLauncher) << "Failed to load news:" << error;
-    m_newsNetJob.reset();
+    if (m_newsNetJob)
+    {
+        m_newsNetJob->disconnect(this);
+        m_newsNetJob->deleteLater();
+        m_newsNetJob = nullptr;
+    }
     Q_EMIT newsLoadingFailed(error);
 }
 

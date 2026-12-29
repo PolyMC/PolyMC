@@ -1127,17 +1127,15 @@ MainWindow::MainWindow(QWidget* parent)
 
     // Global shortcuts
     {
-        // FIXME: This is kinda weird. and bad. We need some kind of managed
-        // shutdown.
         auto* quit_shortcut = new QShortcut(QKeySequence::Quit, this);
         connect(quit_shortcut, &QShortcut::activated, qApp,
-                &QCoreApplication::quit);
+                &QCoreApplication::quit, Qt::QueuedConnection);
     }
 
     // Add the news label to the news toolbar.
     {
-        m_newsChecker.reset(
-            new NewsChecker(APPLICATION->network(), BuildConfig.NEWS_RSS_URL));
+        m_newsChecker = new NewsChecker(APPLICATION->network(),
+                                        BuildConfig.NEWS_RSS_URL, this);
         newsLabel = new QToolButton();
         newsLabel->setObjectName(QStringLiteral("newsLabel"));
         newsLabel->setIcon(APPLICATION->getThemedIcon(u"news"_s));
@@ -1152,7 +1150,7 @@ MainWindow::MainWindow(QWidget* parent)
         ui->newsToolBar->insertWidget(ui->actionMoreNews, newsLabel);
         QObject::connect(newsLabel, &QAbstractButton::clicked, this,
                          &MainWindow::newsButtonClicked);
-        QObject::connect(m_newsChecker.get(), &NewsChecker::newsLoaded, this,
+        QObject::connect(m_newsChecker, &NewsChecker::newsLoaded, this,
                          &MainWindow::updateNewsLabel);
     }
 
@@ -2582,7 +2580,6 @@ void MainWindow::closeEvent(QCloseEvent* event)
     APPLICATION->settings()->set(u"MainWindowGeometry"_s,
                                  saveGeometry().toBase64());
     event->accept();
-    Q_EMIT isClosing();
 }
 
 void MainWindow::changeEvent(QEvent* event)

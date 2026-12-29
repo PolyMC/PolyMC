@@ -96,8 +96,8 @@ void ConcurrentTask::addTask(Task::Ptr task)
     }
     if (!isRunning())
     {
-        Task* raw_task = task.get();
-        m_tasks.push_back(std::move(task));
+        Task* const raw_task = task.release();
+        raw_task->setParent(this);
         m_queue.append(raw_task);
     }
     else
@@ -112,8 +112,8 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
     {
         return;
     }
-    Task* raw_task = task.get();
-    m_tasks.push_back(std::move(task));
+    Task* const raw_task = task.release();
+    raw_task->setParent(this);
     m_queue.enqueue(raw_task);
     if (!isRunning())
     {

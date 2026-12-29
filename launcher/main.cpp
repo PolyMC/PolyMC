@@ -80,7 +80,8 @@ int main(int argc, char* argv[])
             Q_INIT_RESOURCE(OSX);
             Q_INIT_RESOURCE(iOS);
             Q_INIT_RESOURCE(flat);
-            return app.exec();
+            const int exit_code = app.exec();
+            return exit_code != 0 ? exit_code : app.exitCode();
         }
         case Application::Failed:
             return 1;

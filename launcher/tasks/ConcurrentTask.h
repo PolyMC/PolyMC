@@ -7,7 +7,6 @@
 #include <QQueue>
 #include <QSet>
 #include <QString>
-#include <vector>
 
 #include "tasks/Task.h"
 
@@ -100,8 +99,6 @@ protected:
     QString m_status_action;
     QString m_status_singular;
     QString m_status_plural;
-
-    std::vector<Task::Ptr> m_tasks;
 
     QQueue<Task*> m_queue;
 

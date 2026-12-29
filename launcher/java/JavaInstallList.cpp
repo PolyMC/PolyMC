@@ -67,7 +67,7 @@ Task* JavaInstallList::getCurrentTask() const
 {
     if (m_status == Status::InProgress)
     {
-        return m_loadTask.get();
+        return m_loadTask;
     }
     return nullptr;
 }
@@ -77,7 +77,11 @@ void JavaInstallList::load()
     if (m_status != Status::InProgress)
     {
         m_status = Status::InProgress;
-        m_loadTask.reset(new JavaListLoadTask(this));
+        if (m_loadTask)
+        {
+            m_loadTask->deleteLater();
+        }
+        m_loadTask = new JavaListLoadTask(this);
         m_loadTask->start();
     }
 }
@@ -153,7 +157,11 @@ void JavaInstallList::updateListData(QList<BaseVersionPtr> versions)
     }
     endResetModel();
     m_status = Status::Done;
-    m_loadTask.reset();
+    if (m_loadTask)
+    {
+        m_loadTask->deleteLater();
+        m_loadTask = nullptr;
+    }
 }
 
 static bool sortJavas(const BaseVersionPtr& left, const BaseVersionPtr& right)
@@ -169,7 +177,7 @@ void JavaInstallList::sortVersions()
 }
 
 JavaListLoadTask::JavaListLoadTask(JavaInstallList* list)
-    : Task(), m_list(list)
+    : Task(list), m_list(list)
 {
 }
 
@@ -178,6 +186,11 @@ void JavaListLoadTask::executeTask()
     setStatus(tr("Detecting Java installations"));
 
     const QList<QString> candidate_paths = JavaUtils::findJavaPaths();
+    for (JavaChecker* checker : std::as_const(m_checkers))
+    {
+        checker->disconnect(this);
+        checker->deleteLater();
+    }
     m_checkers.clear();
     m_results.clear();
     m_finished_count = 0;
@@ -200,24 +213,24 @@ void JavaListLoadTask::executeTask()
 
         qCDebug(lcJava) << " " << clean;
 
-        auto checker = makeUniqueQObjectPtr<JavaChecker>();
+        auto* checker = new JavaChecker(this);
         checker->m_path = clean;
         checker->m_id = id++;
-        connect(checker.get(), &JavaChecker::checkFinished, this,
+        connect(checker, &JavaChecker::checkFinished, this,
                 &JavaListLoadTask::onCheckerFinished);
-        m_checkers.push_back(std::move(checker));
+        m_checkers.append(checker);
     }
 
-    if (m_checkers.empty())
+    if (m_checkers.isEmpty())
     {
         QMetaObject::invokeMethod(this, &JavaListLoadTask::finishDetection,
                                   Qt::QueuedConnection);
         return;
     }
 
-    m_results.resize(static_cast<qsizetype>(m_checkers.size()));
-    setProgress(0, static_cast<qint64>(m_checkers.size()));
-    for (const auto& checker : m_checkers)
+    m_results.resize(m_checkers.size());
+    setProgress(0, m_checkers.size());
+    for (JavaChecker* checker : std::as_const(m_checkers))
     {
         checker->performCheck();
     }
@@ -226,14 +239,14 @@ void JavaListLoadTask::executeTask()
 void JavaListLoadTask::onCheckerFinished(const JavaCheckResult& result)
 {
     ++m_finished_count;
-    setProgress(m_finished_count, static_cast<qint64>(m_checkers.size()));
+    setProgress(m_finished_count, m_checkers.size());
 
     if (result.id >= 0 && result.id < m_results.size())
     {
         m_results.replace(result.id, result);
     }
 
-    if (m_finished_count == static_cast<int>(m_checkers.size()))
+    if (m_finished_count == m_checkers.size())
     {
         finishDetection();
     }

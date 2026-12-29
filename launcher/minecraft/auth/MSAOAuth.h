@@ -38,11 +38,11 @@
 #include <QByteArray>
 #include <QNetworkReply>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 #include <QUrl>
 
-#include "QObjectPtr.h"
 #include "minecraft/auth/AccountData.h"
 #include "minecraft/auth/AccountTask.h"
 
@@ -87,7 +87,7 @@ private:
     QString m_device_code;
     QTimer m_expiration_timer;
     QTimer m_poll_timer;
-    unique_qobject_ptr<QNetworkReply> m_reply;
+    QPointer<QNetworkReply> m_reply;
     int m_poll_interval = 5;
     bool m_expired = false;
 };

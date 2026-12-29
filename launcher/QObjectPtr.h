@@ -28,10 +28,3 @@ unique_qobject_ptr<T> makeUniqueQObjectPtr(Args&&... args)
 {
     return unique_qobject_ptr<T>(new T(std::forward<Args>(args)...));
 }
-
-template <typename T, typename... Args>
-std::shared_ptr<T> makeSharedQObject(Args&&... args)
-{
-    return std::shared_ptr<T>(new T(std::forward<Args>(args)...),
-                              QObjectDeleteLater{});
-}

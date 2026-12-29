@@ -46,7 +46,13 @@ AuthRequest::AuthRequest(QObject* parent) : QObject(parent)
 
 AuthRequest::~AuthRequest()
 {
-    abort();
+    status_ = Idle;
+    if (reply_)
+    {
+        reply_->disconnect(this);
+        reply_->abort();
+        delete reply_.data();
+    }
 }
 
 void AuthRequest::abort()

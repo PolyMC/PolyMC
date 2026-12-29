@@ -41,7 +41,6 @@
 #include <QStringList>
 #include <memory>
 
-#include "QObjectPtr.h"
 #include "RuntimeContext.h"
 #include "modplatform/ModTypes.h"
 #include "net/Mode.h"
@@ -53,7 +52,7 @@ class MinecraftInstance;
 class Task;
 struct PackProfileData;
 
-using ComponentPtr = unique_qobject_ptr<Component>;
+using ComponentPtr = std::unique_ptr<Component>;
 
 class PackProfile : public QAbstractListModel
 {

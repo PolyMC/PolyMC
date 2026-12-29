@@ -143,6 +143,7 @@ public:
     AccountList* accounts() const;
 
     Status status() const;
+    int exitCode() const noexcept;
 
     const std::map<QString, std::unique_ptr<BaseProfilerFactory>>& profilers()
         const;
@@ -218,7 +219,7 @@ public Q_SLOTS:
     void closeCurrentWindow();
 
 private Q_SLOTS:
-    void on_windowClose();
+    void onInstanceWindowClosed();
     void messageReceived(const QByteArray& message);
     void controllerSucceeded();
     void controllerFailed(const QString& error);
@@ -239,6 +240,7 @@ private:
     void insertTheme(Theme theme);
     void detectLibraries();
     void onAboutToQuit();
+    void cleanupUiAndModels();
     void controllerAborted();
     bool isJavaSetupRequired();
     bool isLanguageSetupRequired();
@@ -250,7 +252,7 @@ private:
 
     void addRunningInstance();
     void subRunningInstance();
-    bool shouldExitNow() const;
+    bool hasVisibleWindows() const;
 
 private:
     std::unique_ptr<ApplicationPrivate> m_d;

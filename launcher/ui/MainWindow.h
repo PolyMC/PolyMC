@@ -82,7 +82,6 @@ public:
 
     void droppedURLs(QList<QUrl> urls);
 Q_SIGNALS:
-    void isClosing();
     void firstPaintDone();
 
 protected:
@@ -196,7 +195,7 @@ private:
     QMenu* accountMenu = nullptr;
     QToolButton* accountMenuButton = nullptr;
 
-    unique_qobject_ptr<NewsChecker> m_newsChecker;
+    NewsChecker* m_newsChecker = nullptr;
 
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;

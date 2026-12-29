@@ -87,6 +87,8 @@
 #include <QDialog>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEvent>
+#include <QEventLoopLocker>
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
@@ -96,11 +98,13 @@
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkProxy>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QDebug>
 #include <QMutex>
 #include <QStyleHints>
+#include <QThread>
 #include <QTimer>
 #include <QUrl>
 #include <QVariant>
@@ -155,7 +159,6 @@ using namespace Qt::StringLiterals;
 
 #ifdef Q_OS_MACOS
 #include <QApplicationStateChangeEvent>
-#include <QEvent>
 #endif
 
 #include <cstdio>
@@ -257,8 +260,9 @@ struct ApplicationPrivate
         InstanceXtras(InstanceXtras&&) noexcept = default;
         InstanceXtras& operator=(InstanceXtras&&) noexcept = default;
 
-        InstanceWindow* m_window = nullptr;
+        QPointer<InstanceWindow> m_window;
         unique_qobject_ptr<LaunchController> m_controller;
+        std::unique_ptr<QEventLoopLocker> m_event_loop_locker;
     };
 
     QElapsedTimer m_start_time;
@@ -300,17 +304,18 @@ struct ApplicationPrivate
     std::map<QString, InstanceXtras> m_instance_extras;
 
     // main state variables
-    size_t m_open_windows = 0;
     size_t m_running_instances = 0;
+    int m_exit_code = 0;
 
     // main window, if any
-    MainWindow* m_main_window = nullptr;
+    std::unique_ptr<MainWindow> m_main_window;
 
     // peer launcher instance connector - used to implement single instance
     // launcher and signalling
     LocalPeer* m_peer_instance = nullptr;
 
-    SetupWizard* m_setup_wizard = nullptr;
+    std::unique_ptr<SetupWizard> m_setup_wizard;
+    std::unique_ptr<QEventLoopLocker> m_setup_wizard_locker;
 
     QString m_instance_id_to_launch;
     QString m_server_to_join;
@@ -371,9 +376,6 @@ Application::Application(int& argc, char** argv)
                        BuildConfig.printableVersionString()));
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
-
-    // Don't quit on hiding the last window
-    this->setQuitOnLastWindowClosed(false);
 
     // Commandline parsing
     QCommandLineParser parser;
@@ -1131,17 +1133,48 @@ void Application::insertTheme(Theme theme)
 
 void Application::onAboutToQuit()
 {
-    // save any remaining instance state
-    m_d->m_instances->saveNow();
-    m_d->m_metacache->SaveNow();
+    // Save any remaining instance and cache state while everything is intact.
+    if (m_d->m_instances)
+    {
+        m_d->m_instances->saveNow();
+    }
+    if (m_d->m_metacache)
+    {
+        m_d->m_metacache->SaveNow();
+    }
+
+    // Tear down windows and high-level models before QCoreApplication::exec()
+    // runs execCleanup(), so Qt flushes any remaining deleteLater() tasks
+    // while metacache, network, and settings are still alive.
+    cleanupUiAndModels();
+
     {
         QMutexLocker locker(&g_log_mutex);
-        if (g_log_file)
+        if (g_log_file && g_log_file->isOpen())
         {
             g_log_file->flush();
-            g_log_file->close();
         }
     }
+}
+
+void Application::cleanupUiAndModels()
+{
+    m_d->m_setup_wizard.reset();
+    m_d->m_setup_wizard_locker.reset();
+    m_d->m_main_window.reset();
+
+    for (auto& entry : m_d->m_instance_extras)
+    {
+        delete entry.second.m_window.data();
+    }
+    m_d->m_instance_extras.clear();
+
+    m_d->m_instances.reset();
+    m_d->m_accounts.reset();
+    m_d->m_metadata_index.reset();
+    m_d->m_javalist.reset();
+    m_d->m_translations.reset();
+    m_d->m_icons.reset();
 }
 
 bool Application::isJavaSetupRequired()
@@ -1191,33 +1224,34 @@ bool Application::createSetupWizard()
     if (java_setup_required || language_setup_required ||
         pastebin_setup_required)
     {
-        m_d->m_setup_wizard = new SetupWizard(nullptr);
+        m_d->m_setup_wizard = std::make_unique<SetupWizard>(nullptr);
         if (language_setup_required)
         {
             m_d->m_setup_wizard->addPage(
-                new LanguageWizardPage(m_d->m_setup_wizard));
+                new LanguageWizardPage(m_d->m_setup_wizard.get()));
         }
 
         if (java_setup_required)
         {
             m_d->m_setup_wizard->addPage(
-                new JavaWizardPage(m_d->m_setup_wizard));
+                new JavaWizardPage(m_d->m_setup_wizard.get()));
         }
 
         if (language_setup_required && m_d->m_accounts->count() == 0 &&
             (m_d->m_capabilities & Application::SupportsMSA))
         {
             m_d->m_setup_wizard->addPage(
-                new LoginWizardPage(m_d->m_setup_wizard));
+                new LoginWizardPage(m_d->m_setup_wizard.get()));
         }
 
         if (pastebin_setup_required)
         {
             m_d->m_setup_wizard->addPage(
-                new PasteWizardPage(m_d->m_setup_wizard));
+                new PasteWizardPage(m_d->m_setup_wizard.get()));
         }
-        connect(m_d->m_setup_wizard, &QDialog::finished, this,
+        connect(m_d->m_setup_wizard.get(), &QDialog::finished, this,
                 &Application::setupWizardFinished);
+        m_d->m_setup_wizard_locker = std::make_unique<QEventLoopLocker>();
         m_d->m_setup_wizard->show();
         return true;
     }
@@ -1226,6 +1260,10 @@ bool Application::createSetupWizard()
 
 bool Application::event(QEvent* event)
 {
+    if (event->type() == QEvent::Quit && m_d && m_d->m_setup_wizard)
+    {
+        m_d->m_setup_wizard->disconnect(this);
+    }
     if (event->type() == QEvent::ThemeChange && m_d && !m_d->m_applying_theme &&
         !m_d->m_system_theme_refresh_pending)
     {
@@ -1251,9 +1289,12 @@ bool Application::event(QEvent* event)
 void Application::setupWizardFinished(int status)
 {
     qCDebug(lcLauncher) << "Wizard result =" << status;
-    m_d->m_setup_wizard->deleteLater();
-    m_d->m_setup_wizard = nullptr;
+    if (m_d->m_setup_wizard)
+    {
+        m_d->m_setup_wizard.release()->deleteLater();
+    }
     performMainStartupAction();
+    m_d->m_setup_wizard_locker.reset();
 }
 
 void Application::performMainStartupAction()
@@ -1377,16 +1418,8 @@ void Application::showFatalErrorMessage(const QString& title,
 
 Application::~Application()
 {
-    delete m_d->m_main_window;
-    m_d->m_main_window = nullptr;
-    m_d->m_instance_extras.clear();
+    cleanupUiAndModels();
 
-    m_d->m_instances.reset();
-    m_d->m_accounts.reset();
-    m_d->m_metadata_index.reset();
-    m_d->m_javalist.reset();
-    m_d->m_translations.reset();
-    m_d->m_icons.reset();
     m_d->m_metacache.reset();
     m_d->m_global_settings_provider.reset();
     m_d->m_profilers.clear();
@@ -1560,6 +1593,11 @@ AccountList* Application::accounts() const
 Application::Status Application::status() const
 {
     return m_d->m_status;
+}
+
+int Application::exitCode() const noexcept
+{
+    return m_d->m_exit_code;
 }
 
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
@@ -1944,7 +1982,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
         }
         else if (m_d->m_main_window && m_d->m_main_window->isVisible())
         {
-            controller->setParentWidget(m_d->m_main_window);
+            controller->setParentWidget(m_d->m_main_window.get());
         }
         connect(controller.get(), &LaunchController::succeeded, this,
                 &Application::controllerSucceeded);
@@ -1952,6 +1990,7 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
                 &Application::controllerFailed);
         connect(controller.get(), &LaunchController::aborted, this,
                 &Application::controllerAborted);
+        extras.m_event_loop_locker = std::make_unique<QEventLoopLocker>();
         addRunningInstance();
         controller->start();
         return true;
@@ -2018,9 +2057,16 @@ void Application::subRunningInstance()
     }
 }
 
-bool Application::shouldExitNow() const
+bool Application::hasVisibleWindows() const
 {
-    return m_d->m_running_instances == 0 && m_d->m_open_windows == 0;
+    for (const QWidget* widget : topLevelWidgets())
+    {
+        if (widget->isVisible())
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Application::updatesAreAllowed()
@@ -2047,21 +2093,20 @@ void Application::controllerSucceeded()
             extras.m_window->close();
         }
     }
-    if (extras.m_controller.get() == controller)
-    {
-        extras.m_controller.reset();
-        subRunningInstance();
-    }
     if (!extras.m_window && instance)
     {
         instance->clearLaunchTask();
     }
-
-    // quit when there are no more windows.
-    if (shouldExitNow())
+    if (extras.m_controller.get() == controller)
     {
-        m_d->m_status = Status::Succeeded;
-        exit(0);
+        extras.m_controller.reset();
+        subRunningInstance();
+        if (QThread::currentThread()->loopLevel() == 0 && !hasVisibleWindows() &&
+            m_d->m_running_instances == 0)
+        {
+            m_d->m_status = Status::Succeeded;
+        }
+        extras.m_event_loop_locker.reset();
     }
 }
 
@@ -2085,13 +2130,18 @@ void Application::controllerFailed(const QString& /*error*/)
     {
         extras.m_controller.reset();
         subRunningInstance();
-    }
-
-    // quit when there are no more windows.
-    if (shouldExitNow())
-    {
-        m_d->m_status = Status::Failed;
-        exit(1);
+        if (!hasVisibleWindows() && m_d->m_running_instances == 0)
+        {
+            if (QThread::currentThread()->loopLevel() == 0)
+            {
+                m_d->m_status = Status::Failed;
+            }
+            else
+            {
+                m_d->m_exit_code = 1;
+            }
+        }
+        extras.m_event_loop_locker.reset();
     }
 }
 
@@ -2108,6 +2158,7 @@ void Application::ShowGlobalSettings(QWidget* parent, const QString& page)
 
 MainWindow* Application::showMainWindow()
 {
+    m_d->m_exit_code = 0;
     if (m_d->m_main_window && m_d->m_main_window->isVisible())
     {
         m_d->m_main_window->setWindowState(m_d->m_main_window->windowState() &
@@ -2123,11 +2174,10 @@ MainWindow* Application::showMainWindow()
         applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
         m_d->m_main_window->raise();
         m_d->m_main_window->activateWindow();
-        m_d->m_open_windows++;
     }
     else
     {
-        m_d->m_main_window = new MainWindow();
+        m_d->m_main_window = std::make_unique<MainWindow>();
         m_d->m_main_window->restoreState(QByteArray::fromBase64(
             APPLICATION->settings()->get(u"MainWindowState"_s).toByteArray()));
         m_d->m_main_window->restoreGeometry(
@@ -2148,20 +2198,17 @@ MainWindow* Application::showMainWindow()
         WinDarkmode::setWindowDarkModeEnabled(
             bitCast<HWND>(m_d->m_main_window->winId()), dark);
 #endif
-        connect(m_d->m_main_window, &MainWindow::firstPaintDone, this,
+        connect(m_d->m_main_window.get(), &MainWindow::firstPaintDone, this,
                 &Application::startDeferredAccountRefresh,
                 Qt::QueuedConnection);
         m_d->m_main_window->show();
         applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
 
         m_d->m_main_window->checkInstancePathForProblems();
-        connect(this, &Application::updateAllowedChanged, m_d->m_main_window,
-                &MainWindow::updatesAllowedChanged);
-        connect(m_d->m_main_window, &MainWindow::isClosing, this,
-                &Application::on_windowClose);
-        m_d->m_open_windows++;
+        connect(this, &Application::updateAllowedChanged,
+                m_d->m_main_window.get(), &MainWindow::updatesAllowedChanged);
     }
-    return m_d->m_main_window;
+    return m_d->m_main_window.get();
 }
 
 InstanceWindow* Application::showInstanceWindow(InstancePtr instance,
@@ -2183,9 +2230,8 @@ InstanceWindow* Application::showInstanceWindow(InstancePtr instance,
     else
     {
         window = new InstanceWindow(instance);
-        m_d->m_open_windows++;
-        connect(window, &InstanceWindow::isClosing, this,
-                &Application::on_windowClose);
+        connect(window.data(), &InstanceWindow::isClosing, this,
+                &Application::onInstanceWindowClosed);
     }
     if (!page.isEmpty())
     {
@@ -2198,37 +2244,31 @@ InstanceWindow* Application::showInstanceWindow(InstancePtr instance,
     return window;
 }
 
-void Application::on_windowClose()
+void Application::onInstanceWindowClosed()
 {
-    m_d->m_open_windows--;
     const InstanceWindow* instance_window =
         qobject_cast<InstanceWindow*>(QObject::sender());
-    if (instance_window)
+    if (!instance_window)
     {
-        const QString instance_id = instance_window->instanceId();
-        auto& extras = m_d->m_instance_extras[instance_id];
-        extras.m_window = nullptr;
-        if (extras.m_controller)
-        {
-            extras.m_controller->setParentWidget(
-                (m_d->m_main_window && m_d->m_main_window->isVisible())
-                    ? m_d->m_main_window
-                    : nullptr);
-        }
-        else if (m_d->m_instances)
-        {
-            if (const auto instance =
-                    m_d->m_instances->getInstanceById(instance_id))
-            {
-                instance->clearLaunchTask();
-            }
-        }
+        return;
     }
-    // quit when there are no more windows.
-    if (shouldExitNow())
+    const QString instance_id = instance_window->instanceId();
+    auto& extras = m_d->m_instance_extras[instance_id];
+    extras.m_window = nullptr;
+    if (extras.m_controller)
     {
-        // TODO sjljeh: look into doing this better
-        exit(0);
+        extras.m_controller->setParentWidget(
+            (m_d->m_main_window && m_d->m_main_window->isVisible())
+                ? m_d->m_main_window.get()
+                : nullptr);
+    }
+    else if (m_d->m_instances)
+    {
+        if (const auto instance =
+                m_d->m_instances->getInstanceById(instance_id))
+        {
+            instance->clearLaunchTask();
+        }
     }
 }
 

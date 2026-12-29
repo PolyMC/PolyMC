@@ -19,13 +19,11 @@
 #include <QObject>
 #include <QPointer>
 #include <QVariant>
-#include <vector>
 
 #include "BaseVersion.h"
 #include "BaseVersionList.h"
 #include "JavaChecker.h"
 #include "JavaInstall.h"
-#include "QObjectPtr.h"
 #include "tasks/Task.h"
 
 class JavaListLoadTask;
@@ -63,7 +61,7 @@ protected:
 
 protected:
     Status m_status = Status::NotDone;
-    unique_qobject_ptr<JavaListLoadTask> m_loadTask;
+    QPointer<JavaListLoadTask> m_loadTask;
     QList<BaseVersionPtr> m_vlist;
     bool prevIgnoreSymlinks;
 };
@@ -85,7 +83,7 @@ private:
     void finishDetection();
 
     QPointer<JavaInstallList> m_list;
-    std::vector<JavaCheckerPtr> m_checkers;
+    QList<JavaChecker*> m_checkers;
     QList<JavaCheckResult> m_results;
     int m_finished_count = 0;
 };

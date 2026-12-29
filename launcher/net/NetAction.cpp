@@ -114,7 +114,12 @@ NetAction::NetAction(QObject* parent) : Task(parent)
 NetAction::~NetAction()
 {
     m_retry_timer.stop();
-    resetReply();
+    if (m_reply)
+    {
+        m_reply->disconnect(this);
+        m_reply->abort();
+        delete m_reply.data();
+    }
 }
 
 void NetAction::setUrl(QUrl url)
@@ -285,7 +290,7 @@ void NetAction::startRequest()
         return;
     }
 
-    m_reply.reset(reply);
+    m_reply = reply;
     if (usesUploadProgress())
     {
         connect(reply, &QNetworkReply::uploadProgress, this,
@@ -311,8 +316,10 @@ void NetAction::resetReply()
 {
     if (m_reply)
     {
-        m_reply->disconnect(this);
-        m_reply.reset();
+        QNetworkReply* reply = m_reply;
+        m_reply = nullptr;
+        reply->disconnect(this);
+        reply->deleteLater();
     }
 }
 
@@ -607,9 +614,11 @@ void NetAction::onFinished()
     }
     else
     {
-        unique_qobject_ptr<QNetworkReply> reply_guard = std::move(m_reply);
-        reply_guard->disconnect(this);
-        if (!handleResponse(*reply_guard, remaining))
+        QNetworkReply* reply = m_reply;
+        m_reply = nullptr;
+        reply->disconnect(this);
+        reply->deleteLater();
+        if (!handleResponse(*reply, remaining))
         {
             if (isRunning())
             {

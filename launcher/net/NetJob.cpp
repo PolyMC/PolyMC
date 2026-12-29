@@ -48,8 +48,8 @@ bool NetJob::addNetAction(NetAction::Ptr action)
         return false;
     }
     action->setNetwork(m_network);
-    Task* const raw_task = action.get();
-    m_tasks.push_back(std::move(action));
+    Task* const raw_task = action.release();
+    raw_task->setParent(this);
     m_queue.append(raw_task);
     return true;
 }

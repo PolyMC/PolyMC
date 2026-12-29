@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QString>
 #include <QTimer>
@@ -53,7 +54,7 @@ private Q_SLOTS:
     void reportMissingChecker();
 
 private:
-    unique_qobject_ptr<QProcess> process;
+    QPointer<QProcess> process;
     QTimer killTimer;
     QString m_stdout;
     QString m_stderr;

@@ -36,13 +36,13 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QJsonObject>
 #include <QPixmap>
 
 #include "AuthSession.h"
 #include "AccountData.h"
-#include "QObjectPtr.h"
 
 #include <cstddef>
 #include <memory>
@@ -212,7 +212,7 @@ protected: /* variables */
     AccountDataPtr data;
 
     // current task we are executing here
-    unique_qobject_ptr<AccountTask> m_currentTask;
+    QPointer<AccountTask> m_currentTask;
     size_t m_use_count = 0;
 
 private Q_SLOTS:
@@ -220,6 +220,7 @@ private Q_SLOTS:
     void authFailed(QString reason);
 
 private:
-    AccountTask* startTask(unique_qobject_ptr<AccountTask> task);
+    AccountTask* startTask(AccountTask* task);
+    void clearCurrentTask();
     void authAborted();
 };

@@ -18,11 +18,9 @@
 #include <QList>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 
-#include <memory>
-
-#include <QObjectPtr.h>
 #include <net/HttpMetaCache.h>
 #include <net/NetJob.h>
 
@@ -35,7 +33,8 @@ public:
     /*!
      * Constructs a news reader to read from the given RSS feed URL.
      */
-    NewsChecker(QNetworkAccessManager* network, const QString& url);
+    NewsChecker(QNetworkAccessManager* network, const QString& url,
+                QObject* parent = nullptr);
     ~NewsChecker() override;
 
     //! True if the news is currently loading. If true, reloadNews() will do
@@ -76,7 +75,7 @@ protected: /* data */
     QList<NewsEntry> m_newsEntries;
 
     //! The network job to use to load the news.
-    NetJob::Ptr m_newsNetJob;
+    QPointer<NetJob> m_newsNetJob;
 
     MetaEntryPtr m_entry;
 
