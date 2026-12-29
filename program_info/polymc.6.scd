@@ -68,7 +68,9 @@ command forwards its request to the running instance (in which case exit status
 *0* means the message was delivered to the running instance, not that the action
 has finished; if the running instance does not answer in time or closes the
 connection without answering, the command exits with status *1* because the
-request may still be carried out).
+request may still be carried out). Commands that select an instance accept an
+instance ID or display name; prefix with *id:<ID>* to match an exact instance ID
+only when a name is ambiguous.
 
 *info*
 	Show launcher version, build platform, resolved data folder, and whether

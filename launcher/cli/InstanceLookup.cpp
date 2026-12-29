@@ -52,7 +52,12 @@ Expected<InstancePtr, InstanceLookupError> resolveInstance(
             ExitCode::GeneralFailure, u"Instance list is unavailable."_s, {}});
     }
 
-    if (id_or_name.trimmed().isEmpty() ||
+    constexpr QLatin1StringView k_id_prefix("id:");
+    const bool exact_id_only = id_or_name.startsWith(k_id_prefix);
+    const QStringView effective =
+        exact_id_only ? id_or_name.sliced(k_id_prefix.size()) : id_or_name;
+
+    if (effective.trimmed().isEmpty() ||
         InstanceLookupDetail::hasControlChars(id_or_name))
     {
         return Unexpected(InstanceLookupError{
@@ -62,7 +67,7 @@ Expected<InstancePtr, InstanceLookupError> resolveInstance(
             {}});
     }
 
-    const QString query = id_or_name.toString();
+    const QString query = effective.toString();
     QList<InstancePtr> matches;
     QStringList matching_ids;
     for (int i = 0; i < list->count(); ++i)
@@ -72,7 +77,8 @@ Expected<InstancePtr, InstanceLookupError> resolveInstance(
         {
             continue;
         }
-        if (instance->id() == query || instance->name() == query)
+        if (instance->id() == query ||
+            (!exact_id_only && instance->name() == query))
         {
             matches.append(instance);
             matching_ids.append(instance->id());
@@ -88,13 +94,15 @@ Expected<InstancePtr, InstanceLookupError> resolveInstance(
         matching_ids.sort(Qt::CaseInsensitive);
         return Unexpected(InstanceLookupError{
             ExitCode::UsageError,
-            u"Instance '%1' is ambiguous; matching IDs: %2."_s.arg(
+            u"Instance '%1' is ambiguous; matching IDs: %2 "
+            "(use 'id:<ID>' to select by ID)."_s.arg(
                 query, matching_ids.join(u", "_s)),
             std::move(matching_ids)});
     }
 
     return Unexpected(InstanceLookupError{
-        ExitCode::NotFound, u"Instance '%1' not found."_s.arg(query), {}});
+        ExitCode::NotFound,
+        u"Instance '%1' not found."_s.arg(id_or_name.toString()), {}});
 }
 
 }  // namespace Cli

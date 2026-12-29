@@ -83,8 +83,7 @@ InterruptWatcher* g_win_interrupt_target = nullptr;
 
 BOOL WINAPI winConsoleCtrlHandler(DWORD ctrl_type)
 {
-    if (ctrl_type != CTRL_C_EVENT && ctrl_type != CTRL_BREAK_EVENT &&
-        ctrl_type != CTRL_CLOSE_EVENT)
+    if (ctrl_type != CTRL_C_EVENT && ctrl_type != CTRL_BREAK_EVENT)
     {
         return FALSE;
     }
