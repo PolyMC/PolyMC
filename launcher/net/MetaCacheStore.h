@@ -27,7 +27,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -37,6 +36,7 @@ public:
     enum class LoadStatus
     {
         Ok,
+        Migrated,
         Damaged,
         UnsupportedVersion,
     };
@@ -69,9 +69,7 @@ private:
         qint64 m_current_age = 0;
         qint64 m_max_age = 0;
         std::array<uint8_t, 16> m_md5{};
-        uint32_t m_path_off = 0;
-        uint32_t m_etag_off = 0;
-        uint32_t m_remote_changed_off = 0;
+        uint32_t m_data_off = 0;
         uint16_t m_path_len = 0;
         uint16_t m_etag_len = 0;
         uint16_t m_remote_changed_len = 0;
@@ -86,18 +84,10 @@ private:
         mutable QHash<QString, MetaEntryPtr> m_active;
     };
 
-    struct BaseBinding
-    {
-        std::string m_utf8;
-        QString m_key;
-        EntryMap* m_map = nullptr;
-    };
-
-    struct ParsedEntry;
-    class JsonScanner;
-
     [[nodiscard]] std::string_view arenaSlice(uint32_t offset,
                                               uint16_t length) const noexcept;
+    [[nodiscard]] std::string_view pathSlice(
+        const ColdEntry& cold) const noexcept;
     [[nodiscard]] const ColdEntry* findCold(
         const EntryMap& group, std::string_view path) const noexcept;
     [[nodiscard]] MetaEntryPtr hydrateCold(const QString& base,
@@ -106,19 +96,9 @@ private:
                                            const ColdEntry& cold) const;
 
     void clearLoadedData();
-    [[nodiscard]] std::vector<BaseBinding> buildBaseLookup();
-    bool tryAppendCold(EntryMap& group, const ParsedEntry& parsed);
-    void ingestEntry(const std::vector<BaseBinding>& bases,
-                     const ParsedEntry& parsed);
-    bool parseEntriesArray(JsonScanner& scanner,
-                           const std::vector<BaseBinding>& bases);
-    bool parseRootObject(JsonScanner& scanner,
-                         const std::vector<BaseBinding>& bases,
-                         std::string& version, bool& sawversion);
+    [[nodiscard]] LoadStatus loadBinary(const QByteArray& raw);
+    [[nodiscard]] LoadStatus loadLegacyJson(const QByteArray& raw);
     void sortAndDeduplicateCold();
-    void writeGroupEntries(QByteArray& out, bool& first, const QString& base,
-                           const EntryMap& group,
-                           std::vector<std::string>& activepaths) const;
 
     std::vector<char> m_arena;
     QMap<QString, EntryMap> m_entries;

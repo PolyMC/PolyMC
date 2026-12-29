@@ -259,7 +259,12 @@ void HttpMetaCache::Load()
     const QByteArray raw = index.readAll();
     index.close();
 
-    if (m_store->load(raw) == MetaCacheStore::LoadStatus::Damaged)
+    const auto status = m_store->load(raw);
+    if (status == MetaCacheStore::LoadStatus::Migrated)
+    {
+        SaveEventually();
+    }
+    else if (status == MetaCacheStore::LoadStatus::Damaged)
     {
         qCWarning(lcNet) << "The cache index" << m_index_file
                          << "is damaged, ignoring it";

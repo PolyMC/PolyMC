@@ -14,6 +14,7 @@ set(TEST_SOURCES
     TexturePackParse_test.cpp
     DataPackParse_test.cpp
     MetaComponentParse_test.cpp
+    MetaCacheStore_test.cpp
     ParseUtils_test.cpp
     Task_test.cpp
     INIFile_test.cpp

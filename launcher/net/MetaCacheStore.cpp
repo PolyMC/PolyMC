@@ -16,27 +16,225 @@
  */
 
 #include "MetaCacheStore.h"
+#include "BitCast.h"
 #include "FileSystem.h"
 #include "Logging.h"
 
 #include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+
+#include <zlib.h>
 
 #include <algorithm>
-#include <charconv>
-#include <cmath>
-#include <cstdlib>
+#include <bit>
+#include <cstring>
 #include <limits>
+#include <string>
+#include <type_traits>
 #include <utility>
+
+using namespace Qt::StringLiterals;
 
 namespace
 {
 
+constexpr char k_magic[8] = {'P', 'M', 'C', 'M', 'C', 'H', '\0', '\0'};
+constexpr uint32_t k_binary_version = 2;
+constexpr size_t k_header_size = 24;
+constexpr size_t k_record_size = 60;
+constexpr uint8_t k_known_flags = 0x03U;
 constexpr char k_hex_digits[] = "0123456789abcdef";
 
 std::string_view toView(const QByteArray& bytes) noexcept
 {
     return std::string_view(bytes.constData(),
                             static_cast<size_t>(bytes.size()));
+}
+
+template <typename T>
+constexpr T byteSwap(T value) noexcept
+{
+    static_assert(std::is_unsigned_v<T>);
+    if constexpr (sizeof(T) == 1)
+    {
+        return value;
+    }
+    else if constexpr (sizeof(T) == 2)
+    {
+        return static_cast<T>((value >> 8) | (value << 8));
+    }
+    else if constexpr (sizeof(T) == 4)
+    {
+        return ((value & 0x000000FFU) << 24) | ((value & 0x0000FF00U) << 8) |
+               ((value & 0x00FF0000U) >> 8) | ((value & 0xFF000000U) >> 24);
+    }
+    else
+    {
+        static_assert(sizeof(T) == 8);
+        return ((value & 0x00000000000000FFULL) << 56) |
+               ((value & 0x000000000000FF00ULL) << 40) |
+               ((value & 0x0000000000FF0000ULL) << 24) |
+               ((value & 0x00000000FF000000ULL) << 8) |
+               ((value & 0x000000FF00000000ULL) >> 8) |
+               ((value & 0x0000FF0000000000ULL) >> 24) |
+               ((value & 0x00FF000000000000ULL) >> 40) |
+               ((value & 0xFF00000000000000ULL) >> 56);
+    }
+}
+
+class BinaryReader
+{
+public:
+    BinaryReader(const char* data, size_t size) noexcept
+        : m_data(data), m_size(size)
+    {
+    }
+
+    [[nodiscard]] size_t offset() const noexcept
+    {
+        return m_pos;
+    }
+
+    [[nodiscard]] size_t remaining() const noexcept
+    {
+        return m_size - m_pos;
+    }
+
+    bool readBytes(void* dst, size_t size) noexcept
+    {
+        if (size > remaining())
+        {
+            return false;
+        }
+        if (size > 0)
+        {
+            std::memcpy(dst, m_data + m_pos, size);
+            m_pos += size;
+        }
+        return true;
+    }
+
+    bool readView(size_t size, std::string_view& out) noexcept
+    {
+        if (size > remaining())
+        {
+            return false;
+        }
+        out = std::string_view(m_data + m_pos, size);
+        m_pos += size;
+        return true;
+    }
+
+    bool skip(size_t size) noexcept
+    {
+        if (size > remaining())
+        {
+            return false;
+        }
+        m_pos += size;
+        return true;
+    }
+
+    template <typename T>
+    bool readLE(T& out) noexcept
+    {
+        static_assert(std::is_integral_v<T>);
+        using Unsigned = std::make_unsigned_t<T>;
+        Unsigned raw = 0;
+        if (!readBytes(&raw, sizeof(raw)))
+        {
+            return false;
+        }
+        if constexpr (std::endian::native != std::endian::little &&
+                      sizeof(T) > 1)
+        {
+            raw = byteSwap(raw);
+        }
+        out = bitCast<T>(raw);
+        return true;
+    }
+
+private:
+    const char* m_data = nullptr;
+    size_t m_size = 0;
+    size_t m_pos = 0;
+};
+
+class BinaryWriter
+{
+public:
+    explicit BinaryWriter(QByteArray& out) noexcept : m_out(out) {}
+
+    [[nodiscard]] size_t offset() const noexcept
+    {
+        return static_cast<size_t>(m_out.size());
+    }
+
+    void writeBytes(const void* src, size_t size)
+    {
+        if (size > 0)
+        {
+            m_out.append(bitCast<const char*>(src),
+                         static_cast<qsizetype>(size));
+        }
+    }
+
+    void writeView(std::string_view view)
+    {
+        if (!view.empty())
+        {
+            m_out.append(view.data(), static_cast<qsizetype>(view.size()));
+        }
+    }
+
+    template <typename T>
+    void writeLE(T value)
+    {
+        static_assert(std::is_integral_v<T>);
+        using Unsigned = std::make_unsigned_t<T>;
+        Unsigned raw = bitCast<Unsigned>(value);
+        if constexpr (std::endian::native != std::endian::little &&
+                      sizeof(T) > 1)
+        {
+            raw = byteSwap(raw);
+        }
+        writeBytes(&raw, sizeof(raw));
+    }
+
+    template <typename T>
+    void patchLE(size_t offset, T value) noexcept
+    {
+        static_assert(std::is_integral_v<T>);
+        using Unsigned = std::make_unsigned_t<T>;
+        Unsigned raw = bitCast<Unsigned>(value);
+        if constexpr (std::endian::native != std::endian::little &&
+                      sizeof(T) > 1)
+        {
+            raw = byteSwap(raw);
+        }
+        std::memcpy(m_out.data() + offset, &raw, sizeof(raw));
+    }
+
+private:
+    QByteArray& m_out;
+};
+
+uint32_t computeCrc32(const char* data, size_t size) noexcept
+{
+    uLong crc = crc32(0L, Z_NULL, 0);
+    constexpr size_t k_chunk = 1U << 30;
+    size_t pos = 0;
+    while (pos < size)
+    {
+        const size_t step = (std::min)(size - pos, k_chunk);
+        crc = crc32(crc, bitCast<const Bytef*>(data + pos),
+                    static_cast<uInt>(step));
+        pos += step;
+    }
+    return static_cast<uint32_t>(crc);
 }
 
 int hexNibble(char ch) noexcept
@@ -75,174 +273,64 @@ bool parseHexMd5(std::string_view hex, std::array<uint8_t, 16>& out) noexcept
     return true;
 }
 
-void formatHexMd5(const std::array<uint8_t, 16>& md5, char (&buf)[32]) noexcept
+QByteArray hexMd5ToByteArray(const std::array<uint8_t, 16>& md5)
 {
+    char buf[32];
     for (size_t i = 0; i < 16; ++i)
     {
         buf[i * 2] = k_hex_digits[md5[i] >> 4];
         buf[i * 2 + 1] = k_hex_digits[md5[i] & 0x0FU];
     }
-}
-
-QByteArray hexMd5ToByteArray(const std::array<uint8_t, 16>& md5)
-{
-    char buf[32];
-    formatHexMd5(md5, buf);
     return QByteArray(buf, 32);
 }
 
-void appendUtf8Codepoint(std::string& out, uint32_t cp)
+bool appendEntryStrings(std::vector<char>& arena, std::string_view path,
+                        std::string_view etag, std::string_view remote,
+                        uint32_t& dataoff, uint16_t& pathlen,
+                        uint16_t& etaglen, uint16_t& remotelen)
 {
-    if (cp <= 0x7FU)
+    constexpr size_t k_max_u16 = (std::numeric_limits<uint16_t>::max)();
+    constexpr size_t k_max_u32 = (std::numeric_limits<uint32_t>::max)();
+
+    if (path.size() > k_max_u16 || etag.size() > k_max_u16 ||
+        remote.size() > k_max_u16)
     {
-        out.push_back(static_cast<char>(cp));
+        return false;
     }
-    else if (cp <= 0x7FFU)
+    const size_t total = path.size() + etag.size() + remote.size();
+    if (arena.size() > k_max_u32 - total)
     {
-        out.push_back(static_cast<char>(0xC0U | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
+        return false;
     }
-    else if (cp <= 0xFFFFU)
-    {
-        out.push_back(static_cast<char>(0xE0U | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80U | ((cp >> 6) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
-    }
-    else if (cp <= 0x10FFFFU)
-    {
-        out.push_back(static_cast<char>(0xF0U | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80U | ((cp >> 12) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | ((cp >> 6) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
-    }
+
+    dataoff = static_cast<uint32_t>(arena.size());
+    pathlen = static_cast<uint16_t>(path.size());
+    etaglen = static_cast<uint16_t>(etag.size());
+    remotelen = static_cast<uint16_t>(remote.size());
+
+    arena.insert(arena.end(), path.begin(), path.end());
+    arena.insert(arena.end(), etag.begin(), etag.end());
+    arena.insert(arena.end(), remote.begin(), remote.end());
+    return true;
 }
 
-void appendJsonString(QByteArray& out, std::string_view text)
+void writeRecord(BinaryWriter& writer, qint64 changed, qint64 validated,
+                 qint64 age, qint64 maxage,
+                 const std::array<uint8_t, 16>& md5, uint32_t dataoff,
+                 uint16_t pathlen, uint16_t etaglen, uint16_t remotelen,
+                 uint8_t flags)
 {
-    out.append('"');
-    size_t chunk_start = 0;
-    for (size_t i = 0; i < text.size(); ++i)
-    {
-        const auto byte = static_cast<unsigned char>(text[i]);
-        if (byte >= 0x20U && byte != '"' && byte != '\\')
-        {
-            continue;
-        }
-        if (i > chunk_start)
-        {
-            out.append(text.data() + chunk_start,
-                       static_cast<qsizetype>(i - chunk_start));
-        }
-        switch (byte)
-        {
-            case '"':
-                out.append("\\\"", 2);
-                break;
-            case '\\':
-                out.append("\\\\", 2);
-                break;
-            case '\b':
-                out.append("\\b", 2);
-                break;
-            case '\f':
-                out.append("\\f", 2);
-                break;
-            case '\n':
-                out.append("\\n", 2);
-                break;
-            case '\r':
-                out.append("\\r", 2);
-                break;
-            case '\t':
-                out.append("\\t", 2);
-                break;
-            default:
-            {
-                char esc[6] = {'\\', 'u', '0', '0', k_hex_digits[byte >> 4],
-                               k_hex_digits[byte & 0x0FU]};
-                out.append(esc, 6);
-                break;
-            }
-        }
-        chunk_start = i + 1;
-    }
-    if (chunk_start < text.size())
-    {
-        out.append(text.data() + chunk_start,
-                   static_cast<qsizetype>(text.size() - chunk_start));
-    }
-    out.append('"');
-}
-
-void appendInt64(QByteArray& out, qint64 value)
-{
-    char buf[32];
-    const auto res = std::to_chars(buf, buf + sizeof(buf), value);
-    out.append(buf, res.ptr - buf);
-}
-
-void writeJsonEntry(QByteArray& out, bool& first, std::string_view base,
-                    std::string_view path, std::string_view md5,
-                    std::string_view etag, qint64 changed, qint64 validated,
-                    std::string_view remote, bool eternal, qint64 age,
-                    qint64 maxage)
-{
-    if (!first)
-    {
-        out.append(",\n", 2);
-    }
-    first = false;
-    out.append("{\"base\":", 8);
-    appendJsonString(out, base);
-    if (!eternal)
-    {
-        out.append(",\"current_age\":", 15);
-        appendInt64(out, age);
-    }
-    if (!etag.empty())
-    {
-        out.append(",\"etag\":", 8);
-        appendJsonString(out, etag);
-    }
-    if (eternal)
-    {
-        out.append(",\"eternal\":true", 15);
-    }
-    out.append(",\"last_changed_timestamp\":", 26);
-    appendInt64(out, changed);
-    out.append(",\"last_validated_timestamp\":", 28);
-    appendInt64(out, validated);
-    if (!eternal)
-    {
-        out.append(",\"max_age\":", 11);
-        appendInt64(out, maxage);
-    }
-    if (!md5.empty())
-    {
-        out.append(",\"md5sum\":", 10);
-        appendJsonString(out, md5);
-    }
-    if (!path.empty())
-    {
-        out.append(",\"path\":", 8);
-        appendJsonString(out, path);
-    }
-    if (!remote.empty())
-    {
-        out.append(",\"remote_changed_timestamp\":", 28);
-        appendJsonString(out, remote);
-    }
-    out.append('}');
-}
-
-uint32_t appendToArena(std::vector<char>& arena, std::string_view text)
-{
-    const uint32_t offset = static_cast<uint32_t>(arena.size());
-    if (!text.empty())
-    {
-        arena.insert(arena.end(), text.begin(), text.end());
-    }
-    return offset;
+    writer.writeLE<int64_t>(changed);
+    writer.writeLE<int64_t>(validated);
+    writer.writeLE<int64_t>(age);
+    writer.writeLE<int64_t>(maxage);
+    writer.writeBytes(md5.data(), md5.size());
+    writer.writeLE<uint32_t>(dataoff);
+    writer.writeLE<uint16_t>(pathlen);
+    writer.writeLE<uint16_t>(etaglen);
+    writer.writeLE<uint16_t>(remotelen);
+    writer.writeLE<uint8_t>(flags);
+    writer.writeLE<uint8_t>(0);
 }
 
 struct ColdPathLess
@@ -255,547 +343,35 @@ struct ColdPathLess
     }
 };
 
-struct StringViewLess
+struct ActiveEntryRef
 {
-    bool operator()(const std::string& first,
-                    std::string_view second) const noexcept
+    std::string m_path;
+    const MetaEntry* m_entry = nullptr;
+};
+
+struct ActivePathLess
+{
+    bool operator()(const ActiveEntryRef& first,
+                    const ActiveEntryRef& second) const noexcept
     {
-        return std::string_view(first) < second;
+        return first.m_path < second.m_path;
     }
 };
 
-bool containsSorted(const std::vector<std::string>& sorted,
-                    std::string_view target) noexcept
+bool looksLikeJsonObject(const QByteArray& raw) noexcept
 {
-    const auto it = std::lower_bound(sorted.begin(), sorted.end(), target,
-                                     StringViewLess{});
-    return it != sorted.end() && std::string_view(*it) == target;
+    for (const char ch : raw)
+    {
+        if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')
+        {
+            continue;
+        }
+        return ch == '{';
+    }
+    return false;
 }
 
 }  // namespace
-
-struct MetaCacheStore::ParsedEntry
-{
-    std::string m_base;
-    std::string m_path;
-    std::string m_md5sum;
-    std::string m_etag;
-    std::string m_remote_changed;
-    qint64 m_local_changed = 0;
-    qint64 m_local_validated = 0;
-    qint64 m_current_age = 0;
-    qint64 m_max_age = 0;
-    bool m_eternal = false;
-
-    void clear() noexcept
-    {
-        m_base.clear();
-        m_path.clear();
-        m_md5sum.clear();
-        m_etag.clear();
-        m_remote_changed.clear();
-        m_local_changed = 0;
-        m_local_validated = 0;
-        m_current_age = 0;
-        m_max_age = 0;
-        m_eternal = false;
-    }
-};
-
-class MetaCacheStore::JsonScanner
-{
-public:
-    explicit JsonScanner(std::string_view input) noexcept : m_input(input) {}
-
-    void skipWs() noexcept
-    {
-        while (m_pos < m_input.size())
-        {
-            const char ch = m_input[m_pos];
-            if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n')
-            {
-                break;
-            }
-            ++m_pos;
-        }
-    }
-
-    [[nodiscard]] bool eof() const noexcept
-    {
-        return m_pos >= m_input.size();
-    }
-
-    [[nodiscard]] char peekNonWs() noexcept
-    {
-        skipWs();
-        return m_pos < m_input.size() ? m_input[m_pos] : '\0';
-    }
-
-    bool consume(char expected) noexcept
-    {
-        if (peekNonWs() != expected)
-        {
-            return false;
-        }
-        ++m_pos;
-        return true;
-    }
-
-    bool parseString(std::string& out)
-    {
-        if (!consume('"'))
-        {
-            return false;
-        }
-        out.clear();
-        const size_t start = m_pos;
-        while (m_pos < m_input.size())
-        {
-            const auto byte = static_cast<unsigned char>(m_input[m_pos]);
-            if (byte == '"')
-            {
-                out.assign(m_input.data() + start, m_pos - start);
-                ++m_pos;
-                return true;
-            }
-            if (byte == '\\')
-            {
-                out.assign(m_input.data() + start, m_pos - start);
-                return parseEscapedTail(out);
-            }
-            if (byte < 0x20U)
-            {
-                return false;
-            }
-            ++m_pos;
-        }
-        return false;
-    }
-
-    bool parseBool(bool& out) noexcept
-    {
-        skipWs();
-        if (m_input.substr(m_pos, 4) == "true")
-        {
-            m_pos += 4;
-            out = true;
-            return true;
-        }
-        if (m_input.substr(m_pos, 5) == "false")
-        {
-            m_pos += 5;
-            out = false;
-            return true;
-        }
-        return false;
-    }
-
-    bool parseNumber(double& out) noexcept
-    {
-        skipWs();
-        const size_t start = m_pos;
-        if (m_pos < m_input.size() && m_input[m_pos] == '-')
-        {
-            ++m_pos;
-        }
-        if (m_pos >= m_input.size())
-        {
-            return false;
-        }
-        if (m_input[m_pos] == '0')
-        {
-            ++m_pos;
-        }
-        else if (m_input[m_pos] >= '1' && m_input[m_pos] <= '9')
-        {
-            skipDigits();
-        }
-        else
-        {
-            return false;
-        }
-
-        bool is_float = false;
-        if (m_pos < m_input.size() && m_input[m_pos] == '.')
-        {
-            is_float = true;
-            ++m_pos;
-            if (!skipDigits())
-            {
-                return false;
-            }
-        }
-        if (m_pos < m_input.size() &&
-            (m_input[m_pos] == 'e' || m_input[m_pos] == 'E'))
-        {
-            is_float = true;
-            ++m_pos;
-            if (m_pos < m_input.size() &&
-                (m_input[m_pos] == '+' || m_input[m_pos] == '-'))
-            {
-                ++m_pos;
-            }
-            if (!skipDigits())
-            {
-                return false;
-            }
-        }
-
-        const char* begin = m_input.data() + start;
-        const char* end = m_input.data() + m_pos;
-        if (!is_float)
-        {
-            qint64 int_val = 0;
-            const auto res = std::from_chars(begin, end, int_val);
-            if (res.ec == std::errc{} && res.ptr == end)
-            {
-                out = static_cast<double>(int_val);
-                return true;
-            }
-        }
-        char buf[128];
-        const size_t len = static_cast<size_t>(end - begin);
-        if (len >= sizeof(buf))
-        {
-            return false;
-        }
-        std::copy_n(begin, len, buf);
-        buf[len] = '\0';
-        char* parse_end = nullptr;
-        out = std::strtod(buf, &parse_end);
-        return parse_end == buf + len && std::isfinite(out);
-    }
-
-    bool parseStringOrSkip(std::string& out)
-    {
-        return peekNonWs() == '"' ? parseString(out) : skipValue();
-    }
-
-    bool parseInt64OrSkip(qint64& out)
-    {
-        const char ch = peekNonWs();
-        if (ch != '-' && (ch < '0' || ch > '9'))
-        {
-            return skipValue();
-        }
-        double val = 0.0;
-        if (!parseNumber(val))
-        {
-            return false;
-        }
-        out = static_cast<qint64>(val);
-        return true;
-    }
-
-    bool parseBoolOrSkip(bool& out)
-    {
-        const char ch = peekNonWs();
-        return (ch == 't' || ch == 'f') ? parseBool(out) : skipValue();
-    }
-
-    bool skipValue(int depth = 0)
-    {
-        if (depth > 32)
-        {
-            return false;
-        }
-        const char ch = peekNonWs();
-        if (ch == '\0')
-        {
-            return false;
-        }
-        if (ch == '"')
-        {
-            std::string ignored;
-            return parseString(ignored);
-        }
-        if (ch == '{')
-        {
-            return skipObject(depth + 1);
-        }
-        if (ch == '[')
-        {
-            return skipArray(depth + 1);
-        }
-        if (ch == 't' || ch == 'f')
-        {
-            bool ignored = false;
-            return parseBool(ignored);
-        }
-        if (ch == 'n')
-        {
-            if (m_input.substr(m_pos, 4) != "null")
-            {
-                return false;
-            }
-            m_pos += 4;
-            return true;
-        }
-        double ignored = 0.0;
-        return parseNumber(ignored);
-    }
-
-    bool parseEntryObject(ParsedEntry& entry, std::string& key)
-    {
-        entry.clear();
-        if (!consume('{'))
-        {
-            return false;
-        }
-        if (consume('}'))
-        {
-            return true;
-        }
-        while (true)
-        {
-            if (!parseString(key) || !consume(':') ||
-                !parseEntryField(key, entry))
-            {
-                return false;
-            }
-            if (consume('}'))
-            {
-                return true;
-            }
-            if (!consume(','))
-            {
-                return false;
-            }
-        }
-    }
-
-private:
-    bool parseEntryField(std::string_view key, ParsedEntry& entry)
-    {
-        if (key == "base")
-        {
-            return parseStringOrSkip(entry.m_base);
-        }
-        if (key == "path")
-        {
-            return parseStringOrSkip(entry.m_path);
-        }
-        if (key == "md5sum")
-        {
-            return parseStringOrSkip(entry.m_md5sum);
-        }
-        if (key == "etag")
-        {
-            return parseStringOrSkip(entry.m_etag);
-        }
-        if (key == "remote_changed_timestamp")
-        {
-            return parseStringOrSkip(entry.m_remote_changed);
-        }
-        if (key == "last_changed_timestamp")
-        {
-            return parseInt64OrSkip(entry.m_local_changed);
-        }
-        if (key == "last_validated_timestamp")
-        {
-            return parseInt64OrSkip(entry.m_local_validated);
-        }
-        if (key == "current_age")
-        {
-            return parseInt64OrSkip(entry.m_current_age);
-        }
-        if (key == "max_age")
-        {
-            return parseInt64OrSkip(entry.m_max_age);
-        }
-        if (key == "eternal")
-        {
-            return parseBoolOrSkip(entry.m_eternal);
-        }
-        return skipValue();
-    }
-
-    bool skipDigits() noexcept
-    {
-        const size_t start = m_pos;
-        while (m_pos < m_input.size() && m_input[m_pos] >= '0' &&
-               m_input[m_pos] <= '9')
-        {
-            ++m_pos;
-        }
-        return m_pos > start;
-    }
-
-    bool parseHex4(uint32_t& out) noexcept
-    {
-        if (m_pos + 4 > m_input.size())
-        {
-            return false;
-        }
-        uint32_t value = 0;
-        for (size_t i = 0; i < 4; ++i)
-        {
-            const int nib = hexNibble(m_input[m_pos + i]);
-            if (nib < 0)
-            {
-                return false;
-            }
-            value = (value << 4) | static_cast<uint32_t>(nib);
-        }
-        m_pos += 4;
-        out = value;
-        return true;
-    }
-
-    bool parseUnicodeEscape(std::string& out)
-    {
-        uint32_t unit = 0;
-        if (!parseHex4(unit))
-        {
-            return false;
-        }
-        if (unit >= 0xDC00U && unit <= 0xDFFFU)
-        {
-            appendUtf8Codepoint(out, 0xFFFDU);
-            return true;
-        }
-        if (unit < 0xD800U || unit > 0xDBFFU)
-        {
-            appendUtf8Codepoint(out, unit);
-            return true;
-        }
-        if (m_pos + 2 <= m_input.size() && m_input[m_pos] == '\\' &&
-            m_input[m_pos + 1] == 'u')
-        {
-            m_pos += 2;
-            uint32_t low = 0;
-            if (!parseHex4(low))
-            {
-                return false;
-            }
-            if (low >= 0xDC00U && low <= 0xDFFFU)
-            {
-                appendUtf8Codepoint(
-                    out,
-                    0x10000U + (((unit - 0xD800U) << 10) | (low - 0xDC00U)));
-                return true;
-            }
-        }
-        appendUtf8Codepoint(out, 0xFFFDU);
-        return true;
-    }
-
-    bool parseEscapedTail(std::string& out)
-    {
-        while (m_pos < m_input.size())
-        {
-            const auto byte = static_cast<unsigned char>(m_input[m_pos]);
-            if (byte == '"')
-            {
-                ++m_pos;
-                return true;
-            }
-            if (byte < 0x20U)
-            {
-                return false;
-            }
-            if (byte != '\\')
-            {
-                out.push_back(static_cast<char>(byte));
-                ++m_pos;
-                continue;
-            }
-            ++m_pos;
-            if (m_pos >= m_input.size())
-            {
-                return false;
-            }
-            switch (m_input[m_pos++])
-            {
-                case '"':
-                    out.push_back('"');
-                    break;
-                case '\\':
-                    out.push_back('\\');
-                    break;
-                case '/':
-                    out.push_back('/');
-                    break;
-                case 'b':
-                    out.push_back('\b');
-                    break;
-                case 'f':
-                    out.push_back('\f');
-                    break;
-                case 'n':
-                    out.push_back('\n');
-                    break;
-                case 'r':
-                    out.push_back('\r');
-                    break;
-                case 't':
-                    out.push_back('\t');
-                    break;
-                case 'u':
-                    if (!parseUnicodeEscape(out))
-                    {
-                        return false;
-                    }
-                    break;
-                default:
-                    return false;
-            }
-        }
-        return false;
-    }
-
-    bool skipObject(int depth)
-    {
-        ++m_pos;
-        if (consume('}'))
-        {
-            return true;
-        }
-        std::string key;
-        while (true)
-        {
-            if (!parseString(key) || !consume(':') || !skipValue(depth))
-            {
-                return false;
-            }
-            if (consume('}'))
-            {
-                return true;
-            }
-            if (!consume(','))
-            {
-                return false;
-            }
-        }
-    }
-
-    bool skipArray(int depth)
-    {
-        ++m_pos;
-        if (consume(']'))
-        {
-            return true;
-        }
-        while (true)
-        {
-            if (!skipValue(depth))
-            {
-                return false;
-            }
-            if (consume(']'))
-            {
-                return true;
-            }
-            if (!consume(','))
-            {
-                return false;
-            }
-        }
-    }
-
-    std::string_view m_input;
-    size_t m_pos = 0;
-};
 
 void MetaCacheStore::addBase(const QString& base, const QString& root)
 {
@@ -831,6 +407,11 @@ std::string_view MetaCacheStore::arenaSlice(uint32_t offset,
     return std::string_view(m_arena.data() + offset, length);
 }
 
+std::string_view MetaCacheStore::pathSlice(const ColdEntry& cold) const noexcept
+{
+    return arenaSlice(cold.m_data_off, cold.m_path_len);
+}
+
 const MetaCacheStore::ColdEntry* MetaCacheStore::findCold(
     const EntryMap& group, std::string_view path) const noexcept
 {
@@ -840,8 +421,7 @@ const MetaCacheStore::ColdEntry* MetaCacheStore::findCold(
     {
         const size_t mid = low + ((high - low) / 2);
         const auto& candidate = group.m_cold[mid];
-        const int cmp =
-            arenaSlice(candidate.m_path_off, candidate.m_path_len).compare(path);
+        const int cmp = pathSlice(candidate).compare(path);
         if (cmp < 0)
         {
             low = mid + 1;
@@ -871,19 +451,24 @@ MetaEntryPtr MetaCacheStore::hydrateCold(const QString& base,
     {
         entry->m_md5sum = hexMd5ToByteArray(cold.m_md5);
     }
-    const std::string_view etag = arenaSlice(cold.m_etag_off, cold.m_etag_len);
+
+    const uint32_t etag_off = cold.m_data_off + cold.m_path_len;
+    const std::string_view etag = arenaSlice(etag_off, cold.m_etag_len);
     if (!etag.empty())
     {
         entry->m_etag =
             QByteArray(etag.data(), static_cast<qsizetype>(etag.size()));
     }
+
+    const uint32_t remote_off = etag_off + cold.m_etag_len;
     const std::string_view remote =
-        arenaSlice(cold.m_remote_changed_off, cold.m_remote_changed_len);
+        arenaSlice(remote_off, cold.m_remote_changed_len);
     if (!remote.empty())
     {
         entry->m_remote_changed_timestamp =
             QByteArray(remote.data(), static_cast<qsizetype>(remote.size()));
     }
+
     entry->m_local_changed_timestamp = cold.m_local_changed;
     entry->m_local_validated_timestamp = cold.m_local_validated;
     entry->m_is_eternal = (cold.m_flags & ColdEntry::Eternal) != 0;
@@ -977,218 +562,266 @@ void MetaCacheStore::clearLoadedData()
     }
 }
 
-std::vector<MetaCacheStore::BaseBinding> MetaCacheStore::buildBaseLookup()
+MetaCacheStore::LoadStatus MetaCacheStore::load(const QByteArray& raw)
 {
-    std::vector<BaseBinding> bases;
-    bases.reserve(static_cast<size_t>(m_entries.size()));
-    for (auto it = m_entries.begin(); it != m_entries.end(); ++it)
+    clearLoadedData();
+    if (raw.size() >= static_cast<qsizetype>(sizeof(k_magic)) &&
+        std::memcmp(raw.constData(), k_magic, sizeof(k_magic)) == 0)
     {
-        const QByteArray utf8 = it.key().toUtf8();
-        bases.push_back(
-            {std::string(utf8.constData(), static_cast<size_t>(utf8.size())),
-             it.key(), &it.value()});
+        return loadBinary(raw);
     }
-    return bases;
+    if (looksLikeJsonObject(raw))
+    {
+        return loadLegacyJson(raw);
+    }
+    return LoadStatus::Damaged;
 }
 
-bool MetaCacheStore::tryAppendCold(EntryMap& group, const ParsedEntry& parsed)
+MetaCacheStore::LoadStatus MetaCacheStore::loadBinary(const QByteArray& raw)
 {
-    constexpr size_t k_max_u16 = (std::numeric_limits<uint16_t>::max)();
-    constexpr size_t k_max_u32 = (std::numeric_limits<uint32_t>::max)();
-
-    std::array<uint8_t, 16> md5_bytes{};
-    if (!parsed.m_md5sum.empty() && !parseHexMd5(parsed.m_md5sum, md5_bytes))
+    const size_t total_size = static_cast<size_t>(raw.size());
+    if (total_size < k_header_size)
     {
-        return false;
-    }
-    if (parsed.m_path.size() > k_max_u16 || parsed.m_etag.size() > k_max_u16 ||
-        parsed.m_remote_changed.size() > k_max_u16)
-    {
-        return false;
-    }
-    const size_t needed = parsed.m_path.size() + parsed.m_etag.size() +
-                          parsed.m_remote_changed.size();
-    if (m_arena.size() > k_max_u32 - needed)
-    {
-        return false;
+        return LoadStatus::Damaged;
     }
 
-    ColdEntry cold;
-    cold.m_local_changed = parsed.m_local_changed;
-    cold.m_local_validated = parsed.m_local_validated;
-    if (parsed.m_eternal)
+    BinaryReader header(raw.constData(), total_size);
+    if (!header.skip(sizeof(k_magic)))
     {
-        cold.m_flags |= ColdEntry::Eternal;
+        return LoadStatus::Damaged;
     }
-    else
-    {
-        cold.m_current_age = parsed.m_current_age;
-        cold.m_max_age = parsed.m_max_age;
-    }
-    if (!parsed.m_md5sum.empty())
-    {
-        cold.m_md5 = md5_bytes;
-        cold.m_flags |= ColdEntry::HasMd5;
-    }
-    cold.m_path_off = appendToArena(m_arena, parsed.m_path);
-    cold.m_path_len = static_cast<uint16_t>(parsed.m_path.size());
-    cold.m_etag_off = appendToArena(m_arena, parsed.m_etag);
-    cold.m_etag_len = static_cast<uint16_t>(parsed.m_etag.size());
-    cold.m_remote_changed_off = appendToArena(m_arena, parsed.m_remote_changed);
-    cold.m_remote_changed_len =
-        static_cast<uint16_t>(parsed.m_remote_changed.size());
-    group.m_cold.push_back(cold);
-    return true;
-}
 
-void MetaCacheStore::ingestEntry(const std::vector<BaseBinding>& bases,
-                                 const ParsedEntry& parsed)
-{
-    const BaseBinding* binding = nullptr;
-    for (const BaseBinding& candidate : bases)
+    uint32_t version = 0;
+    uint32_t base_count = 0;
+    uint32_t arena_size = 0;
+    uint32_t expected_crc = 0;
+    if (!header.readLE(version) || !header.readLE(base_count) ||
+        !header.readLE(arena_size) || !header.readLE(expected_crc))
     {
-        if (candidate.m_utf8 == parsed.m_base)
+        return LoadStatus::Damaged;
+    }
+
+    if (version != k_binary_version)
+    {
+        return LoadStatus::UnsupportedVersion;
+    }
+
+    const size_t payload_size = total_size - k_header_size;
+    if (arena_size > payload_size)
+    {
+        return LoadStatus::Damaged;
+    }
+
+    const uint32_t actual_crc =
+        computeCrc32(raw.constData() + k_header_size, payload_size);
+    if (actual_crc != expected_crc)
+    {
+        return LoadStatus::Damaged;
+    }
+
+    const size_t sections_size = payload_size - arena_size;
+    const char* arena_ptr = raw.constData() + k_header_size + sections_size;
+    BinaryReader sections(raw.constData() + k_header_size, sections_size);
+
+    m_arena.assign(arena_ptr, arena_ptr + arena_size);
+
+    for (uint32_t b = 0; b < base_count; ++b)
+    {
+        uint16_t base_len = 0;
+        uint32_t entry_count = 0;
+        std::string_view base_view;
+        if (!sections.readLE(base_len) || !sections.readLE(entry_count) ||
+            !sections.readView(base_len, base_view))
         {
-            binding = &candidate;
-            break;
+            clearLoadedData();
+            return LoadStatus::Damaged;
         }
-    }
-    if (!binding)
-    {
-        return;
-    }
-
-    const QString qpath = QString::fromUtf8(
-        parsed.m_path.data(), static_cast<qsizetype>(parsed.m_path.size()));
-    if (!FS::isSafeRelativePath(qpath))
-    {
-        qCWarning(lcNet) << "Ignoring unsafe cached path in metacache index:"
-                         << qpath;
-        return;
-    }
-
-    if (tryAppendCold(*binding->m_map, parsed))
-    {
-        if (!binding->m_map->m_active.isEmpty())
+        if (entry_count > sections.remaining() / k_record_size)
         {
-            binding->m_map->m_active.remove(qpath);
+            clearLoadedData();
+            return LoadStatus::Damaged;
         }
-        return;
-    }
 
-    auto entry = std::make_shared<MetaEntry>(MetaEntry::PrivateTag{});
-    entry->m_base_id = binding->m_key;
-    entry->m_base_path = binding->m_map->m_base_path;
-    entry->m_relative_path = qpath;
-    entry->m_md5sum = QByteArray(
-        parsed.m_md5sum.data(), static_cast<qsizetype>(parsed.m_md5sum.size()));
-    entry->m_etag = QByteArray(parsed.m_etag.data(),
-                               static_cast<qsizetype>(parsed.m_etag.size()));
-    entry->m_remote_changed_timestamp =
-        QByteArray(parsed.m_remote_changed.data(),
-                   static_cast<qsizetype>(parsed.m_remote_changed.size()));
-    entry->m_local_changed_timestamp = parsed.m_local_changed;
-    entry->m_local_validated_timestamp = parsed.m_local_validated;
-    entry->m_is_eternal = parsed.m_eternal;
-    if (!entry->m_is_eternal)
-    {
-        entry->m_current_age = parsed.m_current_age;
-        entry->m_max_age = parsed.m_max_age;
-    }
-    entry->m_stale = false;
-    binding->m_map->m_active[qpath] = std::move(entry);
-}
-
-bool MetaCacheStore::parseEntriesArray(JsonScanner& scanner,
-                                       const std::vector<BaseBinding>& bases)
-{
-    if (scanner.peekNonWs() != '[')
-    {
-        return scanner.skipValue();
-    }
-    scanner.consume('[');
-    if (scanner.consume(']'))
-    {
-        return true;
-    }
-
-    std::string field_key;
-    ParsedEntry parsed;
-    while (true)
-    {
-        if (scanner.peekNonWs() == '{')
+        const QString base_key = QString::fromUtf8(
+            base_view.data(), static_cast<qsizetype>(base_view.size()));
+        const auto base_it = m_entries.find(base_key);
+        if (base_it == m_entries.end())
         {
-            if (!scanner.parseEntryObject(parsed, field_key))
+            if (!sections.skip(static_cast<size_t>(entry_count) *
+                               k_record_size))
             {
-                return false;
+                clearLoadedData();
+                return LoadStatus::Damaged;
             }
-            ingestEntry(bases, parsed);
+            continue;
         }
-        else if (!scanner.skipValue())
+        if (!base_it->m_cold.empty())
         {
-            return false;
+            clearLoadedData();
+            return LoadStatus::Damaged;
         }
 
-        if (scanner.consume(']'))
+        auto& cold_list = base_it->m_cold;
+        cold_list.reserve(entry_count);
+
+        bool has_prev = false;
+        std::string_view prev_path;
+        for (uint32_t i = 0; i < entry_count; ++i)
         {
-            return true;
-        }
-        if (!scanner.consume(','))
-        {
-            return false;
+            ColdEntry entry;
+            int64_t changed = 0;
+            int64_t validated = 0;
+            int64_t age = 0;
+            int64_t max_age = 0;
+            uint8_t reserved = 0;
+
+            if (!sections.readLE(changed) || !sections.readLE(validated) ||
+                !sections.readLE(age) || !sections.readLE(max_age) ||
+                !sections.readBytes(entry.m_md5.data(), entry.m_md5.size()) ||
+                !sections.readLE(entry.m_data_off) ||
+                !sections.readLE(entry.m_path_len) ||
+                !sections.readLE(entry.m_etag_len) ||
+                !sections.readLE(entry.m_remote_changed_len) ||
+                !sections.readLE(entry.m_flags) || !sections.readLE(reserved))
+            {
+                clearLoadedData();
+                return LoadStatus::Damaged;
+            }
+
+            if ((entry.m_flags & ~k_known_flags) != 0 || reserved != 0)
+            {
+                clearLoadedData();
+                return LoadStatus::Damaged;
+            }
+
+            const size_t span = static_cast<size_t>(entry.m_path_len) +
+                                static_cast<size_t>(entry.m_etag_len) +
+                                static_cast<size_t>(entry.m_remote_changed_len);
+            if (entry.m_data_off > arena_size ||
+                span > arena_size - entry.m_data_off)
+            {
+                clearLoadedData();
+                return LoadStatus::Damaged;
+            }
+
+            const std::string_view path_view = pathSlice(entry);
+            if (has_prev && path_view <= prev_path)
+            {
+                clearLoadedData();
+                return LoadStatus::Damaged;
+            }
+            has_prev = true;
+            prev_path = path_view;
+
+            const QString qpath = QString::fromUtf8(
+                path_view.data(), static_cast<qsizetype>(path_view.size()));
+            if (!FS::isSafeRelativePath(qpath))
+            {
+                qCWarning(lcNet)
+                    << "Ignoring unsafe cached path in metacache index:"
+                    << qpath;
+                continue;
+            }
+
+            entry.m_local_changed = changed;
+            entry.m_local_validated = validated;
+            if ((entry.m_flags & ColdEntry::Eternal) == 0)
+            {
+                entry.m_current_age = age;
+                entry.m_max_age = max_age;
+            }
+            cold_list.push_back(entry);
         }
     }
+
+    if (sections.remaining() != 0)
+    {
+        clearLoadedData();
+        return LoadStatus::Damaged;
+    }
+
+    return LoadStatus::Ok;
 }
 
-bool MetaCacheStore::parseRootObject(JsonScanner& scanner,
-                                     const std::vector<BaseBinding>& bases,
-                                     std::string& version, bool& sawversion)
+MetaCacheStore::LoadStatus MetaCacheStore::loadLegacyJson(const QByteArray& raw)
 {
-    if (!scanner.consume('{'))
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject())
     {
-        return false;
-    }
-    if (scanner.consume('}'))
-    {
-        return true;
+        return LoadStatus::Damaged;
     }
 
-    std::string top_key;
-    while (true)
+    const QJsonObject root = doc.object();
+    const QJsonValue version_val = root.value("version"_L1);
+    if (!version_val.isString() || version_val.toString() != "1"_L1)
     {
-        if (!scanner.parseString(top_key) || !scanner.consume(':'))
+        return LoadStatus::UnsupportedVersion;
+    }
+
+    m_arena.reserve(static_cast<size_t>(raw.size()) / 3);
+    const QJsonArray entries = root.value("entries"_L1).toArray();
+    for (const QJsonValue& value : entries)
+    {
+        if (!value.isObject())
         {
-            return false;
+            continue;
         }
-        if (top_key == "version")
+        const QJsonObject obj = value.toObject();
+        const QString base = obj.value("base"_L1).toString();
+        const auto base_it = m_entries.find(base);
+        if (base_it == m_entries.end())
         {
-            sawversion = scanner.peekNonWs() == '"';
-            if (!scanner.parseStringOrSkip(version))
-            {
-                return false;
-            }
-        }
-        else if (top_key == "entries")
-        {
-            if (!parseEntriesArray(scanner, bases))
-            {
-                return false;
-            }
-        }
-        else if (!scanner.skipValue())
-        {
-            return false;
+            continue;
         }
 
-        if (scanner.consume('}'))
+        const QString path = obj.value("path"_L1).toString();
+        if (!FS::isSafeRelativePath(path))
         {
-            return true;
+            qCWarning(lcNet)
+                << "Ignoring unsafe cached path in metacache index:" << path;
+            continue;
         }
-        if (!scanner.consume(','))
+
+        const QByteArray path_utf8 = path.toUtf8();
+        const QByteArray etag_utf8 = obj.value("etag"_L1).toString().toUtf8();
+        const QByteArray remote_utf8 =
+            obj.value("remote_changed_timestamp"_L1).toString().toUtf8();
+        const QByteArray md5_utf8 = obj.value("md5sum"_L1).toString().toUtf8();
+
+        ColdEntry cold;
+        cold.m_local_changed =
+            static_cast<qint64>(obj.value("last_changed_timestamp"_L1).toDouble());
+        cold.m_local_validated = static_cast<qint64>(
+            obj.value("last_validated_timestamp"_L1).toDouble());
+        if (obj.value("eternal"_L1).toBool())
         {
-            return false;
+            cold.m_flags |= ColdEntry::Eternal;
         }
+        else
+        {
+            cold.m_current_age =
+                static_cast<qint64>(obj.value("current_age"_L1).toDouble());
+            cold.m_max_age =
+                static_cast<qint64>(obj.value("max_age"_L1).toDouble());
+        }
+        if (!md5_utf8.isEmpty() && parseHexMd5(toView(md5_utf8), cold.m_md5))
+        {
+            cold.m_flags |= ColdEntry::HasMd5;
+        }
+
+        if (!appendEntryStrings(m_arena, toView(path_utf8), toView(etag_utf8),
+                                toView(remote_utf8), cold.m_data_off,
+                                cold.m_path_len, cold.m_etag_len,
+                                cold.m_remote_changed_len))
+        {
+            continue;
+        }
+        base_it->m_cold.push_back(cold);
     }
+
+    sortAndDeduplicateCold();
+    return LoadStatus::Migrated;
 }
 
 void MetaCacheStore::sortAndDeduplicateCold()
@@ -1206,8 +839,7 @@ void MetaCacheStore::sortAndDeduplicateCold()
         order.reserve(cold.size());
         for (size_t i = 0; i < cold.size(); ++i)
         {
-            order.emplace_back(
-                i, arenaSlice(cold[i].m_path_off, cold[i].m_path_len));
+            order.emplace_back(i, pathSlice(cold[i]));
         }
         std::stable_sort(order.begin(), order.end(), ColdPathLess{});
 
@@ -1227,126 +859,178 @@ void MetaCacheStore::sortAndDeduplicateCold()
     m_arena.shrink_to_fit();
 }
 
-MetaCacheStore::LoadStatus MetaCacheStore::load(const QByteArray& raw)
-{
-    clearLoadedData();
-    m_arena.reserve(static_cast<size_t>(raw.size()) / 3);
-
-    const auto base_lookup = buildBaseLookup();
-    JsonScanner scanner(toView(raw));
-    std::string version;
-    bool saw_version = false;
-    bool parse_ok = false;
-
-    if (parseRootObject(scanner, base_lookup, version, saw_version))
-    {
-        scanner.skipWs();
-        parse_ok = scanner.eof();
-    }
-
-    if (!parse_ok)
-    {
-        clearLoadedData();
-        return LoadStatus::Damaged;
-    }
-    if (!saw_version || version != "1")
-    {
-        clearLoadedData();
-        return LoadStatus::UnsupportedVersion;
-    }
-
-    sortAndDeduplicateCold();
-    return LoadStatus::Ok;
-}
-
-void MetaCacheStore::writeGroupEntries(
-    QByteArray& out, bool& first, const QString& base, const EntryMap& group,
-    std::vector<std::string>& activepaths) const
-{
-    const QByteArray base_utf8 = base.toUtf8();
-    const std::string_view base_view = toView(base_utf8);
-
-    activepaths.clear();
-    if (!group.m_active.isEmpty() && !group.m_cold.empty())
-    {
-        activepaths.reserve(static_cast<size_t>(group.m_active.size()));
-        for (auto act_it = group.m_active.cbegin();
-             act_it != group.m_active.cend(); ++act_it)
-        {
-            const QByteArray utf8 = act_it.key().toUtf8();
-            activepaths.emplace_back(utf8.constData(),
-                                     static_cast<size_t>(utf8.size()));
-        }
-        std::sort(activepaths.begin(), activepaths.end());
-    }
-
-    char md5_buf[32];
-    for (const ColdEntry& cold : group.m_cold)
-    {
-        const std::string_view path_view =
-            arenaSlice(cold.m_path_off, cold.m_path_len);
-        if (!activepaths.empty() && containsSorted(activepaths, path_view))
-        {
-            continue;
-        }
-        std::string_view md5_view;
-        if ((cold.m_flags & ColdEntry::HasMd5) != 0)
-        {
-            formatHexMd5(cold.m_md5, md5_buf);
-            md5_view = std::string_view(md5_buf, 32);
-        }
-        writeJsonEntry(
-            out, first, base_view, path_view, md5_view,
-            arenaSlice(cold.m_etag_off, cold.m_etag_len), cold.m_local_changed,
-            cold.m_local_validated,
-            arenaSlice(cold.m_remote_changed_off, cold.m_remote_changed_len),
-            (cold.m_flags & ColdEntry::Eternal) != 0, cold.m_current_age,
-            cold.m_max_age);
-    }
-
-    for (auto act_it = group.m_active.cbegin(); act_it != group.m_active.cend();
-         ++act_it)
-    {
-        const MetaEntryPtr& entry = act_it.value();
-        if (!entry || entry->m_stale)
-        {
-            continue;
-        }
-        const QByteArray path_utf8 = entry->m_relative_path.toUtf8();
-        writeJsonEntry(
-            out, first, base_view, toView(path_utf8), toView(entry->m_md5sum),
-            toView(entry->m_etag), entry->m_local_changed_timestamp,
-            entry->m_local_validated_timestamp,
-            toView(entry->m_remote_changed_timestamp), entry->m_is_eternal,
-            entry->m_current_age, entry->m_max_age);
-    }
-}
-
 QByteArray MetaCacheStore::serialize(qsizetype& basecount,
                                      size_t& entrycount) const
 {
     basecount = m_entries.size();
-    entrycount = 0;
+    size_t estimated_entries = 0;
     for (const auto& group : m_entries)
     {
-        entrycount +=
+        estimated_entries +=
             group.m_cold.size() + static_cast<size_t>(group.m_active.size());
     }
 
     QByteArray out;
-    out.reserve(
-        static_cast<qsizetype>(m_arena.size() + entrycount * 200 + 64));
-    out.append("{\"entries\":[\n", 13);
+    out.reserve(static_cast<qsizetype>(
+        k_header_size + static_cast<size_t>(m_entries.size()) * 32 +
+        estimated_entries * k_record_size + m_arena.size() + 64));
 
-    bool first = true;
-    std::vector<std::string> active_paths;
+    BinaryWriter writer(out);
+    writer.writeBytes(k_magic, sizeof(k_magic));
+    writer.writeLE<uint32_t>(k_binary_version);
+    writer.writeLE<uint32_t>(0);  // patched: written base count
+    writer.writeLE<uint32_t>(0);  // patched: arena size
+    writer.writeLE<uint32_t>(0);  // patched: crc32
+
+    std::vector<char> out_arena;
+    out_arena.reserve(m_arena.size());
+
+    uint32_t written_bases = 0;
+    entrycount = 0;
+    std::vector<ActiveEntryRef> active_sorted;
+
     for (auto base_it = m_entries.cbegin(); base_it != m_entries.cend();
          ++base_it)
     {
-        writeGroupEntries(out, first, base_it.key(), base_it.value(),
-                          active_paths);
+        const EntryMap& group = base_it.value();
+        if (group.m_cold.empty() && group.m_active.isEmpty())
+        {
+            continue;
+        }
+
+        const QByteArray base_utf8 = base_it.key().toUtf8();
+        if (static_cast<size_t>(base_utf8.size()) >
+            (std::numeric_limits<uint16_t>::max)())
+        {
+            continue;
+        }
+
+        active_sorted.clear();
+        active_sorted.reserve(static_cast<size_t>(group.m_active.size()));
+        for (auto act_it = group.m_active.cbegin();
+             act_it != group.m_active.cend(); ++act_it)
+        {
+            const QByteArray utf8 = act_it.key().toUtf8();
+            active_sorted.push_back(
+                {std::string(utf8.constData(), static_cast<size_t>(utf8.size())),
+                 act_it.value().get()});
+        }
+        std::sort(active_sorted.begin(), active_sorted.end(), ActivePathLess{});
+
+        const size_t section_start = writer.offset();
+        writer.writeLE<uint16_t>(static_cast<uint16_t>(base_utf8.size()));
+        const size_t count_offset = writer.offset();
+        writer.writeLE<uint32_t>(0);
+        writer.writeView(toView(base_utf8));
+
+        uint32_t group_count = 0;
+        size_t cold_idx = 0;
+        size_t act_idx = 0;
+        while (cold_idx < group.m_cold.size() || act_idx < active_sorted.size())
+        {
+            int cmp = 0;
+            if (cold_idx == group.m_cold.size())
+            {
+                cmp = 1;
+            }
+            else if (act_idx == active_sorted.size())
+            {
+                cmp = -1;
+            }
+            else
+            {
+                cmp = pathSlice(group.m_cold[cold_idx])
+                          .compare(active_sorted[act_idx].m_path);
+            }
+
+            if (cmp < 0)
+            {
+                const ColdEntry& cold = group.m_cold[cold_idx++];
+                const uint32_t etag_off = cold.m_data_off + cold.m_path_len;
+                const uint32_t remote_off = etag_off + cold.m_etag_len;
+                uint32_t new_off = 0;
+                uint16_t path_len = 0;
+                uint16_t etag_len = 0;
+                uint16_t remote_len = 0;
+                if (!appendEntryStrings(
+                        out_arena, pathSlice(cold),
+                        arenaSlice(etag_off, cold.m_etag_len),
+                        arenaSlice(remote_off, cold.m_remote_changed_len),
+                        new_off, path_len, etag_len, remote_len))
+                {
+                    continue;
+                }
+                writeRecord(writer, cold.m_local_changed,
+                            cold.m_local_validated, cold.m_current_age,
+                            cold.m_max_age, cold.m_md5, new_off, path_len,
+                            etag_len, remote_len, cold.m_flags);
+                ++group_count;
+                continue;
+            }
+
+            if (cmp == 0)
+            {
+                ++cold_idx;
+            }
+            const ActiveEntryRef& active = active_sorted[act_idx++];
+            const MetaEntry* entry = active.m_entry;
+            if (!entry || entry->m_stale)
+            {
+                continue;
+            }
+
+            uint32_t new_off = 0;
+            uint16_t path_len = 0;
+            uint16_t etag_len = 0;
+            uint16_t remote_len = 0;
+            if (!appendEntryStrings(
+                    out_arena, active.m_path, toView(entry->m_etag),
+                    toView(entry->m_remote_changed_timestamp), new_off,
+                    path_len, etag_len, remote_len))
+            {
+                continue;
+            }
+
+            std::array<uint8_t, 16> md5_bytes{};
+            uint8_t flags = 0;
+            if (entry->m_is_eternal)
+            {
+                flags |= ColdEntry::Eternal;
+            }
+            if (!entry->m_md5sum.isEmpty() &&
+                parseHexMd5(toView(entry->m_md5sum), md5_bytes))
+            {
+                flags |= ColdEntry::HasMd5;
+            }
+
+            writeRecord(writer, entry->m_local_changed_timestamp,
+                        entry->m_local_validated_timestamp,
+                        entry->m_is_eternal ? 0 : entry->m_current_age,
+                        entry->m_is_eternal ? 0 : entry->m_max_age, md5_bytes,
+                        new_off, path_len, etag_len, remote_len, flags);
+            ++group_count;
+        }
+
+        if (group_count == 0)
+        {
+            out.truncate(static_cast<qsizetype>(section_start));
+            continue;
+        }
+
+        writer.patchLE<uint32_t>(count_offset, group_count);
+        ++written_bases;
+        entrycount += group_count;
     }
 
-    out.append("\n],\"version\":\"1\"}\n", 18);
+    writer.writeBytes(out_arena.data(), out_arena.size());
+
+    writer.patchLE<uint32_t>(12, written_bases);
+    writer.patchLE<uint32_t>(16, static_cast<uint32_t>(out_arena.size()));
+
+    const uint32_t crc =
+        computeCrc32(out.constData() + k_header_size,
+                     static_cast<size_t>(out.size()) - k_header_size);
+    writer.patchLE<uint32_t>(20, crc);
+
     return out;
 }
