@@ -1081,6 +1081,10 @@ bool InstanceList::commitStagedInstance(const QString& path,
                 return false;
             }
 
+            if (!m_groups.isLoaded())
+            {
+                m_groups.load(m_inst_dir);
+            }
             if (!group.isEmpty())
             {
                 m_groups.setGroup(instance_id, group);
