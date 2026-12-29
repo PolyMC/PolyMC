@@ -43,8 +43,6 @@ public:
 
     void setSkipButton(bool present, const QString& label = QString());
 
-    Task* getTask() const;
-
 public Q_SLOTS:
     void onTaskStarted();
     void onTaskFailed(QString failure);

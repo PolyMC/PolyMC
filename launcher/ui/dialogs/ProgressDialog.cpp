@@ -198,11 +198,6 @@ bool ProgressDialog::handleImmediateResult(QDialog::DialogCode& result) const
     return false;
 }
 
-Task* ProgressDialog::getTask() const
-{
-    return task;
-}
-
 void ProgressDialog::onTaskStarted()
 {
 }
