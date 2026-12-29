@@ -130,12 +130,12 @@ QString GameType::toLogString() const
 
 std::optional<NBT::Compound> parseLevelDat(const QByteArray& data) noexcept
 {
-    QByteArray output;
-    if (!GZip::unzip(data, output))
+    const auto output = GZip::unzip(data);
+    if (!output)
     {
         return std::nullopt;
     }
-    auto parsed = NBT::parse(output);
+    auto parsed = NBT::parse(output.value());
     if (!parsed)
     {
         qCWarning(lcMinecraft) << "Unable to parse level.dat:" << parsed.error();
@@ -185,12 +185,18 @@ bool putLevelDatDataToFS(const QFileInfo& file, const QByteArray& data)
     {
         return false;
     }
-    QByteArray compressed;
-    if (!GZip::zip(data, compressed))
+    const auto compressed = GZip::zip(data);
+    if (!compressed)
     {
+        qCWarning(lcMinecraft) << compressed.error();
         return false;
     }
-    return FS::writeFile(full_file_path, compressed);
+    if (const auto res = FS::write(full_file_path, compressed.value()); !res)
+    {
+        qCWarning(lcMinecraft) << res.error();
+        return false;
+    }
+    return true;
 }
 
 int64_t calculateWorldSize(const QFileInfo& file)

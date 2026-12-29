@@ -43,22 +43,16 @@
 #include <cstring>
 #include <limits>
 
-bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
-                 qsizetype limit, bool* exceeded) noexcept
+Result<QByteArray, GZip::UnzipError> GZip::unzip(QByteArrayView compressed,
+                                                 qsizetype limit) noexcept
 {
-    if (exceeded != nullptr)
-    {
-        *exceeded = false;
-    }
-
-    uncompressed.clear();
     if (compressed.isEmpty())
     {
-        return true;
+        return QByteArray();
     }
     if (limit < 0)
     {
-        return false;
+        return Unexpected(UnzipError::InvalidLimit);
     }
 
     constexpr size_t default_max_bytes = size_t{512} * 1024 * 1024;
@@ -68,7 +62,7 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
         static_cast<size_t>(std::numeric_limits<qsizetype>::max());
     if (max_bytes >= max_qsizetype)
     {
-        return false;
+        return Unexpected(UnzipError::InvalidLimit);
     }
     const size_t buffer_cap = max_bytes + 1;
 
@@ -77,7 +71,7 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
 
     if (inflateInit2(&stream, (16 + MAX_WBITS)) != Z_OK)
     {
-        return false;
+        return Unexpected(UnzipError::InitFailed);
     }
 
     const size_t compressed_size = static_cast<size_t>(compressed.size());
@@ -88,6 +82,7 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
         compressed_size > buffer_cap / 2 ? buffer_cap : compressed_size * 2;
     const size_t min_capacity = PMC_MAX(doubled_in, size_t{4096});
     size_t capacity = PMC_MIN(buffer_cap, min_capacity);
+    QByteArray uncompressed;
     uncompressed.resize(static_cast<qsizetype>(capacity));
 
     constexpr size_t k_max_zlib_chunk = std::numeric_limits<uInt>::max();
@@ -141,35 +136,24 @@ bool GZip::unzip(QByteArrayView compressed, QByteArray& uncompressed,
     const int end_status = inflateEnd(&stream);
     if (hit_limit)
     {
-        if (exceeded != nullptr)
-        {
-            *exceeded = true;
-        }
-        uncompressed.clear();
-        uncompressed.squeeze();
-        return false;
+        return Unexpected(UnzipError::LimitExceeded);
     }
 
     if (end_status != Z_OK || !done)
     {
-        uncompressed.clear();
-        uncompressed.squeeze();
-        return false;
+        return Unexpected(UnzipError::CorruptData);
     }
 
     uncompressed.resize(static_cast<qsizetype>(total_out));
-    return true;
+    return uncompressed;
 }
 
-bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
+Result<QByteArray> GZip::zip(QByteArrayView uncompressed) noexcept
 {
     if (uncompressed.isEmpty())
     {
-        compressed = uncompressed.toByteArray();
-        return true;
+        return QByteArray();
     }
-
-    compressed.clear();
 
     z_stream stream;
     memset(&stream, 0, sizeof(stream));
@@ -177,7 +161,8 @@ bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
     if (deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED,
                      (16 + MAX_WBITS), 8, Z_DEFAULT_STRATEGY) != Z_OK)
     {
-        return false;
+        return Unexpected(
+            QStringLiteral("Failed to initialize gzip deflate stream."));
     }
 
     stream.next_in = bitCast<const Bytef*>(uncompressed.data());
@@ -185,6 +170,7 @@ bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
 
     const auto bound =
         deflateBound(&stream, static_cast<uLong>(uncompressed.size()));
+    QByteArray compressed;
     compressed.resize(static_cast<qsizetype>(bound));
 
     int status = Z_OK;
@@ -203,11 +189,11 @@ bool GZip::zip(QByteArrayView uncompressed, QByteArray& compressed) noexcept
         offset += static_cast<qsizetype>(available - stream.avail_out);
     } while (status == Z_OK);
 
-    compressed.resize(offset);
-
     if (deflateEnd(&stream) != Z_OK || status != Z_STREAM_END)
     {
-        return false;
+        return Unexpected(QStringLiteral("Failed to compress gzip stream."));
     }
-    return true;
+
+    compressed.resize(offset);
+    return compressed;
 }

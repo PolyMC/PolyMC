@@ -6,6 +6,7 @@
 #include <QFileInfo>
 
 #include "FileSystem.h"
+#include "Logging.h"
 
 using namespace Qt::StringLiterals;
 
@@ -39,7 +40,10 @@ void createOverrides(const QString& name, const QString& parent,
         }
     }
 
-    FS::writeFile(file_path, content);
+    if (const auto res = FS::write(file_path, content); !res)
+    {
+        qCWarning(lcModPlatform) << res.error();
+    }
 }
 
 QStringList readOverrides(const QString& name, const QString& parent)

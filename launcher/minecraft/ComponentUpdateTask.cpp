@@ -405,8 +405,13 @@ LoadOutcome loadComponent(Component* component, Net::Mode netmode)
         if (file->uid != component->m_uid)
         {
             file->uid = component->m_uid;
-            FS::writeFile(custom_patch_filename,
-                          OneSixVersionFormat::versionFileToJson(file).toJson());
+            if (const auto res = FS::write(
+                    custom_patch_filename,
+                    OneSixVersionFormat::versionFileToJson(file).toJson());
+                !res)
+            {
+                qCWarning(lcMinecraft) << res.error();
+            }
         }
 
         component->m_file = std::move(file);

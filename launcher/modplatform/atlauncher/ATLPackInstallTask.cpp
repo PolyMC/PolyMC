@@ -1236,12 +1236,14 @@ bool PackInstallTask::createLibrariesComponent(const QString& root,
         return true;
     }
 
-    if (!FS::writeFile(
+    if (const auto res = FS::write(
             patch_file_name,
-            OneSixVersionFormat::versionFileToJson(version_file).toJson()))
+            OneSixVersionFormat::versionFileToJson(version_file).toJson());
+        !res)
     {
         qCCritical(lcModPlatform)
-            << "Error writing patch file" << patch_file_name;
+            << "Error writing patch file" << patch_file_name << ":"
+            << res.error();
         return false;
     }
 
@@ -1353,12 +1355,14 @@ bool PackInstallTask::createPackComponent(const QString& root,
         return true;
     }
 
-    if (!FS::writeFile(
+    if (const auto res = FS::write(
             patch_file_name,
-            OneSixVersionFormat::versionFileToJson(version_file).toJson()))
+            OneSixVersionFormat::versionFileToJson(version_file).toJson());
+        !res)
     {
         qCCritical(lcModPlatform)
-            << "Error writing patch file" << patch_file_name;
+            << "Error writing patch file" << patch_file_name << ":"
+            << res.error();
         return false;
     }
 

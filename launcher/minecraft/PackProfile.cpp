@@ -202,7 +202,12 @@ bool savePackProfile(const QString& filename,
     }
     obj.insert(u"components"_s, components_array);
     const auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
-    return FS::writeFile(filename, data);
+    if (const auto res = FS::write(filename, data); !res)
+    {
+        qCWarning(lcMinecraft) << res.error();
+        return false;
+    }
+    return true;
 }
 
 [[nodiscard]] Result<> parsePackProfile(PackProfile* parent,
@@ -1057,12 +1062,14 @@ bool PackProfile::installJarMods_internal(const QStringList& filepaths)
         const QString patch_filename =
             FS::pathCombine(patch_dir, target_id + u".json"_s);
 
-        if (!FS::writeFile(
+        if (const auto res = FS::write(
                 patch_filename,
-                OneSixVersionFormat::versionFileToJson(version_file).toJson()))
+                OneSixVersionFormat::versionFileToJson(version_file).toJson());
+            !res)
         {
             qCCritical(lcMinecraft)
-                << "Error writing patch file" << patch_filename;
+                << "Error writing patch file" << patch_filename << ":"
+                << res.error();
             return false;
         }
 
@@ -1118,11 +1125,14 @@ bool PackProfile::installCustomJar_internal(const QString& filepath)
     const QString patch_filename =
         FS::pathCombine(patch_dir, target_id + u".json"_s);
 
-    if (!FS::writeFile(
+    if (const auto res = FS::write(
             patch_filename,
-            OneSixVersionFormat::versionFileToJson(version_file).toJson()))
+            OneSixVersionFormat::versionFileToJson(version_file).toJson());
+        !res)
     {
-        qCCritical(lcMinecraft) << "Error writing patch file" << patch_filename;
+        qCCritical(lcMinecraft)
+            << "Error writing patch file" << patch_filename << ":"
+            << res.error();
         return false;
     }
 

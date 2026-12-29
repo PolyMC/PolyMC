@@ -263,14 +263,12 @@ void OtherLogsPage::on_btnReload_clicked()
             }
             if (file.fileName().endsWith(".gz"_L1))
             {
-                QByteArray uncompressed;
-                bool exceeded = false;
-                const bool ok =
-                    GZip::unzip(raw, uncompressed, max_content_bytes, &exceeded);
+                auto decompressed = GZip::unzip(raw, max_content_bytes);
                 QByteArray().swap(raw);
-                if (!ok)
+                if (!decompressed)
                 {
-                    if (exceeded)
+                    if (decompressed.error() ==
+                        GZip::UnzipError::LimitExceeded)
                     {
                         too_big = true;
                     }
@@ -281,8 +279,7 @@ void OtherLogsPage::on_btnReload_clicked()
                     }
                     break;
                 }
-                content = QString::fromUtf8(uncompressed);
-                QByteArray().swap(uncompressed);
+                content = QString::fromUtf8(decompressed.value());
             }
             else
             {

@@ -25,8 +25,6 @@ private Q_SLOTS:
         static_assert(size % sizeof(uint32_t) == 0);
         QByteArray random;
         random.resize(size);
-        QByteArray compressed;
-        QByteArray decompressed;
         std::mt19937 eng(0x506f6c79u);
 
         // initialize random buffer
@@ -46,11 +44,11 @@ private Q_SLOTS:
         {
             const QByteArray slice =
                 QByteArray::fromRawData(random.constData(), cur);
-            compressed.clear();
-            decompressed.clear();
-            QVERIFY(GZip::zip(slice, compressed));
-            QVERIFY(GZip::unzip(compressed, decompressed));
-            QCOMPARE(decompressed, slice);
+            const auto compressed = GZip::zip(slice);
+            QVERIFY(compressed);
+            const auto decompressed = GZip::unzip(compressed.value());
+            QVERIFY(decompressed);
+            QCOMPARE(decompressed.value(), slice);
             fib(prev, cur);
         } while (cur < size);
     }
@@ -59,33 +57,37 @@ private Q_SLOTS:
     {
         static constexpr qsizetype payload_size = 256 * 1024;
         const QByteArray payload(payload_size, 'A');
-        QByteArray compressed;
-        QVERIFY(GZip::zip(payload, compressed));
-        QVERIFY(compressed.size() < 4096);
+        const auto compressed = GZip::zip(payload);
+        QVERIFY(compressed);
+        QVERIFY(compressed.value().size() < 4096);
 
-        QByteArray decompressed;
-        bool exceeded = false;
-        QVERIFY(!GZip::unzip(compressed, decompressed, 16 * 1024, &exceeded));
-        QVERIFY(exceeded);
-        QVERIFY(decompressed.isEmpty());
-        QCOMPARE(decompressed.capacity(), 0);
+        {
+            const auto decompressed =
+                GZip::unzip(compressed.value(), 16 * 1024);
+            QVERIFY(!decompressed);
+            QCOMPARE(decompressed.error(), GZip::UnzipError::LimitExceeded);
+        }
 
-        exceeded = false;
-        QVERIFY(!GZip::unzip(compressed, decompressed, payload_size - 1,
-                             &exceeded));
-        QVERIFY(exceeded);
-        QVERIFY(decompressed.isEmpty());
+        {
+            const auto decompressed =
+                GZip::unzip(compressed.value(), payload_size - 1);
+            QVERIFY(!decompressed);
+            QCOMPARE(decompressed.error(), GZip::UnzipError::LimitExceeded);
+        }
 
-        exceeded = true;
-        QVERIFY(GZip::unzip(compressed, decompressed, payload_size, &exceeded));
-        QVERIFY(!exceeded);
-        QCOMPARE(decompressed, payload);
+        {
+            const auto decompressed =
+                GZip::unzip(compressed.value(), payload_size);
+            QVERIFY(decompressed);
+            QCOMPARE(decompressed.value(), payload);
+        }
 
         const QByteArray invalid("not valid gzip data");
-        exceeded = true;
-        QVERIFY(!GZip::unzip(invalid, decompressed, 1024, &exceeded));
-        QVERIFY(!exceeded);
-        QVERIFY(decompressed.isEmpty());
+        {
+            const auto decompressed = GZip::unzip(invalid, 1024);
+            QVERIFY(!decompressed);
+            QCOMPARE(decompressed.error(), GZip::UnzipError::CorruptData);
+        }
     }
 };
 

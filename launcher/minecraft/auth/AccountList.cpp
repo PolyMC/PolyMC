@@ -719,15 +719,19 @@ bool AccountList::saveList()
     const QFileDevice::Permissions permissions =
         QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser |
         QFile::WriteUser;
-    if (FS::writeFile(m_listFilePath, document.toJson(), permissions))
+    if (const auto res = FS::write(m_listFilePath, document.toJson(),
+                                   permissions);
+        res)
     {
         qCDebug(lcAuth) << "Saved account list to" << m_listFilePath;
         return true;
     }
-    qCCritical(lcAuth) << u"Failed to write the account list file (%1)."_s
-                       .arg(m_listFilePath)
-                       .toUtf8();
-    return false;
+    else
+    {
+        qCCritical(lcAuth) << "Failed to write the account list file:"
+                           << res.error();
+        return false;
+    }
 }
 
 void AccountList::setListFilePath(const QString& path, bool autosave)

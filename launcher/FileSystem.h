@@ -58,18 +58,13 @@ namespace FS
 {
 
 /**
- * write data to a file safely
- */
-[[nodiscard]] Result<> write(const QString& filename,
-                             QByteArrayView data) noexcept;
-
-/**
  * Atomically write data to a file without throwing. Creates parent directories
  * if needed and optionally sets file permissions before committing.
  */
-bool writeFile(const QString& filename, QByteArrayView data,
-               std::optional<QFileDevice::Permissions> permissions =
-                   std::nullopt) noexcept;
+[[nodiscard]] Result<> write(
+    const QString& filename, QByteArrayView data,
+    std::optional<QFileDevice::Permissions> permissions =
+        std::nullopt) noexcept;
 
 /**
  * read data from a file safely

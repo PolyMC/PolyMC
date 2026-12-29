@@ -721,7 +721,10 @@ void PackInstallTask::finishInstall()
     {
         const QString saved_manifest =
             FS::pathCombine(m_stagingPath, u"ftb"_s, u"version.json"_s);
-        FS::writeFile(saved_manifest, m_version_json);
+        if (const auto res = FS::write(saved_manifest, m_version_json); !res)
+        {
+            qCWarning(lcModPlatform) << res.error();
+        }
     }
 
     const QString instance_config_path =

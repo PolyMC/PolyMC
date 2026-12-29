@@ -51,7 +51,7 @@ bool createZipWithEntries(const QString& path,
     {
         const QString disk_path =
             FS::pathCombine(staging.path(), entry.first);
-        if (!FS::writeFile(disk_path, entry.second))
+        if (!FS::write(disk_path, entry.second))
         {
             return false;
         }
@@ -210,14 +210,14 @@ private Q_SLOTS:
 
         // Plain text file is neither a candidate nor recognized
         const QString readme = tmp.filePath(u"readme.txt"_s);
-        QVERIFY(FS::writeFile(readme, "hello"));
+        QVERIFY(FS::write(readme, "hello"));
         QVERIFY(!isCandidateInstanceDrop(QFileInfo(readme)));
         QCOMPARE(classifyInstanceContent(QFileInfo(readme)),
                  InstanceContentType::Unknown);
 
         // Corrupt jar should not be accepted as a valid mod
         const QString corrupt_jar = tmp.filePath(u"broken.jar"_s);
-        QVERIFY(FS::writeFile(corrupt_jar, "not a zip"));
+        QVERIFY(FS::write(corrupt_jar, "not a zip"));
         QCOMPARE(classifyInstanceContent(QFileInfo(corrupt_jar)),
                  InstanceContentType::Unknown);
     }
@@ -228,14 +228,14 @@ private Q_SLOTS:
         QVERIFY(tmp.isValid());
 
         const QString world_dir = tmp.filePath(u"SurvivalWorld"_s);
-        QVERIFY(FS::writeFile(FS::pathCombine(world_dir, u"level.dat"_s),
-                              "nbt"));
+        QVERIFY(FS::write(FS::pathCombine(world_dir, u"level.dat"_s),
+                          "nbt"));
         QCOMPARE(classifyInstanceContent(QFileInfo(world_dir)),
                  InstanceContentType::World);
 
         const QString modpack_dir = tmp.filePath(u"ExportedInstance"_s);
-        QVERIFY(FS::writeFile(FS::pathCombine(modpack_dir, u"instance.cfg"_s),
-                              "InstanceType=OneSix\n"));
+        QVERIFY(FS::write(FS::pathCombine(modpack_dir, u"instance.cfg"_s),
+                          "InstanceType=OneSix\n"));
         QCOMPARE(classifyInstanceContent(QFileInfo(modpack_dir)),
                  InstanceContentType::Modpack);
     }

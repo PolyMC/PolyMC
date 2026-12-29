@@ -124,7 +124,8 @@ std::string toStdString(const QString& path)
 namespace FS
 {
 
-Result<> write(const QString& filename, QByteArrayView data) noexcept
+Result<> write(const QString& filename, QByteArrayView data,
+               std::optional<QFileDevice::Permissions> permissions) noexcept
 {
     const QDir dir = QFileInfo(filename).dir();
     if (!QDir().mkpath(dir.absolutePath()))
@@ -144,47 +145,16 @@ Result<> write(const QString& filename, QByteArrayView data) noexcept
         return Unexpected(u"Error writing data to "_s + filename + u": "_s +
                           file.errorString());
     }
-    if (!file.commit())
-    {
-        return Unexpected(u"Error while committing data to "_s + filename +
-                          u": "_s + file.errorString());
-    }
-    return {};
-}
-
-bool writeFile(const QString& filename, QByteArrayView data,
-               std::optional<QFileDevice::Permissions> permissions) noexcept
-{
-    if (!ensureFilePathExists(filename))
-    {
-        qCWarning(lcFS) << "Couldn't create folder for" << filename;
-        return false;
-    }
-    QSaveFile file(filename);
-    if (!file.open(QIODevice::WriteOnly))
-    {
-        qCWarning(lcFS) << "Couldn't open" << filename
-                   << "for writing:" << file.errorString();
-        return false;
-    }
-    if (file.write(data.data(), data.size()) != data.size())
-    {
-        file.cancelWriting();
-        qCWarning(lcFS) << "Error writing data to" << filename << ":"
-                   << file.errorString();
-        return false;
-    }
     if (permissions)
     {
         file.setPermissions(*permissions);
     }
     if (!file.commit())
     {
-        qCWarning(lcFS) << "Error committing data to" << filename << ":"
-                   << file.errorString();
-        return false;
+        return Unexpected(u"Error while committing data to "_s + filename +
+                          u": "_s + file.errorString());
     }
-    return true;
+    return {};
 }
 
 Result<QByteArray> read(const QString& filename) noexcept

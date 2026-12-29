@@ -297,8 +297,9 @@ bool Component::customize()
     }
     const QString filename = getFilename();
     const auto document = OneSixVersionFormat::versionFileToJson(version_file);
-    if (!FS::writeFile(filename, document.toJson()))
+    if (const auto res = FS::write(filename, document.toJson()); !res)
     {
+        qCWarning(lcMinecraft) << res.error();
         return false;
     }
     m_file = version_file;

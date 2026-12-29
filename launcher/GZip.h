@@ -1,12 +1,21 @@
 #pragma once
+#include "Result.h"
 #include <QByteArray>
 #include <QByteArrayView>
 
 class GZip
 {
 public:
-    static bool unzip(QByteArrayView compressed, QByteArray& uncompressed,
-                      qsizetype limit = 0, bool* exceeded = nullptr) noexcept;
-    static bool zip(QByteArrayView uncompressed,
-                    QByteArray& compressed) noexcept;
+    enum class UnzipError
+    {
+        InvalidLimit,
+        InitFailed,
+        CorruptData,
+        LimitExceeded,
+    };
+
+    [[nodiscard]] static Result<QByteArray, UnzipError> unzip(
+        QByteArrayView compressed, qsizetype limit = 0) noexcept;
+    [[nodiscard]] static Result<QByteArray> zip(
+        QByteArrayView uncompressed) noexcept;
 };

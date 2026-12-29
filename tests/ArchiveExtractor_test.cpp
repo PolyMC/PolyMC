@@ -76,10 +76,8 @@ public:
 
     QByteArray gzipped() const
     {
-        QByteArray out;
         const QByteArray padded = m_data + QByteArray(1024, '\0');
-        GZip::zip(padded, out);
-        return out;
+        return GZip::zip(padded).valueOr(QByteArray());
     }
 
 private:

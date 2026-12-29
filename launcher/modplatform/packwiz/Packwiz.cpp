@@ -246,10 +246,11 @@ void V1::updateModIndex(const QDir& dir, const Mod& mod)
     const std::string serialized = std::move(out).str();
     const QByteArray payload = QByteArray::fromRawData(
         serialized.data(), static_cast<qsizetype>(serialized.size()));
-    if (!FS::writeFile(target_path, payload))
+    if (const auto res = FS::write(target_path, payload); !res)
     {
         qCCritical(lcModPlatform)
-            << u"Could not save file %1"_s.arg(normalized_filename);
+            << u"Could not save file %1: %2"_s.arg(normalized_filename,
+                                                   res.error());
     }
 }
 

@@ -195,7 +195,7 @@ private Q_SLOTS:
                 "fadeAmount": 0.5
             }
         })";
-        QVERIFY(FS::writeFile(json_path, legacy_json));
+        QVERIFY(FS::write(json_path, legacy_json));
 
         const Theme base_dark = Theme::dark();
         const Theme loaded = Theme::loadCustom(base_dark, u"custom_test"_s);
