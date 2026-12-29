@@ -46,6 +46,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDir>
+#include <QFileInfo>
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QTimer>
@@ -352,11 +353,8 @@ ApplicationId LocalPeer::applicationId() const
     return id;
 }
 
-bool LocalPeer::isClient()
+bool LocalPeer::tryLockWithStaleCleanup()
 {
-    if (lockFile->isLocked() || server->isListening())
-        return false;
-
     bool locked = lockFile->tryLock();
     if (!locked && lockFile->error() == QLockFile::LockFailedError)
     {
@@ -382,8 +380,27 @@ bool LocalPeer::isClient()
             }
         }
     }
+    return locked;
+}
 
-    if (!locked)
+bool LocalPeer::probeSocketListening() const
+{
+    QLocalSocket probe;
+    probe.connectToServer(socketName);
+    if (probe.waitForConnected(250))
+    {
+        probe.disconnectFromServer();
+        return true;
+    }
+    return false;
+}
+
+bool LocalPeer::isClient()
+{
+    if (lockFile->isLocked() || server->isListening())
+        return false;
+
+    if (!tryLockWithStaleCleanup())
     {
         if (lockFile->error() == QLockFile::LockFailedError)
         {
@@ -395,11 +412,8 @@ bool LocalPeer::isClient()
                  static_cast<int>(lockFile->error()));
 
         // Lock file could not be created; probe whether a live instance is listening
-        QLocalSocket probe;
-        probe.connectToServer(socketName);
-        if (probe.waitForConnected(250))
+        if (probeSocketListening())
         {
-            probe.disconnectFromServer();
             return true;
         }
     }
@@ -415,12 +429,67 @@ bool LocalPeer::isClient()
     return false;
 }
 
+bool LocalPeer::isOtherInstanceRunning()
+{
+    if (lockFile->isLocked() || server->isListening())
+    {
+        return false;
+    }
+
+    if (!QFileInfo::exists(lockFile->fileName()))
+    {
+        return false;
+    }
+
+    if (tryLockWithStaleCleanup())
+    {
+        lockFile->unlock();
+        return false;
+    }
+
+    if (lockFile->error() == QLockFile::LockFailedError)
+    {
+        return true;
+    }
+
+    return probeSocketListening();
+}
+
+bool LocalPeer::tryAcquireLock()
+{
+    if (lockFile->isLocked() || server->isListening())
+    {
+        return true;
+    }
+
+    if (tryLockWithStaleCleanup())
+    {
+        return true;
+    }
+
+    if (lockFile->error() == QLockFile::LockFailedError)
+    {
+        return false;
+    }
+
+    qWarning("QtLocalPeer: Failed to lock %s (error %d)",
+             qPrintable(lockFile->fileName()),
+             static_cast<int>(lockFile->error()));
+
+    return !probeSocketListening();
+}
+
 
 bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
 {
     if (!isClient())
         return false;
 
+    return sendMessageToExisting(message, timeout);
+}
+
+bool LocalPeer::sendMessageToExisting(const QByteArray &message, int timeout)
+{
     QLocalSocket socket;
     bool connOk = false;
     int tries = 2;
