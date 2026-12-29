@@ -34,6 +34,8 @@
  */
 
 #include "Application.h"
+#include "cli/Parser.h"
+#include "cli/Registry.h"
 
 #include <QGuiApplication>
 
@@ -44,6 +46,18 @@
 
 int main(int argc, char* argv[])
 {
+    {
+        Cli::Registry pre_registry;
+        Cli::registerBuiltinCommands(pre_registry);
+        if (Cli::wantsOffscreenPlatform(argc, argv, pre_registry))
+        {
+            if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
+            {
+                qputenv("QT_QPA_PLATFORM", "offscreen");
+            }
+        }
+    }
+
 #ifdef Q_OS_WIN
     // Qt 6's DirectWrite font database populates every installed system font
     // face on first fallback (e.g. an emoji in a modpack description or
@@ -73,7 +87,10 @@ int main(int argc, char* argv[])
     Application app(argc, argv);
 
 #ifdef __APPLE__
-    app.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
+    if (!app.isHeadless())
+    {
+        app.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
+    }
 #endif
 
     switch (app.status())
@@ -87,9 +104,8 @@ int main(int argc, char* argv[])
             return exit_code != 0 ? exit_code : app.exitCode();
         }
         case Application::Failed:
-            return 1;
         case Application::Succeeded:
-            return 0;
+            return app.exitCode();
     }
-    return 0;
+    return app.exitCode();
 }
