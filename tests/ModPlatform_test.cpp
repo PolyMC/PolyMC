@@ -3,11 +3,15 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include "FileSystem.h"
+#include "InstanceList.h"
+#include "InstanceTask.h"
 #include "Json.h"
 #include "Version.h"
+#include "minecraft/MinecraftInstance.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModTypes.h"
 #include "modplatform/atlauncher/ATLPackManifest.h"
@@ -19,6 +23,7 @@
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
 #include "modplatform/modrinth/ModrinthPackManifest.h"
+#include "settings/SettingsObject.h"
 
 using namespace Qt::StringLiterals;
 
@@ -471,6 +476,153 @@ private Q_SLOTS:
                  qPrintable(no_logo_res ? QString() : no_logo_res.error()));
         QVERIFY(no_logo_pack.logoName.isEmpty());
         QVERIFY(no_logo_pack.logoUrl.isEmpty());
+    }
+
+    void testFindManagedPackInstance()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+
+        auto global_settings = std::make_shared<SettingsObject>(
+            FS::pathCombine(temp_dir.path(), u"global.cfg"_s));
+        const QString instances_dir =
+            FS::pathCombine(temp_dir.path(), u"instances"_s);
+        QVERIFY(FS::ensureFolderPathExists(instances_dir));
+
+        struct Spec
+        {
+            QString folder;
+            QString type;
+            QString id;
+            QString managed_name;
+            QString source;
+            bool managed;
+        };
+        const QList<Spec> specs = {
+            {u"My Cobblemon"_s,
+             u"flame"_s,
+             u"1360926"_s,
+             u"Complex Gaming Cobblemon"_s,
+             {},
+             true},
+            {u"Legacy Flame"_s,
+             u"flame"_s,
+             {},
+             u"Legacy Manifest Name"_s,
+             {},
+             true},
+            {u"All the Mods- All the Magic - ATM"_s, {}, {}, {}, {}, false},
+            {u"Same Name Flame"_s,
+             u"flame"_s,
+             u"777"_s,
+             u"Shared Pack"_s,
+             {},
+             true},
+            {u"Same Name Custom MR"_s, u"modrinth"_s, u"cust1"_s,
+             u"Shared Pack"_s, u"https://custom.example/v2"_s, true},
+            {u"Same Name Official MR"_s,
+             u"modrinth"_s,
+             u"off1"_s,
+             u"Shared Pack"_s,
+             {},
+             true},
+            {u"My Pixelmon"_s,
+             u"atlauncher"_s,
+             u"PixelmonMod"_s,
+             u"Pixelmon Mod"_s,
+             {},
+             true},
+            {u"My FTB"_s, u"ftb"_s, u"100"_s, u"FTB Pack"_s, {}, true},
+            {u"GTNH 2.7"_s, u"gtnh"_s, u"com.gtnewhorizons.gtnh"_s,
+             u"GT New Horizons"_s, u"17"_s, true},
+        };
+
+        for (const auto& spec : specs)
+        {
+            const QString root = FS::pathCombine(instances_dir, spec.folder);
+            QVERIFY(FS::ensureFolderPathExists(root));
+            auto inst_settings = std::make_shared<SettingsObject>(
+                FS::pathCombine(root, u"instance.cfg"_s));
+            MinecraftInstance instance(global_settings, inst_settings, root);
+            instance.setName(spec.folder);
+            if (spec.managed)
+            {
+                instance.setManagedPack(spec.type, spec.id, spec.managed_name,
+                                        u"v1"_s, u"1.0"_s);
+                instance.setManagedPackSource(spec.source);
+            }
+            instance.saveNow();
+        }
+
+        InstanceList list(global_settings, instances_dir);
+        QCOMPARE(list.loadList(), InstanceList::NoError);
+        QCOMPARE(list.count(), specs.size());
+
+        // Renamed CurseForge pack with listing name != manifest name matches by
+        // ManagedPackID
+        const auto cobblemon = list.findManagedPackInstance(
+            u"flame"_s, u"1360926"_s,
+            {u"Complex Gaming Cobblemon"_s, u"Cobblemon SMP - Listing"_s});
+        QVERIFY(cobblemon != nullptr);
+        QCOMPARE(cobblemon->id(), u"My Cobblemon"_s);
+
+        // Different CurseForge project ID sharing a name must not match
+        const auto other_cobblemon = list.findManagedPackInstance(
+            u"flame"_s, u"835260"_s, {u"Complex Gaming Cobblemon"_s});
+        QVERIFY(other_cobblemon == nullptr);
+
+        // Legacy CurseForge install without ManagedPackID matches by manifest
+        // name even when listing name differs
+        const auto legacy_flame = list.findManagedPackInstance(
+            u"flame"_s, u"99999"_s,
+            {u"Legacy Manifest Name"_s, u"Different Listing Name"_s});
+        QVERIFY(legacy_flame != nullptr);
+        QCOMPARE(legacy_flame->id(), u"Legacy Flame"_s);
+
+        // Legacy unmanaged instance matches via sanitized folder ID (':' ->
+        // '-')
+        const auto sanitized_match = list.findManagedPackInstance(
+            u"flame"_s, u"310346"_s,
+            {u"ATM-All the Magic"_s, u"All the Mods: All the Magic - ATM"_s});
+        QVERIFY(sanitized_match != nullptr);
+        QCOMPARE(sanitized_match->id(), u"All the Mods- All the Magic - ATM"_s);
+
+        // Official Modrinth skips Flame and custom-source Modrinth instances of
+        // the same name and finds the official Modrinth instance
+        const auto official_mr = list.findManagedPackInstance(
+            u"modrinth"_s, {}, {u"Shared Pack"_s}, {}, true);
+        QVERIFY(official_mr != nullptr);
+        QCOMPARE(official_mr->id(), u"Same Name Official MR"_s);
+
+        // Local .mrpack import (matchsource=false) matches Modrinth without
+        // hijacking Flame
+        const auto local_mr = list.findManagedPackInstance(
+            u"modrinth"_s, {}, {u"Shared Pack"_s}, {}, false);
+        QVERIFY(local_mr != nullptr);
+        QCOMPARE(local_mr->getManagedPackType(), u"modrinth"_s);
+
+        // ATLauncher, FTB, and GTNH match renamed instances by ID
+        const auto atl = list.findManagedPackInstance(
+            u"atlauncher"_s, u"PixelmonMod"_s, {u"Pixelmon Mod"_s});
+        QVERIFY(atl != nullptr);
+        QCOMPARE(atl->id(), u"My Pixelmon"_s);
+
+        const auto ftb =
+            list.findManagedPackInstance(u"ftb"_s, u"100"_s, {u"FTB Pack"_s});
+        QVERIFY(ftb != nullptr);
+        QCOMPARE(ftb->id(), u"My FTB"_s);
+
+        const auto gtnh = list.findManagedPackInstance(
+            u"gtnh"_s, u"com.gtnewhorizons.gtnh"_s,
+            {u"GT New Horizons"_s, u"GT New Horizons 2.8.0"_s});
+        QVERIFY(gtnh != nullptr);
+        QCOMPARE(gtnh->id(), u"GTNH 2.7"_s);
+
+        // InstanceName::name() does not append a trailing space without version
+        const InstanceName no_ver(u"GT New Horizons 2.8.0"_s, {});
+        QCOMPARE(no_ver.name(), u"GT New Horizons 2.8.0"_s);
+        const InstanceName with_ver(u"Pack"_s, u"1.0"_s);
+        QCOMPARE(with_ver.name(), u"Pack 1.0"_s);
     }
 };
 

@@ -385,6 +385,9 @@ void ModrinthCreationTask::startUpdate()
     auto* instance_list = APPLICATION->instances();
     m_explicit_target = !m_target_instance_id.isEmpty();
 
+    const QString index_path =
+        FS::pathCombine(m_stagingPath, u"modrinth.index.json"_s);
+
     InstancePtr instance;
     if (m_explicit_target)
     {
@@ -399,39 +402,29 @@ void ModrinthCreationTask::startUpdate()
     }
     else
     {
-        // FIXME: How to handle situations when there's more than one install
-        // already for a given modpack?
-        instance = instance_list->getInstanceByManagedName(originalName());
-
-        if (!instance)
+        const auto root_res = loadModrinthIndexRoot(index_path);
+        if (!root_res)
         {
-            instance = instance_list->getInstanceById(originalName());
-
-            if (!instance)
-            {
-                finishUpdate(false);
-                return;
-            }
+            setError(tr("Could not understand pack index:\n") +
+                     root_res.error());
+            finishUpdate(false);
+            return;
         }
 
-        // A pack with the same name from another source is a different pack
-        if (instance->getManagedPackSource() != m_pack_source.api_url)
+        const QString manifest_name =
+            Json::ensureString(root_res.value(), "name");
+        const bool match_source = !m_pack_source.isOfficial() ||
+                                  !m_project_id.isEmpty() ||
+                                  !QUrl(m_source_url).isLocalFile();
+        instance = instance_list->findManagedPackInstance(
+            u"modrinth"_s, getManagedPackID(), {manifest_name, originalName()},
+            m_pack_source.api_url, match_source);
+        if (!instance)
         {
             finishUpdate(false);
             return;
         }
-    }
 
-    const QString index_path =
-        FS::pathCombine(m_stagingPath, u"modrinth.index.json"_s);
-    if (!parseManifest(index_path, m_files, true, false))
-    {
-        finishUpdate(false);
-        return;
-    }
-
-    if (!m_explicit_target)
-    {
         const auto action = promptExistingInstanceUpdate(
             m_parent, instance->getManagedPackVersionName());
         if (action == ExistingInstanceAction::CreateNew)
@@ -445,6 +438,12 @@ void ModrinthCreationTask::startUpdate()
             finishUpdate(false);
             return;
         }
+    }
+
+    if (!parseManifest(index_path, m_files, true, false))
+    {
+        finishUpdate(false);
+        return;
     }
 
     // Remove repeated files, we don't need to download them!
@@ -490,7 +489,7 @@ void ModrinthCreationTask::startUpdate()
                         InstanceTask::hasPackFile(old_game_root, file.path))
                     {
                         qCDebug(lcModPlatform) << "Removed file at" << file.path
-                                 << "from list of downloads";
+                                               << "from list of downloads";
                         old_kept[index] = true;
                         matched = true;
                         break;
@@ -524,8 +523,8 @@ void ModrinthCreationTask::startUpdate()
                 Override::readOverrides(override_name, old_index_folder);
             for (const auto& entry : entries)
             {
-                InstanceTask::schedulePackFileRemoval(
-                    old_game_root, entry, m_files_to_remove);
+                InstanceTask::schedulePackFileRemoval(old_game_root, entry,
+                                                      m_files_to_remove);
             }
         }
     }
@@ -653,7 +652,8 @@ void ModrinthCreationTask::startCreation()
         }
         if (!forgeVersion.isEmpty())
         {
-            components->setComponentVersion(u"net.minecraftforge"_s, forgeVersion);
+            components->setComponentVersion(u"net.minecraftforge"_s,
+                                            forgeVersion);
         }
         if (!neoforgeVersion.isEmpty())
         {
@@ -674,9 +674,9 @@ void ModrinthCreationTask::startCreation()
             instance.setName(name());
         }
 
-        instance.setManagedPack(
-            u"modrinth"_s, effectiveManagedPackID(), m_managed_name,
-            effectiveManagedVersionID(), effectiveManagedVersionName());
+        instance.setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
+                                m_managed_name, effectiveManagedVersionID(),
+                                effectiveManagedVersionName());
         instance.setManagedPackSource(effectiveManagedPackSource());
         instance.saveNow();
     }
@@ -709,13 +709,13 @@ void ModrinthCreationTask::startCreation()
         const auto resolved = FS::resolvePathInside(minecraft_path, file.path);
         if (!resolved)
         {
-            qCWarning(lcModPlatform) << "Refusing to download file outside instance:"
-                       << file.path;
+            qCWarning(lcModPlatform)
+                << "Refusing to download file outside instance:" << file.path;
             continue;
         }
         const QString path = *resolved;
-        qCDebug(lcModPlatform) << "Will try to download" << file.downloads.front() << "to"
-                 << path;
+        qCDebug(lcModPlatform)
+            << "Will try to download" << file.downloads.front() << "to" << path;
         auto download = Net::Download::makeFile(file.downloads.dequeue(), path);
         if (file.fileSize > 0)
         {
@@ -818,7 +818,7 @@ void ModrinthCreationTask::onMetadataFinished()
     if (task && !task->wasSuccessful())
     {
         qCWarning(lcModPlatform) << "Couldn't look up the mods of the modpack:"
-                   << task->failReason();
+                                 << task->failReason();
     }
 
     finalizeCreation();
@@ -847,9 +847,9 @@ void ModrinthCreationTask::finalizeCreation()
             }
         }
 
-        instance->setManagedPack(
-            u"modrinth"_s, effectiveManagedPackID(), m_managed_name,
-            effectiveManagedVersionID(), effectiveManagedVersionName());
+        instance->setManagedPack(u"modrinth"_s, effectiveManagedPackID(),
+                                 m_managed_name, effectiveManagedVersionID(),
+                                 effectiveManagedVersionName());
         instance->setManagedPackSource(effectiveManagedPackSource());
         instance->saveNow();
         QFile::remove(FS::pathCombine(m_stagingPath, u"instance.cfg"_s));
@@ -908,9 +908,9 @@ bool ModrinthCreationTask::parseManifest(const QString& path,
     bool had_optional = false;
     for (const QJsonValue& file_value : json_files)
     {
-        auto file_res = parseManifestFileEntry(file_value, source_hosts,
-                                               m_parent, prompt, had_optional,
-                                               check_downloads);
+        auto file_res =
+            parseManifestFileEntry(file_value, source_hosts, m_parent, prompt,
+                                   had_optional, check_downloads);
         if (!file_res)
         {
             if (managed)
@@ -974,8 +974,8 @@ bool ModrinthCreationTask::confirmNonModrinthDownloads()
         }
         if (!external_urls.isEmpty())
         {
-            entries.append(u"%1\n    %2"_s
-                               .arg(file.path, external_urls.join(u"\n    "_s)));
+            entries.append(u"%1\n    %2"_s.arg(
+                file.path, external_urls.join(u"\n    "_s)));
         }
     }
 
@@ -1058,7 +1058,8 @@ bool ModrinthCreationTask::promptForUntrustedMods(const QString& root)
         }
     }
 
-    const QStringList bundled_mods = UntrustedModsDialog::collectBundledMods(root);
+    const QStringList bundled_mods =
+        UntrustedModsDialog::collectBundledMods(root);
     for (const QString& path : bundled_mods)
     {
         if (!untrusted_mods.contains(path))
@@ -1203,8 +1204,7 @@ QString ModrinthCreationTask::effectiveManagedPackID() const
     {
         return id;
     }
-    if (m_instance &&
-        m_instance.value()->getManagedPackType() == "modrinth"_L1)
+    if (m_instance && m_instance.value()->getManagedPackType() == "modrinth"_L1)
     {
         return m_instance.value()->getManagedPackID();
     }
@@ -1273,9 +1273,8 @@ void ModrinthCreationTask::onFileDownloadFailed()
     if (!fallback.file->downloads.isEmpty())
     {
         m_fallback_downloads.insert(
-            next_download_ptr,
-            {fallback.file, fallback.path,
-             QPointer<Net::Download>(next_download_ptr)});
+            next_download_ptr, {fallback.file, fallback.path,
+                                QPointer<Net::Download>(next_download_ptr)});
         connect(next_download_ptr, &NetAction::failed, this,
                 &ModrinthCreationTask::onFileDownloadFailed);
     }

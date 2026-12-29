@@ -3,46 +3,10 @@
 
 #include "ui/dialogs/CustomMessageBox.h"
 
-#include <QAbstractButton>
 #include <QDebug>
 #include <QMessageBox>
 
 InstanceCreationTask::InstanceCreationTask() = default;
-
-InstanceCreationTask::ExistingInstanceAction
-InstanceCreationTask::promptExistingInstanceUpdate(
-    QWidget* parent, const QString& versionname) const
-{
-    const QString version_text =
-        !versionname.isEmpty() ? tr(" (version %1)").arg(versionname)
-                               : QString();
-
-    auto* info = CustomMessageBox::selectable(
-        parent, tr("Similar modpack was found!"),
-        tr("One or more of your instances are from this same modpack%1. Do you "
-           "want to create a separate instance, or update the existing "
-           "one?\n\nNOTE: Make sure you made a backup of your important "
-           "instance data before updating, as worlds can be corrupted and some "
-           "configuration may be lost (due to pack overrides).")
-            .arg(version_text),
-        QMessageBox::Information,
-        QMessageBox::Ok | QMessageBox::Reset | QMessageBox::Abort);
-    info->button(QMessageBox::Ok)->setText(tr("Create new instance"));
-    info->button(QMessageBox::Abort)->setText(tr("Update existing instance"));
-    info->button(QMessageBox::Reset)->setText(tr("Cancel"));
-    info->setEscapeButton(info->button(QMessageBox::Reset));
-    info->exec();
-
-    if (info->clickedButton() == info->button(QMessageBox::Ok))
-    {
-        return ExistingInstanceAction::CreateNew;
-    }
-    if (info->clickedButton() == info->button(QMessageBox::Reset))
-    {
-        return ExistingInstanceAction::Cancel;
-    }
-    return ExistingInstanceAction::UpdateExisting;
-}
 
 bool InstanceCreationTask::promptMissingIndexFile(QWidget* parent) const
 {

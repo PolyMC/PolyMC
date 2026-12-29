@@ -167,7 +167,8 @@ void PackInstallTask::executeTask()
 
     m_target_instance.reset();
     m_files_to_remove.clear();
-    if (!m_target_instance_id.isEmpty())
+    m_explicit_target = !m_target_instance_id.isEmpty();
+    if (m_explicit_target)
     {
         m_target_instance =
             APPLICATION->instances()->getInstanceById(m_target_instance_id);
@@ -175,6 +176,23 @@ void PackInstallTask::executeTask()
         {
             emitFailed(tr("Target instance no longer exists."));
             return;
+        }
+    }
+    else if (auto existing = APPLICATION->instances()->findManagedPackInstance(
+                 u"ftb"_s, QString::number(m_pack.id),
+                 {m_pack.name, originalName()}))
+    {
+        const auto action = promptExistingInstanceUpdate(
+            m_parent, existing->getManagedPackVersionName());
+        if (action == ExistingInstanceAction::Cancel)
+        {
+            emitAborted();
+            return;
+        }
+        if (action == ExistingInstanceAction::UpdateExisting)
+        {
+            m_target_instance = existing;
+            setTargetInstanceId(existing->id());
         }
     }
 
@@ -227,9 +245,9 @@ void PackInstallTask::onManifestDownloadSucceeded()
         QJsonDocument::fromJson(m_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from FTB at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from FTB at "
+            << parse_error.offset << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << m_response;
         emitFailed(parse_error.errorString());
         return;
@@ -394,8 +412,8 @@ void PackInstallTask::diffAgainstOldVersion(const Version& old_version)
             for (const qsizetype idx : it.value())
             {
                 if (!old_kept[static_cast<size_t>(idx)] &&
-                    old_sha1s.at(idx).compare(
-                        file.sha1, Qt::CaseInsensitive) == 0 &&
+                    old_sha1s.at(idx).compare(file.sha1, Qt::CaseInsensitive) ==
+                        0 &&
                     InstanceTask::hasPackFile(old_game_root, rel))
                 {
                     old_kept[static_cast<size_t>(idx)] = true;
@@ -512,10 +530,9 @@ void PackInstallTask::onResolveModsSucceeded()
             {
                 type[0] = type[0].toUpper();
             }
-            text +=
-                u"%1: %2 - <a href=\"%3\">%3</a><br/>"_s
-                    .arg(type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
-                         results_file.websiteUrl.toHtmlEscaped());
+            text += u"%1: %2 - <a href=\"%3\">%3</a><br/>"_s.arg(
+                type.toHtmlEscaped(), local_file.name.toHtmlEscaped(),
+                results_file.websiteUrl.toHtmlEscaped());
             urls.append(QUrl(results_file.websiteUrl));
             any_blocked = true;
         }
@@ -608,8 +625,9 @@ void PackInstallTask::downloadPack()
 
         if (m_files_to_copy.contains(path))
         {
-            qCWarning(lcModPlatform) << "Ignoring" << file.url
-                       << "as a file of that path is already downloading.";
+            qCWarning(lcModPlatform)
+                << "Ignoring" << file.url
+                << "as a file of that path is already downloading.";
             continue;
         }
 
@@ -624,8 +642,8 @@ void PackInstallTask::downloadPack()
         if (!file.sha1.isEmpty())
         {
             const auto raw_sha1 = QByteArray::fromHex(file.sha1.toLatin1());
-            download->addValidator(new Net::ChecksumValidator(
-                QCryptographicHash::Sha1, raw_sha1));
+            download->addValidator(
+                new Net::ChecksumValidator(QCryptographicHash::Sha1, raw_sha1));
         }
 
         download_job->addNetAction(std::move(download));
@@ -775,6 +793,20 @@ void PackInstallTask::finishInstall()
     {
         instance.setName(name());
         instance.setIconKey(m_instIcon);
+    }
+    else if (!m_explicit_target)
+    {
+        const QString old_version =
+            m_target_instance->getManagedPackVersionName();
+        if (!old_version.isEmpty() &&
+            m_target_instance->name().contains(old_version) &&
+            askForChangingInstanceName(m_parent, m_target_instance->name(),
+                                       name()) ==
+                InstanceNameChange::ShouldChange)
+        {
+            instance.setName(name());
+            m_target_instance->setName(name());
+        }
     }
     instance.setManagedPack(u"ftb"_s, QString::number(m_pack.id), m_pack.name,
                             QString::number(m_version.id), m_version.name);

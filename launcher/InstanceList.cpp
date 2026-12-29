@@ -75,6 +75,41 @@ bool removedRowDescending(const RemovedRow& left, const RemovedRow& right)
 {
     return left.m_row > right.m_row;
 }
+
+bool matchesManagedPackScope(const InstancePtr& instance, QStringView type,
+                             QStringView id, QStringView source,
+                             bool matchsource, bool allowunmanaged)
+{
+    if (!instance)
+    {
+        return false;
+    }
+
+    const QString inst_type = instance->getManagedPackType();
+    if (inst_type != type)
+    {
+        if (!allowunmanaged || !inst_type.isEmpty())
+        {
+            return false;
+        }
+    }
+
+    if (matchsource && instance->getManagedPackSource() != source)
+    {
+        return false;
+    }
+
+    if (!id.isEmpty())
+    {
+        const QString inst_id = instance->getManagedPackID();
+        if (!inst_id.isEmpty() && inst_id != id)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
 }  // namespace
 
 InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
@@ -148,8 +183,7 @@ QMimeData* InstanceList::mimeData(const QModelIndexList& indexes) const
     auto* mime_data = QAbstractListModel::mimeData(indexes);
     if (indexes.size() == 1)
     {
-        const QString instance_id =
-            data(indexes[0], InstanceIDRole).toString();
+        const QString instance_id = data(indexes[0], InstanceIDRole).toString();
         mime_data->setData(u"application/x-instanceid"_s, instance_id.toUtf8());
     }
     return mime_data;
@@ -167,7 +201,8 @@ QModelIndex InstanceList::index(int row, int column,
     {
         return QModelIndex();
     }
-    return createIndex(row, column, static_cast<void*>(m_instances.at(row).get()));
+    return createIndex(row, column,
+                       static_cast<void*>(m_instances.at(row).get()));
 }
 
 QVariant InstanceList::data(const QModelIndex& index, int role) const
@@ -366,9 +401,8 @@ void InstanceList::onPendingTaskFinished()
                 {
                     saveGroupList();
                 }
-                qCDebug(lcLauncher)
-                    << "Instance" << task.id
-                    << "has been trashed by the launcher.";
+                qCDebug(lcLauncher) << "Instance" << task.id
+                                    << "has been trashed by the launcher.";
                 if (!result.trashed_location.isEmpty())
                 {
                     m_trash_history.push({task.id, task.instance_root,
@@ -398,9 +432,8 @@ void InstanceList::onPendingTaskFinished()
                 {
                     saveGroupList();
                 }
-                qCDebug(lcLauncher)
-                    << "Instance" << task.id
-                    << "has been deleted by the launcher.";
+                qCDebug(lcLauncher) << "Instance" << task.id
+                                    << "has been deleted by the launcher.";
             }
             else
             {
@@ -453,8 +486,7 @@ InstanceList::PendingResult InstanceList::runDeleteWorker(QString inst_dir,
     {
         const QString moved = FS::pathCombine(
             temp_root,
-            u"delete-"_s +
-                QUuid::createUuid().toString(QUuid::WithoutBraces));
+            u"delete-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces));
         if (QDir().rename(instance_root, moved))
         {
             path_to_delete = moved;
@@ -483,11 +515,11 @@ void InstanceList::trashInstance(const InstanceId& id)
 
     qCDebug(lcLauncher) << "Will trash instance" << id;
     const QString instance_root = instance->instanceRoot();
-    PendingTask task{PendingOp::Trash, id, instance->name(), instance_root,
-                     cached_group_id, nullptr};
-    auto future = QtConcurrent::run(QThreadPool::globalInstance(),
-                                    &InstanceList::runTrashWorker,
-                                    instance_root);
+    PendingTask task{PendingOp::Trash, id,     instance->name(), instance_root,
+                     cached_group_id,  nullptr};
+    auto future =
+        QtConcurrent::run(QThreadPool::globalInstance(),
+                          &InstanceList::runTrashWorker, instance_root);
     startPendingTask(std::move(task), std::move(future));
 }
 
@@ -520,8 +552,8 @@ void InstanceList::undoTrashInstance()
 
     qCDebug(lcLauncher) << "Moving" << top.m_trash_path << "back to"
                         << top.m_poly_path;
-    PendingTask task{PendingOp::Restore, top.m_id, top.m_id, top.m_poly_path,
-                     top.m_group_name, nullptr};
+    PendingTask task{PendingOp::Restore, top.m_id,         top.m_id,
+                     top.m_poly_path,    top.m_group_name, nullptr};
     auto future = QtConcurrent::run(QThreadPool::globalInstance(),
                                     &InstanceList::runRestoreWorker,
                                     top.m_trash_path, top.m_poly_path);
@@ -542,8 +574,8 @@ void InstanceList::deleteInstance(const InstanceId& id)
 
     qCDebug(lcLauncher) << "Will delete instance" << id;
     const QString instance_root = instance->instanceRoot();
-    PendingTask task{PendingOp::Delete, id, instance->name(), instance_root,
-                     cached_group_id, nullptr};
+    PendingTask task{PendingOp::Delete, id,     instance->name(), instance_root,
+                     cached_group_id,   nullptr};
     auto future = QtConcurrent::run(QThreadPool::globalInstance(),
                                     &InstanceList::runDeleteWorker, m_inst_dir,
                                     instance_root);
@@ -741,6 +773,69 @@ InstancePtr InstanceList::getInstanceByManagedName(const QString& name) const
             return instance;
         }
     }
+    return {};
+}
+
+InstancePtr InstanceList::findManagedPackInstance(QStringView type,
+                                                  QStringView id,
+                                                  const QStringList& names,
+                                                  QStringView source,
+                                                  bool matchsource) const
+{
+    if (!id.isEmpty())
+    {
+        for (const auto& instance : m_instances)
+        {
+            if (matchesManagedPackScope(instance, type, id, source, matchsource,
+                                        false) &&
+                instance->getManagedPackID() == id)
+            {
+                return instance;
+            }
+        }
+    }
+
+    for (const QString& candidate : names)
+    {
+        if (candidate.isEmpty())
+        {
+            continue;
+        }
+        for (const auto& instance : m_instances)
+        {
+            if (matchesManagedPackScope(instance, type, id, source, matchsource,
+                                        true) &&
+                instance->getManagedPackName() == candidate)
+            {
+                return instance;
+            }
+        }
+    }
+
+    for (const QString& candidate : names)
+    {
+        if (candidate.isEmpty())
+        {
+            continue;
+        }
+        if (auto instance = getInstanceById(candidate); matchesManagedPackScope(
+                instance, type, id, source, matchsource, true))
+        {
+            return instance;
+        }
+        const QString sanitized =
+            FS::removeInvalidFilenameChars(candidate, u'-');
+        if (sanitized != candidate)
+        {
+            if (auto instance = getInstanceById(sanitized);
+                matchesManagedPackScope(instance, type, id, source, matchsource,
+                                        true))
+            {
+                return instance;
+            }
+        }
+    }
+
     return {};
 }
 

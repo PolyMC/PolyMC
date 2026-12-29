@@ -105,10 +105,20 @@ public:
                                         QStringList& out);
 
 protected:
+    enum class ExistingInstanceAction
+    {
+        CreateNew,
+        UpdateExisting,
+        Cancel
+    };
+
     void setOverride(bool override)
     {
         m_override_existing = override;
     }
+
+    [[nodiscard]] ExistingInstanceAction promptExistingInstanceUpdate(
+        QWidget* parent, const QString& versionname) const;
 
     bool removeScheduledFiles(const QStringList& files);
 

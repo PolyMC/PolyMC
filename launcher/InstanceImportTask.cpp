@@ -283,7 +283,8 @@ void InstanceImportTask::processZipPack()
 {
     setStatus(tr("Extracting modpack"));
     QDir extract_dir(m_stagingPath);
-    qCDebug(lcLauncher) << "Attempting to create instance from" << m_archivePath;
+    qCDebug(lcLauncher) << "Attempting to create instance from"
+                        << m_archivePath;
 
     QString root;
     if (m_force_technic)
@@ -300,7 +301,8 @@ void InstanceImportTask::processZipPack()
     }
     else
     {
-        // Stream archive entry names in O(1) memory to detect the modpack format
+        // Stream archive entry names in O(1) memory to detect the modpack
+        // format
         const ModpackProbeResult probe = probeModpackArchive(m_archivePath);
         if (!probe.m_ok)
         {
@@ -354,9 +356,9 @@ void InstanceImportTask::processZipPack()
 
     // make sure we extract just the pack
     const QString target_path = extract_dir.absolutePath();
-    m_extractFuture = QtConcurrent::run(
-        QThreadPool::globalInstance(), &extractModpackSubDir, m_archivePath,
-        root, target_path, std::move(progress));
+    m_extractFuture = QtConcurrent::run(QThreadPool::globalInstance(),
+                                        &extractModpackSubDir, m_archivePath,
+                                        root, target_path, std::move(progress));
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::finished, this,
             &InstanceImportTask::extractFinished);
     connect(&m_extractFutureWatcher, &QFutureWatcherBase::canceled, this,
@@ -465,9 +467,9 @@ void InstanceImportTask::runCreationTask(InstanceCreationTask* task)
 
 void InstanceImportTask::processFlame()
 {
-    runCreationTask(new FlameCreationTask(
-        m_stagingPath, m_globalSettings, m_parent, m_trusted_source,
-        m_flame_project, m_flame_version_id));
+    runCreationTask(new FlameCreationTask(m_stagingPath, m_globalSettings,
+                                          m_parent, m_trusted_source,
+                                          m_flame_project, m_flame_version_id));
 }
 
 void InstanceImportTask::alignStagedGameDir()
@@ -519,8 +521,7 @@ void InstanceImportTask::onTechnicSucceeded()
 
 void InstanceImportTask::processTechnic()
 {
-    auto pack_processor =
-        makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
+    auto pack_processor = makeUniqueQObjectPtr<Technic::TechnicPackProcessor>();
     connect(pack_processor.get(), &Technic::TechnicPackProcessor::succeeded,
             this, &InstanceImportTask::onTechnicSucceeded);
     connect(pack_processor.get(), &Technic::TechnicPackProcessor::failed, this,
@@ -531,6 +532,27 @@ void InstanceImportTask::processTechnic()
 
 void InstanceImportTask::processMultiMC()
 {
+    const bool explicit_target = !m_target_instance_id.isEmpty();
+    if (!explicit_target && !m_managed_multimc.type.isEmpty())
+    {
+        if (auto existing = APPLICATION->instances()->findManagedPackInstance(
+                m_managed_multimc.type, m_managed_multimc.id,
+                {m_managed_multimc.name, originalName()}))
+        {
+            const auto action = promptExistingInstanceUpdate(
+                m_parent, existing->getManagedPackVersionName());
+            if (action == ExistingInstanceAction::Cancel)
+            {
+                emitAborted();
+                return;
+            }
+            if (action == ExistingInstanceAction::UpdateExisting)
+            {
+                setTargetInstanceId(existing->id());
+            }
+        }
+    }
+
     if (!m_target_instance_id.isEmpty())
     {
         const auto target =
@@ -552,9 +574,8 @@ void InstanceImportTask::processMultiMC()
                                       m_stagingPath);
 
             const QStringList old_files = Override::readOverrides(
-                u"pack-files"_s,
-                FS::pathCombine(target->instanceRoot(),
-                                m_managed_multimc.type));
+                u"pack-files"_s, FS::pathCombine(target->instanceRoot(),
+                                                 m_managed_multimc.type));
             QStringList files_to_remove;
             for (const QString& entry : old_files)
             {
@@ -562,12 +583,21 @@ void InstanceImportTask::processMultiMC()
                 {
                     continue;
                 }
-                InstanceTask::schedulePackFileRemoval(
-                    target->instanceRoot(), entry, files_to_remove);
+                InstanceTask::schedulePackFileRemoval(target->instanceRoot(),
+                                                      entry, files_to_remove);
             }
             if (!removeScheduledFiles(files_to_remove))
             {
                 return;
+            }
+
+            const QString old_version = target->getManagedPackVersionName();
+            if (!explicit_target && !old_version.isEmpty() &&
+                target->name().contains(old_version) &&
+                askForChangingInstanceName(m_parent, target->name(), name()) ==
+                    InstanceNameChange::ShouldChange)
+            {
+                target->setName(name());
             }
 
             target->setManagedPack(m_managed_multimc.type, m_managed_multimc.id,

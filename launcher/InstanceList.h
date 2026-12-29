@@ -25,13 +25,13 @@
 #include <QStack>
 #include <QString>
 #include <QStringList>
+#include <QStringView>
 #include <QVariant>
 
 #include <cstdint>
 
 #include "InstanceGroups.h"
 #include "minecraft/MinecraftInstance.h"
-#include "settings/SettingsObject.h"
 #include "settings/SettingsObject.h"
 #include "tasks/Task.h"
 
@@ -85,6 +85,9 @@ public:
     [[nodiscard]] InstancePtr getInstanceById(const QString& id) const;
     [[nodiscard]] InstancePtr getInstanceByManagedName(
         const QString& name) const;
+    [[nodiscard]] InstancePtr findManagedPackInstance(
+        QStringView type, QStringView id, const QStringList& names,
+        QStringView source = {}, bool matchsource = false) const;
     [[nodiscard]] QModelIndex getInstanceIndexById(const QString& id) const;
 
     [[nodiscard]] QStringList getGroups() const;

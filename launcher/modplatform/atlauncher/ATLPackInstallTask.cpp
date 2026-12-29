@@ -159,8 +159,7 @@ const QMap<QString, QString>& liteLoaderMap()
 }
 
 QString resolveDirForModType(ModType type, const QString& raw,
-                             const QString& minecraft,
-                             bool* unknown = nullptr)
+                             const QString& minecraft, bool* unknown = nullptr)
 {
     if (unknown)
     {
@@ -230,7 +229,8 @@ bool extractModsWorker(QString staging, QString game_dir_name,
                        QMap<QString, QString> copies,
                        std::shared_ptr<TransferProgress> progress)
 {
-    qCDebug(lcModPlatform) << "PackInstallTask::extractMods: " << QThread::currentThreadId();
+    qCDebug(lcModPlatform) << "PackInstallTask::extractMods: "
+                           << QThread::currentThreadId();
 
     const int64_t total_steps =
         extracts.size() + decomps.size() + copies.size();
@@ -252,7 +252,8 @@ bool extractModsWorker(QString staging, QString game_dir_name,
                 mod.extractTo, mod.extractTo_raw, minecraft, &is_unknown);
             if (is_unknown)
             {
-                qCWarning(lcModPlatform) << "Unknown mod type:" << mod.extractTo_raw;
+                qCWarning(lcModPlatform)
+                    << "Unknown mod type:" << mod.extractTo_raw;
                 return false;
             }
         }
@@ -262,7 +263,8 @@ bool extractModsWorker(QString staging, QString game_dir_name,
         }
         else if (mod.type == ModType::ResourcePackExtract)
         {
-            extract_to_dir = FS::pathCombine(u"resourcepacks"_s, u"extracted"_s);
+            extract_to_dir =
+                FS::pathCombine(u"resourcepacks"_s, u"extracted"_s);
         }
 
         const QDir extract_dir(staging);
@@ -272,8 +274,9 @@ bool extractModsWorker(QString staging, QString game_dir_name,
             FS::resolvePathInside(minecraft_dir, extract_to_dir, true);
         if (!extract_to_path)
         {
-            qCWarning(lcModPlatform) << "Not extracting" << mod.file
-                       << "as it tries to place itself outside of the instance";
+            qCWarning(lcModPlatform)
+                << "Not extracting" << mod.file
+                << "as it tries to place itself outside of the instance";
             return false;
         }
 
@@ -287,7 +290,8 @@ bool extractModsWorker(QString staging, QString game_dir_name,
             }
         }
 
-        qCDebug(lcModPlatform) << u"Extracting "_s + mod.file + u" to "_s + extract_to_dir;
+        qCDebug(lcModPlatform)
+            << u"Extracting "_s + mod.file + u" to "_s + extract_to_dir;
         if (!MMCZip::extractDir(mod_path, folder_to_extract, *extract_to_path,
                                 progress))
         {
@@ -309,27 +313,31 @@ bool extractModsWorker(QString staging, QString game_dir_name,
             mod.decompType, mod.decompType_raw, minecraft, &is_unknown);
         if (is_unknown)
         {
-            qCWarning(lcModPlatform) << "Unknown mod type:" << mod.decompType_raw;
+            qCWarning(lcModPlatform)
+                << "Unknown mod type:" << mod.decompType_raw;
             return false;
         }
 
         const QDir extract_dir(staging);
         const auto minecraft_dir =
             FS::pathCombine(extract_dir.absolutePath(), game_dir_name);
-        const auto extract_base = extract_to_dir.isEmpty()
-                                      ? minecraft_dir
-                                      : FS::pathCombine(minecraft_dir,
-                                                        extract_to_dir);
+        const auto extract_base =
+            extract_to_dir.isEmpty()
+                ? minecraft_dir
+                : FS::pathCombine(minecraft_dir, extract_to_dir);
         const auto extract_to_path =
             FS::resolvePathInside(extract_base, mod.decompFile);
-        if (!extract_to_path || !FS::isPathInside(minecraft_dir, *extract_to_path))
+        if (!extract_to_path ||
+            !FS::isPathInside(minecraft_dir, *extract_to_path))
         {
-            qCWarning(lcModPlatform) << "Not extracting" << mod.decompFile
-                       << "as it tries to place itself outside of the instance";
+            qCWarning(lcModPlatform)
+                << "Not extracting" << mod.decompFile
+                << "as it tries to place itself outside of the instance";
             return false;
         }
 
-        qCDebug(lcModPlatform) << u"Extracting "_s + mod.decompFile + u" to "_s + extract_to_dir;
+        qCDebug(lcModPlatform)
+            << u"Extracting "_s + mod.decompFile + u" to "_s + extract_to_dir;
         if (!MMCZip::extractFile(mod_path, mod.decompFile, *extract_to_path))
         {
             qCWarning(lcModPlatform) << "Failed to extract" << mod.decompFile;
@@ -436,9 +444,11 @@ bool PackInstallTask::abort()
 
 void PackInstallTask::executeTask()
 {
-    qCDebug(lcModPlatform) << "PackInstallTask::executeTask: " << QThread::currentThreadId();
+    qCDebug(lcModPlatform) << "PackInstallTask::executeTask: "
+                           << QThread::currentThreadId();
     m_target_instance.reset();
-    if (!m_target_instance_id.isEmpty())
+    m_explicit_target = !m_target_instance_id.isEmpty();
+    if (m_explicit_target)
     {
         m_target_instance =
             APPLICATION->instances()->getInstanceById(m_target_instance_id);
@@ -446,6 +456,25 @@ void PackInstallTask::executeTask()
         {
             emitFailed(tr("Target instance no longer exists."));
             return;
+        }
+    }
+    else if (auto existing = APPLICATION->instances()->findManagedPackInstance(
+                 u"atlauncher"_s, m_pack_safe_name,
+                 {m_pack_name, originalName()}))
+    {
+        const auto action = promptExistingInstanceUpdate(
+            m_support ? m_support->parentWidget() : nullptr,
+            existing->getManagedPackVersionName());
+        if (action == ExistingInstanceAction::Cancel)
+        {
+            emitAborted();
+            return;
+        }
+        if (action == ExistingInstanceAction::UpdateExisting)
+        {
+            m_target_instance = existing;
+            setTargetInstanceId(existing->id());
+            m_install_mode = InstallMode::Update;
         }
     }
 
@@ -482,16 +511,16 @@ void PackInstallTask::onDownloadSucceeded()
 {
     abortable = false;
     qCDebug(lcModPlatform) << "PackInstallTask::onDownloadSucceeded: "
-             << QThread::currentThreadId();
+                           << QThread::currentThreadId();
     jobPtr.reset();
 
     QJsonParseError parse_error{};
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from ATLauncher at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from ATLauncher at "
+            << parse_error.offset << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << response;
         emitFailed(parse_error.errorString());
         return;
@@ -560,7 +589,8 @@ void PackInstallTask::preloadMetadata()
     {
         if (mod.client && mod.type == ModType::Forge)
         {
-            m_meta_versions_to_load.append({u"net.minecraftforge"_s, mod.version});
+            m_meta_versions_to_load.append(
+                {u"net.minecraftforge"_s, mod.version});
         }
     }
 
@@ -709,7 +739,7 @@ void PackInstallTask::onDownloadFailed(QString reason)
 {
     abortable = false;
     qCDebug(lcModPlatform) << "PackInstallTask::onDownloadFailed: "
-             << QThread::currentThreadId();
+                           << QThread::currentThreadId();
     jobPtr.reset();
     emitFailed(reason);
 }
@@ -842,7 +872,7 @@ void PackInstallTask::deleteExistingFiles()
         if (!isInsideInstance(full_path))
         {
             qCWarning(lcModPlatform) << "Not deleting" << full_path
-                       << "as it is outside of the instance";
+                                     << "as it is outside of the instance";
             continue;
         }
 
@@ -869,7 +899,7 @@ void PackInstallTask::deleteExistingFiles()
         if (!isInsideInstance(full_path))
         {
             qCWarning(lcModPlatform) << "Not deleting" << full_path
-                       << "as it is outside of the instance";
+                                     << "as it is outside of the instance";
             continue;
         }
 
@@ -931,8 +961,7 @@ void PackInstallTask::deleteExistingFiles()
         {
             QStringList staged_to_drop;
             QDirIterator staged_it(
-                staged_game,
-                QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
+                staged_game, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
                 QDirIterator::Subdirectories);
             while (staged_it.hasNext())
             {
@@ -986,9 +1015,9 @@ QString PackInstallTask::getVersionForLoader(const QString& uid)
                 // loaders.
                 if (m_version.loader.type != "fabric"_L1)
                 {
-                    const auto iter = std::find_if(
-                        requirements.begin(), requirements.end(),
-                        isMinecraftRequire);
+                    const auto iter =
+                        std::find_if(requirements.begin(), requirements.end(),
+                                     isMinecraftRequire);
                     if (iter == requirements.end())
                     {
                         continue;
@@ -1060,8 +1089,7 @@ QString PackInstallTask::detectLibrary(const VersionLibrary& library) const
 
         last_slash = location_and_version.lastIndexOf(u'/');
         const QStringView location = location_and_version.first(last_slash);
-        const QStringView version =
-            location_and_version.sliced(last_slash + 1);
+        const QStringView version = location_and_version.sliced(last_slash + 1);
 
         last_slash = location.lastIndexOf(u'/');
         QString group = location.first(last_slash).toString();
@@ -1138,7 +1166,8 @@ bool PackInstallTask::createLibrariesComponent(const QString& root,
         FS::pathCombine(patch_dir, target_id + u".json"_s);
 
     auto version_file = std::make_shared<VersionFile>();
-    version_file->name = m_pack_name + u" "_s + m_version_name + u" (libraries)"_s;
+    version_file->name =
+        m_pack_name + u" "_s + m_version_name + u" (libraries)"_s;
 
     const auto& liteloader = liteLoaderMap();
     for (const auto& lib : std::as_const(m_version.libraries))
@@ -1244,7 +1273,8 @@ bool PackInstallTask::createPackComponent(const QString& root,
             mods.insert(item.name);
         }
 
-        if (has_main_class_depends && !mods.contains(m_version.mainClass.depends))
+        if (has_main_class_depends &&
+            !mods.contains(m_version.mainClass.depends))
         {
             main_class = u""_s;
         }
@@ -1340,7 +1370,7 @@ bool PackInstallTask::createPackComponent(const QString& root,
 void PackInstallTask::installConfigs()
 {
     qCDebug(lcModPlatform) << "PackInstallTask::installConfigs: "
-             << QThread::currentThreadId();
+                           << QThread::currentThreadId();
     setStatus(tr("Downloading configs"));
     jobPtr.reset(new NetJob(tr("Config download"), APPLICATION->network()));
     jobPtr->setStatusSubject(tr("Downloading configs"));
@@ -1435,7 +1465,7 @@ void PackInstallTask::onExtractCanceled()
 void PackInstallTask::extractConfigs()
 {
     qCDebug(lcModPlatform) << "PackInstallTask::extractConfigs: "
-             << QThread::currentThreadId();
+                           << QThread::currentThreadId();
     setStatus(tr("Extracting configs"));
     setProgressFormat(QString());
     setProgress(0, 0);
@@ -1466,7 +1496,8 @@ void PackInstallTask::extractConfigs()
 
 void PackInstallTask::downloadMods()
 {
-    qCDebug(lcModPlatform) << "PackInstallTask::installMods: " << QThread::currentThreadId();
+    qCDebug(lcModPlatform) << "PackInstallTask::installMods: "
+                           << QThread::currentThreadId();
 
     QVector<ATLauncher::VersionMod> optional_mods;
     for (const auto& mod : std::as_const(m_version.mods))
@@ -1620,7 +1651,8 @@ void PackInstallTask::downloadMods()
             const auto minecraft_dir = FS::pathCombine(
                 m_stagingPath,
                 InstanceTask::gameDirName(m_target_instance.get()));
-            const auto target_dir = FS::pathCombine(minecraft_dir, relative_path);
+            const auto target_dir =
+                FS::pathCombine(minecraft_dir, relative_path);
             const auto resolved_path =
                 FS::resolvePathInside(target_dir, mod.file);
             if (!resolved_path ||
@@ -1700,7 +1732,7 @@ void PackInstallTask::onModsDownloaded()
     abortable = false;
 
     qCDebug(lcModPlatform) << "PackInstallTask::onModsDownloaded: "
-             << QThread::currentThreadId();
+                           << QThread::currentThreadId();
     jobPtr.reset();
 
     if (!modsToExtract.empty() || !modsToDecomp.empty() || !modsToCopy.empty())
@@ -1732,7 +1764,7 @@ void PackInstallTask::onModsExtracted()
 {
     m_progress_reporter.stop();
     qCDebug(lcModPlatform) << "PackInstallTask::onModsExtracted: "
-             << QThread::currentThreadId();
+                           << QThread::currentThreadId();
     if (m_modExtractFuture.result())
     {
         install();
@@ -1745,7 +1777,8 @@ void PackInstallTask::onModsExtracted()
 
 void PackInstallTask::install()
 {
-    qCDebug(lcModPlatform) << "PackInstallTask::install: " << QThread::currentThreadId();
+    qCDebug(lcModPlatform) << "PackInstallTask::install: "
+                           << QThread::currentThreadId();
     setStatus(tr("Installing modpack"));
     setProgressFormat(QString());
     Q_EMIT details(QString());
@@ -1773,7 +1806,8 @@ void PackInstallTask::install()
     }
 
     // Minecraft
-    components->setComponentVersion(u"net.minecraft"_s, m_version.minecraft, true);
+    components->setComponentVersion(u"net.minecraft"_s, m_version.minecraft,
+                                    true);
 
     // Loader
     if (!m_version.loader.type.isEmpty())
@@ -1817,6 +1851,21 @@ void PackInstallTask::install()
     {
         instance.setName(name());
         instance.setIconKey(m_instIcon);
+    }
+    else if (!m_explicit_target)
+    {
+        const QString old_version =
+            m_target_instance->getManagedPackVersionName();
+        if (!old_version.isEmpty() &&
+            m_target_instance->name().contains(old_version) &&
+            askForChangingInstanceName(
+                m_support ? m_support->parentWidget() : nullptr,
+                m_target_instance->name(),
+                name()) == InstanceNameChange::ShouldChange)
+        {
+            instance.setName(name());
+            m_target_instance->setName(name());
+        }
     }
     instance.setManagedPack(u"atlauncher"_s, m_pack_safe_name, m_pack_name,
                             m_version_name, m_version_name);

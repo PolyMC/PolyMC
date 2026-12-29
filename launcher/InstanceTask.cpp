@@ -1,12 +1,14 @@
 #include "InstanceTask.h"
 #include "Logging.h"
 
+#include <QAbstractButton>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QMap>
 #include <QMessageBox>
+#include <QPushButton>
 #include <utility>
 
 #include "FileSystem.h"
@@ -44,7 +46,11 @@ QString InstanceName::name() const
     {
         return modifiedName();
     }
-    return u"%1 %2"_s.arg(m_original_name, m_original_version);
+    if (!m_original_version.isEmpty())
+    {
+        return u"%1 %2"_s.arg(m_original_name, m_original_version);
+    }
+    return m_original_name;
 }
 
 QString InstanceName::originalName() const
@@ -132,8 +138,7 @@ void InstanceTask::schedulePackFileRemoval(const QString& game_root,
     }
 
     const QString alternate = Resource::toggleDisabledSuffix(relative_path);
-    for (const QStringView candidate :
-         {relative_path, QStringView(alternate)})
+    for (const QStringView candidate : {relative_path, QStringView(alternate)})
     {
         const auto resolved = FS::resolvePathInside(game_root, candidate);
         if (!resolved)
@@ -148,6 +153,40 @@ void InstanceTask::schedulePackFileRemoval(const QString& game_root,
             out.append(*resolved);
         }
     }
+}
+
+InstanceTask::ExistingInstanceAction InstanceTask::promptExistingInstanceUpdate(
+    QWidget* parent, const QString& versionname) const
+{
+    const QString version_text = !versionname.isEmpty()
+                                     ? tr(" (version %1)").arg(versionname)
+                                     : QString();
+
+    auto* info = CustomMessageBox::selectable(
+        parent, tr("Similar modpack was found!"),
+        tr("One or more of your instances are from this same modpack%1. Do you "
+           "want to create a separate instance, or update the existing "
+           "one?\n\nNOTE: Make sure you made a backup of your important "
+           "instance data before updating, as worlds can be corrupted and some "
+           "configuration may be lost (due to pack overrides).")
+            .arg(version_text),
+        QMessageBox::Information, QMessageBox::Cancel);
+    QPushButton* update_button = info->addButton(tr("Update existing instance"),
+                                                 QMessageBox::AcceptRole);
+    QPushButton* create_button =
+        info->addButton(tr("Create new instance"), QMessageBox::ResetRole);
+    info->setDefaultButton(update_button);
+    info->exec();
+
+    if (info->clickedButton() == update_button)
+    {
+        return ExistingInstanceAction::UpdateExisting;
+    }
+    if (info->clickedButton() == create_button)
+    {
+        return ExistingInstanceAction::CreateNew;
+    }
+    return ExistingInstanceAction::Cancel;
 }
 
 bool InstanceTask::removeScheduledFiles(const QStringList& files)

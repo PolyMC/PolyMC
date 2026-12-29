@@ -148,7 +148,7 @@ bool FlameCreationTask::abort()
 
 void FlameCreationTask::startUpdate()
 {
-    auto instance_list = APPLICATION->instances();
+    auto* instance_list = APPLICATION->instances();
     m_explicit_target = !m_target_instance_id.isEmpty();
 
     InstancePtr instance;
@@ -163,31 +163,25 @@ void FlameCreationTask::startUpdate()
             return;
         }
     }
-    else
-    {
-        // FIXME: How to handle situations when there's more than one install
-        // already for a given modpack?
-        instance = instance_list->getInstanceByManagedName(originalName());
 
-        if (!instance)
-        {
-            instance = instance_list->getInstanceById(originalName());
-
-            if (!instance)
-            {
-                finishUpdate(false);
-                return;
-            }
-        }
-    }
-
-    const QString index_path(FS::pathCombine(m_stagingPath, u"manifest.json"_s));
-
+    const QString index_path(
+        FS::pathCombine(m_stagingPath, u"manifest.json"_s));
     if (const auto res = Flame::loadManifest(m_pack, index_path); !res)
     {
         setError(tr("Could not understand pack manifest:\n") + res.error());
         finishUpdate(false);
         return;
+    }
+
+    if (!m_explicit_target)
+    {
+        instance = instance_list->findManagedPackInstance(
+            u"flame"_s, m_managed_id, {m_pack.name, originalName()});
+        if (!instance)
+        {
+            finishUpdate(false);
+            return;
+        }
     }
 
     if (!m_explicit_target)
@@ -320,7 +314,8 @@ void FlameCreationTask::onOldFilesResolved()
     {
         return;
     }
-    if (m_abort || (resolver && resolver->getState() == Task::State::AbortedByUser))
+    if (m_abort ||
+        (resolver && resolver->getState() == Task::State::AbortedByUser))
     {
         m_abort = true;
         finishUpdate(false);
@@ -644,9 +639,9 @@ void FlameCreationTask::onModIdsResolved()
                             result.targetFolder != "mods"_L1
                         ? u"%1 (%2)"_s.arg(result.fileName, result.targetFolder)
                         : result.fileName;
-                text += u"%1: <a href=\"%2\">%2</a><br/>"_s
-                            .arg(display_name.toHtmlEscaped(),
-                                 result.websiteUrl.toHtmlEscaped());
+                text += u"%1: <a href=\"%2\">%2</a><br/>"_s.arg(
+                    display_name.toHtmlEscaped(),
+                    result.websiteUrl.toHtmlEscaped());
                 urls.append(QUrl(result.websiteUrl));
             }
         }
@@ -654,7 +649,8 @@ void FlameCreationTask::onModIdsResolved()
         bool should_download = true;
         if (!urls.isEmpty())
         {
-            qCWarning(lcModPlatform) << "Blocked mods found, displaying mod list";
+            qCWarning(lcModPlatform)
+                << "Blocked mods found, displaying mod list";
 
             QPointer<FlameCreationTask> self(this);
             QPointer<ScrollMessageBox> message_dialog = new ScrollMessageBox(
@@ -696,8 +692,8 @@ void FlameCreationTask::onModIdsResolved()
 void FlameCreationTask::setupDownloadJob()
 {
     m_unclassified_downloads.clear();
-    auto files_job =
-        makeUniqueQObjectPtr<NetJob>(tr("Mod download"), APPLICATION->network());
+    auto files_job = makeUniqueQObjectPtr<NetJob>(tr("Mod download"),
+                                                  APPLICATION->network());
     files_job->setStatusSubject(tr("Downloading"), tr("mod"), tr("mods"));
     const QString game_dir =
         InstanceTask::gameDirName(m_instance ? m_instance->get() : nullptr);
@@ -717,8 +713,9 @@ void FlameCreationTask::setupDownloadJob()
         if (!FS::isSafeRelativePath(filename) ||
             !FS::isSafeRelativePath(result.targetFolder))
         {
-            qCWarning(lcModPlatform) << "Refusing to download unsafe path:"
-                       << result.targetFolder << filename;
+            qCWarning(lcModPlatform)
+                << "Refusing to download unsafe path:" << result.targetFolder
+                << filename;
             logWarning(tr("Skipped file with unsafe path: %1").arg(filename));
             continue;
         }
@@ -729,8 +726,9 @@ void FlameCreationTask::setupDownloadJob()
             minecraft_dir, FS::pathCombine(result.targetFolder, filename));
         if (!resolved)
         {
-            qCWarning(lcModPlatform) << "Refusing to download file outside instance:"
-                       << relative_path;
+            qCWarning(lcModPlatform)
+                << "Refusing to download file outside instance:"
+                << relative_path;
             logWarning(tr("Skipped file outside instance directory: %1")
                            .arg(filename));
             continue;
@@ -765,7 +763,8 @@ void FlameCreationTask::setupDownloadJob()
                         m_unclassified_downloads.append(
                             {result.targetFolder, filename});
                     }
-                    qCDebug(lcModPlatform) << "Will download" << result.url << "to" << path;
+                    qCDebug(lcModPlatform)
+                        << "Will download" << result.url << "to" << path;
                     auto download = Net::Download::makeFile(result.url, path);
                     if (result.fileLength > 0)
                     {
@@ -820,8 +819,8 @@ void FlameCreationTask::reclassifyUnclassifiedDownloads()
 
     for (const auto& [folder, filename] : downloads)
     {
-        const auto current_path =
-            FS::resolvePathInside(minecraft_dir, FS::pathCombine(folder, filename));
+        const auto current_path = FS::resolvePathInside(
+            minecraft_dir, FS::pathCombine(folder, filename));
         if (!current_path || !QFileInfo::exists(*current_path))
         {
             continue;
@@ -838,8 +837,8 @@ void FlameCreationTask::reclassifyUnclassifiedDownloads()
         {
             continue;
         }
-        qCDebug(lcModPlatform) << "Reclassifying" << filename << "from" << folder
-                               << "to" << real_folder;
+        qCDebug(lcModPlatform) << "Reclassifying" << filename << "from"
+                               << folder << "to" << real_folder;
         if (FS::move(*current_path, *destination_path) &&
             real_folder == "mods"_L1)
         {
@@ -916,7 +915,7 @@ void FlameCreationTask::onMetadataFinished()
     if (task && !task->wasSuccessful())
     {
         qCWarning(lcModPlatform) << "Couldn't look up the mods of the modpack:"
-                   << task->failReason();
+                                 << task->failReason();
     }
 
     finalizeCreation();

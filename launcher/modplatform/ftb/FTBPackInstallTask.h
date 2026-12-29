@@ -112,6 +112,7 @@ private:
     QString m_version_name;
     Version m_version;
 
+    bool m_explicit_target = false;
     InstancePtr m_target_instance;
     QStringList m_files_to_remove;
 
