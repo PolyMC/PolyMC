@@ -81,6 +81,13 @@ class LocalPeer : public QObject
     Q_OBJECT
 
 public:
+    enum class SendStatus
+    {
+        Delivered,
+        TimedOut,
+        NoListener,
+    };
+
     LocalPeer(QObject *parent, const ApplicationId &appId);
     ~LocalPeer();
     bool isClient();
@@ -88,6 +95,7 @@ public:
     bool tryAcquireLock();
     bool sendMessage(const QByteArray &message, int timeout);
     bool sendMessageToExisting(const QByteArray &message, int timeout);
+    SendStatus sendMessageWithStatus(const QByteArray &message, int timeout);
     ApplicationId applicationId() const;
 
 Q_SIGNALS:

@@ -77,8 +77,10 @@
 #include "cli/Parser.h"
 #include "cli/Registry.h"
 
-#include <iostream>
+#include <chrono>
 #include <cstdio>
+#include <iostream>
+#include <thread>
 #include <utility>
 
 #include <QAccessible>
@@ -585,44 +587,81 @@ Application::Application(int& argc, char** argv,
                 &Application::messageReceived);
         if (m_d->m_peer_instance->isClient())
         {
-            int timeout = 2000;
-            bool sent = false;
+            constexpr int k_peer_timeout_ms = 2000;
+            constexpr int k_lock_retry_attempts = 4;
+            constexpr int k_lock_retry_delay_ms = 150;
 
+            ApplicationMessage primary_msg;
             if (m_d->m_instance_id_to_launch.isEmpty())
             {
-                ApplicationMessage activate;
-                activate.command = u"activate"_s;
-                sent = m_d->m_peer_instance->sendMessage(activate.serialize(),
-                                                         timeout);
-
-                if (sent && !m_d->m_zip_to_import.isEmpty())
-                {
-                    ApplicationMessage import;
-                    import.command = u"import"_s;
-                    import.args.insert(u"path"_s,
-                                       m_d->m_zip_to_import.toString());
-                    sent = m_d->m_peer_instance->sendMessage(import.serialize(),
-                                                             timeout);
-                }
+                primary_msg.command = u"activate"_s;
             }
             else
             {
-                ApplicationMessage launch;
-                launch.command = u"launch"_s;
-                launch.args[u"id"_s] = m_d->m_instance_id_to_launch;
-
+                primary_msg.command = u"launch"_s;
+                primary_msg.args[u"id"_s] = m_d->m_instance_id_to_launch;
                 if (!m_d->m_server_to_join.isEmpty())
                 {
-                    launch.args[u"server"_s] = m_d->m_server_to_join;
+                    primary_msg.args[u"server"_s] = m_d->m_server_to_join;
                 }
                 if (!m_d->m_profile_to_use.isEmpty())
                 {
-                    launch.args[u"profile"_s] = m_d->m_profile_to_use;
+                    primary_msg.args[u"profile"_s] = m_d->m_profile_to_use;
                 }
-                sent = m_d->m_peer_instance->sendMessage(launch.serialize(),
-                                                         timeout);
             }
-            if (!sent)
+            const QByteArray payload = primary_msg.serialize();
+
+            bool acquired_lock = false;
+            bool connected_to_peer = false;
+            for (int attempt = 0; attempt < k_lock_retry_attempts; ++attempt)
+            {
+                const LocalPeer::SendStatus send_status =
+                    m_d->m_peer_instance->sendMessageWithStatus(
+                        payload, k_peer_timeout_ms);
+                if (send_status == LocalPeer::SendStatus::Delivered ||
+                    send_status == LocalPeer::SendStatus::TimedOut)
+                {
+                    connected_to_peer = true;
+                    if (send_status == LocalPeer::SendStatus::Delivered &&
+                        m_d->m_instance_id_to_launch.isEmpty() &&
+                        !m_d->m_zip_to_import.isEmpty())
+                    {
+                        ApplicationMessage import;
+                        import.command = u"import"_s;
+                        import.args.insert(u"path"_s,
+                                           m_d->m_zip_to_import.toString());
+                        m_d->m_peer_instance->sendMessageWithStatus(
+                            import.serialize(), k_peer_timeout_ms);
+                    }
+                    break;
+                }
+
+                // No socket accepted the connection. Re-check the lock in case
+                // the previous process (or a quick CLI command) just exited.
+                if (!m_d->m_peer_instance->isClient())
+                {
+                    acquired_lock = true;
+                    break;
+                }
+
+                if (attempt + 1 < k_lock_retry_attempts)
+                {
+                    std::this_thread::sleep_for(
+                        std::chrono::milliseconds(k_lock_retry_delay_ms));
+                    if (!m_d->m_peer_instance->isClient())
+                    {
+                        acquired_lock = true;
+                        break;
+                    }
+                }
+            }
+
+            if (connected_to_peer)
+            {
+                m_d->m_status = Application::Succeeded;
+                return;
+            }
+            if (!acquired_lock)
             {
                 m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
                 showFatalErrorMessage(
@@ -634,8 +673,6 @@ Application::Application(int& argc, char** argv,
                     "Wait for it to finish and try again."_s);
                 return;
             }
-            m_d->m_status = Application::Succeeded;
-            return;
         }
     }
 

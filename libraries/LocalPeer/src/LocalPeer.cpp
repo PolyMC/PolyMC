@@ -490,6 +490,12 @@ bool LocalPeer::sendMessage(const QByteArray &message, int timeout)
 
 bool LocalPeer::sendMessageToExisting(const QByteArray &message, int timeout)
 {
+    return sendMessageWithStatus(message, timeout) == SendStatus::Delivered;
+}
+
+LocalPeer::SendStatus LocalPeer::sendMessageWithStatus(
+    const QByteArray &message, int timeout)
+{
     QLocalSocket socket;
     bool connOk = false;
     int tries = 2;
@@ -508,7 +514,7 @@ bool LocalPeer::sendMessageToExisting(const QByteArray &message, int timeout)
     }
     if (!connOk)
     {
-        return false;
+        return SendStatus::NoListener;
     }
 
     QByteArray uMsg(message);
@@ -517,7 +523,7 @@ bool LocalPeer::sendMessageToExisting(const QByteArray &message, int timeout)
     ds.writeBytes(uMsg.constData(), uMsg.size());
     if(!socket.waitForBytesWritten(timeout))
     {
-        return false;
+        return SendStatus::TimedOut;
     }
 
     // wait for 'ack'
@@ -532,22 +538,22 @@ bool LocalPeer::sendMessageToExisting(const QByteArray &message, int timeout)
             const qint64 remainingMs = static_cast<qint64>(timeout) - ackTimer.elapsed();
             if (remainingMs <= 0)
             {
-                return false;
+                return SendStatus::TimedOut;
             }
             waitMs = static_cast<int>(remainingMs);
         }
         if (!socket.waitForReadyRead(waitMs))
         {
-            return false;
+            return SendStatus::TimedOut;
         }
     }
 
     // make sure we got 'ack'
     if (socket.read(ackLen) != ack)
     {
-        return false;
+        return SendStatus::TimedOut;
     }
-    return true;
+    return SendStatus::Delivered;
 }
 
 
