@@ -25,6 +25,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <optional>
+
 class QIODevice;
 
 namespace Cli
@@ -39,6 +41,7 @@ public:
     [[nodiscard]] bool isJson() const noexcept;
     [[nodiscard]] bool isQuiet() const noexcept;
     [[nodiscard]] bool hasJsonOutput() const noexcept;
+    [[nodiscard]] std::optional<ExitCode> lastErrorCode() const noexcept;
 
     void writeJson(const QJsonObject& object);
     void writeJson(const QJsonArray& array);
@@ -61,6 +64,7 @@ private:
     bool m_json = false;
     bool m_quiet = false;
     bool m_json_written = false;
+    std::optional<ExitCode> m_last_error_code;
     QIODevice* m_out = nullptr;
     QIODevice* m_err = nullptr;
 };

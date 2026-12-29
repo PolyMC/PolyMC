@@ -389,9 +389,11 @@ struct ApplicationPrivate
 
     Cli::ExitCode m_exit_code = Cli::ExitCode::Success;
     bool m_headless = false;
+    bool m_read_only = false;
     bool m_json_output = false;
     bool m_quiet_output = false;
     bool m_cli_changes_data = false;
+    QList<QByteArray> m_pending_messages;
     std::unique_ptr<QEventLoopLocker> m_cli_event_loop_locker;
     std::unique_ptr<Cli::Output> m_cli_output;
     std::unique_ptr<Cli::Registry> m_cli_registry;
@@ -400,6 +402,12 @@ struct ApplicationPrivate
 };
 
 Application::Application(int& argc, char** argv)
+    : Application(argc, argv, nullptr)
+{
+}
+
+Application::Application(int& argc, char** argv,
+                         std::unique_ptr<Cli::Registry> cli_registry)
     : QApplication(argc, argv), m_d(std::make_unique<ApplicationPrivate>())
 {
     g_start_time.start();
@@ -462,8 +470,15 @@ Application::Application(int& argc, char** argv)
     setApplicationVersion(BuildConfig.printableVersionString());
     setDesktopFileName(BuildConfig.LAUNCHER_DESKTOPFILENAME);
 
-    m_d->m_cli_registry = std::make_unique<Cli::Registry>();
-    Cli::registerBuiltinCommands(*m_d->m_cli_registry);
+    if (cli_registry)
+    {
+        m_d->m_cli_registry = std::move(cli_registry);
+    }
+    else
+    {
+        m_d->m_cli_registry = std::make_unique<Cli::Registry>();
+        Cli::registerBuiltinCommands(*m_d->m_cli_registry);
+    }
     Cli::ParseResult parsed =
         Cli::Parser::parse(arguments(), *m_d->m_cli_registry);
 
@@ -767,6 +782,7 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     m_d->m_headless = true;
     Cli::Command* command = parsed.m_command;
     m_d->m_cli_changes_data = command->changesData();
+    m_d->m_read_only = !command->changesData();
     m_d->m_cli_output =
         std::make_unique<Cli::Output>(parsed.m_json, parsed.m_quiet);
 
@@ -779,12 +795,31 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     qInstallMessageHandler(cliDebugOutput);
 
     QString resolved_data_dir;
-    if (command->needsLauncherSubsystems() || command->changesData())
+    if (command->changesData())
     {
         if (!FS::ensureFolderPathExists(datapath))
         {
             showFatalErrorMessage(
                 u"The launcher data folder could not be created."_s, datapath);
+            return;
+        }
+        if (!QDir::setCurrent(datapath))
+        {
+            showFatalErrorMessage(
+                u"The launcher data folder could not be opened."_s, datapath);
+            return;
+        }
+        resolved_data_dir = QDir::currentPath();
+    }
+    else if (command->needsLauncherSubsystems())
+    {
+        if (!QFileInfo(datapath).isDir())
+        {
+            m_d->m_cli_output->writeError(
+                Cli::ExitCode::NotFound,
+                u"Launcher data folder not found: %1"_s.arg(datapath));
+            m_d->m_exit_code = Cli::ExitCode::NotFound;
+            m_d->m_status = Application::Failed;
             return;
         }
         if (!QDir::setCurrent(datapath))
@@ -846,6 +881,13 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
         return true;
     }
 
+    m_d->m_read_only = true;
+    if (command->needsLauncherSubsystems())
+    {
+        initCoreSubsystems(true, true);
+        updateCapabilities();
+    }
+
     Cli::Context forward_ctx;
     forward_ctx.m_app = this;
     forward_ctx.m_output = m_d->m_cli_output.get();
@@ -875,6 +917,14 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
         return false;
     }
 
+    if (const auto err_code = m_d->m_cli_output->lastErrorCode();
+        err_code.has_value())
+    {
+        m_d->m_exit_code = *err_code;
+        m_d->m_status = Application::Failed;
+        return false;
+    }
+
     m_d->m_cli_output->writeError(
         Cli::ExitCode::AlreadyRunning,
         u"Another PolyMC instance is already running on this data folder."_s);
@@ -887,6 +937,11 @@ void Application::startCliCommand()
 {
     if (!m_d->m_cli_command)
     {
+        if (m_d->m_cli_output && !m_d->m_cli_output->lastErrorCode().has_value())
+        {
+            m_d->m_cli_output->writeError(Cli::ExitCode::GeneralFailure,
+                                          u"No CLI command selected."_s);
+        }
         onCliCommandFinished(Cli::ExitCode::GeneralFailure);
         return;
     }
@@ -898,6 +953,12 @@ void Application::startCliCommand()
 
 void Application::onCliCommandFinished(Cli::ExitCode code)
 {
+    if (code != Cli::ExitCode::Success && m_d->m_cli_output &&
+        m_d->m_cli_output->isJson() && !m_d->m_cli_output->hasJsonOutput())
+    {
+        m_d->m_cli_output->writeError(
+            code, u"Command failed (%1)."_s.arg(Cli::exitCodeName(code)));
+    }
     m_d->m_exit_code = code;
     m_d->m_status = (code == Cli::ExitCode::Success) ? Application::Succeeded
                                                      : Application::Failed;
@@ -906,10 +967,13 @@ void Application::onCliCommandFinished(Cli::ExitCode code)
 
 void Application::initCoreSubsystems(bool readonly, bool headless)
 {
+    m_d->m_read_only = readonly;
+
     // Initialize application settings
     {
         m_d->m_settings =
             std::make_shared<SettingsObject>(BuildConfig.LAUNCHER_CONFIGFILE);
+        m_d->m_settings->setReadOnly(readonly);
         auto& settings_obj = m_d->m_settings;
         // Updates
         // Multiple channels are separated by spaces
@@ -1168,7 +1232,8 @@ void Application::initCoreSubsystems(bool readonly, bool headless)
                                      u":/icons/multimc/128x128/instances/"_s,
                                      u":/icons/multimc/scalable/instances/"_s};
         m_d->m_icons = std::make_unique<IconList>(
-            folders, m_d->m_settings->get(u"IconsDir"_s).toString());
+            folders, m_d->m_settings->get(u"IconsDir"_s).toString(), nullptr,
+            readonly);
         connect(m_d->m_settings.get(), &SettingsObject::settingChanged, this,
                 &Application::onSettingChanged);
         connect(m_d->m_icons.get(), &IconList::iconUpdated, this,
@@ -1188,7 +1253,7 @@ void Application::initCoreSubsystems(bool readonly, bool headless)
                    "to cause java problems!";
         }
         m_d->m_instances = std::make_unique<InstanceList>(
-            m_d->m_settings, instance_dir, nullptr);
+            m_d->m_settings, instance_dir, nullptr, readonly);
         connect(m_d->m_settings.get(), &SettingsObject::settingChanged,
                 m_d->m_instances.get(), &InstanceList::onSettingChanged);
         qCDebug(lcLauncher) << "Loading Instances...";
@@ -1200,6 +1265,7 @@ void Application::initCoreSubsystems(bool readonly, bool headless)
     {
         m_d->m_accounts = std::make_unique<AccountList>(nullptr);
         qCDebug(lcLauncher) << "Loading accounts...";
+        m_d->m_accounts->setReadOnly(readonly);
         m_d->m_accounts->setListFilePath(u"accounts.json"_s, !readonly);
         m_d->m_accounts->loadList();
         qCDebug(lcLauncher) << "<> Accounts loaded.";
@@ -1207,6 +1273,7 @@ void Application::initCoreSubsystems(bool readonly, bool headless)
 
     // Initialize the HTTP meta cache
     m_d->m_metacache = std::make_unique<HttpMetaCache>(u"metacache"_s);
+    m_d->m_metacache->setReadOnly(readonly);
     m_d->m_metacache->addBase(u"asset_indexes"_s,
                               QDir(u"assets/indexes"_s).absolutePath());
     m_d->m_metacache->addBase(u"asset_objects"_s,
@@ -1409,7 +1476,7 @@ void Application::insertTheme(Theme theme)
 
 void Application::onAboutToQuit()
 {
-    if (!m_d->m_headless || m_d->m_cli_changes_data)
+    if (!m_d->m_read_only)
     {
         // Save any remaining instance and cache state while everything is intact.
         if (m_d->m_instances)
@@ -1645,6 +1712,10 @@ void Application::performMainStartupAction()
                                   &Application::startDeferredAccountRefresh,
                                   Qt::QueuedConnection);
         launch(inst, true, false, nullptr, target_server, minecraft_account);
+        if (!m_d->m_pending_messages.isEmpty())
+        {
+            QTimer::singleShot(0, this, &Application::processPendingMessages);
+        }
         return;
     } while (0);
 
@@ -1698,6 +1769,10 @@ void Application::performMainStartupAction()
             << "<> Importing instance from zip:" << m_d->m_zip_to_import;
         m_d->m_main_window->droppedURLs({m_d->m_zip_to_import});
     }
+    if (!m_d->m_pending_messages.isEmpty())
+    {
+        QTimer::singleShot(0, this, &Application::processPendingMessages);
+    }
     {
         QMutexLocker locker(&g_log_mutex);
         if (g_log_file && g_log_file->isOpen())
@@ -1718,10 +1793,17 @@ void Application::showFatalErrorMessage(const QString& title,
     if (m_d->m_headless || m_d->m_json_output ||
         QGuiApplication::platformName() == "offscreen"_L1)
     {
-        Cli::Output output(m_d->m_json_output, m_d->m_quiet_output);
         const QString message =
             title.isEmpty() ? content : (title + u"\n"_s + content);
-        output.writeError(m_d->m_exit_code, message);
+        if (m_d->m_cli_output)
+        {
+            m_d->m_cli_output->writeError(m_d->m_exit_code, message);
+        }
+        else
+        {
+            Cli::Output output(m_d->m_json_output, m_d->m_quiet_output);
+            output.writeError(m_d->m_exit_code, message);
+        }
         return;
     }
     QMessageBox dialog(QMessageBox::Critical, title, content, QMessageBox::Ok);
@@ -1781,7 +1863,9 @@ void Application::messageReceived(const QByteArray& message)
     if (status() != Initialized)
     {
         qCDebug(lcLauncher) << "Received message" << message
-                            << "while still initializing. It will be ignored.";
+                            << "while still initializing; queuing until "
+                               "startup finishes.";
+        m_d->m_pending_messages.append(message);
         return;
     }
 
@@ -1869,6 +1953,20 @@ void Application::messageReceived(const QByteArray& message)
     else
     {
         qCWarning(lcLauncher) << "Received invalid message" << message;
+    }
+}
+
+void Application::processPendingMessages()
+{
+    if (status() != Initialized || m_d->m_pending_messages.isEmpty())
+    {
+        return;
+    }
+    const QList<QByteArray> queued = std::move(m_d->m_pending_messages);
+    m_d->m_pending_messages.clear();
+    for (const QByteArray& msg : queued)
+    {
+        messageReceived(msg);
     }
 }
 

@@ -64,7 +64,9 @@ display server connection, and do not rotate or truncate *PolyMC-\*.log*.
 Read-only commands can run alongside an already running PolyMC instance using
 the same data folder. Commands that modify launcher data exit with status *7*
 if another PolyMC process is already using the same data folder, unless the
-command forwards its request to the running instance.
+command forwards its request to the running instance (in which case exit status
+*0* means the message was delivered to the running instance, not that the action
+has finished).
 
 *info*
 	Show launcher version, build platform, resolved data folder, and whether

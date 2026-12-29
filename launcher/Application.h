@@ -73,6 +73,7 @@ namespace Cli
 class Command;
 struct ParseResult;
 struct ParsedCommandArgs;
+class Registry;
 }  // namespace Cli
 
 namespace Meta
@@ -114,6 +115,8 @@ public:
 
 public:
     Application(int& argc, char** argv);
+    Application(int& argc, char** argv,
+                std::unique_ptr<Cli::Registry> cli_registry);
     virtual ~Application();
 
     bool event(QEvent* event) override;
@@ -233,6 +236,7 @@ public Q_SLOTS:
 private Q_SLOTS:
     void onInstanceWindowClosed();
     void messageReceived(const QByteArray& message);
+    void processPendingMessages();
     void controllerSucceeded();
     void controllerFailed(const QString& error);
     void setupWizardFinished(int status);

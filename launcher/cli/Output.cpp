@@ -18,6 +18,7 @@
 #include "cli/Output.h"
 
 #include <QIODevice>
+#include <QtAssert>
 
 #include <cstdio>
 
@@ -44,6 +45,11 @@ bool Output::isQuiet() const noexcept
 bool Output::hasJsonOutput() const noexcept
 {
     return m_json_written;
+}
+
+std::optional<ExitCode> Output::lastErrorCode() const noexcept
+{
+    return m_last_error_code;
 }
 
 void Output::writeJson(const QJsonObject& object)
@@ -90,6 +96,7 @@ void Output::writeStatus(const QString& line)
 void Output::writeError(ExitCode code, const QString& message,
                         const QJsonObject& details)
 {
+    m_last_error_code = code;
     if (m_json)
     {
         QJsonObject error_obj;
@@ -125,6 +132,7 @@ void Output::writeHelp(const QString& text)
 
 void Output::writeJsonDocument(const QJsonDocument& doc)
 {
+    Q_ASSERT(!m_json_written);
     if (m_json_written)
     {
         return;
