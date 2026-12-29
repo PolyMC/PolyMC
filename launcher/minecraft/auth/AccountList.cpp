@@ -119,21 +119,6 @@ const MinecraftAccountPtr AccountList::at(int i) const
     return MinecraftAccountPtr(m_accounts.at(i));
 }
 
-QStringList AccountList::profileNames() const
-{
-    QStringList out;
-    for (const auto& account : m_accounts)
-    {
-        const auto profile_name = account->profileName();
-        if (profile_name.isEmpty())
-        {
-            continue;
-        }
-        out.append(profile_name);
-    }
-    return out;
-}
-
 int AccountList::findMatchingAccount(const MinecraftAccountPtr& account) const
 {
     const auto profile_id = account->profileId();

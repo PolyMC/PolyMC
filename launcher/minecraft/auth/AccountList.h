@@ -94,7 +94,6 @@ public:
     int findAccountByProfileId(const QString& id) const;
     MinecraftAccountPtr getAccountByProfileName(const QString& name) const;
     MinecraftAccountPtr getAccountByProfileId(const QString& id) const;
-    QStringList profileNames() const;
 
     // requesting a refresh pushes it to the front of the queue
     void requestRefresh(const QString& id);
