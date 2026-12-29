@@ -121,6 +121,7 @@ void ConcurrentTask::addRunningTask(Task::Ptr task)
     }
 
     ++m_total_size;
+    m_single_task = (m_total_size == 1) ? raw_task : nullptr;
     SubtaskProgress entry;
     const qint64 expected = raw_task->expectedSize();
     entry.knownsize = expected > 0;
@@ -162,6 +163,10 @@ void ConcurrentTask::requeueFailedTask(Task* task)
         return;
     }
     m_done.remove(task);
+    if (m_last_failed == task)
+    {
+        m_last_failed = nullptr;
+    }
 
     auto it = m_subtask_progress.find(task);
     if (it != m_subtask_progress.end())
@@ -189,6 +194,8 @@ void ConcurrentTask::executeTask()
     m_aborted = false;
     ++m_runGeneration;
     m_details_owner = nullptr;
+    m_single_task = nullptr;
+    m_last_failed = nullptr;
     m_step_progress_format.clear();
     if (!m_status.isEmpty() && m_status != m_auto_status)
     {
@@ -203,6 +210,7 @@ void ConcurrentTask::executeTask()
     m_failed.clear();
     m_subtask_progress.clear();
     m_total_size = m_queue.size();
+    m_single_task = (m_total_size == 1) ? m_queue.head() : nullptr;
 
     bool all_known = m_total_size > 0;
     m_tracks_bytes = false;
@@ -510,6 +518,7 @@ void ConcurrentTask::subTaskFailed(Task* task, const QString& /*msg*/)
 
     m_done.insert(task);
     m_failed.insert(task);
+    m_last_failed = task;
     m_doing.remove(task);
 
     disconnect(task, nullptr, this, nullptr);
@@ -605,49 +614,30 @@ void ConcurrentTask::updateProgress()
 
     if (m_total_size == 1)
     {
-        if (const auto it = m_doing.constBegin(); it != m_doing.constEnd())
+        const bool is_done = m_single_task && m_done.contains(m_single_task);
+        if (!m_single_task || (!is_done && !m_doing.contains(m_single_task)))
         {
-            const Task* active_task = *it;
-            const qint64 current = active_task->getProgress();
-            const qint64 total = active_task->getTotalProgress();
-            if (m_tracks_bytes && total > 0)
-            {
-                setProgressFormat(Strings::formatByteProgress(current, total));
-            }
-            else
-            {
-                setProgressFormat(active_task->getProgressFormat());
-            }
-            setProgress(current, total);
+            setProgressFormat(QString());
+            setProgress(0, 0);
             return;
         }
-        if (const auto it = m_done.constBegin(); it != m_done.constEnd())
+        const qint64 current = m_single_task->getProgress();
+        const qint64 total = m_single_task->getTotalProgress();
+        if (is_done && total <= 0)
         {
-            const Task* finished_task = *it;
-            const qint64 current = finished_task->getProgress();
-            const qint64 total = finished_task->getTotalProgress();
-            if (total > 0)
-            {
-                if (m_tracks_bytes)
-                {
-                    setProgressFormat(
-                        Strings::formatByteProgress(current, total));
-                }
-                else
-                {
-                    setProgressFormat(finished_task->getProgressFormat());
-                }
-                setProgress(current, total);
-            }
-            else
-            {
-                setProgressFormat(QString());
-                setProgress(1, 1);
-            }
+            setProgressFormat(QString());
+            setProgress(1, 1);
             return;
         }
-        setProgressFormat(QString());
-        setProgress(0, 0);
+        if (m_tracks_bytes && total > 0)
+        {
+            setProgressFormat(Strings::formatByteProgress(current, total));
+        }
+        else
+        {
+            setProgressFormat(m_single_task->getProgressFormat());
+        }
+        setProgress(current, total);
         return;
     }
 

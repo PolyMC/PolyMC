@@ -134,6 +134,8 @@ protected:
     qint64 m_smoothed_speed = 0;
 
     Task* m_details_owner = nullptr;
+    Task* m_single_task = nullptr;
+    Task* m_last_failed = nullptr;
 
 private Q_SLOTS:
     void onSubTaskSucceeded();
