@@ -76,8 +76,6 @@ private:
     QStringList sourceHosts() const;
     bool isSourceDownloadUrl(const QUrl& url) const;
     bool isSourceDownloadUrl(const QUrl& url, const QStringList& hosts) const;
-    bool isAllowedDownloadUrl(const QUrl& url) const;
-    bool isAllowedDownloadUrl(const QUrl& url, const QStringList& hosts) const;
     // The source a mod of the pack is looked up on, by where it is
     // downloaded from. None for files that aren't on a Modrinth source.
     std::optional<Modrinth::Source> metadataSource(const QUrl& url) const;

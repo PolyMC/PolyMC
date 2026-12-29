@@ -1144,18 +1144,6 @@ bool ModrinthCreationTask::isSourceDownloadUrl(const QUrl& url,
     return isSourceHostUrl(url, hosts);
 }
 
-bool ModrinthCreationTask::isAllowedDownloadUrl(const QUrl& url) const
-{
-    return isAllowedDownloadUrl(url, sourceHosts());
-}
-
-bool ModrinthCreationTask::isAllowedDownloadUrl(const QUrl& url,
-                                                const QStringList& hosts) const
-{
-    return Modrinth::validateDownloadUrl(url) ||
-           isSourceDownloadUrl(url, hosts);
-}
-
 std::optional<Modrinth::Source> ModrinthCreationTask::metadataSource(
     const QUrl& url) const
 {
