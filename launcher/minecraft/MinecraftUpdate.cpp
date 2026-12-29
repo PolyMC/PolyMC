@@ -207,13 +207,12 @@ void MinecraftUpdate::startComponents(Net::Mode mode)
 {
     clearCurrentTask();
     auto* components = m_inst->getPackProfile();
-    const auto reload_res = components->reload(mode);
-    if (!reload_res)
+    if (const auto reload_res = components->reload(mode); !reload_res)
     {
         handleComponentsFailure(reload_res.error());
         return;
     }
-    if (Task* task = reload_res.value())
+    if (Task* task = components->getCurrentTask())
     {
         attachTask(Phase::Components, task);
         return;

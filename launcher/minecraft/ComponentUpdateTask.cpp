@@ -377,12 +377,13 @@ VersionFilePtr parseCustomPatchFile(const QFileInfo& info)
     return std::move(res).value();
 }
 
-Result<Task*> loadComponent(Component* component, Net::Mode netmode)
+Result<> loadComponent(Component* component, Net::Mode netmode, Task*& out)
 {
+    out = nullptr;
     if (component->m_loaded)
     {
         qCDebug(lcMinecraft) << component->getName() << "is already loaded";
-        return static_cast<Task*>(nullptr);
+        return {};
     }
 
     const QString custom_patch_filename = component->getFilename();
@@ -403,7 +404,7 @@ Result<Task*> loadComponent(Component* component, Net::Mode netmode)
 
         component->m_file = std::move(file);
         component->m_loaded = true;
-        return static_cast<Task*>(nullptr);
+        return {};
     }
 
     // The index lists the hash of each package index, and the package index the
@@ -428,18 +429,19 @@ Result<Task*> loadComponent(Component* component, Net::Mode netmode)
     if (meta_version->isLoaded() && !outdated)
     {
         component->m_loaded = true;
-        return static_cast<Task*>(nullptr);
+        return {};
     }
 
     meta_version->load(netmode);
     if (Task* task = meta_version->getCurrentTask())
     {
-        return task;
+        out = task;
+        return {};
     }
     if (meta_version->isLoaded())
     {
         component->m_loaded = true;
-        return static_cast<Task*>(nullptr);
+        return {};
     }
     return Unexpected(
         QObject::tr("Failed to load metadata for component %1 (%2).")
@@ -536,7 +538,8 @@ bool ComponentUpdateTask::startComponentLoads()
     for (int i = 0; i < count; ++i)
     {
         Component* component = m_profile->getComponent(i);
-        const auto outcome = loadComponent(component, m_netmode);
+        Task* task = nullptr;
+        const auto outcome = loadComponent(component, m_netmode, task);
         if (!outcome)
         {
             if (first_error.isEmpty())
@@ -545,7 +548,7 @@ bool ComponentUpdateTask::startComponentLoads()
             }
             continue;
         }
-        if (Task* task = outcome.value())
+        if (task)
         {
             qCDebug(lcMinecraft)
                 << "Remote loading is being run for" << component->getName();

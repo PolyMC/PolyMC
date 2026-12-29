@@ -114,10 +114,10 @@ public:
     [[nodiscard]] Result<> ensureLoaded();
 
     /// reload the list, reload all components, resolve dependencies
-    [[nodiscard]] Result<Task*> reload(Net::Mode netmode);
+    [[nodiscard]] Result<> reload(Net::Mode netmode);
 
     // reload all components, resolve dependencies
-    [[nodiscard]] Result<Task*> resolve(Net::Mode netmode);
+    [[nodiscard]] Result<> resolve(Net::Mode netmode);
 
     /// get current running task...
     Task* getCurrentTask() const;

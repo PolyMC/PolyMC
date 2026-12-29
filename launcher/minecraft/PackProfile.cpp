@@ -427,12 +427,12 @@ Result<> PackProfile::ensureLoaded()
     return load();
 }
 
-Result<Task*> PackProfile::reload(Net::Mode netmode)
+Result<> PackProfile::reload(Net::Mode netmode)
 {
     // Do not reload when the update/resolve task is running. It is in control.
     if (d->m_updateTask)
     {
-        return d->m_updateTask.get();
+        return {};
     }
 
     // flush any scheduled saves to not lose state
@@ -454,7 +454,7 @@ Task* PackProfile::getCurrentTask() const
     return d->m_updateTask.get();
 }
 
-Result<Task*> PackProfile::resolve(Net::Mode netmode)
+Result<> PackProfile::resolve(Net::Mode netmode)
 {
     // A previous resolve may still be running. Its results are outdated now,
     // and they would reset the new task when they come in, so stop listening to
@@ -473,15 +473,11 @@ Result<Task*> PackProfile::resolve(Net::Mode netmode)
     connect(update_task, &ComponentUpdateTask::aborted, this,
             &PackProfile::updateAborted);
     update_task->start();
-    if (d->m_updateTask)
-    {
-        return d->m_updateTask.get();
-    }
-    if (task_guard && !task_guard->wasSuccessful())
+    if (!d->m_updateTask && task_guard && !task_guard->wasSuccessful())
     {
         return Unexpected(task_guard->failReason());
     }
-    return static_cast<Task*>(nullptr);
+    return {};
 }
 
 void PackProfile::updateSucceeded()
