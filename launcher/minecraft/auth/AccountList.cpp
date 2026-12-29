@@ -861,29 +861,9 @@ bool AccountList::loadList()
             m_load_error =
                 tr("Unsupported account list format version in '%1'.")
                     .arg(m_listFilePath);
-            if (m_read_only)
-            {
-                qCWarning(lcAuth)
-                    << "Unknown format version when loading account list"
-                    << m_listFilePath;
-                return false;
-            }
-            const QString new_name =
-                QFileInfo(m_listFilePath).dir().filePath(u"accounts-old.json"_s);
-            qCWarning(lcAuth) << "Unknown format version when loading account list. "
-                          "Existing one will be renamed to"
-                       << new_name;
-            // Attempt to rename the old version.
-            if (QFile::exists(new_name) && !QFile::remove(new_name))
-            {
-                qCWarning(lcAuth) << "Failed to remove existing backup account list"
-                           << new_name;
-            }
-            if (!file.rename(new_name))
-            {
-                qCWarning(lcAuth) << "Failed to rename account list" << m_listFilePath
-                           << "to" << new_name << ":" << file.errorString();
-            }
+            qCWarning(lcAuth)
+                << "Unknown format version when loading account list"
+                << m_listFilePath;
             return false;
         }
     }

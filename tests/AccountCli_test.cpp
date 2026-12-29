@@ -1038,6 +1038,17 @@ private Q_SLOTS:
             QCOMPARE(f.write(bad_entry_bytes), bad_entry_bytes.size());
         }
 
+        // Case 3: Unsupported / missing formatVersion must not be renamed away.
+        const QString bad_version_path =
+            temp_dir.filePath(u"accounts_badver.json"_s);
+        const QByteArray bad_version_bytes =
+            "{\"formatVersion\":999,\"accounts\":[]}\n";
+        {
+            QFile f(bad_version_path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            QCOMPARE(f.write(bad_version_bytes), bad_version_bytes.size());
+        }
+
         const QString png_path = temp_dir.filePath(u"skin.png"_s);
         QImage skin(64, 64, QImage::Format_ARGB32);
         skin.fill(Qt::blue);
@@ -1046,6 +1057,7 @@ private Q_SLOTS:
         const QList<std::pair<QString, QByteArray>> cases = {
             {trailing_comma_path, trailing_comma_bytes},
             {bad_entry_path, bad_entry_bytes},
+            {bad_version_path, bad_version_bytes},
         };
         const QList<QStringList> commands = {
             {u"polymc"_s, u"account"_s, u"list"_s, u"--json"_s},
