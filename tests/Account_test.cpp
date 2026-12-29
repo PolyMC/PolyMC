@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  PolyMC - Minecraft Launcher
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QImage>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+
+#include <minecraft/auth/AccountList.h>
+#include <minecraft/auth/MSAOAuth.h>
+#include <minecraft/auth/MinecraftAccount.h>
+#include <minecraft/services/ProfileServices.h>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+
+MinecraftAccountPtr makeFakeMsaAccount(const QString& profile_id,
+                                       const QString& profile_name,
+                                       const QString& gamertag,
+                                       bool owns_minecraft)
+{
+    MinecraftAccountPtr account = MinecraftAccount::createBlankMSA();
+    AccountData* data = account->accountData();
+    data->msaClientID = u"00000000-0000-0000-0000-000000000000"_s;
+    data->msaToken.token = u"fake-msa-access-token"_s;
+    data->msaToken.refresh_token = u"fake-msa-refresh-token"_s;
+    data->msaToken.validity = Validity::Assumed;
+    data->yggdrasilToken.token = u"fake-ygg-access-token"_s;
+    data->yggdrasilToken.validity = Validity::Assumed;
+    if (!gamertag.isEmpty())
+    {
+        data->xboxApiToken.extra[u"gtg"_s] = gamertag;
+    }
+    if (!profile_id.isEmpty())
+    {
+        data->minecraftProfile.id = profile_id;
+        data->minecraftProfile.name = profile_name;
+        data->minecraftProfile.validity = Validity::Assumed;
+    }
+    data->minecraftEntitlement.ownsMinecraft = owns_minecraft;
+    data->minecraftEntitlement.canPlayMinecraft = owns_minecraft;
+    data->minecraftEntitlement.validity = Validity::Assumed;
+    data->validity_ = Validity::Assumed;
+    return account;
+}
+
+}  // namespace
+
+class AccountTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void testValidateOfflineUsername()
+    {
+        QVERIFY(MinecraftAccount::validateOfflineUsername(u"ab"_s).hasValue());
+        QVERIFY(
+            MinecraftAccount::validateOfflineUsername(u"Steve_1234567890"_s)
+                .hasValue());
+
+        QVERIFY(!MinecraftAccount::validateOfflineUsername(u""_s).hasValue());
+        QVERIFY(!MinecraftAccount::validateOfflineUsername(u"a"_s).hasValue());
+        QVERIFY(
+            !MinecraftAccount::validateOfflineUsername(u"12345678901234567"_s)
+                 .hasValue());
+        QVERIFY(
+            !MinecraftAccount::validateOfflineUsername(u"bad name"_s)
+                 .hasValue());
+        QVERIFY(
+            !MinecraftAccount::validateOfflineUsername(u"bad-name"_s)
+                 .hasValue());
+        QVERIFY(
+            !MinecraftAccount::validateOfflineUsername(u"Steve\n"_s)
+                 .hasValue());
+
+        QVERIFY(
+            MinecraftAccount::validateOfflineUsername(u"a"_s, true).hasValue());
+        QVERIFY(MinecraftAccount::validateOfflineUsername(
+                    u"very long name with spaces"_s, true)
+                    .hasValue());
+        QVERIFY(!MinecraftAccount::validateOfflineUsername(u""_s, true)
+                     .hasValue());
+        QVERIFY(!MinecraftAccount::validateOfflineUsername(u"bad\nname"_s, true)
+                     .hasValue());
+        QVERIFY(!MinecraftAccount::validateOfflineUsername(u"bad\rname"_s, true)
+                     .hasValue());
+    }
+
+    void testBuildVerificationUrl()
+    {
+        const QUrl ms_link(u"https://www.microsoft.com/link"_s);
+        QCOMPARE(MSAOAuth::buildVerificationUrl(ms_link, u"ABCD1234"_s).toString(),
+                 u"https://www.microsoft.com/link?otc=ABCD1234"_s);
+
+        const QUrl bare_link(u"https://MICROSOFT.COM/link"_s);
+        QCOMPARE(
+            MSAOAuth::buildVerificationUrl(bare_link, u"XYZ9"_s).toString(),
+            u"https://microsoft.com/link?otc=XYZ9"_s);
+
+        const QUrl existing_otc(u"https://www.microsoft.com/link?otc=KEEP"_s);
+        QCOMPARE(
+            MSAOAuth::buildVerificationUrl(existing_otc, u"NEW"_s).toString(),
+            u"https://www.microsoft.com/link?otc=KEEP"_s);
+
+        const QUrl other_path(u"https://www.microsoft.com/devicelogin"_s);
+        QCOMPARE(
+            MSAOAuth::buildVerificationUrl(other_path, u"ABCD"_s).toString(),
+            u"https://www.microsoft.com/devicelogin"_s);
+
+        const QUrl other_host(u"https://example.com/link"_s);
+        QCOMPARE(
+            MSAOAuth::buildVerificationUrl(other_host, u"ABCD"_s).toString(),
+            u"https://example.com/link"_s);
+
+        QCOMPARE(MSAOAuth::buildVerificationUrl(ms_link, QString()).toString(),
+                 u"https://www.microsoft.com/link"_s);
+    }
+
+    void testParseAccountType()
+    {
+        const auto msa = AccountList::parseAccountType(u"msa"_s);
+        QVERIFY(msa.hasValue());
+        QCOMPARE(msa.value(), AccountType::MSA);
+
+        const auto ms = AccountList::parseAccountType(u" Microsoft "_s);
+        QVERIFY(ms.hasValue());
+        QCOMPARE(ms.value(), AccountType::MSA);
+
+        const auto offline = AccountList::parseAccountType(u"OFFLINE"_s);
+        QVERIFY(offline.hasValue());
+        QCOMPARE(offline.value(), AccountType::Offline);
+
+        const auto authlib =
+            AccountList::parseAccountType(u"authlib-injector"_s);
+        QVERIFY(authlib.hasValue());
+        QCOMPARE(authlib.value(), AccountType::AuthlibInjector);
+
+        QVERIFY(!AccountList::parseAccountType(u"mojang"_s).hasValue());
+        QVERIFY(!AccountList::parseAccountType(u""_s).hasValue());
+    }
+
+    void testAddOfflineAccountAndDrmCheck()
+    {
+        AccountList list;
+        QVERIFY(!list.anyAccountIsValid());
+
+        const auto no_game_msa = makeFakeMsaAccount(
+            u"11111111111111111111111111111111"_s, u"NoGame"_s, u"NoGameTag"_s,
+            false);
+        list.addAccount(no_game_msa);
+        QVERIFY(!list.anyAccountIsValid());
+
+        const auto valid_msa = makeFakeMsaAccount(
+            u"22222222222222222222222222222222"_s, u"Owner"_s, u"OwnerTag"_s,
+            true);
+        list.addAccount(valid_msa);
+        QVERIFY(list.anyAccountIsValid());
+
+        AccountList offline_list;
+        QVERIFY(!offline_list.addOfflineAccount(u"a"_s).hasValue());
+
+        if (offline_list.drmCheck())
+        {
+            const auto first = offline_list.addOfflineAccount(u"PlayerOne"_s);
+            QVERIFY(first.hasValue());
+            QCOMPARE(offline_list.count(), 1);
+            QCOMPARE(offline_list.defaultAccount(), first.value());
+            QCOMPARE(first.value()->profileName(), u"PlayerOne"_s);
+            QCOMPARE(first.value()->accountState(), AccountState::Online);
+
+            const auto second = offline_list.addOfflineAccount(u"PlayerTwo"_s);
+            QVERIFY(second.hasValue());
+            QCOMPARE(offline_list.count(), 2);
+            QCOMPARE(offline_list.defaultAccount(), first.value());
+
+            const auto relaxed =
+                offline_list.addOfflineAccount(u"Custom Name!"_s, true);
+            QVERIFY(relaxed.hasValue());
+            QCOMPARE(offline_list.count(), 3);
+            QCOMPARE(relaxed.value()->profileName(), u"Custom Name!"_s);
+        }
+        else
+        {
+            QVERIFY(!offline_list.addOfflineAccount(u"PlayerOne"_s).hasValue());
+            offline_list.addAccount(valid_msa);
+            QVERIFY(offline_list.drmCheck());
+            const auto first = offline_list.addOfflineAccount(u"PlayerOne"_s);
+            QVERIFY(first.hasValue());
+            QCOMPARE(offline_list.count(), 2);
+        }
+    }
+
+    void testResolveAccount()
+    {
+        AccountList list;
+        const auto msa_steve = makeFakeMsaAccount(
+            u"069a79f444e94726a5befca90e38aaf5"_s, u"Steve"_s, u"SteveGamer"_s,
+            true);
+        const auto offline_steve = MinecraftAccount::createOffline(u"Steve"_s);
+        const auto offline_alex = MinecraftAccount::createOffline(u"Alex"_s);
+        const auto offline_alex_lower =
+            MinecraftAccount::createOffline(u"alex"_s);
+        const auto profileless_msa = makeFakeMsaAccount(
+            QString(), QString(), u"OnlyGamertag"_s, false);
+
+        list.addAccount(msa_steve);
+        list.addAccount(offline_steve);
+        list.addAccount(offline_alex);
+        list.addAccount(offline_alex_lower);
+        list.addAccount(profileless_msa);
+
+        // Empty selector
+        const auto empty_res = list.resolveAccount(u"   "_s);
+        QVERIFY(!empty_res.hasValue());
+        QCOMPARE(empty_res.error().kind, AccountLookupError::InvalidSelector);
+
+        // Not found
+        const auto missing_res = list.resolveAccount(u"Nobody"_s);
+        QVERIFY(!missing_res.hasValue());
+        QCOMPARE(missing_res.error().kind, AccountLookupError::NotFound);
+
+        // Profile ID (hyphenless)
+        const auto by_id =
+            list.resolveAccount(u"069a79f444e94726a5befca90e38aaf5"_s);
+        QVERIFY(by_id.hasValue());
+        QCOMPARE(by_id.value().account, msa_steve);
+        QCOMPARE(by_id.value().row, 0);
+
+        // Profile ID (hyphenated, uppercase)
+        const auto by_uuid =
+            list.resolveAccount(u"069A79F4-44E9-4726-A5BE-FCA90E38AAF5"_s);
+        QVERIFY(by_uuid.hasValue());
+        QCOMPARE(by_uuid.value().account, msa_steve);
+
+        // Ambiguous name across types
+        const auto ambiguous_steve = list.resolveAccount(u"Steve"_s);
+        QVERIFY(!ambiguous_steve.hasValue());
+        QCOMPARE(ambiguous_steve.error().kind, AccountLookupError::Ambiguous);
+
+        // Disambiguated with type filter
+        const auto filtered_offline =
+            list.resolveAccount(u"Steve"_s, AccountType::Offline);
+        QVERIFY(filtered_offline.hasValue());
+        QCOMPARE(filtered_offline.value().account, offline_steve);
+
+        const auto filtered_msa =
+            list.resolveAccount(u"Steve"_s, AccountType::MSA);
+        QVERIFY(filtered_msa.hasValue());
+        QCOMPARE(filtered_msa.value().account, msa_steve);
+
+        // Exact case wins when unique, third casing is ambiguous
+        const auto exact_alex = list.resolveAccount(u"Alex"_s);
+        QVERIFY(exact_alex.hasValue());
+        QCOMPARE(exact_alex.value().account, offline_alex);
+
+        const auto ambiguous_alex = list.resolveAccount(u"ALEX"_s);
+        QVERIFY(!ambiguous_alex.hasValue());
+        QCOMPARE(ambiguous_alex.error().kind, AccountLookupError::Ambiguous);
+
+        // Profileless MSA lookup by gamertag (case-insensitive)
+        const auto by_gamertag = list.resolveAccount(u"onlygamertag"_s);
+        QVERIFY(by_gamertag.hasValue());
+        QCOMPARE(by_gamertag.value().account, profileless_msa);
+    }
+
+    void testRemoveAccountAt()
+    {
+        AccountList list;
+        const auto a1 = MinecraftAccount::createOffline(u"FirstUser"_s);
+        const auto a2 = MinecraftAccount::createOffline(u"SecondUser"_s);
+        list.addAccount(a1);
+        list.addAccount(a2);
+        list.setDefaultAccount(a1);
+
+        QVERIFY(!list.removeAccountAt(-1));
+        QVERIFY(!list.removeAccountAt(2));
+
+        QVERIFY(list.removeAccountAt(0));
+        QCOMPARE(list.count(), 1);
+        QVERIFY(list.defaultAccount() == nullptr);
+        QCOMPARE(list.at(0), a2);
+
+        QVERIFY(list.removeAccountAt(0));
+        QCOMPARE(list.count(), 0);
+    }
+
+    void testSaveLoadAndFilePermissions()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+        const QString path = temp_dir.filePath(u"accounts.json"_s);
+
+        AccountList writer;
+        writer.setListFilePath(path, true);
+        const auto msa = makeFakeMsaAccount(
+            u"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"_s, u"TestMsa"_s, u"TestTag"_s,
+            true);
+        const auto offline = MinecraftAccount::createOffline(u"TestOff"_s);
+        writer.addAccount(msa);
+        writer.addAccount(offline);
+        writer.setDefaultAccount(msa);
+        QVERIFY(writer.lastSaveSucceeded());
+
+#ifndef Q_OS_WIN
+        const QFileDevice::Permissions perms = QFileInfo(path).permissions();
+        const QFileDevice::Permissions disallowed =
+            QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
+            QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+        QCOMPARE(perms & disallowed, QFileDevice::Permissions());
+        QVERIFY((perms & QFile::ReadOwner) != 0);
+        QVERIFY((perms & QFile::WriteOwner) != 0);
+#endif
+
+        AccountList reader;
+        reader.setListFilePath(path, false);
+        QVERIFY(reader.loadList());
+        QCOMPARE(reader.count(), 2);
+        QVERIFY(reader.defaultAccount() != nullptr);
+        QCOMPARE(reader.defaultAccount()->profileName(), u"TestMsa"_s);
+    }
+
+    void testParseSkinModel()
+    {
+        const auto classic = ProfileServiceAction::parseSkinModel(u"classic"_s);
+        QVERIFY(classic.hasValue());
+        QCOMPARE(classic.value(), ProfileServiceAction::SkinModel::Steve);
+        QCOMPARE(ProfileServiceAction::skinModelName(classic.value()),
+                 u"classic"_s);
+
+        const auto steve = ProfileServiceAction::parseSkinModel(u" STEVE "_s);
+        QVERIFY(steve.hasValue());
+        QCOMPARE(steve.value(), ProfileServiceAction::SkinModel::Steve);
+
+        const auto slim = ProfileServiceAction::parseSkinModel(u"slim"_s);
+        QVERIFY(slim.hasValue());
+        QCOMPARE(slim.value(), ProfileServiceAction::SkinModel::Alex);
+        QCOMPARE(ProfileServiceAction::skinModelName(slim.value()), u"slim"_s);
+
+        const auto alex = ProfileServiceAction::parseSkinModel(u"Alex"_s);
+        QVERIFY(alex.hasValue());
+        QCOMPARE(alex.value(), ProfileServiceAction::SkinModel::Alex);
+
+        QVERIFY(!ProfileServiceAction::parseSkinModel(u"wide"_s).hasValue());
+        QVERIFY(!ProfileServiceAction::parseSkinModel(u""_s).hasValue());
+    }
+
+    void testLoadSkinFile()
+    {
+        QTemporaryDir temp_dir;
+        QVERIFY(temp_dir.isValid());
+
+        // Valid PNG file
+        const QString png_path = temp_dir.filePath(u"skin.png"_s);
+        QImage skin(64, 64, QImage::Format_ARGB32);
+        skin.fill(Qt::blue);
+        QVERIFY(skin.save(png_path, "PNG"));
+
+        const auto loaded = ProfileServiceAction::loadSkinFile(png_path);
+        QVERIFY(loaded.hasValue());
+        QVERIFY(!loaded.value().isEmpty());
+
+        // Valid file:// URL
+        const QString file_url = QUrl::fromLocalFile(png_path).toString();
+        const auto loaded_url = ProfileServiceAction::loadSkinFile(file_url);
+        QVERIFY(loaded_url.hasValue());
+        QCOMPARE(loaded_url.value(), loaded.value());
+
+        // Empty, missing, directory, remote URL, invalid URL
+        QVERIFY(!ProfileServiceAction::loadSkinFile(u""_s).hasValue());
+        QVERIFY(!ProfileServiceAction::loadSkinFile(
+                     temp_dir.filePath(u"missing.png"_s))
+                     .hasValue());
+        QVERIFY(
+            !ProfileServiceAction::loadSkinFile(temp_dir.path()).hasValue());
+        QVERIFY(!ProfileServiceAction::loadSkinFile(
+                     u"https://example.com/skin.png"_s)
+                     .hasValue());
+        QVERIFY(!ProfileServiceAction::loadSkinFile(u"file://"_s).hasValue());
+
+        // Non-PNG file
+        const QString txt_path = temp_dir.filePath(u"not-a-skin.txt"_s);
+        {
+            QFile txt(txt_path);
+            QVERIFY(txt.open(QIODevice::WriteOnly));
+            txt.write("definitely not a png");
+        }
+        QVERIFY(!ProfileServiceAction::loadSkinFile(txt_path).hasValue());
+
+        // Truncated PNG header only
+        const QString bad_png_path = temp_dir.filePath(u"corrupt.png"_s);
+        {
+            QFile bad(bad_png_path);
+            QVERIFY(bad.open(QIODevice::WriteOnly));
+            bad.write("\x89PNG\r\n\x1a\ncorrupt");
+        }
+        QVERIFY(!ProfileServiceAction::loadSkinFile(bad_png_path).hasValue());
+    }
+};
+
+QTEST_GUILESS_MAIN(AccountTest)
+
+#include "Account_test.moc"
