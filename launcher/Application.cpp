@@ -95,6 +95,7 @@
 #include <QFont>
 #include <QFontInfo>
 #include <QHostInfo>
+#include <QJsonObject>
 #include <QLatin1String>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
@@ -202,6 +203,20 @@ QElapsedTimer g_start_time;
 #if defined Q_OS_WIN32
 bool g_write_stderr = false;
 #endif
+
+QString canonicalDataDirPath(const QString& path)
+{
+    const QFileInfo info(path);
+    if (info.exists())
+    {
+        const QString canonical = info.canonicalFilePath();
+        if (!canonical.isEmpty())
+        {
+            return canonical;
+        }
+    }
+    return QDir(path).absolutePath();
+}
 
 void cliDebugOutput(QtMsgType type, const QMessageLogContext& context,
                     const QString& msg)
@@ -490,8 +505,24 @@ Application::Application(int& argc, char** argv,
     if (parsed.m_mode == Cli::ParseMode::Help ||
         parsed.m_mode == Cli::ParseMode::Version)
     {
-        Cli::Output output(false, false);
-        output.writeHelp(parsed.m_message);
+        Cli::Output output(parsed.m_json, false);
+        if (parsed.m_json)
+        {
+            QJsonObject obj;
+            if (parsed.m_mode == Cli::ParseMode::Version)
+            {
+                obj.insert(u"version"_s, parsed.m_message);
+            }
+            else
+            {
+                obj.insert(u"help"_s, parsed.m_message);
+            }
+            output.writeJson(obj);
+        }
+        else
+        {
+            output.writeHelp(parsed.m_message);
+        }
         m_d->m_exit_code = Cli::ExitCode::Success;
         m_d->m_status = Application::Succeeded;
         return;
@@ -520,9 +551,12 @@ Application::Application(int& argc, char** argv,
 #elif defined(Q_OS_MACOS)
         QDir foo(FS::pathCombine(app_bin_path, u"../.."_s));
         m_d->m_root_path = foo.absolutePath();
-        // on macOS, touch the root to force Finder to reload the .app metadata
-        // (and fix any icon change issues)
-        FS::updateTimestamp(m_d->m_root_path);
+        if (parsed.m_mode != Cli::ParseMode::Command)
+        {
+            // on macOS, touch the root to force Finder to reload the .app
+            // metadata (and fix any icon change issues)
+            FS::updateTimestamp(m_d->m_root_path);
+        }
 #endif
     }
 
@@ -580,7 +614,8 @@ Application::Application(int& argc, char** argv,
      * to avoid messing with the log of a potential already running copy.
      */
     {
-        auto app_id = ApplicationId::fromPath(QDir::currentPath());
+        auto app_id =
+            ApplicationId::fromPath(canonicalDataDirPath(QDir::currentPath()));
 
         m_d->m_peer_instance = new LocalPeer(this, app_id);
         connect(m_d->m_peer_instance, &LocalPeer::messageReceived, this,
@@ -846,7 +881,7 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
                 u"The launcher data folder could not be opened."_s, datapath);
             return;
         }
-        resolved_data_dir = QDir::currentPath();
+        resolved_data_dir = canonicalDataDirPath(QDir::currentPath());
     }
     else if (command->needsLauncherSubsystems())
     {
@@ -865,13 +900,11 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
                 u"The launcher data folder could not be opened."_s, datapath);
             return;
         }
-        resolved_data_dir = QDir::currentPath();
+        resolved_data_dir = canonicalDataDirPath(QDir::currentPath());
     }
     else
     {
-        const QFileInfo info(datapath);
-        resolved_data_dir = info.exists() ? info.canonicalFilePath()
-                                          : QDir(datapath).absolutePath();
+        resolved_data_dir = canonicalDataDirPath(datapath);
     }
 
     if (!setupHeadlessPeer(command, resolved_data_dir, originalcwd,
@@ -1696,15 +1729,7 @@ void Application::performMainStartupAction()
         auto inst = instances()->getInstanceById(m_d->m_instance_id_to_launch);
         if (!inst)
         {
-            Cli::Output output(m_d->m_json_output, m_d->m_quiet_output);
-            output.writeError(
-                Cli::ExitCode::NotFound,
-                u"Instance '%1' not found."_s.arg(
-                    m_d->m_instance_id_to_launch));
-            m_d->m_exit_code = Cli::ExitCode::NotFound;
-            m_d->m_status = Application::Failed;
-            exit(Cli::toInt(Cli::ExitCode::NotFound));
-            return;
+            break;
         }
         MinecraftServerTargetPtr target_server = nullptr;
         MinecraftAccountPtr minecraft_account = nullptr;

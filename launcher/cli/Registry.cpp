@@ -142,11 +142,6 @@ QList<Command*> Registry::actionsInGroup(const QString& group) const
     return result;
 }
 
-const std::vector<std::unique_ptr<Command>>& Registry::commands() const noexcept
-{
-    return m_commands;
-}
-
 void registerBuiltinCommands(Registry& registry)
 {
     registerInfoCommand(registry);

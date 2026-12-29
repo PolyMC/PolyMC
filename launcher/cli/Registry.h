@@ -45,9 +45,6 @@ public:
                                 const QString& action) const;
     [[nodiscard]] QList<Command*> actionsInGroup(const QString& group) const;
 
-    [[nodiscard]] const std::vector<std::unique_ptr<Command>>& commands()
-        const noexcept;
-
 private:
     QMap<QString, QString> m_group_descriptions;
     std::vector<std::unique_ptr<Command>> m_commands;
