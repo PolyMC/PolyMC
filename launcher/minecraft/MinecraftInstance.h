@@ -111,7 +111,6 @@ public:
     [[nodiscard]] int64_t lastTimePlayed() const;
     void resetTimePlayed();
 
-    [[nodiscard]] QString instanceType() const;
     [[nodiscard]] QString typeName() const;
 
     [[nodiscard]] QString instanceRoot() const noexcept;
@@ -126,13 +125,10 @@ public:
     [[nodiscard]] QString shaderPacksDir() const;
     [[nodiscard]] QString modsRoot() const;
     [[nodiscard]] QString coreModsDir() const;
-    [[nodiscard]] QString modsCacheLocation() const;
     [[nodiscard]] QString libDir() const;
     [[nodiscard]] QString worldDir() const;
     [[nodiscard]] QString resourcesDir() const;
     [[nodiscard]] QDir jarmodsPath() const;
-    [[nodiscard]] QDir librariesPath() const;
-    [[nodiscard]] QDir versionsPath() const;
     [[nodiscard]] QString instanceConfigFolder() const;
 
     [[nodiscard]] QString name() const;
@@ -203,7 +199,6 @@ public:
     [[nodiscard]] LaunchTask* getLaunchTask() const noexcept;
     void clearLaunchTask();
 
-    [[nodiscard]] QStringList extraArguments();
     [[nodiscard]] QStringList javaArguments();
     [[nodiscard]] QStringList verboseDescription(
         MinecraftServerTargetPtr target);
@@ -211,7 +206,6 @@ public:
     [[nodiscard]] std::vector<unique_qobject_ptr<Mod>> getJarMods() const;
     [[nodiscard]] QString createLaunchScript(AuthSessionPtr session,
                                              MinecraftServerTargetPtr target);
-    [[nodiscard]] QMap<QString, QString> getVariables();
     [[nodiscard]] QProcessEnvironment createEnvironment();
     [[nodiscard]] QProcessEnvironment createLaunchEnvironment();
 

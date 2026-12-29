@@ -282,11 +282,6 @@ void MinecraftInstance::resetTimePlayed()
     instance_settings->reset(u"lastTimePlayed"_s);
 }
 
-QString MinecraftInstance::instanceType() const
-{
-    return m_settings->get(u"InstanceType"_s).toString();
-}
-
 QString MinecraftInstance::typeName() const
 {
     return m_valid ? u"Minecraft"_s : u"Null"_s;
@@ -341,11 +336,6 @@ QString MinecraftInstance::modsRoot() const
     return m_valid ? FS::pathCombine(gameRoot(), u"mods"_s) : QString();
 }
 
-QString MinecraftInstance::modsCacheLocation() const
-{
-    return FS::pathCombine(instanceRoot(), u"mods.cache"_s);
-}
-
 QString MinecraftInstance::coreModsDir() const
 {
     return FS::pathCombine(gameRoot(), u"coremods"_s);
@@ -386,19 +376,9 @@ QString MinecraftInstance::resourcesDir() const
     return FS::pathCombine(gameRoot(), u"resources"_s);
 }
 
-QDir MinecraftInstance::librariesPath() const
-{
-    return QDir::current().absoluteFilePath(u"libraries"_s);
-}
-
 QDir MinecraftInstance::jarmodsPath() const
 {
     return QDir(jarModsDir());
-}
-
-QDir MinecraftInstance::versionsPath() const
-{
-    return QDir::current().absoluteFilePath(u"versions"_s);
 }
 
 QString MinecraftInstance::name() const
@@ -760,24 +740,12 @@ QStringList MinecraftInstance::getNativeJars()
     return native_jars;
 }
 
-QStringList MinecraftInstance::extraArguments()
-{
-    return m_valid ? MinecraftLaunchBuilder::extraArguments(*this)
-                   : QStringList{};
-}
-
 QStringList MinecraftInstance::javaArguments()
 {
     return m_valid
                ? MinecraftLaunchBuilder::javaArguments(*this,
                                                        m_yggdrasil_javaagent)
                : QStringList{};
-}
-
-QMap<QString, QString> MinecraftInstance::getVariables()
-{
-    return m_valid ? MinecraftLaunchBuilder::variables(*this)
-                   : QMap<QString, QString>{};
 }
 
 QProcessEnvironment MinecraftInstance::createEnvironment()
