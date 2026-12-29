@@ -95,7 +95,6 @@ private:
     QString getModInfoURL(QString& id) const override;
     QString getMultipleModInfoURL(const QStringList& ids) const;
     QString getVersionsURL(VersionSearchArgs& args) const override;
-    QString getGameVersionsArray(const std::list<Version>& versions) const;
     bool validateModLoaders(ModLoaderTypes loaders) const;
 
     Modrinth::Source m_source;

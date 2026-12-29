@@ -277,23 +277,6 @@ QString ModrinthAPI::getVersionsURL(VersionSearchArgs& args) const
     return apiRoot() + u"/project/"_s + args.addonId + u"/version"_s + query;
 }
 
-QString ModrinthAPI::getGameVersionsArray(
-    const std::list<Version>& versions) const
-{
-    if (versions.empty())
-    {
-        return {};
-    }
-
-    QString result;
-    for (const auto& version : versions)
-    {
-        result += u"\"versions:%1\","_s.arg(mapMCVersion(version));
-    }
-    result.chop(1);  // remove last comma
-    return u"[%1],"_s.arg(result);
-}
-
 bool ModrinthAPI::validateModLoaders(ModLoaderTypes loaders) const
 {
     if (loaders == Unspecified)
