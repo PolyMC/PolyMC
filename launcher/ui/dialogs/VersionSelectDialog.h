@@ -43,8 +43,6 @@ public:
     BaseVersionPtr selectedVersion() const;
 
     void setCurrentVersion(const QString& version);
-    void setFuzzyFilter(BaseVersionList::ModelRoles role,
-                        const QString& filter);
     void setExactFilter(BaseVersionList::ModelRoles role,
                         const QString& filter);
     void setEmptyString(const QString& text);
