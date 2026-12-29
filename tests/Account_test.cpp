@@ -26,11 +26,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QUrl>
+
+#include <cstring>
 
 #include <minecraft/auth/AccountList.h>
 #include <minecraft/auth/MSAOAuth.h>
@@ -430,6 +434,7 @@ private Q_SLOTS:
     void testLoginDialogOfflineValidationOffscreen();
     void testMsaLoginDialogVerificationDisplayOffscreen();
     void testSkinUploadDialogValidationOffscreen();
+    void testMsaDeviceCodeOfflineVsHttpError();
 };
 
 class OfflineLoginDialogDriver : public QObject
@@ -633,6 +638,135 @@ void AccountTest::testSkinUploadDialogValidationOffscreen()
                            &ModalMessageBoxCapture::captureAndClose);
         dialog.onButtonBoxAccepted();
         QVERIFY(capture.m_captured_text.contains(u"remote URLs"_s));
+    }
+}
+
+class FakeNetworkReply : public QNetworkReply
+{
+    Q_OBJECT
+
+public:
+    FakeNetworkReply(const QNetworkRequest& req,
+                     QNetworkReply::NetworkError err, int http_status,
+                     QByteArray body, QObject* parent = nullptr)
+        : QNetworkReply(parent), m_body(std::move(body))
+    {
+        setRequest(req);
+        setUrl(req.url());
+        setOperation(QNetworkAccessManager::PostOperation);
+        setOpenMode(QIODevice::ReadOnly);
+        if (http_status > 0)
+        {
+            setAttribute(QNetworkRequest::HttpStatusCodeAttribute, http_status);
+        }
+        if (err != QNetworkReply::NoError)
+        {
+            setError(err, u"simulated network error"_s);
+        }
+        QTimer::singleShot(0, this, &FakeNetworkReply::finishNow);
+    }
+
+    void abort() override {}
+
+protected:
+    qint64 readData(char* data, qint64 max_size) override
+    {
+        const qint64 remaining = m_body.size() - m_offset;
+        if (remaining <= 0)
+        {
+            return 0;
+        }
+        const qint64 count = qMin(remaining, max_size);
+        std::memcpy(data, m_body.constData() + m_offset,
+                    static_cast<size_t>(count));
+        m_offset += count;
+        return count;
+    }
+
+private Q_SLOTS:
+    void finishNow()
+    {
+        setFinished(true);
+        Q_EMIT finished();
+    }
+
+private:
+    QByteArray m_body;
+    qint64 m_offset = 0;
+};
+
+class FakeNetworkAccessManager : public QNetworkAccessManager
+{
+    Q_OBJECT
+
+public:
+    QNetworkReply::NetworkError m_error = QNetworkReply::NoError;
+    int m_http_status = 0;
+    QByteArray m_body;
+
+protected:
+    QNetworkReply* createRequest(Operation /*op*/, const QNetworkRequest& req,
+                                 QIODevice* /*outgoing_data*/) override
+    {
+        return new FakeNetworkReply(req, m_error, m_http_status, m_body, this);
+    }
+};
+
+class MsaFinishedReceiver : public QObject
+{
+    Q_OBJECT
+
+public:
+    int m_count = 0;
+    AccountTaskState m_state = AccountTaskState::STATE_CREATED;
+    QString m_message;
+
+public Q_SLOTS:
+    void onFinished(AccountTaskState state, QString message)
+    {
+        ++m_count;
+        m_state = state;
+        m_message = std::move(message);
+    }
+};
+
+void AccountTest::testMsaDeviceCodeOfflineVsHttpError()
+{
+    // No HTTP response (e.g. DNS failure / no internet) -> STATE_OFFLINE
+    {
+        FakeNetworkAccessManager nam;
+        nam.m_error = QNetworkReply::HostNotFoundError;
+        nam.m_http_status = 0;
+
+        auto data = std::make_shared<AccountData>();
+        MSAOAuth oauth(data, nullptr, &nam, u"test-client-id"_s);
+        MsaFinishedReceiver receiver;
+        connect(&oauth, &MSAOAuth::finished, &receiver,
+                &MsaFinishedReceiver::onFinished);
+        oauth.startLogin();
+
+        QTRY_COMPARE(receiver.m_count, 1);
+        QCOMPARE(receiver.m_state, AccountTaskState::STATE_OFFLINE);
+        QCOMPARE(receiver.m_message, u"Microsoft user authentication failed."_s);
+    }
+
+    // HTTP 400 response -> STATE_FAILED_HARD
+    {
+        FakeNetworkAccessManager nam;
+        nam.m_error = QNetworkReply::ProtocolInvalidOperationError;
+        nam.m_http_status = 400;
+        nam.m_body = "{\"error\":\"invalid_client\"}";
+
+        auto data = std::make_shared<AccountData>();
+        MSAOAuth oauth(data, nullptr, &nam, u"test-client-id"_s);
+        MsaFinishedReceiver receiver;
+        connect(&oauth, &MSAOAuth::finished, &receiver,
+                &MsaFinishedReceiver::onFinished);
+        oauth.startLogin();
+
+        QTRY_COMPARE(receiver.m_count, 1);
+        QCOMPARE(receiver.m_state, AccountTaskState::STATE_FAILED_HARD);
+        QCOMPARE(receiver.m_message, u"Microsoft user authentication failed."_s);
     }
 }
 

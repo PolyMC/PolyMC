@@ -145,10 +145,20 @@ void storeMsaTokens(Token& target, const QJsonObject& obj,
 
 }  // namespace
 
-MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent)
-    : QObject(parent), m_data(std::move(data))
+MSAOAuth::MSAOAuth(AccountDataPtr data, QObject* parent,
+                   QNetworkAccessManager* network, QString client_id)
+    : QObject(parent),
+      m_data(std::move(data)),
+      m_network(network),
+      m_client_id(std::move(client_id))
 {
-    m_client_id = APPLICATION->getMSAClientID();
+    if (m_client_id.isEmpty())
+    {
+        if (auto* app = qobject_cast<Application*>(QCoreApplication::instance()))
+        {
+            m_client_id = app->getMSAClientID();
+        }
+    }
 
     m_expiration_timer.setTimerType(Qt::VeryCoarseTimer);
     m_expiration_timer.setSingleShot(true);
@@ -253,14 +263,18 @@ void MSAOAuth::postForm(const QUrl& url, const QByteArray& payload,
     request.setTransferTimeout(k_msa_request_timeout_ms);
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       "application/x-www-form-urlencoded"_ba);
-    const QString user_agent = APPLICATION->getUserAgent();
+    auto* app = qobject_cast<Application*>(QCoreApplication::instance());
+    const QString user_agent = app ? app->getUserAgent() : QString();
     if (!user_agent.isEmpty())
     {
         request.setHeader(QNetworkRequest::UserAgentHeader,
                           user_agent.toUtf8());
     }
 
-    QNetworkReply* reply = APPLICATION->network()->post(request, payload);
+    QNetworkAccessManager* net =
+        m_network != nullptr ? m_network : (app ? app->network() : nullptr);
+    Q_ASSERT(net != nullptr);
+    QNetworkReply* reply = net->post(request, payload);
     m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, slot, Qt::QueuedConnection);
 }
@@ -315,7 +329,16 @@ void MSAOAuth::onDeviceCodeFinished()
                           << reply->errorString()
                           << obj.value("error"_L1).toString()
                           << obj.value("error_description"_L1).toString();
-        failHard(tr("Microsoft user authentication failed."));
+        const QVariant http_status =
+            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+        if (!http_status.isValid() || http_status.toInt() <= 0)
+        {
+            failOffline(tr("Microsoft user authentication failed."));
+        }
+        else
+        {
+            failHard(tr("Microsoft user authentication failed."));
+        }
         return;
     }
 
