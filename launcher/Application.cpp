@@ -368,6 +368,7 @@ struct ApplicationPrivate
     LocalPeer* m_peer_instance = nullptr;
 
     QString m_root_path;
+    QString m_custom_data_dir;
     QString m_chosen_mango;
     QString m_detected_glfw_path;
     QString m_detected_openal_path;
@@ -604,6 +605,10 @@ Application::Application(int& argc, char** argv,
             "The launcher cannot continue until you fix this problem."_s.arg(
                 data_path));
         return;
+    }
+    if (!parsed.m_dir.isEmpty())
+    {
+        m_d->m_custom_data_dir = QDir::currentPath();
     }
 
     /*
@@ -919,6 +924,10 @@ void Application::initHeadlessCommand(Cli::ParseResult& parsed,
     else
     {
         resolved_data_dir = canonicalDataDirPath(datapath);
+    }
+    if (!parsed.m_dir.isEmpty())
+    {
+        m_d->m_custom_data_dir = resolved_data_dir;
     }
 
     if (!setupHeadlessPeer(command, resolved_data_dir, originalcwd,
@@ -2130,6 +2139,11 @@ int Application::exitCode() const noexcept
 bool Application::isHeadless() const noexcept
 {
     return m_d->m_headless;
+}
+
+QString Application::customDataDir() const
+{
+    return m_d->m_custom_data_dir;
 }
 
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
