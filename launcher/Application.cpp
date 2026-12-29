@@ -71,8 +71,6 @@
 #include "ui/setupwizard/LoginWizardPage.h"
 #include "ui/setupwizard/PasteWizardPage.h"
 
-#include "ui/dialogs/CustomMessageBox.h"
-
 #include "ui/pagedialog/PageDialog.h"
 
 #include "ApplicationMessage.h"
@@ -104,7 +102,6 @@
 #include <QDebug>
 #include <QMutex>
 #include <QStyleHints>
-#include <QThread>
 #include <QTimer>
 #include <QUrl>
 #include <QVariant>
@@ -179,6 +176,7 @@ namespace
 QMutex g_log_mutex;
 bool g_log_shutdown = false;
 std::unique_ptr<QFile> g_log_file;
+QElapsedTimer g_start_time;
 #if defined Q_OS_WIN32
 bool g_write_stderr = false;
 #endif
@@ -262,26 +260,33 @@ struct ApplicationPrivate
 
         QPointer<InstanceWindow> m_window;
         unique_qobject_ptr<LaunchController> m_controller;
-        std::unique_ptr<QEventLoopLocker> m_event_loop_locker;
     };
 
-    QElapsedTimer m_start_time;
-
-    std::unique_ptr<QNetworkAccessManager> m_network;
-    std::unique_ptr<ExternalUpdater> m_updater;
-    std::unique_ptr<AccountList> m_accounts;
-    std::unique_ptr<HttpMetaCache> m_metacache;
-    std::unique_ptr<Meta::Index> m_metadata_index;
-
+    // Core services (destroyed last, in reverse declaration order).
     std::shared_ptr<SettingsObject> m_settings;
-    std::unique_ptr<InstanceList> m_instances;
-    std::unique_ptr<IconList> m_icons;
-    std::unique_ptr<JavaInstallList> m_javalist;
-    std::unique_ptr<TranslationsModel> m_translations;
-    std::unique_ptr<GenericPageProvider> m_global_settings_provider;
-    std::map<QString, Theme> m_themes;
+    std::unique_ptr<QNetworkAccessManager> m_network;
     std::unique_ptr<MCEditTool> m_mcedit;
+    std::unique_ptr<ExternalUpdater> m_updater;
+    std::map<QString, Theme> m_themes;
     std::map<QString, std::unique_ptr<BaseProfilerFactory>> m_profilers;
+    std::unique_ptr<GenericPageProvider> m_global_settings_provider;
+    std::unique_ptr<HttpMetaCache> m_metacache;
+
+    // High-level models (torn down in onAboutToQuit() before execCleanup()).
+    std::unique_ptr<IconList> m_icons;
+    std::unique_ptr<TranslationsModel> m_translations;
+    std::unique_ptr<JavaInstallList> m_javalist;
+    std::unique_ptr<Meta::Index> m_metadata_index;
+    std::unique_ptr<AccountList> m_accounts;
+    std::unique_ptr<InstanceList> m_instances;
+
+    // UI windows and active launch controllers (destroyed first).
+    std::map<QString, InstanceXtras> m_instance_extras;
+    std::unique_ptr<MainWindow> m_main_window;
+    std::unique_ptr<SetupWizard> m_setup_wizard;
+
+    // peer launcher instance connector - parented to Application
+    LocalPeer* m_peer_instance = nullptr;
 
     QString m_root_path;
     QString m_chosen_mango;
@@ -301,21 +306,9 @@ struct ApplicationPrivate
     bool m_console_attached = false;
 #endif
 
-    std::map<QString, InstanceXtras> m_instance_extras;
-
     // main state variables
     size_t m_running_instances = 0;
     int m_exit_code = 0;
-
-    // main window, if any
-    std::unique_ptr<MainWindow> m_main_window;
-
-    // peer launcher instance connector - used to implement single instance
-    // launcher and signalling
-    LocalPeer* m_peer_instance = nullptr;
-
-    std::unique_ptr<SetupWizard> m_setup_wizard;
-    std::unique_ptr<QEventLoopLocker> m_setup_wizard_locker;
 
     QString m_instance_id_to_launch;
     QString m_server_to_join;
@@ -334,7 +327,7 @@ struct ApplicationPrivate
 Application::Application(int& argc, char** argv)
     : QApplication(argc, argv), m_d(std::make_unique<ApplicationPrivate>())
 {
-    m_d->m_start_time.start();
+    g_start_time.start();
 
 #if defined Q_OS_WIN32
     // attach the parent console
@@ -652,8 +645,8 @@ Application::Application(int& argc, char** argv)
 
     // Initialize application settings
     {
-        m_d->m_settings.reset(
-            new SettingsObject(BuildConfig.LAUNCHER_CONFIGFILE, this));
+        m_d->m_settings =
+            std::make_shared<SettingsObject>(BuildConfig.LAUNCHER_CONFIGFILE);
         auto& settings_obj = m_d->m_settings;
         // Updates
         // Multiple channels are separated by spaces
@@ -1102,7 +1095,11 @@ Application::Application(int& argc, char** argv)
             &Application::onFocusWindowChanged);
 
     updateCapabilities();
+}
 
+void Application::start()
+{
+    QEventLoopLocker startup_lock;
     if (createSetupWizard())
     {
         return;
@@ -1160,14 +1157,14 @@ void Application::onAboutToQuit()
 void Application::cleanupUiAndModels()
 {
     m_d->m_setup_wizard.reset();
-    m_d->m_setup_wizard_locker.reset();
     m_d->m_main_window.reset();
 
-    for (auto& entry : m_d->m_instance_extras)
+    auto extras = std::move(m_d->m_instance_extras);
+    for (auto& entry : extras)
     {
         delete entry.second.m_window.data();
     }
-    m_d->m_instance_extras.clear();
+    extras.clear();
 
     m_d->m_instances.reset();
     m_d->m_accounts.reset();
@@ -1251,7 +1248,6 @@ bool Application::createSetupWizard()
         }
         connect(m_d->m_setup_wizard.get(), &QDialog::finished, this,
                 &Application::setupWizardFinished);
-        m_d->m_setup_wizard_locker = std::make_unique<QEventLoopLocker>();
         m_d->m_setup_wizard->show();
         return true;
     }
@@ -1294,7 +1290,6 @@ void Application::setupWizardFinished(int status)
         m_d->m_setup_wizard.release()->deleteLater();
     }
     performMainStartupAction();
-    m_d->m_setup_wizard_locker.reset();
 }
 
 void Application::performMainStartupAction()
@@ -1320,8 +1315,8 @@ void Application::performMainStartupAction()
         if (!m_d->m_server_to_join.isEmpty())
         {
             // FIXME: validate the server string
-            target_server.reset(new MinecraftServerTarget(
-                MinecraftServerTarget::parse(m_d->m_server_to_join)));
+            target_server = std::make_shared<MinecraftServerTarget>(
+                MinecraftServerTarget::parse(m_d->m_server_to_join));
             qCDebug(lcLauncher)
                 << "   Launching with server" << m_d->m_server_to_join;
         }
@@ -1411,23 +1406,18 @@ void Application::showFatalErrorMessage(const QString& title,
                                         const QString& content)
 {
     m_d->m_status = Application::Failed;
-    auto dialog = CustomMessageBox::selectable(nullptr, title, content,
-                                               QMessageBox::Critical);
-    dialog->exec();
+    QMessageBox dialog(QMessageBox::Critical, title, content, QMessageBox::Ok);
+    dialog.setTextInteractionFlags(Qt::TextBrowserInteraction);
+    dialog.exec();
 }
 
 Application::~Application()
 {
+#if defined Q_OS_WIN32
+    const bool detach_console = m_d && m_d->m_console_attached;
+#endif
     cleanupUiAndModels();
-
-    m_d->m_metacache.reset();
-    m_d->m_global_settings_provider.reset();
-    m_d->m_profilers.clear();
-    m_d->m_themes.clear();
-    m_d->m_updater.reset();
-    m_d->m_mcedit.reset();
-    m_d->m_network.reset();
-    m_d->m_settings.reset();
+    m_d.reset();
 
     // Shut down logger by setting the logger function to nothing
     qInstallMessageHandler(nullptr);
@@ -1444,7 +1434,7 @@ Application::~Application()
 
 #if defined Q_OS_WIN32
     // Detach from Windows console
-    if (m_d->m_console_attached)
+    if (detach_console)
     {
         fclose(stdout);
         fclose(stdin);
@@ -1548,7 +1538,7 @@ std::shared_ptr<SettingsObject> Application::settings() const
 
 qint64 Application::timeSinceStart() const
 {
-    return m_d->m_start_time.isValid() ? m_d->m_start_time.elapsed() : 0;
+    return g_start_time.isValid() ? g_start_time.elapsed() : 0;
 }
 
 ExternalUpdater* Application::updater() const
@@ -1990,7 +1980,6 @@ bool Application::launch(InstancePtr instance, bool online, bool demo,
                 &Application::controllerFailed);
         connect(controller.get(), &LaunchController::aborted, this,
                 &Application::controllerAborted);
-        extras.m_event_loop_locker = std::make_unique<QEventLoopLocker>();
         addRunningInstance();
         controller->start();
         return true;
@@ -2061,7 +2050,9 @@ bool Application::hasVisibleWindows() const
 {
     for (const QWidget* widget : topLevelWidgets())
     {
-        if (widget->isVisible())
+        if (widget->isVisible() && widget->windowType() != Qt::Popup &&
+            widget->windowType() != Qt::ToolTip &&
+            !widget->testAttribute(Qt::WA_DontShowOnScreen))
         {
             return true;
         }
@@ -2101,12 +2092,10 @@ void Application::controllerSucceeded()
     {
         extras.m_controller.reset();
         subRunningInstance();
-        if (QThread::currentThread()->loopLevel() == 0 && !hasVisibleWindows() &&
-            m_d->m_running_instances == 0)
-        {
-            m_d->m_status = Status::Succeeded;
-        }
-        extras.m_event_loop_locker.reset();
+    }
+    if (!extras.m_window && !extras.m_controller)
+    {
+        m_d->m_instance_extras.erase(id);
     }
 }
 
@@ -2132,16 +2121,12 @@ void Application::controllerFailed(const QString& /*error*/)
         subRunningInstance();
         if (!hasVisibleWindows() && m_d->m_running_instances == 0)
         {
-            if (QThread::currentThread()->loopLevel() == 0)
-            {
-                m_d->m_status = Status::Failed;
-            }
-            else
-            {
-                m_d->m_exit_code = 1;
-            }
+            m_d->m_exit_code = 1;
         }
-        extras.m_event_loop_locker.reset();
+    }
+    if (!extras.m_window && !extras.m_controller)
+    {
+        m_d->m_instance_extras.erase(id);
     }
 }
 
@@ -2269,6 +2254,10 @@ void Application::onInstanceWindowClosed()
         {
             instance->clearLaunchTask();
         }
+    }
+    if (!extras.m_window && !extras.m_controller)
+    {
+        m_d->m_instance_extras.erase(instance_id);
     }
 }
 

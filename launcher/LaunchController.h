@@ -34,6 +34,7 @@
  */
 
 #pragma once
+#include <QEventLoopLocker>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -130,4 +131,5 @@ private:
     AuthSessionPtr m_session;
     QPointer<LaunchTask> m_launcher;
     MinecraftServerTargetPtr m_serverToJoin;
+    QEventLoopLocker m_event_loop_locker;
 };

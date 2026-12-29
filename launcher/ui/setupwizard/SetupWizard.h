@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <QEventLoopLocker>
 #include <QWizard>
 
 namespace Ui
@@ -43,4 +44,7 @@ private Q_SLOTS:
 private: /* methods */
     void retranslate();
     void refreshCurrentPage();
+
+private:
+    QEventLoopLocker m_event_loop_locker;
 };

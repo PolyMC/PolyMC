@@ -211,6 +211,7 @@ Q_SIGNALS:
 #endif
 
 public Q_SLOTS:
+    void start();
     bool launch(InstancePtr instance, bool online = true, bool demo = false,
                 BaseProfilerFactory* profiler = nullptr,
                 MinecraftServerTargetPtr target = nullptr,
