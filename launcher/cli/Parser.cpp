@@ -20,7 +20,10 @@
 #include "BuildConfig.h"
 #include "cli/Registry.h"
 
+#include <QCommandLineOption>
+#include <QCommandLineParser>
 #include <QLatin1StringView>
+#include <QSet>
 
 using namespace Qt::StringLiterals;
 
@@ -29,19 +32,6 @@ namespace Cli
 
 namespace ParserDetail
 {
-
-struct ParserState
-{
-    ParseResult m_result;
-    QString m_group;
-    bool m_help = false;
-    bool m_version = false;
-    bool m_has_launch = false;
-    bool m_has_server = false;
-    bool m_has_profile = false;
-    bool m_has_import = false;
-    bool m_after_double_dash = false;
-};
 
 const QList<OptionSpec>& globalOptions()
 {
@@ -81,37 +71,87 @@ const QList<OptionSpec>& guiOptions()
     return opts;
 }
 
-const OptionSpec* findLongOption(const QList<OptionSpec>& specs,
-                                 const QString& name)
+void addOptionSpecs(QCommandLineParser& parser, const QList<OptionSpec>& specs,
+                    const QSet<QString>* skip_names = nullptr)
 {
     for (const OptionSpec& spec : specs)
     {
-        if (spec.m_long_name == name)
+        QStringList names;
+        if (!spec.m_short_name.isNull())
         {
-            return &spec;
+            const QString short_str(spec.m_short_name);
+            if (!skip_names || !skip_names->contains(short_str))
+            {
+                names.append(short_str);
+            }
+        }
+        if (!spec.m_long_name.isEmpty() &&
+            (!skip_names || !skip_names->contains(spec.m_long_name)))
+        {
+            names.append(spec.m_long_name);
+        }
+        if (!names.isEmpty())
+        {
+            parser.addOption(QCommandLineOption(names, spec.m_description,
+                                                spec.m_value_name));
         }
     }
-    return nullptr;
 }
 
-const OptionSpec* findShortOption(const QList<OptionSpec>& specs, QChar ch)
+void configureParser(QCommandLineParser& parser, bool include_gui,
+                     const QList<OptionSpec>* cmd_opts = nullptr)
 {
-    for (const OptionSpec& spec : specs)
+    QSet<QString> reserved;
+    if (cmd_opts)
     {
-        if (!spec.m_short_name.isNull() && spec.m_short_name == ch)
+        addOptionSpecs(parser, *cmd_opts);
+        for (const OptionSpec& spec : *cmd_opts)
         {
-            return &spec;
+            if (!spec.m_short_name.isNull())
+            {
+                reserved.insert(QString(spec.m_short_name));
+            }
+            if (!spec.m_long_name.isEmpty())
+            {
+                reserved.insert(spec.m_long_name);
+            }
         }
     }
-    return nullptr;
+
+    static const QList<OptionSpec> non_builtin_globals = {
+        {u"dir"_s, u'd', u"directory"_s,
+         u"Use a custom path as application root (use '.' for current "
+         "directory)"_s,
+         false},
+        {u"json"_s, QChar(), QString(),
+         u"Output machine-readable JSON on stdout"_s, false},
+        {u"quiet"_s, u'q', QString(),
+         u"Suppress non-error output (JSON results are still printed with "
+         "--json)"_s,
+         false},
+    };
+    addOptionSpecs(parser, non_builtin_globals,
+                   cmd_opts ? &reserved : nullptr);
+
+    if (!reserved.contains(u"help"_s))
+    {
+        parser.addHelpOption();
+    }
+    if (!reserved.contains(u"version"_s))
+    {
+        parser.addVersionOption();
+    }
+
+    if (include_gui)
+    {
+        addOptionSpecs(parser, guiOptions());
+    }
 }
 
-void scanJsonAndQuietFlags(const QStringList& args, qsizetype start,
-                           ParseResult& result)
+void scanJsonAndQuiet(const QStringList& tokens, ParseResult& result)
 {
-    for (qsizetype i = start; i < args.size(); ++i)
+    for (const QString& tok : tokens)
     {
-        const QString& tok = args.at(i);
         if (tok == "--"_L1)
         {
             break;
@@ -127,298 +167,22 @@ void scanJsonAndQuietFlags(const QStringList& args, qsizetype start,
     }
 }
 
-void setUsageError(ParserState& state, const QString& message)
+ParseResult makeUsageError(const QString& message, bool json, bool quiet,
+                           const QStringList& tail_tokens = {})
 {
-    state.m_result.m_mode = ParseMode::UsageError;
-    state.m_result.m_message = message;
+    ParseResult result;
+    result.m_mode = ParseMode::UsageError;
+    result.m_message = message;
+    result.m_json = json;
+    result.m_quiet = quiet;
+    scanJsonAndQuiet(tail_tokens, result);
+    return result;
 }
 
-void storeCommandOption(ParsedCommandArgs& parsed, const OptionSpec& spec,
-                        const QString& value)
-{
-    if (spec.m_value_name.isEmpty())
-    {
-        if (!parsed.m_options.contains(spec.m_long_name))
-        {
-            parsed.m_options.insert(spec.m_long_name, {});
-        }
-        return;
-    }
-
-    if (spec.m_repeatable)
-    {
-        parsed.m_options[spec.m_long_name].append(value);
-    }
-    else
-    {
-        parsed.m_options[spec.m_long_name] = {value};
-    }
-}
-
-bool applyGlobalOrGuiOption(ParserState& state, const QString& name,
-                            const QString& value)
-{
-    if (name == "dir"_L1)
-    {
-        state.m_result.m_dir = value;
-        return true;
-    }
-    if (name == "json"_L1)
-    {
-        state.m_result.m_json = true;
-        return true;
-    }
-    if (name == "quiet"_L1)
-    {
-        state.m_result.m_quiet = true;
-        return true;
-    }
-    if (name == "help"_L1)
-    {
-        state.m_help = true;
-        return true;
-    }
-    if (name == "version"_L1)
-    {
-        state.m_version = true;
-        return true;
-    }
-    if (name == "launch"_L1)
-    {
-        state.m_has_launch = true;
-        state.m_result.m_launch_instance = value;
-        return true;
-    }
-    if (name == "server"_L1)
-    {
-        state.m_has_server = true;
-        state.m_result.m_server = value;
-        return true;
-    }
-    if (name == "profile"_L1)
-    {
-        state.m_has_profile = true;
-        state.m_result.m_profile = value;
-        return true;
-    }
-    if (name == "import"_L1)
-    {
-        state.m_has_import = true;
-        state.m_result.m_import_path = value;
-        return true;
-    }
-    return false;
-}
-
-QString formatUnknownOptionError(const QString& opt, const ParserState& state)
-{
-    if (state.m_result.m_command)
-    {
-        return u"Unknown option '%1' for '%2'."_s.arg(
-            opt, state.m_result.m_command->fullName());
-    }
-    if (!state.m_group.isEmpty())
-    {
-        return u"Unknown option '%1' for '%2'."_s.arg(opt, state.m_group);
-    }
-    return u"Unknown option '%1'."_s.arg(opt);
-}
-
-bool consumeLongOption(const QStringList& args, qsizetype& index,
-                       const QList<OptionSpec>* cmdopts, bool allowgui,
-                       ParserState& state)
-{
-    const QString& token = args.at(index);
-    const qsizetype eq_pos = token.indexOf(u'=');
-    const bool has_eq = (eq_pos != -1);
-    const QString name =
-        has_eq ? token.mid(2, eq_pos - 2) : token.mid(2);
-    const QString eq_val = has_eq ? token.mid(eq_pos + 1) : QString();
-
-    const OptionSpec* spec = nullptr;
-    bool is_cmd_opt = false;
-    if (cmdopts)
-    {
-        spec = findLongOption(*cmdopts, name);
-        is_cmd_opt = (spec != nullptr);
-    }
-    if (!spec)
-    {
-        spec = findLongOption(globalOptions(), name);
-    }
-    if (!spec && allowgui)
-    {
-        spec = findLongOption(guiOptions(), name);
-    }
-
-    if (!spec)
-    {
-        setUsageError(state,
-                      formatUnknownOptionError(u"--"_s + name, state));
-        return false;
-    }
-
-    const bool takes_value = !spec->m_value_name.isEmpty();
-    QString value;
-    if (!takes_value)
-    {
-        if (has_eq)
-        {
-            setUsageError(state,
-                          u"Option '--%1' does not take a value."_s.arg(name));
-            return false;
-        }
-    }
-    else if (has_eq)
-    {
-        value = eq_val;
-    }
-    else if (index + 1 < args.size())
-    {
-        ++index;
-        value = args.at(index);
-    }
-    else
-    {
-        setUsageError(state, u"Option '--%1' requires a value."_s.arg(name));
-        return false;
-    }
-
-    if (is_cmd_opt)
-    {
-        storeCommandOption(state.m_result.m_command_args, *spec, value);
-    }
-    else
-    {
-        applyGlobalOrGuiOption(state, spec->m_long_name, value);
-    }
-    return true;
-}
-
-bool consumeShortOption(const QStringList& args, qsizetype& index,
-                        const QList<OptionSpec>* cmdopts, bool allowgui,
-                        ParserState& state)
-{
-    const QString& token = args.at(index);
-    for (qsizetype k = 1; k < token.size(); ++k)
-    {
-        const QChar ch = token.at(k);
-        const OptionSpec* spec = nullptr;
-        bool is_cmd_opt = false;
-        if (cmdopts)
-        {
-            spec = findShortOption(*cmdopts, ch);
-            is_cmd_opt = (spec != nullptr);
-        }
-        if (!spec)
-        {
-            spec = findShortOption(globalOptions(), ch);
-        }
-        if (!spec && allowgui)
-        {
-            spec = findShortOption(guiOptions(), ch);
-        }
-
-        if (!spec)
-        {
-            setUsageError(state,
-                          formatUnknownOptionError(u"-"_s + QString(ch),
-                                                   state));
-            return false;
-        }
-
-        const bool takes_value = !spec->m_value_name.isEmpty();
-        QString value;
-        if (takes_value)
-        {
-            if (k + 1 < token.size())
-            {
-                value = token.mid(k + 1);
-            }
-            else if (index + 1 < args.size())
-            {
-                ++index;
-                value = args.at(index);
-            }
-            else
-            {
-                setUsageError(
-                    state, u"Option '-%1' requires a value."_s.arg(QString(ch)));
-                return false;
-            }
-            if (is_cmd_opt)
-            {
-                storeCommandOption(state.m_result.m_command_args, *spec, value);
-            }
-            else
-            {
-                applyGlobalOrGuiOption(state, spec->m_long_name, value);
-            }
-            return true;
-        }
-
-        if (is_cmd_opt)
-        {
-            storeCommandOption(state.m_result.m_command_args, *spec, {});
-        }
-        else
-        {
-            applyGlobalOrGuiOption(state, spec->m_long_name, {});
-        }
-    }
-    return true;
-}
-
-bool handlePositional(const QString& token, const Registry& registry,
-                      ParserState& state)
-{
-    if (state.m_result.m_command)
-    {
-        state.m_result.m_command_args.m_positional.append(token);
-        return true;
-    }
-
-    if (state.m_group.isEmpty())
-    {
-        if (state.m_has_launch || state.m_has_server || state.m_has_profile ||
-            state.m_has_import)
-        {
-            setUsageError(
-                state,
-                u"Cannot combine GUI launch/import options with command '%1'."_s
-                    .arg(token));
-            return false;
-        }
-        if (!registry.hasGroup(token))
-        {
-            setUsageError(
-                state,
-                u"Unknown command '%1'. Run 'polymc --help' for usage."_s.arg(
-                    token));
-            return false;
-        }
-        state.m_group = token;
-        state.m_result.m_command = registry.findStandalone(token);
-        return true;
-    }
-
-    Command* cmd = registry.find(state.m_group, token);
-    if (!cmd)
-    {
-        setUsageError(
-            state,
-            u"Unknown action '%1' for '%2'. Run 'polymc %2 --help' for "
-            "available actions."_s.arg(token, state.m_group));
-        return false;
-    }
-    state.m_result.m_command = cmd;
-    return true;
-}
-
-void validateCommandArgs(const Command& command, ParserState& state)
+void validateCommandArgs(const Command& command, ParseResult& result)
 {
     const QList<ArgSpec> specs = command.arguments();
-    const QStringList& positional = state.m_result.m_command_args.m_positional;
+    const QStringList& positional = result.m_command_args.m_positional;
 
     qsizetype required_count = 0;
     bool has_variadic = false;
@@ -437,79 +201,23 @@ void validateCommandArgs(const Command& command, ParserState& state)
     if (positional.size() < required_count)
     {
         const QString& missing = specs.at(positional.size()).m_name;
-        setUsageError(state,
-                      u"Missing required argument '<%1>' for '%2'."_s.arg(
-                          missing, command.fullName()));
+        result.m_mode = ParseMode::UsageError;
+        result.m_message =
+            u"Missing required argument '<%1>' for '%2'."_s.arg(
+                missing, command.fullName());
         return;
     }
 
     if (!has_variadic && positional.size() > specs.size())
     {
         const QString& extra = positional.at(specs.size());
-        setUsageError(state,
-                      u"Unexpected argument '%1' for '%2'."_s.arg(
-                          extra, command.fullName()));
+        result.m_mode = ParseMode::UsageError;
+        result.m_message = u"Unexpected argument '%1' for '%2'."_s.arg(
+            extra, command.fullName());
         return;
     }
 
-    state.m_result.m_mode = ParseMode::Command;
-}
-
-void finalize(const Registry& registry, ParserState& state)
-{
-    if (state.m_help)
-    {
-        state.m_result.m_mode = ParseMode::Help;
-        if (state.m_result.m_command)
-        {
-            state.m_result.m_message =
-                Parser::formatCommandHelp(*state.m_result.m_command);
-        }
-        else if (!state.m_group.isEmpty())
-        {
-            state.m_result.m_message =
-                Parser::formatGroupHelp(registry, state.m_group);
-        }
-        else
-        {
-            state.m_result.m_message = Parser::formatGeneralHelp(registry);
-        }
-        return;
-    }
-
-    if (state.m_version)
-    {
-        state.m_result.m_mode = ParseMode::Version;
-        state.m_result.m_message = Parser::formatVersion();
-        return;
-    }
-
-    if (state.m_result.m_command)
-    {
-        validateCommandArgs(*state.m_result.m_command, state);
-        return;
-    }
-
-    if (!state.m_group.isEmpty())
-    {
-        setUsageError(
-            state,
-            u"Missing action for '%1'. Run 'polymc %1 --help' for available "
-            "actions."_s.arg(state.m_group));
-        return;
-    }
-
-    if ((state.m_has_server || state.m_has_profile) &&
-        (!state.m_has_launch || state.m_result.m_launch_instance.isEmpty()))
-    {
-        setUsageError(
-            state,
-            u"--server and --profile can only be used in combination with "
-            "--launch."_s);
-        return;
-    }
-
-    state.m_result.m_mode = ParseMode::Gui;
+    result.m_mode = ParseMode::Command;
 }
 
 QString formatOptionLabel(const OptionSpec& spec)
@@ -556,21 +264,45 @@ void appendOptionSection(QStringList& lines, const QString& heading,
     }
 }
 
+QString formatQtOptionsNote()
+{
+    return u"\nQt options:\n"
+           "  -platform <platformName[:options]>  Specify the Qt Platform "
+           "Abstraction (QPA) plugin\n"
+           "  -platformpluginpath <path>          Specify the path to platform "
+           "plugins\n"
+           "  -platformtheme <platformTheme>      Specify the platform theme\n"
+           "  -plugin <plugin>                    Specify additional plugins "
+           "to load\n"
+           "  -style <style>                      Set the application GUI "
+           "style\n"
+           "  -stylesheet <file>                  Set the application style "
+           "sheet\n"
+           "  -reverse                            Set layout direction to "
+           "right-to-left\n"
+           "  -qmljsdebugger <value>              Activate the QML/JS "
+           "debugger"_s;
+}
+
 bool isQtValueFlag(const QString& flag)
 {
     return flag == "-platform"_L1 || flag == "-platformpluginpath"_L1 ||
-           flag == "-platformtheme"_L1 || flag == "-style"_L1 ||
-           flag == "-stylesheet"_L1 || flag == "-qwindowgeometry"_L1 ||
-           flag == "-qwindowtitle"_L1 || flag == "-qwindowicon"_L1 ||
-           flag == "-session"_L1 || flag == "-display"_L1 ||
-           flag == "-geometry"_L1 || flag == "-title"_L1 ||
-           flag == "-icon"_L1 || flag == "-qmljsdebugger"_L1;
+           flag == "-platformtheme"_L1 || flag == "-plugin"_L1 ||
+           flag == "-style"_L1 || flag == "-stylesheet"_L1 ||
+           flag == "-qwindowgeometry"_L1 || flag == "-qwindowtitle"_L1 ||
+           flag == "-qwindowicon"_L1 || flag == "-session"_L1 ||
+           flag == "-display"_L1 || flag == "-geometry"_L1 ||
+           flag == "-title"_L1 || flag == "-icon"_L1 ||
+           flag == "-qmljsdebugger"_L1;
 }
 
 bool isQtBoolFlag(const QString& flag)
 {
     return flag == "-reverse"_L1 || flag == "-widgetcount"_L1 ||
-           flag == "-nograb"_L1 || flag == "-dograb"_L1 || flag == "-sync"_L1;
+           flag == "-testability"_L1 || flag == "-qdevel"_L1 ||
+           flag == "-qdebug"_L1 || flag == "-nograb"_L1 ||
+           flag == "-dograb"_L1 || flag == "-sync"_L1 ||
+           flag.startsWith("-psn_"_L1);
 }
 
 QStringList stripQtArguments(int argc, char* argv[])
@@ -630,61 +362,245 @@ QStringList stripQtArguments(int argc, char* argv[])
     return filtered;
 }
 
+ParseResult parseGuiResult(const QCommandLineParser& probe,
+                           const Registry& registry)
+{
+    ParseResult result;
+    result.m_json = probe.isSet("json"_L1);
+    result.m_quiet = probe.isSet("quiet"_L1);
+    result.m_dir = probe.value("dir"_L1);
+
+    if (probe.isSet("help-all"_L1))
+    {
+        result.m_mode = ParseMode::Help;
+        result.m_message =
+            Parser::formatGeneralHelp(registry) + formatQtOptionsNote();
+        return result;
+    }
+    if (probe.isSet("help"_L1))
+    {
+        result.m_mode = ParseMode::Help;
+        result.m_message = Parser::formatGeneralHelp(registry);
+        return result;
+    }
+    if (probe.isSet("version"_L1))
+    {
+        result.m_mode = ParseMode::Version;
+        result.m_message = Parser::formatVersion();
+        return result;
+    }
+
+    const bool has_launch = probe.isSet("launch"_L1);
+    const bool has_server = probe.isSet("server"_L1);
+    const bool has_profile = probe.isSet("profile"_L1);
+    result.m_launch_instance = probe.value("launch"_L1);
+    result.m_server = probe.value("server"_L1);
+    result.m_profile = probe.value("profile"_L1);
+    result.m_import_path = probe.value("import"_L1);
+
+    if ((has_server || has_profile) &&
+        (!has_launch || result.m_launch_instance.isEmpty()))
+    {
+        result.m_mode = ParseMode::UsageError;
+        result.m_message =
+            u"--server and --profile can only be used in combination with "
+            "--launch."_s;
+        return result;
+    }
+
+    result.m_mode = ParseMode::Gui;
+    return result;
+}
+
+ParseResult parseResolvedCommand(const QStringList& args, Command* command)
+{
+    QCommandLineParser parser;
+    parser.setOptionsAfterPositionalArgumentsMode(
+        QCommandLineParser::ParseAsOptions);
+    const QList<OptionSpec> cmd_opts = command->options();
+    configureParser(parser, false, &cmd_opts);
+
+    const bool ok = parser.parse(args);
+
+    ParseResult result;
+    result.m_json = parser.isSet("json"_L1);
+    result.m_quiet = parser.isSet("quiet"_L1);
+    result.m_dir = parser.value("dir"_L1);
+
+    if (!ok)
+    {
+        result.m_mode = ParseMode::UsageError;
+        result.m_message = parser.errorText();
+        return result;
+    }
+
+    if (parser.isSet("help"_L1) || parser.isSet("help-all"_L1))
+    {
+        result.m_mode = ParseMode::Help;
+        result.m_message = Parser::formatCommandHelp(*command);
+        return result;
+    }
+    if (parser.isSet("version"_L1))
+    {
+        result.m_mode = ParseMode::Version;
+        result.m_message = Parser::formatVersion();
+        return result;
+    }
+
+    const qsizetype prefix_count = command->action().isEmpty() ? 1 : 2;
+    const QStringList all_positional = parser.positionalArguments();
+    if (all_positional.size() > prefix_count)
+    {
+        result.m_command_args.m_positional = all_positional.mid(prefix_count);
+    }
+
+    for (const OptionSpec& spec : cmd_opts)
+    {
+        if (spec.m_value_name.isEmpty())
+        {
+            if (parser.isSet(spec.m_long_name))
+            {
+                result.m_command_args.m_options.insert(spec.m_long_name, {});
+            }
+        }
+        else
+        {
+            const QStringList vals = parser.values(spec.m_long_name);
+            if (!vals.isEmpty())
+            {
+                if (spec.m_repeatable)
+                {
+                    result.m_command_args.m_options.insert(spec.m_long_name,
+                                                           vals);
+                }
+                else
+                {
+                    result.m_command_args.m_options.insert(spec.m_long_name,
+                                                           {vals.last()});
+                }
+            }
+        }
+    }
+
+    result.m_command = command;
+    validateCommandArgs(*command, result);
+    return result;
+}
+
 }  // namespace ParserDetail
 
 ParseResult Parser::parse(const QStringList& args, const Registry& registry)
 {
-    ParserDetail::ParserState state;
-    QList<OptionSpec> current_cmd_opts;
-
-    for (qsizetype i = 1; i < args.size(); ++i)
+    if (args.isEmpty())
     {
-        const QString& token = args.at(i);
-        if (!state.m_after_double_dash && token == "--"_L1)
+        return {};
+    }
+
+    // Step 1: parse top-level options until the first positional token (group).
+    QCommandLineParser probe;
+    probe.setOptionsAfterPositionalArgumentsMode(
+        QCommandLineParser::ParseAsPositionalArguments);
+    ParserDetail::configureParser(probe, true);
+
+    const bool probe_ok = probe.parse(args);
+    const QStringList pos = probe.positionalArguments();
+
+    if (!probe_ok)
+    {
+        return ParserDetail::makeUsageError(
+            probe.errorText(), probe.isSet("json"_L1), probe.isSet("quiet"_L1),
+            pos);
+    }
+
+    if (pos.isEmpty())
+    {
+        return ParserDetail::parseGuiResult(probe, registry);
+    }
+
+    const QString& group = pos.at(0);
+    if (probe.isSet("launch"_L1) || probe.isSet("server"_L1) ||
+        probe.isSet("profile"_L1) || probe.isSet("import"_L1))
+    {
+        return ParserDetail::makeUsageError(
+            u"Cannot combine GUI launch/import options with command '%1'."_s
+                .arg(group),
+            probe.isSet("json"_L1), probe.isSet("quiet"_L1), pos.mid(1));
+    }
+
+    if (!registry.hasGroup(group))
+    {
+        return ParserDetail::makeUsageError(
+            u"Unknown command '%1'. Run 'polymc --help' for usage."_s.arg(
+                group),
+            probe.isSet("json"_L1), probe.isSet("quiet"_L1), pos.mid(1));
+    }
+
+    Command* command = registry.findStandalone(group);
+    if (!command)
+    {
+        // Group with actions: parse global options between group and action.
+        QStringList after_group;
+        after_group.reserve(pos.size());
+        after_group.append(args.at(0));
+        after_group.append(pos.mid(1));
+
+        QCommandLineParser action_probe;
+        action_probe.setOptionsAfterPositionalArgumentsMode(
+            QCommandLineParser::ParseAsPositionalArguments);
+        ParserDetail::configureParser(action_probe, false);
+
+        const bool act_ok = action_probe.parse(after_group);
+        const QStringList act_pos = action_probe.positionalArguments();
+        const bool is_json =
+            probe.isSet("json"_L1) || action_probe.isSet("json"_L1);
+        const bool is_quiet =
+            probe.isSet("quiet"_L1) || action_probe.isSet("quiet"_L1);
+
+        if (!act_ok)
         {
-            state.m_after_double_dash = true;
-            continue;
+            return ParserDetail::makeUsageError(action_probe.errorText(),
+                                                is_json, is_quiet, act_pos);
         }
 
-        if (!state.m_after_double_dash && token.startsWith(u'-') &&
-            token.size() > 1)
+        if (act_pos.isEmpty())
         {
-            const QList<OptionSpec>* cmd_opts = nullptr;
-            if (state.m_result.m_command)
+            ParseResult result;
+            result.m_json = is_json;
+            result.m_quiet = is_quiet;
+            if (probe.isSet("help"_L1) || probe.isSet("help-all"_L1) ||
+                action_probe.isSet("help"_L1) ||
+                action_probe.isSet("help-all"_L1))
             {
-                cmd_opts = &current_cmd_opts;
+                result.m_mode = ParseMode::Help;
+                result.m_message = formatGroupHelp(registry, group);
+                return result;
             }
-            const bool allow_gui = state.m_group.isEmpty();
-
-            const bool ok =
-                token.startsWith("--"_L1)
-                    ? ParserDetail::consumeLongOption(args, i, cmd_opts,
-                                                      allow_gui, state)
-                    : ParserDetail::consumeShortOption(args, i, cmd_opts,
-                                                       allow_gui, state);
-            if (!ok)
+            if (probe.isSet("version"_L1) || action_probe.isSet("version"_L1))
             {
-                ParserDetail::scanJsonAndQuietFlags(args, i + 1,
-                                                    state.m_result);
-                return state.m_result;
+                result.m_mode = ParseMode::Version;
+                result.m_message = formatVersion();
+                return result;
             }
-            continue;
+            return ParserDetail::makeUsageError(
+                u"Missing action for '%1'. Run 'polymc %1 --help' for "
+                "available actions."_s.arg(group),
+                is_json, is_quiet);
         }
 
-        const Command* prev_cmd = state.m_result.m_command;
-        if (!ParserDetail::handlePositional(token, registry, state))
+        const QString& action = act_pos.at(0);
+        command = registry.find(group, action);
+        if (!command)
         {
-            ParserDetail::scanJsonAndQuietFlags(args, i + 1, state.m_result);
-            return state.m_result;
-        }
-        if (state.m_result.m_command && state.m_result.m_command != prev_cmd)
-        {
-            current_cmd_opts = state.m_result.m_command->options();
+            return ParserDetail::makeUsageError(
+                u"Unknown action '%1' for '%2'. Run 'polymc %2 --help' for "
+                "available actions."_s.arg(action, group),
+                is_json, is_quiet, act_pos.mid(1));
         }
     }
 
-    ParserDetail::finalize(registry, state);
-    return state.m_result;
+    // Step 2: parse the full command line with this command's options and
+    // global options (no legacy -l/-s/-a/-I options).
+    return ParserDetail::parseResolvedCommand(args, command);
 }
 
 QString Parser::formatGeneralHelp(const Registry& registry)
