@@ -65,7 +65,8 @@ bool isSupportedIconSuffix(QStringView suffix) noexcept
            suffix.compare("jpg"_L1, Qt::CaseInsensitive) == 0 ||
            suffix.compare("ico"_L1, Qt::CaseInsensitive) == 0 ||
            suffix.compare("svg"_L1, Qt::CaseInsensitive) == 0 ||
-           suffix.compare("gif"_L1, Qt::CaseInsensitive) == 0;
+           suffix.compare("gif"_L1, Qt::CaseInsensitive) == 0 ||
+           suffix.compare("webp"_L1, Qt::CaseInsensitive) == 0;
 }
 
 QString keyFromFileInfo(const QFileInfo& file)
@@ -403,7 +404,8 @@ void IconList::installIcon(const QString& file, const QString& name)
     }
     if (!FS::isSafeFileName(name))
     {
-        qCWarning(lcLauncher) << "Refusing to install icon with unsafe name:" << name;
+        qCWarning(lcLauncher)
+            << "Refusing to install icon with unsafe name:" << name;
         return;
     }
 

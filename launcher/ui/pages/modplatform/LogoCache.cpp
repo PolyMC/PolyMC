@@ -97,8 +97,7 @@ void LogoCache::request(const QString& name, const QString& url)
 
     MetaEntryPtr entry =
         APPLICATION->metacache()->resolveEntry(m_base, entryName(name));
-    auto* job =
-        new NetJob(u"%1 %2"_s.arg(m_job, name), APPLICATION->network());
+    auto* job = new NetJob(u"%1 %2"_s.arg(m_job, name), APPLICATION->network());
     job->addNetAction(Net::Download::makeCached(QUrl(url), entry));
 
     m_pending.insert(job, PendingLogo{job, name, entry->getFullPath()});
@@ -126,6 +125,11 @@ void LogoCache::onDownloaded()
     m_loading.remove(pending.name);
     const QIcon loaded =
         loadIconFromFile(pending.file, sniffIconFormat(pending.file));
+    if (loaded.isNull())
+    {
+        m_failed.insert(pending.name);
+        return;
+    }
     m_icons.insert(pending.name, loaded);
     Q_EMIT logoLoaded(pending.name);
 }

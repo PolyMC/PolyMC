@@ -2,6 +2,9 @@
 
 #include "Json.h"
 
+#include <QFileInfo>
+#include <QUrl>
+
 #include <algorithm>
 #include <utility>
 
@@ -36,24 +39,17 @@ Result<> Flame::loadIndexedPack(Flame::IndexedPack& pack,
 
     pack.description = Json::ensureString(object, "summary", u""_s);
 
-    auto logo_res = Json::requireObject(object, "logo");
-    if (!logo_res)
+    const QJsonObject logo = Json::ensureObject(object, "logo");
+    pack.logoName = Json::ensureString(logo, "title");
+    pack.logoUrl = Json::ensureString(logo, "thumbnailUrl");
+    if (pack.logoUrl.isEmpty())
     {
-        return Unexpected(std::move(logo_res).error());
+        pack.logoUrl = Json::ensureString(logo, "url");
     }
-    auto logo_name_res = Json::requireString(logo_res.value(), "title");
-    if (!logo_name_res)
+    if (pack.logoName.isEmpty() && !pack.logoUrl.isEmpty())
     {
-        return Unexpected(std::move(logo_name_res).error());
+        pack.logoName = QFileInfo(QUrl(pack.logoUrl).path()).fileName();
     }
-    pack.logoName = std::move(logo_name_res).value();
-
-    auto logo_url_res = Json::requireString(logo_res.value(), "thumbnailUrl");
-    if (!logo_url_res)
-    {
-        return Unexpected(std::move(logo_url_res).error());
-    }
-    pack.logoUrl = std::move(logo_url_res).value();
 
     auto authors_res = Json::requireArray(object, "authors");
     if (!authors_res)

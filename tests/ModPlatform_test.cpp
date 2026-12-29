@@ -14,6 +14,7 @@
 #include "modplatform/flame/FileResolvingTask.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
+#include "modplatform/flame/FlamePackIndex.h"
 #include "modplatform/flame/PackManifest.h"
 #include "modplatform/modrinth/ModrinthAPI.h"
 #include "modplatform/modrinth/ModrinthPackIndex.h"
@@ -414,6 +415,62 @@ private Q_SLOTS:
         QCOMPARE(version.deletes.files.size(), 2);
         QCOMPARE(version.deletes.files.at(0).target, u"pixel.dat"_s);
         QCOMPARE(version.deletes.files.at(1).target, u"pixelc.dat"_s);
+    }
+
+    void testFlameLogoFallbackToUrl()
+    {
+        QJsonObject pack_obj =
+            QJsonDocument::fromJson(
+                "{\"id\":1360926,"
+                "\"name\":\"Cobblemon SMP\","
+                "\"summary\":\"Test\","
+                "\"logo\":{\"title\":\"639337596229554933.webp\","
+                "\"thumbnailUrl\":\"\","
+                "\"url\":\"https://media.forgecdn.net/avatars/2339/138/"
+                "639337596229554933.webp\"},"
+                "\"authors\":[{\"name\":\"Author\",\"url\":\"https://"
+                "example.com\"}],"
+                "\"mainFileId\":1,"
+                "\"latestFiles\":[{\"id\":1,\"gameVersions\":[\"1.21.1\"]}]}")
+                .object();
+        Flame::IndexedPack pack;
+        const auto pack_res = Flame::loadIndexedPack(pack, pack_obj);
+        QVERIFY2(bool(pack_res),
+                 qPrintable(pack_res ? QString() : pack_res.error()));
+        QCOMPARE(pack.logoName, u"639337596229554933.webp"_s);
+        QCOMPARE(
+            pack.logoUrl,
+            u"https://media.forgecdn.net/avatars/2339/138/639337596229554933.webp"_s);
+
+        QJsonObject mod_obj = QJsonDocument::fromJson(
+                                  "{\"id\":1011903,"
+                                  "\"name\":\"Cobblemon.gg\","
+                                  "\"slug\":\"cobblemon-gg\","
+                                  "\"logo\":{\"title\":\"\","
+                                  "\"thumbnailUrl\":\"\","
+                                  "\"url\":\"https://media.forgecdn.net/"
+                                  "avatars/2285/711/639324270768117638.webp\"},"
+                                  "\"authors\":[]}")
+                                  .object();
+        ModPlatform::IndexedPack mod_pack;
+        const auto mod_res = FlameMod::loadIndexedPack(mod_pack, mod_obj);
+        QVERIFY2(bool(mod_res),
+                 qPrintable(mod_res ? QString() : mod_res.error()));
+        QCOMPARE(mod_pack.logoName, u"639324270768117638.webp"_s);
+        QCOMPARE(
+            mod_pack.logoUrl,
+            u"https://media.forgecdn.net/avatars/2285/711/639324270768117638.webp"_s);
+
+        // Missing or null logo should not drop the pack from search results
+        QJsonObject no_logo_obj = pack_obj;
+        no_logo_obj.insert(u"logo"_s, QJsonValue::Null);
+        Flame::IndexedPack no_logo_pack;
+        const auto no_logo_res =
+            Flame::loadIndexedPack(no_logo_pack, no_logo_obj);
+        QVERIFY2(bool(no_logo_res),
+                 qPrintable(no_logo_res ? QString() : no_logo_res.error()));
+        QVERIFY(no_logo_pack.logoName.isEmpty());
+        QVERIFY(no_logo_pack.logoUrl.isEmpty());
     }
 };
 

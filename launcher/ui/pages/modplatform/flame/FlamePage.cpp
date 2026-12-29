@@ -197,8 +197,8 @@ void FlamePage::onSelectionChanged(QModelIndex first, QModelIndex /*second*/)
             new NetJob(u"Flame::PackVersions(%1)"_s.arg(current.name),
                        APPLICATION->network()));
         m_versions_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(u"https://api.curseforge.com/v1/mods/%1/files"_s
-                     .arg(current.addonId)),
+            QUrl(u"https://api.curseforge.com/v1/mods/%1/files"_s.arg(
+                current.addonId)),
             &m_versions_response));
 
         connect(m_versions_job.get(), &NetJob::succeeded, this,
@@ -255,10 +255,10 @@ void FlamePage::onVersionsLoaded()
         QJsonDocument::fromJson(m_versions_response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from "
-                      "CurseForge at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from "
+               "CurseForge at "
+            << parse_error.offset << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << m_versions_response;
         return;
     }
@@ -291,7 +291,8 @@ void FlamePage::onVersionsLoaded()
         if (!listModel->setData(m_versions_index, current_updated,
                                 Qt::UserRole))
         {
-            qCWarning(lcModPlatform) << "Failed to cache versions for the current pack!";
+            qCWarning(lcModPlatform)
+                << "Failed to cache versions for the current pack!";
         }
     }
 
@@ -330,13 +331,16 @@ void FlamePage::suggestCurrent()
             task->setFlamePack(QString::number(current.addonId),
                                QString::number(version.fileId));
             dialog->setSuggestedPack(current.name, version.version, task);
-            const QString edited_logo_name =
-                u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
-            const QString path =
-                listModel->logoPath(current.logoName, current.logoUrl);
-            if (!path.isEmpty())
+            if (!current.logoName.isEmpty() && !current.logoUrl.isEmpty())
             {
-                dialog->setSuggestedIconFromFile(path, edited_logo_name);
+                const QString edited_logo_name =
+                    u"curseforge_"_s + current.logoName.section(u"."_s, 0, 0);
+                const QString path =
+                    listModel->logoPath(current.logoName, current.logoUrl);
+                if (!path.isEmpty())
+                {
+                    dialog->setSuggestedIconFromFile(path, edited_logo_name);
+                }
             }
             return;
         }
@@ -352,7 +356,8 @@ void FlamePage::onVersionSelectionChanged(QString version)
         selectedVersionFileId = -1;
         return;
     }
-    selectedVersionFileId = m_ui->m_version_selection_box->currentData().toInt();
+    selectedVersionFileId =
+        m_ui->m_version_selection_box->currentData().toInt();
     suggestCurrent();
 }
 
@@ -367,7 +372,8 @@ void FlamePage::updateUi()
     }
     else
     {
-        text = u"<a href=\""_s + current.extra.websiteUrl + u"\">"_s + name + u"</a>"_s;
+        text = u"<a href=\""_s + current.extra.websiteUrl + u"\">"_s + name +
+               u"</a>"_s;
     }
     if (!current.authors.empty())
     {

@@ -19,8 +19,8 @@ namespace Flame
 ListModel::ListModel(QObject* parent)
     : QAbstractListModel(parent),
       m_logos(new LogoCache(u"FlamePacks"_s, u"Flame Icon Download"_s,
-                            u"screenshot-placeholder"_s, LogoCache::Skip::Nothing,
-                            this))
+                            u"screenshot-placeholder"_s,
+                            LogoCache::Skip::EmptyUrl, this))
 {
     connect(m_logos, &LogoCache::logoLoaded, this, &ListModel::onLogoLoaded);
 }
@@ -117,7 +117,7 @@ void ListModel::onLogoLoaded(const QString& logo)
         if (modpacks[i].logoName == logo)
         {
             Q_EMIT dataChanged(createIndex(i, 0), createIndex(i, 0),
-                             {Qt::DecorationRole});
+                               {Qt::DecorationRole});
         }
     }
     Q_EMIT logoLoaded(logo);
@@ -173,13 +173,13 @@ void ListModel::performPaginatedSearch()
     NetJob* net_job = new NetJob(u"Flame::Search"_s, APPLICATION->network());
     const QString search_url =
         u"https://api.curseforge.com/v1/mods/search?"
-            "gameId=432&"
-            "classId=4471&"
-            "index=%1&"
-            "pageSize=25&"
-            "searchFilter=%2&"
-            "sortField=%3&"
-            "sortOrder=desc"_s
+        "gameId=432&"
+        "classId=4471&"
+        "index=%1&"
+        "pageSize=25&"
+        "searchFilter=%2&"
+        "sortField=%3&"
+        "sortOrder=desc"_s
             // Encode the search, and fill everything in at once: with chained
             // arg() calls, something like %3 in the search would get replaced
             // by the next one
@@ -240,9 +240,9 @@ void ListModel::searchRequestFinished()
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
     if (parse_error.error != QJsonParseError::NoError)
     {
-        qCWarning(lcModPlatform) << "Error while parsing JSON response from CurseForge at "
-                   << parse_error.offset
-                   << " reason: " << parse_error.errorString();
+        qCWarning(lcModPlatform)
+            << "Error while parsing JSON response from CurseForge at "
+            << parse_error.offset << " reason: " << parse_error.errorString();
         qCWarning(lcModPlatform) << response;
         return;
     }

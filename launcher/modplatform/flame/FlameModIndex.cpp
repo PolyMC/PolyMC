@@ -2,7 +2,9 @@
 
 #include "Json.h"
 
+#include <QFileInfo>
 #include <QString>
+#include <QUrl>
 #include <QVector>
 
 #include <algorithm>
@@ -67,6 +69,14 @@ Result<> FlameMod::loadIndexedPack(ModPlatform::IndexedPack& pack,
     const QJsonObject logo = Json::ensureObject(object, "logo");
     pack.logoName = Json::ensureString(logo, "title");
     pack.logoUrl = Json::ensureString(logo, "thumbnailUrl");
+    if (pack.logoUrl.isEmpty())
+    {
+        pack.logoUrl = Json::ensureString(logo, "url");
+    }
+    if (pack.logoName.isEmpty() && !pack.logoUrl.isEmpty())
+    {
+        pack.logoName = QFileInfo(QUrl(pack.logoUrl).path()).fileName();
+    }
 
     const auto authors = Json::ensureArray(object, "authors");
     for (const auto& author_entry : authors)
