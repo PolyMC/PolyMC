@@ -472,15 +472,4 @@ void LaunchTask::substituteVariables(QStringList& args) const
     }
 }
 
-void LaunchTask::substituteVariables(QString& cmd) const
-{
-    auto env = m_instance->createEnvironment();
-    if (m_has_exit_code)
-    {
-        env.insert(u"INST_EXITCODE"_s, QString::number(m_exit_code));
-    }
-    const QStringList keys = sortedEnvironmentKeys(env);
-    substituteVariablesInString(cmd, env, keys);
-}
-
 #include "moc_LaunchTask.cpp"

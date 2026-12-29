@@ -146,7 +146,6 @@ public: /* methods */
 
 public:
     void substituteVariables(QStringList& args) const;
-    void substituteVariables(QString& cmd) const;
     QString censorPrivateInfo(QString in) const;
 
 protected: /* methods */
