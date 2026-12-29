@@ -321,6 +321,7 @@ struct ApplicationPrivate
     QString m_active_icon_theme;
     QString m_system_icon_theme;
     bool m_custom_theme_loaded = false;
+    bool m_account_refresh_started = false;
     bool m_applying_theme = false;
     bool m_system_theme_refresh_pending = false;
 };
@@ -999,7 +1000,6 @@ Application::Application(int& argc, char** argv)
         qCDebug(lcLauncher) << "Loading accounts...";
         m_d->m_accounts->setListFilePath(u"accounts.json"_s, true);
         m_d->m_accounts->loadList();
-        m_d->m_accounts->fillQueue();
         qCDebug(lcLauncher) << "<> Accounts loaded.";
     }
 
@@ -1300,6 +1300,9 @@ void Application::performMainStartupAction()
                 << "   Launching with account" << m_d->m_profile_to_use;
         }
 
+        QMetaObject::invokeMethod(this,
+                                  &Application::startDeferredAccountRefresh,
+                                  Qt::QueuedConnection);
         launch(inst, true, false, nullptr, target_server, minecraft_account);
         return;
     } while (0);
@@ -1869,6 +1872,16 @@ void Application::onFocusWindowChanged(QWindow* window)
     applyActiveThemeWindowChrome(window);
 }
 
+void Application::startDeferredAccountRefresh()
+{
+    if (m_d->m_account_refresh_started || !m_d->m_accounts)
+    {
+        return;
+    }
+    m_d->m_account_refresh_started = true;
+    m_d->m_accounts->fillQueue();
+}
+
 QIcon Application::getThemedIcon(const QString& name)
 {
     if (name == "logo"_L1)
@@ -2135,6 +2148,9 @@ MainWindow* Application::showMainWindow()
         WinDarkmode::setWindowDarkModeEnabled(
             bitCast<HWND>(m_d->m_main_window->winId()), dark);
 #endif
+        connect(m_d->m_main_window, &MainWindow::firstPaintDone, this,
+                &Application::startDeferredAccountRefresh,
+                Qt::QueuedConnection);
         m_d->m_main_window->show();
         applyActiveThemeWindowChrome(m_d->m_main_window->windowHandle());
 

@@ -2594,6 +2594,16 @@ void MainWindow::changeEvent(QEvent* event)
     QMainWindow::changeEvent(event);
 }
 
+void MainWindow::paintEvent(QPaintEvent* event)
+{
+    QMainWindow::paintEvent(event);
+    if (!m_first_paint_done)
+    {
+        m_first_paint_done = true;
+        Q_EMIT firstPaintDone();
+    }
+}
+
 void MainWindow::instanceActivated(QModelIndex index)
 {
     if (!index.isValid())

@@ -74,6 +74,7 @@ public:
     bool eventFilter(QObject* obj, QEvent* ev) override;
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
     void checkInstancePathForProblems();
 
@@ -82,6 +83,7 @@ public:
     void droppedURLs(QList<QUrl> urls);
 Q_SIGNALS:
     void isClosing();
+    void firstPaintDone();
 
 protected:
     QMenu* createPopupMenu() override;
@@ -146,8 +148,7 @@ private Q_SLOTS:
     void instanceChanged(const QModelIndex& current,
                          const QModelIndex& previous);
     void instanceSelectRequest(QString id);
-    void instanceDataChanged(const QModelIndex& first,
-                             const QModelIndex& last);
+    void instanceDataChanged(const QModelIndex& first, const QModelIndex& last);
     void selectionBad();
     void defaultAccountChanged();
     void changeActiveAccount();
@@ -199,4 +200,5 @@ private:
 
     InstancePtr m_selectedInstance;
     QString m_currentInstIcon;
+    bool m_first_paint_done = false;
 };

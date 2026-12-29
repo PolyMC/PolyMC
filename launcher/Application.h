@@ -229,6 +229,7 @@ private Q_SLOTS:
 #endif
     void onSystemThemeChanged();
     void onFocusWindowChanged(QWindow* window);
+    void startDeferredAccountRefresh();
 
 private:
     void applyActiveThemeWindowChrome(QWindow* window) const;
