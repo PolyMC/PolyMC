@@ -164,12 +164,12 @@ bool modFileNameLess(const Mod* first, const Mod* second)
 }
 
 void printModList(QStringList& out, const QString& label,
-                  ResourceFolderModel& model)
+                  ResourceFolderModel* model)
 {
-    if (model.size())
+    if (model && model->size())
     {
         out << u"%1:"_s.arg(label);
-        auto mod_list = model.allMods();
+        auto mod_list = model->allMods();
         std::sort(mod_list.begin(), mod_list.end(), modFileNameLess);
         for (const auto* mod : std::as_const(mod_list))
         {
@@ -705,8 +705,8 @@ QStringList verboseDescription(MinecraftInstance& instance,
         out << u""_s;
     }
 
-    printModList(out, u"Mods"_s, *instance.loaderModList());
-    printModList(out, u"Core Mods"_s, *instance.coreModList());
+    printModList(out, u"Mods"_s, instance.loaderModList());
+    printModList(out, u"Core Mods"_s, instance.coreModList());
 
     const auto& jar_mods = profile->getJarMods();
     if (jar_mods.size())

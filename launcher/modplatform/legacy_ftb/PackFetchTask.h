@@ -7,7 +7,6 @@
 #include <QString>
 #include <QStringList>
 #include <QNetworkAccessManager>
-#include <memory>
 #include <unordered_map>
 #include "PackHelpers.h"
 #include "QObjectPtr.h"
@@ -33,9 +32,9 @@ public:
 private:
     struct PrivatePackJob
     {
-        NetJob::Ptr job;
-        std::shared_ptr<QByteArray> data;
-        QString code;
+        QByteArray m_data;
+        NetJob::Ptr m_job;
+        QString m_code;
     };
 
     QNetworkAccessManager* m_network = nullptr;

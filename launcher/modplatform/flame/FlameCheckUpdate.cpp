@@ -214,8 +214,9 @@ void FlameCheckUpdate::onVersionsFinished()
             continue;
         }
 
+        const auto& response = check.response;
         auto latest_res =
-            FlameAPI::parseLatestVersion(*check.response, m_game_versions);
+            FlameAPI::parseLatestVersion(*response, m_game_versions);
         if (!latest_res)
         {
             Q_EMIT checkFailed(mod,

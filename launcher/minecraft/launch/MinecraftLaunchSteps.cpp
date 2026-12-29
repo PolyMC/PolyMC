@@ -170,10 +170,10 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
     return {};
 }
 
-bool removeModdedJar(const MinecraftInstance& instance)
+bool removeModdedJar(const MinecraftInstance* instance)
 {
     const QString final_jar_path =
-        QDir(instance.binRoot()).absoluteFilePath(u"minecraft.jar"_s);
+        QDir(instance->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
     QFile final_jar(final_jar_path);
     return !final_jar.exists() || final_jar.remove();
 }
@@ -231,7 +231,7 @@ Result<> modMinecraftJar(LaunchTask& task)
 
     const QString final_jar_path =
         QDir(instance->binRoot()).absoluteFilePath(u"minecraft.jar"_s);
-    if (!removeModdedJar(*instance))
+    if (!removeModdedJar(instance.get()))
     {
         return Unexpected(
             u"Couldn't remove stale jar file: %1"_s.arg(final_jar_path));
@@ -272,7 +272,7 @@ Result<> modMinecraftJar(LaunchTask& task)
 
 void finalizeModMinecraftJar(LaunchTask& task)
 {
-    removeModdedJar(*task.instance());
+    removeModdedJar(task.instance().get());
 }
 
 Result<> extractNatives(LaunchTask& task)

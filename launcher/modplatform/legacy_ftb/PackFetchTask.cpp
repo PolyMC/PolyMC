@@ -58,10 +58,10 @@ PackFetchTask::~PackFetchTask()
     }
     for (auto& [sender_obj, entry] : m_private_jobs)
     {
-        QObject::disconnect(entry.job.get(), nullptr, this, nullptr);
-        if (entry.job->isRunning())
+        QObject::disconnect(entry.m_job.get(), nullptr, this, nullptr);
+        if (entry.m_job->isRunning())
         {
-            entry.job->abort();
+            entry.m_job->abort();
         }
     }
     m_private_jobs.clear();
@@ -105,17 +105,15 @@ void PackFetchTask::fetchPrivate(const QStringList& codes)
 
     for (const auto& pack_code : codes)
     {
-        auto data = std::make_shared<QByteArray>();
         auto job = makeUniqueQObjectPtr<NetJob>(
             u"LegacyFTB::PrivatePackFetch"_s, m_network);
-        auto download = Net::Download::makeByteArray(
-            QUrl(private_pack_base_url.arg(pack_code)), data);
-        job->addNetAction(std::move(download));
-
         auto* job_ptr = job.get();
-        m_private_jobs.emplace(
-            job_ptr,
-            PrivatePackJob{std::move(job), std::move(data), pack_code});
+        auto [slot_it, inserted] = m_private_jobs.emplace(
+            job_ptr, PrivatePackJob{{}, std::move(job), pack_code});
+        Q_UNUSED(inserted);
+        slot_it->second.m_job->addNetAction(Net::Download::makeByteArray(
+            QUrl(private_pack_base_url.arg(pack_code)),
+            &slot_it->second.m_data));
         QObject::connect(job_ptr, &NetJob::finished, this,
                          &PackFetchTask::onPrivatePackFinished);
 
@@ -133,25 +131,26 @@ void PackFetchTask::onPrivatePackFinished()
     auto entry = std::move(it->second);
     m_private_jobs.erase(it);
 
-    if (entry.job->wasSuccessful())
+    if (entry.m_job->wasSuccessful())
     {
-        auto packs_res = parsePacks(*entry.data, PackType::Private);
+        auto packs_res = parsePacks(entry.m_data, PackType::Private);
         if (!packs_res)
         {
-            Q_EMIT privateFileDownloadFailed(packs_res.error(), entry.code);
+            Q_EMIT privateFileDownloadFailed(packs_res.error(), entry.m_code);
             return;
         }
         for (auto& current_pack : packs_res.value())
         {
-            current_pack.packCode = entry.code;
+            current_pack.packCode = entry.m_code;
             Q_EMIT privateFileDownloadFinished(current_pack);
         }
     }
-    else if (entry.job->getState() == Task::State::Failed)
+    else if (entry.m_job->getState() == Task::State::Failed)
     {
-        Q_EMIT privateFileDownloadFailed(entry.job->failReason(), entry.code);
+        Q_EMIT privateFileDownloadFailed(entry.m_job->failReason(),
+                                         entry.m_code);
     }
-    else if (entry.job->getState() == Task::State::AbortedByUser)
+    else if (entry.m_job->getState() == Task::State::AbortedByUser)
     {
         Q_EMIT aborted();
     }

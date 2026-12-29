@@ -887,7 +887,8 @@ void ResourceFolderModel::parseTaskFinished()
     ActiveParseTask entry = std::move(task_it->second);
     m_active_parse_tasks.erase(task_it);
 
-    if (!entry.m_resource)
+    Resource* resource = entry.m_resource.get();
+    if (!resource)
     {
         return;
     }
@@ -896,8 +897,8 @@ void ResourceFolderModel::parseTaskFinished()
     if (succeeded)
     {
         static_cast<LocalResourceParseTask*>(entry.m_task.get())
-            ->applyTo(*entry.m_resource);
-        const QString id = entry.m_resource->internal_id();
+            ->applyTo(*resource);
+        const QString id = resource->internal_id();
         if (const auto row_it = m_resources_index.constFind(id);
             row_it != m_resources_index.constEnd())
         {
@@ -907,10 +908,9 @@ void ResourceFolderModel::parseTaskFinished()
         }
     }
 
-    if (entry.m_resource->resolutionTicket() == ticket)
+    if (resource->resolutionTicket() == ticket)
     {
-        entry.m_resource->finishResolving(succeeded ||
-                                          entry.m_resource->isResolved());
+        resource->finishResolving(succeeded || resource->isResolved());
     }
 }
 

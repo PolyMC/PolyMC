@@ -143,11 +143,13 @@ public:
     }
     [[nodiscard]] Resource& at(int index)
     {
-        return *m_resources.at(static_cast<size_t>(index));
+        const auto& resource = m_resources.at(static_cast<size_t>(index));
+        return *resource;
     }
     [[nodiscard]] const Resource& at(int index) const
     {
-        return *m_resources.at(static_cast<size_t>(index));
+        const auto& resource = m_resources.at(static_cast<size_t>(index));
+        return *resource;
     }
     [[nodiscard]] const std::vector<Resource::Ptr>& all() const noexcept
     {
