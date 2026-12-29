@@ -75,11 +75,6 @@ void LanguagePage::applySettings()
     settings->set(u"Language"_s, key);
 }
 
-void LanguagePage::loadSettings()
-{
-    // NIL
-}
-
 void LanguagePage::retranslate()
 {
     mainWidget->retranslate();

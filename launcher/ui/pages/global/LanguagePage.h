@@ -68,7 +68,6 @@ public:
 
 private:
     void applySettings();
-    void loadSettings();
 
 private:
     LanguageSelectionWidget* mainWidget;
