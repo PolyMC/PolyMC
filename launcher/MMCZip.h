@@ -70,16 +70,6 @@ bool canOpenArchive(const QString& archive);
 Result<QStringList> listEntries(const QString& archive);
 
 /**
- * Breadth-first find a single file in a list of archive entry paths by file
- * name (not full path).
- *
- * \return pair of {file parent directory (with trailing '/' if non-empty),
- *         matched file name}, or empty strings if not found.
- */
-std::pair<QString, QString> findFolderOfFileInEntries(
-    const QStringList& entries, const QSet<QString>& targets);
-
-/**
  * Compress directory, by providing a list of files to compress.
  */
 bool compressDirFiles(const QString& archive, const QString& dir,

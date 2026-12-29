@@ -297,62 +297,6 @@ Result<QStringList> listEntries(const QString& archive)
     return entries;
 }
 
-std::pair<QString, QString> findFolderOfFileInEntries(
-    const QStringList& entries, const QSet<QString>& targets)
-{
-    int best_depth = std::numeric_limits<int>::max();
-    QString best_folder;
-    QString best_name;
-
-    for (const QString& raw_entry : entries)
-    {
-        QString normalized;
-        QStringView entry;
-        if (raw_entry.contains(u'\\'))
-        {
-            normalized = raw_entry;
-            normalized.replace(u'\\', u'/');
-            entry = normalized;
-        }
-        else
-        {
-            entry = raw_entry;
-        }
-        while (entry.startsWith(u'/'))
-        {
-            entry = entry.sliced(1);
-        }
-        if (entry.isEmpty() || entry.endsWith(u'/'))
-        {
-            continue;
-        }
-
-        const qsizetype slash = entry.lastIndexOf(u'/');
-        const QStringView file_view =
-            slash < 0 ? entry : entry.sliced(slash + 1);
-        const QString file_name = file_view.toString();
-        if (!targets.contains(file_name))
-        {
-            continue;
-        }
-
-        const QStringView folder = slash < 0 ? QStringView() : entry.first(slash + 1);
-        const int depth = static_cast<int>(folder.count(u'/'));
-        if (depth < best_depth)
-        {
-            best_depth = depth;
-            best_folder = folder.toString();
-            best_name = file_name;
-            if (best_depth == 0)
-            {
-                break;
-            }
-        }
-    }
-
-    return {best_folder, best_name};
-}
-
 bool compressDirFiles(const QString& archive, const QString& dir,
                       QFileInfoList files)
 {
