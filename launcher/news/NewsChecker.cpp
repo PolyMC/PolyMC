@@ -144,14 +144,8 @@ bool NewsChecker::isLoadingNews() const
     return m_newsNetJob.get() != nullptr;
 }
 
-QString NewsChecker::getLastLoadErrorMsg() const
-{
-    return m_lastLoadError;
-}
-
 void NewsChecker::succeed()
 {
-    m_lastLoadError = u""_s;
     qCDebug(lcLauncher) << "News loading succeeded.";
     m_newsNetJob.reset();
     Q_EMIT newsLoaded();
@@ -159,7 +153,6 @@ void NewsChecker::succeed()
 
 void NewsChecker::fail(const QString& error)
 {
-    m_lastLoadError = error;
     qCDebug(lcLauncher) << "Failed to load news:" << error;
     m_newsNetJob.reset();
     Q_EMIT newsLoadingFailed(error);

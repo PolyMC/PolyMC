@@ -38,12 +38,6 @@ public:
     NewsChecker(QNetworkAccessManager* network, const QString& url);
     ~NewsChecker() override;
 
-    /*!
-     * Returns the error message for the last time the news was loaded.
-     * Empty string if the last load was successful.
-     */
-    QString getLastLoadErrorMsg() const;
-
     //! True if the news is currently loading. If true, reloadNews() will do
     //! nothing.
     bool isLoadingNews() const;
@@ -86,18 +80,12 @@ protected: /* data */
 
     QByteArray newsData;
 
-    /*!
-     * Gets the error message that was given last time the news was loaded.
-     * If the last news load succeeded, this will be an empty string.
-     */
-    QString m_lastLoadError;
-
     QNetworkAccessManager* m_network = nullptr;
 
 protected Q_SLOTS:
-    /// Emits newsLoaded() and sets m_lastLoadError to empty string.
+    /// Emits newsLoaded().
     void succeed();
 
-    /// Emits newsLoadingFailed() and sets m_lastLoadError to the given message.
+    /// Emits newsLoadingFailed().
     void fail(const QString& error);
 };
