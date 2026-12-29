@@ -34,10 +34,13 @@
  */
 
 #include "Application.h"
-#include "cli/Parser.h"
-#include "cli/Registry.h"
 
 #include <QGuiApplication>
+
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+#include "cli/Parser.h"
+#include "cli/Registry.h"
+#endif
 
 #ifdef __APPLE__
 #include <QFont>
@@ -46,17 +49,19 @@
 
 int main(int argc, char* argv[])
 {
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    bool forced_offscreen = false;
     {
         Cli::Registry pre_registry;
         Cli::registerBuiltinCommands(pre_registry);
-        if (Cli::wantsOffscreenPlatform(argc, argv, pre_registry))
+        if (Cli::wantsOffscreenPlatform(argc, argv, pre_registry) &&
+            qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
         {
-            if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
-            {
-                qputenv("QT_QPA_PLATFORM", "offscreen");
-            }
+            qputenv("QT_QPA_PLATFORM", "offscreen");
+            forced_offscreen = true;
         }
     }
+#endif
 
 #ifdef Q_OS_WIN
     // Qt 6's DirectWrite font database populates every installed system font
@@ -86,8 +91,16 @@ int main(int argc, char* argv[])
     // initialize Qt
     Application app(argc, argv);
 
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    if (forced_offscreen)
+    {
+        qunsetenv("QT_QPA_PLATFORM");
+    }
+#endif
+
 #ifdef __APPLE__
-    if (!app.isHeadless())
+    if (!app.isHeadless() && (app.status() == Application::StartingUp ||
+                              app.status() == Application::Initialized))
     {
         app.setFont(QFontDatabase::systemFont(QFontDatabase::GeneralFont));
     }
