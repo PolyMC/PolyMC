@@ -504,7 +504,7 @@ bool TranslationsModel::languageLess(const Language& first,
 
 namespace
 {
-enum class Column
+enum class TranslationColumn
 {
     Language,
     Completeness
@@ -529,12 +529,12 @@ QVariant TranslationsModel::data(const QModelIndex& index, int role) const
     {
         case Qt::DisplayRole:
         {
-            const auto column = static_cast<Column>(index.column());
+            const auto column = static_cast<TranslationColumn>(index.column());
             switch (column)
             {
-                case Column::Language:
+                case TranslationColumn::Language:
                     return language.languageName();
-                case Column::Completeness:
+                case TranslationColumn::Completeness:
                     return u"%1%"_s.arg(language.percentTranslated(), 3, 'f',
                                         1);
                 default:
@@ -556,16 +556,16 @@ QVariant TranslationsModel::data(const QModelIndex& index, int role) const
 QVariant TranslationsModel::headerData(int section, Qt::Orientation orientation,
                                        int role) const
 {
-    const auto column = static_cast<Column>(section);
+    const auto column = static_cast<TranslationColumn>(section);
     if (role == Qt::DisplayRole)
     {
         switch (column)
         {
-            case Column::Language:
+            case TranslationColumn::Language:
             {
                 return tr("Language");
             }
-            case Column::Completeness:
+            case TranslationColumn::Completeness:
             {
                 return tr("Completeness");
             }
@@ -575,11 +575,11 @@ QVariant TranslationsModel::headerData(int section, Qt::Orientation orientation,
     {
         switch (column)
         {
-            case Column::Language:
+            case TranslationColumn::Language:
             {
                 return tr("The native language name.");
             }
-            case Column::Completeness:
+            case TranslationColumn::Completeness:
             {
                 return tr(
                     "Completeness is the percentage of fully translated "

@@ -67,15 +67,16 @@ QColor extractDominantColor(const QImage& image)
         return {};
     }
 
-    QImage small = image;
-    if (small.width() > k_sampler_max_dim || small.height() > k_sampler_max_dim)
+    QImage sampled = image;
+    if (sampled.width() > k_sampler_max_dim ||
+        sampled.height() > k_sampler_max_dim)
     {
-        small = small.scaled(k_sampler_max_dim, k_sampler_max_dim,
-                             Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        sampled = sampled.scaled(k_sampler_max_dim, k_sampler_max_dim,
+                                 Qt::KeepAspectRatio, Qt::SmoothTransformation);
     }
-    if (small.format() != QImage::Format_RGBA8888)
+    if (sampled.format() != QImage::Format_RGBA8888)
     {
-        small = small.convertToFormat(QImage::Format_RGBA8888);
+        sampled = sampled.convertToFormat(QImage::Format_RGBA8888);
     }
 
     std::array<HueBucket, k_sampler_bucket_count> buckets{};
@@ -83,10 +84,10 @@ QColor extractDominantColor(const QImage& image)
     int chromatic_pixels = 0;
 
     constexpr double two_pi = 2.0 * std::numbers::pi;
-    for (int y = 0; y < small.height(); ++y)
+    for (int y = 0; y < sampled.height(); ++y)
     {
-        const uchar* row = small.constScanLine(y);
-        for (int x = 0; x < small.width(); ++x)
+        const uchar* row = sampled.constScanLine(y);
+        for (int x = 0; x < sampled.width(); ++x)
         {
             const int offset = x * 4;
             const int red = row[offset];
