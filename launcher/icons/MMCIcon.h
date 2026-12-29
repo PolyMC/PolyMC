@@ -36,6 +36,7 @@ struct MMCImage
     QString key;
     QString filename;
     QByteArray m_format;
+    qint64 m_last_modified = 0;
     mutable bool m_load_failed = false;
 
     bool present() const
@@ -58,9 +59,9 @@ struct MMCIcon
     QIcon icon() const;
     void remove(IconType type);
     void replace(IconType type, const QIcon& icon,
-                 const QString& path = QString());
+                 const QString& path = QString(), qint64 lastmodified = 0);
     void replaceFile(IconType type, const QString& path,
-                     const QByteArray& format);
+                     const QByteArray& format, qint64 lastmodified = 0);
     void replace(IconType type, const QString& key);
     bool isBuiltIn() const;
     QString getFilePath() const;

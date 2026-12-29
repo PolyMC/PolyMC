@@ -292,6 +292,7 @@ void MMCIcon::remove(IconType type)
     m_images[type].icon = QIcon();
     m_images[type].key = QString();
     m_images[type].m_format.clear();
+    m_images[type].m_last_modified = 0;
     m_images[type].m_load_failed = false;
     if (type != m_current_type)
     {
@@ -309,7 +310,8 @@ void MMCIcon::remove(IconType type)
     m_current_type = IconType::ToBeDeleted;
 }
 
-void MMCIcon::replace(IconType type, const QIcon& icon, const QString& path)
+void MMCIcon::replace(IconType type, const QIcon& icon, const QString& path,
+                      qint64 lastmodified)
 {
     if (type > m_current_type || m_current_type == IconType::ToBeDeleted)
     {
@@ -319,11 +321,12 @@ void MMCIcon::replace(IconType type, const QIcon& icon, const QString& path)
     m_images[type].filename = path;
     m_images[type].key = QString();
     m_images[type].m_format.clear();
+    m_images[type].m_last_modified = lastmodified;
     m_images[type].m_load_failed = false;
 }
 
 void MMCIcon::replaceFile(IconType type, const QString& path,
-                          const QByteArray& format)
+                          const QByteArray& format, qint64 lastmodified)
 {
     if (type > m_current_type || m_current_type == IconType::ToBeDeleted)
     {
@@ -333,6 +336,7 @@ void MMCIcon::replaceFile(IconType type, const QString& path,
     m_images[type].filename = path;
     m_images[type].key = QString();
     m_images[type].m_format = format;
+    m_images[type].m_last_modified = lastmodified;
     m_images[type].m_load_failed = false;
 }
 
@@ -346,6 +350,7 @@ void MMCIcon::replace(IconType type, const QString& key)
     m_images[type].filename = QString();
     m_images[type].key = key;
     m_images[type].m_format.clear();
+    m_images[type].m_last_modified = 0;
     m_images[type].m_load_failed = false;
 }
 

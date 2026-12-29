@@ -36,14 +36,16 @@
 #include "IconList.h"
 #include "Logging.h"
 #include <FileSystem.h>
-#include <QMap>
+#include <QDateTime>
+#include <QDebug>
 #include <QFile>
 #include <QFileInfo>
-#include <QMimeData>
-#include <QUrl>
 #include <QFileSystemWatcher>
+#include <QHash>
+#include <QMap>
+#include <QMimeData>
 #include <QSet>
-#include <QDebug>
+#include <QUrl>
 #include <algorithm>
 #include <utility>
 
@@ -98,19 +100,37 @@ IconList::IconList(const QStringList& builtins, const QString& path,
             builtin_names.insert(file_info.completeBaseName());
         }
     }
+
+    icons.reserve(builtin_names.size());
     for (const auto& builtin_name : std::as_const(builtin_names))
     {
-        addThemeIcon(builtin_name);
+        MMCIcon mmc_icon;
+        mmc_icon.m_name = builtin_name;
+        mmc_icon.m_key = builtin_name;
+        mmc_icon.replace(Builtin, builtin_name);
+        name_index[builtin_name] = static_cast<int>(icons.size());
+        icons.push_back(std::move(mmc_icon));
     }
+
+    m_dir.setPath(path);
+    if (m_dir.exists() || FS::ensureFolderPathExists(m_dir.absolutePath()))
+    {
+        const auto file_infos = m_dir.entryInfoList(QDir::Files, QDir::Name);
+        icons.reserve(icons.size() + file_infos.size());
+        for (const auto& file_info : file_infos)
+        {
+            loadFileIcon(file_info, false);
+        }
+    }
+
+    std::sort(icons.begin(), icons.end(), iconKeyLess);
+    reindex();
 
     m_watcher = new QFileSystemWatcher(this);
     is_watching = false;
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
             &IconList::directoryChanged);
-    connect(m_watcher, &QFileSystemWatcher::fileChanged, this,
-            &IconList::fileChanged);
-
-    directoryChanged(path);
+    startWatching();
 }
 
 void IconList::sortIconList()
@@ -170,32 +190,39 @@ void IconList::directoryChanged(const QString& path)
         }
     }
     m_dir.refresh();
-    const auto new_files = m_dir.entryList(QDir::Files, QDir::Name);
-    QSet<QString> new_set;
-    new_set.reserve(new_files.size());
-    for (const auto& file_name : new_files)
+    const auto new_files = m_dir.entryInfoList(QDir::Files, QDir::Name);
+    QHash<QString, QFileInfo> new_map;
+    new_map.reserve(new_files.size());
+    for (const auto& file_info : new_files)
     {
-        new_set.insert(m_dir.filePath(file_name));
+        new_map.insert(file_info.filePath(), file_info);
     }
 
     QSet<QString> current_set;
+    QStringList modified_paths;
     for (const auto& entry : std::as_const(icons))
     {
         if (!entry.has(IconType::FileBased))
         {
             continue;
         }
-        current_set.insert(entry.m_images[IconType::FileBased].filename);
+        const auto& image = entry.m_images[IconType::FileBased];
+        current_set.insert(image.filename);
+        const auto found = new_map.constFind(image.filename);
+        if (found != new_map.constEnd() &&
+            found->lastModified().toMSecsSinceEpoch() != image.m_last_modified)
+        {
+            modified_paths.append(image.filename);
+        }
     }
 
-    QSet<QString> to_remove = current_set;
-    to_remove -= new_set;
-
-    QSet<QString> to_add = new_set;
-    to_add -= current_set;
-
-    for (const auto& removed_path : std::as_const(to_remove))
+    bool structure_changed = false;
+    for (const auto& removed_path : std::as_const(current_set))
     {
+        if (new_map.contains(removed_path))
+        {
+            continue;
+        }
         qCDebug(lcLauncher) << "Removing " << removed_path;
         const QFileInfo removed_file(removed_path);
         const QString key = keyFromFileInfo(removed_file);
@@ -212,59 +239,46 @@ void IconList::directoryChanged(const QString& path)
             icons.remove(icon_index);
             reindex();
             endRemoveRows();
+            structure_changed = true;
         }
         else
         {
-            dataChanged(index(icon_index), index(icon_index));
+            Q_EMIT dataChanged(index(icon_index), index(icon_index));
         }
-        m_watcher->removePath(removed_path);
         Q_EMIT iconUpdated(key);
     }
 
-    for (const auto& added_path : std::as_const(to_add))
+    for (const auto& modified_path : std::as_const(modified_paths))
     {
-        qCDebug(lcLauncher) << "Adding " << added_path;
-
-        const QFileInfo added_file(added_path);
-        const QString key = keyFromFileInfo(added_file);
-
-        if (addIcon(key, QString(), added_file.filePath(), IconType::FileBased))
+        qCDebug(lcLauncher) << "Reloading " << modified_path;
+        const QFileInfo& modified_file = new_map.value(modified_path);
+        const QString key = keyFromFileInfo(modified_file);
+        if (loadFileIcon(modified_file, true))
         {
-            m_watcher->addPath(added_path);
             Q_EMIT iconUpdated(key);
         }
     }
 
-    sortIconList();
-}
-
-void IconList::fileChanged(const QString& path)
-{
-    qCDebug(lcLauncher) << "Checking " << path;
-    const QFileInfo check_file(path);
-    if (!check_file.exists())
+    for (const auto& file_info : new_files)
     {
-        return;
-    }
-    const QString key = keyFromFileInfo(check_file);
-    const int icon_index = getIconIndex(key);
-    if (icon_index == -1)
-    {
-        return;
-    }
-    const QByteArray format = sniffIconFormat(path);
-    const QIcon loaded_icon = loadIconFromFile(path, format);
-    if (loaded_icon.isNull())
-    {
-        return;
+        const QString added_path = file_info.filePath();
+        if (current_set.contains(added_path))
+        {
+            continue;
+        }
+        qCDebug(lcLauncher) << "Adding " << added_path;
+        const QString key = keyFromFileInfo(file_info);
+        if (loadFileIcon(file_info, true))
+        {
+            structure_changed = true;
+            Q_EMIT iconUpdated(key);
+        }
     }
 
-    auto& image = icons[icon_index].m_images[IconType::FileBased];
-    image.icon = loaded_icon;
-    image.m_format = format;
-    image.m_load_failed = false;
-    dataChanged(index(icon_index), index(icon_index));
-    Q_EMIT iconUpdated(key);
+    if (structure_changed)
+    {
+        sortIconList();
+    }
 }
 
 void IconList::startWatching()
@@ -284,8 +298,11 @@ void IconList::startWatching()
 
 void IconList::stopWatching()
 {
-    m_watcher->removePaths(m_watcher->files());
-    m_watcher->removePaths(m_watcher->directories());
+    const QStringList dirs = m_watcher->directories();
+    if (!dirs.isEmpty())
+    {
+        m_watcher->removePaths(dirs);
+    }
     is_watching = false;
 }
 
@@ -450,44 +467,19 @@ bool IconList::deleteIcon(const QString& key)
     return false;
 }
 
-bool IconList::addThemeIcon(const QString& key)
+bool IconList::loadFileIcon(const QFileInfo& file, bool notify)
 {
-    const auto iter = name_index.constFind(key);
-    if (iter != name_index.constEnd())
-    {
-        auto& existing_icon = icons[*iter];
-        existing_icon.replace(Builtin, key);
-        dataChanged(index(*iter), index(*iter));
-        return true;
-    }
-    else
-    {
-        // add a new icon
-        beginInsertRows(QModelIndex(), icons.size(), icons.size());
-        {
-            MMCIcon mmc_icon;
-            mmc_icon.m_name = key;
-            mmc_icon.m_key = key;
-            mmc_icon.replace(Builtin, key);
-            icons.push_back(mmc_icon);
-            name_index[key] = icons.size() - 1;
-        }
-        endInsertRows();
-        return true;
-    }
-}
+    const QString path = file.filePath();
+    const QString key = keyFromFileInfo(file);
+    const qint64 mtime = file.lastModified().toMSecsSinceEpoch();
 
-bool IconList::addIcon(const QString& key, const QString& name,
-                       const QString& path, const IconType type)
-{
     // Sniff magic bytes to validate and record the format lazily without
     // waking up QMimeDatabase or decoding icons that are never displayed.
     const QByteArray format = sniffIconFormat(path);
     QIcon eager_icon;
     if (format.isEmpty())
     {
-        const QFileInfo info(path);
-        if (!info.isFile() || info.size() <= 0)
+        if (!file.isFile() || file.size() <= 0)
         {
             return false;
         }
@@ -504,34 +496,40 @@ bool IconList::addIcon(const QString& key, const QString& name,
         auto& existing_icon = icons[*iter];
         if (!format.isEmpty())
         {
-            existing_icon.replaceFile(type, path, format);
+            existing_icon.replaceFile(IconType::FileBased, path, format, mtime);
         }
         else
         {
-            existing_icon.replace(type, eager_icon, path);
+            existing_icon.replace(IconType::FileBased, eager_icon, path, mtime);
         }
-        dataChanged(index(*iter), index(*iter));
+        if (notify)
+        {
+            Q_EMIT dataChanged(index(*iter), index(*iter));
+        }
         return true;
     }
 
-    // add a new icon
-    beginInsertRows(QModelIndex(), icons.size(), icons.size());
+    const int insert_row = static_cast<int>(icons.size());
+    if (notify)
     {
-        MMCIcon mmc_icon;
-        mmc_icon.m_name = name;
-        mmc_icon.m_key = key;
-        if (!format.isEmpty())
-        {
-            mmc_icon.replaceFile(type, path, format);
-        }
-        else
-        {
-            mmc_icon.replace(type, eager_icon, path);
-        }
-        icons.push_back(mmc_icon);
-        name_index[key] = icons.size() - 1;
+        beginInsertRows(QModelIndex(), insert_row, insert_row);
     }
-    endInsertRows();
+    MMCIcon mmc_icon;
+    mmc_icon.m_key = key;
+    if (!format.isEmpty())
+    {
+        mmc_icon.replaceFile(IconType::FileBased, path, format, mtime);
+    }
+    else
+    {
+        mmc_icon.replace(IconType::FileBased, eager_icon, path, mtime);
+    }
+    icons.push_back(std::move(mmc_icon));
+    name_index[key] = insert_row;
+    if (notify)
+    {
+        endInsertRows();
+    }
     return true;
 }
 

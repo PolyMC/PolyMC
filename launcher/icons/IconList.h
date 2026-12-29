@@ -28,6 +28,7 @@
 
 #include "QObjectPtr.h"
 
+class QFileInfo;
 class QFileSystemWatcher;
 
 class IconList : public QAbstractListModel
@@ -54,9 +55,6 @@ public:
                               const QModelIndex& parent) override;
     virtual Qt::ItemFlags flags(const QModelIndex& index) const override;
 
-    bool addThemeIcon(const QString& key);
-    bool addIcon(const QString& key, const QString& name, const QString& path,
-                 const IconType type);
     void saveIcon(const QString& key, const QString& path,
                   const char* format) const;
     bool deleteIcon(const QString& key);
@@ -78,14 +76,12 @@ private:
     IconList(const IconList&) = delete;
     // hide assign op
     IconList& operator=(const IconList&) = delete;
+    bool loadFileIcon(const QFileInfo& file, bool notify);
     void reindex();
     void sortIconList();
 
 public Q_SLOTS:
     void directoryChanged(const QString& path);
-
-protected Q_SLOTS:
-    void fileChanged(const QString& path);
 
 private:
     QFileSystemWatcher* m_watcher = nullptr;
