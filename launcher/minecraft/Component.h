@@ -23,9 +23,6 @@ class Component : public QObject, public ProblemProvider
     Q_OBJECT
 public:
     Component(PackProfile* parent, const QString& uid);
-
-    // DEPRECATED: remove these constructors?
-    Component(PackProfile* parent, std::shared_ptr<Meta::Version> version);
     Component(PackProfile* parent, const QString& uid,
               std::shared_ptr<VersionFile> file);
 
@@ -43,15 +40,9 @@ public:
     bool isCustom() const;
     bool isVersionChangeable() const;
 
-    // DEPRECATED: explicit numeric order values, used for loading old
-    // non-component config. TODO: refactor and move to migration code
-    void setOrder(int order);
-    int getOrder() const;
-
     QString getID() const;
     QString getName() const;
     QString getVersion() const;
-    std::shared_ptr<Meta::Version> getMeta() const;
     QDateTime getReleaseDateTime() const;
 
     QString getFilename() const;
@@ -105,11 +96,6 @@ public: /* data */
     /// no longer needed
     bool m_cachedVolatile = false;
     // END: persistent component list properties
-
-    // DEPRECATED: explicit numeric order values, used for loading old
-    // non-component config. TODO: refactor and move to migration code
-    bool m_orderOverride = false;
-    int m_order = 0;
 
     // load state
     std::shared_ptr<Meta::Version> m_metaVersion;

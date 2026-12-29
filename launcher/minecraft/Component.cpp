@@ -60,19 +60,6 @@ Component::Component(PackProfile* parent, const QString& uid)
     m_uid = uid;
 }
 
-Component::Component(PackProfile* parent,
-                     std::shared_ptr<Meta::Version> version)
-{
-    assert(parent);
-    m_parent = parent;
-
-    m_metaVersion = version;
-    m_uid = version->uid();
-    m_version = m_cachedVersion = version->version();
-    m_cachedName = version->name();
-    m_loaded = version->isLoaded();
-}
-
 Component::Component(PackProfile* parent, const QString& uid,
                      std::shared_ptr<VersionFile> file)
 {
@@ -84,11 +71,6 @@ Component::Component(PackProfile* parent, const QString& uid,
     m_cachedVersion = m_file->version;
     m_cachedName = m_file->name;
     m_loaded = true;
-}
-
-std::shared_ptr<Meta::Version> Component::getMeta() const
-{
-    return m_metaVersion;
 }
 
 void Component::applyTo(LaunchProfile* profile)
@@ -135,25 +117,6 @@ std::shared_ptr<class Meta::VersionList> Component::getVersionList() const
     return nullptr;
 }
 
-int Component::getOrder() const
-{
-    if (m_orderOverride)
-    {
-        return m_order;
-    }
-
-    const auto version_file = getVersionFile();
-    if (version_file)
-    {
-        return version_file->order;
-    }
-    return 0;
-}
-void Component::setOrder(int order)
-{
-    m_orderOverride = true;
-    m_order = order;
-}
 QString Component::getID() const
 {
     return m_uid;
