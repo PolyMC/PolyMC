@@ -239,43 +239,6 @@ NetJob::Ptr FlameAPI::getProjects(QStringList addons,
     return NetJob::Ptr(net_job);
 }
 
-NetJob::Ptr FlameAPI::getFiles(const QStringList& files,
-                               std::shared_ptr<QByteArray> response) const
-{
-    auto* net_job =
-        new NetJob(u"Flame::GetFiles"_s, APPLICATION->network());
-
-    QJsonObject body_object;
-    QJsonArray files_array;
-    for (const auto& file_id : files)
-    {
-        bool ok = false;
-        const int numeric_id = file_id.toInt(&ok);
-        if (ok)
-        {
-            files_array.append(numeric_id);
-        }
-        else
-        {
-            files_array.append(file_id);
-        }
-    }
-
-    body_object[u"fileIds"_s] = files_array;
-
-    const QJsonDocument body(body_object);
-    const auto body_raw = body.toJson();
-
-    net_job->addNetAction(Net::Upload::makeByteArray(
-        QUrl(u"https://api.curseforge.com/v1/mods/files"_s), std::move(response),
-        body_raw));
-
-    auto* logger = new RequestBodyLogger(body_raw, net_job);
-    QObject::connect(net_job, &NetJob::failed, logger, &RequestBodyLogger::log);
-
-    return NetJob::Ptr(net_job);
-}
-
 NetJob::Ptr FlameAPI::searchModpacks(const QString& query,
                                      QByteArray* response) const
 {
@@ -306,27 +269,6 @@ int FlameAPI::getMappedModLoader(ModLoaderType loader) noexcept
         default:
             return 0;
     }
-}
-
-int FlameAPI::getMappedModLoader(ModLoaderTypes loaders) noexcept
-{
-    if (loaders & Forge)
-    {
-        return 1;
-    }
-    if (loaders & Fabric)
-    {
-        return 4;
-    }
-    if (loaders & Quilt)
-    {
-        return 5;
-    }
-    if (loaders & NeoForge)
-    {
-        return 6;
-    }
-    return 0;
 }
 
 QStringList FlameAPI::getModLoaderIds(ModLoaderTypes loaders)

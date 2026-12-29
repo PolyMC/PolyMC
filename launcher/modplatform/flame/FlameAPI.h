@@ -33,8 +33,6 @@ public:
 
     NetJob::Ptr getProjects(QStringList addons,
                             QByteArray* response) const override;
-    NetJob::Ptr getFiles(const QStringList& files,
-                         std::shared_ptr<QByteArray> response) const;
     NetJob::Ptr searchModpacks(const QString& query,
                                QByteArray* response) const;
 
@@ -45,7 +43,6 @@ public:
         const QByteArray& response, ResourceType type) const override;
 
     static int getMappedModLoader(ModLoaderType loader) noexcept;
-    static int getMappedModLoader(ModLoaderTypes loaders) noexcept;
     static QStringList getModLoaderIds(ModLoaderTypes loaders);
     static QStringList getModLoaderStrings(ModLoaderTypes loaders);
     // Files without any loader tag, which are mostly old ones, are accepted
