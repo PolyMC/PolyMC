@@ -6,9 +6,11 @@
 #include <QTest>
 
 #include "FileSystem.h"
+#include "Json.h"
 #include "Version.h"
 #include "modplatform/ModAPI.h"
 #include "modplatform/ModTypes.h"
+#include "modplatform/atlauncher/ATLPackManifest.h"
 #include "modplatform/flame/FileResolvingTask.h"
 #include "modplatform/flame/FlameAPI.h"
 #include "modplatform/flame/FlameModIndex.h"
@@ -60,8 +62,8 @@ private Q_SLOTS:
 
         const auto mr_loaders = ModrinthAPI::getModLoaderStrings(
             ModPlatform::Babric | ModPlatform::Ornithe | ModPlatform::Rift);
-        QCOMPARE(mr_loaders, (QStringList{u"babric"_s, u"ornithe"_s,
-                                          u"rift"_s}));
+        QCOMPARE(mr_loaders,
+                 (QStringList{u"babric"_s, u"ornithe"_s, u"rift"_s}));
 
         const auto quilt_loaders =
             ModrinthAPI::getModLoaderStrings(ModPlatform::Quilt);
@@ -87,8 +89,8 @@ private Q_SLOTS:
         const QString facets = ModrinthAPI::buildFacets(args);
         QVERIFY(facets.contains(
             u"[\"categories:legacy-fabric\",\"categories:ornithe\"]"_s));
-        QVERIFY(facets.contains(
-            u"[\"versions:1.20.4\",\"versions:1.21-pre2\"]"_s));
+        QVERIFY(
+            facets.contains(u"[\"versions:1.20.4\",\"versions:1.21-pre2\"]"_s));
         QVERIFY(facets.contains(u"\"environment:client_only\""_s));
         QVERIFY(facets.contains(u"[\"categories:optimization\"]"_s));
         QVERIFY(facets.contains(u"[\"categories:utility\"]"_s));
@@ -260,7 +262,8 @@ private Q_SLOTS:
         QCOMPARE(blocked_rp.hash, u"cafe1234"_s);
 
         // Authoritative classId routing across resourcepacks, shaderpacks,
-        // datapacks, saves, and .zip mods (including multiple files per project)
+        // datapacks, saves, and .zip mods (including multiple files per
+        // project)
         Flame::Manifest manifest;
 
         Flame::File legacy_zip_mod;
@@ -312,11 +315,16 @@ private Q_SLOTS:
 
         const QByteArray projects_json =
             "{\"data\":["
-            "{\"id\":100,\"classId\":6,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/mc-mods/oldmod\"}},"
-            "{\"id\":200,\"classId\":12,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/texture-packs/fresh/\"}},"
-            "{\"id\":300,\"classId\":6552,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/shaders/comp\"}},"
-            "{\"id\":400,\"classId\":6945,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/data-packs/terra\"}},"
-            "{\"id\":500,\"classId\":17,\"links\":{\"websiteUrl\":\"https://www.curseforge.com/minecraft/worlds/sky\"}}"
+            "{\"id\":100,\"classId\":6,\"links\":{\"websiteUrl\":\"https://"
+            "www.curseforge.com/minecraft/mc-mods/oldmod\"}},"
+            "{\"id\":200,\"classId\":12,\"links\":{\"websiteUrl\":\"https://"
+            "www.curseforge.com/minecraft/texture-packs/fresh/\"}},"
+            "{\"id\":300,\"classId\":6552,\"links\":{\"websiteUrl\":\"https://"
+            "www.curseforge.com/minecraft/shaders/comp\"}},"
+            "{\"id\":400,\"classId\":6945,\"links\":{\"websiteUrl\":\"https://"
+            "www.curseforge.com/minecraft/data-packs/terra\"}},"
+            "{\"id\":500,\"classId\":17,\"links\":{\"websiteUrl\":\"https://"
+            "www.curseforge.com/minecraft/worlds/sky\"}}"
             "]}";
         const auto res = Flame::applyProjectsMetadata(manifest, projects_json);
         QVERIFY2(bool(res), qPrintable(res ? QString() : res.error()));
@@ -329,8 +337,9 @@ private Q_SLOTS:
         QCOMPARE(manifest.files.value(20001).type,
                  Flame::File::Type::SingleFile);
         QCOMPARE(manifest.files.value(20002).targetFolder, u"resourcepacks"_s);
-        QCOMPARE(manifest.files.value(20002).websiteUrl,
-                 u"https://www.curseforge.com/minecraft/texture-packs/fresh/download/20002"_s);
+        QCOMPARE(
+            manifest.files.value(20002).websiteUrl,
+            u"https://www.curseforge.com/minecraft/texture-packs/fresh/download/20002"_s);
 
         QCOMPARE(manifest.files.value(30001).targetFolder, u"shaderpacks"_s);
         QCOMPARE(manifest.files.value(40001).targetFolder, u"datapacks"_s);
@@ -353,20 +362,58 @@ private Q_SLOTS:
 
     void testCleanRelativePath()
     {
-        QCOMPARE(
-            FS::cleanRelativePath(u"resourcepacks\\FreshPack.zip"_s),
-            u"resourcepacks/FreshPack.zip"_s);
-        QCOMPARE(
-            FS::cleanRelativePath(u"./resourcepacks/FreshPack.zip"_s),
-            u"resourcepacks/FreshPack.zip"_s);
-        QCOMPARE(FS::cleanRelativePath(
-                     u".\\.\\resourcepacks\\sub\\Pack.zip"_s),
+        QCOMPARE(FS::cleanRelativePath(u"resourcepacks\\FreshPack.zip"_s),
+                 u"resourcepacks/FreshPack.zip"_s);
+        QCOMPARE(FS::cleanRelativePath(u"./resourcepacks/FreshPack.zip"_s),
+                 u"resourcepacks/FreshPack.zip"_s);
+        QCOMPARE(FS::cleanRelativePath(u".\\.\\resourcepacks\\sub\\Pack.zip"_s),
                  u"resourcepacks/sub/Pack.zip"_s);
         QCOMPARE(FS::cleanRelativePath(u"mods/sodium.jar"_s),
                  u"mods/sodium.jar"_s);
         QCOMPARE(FS::cleanRelativePath(u"/etc/passwd"_s), QString());
         QCOMPARE(FS::cleanRelativePath(u"../escape.jar"_s), QString());
         QCOMPARE(FS::cleanRelativePath(u"."_s), QString());
+    }
+
+    void testAtLauncherVersionPathRulesAndJsonLatin1()
+    {
+        const QJsonObject obj =
+            QJsonDocument::fromJson(
+                "{\"version\":\"Pixelmon-1.21.1-9.4.5\","
+                "\"minecraft\":\"1.21.1\","
+                "\"noConfigs\":false,"
+                "\"keeps\":{\"files\":[{\"base\":\"root\",\"target\":\"options."
+                "txt\"}],"
+                "\"folders\":[{\"base\":\"config\",\"target\":\"pixelmon\"}]},"
+                "\"deletes\":{\"files\":[{\"base\":\"root\",\"target\":\"pixel."
+                "dat\"},"
+                "{\"base\":\"root\",\"target\":\"pixelc.dat\"}]}}")
+                .object();
+
+        const auto deletes_res = Json::requireObject(obj, "deletes"_L1);
+        QVERIFY2(bool(deletes_res),
+                 qPrintable(deletes_res ? QString() : deletes_res.error()));
+        const auto files_res =
+            Json::requireArray(deletes_res.value(), "files"_L1);
+        QVERIFY2(bool(files_res),
+                 qPrintable(files_res ? QString() : files_res.error()));
+        QCOMPARE(files_res.value().size(), 2);
+        QCOMPARE(Json::ensureString(obj, "minecraft"_L1), u"1.21.1"_s);
+
+        ATLauncher::PackVersion version;
+        const auto load_res = ATLauncher::loadVersion(version, obj);
+        QVERIFY2(bool(load_res),
+                 qPrintable(load_res ? QString() : load_res.error()));
+        QCOMPARE(version.version, u"Pixelmon-1.21.1-9.4.5"_s);
+        QCOMPARE(version.keeps.files.size(), 1);
+        QCOMPARE(version.keeps.files.at(0).base, u"root"_s);
+        QCOMPARE(version.keeps.files.at(0).target, u"options.txt"_s);
+        QCOMPARE(version.keeps.folders.size(), 1);
+        QCOMPARE(version.keeps.folders.at(0).base, u"config"_s);
+        QCOMPARE(version.keeps.folders.at(0).target, u"pixelmon"_s);
+        QCOMPARE(version.deletes.files.size(), 2);
+        QCOMPARE(version.deletes.files.at(0).target, u"pixel.dat"_s);
+        QCOMPARE(version.deletes.files.at(1).target, u"pixelc.dat"_s);
     }
 };
 

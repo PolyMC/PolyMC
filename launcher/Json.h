@@ -84,20 +84,25 @@ void writeStringList(QJsonObject& to, const QString& key,
 
 ////////////////// READING ////////////////////
 
-#define JSON_HELPERFUNCTIONS(NAME, TYPE)                                    \
-    [[nodiscard]] Result<TYPE> require##NAME(                               \
-        const QJsonValue& value, QAnyStringView what = {}) noexcept;        \
-    [[nodiscard]] Result<TYPE> require##NAME(                               \
-        const QJsonObject& parent, QStringView key,                         \
-        QAnyStringView what = {}) noexcept;                                 \
-    [[nodiscard]] Result<TYPE> require##NAME(                               \
-        const QJsonObject& parent, const char* key,                         \
-        QAnyStringView what = {}) noexcept;                                 \
-    TYPE ensure##NAME(const QJsonValue& value,                              \
-                      const TYPE& fallback = {}) noexcept;                  \
-    TYPE ensure##NAME(const QJsonObject& parent, QStringView key,           \
-                      const TYPE& fallback = {}) noexcept;                  \
-    TYPE ensure##NAME(const QJsonObject& parent, const char* key,           \
+#define JSON_HELPERFUNCTIONS(NAME, TYPE)                                \
+    [[nodiscard]] Result<TYPE> require##NAME(                           \
+        const QJsonValue& value, QAnyStringView what = {}) noexcept;    \
+    [[nodiscard]] Result<TYPE> require##NAME(                           \
+        const QJsonObject& parent, QStringView key,                     \
+        QAnyStringView what = {}) noexcept;                             \
+    [[nodiscard]] Result<TYPE> require##NAME(                           \
+        const QJsonObject& parent, QLatin1StringView key,               \
+        QAnyStringView what = {}) noexcept;                             \
+    [[nodiscard]] Result<TYPE> require##NAME(                           \
+        const QJsonObject& parent, const char* key,                     \
+        QAnyStringView what = {}) noexcept;                             \
+    TYPE ensure##NAME(const QJsonValue& value,                          \
+                      const TYPE& fallback = {}) noexcept;              \
+    TYPE ensure##NAME(const QJsonObject& parent, QStringView key,       \
+                      const TYPE& fallback = {}) noexcept;              \
+    TYPE ensure##NAME(const QJsonObject& parent, QLatin1StringView key, \
+                      const TYPE& fallback = {}) noexcept;              \
+    TYPE ensure##NAME(const QJsonObject& parent, const char* key,       \
                       const TYPE& fallback = {}) noexcept;
 
 JSON_HELPERFUNCTIONS(Array, QJsonArray)
