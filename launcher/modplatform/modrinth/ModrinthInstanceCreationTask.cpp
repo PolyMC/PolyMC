@@ -115,9 +115,11 @@ Result<QJsonObject> loadModrinthIndexRoot(const QString& path)
     return std::move(obj_res).value();
 }
 
-Result<std::optional<Modrinth::File>> parseManifestFileEntry(
-    const QJsonValue& value, const QStringList& hosts, QWidget* parent,
-    bool prompt, bool& hadoptional, bool check_downloads)
+Result<> appendManifestFileEntry(const QJsonValue& value,
+                                 const QStringList& hosts, QWidget* parent,
+                                 bool prompt, bool& hadoptional,
+                                 bool checkdownloads,
+                                 std::vector<Modrinth::File>& out)
 {
     auto mod_info_res = Json::requireObject(value, u"modrinth.index.json"_s);
     if (!mod_info_res)
@@ -140,7 +142,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
         qCDebug(lcModPlatform)
             << "Skipped file that tries to place itself in an "
                "absolute location or in a parent directory.";
-        return std::optional<Modrinth::File>{};
+        return {};
     }
 
     const auto env = Json::ensureObject(mod_info, "env");
@@ -152,7 +154,7 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
             Json::ensureString(env, "client", u"required"_s);
         if (support == "unsupported"_L1)
         {
-            return std::optional<Modrinth::File>{};
+            return {};
         }
         else if (support == "optional"_L1)
         {
@@ -203,9 +205,10 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
     file.hash = QByteArray::fromHex(hash.toLatin1());
     file.hashAlgorithm = hash_algorithm;
 
-    if (!check_downloads)
+    if (!checkdownloads)
     {
-        return file;
+        out.push_back(std::move(file));
+        return {};
     }
 
     // Use QUrl's default TolerantMode because Modrinth CDN URLs can contain
@@ -266,7 +269,8 @@ Result<std::optional<Modrinth::File>> parseManifestFileEntry(
                               .arg(file.path));
     }
 
-    return file;
+    out.push_back(std::move(file));
+    return {};
 }
 
 Result<> parseManifestDependencies(const QJsonObject& obj, QString& minecraft,
@@ -897,10 +901,10 @@ Result<> ModrinthCreationTask::parseManifest(
     bool had_optional = false;
     for (const QJsonValue& file_value : json_files)
     {
-        auto file_res =
-            parseManifestFileEntry(file_value, source_hosts, m_parent, prompt,
-                                   had_optional, checkdownloads);
-        if (!file_res)
+        if (const auto file_res = appendManifestFileEntry(
+                file_value, source_hosts, m_parent, prompt, had_optional,
+                checkdownloads, files);
+            !file_res)
         {
             if (managed)
             {
@@ -910,12 +914,6 @@ Result<> ModrinthCreationTask::parseManifest(
             qCWarning(lcModPlatform)
                 << "Skipping unreadable entry in existing pack index:"
                 << file_res.error();
-            continue;
-        }
-        auto file_opt = std::move(file_res).value();
-        if (file_opt)
-        {
-            files.push_back(*std::move(file_opt));
         }
     }
 

@@ -280,9 +280,10 @@ Result<> World::readFromZip(const QFileInfo& file)
     QByteArray best_data;
     QDateTime best_time;
 
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(std::move(next_res).error());
@@ -291,7 +292,6 @@ Result<> World::readFromZip(const QFileInfo& file)
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
         if (info.m_is_directory || info.m_is_symlink || info.m_is_hardlink)
         {
             if (auto skip_res = reader.skipEntry(); !skip_res)

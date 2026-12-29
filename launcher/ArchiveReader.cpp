@@ -194,7 +194,7 @@ void Reader::close() noexcept
     m_entry = nullptr;
 }
 
-Result<std::optional<EntryInfo>> Reader::nextEntry()
+Result<bool> Reader::nextEntry(EntryInfo& out)
 {
     if (!m_archive)
     {
@@ -210,7 +210,7 @@ Result<std::optional<EntryInfo>> Reader::nextEntry()
     if (ret == ARCHIVE_EOF)
     {
         m_entry = nullptr;
-        return std::optional<EntryInfo>{};
+        return false;
     }
     if (ret < ARCHIVE_WARN)
     {
@@ -223,45 +223,45 @@ Result<std::optional<EntryInfo>> Reader::nextEntry()
         qCWarning(lcFS) << "Archive warning:" << archiveErrorString(m_archive);
     }
 
-    EntryInfo info;
-    info.m_name = decodeEntryPath(archive_entry_pathname_utf8(m_entry),
-                                  archive_entry_pathname_w(m_entry),
-                                  archive_entry_pathname(m_entry));
-    info.m_symlink_target = decodeEntryPath(archive_entry_symlink_utf8(m_entry),
-                                            archive_entry_symlink_w(m_entry),
-                                            archive_entry_symlink(m_entry));
-    info.m_hardlink_target = decodeEntryPath(
+    out = EntryInfo{};
+    out.m_name = decodeEntryPath(archive_entry_pathname_utf8(m_entry),
+                                 archive_entry_pathname_w(m_entry),
+                                 archive_entry_pathname(m_entry));
+    out.m_symlink_target = decodeEntryPath(archive_entry_symlink_utf8(m_entry),
+                                           archive_entry_symlink_w(m_entry),
+                                           archive_entry_symlink(m_entry));
+    out.m_hardlink_target = decodeEntryPath(
         archive_entry_hardlink_utf8(m_entry), archive_entry_hardlink_w(m_entry),
         archive_entry_hardlink(m_entry));
 
     const auto file_type = archive_entry_filetype(m_entry) & AE_IFMT;
-    info.m_is_hardlink = !info.m_hardlink_target.isEmpty();
-    info.m_is_symlink = (file_type == AE_IFLNK);
-    info.m_is_directory =
+    out.m_is_hardlink = !out.m_hardlink_target.isEmpty();
+    out.m_is_symlink = (file_type == AE_IFLNK);
+    out.m_is_directory =
         (file_type == AE_IFDIR) ||
-        (!info.m_is_symlink && !info.m_is_hardlink && info.m_name.endsWith(u'/'));
-    info.m_is_regular = !info.m_is_directory && !info.m_is_symlink &&
-                        !info.m_is_hardlink &&
-                        (file_type == AE_IFREG || file_type == 0);
+        (!out.m_is_symlink && !out.m_is_hardlink && out.m_name.endsWith(u'/'));
+    out.m_is_regular = !out.m_is_directory && !out.m_is_symlink &&
+                       !out.m_is_hardlink &&
+                       (file_type == AE_IFREG || file_type == 0);
 
     if (archive_entry_size_is_set(m_entry))
     {
         const int64_t size = archive_entry_size(m_entry);
-        info.m_size = size > 0 ? size : 0;
+        out.m_size = size > 0 ? size : 0;
     }
     if (archive_entry_perm_is_set(m_entry))
     {
-        info.m_mode = archive_entry_perm(m_entry);
-        info.m_has_mode = true;
+        out.m_mode = archive_entry_perm(m_entry);
+        out.m_has_mode = true;
     }
     if (archive_entry_mtime_is_set(m_entry))
     {
         const qint64 secs = archive_entry_mtime(m_entry);
         const qint64 msec = archive_entry_mtime_nsec(m_entry) / 1000000;
-        info.m_modified = QDateTime::fromSecsSinceEpoch(secs).addMSecs(msec);
+        out.m_modified = QDateTime::fromSecsSinceEpoch(secs).addMSecs(msec);
     }
 
-    return std::optional<EntryInfo>(std::move(info));
+    return true;
 }
 
 Result<QByteArray> Reader::readEntryData()

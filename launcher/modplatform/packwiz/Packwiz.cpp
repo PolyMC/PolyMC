@@ -390,12 +390,11 @@ Result<V1::Mod> V1::getIndexForMod(const QDir& dir, const QString& slug)
     return mod;
 }
 
-Result<std::optional<V1::Mod>> V1::getIndexForMod(const QDir& dir,
-                                                  const QVariant& id)
+std::optional<V1::Mod> V1::getIndexForMod(const QDir& dir, const QVariant& id)
 {
     if (id.isNull())
     {
-        return std::optional<Mod>{};
+        return std::nullopt;
     }
 
     const auto index_files =
@@ -405,11 +404,11 @@ Result<std::optional<V1::Mod>> V1::getIndexForMod(const QDir& dir,
         auto mod_res = getIndexForMod(dir, file_name);
         if (mod_res && mod_res.value().mod_id() == id)
         {
-            return std::optional<Mod>(std::move(mod_res).value());
+            return std::move(mod_res).value();
         }
     }
 
-    return std::optional<Mod>{};
+    return std::nullopt;
 }
 
 }  // namespace Packwiz

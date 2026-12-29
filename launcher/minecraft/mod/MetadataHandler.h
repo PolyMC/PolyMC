@@ -54,8 +54,8 @@ using ModStruct = Packwiz::V1::Mod;
     return Packwiz::V1::getIndexForMod(dir, slug);
 }
 
-[[nodiscard]] inline Result<std::optional<ModStruct>> get(const QDir& dir,
-                                                          const QVariant& id)
+[[nodiscard]] inline std::optional<ModStruct> get(const QDir& dir,
+                                                  const QVariant& id)
 {
     return Packwiz::V1::getIndexForMod(dir, id);
 }

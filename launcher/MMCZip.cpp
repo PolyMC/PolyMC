@@ -86,9 +86,10 @@ Result<> mergeZipFiles(Archive::ZipWriter& writer, const QFileInfo& from,
             from.filePath(), open_res.error()));
     }
 
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(u"Failed reading %1: %2"_s.arg(
@@ -98,7 +99,6 @@ Result<> mergeZipFiles(Archive::ZipWriter& writer, const QFileInfo& from,
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         if (info.m_is_symlink || info.m_is_hardlink)
         {
@@ -271,9 +271,10 @@ Result<QStringList> listEntries(const QString& archive)
     }
 
     QStringList entries;
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(std::move(next_res).error());
@@ -282,7 +283,7 @@ Result<QStringList> listEntries(const QString& archive)
         {
             break;
         }
-        entries.append(next_res.value()->m_name);
+        entries.append(info.m_name);
         if (auto skip_res = reader.skipEntry(); !skip_res)
         {
             return Unexpected(std::move(skip_res).error());
@@ -505,9 +506,10 @@ Result<> extractDirImpl(const QString& archive, const QString& subdir,
     const QString clean_subdir = normalizeSubdir(subdir);
     int64_t extracted_count = 0;
 
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             if (extracted)
@@ -521,7 +523,6 @@ Result<> extractDirImpl(const QString& archive, const QString& subdir,
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         if (!FS::isSafeRelativePath(info.m_name))
         {
@@ -744,9 +745,10 @@ Result<> extractFile(const QString& archive, QStringView file,
         wanted = wanted.sliced(1);
     }
 
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(u"Failed reading archive %1: %2"_s.arg(
@@ -757,7 +759,6 @@ Result<> extractFile(const QString& archive, QStringView file,
             return Unexpected(u"Entry %1 was not found in archive %2"_s.arg(
                 file.toString(), archive));
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         QString candidate_storage;
         QStringView candidate;
@@ -828,9 +829,10 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
     }
 
     qsizetype remaining = static_cast<qsizetype>(files.size());
+    Archive::EntryInfo info;
     while (remaining > 0)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(std::move(next_res).error());
@@ -839,7 +841,6 @@ Result<QHash<QByteArray, QByteArray>> readFiles(
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         const QByteArray entry_utf8 = info.m_name.toUtf8();
         const QByteArrayView entry_view(entry_utf8);

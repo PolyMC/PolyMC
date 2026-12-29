@@ -81,10 +81,9 @@ void LocalModUpdateTask::executeTask()
     }
     if (!matchesProject(old_metadata, m_mod))
     {
-        if (auto res = Metadata::get(m_index_dir, m_mod.addonId);
-            res && res.value())
+        if (auto found = Metadata::get(m_index_dir, m_mod.addonId); found)
         {
-            old_metadata = std::move(*res.value());
+            old_metadata = std::move(*found);
         }
         else
         {

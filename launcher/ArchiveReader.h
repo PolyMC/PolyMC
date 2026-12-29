@@ -22,7 +22,6 @@
 #include <QFileInfo>
 #include <QString>
 #include <cstdint>
-#include <optional>
 
 #include "Result.h"
 
@@ -69,7 +68,7 @@ public:
                                 ReadMode mode = ReadMode::ZipOnly);
     void close() noexcept;
 
-    [[nodiscard]] Result<std::optional<EntryInfo>> nextEntry();
+    [[nodiscard]] Result<bool> nextEntry(EntryInfo& out);
     [[nodiscard]] Result<QByteArray> readEntryData();
     [[nodiscard]] Result<int64_t> extractEntryToFile(
         const QString& target, TransferProgress* progress = nullptr);

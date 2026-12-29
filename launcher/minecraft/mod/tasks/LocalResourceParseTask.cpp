@@ -240,22 +240,6 @@ void processPackPNG(PackData& out, const QByteArray& data)
     out.image = std::move(image);
 }
 
-[[nodiscard]] Result<std::optional<QByteArray>> readOptionalFileBytes(
-    const QString& path)
-{
-    const QFileInfo info(path);
-    if (!info.isFile())
-    {
-        return std::optional<QByteArray>{};
-    }
-    auto data_res = FS::read(info.filePath());
-    if (!data_res)
-    {
-        return Unexpected(std::move(data_res).error());
-    }
-    return std::optional<QByteArray>(std::move(data_res).value());
-}
-
 [[nodiscard]] Result<PackData> processPackFolder(ResourcePack::Kind kind,
                                                  const QFileInfo& info)
 {
@@ -267,30 +251,36 @@ void processPackPNG(PackData& out, const QByteArray& data)
             u"manifest.json.txt"_s};
         for (const QString& candidate : candidates)
         {
-            auto data_res = readOptionalFileBytes(
+            const QFileInfo candidate_info(
                 FS::pathCombine(info.filePath(), candidate));
+            if (!candidate_info.isFile())
+            {
+                continue;
+            }
+            auto data_res = FS::read(candidate_info.filePath());
             if (!data_res)
             {
                 return Unexpected(std::move(data_res).error());
             }
-            if (data_res.value() && !data_res.value()->isEmpty())
+            if (!data_res.value().isEmpty())
             {
-                processPackTXT(out, std::move(*data_res.value()));
+                processPackTXT(out, std::move(data_res).value());
                 break;
             }
         }
     }
     else
     {
-        auto data_res = readOptionalFileBytes(
+        const QFileInfo meta_info(
             FS::pathCombine(info.filePath(), u"pack.mcmeta"_s));
-        if (!data_res)
+        if (meta_info.isFile())
         {
-            return Unexpected(std::move(data_res).error());
-        }
-        if (data_res.value())
-        {
-            if (auto meta_res = processMCMeta(out, std::move(*data_res.value()));
+            auto data_res = FS::read(meta_info.filePath());
+            if (!data_res)
+            {
+                return Unexpected(std::move(data_res).error());
+            }
+            if (auto meta_res = processMCMeta(out, std::move(data_res).value());
                 !meta_res)
             {
                 return Unexpected(std::move(meta_res).error());
@@ -300,15 +290,16 @@ void processPackPNG(PackData& out, const QByteArray& data)
 
     if (kind != ResourcePack::Kind::Data)
     {
-        auto png_res = readOptionalFileBytes(
+        const QFileInfo png_info(
             FS::pathCombine(info.filePath(), u"pack.png"_s));
-        if (!png_res)
+        if (png_info.isFile())
         {
-            return Unexpected(std::move(png_res).error());
-        }
-        if (png_res.value())
-        {
-            processPackPNG(out, *png_res.value());
+            auto png_res = FS::read(png_info.filePath());
+            if (!png_res)
+            {
+                return Unexpected(std::move(png_res).error());
+            }
+            processPackPNG(out, png_res.value());
         }
     }
 

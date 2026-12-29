@@ -89,9 +89,10 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
         return open_res;
     }
 
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(std::move(next_res).error());
@@ -100,7 +101,6 @@ Result<> unzipNativeJar(const QString& source, const QString& destination,
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         QString name = info.m_name;
         if ((glfw && name.contains("glfw"_L1, Qt::CaseInsensitive)) ||

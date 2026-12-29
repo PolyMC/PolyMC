@@ -44,15 +44,9 @@ bool indexedPackAlreadyInstalled(QDir dir, const ModPlatform::IndexedPack& pack)
     if (!existing.isValid() || existing.project_id != pack.addonId ||
         existing.provider != pack.provider || existing.api_url != pack.apiUrl)
     {
-        const auto res = Metadata::get(dir, pack.addonId);
-        if (!res || !res.value())
-        {
-            return false;
-        }
-        existing = *res.value();
-        if (!existing.isValid() || existing.project_id != pack.addonId ||
-            existing.provider != pack.provider ||
-            existing.api_url != pack.apiUrl)
+        const auto found = Metadata::get(dir, pack.addonId);
+        if (!found || !found->isValid() || found->project_id != pack.addonId ||
+            found->provider != pack.provider || found->api_url != pack.apiUrl)
         {
             return false;
         }

@@ -98,9 +98,10 @@ Result<ModpackProbe> probeModpackArchive(const QString& archive)
     }
 
     int best_depth = std::numeric_limits<int>::max();
+    Archive::EntryInfo info;
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(std::move(next_res).error());
@@ -109,7 +110,6 @@ Result<ModpackProbe> probeModpackArchive(const QString& archive)
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         QString normalized;
         QStringView entry;

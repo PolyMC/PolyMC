@@ -124,10 +124,11 @@ Result<> extract(const QString& archive, const QString& target,
     }
 
     QList<DeferredLink> links;
+    Archive::EntryInfo info;
 
     while (true)
     {
-        auto next_res = reader.nextEntry();
+        auto next_res = reader.nextEntry(info);
         if (!next_res)
         {
             return Unexpected(next_res.error().isEmpty()
@@ -138,7 +139,6 @@ Result<> extract(const QString& archive, const QString& target,
         {
             break;
         }
-        const Archive::EntryInfo& info = *next_res.value();
 
         QStringView name(info.m_name);
         while (name.startsWith("./"_L1))

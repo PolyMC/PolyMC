@@ -117,8 +117,8 @@ public:
 
     /* Finds metadata for a mod with a particular project ID.
      * Returns std::nullopt if no matching metadata entry exists. */
-    [[nodiscard]] static Result<std::optional<Mod>> getIndexForMod(
-        const QDir& dir, const QVariant& id);
+    [[nodiscard]] static std::optional<Mod> getIndexForMod(const QDir& dir,
+                                                           const QVariant& id);
 };
 
 }  // namespace Packwiz
