@@ -169,6 +169,28 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+#if defined Q_OS_WIN32
+bool isWinStdHandleRedirected(DWORD std_handle_id) noexcept
+{
+    const HANDLE handle = GetStdHandle(std_handle_id);
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    const DWORD file_type = GetFileType(handle);
+    if (file_type == FILE_TYPE_DISK || file_type == FILE_TYPE_PIPE)
+    {
+        return true;
+    }
+    if (file_type == FILE_TYPE_CHAR)
+    {
+        DWORD console_mode = 0;
+        return GetConsoleMode(handle, &console_mode) == 0;
+    }
+    return false;
+}
+#endif
+
 QMutex g_log_mutex;
 bool g_log_shutdown = false;
 bool g_cli_quiet = false;
@@ -344,6 +366,9 @@ struct ApplicationPrivate
 #if defined Q_OS_WIN32
     // used on Windows to attach the standard IO streams
     bool m_console_attached = false;
+    bool m_reopened_stdout = false;
+    bool m_reopened_stderr = false;
+    bool m_reopened_stdin = false;
 #endif
 
     // main state variables
@@ -380,28 +405,45 @@ Application::Application(int& argc, char** argv)
     g_start_time.start();
 
 #if defined Q_OS_WIN32
-    // attach the parent console
-    if (AttachConsole(ATTACH_PARENT_PROCESS))
+    // Check each standard handle before AttachConsole so we preserve pipes,
+    // file redirections, and NUL redirections (e.g. `polymc --json ... | tool`).
+    const bool stdout_redirected = isWinStdHandleRedirected(STD_OUTPUT_HANDLE);
+    const bool stderr_redirected = isWinStdHandleRedirected(STD_ERROR_HANDLE);
+    const bool stdin_redirected = isWinStdHandleRedirected(STD_INPUT_HANDLE);
+
+    if ((!stdout_redirected || !stderr_redirected || !stdin_redirected) &&
+        AttachConsole(ATTACH_PARENT_PROCESS))
     {
-        // if attach succeeds, reopen and sync all the i/o
-        FILE* reopened;
-        if (freopen_s(&reopened, "CON", "w", stdout) == 0)
+        // Only reopen streams that are not already redirected.
+        FILE* reopened = nullptr;
+        if (!stdout_redirected &&
+            freopen_s(&reopened, "CONOUT$", "w", stdout) == 0)
         {
             std::cout.sync_with_stdio();
+            m_d->m_reopened_stdout = true;
         }
-        if (freopen_s(&reopened, "CON", "w", stderr) == 0)
+        if (!stderr_redirected &&
+            freopen_s(&reopened, "CONOUT$", "w", stderr) == 0)
         {
             std::cerr.sync_with_stdio();
+            m_d->m_reopened_stderr = true;
         }
-        if (freopen_s(&reopened, "CON", "r", stdin) == 0)
+        if (!stdin_redirected &&
+            freopen_s(&reopened, "CONIN$", "r", stdin) == 0)
         {
             std::cin.sync_with_stdio();
+            m_d->m_reopened_stdin = true;
         }
-        auto out = GetStdHandle(STD_OUTPUT_HANDLE);
-        DWORD written;
-        const char* endline = "\n";
-        WriteConsole(out, endline, static_cast<DWORD>(strlen(endline)),
-                     &written, nullptr);
+        if (m_d->m_reopened_stdout)
+        {
+            const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+            if (out != nullptr && out != INVALID_HANDLE_VALUE)
+            {
+                DWORD written = 0;
+                const char endline[] = "\n";
+                WriteConsoleA(out, endline, 1U, &written, nullptr);
+            }
+        }
         m_d->m_console_attached = true;
     }
     {
@@ -1691,6 +1733,9 @@ Application::~Application()
 {
 #if defined Q_OS_WIN32
     const bool detach_console = m_d && m_d->m_console_attached;
+    const bool close_stdout = m_d && m_d->m_reopened_stdout;
+    const bool close_stdin = m_d && m_d->m_reopened_stdin;
+    const bool close_stderr = m_d && m_d->m_reopened_stderr;
 #endif
     cleanupUiAndModels();
     m_d.reset();
@@ -1709,12 +1754,23 @@ Application::~Application()
     }
 
 #if defined Q_OS_WIN32
-    // Detach from Windows console
+    // Detach from Windows console, closing only streams we reopened.
     if (detach_console)
     {
-        fclose(stdout);
-        fclose(stdin);
-        fclose(stderr);
+        std::fflush(stdout);
+        std::fflush(stderr);
+        if (close_stdout)
+        {
+            std::fclose(stdout);
+        }
+        if (close_stdin)
+        {
+            std::fclose(stdin);
+        }
+        if (close_stderr)
+        {
+            std::fclose(stderr);
+        }
         FreeConsole();
     }
 #endif
