@@ -406,9 +406,6 @@ struct ApplicationPrivate
 
     Cli::ExitCode m_exit_code = Cli::ExitCode::Success;
     bool m_headless = false;
-#ifdef Q_OS_MACOS
-    bool m_clear_mac_bg_env = false;
-#endif
     bool m_read_only = false;
     bool m_json_output = false;
     bool m_quiet_output = false;
@@ -628,10 +625,20 @@ Application::Application(int& argc, char** argv,
             constexpr int k_lock_retry_attempts = 4;
             constexpr int k_lock_retry_delay_ms = 150;
 
+            QList<QByteArray> messages;
             ApplicationMessage primary_msg;
             if (m_d->m_instance_id_to_launch.isEmpty())
             {
                 primary_msg.command = u"activate"_s;
+                messages.append(primary_msg.serialize());
+                if (!m_d->m_zip_to_import.isEmpty())
+                {
+                    ApplicationMessage import;
+                    import.command = u"import"_s;
+                    import.args.insert(u"path"_s,
+                                       m_d->m_zip_to_import.toString());
+                    messages.append(import.serialize());
+                }
             }
             else
             {
@@ -645,16 +652,19 @@ Application::Application(int& argc, char** argv,
                 {
                     primary_msg.args[u"profile"_s] = m_d->m_profile_to_use;
                 }
+                messages.append(primary_msg.serialize());
             }
-            const QByteArray payload = primary_msg.serialize();
 
             bool acquired_lock = false;
             bool connected_to_peer = false;
-            for (int attempt = 0; attempt < k_lock_retry_attempts; ++attempt)
+            qsizetype msg_index = 0;
+            int attempt = 0;
+            while (msg_index < messages.size() &&
+                   attempt < k_lock_retry_attempts)
             {
                 const LocalPeer::SendStatus send_status =
                     m_d->m_peer_instance->sendMessageWithStatus(
-                        payload, k_peer_timeout_ms);
+                        messages.at(msg_index), k_peer_timeout_ms);
                 if (send_status == LocalPeer::SendStatus::TimedOut &&
                     !m_d->m_peer_instance->isClient())
                 {
@@ -664,25 +674,14 @@ Application::Application(int& argc, char** argv,
                 if (send_status == LocalPeer::SendStatus::Delivered ||
                     send_status == LocalPeer::SendStatus::TimedOut)
                 {
-                    connected_to_peer = true;
-                    if (m_d->m_instance_id_to_launch.isEmpty() &&
-                        !m_d->m_zip_to_import.isEmpty())
+                    ++msg_index;
+                    attempt = 0;
+                    if (msg_index == messages.size())
                     {
-                        ApplicationMessage import;
-                        import.command = u"import"_s;
-                        import.args.insert(u"path"_s,
-                                           m_d->m_zip_to_import.toString());
-                        const LocalPeer::SendStatus import_status =
-                            m_d->m_peer_instance->sendMessageWithStatus(
-                                import.serialize(), k_peer_timeout_ms);
-                        if (import_status != LocalPeer::SendStatus::Delivered &&
-                            !m_d->m_peer_instance->isClient())
-                        {
-                            connected_to_peer = false;
-                            acquired_lock = true;
-                        }
+                        connected_to_peer = true;
+                        break;
                     }
-                    break;
+                    continue;
                 }
 
                 // No socket accepted the connection, or the peer closed it
@@ -694,7 +693,8 @@ Application::Application(int& argc, char** argv,
                     break;
                 }
 
-                if (attempt + 1 < k_lock_retry_attempts)
+                ++attempt;
+                if (attempt < k_lock_retry_attempts)
                 {
                     std::this_thread::sleep_for(
                         std::chrono::milliseconds(k_lock_retry_delay_ms));
@@ -994,31 +994,26 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
             m_d->m_status = Application::Succeeded;
             return false;
         }
+        Cli::ExitCode err_code = Cli::ExitCode::AlreadyRunning;
+        QString err_message =
+            u"Another PolyMC process is already using this data folder and "
+            "cannot accept forwarded commands."_s;
         if (send_status == LocalPeer::SendStatus::TimedOut)
         {
-            m_d->m_cli_output->writeError(
-                Cli::ExitCode::GeneralFailure,
+            err_code = Cli::ExitCode::GeneralFailure;
+            err_message =
                 u"PolyMC did not answer in time; the request may still be "
-                "carried out."_s);
-            m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
-            m_d->m_status = Application::Failed;
-            return false;
+                "carried out."_s;
         }
-        if (send_status == LocalPeer::SendStatus::PeerClosed)
+        else if (send_status == LocalPeer::SendStatus::PeerClosed)
         {
-            m_d->m_cli_output->writeError(
-                Cli::ExitCode::GeneralFailure,
+            err_code = Cli::ExitCode::GeneralFailure;
+            err_message =
                 u"PolyMC closed the connection without answering; the request "
-                "may or may not have been carried out."_s);
-            m_d->m_exit_code = Cli::ExitCode::GeneralFailure;
-            m_d->m_status = Application::Failed;
-            return false;
+                "may or may not have been carried out."_s;
         }
-        m_d->m_cli_output->writeError(
-            Cli::ExitCode::AlreadyRunning,
-            u"Another PolyMC process is already using this data folder and "
-            "cannot accept forwarded commands."_s);
-        m_d->m_exit_code = Cli::ExitCode::AlreadyRunning;
+        m_d->m_cli_output->writeError(err_code, err_message);
+        m_d->m_exit_code = err_code;
         m_d->m_status = Application::Failed;
         return false;
     }
@@ -1041,13 +1036,6 @@ bool Application::setupHeadlessPeer(Cli::Command* command,
 
 void Application::startCliCommand()
 {
-#ifdef Q_OS_MACOS
-    if (m_d->m_clear_mac_bg_env)
-    {
-        qunsetenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM");
-        m_d->m_clear_mac_bg_env = false;
-    }
-#endif
     if (!m_d->m_cli_command)
     {
         if (m_d->m_cli_output && !m_d->m_cli_output->lastErrorCode().has_value())
@@ -2143,13 +2131,6 @@ bool Application::isHeadless() const noexcept
 {
     return m_d->m_headless;
 }
-
-#ifdef Q_OS_MACOS
-void Application::setClearMacBackgroundEnv(bool clear) noexcept
-{
-    m_d->m_clear_mac_bg_env = clear;
-}
-#endif
 
 const std::map<QString, std::unique_ptr<BaseProfilerFactory>>&
 Application::profilers() const

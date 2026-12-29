@@ -94,7 +94,6 @@ public:
     bool isClient();
     bool isOtherInstanceRunning();
     bool tryAcquireLock();
-    bool sendMessageToExisting(const QByteArray &message, int timeout);
     SendStatus sendMessageWithStatus(const QByteArray &message, int timeout);
     ApplicationId applicationId() const;
 

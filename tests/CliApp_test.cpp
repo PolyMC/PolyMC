@@ -27,6 +27,7 @@
 #include <LocalPeer.h>
 
 #include <QCoreApplication>
+#include <QDataStream>
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
@@ -36,6 +37,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QMetaObject>
 #include <QMutex>
 #include <QMutexLocker>
@@ -442,7 +445,8 @@ protected:
     void run() override
     {
         LocalPeer peer(nullptr, m_app_id);
-        m_sent = peer.sendMessageToExisting(m_payload, m_timeout_ms);
+        m_sent = peer.sendMessageWithStatus(m_payload, m_timeout_ms) ==
+                 LocalPeer::SendStatus::Delivered;
     }
 
 private:
@@ -1653,6 +1657,327 @@ bool test_forwardToSlowPeerVsLockOnly()
     return true;
 }
 
+class ImportDropPeerThread : public QThread
+{
+public:
+    ImportDropPeerThread(const ApplicationId& app_id, bool timeout_first,
+                         int drop_import_count)
+        : m_app_id(app_id),
+          m_timeout_first(timeout_first),
+          m_drop_import_count(drop_import_count)
+    {
+    }
+
+    bool waitUntilListening()
+    {
+        QMutexLocker locker(&m_mutex);
+        while (!m_ready)
+        {
+            if (!m_cond.wait(&m_mutex, 5000))
+            {
+                return false;
+            }
+        }
+        return m_listening;
+    }
+
+    void stop()
+    {
+        {
+            QMutexLocker locker(&m_mutex);
+            m_stop = true;
+        }
+        wait();
+    }
+
+    QList<QByteArray> receivedMessages() const
+    {
+        QMutexLocker locker(&m_mutex);
+        return m_received;
+    }
+
+    QList<QByteArray> ackedMessages() const
+    {
+        QMutexLocker locker(&m_mutex);
+        return m_acked;
+    }
+
+protected:
+    void run() override
+    {
+        LocalPeer lock_holder(nullptr, m_app_id);
+        const bool locked = lock_holder.tryAcquireLock();
+        QLocalServer server;
+        bool listening = false;
+        if (locked)
+        {
+            const QString sock_name = m_app_id.toString();
+            QLocalServer::removeServer(sock_name);
+            listening = server.listen(sock_name);
+        }
+        {
+            QMutexLocker locker(&m_mutex);
+            m_listening = listening;
+            m_ready = true;
+            m_cond.wakeAll();
+        }
+        if (!listening)
+        {
+            return;
+        }
+
+        int conn_index = 0;
+        int dropped_imports = 0;
+        std::vector<std::unique_ptr<QLocalSocket>> held_open;
+        while (true)
+        {
+            {
+                QMutexLocker locker(&m_mutex);
+                if (m_stop)
+                {
+                    break;
+                }
+            }
+            if (!server.waitForNewConnection(50))
+            {
+                continue;
+            }
+            while (QLocalSocket* raw_sock = server.nextPendingConnection())
+            {
+                std::unique_ptr<QLocalSocket> sock(raw_sock);
+                const int idx = conn_index++;
+
+                QByteArray payload;
+                if (sock->bytesAvailable() >=
+                        static_cast<qint64>(sizeof(quint32)) ||
+                    sock->waitForReadyRead(1000))
+                {
+                    QDataStream ds(sock.get());
+                    quint32 expected = 0;
+                    ds >> expected;
+                    while (payload.size() < static_cast<qsizetype>(expected))
+                    {
+                        if (sock->bytesAvailable() == 0 &&
+                            !sock->waitForReadyRead(1000))
+                        {
+                            break;
+                        }
+                        payload.append(sock->read(
+                            static_cast<qint64>(expected) - payload.size()));
+                    }
+                }
+
+                {
+                    QMutexLocker locker(&m_mutex);
+                    m_received.append(payload);
+                }
+
+                if (idx == 0 && m_timeout_first)
+                {
+                    held_open.push_back(std::move(sock));
+                    continue;
+                }
+
+                if (idx > 0 && dropped_imports < m_drop_import_count)
+                {
+                    ++dropped_imports;
+                    sock->abort();
+                    continue;
+                }
+
+                sock->write("ack", 3);
+                sock->flush();
+                sock->waitForBytesWritten(1000);
+                sock->disconnectFromServer();
+                {
+                    QMutexLocker locker(&m_mutex);
+                    m_acked.append(payload);
+                }
+            }
+        }
+    }
+
+private:
+    ApplicationId m_app_id;
+    bool m_timeout_first = false;
+    int m_drop_import_count = 0;
+    mutable QMutex m_mutex;
+    QWaitCondition m_cond;
+    bool m_ready = false;
+    bool m_listening = false;
+    bool m_stop = false;
+    QList<QByteArray> m_received;
+    QList<QByteArray> m_acked;
+};
+
+bool test_importRetryWhenPeerClosesDuringImport()
+{
+    bool ok = true;
+
+    // 1) Peer ACKs "activate", closes first "import" without ACK while lock
+    // remains held, then ACKs retried "import". Must NOT re-send "activate"
+    // and must deliver "import" on retry.
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        ImportDropPeerThread peer(app_id, false, 1);
+        peer.start();
+        if (!peer.waitUntilListening())
+        {
+            peer.stop();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
+             u"/tmp/retry-pack.zip"_s},
+            nullptr);
+        peer.stop();
+
+        const QList<QByteArray> received = peer.receivedMessages();
+        const QList<QByteArray> acked = peer.ackedMessages();
+        int activate_sent = 0;
+        int import_acked = 0;
+        for (const QByteArray& raw : received)
+        {
+            if (raw.contains("activate"))
+            {
+                ++activate_sent;
+            }
+        }
+        for (const QByteArray& raw : acked)
+        {
+            if (raw.contains("import") && raw.contains("retry-pack.zip"))
+            {
+                ++import_acked;
+            }
+        }
+        if (rc != 0 || activate_sent != 1 || import_acked != 1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [importRetryOnPeerClosed]: rc=%d "
+                         "activate_sent=%d import_acked=%d received=%lld\n",
+                         rc, activate_sent, import_acked,
+                         static_cast<long long>(received.size()));
+            ok = false;
+        }
+    }
+
+    // 2) Peer times out on "activate", closes first "import" without ACK, then
+    // ACKs retried "import". "activate" must NEVER be sent a second time.
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        ImportDropPeerThread peer(app_id, true, 1);
+        peer.start();
+        if (!peer.waitUntilListening())
+        {
+            peer.stop();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
+             u"/tmp/timeout-then-retry.zip"_s},
+            nullptr);
+        peer.stop();
+
+        const QList<QByteArray> received = peer.receivedMessages();
+        const QList<QByteArray> acked = peer.ackedMessages();
+        int activate_sent = 0;
+        int import_acked = 0;
+        for (const QByteArray& raw : received)
+        {
+            if (raw.contains("activate"))
+            {
+                ++activate_sent;
+            }
+        }
+        for (const QByteArray& raw : acked)
+        {
+            if (raw.contains("import") &&
+                raw.contains("timeout-then-retry.zip"))
+            {
+                ++import_acked;
+            }
+        }
+        if (rc != 0 || activate_sent != 1 || import_acked != 1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [importRetryAfterActivateTimeout]: rc=%d "
+                         "activate_sent=%d import_acked=%d received=%lld\n",
+                         rc, activate_sent, import_acked,
+                         static_cast<long long>(received.size()));
+            ok = false;
+        }
+    }
+
+    // 3) Peer ACKs "activate" then closes EVERY "import" attempt while lock
+    // remains held -> must fail with exit 7 (AlreadyRunning), NOT exit 0.
+    {
+        QTemporaryDir tmp;
+        if (!tmp.isValid())
+        {
+            return false;
+        }
+        const QString canonical = QDir(tmp.path()).canonicalPath();
+        const ApplicationId app_id = ApplicationId::fromPath(canonical);
+
+        ImportDropPeerThread peer(app_id, false, 10);
+        peer.start();
+        if (!peer.waitUntilListening())
+        {
+            peer.stop();
+            return false;
+        }
+
+        const int rc = runApp(
+            {u"polymc"_s, u"-d"_s, tmp.path(), u"--import"_s,
+             u"/tmp/always-dropped.zip"_s},
+            nullptr);
+        peer.stop();
+
+        const QList<QByteArray> received = peer.receivedMessages();
+        int activate_sent = 0;
+        for (const QByteArray& raw : received)
+        {
+            if (raw.contains("activate"))
+            {
+                ++activate_sent;
+            }
+        }
+        if (rc != Cli::toInt(Cli::ExitCode::AlreadyRunning) ||
+            activate_sent != 1)
+        {
+            std::fprintf(stderr,
+                         "FAIL [importAlwaysDroppedExits7]: rc=%d "
+                         "activate_sent=%d received=%lld\n",
+                         rc, activate_sent,
+                         static_cast<long long>(received.size()));
+            ok = false;
+        }
+    }
+
+    if (!ok)
+    {
+        return false;
+    }
+    std::fprintf(stderr, "PASS [importRetryWhenPeerClosesDuringImport]\n");
+    return true;
+}
+
 }  // namespace
 
 int main(int /*argc*/, char** /*argv*/)
@@ -1693,6 +2018,10 @@ int main(int /*argc*/, char** /*argv*/)
         ++failures;
     }
     if (!test_forwardToSlowPeerVsLockOnly())
+    {
+        ++failures;
+    }
+    if (!test_importRetryWhenPeerClosesDuringImport())
     {
         ++failures;
     }

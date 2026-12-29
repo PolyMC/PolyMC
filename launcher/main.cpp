@@ -51,7 +51,9 @@
 int main(int argc, char* argv[])
 {
 #if defined(Q_OS_UNIX)
-    bool forced_headless_env = false;
+#if !defined(Q_OS_MACOS)
+    bool forced_offscreen = false;
+#endif
     {
         Cli::Registry pre_registry;
         Cli::registerBuiltinCommands(pre_registry);
@@ -62,7 +64,6 @@ int main(int argc, char* argv[])
                     "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"))
             {
                 qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM", "1");
-                forced_headless_env = true;
             }
             ProcessSerialNumber psn = {0, kCurrentProcess};
             static_cast<void>(TransformProcessType(
@@ -71,7 +72,7 @@ int main(int argc, char* argv[])
             if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM"))
             {
                 qputenv("QT_QPA_PLATFORM", "offscreen");
-                forced_headless_env = true;
+                forced_offscreen = true;
             }
 #endif
         }
@@ -106,13 +107,8 @@ int main(int argc, char* argv[])
     // initialize Qt
     Application app(argc, argv);
 
-#if defined(Q_OS_MACOS)
-    if (forced_headless_env)
-    {
-        app.setClearMacBackgroundEnv(true);
-    }
-#elif defined(Q_OS_UNIX)
-    if (forced_headless_env)
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    if (forced_offscreen)
     {
         qunsetenv("QT_QPA_PLATFORM");
     }

@@ -22,6 +22,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcessEnvironment>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -39,6 +40,7 @@
 #include "cli/Output.h"
 #include "cli/Parser.h"
 #include "cli/Registry.h"
+#include "java/JavaUtils.h"
 #include "settings/SettingsObject.h"
 
 #include <csignal>
@@ -270,7 +272,8 @@ protected:
     void run() override
     {
         LocalPeer sender(nullptr, m_app_id);
-        m_sent = sender.sendMessageToExisting(m_payload, m_timeout_ms);
+        m_sent = sender.sendMessageWithStatus(m_payload, m_timeout_ms) ==
+                 LocalPeer::SendStatus::Delivered;
     }
 
 private:
@@ -1083,8 +1086,10 @@ private Q_SLOTS:
             LocalPeer second_peer(nullptr, app_id);
             QVERIFY(second_peer.isOtherInstanceRunning());
             QVERIFY(!second_peer.tryAcquireLock());
-            QVERIFY(!second_peer.sendMessageToExisting(
-                QByteArray("{\"command\":\"activate\",\"args\":{}}"), 200));
+            QCOMPARE(second_peer.sendMessageWithStatus(
+                         QByteArray("{\"command\":\"activate\",\"args\":{}}"),
+                         200),
+                     LocalPeer::SendStatus::NoListener);
         }
 
         // After lock-only peer exits, a new GUI server can claim cleanly
@@ -1159,6 +1164,7 @@ private Q_SLOTS:
                      QStringList({u"alpha"_s, u"beta"_s}));
             QVERIFY(res.error().m_message.contains("alpha"_L1));
             QVERIFY(res.error().m_message.contains("beta"_L1));
+            QVERIFY(res.error().m_message.contains("id:<ID>"_L1));
         }
 
         // One instance's ID matches another instance's display name -> Ambiguous
@@ -1170,6 +1176,26 @@ private Q_SLOTS:
                      QStringList({u"collide-id"_s, u"other-id"_s}));
             QVERIFY(res.error().m_message.contains("collide-id"_L1));
             QVERIFY(res.error().m_message.contains("other-id"_L1));
+            QVERIFY(res.error().m_message.contains("id:<ID>"_L1));
+        }
+
+        // Exact id:<ID> selector disambiguates ID-vs-name collisions and only
+        // matches IDs (never display names)
+        {
+            const auto res = Cli::resolveInstance(&list, u"id:collide-id");
+            QVERIFY(res.hasValue());
+            QCOMPARE(res.value()->id(), u"collide-id"_s);
+        }
+        {
+            const auto res = Cli::resolveInstance(&list, u"id:Unique Name");
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::NotFound);
+        }
+        for (const QString& bad_id : {u"id:"_s, u"id:   "_s, u"id:bad\nid"_s})
+        {
+            const auto res = Cli::resolveInstance(&list, bad_id);
+            QVERIFY(!res.hasValue());
+            QCOMPARE(res.error().m_code, Cli::ExitCode::UsageError);
         }
 
         // Not found -> NotFound (3)
@@ -1238,6 +1264,29 @@ private Q_SLOTS:
             QCOMPARE(received, SIGINT);
         }
 #endif
+    }
+
+    void test_cleanEnvironmentStripsMacBackgroundVar()
+    {
+        constexpr char k_var[] =
+            "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM";
+        const bool had_var = qEnvironmentVariableIsSet(k_var);
+        const QByteArray prev_val = qgetenv(k_var);
+        qputenv(k_var, "1");
+
+        const QProcessEnvironment env = CleanEnviroment();
+
+        if (had_var)
+        {
+            qputenv(k_var, prev_val);
+        }
+        else
+        {
+            qunsetenv(k_var);
+        }
+
+        QVERIFY(!env.contains(
+            u"QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM"_s));
     }
 };
 
