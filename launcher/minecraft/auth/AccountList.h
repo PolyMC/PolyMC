@@ -110,6 +110,14 @@ public:
      * intended to load.
      */
     void setListFilePath(const QString& path, bool autosave = false);
+    void setReadOnly(bool readonly) noexcept
+    {
+        m_read_only = readonly;
+    }
+    [[nodiscard]] bool isReadOnly() const noexcept
+    {
+        return m_read_only;
+    }
 
     bool loadList();
     bool loadV3(const QJsonObject& root);
@@ -202,4 +210,5 @@ protected:
      * path when it changes. Ignored if m_listFilePath is blank.
      */
     bool m_autosave = false;
+    bool m_read_only = false;
 };

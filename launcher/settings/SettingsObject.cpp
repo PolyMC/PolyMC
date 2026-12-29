@@ -190,6 +190,10 @@ void SettingsObject::removeOwnKeys(const Entry& entry)
 
 void SettingsObject::doSave()
 {
+    if (m_read_only)
+    {
+        return;
+    }
     if (m_suspend_save_count > 0)
     {
         m_do_save = true;

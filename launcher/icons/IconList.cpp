@@ -82,8 +82,8 @@ QString keyFromFileInfo(const QFileInfo& file)
 }  // namespace
 
 IconList::IconList(const QStringList& builtins, const QString& path,
-                   QObject* parent)
-    : QAbstractListModel(parent)
+                   QObject* parent, bool read_only)
+    : QAbstractListModel(parent), m_read_only(read_only)
 {
     QSet<QString> builtin_names;
 
@@ -111,7 +111,8 @@ IconList::IconList(const QStringList& builtins, const QString& path,
     }
 
     m_dir.setPath(path);
-    if (m_dir.exists() || FS::ensureFolderPathExists(m_dir.absolutePath()))
+    if (m_dir.exists() ||
+        (!m_read_only && FS::ensureFolderPathExists(m_dir.absolutePath())))
     {
         const auto file_infos = m_dir.entryInfoList(QDir::Files, QDir::Name);
         icons.reserve(icons.size() + file_infos.size());
@@ -128,7 +129,10 @@ IconList::IconList(const QStringList& builtins, const QString& path,
     is_watching = false;
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
             &IconList::directoryChanged);
-    startWatching();
+    if (!m_read_only)
+    {
+        startWatching();
+    }
 }
 
 void IconList::sortIconList()
@@ -178,11 +182,14 @@ void IconList::directoryChanged(const QString& path)
         {
             stopWatching();
         }
-        startWatching();
+        if (!m_read_only)
+        {
+            startWatching();
+        }
     }
     if (!m_dir.exists())
     {
-        if (!FS::ensureFolderPathExists(m_dir.absolutePath()))
+        if (m_read_only || !FS::ensureFolderPathExists(m_dir.absolutePath()))
         {
             return;
         }
@@ -281,6 +288,10 @@ void IconList::directoryChanged(const QString& path)
 
 void IconList::startWatching()
 {
+    if (m_read_only)
+    {
+        return;
+    }
     const QString absolute_path = m_dir.absolutePath();
     FS::ensureFolderPathExists(absolute_path);
     is_watching = m_watcher->addPath(absolute_path);

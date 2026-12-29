@@ -191,6 +191,15 @@ public:
     void SaveEventually();
     void Load();
 
+    void setReadOnly(bool readonly) noexcept
+    {
+        m_read_only = readonly;
+    }
+    [[nodiscard]] bool isReadOnly() const noexcept
+    {
+        return m_read_only;
+    }
+
     QString getBasePath(const QString& base) const;
 
 public Q_SLOTS:
@@ -204,4 +213,5 @@ private:
     QString m_index_file;
     QTimer m_save_batching_timer;
     bool m_dirty = false;
+    bool m_read_only = false;
 };

@@ -113,10 +113,15 @@ bool matchesManagedPackScope(const InstancePtr& instance, QStringView type,
 }  // namespace
 
 InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
-                           QObject* parent)
-    : QAbstractListModel(parent), m_global_settings(std::move(settings))
+                           QObject* parent, bool read_only)
+    : QAbstractListModel(parent),
+      m_read_only(read_only),
+      m_global_settings(std::move(settings))
 {
-    FS::ensureFolderPathExists(dir);
+    if (!m_read_only)
+    {
+        FS::ensureFolderPathExists(dir);
+    }
 
     connect(this, &InstanceList::instancesChanged, this,
             &InstanceList::providerUpdated);
@@ -124,10 +129,17 @@ InstanceList::InstanceList(SettingsObjectPtr settings, const QString& dir,
     // NOTE: canonicalPath requires the path to exist. Do not move this above
     // the creation block!
     m_inst_dir = QDir(dir).canonicalPath();
+    if (m_inst_dir.isEmpty())
+    {
+        m_inst_dir = QDir(dir).absolutePath();
+    }
     m_watcher = new QFileSystemWatcher(this);
-    connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
-            &InstanceList::instanceDirContentsChanged);
-    m_watcher->addPath(m_inst_dir);
+    if (!m_read_only)
+    {
+        connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
+                &InstanceList::instanceDirContentsChanged);
+        m_watcher->addPath(m_inst_dir);
+    }
 }
 
 InstanceList::~InstanceList()
@@ -607,6 +619,12 @@ QList<InstanceId> InstanceList::discoverInstances()
 {
     qCDebug(lcLauncher) << "Discovering instances in" << m_inst_dir;
     QList<InstanceId> out;
+    if (!QDir(m_inst_dir).exists())
+    {
+        m_discovered_ids.clear();
+        m_instances_probed = true;
+        return out;
+    }
     QDirIterator iter(m_inst_dir,
                       QDir::Dirs | QDir::NoDot | QDir::NoDotDot |
                           QDir::Readable | QDir::Hidden,
@@ -719,6 +737,10 @@ void InstanceList::updateTotalPlayTime()
 
 void InstanceList::saveNow()
 {
+    if (m_read_only)
+    {
+        return;
+    }
     for (const auto& item : std::as_const(m_instances))
     {
         item->saveNow();
@@ -883,6 +905,10 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
     const QString instance_root = FS::pathCombine(m_inst_dir, id);
     auto instance_settings = std::make_shared<SettingsObject>(
         FS::pathCombine(instance_root, u"instance.cfg"_s));
+    if (m_read_only)
+    {
+        instance_settings->setReadOnly(true);
+    }
     instance_settings->registerSetting(u"InstanceType"_s, u""_s);
 
     const QString instance_type =
@@ -909,6 +935,10 @@ InstancePtr InstanceList::loadInstance(const InstanceId& id)
 
 void InstanceList::saveGroupList()
 {
+    if (m_read_only)
+    {
+        return;
+    }
     if (!m_instances_probed)
     {
         qCDebug(lcLauncher)

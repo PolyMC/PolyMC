@@ -281,6 +281,10 @@ void HttpMetaCache::Load()
 
 void HttpMetaCache::SaveEventually()
 {
+    if (m_read_only)
+    {
+        return;
+    }
     m_dirty = true;
     m_save_batching_timer.start(30000);
 }
@@ -288,7 +292,7 @@ void HttpMetaCache::SaveEventually()
 void HttpMetaCache::SaveNow()
 {
     m_save_batching_timer.stop();
-    if (m_index_file.isNull())
+    if (m_read_only || m_index_file.isNull())
     {
         m_dirty = false;
         return;
