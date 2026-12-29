@@ -197,11 +197,6 @@ public: /* queries */
 
     void fillSession(AuthSessionPtr session);
 
-    QString lastError() const
-    {
-        return data->lastError();
-    }
-
 Q_SIGNALS:
     /**
      * This signal is emitted when the account changes

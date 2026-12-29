@@ -80,7 +80,6 @@ AccountTask::AccountTask(AccountDataPtr data, Flow flow, QString password,
 {
     Q_ASSERT(m_data != nullptr);
     setAbortable(true);
-    m_data->errorString.clear();
     setStatus(stateMessage());
 
     switch (flow)
@@ -222,7 +221,6 @@ bool AccountTask::changeState(AccountTaskState state, QString reason)
     switch (state)
     {
         case AccountTaskState::STATE_CREATED:
-            m_data->errorString.clear();
             return true;
         case AccountTaskState::STATE_WORKING:
             m_data->accountState = AccountState::Working;
@@ -232,27 +230,22 @@ bool AccountTask::changeState(AccountTaskState state, QString reason)
             emitSucceeded();
             return false;
         case AccountTaskState::STATE_OFFLINE:
-            m_data->errorString = reason;
             m_data->accountState = AccountState::Offline;
             emitFailed(reason);
             return false;
         case AccountTaskState::STATE_DISABLED:
-            m_data->errorString = reason;
             m_data->accountState = AccountState::Disabled;
             emitFailed(reason);
             return false;
         case AccountTaskState::STATE_FAILED_SOFT:
-            m_data->errorString = reason;
             m_data->accountState = AccountState::Errored;
             emitFailed(reason);
             return false;
         case AccountTaskState::STATE_FAILED_HARD:
-            m_data->errorString = reason;
             m_data->accountState = AccountState::Expired;
             emitFailed(reason);
             return false;
         case AccountTaskState::STATE_FAILED_GONE:
-            m_data->errorString = reason;
             m_data->accountState = AccountState::Gone;
             emitFailed(reason);
             return false;

@@ -139,8 +139,6 @@ struct AccountData
     QString profileId() const;
     QString profileName() const;
 
-    QString lastError() const;
-
     AccountType type = AccountType::MSA;
     QString authlibInjectorBaseUrl;
     QString authlibInjectorApiLocation;
@@ -158,7 +156,6 @@ struct AccountData
 
     // runtime only information (not saved with the account)
     QString internalId;
-    QString errorString;
     AccountState accountState = AccountState::Unchecked;
 };
 
