@@ -18,7 +18,6 @@
 #include <QJsonParseError>
 #include <QString>
 
-#include <memory>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -28,11 +27,10 @@ namespace
 
 const FlameAPI g_flame_update_api{};
 
-QByteArray succeededData(const Net::Download* download,
-                         const std::shared_ptr<QByteArray>& data)
+QByteArray succeededData(const Net::Download* download, const QByteArray& data)
 {
     return download && download->getState() == Task::State::Succeeded
-               ? *data
+               ? data
                : QByteArray();
 }
 
@@ -107,6 +105,7 @@ bool FlameCheckUpdate::abort()
         auto job = std::move(m_net_job);
         disconnect(job.get(), nullptr, this, nullptr);
         aborted = job->abort();
+        job.reset();
     }
 
     clearState();
@@ -159,15 +158,15 @@ void FlameCheckUpdate::executeTask()
             continue;
         }
 
-        VersionCheck check{mod, std::make_shared<QByteArray>(), nullptr};
+        VersionCheck& check = m_checks.emplace_back(VersionCheck{mod, {}, nullptr});
         ModAPI::VersionSearchArgs args{mod->metadata()->project_id.toString(),
                                        m_game_versions, m_loaders,
                                        m_resource_type};
         auto download = Net::Download::makeByteArray(
-            QUrl(g_flame_update_api.getLatestVersionURL(args)), check.response);
+            QUrl(g_flame_update_api.getLatestVersionURL(args)),
+            &check.m_response);
         check.download = download.get();
         versions_job->addNetAction(std::move(download));
-        m_checks.push_back(std::move(check));
     }
 
     if (m_checks.empty())
@@ -189,6 +188,7 @@ void FlameCheckUpdate::onVersionsFinished()
     }
     if (job && job->getState() == Task::State::AbortedByUser)
     {
+        job.reset();
         clearState();
         emitAborted();
         return;
@@ -214,9 +214,8 @@ void FlameCheckUpdate::onVersionsFinished()
             continue;
         }
 
-        const auto& response = check.response;
         auto latest_res =
-            FlameAPI::parseLatestVersion(*response, m_game_versions);
+            FlameAPI::parseLatestVersion(check.m_response, m_game_versions);
         if (!latest_res)
         {
             Q_EMIT checkFailed(mod,
@@ -238,15 +237,14 @@ void FlameCheckUpdate::onVersionsFinished()
         if (latest_version.downloadUrl.isEmpty() &&
             latest_version.fileId != mod->metadata()->file_id)
         {
-            BlockedMod blocked{mod, latest_version,
-                               std::make_shared<QByteArray>(), nullptr};
+            BlockedMod& blocked = m_blocked.emplace_back(
+                BlockedMod{mod, latest_version, {}, nullptr});
             const QString url = u"https://api.curseforge.com/v1/mods/%1"_s
                                     .arg(latest_version.addonId.toString());
             auto download =
-                Net::Download::makeByteArray(QUrl(url), blocked.response);
+                Net::Download::makeByteArray(QUrl(url), &blocked.m_response);
             blocked.download = download.get();
             details_job->addNetAction(std::move(download));
-            m_blocked.push_back(std::move(blocked));
             continue;
         }
 
@@ -254,18 +252,13 @@ void FlameCheckUpdate::onVersionsFinished()
             (mod->metadata()->hash != latest_version.hash ||
              mod->status() == ModStatus::NotInstalled))
         {
-            Update update{mod,
-                          latest_version,
-                          mod->version(),
-                          std::make_shared<QByteArray>(),
-                          std::make_shared<QByteArray>(),
-                          nullptr,
-                          nullptr};
+            Update& update = m_updates.emplace_back(Update{
+                mod, latest_version, mod->version(), {}, {}, nullptr, nullptr});
             auto changelog_download = Net::Download::makeByteArray(
                 QUrl(g_flame_update_api.getModFileChangelogURL(
                     latest_version.addonId.toInt(),
                     latest_version.fileId.toInt())),
-                update.changelog);
+                &update.m_changelog);
             update.changelog_download = changelog_download.get();
             details_job->addNetAction(std::move(changelog_download));
             if (update.old_version.isEmpty() &&
@@ -274,13 +267,13 @@ void FlameCheckUpdate::onVersionsFinished()
                 auto file_info_download = Net::Download::makeByteArray(
                     QUrl(getFileInfoURL(latest_version.addonId.toInt(),
                                         mod->metadata()->file_id.toInt())),
-                    update.file_info);
+                    &update.m_file_info);
                 update.file_info_download = file_info_download.get();
                 details_job->addNetAction(std::move(file_info_download));
             }
-            m_updates.push_back(std::move(update));
         }
     }
+    job.reset();
     m_checks.clear();
 
     if (details_job->size() == 0)
@@ -302,6 +295,7 @@ void FlameCheckUpdate::onDetailsFinished()
     }
     if (job && job->getState() == Task::State::AbortedByUser)
     {
+        job.reset();
         clearState();
         emitAborted();
         return;
@@ -315,7 +309,7 @@ void FlameCheckUpdate::finishUpdates()
     for (const auto& blocked : m_blocked)
     {
         ModPlatform::IndexedPack pack;
-        const auto data = succeededData(blocked.download, blocked.response);
+        const auto data = succeededData(blocked.download, blocked.m_response);
         if (!data.isEmpty())
         {
             if (auto data_res = parseDataObject(data); data_res)
@@ -356,7 +350,7 @@ void FlameCheckUpdate::finishUpdates()
         pack.provider = ModPlatform::Provider::FLAME;
 
         const auto file_info_data =
-            succeededData(update.file_info_download, update.file_info);
+            succeededData(update.file_info_download, update.m_file_info);
         if (!file_info_data.isEmpty())
         {
             if (auto data_res = parseDataObject(file_info_data); data_res)
@@ -375,7 +369,7 @@ void FlameCheckUpdate::finishUpdates()
         }
 
         const auto changelog =
-            succeededData(update.changelog_download, update.changelog);
+            succeededData(update.changelog_download, update.m_changelog);
         QString changelog_text;
         if (!changelog.isEmpty())
         {

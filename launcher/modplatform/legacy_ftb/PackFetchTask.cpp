@@ -108,9 +108,11 @@ void PackFetchTask::fetchPrivate(const QStringList& codes)
         auto job = makeUniqueQObjectPtr<NetJob>(
             u"LegacyFTB::PrivatePackFetch"_s, m_network);
         auto* job_ptr = job.get();
-        auto [slot_it, inserted] = m_private_jobs.emplace(
-            job_ptr, PrivatePackJob{{}, std::move(job), pack_code});
-        Q_UNUSED(inserted);
+        const auto slot_it =
+            m_private_jobs
+                .emplace(job_ptr,
+                         PrivatePackJob{{}, std::move(job), pack_code})
+                .first;
         slot_it->second.m_job->addNetAction(Net::Download::makeByteArray(
             QUrl(private_pack_base_url.arg(pack_code)),
             &slot_it->second.m_data));

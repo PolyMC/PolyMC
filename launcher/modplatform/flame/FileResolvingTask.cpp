@@ -102,6 +102,7 @@ Flame::FileResolvingTask::~FileResolvingTask()
         disconnect(m_dljob.get(), nullptr, this, nullptr);
         m_dljob->abort();
     }
+    m_dljob.reset();
     m_stage_responses.clear();
 }
 
@@ -115,8 +116,8 @@ void Flame::FileResolvingTask::startBatchPost(
     const QJsonArray& items, qsizetype limit, const QJsonObject& extra_fields,
     void (FileResolvingTask::*on_finished)())
 {
-    m_stage_responses.clear();
     m_dljob.reset(new NetJob(job_name, m_network));
+    m_stage_responses.clear();
 
     for (qsizetype offset = 0; offset < items.size(); offset += limit)
     {
@@ -132,10 +133,9 @@ void Flame::FileResolvingTask::startBatchPost(
         QJsonObject body = extra_fields;
         body[array_key] = chunk;
 
-        auto response = std::make_shared<QByteArray>();
+        QByteArray& response = m_stage_responses.emplace_back();
         m_dljob->addNetAction(
-            Net::Upload::makeByteArray(url, response, Json::toText(body)));
-        m_stage_responses.push_back(std::move(response));
+            Net::Upload::makeByteArray(url, &response, Json::toText(body)));
     }
 
     connect(m_dljob.get(), &NetJob::finished, this, on_finished);
@@ -194,6 +194,7 @@ bool Flame::FileResolvingTask::stageAborted()
     }
     if (m_dljob && m_dljob->getState() == Task::State::AbortedByUser)
     {
+        m_dljob.reset();
         m_stage_responses.clear();
         emitAborted();
         return true;
@@ -212,6 +213,7 @@ void Flame::FileResolvingTask::netJobFinished()
         const QString reason =
             m_dljob ? m_dljob->failReason()
                     : tr("Failed to resolve CurseForge file IDs.");
+        m_dljob.reset();
         m_stage_responses.clear();
         emitFailed(reason);
         return;
@@ -220,18 +222,15 @@ void Flame::FileResolvingTask::netJobFinished()
     m_stage = 1;
     setProgress(333, 1000);
 
+    m_dljob.reset();
     const auto responses = std::move(m_stage_responses);
     m_stage_responses.clear();
 
     QStringList blocked_hashes;
-    for (const auto& chunk : responses)
+    for (const QByteArray& chunk : responses)
     {
-        if (!chunk)
-        {
-            continue;
-        }
         const auto res = Flame::applyFilesMetadata(
-            m_toProcess, *chunk, m_resolve_modrinth_fallback,
+            m_toProcess, chunk, m_resolve_modrinth_fallback,
             m_resolve_modrinth_fallback ? &blocked_hashes : nullptr);
         if (!res)
         {
@@ -271,17 +270,16 @@ void Flame::FileResolvingTask::modrinthCheckFinished()
         return;
     }
 
+    const bool succeeded = m_dljob && m_dljob->wasSuccessful();
+    m_dljob.reset();
     const auto responses = std::move(m_stage_responses);
     m_stage_responses.clear();
 
-    if (m_dljob && m_dljob->wasSuccessful())
+    if (succeeded)
     {
-        for (const auto& chunk : responses)
+        for (const QByteArray& chunk : responses)
         {
-            if (chunk)
-            {
-                applyModrinthFallbackBatch(m_toProcess, *chunk);
-            }
+            applyModrinthFallbackBatch(m_toProcess, chunk);
         }
     }
     else
@@ -331,19 +329,21 @@ void Flame::FileResolvingTask::onProjectsJobFinished()
         return;
     }
 
+    const bool succeeded = m_dljob && m_dljob->wasSuccessful();
+    m_dljob.reset();
     const auto responses = std::move(m_stage_responses);
     m_stage_responses.clear();
 
-    if (m_dljob && m_dljob->wasSuccessful())
+    if (succeeded)
     {
-        for (const auto& chunk : responses)
+        for (const QByteArray& chunk : responses)
         {
-            if (!chunk || chunk->isEmpty())
+            if (chunk.isEmpty())
             {
                 continue;
             }
             if (const auto res =
-                    Flame::applyProjectsMetadata(m_toProcess, *chunk);
+                    Flame::applyProjectsMetadata(m_toProcess, chunk);
                 !res)
             {
                 qCWarning(lcModPlatform)

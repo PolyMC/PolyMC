@@ -215,11 +215,11 @@ public:
 
     void start()
     {
-        m_page = std::make_shared<QByteArray>();
+        m_page.clear();
         m_page_job.reset(
             new NetJob(u"Modrinth source page"_s, APPLICATION->network()));
         m_page_job->addNetAction(Net::Download::makeByteArray(
-            QUrl(m_source.websiteRoot() + u"/"_s), m_page));
+            QUrl(m_source.websiteRoot() + u"/"_s), &m_page));
         connect(m_page_job.get(), &NetJob::finished, this,
                 &ModrinthSourceIconFetcher::onPageFinished);
         m_page_job->start();
@@ -304,7 +304,7 @@ private:
         QUrl best;
         int best_rank = 0;
 
-        const QString page_html = QString::fromUtf8(*m_page);
+        const QString page_html = QString::fromUtf8(m_page);
         auto tags = link_tag.globalMatchView(page_html);
         while (tags.hasNext())
         {
@@ -355,9 +355,9 @@ private:
     }
 
     Source m_source;
+    QByteArray m_page;
     NetJob::Ptr m_page_job;
     NetJob::Ptr m_icon_job;
-    std::shared_ptr<QByteArray> m_page;
     QString m_download_path;
 };
 

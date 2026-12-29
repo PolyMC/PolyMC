@@ -6,9 +6,8 @@
 #include <QLatin1StringView>
 #include <QNetworkAccessManager>
 #include <QUrl>
-#include <QVector>
 
-#include <memory>
+#include <deque>
 
 #include "QObjectPtr.h"
 #include "tasks/Task.h"
@@ -57,9 +56,8 @@ private: /* data */
     QNetworkAccessManager* m_network = nullptr;
     Flame::Manifest m_toProcess;
     bool m_resolve_modrinth_fallback = true;
-    NetJob::Ptr m_dljob;
-
     int m_stage = 0;
-    QVector<std::shared_ptr<QByteArray>> m_stage_responses;
+    std::deque<QByteArray> m_stage_responses;
+    NetJob::Ptr m_dljob;
 };
 }  // namespace Flame

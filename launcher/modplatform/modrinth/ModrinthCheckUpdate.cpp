@@ -8,7 +8,6 @@
 #include <QJsonObject>
 #include <QMap>
 
-#include <memory>
 #include <utility>
 
 #include "Json.h"
@@ -37,7 +36,7 @@ void ModrinthCheckUpdate::clearState()
     m_hashers.clear();
     m_mappings.clear();
     m_pending_sources.clear();
-    m_response.reset();
+    m_response.clear();
     m_errors.clear();
     m_had_hashing = false;
     m_total_sources = 0;
@@ -57,6 +56,7 @@ bool ModrinthCheckUpdate::abort()
         auto task = std::move(m_current_task);
         disconnect(task.get(), nullptr, this, nullptr);
         aborted = task->abort();
+        task.reset();
     }
 
     clearState();
@@ -253,10 +253,10 @@ void ModrinthCheckUpdate::checkNextSource()
     }
 
     const auto& batch = m_pending_sources.first();
-    m_response = std::make_shared<QByteArray>();
+    m_response.clear();
     auto job = ModrinthAPI(batch.source)
                    .latestVersions(batch.mappings.keys(), m_hash_format,
-                                   m_game_versions, m_loaders, m_response);
+                                   m_game_versions, m_loaders, &m_response);
 
     setStatus(
         tr("Waiting for API response from %1").arg(batch.source.displayName()));
@@ -273,7 +273,8 @@ void ModrinthCheckUpdate::checkNextSource()
 void ModrinthCheckUpdate::onSourceJobFinished()
 {
     auto job = std::move(m_current_task);
-    auto response = std::move(m_response);
+    const QByteArray response = std::move(m_response);
+    m_response.clear();
     if (!isRunning() || m_pending_sources.isEmpty())
     {
         return;
@@ -289,9 +290,9 @@ void ModrinthCheckUpdate::onSourceJobFinished()
     {
         m_errors.append(job->failReason());
     }
-    else if (job && job->wasSuccessful() && response)
+    else if (job && job->wasSuccessful())
     {
-        if (const auto res = parseLatestVersions(*response, batch.mappings,
+        if (const auto res = parseLatestVersions(response, batch.mappings,
                                                  m_hash_format, batch.source);
             !res)
         {

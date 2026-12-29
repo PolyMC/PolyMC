@@ -54,9 +54,6 @@ class Upload : public NetAction
 public:
     static Upload::Ptr makeByteArray(QUrl url, QByteArray* output,
                                      QByteArray postdata);
-    static Upload::Ptr makeByteArray(QUrl url,
-                                     std::shared_ptr<QByteArray> output,
-                                     QByteArray postdata);
 
 protected:
     Upload(QUrl url, QByteArray postdata);

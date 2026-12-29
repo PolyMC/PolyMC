@@ -366,8 +366,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
                                         const QString& format,
                                         const std::list<Version>& versions,
                                         ModLoaderTypes loaders,
-                                        std::shared_ptr<QByteArray> response)
-    const
+                                        QByteArray* response) const
 {
     auto net_job = makeUniqueQObjectPtr<NetJob>(
         u"Modrinth::GetLatestVersions"_s, APPLICATION->network());
@@ -397,8 +396,7 @@ NetJob::Ptr ModrinthAPI::latestVersions(const QStringList& hashes,
     const auto body_raw = body.toJson();
 
     net_job->addNetAction(Net::Upload::makeByteArray(
-        QUrl(apiRoot() + u"/version_files/update"_s), std::move(response),
-        body_raw));
+        QUrl(apiRoot() + u"/version_files/update"_s), response, body_raw));
 
     return net_job;
 }

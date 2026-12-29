@@ -24,7 +24,7 @@
 #include <QVariant>
 
 #include <cstdint>
-#include <memory>
+#include <deque>
 #include <unordered_map>
 
 #include "modplatform/ftb/FTBPackManifest.h"
@@ -73,7 +73,7 @@ private:
 
     void onPackRequestFinished();
     void onPackDownloadDestroyed(QObject* object);
-    void packRequestFinished(const std::shared_ptr<QByteArray>& body);
+    void packRequestFinished(QByteArray data);
     void requestLogo(int64_t id, const QString& url);
     void onLogoJobFinished();
     void onLogoJobDestroyed(QObject* object);
@@ -84,12 +84,13 @@ private:
 private:
     QList<FTB::Modpack> modpacks;
     LogoMap m_logoMap;
-    QHash<QObject*, std::shared_ptr<QByteArray>> m_packResponses;
+    std::deque<QByteArray> m_pack_buffers;
+    QHash<QObject*, QByteArray*> m_pack_responses;
     QHash<QObject*, PendingLogo> m_pendingLogos;
     QHash<QObject*, int64_t> m_pendingLogoTasks;
 
-    NetJob::Ptr jobPtr;
     QByteArray response;
+    NetJob::Ptr m_job_ptr;
 };
 
 }  // namespace Ftb

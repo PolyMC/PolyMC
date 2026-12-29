@@ -37,23 +37,18 @@
 
 #include <QByteArray>
 
-#include <memory>
-#include <utility>
-
 #include "Sink.h"
 
 namespace Net
 {
 
 /*
- * Sink object for downloads that writes into an external or shared QByteArray.
+ * Sink object for downloads that writes into an external QByteArray.
  */
 class ByteArraySink : public Sink
 {
 public:
     explicit ByteArraySink(QByteArray* output) : m_output(output) {};
-    explicit ByteArraySink(std::shared_ptr<QByteArray> output)
-        : m_ownedOutput(std::move(output)), m_output(m_ownedOutput.get()) {};
 
     virtual ~ByteArraySink() = default;
 
@@ -91,7 +86,6 @@ public:
     }
 
 private:
-    std::shared_ptr<QByteArray> m_ownedOutput;
     QByteArray* m_output;
 };
 }  // namespace Net

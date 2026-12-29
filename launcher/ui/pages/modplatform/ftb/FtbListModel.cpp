@@ -39,7 +39,6 @@
 #include <QUrl>
 #include <QtConcurrentRun>
 
-#include <memory>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -113,11 +112,14 @@ ListModel::ListModel(QObject* parent) : QAbstractListModel(parent)
 
 ListModel::~ListModel()
 {
-    if (jobPtr && jobPtr->isRunning())
+    if (m_job_ptr && m_job_ptr->isRunning())
     {
-        jobPtr->disconnect(this);
-        jobPtr->abort();
+        m_job_ptr->disconnect(this);
+        m_job_ptr->abort();
     }
+    m_job_ptr.reset();
+    m_pack_responses.clear();
+    m_pack_buffers.clear();
     m_pendingLogos.clear();
     m_pendingLogoTasks.clear();
     for (auto& [id, logo] : m_logoMap)
@@ -214,11 +216,15 @@ void ListModel::request()
     modpacks.clear();
     endResetModel();
 
+    m_job_ptr.reset();
+    m_pack_responses.clear();
+    m_pack_buffers.clear();
+
     auto* net_job = new NetJob(u"Ftb::Request"_s, APPLICATION->network());
     const QString url = BuildConfig.FTB_API_BASE_URL + u"/modpack/all"_s;
     net_job->addNetAction(Net::Download::makeByteArray(QUrl(url), &response));
-    jobPtr.reset(net_job);
-    jobPtr->start();
+    m_job_ptr.reset(net_job);
+    m_job_ptr->start();
 
     QObject::connect(net_job, &NetJob::succeeded, this,
                      &ListModel::requestFinished);
@@ -227,7 +233,7 @@ void ListModel::request()
 
 void ListModel::requestFinished()
 {
-    jobPtr.reset();
+    m_job_ptr.reset();
 
     QJsonParseError parse_error{};
     const QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
@@ -246,61 +252,64 @@ void ListModel::requestFinished()
         return;
     }
 
+    m_pack_responses.clear();
+    m_pack_buffers.clear();
     auto* net_job = new NetJob(u"Ftb::Packs"_s, APPLICATION->network());
     for (const auto pack : packs)
     {
         const QString pack_url =
             QString(BuildConfig.FTB_API_BASE_URL + u"/modpack/%1"_s)
                 .arg(pack.toInteger());
-        auto pack_response = std::make_shared<QByteArray>();
+        QByteArray& pack_response = m_pack_buffers.emplace_back();
         auto download =
-            Net::Download::makeByteArray(QUrl(pack_url), pack_response);
-        m_packResponses.insert(download.get(), pack_response);
+            Net::Download::makeByteArray(QUrl(pack_url), &pack_response);
+        m_pack_responses.insert(download.get(), &pack_response);
         QObject::connect(download.get(), &Net::Download::succeeded, this,
                          &ListModel::onPackRequestFinished);
         QObject::connect(download.get(), &QObject::destroyed, this,
                          &ListModel::onPackDownloadDestroyed);
         net_job->addNetAction(std::move(download));
     }
-    jobPtr.reset(net_job);
+    m_job_ptr.reset(net_job);
 
     QObject::connect(net_job, &NetJob::finished, this,
                      &ListModel::onPacksJobFinished);
-    jobPtr->start();
+    m_job_ptr->start();
 }
 
 void ListModel::onPacksJobFinished()
 {
-    jobPtr.reset();
+    m_job_ptr.reset();
+    m_pack_responses.clear();
+    m_pack_buffers.clear();
 }
 
 void ListModel::requestFailed(QString /*reason*/)
 {
-    jobPtr.reset();
+    m_job_ptr.reset();
+    m_pack_responses.clear();
+    m_pack_buffers.clear();
 }
 
 void ListModel::onPackRequestFinished()
 {
-    auto it = m_packResponses.find(sender());
-    if (it == m_packResponses.end())
+    auto it = m_pack_responses.find(sender());
+    if (it == m_pack_responses.end())
     {
         return;
     }
-    const auto body = it.value();
-    m_packResponses.erase(it);
-    packRequestFinished(body);
+    QByteArray* body = it.value();
+    m_pack_responses.erase(it);
+    packRequestFinished(std::move(*body));
 }
 
 void ListModel::onPackDownloadDestroyed(QObject* object)
 {
-    m_packResponses.remove(object);
+    m_pack_responses.remove(object);
 }
 
-void ListModel::packRequestFinished(const std::shared_ptr<QByteArray>& body)
+void ListModel::packRequestFinished(QByteArray data)
 {
-    const QByteArray data = std::move(*body);
-    *body = {};
-
     QJsonParseError parse_error;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &parse_error);
 

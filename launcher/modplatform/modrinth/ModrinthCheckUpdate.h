@@ -18,7 +18,6 @@
 #include <QStringList>
 
 #include <list>
-#include <memory>
 
 class ModrinthCheckUpdate : public CheckUpdateTask
 {
@@ -60,12 +59,12 @@ private:
         const QByteArray& response, const QHash<QString, Resource*>& mappings,
         const QString& format, const Modrinth::Source& source);
 
+    QByteArray m_response;
     Task::Ptr m_current_task;
     QList<QPair<Resource*, Hashing::Hasher*>> m_hashers;
     QHash<QString, Resource*> m_mappings;
     QString m_hash_format;
     QList<SourceBatch> m_pending_sources;
-    std::shared_ptr<QByteArray> m_response;
     QStringList m_errors;
     bool m_had_hashing = false;
     int m_total_sources = 0;
